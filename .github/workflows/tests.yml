@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# The service's tests on every push and pull request: the pipeline's pieces,
+# the agent with scripted models, local model planning, the feature tree,
+# deviation readings, marker dots, units and axes. They need no engine, no
+# model and no network, so this takes a minute.
+name: tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  service:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: Tests
+        shell: bash
+        run: cd server && npm ci --no-audit --no-fund && npm test

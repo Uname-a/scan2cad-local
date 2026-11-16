@@ -316,6 +316,7 @@ function fieldInput({ type, id, sketch, value, number }) {
 
 function renderTree(job, data) {
   const t = data.tree
+  const provenanceOf = new Map((detail?.result?.provenance?.byFeature ?? []).map((g) => [g.feature, g]))
   $('#t-error').hidden = true
   $('#t-params').innerHTML = t.parameters.length
     ? `<div class="params"><b class="small">Parameters</b><ul class="params-list">${t.parameters
@@ -332,13 +333,18 @@ function renderTree(job, data) {
   $('#t-features').innerHTML = t.features
     .map((f) => {
       const status = f.status === 'ok' ? '' : `<span class="pill ${f.status === 'failed' ? 'bad' : 'warn'}">${esc(f.status)}</span>`
+      // Where its faces come from (provenance.js): measured, partial, inferred.
+      const pv = provenanceOf.get(f.name)
+      const prov = pv
+        ? `<span class="prov ${pv.inferredPct >= 50 ? 'inf' : pv.backedPct >= 80 ? 'meas' : 'part'}" title="${pv.faces} face${pv.faces === 1 ? '' : 's'}: ${pv.measured} measured, ${pv.partial} partial, ${pv.inferred} inferred">${pv.backedPct >= 80 && pv.inferredPct < 20 ? `measured ${Math.round(pv.backedPct)} %` : pv.inferredPct >= 50 ? `inferred ${Math.round(pv.inferredPct)} %` : `partly measured: ${Math.round(pv.backedPct)} % within ±T, ${Math.round(pv.inferredPct)} % no scan`}</span>`
+        : ''
       const value = f.value !== undefined ? `<span class="fval"><span class="dim small">${esc(f.label)}</span> ${number({ type: 'feature', id: f.id, ...f }, `${f.name} ${f.label}`)}</span>` : ''
       const dims = f.dimensions?.length
         ? `<ul class="dims">${f.dimensions
             .map((d) => `<li><span>${esc(d.label)}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${d.label}`)}</span></li>`)
             .join('')}</ul>`
         : ''
-      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ?? f.kind)}</span>${status}${value}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
+      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ?? f.kind)}</span>${status}${prov}${value}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
     })
     .join('')
   const edits = data.edits ?? []

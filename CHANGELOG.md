@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Where each face comes from:** each face of the part measured, partial or
+  inferred from the scan, summed by feature: a tag on each feature in the
+  Features list, and a table in the report with what was omitted from the
+  scan.
 - **What the model assumed**, on the results page: the regions it inferred,
   numbered in the 3D view where it said they are, with **Inferred** shading
   the part amber where no scan is near; its choices that could go the other

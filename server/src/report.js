@@ -83,6 +83,21 @@ export function renderReport(r) {
     }
     L.push('')
   }
+  const pv = r.provenance
+  if (pv?.byFeature?.length) {
+    // Each face measured (≥ 80 % of it within ±T of the scan), inferred (under 20 % with any scan near) or partial; summed by feature.
+    L.push('## Where the part comes from', '', `${n(pv.backedPct, 1)} % of the part's surface lies within ±${n(pv.T)} mm of the scan, and ${n(pv.inferredPct, 1)} % has no scan near it (inferred). Faces: ${pv.faces.measured} measured, ${pv.faces.partial} partial, ${pv.faces.inferred} inferred — read from ${pv.samples} points spread over the part.`, '')
+    L.push('| Feature | Faces | Measured | Partial | Inferred | Surface within ±T | Surface with no scan |', '|---|---|---|---|---|---|---|')
+    for (const g of [...pv.byFeature].sort((a, b) => b.inferredPct - a.inferredPct || a.backedPct - b.backedPct)) {
+      L.push(`| ${String(g.feature).replace(/\|/g, '\\|')} | ${g.faces} | ${g.measured} | ${g.partial} | ${g.inferred} | ${n(g.backedPct, 1)} % | ${n(g.inferredPct, 1)} % |`)
+    }
+    L.push('')
+    if (pv.omitted?.length) {
+      L.push('Omitted from the scan, not part of the part:', '')
+      for (const o of pv.omitted) L.push(`- ${o.what} — ${o.why}`)
+      L.push('')
+    }
+  }
   if (f?.inferred?.length) {
     L.push('## Inferred (not seen by the scanner)', '', '| Region | Evidence |', '|---|---|')
     for (const i of f.inferred) L.push(`| ${i.region} | ${i.evidence} |`)

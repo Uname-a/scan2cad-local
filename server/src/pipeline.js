@@ -16,6 +16,7 @@ import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
 import { dimensionPart } from './dimensions.js'
+import { partProvenance } from './provenance.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
@@ -372,7 +373,7 @@ export async function runPipeline(job, ctx) {
 }
 
 /** What a run makes in the job folder, beside out/ — written again by every run. */
-const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply']
+const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json']
 
 /**
  * Clear what the last run made before a new one: every file in out/ (the
@@ -576,6 +577,8 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   // Reading by reading, for the results page's deviation colours: after the
   // save, so the project is as the model left it.
   result.deviationMap = await deviationReadings({ dir, T, tryCall, log })
+  // Each face: measured, partial or inferred, from those readings (provenance.js).
+  result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
 
   // ---- verdict
   // Three outcomes, never rounded up: met (the plan's whole verdict), target

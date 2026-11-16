@@ -153,6 +153,12 @@ where the model said it is. Choices that could fairly go the other way ("the
 model rebuilds the part that way, as **Ask for a change** does, and **Switch
 back** undoes it.
 
+**Where each face comes from:** each feature in the list says how much of it
+the scan backs: *measured* (at least 80 % of its faces' surface within ±T of
+the scan), *partly measured*, or *inferred* (little or no scan near it). The
+report has the table by feature, and lists what was omitted from the scan
+(the regions the model skipped, marker dots, areas you marked to ignore).
+
 **Features** lists what the part was built from, in order: sketches,
 extrudes, revolves, fillets, holes and the rest, each with its number (an
 extrude's depth, a fillet's radius, a hole's diameter), the sketches'

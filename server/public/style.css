@@ -204,3 +204,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .badge.waiting { color: var(--warn); border-style: dashed; }
 .axes-bar select { width: auto; }
 .axes-bar #v-axes-note { flex-basis: 100%; }
+.prov { font-size: 11px; border-radius: 10px; padding: 1px 7px; border: 1px solid var(--line); white-space: nowrap; }
+.prov.meas { color: var(--ok); border-color: var(--ok); }
+.prov.part { color: var(--warn); border-color: var(--warn); }
+.prov.inf { color: #d9861a; border-color: #d9861a; }

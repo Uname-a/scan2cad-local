@@ -86,7 +86,10 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
 
    You can also skip the model: a built-in route then builds an extruded
    profile with the rounds it reads off the scan, which suits prismatic and
-   sheet parts only.
+   sheet parts only. Its profiles come dimensioned as measured, and the
+   extrudes' lengths and the rounds' radii are parameters (`len_x`,
+   `r_round`…), so the part can be changed under **Features** without a
+   model.
 2. **Start the engine.** It asks once: what the model reads (measurements,
    pictures of the part, file names) goes to that model's provider, unless
    the model runs on this computer.

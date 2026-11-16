@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The built-in route's part dimensioned: a sketch's pieces as measured, the
+// main sizes as parameters, and whatever would over-define or not build put
+// back as it was.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { sketchDimensions, parameterPlan, dimensionPart } from '../src/dimensions.js'
+import { renderReport } from '../src/report.js'
+
+const sketch = {
+  nextId: 20,
+  entities: [
+    { id: 1, kind: 'line', a: [0, 0], b: [30.004, 0] },
+    { id: 2, kind: 'arc', c: [30, 3], r: 2.9962, start: 0, sweep: 1.5 },
+    { id: 3, kind: 'line', a: [1, 1], b: [1, 1.01] }, // a stub: too short to dimension
+    { id: 4, kind: 'circle', c: [10, 10], r: 3.3 },
+    { id: 5, kind: 'line', a: [0, 0], b: [0, 12] },
+  ],
+  constraints: [{ id: 9, kind: 'length', entity: 5, value: 12 }],
+}
+
+test('a sketch gets a dimension per piece, as measured to 0.01 mm, from its next free id', () => {
+  assert.deepEqual(sketchDimensions(sketch), [
+    { id: 20, kind: 'length', entity: 1, value: 30 },
+    { id: 21, kind: 'radius', entity: 2, value: 3 },
+    { id: 22, kind: 'diameter', entity: 4, value: 6.6 },
+  ])
+  assert.deepEqual(sketchDimensions(null), [])
+})
+
+test('the main sizes become parameters the features follow', () => {
+  const p = parameterPlan({
+    extrudes: [{ feature: 'Body y', axis: 'y', value: 28.5976 }],
+    fillets: [{ feature: 'Round R1.50', radius: 1.5, edges: 4 }, { feature: 'Round R0.70', radius: 0.7, edges: 1 }],
+  })
+  assert.deepEqual(p.parameters.map((x) => [x.name, x.expression]), [['len_y', '28.6'], ['r_round1', '0.7'], ['r_round2', '1.5']])
+  assert.match(p.parameters[1].comment, /Round R0\.70: 1 edge, the radius read off the scan/)
+  assert.deepEqual(p.updates, [
+    { feature: 'Body y', set: { exprs: { 'extent.total': 'len_y' } } },
+    { feature: 'Round R0.70', set: { exprs: { radius: 'r_round1' } } },
+    { feature: 'Round R1.50', set: { exprs: { radius: 'r_round2' } } },
+  ])
+  assert.equal(parameterPlan({ fillets: [{ feature: 'Round R2.00', radius: 2, edges: 3 }] }).parameters[0].name, 'r_round')
+})
+
+/** An engine stand-in: answers per tool, records the calls. */
+function engine(answers) {
+  const calls = []
+  const tryCall = async (tool, args) => {
+    calls.push({ tool, args })
+    const a = answers[tool]
+    const json = typeof a === 'function' ? a(args) : a
+    return json === undefined || json === null ? null : { json }
+  }
+  return { calls, tryCall }
+}
+
+test('the part dimensioned: sketches, then parameters, then the features on them', async () => {
+  const { calls, tryCall } = engine({
+    reverse_feature_list: { sketch },
+    reverse_sketch_edit: { feature: { status: 'ok' }, solve: { ok: true, redundant: 0 } },
+    reverse_parameter_add: { parameters: [] },
+    reverse_feature_update: { updated: [{ status: 'ok' }] },
+  })
+  const out = await dimensionPart({ tryCall, sketches: ['Sketch y'], extrudes: [{ feature: 'Body y', axis: 'y', value: 28.6 }] })
+  assert.deepEqual(out, { sketches: [{ sketch: 'Sketch y', dimensions: 3 }], parameters: ['len_y'] })
+  assert.deepEqual(calls.map((c) => c.tool), ['reverse_feature_list', 'reverse_sketch_edit', 'reverse_parameter_add', 'reverse_feature_update'])
+  assert.equal(calls[1].args.add.constraints.length, 3)
+})
+
+test('dimensions that would over-define a sketch, or features that will not build on their parameters, are undone', async () => {
+  const { calls, tryCall } = engine({
+    reverse_feature_list: { sketch },
+    reverse_sketch_edit: { feature: { status: 'ok' }, solve: { ok: true, redundant: 2 } },
+    reverse_parameter_add: { parameters: [] },
+    reverse_feature_update: { updated: [{ status: 'failed' }] },
+    history_undo: { ok: true },
+  })
+  const logs = []
+  const out = await dimensionPart({ tryCall, log: (m) => logs.push(m), sketches: ['Sketch x'], extrudes: [{ feature: 'Body x', axis: 'x', value: 10 }] })
+  assert.deepEqual(out, { sketches: [{ sketch: 'Sketch x', left: 'the dimensions would over-define it' }], parameters: [] })
+  assert.equal(calls.filter((c) => c.tool === 'history_undo').length, 2)
+  assert.ok(logs.some((l) => /left without dimensions/.test(l)))
+})
+
+test('the report says what was dimensioned', () => {
+  const md = renderReport({
+    name: 'p',
+    status: 'not_done',
+    route: 'profile',
+    prep: [],
+    warnings: [],
+    tolerance: { T: 0.2 },
+    review: {},
+    profile: { options: [], kept: 'Y', dimensions: { sketches: [{ sketch: 'Sketch y', dimensions: 22 }, { sketch: 'Sketch z', left: 'it would not solve' }], parameters: ['len_y'] } },
+  })
+  assert.match(md, /Dimensioned for editing: 22 sketch dimensions, each as measured to 0\.01 mm; parameters `len_y` drive/)
+  assert.match(md, /Sketch z was left without dimensions: it would not solve\./)
+})

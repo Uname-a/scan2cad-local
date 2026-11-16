@@ -15,6 +15,7 @@ import { checkStl } from './verify.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
+import { dimensionPart } from './dimensions.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
@@ -717,7 +718,7 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     const rv = await tryCall('reverse_body_review', { tolerance: T, bodies: [`Body ${a.axis}`], picture: false, places: 1 })
     const score = rv?.json?.score?.withinT ?? -1
     log(`Profile across ${a.axis.toUpperCase()}: ${score}% of the scan within ±${T} mm`)
-    tried.push({ axis: a.axis, withinT: score })
+    tried.push({ axis: a.axis, withinT: score, span })
   }
   if (!tried.length) throw new Error('The profile route found no closed profile on any axis.')
   tried.sort((p, q) => q.withinT - p.withinT)
@@ -788,9 +789,18 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
   for (const [r, edges] of groups) {
     if (!edges.length) continue
     const f = await tryCall('reverse_feature_add', { feature: { kind: 'fillet', name: `Round R${r}`, body: bodyName, edges, radius: Number(r) }, detail: 'none' })
-    if (f) fillets.push({ radius: Number(r), edges: edges.length })
+    if (f) fillets.push({ radius: Number(r), edges: edges.length, feature: `Round R${r}` })
   }
-  result.profile.fillets = fillets
+  result.profile.fillets = fillets.map(({ radius, edges }) => ({ radius, edges }))
   if (fillets.length) log(`Added ${fillets.length} round(s) read off the scan`)
+
+  // Numbers to change on the results page: the kept sketches dimensioned, the extrudes' lengths and the rounds' radii parameters.
+  result.profile.dimensions = await dimensionPart({
+    tryCall,
+    log,
+    sketches: pick.axes.map((a) => `Sketch ${a}`),
+    extrudes: pick.axes.map((a) => ({ feature: `Body ${a}`, axis: a, value: tried.find((t) => t.axis === a)?.span })),
+    fillets,
+  })
   return result.profile
 }

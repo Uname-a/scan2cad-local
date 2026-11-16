@@ -57,6 +57,13 @@ export function renderReport(r) {
   if (r.profile) {
     L.push(`Profile route: a mid-section profile across each axis, extruded over the part, and their combinations, each read against the scan — ${(r.profile.options ?? []).map((o) => `${o.label} ${n(o.withinT, 1)} %`).join(', ')}. Kept **${r.profile.kept}**.`)
     if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map((x) => `R${x.radius} ×${x.edges}`).join(', ')}.`)
+    const dm = r.profile.dimensions
+    if (dm) {
+      const count = (dm.sketches ?? []).reduce((n, s) => n + (s.dimensions ?? 0), 0)
+      const left = (dm.sketches ?? []).filter((s) => s.left)
+      if (count) L.push(`Dimensioned for editing: ${count} sketch dimensions, each as measured to 0.01 mm${dm.parameters?.length ? `; parameters ${dm.parameters.map((p) => `\`${p}\``).join(', ')} drive the extrudes' lengths and the rounds' radii` : ''}. Change them under Features on the results page.`)
+      for (const s of left) L.push(`${s.sketch} was left without dimensions: ${s.left}.`)
+    }
     L.push('')
   }
   if (f?.archetype) L.push(`Archetype: ${f.archetype}`, '')

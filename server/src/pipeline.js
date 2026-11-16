@@ -14,6 +14,7 @@ import { cloudToSplats } from './pointcloud.js'
 import { checkStl } from './verify.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
+import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
 import { writeReport } from './report.js'
@@ -115,7 +116,7 @@ function reviewerConfigured(settings) {
 
 /**
  * ctx: { engine, settings, log(msg), event(obj), stage(name, progress), signal }
- * job: { id, dir, name, description, tolerance, sprayMm, units }
+ * job: { id, dir, name, description, tolerance, sprayMm, units, orientation, checkAxes, axesConfirmed }
  * Returns the result object written to result.json.
  */
 export async function runPipeline(job, ctx) {
@@ -125,6 +126,8 @@ export async function runPipeline(job, ctx) {
   const inputDir = path.join(job.dir, 'input')
   const outDir = path.join(job.dir, 'out')
   fs.mkdirSync(outDir, { recursive: true })
+  // The scan's points of an earlier run are in that run's pose: written again.
+  fs.rmSync(path.join(job.dir, 'scan-points.ply'), { force: true })
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
   const call = (tool, args) => engine.call(tool, args, { signal })
@@ -237,6 +240,17 @@ export async function runPipeline(job, ctx) {
   const align = (await call('align_auto', { level: 'settled' })).json
   writeJson(job.dir, 'align.json', align)
   result.align = { note: align?.note, largestTiltDeg: align?.square?.largest?.tiltDeg }
+  // The person's axes (axes.js), relative to align_auto's pose: levelled on the
+  // bottom in their up direction, the long side laid on +X.
+  result.axes = { up: '+z', x: '+x', words: describeAxes(null) }
+  if (validAxes(job.orientation) && !isIdentity(job.orientation)) {
+    const b = (await call('session_state', {})).json?.scan?.bounds
+    const turned = b ? await tryCall('align_datum', datumArgs(job.orientation, b)) : null
+    if (turned) {
+      result.axes = { ...job.orientation, words: describeAxes(job.orientation) }
+      log(`Axes ${result.axes.words}`)
+    }
+  }
 
   const tri = result.scan?.triangles ?? 0
   if (tri > s.pipeline.maxTriangles) {
@@ -260,6 +274,16 @@ export async function runPipeline(job, ctx) {
     result.warnings.push(`This part is ${hint.sizeMm.join(' × ')} mm, read as millimetres because the file does not say. If the file is in inches, it is ${hint.ifInches.join(' × ')} mm: run it again in inches.`)
   }
   await tryCall('project_save', { path: path.join(outDir, `${base}_prep.bananascan`) })
+  // Asked to check the axes before modelling: stop here, the scan's points
+  // written for the 3D view, until the person confirms or turns them.
+  if (job.checkAxes && !job.axesConfirmed) {
+    await tryCall('export_cloud', { format: 'ply', path: path.join(job.dir, 'scan-points.ply') }, { quiet: true })
+    result.status = 'waiting'
+    result.bounds = bounds
+    writeJson(job.dir, 'result.json', result)
+    log('Waiting: check the axes in the 3D view, then model')
+    return result
+  }
 
   const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa })
   result.tolerance = tol

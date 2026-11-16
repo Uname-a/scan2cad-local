@@ -9,8 +9,10 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { runEdit, runPipeline } from './pipeline.js'
 import { UNITS } from './units.js'
+import { compose, isIdentity } from './axes.js'
 
-const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'failed', 'cancelled'])
+// waiting: stopped before modelling for the person to check the axes.
+const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'failed', 'cancelled', 'waiting'])
 
 export class JobStore {
   constructor({ dir, engine, settings, log = () => {} }) {
@@ -67,8 +69,8 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, outputs, usage, result, source } = job
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, outputs, usage, result, source }
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, result, source } = job
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, result, source }
   }
 
   list() {
@@ -83,7 +85,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, units = null, source = 'upload' }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, source = 'upload' }) {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-')
     const id = `${stamp}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
@@ -97,6 +99,9 @@ export class JobStore {
       sprayMm: Number(sprayMm) > 0 ? Math.min(0.2, Number(sprayMm)) : null,
       // The file's units when the person chose them; null: the file's header, else mm (units.js).
       units: UNITS.includes(units) ? units : null,
+      // Stop before modelling for the axes to be checked (axes.js), and the turn chosen.
+      checkAxes: checkAxes === true,
+      orientation: null,
       status: 'draft',
       stage: null,
       progress: 0,
@@ -159,6 +164,21 @@ export class JobStore {
     this.queue.push({ id, request })
     this.#pump()
     return job
+  }
+
+  /**
+   * Set the part's axes and run it: choice { up, x } as seen on screen, which
+   * shows the pose the job's last run left — composed with the turn before.
+   * Confirms the axes of a job waiting before modelling.
+   */
+  setAxes(id, choice) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    const o = compose(job.orientation, choice)
+    job.orientation = isIdentity(o) ? null : o
+    job.axesConfirmed = true
+    return this.start(id)
   }
 
   /** Run a job again with its file read in other units (the results' "Run again in inches"). */
@@ -232,9 +252,16 @@ export class JobStore {
       },
     }
     try {
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed }
       const result = request ? await runEdit(spec, request, ctx) : await runPipeline(spec, ctx)
       job.before = undefined
+      if (result.status === 'waiting') {
+        // Stopped before modelling: the queue goes on while the person looks.
+        Object.assign(job, { status: 'waiting', stage: 'axes', progress: 25, result: null })
+        job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
+        this.log(id, 'Waiting for the axes to be checked')
+        return
+      }
       job.status = result.status
       job.result = {
         withinT: result.review?.withinT ?? null,

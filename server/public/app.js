@@ -39,11 +39,57 @@ function showDeviation(d) {
   $('#v-dev-stats').innerHTML = parts.join(' ')
 }
 
+// The axes choice under the 3D view: up and the long side as seen on screen,
+// previewed by turning the view; applied by running the job with them.
+let axesKey = null
+async function showAxes(job) {
+  const { DIRS, LABEL, rows, isIdentity, sides } = await import('./axes.js')
+  const waiting = job.status === 'waiting'
+  $('#v-axes').hidden = !(waiting || FINISHED.includes(job.status))
+  const key = `${job.id}/${job.finished}`
+  if (axesKey !== key) {
+    axesKey = key
+    $('#v-up').innerHTML = DIRS.map((d) => `<option value="${d}">${LABEL[d]}</option>`).join('')
+    $('#v-up').value = '+z'
+  }
+  const fillSides = () => {
+    const keep = $('#v-x').value
+    const opts = sides($('#v-up').value)
+    $('#v-x').innerHTML = opts.map((d) => `<option value="${d}">${LABEL[d]}</option>`).join('')
+    $('#v-x').value = opts.includes(keep) ? keep : opts[0]
+  }
+  if (!$('#v-x').options.length || !sides($('#v-up').value).includes($('#v-x').value)) fillSides()
+  const choice = () => ({ up: $('#v-up').value, x: $('#v-x').value })
+  const update = () => {
+    const c = choice()
+    viewer?.setPreview(isIdentity(c) ? null : rows(c))
+    const go = $('#v-axes-go')
+    go.textContent = waiting ? 'Model with these axes' : 'Run again with these axes'
+    go.className = waiting ? 'primary' : ''
+    go.disabled = !waiting && isIdentity(c)
+    $('#v-axes-note').textContent = waiting
+      ? 'Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.'
+      : 'X red · Y green · Z blue. A choice turns the view to show it; running again rebuilds the part with those axes.'
+  }
+  $('#v-up').onchange = () => {
+    fillSides()
+    update()
+  }
+  $('#v-x').onchange = update
+  $('#v-axes-go').onclick = () =>
+    api(`/api/jobs/${job.id}/axes`, { method: 'POST', body: JSON.stringify(choice()) })
+      .then(() => select(job.id))
+      .catch((e) => alert(e.message))
+  update()
+}
+
 async function showViewer(job, files, result) {
   const stl = files.find((f) => /\.stl$/i.test(f.name))
   const wrap = $('#d-viewer-wrap')
-  if (!stl || job.status === 'running' || job.status === 'queued') {
+  const waiting = job.status === 'waiting'
+  if ((!stl && !waiting) || job.status === 'running' || job.status === 'queued') {
     wrap.hidden = true
+    $('#v-axes').hidden = true
     return
   }
   wrap.hidden = false
@@ -69,7 +115,9 @@ async function showViewer(job, files, result) {
           : `At the point clicked: ${mmText(d)} — ${Math.abs(d) <= viewer.deviation().T ? 'within tolerance' : d > 0 ? 'the scan stands outside the part (the part is too small here)' : 'the scan lies inside the part (the part is too big here)'}.`
       })
     }
-    const got = await viewer.show(job.id, stl.name, `${stl.size}-${job.finished ?? ''}`, result?.deviationMap ?? null)
+    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null))
+    if (got) viewer.setPreview(null)
+    await showAxes(job)
     if (!got) return // already shown
     $('#v-pick').textContent = ''
     if (got.deviation && !scanTouched && $('#v-scan').checked) {
@@ -78,7 +126,9 @@ async function showViewer(job, files, result) {
       viewer.setVisible({ model: $('#v-model').checked, scan: false })
     }
     showDeviation(got.deviation)
-    $('#v-note').textContent = got.deviation
+    $('#v-note').textContent = waiting
+      ? 'The scan as aligned, before modelling.'
+      : got.deviation
       ? 'The part coloured by its distance from the scan. Click the part to read the deviation at a point; show the scan’s points to see them coloured the same way.'
       : got.scan
         ? 'The model (solid) with the scan’s points over it: turn it round to check every side was modelled.'
@@ -527,7 +577,7 @@ document.addEventListener('click', (e) => {
 
 // ------------------------------------------------------------------ jobs
 
-const STATUS = { draft: 'draft', queued: 'queued', running: 'running', done: 'met', target_reached: 'target reached', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
+const STATUS = { draft: 'draft', queued: 'queued', running: 'running', waiting: 'check the axes', done: 'met', target_reached: 'target reached', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
 
 function renderJobs() {
   const ul = $('#jobs')
@@ -684,9 +734,10 @@ async function submitFiles(fileList) {
   const tol = $('#next-tol').value
   const spray = Number($('#next-spray').value) || 0
   const units = $('#next-units').value || null
+  const checkAxes = $('#next-axes').checked
   for (const scan of scans) {
     const group = [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes }) })
     selected = job.id
     await refresh()
     for (const f of group) {
@@ -699,6 +750,7 @@ async function submitFiles(fileList) {
   $('#next-tol').value = ''
   $('#next-spray').value = ''
   $('#next-units').value = ''
+  $('#next-axes').checked = false
   $('#next-details').open = false
   await refresh()
   if (selected) select(selected)

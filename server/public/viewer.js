@@ -27,6 +27,11 @@ export function createViewer(el) {
   scene.add(sun)
   const group = new THREE.Group()
   scene.add(group)
+  // The axes the part is measured in: X red, Y green, Z blue, from the origin.
+  const axes = new THREE.AxesHelper(1)
+  axes.material.depthTest = false
+  axes.renderOrder = 2
+  scene.add(axes)
   let model = null
   let points = null
   let marker = null
@@ -66,6 +71,7 @@ export function createViewer(el) {
     const size = box.getSize(new THREE.Vector3())
     const centre = box.getCenter(new THREE.Vector3())
     const r = size.length() / 2
+    axes.scale.setScalar(Math.max(size.x, size.y, size.z) * 0.6)
     const dist = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05
     // From front, right and above, as Banana Scan's iso view.
     const dir = new THREE.Vector3(1, -1.4, 0.9).normalize()
@@ -148,7 +154,7 @@ export function createViewer(el) {
       clear()
       const get = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null), () => null)
       const [stl, partD, scanD] = await Promise.all([
-        get(`/api/jobs/${jobId}/out/${encodeURIComponent(stlName)}`),
+        stlName ? get(`/api/jobs/${jobId}/out/${encodeURIComponent(stlName)}`) : null,
         deviation?.reference ? get(`/api/jobs/${jobId}/deviation/reference`) : null,
         deviation?.scan ? get(`/api/jobs/${jobId}/deviation/scan`) : null,
       ])
@@ -241,6 +247,17 @@ export function createViewer(el) {
     /** Called with { point, d } when the part is clicked; d undefined without readings, NaN where none was near. */
     onPick(fn) {
       onPick = fn
+    },
+    /**
+     * Turn the part on screen as an axes choice would (rows of the rotation,
+     * axes.js), or back as it is (null). The axes stay where they are.
+     */
+    setPreview(rows) {
+      group.matrixAutoUpdate = false
+      if (rows) group.matrix.set(...rows[0], 0, ...rows[1], 0, ...rows[2], 0, 0, 0, 0, 1)
+      else group.matrix.identity()
+      group.matrixWorldNeedsUpdate = true
+      fit()
     },
     setVisible(v) {
       this.visible = v

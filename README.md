@@ -117,6 +117,12 @@ read the deviation at a point, and show the scan's points to see them coloured
 the same way. The shares under it (the part's surface and the scan's points
 within tolerance) are Banana Scan's own readings.
 
+**Axes:** the 3D view shows the part's axes (X red, Y green, Z blue). Choose
+which way is up and which way the long side runs; the view turns to show it,
+and **Run again with these axes** rebuilds the part in that pose. Tick "Let me
+check the axes before modelling" in the details and a job waits after
+alignment, before any AI is used, for **Model with these axes**.
+
 **Features** lists what the part was built from, in order: sketches,
 extrudes, revolves, fillets, holes and the rest, each with its number (an
 extrude's depth, a fillet's radius, a hole's diameter), the sketches'

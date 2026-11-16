@@ -296,7 +296,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     if (p === '/api/engine/log' && m === 'GET') return send(res, 200, { lines: engineLog })
     if (p === '/api/jobs' && m === 'POST') {
       const b = await readJson(req)
-      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units })))
+      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true })))
     }
     let mm = p.match(/^\/api\/jobs\/([\w-]+)$/)
     if (mm && m === 'GET') {
@@ -326,6 +326,16 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const target = jobs.inputPath(j.id, name)
       await streamPipeline(req, fs.createWriteStream(target))
       return send(res, 200, { ok: true, name: path.basename(target), size: fs.statSync(target).size })
+    }
+    // The part's axes as seen on screen: { up, x } (axes.js); runs the job with them.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/axes$/)
+    if (mm && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        return send(res, 200, jobs.summary(jobs.setAxes(mm[1], { up: String(b.up), x: String(b.x) })))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
     }
     // Run a job again with its file read in other units: { units: "in" }.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/units$/)

@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary */
+/* hidden means hidden, whatever display a class gives (.viewer-bar is flex). */
+[hidden] { display: none !important; }
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --dim: #5f6b7a; --line: #e2e6eb;
   --accent: #1f6feb; --accent-ink: #fff; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --soft: #eef3fd;
@@ -181,3 +183,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 /* A part that may be in inches: said, with a way to run it again. */
 .units-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; border: 1px solid var(--warn); border-radius: 8px; background: var(--panel); padding: 8px 10px; margin: 8px 0; font-size: 13px; }
 .units-hint button { margin-left: auto; }
+
+/* Waiting before modelling, and the axes choice under the 3D view. */
+.badge.waiting { color: var(--warn); border-style: dashed; }
+.axes-bar select { width: auto; }
+.axes-bar #v-axes-note { flex-basis: 100%; }

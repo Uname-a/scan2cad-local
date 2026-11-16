@@ -122,7 +122,22 @@ scripts/build-linux.sh           # on Linux → AppImage + .deb
 scripts/build-linux-docker.ps1   # the Linux ones from Windows, in Docker
 ```
 
-`.github/workflows/installers.yml` builds both on GitHub, by hand.
+`.github/workflows/installers.yml` builds both on GitHub; start it from the
+Actions tab. It clones the private `Uname-a/banana-scan`, so it needs a
+repository secret, `BANANA_SCAN_TOKEN`:
+
+1. On GitHub: Settings → Developer settings → Fine-grained tokens →
+   **Generate new token**. For repository access choose **Only select
+   repositories** → `Uname-a/banana-scan`; for permissions, **Contents:
+   Read-only**. Nothing else.
+2. Store it in this repository; the command asks for the token, so it stays
+   out of your shell history:
+
+   ```
+   gh secret set BANANA_SCAN_TOKEN -R Uname-a/scan2cad-local
+   ```
+
+Without the secret, the workflow stops at its first step and says so.
 
 ## License
 

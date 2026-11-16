@@ -94,15 +94,31 @@ test('a model without vision gets no pictures, and is told so', async () => {
   assert.match(t.results[0].content, /without vision/)
 })
 
-test('writing outside the job folder is refused', async () => {
+test('writing outside the job folder is refused, on every platform; inside it is not', async () => {
+  const j = job()
+  const outside = [
+    path.resolve(os.tmpdir(), 'evil.bananascan'), // absolute, elsewhere
+    '../../evil.bananascan', // climbing out of input/ and the job
+    `../../${path.basename(j.dir)}x/evil.bananascan`, // a sibling folder whose name starts with the job's
+  ]
+  for (const p of outside) {
+    const engine = fakeEngine()
+    engine.tools.set('project_save', { name: 'project_save', description: '', inputSchema: {} })
+    const llm = scriptedLlm([
+      { calls: [{ id: 'p', name: 'banana', args: { tool: 'project_save', arguments: { path: p } } }] },
+      { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] },
+    ])
+    await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 5 })
+    assert.ok(!engine.calls.some((c) => c.name === 'project_save'), `${p} refused`)
+  }
   const engine = fakeEngine()
   engine.tools.set('project_save', { name: 'project_save', description: '', inputSchema: {} })
   const llm = scriptedLlm([
-    { calls: [{ id: 'p', name: 'banana', args: { tool: 'project_save', arguments: { path: 'C:/Windows/evil.bananascan' } } }] },
+    { calls: [{ id: 'p', name: 'banana', args: { tool: 'project_save', arguments: { path: 'work/part.bananascan' } } }] },
     { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] },
   ])
-  await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 5 })
-  assert.ok(!engine.calls.some((c) => c.name === 'project_save'))
+  await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 5 })
+  assert.ok(engine.calls.some((c) => c.name === 'project_save'), 'a path inside the job folder is let through')
 })
 
 test('a meta-tool called through banana runs as meant, and an empty tool name gets the right form', async () => {

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The job queue with stand-in runners: runs and changes one at a time, a
+// change that fails leaving the part as it stood, a job waiting for its
+// axes letting the queue go on, runs again in other axes or units, and a
+// service stopped in the middle of a change.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { JobStore } from '../src/jobs.js'
+
+const settings = { get: () => ({}) }
+const finished = (over = {}) => ({ status: 'not_done', review: { withinT: 80 }, tolerance: { T: 0.2 }, route: 'profile', warnings: [], ...over })
+
+/** A store over a fresh folder, with runners scripted per call. */
+function store({ run = async () => finished(), edit = async () => finished() } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-jobs-'))
+  const calls = []
+  const s = new JobStore({
+    dir,
+    engine: null,
+    settings,
+    runners: {
+      run: async (spec, ctx) => {
+        calls.push({ kind: 'run', spec })
+        const result = await run(spec, ctx)
+        // As the pipeline does: a finished run leaves its result.json.
+        if (result.status !== 'waiting') fs.writeFileSync(path.join(spec.dir, 'result.json'), JSON.stringify(result))
+        return result
+      },
+      edit: async (spec, request, ctx) => {
+        calls.push({ kind: 'edit', spec, request })
+        return edit(spec, request, ctx)
+      },
+    },
+  })
+  return { s, dir, calls }
+}
+
+/** A job with an input file, started, and the queue left to finish. */
+async function startedJob(s, opts = {}) {
+  const job = s.create({ name: 'part.stl', ...opts })
+  fs.writeFileSync(s.inputPath(job.id, 'part.stl'), 'solid x')
+  s.start(job.id)
+  await settle(s)
+  return s.get(job.id)
+}
+
+async function settle(s) {
+  for (let i = 0; i < 200 && (s.running || s.queue.length); i++) await new Promise((r) => setTimeout(r, 5))
+}
+
+test('a run finishes with its verdict; a change that fails leaves the part as it stood', async () => {
+  const { s, calls } = store({
+    edit: async () => {
+      throw new Error('After the change there is no closed solid: nothing was exported. Try another value.')
+    },
+  })
+  const job = await startedJob(s)
+  assert.equal(job.status, 'not_done')
+  assert.equal(job.result.withinT, 80)
+  const finishedAt = job.finished
+  s.edit(job.id, { edits: [{ type: 'feature', id: 1, value: 5 }] })
+  assert.ok(['queued', 'running'].includes(s.get(job.id).status), 'the change waits its turn or runs')
+  await settle(s)
+  const after = s.get(job.id)
+  assert.equal(after.status, 'not_done', 'back to how it stood')
+  assert.equal(after.result.withinT, 80, 'its result kept')
+  assert.match(after.error, /^The change was not made: After the change there is no closed solid/)
+  assert.equal(after.before, undefined)
+  assert.ok(after.finished >= finishedAt)
+  assert.deepEqual(calls.map((c) => c.kind), ['run', 'edit'])
+})
+
+test('only a finished part can be changed, and a change not started can be cancelled', async () => {
+  let release
+  const { s } = store({ run: () => new Promise((r) => (release = () => r(finished()))) })
+  const a = s.create({ name: 'a.stl' })
+  fs.writeFileSync(s.inputPath(a.id, 'a.stl'), 'x')
+  s.start(a.id)
+  assert.throws(() => s.edit(a.id, { edits: [] }), /Only a finished part can be changed/)
+  release()
+  await settle(s)
+  // Hold the queue with a second run, so the change waits behind it.
+  const b = s.create({ name: 'b.stl' })
+  fs.writeFileSync(s.inputPath(b.id, 'b.stl'), 'x')
+  s.start(b.id)
+  s.edit(a.id, { revert: true })
+  assert.equal(s.get(a.id).status, 'queued')
+  s.cancel(a.id)
+  assert.equal(s.get(a.id).status, 'not_done', 'a change cancelled before it ran leaves the part as it was')
+  release()
+  await settle(s)
+})
+
+test('a job waiting for its axes lets the queue go on, and confirming runs it with them', async () => {
+  const { s, calls } = store({
+    run: async (spec) => (spec.checkAxes && !spec.axesConfirmed ? { status: 'waiting', warnings: [] } : finished()),
+  })
+  const waiting = s.create({ name: 'w.stl', checkAxes: true })
+  fs.writeFileSync(s.inputPath(waiting.id, 'w.stl'), 'x')
+  const other = s.create({ name: 'o.stl' })
+  fs.writeFileSync(s.inputPath(other.id, 'o.stl'), 'x')
+  s.start(waiting.id)
+  s.start(other.id)
+  await settle(s)
+  assert.equal(s.get(waiting.id).status, 'waiting')
+  assert.equal(s.get(waiting.id).stage, 'axes')
+  assert.equal(s.get(other.id).status, 'not_done', 'the next job ran meanwhile')
+  s.setAxes(waiting.id, { up: '+y', x: '+x' })
+  await settle(s)
+  const done = s.get(waiting.id)
+  assert.equal(done.status, 'not_done')
+  assert.deepEqual(done.orientation, { up: '+y', x: '+x' })
+  const last = calls.at(-1).spec
+  assert.equal(last.axesConfirmed, true)
+  assert.deepEqual(last.orientation, { up: '+y', x: '+x' })
+  // Turned again on screen: composed with the turn before; back to square, no turn kept.
+  s.setAxes(waiting.id, { up: '-y', x: '+x' })
+  await settle(s)
+  assert.equal(s.get(waiting.id).orientation, null)
+})
+
+test('run again in other units', async () => {
+  const { s, calls } = store()
+  const job = await startedJob(s)
+  assert.throws(() => s.rerunInUnits(job.id, 'furlong'), /Units are one of/)
+  s.rerunInUnits(job.id, 'in')
+  await settle(s)
+  assert.equal(s.get(job.id).units, 'in')
+  assert.equal(calls.at(-1).spec.units, 'in')
+})
+
+test('a change under way when the service stopped is not made: the part is as it stood', async () => {
+  const { s, dir } = store()
+  const job = await startedJob(s)
+  s.edit(job.id, { instruction: 'make it 8 mm' })
+  // As the service stopping now leaves it on disk: the change queued, the part's state kept in before.
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, job.id, 'job.json'), 'utf8'))
+  assert.ok(['queued', 'running'].includes(saved.status))
+  assert.equal(saved.stage, 'instruction')
+  assert.equal(saved.before.status, 'not_done')
+  const reopened = new JobStore({ dir, engine: null, settings, runners: { run: async () => finished(), edit: async () => finished() } })
+  const back = reopened.get(job.id)
+  assert.equal(back.status, 'not_done')
+  assert.match(back.error, /stopped before the change was made/)
+  await settle(s)
+})

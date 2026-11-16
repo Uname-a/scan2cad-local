@@ -15,11 +15,13 @@ import { compose, isIdentity } from './axes.js'
 const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'failed', 'cancelled', 'waiting'])
 
 export class JobStore {
-  constructor({ dir, engine, settings, log = () => {} }) {
+  /** runners: { run, edit } in place of the pipeline's, for tests. */
+  constructor({ dir, engine, settings, log = () => {}, runners = { run: runPipeline, edit: runEdit } }) {
     this.dir = dir
     this.engine = engine
     this.settings = settings
     this.syslog = log
+    this.runners = runners
     this.jobs = new Map()
     /** { id } for a run, { id, request } for an edit of a finished part. */
     this.queue = []
@@ -253,7 +255,7 @@ export class JobStore {
     }
     try {
       const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed }
-      const result = request ? await runEdit(spec, request, ctx) : await runPipeline(spec, ctx)
+      const result = request ? await this.runners.edit(spec, request, ctx) : await this.runners.run(spec, ctx)
       job.before = undefined
       if (result.status === 'waiting') {
         // Stopped before modelling: the queue goes on while the person looks.

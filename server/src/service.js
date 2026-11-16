@@ -443,7 +443,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     // --- static UI
     const rel = p === '/' ? 'index.html' : p.slice(1)
     const f = path.resolve(PUBLIC_DIR, rel)
-    if (!f.startsWith(path.resolve(PUBLIC_DIR)) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(res, 404, 'Not found')
+    if (!f.startsWith(path.resolve(PUBLIC_DIR) + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(res, 404, 'Not found')
     res.writeHead(200, { 'Content-Type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' })
     fs.createReadStream(f).pipe(res)
   }

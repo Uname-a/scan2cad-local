@@ -167,7 +167,9 @@ function guardArgs(tool, args, jobDir) {
   if (BLOCKED_TOOLS.has(tool)) return `${tool} is reserved for the pipeline: the scan is already open. Work on it as it is.`
   if (args && typeof args.path === 'string' && tool !== 'bananascan_read') {
     const p = path.resolve(path.isAbsolute(args.path) ? args.path : path.join(jobDir, 'input', args.path))
-    if (!p.startsWith(path.resolve(jobDir))) return `Write files only inside the job folder (${jobDir}).`
+    // Inside the folder itself: a sibling whose name starts with the job's (…-3c3596x) is outside.
+    const inside = path.resolve(jobDir)
+    if (p !== inside && !p.startsWith(inside + path.sep)) return `Write files only inside the job folder (${jobDir}).`
   }
   return null
 }

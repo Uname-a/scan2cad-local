@@ -373,6 +373,17 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         const b = await readJson(req)
         try {
           if (b.revert === true) return send(res, 200, jobs.summary(jobs.edit(j.id, { revert: true })))
+          if (typeof b.instruction === 'string') {
+            // A change in words, made by the AI model (pipeline.js runEdit).
+            const instruction = b.instruction.replace(/[ --]/g, '').trim()
+            if (!instruction) throw new Error('Say what to change.')
+            if (instruction.length > 2000) throw new Error('Keep the instruction under 2000 characters.')
+            const cfg = settings.get()
+            const local = Boolean(PROVIDERS[cfg.llm.provider]?.local)
+            if (!cfg.pipeline.useLlm || !cfg.llm.model) throw new Error('No AI model is set up: choose one in Settings → AI model.')
+            if (!local && PROVIDERS[cfg.llm.provider]?.needsKey !== false && !settings.keyFor(cfg.llm.provider)) throw new Error(`No API key for ${PROVIDERS[cfg.llm.provider]?.label ?? cfg.llm.provider}: add it in Settings → AI model.`)
+            return send(res, 200, jobs.summary(jobs.edit(j.id, { instruction })))
+          }
           if (!fs.existsSync(treeFile)) throw new Error('This part has no feature tree saved: run it again to get one.')
           planEdits(JSON.parse(fs.readFileSync(treeFile, 'utf8')), b.edits)
           return send(res, 200, jobs.summary(jobs.edit(j.id, { edits: b.edits })))

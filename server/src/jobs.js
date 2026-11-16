@@ -138,7 +138,8 @@ export class JobStore {
   }
 
   /**
-   * Change a finished part: request { edits } (model.js) or { revert: true }.
+   * Change a finished part: request { edits } (model.js), { instruction } (the
+   * model makes a change described in words) or { revert: true }.
    * The job runs again from its project, and goes back to how it stood if
    * the change cannot be made.
    */
@@ -148,7 +149,7 @@ export class JobStore {
     if (!['done', 'target_reached', 'not_done'].includes(job.status)) throw new Error('Only a finished part can be changed.')
     if (!fs.existsSync(path.join(this.dir, id, 'result.json'))) throw new Error('This job has no result to change.')
     job.before = { status: job.status, stage: job.stage, progress: job.progress, finished: job.finished }
-    Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : 'edit', progress: 0, error: null })
+    Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : request.instruction ? 'instruction' : 'edit', progress: 0, error: null })
     this.#save(job)
     this.queue.push({ id, request })
     this.#pump()

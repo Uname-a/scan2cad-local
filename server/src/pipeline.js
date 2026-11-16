@@ -294,15 +294,47 @@ export function projectFiles(dir, name) {
   return { base, project: path.join(dir, 'out', `${base}.bananascan`), asBuilt: path.join(dir, 'out', `${base}_as-built.bananascan`) }
 }
 
+/** Model turns an instruction may take, at most (and never more than the settings' budget). */
+export const INSTRUCTION_STEPS = 25
+
+/** What the model is told with a person's instruction: their words, the part as it stands, and what was done before. */
+export function instructionMessage({ job, result, tree, instruction, maxSteps }) {
+  const r = result.review ?? {}
+  const finish = result.agent?.finish
+  const features = (tree?.features ?? [])
+    .map((f) => `- ${f.id} ${f.name} (${f.kind}${f.status !== 'ok' ? `, ${f.status}` : ''})${f.value !== undefined ? ` ${f.label} ${f.value} ${f.unit}${f.expr ? ` = ${f.expr}` : ''}` : ''}${f.dimensions?.length ? `; dimensions: ${f.dimensions.map((d) => `${d.id} ${d.label} ${d.value} ${d.unit}`).join(', ')}` : ''}`)
+    .join('\n')
+  const params = (tree?.parameters ?? []).map((p) => `- ${p.name} = ${p.expression} (${p.value} ${p.unit ?? ''})`).join('\n')
+  return [
+    `The person asks: "${instruction}"`,
+    '',
+    `Part: ${job.name}${job.description ? ` — the person's description: ${job.description}` : ''}`,
+    `Tolerance T: ±${result.tolerance?.T ?? '?'} mm. Last review: ${r.withinT ?? '?'} % of the scan within ±T, rms ${r.rms ?? '?'} mm${r.target ? `; plan target ${r.target.target} %, got ${r.target.got} %` : ''}.`,
+    `Built by: ${result.route ?? '?'}.${finish?.summary ? ` The model's summary then: ${String(finish.summary).slice(0, 800)}` : ''}`,
+    finish?.inferred?.length ? `Inferred then (not seen by the scanner): ${finish.inferred.map((i) => `${i.region} (${i.evidence})`).join('; ').slice(0, 1200)}` : '',
+    result.edits?.length ? `Changed by hand since: ${result.edits.map((e) => (e.instruction ? `"${e.instruction}" → ${(e.changes ?? []).join('; ')}` : (e.changes ?? []).join('; '))).join(' | ').slice(0, 1500)}` : '',
+    '',
+    'Feature tree now:',
+    features || '- (not read)',
+    params ? `\nParameters:\n${params}` : '',
+    '',
+    `Budget: about ${maxSteps} turns. Make the change asked for, check it, and finish with what you changed.`,
+  ]
+    .filter((l) => l !== '')
+    .join('\n')
+}
+
 /**
  * Change a finished part: open its project, make the edits (parameters,
- * features' numbers, sketch dimensions — model.js), and finish it as a run
- * does — reviewed, exported, checked, reported. request: { edits } or
- * { revert: true }, back to the part as first built. The first edit keeps
- * the project as built beside it, which revert opens.
+ * features' numbers, sketch dimensions — model.js) or have the model make a
+ * change the person describes in words, and finish it as a run does —
+ * reviewed, exported, checked, reported. request: { edits }, { instruction }
+ * or { revert: true }, back to the part as first built. The first change
+ * keeps the project as built beside it, which revert opens.
  */
 export async function runEdit(job, request, ctx) {
   const { engine, settings, log, stage, signal } = ctx
+  const event = ctx.event ?? (() => {})
   const outDir = path.join(job.dir, 'out')
   const { base, project, asBuilt } = projectFiles(job.dir, job.name)
   const result = JSON.parse(fs.readFileSync(path.join(job.dir, 'result.json'), 'utf8'))
@@ -327,9 +359,44 @@ export async function runEdit(job, request, ctx) {
   await call('session_reset', { discard: true })
   await call('project_load', { path: from, discard: true })
   let changes
+  let instructionRecord = null
   if (request.revert) {
     changes = ['back to the part as first built']
     log('Opened the part as first built')
+  } else if (request.instruction) {
+    // The person's words, made by the model: the same agent, told to change only what was asked.
+    stage('model', 20)
+    const chosen = await configureLlm(settings, { log, warn: (w) => log(w) })
+    if (!chosen) throw new Error('No AI model is set up: choose one in Settings → AI model.')
+    const s = settings.get()
+    const maxSteps = Math.max(5, Math.min(INSTRUCTION_STEPS, s.llm.maxSteps || INSTRUCTION_STEPS))
+    const tree = await readModel(call).catch(() => null)
+    if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
+    log(`Asking ${chosen.llm.label}: "${request.instruction}"`)
+    const agent = await runAgent({
+      engine,
+      llm: chosen.llm,
+      job: { id: job.id, dir: job.dir, name: job.name },
+      maxSteps,
+      contextTokens: chosen.contextTokens,
+      signal,
+      log,
+      instruction: true,
+      onEvent: (e) => {
+        event({ ...e, type: 'agent', subtype: e.type })
+        if (e.type === 'usage') stage('model', Math.min(80, 20 + Math.round((60 * e.usage.turns) / maxSteps)))
+      },
+      context: instructionMessage({ job, result, tree, instruction: request.instruction, maxSteps }),
+    })
+    if (agent.error) throw new Error(`The model stopped: ${agent.error}`)
+    const fin = agent.finish
+    if (!fin) throw new Error(`The model used its ${maxSteps} turns without finishing: nothing was changed.`)
+    // Nothing made: the part stays as it was, files and all.
+    if (fin.status !== 'met' && !fin.changes?.length) throw new Error(`the model found no way to make it — ${String(fin.summary ?? 'it gave no reason').slice(0, 400)}`)
+    changes = fin.changes?.length ? fin.changes.map(String) : [String(fin.summary ?? 'no change described').slice(0, 300)]
+    instructionRecord = { instruction: request.instruction, status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, usage: agent.usage, assumptions: fin.assumptions ?? [] }
+    for (const c of changes) log(`Changed: ${c}`)
+    if (fin.status !== 'met') log(`The model could not fully make the change: ${String(fin.summary ?? '').slice(0, 400)}`)
   } else {
     stage('edit', 30)
     // Planned against the tree as it stands now, not as last saved.
@@ -341,7 +408,7 @@ export async function runEdit(job, request, ctx) {
   const check = (await tryCall('reverse_body_check', {}))?.json
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
   if (!(check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)) throw new Error('After the change there is no closed solid: nothing was exported. Try another value.')
-  result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes }]
+  result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
   return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, exportStl: settings.get().pipeline.exportStl, isMet: (target) => target?.met === true })

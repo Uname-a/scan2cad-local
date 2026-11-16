@@ -119,6 +119,14 @@ parameter. A change that cannot be built leaves the part as it was. The part
 as first built is kept as `_as-built.bananascan`; **Back to the part as
 built** returns to it.
 
+**Ask for a change** (above the features) takes the change in words: "make
+the two mounting holes Ø8 mm, through", "add a 1 mm fillet on the top edges".
+The AI model opens the part's project and makes that change, and only that,
+with the fewest edits. It checks the solid and reviews it against the scan,
+and the part is exported again. Your words outrank the scan. A change the
+model cannot make leaves the part as it was and says why. It takes up to
+25 model turns, or fewer if the turn budget is lower.
+
 ### Optional settings
 
 - **Second opinion**: a second model, from any provider, reviews the finished

@@ -145,3 +145,39 @@ test('the wrap-up warning leaves room: at 70 turns it comes with at least 10 lef
   const at = llm.seen.findIndex((msgs) => msgs.some((m) => m.role === 'user' && /^Budget:/.test(m.content?.[0]?.text ?? '')))
   assert.ok(at > 0 && 70 - at >= 10, `warned with ${70 - at} turns left`)
 })
+
+test('a change asked in words: its own prompt, no sending back to chase the score, and the changes listed', async () => {
+  const { instructionMessage } = await import('../src/pipeline.js')
+  const engine = fakeEngine()
+  // A finish that is not "met": a run would be sent back once to close the verdict; a change is not.
+  const llm = scriptedLlm([
+    { calls: [{ id: 'a', name: 'banana', args: { tool: 'reverse_body_review', arguments: { tolerance: 0.2 } } }] },
+    { calls: [{ id: 'b', name: 'finish', args: { status: 'met', summary: 'Bore widened.', changes: ['Ø6.0 → Ø8.0 mm bore'] } }] },
+  ])
+  const message = instructionMessage({
+    job: { name: 'bracket', description: 'fridge bracket' },
+    result: { tolerance: { T: 0.2 }, review: { withinT: 80.3, rms: 0.25 }, route: 'profile', edits: [{ changes: ['Body z: depth 30'] }] },
+    tree: { features: [{ id: 6, name: 'Body z', kind: 'extrude', status: 'ok', value: 20.56, unit: 'mm', label: 'depth' }, { id: 1, name: 'Sketch x', kind: 'sketch', status: 'ok', dimensions: [{ id: 35, label: 'length of line 3', value: 15, unit: 'mm' }] }], parameters: [{ name: 'h', expression: '21', value: 21, unit: 'mm' }] },
+    instruction: 'Make the bore 8 mm',
+    maxSteps: 25,
+  })
+  assert.match(message, /^The person asks: "Make the bore 8 mm"/)
+  assert.match(message, /6 Body z \(extrude\) depth 20.56 mm/)
+  assert.match(message, /35 length of line 3 15 mm/)
+  assert.match(message, /h = 21/)
+  assert.match(message, /Changed by hand since: Body z: depth 30/)
+  const reviewer = { label: 'second', chat: async () => assert.fail('no second opinion on a change asked for') }
+  const r = await runAgent({ engine, llm, reviewer, job: job(), context: message, maxSteps: 25, instruction: true })
+  assert.deepEqual(r.finish.changes, ['Ø6.0 → Ø8.0 mm bore'])
+  assert.equal(r.usage.turns, 2)
+  // Only the model's own review: none added to check the plan's verdict.
+  assert.equal(engine.calls.filter((c) => c.name === 'reverse_body_review').length, 1)
+})
+
+test('the instruction prompt says to change only what was asked, and the person outranks the scan', async () => {
+  const { instructionPrompt } = await import('../src/agent.js')
+  const p = instructionPrompt({ maxSteps: 25 })
+  assert.match(p, /Change what was asked and nothing else/)
+  assert.match(p, /The person's words outrank the scan/)
+  assert.match(p, /change nothing — undo what you tried/)
+})

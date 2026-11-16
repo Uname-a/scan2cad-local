@@ -49,7 +49,11 @@ export function renderReport(r) {
     // Numbers changed after the build, on the results page: the score above
     // is the part as changed.
     L.push('## Changed by hand', '', 'The score and files are for the part as changed. The project as first built is kept beside it (`_as-built.bananascan`).', '')
-    for (const e of r.edits) L.push(`- ${e.at.replace('T', ' ').slice(0, 16)}: ${e.changes.join('; ')}`)
+    for (const e of r.edits) {
+      const when = e.at.replace('T', ' ').slice(0, 16)
+      if (e.instruction) L.push(`- ${when}: asked "${e.instruction}" — ${e.changes.join('; ')} (by ${e.model}${e.status !== 'met' ? ', not fully made' : ''})`)
+      else L.push(`- ${when}: ${e.changes.join('; ')}`)
+    }
     L.push('')
   }
   if (f?.inferred?.length) {

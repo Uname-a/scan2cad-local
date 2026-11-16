@@ -7,6 +7,11 @@
 // The model gets four tools — one Banana Scan call, a batch, the tool
 // catalogue, and finish — rather than 150 schemas, which keeps every turn a
 // few thousand tokens of tools instead of fifty thousand.
+//
+// The same agent makes a person's change to a finished part
+// (instructionPrompt): the part's project is open, the person says what to
+// change, and the model makes that change — and only that — checks it, and
+// lists what it changed.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -60,6 +65,35 @@ How to work
 10. Budget: about ${maxSteps} model turns in all. Group independent calls with banana_batch. When told the budget is nearly spent: stop adding features; make sure the best body is visible and valid, run a final reverse_body_review, close its verdict (rule 12), and call finish.
 11. finish exactly once, honestly: status "met" only when the last reverse_body_review's plan verdict says met; otherwise "not_done" with what is still open. Report the review's own numbers — no rounding up.
 12. Close the verdict, honestly, before finishing. The review's target.next lists what keeps it open besides the score: a feature removed after failing and not built again — build it another way, or, when another built feature made it needless, reverse_plan_replace { removed, by, reason }; a feature patch over T — model it, or, only when it truly is warp, lettering or scan noise and not the part's geometry, record the region skipped with that reason (reverse_plan_set or reverse_plan_update). Never skip, replace or remove real geometry to turn the verdict to met.`
+}
+
+/**
+ * The prompt for a change asked of a finished part: the person's words come
+ * first, the part is already built, and the model changes what was asked and
+ * nothing else, with the fewest edits, then checks it.
+ */
+export function instructionPrompt({ maxSteps, limits = agentLimits() }) {
+  const MAX_RESULT_CHARS = limits.resultChars
+  return `You are the reverse-engineering engineer inside scanlocal, on the user's own computer. A scan has already been rebuilt as a parametric CAD solid in Banana Scan. The person has looked at it and asks for a change, in their words, in the first message. Make that change.
+
+You drive Banana Scan through tools:
+- banana: call one Banana Scan tool by name with its arguments.
+- banana_batch: several Banana Scan calls in one go, in order (bananascan_batch).
+- banana_tools: list the Banana Scan tools (no names), or give the full input schema of named ones. Look a tool up before its first use.
+- finish: end with what you changed, honestly.
+
+The part's project is open: the scan, its alignment, the feature list, parameters, plan and notes as they were left. The first message gives the instruction, the feature tree and the last review.
+
+How to work
+1. Understand the instruction against the part: reverse_feature_list (brief, then the features concerned in full), reverse_parameter_list, reverse_body_describe, and pictures (view_render, section_render) where they help to find what the person means. "That hole", "the top edge", "the missing fillet": find it from its position, size and kind; when it truly cannot be told which, choose the likeliest, say so in finish.assumptions.
+2. Change what was asked and nothing else. Prefer the smallest edit: a parameter (reverse_parameter_set), a feature's field (reverse_feature_update), a sketch dimension, one new feature (reverse_feature_add, e.g. fillet, chamfer, hole) — never rebuild features the instruction does not concern. Read guide_read sections only for what you need (topics "model" and "scan-to-cad").
+3. The person's words outrank the scan: a size they give is the size, even off the scan. Measure from the scan only where the instruction refers to it ("as the scan shows", "match the other side").
+4. Check: reverse_body_check (one closed solid, no voids) after the change, then one reverse_body_review { tolerance: T }. Do not chase the score: a change asked for may move the part off the scan; say by how much.
+5. When the instruction cannot be done (nothing matches, the kernel refuses every way), change nothing — undo what you tried (history_undo) — and finish with not_done and why.
+6. Files: never call scan_open, session_reset, project_load or bananascan_open. Do not export: after finish the app exports the visible solid bodies itself, so leave exactly the final part visible.
+7. Context: answers over ${MAX_RESULT_CHARS} characters are cut, the full answer saved to a file named in the cut answer (read on with bananascan_read). Prefer brief detail levels.${limits.small ? ` Your context is small: read one guide section at a time, one picture at a time, short messages.` : ''}
+8. Budget: about ${maxSteps} model turns. Group independent calls with banana_batch.
+9. finish exactly once: status "met" when the change asked for is made and the part is one valid solid, otherwise "not_done" with why; changes lists each change in the person's terms with the numbers ("Ø6.0 → Ø8.0 mm bore through the base"), summary says how the part now compares with the scan.`
 }
 
 function agentTools() {
@@ -117,6 +151,7 @@ function agentTools() {
           skipped: { type: 'array', items: { type: 'object', properties: { region: { type: 'string' }, reason: { type: 'string' } }, required: ['region', 'reason'] } },
           assumptions: { type: 'array', items: { type: 'string' } },
           open: { type: 'array', items: { type: 'string' }, description: 'What is not done, with numbers.' },
+          changes: { type: 'array', items: { type: 'string' }, description: 'For a change asked by the person: each change made, in their terms, with numbers.' },
         },
         required: ['status', 'summary'],
       },
@@ -139,13 +174,15 @@ function guardArgs(tool, args, jobDir) {
 
 /**
  * Run the agent. Returns { finish, steps, usage, error? }.
- * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent }
+ * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
+ *   instruction? } — instruction: a person's change to a finished part (instructionPrompt); no second opinion
+ *   and no sending back to close the plan's verdict: the change asked for is the goal, not the score.
  */
 export async function runAgent(opts) {
   const { engine, llm, job, maxSteps, signal, log = () => {}, onEvent = () => {} } = opts
   const limits = agentLimits(opts.contextTokens)
   const MAX_RESULT_CHARS = limits.resultChars
-  const system = systemPrompt({ maxSteps, limits })
+  const system = opts.instruction ? instructionPrompt({ maxSteps, limits }) : systemPrompt({ maxSteps, limits })
   const tools = agentTools()
   const workDir = path.join(job.dir, 'agent')
   const overflowDir = path.join(job.dir, 'input', 'banana-scan-work', 'answers')
@@ -265,7 +302,17 @@ export async function runAgent(opts) {
       // Warned with room to finish properly: a review, the verdict closed, finish.
       if (!warnedLow && left <= Math.max(10, Math.round(maxSteps * 0.15))) {
         warnedLow = true
-        messages.push({ role: 'user', content: [{ type: 'text', text: `Budget: ${left} turns left. Stop adding features and wrap up: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.` }] })
+        messages.push({
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: opts.instruction
+                ? `Budget: ${left} turns left. Wrap up: the part one valid solid (reverse_body_check), one reverse_body_review, then finish with what you changed.`
+                : `Budget: ${left} turns left. Stop adding features and wrap up: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.`,
+            },
+          ],
+        })
       }
       if (chars > limits.contextChars) await handOver()
 
@@ -312,7 +359,7 @@ export async function runAgent(opts) {
       // A finish whose score meets the plan's target but whose verdict is open
       // (a feature removed and not replaced, a patch over T): sent back once,
       // with the verdict's own list, while there are turns to do it in.
-      if (finish && !verdictPassed && finish.status !== 'met' && maxSteps - usage.turns >= 3) {
+      if (finish && !opts.instruction && !verdictPassed && finish.status !== 'met' && maxSteps - usage.turns >= 3) {
         verdictPassed = true
         const target = (await engine.call('reverse_body_review', { picture: false, places: 3 }, { signal }).catch(() => null))?.json?.target
         if (target && target.met === false && Number(target.got) >= Number(target.target) && target.next) {
@@ -330,7 +377,7 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
       }
 
       // A second opinion once, before accepting a finish that is not met.
-      if (finish && opts.reviewer && !reviewed && finish.status !== 'met' && maxSteps - usage.turns > 8) {
+      if (finish && opts.reviewer && !opts.instruction && !reviewed && finish.status !== 'met' && maxSteps - usage.turns > 8) {
         reviewed = true
         const advice = await secondOpinion({ engine, reviewer: opts.reviewer, finish, signal, log, addUsage })
         if (advice) {

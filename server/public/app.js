@@ -131,7 +131,14 @@ function renderTree(job, data) {
     .join('')
   const edits = data.edits ?? []
   $('#t-history-wrap').hidden = !edits.length
-  $('#t-history').innerHTML = edits.map((e) => `<li><time class="dim">${new Date(e.at).toLocaleString()}</time> — ${esc(e.changes.join('; '))}</li>`).join('')
+  $('#t-history').innerHTML = edits
+    .map((e) => {
+      const when = `<time class="dim">${new Date(e.at).toLocaleString()}</time>`
+      if (!e.instruction) return `<li>${when} — ${esc(e.changes.join('; '))}</li>`
+      const turns = e.usage ? ` · ${e.usage.turns} turns${e.usage.costKnown && e.usage.cost ? ` · ${e.usage.cost.toFixed(2)}` : ''}` : ''
+      return `<li>${when} — asked “${esc(e.instruction)}”: ${esc(e.changes.join('; '))}${e.status !== 'met' ? ' <span class="pill warn">not fully made</span>' : ''} <span class="dim">(${esc(e.model ?? '')}${turns})</span></li>`
+    })
+    .join('')
   $('#t-revert').hidden = !data.canRevert
   const fields = t.parameters.length + t.features.filter((f) => f.editable).length + t.features.reduce((n, f) => n + (f.dimensions?.filter((d) => d.editable).length ?? 0), 0)
   tree.fields = fields
@@ -158,8 +165,18 @@ function trackChanges() {
   $('#t-discard').hidden = busy || n === 0
   $('#t-revert').disabled = busy
   for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy
+  // Asking for a change in words: only with an AI model set up.
+  const llm = state?.settings?.llm
+  const hasModel = Boolean(state?.settings?.pipeline?.useLlm && llm?.model)
+  $('#t-ask').disabled = busy || !hasModel
+  $('#t-ask-go').disabled = busy || !hasModel || !$('#t-ask').value.trim()
+  $('#t-ask-model').textContent = hasModel
+    ? `The AI model (${llm.model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.`
+    : 'Needs an AI model: choose one in Settings → AI model.'
   $('#t-note').textContent = busy
-    ? 'Rebuilding the part with your changes…'
+    ? tree?.asking
+      ? 'The AI model is making your change…'
+      : 'Rebuilding the part with your changes…'
     : n
       ? `${n} change${n === 1 ? '' : 's'}: rebuilding exports the STEP and STL again and measures the part against the scan.`
       : tree?.fields
@@ -169,9 +186,10 @@ function trackChanges() {
 
 async function showTree(job) {
   const wrap = $('#d-tree')
-  const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'revert', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
+  const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'revert', 'instruction', 'model', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
   if (busy) {
     tree.busy = true
+    if (['instruction', 'model'].includes(job.stage)) tree.asking = true
     trackChanges()
     return
   }
@@ -225,6 +243,15 @@ async function sendTree(body) {
   }
 }
 $('#t-apply').onclick = () => sendTree({ edits: treeEdits() })
+$('#t-ask').addEventListener('input', () => trackChanges())
+$('#t-ask-go').onclick = async () => {
+  const instruction = $('#t-ask').value.trim()
+  if (!instruction) return
+  tree.asking = true
+  await sendTree({ instruction })
+  if (tree?.busy) $('#t-ask').value = ''
+  else tree.asking = false
+}
 $('#t-revert').onclick = () => {
   if (confirm('Go back to the part as it was first built? Your changes to it are undone, and the STEP and STL are exported again.')) sendTree({ revert: true })
 }

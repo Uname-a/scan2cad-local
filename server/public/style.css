@@ -171,3 +171,9 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .device .why { margin: 2px 0 0; color: var(--ink); }
 .device .why:empty { display: none; }
 .setup-local .device { margin-top: 2px; }
+/* Asking the AI model for a change to the finished part. */
+.tree .ask { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 8px 10px; }
+.tree .ask label { font-weight: 600; font-size: 13px; }
+.tree .ask textarea { resize: vertical; min-height: 2.6em; }
+.tree .ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.tree .ask-row button { margin-left: auto; }

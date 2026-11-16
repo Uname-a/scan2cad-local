@@ -584,6 +584,13 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   const target = result.review?.target
   const reached = Boolean(target && Number(target.got) >= Number(target.target))
   result.status = isMet(target) ? 'done' : reached ? 'target_reached' : 'not_done'
+  // Changed after the build, by hand or in words: the person's changes outrank
+  // the scan, so the part is "changed", not judged by a scan its changes leave
+  // on purpose. What the scan check reads now is kept beside it.
+  if (result.edits?.length) {
+    result.scanVerdict = result.status
+    result.status = 'changed'
+  } else delete result.scanVerdict
   result.finished = new Date().toISOString()
   stage('report', 98)
   writeJson(dir, 'result.json', result)

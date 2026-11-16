@@ -11,8 +11,13 @@ export function renderReport(r) {
   const f = r.agent?.finish
   const L = []
   L.push(`# ${r.name} — scan to CAD report`, '')
-  const verdict = r.status === 'done' ? 'met' : r.status === 'target_reached' ? 'target reached, verdict open' : 'not done'
+  const words = (s) => (s === 'done' ? 'met' : s === 'target_reached' ? 'target reached, verdict open' : 'not done')
+  const verdict = r.status === 'changed' ? 'changed after the build' : words(r.status)
   L.push(`**Verdict: ${verdict}** · route: ${r.route}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
+  if (r.status === 'changed') {
+    const s = r.review ?? {}
+    L.push(`The part was changed after it was built (see "Changed by hand"): the changes outrank the scan, so it is not judged by it. Against the scan it now reads ${n(s.withinT, 1)} % within ±${n(r.tolerance?.T)} mm — ${words(r.scanVerdict)} by the plan's measure. "Back to the part as built" returns to the build and its own verdict.`, '')
+  }
   if (r.status === 'target_reached') {
     const t = r.review.target
     L.push(`The score meets the plan's target — ${n(t.got, 1)} % of the scan within ±${n(t.tolerance ?? r.tolerance?.T)} mm against ${n(t.target, 0)} % — but the plan's verdict is still open: ${t.next ?? 'see below'}`, '')

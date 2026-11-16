@@ -239,7 +239,7 @@ async function showViewer(job, files, result) {
 // key number, the sketches' dimensions — changed here and rebuilt by the job.
 let tree = null // { key, jobId, data }
 const KIND_WORDS = { boolean: 'combine', extract: 'block', cutPlane: 'cut', deleteFace: 'delete face', moveFace: 'move face', moveBody: 'move body', offsetBody: 'offset' }
-const FINISHED = ['done', 'target_reached', 'not_done']
+const FINISHED = ['done', 'target_reached', 'not_done', 'changed']
 
 function fieldInput({ type, id, sketch, value, number }) {
   const attrs = `data-type="${type}" data-id="${id}"${sketch !== undefined ? ` data-sketch="${sketch}"` : ''} data-orig="${esc(value)}" value="${esc(value)}"`
@@ -673,7 +673,7 @@ document.addEventListener('click', (e) => {
 
 // ------------------------------------------------------------------ jobs
 
-const STATUS = { draft: 'draft', queued: 'queued', running: 'running', waiting: 'check the axes', done: 'met', target_reached: 'target reached', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
+const STATUS = { draft: 'draft', queued: 'queued', running: 'running', waiting: 'check the axes', done: 'met', target_reached: 'target reached', changed: 'changed', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
 
 function renderJobs() {
   const ul = $('#jobs')
@@ -731,7 +731,10 @@ function renderDetail() {
   if (result?.stl) st.push(stat('STL', result.stl.manifold ? 'watertight' : 'open edges'))
   if (result?.agent?.finish?.inferred?.length) st.push(stat('inferred regions', String(result.agent.finish.inferred.length)))
   const u = job.usage || result?.agent?.usage
-  if (u) st.push(stat('model turns', `${u.turns}${u.costKnown && u.cost ? ` · $${u.cost.toFixed(2)}` : ''}`))
+  if (u) st.push(stat(job.spent?.runs > 1 ? 'model turns, last run' : 'model turns', `${u.turns}${u.costKnown && u.cost ? ` · ${u.cost.toFixed(2)}` : ''}`))
+  // The part's whole spend, over every run and change.
+  if (job.spent?.runs > 1) st.push(stat(`model cost in all, ${job.spent.runs} runs and changes`, `${job.spent.costKnown ? '' : 'at least '}${job.spent.cost.toFixed(2)}`))
+  if (job.status === 'changed') st.push(stat('changed after the build', `${result?.edits?.length ?? 0} change${result?.edits?.length === 1 ? '' : 's'}`))
   $('#d-stats').innerHTML = st.join('')
   // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
   const hint = result?.unitsHint

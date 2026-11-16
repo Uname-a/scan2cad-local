@@ -97,3 +97,9 @@ test('the report says what was dimensioned', () => {
   assert.match(md, /Dimensioned for editing: 22 sketch dimensions, each as measured to 0\.01 mm; parameters `len_y` drive/)
   assert.match(md, /Sketch z was left without dimensions: it would not solve\./)
 })
+
+test('a part changed after the build is reported as changed, with what the scan check reads now', () => {
+  const md = renderReport({ name: 'p', status: 'changed', scanVerdict: 'not_done', route: 'agent', agent: { model: 'm' }, prep: [], warnings: [], tolerance: { T: 0.2 }, review: { withinT: 84.3 }, edits: [{ at: 't', changes: ['arm +10 mm'], instruction: 'make the arm 10 mm longer', status: 'met', model: 'm' }] })
+  assert.match(md, /\*\*Verdict: changed after the build\*\*/)
+  assert.match(md, /it now reads 84\.3 % within ±0\.2 mm — not done by the plan's measure/)
+})

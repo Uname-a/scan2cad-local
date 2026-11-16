@@ -77,7 +77,7 @@ main { padding: 20px; max-width: 1400px; margin: 0 auto; }
 .jobs .jbar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .jobs .jbar i { display: block; height: 100%; background: var(--accent); }
 .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); align-self: center; }
-.badge.done { color: var(--ok); } .badge.target_reached { color: var(--ok); border-style: dashed; } .badge.not_done { color: var(--warn); } .badge.failed { color: var(--bad); } .badge.running, .badge.queued { color: var(--accent); }
+.badge.done { color: var(--ok); } .badge.target_reached { color: var(--ok); border-style: dashed; } .badge.not_done { color: var(--warn); } .badge.changed { color: var(--accent); } .badge.failed { color: var(--bad); } .badge.running, .badge.queued { color: var(--accent); }
 
 .empty p { color: var(--dim); max-width: 60ch; }
 .d-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; }

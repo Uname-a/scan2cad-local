@@ -159,9 +159,10 @@ Found in a review of the project on 16 November 2026, after the features above w
 | # | What | Why |
 |---|---|---|
 | F2 | **Release a new version** | The version has been 0.1.0 since the start, and the installer on this computer predates today's features. Bump it, write the changes since, and build both installers with the workflow. |
-| F3 | **Test with a real AI model** | Only scripted models have run the agent features built today: instructions after a run, axes, the new prompts. The test waits for the capped OpenRouter key (6.1 Sol): a full run on the bracket and two instructions, about $2–4. |
+| F7 | **Pictures frame a part grown past its scan** | engine: Banana Scan's multi-view `view_render` fits each view to the scan, so a part changed to grow past it (the real-model test lengthened an arm 10 mm) is cut off in the top and front views of `_views.png`. Fit the union of the scan and the bodies; then move the app's `engine.json` pin. |
 
 Done since the review:
+- **F3, a real-model test** (GPT-6.1 Sol through OpenRouter, about $0.84 in all): the fridge bracket modelled to its 85 % target (85.4 % within ±0.2 mm, against 80.3 % on the built-in route) in 51 turns for $0.72, and two instructions made as asked (the arm 10 mm longer, a Ø4 hole in the stop). It turned up three fixes, now made: a part changed after the build reads **changed**, not "not done" by a scan its change leaves on purpose; the part's model spend adds up over its run and changes; batch endpoints are no longer suggested as frontier models. A fourth is the engine's: its multi-view pictures frame the scan, so a part grown past it is cut off in the top and front views.
 - **Dimensions and parameters on the built-in route** (was Next 1).
 - **Hints on the scan** (was Next 1).
 - **F6, the cloud key in the setup:** the provider, its key (checked before it is kept) and the model, frontier first.

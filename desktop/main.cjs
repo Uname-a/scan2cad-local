@@ -171,6 +171,7 @@ const NOTICE = {
   done: (j) => `${j.name}: met — ${j.result?.withinT ?? '?'} % within ±${j.result?.T ?? '?'} mm. The STEP is ready.`,
   target_reached: (j) => `${j.name}: target reached — ${j.result?.withinT ?? '?'} % within ±${j.result?.T ?? '?'} mm. The STEP is ready.`,
   not_done: (j) => `${j.name}: not done — ${j.result?.withinT ?? '?'} % within ±${j.result?.T ?? '?'} mm. The STEP is ready; the report lists what is open.`,
+  changed: (j) => `${j.name}: changed as asked — ${j.result?.withinT ?? '?'} % of the scan within ±${j.result?.T ?? '?'} mm. The STEP is ready.`,
   failed: (j) => `${j.name} failed: ${j.error ?? 'see its log'}`,
   waiting: (j) => `${j.name} is waiting: check its axes in the 3D view, then model.`,
 }
@@ -196,7 +197,7 @@ function notifyJobs(jobs) {
     if (!mainWin || mainWin.isFocused()) return
     mainWin.flashFrame(true)
     if (Notification.isSupported()) {
-      const n = new Notification({ title: j.status === 'waiting' ? 'A scan is waiting for you' : 'A scan is finished', body: say(j), icon })
+      const n = new Notification({ title: j.status === 'waiting' ? 'A scan is waiting for you' : j.status === 'changed' ? 'A change is made' : 'A scan is finished', body: say(j), icon })
       n.on('click', () => {
         if (mainWin.isMinimized()) mainWin.restore()
         mainWin.show()

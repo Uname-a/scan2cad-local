@@ -13,7 +13,20 @@ import { compose, isIdentity } from './axes.js'
 import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
 
 // waiting: stopped before modelling for the person to check the axes.
-const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'failed', 'cancelled', 'waiting'])
+// changed: a finished part changed after the build, by hand or in words.
+const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting'])
+
+/** Model usage added up: the part's whole spend over its runs and changes. */
+export function addUsage(total, u) {
+  if (!u) return total ?? null
+  const t = total ?? { cost: 0, costKnown: true, turns: 0, runs: 0 }
+  return {
+    cost: Number(((t.cost ?? 0) + (u.cost ?? 0)).toFixed(6)),
+    costKnown: Boolean(t.costKnown && u.costKnown),
+    turns: (t.turns ?? 0) + (u.turns ?? 0),
+    runs: (t.runs ?? 0) + 1,
+  }
+}
 
 export class JobStore {
   /** runners: { run, edit } in place of the pipeline's, for tests. */
@@ -72,10 +85,10 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, result, source, hintsChanged } = job
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, spent, result, source, hintsChanged } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame) }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame) }
   }
 
   list() {
@@ -164,7 +177,7 @@ export class JobStore {
   edit(id, request) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
-    if (!['done', 'target_reached', 'not_done'].includes(job.status)) throw new Error('Only a finished part can be changed.')
+    if (!['done', 'target_reached', 'not_done', 'changed'].includes(job.status)) throw new Error('Only a finished part can be changed.')
     if (!fs.existsSync(path.join(this.dir, id, 'result.json'))) throw new Error('This job has no result to change.')
     job.before = { status: job.status, stage: job.stage, progress: job.progress, finished: job.finished }
     Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : request.instruction ? 'instruction' : 'edit', progress: 0, error: null })
@@ -262,6 +275,8 @@ export class JobStore {
     job.status = 'running'
     this.#save(job)
     let lastSave = 0
+    // This run's or change's model usage (cumulative as it runs), added to the part's spend when it ends.
+    let runUsage = null
     const ctx = {
       engine: this.engine,
       settings: this.settings,
@@ -275,6 +290,7 @@ export class JobStore {
         this.#emit({ type: 'event', id, event: e })
         if (e.usage) {
           job.usage = e.usage
+          runUsage = e.usage
           if (Date.now() - lastSave > 3000) {
             lastSave = Date.now()
             this.#save(job)
@@ -313,7 +329,7 @@ export class JobStore {
       }
       job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
       job.progress = 100
-      this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm`)
+      this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : result.status === 'changed' ? 'changed as asked' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm`)
     } catch (err) {
       const cancelled = err?.code === 'cancelled' || abort.signal.aborted
       if (request && job.before) {
@@ -330,6 +346,8 @@ export class JobStore {
       this.log(id, cancelled ? 'Cancelled' : `Failed: ${job.error}`, { kind: 'error' })
       this.syslog(`Job ${id} ${job.status}: ${job.error ?? ''}`)
     } finally {
+      // Spent whether or not it worked out: the model was paid either way.
+      if (runUsage) job.spent = addUsage(job.spent, runUsage)
       job.finished = new Date().toISOString()
       this.running = null
       this.#save(job)

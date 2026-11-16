@@ -147,3 +147,32 @@ test('a change under way when the service stopped is not made: the part is as it
   assert.match(back.error, /stopped before the change was made/)
   await settle(s)
 })
+
+test('the part’s model spend adds up over its run and its changes, a failed change included; a changed part can be changed again', async () => {
+  const usage = (cost, turns) => ({ usage: { cost, costKnown: true, turns } })
+  let fail = false
+  const { s } = store({
+    run: async (spec, ctx) => {
+      ctx.event(usage(0.3, 20))
+      ctx.event(usage(0.72, 51)) // cumulative as the run goes: the last one counts
+      return finished()
+    },
+    edit: async (spec, request, ctx) => {
+      ctx.event(usage(0.05, 8))
+      if (fail) throw new Error('the model found no way to make it')
+      return finished({ status: 'changed' })
+    },
+  })
+  const job = await startedJob(s)
+  assert.deepEqual(s.summary(s.get(job.id)).spent, { cost: 0.72, costKnown: true, turns: 51, runs: 1 })
+  s.edit(job.id, { instruction: 'make the arm 10 mm longer' })
+  await settle(s)
+  assert.equal(s.get(job.id).status, 'changed')
+  fail = true
+  s.edit(job.id, { instruction: 'and a hole' })
+  await settle(s)
+  const after = s.summary(s.get(job.id))
+  assert.equal(after.status, 'changed', 'a changed part can be changed again; a failed change leaves it changed')
+  assert.deepEqual(after.spent, { cost: 0.82, costKnown: true, turns: 67, runs: 3 })
+  assert.deepEqual(after.usage, { cost: 0.05, costKnown: true, turns: 8 }, 'usage: the last run or change alone')
+})

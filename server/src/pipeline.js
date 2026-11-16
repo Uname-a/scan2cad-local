@@ -14,6 +14,7 @@ import { cloudToSplats } from './pointcloud.js'
 import { checkStl } from './verify.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
+import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
@@ -196,6 +197,18 @@ export async function runPipeline(job, ctx) {
   // ---- repair: the scan's own defects, before any measuring
   stage('repair', 16)
   let edited = false
+  // The areas the person said to ignore (hints.js): cut out first, so nothing
+  // after reads them as part. The scan is in its file's frame until aligned.
+  const ignored = []
+  for (const g of ignoreRegions(job.hints, MM_PER[units.units] ?? 1)) {
+    const cut = await tryCall('mesh_delete_marked', { region: { sphere: g.sphere } }, { quiet: true })
+    if (cut) ignored.push(g.id)
+  }
+  if (ignored.length) {
+    edited = true
+    result.prep.push({ step: `cut out ${ignored.length} area${ignored.length === 1 ? '' : 's'} marked to ignore`, note: 'marked in the 3D view as not the part: omitted' })
+    log(`Hints: ${ignored.length} area${ignored.length === 1 ? '' : 's'} to ignore cut out of the scan`)
+  }
   // MetroY's marker dots first, while the scan is as scanned: each a small
   // disc proud of the surface, which every fit would take for the part.
   if (s.pipeline.removeMarkers !== false) {
@@ -243,14 +256,20 @@ export async function runPipeline(job, ctx) {
   // The person's axes (axes.js), relative to align_auto's pose: levelled on the
   // bottom in their up direction, the long side laid on +X.
   result.axes = { up: '+z', x: '+x', words: describeAxes(null) }
+  let pose = align
   if (validAxes(job.orientation) && !isIdentity(job.orientation)) {
     const b = (await call('session_state', {})).json?.scan?.bounds
     const turned = b ? await tryCall('align_datum', datumArgs(job.orientation, b)) : null
     if (turned) {
       result.axes = { ...job.orientation, words: describeAxes(job.orientation) }
+      pose = turned.json
       log(`Axes ${result.axes.words}`)
     }
   }
+  // Where the file's coordinates now lie (hints.js): the hints, placed in any
+  // earlier run's axes, follow the part into these.
+  result.frame = frameOf(pose, MM_PER[units.units] ?? 1)
+  result.hints = hintsInRun(job.hints, result.frame).map((h) => ({ ...h, used: h.kind === 'ignore' ? ignored.includes(h.id) : null }))
 
   const tri = result.scan?.triangles ?? 0
   if (tri > s.pipeline.maxTriangles) {
@@ -326,6 +345,8 @@ export async function runPipeline(job, ctx) {
   if (!hasBody()) {
     if (route === 'agent') result.warnings.push('The model left no closed solid; the profile route built one instead.')
     route = route === 'agent' ? 'agent+profile' : 'profile'
+    const told = (result.hints ?? []).filter((h) => h.kind !== 'ignore').length
+    if (told) result.warnings.push(`${told} hint${told === 1 ? '' : 's'} on the scan ${told === 1 ? 'is' : 'are'} read by an AI model only: the built-in route used the areas to ignore alone. Set up a model, then run again.`)
     await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal })
     check = (await tryCall('reverse_body_check', {}))?.json
   }
@@ -390,6 +411,7 @@ export function instructionMessage({ job, result, tree, instruction, maxSteps })
     `Tolerance T: ±${result.tolerance?.T ?? '?'} mm. Last review: ${r.withinT ?? '?'} % of the scan within ±T, rms ${r.rms ?? '?'} mm${r.target ? `; plan target ${r.target.target} %, got ${r.target.got} %` : ''}.`,
     `Built by: ${result.route ?? '?'}.${finish?.summary ? ` The model's summary then: ${String(finish.summary).slice(0, 800)}` : ''}`,
     finish?.inferred?.length ? `Inferred then (not seen by the scanner): ${finish.inferred.map((i) => `${i.region} (${i.evidence})`).join('; ').slice(0, 1200)}` : '',
+    hintFacts(result.hints),
     result.edits?.length ? `Changed by hand since: ${result.edits.map((e) => (e.instruction ? `"${e.instruction}" → ${(e.changes ?? []).join('; ')}` : (e.changes ?? []).join('; '))).join(' | ').slice(0, 1500)}` : '',
     '',
     'Feature tree now:',
@@ -650,6 +672,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     result.prep.length ? result.prep.map((p) => `- ${p.step}${p.note ? ` (${p.note})` : ''}`).join('\n') : '- none',
     '',
     `Scan bounds after align_auto: ${JSON.stringify(bounds)}`,
+    hintFacts(result.hints),
     `align_auto note: ${align?.note ?? ''}`,
     '',
     `scan_qa: ${JSON.stringify(qa).slice(0, 5000)}`,

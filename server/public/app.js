@@ -64,7 +64,8 @@ async function showAxes(job) {
   const choice = () => ({ up: $('#v-up').value, x: $('#v-x').value })
   const update = () => {
     const c = choice()
-    viewer?.setPreview(isIdentity(c) ? null : rows(c))
+    previewing = !isIdentity(c)
+    viewer?.setPreview(previewing ? rows(c) : null)
     const go = $('#v-axes-go')
     go.textContent = waiting ? 'Model with these axes' : 'Run again with these axes'
     go.className = waiting ? 'primary' : ''
@@ -84,6 +85,92 @@ async function showAxes(job) {
       .catch((e) => alert(e.message))
   update()
 }
+
+// ---- Hints on the scan (server hints.js): placed with a click in the 3D
+// view, used by the next run — the AI model takes them as facts, and the
+// areas to ignore are cut out of the scan first.
+let placing = false
+let previewing = false
+
+function hintWords(h) {
+  const at = h.point.map((v) => v.toFixed(1)).join(', ')
+  if (h.kind === 'feature') return `“${h.text}” at (${at})`
+  if (h.kind === 'ignore') return `Ignore within ${h.radius} mm of (${at})${h.text ? `: ${h.text}` : ''}`
+  return `Symmetric about the plane through (${at})${h.axis ? `, square to ${h.axis.toUpperCase()}` : ''}${h.text ? `: ${h.text}` : ''}`
+}
+
+function setPlacing(on) {
+  placing = on
+  $('#d-viewer').classList.toggle('placing', on)
+  $('#h-place').textContent = on ? 'Click the scan… (Esc to stop)' : 'Place on the scan'
+}
+
+function showHintFields() {
+  const kind = $('#h-kind').value
+  $('#h-radius-wrap').hidden = kind !== 'ignore'
+  $('#h-axis-wrap').hidden = kind !== 'symmetric'
+  $('#h-text').placeholder = kind === 'feature' ? 'a Ø8 bore, through' : kind === 'ignore' ? 'what it is (optional): putty, a clamp' : 'a note (optional)'
+}
+
+function showHints(job) {
+  const busy = job.status === 'running' || job.status === 'queued'
+  const can = job.canHint && !busy && $('#d-viewer-wrap').hidden === false
+  $('#v-hints').hidden = !can
+  if (!can) setPlacing(false)
+  const list = job.hints ?? []
+  viewer?.setHints(can ? list : [])
+  $('#h-list').hidden = !can || !list.length
+  $('#h-list').innerHTML = list.map((h) => `<li class="k-${h.kind}">${esc(hintWords(h))}<button type="button" class="ghost" data-hint="${esc(h.id)}" aria-label="Remove this hint">×</button></li>`).join('')
+  const waiting = job.status === 'waiting'
+  $('#h-run').hidden = waiting || !job.hintsChanged
+  $('#h-note').textContent = waiting
+    ? 'Mark what the scan cannot say, then model: the hints go with it.'
+    : job.hintsChanged
+      ? 'Changed since this part was built: run again to use them.'
+      : list.length
+        ? 'Used by the last run.'
+        : 'Mark what the scan cannot say: the next run uses it.'
+}
+
+async function placeHint(job, point) {
+  const kind = $('#h-kind').value
+  if (kind === 'symmetric' && previewing) throw new Error('The view shows other axes: model with them, or set them back, before placing a symmetry plane.')
+  const body = { kind, text: $('#h-text').value.trim(), point }
+  if (kind === 'ignore') body.radius = Number($('#h-radius').value)
+  if (kind === 'symmetric') body.axis = $('#h-axis').value
+  const j = await api(`/api/jobs/${job.id}/hints`, { method: 'POST', body: JSON.stringify(body) })
+  $('#h-text').value = ''
+  detail.job = j
+  showHints(j)
+}
+
+$('#h-kind').onchange = showHintFields
+$('#h-place').onclick = () => {
+  if (!placing && $('#h-kind').value === 'feature' && !$('#h-text').value.trim()) {
+    $('#h-note').textContent = 'Say what the feature is first: “a Ø8 bore, through”, say.'
+    $('#h-text').focus()
+    return
+  }
+  setPlacing(!placing)
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && placing) setPlacing(false)
+})
+$('#h-list').onclick = async (e) => {
+  const id = e.target.closest('button[data-hint]')?.dataset.hint
+  if (!id || !detail) return
+  try {
+    const j = await api(`/api/jobs/${detail.job.id}/hints/${id}`, { method: 'DELETE' })
+    detail.job = j
+    showHints(j)
+  } catch (err) {
+    alert(err.message)
+  }
+}
+$('#h-run').onclick = () =>
+  api(`/api/jobs/${detail.job.id}/start`, { method: 'POST' })
+    .then(() => select(detail.job.id))
+    .catch((e) => alert(e.message))
 
 async function showViewer(job, files, result) {
   const stl = files.find((f) => /\.stl$/i.test(f.name))
@@ -110,7 +197,12 @@ async function showViewer(job, files, result) {
       $('#v-dev-on').onchange = recolour
       $('#v-dev-t').onchange = recolour
       $('#v-dev-r').onchange = recolour
-      viewer.onPick(({ d }) => {
+      viewer.onPick(({ point, d }) => {
+        if (placing && detail) {
+          setPlacing(false)
+          placeHint(detail.job, point).catch((e) => ($('#h-note').textContent = e.message))
+          return
+        }
         if (d === undefined) return
         $('#v-pick').textContent = Number.isNaN(d)
           ? 'At the point clicked: no scan near it — this surface was inferred or not scanned.'
@@ -120,6 +212,8 @@ async function showViewer(job, files, result) {
     const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null))
     if (got) viewer.setPreview(null)
     await showAxes(job)
+    showHintFields()
+    showHints(job)
     if (!got) return // already shown
     $('#v-pick').textContent = ''
     if (got.deviation && !scanTouched && $('#v-scan').checked) {
@@ -1078,6 +1172,7 @@ function renderDetailHead() {
   $('#d-sub').textContent = `${STATUS[job.status] ?? job.status}${job.stage && job.status === 'running' ? ` · ${job.stage}` : ''}${job.usage ? ` · ${job.usage.turns} turns` : ''}`
   $('#d-bar').style.width = `${job.progress || 2}%`
   $('#d-cancel').hidden = !['running', 'queued'].includes(job.status)
+  showHints(job)
 }
 
 await refresh()

@@ -124,8 +124,23 @@ within tolerance) are Banana Scan's own readings.
 **Axes:** the 3D view shows the part's axes (X red, Y green, Z blue). Choose
 which way is up and which way the long side runs; the view turns to show it,
 and **Run again with these axes** rebuilds the part in that pose. Tick "Let me
-check the axes before modelling" in the details and a job waits after
-alignment, before any AI is used, for **Model with these axes**.
+check the axes and mark the scan before modelling" in the details and a job
+waits after alignment, before any AI is used, for **Model with these axes**.
+
+**Hints:** tell the run what the scan cannot. Pick a kind under the 3D view,
+press **Place on the scan** and click the spot:
+- **A feature**, in words: "a Ø8 bore, through", "M5 thread", "this face is
+  flat". The AI model takes it as a fact.
+- **Ignore this area**, with a radius: putty, a clamp, the turntable. It is
+  cut out of the scan before anything else and listed in the report as
+  omitted.
+- **Symmetric here**: the part is mirror-symmetric about the plane through
+  the spot, square to X, Y or Z.
+
+Place them while a job waits for its axes, or on a finished part, then **Run
+again with the hints**. They stay on the same spot of the scan when the part
+is run again in other axes or units. The built-in route (no AI model) uses
+the areas to ignore only.
 
 **Features** lists what the part was built from, in order: sketches,
 extrudes, revolves, fillets, holes and the rest, each with its number (an

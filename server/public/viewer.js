@@ -43,6 +43,11 @@ export function createViewer(el) {
   const plain = { model: null, points: null }
   const coloured = { model: null, points: null }
   let onPick = () => {}
+  // The person's hints on the scan (hints.js), drawn in the part's axes: a dot
+  // for a feature, a red ball for an area to ignore, a plane for a symmetry.
+  const hintGroup = new THREE.Group()
+  group.add(hintGroup)
+  let hintsKey = ''
 
   const draw = () => {
     sun.position.copy(camera.position)
@@ -66,7 +71,9 @@ export function createViewer(el) {
   loop()
 
   function fit() {
-    const box = new THREE.Box3().setFromObject(group)
+    // The part and the scan as turned on screen; the hints round them left out.
+    group.updateMatrixWorld(true)
+    const box = extent().applyMatrix4(group.matrixWorld)
     if (box.isEmpty()) return
     const size = box.getSize(new THREE.Vector3())
     const centre = box.getCenter(new THREE.Vector3())
@@ -84,7 +91,49 @@ export function createViewer(el) {
     draw()
   }
 
+  /** The size of what is shown: the model and the scan, not the hints. */
+  function extent() {
+    const box = new THREE.Box3()
+    for (const o of [model, points]) {
+      if (!o) continue
+      o.geometry.computeBoundingBox()
+      box.union(o.geometry.boundingBox)
+    }
+    return box
+  }
+
+  function clearHints() {
+    for (const o of [...hintGroup.children]) {
+      hintGroup.remove(o)
+      o.geometry?.dispose()
+      o.material?.map?.dispose()
+      o.material?.dispose()
+    }
+    hintsKey = ''
+  }
+
+  /** A number that faces the camera and stays the same size on screen. */
+  function label(text, colour) {
+    const c = document.createElement('canvas')
+    c.width = c.height = 64
+    const g = c.getContext('2d')
+    g.fillStyle = colour
+    g.beginPath()
+    g.arc(32, 32, 28, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = '#fff'
+    g.font = 'bold 34px system-ui, sans-serif'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(text, 32, 34)
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false }))
+    s.scale.set(0.035, 0.035, 1)
+    s.renderOrder = 4
+    return s
+  }
+
   function clear() {
+    clearHints()
     for (const o of [model, points, marker]) {
       if (!o) continue
       group.remove(o)
@@ -118,26 +167,32 @@ export function createViewer(el) {
     draw()
   }
 
-  // A click (not a drag) on the part reads the deviation there.
+  // A click (not a drag) on the part or the scan's points: the point, in the
+  // part's axes (the preview's turn taken off), and the deviation there.
   const down = new THREE.Vector2()
   renderer.domElement.addEventListener('pointerdown', (e) => down.set(e.clientX, e.clientY))
   renderer.domElement.addEventListener('pointerup', (e) => {
-    if (!model || !model.visible || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return
+    const targets = [model, points].filter((o) => o?.visible)
+    if (!targets.length) return
     const r = renderer.domElement.getBoundingClientRect()
     const ray = new THREE.Raycaster()
+    ray.params.Points.threshold = extent().getSize(new THREE.Vector3()).length() / 300
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera)
-    const hit = ray.intersectObject(model, false)[0]
+    const hit = ray.intersectObjects(targets, false)[0]
     if (!hit) return
-    const p = hit.point
+    // A scan point: the point itself, not where the ray passed it.
+    const world = hit.object === points ? new THREE.Vector3().fromBufferAttribute(points.geometry.getAttribute('position'), hit.index).applyMatrix4(group.matrixWorld) : hit.point.clone()
+    const p = group.worldToLocal(world)
     const d = dev?.grid ? dev.grid.at(p.x, p.y, p.z, dev.radius) : undefined
     if (!marker) {
-      const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).length()
+      const size = extent().getSize(new THREE.Vector3()).length()
       marker = new THREE.Mesh(new THREE.SphereGeometry(size / 250, 16, 12), new THREE.MeshBasicMaterial({ color: css('--ink', '#1b1f24') }))
       group.add(marker)
     }
     marker.position.copy(p)
     draw()
-    onPick({ point: [p.x, p.y, p.z], d })
+    onPick({ point: [p.x, p.y, p.z], d, on: hit.object === points ? 'scan' : 'model' })
   })
 
   return {
@@ -244,7 +299,47 @@ export function createViewer(el) {
       paint()
       return this.deviation()
     },
-    /** Called with { point, d } when the part is clicked; d undefined without readings, NaN where none was near. */
+    /**
+     * Draw the hints: [{ kind, point, radius?, normal? }] in the part's axes,
+     * numbered in order. Drawn again only when they change.
+     */
+    setHints(list) {
+      const key = JSON.stringify(list ?? [])
+      if (key === hintsKey) return
+      clearHints()
+      hintsKey = key
+      const box = extent()
+      if (box.isEmpty()) return
+      const size = box.getSize(new THREE.Vector3())
+      const colours = { feature: css('--accent', '#1f6feb'), ignore: '#d13b3b', symmetric: '#8a5cf6' }
+      ;(list ?? []).forEach((h, i) => {
+        const at = new THREE.Vector3(...h.point)
+        const colour = colours[h.kind] ?? '#888'
+        if (h.kind === 'ignore') {
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(h.radius, 24, 16), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.28, depthWrite: false }))
+          ball.position.copy(at)
+          hintGroup.add(ball)
+        } else if (h.kind === 'symmetric') {
+          const side = Math.max(size.x, size.y, size.z) * 1.15
+          const plane = new THREE.Mesh(new THREE.PlaneGeometry(side, side), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }))
+          plane.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...h.normal).normalize())
+          // Centred on the part, through the point.
+          const centre = box.getCenter(new THREE.Vector3())
+          const n = new THREE.Vector3(...h.normal).normalize()
+          plane.position.copy(centre).addScaledVector(n, at.clone().sub(centre).dot(n))
+          hintGroup.add(plane)
+        } else {
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(size.length() / 160, 16, 12), new THREE.MeshBasicMaterial({ color: colour }))
+          dot.position.copy(at)
+          hintGroup.add(dot)
+        }
+        const tag = label(String(i + 1), colour)
+        tag.position.copy(at)
+        hintGroup.add(tag)
+      })
+      draw()
+    },
+    /** Called with { point, d, on } when the part or the scan is clicked; d undefined without readings, NaN where none was near. */
     onPick(fn) {
       onPick = fn
     },

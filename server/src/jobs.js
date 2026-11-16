@@ -10,6 +10,7 @@ import crypto from 'node:crypto'
 import { runEdit, runPipeline } from './pipeline.js'
 import { UNITS } from './units.js'
 import { compose, isIdentity } from './axes.js'
+import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'failed', 'cancelled', 'waiting'])
@@ -71,8 +72,10 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, result, source } = job
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, result, source }
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, result, source, hintsChanged } = job
+    // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
+    const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, outputs, usage, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame) }
   }
 
   list() {
@@ -104,6 +107,9 @@ export class JobStore {
       // Stop before modelling for the axes to be checked (axes.js), and the turn chosen.
       checkAxes: checkAxes === true,
       orientation: null,
+      // Hints placed on the scan (hints.js), in the file's coordinates; the frame the last run left the part in.
+      hints: [],
+      frame: null,
       status: 'draft',
       stage: null,
       progress: 0,
@@ -183,6 +189,35 @@ export class JobStore {
     return this.start(id)
   }
 
+  /**
+   * Place a hint on the scan (hints.js): input in the axes the last run left
+   * the part in. It is used by the next run.
+   */
+  addHint(id, input) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    if (!job.frame) throw new Error('Hints go on the scan in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
+    job.hints = job.hints ?? []
+    if (job.hints.length >= MAX_HINTS) throw new Error(`At most ${MAX_HINTS} hints on a part.`)
+    const hint = makeHint(input, job.frame)
+    job.hints.push(hint)
+    job.hintsChanged = true
+    this.#save(job)
+    return hint
+  }
+
+  removeHint(id, hintId) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    const before = job.hints?.length ?? 0
+    job.hints = (job.hints ?? []).filter((h) => h.id !== hintId)
+    if (job.hints.length === before) throw new Error('No such hint')
+    job.hintsChanged = true
+    this.#save(job)
+  }
+
   /** Run a job again with its file read in other units (the results' "Run again in inches"). */
   rerunInUnits(id, units) {
     const job = this.jobs.get(id)
@@ -254,9 +289,12 @@ export class JobStore {
       },
     }
     try {
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], frame: job.frame }
+      // A run takes the hints as they are now; a change made later keeps the part's run as it was.
+      if (!request) job.hintsChanged = false
       const result = request ? await this.runners.edit(spec, request, ctx) : await this.runners.run(spec, ctx)
       job.before = undefined
+      if (result.frame) job.frame = result.frame
       if (result.status === 'waiting') {
         // Stopped before modelling: the queue goes on while the person looks.
         Object.assign(job, { status: 'waiting', stage: 'axes', progress: 25, result: null })

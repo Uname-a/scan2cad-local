@@ -1,6 +1,14 @@
 /* SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary */
 /* hidden means hidden, whatever display a class gives (.viewer-bar is flex). */
 [hidden] { display: none !important; }
+.hints-bar .h-text { width: 16em; }
+.hints-bar select { width: auto; }
+.hints-list { margin: 4px 0 6px; padding-left: 22px; display: grid; gap: 2px; }
+.hints-list li button { padding: 0 6px; margin-left: 6px; line-height: 1.4; }
+.hints-list .k-feature::marker { color: var(--accent); }
+.hints-list .k-ignore::marker { color: #d13b3b; }
+.hints-list .k-symmetric::marker { color: #8a5cf6; }
+.viewer.placing { cursor: crosshair; outline: 2px solid var(--accent); outline-offset: -2px; }
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --dim: #5f6b7a; --line: #e2e6eb;
   --accent: #1f6feb; --accent-ink: #fff; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --soft: #eef3fd;

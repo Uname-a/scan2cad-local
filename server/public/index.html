@@ -55,7 +55,7 @@
         <summary>Details for the next scan <span class="dim">(optional, helps the model)</span></summary>
         <label>What is it? <textarea id="next-desc" rows="3" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn't scanned"></textarea></label>
         <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"></label>
-        <label class="row"><input type="checkbox" id="next-axes"> Let me check the axes before modelling <small class="dim">(the job waits after alignment)</small></label>
+        <label class="row"><input type="checkbox" id="next-axes"> Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></label>
         <label>Units of the file <select id="next-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
         <label>Scanning spray, mm thick <input id="next-spray" type="number" step="0.005" min="0" max="0.2" placeholder="none"> <small class="dim">The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).</small></label>
       </details>
@@ -105,6 +105,21 @@
             <button type="button" id="v-axes-go">Run again with these axes</button>
             <span class="dim small" id="v-axes-note">X red · Y green · Z blue. A choice turns the view to show it.</span>
           </div>
+          <div id="v-hints" class="viewer-bar hints-bar" hidden>
+            <b>Hints</b>
+            <select id="h-kind" aria-label="Kind of hint">
+              <option value="feature">A feature: say what it is</option>
+              <option value="ignore">Ignore this area</option>
+              <option value="symmetric">Symmetric here</option>
+            </select>
+            <input id="h-text" class="h-text" maxlength="200" spellcheck="false" placeholder="a Ø8 bore, through" aria-label="What it is">
+            <label class="row" id="h-radius-wrap" hidden>Radius <input type="number" id="h-radius" class="num" value="4" min="0.5" max="60" step="0.5"> mm</label>
+            <label class="row" id="h-axis-wrap" hidden>Plane square to <select id="h-axis"><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
+            <button type="button" id="h-place">Place on the scan</button>
+            <button type="button" id="h-run" class="primary" hidden>Run again with the hints</button>
+            <span class="dim small" id="h-note"></span>
+          </div>
+          <ol id="h-list" class="hints-list small" hidden></ol>
           <div id="d-viewer" class="viewer"></div>
           <div id="v-legend" class="legend" hidden>
             <div class="legend-scale">

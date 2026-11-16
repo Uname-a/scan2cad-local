@@ -380,6 +380,17 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return send(res, 400, { error: err.message })
       }
     }
+    // Hints on the scan (hints.js): POST one placed in the 3D view, DELETE one by its id.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/hints(?:\/([\w-]+))?$/)
+    if (mm && ((m === 'POST' && !mm[2]) || (m === 'DELETE' && mm[2]))) {
+      try {
+        if (m === 'POST') jobs.addHint(mm[1], await readJson(req))
+        else jobs.removeHint(mm[1], mm[2])
+        return send(res, 200, jobs.summary(jobs.get(mm[1])))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
     // Run a job again with its file read in other units: { units: "in" }.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/units$/)
     if (mm && m === 'POST') {

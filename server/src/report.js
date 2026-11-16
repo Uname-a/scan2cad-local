@@ -3,6 +3,7 @@
 // inferred, skipped or open region — stated, never rounded up.
 
 import fs from 'node:fs'
+import { describeHint } from './hints.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
@@ -43,6 +44,13 @@ export function renderReport(r) {
     // What was taken off the scan before measuring: omitted, by position.
     L.push('', '## Omitted: marker dots', '', '| Ø mm | Proud mm | Where (x, y, z mm) | Filled |', '|---|---|---|---|')
     for (const m of r.markers) L.push(`| ${m.diameter} | ${m.height} | ${m.center.map((v) => v.toFixed(2)).join(', ')} | ${m.filled ? 'yes' : 'no'} |`)
+  }
+  if (r.hints?.length) {
+    // What the person marked on the scan, in the part's axes, and how each was taken.
+    const how = (h) =>
+      h.kind === 'ignore' ? (h.used ? 'cut out of the scan: omitted' : 'not cut: no scan there') : r.route === 'agent' ? 'told to the AI model as a fact' : 'not used: read by an AI model only'
+    L.push('', '## Hints placed on the scan', '', '| # | Hint | Taken |', '|---|---|---|')
+    r.hints.forEach((h, i) => L.push(`| ${i + 1} | ${describeHint(h).replace(/\|/g, '\\|')} | ${how(h)} |`))
   }
   L.push('', '## How it was built', '')
   if (f?.summary) L.push(f.summary, '')

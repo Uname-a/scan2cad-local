@@ -10,11 +10,17 @@ Set-Location $root
 $nodeMajor = [int]((node --version).TrimStart('v').Split('.')[0])
 if ($nodeMajor -lt 22) { throw "Node 22 or newer is needed (found $(node --version))." }
 
+$pin = Get-Content engine.json -Raw | ConvertFrom-Json
 if (-not (Test-Path engine\package.json)) {
   Write-Host '== Cloning the Banana Scan engine'
-  git clone https://github.com/Uname-a/banana-scan.git engine
-  git -C engine checkout dev
+  git clone $pin.repository engine
 }
+# The commit engine.json pins: what the app is built and tested with, and what
+# the installer bundles the source of. A clone with local changes stops here.
+Write-Host "== Banana Scan at $($pin.commit.Substring(0, 7))"
+git -C engine fetch --quiet origin
+git -C engine checkout --quiet $pin.commit
+if ($LASTEXITCODE -ne 0) { throw "engine/ could not check out $($pin.commit): commit or put away its local changes first." }
 Write-Host '== Engine: install and build'
 Push-Location engine
 npm ci --no-audit --no-fund

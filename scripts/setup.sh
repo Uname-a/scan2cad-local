@@ -9,11 +9,17 @@ cd "$root"
 major="$(node --version | sed 's/^v//; s/\..*//')"
 [ "$major" -ge 22 ] || { echo "Node 22 or newer is needed (found $(node --version))"; exit 1; }
 
+repo="$(node -p "require('./engine.json').repository")"
+commit="$(node -p "require('./engine.json').commit")"
 if [ ! -f engine/package.json ]; then
   echo '== Cloning the Banana Scan engine'
-  git clone https://github.com/Uname-a/banana-scan.git engine
-  git -C engine checkout dev
+  git clone "$repo" engine
 fi
+# The commit engine.json pins: what the app is built and tested with, and what
+# the installer bundles the source of. A clone with local changes stops here.
+echo "== Banana Scan at ${commit:0:7}"
+git -C engine fetch --quiet origin
+git -C engine checkout --quiet "$commit" || { echo "engine/ could not check out $commit: commit or put away its local changes first."; exit 1; }
 echo '== Engine: install and build'
 (cd engine && npm ci --no-audit --no-fund && npm --prefix mcp ci --omit=dev --no-audit --no-fund && npx vite build)
 echo '== Service'

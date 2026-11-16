@@ -115,7 +115,7 @@ Layout:
 
 | Folder | What |
 |---|---|
-| `engine/` | Banana Scan, a git clone of the fork (branch `scanlocal` off `dev`). Built to `engine/dist`; `engine/mcp` is its agent server |
+| `engine/` | Banana Scan (public, AGPL), a git clone at the commit `engine.json` pins. Built to `engine/dist`; `engine/mcp` is its agent server |
 | `server/` | The service: job queue, pipeline, LLM providers and agent, inbox, the web UI (`public/`) |
 | `desktop/` | The Electron shell: hosts the service, the engine page in a hidden window, and the installers (`electron-builder.yml`) |
 | `tools/` | The point-cloud mesher |
@@ -139,21 +139,14 @@ scripts/build-linux-docker.ps1   # the Linux ones from Windows, in Docker
 ```
 
 `.github/workflows/installers.yml` builds both on GitHub; start it from the
-Actions tab. It clones the private `Uname-a/banana-scan`, so it needs a
-repository secret, `BANANA_SCAN_TOKEN`:
+Actions tab (`gh workflow run installers.yml`). It needs no secrets: Banana
+Scan is public and is checked out at the commit `engine.json` pins.
 
-1. On GitHub: Settings → Developer settings → Fine-grained tokens →
-   **Generate new token**. For repository access choose **Only select
-   repositories** → `Uname-a/banana-scan`; for permissions, **Contents:
-   Read-only**. Nothing else.
-2. Store it in this repository; the command asks for the token, so it stays
-   out of your shell history:
-
-   ```
-   gh secret set BANANA_SCAN_TOKEN -R Uname-a/scan2cad-local
-   ```
-
-Without the secret, the workflow stops at its first step and says so.
+**Moving to a newer Banana Scan** is deliberate: set `commit` in
+`engine.json`, run the setup script (it checks that commit out and rebuilds),
+run a job or two, and rebuild the installer. The installer build refuses an
+`engine/` at any other commit, so the Banana Scan source it bundles is always
+the source of what ships.
 
 ## License
 

@@ -68,6 +68,10 @@ exports.default = async function afterPack(context) {
   const dirty = git('status', '--porcelain', '--untracked-files=no').toString().trim()
   if (dirty) throw new Error(`engine/ has uncommitted changes; commit them first, or the bundled source would not match the build:\n${dirty}`)
   const commit = git('rev-parse', 'HEAD').toString().trim()
+  const pinned = JSON.parse(fs.readFileSync(path.join(root, 'engine.json'), 'utf8')).commit
+  if (commit !== pinned) {
+    throw new Error(`engine/ is at ${commit}, but engine.json pins ${pinned}. Check out the pinned commit (the setup script does), or move the pin on purpose and test.`)
+  }
 
   for (const [from, to] of COPIES) {
     const src = path.join(root, from)

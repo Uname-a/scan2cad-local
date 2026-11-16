@@ -1,59 +1,59 @@
 # SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 # Build the Windows and Linux installers. Runs by hand (workflow_dispatch) only.
+# Banana Scan is public: it is checked out at the commit engine.json pins, with
+# no token.
 name: installers
 on:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
-      # Uname-a/banana-scan is private: the workflow's own token cannot read it.
-      # BANANA_SCAN_TOKEN is a fine-grained personal access token with read-only
-      # "Contents" access to that one repository (see README, "Build the installers").
-      - name: Check the engine token
+      - name: The pinned Banana Scan commit
+        id: engine
         shell: bash
-        env:
-          BANANA_SCAN_TOKEN: ${{ secrets.BANANA_SCAN_TOKEN }}
-        run: |
-          if [ -z "$BANANA_SCAN_TOKEN" ]; then
-            echo "::error::The BANANA_SCAN_TOKEN secret is not set. Add a read-only token for Uname-a/banana-scan: gh secret set BANANA_SCAN_TOKEN -R Uname-a/scan2cad-local"
-            exit 1
-          fi
-      - uses: actions/checkout@v4
+        run: echo "commit=$(node -p "require('./engine.json').commit")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           repository: Uname-a/banana-scan
-          ref: dev
+          ref: ${{ steps.engine.outputs.commit }}
           path: engine
-          token: ${{ secrets.BANANA_SCAN_TOKEN }}
           persist-credentials: false
       - name: Engine
         shell: bash
         run: cd engine && npm ci --no-audit --no-fund && npm --prefix mcp ci --omit=dev --no-audit --no-fund && npx vite build
+      - name: Tests
+        shell: bash
+        run: cd server && npm ci --no-audit --no-fund && npm test
       - name: Service and shell
         shell: bash
         run: |
           npm --prefix server ci --omit=dev --no-audit --no-fund
           npm --prefix desktop ci --no-audit --no-fund
-      - name: Tests
-        shell: bash
-        run: cd server && npm ci --no-audit --no-fund && npm test
       - name: Installer (Windows)
         if: runner.os == 'Windows'
         run: node scripts/fetch-llama.mjs win-x64 && cd desktop && npx electron-builder --win --publish never
       - name: Installers (Linux)
         if: runner.os == 'Linux'
         run: node scripts/fetch-llama.mjs linux-x64 && cd desktop && npx electron-builder --linux --publish never
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: installers-${{ runner.os }}
           path: |
             dist-desktop/*.exe
             dist-desktop/*.AppImage
             dist-desktop/*.deb
+          if-no-files-found: error

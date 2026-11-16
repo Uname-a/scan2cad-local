@@ -87,6 +87,11 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
    pictures of the part, file names) goes to that model's provider, unless
    the model runs on this computer.
 
+**MetroY marker dots** (the 3 mm and 6 mm tracking dots) are found on each scan,
+cut out and filled to the surface round them before anything is measured, and
+listed in the report as omitted. A dot at a part's edge is left alone. It's on
+by default; turn it off in Settings → Pipeline.
+
 Then drop scans on the window. Before dropping, you can open **Details for
 the next scan** and describe the part (material, process, known sizes, what
 the scanner missed) or set a tolerance. The model takes your description

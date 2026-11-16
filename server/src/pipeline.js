@@ -12,6 +12,7 @@ import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { cloudToSplats } from './pointcloud.js'
 import { checkStl } from './verify.js'
+import { removeMarkerDots } from './markers.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
 import { writeReport } from './report.js'
@@ -185,6 +186,20 @@ export async function runPipeline(job, ctx) {
   // ---- repair: the scan's own defects, before any measuring
   stage('repair', 16)
   let edited = false
+  // MetroY's marker dots first, while the scan is as scanned: each a small
+  // disc proud of the surface, which every fit would take for the part.
+  if (s.pipeline.removeMarkers !== false) {
+    const dots = await removeMarkerDots({ dir: job.dir, call, tryCall, log })
+    if (dots.removed.length) {
+      edited = true
+      const by = (d) => dots.removed.filter((x) => x.diameter === d).length
+      result.prep.push({
+        step: `removed ${dots.removed.length} MetroY marker dot${dots.removed.length === 1 ? '' : 's'} (${by(6)} × 6 mm, ${by(3)} × 3 mm)`,
+        note: 'cut out and filled to the surface round each: omitted, not part of the part',
+      })
+      result.markers = dots.removed.map(({ center, diameter, height, filled }) => ({ center, diameter, height, filled }))
+    }
+  }
   if (s.pipeline.removeIslands && (inspect?.islands?.islands ?? 0) > 0) {
     const r = await tryCall('mesh_remove_islands', {})
     if (r) {

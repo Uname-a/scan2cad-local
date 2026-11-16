@@ -37,6 +37,11 @@ export function renderReport(r) {
     L.push('', '## Repairs on the mesh', '')
     for (const p of r.prep) L.push(`- ${p.step}${p.note ? ` — ${p.note}` : ''}`)
   }
+  if (r.markers?.length) {
+    // What was taken off the scan before measuring: omitted, by position.
+    L.push('', '## Omitted: marker dots', '', '| Ø mm | Proud mm | Where (x, y, z mm) | Filled |', '|---|---|---|---|')
+    for (const m of r.markers) L.push(`| ${m.diameter} | ${m.height} | ${m.center.map((v) => v.toFixed(2)).join(', ')} | ${m.filled ? 'yes' : 'no'} |`)
+  }
   L.push('', '## How it was built', '')
   if (f?.summary) L.push(f.summary, '')
   if (r.profile) {

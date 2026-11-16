@@ -812,6 +812,7 @@ function openSettings(tab = 'model') {
   $('#p-maxtri').value = s.pipeline.maxTriangles
   $('#p-holes').value = s.pipeline.fillHolesUnderMm
   $('#p-islands').checked = s.pipeline.removeIslands
+  $('#p-markers').checked = s.pipeline.removeMarkers !== false
   $('#p-stl').checked = s.pipeline.exportStl
   $('#e-show').checked = s.engine.showWindow
   $('#e-browser').value = s.engine.browserPath
@@ -844,6 +845,7 @@ function collectSettings() {
       maxTriangles: Number($('#p-maxtri').value) || 400000,
       fillHolesUnderMm: Number($('#p-holes').value) || 0,
       removeIslands: $('#p-islands').checked,
+      removeMarkers: $('#p-markers').checked,
       exportStl: $('#p-stl').checked,
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },

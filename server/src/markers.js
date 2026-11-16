@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// MetroY marker dots: the 3 mm and 6 mm retroreflective dots stuck on a part
-// so the scanner can track it. Where Revo Scan kept them they stand as small
+// Marker dots: the retroreflective dots stuck on a part so the scanner can
+// track it — 6 mm, Revopoint's own (MetroY and the rest), and 3 mm, the
+// aftermarket size for small parts. Where Revo Scan kept them they stand as small
 // flat discs a few hundredths to a few tenths of a millimetre proud of the
 // surface — real geometry to every fit, though not the part's. They are found
 // here on the scan's points, then cut out and the hole filled by continuing
@@ -17,7 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { readPointCloud } from './pointcloud.js'
 
-/** The dots MetroY ships with, diameters in mm. */
+/** Marker diameters, mm: 6 (Revopoint's own) and 3 (aftermarket, for small parts). */
 export const MARKER_DIAMETERS = [3, 6]
 /** How far a dot stands proud, mm: below this it is noise, above it a feature. */
 export const DOT_HEIGHT = { min: 0.03, max: 0.35 }

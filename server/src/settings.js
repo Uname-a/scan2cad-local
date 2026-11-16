@@ -29,7 +29,7 @@ export const DEFAULTS = {
     maxTriangles: 400000,
     fillHolesUnderMm: 8,
     removeIslands: true,
-    /** MetroY's 3 mm and 6 mm marker dots found, cut out and filled (markers.js). */
+    /** Marker dots — 6 mm Revopoint and 3 mm aftermarket — found, cut out and filled (markers.js). */
     removeMarkers: true,
     exportStl: true,
     defaultTolerance: null, // null: decided from the part's process

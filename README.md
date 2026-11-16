@@ -87,7 +87,8 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
    pictures of the part, file names) goes to that model's provider, unless
    the model runs on this computer.
 
-**MetroY marker dots** (the 3 mm and 6 mm tracking dots) are found on each scan,
+**Marker dots**, Revopoint's 6 mm tracking dots and the 3 mm aftermarket ones
+for small parts, are found on each scan,
 cut out and filled to the surface round them before anything is measured, and
 listed in the report as omitted. A dot at a part's edge is left alone. It's on
 by default; turn it off in Settings → Pipeline.

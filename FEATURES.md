@@ -21,7 +21,7 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment
   (`align_auto`), reduction.
-- **MetroY marker dots removed:** the 3 mm and 6 mm tracking dots.
+- **Marker dots removed:** Revopoint's 6 mm tracking dots, and the 3 mm aftermarket ones used on small parts, both in the same run.
   - Each is found as a flat disc 0.03–0.35 mm proud of a face, measured against a smooth surface fitted round it, so it works on curved faces too.
   - It's cut out and filled by continuing the surface, and listed in the report as *omitted*, with its position.
   - A dot cut by an edge is left alone rather than risk taking a feature.

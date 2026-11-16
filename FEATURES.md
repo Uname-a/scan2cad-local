@@ -156,11 +156,10 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 
 Found in a review of the project on 16 November 2026, after the features above were built.
 
-| # | What | Why |
-|---|---|---|
-| F2 | **Release a new version** | The version has been 0.1.0 since the start, and the installer on this computer predates today's features. Bump it, write the changes since, and build both installers with the workflow. |
+Nothing is open here now.
 
 Done since the review:
+- **F2, version 0.2.0:** the changes since 0.1.0 in CHANGELOG.md, and both installers built.
 - **F7, pictures frame a part grown past its scan:** fixed in Banana Scan (a fit now frames the bodies shown with the scan; pull request 20, merged into dev), and the app pinned to it.
 - **F3, a real-model test** (GPT-6.1 Sol through OpenRouter, about $0.84 in all): the fridge bracket modelled to its 85 % target (85.4 % within ±0.2 mm, against 80.3 % on the built-in route) in 51 turns for $0.72, and two instructions made as asked (the arm 10 mm longer, a Ø4 hole in the stop). It turned up three fixes, now made: a part changed after the build reads **changed**, not "not done" by a scan its change leaves on purpose; the part's model spend adds up over its run and changes; batch endpoints are no longer suggested as frontier models. A fourth is the engine's: its multi-view pictures frame the scan, so a part grown past it is cut off in the top and front views.
 - **Dimensions and parameters on the built-in route** (was Next 1).

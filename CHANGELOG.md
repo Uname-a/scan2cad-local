@@ -1,0 +1,72 @@
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+# Changelog
+
+What changed in Scan2CAD Local, newest first. The version is in
+`desktop/package.json` and `server/package.json`, and in the installers'
+names. The engine is Banana Scan at the commit `engine.json` pins.
+
+## 0.2.0 — 2026-11-16
+
+### Modelling
+- **Ask for a change in words** after a run ("make the arm 10 mm longer",
+  "add a Ø4 hole in the back wall"): the AI model edits the finished part,
+  checks it and exports it again. A change it cannot make leaves the part as
+  it was, saying why.
+- **A changed part reads "changed"**, by hand or in words: the changes
+  outrank the scan, and the report gives the scan check beside them. **Back
+  to the part as built** returns to the build and its own verdict.
+- **Hints on the scan:** click the 3D view to mark a feature in words ("a Ø8
+  bore, through"), an area to ignore (putty, a clamp: cut out first), or a
+  plane the part is mirror-symmetric about. The AI model takes them as facts;
+  they stay put in other axes or units.
+- **The built-in route (no AI model) is editable:** its profiles are
+  dimensioned as measured, and its extrudes' lengths and rounds' radii are
+  parameters (`len_x`, `r_round`…). A round the kernel will not build is
+  left off, not left failed in the tree.
+
+### Scans in
+- **Marker dots** are removed before measuring: Revopoint's 6 mm dots and the
+  3 mm aftermarket ones, cut out and filled to the surface round them.
+- **Scanning spray:** give the coat's thickness and the scan is shrunk by it.
+- **Units:** chosen, read from the file's header, or millimetres; a part so
+  small it may be in inches says so, with **Run again in inches**.
+- **Check the axes before modelling:** the job waits after alignment with the
+  scan in the 3D view, to turn its axes or place hints; **Run again with
+  these axes** rebuilds a finished part in another pose.
+
+### The app
+- **API keys in the system's secure store** (Windows DPAPI, the macOS
+  Keychain, the Linux keyring), never in plain text where there is one; keys
+  saved before are moved over. Settings says where each key is kept.
+- **The local service needs a token** made at each launch, so other programs
+  and users on the computer cannot drive it.
+- **The setup takes a cloud provider's key and model**, checks the key with
+  the provider before keeping it, and suggests the frontier models first
+  (batch endpoints left out).
+- **Notifications** when a job finishes, fails, waits for its axes, or a
+  change is made, while the window is not in front.
+- **The part's model spend** adds up over its run and its changes.
+- **A new run clears what the last one made**, so a run that fails partway
+  never shows the previous run's files as its own.
+
+### Engine
+- Banana Scan at 40fe474: its pictures frame a part grown past its scan (the
+  report's views no longer cut off a lengthened part).
+
+### Fixes and checks
+- The AI's file writes are held inside the job folder (a sibling folder whose
+  name starts with the job's was let through).
+- Tests run on every push, on Windows and Linux.
+- Tested with a real model (GPT-6.1 Sol through OpenRouter): a fridge
+  bracket modelled to 85.4 % within ±0.2 mm for $0.72, a Fusion-made TPU
+  buffer rebuilt to 99.9 % within ±0.1 mm (its volume within 0.004 %) for
+  $0.65, and two changes in words made as asked.
+
+## 0.1.0 — 2026-11-16
+
+The first build: drop in a Revopoint MetroY scan (STL, PLY, OBJ, 3MF, or a
+point cloud) and get a STEP, a printable STL, the Banana Scan project and a
+report. The AI model of your choice, a cloud provider or one running on this
+computer (GPU, CPU or auto), models the whole part; a built-in route models
+prismatic and sheet parts without one. The live deviation colour map, the
+editable feature tree, and the AI model set up during installation.

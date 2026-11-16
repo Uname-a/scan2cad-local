@@ -18,6 +18,7 @@ import { writeReport } from './report.js'
 import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
+import { applyEdits, planEdits, readModel } from './model.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -271,11 +272,93 @@ export async function runPipeline(job, ctx) {
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
   if (!hasBody()) throw new Error('No closed solid could be built from this scan.')
 
+  // The agent's verdict counts only when the score agrees with it.
+  return finishPart({
+    dir: job.dir,
+    outDir,
+    base,
+    T: tol.T,
+    result,
+    call,
+    tryCall,
+    log,
+    stage,
+    exportStl: s.pipeline.exportStl,
+    isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
+  })
+}
+
+/** The project a finished job saved, and the copy kept of it as first built. */
+export function projectFiles(dir, name) {
+  const base = safeName(name)
+  return { base, project: path.join(dir, 'out', `${base}.bananascan`), asBuilt: path.join(dir, 'out', `${base}_as-built.bananascan`) }
+}
+
+/**
+ * Change a finished part: open its project, make the edits (parameters,
+ * features' numbers, sketch dimensions — model.js), and finish it as a run
+ * does — reviewed, exported, checked, reported. request: { edits } or
+ * { revert: true }, back to the part as first built. The first edit keeps
+ * the project as built beside it, which revert opens.
+ */
+export async function runEdit(job, request, ctx) {
+  const { engine, settings, log, stage, signal } = ctx
+  const outDir = path.join(job.dir, 'out')
+  const { base, project, asBuilt } = projectFiles(job.dir, job.name)
+  const result = JSON.parse(fs.readFileSync(path.join(job.dir, 'result.json'), 'utf8'))
+  const from = request.revert ? asBuilt : project
+  if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : 'This job has no Banana Scan project to change.')
+  // Warnings of the export are made again; the run's own stay.
+  result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w))
+  const call = (tool, args) => engine.call(tool, args, { signal })
+  const tryCall = async (tool, args, { quiet = false } = {}) => {
+    try {
+      return await call(tool, args)
+    } catch (err) {
+      if (err.code === 'cancelled') throw err
+      if (!quiet) result.warnings.push(`${tool}: ${err.message}`)
+      log(`${tool} refused: ${err.message}`)
+      return null
+    }
+  }
+  stage('engine', 5)
+  await engine.ensurePage()
+  stage('open', 10)
+  await call('session_reset', { discard: true })
+  await call('project_load', { path: from, discard: true })
+  let changes
+  if (request.revert) {
+    changes = ['back to the part as first built']
+    log('Opened the part as first built')
+  } else {
+    stage('edit', 30)
+    // Planned against the tree as it stands now, not as last saved.
+    const plan = planEdits(await readModel(call), request.edits)
+    if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
+    changes = await applyEdits(call, plan)
+    for (const c of changes) log(`Changed: ${c}`)
+  }
+  const check = (await tryCall('reverse_body_check', {}))?.json
+  result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
+  if (!(check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)) throw new Error('After the change there is no closed solid: nothing was exported. Try another value.')
+  result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes }]
+  if (request.revert) result.reverted = new Date().toISOString()
+  // A change by hand can claim the plan's verdict only where the review says so.
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, exportStl: settings.get().pipeline.exportStl, isMet: (target) => target?.met === true })
+}
+
+/**
+ * The end of every run, and of every edit: review the part against the scan,
+ * export STEP and STL and check the STL on its own, the pictures, the project,
+ * the deviation readings and the feature tree, then the verdict and the
+ * report. isMet(target) says whether the plan's whole verdict may be claimed.
+ */
+export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, isMet }) {
   // ---- review
   stage('review', 88)
-  const review = await tryCall('reverse_body_review', { tolerance: tol.T, picture: true, inline: true, places: 8 })
+  const review = await tryCall('reverse_body_review', { tolerance: T, picture: true, inline: true, places: 8 })
   if (review) {
-    writeJson(job.dir, 'review.json', review.json)
+    writeJson(dir, 'review.json', review.json)
     review.images.forEach((img, i) => fs.writeFileSync(path.join(outDir, `${base}_deviation${i ? `-${i}` : ''}.png`), Buffer.from(img.data, 'base64')))
     result.review = {
       withinT: review.json?.score?.withinT ?? null,
@@ -294,12 +377,12 @@ export async function runPipeline(job, ctx) {
   const stlFile = path.join(outDir, `${base}.stl`)
   const step = await call('reverse_export_step', { path: stepFile, verify: true })
   result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
-  if (s.pipeline.exportStl) {
+  if (exportStl) {
     await call('reverse_export_stl', { path: stlFile, resolution: 'normal' })
     // ---- verify, independently of the engine
     stage('verify', 95)
     const v = checkStl(stlFile)
-    const bodyVolume = result.bodyCheck.filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)
+    const bodyVolume = (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)
     v.volumeDelta = bodyVolume ? Math.abs(v.volume - bodyVolume) / bodyVolume : null
     v.bodyVolume = bodyVolume
     result.stl = { file: path.basename(stlFile), ...v }
@@ -312,26 +395,30 @@ export async function runPipeline(job, ctx) {
   const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false } })
   model?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_model.png`), Buffer.from(img.data, 'base64')))
   // The scan's points in the pose the model was built in, for the results page's 3D view.
-  await tryCall('export_cloud', { format: 'ply', path: path.join(job.dir, 'scan-points.ply') }, { quiet: true })
+  if (!fs.existsSync(path.join(dir, 'scan-points.ply'))) await tryCall('export_cloud', { format: 'ply', path: path.join(dir, 'scan-points.ply') }, { quiet: true })
   const views = await tryCall('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1600, height: 1000 })
   views?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_views.png`), Buffer.from(img.data, 'base64')))
   await tryCall('project_save', { path: path.join(outDir, `${base}.bananascan`) })
+  // The feature tree as built, for the results page's editor.
+  const tree = await readModel(call).catch((err) => {
+    log(`The feature tree could not be read: ${err.message}`)
+    return null
+  })
+  if (tree) writeJson(dir, 'model.json', tree)
   // Reading by reading, for the results page's deviation colours: after the
   // save, so the project is as the model left it.
-  result.deviationMap = await deviationReadings({ dir: job.dir, T: tol.T, tryCall, log })
+  result.deviationMap = await deviationReadings({ dir, T, tryCall, log })
 
   // ---- verdict
-  const finish = result.agent?.finish
-  const met = route === 'agent' ? finish?.status === 'met' && result.review?.target?.met !== false : false
   // Three outcomes, never rounded up: met (the plan's whole verdict), target
   // reached (the score meets the plan's target, and the verdict lists what is
   // still open — said in the report), or not done.
   const target = result.review?.target
   const reached = Boolean(target && Number(target.got) >= Number(target.target))
-  result.status = met ? 'done' : reached ? 'target_reached' : 'not_done'
+  result.status = isMet(target) ? 'done' : reached ? 'target_reached' : 'not_done'
   result.finished = new Date().toISOString()
   stage('report', 98)
-  writeJson(job.dir, 'result.json', result)
+  writeJson(dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result)
   return result
 }

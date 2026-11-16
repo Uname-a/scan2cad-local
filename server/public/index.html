@@ -106,6 +106,21 @@
           <p class="small" id="v-pick"></p>
           <p class="dim small" id="v-note"></p>
         </section>
+        <section id="d-tree" class="tree" hidden>
+          <div class="tree-head">
+            <h3>Features</h3>
+            <span class="dim small" id="t-note"></span>
+            <div class="tree-acts">
+              <button type="button" id="t-revert" class="ghost" hidden>Back to the part as built</button>
+              <button type="button" id="t-discard" class="ghost" hidden>Discard changes</button>
+              <button type="button" id="t-apply" class="primary" disabled>Rebuild with changes</button>
+            </div>
+          </div>
+          <p class="small bad-text" id="t-error" hidden></p>
+          <div id="t-params"></div>
+          <ol id="t-features" class="features"></ol>
+          <details id="t-history-wrap" hidden><summary>Changes made by hand</summary><ol id="t-history" class="small"></ol></details>
+        </section>
         <div id="d-images" class="images"></div>
         <details id="d-report-wrap"><summary>Report</summary><div id="d-report" class="report"></div></details>
         <h3>Activity</h3>

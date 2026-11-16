@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The part's feature tree as the results page edits it: the features in
+// order with each one's key number (an extrude's depth, a fillet's radius, a
+// hole's diameter …), the sketches' dimensions, and the model's parameters —
+// read from Banana Scan, and edits turned into its commands.
+//
+// A number driven by an expression (a parameter by name) is shown with the
+// expression and edited through the parameter, never overwritten.
+
+/** The dimensions a sketch can carry, and their units. */
+const DIMENSION_KINDS = { length: 'mm', distance: 'mm', radius: 'mm', diameter: 'mm', angle: '°' }
+
+/** The field a feature's key number lives in (its expression's key), per kind. */
+export function keyField(f) {
+  switch (f.kind) {
+    case 'extrude':
+      return f.extent?.kind === 'distance' ? 'extent.to' : f.extent?.kind === 'symmetric' ? 'extent.total' : null
+    case 'revolve':
+    case 'draft':
+      return 'angleDeg'
+    case 'shell':
+    case 'thicken':
+    case 'extract':
+      return 'thickness'
+    case 'fillet':
+      return 'radius'
+    case 'chamfer':
+    case 'offsetBody':
+      return 'distance'
+    case 'hole':
+      return 'radius'
+    case 'moveFace':
+      return 'offset'
+    default:
+      return null
+  }
+}
+
+/** What a feature's key number is called, for the page. */
+export function keyLabel(f) {
+  switch (f.kind) {
+    case 'extrude':
+      return f.extent?.kind === 'symmetric' ? 'depth (both ways)' : 'depth'
+    case 'revolve':
+      return 'angle'
+    case 'draft':
+      return 'draft angle'
+    case 'shell':
+    case 'thicken':
+    case 'extract':
+      return 'thickness'
+    case 'fillet':
+      return 'radius'
+    case 'chamfer':
+      return 'distance'
+    case 'hole':
+      return 'diameter'
+    case 'moveFace':
+      return 'offset'
+    case 'offsetBody':
+      return 'offset'
+    default:
+      return null
+  }
+}
+
+/** Kinds whose key number must be above zero. */
+const POSITIVE = new Set(['extrude', 'revolve', 'shell', 'thicken', 'extract', 'fillet', 'chamfer', 'hole'])
+
+/**
+ * The `set` that gives a feature (as reverse.feature.list gives it whole) a
+ * new key number — as Banana Scan's panel does: a distance extrude keeps its
+ * start and moves its end, a symmetric one changes its whole; a hole's number
+ * is its diameter. Throws on a number that cannot be.
+ */
+export function keySet(f, value) {
+  const v = Number(value)
+  if (!Number.isFinite(v)) throw new Error(`${f.name}: not a number.`)
+  if (POSITIVE.has(f.kind) && !(v > 0)) throw new Error(`${f.name}: the ${keyLabel(f)} must be above 0.`)
+  switch (f.kind) {
+    case 'extrude': {
+      const e = f.extent
+      if (e?.kind === 'distance') return { extent: { ...e, to: e.from + Math.sign(e.to - e.from || 1) * v } }
+      if (e?.kind === 'symmetric') return { extent: { ...e, total: v } }
+      break
+    }
+    case 'revolve':
+      if (v > 360) throw new Error(`${f.name}: an angle of at most 360°.`)
+      return { angleDeg: v }
+    case 'draft':
+      return { angleDeg: v }
+    case 'shell':
+    case 'thicken':
+    case 'extract':
+      return { thickness: v }
+    case 'fillet':
+      return { radius: v }
+    case 'chamfer':
+    case 'offsetBody':
+      return { distance: v }
+    case 'hole':
+      return { radius: v / 2 }
+    case 'moveFace':
+      return { offset: v }
+  }
+  throw new Error(`${f.name}: its ${f.kind} has no number to set here.`)
+}
+
+/** What a sketch dimension measures, in words. */
+function dimensionLabel(c, entities) {
+  const piece = (id) => {
+    const e = entities.find((x) => x.id === id)
+    return e ? `${e.kind} ${id}` : `piece ${id}`
+  }
+  switch (c.kind) {
+    case 'length':
+      return `length of ${piece(c.entity)}`
+    case 'radius':
+      return `radius of ${piece(c.entity)}`
+    case 'diameter':
+      return `diameter of ${piece(c.entity)}`
+    case 'angle':
+      return `angle between ${piece(c.a)} and ${piece(c.b)}`
+    case 'distance':
+      return c.axis === 'x' ? 'horizontal distance' : c.axis === 'y' ? 'vertical distance' : 'distance'
+    default:
+      return c.kind
+  }
+}
+
+const round = (v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)
+
+/**
+ * The tree for the page, from reverse.feature.list (brief and full) and
+ * reverse.parameter.list: each feature with its status, its key number and
+ * whether it can be edited here, each sketch with its dimensions.
+ */
+export function summarizeModel(brief, full, parameters) {
+  const whole = new Map((full?.features ?? []).map((f) => [f.id, f]))
+  const features = (brief?.features ?? []).map((b) => {
+    const f = whole.get(b.id) ?? b
+    const field = keyField(f)
+    const expr = field ? (b.exprs ?? f.exprs ?? {})[field] : undefined
+    const row = {
+      id: b.id,
+      name: b.name,
+      kind: b.kind,
+      status: b.status,
+      ...(b.message ? { message: b.message } : {}),
+    }
+    if (b.value !== undefined && field) {
+      Object.assign(row, { value: round(b.value), unit: b.unit, label: keyLabel(f), ...(expr ? { expr } : {}), editable: !expr && b.status !== 'rolled back' })
+    }
+    if (f.kind === 'sketch' && f.sketch) {
+      const entities = f.sketch.entities ?? []
+      row.dimensions = (f.sketch.constraints ?? [])
+        .filter((c) => DIMENSION_KINDS[c.kind])
+        .map((c) => ({ id: c.id, kind: c.kind, label: dimensionLabel(c, entities), value: round(c.value), unit: DIMENSION_KINDS[c.kind], ...(c.expr ? { expr: c.expr } : {}), editable: !c.expr }))
+    }
+    return row
+  })
+  return {
+    features,
+    parameters: (parameters?.parameters ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      kind: p.kind,
+      expression: p.expression,
+      value: round(p.value),
+      unit: p.unit,
+      ...(p.pinned ? { pinned: true } : {}),
+      ...(p.comment ? { comment: p.comment } : {}),
+      drives: (p.usedBy ?? []).map((u) => u.feature ?? u.parameter).filter(Boolean),
+    })),
+    build: brief?.build ?? null,
+    read: new Date().toISOString(),
+  }
+}
+
+/** The tree as Banana Scan holds it now. call: (tool, args) → { json }. */
+export async function readModel(call) {
+  const brief = (await call('reverse_feature_list', { detail: 'brief' })).json
+  const full = (await call('reverse_feature_list', { detail: 'full' })).json
+  const parameters = (await call('reverse_parameter_list', {})).json
+  return summarizeModel(brief, full, parameters)
+}
+
+/**
+ * Edits checked against the tree before anything is sent: each one names
+ * something there, editable, with a number. Returns them in the order they
+ * are made — parameters, then features, then sketch dimensions, one update
+ * per sketch — or throws with every problem.
+ */
+export function planEdits(tree, edits) {
+  if (!Array.isArray(edits) || edits.length === 0) throw new Error('No changes to make.')
+  if (edits.length > 200) throw new Error('Too many changes at once.')
+  const problems = []
+  const params = []
+  const features = []
+  const sketches = new Map()
+  for (const e of edits) {
+    if (e?.type === 'parameter') {
+      const p = tree.parameters.find((x) => x.id === e.id)
+      const expression = String(e.expression ?? '').trim()
+      if (!p) problems.push(`No parameter ${e.id}.`)
+      else if (!expression || expression.length > 200) problems.push(`${p.name}: give a value or an expression.`)
+      else params.push({ id: p.id, name: p.name, expression })
+    } else if (e?.type === 'feature') {
+      const f = tree.features.find((x) => x.id === e.id)
+      const value = Number(e.value)
+      if (!f || f.value === undefined) problems.push(`No feature ${e.id} with a number to set.`)
+      else if (!f.editable) problems.push(`${f.name}: its ${f.label} follows ${f.expr ? `the expression ${f.expr}` : 'the build'} — change that instead.`)
+      else if (!Number.isFinite(value)) problems.push(`${f.name}: not a number.`)
+      else features.push({ id: f.id, name: f.name, value })
+    } else if (e?.type === 'dimension') {
+      const f = tree.features.find((x) => x.id === e.sketch && x.kind === 'sketch')
+      const d = f?.dimensions?.find((x) => x.id === e.id)
+      const value = Number(e.value)
+      if (!d) problems.push(`No dimension ${e.id} in sketch ${e.sketch}.`)
+      else if (!d.editable) problems.push(`${f.name}, ${d.label}: it follows the expression ${d.expr} — change that instead.`)
+      else if (!Number.isFinite(value) || value <= 0 || (d.unit === '°' && value >= 180)) problems.push(`${f.name}, ${d.label}: ${d.unit === '°' ? 'an angle between 0 and 180°' : 'a length above 0'}.`)
+      else {
+        if (!sketches.has(f.id)) sketches.set(f.id, { id: f.id, name: f.name, dimensions: [] })
+        sketches.get(f.id).dimensions.push({ id: d.id, label: d.label, value })
+      }
+    } else problems.push('An unknown kind of change.')
+  }
+  if (problems.length) throw new Error(problems.join(' '))
+  return { params, features, sketches: [...sketches.values()] }
+}
+
+/**
+ * Make the planned edits in Banana Scan. Each is its own command, so a refusal
+ * names the one refused and the rest are not made. Returns a line per edit.
+ */
+export async function applyEdits(call, plan) {
+  const done = []
+  for (const p of plan.params) {
+    await call('reverse_parameter_set', { parameter: p.id, expression: p.expression })
+    done.push(`parameter ${p.name} = ${p.expression}`)
+  }
+  for (const e of plan.features) {
+    const f = (await call('reverse_feature_list', { feature: e.id, detail: 'full' })).json
+    await call('reverse_feature_update', { feature: e.id, set: keySet(f, e.value) })
+    done.push(`${f.name}: ${keyLabel(f)} ${e.value}`)
+  }
+  for (const s of plan.sketches) {
+    const f = (await call('reverse_feature_list', { feature: s.id, detail: 'full' })).json
+    const sketch = structuredClone(f.sketch)
+    for (const d of s.dimensions) {
+      const c = sketch.constraints.find((x) => x.id === d.id)
+      if (!c) throw new Error(`${f.name}: its dimension ${d.id} is gone.`)
+      c.value = d.value
+      done.push(`${f.name}: ${d.label} ${d.value}`)
+    }
+    await call('reverse_feature_update', { feature: s.id, set: { sketch } })
+  }
+  return done
+}

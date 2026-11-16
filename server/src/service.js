@@ -20,6 +20,8 @@ import { listModels, testLlm } from './llm.js'
 import { ACCEPTED_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
+import { planEdits } from './model.js'
+import { projectFiles } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, localOverview, prepareLocalModel } from './localModels.js'
 
@@ -329,6 +331,37 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         ...(download ? { 'Content-Disposition': `attachment; filename="${path.basename(f)}"` } : {}),
       })
       return fs.createReadStream(f).pipe(res)
+    }
+    // The part's feature tree (model.js), and changes to it: { edits } or
+    // { revert: true }, checked against the tree before the job is queued.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/model$/)
+    if (mm) {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const dir = jobs.dirOf(j.id)
+      const treeFile = path.join(dir, 'model.json')
+      if (m === 'GET') {
+        if (!fs.existsSync(treeFile)) return send(res, 404, { error: 'This part has no feature tree saved: run it again to get one.' })
+        const { asBuilt } = projectFiles(dir, j.name)
+        let edits = []
+        try {
+          edits = JSON.parse(fs.readFileSync(path.join(dir, 'result.json'), 'utf8')).edits ?? []
+        } catch {
+          /* no result */
+        }
+        return send(res, 200, { tree: JSON.parse(fs.readFileSync(treeFile, 'utf8')), edits, canRevert: fs.existsSync(asBuilt) && edits.length > 0 })
+      }
+      if (m === 'POST') {
+        const b = await readJson(req)
+        try {
+          if (b.revert === true) return send(res, 200, jobs.summary(jobs.edit(j.id, { revert: true })))
+          if (!fs.existsSync(treeFile)) throw new Error('This part has no feature tree saved: run it again to get one.')
+          planEdits(JSON.parse(fs.readFileSync(treeFile, 'utf8')), b.edits)
+          return send(res, 200, jobs.summary(jobs.edit(j.id, { edits: b.edits })))
+        } catch (err) {
+          return send(res, 400, { error: err.message })
+        }
+      }
     }
     // The scan's points as the model was built on them, thinned for the 3D view: float32 x, y, z.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/scan-points$/)

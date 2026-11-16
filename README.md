@@ -82,6 +82,17 @@ read the deviation at a point, and show the scan's points to see them coloured
 the same way. The shares under it (the part's surface and the scan's points
 within tolerance) are Banana Scan's own readings.
 
+**Features** lists what the part was built from, in order: sketches,
+extrudes, revolves, fillets, holes and the rest, each with its number (an
+extrude's depth, a fillet's radius, a hole's diameter), the sketches'
+dimensions, and the model's parameters. Change any of them and press
+**Rebuild with changes**: the part is rebuilt from its Banana Scan project,
+measured against the scan again, and its STEP, STL, pictures and report are
+made again. A number that follows a parameter is changed through the
+parameter. A change that cannot be built leaves the part as it was. The part
+as first built is kept as `_as-built.bananascan`; **Back to the part as
+built** returns to it.
+
 ### Optional settings
 
 - **Second opinion**: a second model, from any provider, reviews the finished

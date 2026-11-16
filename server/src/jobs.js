@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Jobs: a folder each under jobs/ (input/, out/, job.json, log.jsonl), run one
-// at a time — the engine has one page — in the order they were started.
+// at a time — the engine has one page — in the order they were started. A
+// finished part's edits (pipeline.js runEdit) wait in the same queue.
 // Listeners get every change and log line (the UI's live view).
 
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { runPipeline } from './pipeline.js'
+import { runEdit, runPipeline } from './pipeline.js'
 
 const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'failed', 'cancelled'])
 
@@ -17,6 +18,7 @@ export class JobStore {
     this.settings = settings
     this.syslog = log
     this.jobs = new Map()
+    /** { id } for a run, { id, request } for an edit of a finished part. */
     this.queue = []
     this.running = null
     this.listeners = new Set()
@@ -28,8 +30,11 @@ export class JobStore {
     for (const id of fs.readdirSync(this.dir)) {
       try {
         const j = JSON.parse(fs.readFileSync(path.join(this.dir, id, 'job.json'), 'utf8'))
-        // A job that was running when the service stopped did not finish.
-        if (!TERMINAL.has(j.status) && j.status !== 'draft') {
+        // A change waiting or under way when the service stopped was not
+        // made; a run under way did not finish.
+        if (!TERMINAL.has(j.status) && j.before) {
+          Object.assign(j, j.before, { before: undefined, error: 'The service stopped before the change was made.' })
+        } else if (!TERMINAL.has(j.status) && j.status !== 'draft') {
           j.status = 'failed'
           j.error = 'The service stopped while this job ran. Retry it.'
         }
@@ -127,7 +132,25 @@ export class JobStore {
     if (!fs.readdirSync(input).length) throw new Error('The job has no files yet.')
     Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null })
     this.#save(job)
-    this.queue.push(id)
+    this.queue.push({ id })
+    this.#pump()
+    return job
+  }
+
+  /**
+   * Change a finished part: request { edits } (model.js) or { revert: true }.
+   * The job runs again from its project, and goes back to how it stood if
+   * the change cannot be made.
+   */
+  edit(id, request) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (!['done', 'target_reached', 'not_done'].includes(job.status)) throw new Error('Only a finished part can be changed.')
+    if (!fs.existsSync(path.join(this.dir, id, 'result.json'))) throw new Error('This job has no result to change.')
+    job.before = { status: job.status, stage: job.stage, progress: job.progress, finished: job.finished }
+    Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : 'edit', progress: 0, error: null })
+    this.#save(job)
+    this.queue.push({ id, request })
     this.#pump()
     return job
   }
@@ -135,9 +158,14 @@ export class JobStore {
   cancel(id) {
     const job = this.jobs.get(id)
     if (!job) return
-    this.queue = this.queue.filter((q) => q !== id)
+    const editing = this.queue.some((q) => q.id === id && q.request)
+    this.queue = this.queue.filter((q) => q.id !== id)
     if (this.running?.id === id) this.running.abort.abort()
-    else if (!TERMINAL.has(job.status)) {
+    else if (editing && job.before) {
+      // An edit not started: the part stays as it was.
+      Object.assign(job, job.before, { before: undefined })
+      this.#save(job)
+    } else if (!TERMINAL.has(job.status)) {
       job.status = 'cancelled'
       this.#save(job)
     }
@@ -153,7 +181,7 @@ export class JobStore {
 
   async #pump() {
     if (this.running || !this.queue.length) return
-    const id = this.queue.shift()
+    const { id, request } = this.queue.shift()
     const job = this.jobs.get(id)
     if (!job || job.status !== 'queued') return this.#pump()
     const abort = new AbortController()
@@ -188,7 +216,9 @@ export class JobStore {
       },
     }
     try {
-      const result = await runPipeline({ id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance }, ctx)
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance }
+      const result = request ? await runEdit(spec, request, ctx) : await runPipeline(spec, ctx)
+      job.before = undefined
       job.status = result.status
       job.result = {
         withinT: result.review?.withinT ?? null,
@@ -203,6 +233,14 @@ export class JobStore {
       this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm`)
     } catch (err) {
       const cancelled = err?.code === 'cancelled' || abort.signal.aborted
+      if (request && job.before) {
+        // A change that could not be made leaves the part as it stood.
+        Object.assign(job, job.before, { before: undefined })
+        job.error = cancelled ? null : `The change was not made: ${err?.message || String(err)}`
+        job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
+        this.log(id, cancelled ? 'Change cancelled' : job.error, { kind: 'error' })
+        return
+      }
       job.status = cancelled ? 'cancelled' : 'failed'
       job.error = cancelled ? null : err?.message || String(err)
       job.outputs = fs.existsSync(path.join(this.dir, id, 'out')) ? fs.readdirSync(path.join(this.dir, id, 'out')) : []

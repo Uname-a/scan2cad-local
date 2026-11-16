@@ -141,3 +141,25 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .swatch.none { background: rgb(158 163 173); }
 #v-dev-stats, #v-pick { margin: 6px 0 0; }
 #v-dev-stats:empty, #v-pick:empty { display: none; }
+
+/* The feature tree: the features in order, each with its number to change. */
+.tree { margin: 14px 0; display: grid; gap: 8px; }
+.tree-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tree-head h3 { margin: 0; }
+.tree-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.bad-text { color: var(--bad); margin: 0; }
+.features { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.features > li, .params { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 8px 10px; display: grid; gap: 6px; }
+.feat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.feat .fname { font-weight: 600; }
+.feat .fkind { color: var(--dim); font-size: 12px; }
+.feat .fval { margin-left: auto; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.tree input.num { width: 7em; font-variant-numeric: tabular-nums; }
+.tree input.expr { width: 10em; }
+.tree input.changed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tree .msg { font-size: 12px; color: var(--bad); }
+.dims, .params-list { list-style: none; margin: 0; padding: 0 0 0 14px; display: grid; gap: 4px; }
+.dims li, .params-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
+.dims li .fval, .params-list li .fval { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.tree .driven { font-family: var(--mono); font-size: 12px; color: var(--dim); }
+#t-history { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }

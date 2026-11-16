@@ -45,6 +45,13 @@ export function renderReport(r) {
     L.push('')
   }
   if (f?.archetype) L.push(`Archetype: ${f.archetype}`, '')
+  if (r.edits?.length) {
+    // Numbers changed after the build, on the results page: the score above
+    // is the part as changed.
+    L.push('## Changed by hand', '', 'The score and files are for the part as changed. The project as first built is kept beside it (`_as-built.bananascan`).', '')
+    for (const e of r.edits) L.push(`- ${e.at.replace('T', ' ').slice(0, 16)}: ${e.changes.join('; ')}`)
+    L.push('')
+  }
   if (f?.inferred?.length) {
     L.push('## Inferred (not seen by the scanner)', '', '| Region | Evidence |', '|---|---|')
     for (const i of f.inferred) L.push(`| ${i.region} | ${i.evidence} |`)

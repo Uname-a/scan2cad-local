@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { applyEdits, keySet, planEdits, summarizeModel } from '../src/model.js'
+
+// Shaped as Banana Scan's reverse.feature.list answers them (brief and full).
+const brief = {
+  features: [
+    { id: 1, name: 'Sketch x', kind: 'sketch', status: 'ok' },
+    { id: 2, name: 'Body x', kind: 'extrude', status: 'ok', value: 97.5282, unit: 'mm' },
+    { id: 6, name: 'Body z', kind: 'extrude', status: 'ok', value: 21, unit: 'mm', exprs: { 'extent.total': 'height' } },
+    { id: 7, name: 'Rounds', kind: 'fillet', status: 'failed', message: 'Edge 4 is gone.', value: 0.5, unit: 'mm' },
+    { id: 8, name: 'Bore', kind: 'hole', status: 'ok', value: 8, unit: 'mm' },
+    { id: 15, name: 'Profiles combined', kind: 'boolean', status: 'ok' },
+  ],
+  build: 'built',
+}
+const full = {
+  features: [
+    {
+      id: 1,
+      kind: 'sketch',
+      name: 'Sketch x',
+      sketch: {
+        entities: [{ kind: 'line', id: 3, a: [0, 0], b: [14, 0] }, { kind: 'arc', id: 4 }],
+        constraints: [
+          { kind: 'coincident', id: 13 },
+          { kind: 'length', entity: 3, id: 35, value: 14.196454638 },
+          { kind: 'radius', entity: 4, id: 36, value: 2, expr: 'r1' },
+        ],
+      },
+    },
+    { id: 2, kind: 'extrude', name: 'Body x', extent: { kind: 'symmetric', total: 97.5282 } },
+    { id: 6, kind: 'extrude', name: 'Body z', extent: { kind: 'symmetric', total: 21 }, exprs: { 'extent.total': 'height' } },
+    { id: 7, kind: 'fillet', name: 'Rounds', edges: [4], radius: 0.5 },
+    { id: 8, kind: 'hole', name: 'Bore', radius: 4 },
+    { id: 15, kind: 'boolean', name: 'Profiles combined' },
+  ],
+}
+const parameters = { parameters: [{ id: 1, name: 'height', kind: 'length', expression: '21', value: 21, unit: 'mm', usedBy: [{ feature: 'Body z', fields: ['extent.total'] }] }] }
+
+test('the tree: key numbers, what drives them, the sketches’ dimensions, the parameters', () => {
+  const t = summarizeModel(brief, full, parameters)
+  const byId = Object.fromEntries(t.features.map((f) => [f.id, f]))
+  assert.deepEqual(byId[2], { id: 2, name: 'Body x', kind: 'extrude', status: 'ok', value: 97.5282, unit: 'mm', label: 'depth (both ways)', editable: true })
+  assert.equal(byId[6].editable, false)
+  assert.equal(byId[6].expr, 'height')
+  assert.equal(byId[7].message, 'Edge 4 is gone.')
+  assert.equal(byId[8].label, 'diameter')
+  assert.equal(byId[15].value, undefined)
+  assert.deepEqual(byId[1].dimensions, [
+    { id: 35, kind: 'length', label: 'length of line 3', value: 14.1965, unit: 'mm', editable: true },
+    { id: 36, kind: 'radius', label: 'radius of arc 4', value: 2, unit: 'mm', expr: 'r1', editable: false },
+  ])
+  assert.deepEqual(t.parameters[0].drives, ['Body z'])
+})
+
+test('a new number becomes the field Banana Scan’s panel sets', () => {
+  assert.deepEqual(keySet({ kind: 'extrude', name: 'a', extent: { kind: 'symmetric', total: 9 } }, 12), { extent: { kind: 'symmetric', total: 12 } })
+  // A distance extrude keeps its start and its direction.
+  assert.deepEqual(keySet({ kind: 'extrude', name: 'a', extent: { kind: 'distance', from: 2, to: -3 } }, 10), { extent: { kind: 'distance', from: 2, to: -8 } })
+  assert.deepEqual(keySet({ kind: 'hole', name: 'b', radius: 4 }, 10), { radius: 5 })
+  assert.deepEqual(keySet({ kind: 'fillet', name: 'c', radius: 1 }, 0.75), { radius: 0.75 })
+  assert.throws(() => keySet({ kind: 'fillet', name: 'c' }, 0), /above 0/)
+  assert.throws(() => keySet({ kind: 'revolve', name: 'd' }, 400), /360/)
+  assert.throws(() => keySet({ kind: 'boolean', name: 'e' }, 1), /no number/)
+})
+
+test('edits are checked against the tree, and ordered: parameters, features, one update per sketch', () => {
+  const t = summarizeModel(brief, full, parameters)
+  const plan = planEdits(t, [
+    { type: 'dimension', sketch: 1, id: 35, value: 15 },
+    { type: 'feature', id: 2, value: 100 },
+    { type: 'parameter', id: 1, expression: '22' },
+  ])
+  assert.deepEqual(plan.params, [{ id: 1, name: 'height', expression: '22' }])
+  assert.deepEqual(plan.features, [{ id: 2, name: 'Body x', value: 100 }])
+  assert.deepEqual(plan.sketches, [{ id: 1, name: 'Sketch x', dimensions: [{ id: 35, label: 'length of line 3', value: 15 }] }])
+  assert.throws(() => planEdits(t, [{ type: 'feature', id: 6, value: 30 }]), /follows the expression height/)
+  assert.throws(() => planEdits(t, [{ type: 'dimension', sketch: 1, id: 36, value: 3 }]), /follows the expression r1/)
+  assert.throws(() => planEdits(t, [{ type: 'dimension', sketch: 1, id: 35, value: -1 }]), /above 0/)
+  assert.throws(() => planEdits(t, [{ type: 'feature', id: 15, value: 1 }]), /No feature 15/)
+  assert.throws(() => planEdits(t, []), /No changes/)
+})
+
+test('the edits go to Banana Scan as its commands, the sketch handed back whole with the new value', async () => {
+  const t = summarizeModel(brief, full, parameters)
+  const sent = []
+  const call = async (tool, args) => {
+    sent.push([tool, args])
+    if (tool === 'reverse_feature_list') return { json: structuredClone(full.features.find((f) => f.id === args.feature)) }
+    return { json: {} }
+  }
+  const done = await applyEdits(call, planEdits(t, [{ type: 'parameter', id: 1, expression: '22' }, { type: 'feature', id: 8, value: 10 }, { type: 'dimension', sketch: 1, id: 35, value: 15 }]))
+  assert.deepEqual(done, ['parameter height = 22', 'Bore: diameter 10', 'Sketch x: length of line 3 15'])
+  assert.deepEqual(sent[0], ['reverse_parameter_set', { parameter: 1, expression: '22' }])
+  assert.deepEqual(sent[2], ['reverse_feature_update', { feature: 8, set: { radius: 5 } }])
+  const sketchUpdate = sent[4]
+  assert.equal(sketchUpdate[0], 'reverse_feature_update')
+  assert.equal(sketchUpdate[1].set.sketch.constraints.find((c) => c.id === 35).value, 15)
+  assert.equal(sketchUpdate[1].set.sketch.entities.length, 2)
+})

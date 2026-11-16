@@ -89,6 +89,146 @@ async function showViewer(job, files, result) {
   }
 }
 
+// ---- The feature tree: the part's numbers — parameters, each feature's
+// key number, the sketches' dimensions — changed here and rebuilt by the job.
+let tree = null // { key, jobId, data }
+const KIND_WORDS = { boolean: 'combine', extract: 'block', cutPlane: 'cut', deleteFace: 'delete face', moveFace: 'move face', moveBody: 'move body', offsetBody: 'offset' }
+const FINISHED = ['done', 'target_reached', 'not_done']
+
+function fieldInput({ type, id, sketch, value, number }) {
+  const attrs = `data-type="${type}" data-id="${id}"${sketch !== undefined ? ` data-sketch="${sketch}"` : ''} data-orig="${esc(value)}" value="${esc(value)}"`
+  return number
+    ? `<input type="number" step="any" class="num" ${attrs} aria-label="${esc(number)}">`
+    : `<input type="text" class="expr" spellcheck="false" ${attrs} aria-label="expression">`
+}
+
+function renderTree(job, data) {
+  const t = data.tree
+  $('#t-error').hidden = true
+  $('#t-params').innerHTML = t.parameters.length
+    ? `<div class="params"><b class="small">Parameters</b><ul class="params-list">${t.parameters
+        .map(
+          (p) =>
+            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${p.drives.length ? `drives ${esc(p.drives.join(', '))}` : 'drives nothing'}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression })}<span class="dim small">= ${p.value ?? '?'} ${esc(p.unit ?? '')}</span></span></li>`,
+        )
+        .join('')}</ul></div>`
+    : ''
+  const number = (f, label) =>
+    f.editable
+      ? `${fieldInput({ ...f, value: f.value, number: label })} ${esc(f.unit)}`
+      : `<span class="driven" title="Follows this expression: change its parameter">= ${esc(f.expr ?? '')}</span> ${f.value} ${esc(f.unit)}`
+  $('#t-features').innerHTML = t.features
+    .map((f) => {
+      const status = f.status === 'ok' ? '' : `<span class="pill ${f.status === 'failed' ? 'bad' : 'warn'}">${esc(f.status)}</span>`
+      const value = f.value !== undefined ? `<span class="fval"><span class="dim small">${esc(f.label)}</span> ${number({ type: 'feature', id: f.id, ...f }, `${f.name} ${f.label}`)}</span>` : ''
+      const dims = f.dimensions?.length
+        ? `<ul class="dims">${f.dimensions
+            .map((d) => `<li><span>${esc(d.label)}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${d.label}`)}</span></li>`)
+            .join('')}</ul>`
+        : ''
+      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ?? f.kind)}</span>${status}${value}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
+    })
+    .join('')
+  const edits = data.edits ?? []
+  $('#t-history-wrap').hidden = !edits.length
+  $('#t-history').innerHTML = edits.map((e) => `<li><time class="dim">${new Date(e.at).toLocaleString()}</time> — ${esc(e.changes.join('; '))}</li>`).join('')
+  $('#t-revert').hidden = !data.canRevert
+  const fields = t.parameters.length + t.features.filter((f) => f.editable).length + t.features.reduce((n, f) => n + (f.dimensions?.filter((d) => d.editable).length ?? 0), 0)
+  tree.fields = fields
+  trackChanges()
+}
+
+/** The fields changed from what the part was built with, as edits. */
+function treeEdits() {
+  return [...document.querySelectorAll('#d-tree input[data-type]')]
+    .filter((i) => i.value.trim() !== i.dataset.orig)
+    .map((i) => {
+      const id = Number(i.dataset.id)
+      if (i.dataset.type === 'parameter') return { type: 'parameter', id, expression: i.value.trim() }
+      if (i.dataset.type === 'feature') return { type: 'feature', id, value: Number(i.value) }
+      return { type: 'dimension', sketch: Number(i.dataset.sketch), id, value: Number(i.value) }
+    })
+}
+
+function trackChanges() {
+  for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.classList.toggle('changed', i.value.trim() !== i.dataset.orig)
+  const n = treeEdits().length
+  const busy = tree?.busy
+  $('#t-apply').disabled = busy || n === 0
+  $('#t-discard').hidden = busy || n === 0
+  $('#t-revert').disabled = busy
+  for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy
+  $('#t-note').textContent = busy
+    ? 'Rebuilding the part with your changes…'
+    : n
+      ? `${n} change${n === 1 ? '' : 's'}: rebuilding exports the STEP and STL again and measures the part against the scan.`
+      : tree?.fields
+        ? 'Change a number, then rebuild.'
+        : 'Nothing here has a number to change.'
+}
+
+async function showTree(job) {
+  const wrap = $('#d-tree')
+  const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'revert', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
+  if (busy) {
+    tree.busy = true
+    trackChanges()
+    return
+  }
+  if (!FINISHED.includes(job.status)) {
+    wrap.hidden = true
+    tree = null
+    return
+  }
+  const key = `${job.id}/${job.finished}`
+  if (tree?.key === key) return
+  tree = { key, jobId: job.id, busy: false }
+  let data
+  try {
+    data = await api(`/api/jobs/${job.id}/model`)
+  } catch (err) {
+    if (tree?.key !== key) return
+    wrap.hidden = false
+    $('#t-params').innerHTML = ''
+    $('#t-features').innerHTML = ''
+    $('#t-history-wrap').hidden = true
+    $('#t-revert').hidden = true
+    tree.fields = 0
+    trackChanges()
+    $('#t-note').textContent = err.message
+    return
+  }
+  if (tree?.key !== key) return
+  wrap.hidden = false
+  tree.data = data
+  renderTree(job, data)
+}
+
+$('#d-tree').addEventListener('input', (e) => {
+  if (e.target.matches('input[data-type]')) trackChanges()
+})
+$('#t-discard').onclick = () => {
+  for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
+  trackChanges()
+}
+async function sendTree(body) {
+  const jobId = tree?.jobId
+  if (!jobId) return
+  $('#t-error').hidden = true
+  try {
+    await api(`/api/jobs/${jobId}/model`, { method: 'POST', body: JSON.stringify(body) })
+    tree.busy = true
+    trackChanges()
+  } catch (err) {
+    $('#t-error').textContent = err.message
+    $('#t-error').hidden = false
+  }
+}
+$('#t-apply').onclick = () => sendTree({ edits: treeEdits() })
+$('#t-revert').onclick = () => {
+  if (confirm('Go back to the part as it was first built? Your changes to it are undone, and the STEP and STL are exported again.')) sendTree({ revert: true })
+}
+
 let state = null
 let selected = null
 let detail = null
@@ -389,6 +529,7 @@ function renderDetail() {
     }
   }
   showViewer(job, files, result)
+  showTree(job)
   // The model from every side first, then the model on the scan, then the deviation map.
   const picRank = (n) => (/_model\.png$/i.test(n) ? 0 : /_views\.png$/i.test(n) ? 1 : 2)
   $('#d-images').innerHTML = files

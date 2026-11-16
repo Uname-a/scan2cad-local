@@ -122,10 +122,11 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     cache: null,
     downloads: {},
     async overview(refresh = false) {
-      if (!refresh && this.cache && Date.now() - this.cache.at < 30000) return { ...this.cache.data, downloads: this.downloads }
+      const device = settings.get().llm.device ?? 'auto'
+      if (!refresh && this.cache && this.cache.device === device && Date.now() - this.cache.at < 30000) return { ...this.cache.data, downloads: this.downloads }
       const hw = await detectHardware({ refresh })
-      const data = await localOverview(hw)
-      this.cache = { at: Date.now(), data }
+      const data = await localOverview(hw, { device })
+      this.cache = { at: Date.now(), device, data }
       return { ...data, downloads: this.downloads }
     },
     download(runtime, id) {

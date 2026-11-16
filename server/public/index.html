@@ -145,6 +145,15 @@
       <label>Provider <select id="s-provider"></select></label>
       <div id="s-local" class="local" hidden>
         <div id="l-hw" class="hw small dim">Reading this computer…</div>
+        <div class="device">
+          <label for="l-device">Run models on</label>
+          <select id="l-device" data-device-select>
+            <option value="auto">Auto: this computer decides</option>
+            <option value="gpu">GPU: fastest; a model too big for it spills into RAM</option>
+            <option value="cpu">CPU only: all the RAM, so larger models fit; much slower</option>
+          </select>
+          <p id="l-why" class="small why"></p>
+        </div>
         <h3>On this computer</h3>
         <ul id="l-installed" class="models"><li class="dim small">Looking for models…</li></ul>
         <h3>Download a model</h3>

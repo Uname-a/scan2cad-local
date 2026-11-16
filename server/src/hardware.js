@@ -9,6 +9,8 @@
 //                            (WMI's AdapterRAM stops at 4 GB)
 //   AMD / Intel on Linux     /sys/class/drm/card*/device (vendor, VRAM)
 //   Apple Silicon (macOS)    sysctl: unified memory, shared by CPU and GPU
+//   RAM modules (Windows)    WMI Win32_PhysicalMemory: type and speed, for
+//                            how fast a model can run on the CPU
 
 import os from 'node:os'
 import fs from 'node:fs'
@@ -79,6 +81,58 @@ export function appleUnified({ brand, memsize }) {
   return { vendor: 'apple', name: brand.trim(), vramBytes: Math.floor(ram * share), freeBytes: null, driver: null, api: 'metal', unified: true }
 }
 
+/** WMI's SMBIOS memory types the speed estimate knows. */
+const MEMORY_TYPES = { 24: 'DDR3', 26: 'DDR4', 27: 'LPDDR4', 29: 'LPDDR4', 34: 'DDR5', 35: 'LPDDR5' }
+
+/**
+ * PowerShell: Win32_PhysicalMemory's Capacity, Speed, ConfiguredClockSpeed and
+ * SMBIOSMemoryType as JSON. Returns { type, mtps, modules } or null.
+ */
+export function parseMemoryModules(json) {
+  if (!json) return null
+  let list
+  try {
+    list = JSON.parse(json)
+  } catch {
+    return null
+  }
+  if (!Array.isArray(list)) list = [list]
+  const mods = list.filter((m) => m && Number(m.Capacity) > 0)
+  if (!mods.length) return null
+  const mtps = Math.min(...mods.map((m) => Number(m.ConfiguredClockSpeed) || Number(m.Speed) || Infinity))
+  return { type: MEMORY_TYPES[Number(mods[0].SMBIOSMemoryType)] ?? null, mtps: Number.isFinite(mtps) ? mtps : null, modules: mods.length }
+}
+
+/**
+ * Memory bandwidth in GB/s, the limit on how fast a model writes: every token
+ * reads the model's active weights once. RAM: the modules' speed × 8 bytes ×
+ * channels (two on a desktop or laptop — four modules still run on two), or
+ * dual-channel DDR4-2666 where the modules cannot be read. GPU: by its memory
+ * size, a cautious figure for the cards of that size; Apple's unified memory
+ * by chip family.
+ */
+export function bandwidths(hw) {
+  const m = hw.memory
+  const ram = m?.mtps ? (m.mtps * 8 * Math.min(2, Math.max(1, m.modules))) / 1000 : 42.7
+  const g = hw.usable?.gpu
+  const where = hw.usable?.where
+  let gpu = null
+  if (g?.unified || where === 'unified') gpu = /max/i.test(g?.name ?? '') ? 400 : /pro/i.test(g?.name ?? '') ? 200 : /ultra/i.test(g?.name ?? '') ? 800 : 100
+  else if (g || where === 'gpu') {
+    const v = (g?.vramBytes ?? (hw.usable?.bytes ?? 0) / 0.9) / GB
+    gpu = v <= 6 ? 190 : v <= 8 ? 270 : v <= 12 ? 450 : v <= 16 ? 550 : 900
+  }
+  return { ramGBs: Math.round(ram * 10) / 10, gpuGBs: gpu, ramFrom: m?.mtps ? 'modules' : 'assumed' }
+}
+
+/**
+ * RAM a model may take when it runs on the CPU: what is left after 6 GB for
+ * the system, this app and Banana Scan holding the scan, less 15 %.
+ */
+export function cpuUsableBytes(hw) {
+  return Math.max(0, Math.floor(((hw.ramBytes ?? 0) - 6 * GB) * 0.85))
+}
+
 /**
  * How much memory a model may take, in bytes: the largest discrete GPU's VRAM
  * (less 10 % for the desktop and drivers), or Apple's unified share; with no
@@ -121,6 +175,9 @@ export async function detectHardware({ refresh = false } = {}) {
         "Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue | Where-Object { $_.'HardwareInformation.qwMemorySize' } | ForEach-Object { [pscustomobject]@{ DriverDesc = $_.DriverDesc; Mem = [uint64]$_.'HardwareInformation.qwMemorySize' } } | ConvertTo-Json -Compress",
       ])
       for (const g of parseWindowsAdapters(ps)) if (!hw.gpus.some((x) => x.name === g.name)) hw.gpus.push(g)
+      hw.memory = parseMemoryModules(
+        await run('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_PhysicalMemory | Select-Object Capacity,Speed,ConfiguredClockSpeed,SMBIOSMemoryType | ConvertTo-Json -Compress']),
+      )
     } else if (platform === 'linux') {
       const cards = []
       try {
@@ -142,6 +199,9 @@ export async function detectHardware({ refresh = false } = {}) {
     }
   }
   hw.usable = usableMemory(hw)
+  hw.cpuUsable = cpuUsableBytes(hw)
+  hw.physicalCores = Math.max(1, Math.round(hw.cores / (hw.cores >= 4 ? 2 : 1)))
+  hw.bandwidth = bandwidths(hw)
   if (hw.usable.where === 'cpu') hw.notes.push('No GPU with 4 GB or more found: local models will run on the CPU, many times slower.')
   cached = hw
   return hw

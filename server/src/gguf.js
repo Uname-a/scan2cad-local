@@ -141,6 +141,12 @@ export function modelFacts(meta) {
   }
   const kvKB = kvBytes ? Math.round(kvBytes / 1024) : null
   const template = typeof meta['tokenizer.chat_template'] === 'string' ? meta['tokenizer.chat_template'] : ''
+  // A mixture of experts reads only the experts a token is routed to: about
+  // used/count of the expert weights, which are most of the model, plus the
+  // shared rest (attention, embeddings), taken as a tenth.
+  const experts = Number(g('expert_count')) || 0
+  const used = Number(g('expert_used_count')) || 0
+  const activeShare = experts > 1 && used > 0 ? Math.min(1, 0.1 + (0.9 * used) / experts) : 1
   return {
     arch,
     name: meta['general.name'] ?? null,
@@ -150,5 +156,7 @@ export function modelFacts(meta) {
     kvKB,
     swaBytes,
     tools: template ? /tool/i.test(template) : null,
+    experts: experts || null,
+    activeShare,
   }
 }

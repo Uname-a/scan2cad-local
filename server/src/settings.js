@@ -19,7 +19,7 @@ export function clampSteps(v) {
 
 export const DEFAULTS = {
   /** The model that drives the reverse engineering. */
-  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, effort: 'high', maxOutputTokens: 16000, contextTokens: null },
+  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, effort: 'high', maxOutputTokens: 16000, contextTokens: null, device: 'auto' },
   /** An optional second model that reviews the result and suggests fixes. */
   reviewer: { enabled: false, provider: 'openrouter', model: '', vision: true },
   /** Per provider: { apiKey, baseUrl }. */
@@ -114,6 +114,8 @@ export class Settings {
     this.data = deepMerge(this.data, p)
     const steps = Number(this.data.llm.maxSteps)
     this.data.llm.maxSteps = clampSteps(steps)
+    // Where a local model runs: auto (this computer decides), gpu or cpu.
+    if (!['auto', 'gpu', 'cpu'].includes(this.data.llm.device)) this.data.llm.device = 'auto'
     this.save()
     return this.publicView()
   }

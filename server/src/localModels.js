@@ -12,6 +12,14 @@
 // quickly, so a model is planned at the largest context, 64k down to 16k
 // tokens, that fits in GPU memory beside its weights; under 16k it is not
 // offered.
+//
+// Where it runs is the person's choice (settings llm.device): the GPU —
+// fast, with only its memory, a model too large spilling into RAM — the CPU
+// alone — slow, with all the RAM, so a larger model fits — or auto, which
+// reads this computer and picks. Speed is estimated from memory bandwidth,
+// since every token written reads the model's active weights once: a mixture
+// of experts (gpt-oss, Qwen3 30B A3B) reads a tenth of itself and so runs on
+// a CPU at a usable pace where a dense model of its size crawls.
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -21,6 +29,7 @@ import crypto from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { LLAMA_DIR, MODELS_DIR, CONFIG_DIR } from './config.js'
 import { readGgufMeta, modelFacts } from './gguf.js'
+import { bandwidths } from './hardware.js'
 
 const GB = 1024 ** 3
 export const CONTEXT_STEPS = [65536, 49152, 32768, 24576, 16384]
@@ -29,25 +38,26 @@ const OVERHEAD = 0.8 * GB
 
 /**
  * Suggested downloads, best first for this work (long tool-using runs, ideally
- * reading pictures). hf: the exact files on Hugging Face, sizes and SHA-256
+ * reading pictures). strength: how well it does this work, 1–10, for choosing
+ * between a stronger model run slowly and a weaker one run fast. hf: the exact files on Hugging Face, sizes and SHA-256
  * from the Hub's API. kvKB: KV cache per token of context (sliding windows
  * counted), for planning before the file is here.
  */
 export const CATALOGUE = [
   {
-    id: 'gpt-oss-120b', label: 'gpt-oss 120B', params: '117B (MoE)', kvKB: 36, vision: false,
+    id: 'gpt-oss-120b', strength: 10, label: 'gpt-oss 120B', params: '117B (MoE)', kvKB: 36, vision: false, active: 5.1 / 117,
     hf: { repo: 'ggml-org/gpt-oss-120b-GGUF', file: 'gpt-oss-120b-MXFP4.gguf', size: 63387346208, sha256: '582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d' },
     ollama: 'gpt-oss:120b', lmstudio: 'openai/gpt-oss-120b',
     note: 'The strongest open model here for long tool use; needs a workstation GPU or a 96 GB Mac.',
   },
   {
-    id: 'qwen3-32b', label: 'Qwen3 32B', params: '32B', kvKB: 256, vision: false,
+    id: 'qwen3-32b', strength: 8, label: 'Qwen3 32B', params: '32B', kvKB: 256, vision: false,
     hf: { repo: 'Qwen/Qwen3-32B-GGUF', file: 'Qwen3-32B-Q4_K_M.gguf', size: 19762149024, sha256: 'efd971561896866f0e910cce52761ca77b1b138090c7f15fe284676d57d1f689' },
     ollama: 'qwen3:32b', lmstudio: 'qwen/qwen3-32b',
     note: 'Strong reasoning and tool use; a 24 GB GPU.',
   },
   {
-    id: 'mistral-small-3.2', label: 'Mistral Small 3.2 24B', params: '24B', kvKB: 160, vision: true,
+    id: 'mistral-small-3.2', strength: 7.5, label: 'Mistral Small 3.2 24B', params: '24B', kvKB: 160, vision: true,
     hf: {
       repo: 'unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF', file: 'Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf', size: 14333922848, sha256: 'a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c',
       mmproj: { file: 'mmproj-F16.gguf', size: 878053568, sha256: 'd6af684ae9136398eaa0b59ea9e0b0b850bb6ac5084f1e8c5cb8f85251825eaf' },
@@ -56,19 +66,19 @@ export const CATALOGUE = [
     note: 'Reads pictures and calls tools; a 24 GB GPU for a long context.',
   },
   {
-    id: 'qwen3-30b-a3b', label: 'Qwen3 30B A3B', params: '30B (MoE)', kvKB: 96, vision: false,
+    id: 'qwen3-30b-a3b', strength: 7, label: 'Qwen3 30B A3B', params: '30B (MoE)', kvKB: 96, vision: false, active: 3.3 / 30.5,
     hf: { repo: 'Qwen/Qwen3-30B-A3B-GGUF', file: 'Qwen3-30B-A3B-Q4_K_M.gguf', size: 18556685824, sha256: '0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5' },
     ollama: 'qwen3:30b', lmstudio: 'qwen/qwen3-30b-a3b',
     note: 'Fast for its size (3B active); runs partly on the CPU when the GPU is smaller.',
   },
   {
-    id: 'gpt-oss-20b', label: 'gpt-oss 20B', params: '21B (MoE)', kvKB: 24, vision: false,
+    id: 'gpt-oss-20b', strength: 7, label: 'gpt-oss 20B', params: '21B (MoE)', kvKB: 24, vision: false, active: 3.6 / 21,
     hf: { repo: 'ggml-org/gpt-oss-20b-GGUF', file: 'gpt-oss-20b-MXFP4.gguf', size: 12109566624, sha256: '27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901' },
     ollama: 'gpt-oss:20b', lmstudio: 'openai/gpt-oss-20b',
     note: 'The best text-only fit for a 16 GB GPU: long context, good tool use.',
   },
   {
-    id: 'gemma-4-12b', label: 'Gemma 4 12B', params: '12B', kvKB: 16, vision: true,
+    id: 'gemma-4-12b', strength: 6, label: 'Gemma 4 12B', params: '12B', kvKB: 16, vision: true,
     hf: {
       repo: 'lmstudio-community/gemma-4-12B-it-GGUF', file: 'gemma-4-12B-it-Q4_K_M.gguf', size: 7381382944, sha256: '95d83ba36642b1f385fb906b5962a71763361be3bac930a709945f72d97473f8',
       mmproj: { file: 'mmproj-gemma-4-12B-it-BF16.gguf', size: 175115296, sha256: '7fd884a5f7d9ee60f6b88e5b51287151e547454b2b60a4a6270bb5434310ad0e' },
@@ -77,19 +87,19 @@ export const CATALOGUE = [
     note: 'Reads pictures and calls tools; the best fit for a 12–16 GB GPU.',
   },
   {
-    id: 'qwen3-14b', label: 'Qwen3 14B', params: '14B', kvKB: 160, vision: false,
+    id: 'qwen3-14b', strength: 6, label: 'Qwen3 14B', params: '14B', kvKB: 160, vision: false,
     hf: { repo: 'Qwen/Qwen3-14B-GGUF', file: 'Qwen3-14B-Q4_K_M.gguf', size: 9001752960, sha256: '500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0' },
     ollama: 'qwen3:14b', lmstudio: 'qwen/qwen3-14b',
     note: 'Good tool use on a 12–16 GB GPU; no pictures.',
   },
   {
-    id: 'qwen3-8b', label: 'Qwen3 8B', params: '8B', kvKB: 144, vision: false,
+    id: 'qwen3-8b', strength: 4, label: 'Qwen3 8B', params: '8B', kvKB: 144, vision: false,
     hf: { repo: 'Qwen/Qwen3-8B-GGUF', file: 'Qwen3-8B-Q4_K_M.gguf', size: 5027783488, sha256: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785' },
     ollama: 'qwen3:8b', lmstudio: 'qwen/qwen3-8b',
     note: 'For 8 GB GPUs. Expect simple parts only.',
   },
   {
-    id: 'gemma-4-e4b', label: 'Gemma 4 E4B', params: '7.5B', kvKB: 28, vision: true,
+    id: 'gemma-4-e4b', strength: 3.5, label: 'Gemma 4 E4B', params: '7.5B', kvKB: 28, vision: true, active: 0.55,
     hf: {
       repo: 'lmstudio-community/gemma-4-E4B-it-GGUF', file: 'gemma-4-E4B-it-Q4_K_M.gguf', size: 5335291936, sha256: '0ffb122c8b6921f13cbc34186e052524d0b5803b17f4867b7197a561400b3770',
       mmproj: { file: 'mmproj-gemma-4-E4B-it-BF16.gguf', size: 991551840, sha256: 'bdfc4935857658dfdc8d1adebfa3897c2fec8b3323410f4f73ade36d6efa02be' },
@@ -112,12 +122,99 @@ export function guessKvKB(paramsString) {
   return Number.isFinite(b) && b > 0 ? Math.min(320, Math.max(64, Math.round(b * 12))) : 150
 }
 
+/** A typical part, for comparing speeds: model turns, and per turn the tokens
+ *  read (tool answers, pictures) and written (thinking and calls). */
+export const TYPICAL_PART = { turns: 40, read: 1500, written: 350 }
+/** The longest a typical part may take for a model to be recommended, minutes. */
+export const PART_BUDGET_MIN = 30
+/** Share of the memory bandwidth a token's reads get, in practice. Measured
+ *  with Gemma 4 E4B and a 1.5k-token turn on an RTX 5070 Ti (GDDR7, taken as
+ *  the cautious 550 GB/s) and dual-channel DDR4-3600: 111 tokens/s on the
+ *  GPU, 8.6 on the CPU alone. */
+const EFFICIENCY = { gpu: 0.7, ram: 0.5 }
+export const DEVICES = ['auto', 'gpu', 'cpu']
+
+/** Bytes a token written reads: the weights, less the picture reader, times
+ *  the share a mixture of experts routes it to. */
+export function bytesPerToken(model) {
+  const weights = Math.max(0.5 * GB, (model.sizeBytes ?? 8 * GB) - (model.mmprojBytes ?? 0))
+  return weights * (model.activeShare ?? model.active ?? 1)
+}
+
+/**
+ * Estimated speeds of a plan on this computer: tokens written per second
+ * (bandwidth-bound, split between GPU and RAM by the plan's GPU share),
+ * tokens read per second (compute-bound: the GPU's thousands, or about 50 per
+ * core for each billion active parameters — 82/s measured, 8 cores), and the minutes a typical part
+ * takes. Rough, for choosing; null when it does not fit.
+ */
+export function speedOf(model, plan, hw) {
+  if (!plan || plan.fit === 'no') return null
+  const bw = hw.bandwidth ?? bandwidths(hw)
+  const share = plan.fit === 'cpu' ? 0 : plan.fit === 'gpu' ? 1 : Math.max(0, Math.min(1, plan.gpuShare ?? 0))
+  const onGpu = hw.usable?.where === 'cpu' ? 0 : share
+  const gpuRate = (bw.gpuGBs ?? 0) * 1e9 * EFFICIENCY.gpu
+  const ramRate = bw.ramGBs * 1e9 * EFFICIENCY.ram
+  const bytes = bytesPerToken(model)
+  const write = 1 / ((onGpu > 0 && gpuRate ? (onGpu * bytes) / gpuRate : 0) + ((1 - onGpu) * bytes) / ramRate)
+  const activeB = bytes / (0.6 * 1e9)
+  const readGpu = gpuRate ? ((bw.gpuGBs / 550) * 30000) / activeB : 0
+  const readCpu = ((hw.physicalCores ?? Math.max(1, Math.round((os.cpus().length || 8) / 2))) * 50) / activeB
+  const read = onGpu > 0 && readGpu ? 1 / (onGpu / readGpu + (1 - onGpu) / readCpu) : readCpu
+  const minutes = (TYPICAL_PART.turns * (TYPICAL_PART.read / read + TYPICAL_PART.written / write)) / 60
+  return { tokensPerSecond: Math.round(write * 10) / 10, readPerSecond: Math.round(read), minutesPerPart: Math.max(1, Math.round(minutes)) }
+}
+
+/** The devices this computer offers: a discrete GPU and the CPU, the GPU of
+ *  unified memory alone (the CPU reads the same memory, slower), or the CPU. */
+export function devicesOf(hw) {
+  if (hw.usable?.where === 'unified') return ['gpu']
+  if (hw.usable?.where === 'cpu') return ['cpu']
+  return ['gpu', 'cpu']
+}
+
+/**
+ * A model's plan on each device with its speeds, and the faster of them
+ * (fewer minutes a part). Each plan: { fit, contextTokens, needBytes,
+ * gpuShare?, device, tokensPerSecond, readPerSecond, minutesPerPart }.
+ */
+export async function planWays(model, hw, estimate) {
+  const ways = {}
+  for (const device of devicesOf(hw)) {
+    const plan = await planFit(model, hw, estimate, { device })
+    ways[device] = plan.fit === 'no' ? { ...plan, device } : { ...plan, device, ...speedOf(model, plan, hw) }
+  }
+  const fitting = Object.values(ways).filter((w) => w.fit !== 'no')
+  const faster = fitting.sort((a, b) => a.minutesPerPart - b.minutesPerPart)[0] ?? null
+  return { ways, faster: faster?.device ?? null }
+}
+
+/** The plan for the device asked for: auto takes the faster way; a device
+ *  this computer lacks falls back to the one it has. */
+export function planOn(planned, device) {
+  const { ways, faster } = planned
+  if (device === 'auto' || !ways[device]) return ways[faster] ?? Object.values(ways)[0]
+  return ways[device]
+}
+
 /**
  * The largest context step that fits. fit: "gpu" (all on the GPU), "partial"
- * (spills to system RAM: works, several times slower), "no".
- * estimate(ctx) → bytes overrides the formula.
+ * (spills to system RAM: works, several times slower), "cpu" (on the CPU
+ * alone, in RAM), "no". estimate(ctx) → bytes overrides the formula. device
+ * "cpu" plans in the RAM a model may take (hardware.js cpuUsableBytes).
  */
-export async function planFit(model, hw, estimate) {
+export async function planFit(model, hw, estimate, { device = 'gpu' } = {}) {
+  if (device === 'cpu') {
+    const est = estimate ?? ((ctx) => estimateBytes(model, ctx))
+    const room = hw.cpuUsable ?? Math.floor((hw.ramBytes ?? 0) * 0.5)
+    const maxCtx = model.maxContext ?? 131072
+    for (const ctx of CONTEXT_STEPS) {
+      if (ctx > maxCtx) continue
+      const need = await est(ctx)
+      if (need != null && need <= room) return { fit: 'cpu', contextTokens: ctx, needBytes: need, gpuShare: 0 }
+    }
+    return { fit: 'no', contextTokens: null, needBytes: await est(Math.min(MIN_CONTEXT, maxCtx)) }
+  }
   const usable = hw.usable?.bytes ?? 0
   const ram = hw.ramBytes ?? 0
   const est = estimate ?? ((ctx) => estimateBytes(model, ctx))
@@ -284,6 +381,7 @@ export class BuiltIn {
         file, mmproj: mmproj ?? null, sizeBytes: size, params: facts.sizeLabel, quant: null,
         tools: facts.tools, vision: Boolean(mmproj), maxContext: facts.contextLength,
         kvKB: facts.kvKB ?? known?.kvKB ?? guessKvKB(facts.sizeLabel), swaBytes: facts.swaBytes ?? 0, layers: facts.layers,
+        mmprojBytes: mmproj ? fs.statSync(mmproj).size : 0, activeShare: known?.active ?? facts.activeShare ?? 1,
         catalogue: known?.id ?? null,
       })
     }
@@ -325,22 +423,27 @@ export class BuiltIn {
   }
 
   /** Start llama-server with this model at this context, or keep the one running if it matches. */
-  async ensureLoaded(modelId, contextTokens, { gpuShare = 1 } = {}) {
-    if (this.current?.id === modelId && this.current.contextTokens >= contextTokens && (await this.status()).running) return { baseUrl: this.baseUrl(), model: modelId }
+  async ensureLoaded(modelId, contextTokens, { gpuShare = 1, device = 'gpu' } = {}) {
+    const cpu = device === 'cpu'
+    if (this.current?.id === modelId && this.current.contextTokens >= contextTokens && this.current.cpu === cpu && (this.current.gpuShare ?? 1) === gpuShare && (await this.status()).running) {
+      return { baseUrl: this.baseUrl(), model: modelId }
+    }
     const bin = this.binary()
     if (!bin) throw new Error('The built-in model runner is missing from this installation.')
     const model = (await this.models()).find((m) => m.id === modelId)
     if (!model) throw new Error(`Model ${modelId} is not on this computer. Download it under Settings → AI model.`)
     await this.stop()
     const port = await freePort(8475)
-    const layers = gpuShare >= 1 || !model.layers ? 999 : Math.max(0, Math.floor(model.layers * gpuShare * 0.95))
+    const layers = cpu ? 0 : gpuShare >= 1 || !model.layers ? 999 : Math.max(0, Math.floor(model.layers * gpuShare * 0.95))
     const args = ['-m', model.file, '-c', String(contextTokens), '-ngl', String(layers), '--jinja', '--host', '127.0.0.1', '--port', String(port), '--alias', modelId, '--no-webui']
+    // On the CPU alone: no GPU device at all, so nothing is put on one.
+    if (cpu) args.push('--device', 'none')
     if (model.mmproj) args.push('--mmproj', model.mmproj)
     fs.mkdirSync(path.dirname(this.logFile), { recursive: true })
     const log = fs.openSync(this.logFile, 'w')
     const proc = spawn(bin, args, { cwd: this.binDir, stdio: ['ignore', log, log], windowsHide: true })
     this.proc = proc
-    this.current = { id: modelId, contextTokens, port, name: model.name, vision: model.vision }
+    this.current = { id: modelId, contextTokens, port, name: model.name, vision: model.vision, cpu, gpuShare }
     let exited = null
     proc.on('exit', (code) => {
       exited = code ?? 'signal'
@@ -456,12 +559,13 @@ export class Ollama {
    * Ollama's OpenAI-style API takes no context size, so a variant of the model
    * is made with num_ctx set (it shares the weights: no copy) and used by name.
    */
-  async ensureLoaded(model, contextTokens) {
+  async ensureLoaded(model, contextTokens, { device = 'gpu' } = {}) {
     await this.start()
-    const alias = `${model.replace(/:.*$/, '')}-s2c${Math.round(contextTokens / 1024)}k`
+    const cpu = device === 'cpu'
+    const alias = `${model.replace(/:.*$/, '')}-s2c${Math.round(contextTokens / 1024)}k${cpu ? '-cpu' : ''}`
     const have = await getJson(`${this.base}/api/tags`)
     if (!(have?.models ?? []).some((m) => m.name === alias || m.name === `${alias}:latest`)) {
-      const r = await fetch(`${this.base}/api/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: alias, from: model, parameters: { num_ctx: contextTokens }, stream: false }) })
+      const r = await fetch(`${this.base}/api/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: alias, from: model, parameters: { num_ctx: contextTokens, ...(cpu ? { num_gpu: 0 } : {}) }, stream: false }) })
       if (!r.ok) throw new Error(`Ollama could not set a ${contextTokens}-token context for ${model}: ${(await r.text()).slice(0, 200)}`)
     }
     return { baseUrl: this.baseUrl(), model: alias }
@@ -564,9 +668,12 @@ export class LmStudio {
   }
 
   /** Load the model under its own key with at least this context. */
-  async ensureLoaded(modelKey, contextTokens, { gpuShare = 1 } = {}) {
+  async ensureLoaded(modelKey, contextTokens, { gpuShare = 1, device = 'gpu' } = {}) {
     await this.start()
     const bin = this.binary()
+    // On the CPU alone, under an identifier of its own, so a GPU copy is not taken for it.
+    const cpu = device === 'cpu'
+    const ident = cpu ? `${modelKey}-cpu` : modelKey
     const ps = await run(bin, ['ps', '--json'])
     let loaded = []
     try {
@@ -574,41 +681,93 @@ export class LmStudio {
     } catch {
       /* none */
     }
-    const mine = loaded.find((m) => m.identifier === modelKey || m.modelKey === modelKey)
-    if (mine && (mine.contextLength ?? 0) >= contextTokens) return { baseUrl: this.baseUrl(), model: modelKey }
+    const mine = loaded.find((m) => m.identifier === ident)
+    if (mine && (mine.contextLength ?? 0) >= contextTokens) return { baseUrl: this.baseUrl(), model: ident }
     if (mine) await run(bin, ['unload', mine.identifier])
-    const args = ['load', modelKey, '-c', String(contextTokens), '--identifier', modelKey, '-y']
-    if (gpuShare >= 1) args.push('--gpu', 'max')
+    const args = ['load', modelKey, '-c', String(contextTokens), '--identifier', ident, '-y']
+    if (cpu) args.push('--gpu', 'off')
+    else if (gpuShare >= 1) args.push('--gpu', 'max')
     const r = await run(bin, args, 300000)
     if (!r.ok) throw new Error(`LM Studio could not load ${modelKey}: ${strip(r.err || r.out).trim().split(/\n/).pop()}`)
-    return { baseUrl: this.baseUrl(), model: modelKey }
+    return { baseUrl: this.baseUrl(), model: ident }
   }
 }
 
 export const RUNTIMES = { builtin: new BuiltIn(), ollama: new Ollama(), lmstudio: new LmStudio() }
 export const PROVIDER_RUNTIME = { local: 'builtin', ollama: 'ollama', lmstudio: 'lmstudio' }
 
-/** Everything the local-models panel shows. */
-export async function localOverview(hw, { runtimes = RUNTIMES } = {}) {
-  const result = { hardware: hw, runtimes: {}, installed: [], suggestions: [] }
+/** Words for where a plan runs. */
+export function placeOf(plan) {
+  if (!plan || plan.fit === 'no') return 'does not fit'
+  if (plan.fit === 'cpu') return 'on the CPU'
+  if (plan.fit === 'partial') return 'on the GPU and in RAM'
+  return 'on the GPU'
+}
+
+/** How good a model is for this work: its strength, and 1.5 more for reading
+ *  pictures — the agent works from rendered views of the part. */
+export const scoreOf = (s) => (s.strength ?? 5) + (s.vision ? 1.5 : 0)
+
+/**
+ * The model to recommend among planned suggestions: the best (scoreOf) whose
+ * typical part takes no more than PART_BUDGET_MIN — the quicker of two as
+ * good; failing that, the quickest that fits at all.
+ */
+export function pickModel(suggestions) {
+  const within = suggestions.filter((s) => s.plan.fit !== 'no' && s.plan.minutesPerPart <= PART_BUDGET_MIN)
+  const pick = within.sort((a, b) => scoreOf(b) - scoreOf(a) || a.plan.minutesPerPart - b.plan.minutesPerPart)[0]
+  if (pick) return pick
+  return [...suggestions].filter((s) => s.plan.fit !== 'no').sort((a, b) => a.plan.minutesPerPart - b.plan.minutesPerPart)[0] ?? null
+}
+
+/**
+ * Why auto picked what it picked, against the best the other device could
+ * run: { device, id, text }. A stronger model the other way that is slower
+ * is named, so the trade is plain.
+ */
+export function explainPick(byDevice, chosen) {
+  if (!chosen) return null
+  const p = chosen.plan
+  let text = `${chosen.label} ${placeOf(p)}: about ${p.tokensPerSecond} tokens a second, about ${p.minutesPerPart} minutes for a typical part.`
+  const same = Object.entries(byDevice).find(([device, s]) => s && device !== p.device && s.id === chosen.id)
+  if (same) text += ` ${same[0] === 'cpu' ? 'On the CPU alone' : 'All on the GPU'} it would take about ${same[1].plan.minutesPerPart} minutes.`
+  const other = Object.entries(byDevice).find(([device, s]) => s && device !== p.device && s.id !== chosen.id)
+  if (other) {
+    const [device, s] = other
+    const q = s.plan
+    if (scoreOf(s) > scoreOf(chosen)) text += ` A better pick for this work, ${s.label}${s.vision && !chosen.vision ? " (it reads pictures)" : ""}, would run ${placeOf(q)} at about ${q.tokensPerSecond} tokens a second — about ${q.minutesPerPart} minutes a part${s.vision || !chosen.vision ? '' : ', and without reading pictures'}.`
+    else text += ` ${device === 'cpu' ? 'On the CPU alone' : 'On the GPU'}, the best would be ${s.label}, about ${q.minutesPerPart} minutes a part.`
+  }
+  return { device: p.device, id: chosen.id, text }
+}
+
+/** Everything the local-models panel shows, planned for the device chosen (settings llm.device). */
+export async function localOverview(hw, { runtimes = RUNTIMES, device = 'auto' } = {}) {
+  const result = { hardware: hw, device, devices: devicesOf(hw), budgetMinutes: PART_BUDGET_MIN, runtimes: {}, installed: [], suggestions: [] }
   for (const [id, rt] of Object.entries(runtimes)) {
     const st = await rt.status()
     result.runtimes[id] = { id, label: rt.label, ...st }
     if (!st.installed) continue
     for (const m of await rt.models()) {
       const shape = { ...m, sizeBytes: m.sizeBytes ?? 8 * GB }
-      result.installed.push({ ...m, file: undefined, mmproj: undefined, plan: await planFit(shape, hw, (ctx) => rt.estimate(shape, ctx)) })
+      const planned = await planWays(shape, hw, (ctx) => rt.estimate(shape, ctx))
+      result.installed.push({ ...m, file: undefined, mmproj: undefined, ways: planned.ways, plan: planOn(planned, device) })
     }
   }
   for (const c of CATALOGUE) {
-    const plan = await planFit({ sizeBytes: catalogueSize(c), kvKB: c.kvKB }, hw)
+    const shape = { sizeBytes: catalogueSize(c), kvKB: c.kvKB, mmprojBytes: c.hf?.mmproj?.size ?? 0, activeShare: c.active ?? 1 }
+    const planned = await planWays(shape, hw)
     const installed = result.installed.some((m) => m.catalogue === c.id)
-    result.suggestions.push({ ...c, sizeBytes: catalogueSize(c), plan, installed })
+    result.suggestions.push({ ...c, sizeBytes: catalogueSize(c), ways: planned.ways, plan: planOn(planned, device), installed })
   }
-  // The pick: the best catalogue model that fits fully on the GPU and reads pictures (the agent
-  // works from rendered views of the part); else the best that fits; else one that runs partly on the CPU.
-  const fits = result.suggestions.filter((s) => s.plan.fit === 'gpu')
-  result.recommended = (fits.find((s) => s.vision) ?? fits[0] ?? result.suggestions.find((s) => s.plan.fit === 'partial'))?.id ?? null
+  // The pick for the device chosen, and the pick each device alone would make,
+  // so the page can say why: a larger model on the CPU, slow, or a smaller one
+  // on the GPU, fast.
+  const on = (d) => result.suggestions.map((s) => ({ ...s, plan: planOn({ ways: s.ways, faster: d }, d) }))
+  const byDevice = Object.fromEntries(result.devices.map((d) => [d, pickModel(on(d))]))
+  const chosen = pickModel(result.suggestions)
+  result.recommended = chosen?.id ?? null
+  result.recommendation = explainPick(byDevice, chosen)
   return result
 }
 
@@ -621,10 +780,11 @@ async function defaultFreeNow() {
 
 /**
  * Before a job: make sure the chosen local model is running at its planned
- * context. Returns { baseUrl, contextTokens } for the LLM client, or null for
- * a cloud provider.
+ * context, on the device chosen (auto: the faster way for this model).
+ * Returns { baseUrl, contextTokens } for the LLM client, or null for a cloud
+ * provider.
  */
-export async function prepareLocalModel(settings, hw, log = () => {}, { runtimes = RUNTIMES, freeNow = defaultFreeNow } = {}) {
+export async function prepareLocalModel(settings, hw, log = () => {}, { runtimes = RUNTIMES, freeNow = defaultFreeNow, freeRam = () => os.freemem() } = {}) {
   const s = settings.get()
   const rtId = PROVIDER_RUNTIME[s.llm.provider]
   if (!rtId) return null
@@ -633,22 +793,32 @@ export async function prepareLocalModel(settings, hw, log = () => {}, { runtimes
   const model = models.find((m) => m.id === s.llm.model)
   if (!model) throw new Error(`${s.llm.model || 'No model'} is not available in ${rt.label}. Choose one under Settings → AI model.`)
   const shape = { ...model, sizeBytes: model.sizeBytes ?? 8 * GB }
-  let plan = await planFit(shape, hw, (ctx) => rt.estimate(model, ctx))
-  if (plan.fit === 'no') throw new Error(`${model.name} does not fit in this computer's memory, even at a 16k context. Choose a smaller model.`)
+  const estimate = (ctx) => rt.estimate(model, ctx)
+  const device = DEVICES.includes(s.llm.device) ? s.llm.device : 'auto'
+  let plan = planOn(await planWays(shape, hw, estimate), device)
+  if (!plan || plan.fit === 'no') {
+    const where = plan?.device === 'cpu' ? 'in the RAM the CPU may use' : "in this computer's memory"
+    throw new Error(`${model.name} does not fit ${where}, even at a 16k context. Choose a smaller model${device !== 'auto' ? ', or let the app choose where it runs (Auto)' : ''}.`)
+  }
   // Other programs may hold GPU memory right now (a game, a browser, another model):
   // plan against what is free at this moment, unless this model is already running.
   if (rtId === 'builtin' && plan.fit === 'gpu' && rt.current?.id !== model.id && freeNow) {
     const free = await freeNow()
     if (free != null && free < hw.usable.bytes) {
-      const nowPlan = await planFit(shape, { ...hw, usable: { ...hw.usable, bytes: Math.floor(free * 0.95) } }, (ctx) => rt.estimate(model, ctx))
+      const nowPlan = await planFit(shape, { ...hw, usable: { ...hw.usable, bytes: Math.floor(free * 0.95) } }, estimate)
       if (nowPlan.fit !== 'no' && (nowPlan.fit !== plan.fit || nowPlan.contextTokens !== plan.contextTokens)) {
         log(`Other programs are using ${((hw.usable.gpu?.vramBytes ?? 0) / GB - free / GB).toFixed(1)} GB of GPU memory; using a ${Math.round(nowPlan.contextTokens / 1024)}k context${nowPlan.fit === 'partial' ? ', partly on the CPU' : ''}`)
-        plan = nowPlan
+        plan = { ...nowPlan, device: 'gpu' }
       }
     }
   }
+  if (plan.device === 'cpu' && rt.current?.id !== model.id) {
+    const free = freeRam()
+    if (free < plan.needBytes) log(`Only ${(free / GB).toFixed(1)} GB of RAM is free now and ${model.name} needs about ${(plan.needBytes / GB).toFixed(1)} GB: close other programs, or it will run slower still`)
+  }
   const contextTokens = Math.min(s.llm.contextTokens || plan.contextTokens, plan.contextTokens)
-  log(`Starting ${model.name} on ${rt.label} at a ${Math.round(contextTokens / 1024)}k context${plan.fit === 'partial' ? ' (partly on the CPU: slower)' : ''}`)
-  const loaded = await rt.ensureLoaded(model.id, contextTokens, { gpuShare: plan.gpuShare ?? 1 })
-  return { baseUrl: loaded.baseUrl, model: loaded.model, contextTokens, vision: Boolean(model.vision), name: model.name, runtime: rtId }
+  const speed = plan.tokensPerSecond ? `, about ${plan.tokensPerSecond} tokens a second` : ''
+  log(`Starting ${model.name} on ${rt.label} ${placeOf(plan)} at a ${Math.round(contextTokens / 1024)}k context${speed}${plan.fit !== 'gpu' ? ' (slower than all on the GPU)' : ''}`)
+  const loaded = await rt.ensureLoaded(model.id, contextTokens, { gpuShare: plan.fit === 'cpu' ? 0 : (plan.gpuShare ?? 1), device: plan.device })
+  return { baseUrl: loaded.baseUrl, model: loaded.model, contextTokens, vision: Boolean(model.vision), name: model.name, runtime: rtId, device: plan.device }
 }

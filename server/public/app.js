@@ -319,19 +319,56 @@ async function loadLocal(refresh = false) {
   if (state) renderHeader()
 }
 
+/** Where a model would run and how fast, as estimated for this computer. */
 function fitTag(plan) {
   if (!plan) return ''
-  if (plan.fit === 'gpu') return `<span class="pill ok">fits the GPU · ${Math.round(plan.contextTokens / 1024)}k context</span>`
-  if (plan.fit === 'partial') return `<span class="pill warn">partly on the CPU · slower</span>`
-  return `<span class="pill bad">too large for this computer</span>`
+  if (plan.fit === 'no') return `<span class="pill bad">too large ${plan.device === 'cpu' ? 'for the RAM a model may use' : 'for this computer'}</span>`
+  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'partial' ? 'GPU + RAM' : 'CPU only'
+  const slow = plan.minutesPerPart > (localData?.budgetMinutes ?? 30)
+  const speed = plan.tokensPerSecond
+    ? `<span class="pill ${slow ? 'warn' : ''}" title="Estimated from this computer's memory speed: the time a typical part takes.">~${plan.tokensPerSecond} tokens/s · ~${plan.minutesPerPart} min a part</span>`
+    : ''
+  return `<span class="pill ${plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : ''}">${where} · ${Math.round(plan.contextTokens / 1024)}k context</span>${speed}`
 }
 
 function hwLine(hw) {
   if (!hw) return ''
   const g = hw.usable?.gpu
-  const where = hw.usable?.where === 'cpu' ? 'no suitable GPU: models run on the CPU' : `${gb(hw.usable.bytes)} for models`
-  return `${g ? `${esc(g.name)} · ${gb(g.vramBytes)}${g.unified ? ' unified memory' : ''}` : esc(hw.cpu)} · ${gb(hw.ramBytes)} RAM · ${where}`
+  const m = hw.memory
+  const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM${hw.bandwidth ? ` (~${Math.round(hw.bandwidth.ramGBs)} GB/s)` : ''}`
+  const where =
+    hw.usable?.where === 'cpu'
+      ? `no suitable GPU: models run on the CPU, ${gb(hw.cpuUsable ?? 0)} for a model`
+      : hw.usable?.where === 'unified'
+        ? `${gb(hw.usable.bytes)} for models`
+        : `${gb(hw.usable.bytes)} for a model on the GPU, ${gb(hw.cpuUsable ?? 0)} on the CPU`
+  return `${g ? `${esc(g.name)} · ${gb(g.vramBytes)}${g.unified ? ' unified memory' : ''}` : esc(hw.cpu)} · ${ram} · ${where}`
 }
+
+/** The device choice: what this computer offers, the setting, and why auto picked what it did. */
+const DEVICE_LABELS = { auto: 'Auto: this computer decides', gpu: 'GPU: fastest; a model too big for it spills into RAM', cpu: 'CPU only: all the RAM, so larger models fit; much slower' }
+function deviceControl(id) {
+  const offered = localData?.devices ?? ['gpu', 'cpu']
+  const current = state?.settings?.llm?.device ?? 'auto'
+  const options = ['auto', 'gpu', 'cpu']
+    .map((d) => `<option value="${d}" ${d === current ? 'selected' : ''} ${d !== 'auto' && !offered.includes(d) ? 'disabled' : ''}>${esc(DEVICE_LABELS[d])}${d !== 'auto' && !offered.includes(d) ? ' (not on this computer)' : ''}</option>`)
+    .join('')
+  return `<div class="device"><label for="${id}">Run models on</label><select id="${id}" data-device-select>${options}</select><p class="small why">${esc(whyLine())}</p></div>`
+}
+function whyLine() {
+  const r = localData?.recommendation
+  if (!r) return ''
+  const mode = localData.device === 'auto' ? 'Auto picks' : localData.device === 'cpu' ? 'On the CPU alone, the pick is' : 'On the GPU, the pick is'
+  return `${mode} ${r.text}`
+}
+async function setDevice(device) {
+  await api('/api/settings', { method: 'POST', body: JSON.stringify({ llm: { device } }) })
+  await refresh()
+  await loadLocal()
+}
+document.addEventListener('change', (e) => {
+  if (e.target.matches('select[data-device-select]')) setDevice(e.target.value).catch((err) => alert(err.message))
+})
 
 function downloadRow(runtime, s) {
   const d = localData.downloads?.[`${runtime}:${s.id}`]
@@ -351,6 +388,13 @@ function renderLocal() {
   const runtime = RUNTIME_OF[$('#s-provider').value]
   const rt = localData.runtimes?.[runtime]
   $('#l-hw').innerHTML = localData.error ? esc(localData.error) : hwLine(localData.hardware)
+  const sel = $('#l-device')
+  if (sel && !localData.error) {
+    const offered = localData.devices ?? ['gpu', 'cpu']
+    for (const o of sel.options) o.disabled = o.value !== 'auto' && !offered.includes(o.value)
+    sel.value = state.settings.llm.device ?? 'auto'
+    $('#l-why').textContent = whyLine()
+  }
   const current = state.settings.llm.provider === $('#s-provider').value ? state.settings.llm.model : null
   const mine = (localData.installed ?? []).filter((m) => m.runtime === runtime)
   if (rt && !rt.installed) {
@@ -393,6 +437,7 @@ function renderSetupLocal() {
   const d = localData.downloads?.[`builtin:${rec.id}`]
   const busy = d && !d.done && !d.error
   box.innerHTML = `<span class="dim small">${hwLine(localData.hardware)}</span>
+    ${(localData.devices ?? []).length > 1 ? deviceControl('setup-device') : ''}
     <div class="model"><span class="mn">${esc(rec.label)}</span>
       <span class="acts">${have ? `<button type="button" class="primary" data-setup-use="${esc(have.id)}">Use it</button>` : busy ? `<button type="button" class="ghost" data-setup-cancel="${rec.id}">Cancel</button>` : `<button type="button" class="primary" data-setup-download="${rec.id}">Download and use it</button>`}</span>
       <span class="tags">${fitTag(have?.plan ?? rec.plan)}${rec.vision ? '<span class="pill">reads pictures</span>' : ''}<span class="pill ok">recommended for this computer</span></span>

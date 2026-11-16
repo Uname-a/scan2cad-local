@@ -49,6 +49,23 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
      fits your GPU. If other programs are using GPU memory when a job
      starts, the app picks a smaller context and says so in the job log.
      Ollama and LM Studio work too, when installed.
+
+     **Run models on** chooses where a local model runs:
+     - **GPU**: the fastest. A model larger than the GPU's memory spills
+       into RAM, which slows it down.
+     - **CPU only**: uses all the RAM, so larger models fit, but much slower.
+     - **Auto** (the default): the app reads this computer (GPU memory,
+       RAM size, type and speed, cores) and estimates each model's speed
+       and how long a typical part would take. It picks the best model
+       that finishes a part in about 30 minutes, and runs it the faster
+       way.
+
+     Mixture-of-experts models (gpt-oss, Qwen3 30B A3B) read only a tenth
+     of themselves per word, so they run at a usable pace on a CPU with
+     plenty of fast RAM. Dense models of the same size don't. A computer
+     with no GPU and 128 GB of DDR5 runs gpt-oss 120B this way. Each
+     model in the list shows where it would run, its estimated speed and
+     minutes per part, and the settings say why Auto chose what it did.
    - **A cloud provider.** Pick one, paste a key, press **Load list**,
      choose a model that uses tools, then **Test the model**: OpenRouter,
      Anthropic, OpenAI, Google Gemini, DeepSeek, xAI, Mistral, Groq, or any

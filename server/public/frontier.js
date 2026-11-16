@@ -9,8 +9,12 @@ export const FRONTIER = [
   { label: 'Claude Fable 5.2', match: /claude[-_. ]?fable[-_. ]?5[-_.]2(?![0-9])/i },
 ]
 
-/** The frontier family a listed model belongs to; small variants (mini, nano, lite, flash) are not it, whatever their family. */
-export const frontierOf = (m) => (/\b(mini|nano|lite|flash)\b/i.test(`${m.id} ${m.name ?? ''}`) ? undefined : FRONTIER.find((f) => f.match.test(`${m.id} ${m.name ?? ''}`)))
+/**
+ * The frontier family a listed model belongs to. Small variants (mini, nano,
+ * lite, flash) are not it, whatever their family; nor is a batch endpoint
+ * (OpenRouter's :batch), which answers later, not within a run's turns.
+ */
+export const frontierOf = (m) => (/\b(mini|nano|lite|flash)\b|:batch\b|\(batch\)/i.test(`${m.id} ${m.name ?? ''}`) ? undefined : FRONTIER.find((f) => f.match.test(`${m.id} ${m.name ?? ''}`)))
 
 /** Models sorted for picking: the frontier ones first, in FRONTIER's order, then the rest as listed. */
 export function frontierFirst(models) {

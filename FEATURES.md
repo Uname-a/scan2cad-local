@@ -82,7 +82,12 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 ### AI models
 - Cloud: OpenRouter, Anthropic, OpenAI, Google Gemini, DeepSeek, xAI,
   Mistral, Groq, or any OpenAI-compatible URL. Frontier models are marked in
-  the list. Keys stay in the user profile.
+  the list.
+- **API keys in the system's secure store**: encrypted by Windows (DPAPI),
+  the macOS Keychain or the Linux keyring, readable only by your account on
+  this computer. Keys saved in plain text before are moved over on the first
+  start. Settings says where each key is kept; where there is no secure store
+  (Linux without a keyring), it says the key is plain text.
 - On this computer: a built-in runner (llama.cpp, Vulkan: NVIDIA, AMD,
   Intel). It also works with Ollama and LM Studio, and reuses models already
   downloaded in LM Studio.
@@ -108,10 +113,15 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   - The local runner and whether the GPU's driver lets it use the GPU. When
     it does not, a link to the driver, and models run on the CPU until then.
   - GPU, CPU or Auto, and the model: downloaded, checked and put in use.
+  - Or the cloud provider, its key and the model. The key is checked with
+    the provider before it is kept, so a mistyped one never replaces a
+    working one, and the frontier models are suggested first.
   - All of it changeable later in Settings → AI model (**Run the setup
     again**).
 - Private by design: the service and the engine listen on 127.0.0.1 only.
-  Requests with a foreign Host or Origin are refused.
+  Requests with a foreign Host or Origin are refused, and the service's API
+  needs a token made at each launch, which the app's windows carry as a
+  cookie, so other programs and users on the computer cannot drive it.
 
 ### Licensing
 - The app is proprietary. Banana Scan stays AGPL as a separate program, its
@@ -135,9 +145,10 @@ Found in a review of the project on 16 November 2026, after the features above w
 |---|---|---|
 | F2 | **Release a new version** | The version has been 0.1.0 since the start, and the installer on this computer predates today's features. Bump it, write the changes since, and build both installers with the workflow. |
 | F3 | **Test with a real AI model** | Only scripted models have run the agent features built today: instructions after a run, axes, the new prompts. The test waits for the capped OpenRouter key (6.1 Sol): a full run on the bracket and two instructions, about $2–4. |
-| F6 | **Take the cloud key in the setup** | Choosing "A cloud provider" in the setup sends you to Settings afterwards. Take the key there, stored with item 2's secure store. |
 
 Done since the review:
+- **F6, the cloud key in the setup:** the provider, its key (checked before it is kept) and the model, frontier first.
+- **API keys in the system's secure store, and a token on the local service** (was Next 2).
 - **A new run clears what the last one made.** Before, a run that failed partway showed the previous run's STEP, STL, report and part as its own. After a run again, "Back to the part as built" could open the previous run's part, in its old pose or units.
 - **F1, tests on every push**, on Ubuntu and Windows. Its first run caught a test that only held on Windows.
 - **The AI's writes kept inside the job folder.** The check accepted a sibling folder whose name starts with the job's; it now needs the folder itself. The same strictness applies to the page's own files.
@@ -149,38 +160,37 @@ Done since the review:
 | # | Feature | Where | From | Notes |
 |---|---|---|---|---|
 | 1 | **Hints painted on the scan**: "a Ø8 bore", "ignore this", "symmetric here" | app | Revo | Interactive selection in the 3D view, taken as facts by the model. |
-| 2 | **API keys in the system's secure store, and a token on the local service** | app | PartWeaver | Keys are encrypted with the OS key store (Electron `safeStorage`: DPAPI, libsecret, Keychain) instead of plain JSON in the profile. A per-launch token on the service adds to the 127.0.0.1-only and Host/Origin checks against other programs on the same computer. |
-| 3 | **Dimensions and parameters on the built-in route** | app | Here | So parts made without AI get a feature tree worth editing. |
-| 4 | **"Inferred" overlay and one-click assumptions** | app | PartWeaver | Shade the faces the model inferred in the 3D view, from the part-side readings and the model's inferred list. Offer each assumption as a switch ("through hole" or "blind 12 mm"), rebuilt like a feature edit. |
-| 5 | **Per-face provenance**: measured, partial, inferred or omitted | app | PartWeaver | Each face's share backed by the scan within ±T, from the part-side deviation readings. Shown in the report and the tree. |
-| 6 | **Broken parts: rebuild whole, or a replacement piece** | app | PartWeaver | A choice in "Details for the next scan": rebuild the unbroken part from symmetry or patterns, or output only the missing piece, trimmed to the break with a fit clearance, to print. |
-| 7 | **3MF output, printable threads, open in a slicer** | app | PartWeaver | A 3MF beside the STL, threads modelled with a print clearance in the printable files only, and "Open in OrcaSlicer / Bambu Studio". |
-| 8 | **Standard sizes in the report**: measured, nominal, snapped or not, and why | app | PartWeaver | ISO and ANSI holes, counterbores, bearings and gauges, snapped only within ±T, every snap listed. |
-| 9 | **Spend limit per part** | app | PartWeaver | Stop at a cost, as the turn budget stops at a count. The cost is known for OpenRouter and Anthropic. |
-| 10 | **Measure in the 3D view**: distance, radius, angle | app | Revo | On the scan or on the part. |
-| 11 | **Prepare-scan panel**: reduce, smooth, fill holes, clipping box, de-feature, remove a turntable or putty | app | Revo, PartWeaver | With a preview, before the run. What is removed is listed as *omitted*. |
-| 12 | **Scan check warnings**: two misaligned scan skins, tracking warp | app | PartWeaver | Plain warnings before modelling, from `scan_qa` (tilt) and a check for two near-parallel skins facing the same way. |
-| 13 | **Reference parts to test against**: synthetic and real | app | PartWeaver, Here | Ground-truth CAD parts turned into scans with MetroY-like noise, markers, holes the scanner can't see and broken pieces. Plus real MetroY scans measured with calipers. Score every change against them, and compare local and cloud models on evidence, not size. |
-| 14 | **Inspection report as a PDF** | app | Revo | Colour map, callouts, target. |
-| 15 | **Open scans from the file manager, and a command line** | app | Revo, PartWeaver | Double-click or "Open with"; `scan2cad <scan> --out <folder>` for batch runs overnight. |
-| 16 | **Keep the scanner's coordinates** | app | PartWeaver | Export in the scan's original frame when asked, so parts of an assembly line up. |
-| 17 | **Pick up after a crash** | app | PartWeaver | A run or edit cut short by a crash or restart is offered again on the next start, from its last saved project. |
-| 18 | **Faster large models on GPU + RAM** | app | Here | Keep a mixture of experts' experts in RAM and the rest on the GPU (`--n-cpu-moe`). |
-| 19 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
-| 20 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
-| 21 | **Code-signed installers** | app | Here | No SmartScreen warning. |
-| 22 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
-| 23 | **More languages** | app | Revo | Revo Design ships ten. |
+| 2 | **Dimensions and parameters on the built-in route** | app | Here | So parts made without AI get a feature tree worth editing. |
+| 3 | **"Inferred" overlay and one-click assumptions** | app | PartWeaver | Shade the faces the model inferred in the 3D view, from the part-side readings and the model's inferred list. Offer each assumption as a switch ("through hole" or "blind 12 mm"), rebuilt like a feature edit. |
+| 4 | **Per-face provenance**: measured, partial, inferred or omitted | app | PartWeaver | Each face's share backed by the scan within ±T, from the part-side deviation readings. Shown in the report and the tree. |
+| 5 | **Broken parts: rebuild whole, or a replacement piece** | app | PartWeaver | A choice in "Details for the next scan": rebuild the unbroken part from symmetry or patterns, or output only the missing piece, trimmed to the break with a fit clearance, to print. |
+| 6 | **3MF output, printable threads, open in a slicer** | app | PartWeaver | A 3MF beside the STL, threads modelled with a print clearance in the printable files only, and "Open in OrcaSlicer / Bambu Studio". |
+| 7 | **Standard sizes in the report**: measured, nominal, snapped or not, and why | app | PartWeaver | ISO and ANSI holes, counterbores, bearings and gauges, snapped only within ±T, every snap listed. |
+| 8 | **Spend limit per part** | app | PartWeaver | Stop at a cost, as the turn budget stops at a count. The cost is known for OpenRouter and Anthropic. |
+| 9 | **Measure in the 3D view**: distance, radius, angle | app | Revo | On the scan or on the part. |
+| 10 | **Prepare-scan panel**: reduce, smooth, fill holes, clipping box, de-feature, remove a turntable or putty | app | Revo, PartWeaver | With a preview, before the run. What is removed is listed as *omitted*. |
+| 11 | **Scan check warnings**: two misaligned scan skins, tracking warp | app | PartWeaver | Plain warnings before modelling, from `scan_qa` (tilt) and a check for two near-parallel skins facing the same way. |
+| 12 | **Reference parts to test against**: synthetic and real | app | PartWeaver, Here | Ground-truth CAD parts turned into scans with MetroY-like noise, markers, holes the scanner can't see and broken pieces. Plus real MetroY scans measured with calipers. Score every change against them, and compare local and cloud models on evidence, not size. |
+| 13 | **Inspection report as a PDF** | app | Revo | Colour map, callouts, target. |
+| 14 | **Open scans from the file manager, and a command line** | app | Revo, PartWeaver | Double-click or "Open with"; `scan2cad <scan> --out <folder>` for batch runs overnight. |
+| 15 | **Keep the scanner's coordinates** | app | PartWeaver | Export in the scan's original frame when asked, so parts of an assembly line up. |
+| 16 | **Pick up after a crash** | app | PartWeaver | A run or edit cut short by a crash or restart is offered again on the next start, from its last saved project. |
+| 17 | **Faster large models on GPU + RAM** | app | Here | Keep a mixture of experts' experts in RAM and the rest on the GPU (`--n-cpu-moe`). |
+| 18 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
+| 19 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
+| 20 | **Code-signed installers** | app | Here | No SmartScreen warning. |
+| 21 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
+| 22 | **More languages** | app | Revo | Revo Design ships ten. |
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 24 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 25 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 26 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 27 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 28 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 29 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 23 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
+| 24 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 25 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 26 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 27 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 28 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

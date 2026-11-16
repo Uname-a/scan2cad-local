@@ -274,6 +274,11 @@ export async function listModels(cfg) {
   const info = providerInfo(cfg.provider)
   const full = { ...cfg, baseUrl: (cfg.baseUrl || info.baseUrl || '').replace(/\/+$/, '') }
   if (info.needsKey && !full.apiKey) throw new LlmError(`No API key for ${info.label}.`)
+  // OpenRouter lists its models to anyone: with check, the key itself is asked about first.
+  if (cfg.check && full.apiKey && /openrouter\.ai/.test(full.baseUrl)) {
+    const res = await fetch(`${full.baseUrl}/key`, { headers: { Authorization: `Bearer ${full.apiKey}` }, signal: AbortSignal.timeout(20000) })
+    if (!res.ok) throw new LlmError(`${res.status} checking the key: ${(await res.text()).slice(0, 200)}`, { status: res.status })
+  }
   return info.kind === 'anthropic' ? anthropicModels(full) : openAiModels(full)
 }
 

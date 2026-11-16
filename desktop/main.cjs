@@ -14,7 +14,7 @@
 // before (an update). On a normal start the same window opens once while
 // no AI model is set up — the first start on Linux, or after a silent install.
 
-const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, safeStorage, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
@@ -88,6 +88,33 @@ function guardLinks(win, origin) {
       if (/^https?:/.test(u)) shell.openExternal(u)
     }
   })
+}
+
+/**
+ * The system's secure store for API keys, through Electron's safeStorage:
+ * DPAPI on Windows, the Keychain on macOS, the desktop's keyring on Linux.
+ * None when it cannot keep a key safe (Linux with no keyring falls back to a
+ * fixed password, no better than plain text): keys are then written as they
+ * are, and Settings says so.
+ */
+function systemVault() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null
+    let kind = process.platform === 'win32' ? 'Windows (DPAPI)' : process.platform === 'darwin' ? 'macOS Keychain' : 'system keyring'
+    if (process.platform === 'linux') {
+      const backend = safeStorage.getSelectedStorageBackend?.()
+      if (!backend || backend === 'basic_text' || backend === 'unknown') return null
+      kind = `Linux keyring (${backend})`
+    }
+    return {
+      kind,
+      encrypt: (text) => safeStorage.encryptString(text).toString('base64'),
+      decrypt: (b64) => safeStorage.decryptString(Buffer.from(b64, 'base64')),
+    }
+  } catch (err) {
+    log(`Secure store unavailable: ${err.message}`)
+    return null
+  }
 }
 
 /** The AI model's setup in a window of its own; onClosed when it is closed. */
@@ -251,14 +278,24 @@ app.on('second-instance', () => {
 app.whenReady().then(async () => {
   buildMenu()
   try {
-    const { startService } = await import(pathToFileURL(path.join(serverDir, 'src', 'service.js')).href)
+    const { startService, newApiToken } = await import(pathToFileURL(path.join(serverDir, 'src', 'service.js')).href)
     // The engine window needs the settings object, which the service creates: hand it a
     // host whose settings are filled in once the service is up.
     const holder = { get: () => ({ engine: { showWindow: false, consent: false } }) }
     engineWin = new EngineWindow({ settings: holder, log, icon })
-    svc = await startService({ pageHost: engineWin, log, openInbox: !setupMode })
+    // A token for this launch: the windows carry it as a cookie, so nothing else on this computer can use the service.
+    const apiToken = process.env.SCANLOCAL_API_TOKEN || newApiToken()
+    const vault = systemVault()
+    svc = await startService({ pageHost: engineWin, log, openInbox: !setupMode, apiToken, vault })
     engineWin.settings = svc.settings
-    log(`Service at ${svc.url}${setupMode ? ' (setup)' : ''}`)
+    await session.defaultSession.cookies.set({
+      url: svc.url,
+      name: `s2c_token_${new URL(svc.url).port}`,
+      value: apiToken,
+      httpOnly: true,
+      sameSite: 'strict',
+    })
+    log(`Service at ${svc.url}${setupMode ? ' (setup)' : ''}; keys kept ${vault ? `by ${vault.kind}` : 'in plain text (no secure store)'}`)
     if (setupMode) {
       // From the installer: the setup alone, once.
       if (setUp(svc.settings)) {

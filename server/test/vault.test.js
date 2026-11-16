@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// API keys at rest: with the system's secure store only encrypted on disk,
+// plain keys from before moved over, a key the store cannot read kept locked.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-vault-'))
+process.env.SCANLOCAL_DATA_DIR = tmp
+delete process.env.OPENROUTER_API_KEY
+const { Settings } = await import('../src/settings.js')
+
+/** A stand-in for the system store: reversible, and visibly not the key. */
+function fakeVault(secret = 'this-user') {
+  return {
+    kind: 'test',
+    encrypt: (t) => Buffer.from(`${secret}:${t}`).toString('base64'),
+    decrypt: (b) => {
+      const s = Buffer.from(b, 'base64').toString()
+      if (!s.startsWith(`${secret}:`)) throw new Error('not ours')
+      return s.slice(secret.length + 1)
+    },
+  }
+}
+
+const KEY = 'sk-or-v1-secretsecret-wxyz'
+const file = (n) => path.join(tmp, `${n}.json`)
+
+test('with a vault a saved key is only encrypted on disk, and read back', () => {
+  const f = file('a')
+  const s = new Settings(f, { vault: fakeVault() })
+  s.update({ keys: { openrouter: { apiKey: KEY } } })
+  const disk = fs.readFileSync(f, 'utf8')
+  assert.ok(!disk.includes(KEY), 'no plain key on disk')
+  assert.ok(JSON.parse(disk).keys.openrouter.apiKeyEnc)
+  assert.equal(s.keyFor('openrouter'), KEY, 'in memory as it is')
+  const v = s.publicView()
+  assert.equal(v.keys.openrouter.storage, 'system')
+  assert.equal(v.keys.openrouter.last4, 'wxyz')
+  assert.equal(v.vault, 'test')
+  assert.ok(!JSON.stringify(v).includes('apiKeyEnc'))
+  const again = new Settings(f, { vault: fakeVault() })
+  assert.equal(again.keyFor('openrouter'), KEY)
+  // Another save keeps it encrypted.
+  again.update({ llm: { model: 'm' } })
+  assert.ok(!fs.readFileSync(f, 'utf8').includes(KEY))
+})
+
+test('a plain key saved before is moved into the vault on the first start', () => {
+  const f = file('b')
+  new Settings(f).update({ keys: { openrouter: { apiKey: KEY } } })
+  assert.ok(fs.readFileSync(f, 'utf8').includes(KEY), 'without a vault it is written as it is')
+  assert.equal(new Settings(f).publicView().keys.openrouter.storage, 'plain')
+  const s = new Settings(f, { vault: fakeVault() })
+  assert.ok(!fs.readFileSync(f, 'utf8').includes(KEY), 'moved over')
+  assert.equal(s.keyFor('openrouter'), KEY)
+})
+
+test('a key the vault cannot read is kept locked, never lost; a new key replaces it', () => {
+  const f = file('c')
+  new Settings(f, { vault: fakeVault('someone-else') }).update({ keys: { openrouter: { apiKey: KEY } } })
+  const before = JSON.parse(fs.readFileSync(f, 'utf8')).keys.openrouter.apiKeyEnc
+  for (const vault of [fakeVault(), null]) {
+    const s = new Settings(f, { vault })
+    assert.equal(s.keyFor('openrouter'), '')
+    assert.equal(s.publicView().keys.openrouter.storage, 'locked')
+    s.update({ llm: { model: 'm' } })
+    assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).keys.openrouter.apiKeyEnc, before, 'kept as it was')
+    assert.ok(!fs.readFileSync(f, 'utf8').includes('locked'))
+  }
+  const s = new Settings(f, { vault: fakeVault() })
+  s.update({ keys: { openrouter: { apiKey: 'sk-new-1234' } } })
+  assert.equal(new Settings(f, { vault: fakeVault() }).keyFor('openrouter'), 'sk-new-1234')
+  s.update({ keys: { openrouter: { apiKey: null } } })
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).keys.openrouter.apiKeyEnc, undefined, 'removed')
+  assert.equal(s.publicView().keys.openrouter.storage, 'none')
+})
+
+test('a key from the environment says so', () => {
+  process.env.OPENROUTER_API_KEY = 'sk-env-9876'
+  try {
+    const v = new Settings(file('d'), { vault: fakeVault() }).publicView()
+    assert.equal(v.keys.openrouter.storage, 'env')
+    assert.equal(v.keys.openrouter.fromEnv, true)
+  } finally {
+    delete process.env.OPENROUTER_API_KEY
+  }
+})

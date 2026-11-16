@@ -78,7 +78,11 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
    - **A cloud provider.** Pick one, paste a key, press **Load list**,
      choose a model that uses tools, then **Test the model**: OpenRouter,
      Anthropic, OpenAI, Google Gemini, DeepSeek, xAI, Mistral, Groq, or any
-     OpenAI-compatible URL. Keys stay in your user profile on this computer.
+     OpenAI-compatible URL. The setup takes the key too, and checks it with
+     the provider before keeping it. Keys are kept encrypted by the system's
+     secure store (Windows DPAPI, the macOS Keychain, the Linux keyring),
+     readable only by your account on this computer, and sent only to their
+     provider. Settings says where each key is kept.
 
    You can also skip the model: a built-in route then builds an extruded
    profile with the rounds it reads off the scan, which suits prismatic and
@@ -202,7 +206,11 @@ ingest → engine → open → inspect (`scan_qa`, `mesh_inspect`) → repair (s
 → model (the agent, or the profile route) → review (`reverse_body_review`) → export STEP + STL → verify the STL independently → report.
 
 The service listens on 127.0.0.1 only and refuses requests with a foreign
-Host or Origin. The engine's agent server runs on its own port (7417) and
+Host or Origin. Its API also needs a token made at each launch: the desktop
+app's windows carry it as a cookie, and `node server/src/main.js` prints an
+address with it (`?t=…`; the page swaps it for a cookie). Set
+`SCANLOCAL_API_TOKEN` to choose it, for scripts; scripts send it as the
+`x-scan2cad-token` header. The engine's agent server runs on its own port (7417) and
 token, so it never clashes with a Banana Scan MCP server you run for another
 tool on 7317.
 

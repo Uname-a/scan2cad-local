@@ -92,3 +92,57 @@ test('inbox: a file that holds still becomes a job; its sidecars go with it', as
   assert.ok(fs.existsSync(path.join(folder, 'processed', 'part.obj')))
   assert.ok(fs.existsSync(path.join(folder, 'notes.docx')))
 })
+
+test('with a token the API needs it: the header, or the cookie a page gets from ?t=', async () => {
+  const token = 'test-token-123'
+  const guarded = await startService({ port: 0, log: () => {}, openInbox: false, apiToken: token })
+  try {
+    const b = guarded.url.replace(/\/$/, '')
+    const port = new URL(b).port
+    assert.equal((await fetch(`${b}/api/state`)).status, 401)
+    assert.equal((await fetch(`${b}/api/state`, { headers: { 'x-scan2cad-token': 'wrong-token-123' } })).status, 401)
+    assert.equal((await fetch(`${b}/api/state`, { headers: { 'x-scan2cad-token': token } })).status, 200)
+    // The pages themselves hold nothing: they open without it.
+    assert.equal((await fetch(`${b}/`)).status, 200)
+    const r = await fetch(`${b}/setup.html?installer&t=${token}`, { redirect: 'manual' })
+    assert.equal(r.status, 303)
+    assert.equal(r.headers.get('location'), '/setup.html?installer')
+    const set = r.headers.get('set-cookie')
+    assert.match(set, new RegExp(`^s2c_token_${port}=${token}; HttpOnly; SameSite=Strict; Path=/$`))
+    assert.equal((await fetch(`${b}/api/state`, { headers: { cookie: `other=1; s2c_token_${port}=${token}` } })).status, 200)
+    // A wrong ?t= sets nothing.
+    const w = await fetch(`${b}/?t=nope`, { redirect: 'manual' })
+    assert.equal(w.status, 303)
+    assert.equal(w.headers.get('set-cookie'), null)
+  } finally {
+    await guarded.close()
+  }
+})
+
+test('a key is checked with the provider before it is kept: a refused one never replaces a working one', async () => {
+  const provider = http.createServer((req, res) => {
+    if (req.headers.authorization !== 'Bearer sk-good-1234') return res.writeHead(401).end('{"error":"bad key"}')
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ data: [{ id: 'm-1' }] }))
+  })
+  await new Promise((r) => provider.listen(0, '127.0.0.1', r))
+  const post = (p, body) => fetch(`${base}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  try {
+    await post('/api/settings', { keys: { mistral: { baseUrl: `http://127.0.0.1:${provider.address().port}/v1` } } })
+    const good = await post('/api/check-key', { provider: 'mistral', apiKey: 'sk-good-1234' })
+    assert.equal(good.status, 200)
+    const g = await good.json()
+    assert.deepEqual(g.models.map((m) => m.id), ['m-1'])
+    assert.equal(g.settings.keys.mistral.last4, '1234')
+    assert.ok(!JSON.stringify(g).includes('sk-good'))
+    const bad = await post('/api/check-key', { provider: 'mistral', apiKey: 'sk-typo-0000' })
+    assert.equal(bad.status, 400)
+    assert.match((await bad.json()).error, /Mistral refused this key \(401\)/)
+    const st = await (await fetch(`${base}/api/state`)).json()
+    assert.equal(st.settings.keys.mistral.last4, '1234', 'the working key kept')
+    // No key given: the saved one is checked.
+    assert.equal((await post('/api/check-key', { provider: 'mistral' })).status, 200)
+    assert.equal((await post('/api/check-key', { provider: 'nope' })).status, 400)
+  } finally {
+    provider.close()
+  }
+})

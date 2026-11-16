@@ -26,7 +26,7 @@
       <label class="su-opt"><input type="radio" name="choice" value="local" checked>
         <span><b>On this computer</b><span class="dim small">Private and free per part: nothing you scan leaves it. A one-time model download.</span></span></label>
       <label class="su-opt"><input type="radio" name="choice" value="cloud">
-        <span><b>A cloud provider</b><span class="dim small">The best results (Claude Opus 5.5, 6.1 Sol…). Needs an API key; a few dollars a part. You paste the key in the app.</span></span></label>
+        <span><b>A cloud provider</b><span class="dim small">The best results (Claude Opus 5.5, 6.1 Sol…). Needs an API key from the provider; a few dollars a part.</span></span></label>
       <label class="su-opt"><input type="radio" name="choice" value="none">
         <span><b>Not now</b><span class="dim small">The built-in route only: extruded profiles and their rounds, for prismatic and sheet parts.</span></span></label>
     </fieldset>
@@ -46,6 +46,21 @@
       </div>
       <h3>Model</h3>
       <ul id="su-models" class="models su-models"><li class="dim small">Planning models for this computer…</li></ul>
+    </div>
+
+    <div id="su-cloud" hidden>
+      <h3>Cloud provider</h3>
+      <div class="su-grid">
+        <label for="su-provider">Provider</label>
+        <span class="su-row"><select id="su-provider"></select> <a id="su-keyurl" class="small" target="_blank" rel="noopener" hidden>Get a key</a></span>
+        <label for="su-key">API key</label>
+        <span class="su-row"><input id="su-key" type="password" autocomplete="off" spellcheck="false" placeholder="paste the key"><button type="button" id="su-check" class="ghost">Check it</button></span>
+        <span></span>
+        <span id="su-key-state" class="small dim"></span>
+        <label for="su-cmodel">Model</label>
+        <span class="su-row"><select id="su-cmodel" disabled><option value="">check the key to list its models</option></select></span>
+      </div>
+      <p id="su-vault" class="small dim"></p>
     </div>
 
     <p id="su-error" class="small bad-text" hidden></p>

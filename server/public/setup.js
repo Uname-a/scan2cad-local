@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The AI model's setup (setup.html): where the AI runs, the local runner and
 // the GPU it can use, the device, the model — downloaded, checked and put in
-// use. Run by the installer (?installer), on first start, and from Settings.
+// use — or a cloud provider, its key (kept by the system's secure store) and
+// model. Run by the installer (?installer), on first start, and from Settings.
+
+import { frontierFirst } from './frontier.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -18,6 +21,8 @@ async function api(path, opts = {}) {
 
 let local = null
 let runner = null
+let app = null // /api/state: the providers, and where keys are kept
+let cloudModels = null // the checked provider's models, or null
 let picked = null // { kind: 'installed' | 'download', id }
 let busy = false
 let finished = false
@@ -74,8 +79,76 @@ function renderRunner() {
   box.innerHTML = `<span><span class="pill ok">ready</span> Local runner (llama.cpp ${esc(runner.build ?? '')})${gpu ? ` · GPU: ${esc(gpu.name)} through ${esc(gpu.backend)}` : ' · CPU'}</span>`
 }
 
+/** The cloud part: providers that take a key, the key's state, the models once the key is checked. */
+function renderCloud() {
+  if (!app) return
+  const sel = $('#su-provider')
+  if (!sel.options.length) {
+    const ids = Object.keys(app.providers).filter((id) => app.providers[id].needsKey)
+    sel.innerHTML = ids.map((id) => `<option value="${id}">${esc(app.providers[id].label)}</option>`).join('')
+    const cur = app.settings.llm.provider
+    sel.value = ids.includes(cur) ? cur : ids[0]
+  }
+  const id = sel.value
+  const p = app.providers[id]
+  const k = app.settings.keys[id]
+  const a = $('#su-keyurl')
+  a.hidden = !p.keyUrl
+  if (p.keyUrl) a.href = p.keyUrl
+  const where = { system: `kept encrypted by ${app.settings.vault}`, plain: 'written as plain text', env: 'from the environment' }
+  $('#su-key-state').textContent =
+    k?.storage === 'locked'
+      ? 'A key saved here before cannot be opened by this computer’s secure store: paste it again.'
+      : k?.hasKey
+        ? `Saved key …${k.last4}, ${where[k.storage] ?? 'saved'}. Paste another to replace it.`
+        : 'No key yet.'
+  $('#su-vault').textContent = app.settings.vault
+    ? `The key is kept encrypted by ${app.settings.vault}: only your account on this computer can read it, and it is sent only to ${p.label}.`
+    : 'This system has no secure store: the key is written as plain text in the settings file, readable by your account. It is sent only to the provider.'
+  const m = $('#su-cmodel')
+  if (cloudModels) {
+    const { suggested, rest } = frontierFirst(cloudModels)
+    const want = m.value || app.settings.llm.model || suggested[0]?.id || p.defaultModel || ''
+    const option = (x) => `<option value="${esc(x.id)}">${esc(x.name && x.name !== x.id ? `${x.name} — ${x.id}` : x.id)}</option>`
+    m.innerHTML = suggested.length
+      ? `<optgroup label="Suggested: frontier models">${suggested.map(option).join('')}</optgroup><optgroup label="All models">${rest.map(option).join('')}</optgroup>`
+      : rest.map(option).join('')
+    if ([...m.options].some((o) => o.value === want)) m.value = want
+    m.disabled = busy || finished
+  } else {
+    m.innerHTML = `<option value="">${k?.hasKey ? 'check the key to list its models' : 'paste a key and check it to list its models'}</option>`
+    m.disabled = true
+  }
+}
+
+/** A key pasted, or one saved before, whose models are not listed yet. */
+const keyToCheck = () => !cloudModels && Boolean($('#su-key').value.trim() || app?.settings.keys[$('#su-provider').value]?.hasKey)
+
+/** List the provider's models with the pasted key (or the saved one): a free call that proves the key works. Only a key that works is kept. */
+async function checkKey() {
+  const id = $('#su-provider').value
+  const key = $('#su-key').value.trim()
+  $('#su-error').hidden = true
+  $('#su-check').disabled = true
+  $('#su-key-state').textContent = 'Checking…'
+  try {
+    const r = await api('/api/check-key', { method: 'POST', body: JSON.stringify({ provider: id, apiKey: key }) })
+    app.settings = r.settings
+    $('#su-key').value = ''
+    cloudModels = r.models.filter((m) => m.tools !== false)
+    if (!cloudModels.length) throw new Error('the key works, but this provider lists no model that can use tools.')
+  } catch (err) {
+    cloudModels = null
+    showError(`The key could not be checked: ${err.message}`)
+  } finally {
+    $('#su-check').disabled = false
+    render()
+  }
+}
+
 function render() {
-  if (!local) return
+  renderCloud()
+  if (!local) return renderButtons()
   const isLocal = choice() === 'local'
   $('#su-local').hidden = !isLocal
   $('#su-hw').innerHTML = hwLine(local.hardware)
@@ -111,17 +184,18 @@ function renderButtons() {
   go.hidden = finished
   go.disabled = busy
   const c = choice()
-  if (c === 'cloud') go.textContent = 'Finish — I’ll add the key in the app'
+  $('#su-cloud').hidden = c !== 'cloud'
+  if (c === 'cloud') go.textContent = cloudModels && $('#su-cmodel').value ? 'Use it and finish' : keyToCheck() ? 'Check the key' : 'Finish — I’ll add the key later'
   else if (c === 'none') go.textContent = 'Finish'
   else if (!picked) go.textContent = 'Finish'
   else go.textContent = picked.kind === 'installed' ? 'Use it and finish' : `Download and finish (${gb(offered().find((x) => x.id === picked.id)?.sizeBytes ?? 0)})`
-  for (const i of document.querySelectorAll('#su-choice input, #su-device, #su-models input')) i.disabled = busy || finished
+  for (const i of document.querySelectorAll('#su-choice input, #su-device, #su-models input, #su-provider, #su-key, #su-check')) i.disabled = busy || finished
 }
 
 async function load(refresh = false) {
   $('#su-error').hidden = true
   try {
-    ;[local, runner] = await Promise.all([api(`/api/local${refresh ? '?refresh' : ''}`), api(`/api/local/runner${refresh ? '?refresh' : ''}`)])
+    ;[local, runner, app] = await Promise.all([api(`/api/local${refresh ? '?refresh' : ''}`), api(`/api/local/runner${refresh ? '?refresh' : ''}`), app ? Promise.resolve(app) : api('/api/state')])
     // The runner's answer can change what the plans may use: plan again once it is known.
     if (runner.missing && (local.devices ?? []).includes('gpu')) local = await api('/api/local?refresh')
     render()
@@ -182,8 +256,16 @@ $('#su-go').onclick = async () => {
   $('#su-error').hidden = true
   try {
     if (c === 'cloud') {
-      await markDone('cloud', { pipeline: { useLlm: true } })
-      return finish('Done. Paste your provider’s key in Scan2CAD Local: Settings → AI model.')
+      const id = $('#su-provider').value
+      // A key not checked yet: check it and list its models, for the person to pick one.
+      if (keyToCheck()) return checkKey()
+      const model = cloudModels ? $('#su-cmodel').value : ''
+      if (model) {
+        await markDone('cloud', { llm: { provider: id, model }, pipeline: { useLlm: true } })
+        return finish(`Ready: ${model} through ${app.providers[id].label}. Change it any time in Settings → AI model.`)
+      }
+      await markDone('cloud', { llm: { provider: id }, pipeline: { useLlm: true } })
+      return finish('Done. Add your provider’s key and pick a model in Scan2CAD Local: Settings → AI model.')
     }
     if (c === 'none' || !picked) {
       await markDone('none', { pipeline: { useLlm: false } })
@@ -227,6 +309,17 @@ $('#su-skip').onclick = async () => {
 }
 
 $('#su-choice').addEventListener('change', render)
+$('#su-provider').addEventListener('change', () => {
+  cloudModels = null
+  $('#su-error').hidden = true
+  render()
+})
+$('#su-key').addEventListener('input', renderButtons)
+$('#su-key').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') checkKey()
+})
+$('#su-check').onclick = checkKey
+$('#su-cmodel').addEventListener('change', renderButtons)
 $('#su-device').addEventListener('change', async (e) => {
   try {
     await api('/api/settings', { method: 'POST', body: JSON.stringify({ llm: { device: e.target.value } }) })

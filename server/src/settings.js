@@ -55,10 +55,24 @@ function deepMerge(base, over) {
   return out
 }
 
+/**
+ * API keys at rest. With a vault — the system's secure store, which the
+ * desktop app hands in (Electron safeStorage: DPAPI on Windows, the keyring
+ * on Linux, the Keychain on macOS) — settings.json holds each key only
+ * encrypted (apiKeyEnc), readable by this user on this computer alone; keys
+ * saved in plain text before are moved over on the first start. Without one
+ * (the service run on its own) a key is written as it is, and Settings says
+ * so. A key the vault cannot read — saved by the desktop app, read by the
+ * service alone — is kept, locked, never lost.
+ *
+ * vault: { kind, encrypt(text) → base64, decrypt(base64) → text }.
+ */
 export class Settings {
-  constructor(file = SETTINGS_FILE) {
+  constructor(file = SETTINGS_FILE, { vault = null } = {}) {
     this.file = file
+    this.vault = vault
     this.data = this.#load()
+    if (this.#unlockKeys()) this.save()
     // Settings saved before the cap (120 was the default) are held to it too.
     this.data.llm.maxSteps = clampSteps(this.data.llm.maxSteps)
     if (!this.data.engine.token) {
@@ -75,10 +89,48 @@ export class Settings {
     }
   }
 
+  /** Keys read from disk: encrypted ones decrypted into memory. Returns whether plain ones need moving into the vault. */
+  #unlockKeys() {
+    let migrate = false
+    for (const k of Object.values(this.data.keys ?? {})) {
+      if (k.apiKeyEnc && !k.apiKey && this.vault) {
+        try {
+          k.apiKey = this.vault.decrypt(k.apiKeyEnc)
+          delete k.apiKeyEnc
+        } catch {
+          k.locked = true // another user's or computer's: kept as it is
+        }
+      } else if (k.apiKeyEnc && !this.vault) k.locked = true
+      if (k.apiKey && this.vault) migrate = true
+    }
+    return migrate
+  }
+
+  /** The settings as written: each key encrypted when there is a vault. */
+  #onDisk() {
+    const d = structuredClone(this.data)
+    for (const k of Object.values(d.keys ?? {})) {
+      delete k.locked
+      if (k.apiKey && this.vault) {
+        k.apiKeyEnc = this.vault.encrypt(k.apiKey)
+        delete k.apiKey
+      }
+    }
+    return d
+  }
+
+  /** Where a provider's key is kept: system (encrypted), plain (a file, as it is), env, locked, or none. */
+  keyStorage(provider) {
+    const k = this.data.keys[provider]
+    if (k?.apiKey) return this.vault ? 'system' : 'plain'
+    if (k?.locked) return 'locked'
+    return envKey(provider) ? 'env' : 'none'
+  }
+
   save() {
     fs.mkdirSync(path.dirname(this.file), { recursive: true })
     const tmp = `${this.file}.tmp`
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2))
+    fs.writeFileSync(tmp, JSON.stringify(this.#onDisk(), null, 2))
     fs.renameSync(tmp, this.file)
   }
 
@@ -103,8 +155,15 @@ export class Settings {
         const cur = this.data.keys[prov] ?? {}
         const next = { ...cur }
         if (v && 'apiKey' in v) {
-          if (v.apiKey === null) delete next.apiKey
-          else if (typeof v.apiKey === 'string' && v.apiKey.trim()) next.apiKey = v.apiKey.trim()
+          if (v.apiKey === null) {
+            delete next.apiKey
+            delete next.apiKeyEnc
+            delete next.locked
+          } else if (typeof v.apiKey === 'string' && v.apiKey.trim()) {
+            next.apiKey = v.apiKey.trim()
+            delete next.apiKeyEnc
+            delete next.locked
+          }
         }
         if (v && 'baseUrl' in v) {
           if (!v.baseUrl) delete next.baseUrl
@@ -131,14 +190,17 @@ export class Settings {
     const keys = {}
     for (const id of Object.keys(PROVIDERS)) {
       const k = this.keyFor(id)
+      const storage = this.keyStorage(id)
       keys[id] = {
         hasKey: Boolean(k),
         last4: k ? k.slice(-4) : '',
-        fromEnv: !this.data.keys[id]?.apiKey && Boolean(envKey(id)),
+        fromEnv: storage === 'env',
+        storage,
         baseUrl: this.baseUrlFor(id),
       }
     }
     d.keys = keys
+    d.vault = this.vault?.kind ?? null
     return d
   }
 }

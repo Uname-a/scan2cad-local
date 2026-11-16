@@ -3,9 +3,13 @@
 // 127.0.0.1 only. The desktop app runs it in its main process; `npm start`
 // runs it on its own (a headless Linux box, say, with Chrome for the page).
 // Requests must carry a loopback Host (no DNS rebinding) and, when they
-// change anything, a loopback Origin.
+// change anything, a loopback Origin. With a token (the desktop app and
+// `npm start` make one each launch) every /api request must carry it too —
+// as the cookie the page gets, or the x-scan2cad-token header — so another
+// program or another user on this computer cannot drive the service.
 
 import http from 'node:http'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -65,8 +69,31 @@ async function readJson(req, limit = 1e6) {
 
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i
 
-export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true } = {}) {
-  const settings = new Settings()
+/** A token for one launch of the service. */
+export function newApiToken() {
+  return crypto.randomBytes(24).toString('base64url')
+}
+
+function sameToken(given, token) {
+  const a = Buffer.from(String(given ?? ''))
+  const b = Buffer.from(token)
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+
+function cookie(req, name) {
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=')
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim())
+  }
+  return null
+}
+
+/**
+ * startService({ apiToken, vault }): apiToken guards /api (none: open, as in
+ * the tests); vault keeps API keys encrypted at rest (see Settings).
+ */
+export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null } = {}) {
+  const settings = new Settings(undefined, { vault })
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
@@ -217,6 +244,22 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    if (p === '/api/check-key' && m === 'POST') {
+      // A key checked with the provider before it is kept: a mistyped one never replaces a working one.
+      const body = await readJson(req)
+      const provider = String(body.provider ?? '')
+      if (!PROVIDERS[provider]) return send(res, 400, { error: `Unknown provider "${provider}".` })
+      const given = typeof body.apiKey === 'string' ? body.apiKey.trim() : ''
+      let models
+      try {
+        models = await listModels({ provider, apiKey: given || settings.keyFor(provider), baseUrl: settings.baseUrlFor(provider), check: true })
+      } catch (err) {
+        const refused = err.status === 401 || err.status === 403
+        return send(res, 400, { error: refused ? `${PROVIDERS[provider].label} refused this key (${err.status}). Check it was copied whole.` : err.message })
+      }
+      const view = given ? settings.update({ keys: { [provider]: { apiKey: given } } }) : settings.publicView()
+      return send(res, 200, { models, settings: view })
     }
     if (p === '/api/test-llm' && m === 'POST') {
       const body = await readJson(req)
@@ -455,7 +498,23 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         const origin = req.headers.origin
         if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(origin)) return send(res, 403, 'Cross-origin request refused.')
       }
-      await routes(req, res, new URL(req.url, `http://${req.headers.host}`))
+      const url = new URL(req.url, `http://${req.headers.host}`)
+      if (apiToken) {
+        // Cookies are kept per host, not per port: the name carries the port, so two copies running side by side keep theirs apart.
+        const name = `s2c_token_${server.address().port}`
+        const given = url.searchParams.get('t')
+        if (given !== null && !url.pathname.startsWith('/api/')) {
+          // A page opened with ?t=: the token goes into a cookie, out of the address bar.
+          const rest = url.search.slice(1).split('&').filter((q) => q && !q.startsWith('t='))
+          const headers = { Location: url.pathname + (rest.length ? `?${rest.join('&')}` : '') }
+          if (sameToken(given, apiToken)) headers['Set-Cookie'] = `${name}=${apiToken}; HttpOnly; SameSite=Strict; Path=/`
+          return send(res, 303, '', headers)
+        }
+        if (url.pathname.startsWith('/api/') && !sameToken(req.headers['x-scan2cad-token'] ?? cookie(req, name), apiToken)) {
+          return send(res, 401, { error: 'This needs the token Scan2CAD Local was started with: open it from the app, or the address it printed.' })
+        }
+      }
+      await routes(req, res, url)
     } catch (err) {
       if (!res.headersSent) send(res, err.status || 500, { error: err.message || String(err) })
       else res.end()

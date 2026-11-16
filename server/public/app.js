@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The UI: drop scans, follow jobs live (server-sent events), get the files.
 
+import { FRONTIER, frontierOf, frontierFirst } from './frontier.js'
+
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const desktop = Boolean(window.scan2cad?.desktop)
@@ -835,6 +837,19 @@ function fillProviders(sel, value, { skip = [] } = {}) {
     .join('')
   sel.value = skip.includes(value) ? Object.keys(state.providers).find((id) => !skip.includes(id)) : value
 }
+/** Where a provider's key is kept, in words: the system's secure store, plain text, the environment, or locked. */
+function keyState(k, p) {
+  const where = {
+    system: `encrypted by ${state.settings.vault || 'the system'}`,
+    plain: 'written as plain text in settings.json: this system has no secure store',
+    env: 'from the environment',
+  }
+  if (k?.storage === 'locked') {
+    return `a saved key this computer's secure store cannot open (saved by another user or computer)${k.hasKey ? `; using …${k.last4} from the environment meanwhile` : ''}: paste it again`
+  }
+  if (k?.hasKey) return `saved key …${k.last4}, ${where[k.storage] ?? 'saved'}`
+  return p.keyUrl ? 'get one from your provider' : ''
+}
 function showProviderFields() {
   const id = $('#s-provider').value
   const p = state.providers[id]
@@ -849,7 +864,7 @@ function showProviderFields() {
   }
   $('#s-key-wrap').hidden = !p.needsKey && id !== 'custom'
   $('#s-key').value = ''
-  $('#s-key-state').textContent = k?.hasKey ? `saved key …${k.last4}${k.fromEnv ? ' (from environment)' : ''}` : p.keyUrl ? 'get one from your provider' : ''
+  $('#s-key-state').textContent = keyState(k, p)
   $('#s-base').value = k?.baseUrl || p.baseUrl
   $('#s-base-wrap').hidden = !['custom', 'ollama', 'lmstudio'].includes(id) && !$('#s-base').value.includes('localhost')
   $('#s-model').placeholder = p.defaultModel ? `default: ${p.defaultModel}` : 'pick from the list or type a model id'
@@ -932,16 +947,6 @@ $('#s-save').onclick = () => saveSettings().catch((e) => ($('#s-saved').textCont
 // The model pickers: a search box over a scrollable list in the page. Picking a
 // model fills the model box; the box still takes any id typed by hand.
 const pickers = {}
-// Frontier models: the long, tool-heavy runs a part takes go best on these.
-// Matched against what the provider actually lists, never offered by a made-up
-// id: a provider without one shows no suggestion.
-const FRONTIER = [
-  { label: 'Claude Opus 5.5', match: /claude[-_. ]?opus[-_. ]?5[-_.]5(?![0-9])/i },
-  { label: '6.1 Sol', match: /(^|[^0-9.])6[-_.]1[-_. ]?sol\b|\bsol[-_. ]?6[-_.]1(?![0-9])/i },
-  { label: 'Claude Fable 5.2', match: /claude[-_. ]?fable[-_. ]?5[-_.]2(?![0-9])/i },
-]
-// Small variants (mini, nano, lite, flash) are not the frontier model, whatever their family.
-const frontierOf = (m) => (/\b(mini|nano|lite|flash)\b/i.test(`${m.id} ${m.name ?? ''}`) ? undefined : FRONTIER.find((f) => f.match.test(`${m.id} ${m.name ?? ''}`)))
 function makePicker(prefix) {
   const p = { models: [], input: $(`#${prefix}-model`), box: $(`#${prefix}-picker`), filter: $(`#${prefix}-models-filter`), list: $(`#${prefix}-models`), note: $(`#${prefix}-models-note`) }
   const option = (m) => {
@@ -951,8 +956,7 @@ function makePicker(prefix) {
   p.render = () => {
     const q = p.filter.value.trim().toLowerCase()
     const shown = q ? p.models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(q)) : p.models
-    const suggested = shown.filter(frontierOf).sort((a, b) => FRONTIER.indexOf(frontierOf(a)) - FRONTIER.indexOf(frontierOf(b)))
-    const rest = shown.filter((m) => !frontierOf(m))
+    const { suggested, rest } = frontierFirst(shown)
     p.list.innerHTML = suggested.length
       ? `<optgroup label="Suggested: frontier models">${suggested.map(option).join('')}</optgroup><optgroup label="All models">${rest.map(option).join('')}</optgroup>`
       : rest.map(option).join('')

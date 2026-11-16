@@ -19,9 +19,14 @@
 .su-models li.model.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .su-models input[type="radio"] { width: auto; }
 .su-progress { display: grid; gap: 4px; }
+.su-grid { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; }
+.su-row { display: flex; gap: 8px; align-items: center; }
+.su-row button, .su-row a { white-space: nowrap; }
+@media (max-width: 560px) { .su-grid { grid-template-columns: 1fr; } }
 .su-done { color: var(--ok); font-weight: 600; }
 .su-acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 /* A link that acts as a button (the driver page). */
 a.btn { display: inline-block; font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; border-radius: 8px; text-decoration: none; }
 a.btn:hover { border-color: var(--accent); }
 a.btn:focus-visible, .su-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+#su-cloud { display: grid; gap: 8px; }

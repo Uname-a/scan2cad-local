@@ -296,7 +296,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     if (p === '/api/engine/log' && m === 'GET') return send(res, 200, { lines: engineLog })
     if (p === '/api/jobs' && m === 'POST') {
       const b = await readJson(req)
-      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm })))
+      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units })))
     }
     let mm = p.match(/^\/api\/jobs\/([\w-]+)$/)
     if (mm && m === 'GET') {
@@ -326,6 +326,15 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const target = jobs.inputPath(j.id, name)
       await streamPipeline(req, fs.createWriteStream(target))
       return send(res, 200, { ok: true, name: path.basename(target), size: fs.statSync(target).size })
+    }
+    // Run a job again with its file read in other units: { units: "in" }.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/units$/)
+    if (mm && m === 'POST') {
+      try {
+        return send(res, 200, jobs.summary(jobs.rerunInUnits(mm[1], String((await readJson(req)).units))))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/(start|cancel)$/)
     if (mm && m === 'POST') {
@@ -375,7 +384,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
           if (b.revert === true) return send(res, 200, jobs.summary(jobs.edit(j.id, { revert: true })))
           if (typeof b.instruction === 'string') {
             // A change in words, made by the AI model (pipeline.js runEdit).
-            const instruction = b.instruction.replace(/[ --]/g, '').trim()
+            const instruction = b.instruction.replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim()
             if (!instruction) throw new Error('Say what to change.')
             if (instruction.length > 2000) throw new Error('Keep the instruction under 2000 characters.')
             const cfg = settings.get()

@@ -587,6 +587,13 @@ function renderDetail() {
   const u = job.usage || result?.agent?.usage
   if (u) st.push(stat('model turns', `${u.turns}${u.costKnown && u.cost ? ` · $${u.cost.toFixed(2)}` : ''}`))
   $('#d-stats').innerHTML = st.join('')
+  // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
+  const hint = result?.unitsHint
+  $('#d-units').hidden = !hint || job.status === 'running' || job.status === 'queued'
+  if (hint) {
+    $('#d-units').innerHTML = `<span>This part is <b>${hint.sizeMm.join(' × ')} mm</b>, read as millimetres because the file does not say. If the file is in inches it is ${hint.ifInches.join(' × ')} mm.</span> <button type="button" id="d-units-in">Run again in inches</button>`
+    $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch((e) => alert(e.message))
+  }
 
   const rank = (f) => (/\.step$/i.test(f.name) ? 0 : /\.stl$/i.test(f.name) ? 1 : /REPORT/.test(f.name) ? 2 : 3)
   const fl = [...files].filter((f) => !/\.png$/i.test(f.name)).sort((a, b) => rank(a) - rank(b))
@@ -676,9 +683,10 @@ async function submitFiles(fileList) {
   const desc = $('#next-desc').value.trim()
   const tol = $('#next-tol').value
   const spray = Number($('#next-spray').value) || 0
+  const units = $('#next-units').value || null
   for (const scan of scans) {
     const group = [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units }) })
     selected = job.id
     await refresh()
     for (const f of group) {
@@ -690,6 +698,7 @@ async function submitFiles(fileList) {
   $('#next-desc').value = ''
   $('#next-tol').value = ''
   $('#next-spray').value = ''
+  $('#next-units').value = ''
   $('#next-details').open = false
   await refresh()
   if (selected) select(selected)
@@ -880,7 +889,7 @@ const FRONTIER = [
   { label: 'Claude Fable 5.2', match: /claude[-_. ]?fable[-_. ]?5[-_.]2(?![0-9])/i },
 ]
 // Small variants (mini, nano, lite, flash) are not the frontier model, whatever their family.
-const frontierOf = (m) => (/(mini|nano|lite|flash)/i.test(`${m.id} ${m.name ?? ''}`) ? undefined : FRONTIER.find((f) => f.match.test(`${m.id} ${m.name ?? ''}`)))
+const frontierOf = (m) => (/\b(mini|nano|lite|flash)\b/i.test(`${m.id} ${m.name ?? ''}`) ? undefined : FRONTIER.find((f) => f.match.test(`${m.id} ${m.name ?? ''}`)))
 function makePicker(prefix) {
   const p = { models: [], input: $(`#${prefix}-model`), box: $(`#${prefix}-picker`), filter: $(`#${prefix}-models-filter`), list: $(`#${prefix}-models`), note: $(`#${prefix}-models-note`) }
   const option = (m) => {

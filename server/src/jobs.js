@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { runEdit, runPipeline } from './pipeline.js'
+import { UNITS } from './units.js'
 
 const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'failed', 'cancelled'])
 
@@ -66,8 +67,8 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, outputs, usage, result, source } = job
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, outputs, usage, result, source }
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, outputs, usage, result, source } = job
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, outputs, usage, result, source }
   }
 
   list() {
@@ -82,7 +83,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, source = 'upload' }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, source = 'upload' }) {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-')
     const id = `${stamp}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
@@ -94,6 +95,8 @@ export class JobStore {
       tolerance: Number(tolerance) > 0 ? Number(tolerance) : null,
       // The scanning spray's thickness, taken off the scan before measuring (0.2 mm at most).
       sprayMm: Number(sprayMm) > 0 ? Math.min(0.2, Number(sprayMm)) : null,
+      // The file's units when the person chose them; null: the file's header, else mm (units.js).
+      units: UNITS.includes(units) ? units : null,
       status: 'draft',
       stage: null,
       progress: 0,
@@ -158,6 +161,16 @@ export class JobStore {
     return job
   }
 
+  /** Run a job again with its file read in other units (the results' "Run again in inches"). */
+  rerunInUnits(id, units) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (!UNITS.includes(units)) throw new Error(`Units are one of ${UNITS.join(', ')}.`)
+    if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    job.units = units
+    return this.start(id)
+  }
+
   cancel(id) {
     const job = this.jobs.get(id)
     if (!job) return
@@ -219,7 +232,7 @@ export class JobStore {
       },
     }
     try {
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units }
       const result = request ? await runEdit(spec, request, ctx) : await runPipeline(spec, ctx)
       job.before = undefined
       job.status = result.status

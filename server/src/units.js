@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The units a scan file is in. Banana Scan reads everything in millimetres
+// and scales a file on opening by the units it is told (scan_open units); a
+// 3MF says its own unit and is scaled by it whatever it is told. STL, PLY and
+// OBJ carry no units, only what a header or comment may say — so the order
+// is: the person's choice, then a header that names a unit, then
+// millimetres, as Revo Scan writes them. Size alone never changes the units:
+// a MetroY scans parts a few millimetres across. A part that small with no
+// unit stated gets a hint instead, with what it would be in inches.
+
+import fs from 'node:fs'
+import path from 'node:path'
+
+export const UNITS = ['mm', 'cm', 'm', 'in']
+export const MM_PER = { mm: 1, cm: 10, m: 1000, in: 25.4 }
+
+/** A unit named in a piece of text (a header, a comment), or null. */
+export function unitInText(text) {
+  const t = String(text || '')
+  if (/\b(inch|inches)\b|\bunits?\s*[:=]?\s*(in|inch)\b/i.test(t)) return 'in'
+  if (/\b(millimet(er|re)s?)\b|\bunits?\s*[:=]?\s*mm\b/i.test(t)) return 'mm'
+  if (/\b(centimet(er|re)s?)\b|\bunits?\s*[:=]?\s*cm\b/i.test(t)) return 'cm'
+  if (/\bunits?\s*[:=]?\s*(m|met(er|re)s?)\b/i.test(t)) return 'm'
+  return null
+}
+
+/**
+ * What a file's own text says of its units: a binary STL's 80-byte header or
+ * an ASCII STL's first line, a PLY header's comments, an OBJ's leading
+ * comments. Returns 'mm', 'cm', 'm', 'in' or null; a 3MF is left to Banana
+ * Scan, which reads its unit itself.
+ */
+export function unitsFromHeader(file) {
+  const ext = path.extname(file).toLowerCase()
+  let head
+  try {
+    const fd = fs.openSync(file, 'r')
+    const buf = Buffer.alloc(4096)
+    const n = fs.readSync(fd, buf, 0, buf.length, 0)
+    fs.closeSync(fd)
+    head = buf.subarray(0, n)
+  } catch {
+    return null
+  }
+  if (ext === '.stl') {
+    const ascii = head.subarray(0, 5).toString('latin1').toLowerCase() === 'solid' && /facet|endsolid/.test(head.toString('latin1'))
+    return unitInText(ascii ? head.toString('latin1').split(/\r?\n/)[0] : head.subarray(0, 80).toString('latin1').replace(/\0/g, ' '))
+  }
+  if (ext === '.ply') {
+    const text = head.toString('latin1')
+    const end = text.indexOf('end_header')
+    const lines = (end > 0 ? text.slice(0, end) : text).split(/\r?\n/).filter((l) => /^(comment|obj_info)\b/.test(l))
+    return unitInText(lines.join('\n'))
+  }
+  if (ext === '.obj') {
+    const lines = head.toString('latin1').split(/\r?\n/).slice(0, 60).filter((l) => l.startsWith('#'))
+    return unitInText(lines.join('\n'))
+  }
+  return null
+}
+
+/**
+ * The units to open a scan in, and why: the person's choice (job.units, not
+ * "auto"), else the file's header, else millimetres. A 3MF is always opened
+ * as millimetres here, since it scales itself by the unit it declares.
+ */
+export function chooseUnits(file, chosen) {
+  if (path.extname(file).toLowerCase() === '.3mf') return { units: 'mm', from: 'the 3MF file declares its own unit' }
+  if (UNITS.includes(chosen)) return { units: chosen, from: 'as chosen' }
+  const said = unitsFromHeader(file)
+  if (said) return { units: said, from: "the file's header" }
+  return { units: 'mm', from: 'assumed: the file does not say (Revo Scan writes millimetres)' }
+}
+
+/**
+ * A hint when the units were only assumed and the part is so small it may
+ * be in inches: its size in mm and what it would be in inches. Null when
+ * there is nothing to say.
+ */
+export function unitsHint(extentsMm, chosen) {
+  if (!chosen?.from?.startsWith('assumed') || !extentsMm) return null
+  const largest = Math.max(...extentsMm)
+  if (!(largest > 0) || largest >= 8) return null
+  const r = (v) => Math.round(v * 100) / 100
+  return { sizeMm: extentsMm.map(r), ifInches: extentsMm.map((v) => r(v * MM_PER.in)) }
+}

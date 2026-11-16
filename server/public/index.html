@@ -55,6 +55,7 @@
         <summary>Details for the next scan <span class="dim">(optional, helps the model)</span></summary>
         <label>What is it? <textarea id="next-desc" rows="3" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn't scanned"></textarea></label>
         <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"></label>
+        <label>Units of the file <select id="next-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
         <label>Scanning spray, mm thick <input id="next-spray" type="number" step="0.005" min="0" max="0.2" placeholder="none"> <small class="dim">The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).</small></label>
       </details>
       <div class="inbox dim" id="inbox-line"></div>
@@ -80,6 +81,7 @@
           </div>
         </div>
         <div class="progress"><div id="d-bar"></div></div>
+        <div id="d-units" class="units-hint" hidden></div>
         <div id="d-stats" class="stats"></div>
         <div id="d-files" class="files"></div>
         <section id="d-viewer-wrap" class="viewer-wrap" hidden>

@@ -13,6 +13,7 @@ import { classifyInputs } from './meshprep.js'
 import { cloudToSplats } from './pointcloud.js'
 import { checkStl } from './verify.js'
 import { removeMarkerDots } from './markers.js'
+import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
 import { writeReport } from './report.js'
@@ -114,7 +115,7 @@ function reviewerConfigured(settings) {
 
 /**
  * ctx: { engine, settings, log(msg), event(obj), stage(name, progress), signal }
- * job: { id, dir, name, description, tolerance, sprayMm }
+ * job: { id, dir, name, description, tolerance, sprayMm, units }
  * Returns the result object written to result.json.
  */
 export async function runPipeline(job, ctx) {
@@ -161,7 +162,13 @@ export async function runPipeline(job, ctx) {
   // ---- open
   stage('open', 8)
   await call('session_reset', { discard: true })
-  const opened = await call('scan_open', { path: scanFile, discard: true, units: 'mm' })
+  // The file's units: chosen, said in its header, or millimetres (units.js).
+  const units = chooseUnits(cloud ? picked.cloud : scanFile, job.units)
+  result.units = units
+  if (units.units !== 'mm') log(`Units: ${units.units} (${units.from}); scaled to millimetres on opening`)
+  // A point cloud's spacing was read in the file's units: the wrap's gaps are in millimetres.
+  if (cloud) cloud.spacing *= MM_PER[units.units] ?? 1
+  const opened = await call('scan_open', { path: scanFile, discard: true, units: units.units })
   result.scan = opened.json?.scan ?? null
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
   if (cloud) {
@@ -246,6 +253,12 @@ export async function runPipeline(job, ctx) {
   }
   const state = (await call('session_state', {})).json
   const bounds = state?.scan?.bounds
+  // A part this small with no unit stated may be in inches: said, never changed by itself.
+  const hint = bounds ? unitsHint(bounds.max.map((v, i) => v - bounds.min[i]), units) : null
+  if (hint) {
+    result.unitsHint = hint
+    result.warnings.push(`This part is ${hint.sizeMm.join(' × ')} mm, read as millimetres because the file does not say. If the file is in inches, it is ${hint.ifInches.join(' × ')} mm: run it again in inches.`)
+  }
   await tryCall('project_save', { path: path.join(outDir, `${base}_prep.bananascan`) })
 
   const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa })

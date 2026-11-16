@@ -95,7 +95,9 @@ by default; turn it off in Settings → Pipeline.
 Then drop scans on the window. Before dropping, you can open **Details for
 the next scan** and describe the part (material, process, known sizes, what
 the scanner missed), set a tolerance, or give the scanning spray's thickness
-(the scan is shrunk by it before measuring). The model takes your description
+(the scan is shrunk by it before measuring). The file's units are what you choose there,
+else what its header says, else millimetres. A tiny part with no unit stated
+is never rescaled by itself: the results offer to run it again in inches. The model takes your description
 over its defaults.
 
 **Inbox:** anything saved into `Documents/Scan2CAD/Inbox` is processed by

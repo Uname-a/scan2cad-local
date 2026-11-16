@@ -18,6 +18,7 @@ export function renderReport(r) {
   }
   L.push('| | |', '|---|---|')
   L.push(`| Scan | ${r.scanFile} — ${r.scan?.triangles ?? '—'} triangles, ${n(r.scan?.size, 1)} mm across |`)
+  if (r.units) L.push(`| Units | ${r.units.units}${r.units.units !== 'mm' ? ', scaled to mm on opening' : ''} (${r.units.from}) |`)
   L.push(`| Tolerance T | ±${n(r.tolerance?.T)} mm (${r.tolerance?.why ?? ''}) |`)
   L.push(`| Within T | ${n(r.review?.withinT, 1)} % of the scan${f?.withinT !== undefined ? ` (model reported ${n(f.withinT, 1)} %)` : ''} |`)
   L.push(`| RMS / p95 | ${n(r.review?.rms)} / ${n(r.review?.p95)} mm |`)

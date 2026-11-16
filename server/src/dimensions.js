@@ -89,9 +89,12 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
     const ok = u && !u.stopped && (u.updated ?? []).every((x) => x.status === 'ok')
     if (ok) out.parameters = plan.parameters.map((p) => p.name)
     else {
-      // A feature that would not build on its parameter: the features as they were, the parameters kept as notes.
+      // A feature that would not build on its parameter: the features as they
+      // were, and the parameters taken off again — a parameter that drives
+      // nothing is clutter. Two undo steps: the update (when it was made), the parameters.
       if (u) await tryCall('history_undo', {}, { quiet: true })
-      log('Parameters added, but the features were left on their own numbers: one would not build on its parameter')
+      await tryCall('history_undo', {}, { quiet: true })
+      log('The features were left on their own numbers: one would not build on its parameter')
     }
   }
   const dims = out.sketches.reduce((n, s) => n + (s.dimensions ?? 0), 0)

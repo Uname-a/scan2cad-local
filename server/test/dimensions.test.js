@@ -79,7 +79,7 @@ test('dimensions that would over-define a sketch, or features that will not buil
   const logs = []
   const out = await dimensionPart({ tryCall, log: (m) => logs.push(m), sketches: ['Sketch x'], extrudes: [{ feature: 'Body x', axis: 'x', value: 10 }] })
   assert.deepEqual(out, { sketches: [{ sketch: 'Sketch x', left: 'the dimensions would over-define it' }], parameters: [] })
-  assert.equal(calls.filter((c) => c.tool === 'history_undo').length, 2)
+  assert.equal(calls.filter((c) => c.tool === 'history_undo').length, 3, 'the sketch, the update, the parameters')
   assert.ok(logs.some((l) => /left without dimensions/.test(l)))
 })
 
@@ -102,4 +102,10 @@ test('a part changed after the build is reported as changed, with what the scan 
   const md = renderReport({ name: 'p', status: 'changed', scanVerdict: 'not_done', route: 'agent', agent: { model: 'm' }, prep: [], warnings: [], tolerance: { T: 0.2 }, review: { withinT: 84.3 }, edits: [{ at: 't', changes: ['arm +10 mm'], instruction: 'make the arm 10 mm longer', status: 'met', model: 'm' }] })
   assert.match(md, /\*\*Verdict: changed after the build\*\*/)
   assert.match(md, /it now reads 84\.3 % within ±0\.2 mm — not done by the plan's measure/)
+})
+
+test('the model’s own score says which tolerance it was read at, when not the report’s', () => {
+  const base = { name: 'p', status: 'done', route: 'agent', agent: { model: 'm', finish: { withinT: 100, tolerance: 0.3 } }, prep: [], warnings: [], tolerance: { T: 0.1 }, review: { withinT: 99.9 } }
+  assert.match(renderReport(base), /\| Within T \| 99\.9 % of the scan \(model reported 100 % within its own ±0\.3 mm\) \|/)
+  assert.match(renderReport({ ...base, agent: { model: 'm', finish: { withinT: 99.9, tolerance: 0.1 } } }), /\(model reported 99\.9 %\) \|/)
 })

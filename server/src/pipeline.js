@@ -796,7 +796,14 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
   for (const [r, edges] of groups) {
     if (!edges.length) continue
     const f = await tryCall('reverse_feature_add', { feature: { kind: 'fillet', name: `Round R${r}`, body: bodyName, edges, radius: Number(r) }, detail: 'none' })
-    if (f) fillets.push({ radius: Number(r), edges: edges.length, feature: `Round R${r}` })
+    if (!f) continue
+    // A round the kernel will not build (faces beside it too narrow, a corner it cannot close) is taken off, not left failed in the tree.
+    if ((f.json?.status ?? 'ok') !== 'ok') {
+      await tryCall('reverse_feature_remove', { feature: `Round R${r}`, detail: 'none' }, { quiet: true })
+      log(`Round R${r} would not build on the part: left off`)
+      continue
+    }
+    fillets.push({ radius: Number(r), edges: edges.length, feature: `Round R${r}` })
   }
   result.profile.fillets = fillets.map(({ radius, edges }) => ({ radius, edges }))
   if (fillets.length) log(`Added ${fillets.length} round(s) read off the scan`)

@@ -32,7 +32,16 @@ function modelLabel(s) {
   const k = s.keys[s.llm.provider]
   if (p?.needsKey && !k?.hasKey) return { text: `${p.label}: no key`, cls: 'warn' }
   if (!s.llm.model && !p?.defaultModel) return { text: `${p?.label}: no model`, cls: 'warn' }
+  if (p?.local) {
+    const ctx = s.llm.contextTokens ? ` · ${Math.round(s.llm.contextTokens / 1024)}k` : ''
+    return { text: `${localName(s.llm.model)} on this computer${ctx}`, cls: 'ok' }
+  }
   return { text: `${p?.label} · ${s.llm.model || p.defaultModel}${state.llmLocal ? ' (local)' : ''}`, cls: 'ok' }
+}
+
+function localName(id) {
+  const m = localData?.installed?.find((x) => x.id === id) ?? localData?.suggestions?.find((x) => x.id === id)
+  return m?.name ?? m?.label ?? String(id).replace(/^found:/, '').split('/').pop().replace(/\.gguf$/i, '')
 }
 
 function renderHeader() {
@@ -59,7 +68,166 @@ function renderSetup() {
   $('#setup').hidden = modelOk && consentOk
   $('#setup-model').classList.toggle('done', modelOk)
   $('#setup-consent').classList.toggle('done', consentOk)
+  if (!modelOk && !localData && !localLoading) loadLocal()
+  renderSetupLocal()
 }
+
+// ------------------------------------------------------------------ local models
+
+let localData = null
+let localLoading = false
+let pendingUse = null // a download to put in use when it finishes: "runtime:id"
+const RUNTIME_OF = { local: 'builtin', ollama: 'ollama', lmstudio: 'lmstudio' }
+const GiB = 1024 ** 3
+const gb = (b) => `${(b / GiB).toFixed(b >= 10 * GiB ? 0 : 1)} GB`
+
+async function loadLocal(refresh = false) {
+  localLoading = true
+  try {
+    localData = await api(`/api/local${refresh ? '?refresh' : ''}`)
+  } catch (err) {
+    localData = { error: err.message, installed: [], suggestions: [], runtimes: {}, downloads: {} }
+  } finally {
+    localLoading = false
+  }
+  renderLocal()
+  renderSetupLocal()
+  if (state) renderHeader()
+}
+
+function fitTag(plan) {
+  if (!plan) return ''
+  if (plan.fit === 'gpu') return `<span class="pill ok">fits the GPU · ${Math.round(plan.contextTokens / 1024)}k context</span>`
+  if (plan.fit === 'partial') return `<span class="pill warn">partly on the CPU · slower</span>`
+  return `<span class="pill bad">too large for this computer</span>`
+}
+
+function hwLine(hw) {
+  if (!hw) return ''
+  const g = hw.usable?.gpu
+  const where = hw.usable?.where === 'cpu' ? 'no suitable GPU: models run on the CPU' : `${gb(hw.usable.bytes)} for models`
+  return `${g ? `${esc(g.name)} · ${gb(g.vramBytes)}${g.unified ? ' unified memory' : ''}` : esc(hw.cpu)} · ${gb(hw.ramBytes)} RAM · ${where}`
+}
+
+function downloadRow(runtime, s) {
+  const d = localData.downloads?.[`${runtime}:${s.id}`]
+  const busy = d && !d.done && !d.error
+  return `<li class="model" data-key="${runtime}:${s.id}">
+    <span class="mn">${esc(s.label)} <span class="dim small">${esc(s.params)}</span></span>
+    <span class="acts">${busy ? `<button type="button" class="ghost" data-cancel="${s.id}">Cancel</button>` : `<button type="button" class="${s.id === localData.recommended ? 'primary' : ''}" data-download="${s.id}" ${s.plan.fit === 'no' ? 'disabled' : ''}>Download</button>`}</span>
+    <span class="tags">${fitTag(s.plan)}${s.vision ? '<span class="pill">reads pictures</span>' : ''}${s.id === localData.recommended ? '<span class="pill ok">recommended for this computer</span>' : ''}</span>
+    <span class="meta">${gb(s.sizeBytes)} download · ${esc(s.note)}${d?.error ? ` · <span style="color: var(--bad)">${esc(d.error)}</span>` : ''}</span>
+    ${busy ? `<div class="progress"><div style="width: ${d.percent || 1}%"></div></div><span class="meta">${esc(d.status || '')}</span>` : ''}
+  </li>`
+}
+
+function renderLocal() {
+  const box = $('#s-local')
+  if (!box || box.hidden || !localData) return
+  const runtime = RUNTIME_OF[$('#s-provider').value]
+  const rt = localData.runtimes?.[runtime]
+  $('#l-hw').innerHTML = localData.error ? esc(localData.error) : hwLine(localData.hardware)
+  const current = state.settings.llm.provider === $('#s-provider').value ? state.settings.llm.model : null
+  const mine = (localData.installed ?? []).filter((m) => m.runtime === runtime)
+  if (rt && !rt.installed) {
+    $('#l-installed').innerHTML = `<li class="dim small">${esc(rt.label)} is not installed on this computer. “This computer (built in)” needs nothing extra.</li>`
+  } else {
+    $('#l-installed').innerHTML = mine.length
+      ? mine
+          .map(
+            (m) => `<li class="model ${m.id === current ? 'sel' : ''}">
+        <span class="mn">${esc(m.name)}</span>
+        <span class="acts">${m.id === current ? '<span class="pill ok">in use</span>' : `<button type="button" data-use="${esc(m.id)}" ${m.plan.fit === 'no' ? 'disabled' : ''}>Use</button>`}${m.source === 'downloaded' ? `<button type="button" class="ghost danger" data-remove="${esc(m.id)}">Remove</button>` : ''}</span>
+        <span class="tags">${fitTag(m.plan)}${m.vision ? '<span class="pill">reads pictures</span>' : ''}${m.tools === false ? '<span class="pill warn">not trained for tools</span>' : ''}</span>
+        <span class="meta">${m.sizeBytes ? gb(m.sizeBytes) : ''}${m.params ? ` · ${esc(m.params)}` : ''}${m.source && m.source !== 'downloaded' ? ` · from ${esc(m.source)}` : ''}</span>
+      </li>`,
+          )
+          .join('')
+      : '<li class="dim small">No models yet. Download one below.</li>'
+  }
+  const field = runtime === 'builtin' ? 'hf' : runtime
+  $('#l-catalogue').innerHTML = rt?.installed === false
+    ? ''
+    : (localData.suggestions ?? []).filter((s) => s[field] && !s.installed).map((s) => downloadRow(runtime, s)).join('') || '<li class="dim small">Every suggested model is already here.</li>'
+}
+
+function renderSetupLocal() {
+  const box = $('#setup-local')
+  if (!box) return
+  if (!localData || localData.error) {
+    box.hidden = !localLoading
+    box.innerHTML = localLoading ? '<span class="dim small">Checking what this computer can run…</span>' : ''
+    return
+  }
+  const rec = localData.suggestions?.find((s) => s.id === localData.recommended)
+  box.hidden = false
+  if (!rec) {
+    box.innerHTML = `<span class="dim small">${hwLine(localData.hardware)}. Local models would be slow here: a cloud provider works better.</span>`
+    return
+  }
+  const have = localData.installed?.find((m) => m.runtime === 'builtin' && m.catalogue === rec.id)
+  const d = localData.downloads?.[`builtin:${rec.id}`]
+  const busy = d && !d.done && !d.error
+  box.innerHTML = `<span class="dim small">${hwLine(localData.hardware)}</span>
+    <div class="model"><span class="mn">${esc(rec.label)}</span>
+      <span class="acts">${have ? `<button type="button" class="primary" data-setup-use="${esc(have.id)}">Use it</button>` : busy ? `<button type="button" class="ghost" data-setup-cancel="${rec.id}">Cancel</button>` : `<button type="button" class="primary" data-setup-download="${rec.id}">Download and use it</button>`}</span>
+      <span class="tags">${fitTag(have?.plan ?? rec.plan)}${rec.vision ? '<span class="pill">reads pictures</span>' : ''}<span class="pill ok">recommended for this computer</span></span>
+      <span class="meta">${have ? `Already on this computer${have.source !== 'downloaded' ? ` (from ${esc(have.source)})` : ''}. ` : `${gb(rec.sizeBytes)} download, once. `}Runs on this computer: nothing you scan leaves it.${d?.error ? ` <span style="color: var(--bad)">${esc(d.error)}</span>` : ''}</span>
+      ${busy ? `<div class="progress"><div style="width: ${d.percent || 1}%"></div></div><span class="meta">${esc(d.status || '')}</span>` : ''}
+    </div>`
+}
+
+async function useLocal(runtime, id) {
+  await api('/api/local/use', { method: 'POST', body: JSON.stringify({ runtime, id }) })
+  localStorage.removeItem('skipModel')
+  await refresh()
+  if (!$('#settings').open) return
+  $('#s-provider').value = Object.keys(RUNTIME_OF).find((p) => RUNTIME_OF[p] === runtime)
+  renderLocal()
+}
+
+async function startDownload(runtime, id, { thenUse = false } = {}) {
+  if (thenUse) pendingUse = `${runtime}:${id}`
+  localData.downloads = { ...localData.downloads, [`${runtime}:${id}`]: { percent: 0, status: 'Starting…', done: false, error: null } }
+  renderLocal()
+  renderSetupLocal()
+  await api('/api/local/download', { method: 'POST', body: JSON.stringify({ runtime, id }) })
+}
+
+async function onLocalProgress(msg) {
+  if (!localData) return
+  localData.downloads = { ...localData.downloads, [msg.key]: msg }
+  if (msg.done) {
+    await loadLocal(true)
+    if (pendingUse === msg.key) {
+      pendingUse = null
+      const m = localData.installed.find((x) => x.runtime === msg.runtime && x.catalogue === msg.id)
+      if (m) await useLocal(msg.runtime, m.id)
+    }
+    return
+  }
+  // Update the bar in place rather than redrawing the lists on every tick.
+  for (const row of document.querySelectorAll(`[data-key="${msg.key}"] .progress div`)) row.style.width = `${msg.percent || 1}%`
+  if (!document.querySelector(`[data-key="${msg.key}"] .progress`)) {
+    renderLocal()
+  }
+  renderSetupLocal()
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button')
+  if (!t) return
+  const runtime = RUNTIME_OF[$('#s-provider')?.value] ?? 'builtin'
+  const fail = (err) => alert(err.message)
+  if (t.dataset.use) useLocal(runtime, t.dataset.use).catch(fail)
+  else if (t.dataset.download) startDownload(runtime, t.dataset.download).catch(fail)
+  else if (t.dataset.cancel) api('/api/local/cancel', { method: 'POST', body: JSON.stringify({ runtime, id: t.dataset.cancel }) }).catch(fail)
+  else if (t.dataset.remove) {
+    if (confirm('Remove this model from this computer?')) api('/api/local/remove', { method: 'POST', body: JSON.stringify({ id: t.dataset.remove }) }).then(() => loadLocal(true)).catch(fail)
+  } else if (t.dataset.setupUse) useLocal('builtin', t.dataset.setupUse).catch(fail)
+  else if (t.dataset.setupDownload) startDownload('builtin', t.dataset.setupDownload, { thenUse: true }).catch(fail)
+  else if (t.dataset.setupCancel) api('/api/local/cancel', { method: 'POST', body: JSON.stringify({ runtime: 'builtin', id: t.dataset.setupCancel }) }).catch(fail)
+})
 
 // ------------------------------------------------------------------ jobs
 
@@ -261,6 +429,7 @@ $('#d-delete').onclick = async () => {
 // ------------------------------------------------------------------ setup
 
 $('#setup-open-settings').onclick = () => openSettings('model')
+$('#l-refresh').onclick = () => loadLocal(true)
 $('#setup-skip-model').onclick = async () => {
   localStorage.setItem('skipModel', '1')
   await api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { useLlm: false } }) })
@@ -280,16 +449,25 @@ $('#setup-consent-btn').onclick = async () => {
 // ------------------------------------------------------------------ settings
 
 const dlg = $('#settings')
-function fillProviders(sel, value) {
+function fillProviders(sel, value, { skip = [] } = {}) {
   sel.innerHTML = Object.entries(state.providers)
+    .filter(([id]) => !skip.includes(id))
     .map(([id, p]) => `<option value="${id}">${esc(p.label)}</option>`)
     .join('')
-  sel.value = value
+  sel.value = skip.includes(value) ? Object.keys(state.providers).find((id) => !skip.includes(id)) : value
 }
 function showProviderFields() {
   const id = $('#s-provider').value
   const p = state.providers[id]
   const k = state.settings.keys[id]
+  // On this computer: the local panel instead of keys and model lists.
+  $('#s-local').hidden = !p.local
+  $('#s-cloud').hidden = Boolean(p.local)
+  $('#s-effort-wrap').hidden = p.kind !== 'anthropic'
+  if (p.local) {
+    if (localData) renderLocal()
+    else loadLocal()
+  }
   $('#s-key-wrap').hidden = !p.needsKey && id !== 'custom'
   $('#s-key').value = ''
   $('#s-key-state').textContent = k?.hasKey ? `saved key …${k.last4}${k.fromEnv ? ' (from environment)' : ''}` : p.keyUrl ? 'get one from your provider' : ''
@@ -305,9 +483,9 @@ function showProviderFields() {
 function openSettings(tab = 'model') {
   const s = state.settings
   fillProviders($('#s-provider'), s.llm.provider)
-  fillProviders($('#r-provider'), s.reviewer.provider)
+  fillProviders($('#r-provider'), s.reviewer.provider, { skip: ['local'] })
   $('#s-usellm').checked = s.pipeline.useLlm
-  $('#s-model').value = s.llm.model
+  $('#s-model').value = state.providers[s.llm.provider]?.local ? '' : s.llm.model
   $('#s-steps').value = s.llm.maxSteps
   $('#s-effort').value = s.llm.effort
   $('#s-vision').checked = s.llm.vision
@@ -342,7 +520,7 @@ $('#btn-settings').onclick = () => openSettings()
 function collectSettings() {
   const prov = $('#s-provider').value
   const patch = {
-    llm: { provider: prov, model: $('#s-model').value.trim(), maxSteps: Number($('#s-steps').value), effort: $('#s-effort').value, vision: $('#s-vision').checked },
+    llm: { provider: prov, maxSteps: Number($('#s-steps').value), effort: $('#s-effort').value, vision: $('#s-vision').checked },
     reviewer: { enabled: $('#r-enabled').checked, provider: $('#r-provider').value, model: $('#r-model').value.trim() },
     pipeline: {
       useLlm: $('#s-usellm').checked,
@@ -356,6 +534,8 @@ function collectSettings() {
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim() },
     keys: { [prov]: { apiKey: $('#s-key').value, baseUrl: $('#s-base').value.trim() } },
   }
+  if (!state.providers[prov]?.local) patch.llm.model = $('#s-model').value.trim()
+  else if (prov !== state.settings.llm.provider) patch.llm.model = ''
   if (patch.pipeline.useLlm) localStorage.removeItem('skipModel')
   return patch
 }
@@ -482,6 +662,7 @@ function connect() {
       }
     } else if (msg.type === 'log' && msg.id === selected) addLogLine(msg.line)
     else if (msg.type === 'removed') refresh()
+    else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()
   }
   es.onerror = () => {

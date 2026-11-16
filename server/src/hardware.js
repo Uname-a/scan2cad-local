@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// What this computer can run: its GPUs and how much memory each has, the
+// system RAM, and how much of either a local model may use. Read once and
+// cached; every probe has a short timeout and a failure only leaves a field
+// empty. The parsers are pure functions so tests can feed them real outputs.
+//
+//   NVIDIA (Windows, Linux)  nvidia-smi
+//   Windows, any vendor      the display adapters' registry memory size
+//                            (WMI's AdapterRAM stops at 4 GB)
+//   AMD / Intel on Linux     /sys/class/drm/card*/device (vendor, VRAM)
+//   Apple Silicon (macOS)    sysctl: unified memory, shared by CPU and GPU
+
+import os from 'node:os'
+import fs from 'node:fs'
+import { execFile } from 'node:child_process'
+
+const GB = 1024 ** 3
+
+function run(cmd, args, timeout = 8000) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => resolve(err ? null : String(stdout)))
+  })
+}
+
+/** nvidia-smi --query-gpu=name,memory.total,memory.free,driver_version --format=csv,noheader,nounits */
+export function parseNvidiaSmi(text) {
+  if (!text) return []
+  return text
+    .trim()
+    .split(/\r?\n/)
+    .map((l) => l.split(',').map((s) => s.trim()))
+    .filter((p) => p.length >= 3 && Number(p[1]) > 0)
+    .map(([name, total, free, driver]) => ({
+      vendor: 'nvidia',
+      name,
+      vramBytes: Number(total) * 1024 * 1024,
+      freeBytes: Number(free) * 1024 * 1024,
+      driver: driver || null,
+      api: 'cuda',
+    }))
+}
+
+/** PowerShell: the display adapters' DriverDesc and HardwareInformation.qwMemorySize, as JSON. */
+export function parseWindowsAdapters(json) {
+  if (!json) return []
+  let list
+  try {
+    list = JSON.parse(json)
+  } catch {
+    return []
+  }
+  if (!Array.isArray(list)) list = [list]
+  return list
+    .filter((a) => a && a.DriverDesc && Number(a.Mem) > 0)
+    .map((a) => {
+      const name = String(a.DriverDesc)
+      const vendor = /nvidia/i.test(name) ? 'nvidia' : /amd|radeon/i.test(name) ? 'amd' : /intel/i.test(name) ? 'intel' : 'other'
+      return { vendor, name, vramBytes: Number(a.Mem), freeBytes: null, driver: null, api: vendor === 'nvidia' ? 'cuda' : 'vulkan' }
+    })
+}
+
+/** Linux /sys/class/drm/cardN/device: vendor id and mem_info_vram_total (AMD). */
+export function parseLinuxDrm(cards) {
+  const VENDORS = { '0x1002': 'amd', '0x8086': 'intel', '0x10de': 'nvidia' }
+  return cards
+    .filter((c) => c.vendor && VENDORS[c.vendor.trim()] && Number(c.vram) > 0)
+    .map((c) => {
+      const vendor = VENDORS[c.vendor.trim()]
+      return { vendor, name: c.name || `${vendor.toUpperCase()} GPU`, vramBytes: Number(c.vram), freeBytes: c.used ? Number(c.vram) - Number(c.used) : null, driver: null, api: vendor === 'amd' ? 'rocm' : 'vulkan' }
+    })
+}
+
+/** macOS: sysctl -n machdep.cpu.brand_string / hw.memsize. */
+export function appleUnified({ brand, memsize }) {
+  const ram = Number(memsize)
+  if (!/apple/i.test(brand || '') || !(ram > 0)) return null
+  // macOS lets the GPU wire about two thirds of RAM below 36 GB and three quarters above.
+  const share = ram >= 36 * GB ? 0.75 : 0.66
+  return { vendor: 'apple', name: brand.trim(), vramBytes: Math.floor(ram * share), freeBytes: null, driver: null, api: 'metal', unified: true }
+}
+
+/**
+ * How much memory a model may take, in bytes: the largest discrete GPU's VRAM
+ * (less 10 % for the desktop and drivers), or Apple's unified share; with no
+ * GPU, half the RAM (CPU only: slow).
+ */
+export function usableMemory(hw) {
+  const gpus = [...(hw.gpus ?? [])].sort((a, b) => b.vramBytes - a.vramBytes)
+  const best = gpus.find((g) => g.vendor !== 'intel') ?? null
+  if (best?.unified) return { bytes: best.vramBytes, where: 'unified', gpu: best }
+  if (best && best.vramBytes >= 4 * GB) return { bytes: Math.floor(best.vramBytes * 0.9), where: 'gpu', gpu: best }
+  return { bytes: Math.floor((hw.ramBytes ?? 0) * 0.5), where: 'cpu', gpu: null }
+}
+
+let cached = null
+
+export async function detectHardware({ refresh = false } = {}) {
+  if (cached && !refresh) return cached
+  const platform = process.platform
+  const hw = {
+    platform,
+    arch: process.arch,
+    cpu: os.cpus()[0]?.model?.trim() ?? 'unknown',
+    cores: os.cpus().length,
+    ramBytes: os.totalmem(),
+    gpus: [],
+    notes: [],
+  }
+  if (platform === 'darwin') {
+    const [brand, memsize] = await Promise.all([run('sysctl', ['-n', 'machdep.cpu.brand_string']), run('sysctl', ['-n', 'hw.memsize'])])
+    const apple = appleUnified({ brand, memsize })
+    if (apple) hw.gpus.push(apple)
+    else hw.notes.push('An Intel Mac: local models run on the CPU only.')
+  } else {
+    const smi = await run('nvidia-smi', ['--query-gpu=name,memory.total,memory.free,driver_version', '--format=csv,noheader,nounits'])
+    hw.gpus.push(...parseNvidiaSmi(smi))
+    if (platform === 'win32') {
+      const ps = await run('powershell', [
+        '-NoProfile',
+        '-Command',
+        "Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue | Where-Object { $_.'HardwareInformation.qwMemorySize' } | ForEach-Object { [pscustomobject]@{ DriverDesc = $_.DriverDesc; Mem = [uint64]$_.'HardwareInformation.qwMemorySize' } } | ConvertTo-Json -Compress",
+      ])
+      for (const g of parseWindowsAdapters(ps)) if (!hw.gpus.some((x) => x.name === g.name)) hw.gpus.push(g)
+    } else if (platform === 'linux') {
+      const cards = []
+      try {
+        for (const c of fs.readdirSync('/sys/class/drm').filter((n) => /^card\d+$/.test(n))) {
+          const d = `/sys/class/drm/${c}/device`
+          const read = (f) => {
+            try {
+              return fs.readFileSync(`${d}/${f}`, 'utf8').trim()
+            } catch {
+              return null
+            }
+          }
+          cards.push({ vendor: read('vendor'), vram: read('mem_info_vram_total'), used: read('mem_info_vram_used'), name: read('product_name') })
+        }
+      } catch {
+        /* no drm */
+      }
+      for (const g of parseLinuxDrm(cards)) if (!hw.gpus.some((x) => x.vendor === g.vendor && x.vramBytes === g.vramBytes)) hw.gpus.push(g)
+    }
+  }
+  hw.usable = usableMemory(hw)
+  if (hw.usable.where === 'cpu') hw.notes.push('No GPU with 4 GB or more found: local models will run on the CPU, many times slower.')
+  cached = hw
+  return hw
+}

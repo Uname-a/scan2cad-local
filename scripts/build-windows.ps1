@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path "$root\engine\dist\index.html")) { throw 'Run scripts\setup.ps1 first.' }
+node "$root\scripts\fetch-llama.mjs" win-x64
 Push-Location "$root\desktop"
 npx electron-builder --win --publish never
 Pop-Location

@@ -23,6 +23,13 @@ export const BROWSER_PROFILE = path.join(CONFIG_DIR, 'browser-profile')
 export const PUBLIC_DIR = path.resolve(here, '..', 'public')
 export const TOOLS_DIR = path.join(ROOT, 'tools')
 
+/** The bundled model runner (llama.cpp's llama-server) for this platform:
+ *  vendor/llama/<platform> in a checkout (scripts/fetch-llama.mjs), resources/llama in the app. */
+export const PLATFORM = `${process.platform === 'win32' ? 'win' : process.platform}-${process.arch}`
+export const LLAMA_DIR = process.env.SCANLOCAL_LLAMA_DIR || path.join(ROOT, 'vendor', 'llama', PLATFORM)
+/** Downloaded models: gigabytes each, so never in a roaming profile. */
+export const MODELS_DIR = process.env.SCANLOCAL_MODELS_DIR || path.join(DATA_DIR, 'models')
+
 /** Loopback only: the service, the engine's port and the browser's debug
  *  port are never reachable from another machine. */
 export const HOST = '127.0.0.1'

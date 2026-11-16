@@ -12,12 +12,27 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 export const BLOCKED_TOOLS = new Set(['scan_open', 'session_reset', 'project_load', 'bananascan_open', 'deviation_open_reference', 'flat_open_image'])
-const MAX_RESULT_CHARS = 12000
-const MAX_IMAGES_PER_TURN = 3
-const CONTEXT_CHAR_LIMIT = 450000 // ~110k tokens, then the agent hands over to a fresh context
 const IMAGE_CHAR_COST = 6000
 
-export function systemPrompt({ maxSteps }) {
+/**
+ * Limits scaled to the model's context window (tokens). A cloud model gets
+ * the defaults (about 110k tokens before a hand-over, 12k-character answers,
+ * three pictures a turn); a local model at 16–64k gets proportionally less,
+ * so a guide or a long answer never fills it in one go.
+ */
+export function agentLimits(contextTokens) {
+  if (!contextTokens || contextTokens >= 128000) return { resultChars: 12000, imagesPerTurn: 3, contextChars: 450000, small: false }
+  const chars = contextTokens * 3.2 // about 3.2 characters a token for this JSON-heavy text
+  return {
+    resultChars: Math.max(2500, Math.min(12000, Math.round(chars * 0.06))),
+    imagesPerTurn: contextTokens <= 32768 ? 1 : 2,
+    contextChars: Math.round(chars * 0.62),
+    small: true,
+  }
+}
+
+export function systemPrompt({ maxSteps, limits = agentLimits() }) {
+  const MAX_RESULT_CHARS = limits.resultChars
   return `You are the reverse-engineering engineer inside scanlocal, an automatic pipeline on the user's own computer. It turns a 3D scan (usually from a Revopoint MetroY scanner) into a clean parametric CAD solid exported as STEP: designer-like geometry — planes, drafted extrusions, revolves, cylinders, fillets and chamfers — at nominal sizes where the evidence allows.
 
 You drive Banana Scan, a scan-measuring and reverse-engineering app, through tools:
@@ -41,7 +56,7 @@ How to work
    - never present inferred geometry as measured, and never invent a feature with no evidence. An open rim in the mesh is missing data, not a hole in the part; blobs, spikes and turntable pieces are artefacts.
 7. Quality: one continuous solid (reverse_body_check: closed, one solid, no voids); analytic faces where the part has them; rounds where the scan shows rounds (sketch rounds, fillet radius "fit"); symmetric where the part is; snap to a nominal only within T. Simple, clean topology beats the last percent of fit.
 8. Files: never call scan_open, session_reset, project_load or bananascan_open — the pipeline owns the scan. Do not export: after finish the pipeline exports the visible solid bodies to STEP and STL itself, so leave exactly the final part visible (hide or remove helper and tool bodies with reverse_body_set or by joining them).
-9. Context: answers over ${MAX_RESULT_CHARS} characters are cut, and the full answer is saved to a file named in the cut answer — read it with banana { tool: "bananascan_read", arguments: { path, offset } } when you need more. Prefer brief detail levels, section_render and reverse_body_review over full dumps; render pictures at 1024 px or less.
+9. Context: answers over ${MAX_RESULT_CHARS} characters are cut, and the full answer is saved to a file named in the cut answer — read it with banana { tool: "bananascan_read", arguments: { path, offset } } when you need more. Prefer brief detail levels, section_render and reverse_body_review over full dumps; render pictures at 1024 px or less.${limits.small ? ` Your context is small (about ${Math.round((limits.contextChars / 3.2 / 0.62) / 1024)}k tokens): read guides one section at a time (guide_read with topic and section), request one picture at a time, and keep your own messages short.` : ''}
 10. Budget: about ${maxSteps} model turns in all. Group independent calls with banana_batch. When told the budget is nearly spent: make sure the best body is visible and valid, run a final reverse_body_review, and call finish.
 11. finish exactly once, honestly: status "met" only when the last reverse_body_review's plan verdict says met; otherwise "not_done" with what is still open. Report the review's own numbers — no rounding up.`
 }
@@ -123,11 +138,13 @@ function guardArgs(tool, args, jobDir) {
 
 /**
  * Run the agent. Returns { finish, steps, usage, error? }.
- * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, signal, log, onEvent }
+ * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent }
  */
 export async function runAgent(opts) {
   const { engine, llm, job, maxSteps, signal, log = () => {}, onEvent = () => {} } = opts
-  const system = systemPrompt({ maxSteps })
+  const limits = agentLimits(opts.contextTokens)
+  const MAX_RESULT_CHARS = limits.resultChars
+  const system = systemPrompt({ maxSteps, limits })
   const tools = agentTools()
   const workDir = path.join(job.dir, 'agent')
   const overflowDir = path.join(job.dir, 'input', 'banana-scan-work', 'answers')
@@ -179,8 +196,11 @@ export async function runAgent(opts) {
       return { content: clip(JSON.stringify(out), 'tools') }
     }
     if (name === 'banana') {
-      const tool = String(args?.tool || '')
+      const tool = String(args?.tool || '').trim()
       const targs = args?.arguments && typeof args.arguments === 'object' ? args.arguments : {}
+      // Smaller models often call one of their own tools through banana: run it as meant.
+      if (tool === 'banana_tools' || tool === 'banana_batch' || tool === 'finish') return execTool({ name: tool, args: targs })
+      if (!tool) return { content: 'Name the Banana Scan tool: banana { "tool": "guide_read", "arguments": { "topic": "model" } }. banana_tools lists the tools.', isError: true }
       const blocked = guardArgs(tool, targs, job.dir)
       if (blocked) return { content: blocked, isError: true }
       if (!engine.hasTool(tool)) return { content: `No Banana Scan tool "${tool}". banana_tools lists them.`, isError: true }
@@ -244,7 +264,7 @@ export async function runAgent(opts) {
         warnedLow = true
         messages.push({ role: 'user', content: [{ type: 'text', text: `Budget: ${left} turns left. Wrap up now: the best body visible and valid (reverse_body_check), a final reverse_body_review, then finish.` }] })
       }
-      if (chars > CONTEXT_CHAR_LIMIT) await handOver()
+      if (chars > limits.contextChars) await handOver()
 
       const r = await llm.chat({ system, messages, tools, signal })
       addUsage(r.usage)
@@ -278,7 +298,7 @@ export async function runAgent(opts) {
           images.push(img)
         }
       }
-      if (images.length > MAX_IMAGES_PER_TURN) images = images.slice(-MAX_IMAGES_PER_TURN)
+      if (images.length > limits.imagesPerTurn) images = images.slice(-limits.imagesPerTurn)
       if (images.length && !llm.vision) {
         results[results.length - 1].content += '\n(Pictures were returned but this model is set up without vision; they are not shown. Rely on the numbers.)'
         images = []

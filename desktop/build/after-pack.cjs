@@ -105,6 +105,14 @@ exports.default = async function afterPack(context) {
       '',
       `Banana Scan, commit ${commit}  AGPL-3.0-only  (engine/LICENSE, source in engine-source.zip)`,
       'Electron and Chromium  MIT and others  (LICENSE.electron.txt, LICENSES.chromium.html beside the executable)',
+      (() => {
+        try {
+          const b = JSON.parse(fs.readFileSync(path.join(resources, 'llama', 'BUILD.json'), 'utf8'))
+          return `llama.cpp ${b.build} (${b.backend})  MIT  (llama/LICENSE-llama.cpp; from ${b.source})`
+        } catch {
+          return 'llama.cpp  not bundled in this build'
+        }
+      })(),
       '',
       ...sections,
       '',

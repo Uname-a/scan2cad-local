@@ -27,6 +27,8 @@ npm --prefix server ci --omit=dev --no-audit --no-fund
 Write-Host '== Desktop shell'
 npm --prefix desktop ci --no-audit --no-fund
 node desktop\build\make-icon.mjs
+Write-Host '== Local model runner (llama.cpp, pinned and hash-checked)'
+node scripts\fetch-llama.mjs
 
 if ($PointClouds) {
   Write-Host '== Point-cloud mesher (Python + Open3D)'

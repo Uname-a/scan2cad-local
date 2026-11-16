@@ -18,6 +18,10 @@ import { Inbox } from './inbox.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, testLlm } from './llm.js'
 import { ACCEPTED_EXT, ext } from './meshprep.js'
+import { detectHardware } from './hardware.js'
+import { RUNTIMES, PROVIDER_RUNTIME, localOverview, prepareLocalModel } from './localModels.js'
+
+const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -98,7 +102,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       version: '0.1.0',
       settings: s,
       providers: PROVIDERS,
-      llmLocal: isLocalUrl(base),
+      llmLocal: Boolean(PROVIDERS[llm.provider]?.local) || isLocalUrl(base),
       engine: await engineState(),
       inbox: { folder: inbox.folder, running: Boolean(inbox.timer) },
       dataDir: DATA_DIR,
@@ -107,6 +111,62 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       engineDir: ENGINE_DIR,
       jobs: jobs.list(),
     }
+  }
+
+  // Local models: the overview (kept 30 s: LM Studio estimates cost a CLI run each), downloads in the background.
+  const local = {
+    cache: null,
+    downloads: {},
+    async overview(refresh = false) {
+      if (!refresh && this.cache && Date.now() - this.cache.at < 30000) return { ...this.cache.data, downloads: this.downloads }
+      const hw = await detectHardware({ refresh })
+      const data = await localOverview(hw)
+      this.cache = { at: Date.now(), data }
+      return { ...data, downloads: this.downloads }
+    },
+    download(runtime, id) {
+      const rt = RUNTIMES[runtime]
+      if (!rt) throw new Error(`Unknown runtime ${runtime}.`)
+      const key = `${runtime}:${id}`
+      if (this.downloads[key] && !this.downloads[key].done && !this.downloads[key].error) return
+      const abort = new AbortController()
+      const d = (this.downloads[key] = { runtime, id, percent: 0, status: 'Starting…', done: false, error: null, abort })
+      const publish = () => broadcast({ type: 'local-progress', key, runtime, id, percent: d.percent, status: d.status, done: d.done, error: d.error })
+      let last = 0
+      rt.pull(id, (p) => {
+        if (p.percent != null) d.percent = p.percent
+        if (p.status) d.status = p.status
+        if (Date.now() - last > 400) {
+          last = Date.now()
+          publish()
+        }
+      }, abort.signal)
+        .then(() => {
+          d.done = true
+          d.percent = 100
+          this.cache = null
+        })
+        .catch((err) => {
+          d.error = abort.signal.aborted ? 'Cancelled' : err.message
+        })
+        .finally(() => {
+          delete d.abort
+          publish()
+          syslog(`Model download ${key}: ${d.error ?? 'done'}`)
+        })
+    },
+    cancel(runtime, id) {
+      this.downloads[`${runtime}:${id}`]?.abort?.abort()
+    },
+    async use(runtime, id) {
+      const o = await this.overview()
+      const m = o.installed.find((x) => x.runtime === runtime && x.id === id)
+      if (!m) throw new Error('That model is not on this computer yet.')
+      if (m.plan.fit === 'no') throw new Error(`${m.name} does not fit in this computer's memory.`)
+      const provider = RUNTIME_PROVIDER[runtime]
+      settings.update({ llm: { provider, model: id, contextTokens: m.plan.contextTokens, vision: Boolean(m.vision) }, pipeline: { useLlm: true } })
+      return { ok: true, provider, model: id, contextTokens: m.plan.contextTokens, fit: m.plan.fit }
+    },
   }
 
   const routes = async (req, res, url) => {
@@ -148,9 +208,54 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const which = body.which === 'reviewer' ? 'reviewer' : 'llm'
       const c = settings.get()[which]
       try {
+        if (which === 'llm' && PROVIDERS[c.provider]?.local) {
+          // A local model is started at its planned context first, as a job would.
+          const local = await prepareLocalModel(settings, await detectHardware(), syslog)
+          return send(res, 200, await testLlm({ provider: 'custom', baseUrl: local.baseUrl, model: local.model, maxOutputTokens: 2000 }))
+        }
         return send(res, 200, await testLlm({ provider: c.provider, apiKey: settings.keyFor(c.provider), baseUrl: settings.baseUrlFor(c.provider), model: c.model, effort: 'low', maxOutputTokens: 2000 }))
       } catch (err) {
         return send(res, 400, { ok: false, error: err.message })
+      }
+    }
+    // --- local models
+    if (p === '/api/local' && m === 'GET') {
+      try {
+        return send(res, 200, await local.overview(url.searchParams.has('refresh')))
+      } catch (err) {
+        return send(res, 500, { error: err.message })
+      }
+    }
+    if (p === '/api/local/download' && m === 'POST') {
+      const b = await readJson(req)
+      try {
+        local.download(String(b.runtime), String(b.id))
+        return send(res, 200, { ok: true })
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    if (p === '/api/local/cancel' && m === 'POST') {
+      const b = await readJson(req)
+      local.cancel(String(b.runtime), String(b.id))
+      return send(res, 200, { ok: true })
+    }
+    if (p === '/api/local/use' && m === 'POST') {
+      const b = await readJson(req)
+      try {
+        return send(res, 200, await local.use(String(b.runtime), String(b.id)))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    if (p === '/api/local/remove' && m === 'POST') {
+      const b = await readJson(req)
+      try {
+        await RUNTIMES.builtin.remove(String(b.id))
+        local.cache = null
+        return send(res, 200, { ok: true })
+      } catch (err) {
+        return send(res, 400, { error: err.message })
       }
     }
     if (p === '/api/engine/start' && m === 'POST') {
@@ -272,6 +377,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       for (const c of clients) c.end()
       await new Promise((r) => server.close(r))
       await engine.stop()
+      for (const d of Object.values(local.downloads)) d.abort?.abort()
+      await RUNTIMES.builtin.stop()
     },
   }
 }

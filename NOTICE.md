@@ -19,6 +19,15 @@ at https://github.com/Uname-a/banana-scan — the exact commit is named in
 `resources/ENGINE-SOURCE.txt`. You may use, study, change and share Banana Scan
 under its licence.
 
+## llama.cpp — MIT
+
+The built-in model runner is llama.cpp's `llama-server` (the Vulkan build on
+Windows and Linux), by the ggml authors, under the MIT licence. It is in
+`resources/llama` with its licence (`LICENSE-llama.cpp`); `BUILD.json` beside
+it names the exact release. Models you download (Qwen, gpt-oss, Gemma,
+Mistral) come from Hugging Face under their own licences, shown on each
+model's page.
+
 ## Electron and Chromium
 
 The app is built on Electron (MIT), which includes Chromium and its

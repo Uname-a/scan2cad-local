@@ -14,6 +14,9 @@ import { checkStl } from './verify.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
 import { writeReport } from './report.js'
+import { PROVIDERS } from './providers.js'
+import { detectHardware } from './hardware.js'
+import { prepareLocalModel } from './localModels.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -40,6 +43,7 @@ function writeJson(dir, name, data) {
   fs.writeFileSync(path.join(dir, name), JSON.stringify(data, null, 2))
 }
 
+/** A cloud model as set up, or null. Local models go through configureLlm. */
 export function llmConfigured(settings) {
   const s = settings.get()
   if (!s.pipeline.useLlm) return null
@@ -54,6 +58,36 @@ export function llmConfigured(settings) {
       maxOutputTokens: s.llm.maxOutputTokens,
     })
   } catch {
+    return null
+  }
+}
+
+/**
+ * The model for a job: a cloud model, or a local one started at the context
+ * this computer can hold. Returns { llm, contextTokens } or null; a local model
+ * that cannot start leaves a warning and no model (the profile route runs).
+ */
+export async function configureLlm(settings, { log = () => {}, warn = () => {} } = {}) {
+  const s = settings.get()
+  if (!s.pipeline.useLlm) return null
+  if (!PROVIDERS[s.llm.provider]?.local) {
+    const llm = llmConfigured(settings)
+    return llm ? { llm, contextTokens: null } : null
+  }
+  try {
+    const hw = await detectHardware()
+    const local = await prepareLocalModel(settings, hw, log)
+    const llm = createLlm({
+      provider: s.llm.provider === 'local' ? 'custom' : s.llm.provider,
+      baseUrl: local.baseUrl,
+      model: local.model,
+      vision: s.llm.vision && local.vision,
+      maxOutputTokens: Math.min(s.llm.maxOutputTokens || 8000, Math.round(local.contextTokens / 4)),
+    })
+    llm.label = `${local.name} on this computer`
+    return { llm, contextTokens: local.contextTokens }
+  } catch (err) {
+    warn(`The local model could not start: ${err.message}`)
     return null
   }
 }
@@ -181,11 +215,12 @@ export async function runPipeline(job, ctx) {
 
   // ---- model
   stage('model', 25)
-  const llm = llmConfigured(settings)
+  const chosen = await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
+  const llm = chosen?.llm ?? null
   let route = 'profile'
   if (llm) {
     route = 'agent'
-    log(`Modelling with ${llm.label}`)
+    log(`Modelling with ${llm.label}${chosen.contextTokens ? ` (${Math.round(chosen.contextTokens / 1024)}k context)` : ''}`)
     const reviewer = reviewerConfigured(settings)
     const agent = await runAgent({
       engine,
@@ -193,6 +228,7 @@ export async function runPipeline(job, ctx) {
       reviewer,
       job,
       maxSteps: s.llm.maxSteps,
+      contextTokens: chosen.contextTokens,
       signal,
       log,
       onEvent: (e) => {

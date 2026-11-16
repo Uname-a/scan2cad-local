@@ -1,0 +1,13 @@
+{
+  "note": "llama.cpp's llama-server, bundled in the installers as the built-in local model runner. Pinned build and SHA-256 from GitHub's release metadata; fetch-llama.mjs refuses anything else.",
+  "repo": "ggml-org/llama.cpp",
+  "build": "b12024",
+  "published": "2026-10-31",
+  "license": "MIT",
+  "licenseFile": { "path": "LICENSE", "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d" },
+  "files": {
+    "win-x64": { "name": "llama-b12024-bin-win-vulkan-x64.zip", "size": 37516123, "sha256": "a843d12c9cc3ae30e29646918f9dc4d0c7a60348499b0af497661f3b6aafc9a8", "backend": "vulkan" },
+    "linux-x64": { "name": "llama-b12024-bin-ubuntu-vulkan-x64.tar.gz", "size": 35663264, "sha256": "4148fac07cca21f43846edf047d8e87bf610a19d1b9e3a3bc2838188fd727b11", "backend": "vulkan" },
+    "darwin-arm64": { "name": "llama-b12024-bin-macos-arm64.tar.gz", "size": 16509795, "sha256": "87188acb5781195376ee80d66f78ef5b7948dfc609b58624f6d3cd72f53b8b53", "backend": "metal" }
+  }
+}

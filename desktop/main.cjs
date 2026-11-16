@@ -31,6 +31,16 @@ process.env.SCANLOCAL_DATA_DIR = docs
 process.env.SCANLOCAL_JOBS_DIR = process.env.SCANLOCAL_JOBS_DIR || path.join(docs, 'jobs')
 process.env.SCANLOCAL_INBOX_DIR = process.env.SCANLOCAL_INBOX_DIR || path.join(docs, 'Inbox')
 process.env.SCANLOCAL_CONFIG_DIR = process.env.SCANLOCAL_CONFIG_DIR || path.join(app.getPath('userData'), 'config')
+// The bundled model runner (llama.cpp's llama-server) ships in resources/llama.
+if (packaged) process.env.SCANLOCAL_LLAMA_DIR = process.env.SCANLOCAL_LLAMA_DIR || path.join(resources, 'llama')
+// Models are gigabytes: on this machine, never in a roaming or synced profile.
+process.env.SCANLOCAL_MODELS_DIR =
+  process.env.SCANLOCAL_MODELS_DIR ||
+  (process.platform === 'win32'
+    ? path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'Scan2CAD Local', 'models')
+    : process.platform === 'linux'
+      ? path.join(process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share'), 'Scan2CAD Local', 'models')
+      : path.join(app.getPath('userData'), 'models'))
 
 // WebGL for the engine page on machines whose GPU Chromium refuses.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')

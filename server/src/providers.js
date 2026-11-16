@@ -14,8 +14,10 @@ export const PROVIDERS = {
   xai: { label: 'xAI (Grok)', kind: 'openai', baseUrl: 'https://api.x.ai/v1', needsKey: true },
   mistral: { label: 'Mistral', kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', needsKey: true },
   groq: { label: 'Groq', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', needsKey: true },
-  ollama: { label: 'Ollama (this computer)', kind: 'openai', baseUrl: 'http://127.0.0.1:11434/v1', needsKey: false },
-  lmstudio: { label: 'LM Studio (this computer)', kind: 'openai', baseUrl: 'http://127.0.0.1:1234/v1', needsKey: false },
+  // On this computer: the app's own runner first, then runtimes the person may already have.
+  local: { label: 'This computer (built in)', kind: 'openai', baseUrl: '', needsKey: false, local: true },
+  ollama: { label: 'Ollama (this computer)', kind: 'openai', baseUrl: 'http://127.0.0.1:11434/v1', needsKey: false, local: true },
+  lmstudio: { label: 'LM Studio (this computer)', kind: 'openai', baseUrl: 'http://127.0.0.1:1234/v1', needsKey: false, local: true },
   custom: { label: 'Custom OpenAI-compatible', kind: 'openai', baseUrl: '', needsKey: false },
 }
 

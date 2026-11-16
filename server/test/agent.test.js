@@ -104,3 +104,16 @@ test('writing outside the job folder is refused', async () => {
   await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 5 })
   assert.ok(!engine.calls.some((c) => c.name === 'project_save'))
 })
+
+test('a meta-tool called through banana runs as meant, and an empty tool name gets the right form', async () => {
+  const engine = fakeEngine()
+  const llm = scriptedLlm([
+    { calls: [{ id: 'a', name: 'banana', args: { tool: 'banana_tools', arguments: {} } }, { id: 'b', name: 'banana', args: { arguments: {} } }] },
+    { calls: [{ id: 'c', name: 'banana', args: { tool: 'finish', arguments: { status: 'not_done', summary: 's' } } }] },
+  ])
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 5 })
+  assert.equal(r.finish.status, 'not_done')
+  const t = llm.seen[1].find((m) => m.role === 'tool')
+  assert.match(t.results[0].content, /guide_read —/)
+  assert.match(t.results[1].content, /Name the Banana Scan tool/)
+})

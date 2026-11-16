@@ -106,3 +106,17 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .picker { display: grid; gap: 6px; margin: -2px 0 6px; }
 .picker select { height: auto; min-height: 180px; padding: 4px; overflow-y: auto; font-size: 13px; }
 .picker select option { padding: 3px 6px; border-radius: 4px; }
+
+/* Local models */
+.local { display: grid; gap: 4px; }
+.hw { padding: 8px 10px; background: var(--bg); border-radius: 8px; }
+.models { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.model { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; background: var(--panel); }
+.model.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.model .mn { font-weight: 600; }
+.model .tags { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
+.model .meta { font-size: 12px; color: var(--dim); grid-column: 1 / -1; }
+.model .acts { display: flex; gap: 6px; }
+.model .progress { grid-column: 1 / -1; margin: 2px 0 0; }
+.setup-local { display: grid; gap: 8px; margin: 8px 0; }
+.setup-local .model { max-width: 640px; }

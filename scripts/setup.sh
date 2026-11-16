@@ -21,6 +21,8 @@ npm --prefix server ci --omit=dev --no-audit --no-fund
 echo '== Desktop shell'
 npm --prefix desktop ci --no-audit --no-fund
 node desktop/build/make-icon.mjs || echo '(icon render skipped: no Chrome; the committed icon is used)'
+echo '== Local model runner (llama.cpp, pinned and hash-checked)'
+node scripts/fetch-llama.mjs
 
 if [ "${1:-}" = "--point-clouds" ]; then
   echo '== Point-cloud mesher (Python + Open3D)'

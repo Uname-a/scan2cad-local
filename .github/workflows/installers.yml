@@ -46,10 +46,10 @@ jobs:
         run: cd server && npm ci --no-audit --no-fund && npm test
       - name: Installer (Windows)
         if: runner.os == 'Windows'
-        run: cd desktop && npx electron-builder --win --publish never
+        run: node scripts/fetch-llama.mjs win-x64 && cd desktop && npx electron-builder --win --publish never
       - name: Installers (Linux)
         if: runner.os == 'Linux'
-        run: cd desktop && npx electron-builder --linux --publish never
+        run: node scripts/fetch-llama.mjs linux-x64 && cd desktop && npx electron-builder --linux --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ runner.os }}

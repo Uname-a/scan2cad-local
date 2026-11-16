@@ -43,6 +43,11 @@ extraResources:
     to: tools
 icon: build/icon.png
 win:
+  # The bundled model runner: llama-server and the libraries it loads, nothing else of llama.cpp.
+  extraResources:
+    - from: ../vendor/llama/win-x64
+      to: llama
+      filter: ["llama-server.exe", "llama-server-impl.dll", "llama.dll", "llama-common.dll", "mtmd.dll", "ggml*.dll", "libomp.dll", "LICENSE*", "BUILD.json"]
   target:
     - target: nsis
       arch: [x64]
@@ -56,6 +61,10 @@ nsis:
   shortcutName: Scan2CAD Local
   license: ../LICENSE
 linux:
+  extraResources:
+    - from: ../vendor/llama/linux-x64
+      to: llama
+      filter: ["llama-server", "*.so", "*.so.*", "LICENSE*", "BUILD.json"]
   target:
     - AppImage
     - deb

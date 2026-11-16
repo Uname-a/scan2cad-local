@@ -25,8 +25,11 @@
       <li id="setup-model">
         <h3>1 · Choose the AI model <span class="dim">(optional)</span></h3>
         <p class="dim">The model reads measurements and pictures of each scan and drives the CAD rebuild. Without one, a simpler built-in route makes extruded profiles with their rounds.</p>
-        <button id="setup-open-settings">Choose a model…</button>
-        <button id="setup-skip-model" class="ghost">Use the built-in route only</button>
+        <div id="setup-local" class="setup-local" hidden></div>
+        <div class="row" style="flex-wrap: wrap">
+          <button id="setup-open-settings">Use a cloud provider…</button>
+          <button id="setup-skip-model" class="ghost">Use the built-in route only</button>
+        </div>
       </li>
       <li id="setup-consent">
         <h3>2 · Start the engine</h3>
@@ -99,6 +102,15 @@
     <section data-pane="model">
       <label class="row"><input type="checkbox" id="s-usellm"> Use an AI model to drive the modelling</label>
       <label>Provider <select id="s-provider"></select></label>
+      <div id="s-local" class="local" hidden>
+        <div id="l-hw" class="hw small dim">Reading this computer…</div>
+        <h3>On this computer</h3>
+        <ul id="l-installed" class="models"><li class="dim small">Looking for models…</li></ul>
+        <h3>Download a model</h3>
+        <ul id="l-catalogue" class="models"></ul>
+        <div class="row small"><span class="dim">Runs on this computer: nothing you scan leaves it.</span><button type="button" id="l-refresh" class="ghost" style="margin-left: auto">Refresh</button></div>
+      </div>
+      <div id="s-cloud">
       <label id="s-key-wrap">API key <input id="s-key" type="password" autocomplete="off" placeholder="paste a key"> <small id="s-key-state" class="dim"></small></label>
       <label id="s-base-wrap">Base URL <input id="s-base" type="url" placeholder="https://…/v1"></label>
       <label>Model <span class="inline"><input id="s-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="s-load-models" class="ghost">Load list</button></span></label>
@@ -108,13 +120,14 @@
         <select id="s-models" size="9" aria-label="Models"></select>
       </div>
       <small id="s-models-note" class="dim"></small>
+      </div>
       <div class="two">
         <label>Turn budget <input id="s-steps" type="number" min="5" max="1000"></label>
-        <label>Effort (Claude) <select id="s-effort"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
+        <label id="s-effort-wrap">Effort (Claude) <select id="s-effort"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
       </div>
       <label class="row"><input type="checkbox" id="s-vision"> Send pictures of the part (models that read images)</label>
       <div class="row"><button type="button" id="s-test" class="ghost">Test the model</button> <span id="s-test-out" class="dim"></span></div>
-      <p class="dim small">Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier model with tool use does this best; small local models will struggle with long runs.</p>
+      <p class="dim small">Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
     </section>
 
     <section data-pane="reviewer" hidden>

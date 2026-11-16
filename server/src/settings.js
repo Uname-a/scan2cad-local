@@ -12,7 +12,7 @@ import { PROVIDERS } from './providers.js'
 
 export const DEFAULTS = {
   /** The model that drives the reverse engineering. */
-  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 120, effort: 'high', maxOutputTokens: 16000 },
+  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 120, effort: 'high', maxOutputTokens: 16000, contextTokens: null },
   /** An optional second model that reviews the result and suggests fixes. */
   reviewer: { enabled: false, provider: 'openrouter', model: '', vision: true },
   /** Per provider: { apiKey, baseUrl }. */

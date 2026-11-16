@@ -8,3 +8,7 @@ node_modules/
 /.venv-pointcloud/
 *.log
 desktop/build/icon.html
+
+# Third-party runtimes fetched by scripts/fetch-llama.mjs
+/vendor/
+/models/

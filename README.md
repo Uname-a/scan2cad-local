@@ -26,7 +26,10 @@ marked *inferred* in the report.
 | Windows | run `Scan2CAD-Local-Setup-<version>.exe` |
 | Linux | `chmod +x Scan2CAD-Local-<version>-x86_64.AppImage` and run it, or `sudo apt install ./Scan2CAD-Local-<version>-amd64.deb` |
 
-The app is self-contained: Chromium, Node and the engine are inside it.
+The app is self-contained: Chromium, Node, the engine and a local model
+runner (llama.cpp, Vulkan: NVIDIA, AMD and Intel GPUs) are inside it. Local
+models are downloaded on first use into `%LOCALAPPDATA%\Scan2CAD Local\models`
+(Windows) or `~/.local/share/Scan2CAD Local/models` (Linux).
 
 The installers are not code-signed. Windows SmartScreen will warn on first
 run: choose **More info → Run anyway**. On Linux, the AppImage may need
@@ -34,14 +37,26 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
 
 ## First run
 
-1. **Choose the AI model** (Settings → AI model). Pick a provider, paste a
-   key, press **Load list**, choose a model that uses tools, then
-   **Test the model**. Providers: OpenRouter, Anthropic, OpenAI, Google
-   Gemini, DeepSeek, xAI, Mistral, Groq, or a local Ollama or LM Studio. A
-   custom OpenAI-compatible URL works too. Keys stay in your user profile on
-   this computer. You can skip the model: a built-in route then builds an
-   extruded profile with the rounds it reads off the scan, which suits
-   prismatic and sheet parts only.
+1. **Choose the AI model.** Two ways:
+   - **On this computer (no account, nothing leaves it).** The setup card
+     reads your GPU and offers the best model that fits it, with one
+     button: **Use it** when that model is already on the computer (models
+     you downloaded in LM Studio are found and reused), or **Download and
+     use it** (a one-time download from Hugging Face, checked against its
+     SHA-256). The app runs it with its own built-in runner, llama.cpp,
+     nothing to install, at the largest context your GPU holds. Settings →
+     AI model → *This computer (built in)* lists every model with whether it
+     fits your GPU. If other programs are using GPU memory when a job
+     starts, the app picks a smaller context and says so in the job log.
+     Ollama and LM Studio work too, when installed.
+   - **A cloud provider.** Pick one, paste a key, press **Load list**,
+     choose a model that uses tools, then **Test the model**: OpenRouter,
+     Anthropic, OpenAI, Google Gemini, DeepSeek, xAI, Mistral, Groq, or any
+     OpenAI-compatible URL. Keys stay in your user profile on this computer.
+
+   You can also skip the model: a built-in route then builds an extruded
+   profile with the rounds it reads off the scan, which suits prismatic and
+   sheet parts only.
 2. **Start the engine.** It asks once: what the model reads (measurements,
    pictures of the part, file names) goes to that model's provider, unless
    the model runs on this computer.
@@ -90,6 +105,7 @@ when Python with Open3D is installed. From a source checkout, run
 
 ```
 scripts/setup.ps1          # or scripts/setup.sh — clones and builds the engine, installs everything
+node scripts/fetch-llama.mjs  # the pinned llama.cpp runner into vendor/llama (the build scripts do this too)
 npm --prefix desktop start # the desktop app from source
 node server/src/main.js --open   # the service alone; the engine page then runs in your Chrome/Edge
 npm --prefix server test   # unit tests

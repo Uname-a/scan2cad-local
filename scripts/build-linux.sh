@@ -4,6 +4,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 [ -f "$root/engine/dist/index.html" ] || { echo 'Run scripts/setup.sh first.'; exit 1; }
+node "$root/scripts/fetch-llama.mjs" linux-x64
 cd "$root/desktop"
 npx electron-builder --linux --publish never
 ls -la "$root/dist-desktop/"*.AppImage "$root/dist-desktop/"*.deb

@@ -112,3 +112,27 @@ test('the runner is started on the device chosen, CPU alone when asked', async (
   await prepareLocalModel(settings('cpu'), hw, (m) => warn.push(m), { runtimes: { builtin: rt }, freeNow: null, freeRam: () => 4 * GB })
   assert.ok(warn.some((m) => /RAM is free now/.test(m)))
 })
+
+test('the runner’s devices are read, and a GPU it cannot use is the GPU part missing', async () => {
+  const { parseListDevices, runnerReport, devicesOf } = await import('../src/localModels.js')
+  // As this computer's runner answered.
+  const listed = 'load_backend: loaded Vulkan backend\nAvailable devices:\n  Vulkan0: NVIDIA GeForce RTX 5070 Ti (15995 MiB, 15227 MiB free)\n'
+  assert.deepEqual(parseListDevices(listed), [{ backend: 'Vulkan', index: 0, name: 'NVIDIA GeForce RTX 5070 Ti', totalBytes: 15995 * 1024 * 1024, freeBytes: 15227 * 1024 * 1024 }])
+  const hw = machine({ vramGB: 8, ramGB: 32 })
+  const ready = runnerReport(hw, { present: true, build: 'b12024', listed })
+  assert.equal(ready.gpuReady, true)
+  assert.equal(ready.missing, null)
+  // The same GPU with a driver that offers no Vulkan: the runner lists nothing.
+  const missing = runnerReport(hw, { present: true, build: 'b12024', listed: 'Available devices:\n' })
+  assert.equal(missing.gpuReady, false)
+  assert.match(missing.missing.why, /driver offers no Vulkan/)
+  assert.equal(missing.missing.driverUrl, 'https://www.nvidia.com/en-us/drivers/')
+  // Until it is fixed, models are planned on the CPU only.
+  assert.deepEqual(devicesOf({ ...hw, gpuReady: false }), ['cpu'])
+  const o = await localOverview({ ...hw, gpuReady: false }, { runtimes: { builtin: none } })
+  assert.deepEqual(o.devices, ['cpu'])
+  assert.ok(o.suggestions.every((s) => s.plan.fit === 'cpu' || s.plan.fit === 'no'))
+  // No runner at all, and a computer with no GPU, say so plainly.
+  assert.equal(runnerReport(hw, { present: false, build: null, listed: '' }).missing, null)
+  assert.equal(runnerReport(machine({ ramGB: 32 }), { present: true, build: 'b12024', listed: 'Available devices:\n' }).missing, null)
+})

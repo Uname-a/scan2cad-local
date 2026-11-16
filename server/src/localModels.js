@@ -169,7 +169,8 @@ export function speedOf(model, plan, hw) {
  *  unified memory alone (the CPU reads the same memory, slower), or the CPU. */
 export function devicesOf(hw) {
   if (hw.usable?.where === 'unified') return ['gpu']
-  if (hw.usable?.where === 'cpu') return ['cpu']
+  // No suitable GPU, or one the runner cannot use (runnerCheck: its driver offers no Vulkan).
+  if (hw.usable?.where === 'cpu' || hw.gpuReady === false) return ['cpu']
   return ['gpu', 'cpu']
 }
 
@@ -309,6 +310,65 @@ export async function downloadVerified(url, dest, { size, sha256, onBytes = () =
 // ---------------------------------------------------------------- built in (llama-server)
 
 const EXE = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server'
+
+/**
+ * llama-server --list-devices: the devices the runner can put a model on,
+ * as "  Vulkan0: NVIDIA GeForce RTX 5070 Ti (15995 MiB, 15227 MiB free)".
+ * The CPU is not listed: it is always there.
+ */
+export function parseListDevices(text) {
+  const out = []
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const m = /^\s*([A-Za-z]+)(\d+):\s*(.+?)\s*\((\d+) MiB,\s*(\d+) MiB free\)/.exec(line)
+    if (m) out.push({ backend: m[1], index: Number(m[2]), name: m[3], totalBytes: Number(m[4]) * 1024 * 1024, freeBytes: Number(m[5]) * 1024 * 1024 })
+  }
+  return out
+}
+
+/** Where each vendor's current driver is, which brings Vulkan with it. */
+export const DRIVER_PAGES = {
+  nvidia: 'https://www.nvidia.com/en-us/drivers/',
+  amd: 'https://www.amd.com/en/support/download/drivers.html',
+  intel: 'https://www.intel.com/content/www/us/en/support/detect.html',
+}
+
+/**
+ * The local runner as installed: whether it is there, its build, the devices
+ * it can use, and whether the GPU this computer has is among them. A GPU the
+ * runner cannot see is the GPU part missing: its driver offers no Vulkan (an
+ * old or a basic driver), so models run on the CPU until the driver is
+ * updated — the runner's CPU backends need nothing.
+ */
+export function runnerReport(hw, { present, build, listed }) {
+  const gpu = hw.usable?.gpu ?? null
+  const devices = parseListDevices(listed)
+  const gpuDevices = devices.filter((d) => !/^cpu$/i.test(d.backend))
+  const gpuReady = !gpu ? false : gpu.unified ? true : gpuDevices.length > 0
+  const missing =
+    present && gpu && !gpu.unified && !gpuReady
+      ? {
+          vendor: gpu.vendor,
+          gpu: gpu.name,
+          why: `The runner cannot use the ${gpu.name}: its driver offers no Vulkan. Models run on the CPU, much slower, until the driver is updated.`,
+          driverUrl: DRIVER_PAGES[gpu.vendor] ?? null,
+        }
+      : null
+  return { present, build, devices: gpuDevices, gpu: gpu ? { name: gpu.name, vendor: gpu.vendor, vramBytes: gpu.vramBytes } : null, gpuReady, missing }
+}
+
+/** Ask the installed runner what it can use; see runnerReport. */
+export async function runnerCheck(hw, { binDir = LLAMA_DIR } = {}) {
+  const bin = path.join(binDir, EXE)
+  if (!fs.existsSync(bin)) return { ...runnerReport(hw, { present: false, build: null, listed: '' }), present: false }
+  let build = null
+  try {
+    build = JSON.parse(fs.readFileSync(path.join(binDir, 'BUILD.json'), 'utf8')).build ?? null
+  } catch {
+    /* a checkout's runner without its build file */
+  }
+  const r = await run(bin, ['--list-devices'], 30000)
+  return runnerReport(hw, { present: true, build, listed: `${r.out}\n${r.err}` })
+}
 
 /** GGUF files under a folder, two levels deep (LM Studio: publisher/repo/file). */
 function findGgufs(dir, depth = 3) {
@@ -795,6 +855,12 @@ export async function prepareLocalModel(settings, hw, log = () => {}, { runtimes
   const shape = { ...model, sizeBytes: model.sizeBytes ?? 8 * GB }
   const estimate = (ctx) => rt.estimate(model, ctx)
   const device = DEVICES.includes(s.llm.device) ? s.llm.device : 'auto'
+  // Whether the runner can use the GPU, when nothing has asked yet.
+  if (rtId === 'builtin' && hw.gpuReady === undefined && hw.usable?.gpu && !hw.usable.gpu.unified && rt.binary?.()) {
+    const r = await runnerCheck(hw, { binDir: rt.binDir })
+    if (r.present) hw.gpuReady = r.gpuReady
+    if (r.missing) log(r.missing.why)
+  }
   let plan = planOn(await planWays(shape, hw, estimate), device)
   if (!plan || plan.fit === 'no') {
     const where = plan?.device === 'cpu' ? 'in the RAM the CPU may use' : "in this computer's memory"

@@ -7,6 +7,12 @@
 //   the app's own files      resources/server, resources/engine (installed, read-only)
 //   keys, token, settings    <userData>/config   (per user)
 //   jobs and the inbox       <Documents>/Scan2CAD   (where people look for files)
+//
+// --setup (run by the Windows installer once the files are in place): the
+// AI model's setup alone (server/public/setup.html), no engine, no inbox;
+// it quits when that window closes, and at once when the setup was done
+// before (an update). On a normal start the same window opens once while
+// no AI model is set up — the first start on Linux, or after a silent install.
 
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron')
 const path = require('node:path')
@@ -24,6 +30,7 @@ const serverDir = path.join(resources, 'server')
 const engineDir = path.join(resources, 'engine')
 const docs = path.join(app.getPath('documents'), 'Scan2CAD')
 const icon = path.join(__dirname, 'build', 'icon.png')
+const setupMode = process.argv.includes('--setup')
 
 process.env.SCANLOCAL_ENGINE_DIR = engineDir
 process.env.SCANLOCAL_ROOT = resources
@@ -66,6 +73,48 @@ function log(m) {
   if (!packaged) process.stdout.write(line)
 }
 
+/** Links in a window of ours: the service's pages stay in the app, the web opens in the browser. */
+function guardLinks(win, origin) {
+  win.webContents.setWindowOpenHandler(({ url: u }) => {
+    if (u.startsWith(origin)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon } }
+    if (/^https?:/.test(u)) shell.openExternal(u)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e, u) => {
+    if (!u.startsWith(origin)) {
+      e.preventDefault()
+      if (/^https?:/.test(u)) shell.openExternal(u)
+    }
+  })
+}
+
+/** The AI model's setup in a window of its own; onClosed when it is closed. */
+function createSetupWindow(url, { parent = null, onClosed = () => {} } = {}) {
+  const win = new BrowserWindow({
+    width: 860,
+    height: 820,
+    minWidth: 560,
+    minHeight: 520,
+    title: 'Set up the AI model · Scan2CAD Local',
+    icon,
+    parent: parent ?? undefined,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  })
+  win.once('ready-to-show', () => win.show())
+  guardLinks(win, new URL(url).origin)
+  win.on('closed', onClosed)
+  win.loadURL(url)
+  return win
+}
+
+/** Whether the AI model was set up already: the setup finished or skipped, or a model chosen. */
+function setUp(settings) {
+  const s = settings.get()
+  return Boolean(s.setup?.done || s.llm?.model || s.pipeline?.useLlm === false)
+}
+
 function createMainWindow(url) {
   mainWin = new BrowserWindow({
     width: 1360,
@@ -78,19 +127,8 @@ function createMainWindow(url) {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
   mainWin.once('ready-to-show', () => mainWin.show())
-  const origin = new URL(url).origin
-  mainWin.webContents.setWindowOpenHandler(({ url: u }) => {
-    // Pictures and reports from the service open in a window of their own; the web opens outside.
-    if (u.startsWith(origin)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon } }
-    if (/^https?:/.test(u)) shell.openExternal(u)
-    return { action: 'deny' }
-  })
-  mainWin.webContents.on('will-navigate', (e, u) => {
-    if (!u.startsWith(origin)) {
-      e.preventDefault()
-      if (/^https?:/.test(u)) shell.openExternal(u)
-    }
-  })
+  // Pictures and reports from the service open in a window of their own; the web opens outside.
+  guardLinks(mainWin, new URL(url).origin)
   mainWin.on('closed', () => {
     mainWin = null
     app.quit()
@@ -173,10 +211,23 @@ app.whenReady().then(async () => {
     // host whose settings are filled in once the service is up.
     const holder = { get: () => ({ engine: { showWindow: false, consent: false } }) }
     engineWin = new EngineWindow({ settings: holder, log, icon })
-    svc = await startService({ pageHost: engineWin, log })
+    svc = await startService({ pageHost: engineWin, log, openInbox: !setupMode })
     engineWin.settings = svc.settings
-    log(`Service at ${svc.url}`)
+    log(`Service at ${svc.url}${setupMode ? ' (setup)' : ''}`)
+    if (setupMode) {
+      // From the installer: the setup alone, once.
+      if (setUp(svc.settings)) {
+        log('Setup: already done; nothing to ask')
+        return app.quit()
+      }
+      createSetupWindow(new URL('setup.html?installer', svc.url).href, { onClosed: () => app.quit() })
+      return
+    }
     createMainWindow(svc.url)
+    if (!setUp(svc.settings)) {
+      // Not set up yet (Linux, a silent install): the setup over the app, which reloads after it.
+      mainWin.once('ready-to-show', () => createSetupWindow(new URL('setup.html', svc.url).href, { parent: mainWin, onClosed: () => mainWin?.webContents.reload() }))
+    }
     // Start the engine at once when the person already consented, so the first drop is quick.
     if (svc.settings.get().engine.consent) svc.engine.ensurePage().catch((e) => log(`Engine start: ${e.message}`))
   } catch (err) {

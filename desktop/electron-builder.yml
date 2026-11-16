@@ -58,6 +58,8 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Scan2CAD Local
   license: ../LICENSE
+  # After the files are in place: the AI model setup (build/installer.nsh).
+  include: build/installer.nsh
 linux:
   extraResources:
     - from: ../vendor/llama/linux-x64

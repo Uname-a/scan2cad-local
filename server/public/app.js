@@ -704,6 +704,21 @@ $('#d-delete').onclick = async () => {
 
 $('#setup-open-settings').onclick = () => openSettings('model')
 $('#l-refresh').onclick = () => loadLocal(true)
+// The full setup (setup.html) in a window of its own; once it was opened, the
+// page reads the settings again when it is back in front.
+let setupOpened = false
+const openSetup = () => {
+  setupOpened = true
+  window.open('/setup.html', '_blank')
+}
+$('#l-setup').onclick = openSetup
+$('#setup-wizard').onclick = openSetup
+window.addEventListener('focus', () => {
+  if (!setupOpened) return
+  setupOpened = false
+  if (localData) loadLocal(true)
+  refresh().catch(() => {})
+})
 $('#setup-skip-model').onclick = async () => {
   localStorage.setItem('skipModel', '1')
   await api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { useLlm: false } }) })

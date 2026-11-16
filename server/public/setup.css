@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary */
+/* The setup page, on the app's own tokens (style.css). */
+.setup-page main.su { max-width: 760px; margin: 0 auto; padding: 20px; display: block; }
+.su .card { display: grid; gap: 12px; }
+.su h2 { margin: 0; }
+.su h3 { margin: 6px 0 0; }
+.su p { margin: 0; }
+.su-choice { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.su-opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel); cursor: pointer; }
+.su-opt:hover { border-color: var(--accent); }
+.su-opt input { width: auto; margin-top: 3px; }
+.su-opt > span { display: grid; gap: 2px; }
+.su-opt:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.su-runner { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
+.su-runner.warn { border-color: var(--warn); }
+.su-runner .row { display: flex; flex-wrap: wrap; gap: 6px; }
+.su-models li.model { cursor: pointer; }
+.su-models li.model.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.su-models input[type="radio"] { width: auto; }
+.su-progress { display: grid; gap: 4px; }
+.su-done { color: var(--ok); font-weight: 600; }
+.su-acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+/* A link that acts as a button (the driver page). */
+a.btn { display: inline-block; font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; border-radius: 8px; text-decoration: none; }
+a.btn:hover { border-color: var(--accent); }
+a.btn:focus-visible, .su-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

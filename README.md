@@ -19,6 +19,8 @@ undersides, dark or shiny spots, broken-off pieces) from the part's own
 symmetry, repeats, neighbouring walls and standard sizes. Those regions are
 marked *inferred* in the report.
 
+Everything it does, and what is planned: [FEATURES.md](FEATURES.md).
+
 ## Install
 
 | | |
@@ -30,6 +32,13 @@ The app is self-contained: Chromium, Node, the engine and a local model
 runner (llama.cpp, Vulkan: NVIDIA, AMD and Intel GPUs) are inside it. Local
 models are downloaded on first use into `%LOCALAPPDATA%\Scan2CAD Local\models`
 (Windows) or `~/.local/share/Scan2CAD Local/models` (Linux).
+
+On Windows the installer ends with the AI model's setup: run it on this computer
+(it checks the local runner and that your GPU's driver lets it use the GPU,
+and links to the driver when not), with a cloud provider, or not now; choose
+GPU, CPU or Auto; and the model is downloaded, checked and put in use. On
+Linux, and after a silent install (`/S`), the same setup opens on first
+start. Settings → AI model → **Run the setup again** changes any of it.
 
 The installers are not code-signed. Windows SmartScreen will warn on first
 run: choose **More info → Run anyway**. On Linux, the AppImage may need

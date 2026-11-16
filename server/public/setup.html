@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- The AI model's setup: run by the installer, on first start, and from
+     Settings → AI model. Everything chosen here can be changed later there. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up the AI model · Scan2CAD Local</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="setup.css">
+</head>
+<body class="setup-page">
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt=""><span>Scan2CAD <b>Local</b></span></div>
+  <span class="dim small" id="su-where"></span>
+</header>
+<main class="su">
+  <section class="card">
+    <h2>Set up the AI model</h2>
+    <p class="dim">The model reads each scan's measurements and pictures and drives the rebuild. Everything here can be changed later in <b>Settings → AI model</b>.</p>
+
+    <fieldset class="su-choice" id="su-choice">
+      <legend class="sr">Where the AI runs</legend>
+      <label class="su-opt"><input type="radio" name="choice" value="local" checked>
+        <span><b>On this computer</b><span class="dim small">Private and free per part: nothing you scan leaves it. A one-time model download.</span></span></label>
+      <label class="su-opt"><input type="radio" name="choice" value="cloud">
+        <span><b>A cloud provider</b><span class="dim small">The best results (Claude Opus 5.5, 6.1 Sol…). Needs an API key; a few dollars a part. You paste the key in the app.</span></span></label>
+      <label class="su-opt"><input type="radio" name="choice" value="none">
+        <span><b>Not now</b><span class="dim small">The built-in route only: extruded profiles and their rounds, for prismatic and sheet parts.</span></span></label>
+    </fieldset>
+
+    <div id="su-local">
+      <h3>This computer</h3>
+      <p id="su-hw" class="small dim">Reading this computer…</p>
+      <div id="su-runner" class="su-runner small" hidden></div>
+      <div class="device">
+        <label for="su-device">Run models on</label>
+        <select id="su-device">
+          <option value="auto">Auto: this computer decides</option>
+          <option value="gpu">GPU: fastest; a model too big for it spills into RAM</option>
+          <option value="cpu">CPU only: all the RAM, so larger models fit; much slower</option>
+        </select>
+        <p id="su-why" class="small why"></p>
+      </div>
+      <h3>Model</h3>
+      <ul id="su-models" class="models su-models"><li class="dim small">Planning models for this computer…</li></ul>
+    </div>
+
+    <p id="su-error" class="small bad-text" hidden></p>
+    <div id="su-progress" class="su-progress" hidden>
+      <div class="progress"><div id="su-bar"></div></div>
+      <span id="su-status" class="small dim"></span>
+    </div>
+    <p id="su-done" class="su-done" hidden></p>
+    <div class="su-acts">
+      <button type="button" id="su-skip" class="ghost">Skip</button>
+      <button type="button" id="su-go" class="primary">Download and finish</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="setup.js"></script>
+</body>
+</html>

@@ -23,7 +23,7 @@ import { packReadings, readDeviationPly } from './deviation.js'
 import { planEdits } from './model.js'
 import { projectFiles } from './pipeline.js'
 import { detectHardware } from './hardware.js'
-import { RUNTIMES, PROVIDER_RUNTIME, localOverview, prepareLocalModel } from './localModels.js'
+import { RUNTIMES, PROVIDER_RUNTIME, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
@@ -121,10 +121,20 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
   const local = {
     cache: null,
     downloads: {},
+    runnerCache: null,
+    /** The built-in runner and the GPU it can use (localModels.js runnerCheck); the hardware learns whether the GPU is usable. */
+    async runner(refresh = false) {
+      const hw = await detectHardware({ refresh })
+      if (refresh || !this.runnerCache) this.runnerCache = await runnerCheck(hw)
+      const r = this.runnerCache
+      if (r.present && r.gpu) hw.gpuReady = r.gpuReady
+      return r
+    },
     async overview(refresh = false) {
       const device = settings.get().llm.device ?? 'auto'
       if (!refresh && this.cache && this.cache.device === device && Date.now() - this.cache.at < 30000) return { ...this.cache.data, downloads: this.downloads }
       const hw = await detectHardware({ refresh })
+      await this.runner(refresh)
       const data = await localOverview(hw, { device })
       this.cache = { at: Date.now(), device, data }
       return { ...data, downloads: this.downloads }
@@ -224,6 +234,13 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       }
     }
     // --- local models
+    if (p === '/api/local/runner' && m === 'GET') {
+      try {
+        return send(res, 200, await local.runner(url.searchParams.has('refresh')))
+      } catch (err) {
+        return send(res, 500, { error: err.message })
+      }
+    }
     if (p === '/api/local' && m === 'GET') {
       try {
         return send(res, 200, await local.overview(url.searchParams.has('refresh')))

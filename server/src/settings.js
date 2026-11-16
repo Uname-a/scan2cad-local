@@ -39,6 +39,8 @@ export const DEFAULTS = {
     token: '',
   },
   inbox: { enabled: true, folder: '' },
+  /** The AI model's setup (setup.html, run by the installer or on first start): done, and what was chosen. */
+  setup: { done: false, choice: null, at: null },
 }
 
 function deepMerge(base, over) {

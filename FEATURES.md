@@ -135,13 +135,13 @@ Found in a review of the project on 16 November 2026, after the features above w
 |---|---|---|
 | F2 | **Release a new version** | The version has been 0.1.0 since the start, and the installer on this computer predates today's features. Bump it, write the changes since, and build both installers with the workflow. |
 | F3 | **Test with a real AI model** | Only scripted models have run the agent features built today: instructions after a run, axes, the new prompts. The test waits for the capped OpenRouter key (6.1 Sol): a full run on the bracket and two instructions, about $2–4. |
-| F5 | **Say when a job waits or finishes** | A desktop notification and a taskbar badge. A job waiting for its axes in an overnight Inbox batch sits unnoticed today. |
 | F6 | **Take the cloud key in the setup** | Choosing "A cloud provider" in the setup sends you to Settings afterwards. Take the key there, stored with item 2's secure store. |
 
 Done since the review:
 - **A new run clears what the last one made.** Before, a run that failed partway showed the previous run's STEP, STL, report and part as its own. After a run again, "Back to the part as built" could open the previous run's part, in its old pose or units.
 - **F1, tests on every push**, on Ubuntu and Windows. Its first run caught a test that only held on Windows.
 - **The AI's writes kept inside the job folder.** The check accepted a sibling folder whose name starts with the job's; it now needs the folder itself. The same strictness applies to the page's own files.
+- **F5, notifications:** when a job finishes, fails or stops to wait for its axes while the window isn't in front, a system notification says so with the score (a click brings the window up), and the taskbar button flashes.
 - **F4, tests for the job queue:** a change that fails and restores the part, a change cancelled before it ran, a job waiting for its axes while the queue goes on, axes composed and squared back, runs again in other units, the service stopping mid-change.
 
 ### Next

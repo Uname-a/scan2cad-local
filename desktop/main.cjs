@@ -14,7 +14,7 @@
 // before (an update). On a normal start the same window opens once while
 // no AI model is set up — the first start on Linux, or after a silent install.
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
@@ -31,6 +31,8 @@ const engineDir = path.join(resources, 'engine')
 const docs = path.join(app.getPath('documents'), 'Scan2CAD')
 const icon = path.join(__dirname, 'build', 'icon.png')
 const setupMode = process.argv.includes('--setup')
+// Windows shows an app's notifications under its app id, the installer's (electron-builder appId).
+if (process.platform === 'win32') app.setAppUserModelId('local.scan2cad.app')
 
 process.env.SCANLOCAL_ENGINE_DIR = engineDir
 process.env.SCANLOCAL_ROOT = resources
@@ -127,6 +129,7 @@ function createMainWindow(url) {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
   mainWin.once('ready-to-show', () => mainWin.show())
+  mainWin.on('focus', () => mainWin.flashFrame(false))
   // Pictures and reports from the service open in a window of their own; the web opens outside.
   guardLinks(mainWin, new URL(url).origin)
   mainWin.on('closed', () => {
@@ -134,6 +137,48 @@ function createMainWindow(url) {
     app.quit()
   })
   mainWin.loadURL(url)
+}
+
+/** What a job's new status is worth telling, as a notification's words; null for the rest. */
+const NOTICE = {
+  done: (j) => `${j.name}: met — ${j.result?.withinT ?? '?'} % within ±${j.result?.T ?? '?'} mm. The STEP is ready.`,
+  target_reached: (j) => `${j.name}: target reached — ${j.result?.withinT ?? '?'} % within ±${j.result?.T ?? '?'} mm. The STEP is ready.`,
+  not_done: (j) => `${j.name}: not done — ${j.result?.withinT ?? '?'} % within ±${j.result?.T ?? '?'} mm. The STEP is ready; the report lists what is open.`,
+  failed: (j) => `${j.name} failed: ${j.error ?? 'see its log'}`,
+  waiting: (j) => `${j.name} is waiting: check its axes in the 3D view, then model.`,
+}
+
+/**
+ * Tell the person when a job finishes or stops to wait for them, while the
+ * window is not in front: a system notification (a click brings the window
+ * up) and the taskbar button flashing. Each status is told once per job.
+ */
+function notifyJobs(jobs) {
+  const told = new Map()
+  jobs.on((msg) => {
+    if (msg.type !== 'job') return
+    const j = msg.job
+    const say = NOTICE[j.status]
+    const key = `${j.status}/${j.finished ?? ''}`
+    if (!say) {
+      told.delete(j.id)
+      return
+    }
+    if (told.get(j.id) === key) return
+    told.set(j.id, key)
+    if (!mainWin || mainWin.isFocused()) return
+    mainWin.flashFrame(true)
+    if (Notification.isSupported()) {
+      const n = new Notification({ title: j.status === 'waiting' ? 'A scan is waiting for you' : 'A scan is finished', body: say(j), icon })
+      n.on('click', () => {
+        if (mainWin.isMinimized()) mainWin.restore()
+        mainWin.show()
+        mainWin.focus()
+      })
+      n.show()
+      log(`Notified: ${say(j)}`)
+    }
+  })
 }
 
 function buildMenu() {
@@ -224,6 +269,7 @@ app.whenReady().then(async () => {
       return
     }
     createMainWindow(svc.url)
+    notifyJobs(svc.jobs)
     if (!setUp(svc.settings)) {
       // Not set up yet (Linux, a silent install): the setup over the app, which reloads after it.
       mainWin.once('ready-to-show', () => createSetupWindow(new URL('setup.html', svc.url).href, { parent: mainWin, onClosed: () => mainWin?.webContents.reload() }))

@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The Banana Scan page in a window of the app itself — hidden unless the
+// person wants to watch — instead of a separate Chrome. It offers what the
+// service's Engine expects of a page host: open(url), acceptAgentWarning(),
+// evaluate(), alive(), stop().
+
+const { BrowserWindow, shell } = require('electron')
+
+class EngineWindow {
+  constructor({ settings, log = () => {}, icon }) {
+    this.settings = settings
+    this.log = log
+    this.icon = icon
+    this.win = null
+    this.origin = null
+  }
+
+  #wantVisible() {
+    return Boolean(this.settings.get().engine.showWindow || this.forceVisible)
+  }
+
+  #ensure() {
+    const visible = this.#wantVisible()
+    if (this.win && !this.win.isDestroyed()) {
+      if (this.visible === visible) return this.win
+      // Offscreen and on-screen are different kinds of window: make the other kind.
+      this.quitting = true
+      this.win.destroy()
+      this.quitting = false
+    }
+    this.visible = visible
+    this.win = new BrowserWindow({
+      width: 1400,
+      height: 900,
+      show: false,
+      title: 'Scan2CAD Local — engine',
+      icon: this.icon,
+      autoHideMenuBar: true,
+      webPreferences: {
+        // Hidden, the page renders offscreen: a window never shown gets no animation
+        // frames, and Banana Scan's viewport work waits on them.
+        offscreen: !visible,
+        // A hidden page must keep working at full speed: the scan work runs in it.
+        backgroundThrottling: false,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        spellcheck: false,
+      },
+    })
+    const wc = this.win.webContents
+    if (!visible) wc.setFrameRate(30)
+    // The engine page stays on the engine; anything else opens outside.
+    wc.setWindowOpenHandler(({ url }) => {
+      if (/^https?:/.test(url)) shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    wc.on('will-navigate', (e, url) => {
+      if (this.origin && !url.startsWith(this.origin)) e.preventDefault()
+    })
+    // Closing the engine window hides it; the app keeps its engine.
+    this.win.on('close', (e) => {
+      if (!this.quitting) {
+        e.preventDefault()
+        this.win.hide()
+      }
+    })
+    wc.on('render-process-gone', (_e, d) => this.log(`Engine page crashed (${d.reason}); it is reopened on the next call`))
+    return this.win
+  }
+
+  async open(url) {
+    this.origin = new URL(url).origin
+    this.lastUrl = url
+    const fresh = !(this.win && !this.win.isDestroyed() && this.visible === this.#wantVisible())
+    const win = this.#ensure()
+    if (this.visible) win.showInactive()
+    this.log(`Loading the engine page${this.visible ? ' (window shown)' : ' (offscreen)'}`)
+    await win.loadURL(url)
+    // On a page already open, a hash-only change (the pairing link) does not reload: make it.
+    if (!fresh) win.webContents.reload()
+  }
+
+  async alive() {
+    return Boolean(this.win && !this.win.isDestroyed() && !this.win.webContents.isCrashed())
+  }
+
+  async evaluate(expression) {
+    if (!(await this.alive())) return null
+    return this.win.webContents.executeJavaScript(expression, true)
+  }
+
+  async acceptAgentWarning() {
+    if (!this.settings.get().engine.consent) return 'no-consent'
+    return this.evaluate(`(() => {
+      const b = document.querySelector('[data-test="agent-data-accept"]');
+      if (!b) return 'none';
+      b.click();
+      return 'clicked';
+    })()`)
+  }
+
+  /** Bring the engine on screen: an offscreen page is opened again in a visible
+   *  window (the engine pairs it again on its next call). */
+  show() {
+    this.forceVisible = true
+    if (this.win && !this.win.isDestroyed() && this.visible) this.win.show()
+    else if (this.lastUrl) this.open(this.lastUrl).catch((e) => this.log(`Engine window: ${e.message}`))
+  }
+
+  async stop() {
+    if (this.win && !this.win.isDestroyed()) {
+      this.quitting = true
+      this.win.destroy()
+    }
+    this.win = null
+    this.quitting = false
+  }
+}
+
+module.exports = { EngineWindow }

@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Scan2CAD Local, the desktop app: the scanlocal service in the main process,
+// the Banana Scan engine page in a hidden window of its own, and the UI in
+// the main window. Everything listens on 127.0.0.1 only.
+//
+// Where things live:
+//   the app's own files      resources/server, resources/engine (installed, read-only)
+//   keys, token, settings    <userData>/config   (per user)
+//   jobs and the inbox       <Documents>/Scan2CAD   (where people look for files)
+
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron')
+const path = require('node:path')
+const fs = require('node:fs')
+const { pathToFileURL } = require('node:url')
+const { EngineWindow } = require('./engine-window.cjs')
+
+const packaged = app.isPackaged
+const resources = packaged ? process.resourcesPath : path.resolve(__dirname, '..')
+const serverDir = path.join(resources, 'server')
+const engineDir = path.join(resources, 'engine')
+const docs = path.join(app.getPath('documents'), 'Scan2CAD')
+const icon = path.join(__dirname, 'build', 'icon.png')
+
+process.env.SCANLOCAL_ENGINE_DIR = engineDir
+process.env.SCANLOCAL_ROOT = resources
+process.env.SCANLOCAL_DATA_DIR = docs
+process.env.SCANLOCAL_JOBS_DIR = process.env.SCANLOCAL_JOBS_DIR || path.join(docs, 'jobs')
+process.env.SCANLOCAL_INBOX_DIR = process.env.SCANLOCAL_INBOX_DIR || path.join(docs, 'Inbox')
+process.env.SCANLOCAL_CONFIG_DIR = process.env.SCANLOCAL_CONFIG_DIR || path.join(app.getPath('userData'), 'config')
+
+// WebGL for the engine page on machines whose GPU Chromium refuses.
+app.commandLine.appendSwitch('enable-unsafe-swiftshader')
+app.commandLine.appendSwitch('ignore-gpu-blocklist')
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+  process.exit(0)
+}
+
+let svc = null
+let mainWin = null
+let engineWin = null
+const logFile = () => path.join(process.env.SCANLOCAL_CONFIG_DIR, 'scan2cad.log')
+function log(m) {
+  const line = `[${new Date().toISOString()}] ${m}\n`
+  try {
+    fs.mkdirSync(path.dirname(logFile()), { recursive: true })
+    fs.appendFileSync(logFile(), line)
+  } catch {
+    /* no log is no reason to stop */
+  }
+  if (!packaged) process.stdout.write(line)
+}
+
+function createMainWindow(url) {
+  mainWin = new BrowserWindow({
+    width: 1360,
+    height: 900,
+    minWidth: 760,
+    minHeight: 560,
+    title: 'Scan2CAD Local',
+    icon,
+    show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  })
+  mainWin.once('ready-to-show', () => mainWin.show())
+  const origin = new URL(url).origin
+  mainWin.webContents.setWindowOpenHandler(({ url: u }) => {
+    // Pictures and reports from the service open in a window of their own; the web opens outside.
+    if (u.startsWith(origin)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon } }
+    if (/^https?:/.test(u)) shell.openExternal(u)
+    return { action: 'deny' }
+  })
+  mainWin.webContents.on('will-navigate', (e, u) => {
+    if (!u.startsWith(origin)) {
+      e.preventDefault()
+      if (/^https?:/.test(u)) shell.openExternal(u)
+    }
+  })
+  mainWin.on('closed', () => {
+    mainWin = null
+    app.quit()
+  })
+  mainWin.loadURL(url)
+}
+
+function buildMenu() {
+  const jobsDir = process.env.SCANLOCAL_JOBS_DIR
+  const template = [
+    {
+      label: 'File',
+      submenu: [
+        { label: 'Open inbox folder', click: () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR) },
+        { label: 'Open jobs folder', click: () => shell.openPath(jobsDir) },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Show engine window', click: () => engineWin?.show() },
+        { type: 'separator' },
+        { role: 'reload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+      ],
+    },
+    {
+      label: 'Help',
+      submenu: [
+        { label: 'Open log file', click: () => shell.openPath(logFile()) },
+        { label: 'Open settings folder', click: () => shell.openPath(process.env.SCANLOCAL_CONFIG_DIR) },
+        { type: 'separator' },
+        {
+          label: 'About Scan2CAD Local',
+          click: () =>
+            dialog.showMessageBox(mainWin, {
+              type: 'info',
+              title: 'Scan2CAD Local',
+              message: `Scan2CAD Local ${app.getVersion()}`,
+              detail:
+                'Scan to STEP on this computer, built on Banana Scan (a fork of ScanRuler by Stefan Hermann, CNC Kitchen).\n\n' +
+                'Free software under the GNU AGPL v3: you may get, change and share its source. The license and source notes are in the installed resources folder (LICENSE, SOURCE.md).',
+            }),
+        },
+      ],
+    },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+ipcMain.handle('open-job-folder', (_e, id) => {
+  if (!/^[\w-]+$/.test(id)) return
+  return shell.openPath(path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out'))
+})
+ipcMain.handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
+ipcMain.handle('show-engine', () => engineWin?.show())
+
+app.on('second-instance', () => {
+  if (mainWin) {
+    if (mainWin.isMinimized()) mainWin.restore()
+    mainWin.focus()
+  }
+})
+
+app.whenReady().then(async () => {
+  buildMenu()
+  try {
+    const { startService } = await import(pathToFileURL(path.join(serverDir, 'src', 'service.js')).href)
+    // The engine window needs the settings object, which the service creates: hand it a
+    // host whose settings are filled in once the service is up.
+    const holder = { get: () => ({ engine: { showWindow: false, consent: false } }) }
+    engineWin = new EngineWindow({ settings: holder, log, icon })
+    svc = await startService({ pageHost: engineWin, log })
+    engineWin.settings = svc.settings
+    log(`Service at ${svc.url}`)
+    createMainWindow(svc.url)
+    // Start the engine at once when the person already consented, so the first drop is quick.
+    if (svc.settings.get().engine.consent) svc.engine.ensurePage().catch((e) => log(`Engine start: ${e.message}`))
+  } catch (err) {
+    log(`Startup failed: ${err.stack || err}`)
+    dialog.showErrorBox('Scan2CAD Local could not start', `${err.message}\n\nLog: ${logFile()}`)
+    app.quit()
+  }
+})
+
+let closing = false
+app.on('before-quit', (e) => {
+  if (closing || !svc) return
+  e.preventDefault()
+  closing = true
+  Promise.race([svc.close(), new Promise((r) => setTimeout(r, 4000))]).finally(() => {
+    engineWin?.stop()
+    app.exit(0)
+  })
+})
+app.on('window-all-closed', () => app.quit())

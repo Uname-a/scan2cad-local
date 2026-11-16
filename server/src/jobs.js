@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Jobs: a folder each under jobs/ (input/, out/, job.json, log.jsonl), run one
+// at a time — the engine has one page — in the order they were started.
+// Listeners get every change and log line (the UI's live view).
+
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { runPipeline } from './pipeline.js'
+
+const TERMINAL = new Set(['done', 'not_done', 'failed', 'cancelled'])
+
+export class JobStore {
+  constructor({ dir, engine, settings, log = () => {} }) {
+    this.dir = dir
+    this.engine = engine
+    this.settings = settings
+    this.syslog = log
+    this.jobs = new Map()
+    this.queue = []
+    this.running = null
+    this.listeners = new Set()
+    fs.mkdirSync(dir, { recursive: true })
+    this.#loadAll()
+  }
+
+  #loadAll() {
+    for (const id of fs.readdirSync(this.dir)) {
+      try {
+        const j = JSON.parse(fs.readFileSync(path.join(this.dir, id, 'job.json'), 'utf8'))
+        // A job that was running when the service stopped did not finish.
+        if (!TERMINAL.has(j.status) && j.status !== 'draft') {
+          j.status = 'failed'
+          j.error = 'The service stopped while this job ran. Retry it.'
+        }
+        this.jobs.set(j.id, j)
+      } catch {
+        /* not a job folder */
+      }
+    }
+  }
+
+  on(fn) {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  #emit(msg) {
+    for (const fn of this.listeners) {
+      try {
+        fn(msg)
+      } catch {
+        /* a listener gone */
+      }
+    }
+  }
+
+  #save(job) {
+    fs.writeFileSync(path.join(this.dir, job.id, 'job.json'), JSON.stringify(job, null, 2))
+    this.#emit({ type: 'job', job: this.summary(job) })
+  }
+
+  summary(job) {
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, outputs, usage, result, source } = job
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, outputs, usage, result, source }
+  }
+
+  list() {
+    return [...this.jobs.values()].sort((a, b) => b.created.localeCompare(a.created)).map((j) => this.summary(j))
+  }
+
+  get(id) {
+    return this.jobs.get(id) ?? null
+  }
+
+  dirOf(id) {
+    return path.join(this.dir, id)
+  }
+
+  create({ name, description = '', tolerance = null, source = 'upload' }) {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-')
+    const id = `${stamp}-${crypto.randomBytes(3).toString('hex')}`
+    fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
+    fs.mkdirSync(path.join(this.dir, id, 'out'), { recursive: true })
+    const job = {
+      id,
+      name: String(name || 'part').slice(0, 120),
+      description: String(description || '').slice(0, 4000),
+      tolerance: Number(tolerance) > 0 ? Number(tolerance) : null,
+      status: 'draft',
+      stage: null,
+      progress: 0,
+      created: new Date().toISOString(),
+      source,
+    }
+    this.jobs.set(id, job)
+    this.#save(job)
+    return job
+  }
+
+  inputPath(id, fileName) {
+    const safe = path.basename(String(fileName)).replace(/[<>:"|?*\x00-\x1f]/g, '_')
+    if (!safe || safe === '.' || safe === '..') throw new Error('Bad file name')
+    return path.join(this.dir, id, 'input', safe)
+  }
+
+  log(id, msg, extra = {}) {
+    const line = { t: new Date().toISOString(), msg, ...extra }
+    fs.appendFileSync(path.join(this.dir, id, 'log.jsonl'), `${JSON.stringify(line)}\n`)
+    this.#emit({ type: 'log', id, line })
+  }
+
+  readLog(id, limit = 400) {
+    try {
+      const lines = fs.readFileSync(path.join(this.dir, id, 'log.jsonl'), 'utf8').trim().split('\n')
+      return lines.slice(-limit).map((l) => JSON.parse(l))
+    } catch {
+      return []
+    }
+  }
+
+  start(id) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status === 'queued' || job.status === 'running') return job
+    const input = path.join(this.dir, id, 'input')
+    if (!fs.readdirSync(input).length) throw new Error('The job has no files yet.')
+    Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null })
+    this.#save(job)
+    this.queue.push(id)
+    this.#pump()
+    return job
+  }
+
+  cancel(id) {
+    const job = this.jobs.get(id)
+    if (!job) return
+    this.queue = this.queue.filter((q) => q !== id)
+    if (this.running?.id === id) this.running.abort.abort()
+    else if (!TERMINAL.has(job.status)) {
+      job.status = 'cancelled'
+      this.#save(job)
+    }
+  }
+
+  remove(id) {
+    this.cancel(id)
+    if (this.running?.id === id) throw new Error('Wait for the job to stop first.')
+    this.jobs.delete(id)
+    fs.rmSync(path.join(this.dir, id), { recursive: true, force: true })
+    this.#emit({ type: 'removed', id })
+  }
+
+  async #pump() {
+    if (this.running || !this.queue.length) return
+    const id = this.queue.shift()
+    const job = this.jobs.get(id)
+    if (!job || job.status !== 'queued') return this.#pump()
+    const abort = new AbortController()
+    this.running = { id, abort }
+    job.status = 'running'
+    this.#save(job)
+    let lastSave = 0
+    const ctx = {
+      engine: this.engine,
+      settings: this.settings,
+      signal: abort.signal,
+      log: (msg) => this.log(id, msg),
+      event: (e) => {
+        if (e.subtype === 'thought') this.log(id, e.text, { kind: 'thought' })
+        else if (e.subtype === 'tool') this.log(id, `→ ${e.name}`, { kind: 'tool' })
+        else if (e.subtype === 'tool_error') this.log(id, `✗ ${e.name}: ${e.text}`, { kind: 'tool-error' })
+        else if (e.subtype === 'image') this.log(id, '(picture)', { kind: 'image' })
+        this.#emit({ type: 'event', id, event: e })
+        if (e.usage) {
+          job.usage = e.usage
+          if (Date.now() - lastSave > 3000) {
+            lastSave = Date.now()
+            this.#save(job)
+          }
+        }
+      },
+      stage: (name, progress) => {
+        job.stage = name
+        job.progress = progress
+        this.#save(job)
+        this.log(id, `▸ ${name}`, { kind: 'stage' })
+      },
+    }
+    try {
+      const result = await runPipeline({ id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance }, ctx)
+      job.status = result.status
+      job.result = {
+        withinT: result.review?.withinT ?? null,
+        T: result.tolerance?.T ?? null,
+        route: result.route,
+        manifold: result.stl?.manifold ?? null,
+        warnings: result.warnings.length,
+        inferred: result.agent?.finish?.inferred?.length ?? 0,
+      }
+      job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
+      job.progress = 100
+      this.log(id, `Finished: ${result.status === 'done' ? 'target met' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm`)
+    } catch (err) {
+      const cancelled = err?.code === 'cancelled' || abort.signal.aborted
+      job.status = cancelled ? 'cancelled' : 'failed'
+      job.error = cancelled ? null : err?.message || String(err)
+      job.outputs = fs.existsSync(path.join(this.dir, id, 'out')) ? fs.readdirSync(path.join(this.dir, id, 'out')) : []
+      this.log(id, cancelled ? 'Cancelled' : `Failed: ${job.error}`, { kind: 'error' })
+      this.syslog(`Job ${id} ${job.status}: ${job.error ?? ''}`)
+    } finally {
+      job.finished = new Date().toISOString()
+      this.running = null
+      this.#save(job)
+      this.#pump()
+    }
+  }
+}

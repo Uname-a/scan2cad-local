@@ -1,0 +1,129 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# Scan2CAD Local
+
+Drag a 3D scan in, get a STEP part out, on your own computer.
+
+Built for Revopoint MetroY exports from Revo Scan. Any STL, PLY, OBJ or 3MF
+scan works. Each scan is checked, repaired, aligned and rebuilt as a solid
+with designer-like geometry: planes, extrusions, cylinders, fillets and
+chamfers at nominal sizes. You get a **STEP**, a printable **STL**, deviation
+maps, the Banana Scan project, and a report that states the target, the score
+reached and everything inferred. Nothing is rounded up.
+
+The engine is [Banana Scan](https://github.com/Uname-a/banana-scan), a fork of
+ScanRuler, built from source in `engine/`. An AI model of your choice drives
+it. It reads Banana Scan's own reverse-engineering guides, measures the scan,
+builds the part feature by feature and checks every step against the scan.
+It also **predicts what the scanner missed** (bores it couldn't see into,
+undersides, dark or shiny spots, broken-off pieces) from the part's own
+symmetry, repeats, neighbouring walls and standard sizes. Those regions are
+marked *inferred* in the report.
+
+## Install
+
+| | |
+|---|---|
+| Windows | run `Scan2CAD-Local-Setup-<version>.exe` |
+| Linux | `chmod +x Scan2CAD-Local-<version>-x86_64.AppImage` and run it, or `sudo apt install ./Scan2CAD-Local-<version>-amd64.deb` |
+
+The app is self-contained: Chromium, Node and the engine are inside it.
+
+The installers are not code-signed. Windows SmartScreen will warn on first
+run: choose **More info → Run anyway**. On Linux, the AppImage may need
+`--no-sandbox` where unprivileged user namespaces are disabled.
+
+## First run
+
+1. **Choose the AI model** (Settings → AI model). Pick a provider, paste a
+   key, press **Load list**, choose a model that uses tools, then
+   **Test the model**. Providers: OpenRouter, Anthropic, OpenAI, Google
+   Gemini, DeepSeek, xAI, Mistral, Groq, or a local Ollama or LM Studio. A
+   custom OpenAI-compatible URL works too. Keys stay in your user profile on
+   this computer. You can skip the model: a built-in route then builds an
+   extruded profile with the rounds it reads off the scan, which suits
+   prismatic and sheet parts only.
+2. **Start the engine.** It asks once: what the model reads (measurements,
+   pictures of the part, file names) goes to that model's provider, unless
+   the model runs on this computer.
+
+Then drop scans on the window. Before dropping, you can open **Details for
+the next scan** and describe the part (material, process, known sizes, what
+the scanner missed) or set a tolerance. The model takes your description
+over its defaults.
+
+**Inbox:** anything saved into `Documents/Scan2CAD/Inbox` is processed by
+itself. Point Revo Scan's export folder there. An OBJ with its MTL and
+textures counts as one scan.
+
+Results are in `Documents/Scan2CAD/jobs/<job>/out/`, or use the buttons in the
+app.
+
+### Optional settings
+
+- **Second opinion**: a second model, from any provider, reviews the finished
+  part against the deviation map and pictures. It suggests corrections, which
+  the first model checks with measurements and applies. It runs once, only
+  when the target wasn't met.
+- **Turn budget**: how many model turns a part may take. Expect 50–150 on a
+  real part; a frontier model on a hard part may want more.
+- **Show the engine window** to watch the model work in Banana Scan live.
+
+### Point clouds
+
+Banana Scan needs a mesh. In Revo Scan, mesh the scan and export STL, PLY or
+OBJ. A point cloud (PLY without faces, ASC, XYZ) is meshed automatically only
+when Python with Open3D is installed. From a source checkout, run
+`scripts/setup.ps1 -PointClouds` (or `setup.sh --point-clouds`).
+
+## Honest limits
+
+- Prismatic, turned and sheet parts come out best. Freeform surfaces (grips,
+  organic shells) become fitted surface patches, not a designer's model. The
+  report says so.
+- A run costs model tokens: often a few dollars per part on a frontier model,
+  and less on cheaper ones, which are also less able. The turn budget caps it.
+- "Not done" means the target wasn't reached. You still get the best solid,
+  with the open places listed. Open the `.bananascan` project in Banana Scan
+  to finish by hand.
+
+## Develop
+
+```
+scripts/setup.ps1          # or scripts/setup.sh — clones and builds the engine, installs everything
+npm --prefix desktop start # the desktop app from source
+node server/src/main.js --open   # the service alone; the engine page then runs in your Chrome/Edge
+npm --prefix server test   # unit tests
+```
+
+Layout:
+
+| Folder | What |
+|---|---|
+| `engine/` | Banana Scan, a git clone of the fork (branch `scanlocal` off `dev`). Built to `engine/dist`; `engine/mcp` is its agent server |
+| `server/` | The service: job queue, pipeline, LLM providers and agent, inbox, the web UI (`public/`) |
+| `desktop/` | The Electron shell: hosts the service, the engine page in a hidden window, and the installers (`electron-builder.yml`) |
+| `tools/` | The point-cloud mesher |
+| `scripts/` | Setup and installer builds |
+
+How a job runs (`server/src/pipeline.js`):
+ingest → engine → open → inspect (`scan_qa`, `mesh_inspect`) → repair (specks, small holes) → align (`align_auto`, reduce)
+→ model (the agent, or the profile route) → review (`reverse_body_review`) → export STEP + STL → verify the STL independently → report.
+
+The service listens on 127.0.0.1 only and refuses requests with a foreign
+Host or Origin. The engine's agent server runs on its own port (7417) and
+token, so it never clashes with a Banana Scan MCP server you run for another
+tool on 7317.
+
+## Build the installers
+
+```
+scripts/build-windows.ps1        # → dist-desktop/Scan2CAD-Local-Setup-<version>.exe
+scripts/build-linux.sh           # on Linux → AppImage + .deb
+scripts/build-linux-docker.ps1   # the Linux ones from Windows, in Docker
+```
+
+`.github/workflows/installers.yml` builds both on GitHub, by hand.
+
+## License
+
+AGPL-3.0. See `SOURCE.md` for where the source of each part lives.

@@ -1,0 +1,10 @@
+# The engine is its own git checkout (a clone of the Banana Scan fork).
+/engine/
+node_modules/
+/dist-desktop/
+/jobs/
+/inbox/
+/config/
+/.venv-pointcloud/
+*.log
+desktop/build/icon.html

@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The LLM agent: a model drives Banana Scan through the engine, following the
+// app's own guides (guide_read "model" and "scan-to-cad", written for an
+// agent), to rebuild the scan as a parametric solid — and to predict what the
+// scanner missed from the part's own evidence, marking it inferred.
+//
+// The model gets four tools — one Banana Scan call, a batch, the tool
+// catalogue, and finish — rather than 150 schemas, which keeps every turn a
+// few thousand tokens of tools instead of fifty thousand.
+
+import fs from 'node:fs'
+import path from 'node:path'
+
+export const BLOCKED_TOOLS = new Set(['scan_open', 'session_reset', 'project_load', 'bananascan_open', 'deviation_open_reference', 'flat_open_image'])
+const MAX_RESULT_CHARS = 12000
+const MAX_IMAGES_PER_TURN = 3
+const CONTEXT_CHAR_LIMIT = 450000 // ~110k tokens, then the agent hands over to a fresh context
+const IMAGE_CHAR_COST = 6000
+
+export function systemPrompt({ maxSteps }) {
+  return `You are the reverse-engineering engineer inside scanlocal, an automatic pipeline on the user's own computer. It turns a 3D scan (usually from a Revopoint MetroY scanner) into a clean parametric CAD solid exported as STEP: designer-like geometry — planes, drafted extrusions, revolves, cylinders, fillets and chamfers — at nominal sizes where the evidence allows.
+
+You drive Banana Scan, a scan-measuring and reverse-engineering app, through tools:
+- banana: call one Banana Scan tool by name with its arguments.
+- banana_batch: several Banana Scan calls in one go, in order (bananascan_batch).
+- banana_tools: list the Banana Scan tools (no names), or give the full input schema of named ones. Look a tool up before its first use.
+- finish: end the run with an honest verdict.
+
+The scan is already open, checked (scan_qa, mesh_inspect), cleaned of specks and small holes where safe, and roughly aligned (align_auto). The first message gives those results.
+
+How to work
+1. First read the app's guides — banana { tool: "guide_read", arguments: { topic: ["model", "scan-to-cad"] } } — and read their named sections when the moment comes (guide_read with topic and section). They were written for an agent like you; follow them, with the differences below.
+2. Nobody watches live. Where a guide says to ask the person or post in the chat, decide yourself using the guide's stated defaults, record the decision with reverse_note_add, and list it in finish.assumptions. Never wait for an answer. The user's own description of the part, when given, outranks the defaults.
+3. Gates before the first feature, as the guides say: classify the process and archetype, choose T, write the region inventory, and call reverse_plan_set with archetype, regions and target.
+4. Measure, never guess: every length, radius, angle and position comes from an app answer (fits, sections, reverse_section_fit, scan_heightmap, reverse_body_fillet_read). Coordinates come from answers, never from pictures.
+5. The design loop: build a feature group, then reverse_body_review { tolerance: T }, then work on its place 1, then review again — until the plan's verdict says met or the budget runs low.
+6. Missed scan data — predict and correct it instead of copying the defect. Scanners miss what they cannot see: inside holes and deep pockets, undersides and contact faces, black or shiny areas, edges at grazing angles; parts may be broken or cut off. So:
+   - list what the scan does not show (scan_qa rims and notes, mesh_inspect holes, heightmap nulls, the review's noScan and inferred areas);
+   - infer the missing geometry from evidence: the part's own symmetry (element_construct plane-symmetry, mirror), its repeats (scan_pattern), the neighbouring walls and rounds continued, the function and standard nominals (clearance and tap holes, catalogue bores, sheet gauges, draft angles, equal radii);
+   - model it, mark every such region in the plan with inferred: true and a box, and list it in finish.inferred with its evidence;
+   - never present inferred geometry as measured, and never invent a feature with no evidence. An open rim in the mesh is missing data, not a hole in the part; blobs, spikes and turntable pieces are artefacts.
+7. Quality: one continuous solid (reverse_body_check: closed, one solid, no voids); analytic faces where the part has them; rounds where the scan shows rounds (sketch rounds, fillet radius "fit"); symmetric where the part is; snap to a nominal only within T. Simple, clean topology beats the last percent of fit.
+8. Files: never call scan_open, session_reset, project_load or bananascan_open — the pipeline owns the scan. Do not export: after finish the pipeline exports the visible solid bodies to STEP and STL itself, so leave exactly the final part visible (hide or remove helper and tool bodies with reverse_body_set or by joining them).
+9. Context: answers over ${MAX_RESULT_CHARS} characters are cut, and the full answer is saved to a file named in the cut answer — read it with banana { tool: "bananascan_read", arguments: { path, offset } } when you need more. Prefer brief detail levels, section_render and reverse_body_review over full dumps; render pictures at 1024 px or less.
+10. Budget: about ${maxSteps} model turns in all. Group independent calls with banana_batch. When told the budget is nearly spent: make sure the best body is visible and valid, run a final reverse_body_review, and call finish.
+11. finish exactly once, honestly: status "met" only when the last reverse_body_review's plan verdict says met; otherwise "not_done" with what is still open. Report the review's own numbers — no rounding up.`
+}
+
+function agentTools() {
+  return [
+    {
+      name: 'banana',
+      description: 'Call one Banana Scan tool by name, e.g. guide_read, scan_qa, element_fit, section_cut, reverse_feature_add, reverse_body_review, view_render. Use banana_tools to read a tool\'s input schema before its first use.',
+      parameters: {
+        type: 'object',
+        properties: {
+          tool: { type: 'string', description: 'The Banana Scan tool name, with underscores (reverse_feature_add).' },
+          arguments: { type: 'object', description: 'The tool\'s arguments as its schema gives them; {} for none.' },
+        },
+        required: ['tool'],
+      },
+    },
+    {
+      name: 'banana_batch',
+      description: 'Run several Banana Scan tool calls in one go, in order (bananascan_batch). Stops at the first refused call unless stopOnError is false; a refused change rolls the batch back unless rollback is false. Pictures in a batch are written to files, not shown: call picture tools directly to see them.',
+      parameters: {
+        type: 'object',
+        properties: {
+          calls: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { tool: { type: 'string' }, arguments: { type: 'object' } },
+              required: ['tool'],
+            },
+          },
+          stopOnError: { type: 'boolean' },
+          rollback: { type: 'boolean' },
+          build: { type: 'string', enum: ['each', 'end'] },
+        },
+        required: ['calls'],
+      },
+    },
+    {
+      name: 'banana_tools',
+      description: 'Without names: every Banana Scan tool with a one-line description. With names: the full description and input schema of those tools (up to 12).',
+      parameters: { type: 'object', properties: { names: { type: 'array', items: { type: 'string' }, maxItems: 12 } } },
+    },
+    {
+      name: 'finish',
+      description: 'End the run. Call exactly once, after a final reverse_body_review.',
+      parameters: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['met', 'not_done'], description: 'met only when the last review\'s plan verdict says met.' },
+          summary: { type: 'string', description: 'What the part is, how it was modelled, and how it compares with the scan.' },
+          archetype: { type: 'string' },
+          tolerance: { type: 'number', description: 'T in mm, ± .' },
+          withinT: { type: 'number', description: 'The last review\'s score.withinT, %.' },
+          inferred: { type: 'array', items: { type: 'object', properties: { region: { type: 'string' }, evidence: { type: 'string' } }, required: ['region', 'evidence'] } },
+          skipped: { type: 'array', items: { type: 'object', properties: { region: { type: 'string' }, reason: { type: 'string' } }, required: ['region', 'reason'] } },
+          assumptions: { type: 'array', items: { type: 'string' } },
+          open: { type: 'array', items: { type: 'string' }, description: 'What is not done, with numbers.' },
+        },
+        required: ['status', 'summary'],
+      },
+    },
+  ]
+}
+
+function firstLine(s) {
+  return String(s || '').split(/(?<=\.)\s|\n/)[0].slice(0, 160)
+}
+
+function guardArgs(tool, args, jobDir) {
+  if (BLOCKED_TOOLS.has(tool)) return `${tool} is reserved for the pipeline: the scan is already open. Work on it as it is.`
+  if (args && typeof args.path === 'string' && tool !== 'bananascan_read') {
+    const p = path.resolve(path.isAbsolute(args.path) ? args.path : path.join(jobDir, 'input', args.path))
+    if (!p.startsWith(path.resolve(jobDir))) return `Write files only inside the job folder (${jobDir}).`
+  }
+  return null
+}
+
+/**
+ * Run the agent. Returns { finish, steps, usage, error? }.
+ * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, signal, log, onEvent }
+ */
+export async function runAgent(opts) {
+  const { engine, llm, job, maxSteps, signal, log = () => {}, onEvent = () => {} } = opts
+  const system = systemPrompt({ maxSteps })
+  const tools = agentTools()
+  const workDir = path.join(job.dir, 'agent')
+  const overflowDir = path.join(job.dir, 'input', 'banana-scan-work', 'answers')
+  fs.mkdirSync(workDir, { recursive: true })
+  fs.mkdirSync(overflowDir, { recursive: true })
+  const transcript = fs.createWriteStream(path.join(workDir, 'transcript.jsonl'), { flags: 'a' })
+  const record = (o) => transcript.write(`${JSON.stringify({ t: new Date().toISOString(), ...o })}\n`)
+
+  const usage = { input: 0, output: 0, cost: 0, costKnown: true, turns: 0 }
+  const opening = { role: 'user', content: [{ type: 'text', text: opts.context }] }
+  let messages = [opening]
+  let chars = opts.context.length
+  let finish = null
+  let warnedLow = false
+  let reviewed = false
+  let callNo = 0
+
+  const addUsage = (u) => {
+    usage.input += u.input
+    usage.output += u.output
+    if (u.cost === null) usage.costKnown = false
+    else usage.cost += u.cost
+    usage.turns++
+    onEvent({ type: 'usage', usage: { ...usage } })
+  }
+
+  const clip = (text, tool) => {
+    if (text.length <= MAX_RESULT_CHARS) return text
+    callNo++
+    const name = `${String(callNo).padStart(4, '0')}-${tool}.json`
+    fs.writeFileSync(path.join(overflowDir, name), text)
+    const rel = `banana-scan-work/answers/${name}`
+    return `${text.slice(0, MAX_RESULT_CHARS)}\n…[cut at ${MAX_RESULT_CHARS} of ${text.length} characters; the full answer is in ${rel} — read on with banana { tool: "bananascan_read", arguments: { path: "${rel}", offset: ${MAX_RESULT_CHARS} } }]`
+  }
+
+  async function execTool(call) {
+    const { name, args } = call
+    if (args?.__unparsed !== undefined) return { content: `Your arguments were not valid JSON: ${String(args.__unparsed).slice(0, 300)}`, isError: true }
+    if (name === 'banana_tools') {
+      const names = Array.isArray(args?.names) ? args.names : null
+      if (!names?.length) {
+        const lines = [...engine.tools.values()].filter((t) => !BLOCKED_TOOLS.has(t.name)).map((t) => `${t.name} — ${firstLine(t.description)}`)
+        return { content: lines.join('\n') }
+      }
+      const out = names.map((n) => {
+        const t = engine.tools.get(n)
+        return t ? { name: t.name, description: t.description, inputSchema: t.inputSchema } : { name: n, unknown: true }
+      })
+      return { content: clip(JSON.stringify(out), 'tools') }
+    }
+    if (name === 'banana') {
+      const tool = String(args?.tool || '')
+      const targs = args?.arguments && typeof args.arguments === 'object' ? args.arguments : {}
+      const blocked = guardArgs(tool, targs, job.dir)
+      if (blocked) return { content: blocked, isError: true }
+      if (!engine.hasTool(tool)) return { content: `No Banana Scan tool "${tool}". banana_tools lists them.`, isError: true }
+      try {
+        const r = await engine.call(tool, targs, { signal })
+        return { content: clip(r.text || JSON.stringify(r.json), tool), images: r.images }
+      } catch (err) {
+        if (err.code === 'cancelled') throw err
+        return { content: `Refused (${err.code}): ${err.message}`, isError: true }
+      }
+    }
+    if (name === 'banana_batch') {
+      const calls = Array.isArray(args?.calls) ? args.calls : []
+      for (const c of calls) {
+        const blocked = guardArgs(String(c.tool || ''), c.arguments ?? {}, job.dir)
+        if (blocked) return { content: `Call to ${c.tool}: ${blocked}`, isError: true }
+      }
+      const bargs = { calls: calls.map((c) => ({ tool: c.tool, arguments: c.arguments ?? {} })) }
+      for (const k of ['stopOnError', 'rollback', 'build']) if (args?.[k] !== undefined) bargs[k] = args[k]
+      try {
+        const r = await engine.call('bananascan_batch', bargs, { signal })
+        return { content: clip(r.text || JSON.stringify(r.json), 'batch'), images: r.images }
+      } catch (err) {
+        if (err.code === 'cancelled') throw err
+        return { content: `Refused (${err.code}): ${err.message}`, isError: true }
+      }
+    }
+    if (name === 'finish') return { content: 'Recorded.', finish: args }
+    return { content: `Unknown tool ${name}.`, isError: true }
+  }
+
+  async function handOver() {
+    log('Context is full: asking the model for a handover summary and starting a fresh context')
+    const ask = {
+      role: 'user',
+      content: [{ type: 'text', text: 'Your context is nearly full and will be reset. Write a handover for yourself: the part, T, the plan and regions, every feature built and what it fixed, the last review numbers, what is inferred and why, decisions taken, and the next steps. Plain text, no tool calls.' }],
+    }
+    const r = await llm.chat({ system, messages: [...messages, ask], tools: [], signal })
+    addUsage(r.usage)
+    record({ handover: r.text })
+    messages = [
+      opening,
+      { role: 'assistant', text: 'I worked on this part earlier; my handover follows.', toolCalls: [] },
+      {
+        role: 'user',
+        content: [{ type: 'text', text: `Your handover from the earlier context:\n\n${r.text}\n\nRead session_state and reverse_plan via the tools as needed, then carry on. ${maxSteps - usage.turns} turns remain.` }],
+      },
+    ]
+    chars = JSON.stringify(messages).length
+  }
+
+  try {
+    while (!finish) {
+      if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
+      const left = maxSteps - usage.turns
+      if (left <= 0) {
+        log('Step budget spent without finish')
+        break
+      }
+      if (!warnedLow && left <= Math.max(6, Math.round(maxSteps * 0.1))) {
+        warnedLow = true
+        messages.push({ role: 'user', content: [{ type: 'text', text: `Budget: ${left} turns left. Wrap up now: the best body visible and valid (reverse_body_check), a final reverse_body_review, then finish.` }] })
+      }
+      if (chars > CONTEXT_CHAR_LIMIT) await handOver()
+
+      const r = await llm.chat({ system, messages, tools, signal })
+      addUsage(r.usage)
+      const assistant = { role: 'assistant', text: r.text, toolCalls: r.toolCalls, raw: r.raw }
+      messages.push(assistant)
+      chars += (r.text?.length ?? 0) + JSON.stringify(r.toolCalls).length
+      record({ assistant: r.text, toolCalls: r.toolCalls, usage: r.usage })
+      if (r.text?.trim()) onEvent({ type: 'thought', text: r.text.trim().slice(0, 2000) })
+
+      if (!r.toolCalls.length) {
+        // A turn with no tool call: nudge once toward tools or finish.
+        messages.push({ role: 'user', content: [{ type: 'text', text: 'Nobody reads the chat during the run. Continue with tool calls, or call finish if you are done.' }] })
+        chars += 100
+        continue
+      }
+
+      const results = []
+      let images = []
+      for (const call of r.toolCalls) {
+        const label = call.name === 'banana' ? call.args?.tool : call.name === 'banana_batch' ? `batch(${(call.args?.calls ?? []).map((c) => c.tool).join(', ')})` : call.name
+        onEvent({ type: 'tool', name: label, args: call.name === 'banana' ? call.args?.arguments : undefined })
+        const t0 = Date.now()
+        const out = await execTool(call)
+        record({ tool: call.name, args: call.args, ms: Date.now() - t0, isError: Boolean(out.isError), result: out.content.slice(0, 4000), images: out.images?.length ?? 0 })
+        if (out.isError) onEvent({ type: 'tool_error', name: label, text: out.content.slice(0, 400) })
+        if (out.finish) finish = out.finish
+        results.push({ id: call.id, name: call.name, content: out.content, isError: Boolean(out.isError) })
+        for (const img of out.images ?? []) {
+          fs.writeFileSync(path.join(workDir, `view-${Date.now()}.${img.mime.split('/')[1] || 'png'}`), Buffer.from(img.data, 'base64'))
+          onEvent({ type: 'image', mime: img.mime })
+          images.push(img)
+        }
+      }
+      if (images.length > MAX_IMAGES_PER_TURN) images = images.slice(-MAX_IMAGES_PER_TURN)
+      if (images.length && !llm.vision) {
+        results[results.length - 1].content += '\n(Pictures were returned but this model is set up without vision; they are not shown. Rely on the numbers.)'
+        images = []
+      }
+      messages.push({ role: 'tool', results, images })
+      chars += results.reduce((n, x) => n + x.content.length, 0) + images.length * IMAGE_CHAR_COST
+
+      // A second opinion once, before accepting a finish that is not met.
+      if (finish && opts.reviewer && !reviewed && finish.status !== 'met' && maxSteps - usage.turns > 8) {
+        reviewed = true
+        const advice = await secondOpinion({ engine, reviewer: opts.reviewer, finish, signal, log, addUsage })
+        if (advice) {
+          record({ reviewer: advice })
+          onEvent({ type: 'thought', text: `Second opinion (${opts.reviewer.label}):\n${advice.slice(0, 1500)}` })
+          finish = null
+          messages.push({
+            role: 'user',
+            content: [{ type: 'text', text: `A second model (${opts.reviewer.label}) reviewed the part against the scan and suggests:\n\n${advice}\n\nApply what the scan's evidence supports — check each claim with a measurement first — then review again and call finish once more.` }],
+          })
+        }
+      }
+    }
+  } catch (err) {
+    transcript.end()
+    if (err.code === 'cancelled') throw err
+    return { finish, usage, error: err.message || String(err) }
+  }
+  transcript.end()
+  return { finish, usage }
+}
+
+async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage }) {
+  try {
+    log(`Asking the second-opinion model (${reviewer.label})`)
+    const review = await engine.call('reverse_body_review', { picture: true, inline: true }, { signal })
+    const views = await engine.call('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1024, height: 768 }, { signal }).catch(() => null)
+    const images = [...review.images, ...(views?.images ?? [])].slice(0, 4)
+    const r = await reviewer.chat({
+      system: 'You are a senior CAD engineer reviewing a reverse-engineered part against its 3D scan. Be specific and brief: name concrete, checkable corrections (missing features, wrong radii, wrong form, inferred geometry that the evidence contradicts or that should be inferred from symmetry or patterns). Up to 8 numbered points. No pleasantries.',
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: `The modeller's own finish:\n${JSON.stringify(finish, null, 1).slice(0, 6000)}\n\nThe latest review (the volume error and deviation places):\n${(review.text || '').slice(0, 9000)}` },
+            ...images.map((i) => ({ type: 'image', mime: i.mime, data: i.data })),
+          ],
+        },
+      ],
+      tools: [],
+      signal,
+    })
+    addUsage(r.usage)
+    return r.text?.trim() || null
+  } catch (err) {
+    log(`Second opinion failed: ${err.message}`)
+    return null
+  }
+}

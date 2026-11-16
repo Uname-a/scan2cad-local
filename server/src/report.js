@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// <part>_REPORT.md: the target, what was reached, how it was built, and every
+// inferred, skipped or open region — stated, never rounded up.
+
+import fs from 'node:fs'
+
+const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
+
+export function renderReport(r) {
+  const f = r.agent?.finish
+  const L = []
+  L.push(`# ${r.name} — scan to CAD report`, '')
+  L.push(`**Verdict: ${r.status === 'done' ? 'met' : 'not done'}** · route: ${r.route}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
+  L.push('| | |', '|---|---|')
+  L.push(`| Scan | ${r.scanFile} — ${r.scan?.triangles ?? '—'} triangles, ${n(r.scan?.size, 1)} mm across |`)
+  L.push(`| Tolerance T | ±${n(r.tolerance?.T)} mm (${r.tolerance?.why ?? ''}) |`)
+  L.push(`| Within T | ${n(r.review?.withinT, 1)} % of the scan${f?.withinT !== undefined ? ` (model reported ${n(f.withinT, 1)} %)` : ''} |`)
+  L.push(`| RMS / p95 | ${n(r.review?.rms)} / ${n(r.review?.p95)} mm |`)
+  L.push(`| Missing / excess volume | ${n(r.review?.missing?.volume, 1)} / ${n(r.review?.excess?.volume, 1)} mm³ |`)
+  if (r.stl) L.push(`| STL check | ${r.stl.manifold ? 'watertight' : 'NOT watertight'}, ${r.stl.triangles} triangles, ${n(r.stl.volume, 2)} mm³ (solid ${n(r.stl.bodyVolume, 2)} mm³) |`)
+  if (r.agent?.usage) {
+    const u = r.agent.usage
+    L.push(`| Model use | ${u.turns} turns, ${u.input} in / ${u.output} out tokens${u.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''} |`)
+  }
+  L.push('')
+  L.push('## Scan check', '')
+  L.push(`- Noise (median / p90): ${n(r.qa?.noise?.median, 4)} / ${n(r.qa?.noise?.p90, 4)} mm`)
+  L.push(`- Open rims: ${r.qa?.rims ?? '—'}${r.qa?.sheet ? ` · sheet gauge ${n(r.qa.sheet)} mm` : ''}`)
+  for (const note of r.qa?.notes ?? []) L.push(`- ${note}`)
+  L.push(`- Alignment: ${r.align?.note ?? '—'}`)
+  if (r.prep?.length) {
+    L.push('', '## Repairs on the mesh', '')
+    for (const p of r.prep) L.push(`- ${p.step}${p.note ? ` — ${p.note}` : ''}`)
+  }
+  L.push('', '## How it was built', '')
+  if (f?.summary) L.push(f.summary, '')
+  if (r.profile) {
+    L.push(`Profile route: a mid-section profile extruded across each axis — ${r.profile.tried.map((t) => `${t.axis.toUpperCase()} ${n(t.withinT, 1)} %`).join(', ')} — kept ${r.profile.combined ? `${r.profile.combined.axes.map((a) => a.toUpperCase()).join(' ∩ ')} intersected (${n(r.profile.combined.withinT, 1)} %)` : r.profile.kept.toUpperCase()}.`)
+    if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map((x) => `R${x.radius} ×${x.edges}`).join(', ')}.`)
+    L.push('')
+  }
+  if (f?.archetype) L.push(`Archetype: ${f.archetype}`, '')
+  if (f?.inferred?.length) {
+    L.push('## Inferred (not seen by the scanner)', '', '| Region | Evidence |', '|---|---|')
+    for (const i of f.inferred) L.push(`| ${i.region} | ${i.evidence} |`)
+    L.push('')
+  }
+  if (f?.skipped?.length) {
+    L.push('## Skipped', '', '| Region | Reason |', '|---|---|')
+    for (const i of f.skipped) L.push(`| ${i.region} | ${i.reason} |`)
+    L.push('')
+  }
+  if (f?.assumptions?.length) {
+    L.push('## Decisions taken without asking', '')
+    for (const a of f.assumptions) L.push(`- ${a}`)
+    L.push('')
+  }
+  const open = [...(f?.open ?? [])]
+  if (r.review?.places?.length) {
+    L.push('## Largest remaining deviations', '', '| # | Kind | mm³ | Depth mm | Where |', '|---|---|---|---|---|')
+    for (const p of r.review.places) L.push(`| ${p.n} | ${p.kind} | ${n(p.mm3, 0)} | ${n(p.maxDepth, 2)} | (${(p.at ?? []).map((x) => n(x, 1)).join(', ')}) |`)
+    L.push('')
+  }
+  if (open.length) {
+    L.push('## Open', '')
+    for (const o of open) L.push(`- ${o}`)
+    L.push('')
+  }
+  if (r.warnings?.length) {
+    L.push('## Warnings', '')
+    for (const w of r.warnings) L.push(`- ${w}`)
+    L.push('')
+  }
+  L.push('## Files', '')
+  if (r.step) L.push(`- ${r.step.file} — the solid for CAD`)
+  if (r.stl) L.push(`- ${r.stl.file} — for printing`)
+  L.push('- *.bananascan — the Banana Scan project (open it in Banana Scan to continue by hand)')
+  L.push('- *_deviation.png, *_views.png — the model against the scan')
+  return `${L.join('\n')}\n`
+}
+
+export function writeReport(file, result) {
+  fs.writeFileSync(file, renderReport(result))
+}

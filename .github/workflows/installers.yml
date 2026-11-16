@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Build the Windows and Linux installers. Runs by hand (workflow_dispatch) only.
+name: installers
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Engine
+        shell: bash
+        run: |
+          git clone https://github.com/Uname-a/banana-scan.git engine
+          git -C engine checkout dev
+          cd engine && npm ci --no-audit --no-fund && npm --prefix mcp ci --omit=dev --no-audit --no-fund && npx vite build
+      - name: Service and shell
+        shell: bash
+        run: |
+          npm --prefix server ci --omit=dev --no-audit --no-fund
+          npm --prefix desktop ci --no-audit --no-fund
+      - name: Tests
+        shell: bash
+        run: cd server && npm ci --no-audit --no-fund && npm test
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        run: cd desktop && npx electron-builder --win --publish never
+      - name: Installers (Linux)
+        if: runner.os == 'Linux'
+        run: cd desktop && npx electron-builder --linux --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ runner.os }}
+          path: |
+            dist-desktop/*.exe
+            dist-desktop/*.AppImage
+            dist-desktop/*.deb

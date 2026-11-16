@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Installers for Scan2CAD Local. The service and the Banana Scan engine ship as
+# plain files beside the app (resources/server, resources/engine): the engine's
+# agent server runs as a child process and needs real paths, not an asar.
+appId: local.scan2cad.app
+productName: Scan2CAD Local
+copyright: AGPL-3.0-only — built on Banana Scan (a fork of ScanRuler)
+directories:
+  output: ../dist-desktop
+  buildResources: build
+asar: true
+# Copies the service's and the agent server's node_modules into resources/.
+afterPack: build/after-pack.cjs
+files:
+  - main.cjs
+  - engine-window.cjs
+  - preload.cjs
+  - package.json
+  - build/icon.png
+extraResources:
+  - from: ../server
+    to: server
+    filter:
+      - src/**
+      - public/**
+      - package.json
+  - from: ../engine/dist
+    to: engine/dist
+  - from: ../engine/mcp
+    to: engine/mcp
+    filter:
+      - bin/**
+      - src/**
+      - package.json
+      - LICENSE
+  - from: ../engine/LICENSE
+    to: LICENSE
+  - from: ../SOURCE.md
+    to: SOURCE.md
+  - from: ../tools
+    to: tools
+icon: build/icon.png
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: Scan2CAD-Local-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Scan2CAD Local
+  license: ../engine/LICENSE
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Graphics
+  maintainer: Scan2CAD Local <noreply@scan2cad.invalid>
+  executableName: scan2cad-local
+  synopsis: Scan to STEP, locally
+  description: Drag a 3D scan in (Revopoint Revo Scan exports and others) and get a STEP part out, rebuilt by Banana Scan and an AI model of your choice.
+  artifactName: Scan2CAD-Local-${version}-${arch}.${ext}
+deb:
+  depends:
+    - libnss3
+    - libgtk-3-0
+    - libxss1
+    - libasound2 | libasound2t64

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Where everything lives. The workspace root is the folder above server/;
+// every path can be moved with an environment variable so tests run in a
+// scratch folder without touching real jobs or keys.
+
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+
+export const ROOT = process.env.SCANLOCAL_ROOT || path.resolve(here, '..', '..')
+export const ENGINE_DIR = process.env.SCANLOCAL_ENGINE_DIR || path.join(ROOT, 'engine')
+export const ENGINE_DIST = path.join(ENGINE_DIR, 'dist')
+export const MCP_BIN = path.join(ENGINE_DIR, 'mcp', 'bin', 'banana-scan-mcp.js')
+export const DATA_DIR = process.env.SCANLOCAL_DATA_DIR || ROOT
+export const JOBS_DIR = process.env.SCANLOCAL_JOBS_DIR || path.join(DATA_DIR, 'jobs')
+export const INBOX_DIR = process.env.SCANLOCAL_INBOX_DIR || path.join(DATA_DIR, 'inbox')
+/** Keys, the engine token and the browser profile: per user, never in a shared folder. */
+export const CONFIG_DIR = process.env.SCANLOCAL_CONFIG_DIR || path.join(DATA_DIR, 'config')
+export const SETTINGS_FILE = path.join(CONFIG_DIR, 'settings.json')
+export const MCP_CONFIG_DIR = path.join(CONFIG_DIR, 'mcp')
+export const BROWSER_PROFILE = path.join(CONFIG_DIR, 'browser-profile')
+export const PUBLIC_DIR = path.resolve(here, '..', 'public')
+export const TOOLS_DIR = path.join(ROOT, 'tools')
+
+/** Loopback only: the service, the engine's port and the browser's debug
+ *  port are never reachable from another machine. */
+export const HOST = '127.0.0.1'
+export const PORT = Number(process.env.SCANLOCAL_PORT || 8470)
+export const ENGINE_PORT = Number(process.env.SCANLOCAL_ENGINE_PORT || 7417)
+export const CDP_PORT = Number(process.env.SCANLOCAL_CDP_PORT || 9433)

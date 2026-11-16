@@ -126,8 +126,8 @@ export async function runPipeline(job, ctx) {
   const inputDir = path.join(job.dir, 'input')
   const outDir = path.join(job.dir, 'out')
   fs.mkdirSync(outDir, { recursive: true })
-  // The scan's points of an earlier run are in that run's pose: written again.
-  fs.rmSync(path.join(job.dir, 'scan-points.ply'), { force: true })
+  // A run starts clean: nothing the last run made may pass for this one's.
+  clearRun(job.dir)
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
   const call = (tool, args) => engine.call(tool, args, { signal })
@@ -347,6 +347,23 @@ export async function runPipeline(job, ctx) {
     exportStl: s.pipeline.exportStl,
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
   })
+}
+
+/** What a run makes in the job folder, beside out/ — written again by every run. */
+const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply']
+
+/**
+ * Clear what the last run made before a new one: every file in out/ (the
+ * STEP, STL, pictures, report, the project and the copy as built) and the
+ * run's files beside it. Otherwise a run that fails leaves the last one's
+ * results looking like its own, and "Back to the part as built" opens the
+ * last run's part. The input, the job record, its log and the model's
+ * transcripts stay.
+ */
+export function clearRun(dir) {
+  const out = path.join(dir, 'out')
+  if (fs.existsSync(out)) for (const f of fs.readdirSync(out)) fs.rmSync(path.join(out, f), { recursive: true, force: true })
+  for (const f of RUN_FILES) fs.rmSync(path.join(dir, f), { force: true })
 }
 
 /** The project a finished job saved, and the copy kept of it as first built. */

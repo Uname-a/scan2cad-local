@@ -100,3 +100,22 @@ test('the edits go to Banana Scan as its commands, the sketch handed back whole 
   assert.equal(sketchUpdate[1].set.sketch.constraints.find((c) => c.id === 35).value, 15)
   assert.equal(sketchUpdate[1].set.sketch.entities.length, 2)
 })
+
+test('a new run clears what the last one made, and keeps the input, the record, the log and transcripts', async () => {
+  const fs = await import('node:fs')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const { clearRun } = await import('../src/pipeline.js')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-clear-'))
+  const put = (p) => {
+    fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true })
+    fs.writeFileSync(path.join(dir, p), 'x')
+  }
+  const kept = ['input/part.stl', 'job.json', 'log.jsonl', 'agent/transcript.jsonl']
+  const cleared = ['out/part.step', 'out/part.stl', 'out/part_REPORT.md', 'out/part.bananascan', 'out/part_as-built.bananascan', 'out/part_model.png', 'result.json', 'model.json', 'review.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply']
+  for (const p of [...kept, ...cleared]) put(p)
+  clearRun(dir)
+  for (const p of kept) assert.ok(fs.existsSync(path.join(dir, p)), `${p} kept`)
+  for (const p of cleared) assert.ok(!fs.existsSync(path.join(dir, p)), `${p} cleared`)
+  assert.ok(fs.existsSync(path.join(dir, 'out')), 'out/ itself stays')
+})

@@ -127,6 +127,21 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 
 "Where": **app** is this repository; **engine** is Banana Scan, in its own repository.
 
+### Fix and maintain first
+
+Found in a review of the project on 16 November 2026, after the features above were built.
+
+| # | What | Why |
+|---|---|---|
+| F1 | **Run the tests on every push** | The service's tests (66) run only when the installers are built by hand, so a change that breaks them can sit unnoticed. A small workflow runs them on each push; it needs no engine. |
+| F2 | **Release a new version** | The version has been 0.1.0 since the start, and the installer on this computer predates today's features. Bump it, write the changes since, and build both installers with the workflow. |
+| F3 | **Test with a real AI model** | Only scripted models have run the agent features built today: instructions after a run, axes, the new prompts. The test waits for the capped OpenRouter key (6.1 Sol): a full run on the bracket and two instructions, about $2–4. |
+| F4 | **Tests for the job queue** | A change that fails and restores the part, jobs waiting for their axes, runs again in other units or axes, the service stopping mid-change: checked by hand today, not by tests. |
+| F5 | **Say when a job waits or finishes** | A desktop notification and a taskbar badge. A job waiting for its axes in an overnight Inbox batch sits unnoticed today. |
+| F6 | **Take the cloud key in the setup** | Choosing "A cloud provider" in the setup sends you to Settings afterwards. Take the key there, stored with item 2's secure store. |
+
+Fixed in the same review: a new run now clears what the last one made. Before, a run that failed partway showed the previous run's STEP, STL, report and part as its own, and after a run again, "Back to the part as built" could open the previous run's part, in its old pose or units.
+
 ### Next
 
 | # | Feature | Where | From | Notes |

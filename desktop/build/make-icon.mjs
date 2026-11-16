@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Render the SVG icon to build/icon.png (512 px, transparent) with headless Chrome or Edge.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'

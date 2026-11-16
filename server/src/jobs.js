@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Jobs: a folder each under jobs/ (input/, out/, job.json, log.jsonl), run one
 // at a time — the engine has one page — in the order they were started.
 // Listeners get every change and log line (the UI's live view).

@@ -1,31 +1,113 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-// electron-builder leaves node_modules out of extraResources whatever the
-// filter says. The service and the engine's agent server run from
-// resources/ as plain Node, so their dependencies are copied in here.
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// After electron-builder lays out the app:
+// - copy in the service's and the engine's agent-server node_modules
+//   (electron-builder leaves node_modules out of extraResources whatever the
+//   filter says, and both run from resources/ as plain Node), never dropping a
+//   package's licence or notice file;
+// - list every bundled package with its version and licence
+//   (resources/THIRD-PARTY-NOTICES.txt);
+// - ship Banana Scan's complete source for the exact commit built
+//   (resources/engine-source.zip, resources/ENGINE-SOURCE.txt) and its licence
+//   (resources/engine/LICENSE): it is AGPL-3.0, and whoever gets the app gets
+//   its source. A build refuses to run from an engine with uncommitted changes,
+//   since that source would not match.
 const fs = require('node:fs')
 const path = require('node:path')
+const { execFileSync } = require('node:child_process')
 
 const root = path.resolve(__dirname, '..', '..')
+const engine = path.join(root, 'engine')
 const COPIES = [
   ['server/node_modules', 'server/node_modules'],
   ['engine/mcp/node_modules', 'engine/mcp/node_modules'],
 ]
 const SKIP = /[\\/](test|tests|__tests__|\.github|docs?|examples?)[\\/]|\.(map|md|ts)$/i
+const LEGAL = /^(licen[cs]e|notice|copying|authors|patents)([.-].*)?$/i
+
+function keep(p) {
+  if (LEGAL.test(path.basename(p))) return true
+  if (!SKIP.test(p)) return true
+  if (p.endsWith('.js') || p.endsWith('.json')) return true
+  return !fs.statSync(p).isFile()
+}
+
+function packagesIn(dir, out = []) {
+  if (!fs.existsSync(dir)) return out
+  for (const name of fs.readdirSync(dir)) {
+    if (name.startsWith('.')) continue
+    const p = path.join(dir, name)
+    if (name.startsWith('@')) {
+      packagesIn(p, out)
+      continue
+    }
+    const pj = path.join(p, 'package.json')
+    if (fs.existsSync(pj)) {
+      try {
+        const j = JSON.parse(fs.readFileSync(pj, 'utf8'))
+        const lic = typeof j.license === 'string' ? j.license : j.license?.type ?? (Array.isArray(j.licenses) ? j.licenses.map((l) => l.type ?? l).join(' OR ') : 'see package')
+        out.push({ name: j.name ?? name, version: j.version ?? '', license: lic })
+      } catch {
+        /* not a package */
+      }
+    }
+    packagesIn(path.join(p, 'node_modules'), out)
+  }
+  return out
+}
+
+function git(...args) {
+  return execFileSync('git', ['-C', engine, ...args], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024 })
+}
 
 exports.default = async function afterPack(context) {
   const resources = context.electronPlatformName === 'darwin'
     ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
     : path.join(context.appOutDir, 'resources')
+
+  // Banana Scan's source must be the source of what ships.
+  const dirty = git('status', '--porcelain', '--untracked-files=no').toString().trim()
+  if (dirty) throw new Error(`engine/ has uncommitted changes; commit them first, or the bundled source would not match the build:\n${dirty}`)
+  const commit = git('rev-parse', 'HEAD').toString().trim()
+
   for (const [from, to] of COPIES) {
     const src = path.join(root, from)
     const dst = path.join(resources, to)
     if (!fs.existsSync(src)) throw new Error(`Missing ${src}: run the setup script first.`)
     fs.rmSync(dst, { recursive: true, force: true })
-    fs.cpSync(src, dst, {
-      recursive: true,
-      dereference: true,
-      // Keep type declarations' siblings small; never drop a .js file.
-      filter: (p) => !(SKIP.test(p) && !p.endsWith('.js') && !p.endsWith('.json') && fs.statSync(p).isFile()),
-    })
+    fs.cpSync(src, dst, { recursive: true, dereference: true, filter: keep })
   }
+
+  fs.writeFileSync(path.join(resources, 'engine-source.zip'), git('archive', '--format=zip', `--prefix=banana-scan-${commit.slice(0, 7)}/`, 'HEAD'))
+  fs.writeFileSync(
+    path.join(resources, 'ENGINE-SOURCE.txt'),
+    [
+      'Banana Scan — the engine this app runs as a separate program — is free software',
+      'under the GNU Affero General Public License v3 (engine/LICENSE).',
+      '',
+      `Version in this app: commit ${commit}`,
+      'Complete corresponding source: engine-source.zip, beside this file, and',
+      `https://github.com/Uname-a/banana-scan/tree/${commit}`,
+      '',
+    ].join('\n'),
+  )
+  fs.copyFileSync(path.join(engine, 'LICENSE'), path.join(resources, 'engine', 'LICENSE'))
+
+  const sections = COPIES.map(([, to]) => {
+    const pkgs = packagesIn(path.join(resources, to))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
+      .filter((p, i, all) => i === 0 || p.name !== all[i - 1].name || p.version !== all[i - 1].version)
+    return [`${to.replace(/\\/g, '/')} (${pkgs.length} packages; each keeps its licence file in its folder)`, ...pkgs.map((p) => `  ${p.name}@${p.version}  ${p.license}`)].join('\n')
+  })
+  fs.writeFileSync(
+    path.join(resources, 'THIRD-PARTY-NOTICES.txt'),
+    [
+      'Scan2CAD Local — third-party components (see NOTICE.md)',
+      '',
+      `Banana Scan, commit ${commit}  AGPL-3.0-only  (engine/LICENSE, source in engine-source.zip)`,
+      'Electron and Chromium  MIT and others  (LICENSE.electron.txt, LICENSES.chromium.html beside the executable)',
+      '',
+      ...sections,
+      '',
+    ].join('\n'),
+  )
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The Banana Scan page in a window of the app itself — hidden unless the
 // person wants to watch — instead of a separate Chrome. It offers what the
 // service's Engine expects of a page host: open(url), acceptAgentWarning(),

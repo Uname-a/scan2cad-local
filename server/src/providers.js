@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The LLM providers the service knows. "openai" kind means an
 // OpenAI-compatible /chat/completions API with function tools, which covers
 // OpenRouter, OpenAI, Gemini's compatibility endpoint, DeepSeek, xAI,

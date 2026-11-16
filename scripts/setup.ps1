@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 # Set up the workspace for development or for building the installers (Windows).
 #   powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 [-PointClouds]
 # -PointClouds also makes a Python venv with Open3D for meshing point-cloud exports.

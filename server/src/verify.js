@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // An independent check of the exported STL, in plain JavaScript: every edge
 // shared by exactly two triangles (watertight and manifold) and the volume it
 // encloses — compared with the STEP body's volume by the pipeline. Nothing

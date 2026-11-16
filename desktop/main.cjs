@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Scan2CAD Local, the desktop app: the scanlocal service in the main process,
 // the Banana Scan engine page in a hidden window of its own, and the UI in
 // the main window. Everything listens on 127.0.0.1 only.
@@ -13,6 +13,10 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
+
+// A second, separate copy (a test beside an installed app): its own profile, so
+// its own single-instance lock and settings. Ports: SCANLOCAL_PORT, _ENGINE_PORT, _CDP_PORT.
+if (process.env.SCANLOCAL_USER_DATA) app.setPath('userData', process.env.SCANLOCAL_USER_DATA)
 
 const packaged = app.isPackaged
 const resources = packaged ? process.resourcesPath : path.resolve(__dirname, '..')
@@ -114,6 +118,7 @@ function buildMenu() {
       submenu: [
         { label: 'Open log file', click: () => shell.openPath(logFile()) },
         { label: 'Open settings folder', click: () => shell.openPath(process.env.SCANLOCAL_CONFIG_DIR) },
+        { label: 'Third-party notices', click: () => shell.openPath(path.join(resources, 'NOTICE.md')) },
         { type: 'separator' },
         {
           label: 'About Scan2CAD Local',
@@ -123,8 +128,11 @@ function buildMenu() {
               title: 'Scan2CAD Local',
               message: `Scan2CAD Local ${app.getVersion()}`,
               detail:
-                'Scan to STEP on this computer, built on Banana Scan (a fork of ScanRuler by Stefan Hermann, CNC Kitchen).\n\n' +
-                'Free software under the GNU AGPL v3: you may get, change and share its source. The license and source notes are in the installed resources folder (LICENSE, SOURCE.md).',
+                'Scan to STEP on this computer. Proprietary software, © 2026 Uname-a. All rights reserved (LICENSE).\n\n' +
+                'It runs Banana Scan, a fork of ScanRuler by Stefan Hermann (CNC Kitchen), as a separate program. ' +
+                'Banana Scan is free software under the GNU AGPL v3: its complete source comes with this app ' +
+                '(resources/engine-source.zip) and is at github.com/Uname-a/banana-scan. ' +
+                'Help → Third-party notices lists every component and its licence.',
             }),
         },
       ],

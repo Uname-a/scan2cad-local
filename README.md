@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
 # Scan2CAD Local
 
 Drag a 3D scan in, get a STEP part out, on your own computer.
@@ -141,4 +141,18 @@ Without the secret, the workflow stops at its first step and says so.
 
 ## License
 
-AGPL-3.0. See `SOURCE.md` for where the source of each part lives.
+Scan2CAD Local (`server/`, `desktop/`, `tools/`, `scripts/`) is proprietary,
+© 2026 Uname-a: see `LICENSE`.
+
+Banana Scan, the engine in `engine/`, is a separate program and stays free
+software under the GNU AGPL v3. The app starts it as its own process and talks
+to it only through its agent server's public protocol (MCP) and the page's
+WebSocket. Every installer carries Banana Scan's complete source for the exact
+commit it was built from (`resources/engine-source.zip`,
+`resources/ENGINE-SOURCE.txt`) and its licence; the build refuses to run from
+an engine with uncommitted changes, so that source always matches. `NOTICE.md`
+and the generated `resources/THIRD-PARTY-NOTICES.txt` list every third-party
+component and its licence.
+
+Keep it that way: no Banana Scan code or guide text copied into the app's
+folders, and Banana Scan changes made in its own repository.

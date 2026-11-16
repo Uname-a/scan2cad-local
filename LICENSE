@@ -1,0 +1,30 @@
+Scan2CAD Local — proprietary software
+Copyright (c) 2026 Uname-a. All rights reserved.
+
+This software — everything in this repository and in the installed app except
+the third-party components listed in NOTICE.md — is proprietary and
+confidential. No licence is granted to copy, modify, distribute, sublicense,
+sell, rent, decompile or reverse engineer it, except under a written agreement
+with the copyright holder, or as far as applicable law allows despite this
+notice.
+
+Third-party components are not covered by this notice and keep their own
+licences, listed in NOTICE.md:
+
+- Banana Scan, which the app runs as a separate program (resources/engine in
+  the installed app), is free software under the GNU Affero General Public
+  License v3. Its complete source code comes with the app
+  (resources/engine-source.zip) and is published at
+  https://github.com/Uname-a/banana-scan. Nothing in this notice limits the
+  rights that licence gives you in Banana Scan.
+- Electron, Chromium and the npm packages the app includes are under their own
+  licences (MIT, ISC, Apache-2.0, BSD and others). Where one of them requires
+  that you may modify it, or reverse engineer the app to debug such changes
+  (the LGPL parts of Chromium, for instance), that permission applies as far
+  as that licence requires.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

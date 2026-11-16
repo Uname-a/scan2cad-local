@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 # Build the Windows installer: dist-desktop\Scan2CAD-Local-Setup-<version>.exe
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot

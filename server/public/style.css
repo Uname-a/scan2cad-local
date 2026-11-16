@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-only */
+/* SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary */
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --dim: #5f6b7a; --line: #e2e6eb;
   --accent: #1f6feb; --accent-ink: #fff; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --soft: #eef3fd;
@@ -103,3 +103,6 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; }
 .tabs button.on { border-bottom-color: var(--accent); color: var(--accent); }
 hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.picker { display: grid; gap: 6px; margin: -2px 0 6px; }
+.picker select { height: auto; min-height: 180px; padding: 4px; overflow-y: auto; font-size: 13px; }
+.picker select option { padding: 3px 6px; border-radius: 4px; }

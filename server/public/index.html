@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -101,8 +101,12 @@
       <label>Provider <select id="s-provider"></select></label>
       <label id="s-key-wrap">API key <input id="s-key" type="password" autocomplete="off" placeholder="paste a key"> <small id="s-key-state" class="dim"></small></label>
       <label id="s-base-wrap">Base URL <input id="s-base" type="url" placeholder="https://…/v1"></label>
-      <label>Model <span class="inline"><input id="s-model" list="s-models" placeholder="pick or type a model id"><button type="button" id="s-load-models" class="ghost">Load list</button></span></label>
-      <datalist id="s-models"></datalist>
+      <label>Model <span class="inline"><input id="s-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="s-load-models" class="ghost">Load list</button></span></label>
+      <!-- A list in the page, not a <datalist>: Electron's datalist popup does not scroll, and OpenRouter lists hundreds. -->
+      <div class="picker" id="s-picker" hidden>
+        <input id="s-models-filter" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
+        <select id="s-models" size="9" aria-label="Models"></select>
+      </div>
       <small id="s-models-note" class="dim"></small>
       <div class="two">
         <label>Turn budget <input id="s-steps" type="number" min="5" max="1000"></label>
@@ -117,8 +121,12 @@
       <p class="dim">A second model (any provider) looks at the finished part against the scan: the deviation map and pictures. It suggests corrections, which the first model checks and applies. It runs once per job, only when the target wasn't met.</p>
       <label class="row"><input type="checkbox" id="r-enabled"> Ask a second model</label>
       <label>Provider <select id="r-provider"></select></label>
-      <label>Model <input id="r-model" list="r-models" placeholder="model id"></label>
-      <datalist id="r-models"></datalist>
+      <label>Model <span class="inline"><input id="r-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="r-load-models" class="ghost">Load list</button></span></label>
+      <div class="picker" id="r-picker" hidden>
+        <input id="r-models-filter" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
+        <select id="r-models" size="9" aria-label="Models"></select>
+      </div>
+      <small id="r-models-note" class="dim"></small>
       <p class="dim small">The second model uses that provider's key from the AI model tab.</p>
       <div class="row"><button type="button" id="r-test" class="ghost">Test it</button> <span id="r-test-out" class="dim"></span></div>
     </section>

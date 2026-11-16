@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The local service: the UI's static files and a small JSON API, on
 // 127.0.0.1 only. The desktop app runs it in its main process; `npm start`
 // runs it on its own (a headless Linux box, say, with Chrome for the page).

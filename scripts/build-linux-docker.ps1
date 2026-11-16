@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 # Build the Linux AppImage and .deb from Windows, in electron-builder's Docker image.
 # The desktop folder's node_modules stay Windows': the container gets its own in a volume.
 $ErrorActionPreference = 'Stop'

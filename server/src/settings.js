@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Settings, kept in config/settings.json beside the workspace (gitignored).
 // API keys are stored here in plain text on this computer only, and never
 // sent back to the browser: the UI sees whether a key is set and its last

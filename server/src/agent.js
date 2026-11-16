@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The LLM agent: a model drives Banana Scan through the engine, following the
 // app's own guides (guide_read "model" and "scan-to-cad", written for an
 // agent), to rebuild the scan as a parametric solid — and to predict what the

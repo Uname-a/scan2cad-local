@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The UI: drop scans, follow jobs live (server-sent events), get the files.
 
 const $ = (s) => document.querySelector(s)
@@ -295,7 +295,12 @@ function showProviderFields() {
   $('#s-key-state').textContent = k?.hasKey ? `saved key …${k.last4}${k.fromEnv ? ' (from environment)' : ''}` : p.keyUrl ? 'get one from your provider' : ''
   $('#s-base').value = k?.baseUrl || p.baseUrl
   $('#s-base-wrap').hidden = !['custom', 'ollama', 'lmstudio'].includes(id) && !$('#s-base').value.includes('localhost')
-  $('#s-model').placeholder = p.defaultModel ? `default: ${p.defaultModel}` : 'pick or type a model id'
+  $('#s-model').placeholder = p.defaultModel ? `default: ${p.defaultModel}` : 'pick from the list or type a model id'
+  // Another provider's list no longer applies.
+  if (pickers.s) {
+    pickers.s.box.hidden = true
+    pickers.s.note.textContent = ''
+  }
 }
 function openSettings(tab = 'model') {
   const s = state.settings
@@ -363,19 +368,63 @@ async function saveSettings() {
 }
 $('#s-save').onclick = () => saveSettings().catch((e) => ($('#s-saved').textContent = e.message))
 
-async function loadModels(provider, listEl, noteEl) {
-  if (noteEl) noteEl.textContent = 'Loading…'
-  try {
-    const { models } = await api(`/api/models?provider=${provider}`)
-    listEl.innerHTML = models.filter((m) => m.tools !== false).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}${m.vision ? ' · images' : ''}</option>`).join('')
-    if (noteEl) noteEl.textContent = `${models.filter((m) => m.tools !== false).length} models that can use tools`
-  } catch (err) {
-    if (noteEl) noteEl.textContent = err.message
+// The model pickers: a search box over a scrollable list in the page. Picking a
+// model fills the model box; the box still takes any id typed by hand.
+const pickers = {}
+function makePicker(prefix) {
+  const p = { models: [], input: $(`#${prefix}-model`), box: $(`#${prefix}-picker`), filter: $(`#${prefix}-models-filter`), list: $(`#${prefix}-models`), note: $(`#${prefix}-models-note`) }
+  p.render = () => {
+    const q = p.filter.value.trim().toLowerCase()
+    const shown = q ? p.models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(q)) : p.models
+    p.list.innerHTML = shown
+      .map((m) => {
+        const extra = [m.vision ? 'images' : '', m.context ? `${Math.round(m.context / 1000)}k` : '', m.price && Number.isFinite(m.price.input) ? `$${m.price.input.toFixed(2)}/$${m.price.output.toFixed(2)} per M` : ''].filter(Boolean).join(' · ')
+        return `<option value="${esc(m.id)}"${m.id === p.input.value.trim() ? ' selected' : ''}>${esc(m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id)}${extra ? ` (${esc(extra)})` : ''}</option>`
+      })
+      .join('')
+    p.note.textContent = q ? `${shown.length} of ${p.models.length} models that can use tools` : `${p.models.length} models that can use tools`
   }
+  p.filter.oninput = p.render
+  // Arrow down from the search box goes into the list.
+  p.filter.onkeydown = (e) => {
+    if (e.key === 'ArrowDown' && p.list.options.length) {
+      e.preventDefault()
+      p.list.focus()
+      if (p.list.selectedIndex < 0) p.list.selectedIndex = 0
+      p.input.value = p.list.value
+    }
+  }
+  p.list.onchange = () => (p.input.value = p.list.value)
+  p.list.ondblclick = () => {
+    p.input.value = p.list.value
+    p.box.hidden = true
+  }
+  p.load = async (provider) => {
+    p.note.textContent = 'Loading…'
+    try {
+      const { models } = await api(`/api/models?provider=${provider}`)
+      p.models = models.filter((m) => m.tools !== false)
+      p.filter.value = ''
+      p.box.hidden = !p.models.length
+      p.render()
+      if (p.models.length) p.filter.focus()
+    } catch (err) {
+      p.box.hidden = true
+      p.note.textContent = err.message
+    }
+  }
+  pickers[prefix] = p
+  return p
 }
+makePicker('s')
+makePicker('r')
 $('#s-load-models').onclick = async () => {
   await saveSettings()
-  loadModels($('#s-provider').value, $('#s-models'), $('#s-models-note'))
+  pickers.s.load($('#s-provider').value)
+}
+$('#r-load-models').onclick = async () => {
+  await saveSettings()
+  pickers.r.load($('#r-provider').value)
 }
 $('#s-test').onclick = async () => {
   await saveSettings()
@@ -387,7 +436,10 @@ $('#s-test').onclick = async () => {
     $('#s-test-out').textContent = err.message
   }
 }
-$('#r-provider').onchange = () => loadModels($('#r-provider').value, $('#r-models'))
+$('#r-provider').onchange = () => {
+  pickers.r.box.hidden = true
+  pickers.r.note.textContent = ''
+}
 $('#r-test').onclick = async () => {
   await saveSettings()
   $('#r-test-out').textContent = 'Testing…'

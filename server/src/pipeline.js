@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // One job, scan in, STEP out:
 //   ingest → engine → open → inspect → repair → align → model → review → export → verify → report
 // Model is the LLM agent when one is set up, and the deterministic profile

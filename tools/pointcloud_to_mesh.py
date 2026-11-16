@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 """Mesh a point cloud (PLY without faces, ASC, XYZ, PTS, PCD) for Banana Scan.
 
 Revo Scan can export the MetroY's fused point cloud; Banana Scan opens meshes

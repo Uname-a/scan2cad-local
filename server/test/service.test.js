@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The HTTP service without the engine: guards, settings, jobs, uploads, and the inbox.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'

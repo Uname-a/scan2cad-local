@@ -1,10 +1,12 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 # Installers for Scan2CAD Local. The service and the Banana Scan engine ship as
 # plain files beside the app (resources/server, resources/engine): the engine's
 # agent server runs as a child process and needs real paths, not an asar.
+# build/after-pack.cjs adds the node_modules, the third-party notices and
+# Banana Scan's source (it is AGPL-3.0; this app is proprietary).
 appId: local.scan2cad.app
 productName: Scan2CAD Local
-copyright: AGPL-3.0-only — built on Banana Scan (a fork of ScanRuler)
+copyright: © 2026 Uname-a — proprietary; includes Banana Scan (AGPL-3.0)
 directories:
   output: ../dist-desktop
   buildResources: build
@@ -33,10 +35,10 @@ extraResources:
       - src/**
       - package.json
       - LICENSE
-  - from: ../engine/LICENSE
+  - from: ../LICENSE
     to: LICENSE
-  - from: ../SOURCE.md
-    to: SOURCE.md
+  - from: ../NOTICE.md
+    to: NOTICE.md
   - from: ../tools
     to: tools
 icon: build/icon.png
@@ -52,7 +54,7 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Scan2CAD Local
-  license: ../engine/LICENSE
+  license: ../LICENSE
 linux:
   target:
     - AppImage

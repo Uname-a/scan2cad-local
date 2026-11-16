@@ -88,7 +88,22 @@
             <button type="button" id="v-fit" class="ghost">Fit</button>
             <span class="dim small">drag to turn · scroll to zoom · right-drag to move</span>
           </div>
+          <div id="v-dev" class="viewer-bar dev-bar" hidden>
+            <label class="row"><input type="checkbox" id="v-dev-on" checked> Deviation colours</label>
+            <label class="row">Tolerance ± <input type="number" id="v-dev-t" class="num" min="0.01" step="0.05"> mm</label>
+            <label class="row">Range ± <input type="number" id="v-dev-r" class="num" min="0.02" step="0.1"> mm</label>
+          </div>
           <div id="d-viewer" class="viewer"></div>
+          <div id="v-legend" class="legend" hidden>
+            <div class="legend-scale">
+              <div id="v-legend-bar" class="legend-bar"></div>
+              <div class="legend-ticks" id="v-legend-ticks"></div>
+              <div class="legend-ends small dim"><span>scan inside the part: part too big</span><span>scan outside the part: part too small</span></div>
+            </div>
+            <span class="small"><span class="swatch none"></span> no scan near</span>
+          </div>
+          <p class="small" id="v-dev-stats"></p>
+          <p class="small" id="v-pick"></p>
           <p class="dim small" id="v-note"></p>
         </section>
         <div id="d-images" class="images"></div>

@@ -73,6 +73,15 @@ textures counts as one scan.
 Results are in `Documents/Scan2CAD/jobs/<job>/out/`, or use the buttons in the
 app.
 
+**The 3D view** shows the finished part coloured by its distance from the
+scan: green within tolerance, yellow to red where the scan stands outside the
+part (the part is too small there), cyan to blue where it lies inside (too
+big), and grey where no scan was near: surface that was inferred or not
+scanned. Set the tolerance and the colour range beside it, click the part to
+read the deviation at a point, and show the scan's points to see them coloured
+the same way. The shares under it (the part's surface and the scan's points
+within tolerance) are Banana Scan's own readings.
+
 ### Optional settings
 
 - **Second opinion**: a second model, from any provider, reviews the finished

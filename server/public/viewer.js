@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The results page's 3D view: the model (the exported STL) as a solid you can
 // turn round, with the scan's points over it — so whether the whole part was
-// modelled, not one side of it, is plain from every side.
+// modelled, not one side of it, is plain from every side. Where the job has
+// deviation readings, the part and the points take the deviation's colours:
+// green within tolerance, yellow to red where the scan stands outside the
+// part, cyan to blue where it lies inside, grey where no scan was read.
 
 import * as THREE from 'three'
 import { OrbitControls } from './vendor/three/OrbitControls.js'
 import { STLLoader } from './vendor/three/STLLoader.js'
+import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
@@ -25,8 +29,15 @@ export function createViewer(el) {
   scene.add(group)
   let model = null
   let points = null
+  let marker = null
   let shown = null
   let frame = 0
+  // The deviation, when the job has it: d per model vertex and per point,
+  // the grid the part's readings are looked up in, and the colours' settings.
+  let dev = null
+  const plain = { model: null, points: null }
+  const coloured = { model: null, points: null }
+  let onPick = () => {}
 
   const draw = () => {
     sun.position.copy(camera.position)
@@ -68,44 +79,168 @@ export function createViewer(el) {
   }
 
   function clear() {
-    for (const o of [model, points]) {
+    for (const o of [model, points, marker]) {
       if (!o) continue
       group.remove(o)
       o.geometry.dispose()
-      o.material.dispose()
     }
-    model = null
-    points = null
+    for (const m of [plain.model, plain.points, coloured.model, coloured.points, marker?.material]) m?.dispose()
+    model = points = marker = dev = null
+    plain.model = plain.points = coloured.model = coloured.points = null
   }
+
+  /** Colour every vertex and point by its reading. */
+  function paint() {
+    if (!dev) return
+    const { T, R } = dev
+    for (const [obj, values] of [[model, dev.modelD], [points, dev.scanD]]) {
+      if (!obj || !values) continue
+      const col = obj.geometry.getAttribute('color')
+      for (let i = 0; i < values.length; i++) {
+        const c = colourOf(values[i], T, R)
+        col.setXYZ(i, c[0], c[1], c[2])
+      }
+      col.needsUpdate = true
+    }
+    applyMaterials()
+  }
+
+  function applyMaterials() {
+    const on = Boolean(dev?.on)
+    if (model) model.material = on && dev.modelD ? coloured.model : plain.model
+    if (points) points.material = on && dev.scanD ? coloured.points : plain.points
+    draw()
+  }
+
+  // A click (not a drag) on the part reads the deviation there.
+  const down = new THREE.Vector2()
+  renderer.domElement.addEventListener('pointerdown', (e) => down.set(e.clientX, e.clientY))
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!model || !model.visible || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return
+    const r = renderer.domElement.getBoundingClientRect()
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera)
+    const hit = ray.intersectObject(model, false)[0]
+    if (!hit) return
+    const p = hit.point
+    const d = dev?.grid ? dev.grid.at(p.x, p.y, p.z, dev.radius) : undefined
+    if (!marker) {
+      const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).length()
+      marker = new THREE.Mesh(new THREE.SphereGeometry(size / 250, 16, 12), new THREE.MeshBasicMaterial({ color: css('--ink', '#1b1f24') }))
+      group.add(marker)
+    }
+    marker.position.copy(p)
+    draw()
+    onPick({ point: [p.x, p.y, p.z], d })
+  })
 
   return {
     fit,
-    /** Show a job's model and scan; does nothing when that job's files are already shown. */
-    async show(jobId, stlName, stamp) {
+    /**
+     * Show a job's model and scan; does nothing when that job's files are
+     * already shown. deviation: the job's result.deviationMap, or null —
+     * with it, the part and the points carry the deviation's colours.
+     */
+    async show(jobId, stlName, stamp, deviation = null) {
       const key = `${jobId}/${stlName}/${stamp}`
-      if (shown === key) return
+      if (shown === key) return null
       shown = key
       clear()
-      const [stl, pts] = await Promise.all([
-        fetch(`/api/jobs/${jobId}/out/${encodeURIComponent(stlName)}`).then((r) => (r.ok ? r.arrayBuffer() : null)),
-        fetch(`/api/jobs/${jobId}/scan-points`).then((r) => (r.ok ? r.arrayBuffer() : null)),
+      const get = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null), () => null)
+      const [stl, partD, scanD] = await Promise.all([
+        get(`/api/jobs/${jobId}/out/${encodeURIComponent(stlName)}`),
+        deviation?.reference ? get(`/api/jobs/${jobId}/deviation/reference`) : null,
+        deviation?.scan ? get(`/api/jobs/${jobId}/deviation/scan`) : null,
       ])
-      if (shown !== key) return // another job was picked meanwhile
+      // Without readings on the scan, its plain points.
+      const pts = scanD ? null : await get(`/api/jobs/${jobId}/scan-points`)
+      if (shown !== key) return null // another job was picked meanwhile
+      plain.model = new THREE.MeshStandardMaterial({ color: css('--accent', '#1f6feb'), metalness: 0.1, roughness: 0.55, side: THREE.DoubleSide })
+      plain.points = new THREE.PointsMaterial({ color: css('--scan', '#d4a017'), size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false })
+      coloured.model = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.7, side: THREE.DoubleSide })
+      coloured.points = new THREE.PointsMaterial({ vertexColors: true, size: 2, sizeAttenuation: false })
+      if (partD || scanD) dev = { on: true, T: deviation.tolerance, R: 5 * deviation.tolerance, modelD: null, partD: null, scanD: null, grid: null, radius: 0 }
       if (stl) {
-        const geometry = new STLLoader().parse(stl)
-        geometry.computeVertexNormals()
-        model = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: css('--accent', '#1f6feb'), metalness: 0.1, roughness: 0.55, side: THREE.DoubleSide }))
+        let geometry = new STLLoader().parse(stl)
+        if (partD) {
+          // The part's surface split fine enough to carry its readings'
+          // colours, each corner coloured by the readings round it.
+          const readings = new Float32Array(partD)
+          const pos = geometry.getAttribute('position').array
+          const area = surfaceArea(pos)
+          const spacing = Math.sqrt(area / Math.max(1, readings.length / 4))
+          const h = Math.max(2 * spacing, Math.sqrt((2.5 * area) / 350000))
+          const fine = refine(pos, geometry.getAttribute('normal').array, h)
+          geometry.dispose()
+          geometry = new THREE.BufferGeometry()
+          geometry.setAttribute('position', new THREE.BufferAttribute(fine.positions, 3))
+          geometry.setAttribute('normal', new THREE.BufferAttribute(fine.normals, 3))
+          dev.radius = 1.6 * spacing
+          dev.partD = new Float32Array(readings.length / 4)
+          for (let i = 0; i < dev.partD.length; i++) dev.partD[i] = readings[4 * i + 3]
+          dev.grid = readingGrid(readings, dev.radius)
+          const n = fine.positions.length / 3
+          dev.modelD = new Float32Array(n)
+          for (let i = 0; i < n; i++) dev.modelD[i] = dev.grid.at(fine.positions[3 * i], fine.positions[3 * i + 1], fine.positions[3 * i + 2], dev.radius)
+          geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
+        } else {
+          geometry.computeVertexNormals()
+        }
+        model = new THREE.Mesh(geometry, plain.model)
         group.add(model)
       }
-      if (pts) {
+      const cloud = scanD ? new Float32Array(scanD) : pts ? new Float32Array(pts) : null
+      if (cloud) {
         const geometry = new THREE.BufferGeometry()
-        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3))
-        points = new THREE.Points(geometry, new THREE.PointsMaterial({ color: css('--scan', '#d4a017'), size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false }))
+        if (scanD) {
+          const n = cloud.length / 4
+          const xyz = new Float32Array(n * 3)
+          dev.scanD = new Float32Array(n)
+          for (let i = 0; i < n; i++) {
+            xyz.set(cloud.subarray(4 * i, 4 * i + 3), 3 * i)
+            dev.scanD[i] = cloud[4 * i + 3]
+          }
+          geometry.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
+          geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
+        } else {
+          geometry.setAttribute('position', new THREE.BufferAttribute(cloud, 3))
+        }
+        points = new THREE.Points(geometry, plain.points)
         group.add(points)
+      }
+      if (dev) {
+        dev.R = defaultRange(dev.scanD ?? dev.modelD ?? [], dev.T)
+        paint()
       }
       this.setVisible(this.visible ?? { model: true, scan: true })
       fit()
-      return { model: Boolean(model), scan: Boolean(points) }
+      return { model: Boolean(model), scan: Boolean(points), deviation: this.deviation() }
+    },
+    /** The deviation's settings and shares, or null when the job has none. */
+    deviation() {
+      if (!dev) return null
+      return {
+        on: dev.on,
+        T: dev.T,
+        R: dev.R,
+        // From the readings themselves, not the coloured corners.
+        part: dev.partD ? shares(dev.partD, dev.T) : null,
+        scan: dev.scanD ? shares(dev.scanD, dev.T) : null,
+      }
+    },
+    /** Change the colours: on or off, tolerance T and range R (± mm). */
+    setDeviation({ on, T, R }) {
+      if (!dev) return null
+      if (on !== undefined) dev.on = on
+      if (T > 0) dev.T = T
+      if (R > 0) dev.R = R
+      if (dev.R <= dev.T) dev.R = dev.T * 2
+      paint()
+      return this.deviation()
+    },
+    /** Called with { point, d } when the part is clicked; d undefined without readings, NaN where none was near. */
+    onPick(fn) {
+      onPick = fn
     },
     setVisible(v) {
       this.visible = v

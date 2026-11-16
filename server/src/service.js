@@ -19,6 +19,7 @@ import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, testLlm } from './llm.js'
 import { ACCEPTED_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
+import { packReadings, readDeviationPly } from './deviation.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, localOverview, prepareLocalModel } from './localModels.js'
 
@@ -341,6 +342,19 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const out = new Float32Array(n * 3)
       for (let i = 0, j = 0; i < cloud.count; i += step, j++) out.set(cloud.positions.subarray(i * 3, i * 3 + 3), j * 3)
       const body = Buffer.from(out.buffer)
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+      return res.end(body)
+    }
+    // The finished part against the scan, for the 3D view's colours: x, y, z
+    // and d (mm, positive where the scan stands outside the part, NaN where
+    // nothing counts) as float32 per reading — on the scan, or on the part.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/deviation\/(scan|reference)$/)
+    if (mm && m === 'GET') {
+      if (!jobs.get(mm[1])) return send(res, 404, 'Not found')
+      const f = path.join(jobs.dirOf(mm[1]), `deviation-${mm[2]}.ply`)
+      if (!fs.existsSync(f)) return send(res, 404, 'Not found')
+      const packed = packReadings(readDeviationPly(f), { max: mm[2] === 'scan' ? 250000 : 600000, flip: mm[2] === 'reference' })
+      const body = Buffer.from(packed.buffer)
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
       return res.end(body)
     }

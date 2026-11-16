@@ -8,7 +8,38 @@ const desktop = Boolean(window.scan2cad?.desktop)
 // The 3D view, made on first use: loaded on its own, so a machine without
 // WebGL still gets the rest of the page.
 let viewer = null
-async function showViewer(job, files) {
+let scanTouched = false
+/** A signed length as shown: "+0.34 mm", "−1.2 mm", "0.00 mm" (the sign of the rounded value). */
+const mmText = (v) => {
+  const s = Math.abs(v).toFixed(Math.abs(v) < 1 ? 2 : 1)
+  return `${Number(s) === 0 ? '' : v > 0 ? '+' : '−'}${s} mm`
+}
+
+/** The deviation's legend, shares and controls, as the viewer has them now. */
+function showDeviation(d) {
+  $('#v-dev').hidden = !d
+  $('#v-legend').hidden = !d || !d.on
+  if (!d) {
+    $('#v-dev-stats').textContent = ''
+    $('#v-pick').textContent = ''
+    return
+  }
+  $('#v-dev-on').checked = d.on
+  if (document.activeElement !== $('#v-dev-t')) $('#v-dev-t').value = String(+d.T.toFixed(3))
+  if (document.activeElement !== $('#v-dev-r')) $('#v-dev-r').value = String(+d.R.toFixed(3))
+  import('./deviation.js').then(({ legendGradient }) => {
+    $('#v-legend-bar').style.background = legendGradient(d.T, d.R)
+  })
+  const at = (v) => `${(((v + d.R) / (2 * d.R)) * 100).toFixed(2)}%`
+  $('#v-legend-ticks').innerHTML = [-d.R, -d.T, d.T, d.R].map((v) => `<span style="left:${at(v)}">${mmText(v)}</span>`).join('')
+  const parts = []
+  const pct = (v) => `${v.toFixed(1)} %`
+  if (d.part) parts.push(`Part: <b>${pct(d.part.within)}</b> of its surface within ±${d.T} mm of the scan; ${pct(d.part.unread)} has no scan near it (grey) — inferred or not scanned.`)
+  if (d.scan) parts.push(`Scan: <b>${pct(d.scan.within)}</b> of its points within ±${d.T} mm of the part.`)
+  $('#v-dev-stats').innerHTML = parts.join(' ')
+}
+
+async function showViewer(job, files, result) {
   const stl = files.find((f) => /\.stl$/i.test(f.name))
   const wrap = $('#d-viewer-wrap')
   if (!stl || job.status === 'running' || job.status === 'queued') {
@@ -22,12 +53,38 @@ async function showViewer(job, files) {
       viewer = createViewer($('#d-viewer'))
       const sync = () => viewer.setVisible({ model: $('#v-model').checked, scan: $('#v-scan').checked })
       $('#v-model').onchange = sync
-      $('#v-scan').onchange = sync
+      $('#v-scan').onchange = () => {
+        scanTouched = true
+        sync()
+      }
       $('#v-fit').onclick = () => viewer.fit()
+      const recolour = () => showDeviation(viewer.setDeviation({ on: $('#v-dev-on').checked, T: Number($('#v-dev-t').value), R: Number($('#v-dev-r').value) }))
+      $('#v-dev-on').onchange = recolour
+      $('#v-dev-t').onchange = recolour
+      $('#v-dev-r').onchange = recolour
+      viewer.onPick(({ d }) => {
+        if (d === undefined) return
+        $('#v-pick').textContent = Number.isNaN(d)
+          ? 'At the point clicked: no scan near it — this surface was inferred or not scanned.'
+          : `At the point clicked: ${mmText(d)} — ${Math.abs(d) <= viewer.deviation().T ? 'within tolerance' : d > 0 ? 'the scan stands outside the part (the part is too small here)' : 'the scan lies inside the part (the part is too big here)'}.`
+      })
     }
-    const got = await viewer.show(job.id, stl.name, `${stl.size}-${job.finished ?? ''}`)
-    if (got) $('#v-note').textContent = got.scan ? 'The model (solid) with the scan’s points over it: turn it round to check every side was modelled.' : 'The model. The scan’s points are not available for this job.'
+    const got = await viewer.show(job.id, stl.name, `${stl.size}-${job.finished ?? ''}`, result?.deviationMap ?? null)
+    if (!got) return // already shown
+    $('#v-pick').textContent = ''
+    if (got.deviation && !scanTouched && $('#v-scan').checked) {
+      // The colours on the part say where the scan was; its points would hide them.
+      $('#v-scan').checked = false
+      viewer.setVisible({ model: $('#v-model').checked, scan: false })
+    }
+    showDeviation(got.deviation)
+    $('#v-note').textContent = got.deviation
+      ? 'The part coloured by its distance from the scan. Click the part to read the deviation at a point; show the scan’s points to see them coloured the same way.'
+      : got.scan
+        ? 'The model (solid) with the scan’s points over it: turn it round to check every side was modelled.'
+        : 'The model. The scan’s points are not available for this job.'
   } catch (err) {
+    showDeviation(null)
     $('#v-note').textContent = `The 3D view could not start here (${err.message}); the pictures below show the model from every side.`
   }
 }
@@ -331,7 +388,7 @@ function renderDetail() {
       window.scan2cad.openJobFolder(job.id)
     }
   }
-  showViewer(job, files)
+  showViewer(job, files, result)
   // The model from every side first, then the model on the scan, then the deviation map.
   const picRank = (n) => (/_model\.png$/i.test(n) ? 0 : /_views\.png$/i.test(n) ? 1 : 2)
   $('#d-images').innerHTML = files

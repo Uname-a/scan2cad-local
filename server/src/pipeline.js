@@ -316,6 +316,9 @@ export async function runPipeline(job, ctx) {
   const views = await tryCall('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1600, height: 1000 })
   views?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_views.png`), Buffer.from(img.data, 'base64')))
   await tryCall('project_save', { path: path.join(outDir, `${base}.bananascan`) })
+  // Reading by reading, for the results page's deviation colours: after the
+  // save, so the project is as the model left it.
+  result.deviationMap = await deviationReadings({ dir: job.dir, T: tol.T, tryCall, log })
 
   // ---- verdict
   const finish = result.agent?.finish
@@ -331,6 +334,31 @@ export async function runPipeline(job, ctx) {
   writeJson(job.dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result)
   return result
+}
+
+/**
+ * The finished part against the scan, as readings the results page colours:
+ * Banana Scan measures the scan against the bodies (Compare in Deviation, in
+ * the scan's frame, no best fit) and both ways are written out —
+ * deviation-scan.ply, a signed distance per scan vertex, positive where the
+ * scan stands outside the part; deviation-reference.ply, a reading per sample
+ * on the part, positive where the part stands outside the scan. Returns what
+ * the page needs to read them, or null when the engine could not measure.
+ */
+export async function deviationReadings({ dir, T, tryCall, log = () => {} }) {
+  const compared = await tryCall('reverse_body_compare_in_deviation', { tolerance: T }, { quiet: true })
+  if (!compared) return null
+  const out = { tolerance: T }
+  for (const side of ['scan', 'reference']) {
+    const file = `deviation-${side}.ply`
+    const r = await tryCall('deviation_export', { side, format: 'ply', path: path.join(dir, file) }, { quiet: true })
+    const j = r?.json
+    if (!j || !fs.existsSync(path.join(dir, file))) continue
+    out[side] = { file, readings: j.readings, measured: j.measured, withinTolerancePct: j.withinTolerancePct, searchDistance: j.searchDistance }
+  }
+  if (!out.scan && !out.reference) return null
+  if (out.scan) log(`Deviation readings: ${out.scan.measured} on the scan, ${out.scan.withinTolerancePct} % within ±${T} mm`)
+  return out
 }
 
 /**

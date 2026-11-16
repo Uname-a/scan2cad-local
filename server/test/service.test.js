@@ -146,3 +146,12 @@ test('a key is checked with the provider before it is kept: a refused one never 
     provider.close()
   }
 })
+
+test('a choice is switched by its index, from the part’s own result; an unknown one is refused', async () => {
+  const job = await (await fetch(`${base}/api/jobs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'c.stl' }) })).json()
+  const post = (body) => fetch(`${base}/api/jobs/${job.id}/model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  assert.match((await (await post({ choice: 0 })).json()).error, /No such choice/)
+  fs.writeFileSync(path.join(svc.jobs.dirOf(job.id), 'result.json'), JSON.stringify({ agent: { finish: { choices: [{ built: 'the bore runs through', other: 'blind, 12 mm', instruction: 'Make the bore blind, 12 mm deep.' }] } } }))
+  assert.match((await (await post({ choice: 3 })).json()).error, /No such choice/)
+  assert.match((await (await post({ choice: 0 })).json()).error, /Only a finished part can be changed|No AI model is set up/, 'found: on to the next checks')
+})

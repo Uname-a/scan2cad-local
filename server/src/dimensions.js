@@ -98,6 +98,7 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
     }
   }
   const dims = out.sketches.reduce((n, s) => n + (s.dimensions ?? 0), 0)
-  if (dims || out.parameters.length) log(`Dimensioned the profile: ${dims} sketch dimension${dims === 1 ? '' : 's'}${out.parameters.length ? `, parameters ${out.parameters.join(', ')}` : ''}`)
+  const said = [dims ? `${dims} sketch dimension${dims === 1 ? '' : 's'}` : '', out.parameters.length ? `parameters ${out.parameters.join(', ')}` : ''].filter(Boolean)
+  if (said.length) log(`Dimensioned the profile: ${said.join(', ')}`)
   return out
 }

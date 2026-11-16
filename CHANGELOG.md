@@ -5,6 +5,14 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **What the model assumed**, on the results page: the regions it inferred,
+  numbered in the 3D view where it said they are, with **Inferred** shading
+  the part amber where no scan is near; its choices that could go the other
+  way, each switched with one click (the AI model rebuilds it, and back); its
+  other decisions. The report lists the choices and which were switched.
+
 ## 0.2.0 — 2026-11-16
 
 ### Modelling

@@ -90,6 +90,7 @@
             <b>3D view</b>
             <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
             <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
+            <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
             <button type="button" id="v-fit" class="ghost">Fit</button>
             <span class="dim small">drag to turn · scroll to zoom · right-drag to move</span>
           </div>
@@ -127,11 +128,19 @@
               <div class="legend-ticks" id="v-legend-ticks"></div>
               <div class="legend-ends small dim"><span>scan inside the part: part too big</span><span>scan outside the part: part too small</span></div>
             </div>
-            <span class="small"><span class="swatch none"></span> no scan near</span>
+            <span class="small"><span class="swatch none"></span> no scan near (amber with Inferred on)</span>
           </div>
           <p class="small" id="v-dev-stats"></p>
           <p class="small" id="v-pick"></p>
           <p class="dim small" id="v-note"></p>
+        </section>
+        <section id="d-assume" class="assume" hidden>
+          <h3>What the model assumed</h3>
+          <ol id="a-inferred" class="assume-list"></ol>
+          <ul id="a-choices" class="choice-list"></ul>
+          <ul id="a-other" class="assume-list small"></ul>
+          <p class="dim small" id="a-note"></p>
+          <p id="a-error" class="small bad-text" hidden></p>
         </section>
         <section id="d-tree" class="tree" hidden>
           <div class="tree-head">

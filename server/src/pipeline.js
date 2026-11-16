@@ -495,7 +495,7 @@ export async function runEdit(job, request, ctx) {
     // Nothing made: the part stays as it was, files and all.
     if (fin.status !== 'met' && !fin.changes?.length) throw new Error(`the model found no way to make it — ${String(fin.summary ?? 'it gave no reason').slice(0, 400)}`)
     changes = fin.changes?.length ? fin.changes.map(String) : [String(fin.summary ?? 'no change described').slice(0, 300)]
-    instructionRecord = { instruction: request.instruction, status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, usage: agent.usage, assumptions: fin.assumptions ?? [] }
+    instructionRecord = { instruction: request.instruction, status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, usage: agent.usage, assumptions: fin.assumptions ?? [], ...(request.choice ? { choice: request.choice } : {}) }
     for (const c of changes) log(`Changed: ${c}`)
     if (fin.status !== 'met') log(`The model could not fully make the change: ${String(fin.summary ?? '').slice(0, 400)}`)
   } else {

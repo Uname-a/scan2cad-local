@@ -145,6 +145,14 @@ again with the hints**. They stay on the same spot of the scan when the part
 is run again in other axes or units. The built-in route (no AI model) uses
 the areas to ignore only.
 
+**What the model assumed** lists the regions the AI model inferred where the
+scan saw nothing, with its evidence. Tick **Inferred** in the 3D view to see
+them: the part is amber where no scan is near it, and each region is numbered
+where the model said it is. Choices that could fairly go the other way ("the
+Ø6 bore runs through", or "blind, 12 mm deep") each have a button: the AI
+model rebuilds the part that way, as **Ask for a change** does, and **Switch
+back** undoes it.
+
 **Features** lists what the part was built from, in order: sketches,
 extrudes, revolves, fillets, holes and the rest, each with its number (an
 extrude's depth, a fillet's radius, a hole's diameter), the sketches'

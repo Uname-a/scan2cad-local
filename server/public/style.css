@@ -8,6 +8,14 @@
 .hints-list .k-feature::marker { color: var(--accent); }
 .hints-list .k-ignore::marker { color: #d13b3b; }
 .hints-list .k-symmetric::marker { color: #8a5cf6; }
+.assume { display: grid; gap: 6px; margin: 12px 0; }
+.assume h3 { margin: 0; }
+.assume-list { margin: 0; padding-left: 22px; display: grid; gap: 3px; }
+#a-inferred li::marker { color: #d9861a; font-weight: 700; }
+.choice-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.choice-list li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; background: var(--panel); }
+.choice-list li.switched { border-color: var(--accent); }
+.choice-list .what { display: grid; gap: 2px; }
 .viewer.placing { cursor: crosshair; outline: 2px solid var(--accent); outline-offset: -2px; }
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --dim: #5f6b7a; --line: #e2e6eb;

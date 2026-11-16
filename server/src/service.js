@@ -446,6 +446,19 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         const b = await readJson(req)
         try {
           if (b.revert === true) return send(res, 200, jobs.summary(jobs.edit(j.id, { revert: true })))
+          // One of the model's choices switched (finish.choices): its instruction, from the part's own result; back: built as it was first.
+          let choice = null
+          if (Number.isInteger(b.choice)) {
+            let c = null
+            try {
+              c = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(j.id), 'result.json'), 'utf8')).agent?.finish?.choices?.[b.choice]
+            } catch {
+              /* no result */
+            }
+            if (!c?.instruction) throw new Error('No such choice for this part.')
+            choice = { index: b.choice, back: b.back === true }
+            b.instruction = choice.back ? `Change it back to how it was built first: ${c.built}.` : c.instruction
+          }
           if (typeof b.instruction === 'string') {
             // A change in words, made by the AI model (pipeline.js runEdit).
             const instruction = b.instruction.replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim()
@@ -455,7 +468,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
             const local = Boolean(PROVIDERS[cfg.llm.provider]?.local)
             if (!cfg.pipeline.useLlm || !cfg.llm.model) throw new Error('No AI model is set up: choose one in Settings → AI model.')
             if (!local && PROVIDERS[cfg.llm.provider]?.needsKey !== false && !settings.keyFor(cfg.llm.provider)) throw new Error(`No API key for ${PROVIDERS[cfg.llm.provider]?.label ?? cfg.llm.provider}: add it in Settings → AI model.`)
-            return send(res, 200, jobs.summary(jobs.edit(j.id, { instruction })))
+            return send(res, 200, jobs.summary(jobs.edit(j.id, choice ? { instruction, choice } : { instruction })))
           }
           if (!fs.existsSync(treeFile)) throw new Error('This part has no feature tree saved: run it again to get one.')
           planEdits(JSON.parse(fs.readFileSync(treeFile, 'utf8')), b.edits)

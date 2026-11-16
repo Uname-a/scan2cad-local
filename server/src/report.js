@@ -98,6 +98,14 @@ export function renderReport(r) {
     for (const a of f.assumptions) L.push(`- ${a}`)
     L.push('')
   }
+  if (f?.choices?.length) {
+    // Decisions that could go the other way, each a switch on the results page; where one was switched, it says so.
+    const switched = new Map()
+    for (const e of r.edits ?? []) if (e.choice) switched.set(e.choice.index, !e.choice.back)
+    L.push('## Choices that could go the other way', '', '| Built | The other reading | Now |', '|---|---|---|')
+    f.choices.forEach((c, i) => L.push(`| ${String(c.built).replace(/\|/g, '\\|')} | ${String(c.other).replace(/\|/g, '\\|')} | ${switched.get(i) ? 'switched to the other reading' : 'as built'} |`))
+    L.push('')
+  }
   const open = [...(f?.open ?? [])]
   if (r.review?.places?.length) {
     L.push('## Largest remaining deviations', '', '| # | Kind | mm³ | Depth mm | Where |', '|---|---|---|---|---|')

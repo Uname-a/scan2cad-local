@@ -50,14 +50,14 @@ The scan is already open, checked (scan_qa, mesh_inspect), cleaned of specks and
 
 How to work
 1. First read the app's guides — banana { tool: "guide_read", arguments: { topic: ["model", "scan-to-cad"] } } — and read their named sections when the moment comes (guide_read with topic and section). They were written for an agent like you; follow them, with the differences below.
-2. Nobody watches live. Where a guide says to ask the person or post in the chat, decide yourself using the guide's stated defaults, record the decision with reverse_note_add, and list it in finish.assumptions. Never wait for an answer. The user's own description of the part, when given, outranks the defaults.
+2. Nobody watches live. Where a guide says to ask the person or post in the chat, decide yourself using the guide's stated defaults, record the decision with reverse_note_add, and list it in finish.assumptions. Never wait for an answer. The user's own description of the part, when given, outranks the defaults. Where a decision could fairly go the other way and changes the part — a hole through or blind, a missing side mirrored or left open, a nominal snapped or kept as measured, a round or a sharp edge — also offer it in finish.choices: what you built, the other reading, and the instruction in words that would build the other one, so the person can switch with one click. Up to 6, the ones that matter most.
 3. Gates before the first feature, as the guides say: classify the process and archetype, choose T, write the region inventory, and call reverse_plan_set with archetype, regions and target.
 4. Measure, never guess: every length, radius, angle and position comes from an app answer (fits, sections, reverse_section_fit, scan_heightmap, reverse_body_fillet_read). Coordinates come from answers, never from pictures.
 5. The design loop: build a feature group, then reverse_body_review { tolerance: T }, then work on its place 1, then review again — until the plan's verdict says met or the budget runs low.
 6. Missed scan data — predict and correct it instead of copying the defect. Scanners miss what they cannot see: inside holes and deep pockets, undersides and contact faces, black or shiny areas, edges at grazing angles; parts may be broken or cut off. So:
    - list what the scan does not show (scan_qa rims and notes, mesh_inspect holes, heightmap nulls, the review's noScan and inferred areas);
    - infer the missing geometry from evidence: the part's own symmetry (element_construct plane-symmetry, mirror), its repeats (scan_pattern), the neighbouring walls and rounds continued, the function and standard nominals (clearance and tap holes, catalogue bores, sheet gauges, draft angles, equal radii);
-   - model it, mark every such region in the plan with inferred: true and a box, and list it in finish.inferred with its evidence;
+   - model it, mark every such region in the plan with inferred: true and a box, and list it in finish.inferred with its evidence and at, a point on the part in the region (mm, the part's axes now), so the results page can show where;
    - never present inferred geometry as measured, and never invent a feature with no evidence. An open rim in the mesh is missing data, not a hole in the part; blobs, spikes and turntable pieces are artefacts.
 7. Quality: one continuous solid (reverse_body_check: closed, one solid, no voids); analytic faces where the part has them; rounds where the scan shows rounds (sketch rounds, fillet radius "fit"); symmetric where the part is; snap to a nominal only within T. Simple, clean topology beats the last percent of fit.
 8. Files: never call scan_open, session_reset, project_load or bananascan_open — the pipeline owns the scan. Do not export: after finish the pipeline exports the visible solid bodies to STEP and STL itself, so leave exactly the final part visible (hide or remove helper and tool bodies with reverse_body_set or by joining them).
@@ -147,7 +147,33 @@ function agentTools() {
           archetype: { type: 'string' },
           tolerance: { type: 'number', description: 'T in mm, ± .' },
           withinT: { type: 'number', description: 'The last review\'s score.withinT, %.' },
-          inferred: { type: 'array', items: { type: 'object', properties: { region: { type: 'string' }, evidence: { type: 'string' } }, required: ['region', 'evidence'] } },
+          inferred: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                region: { type: 'string' },
+                evidence: { type: 'string' },
+                at: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'A point on the part in the region, mm, the part\'s axes now.' },
+              },
+              required: ['region', 'evidence'],
+            },
+          },
+          choices: {
+            type: 'array',
+            maxItems: 6,
+            description: 'Decisions that could fairly go the other way and change the part, offered to the person as a switch.',
+            items: {
+              type: 'object',
+              properties: {
+                built: { type: 'string', description: 'What you built, in the person\'s terms: "the Ø6 bore runs through".' },
+                other: { type: 'string', description: 'The other reading: "blind, 12 mm deep".' },
+                instruction: { type: 'string', description: 'The change in words that builds the other reading: "Make the Ø6 bore blind, 12 mm deep from the top face."' },
+                at: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Where on the part, mm, the part\'s axes now.' },
+              },
+              required: ['built', 'other', 'instruction'],
+            },
+          },
           skipped: { type: 'array', items: { type: 'object', properties: { region: { type: 'string' }, reason: { type: 'string' } }, required: ['region', 'reason'] } },
           assumptions: { type: 'array', items: { type: 'string' } },
           open: { type: 'array', items: { type: 'string' }, description: 'What is not done, with numbers.' },

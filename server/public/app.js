@@ -36,7 +36,7 @@ function showDeviation(d) {
   $('#v-legend-ticks').innerHTML = [-d.R, -d.T, d.T, d.R].map((v) => `<span style="left:${at(v)}">${mmText(v)}</span>`).join('')
   const parts = []
   const pct = (v) => `${v.toFixed(1)} %`
-  if (d.part) parts.push(`Part: <b>${pct(d.part.within)}</b> of its surface within ±${d.T} mm of the scan; ${pct(d.part.unread)} has no scan near it (grey) — inferred or not scanned.`)
+  if (d.part) parts.push(`Part: <b>${pct(d.part.within)}</b> of its surface within ±${d.T} mm of the scan; ${pct(d.part.unread)} has no scan near it (grey; amber with Inferred on) — inferred or not scanned.`)
   if (d.scan) parts.push(`Scan: <b>${pct(d.scan.within)}</b> of its points within ±${d.T} mm of the part.`)
   $('#v-dev-stats').innerHTML = parts.join(' ')
 }
@@ -172,6 +172,71 @@ $('#h-run').onclick = () =>
     .then(() => select(detail.job.id))
     .catch((e) => alert(e.message))
 
+// ---- What the model assumed (agent finish): the regions it inferred, shown
+// amber in the 3D view and numbered where it said they are; the choices that
+// could fairly go the other way, each switched with one click (the change is
+// made by the AI model, as an instruction is); and its other decisions.
+const pointOk = (at) => Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)
+
+function syncInferred(result) {
+  const on = $('#v-inferred').checked
+  viewer?.setInferred(on, result?.agent?.finish?.inferred ?? [])
+  if (on) $('#v-note').textContent = 'Amber: the part where no scan is near — inferred by the model, or not scanned. The numbers are the regions the model named, listed under the view.'
+}
+
+/** Each choice's state from the part's changes: switched (to the other reading) or as built. */
+function choiceStates(result) {
+  const states = new Map()
+  for (const e of result?.edits ?? []) if (e.choice) states.set(e.choice.index, !e.choice.back)
+  return states
+}
+
+function showAssumptions(job, result) {
+  const f = result?.agent?.finish
+  const inferred = f?.inferred ?? []
+  const choices = f?.choices ?? []
+  const other = f?.assumptions ?? []
+  const box = $('#d-assume')
+  box.hidden = !f || (!inferred.length && !choices.length && !other.length)
+  if (box.hidden) return
+  $('#a-error').hidden = true
+  $('#a-inferred').innerHTML = inferred
+    .map((r) => `<li><b>${esc(r.region)}</b> — ${esc(r.evidence)}${pointOk(r.at) ? '' : ' <span class="dim">(no place given)</span>'}</li>`)
+    .join('')
+  const states = choiceStates(result)
+  const idle = FINISHED.includes(job.status)
+  $('#a-choices').innerHTML = choices
+    .map((c, i) => {
+      const switched = states.get(i) === true
+      return `<li class="${switched ? 'switched' : ''}"><span class="what">${
+        switched ? `<span>Switched to: <b>${esc(c.other)}</b></span><span class="dim small">Built first: ${esc(c.built)}</span>` : `<span>Built: <b>${esc(c.built)}</b></span><span class="dim small">Or: ${esc(c.other)}</span>`
+      }</span><button type="button" data-choice="${i}" data-back="${switched}" ${idle ? '' : 'disabled'}>${switched ? 'Switch back' : `Make it: ${esc(c.other)}`}</button></li>`
+    })
+    .join('')
+  $('#a-other').innerHTML = other.map((a) => `<li>${esc(a)}</li>`).join('')
+  $('#a-note').textContent = choices.length
+    ? 'A switch asks the AI model to rebuild the part that way, as "Ask for a change" does (usually a few cents and a minute or two). Back to the part as built, under Features, undoes every change.'
+    : inferred.length
+      ? 'Tick Inferred in the 3D view to see where.'
+      : ''
+  $('#v-inferred-wrap').hidden = !inferred.length && !result?.deviationMap?.reference
+}
+
+$('#a-choices').onclick = async (e) => {
+  const b = e.target.closest('button[data-choice]')
+  if (!b || !detail) return
+  const back = b.dataset.back === 'true'
+  if (!confirm(back ? 'Ask the AI model to change it back to how it was built first?' : `Ask the AI model to rebuild the part with this: ${b.textContent.replace(/^Make it: /, '')}?`)) return
+  try {
+    await api(`/api/jobs/${detail.job.id}/model`, { method: 'POST', body: JSON.stringify({ choice: Number(b.dataset.choice), back }) })
+    select(detail.job.id)
+  } catch (err) {
+    $('#a-error').textContent = err.message
+    $('#a-error').hidden = false
+  }
+}
+$('#v-inferred').onchange = () => syncInferred(detail?.result)
+
 async function showViewer(job, files, result) {
   const stl = files.find((f) => /\.stl$/i.test(f.name))
   const wrap = $('#d-viewer-wrap')
@@ -229,6 +294,7 @@ async function showViewer(job, files, result) {
       : got.scan
         ? 'The model (solid) with the scan’s points over it: turn it round to check every side was modelled.'
         : 'The model. The scan’s points are not available for this job.'
+    syncInferred(result)
   } catch (err) {
     showDeviation(null)
     $('#v-note').textContent = `The 3D view could not start here (${err.message}); the pictures below show the model from every side.`
@@ -757,6 +823,7 @@ function renderDetail() {
     }
   }
   showViewer(job, files, result)
+  showAssumptions(job, result)
   showTree(job)
   // The model from every side first, then the model on the scan, then the deviation map.
   const picRank = (n) => (/_model\.png$/i.test(n) ? 0 : /_views\.png$/i.test(n) ? 1 : 2)

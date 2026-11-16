@@ -48,6 +48,13 @@ export function createViewer(el) {
   const hintGroup = new THREE.Group()
   group.add(hintGroup)
   let hintsKey = ''
+  // What the model inferred: the part's surface with no scan near it shaded
+  // amber, and the regions the model named, numbered where it said they are.
+  const INFERRED = [0.93, 0.6, 0.12]
+  const inferGroup = new THREE.Group()
+  group.add(inferGroup)
+  let inferredOn = false
+  let inferredKey = ''
 
   const draw = () => {
     sun.position.copy(camera.position)
@@ -102,6 +109,16 @@ export function createViewer(el) {
     return box
   }
 
+  function clearInferred() {
+    for (const o of [...inferGroup.children]) {
+      inferGroup.remove(o)
+      o.geometry?.dispose()
+      o.material?.map?.dispose()
+      o.material?.dispose()
+    }
+    inferredKey = ''
+  }
+
   function clearHints() {
     for (const o of [...hintGroup.children]) {
       hintGroup.remove(o)
@@ -134,6 +151,7 @@ export function createViewer(el) {
 
   function clear() {
     clearHints()
+    clearInferred()
     for (const o of [model, points, marker]) {
       if (!o) continue
       group.remove(o)
@@ -144,15 +162,21 @@ export function createViewer(el) {
     plain.model = plain.points = coloured.model = coloured.points = null
   }
 
-  /** Colour every vertex and point by its reading. */
+  /**
+   * Colour every vertex and point by its reading. With the inferred shading
+   * on, the part's surface with no scan near it is amber — over the
+   * deviation's colours, or over the part's own colour when they are off.
+   */
   function paint() {
     if (!dev) return
     const { T, R } = dev
-    for (const [obj, values] of [[model, dev.modelD], [points, dev.scanD]]) {
+    const base = new THREE.Color(css('--accent', '#1f6feb'))
+    for (const [obj, values, isModel] of [[model, dev.modelD, true], [points, dev.scanD, false]]) {
       if (!obj || !values) continue
       const col = obj.geometry.getAttribute('color')
       for (let i = 0; i < values.length; i++) {
-        const c = colourOf(values[i], T, R)
+        const v = values[i]
+        const c = isModel && inferredOn && Number.isNaN(v) ? INFERRED : dev.on ? colourOf(v, T, R) : [base.r, base.g, base.b]
         col.setXYZ(i, c[0], c[1], c[2])
       }
       col.needsUpdate = true
@@ -162,8 +186,8 @@ export function createViewer(el) {
 
   function applyMaterials() {
     const on = Boolean(dev?.on)
-    if (model) model.material = on && dev.modelD ? coloured.model : plain.model
-    if (points) points.material = on && dev.scanD ? coloured.points : plain.points
+    if (model) model.material = (on || inferredOn) && dev?.modelD ? coloured.model : plain.model
+    if (points) points.material = on && dev?.scanD ? coloured.points : plain.points
     draw()
   }
 
@@ -338,6 +362,31 @@ export function createViewer(el) {
         hintGroup.add(tag)
       })
       draw()
+    },
+    /**
+     * The inferred shading and markers: on or off, and the regions the model
+     * named — [{ at: [x, y, z] }], numbered in order; those without a point
+     * are listed on the page only. Returns whether the part has readings to
+     * shade (without them only the markers show).
+     */
+    setInferred(on, regions = []) {
+      inferredOn = Boolean(on)
+      const key = JSON.stringify(inferredOn ? regions.map((r) => r.at ?? null) : [])
+      if (key !== inferredKey) {
+        clearInferred()
+        inferredKey = key
+        if (inferredOn) {
+          regions.forEach((r, i) => {
+            if (!Array.isArray(r.at) || r.at.length !== 3 || !r.at.every(Number.isFinite)) return
+            const tag = label(String(i + 1), '#d9861a')
+            tag.position.set(...r.at)
+            inferGroup.add(tag)
+          })
+        }
+      }
+      if (dev) paint()
+      else draw()
+      return Boolean(dev?.modelD)
     },
     /** Called with { point, d, on } when the part or the scan is clicked; d undefined without readings, NaN where none was near. */
     onPick(fn) {

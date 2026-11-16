@@ -109,3 +109,14 @@ test('the model’s own score says which tolerance it was read at, when not the 
   assert.match(renderReport(base), /\| Within T \| 99\.9 % of the scan \(model reported 100 % within its own ±0\.3 mm\) \|/)
   assert.match(renderReport({ ...base, agent: { model: 'm', finish: { withinT: 99.9, tolerance: 0.1 } } }), /\(model reported 99\.9 %\) \|/)
 })
+
+test('the report lists the model’s choices, and which were switched', () => {
+  const md = renderReport({
+    name: 'p', status: 'changed', scanVerdict: 'done', route: 'agent', prep: [], warnings: [], tolerance: { T: 0.2 }, review: { withinT: 90 },
+    agent: { model: 'm', finish: { choices: [{ built: 'the bore runs through', other: 'blind, 12 mm' }, { built: 'R1 rounds', other: 'sharp | edges' }] } },
+    edits: [{ at: 't', changes: ['bore blind'], instruction: 'Make the bore blind.', status: 'met', model: 'm', choice: { index: 0, back: false } }],
+  })
+  assert.match(md, /## Choices that could go the other way/)
+  assert.match(md, /\| the bore runs through \| blind, 12 mm \| switched to the other reading \|/)
+  assert.match(md, /\| R1 rounds \| sharp \\| edges \| as built \|/)
+})

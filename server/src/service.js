@@ -296,7 +296,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     if (p === '/api/engine/log' && m === 'GET') return send(res, 200, { lines: engineLog })
     if (p === '/api/jobs' && m === 'POST') {
       const b = await readJson(req)
-      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance })))
+      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm })))
     }
     let mm = p.match(/^\/api\/jobs\/([\w-]+)$/)
     if (mm && m === 'GET') {

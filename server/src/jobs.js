@@ -66,8 +66,8 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, outputs, usage, result, source } = job
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, outputs, usage, result, source }
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, outputs, usage, result, source } = job
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, outputs, usage, result, source }
   }
 
   list() {
@@ -82,7 +82,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, source = 'upload' }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, source = 'upload' }) {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-')
     const id = `${stamp}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
@@ -92,6 +92,8 @@ export class JobStore {
       name: String(name || 'part').slice(0, 120),
       description: String(description || '').slice(0, 4000),
       tolerance: Number(tolerance) > 0 ? Number(tolerance) : null,
+      // The scanning spray's thickness, taken off the scan before measuring (0.2 mm at most).
+      sprayMm: Number(sprayMm) > 0 ? Math.min(0.2, Number(sprayMm)) : null,
       status: 'draft',
       stage: null,
       progress: 0,
@@ -217,7 +219,7 @@ export class JobStore {
       },
     }
     try {
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm }
       const result = request ? await runEdit(spec, request, ctx) : await runPipeline(spec, ctx)
       job.before = undefined
       job.status = result.status

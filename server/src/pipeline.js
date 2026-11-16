@@ -114,7 +114,7 @@ function reviewerConfigured(settings) {
 
 /**
  * ctx: { engine, settings, log(msg), event(obj), stage(name, progress), signal }
- * job: { id, dir, name, description, tolerance }
+ * job: { id, dir, name, description, tolerance, sprayMm }
  * Returns the result object written to result.json.
  */
 export async function runPipeline(job, ctx) {
@@ -198,6 +198,15 @@ export async function runPipeline(job, ctx) {
         note: 'cut out and filled to the surface round each: omitted, not part of the part',
       })
       result.markers = dots.removed.map(({ center, diameter, height, filled }) => ({ center, diameter, height, filled }))
+    }
+  }
+  // A sprayed part scans fat by the coat: the whole surface moved in by it.
+  if (job.sprayMm > 0) {
+    const r = await tryCall('mesh_offset', { direction: 'shrink', distance: job.sprayMm })
+    if (r) {
+      edited = true
+      result.prep.push({ step: `shrank the scan ${job.sprayMm} mm for the scanning spray`, note: 'the thickness given for the coat, taken off every face' })
+      log(`Scanning spray: the scan shrunk by ${job.sprayMm} mm`)
     }
   }
   if (s.pipeline.removeIslands && (inspect?.islands?.islands ?? 0) > 0) {

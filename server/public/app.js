@@ -675,9 +675,10 @@ async function submitFiles(fileList) {
   const base = (n) => n.replace(/\.[^.]+$/, '').toLowerCase()
   const desc = $('#next-desc').value.trim()
   const tol = $('#next-tol').value
+  const spray = Number($('#next-spray').value) || 0
   for (const scan of scans) {
     const group = [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null }) })
     selected = job.id
     await refresh()
     for (const f of group) {
@@ -688,6 +689,7 @@ async function submitFiles(fileList) {
   }
   $('#next-desc').value = ''
   $('#next-tol').value = ''
+  $('#next-spray').value = ''
   $('#next-details').open = false
   await refresh()
   if (selected) select(selected)

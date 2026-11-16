@@ -94,7 +94,8 @@ by default; turn it off in Settings → Pipeline.
 
 Then drop scans on the window. Before dropping, you can open **Details for
 the next scan** and describe the part (material, process, known sizes, what
-the scanner missed) or set a tolerance. The model takes your description
+the scanner missed), set a tolerance, or give the scanning spray's thickness
+(the scan is shrunk by it before measuring). The model takes your description
 over its defaults.
 
 **Inbox:** anything saved into `Documents/Scan2CAD/Inbox` is processed by

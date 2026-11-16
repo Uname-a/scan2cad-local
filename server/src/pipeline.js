@@ -9,7 +9,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { classifyInputs, meshPointCloud } from './meshprep.js'
+import { classifyInputs } from './meshprep.js'
+import { cloudToSplats } from './pointcloud.js'
 import { checkStl } from './verify.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
@@ -140,10 +141,12 @@ export async function runPipeline(job, ctx) {
   const files = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
   const picked = classifyInputs(files)
   let scanFile = picked.mesh
+  let cloud = null
   if (!scanFile && picked.cloud) {
-    log(`Point cloud: ${path.basename(picked.cloud)} — meshing it first`)
-    scanFile = await meshPointCloud(picked.cloud, path.join(inputDir, `${safeName(picked.cloud)}-mesh.ply`), { python: s.pythonPath, log, signal })
-    result.prep.push({ step: 'mesh point cloud', from: path.basename(picked.cloud) })
+    // Points only: each becomes a small triangle in its tangent plane, wrapped into one skin after opening.
+    cloud = cloudToSplats(picked.cloud, path.join(inputDir, `${safeName(picked.cloud)}-points.stl`), { log })
+    scanFile = cloud.file
+    result.cloud = { from: path.basename(picked.cloud), points: cloud.points, read: cloud.read, normals: cloud.normals, spacing: cloud.spacing }
   }
   if (!scanFile) throw new Error('No scan in the job: drop an STL, PLY, OBJ or 3MF exported from Revo Scan.')
   result.scanFile = path.basename(scanFile)
@@ -159,6 +162,16 @@ export async function runPipeline(job, ctx) {
   const opened = await call('scan_open', { path: scanFile, discard: true, units: 'mm' })
   result.scan = opened.json?.scan ?? null
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
+  if (cloud) {
+    stage('wrap', 10)
+    const w = await wrapCloud({ cloud, call, tryCall, log })
+    result.cloud.wrap = w
+    result.scan = { ...result.scan, triangles: w.triangles }
+    result.prep.push({
+      step: `meshed the point cloud (${cloud.points.toLocaleString('en')} points, normals ${cloud.normals === 'file' ? 'from the file' : 'estimated'}) by wrapping it, gaps under ${w.gap} mm bridged`,
+      note: w.bridged > 0 ? `${w.bridged.toFixed(0)} mm² bridged where the scan had no points: inferred surface` : undefined,
+    })
+  }
 
   // ---- inspect
   stage('inspect', 12)
@@ -293,6 +306,13 @@ export async function runPipeline(job, ctx) {
     if (!v.manifold) result.warnings.push(`The STL is not watertight (${v.boundaryEdges} open, ${v.nonManifoldEdges} non-manifold edges).`)
     else if (v.volumeDelta !== null && v.volumeDelta > 0.005) result.warnings.push(`The STL's volume is ${(v.volumeDelta * 100).toFixed(2)} % off the solid's.`)
   }
+  // The model alone from every side — front and back, top and bottom — so it is
+  // plain whether the whole part was modelled, not one side of it; then the
+  // model on the scan.
+  const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false } })
+  model?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_model.png`), Buffer.from(img.data, 'base64')))
+  // The scan's points in the pose the model was built in, for the results page's 3D view.
+  await tryCall('export_cloud', { format: 'ply', path: path.join(job.dir, 'scan-points.ply') }, { quiet: true })
   const views = await tryCall('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1600, height: 1000 })
   views?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_views.png`), Buffer.from(img.data, 'base64')))
   await tryCall('project_save', { path: path.join(outDir, `${base}.bananascan`) })
@@ -300,12 +320,61 @@ export async function runPipeline(job, ctx) {
   // ---- verdict
   const finish = result.agent?.finish
   const met = route === 'agent' ? finish?.status === 'met' && result.review?.target?.met !== false : false
-  result.status = met ? 'done' : 'not_done'
+  // Three outcomes, never rounded up: met (the plan's whole verdict), target
+  // reached (the score meets the plan's target, and the verdict lists what is
+  // still open — said in the report), or not done.
+  const target = result.review?.target
+  const reached = Boolean(target && Number(target.got) >= Number(target.target))
+  result.status = met ? 'done' : reached ? 'target_reached' : 'not_done'
   result.finished = new Date().toISOString()
   stage('report', 98)
   writeJson(job.dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result)
   return result
+}
+
+/**
+ * Wrap the opened triangles of a point cloud into one closed skin. The wrap's
+ * ball must not get inside the part: through a hole in the scan wider than the
+ * gap it does, and carves material away (a 1.3 mm sheet came out hollowed at a
+ * 1.4 mm gap). So the gap widens until the wrap stops changing — the narrowest
+ * gap whose enclosed volume is within 7 % of the next wider one's — and that
+ * one is kept, provided it is one closed skin spanning the whole cloud.
+ */
+export async function wrapCloud({ cloud, call, tryCall, log }) {
+  const g0 = Math.max(0.5, 10 * cloud.spacing)
+  const gaps = [1, 2, 3, 5, 8].map((m) => Number((m * g0).toFixed(2)))
+  const tries = []
+  for (const gap of gaps) {
+    const w = (await tryCall('mesh_wrap', { gap, preview: true }, { quiet: true }))?.json
+    const r = w?.report ?? w?.wrap ?? w?.edit ?? {}
+    const t = { gap, shells: r.shells ?? w?.edit?.shells ?? null, volume: r.volume ?? 0, bridged: r.bridgedArea ?? w?.edit?.bridged ?? 0 }
+    tries.push(t)
+    log(`Wrap with a ${gap} mm gap: ${t.shells ?? '?'} piece(s), ${t.volume.toFixed(0)} mm³`)
+    const prev = tries[tries.length - 2]
+    if (prev && prev.shells === 1 && prev.volume > 0 && prev.volume >= 0.93 * t.volume) break
+  }
+  // The narrowest single skin whose volume the next wider gap barely changes.
+  let pick = null
+  for (let i = 0; i + 1 < tries.length; i++) {
+    const t = tries[i]
+    if (t.shells === 1 && t.volume > 0 && t.volume >= 0.93 * tries[i + 1].volume) {
+      pick = t
+      break
+    }
+  }
+  if (!pick) {
+    log(`The wrap did not settle: ${tries.map((t) => `${t.gap} mm → ${t.volume.toFixed(0)} mm³`).join(', ')}`)
+    throw new Error('The point cloud could not be wrapped into one closed skin that holds still: it may be too sparse or have large holes. Mesh it in Revo Scan and export STL, PLY or OBJ instead.')
+  }
+  await call('mesh_wrap', { gap: pick.gap, preview: false })
+  const ins = (await call('mesh_inspect', {})).json
+  const want = cloud.bounds.size
+  const spans = ins?.bounds && [0, 1, 2].every((a) => ins.bounds.max[a] - ins.bounds.min[a] >= 0.9 * want[a])
+  if (!spans || ins.open !== 0) throw new Error('The wrapped point cloud does not span the whole scan. Mesh it in Revo Scan and export STL, PLY or OBJ instead.')
+  await call('mesh_use_edited', {})
+  log(`Wrapped the point cloud: one closed skin, ${ins.triangles} triangles, gaps under ${pick.gap} mm bridged`)
+  return { gap: pick.gap, tries, triangles: ins.triangles, volume: ins.volume, bridged: pick.bridged }
 }
 
 function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps }) {
@@ -316,6 +385,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     job.tolerance ? `The user's tolerance T: ±${job.tolerance} mm.` : `No tolerance given: choose T as the guide says. The pipeline's own estimate was ±${tol.T} mm (${tol.why}).`,
     `Budget: about ${maxSteps} turns.`,
     '',
+    result.cloud ? `This scan came as a point cloud (${result.cloud.points} points); it was wrapped into one closed skin, gaps under ${result.cloud.wrap?.gap} mm bridged — so narrow grooves and the insides of tight bends may be filled over: treat them as uncertain.` : '',
     'Repairs already done on the mesh:',
     result.prep.length ? result.prep.map((p) => `- ${p.step}${p.note ? ` (${p.note})` : ''}`).join('\n') : '- none',
     '',
@@ -368,35 +438,58 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
   }
   if (!tried.length) throw new Error('The profile route found no closed profile on any axis.')
   tried.sort((p, q) => q.withinT - p.withinT)
-  const best = tried[0]
-  let keep = new Set([best.axis])
-  let combined = null
-  // Two views of a prismatic part intersected — a side profile through an end profile —
-  // often hold what either alone misses. Kept only when the scan says it is better.
-  if (tried.length > 1) {
-    const second = tried[1]
-    const b = await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: 'Profiles intersected', op: 'intersect', body: `Body ${best.axis}`, tool: `Body ${second.axis}` }, detail: 'none' }, { quiet: true })
-    if (b) {
-      const rv = await tryCall('reverse_body_review', { tolerance: T, bodies: ['Profiles intersected'], picture: false, places: 1 }, { quiet: true })
-      const chk = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
-      const score = rv?.json?.score?.withinT ?? -1
-      const oneSolid = (chk?.bodies ?? []).filter((x) => x.visible !== false && x.closed).length >= 1 && (chk?.bodies ?? []).every((x) => (x.solids ?? 1) <= 1)
-      log(`Profiles ${best.axis.toUpperCase()} ∩ ${second.axis.toUpperCase()}: ${score}% within ±${T} mm`)
-      if (score > best.withinT + 0.5 && oneSolid) {
-        combined = { axes: [best.axis, second.axis], withinT: score }
-        keep = new Set([best.axis, second.axis])
-      } else await tryCall('reverse_feature_remove', { feature: 'Profiles intersected', detail: 'none' }, { quiet: true })
-    }
+
+  // One profile extruded models one view of the part: a channel's walls, or
+  // its folded ends, not both. Profiles from different axes joined (one adds
+  // what the other lacks) or intersected (one trims the other) often model the
+  // whole part; each is read against the scan, and the best of everything —
+  // one profile or a combination — is kept. Ties go to less material missing
+  // and extra.
+  const reviewOf = async (body) => {
+    const rv = await tryCall('reverse_body_review', { tolerance: T, bodies: [body], picture: false, places: 1 }, { quiet: true })
+    const chk = (await tryCall('reverse_body_check', { body }, { quiet: true }))?.json
+    const one = (chk?.bodies ?? []).every((x) => x.closed !== false && (x.solids ?? 1) <= 1)
+    const v = rv?.json?.volume
+    return { withinT: rv?.json?.score?.withinT ?? -1, off: (v?.missing?.share ?? 0) + (v?.excess?.share ?? 0), one }
+  }
+  const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, off: t.off ?? 100, label: t.axis.toUpperCase() }))
+  for (const t of tried) {
+    const r = await reviewOf(`Body ${t.axis}`)
+    options.find((o) => o.kind === 'single' && o.axes[0] === t.axis).off = r.off
+  }
+  const axes = tried.map((t) => t.axis)
+  const combos = []
+  for (let i = 0; i < axes.length; i++) for (let j = i + 1; j < axes.length; j++) for (const op of ['join', 'intersect']) combos.push({ op, axes: [axes[i], axes[j]] })
+  if (axes.length === 3) for (const op of ['join', 'intersect']) combos.push({ op, axes: [...axes] })
+  for (const c of combos) {
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
+    const [first, ...rest] = c.axes
+    const name = 'Profiles combined'
+    const f = await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name, op: c.op, body: `Body ${first}`, tool: rest.length === 1 ? `Body ${rest[0]}` : rest.map((x) => `Body ${x}`) }, detail: 'none' }, { quiet: true })
+    if (!f) continue
+    const r = await reviewOf(name)
+    const label = c.axes.map((x) => x.toUpperCase()).join(c.op === 'join' ? ' ∪ ' : ' ∩ ')
+    log(`Profiles ${label}: ${r.withinT}% within ±${T} mm${r.one ? '' : ' (not one solid)'}`)
+    if (r.one) options.push({ kind: c.op, axes: c.axes, withinT: r.withinT, off: r.off, label })
+    await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+  }
+  options.sort((p, q) => q.withinT - p.withinT || p.off - q.off)
+  const pick = options[0]
+  let bodyName = `Body ${pick.axes[0]}`
+  if (pick.kind !== 'single') {
+    const [first, ...rest] = pick.axes
+    bodyName = 'Profiles combined'
+    await call('reverse_feature_add', { feature: { kind: 'boolean', name: bodyName, op: pick.kind, body: `Body ${first}`, tool: rest.length === 1 ? `Body ${rest[0]}` : rest.map((x) => `Body ${x}`) }, detail: 'none' })
   }
   for (const t of tried) {
-    if (keep.has(t.axis)) continue
+    if (pick.axes.includes(t.axis)) continue
     await tryCall('reverse_feature_remove', { feature: `Body ${t.axis}`, detail: 'none' })
     await tryCall('reverse_feature_remove', { feature: `Sketch ${t.axis}`, detail: 'none' })
   }
-  result.profile = { tried, kept: best.axis, combined }
+  log(`Kept ${pick.label}: ${pick.withinT}% within ±${T} mm`)
+  result.profile = { tried, options: options.map(({ label, withinT, kind }) => ({ label, withinT, kind })), kept: pick.label, combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT } }
 
   // Rounds on the edges the profile left sharp, where the scan shows one round along the edge.
-  const bodyName = combined ? 'Profiles intersected' : `Body ${best.axis}`
   const read = await tryCall('reverse_body_fillet_read', { body: bodyName, edges: [{ sharp: true }] })
   const groups = new Map()
   for (const e of read?.json?.edges ?? []) {

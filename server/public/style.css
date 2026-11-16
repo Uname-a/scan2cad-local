@@ -67,7 +67,7 @@ main { padding: 20px; max-width: 1400px; margin: 0 auto; }
 .jobs .jbar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .jobs .jbar i { display: block; height: 100%; background: var(--accent); }
 .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); align-self: center; }
-.badge.done { color: var(--ok); } .badge.not_done { color: var(--warn); } .badge.failed { color: var(--bad); } .badge.running, .badge.queued { color: var(--accent); }
+.badge.done { color: var(--ok); } .badge.target_reached { color: var(--ok); border-style: dashed; } .badge.not_done { color: var(--warn); } .badge.failed { color: var(--bad); } .badge.running, .badge.queued { color: var(--accent); }
 
 .empty p { color: var(--dim); max-width: 60ch; }
 .d-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
@@ -120,3 +120,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .model .progress { grid-column: 1 / -1; margin: 2px 0 0; }
 .setup-local { display: grid; gap: 8px; margin: 8px 0; }
 .setup-local .model { max-width: 640px; }
+
+:root { --scan: #c48a00; }
+@media (prefers-color-scheme: dark) { :root { --scan: #f2c14e; } }
+.viewer-wrap { margin: 10px 0; }
+.viewer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; }
+.viewer-bar label.row { margin: 0; }
+.viewer { height: 440px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; touch-action: none; }
+.viewer canvas { display: block; width: 100%; height: 100%; }

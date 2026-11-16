@@ -39,8 +39,6 @@ extraResources:
     to: LICENSE
   - from: ../NOTICE.md
     to: NOTICE.md
-  - from: ../tools
-    to: tools
 icon: build/icon.png
 win:
   # The bundled model runner: llama-server and the libraries it loads, nothing else of llama.cpp.

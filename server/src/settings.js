@@ -10,9 +10,16 @@ import crypto from 'node:crypto'
 import { SETTINGS_FILE } from './config.js'
 import { PROVIDERS } from './providers.js'
 
+/** A job's model turns: at most 70, which bounds what one part can cost. */
+export const MAX_STEPS = 70
+export function clampSteps(v) {
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), 5), MAX_STEPS) : MAX_STEPS
+}
+
 export const DEFAULTS = {
   /** The model that drives the reverse engineering. */
-  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 120, effort: 'high', maxOutputTokens: 16000, contextTokens: null },
+  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, effort: 'high', maxOutputTokens: 16000, contextTokens: null },
   /** An optional second model that reviews the result and suggests fixes. */
   reviewer: { enabled: false, provider: 'openrouter', model: '', vision: true },
   /** Per provider: { apiKey, baseUrl }. */
@@ -32,7 +39,6 @@ export const DEFAULTS = {
     token: '',
   },
   inbox: { enabled: true, folder: '' },
-  pythonPath: '',
 }
 
 function deepMerge(base, over) {
@@ -49,6 +55,8 @@ export class Settings {
   constructor(file = SETTINGS_FILE) {
     this.file = file
     this.data = this.#load()
+    // Settings saved before the cap (120 was the default) are held to it too.
+    this.data.llm.maxSteps = clampSteps(this.data.llm.maxSteps)
     if (!this.data.engine.token) {
       this.data.engine.token = crypto.randomBytes(18).toString('base64url')
       this.save()
@@ -105,7 +113,7 @@ export class Settings {
     if (p.engine) delete p.engine.token
     this.data = deepMerge(this.data, p)
     const steps = Number(this.data.llm.maxSteps)
-    this.data.llm.maxSteps = Number.isFinite(steps) ? Math.min(Math.max(Math.round(steps), 5), 1000) : DEFAULTS.llm.maxSteps
+    this.data.llm.maxSteps = clampSteps(steps)
     this.save()
     return this.publicView()
   }

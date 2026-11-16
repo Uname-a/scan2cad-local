@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // What came in, and what Banana Scan can open. Revo Scan (the MetroY's
 // software) exports meshes as STL, PLY, OBJ (with MTL and texture images) or
-// 3MF, and point clouds as PLY or ASC. Banana Scan opens meshes only, so a
-// point cloud is meshed first by tools/pointcloud_to_mesh.py (Open3D,
-// Poisson), when that is installed.
+// 3MF, and point clouds as PLY or ASC. Banana Scan opens meshes only: a
+// point cloud becomes a skin of small triangles (pointcloud.js) that Banana
+// Scan wraps into one closed mesh (the pipeline).
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
-import { ROOT, TOOLS_DIR, CONFIG_DIR } from './config.js'
 
 export const MESH_EXT = new Set(['stl', 'ply', 'obj', '3mf', 'step', 'stp'])
 export const CLOUD_EXT = new Set(['asc', 'xyz', 'pts', 'pcd', 'txt'])
@@ -55,33 +53,4 @@ export function classifyInputs(files) {
   const rank = { '3mf': 0, ply: 1, obj: 2, stl: 3, step: 4, stp: 4 }
   meshes.sort((a, b) => (rank[ext(a)] ?? 9) - (rank[ext(b)] ?? 9) || fs.statSync(b).size - fs.statSync(a).size)
   return { mesh: meshes[0] ?? null, cloud: meshes.length ? null : clouds[0] ?? null, meshes, clouds }
-}
-
-export function findPython(preferred) {
-  const candidates = [
-    preferred,
-    path.join(ROOT, '.venv-pointcloud', 'Scripts', 'python.exe'),
-    path.join(ROOT, '.venv-pointcloud', 'bin', 'python'),
-    path.join(CONFIG_DIR, 'venv-pointcloud', 'Scripts', 'python.exe'),
-    path.join(CONFIG_DIR, 'venv-pointcloud', 'bin', 'python'),
-  ].filter(Boolean)
-  return candidates.find((p) => fs.existsSync(p)) || null
-}
-
-/** Mesh a point cloud; resolves to the new mesh's path. */
-export function meshPointCloud(input, outFile, { python, log = () => {}, signal } = {}) {
-  const py = findPython(python)
-  if (!py) {
-    return Promise.reject(
-      new Error('This file is a point cloud (no triangles). Export a mesh from Revo Scan (Mesh → Export as STL/PLY/OBJ), or run setup.ps1 -PointClouds once to install the point-cloud mesher.'),
-    )
-  }
-  return new Promise((resolve, reject) => {
-    const p = spawn(py, [path.join(TOOLS_DIR, 'pointcloud_to_mesh.py'), input, outFile], { cwd: TOOLS_DIR, windowsHide: true, signal })
-    let err = ''
-    p.stdout.on('data', (b) => String(b).split(/\r?\n/).filter(Boolean).forEach((l) => log(`[mesher] ${l}`)))
-    p.stderr.on('data', (b) => (err += b))
-    p.on('error', reject)
-    p.on('exit', (code) => (code === 0 && fs.existsSync(outFile) ? resolve(outFile) : reject(new Error(`Point-cloud meshing failed: ${err.trim().slice(-500) || `exit ${code}`}`))))
-  })
 }

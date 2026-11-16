@@ -117,3 +117,31 @@ test('a meta-tool called through banana runs as meant, and an empty tool name ge
   assert.match(t.results[0].content, /guide_read —/)
   assert.match(t.results[1].content, /Name the Banana Scan tool/)
 })
+
+test('a finish with the target reached but the verdict open is sent back once with the verdict', async () => {
+  const engine = fakeEngine()
+  const base = engine.call
+  engine.call = async (name, args) =>
+    name === 'reverse_body_review' && args?.places === 3
+      ? { text: '', images: [], json: { target: { target: 90, got: 93.7, met: false, next: 'not done: Flange removed after failing and not built again' } } }
+      : base(name, args)
+  const llm = scriptedLlm([
+    { calls: [{ id: 'f1', name: 'finish', args: { status: 'not_done', summary: 'first' } }] },
+    { calls: [{ id: 'p', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] },
+    { calls: [{ id: 'f2', name: 'finish', args: { status: 'not_done', summary: 'second' } }] },
+  ])
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 20 })
+  assert.equal(r.finish.summary, 'second', 'the first finish was sent back, the second kept')
+  const sentBack = llm.seen[1].find((m) => m.role === 'user' && /verdict is still open/.test(m.content?.[0]?.text ?? ''))
+  assert.ok(sentBack, 'the model was told the verdict is open')
+  assert.match(sentBack.content[0].text, /Flange removed after failing/)
+  assert.equal(r.usage.turns, 3)
+})
+
+test('the wrap-up warning leaves room: at 70 turns it comes with at least 10 left', async () => {
+  const engine = fakeEngine()
+  const llm = scriptedLlm([{ calls: [{ id: 'x', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] }])
+  await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 70 })
+  const at = llm.seen.findIndex((msgs) => msgs.some((m) => m.role === 'user' && /^Budget:/.test(m.content?.[0]?.text ?? '')))
+  assert.ok(at > 0 && 70 - at >= 10, `warned with ${70 - at} turns left`)
+})

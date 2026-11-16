@@ -67,7 +67,7 @@ test('settings refuse an unknown provider and clamp the step budget', () => {
   const s = new Settings(path.join(tmp, 'settings2.json'))
   assert.throws(() => s.update({ keys: { nope: { apiKey: 'x' } } }))
   s.update({ llm: { maxSteps: 99999 } })
-  assert.equal(s.get().llm.maxSteps, 1000)
+  assert.equal(s.get().llm.maxSteps, 70)
 })
 
 test('tolerance: given beats sheet metal beats noise', () => {

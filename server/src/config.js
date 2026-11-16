@@ -21,7 +21,6 @@ export const SETTINGS_FILE = path.join(CONFIG_DIR, 'settings.json')
 export const MCP_CONFIG_DIR = path.join(CONFIG_DIR, 'mcp')
 export const BROWSER_PROFILE = path.join(CONFIG_DIR, 'browser-profile')
 export const PUBLIC_DIR = path.resolve(here, '..', 'public')
-export const TOOLS_DIR = path.join(ROOT, 'tools')
 
 /** The bundled model runner (llama.cpp's llama-server) for this platform:
  *  vendor/llama/<platform> in a checkout (scripts/fetch-llama.mjs), resources/llama in the app. */

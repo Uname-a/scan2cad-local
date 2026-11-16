@@ -28,6 +28,12 @@ it names the exact release. Models you download (Qwen, gpt-oss, Gemma,
 Mistral) come from Hugging Face under their own licences, shown on each
 model's page.
 
+## three.js — MIT
+
+The results page's 3D view uses three.js 0.180.0 (its build, OrbitControls and
+STLLoader, unchanged), in `resources/server/public/vendor/three` with its
+licence.
+
 ## Electron and Chromium
 
 The app is built on Electron (MIT), which includes Chromium and its

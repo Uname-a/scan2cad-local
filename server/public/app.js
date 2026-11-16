@@ -5,6 +5,33 @@ const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const desktop = Boolean(window.scan2cad?.desktop)
 
+// The 3D view, made on first use: loaded on its own, so a machine without
+// WebGL still gets the rest of the page.
+let viewer = null
+async function showViewer(job, files) {
+  const stl = files.find((f) => /\.stl$/i.test(f.name))
+  const wrap = $('#d-viewer-wrap')
+  if (!stl || job.status === 'running' || job.status === 'queued') {
+    wrap.hidden = true
+    return
+  }
+  wrap.hidden = false
+  try {
+    if (!viewer) {
+      const { createViewer } = await import('./viewer.js')
+      viewer = createViewer($('#d-viewer'))
+      const sync = () => viewer.setVisible({ model: $('#v-model').checked, scan: $('#v-scan').checked })
+      $('#v-model').onchange = sync
+      $('#v-scan').onchange = sync
+      $('#v-fit').onclick = () => viewer.fit()
+    }
+    const got = await viewer.show(job.id, stl.name, `${stl.size}-${job.finished ?? ''}`)
+    if (got) $('#v-note').textContent = got.scan ? 'The model (solid) with the scan’s points over it: turn it round to check every side was modelled.' : 'The model. The scan’s points are not available for this job.'
+  } catch (err) {
+    $('#v-note').textContent = `The 3D view could not start here (${err.message}); the pictures below show the model from every side.`
+  }
+}
+
 let state = null
 let selected = null
 let detail = null
@@ -231,7 +258,7 @@ document.addEventListener('click', (e) => {
 
 // ------------------------------------------------------------------ jobs
 
-const STATUS = { draft: 'draft', queued: 'queued', running: 'running', done: 'met', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
+const STATUS = { draft: 'draft', queued: 'queued', running: 'running', done: 'met', target_reached: 'target reached', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
 
 function renderJobs() {
   const ul = $('#jobs')
@@ -304,8 +331,12 @@ function renderDetail() {
       window.scan2cad.openJobFolder(job.id)
     }
   }
+  showViewer(job, files)
+  // The model from every side first, then the model on the scan, then the deviation map.
+  const picRank = (n) => (/_model\.png$/i.test(n) ? 0 : /_views\.png$/i.test(n) ? 1 : 2)
   $('#d-images').innerHTML = files
     .filter((f) => /\.png$/i.test(f.name))
+    .sort((a, b) => picRank(a.name) - picRank(b.name))
     .map((f) => `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}" target="_blank"><img loading="lazy" src="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?t=${Date.now()}" alt="${esc(f.name)}"></a>`)
     .join('')
 
@@ -551,18 +582,35 @@ $('#s-save').onclick = () => saveSettings().catch((e) => ($('#s-saved').textCont
 // The model pickers: a search box over a scrollable list in the page. Picking a
 // model fills the model box; the box still takes any id typed by hand.
 const pickers = {}
+// Frontier models: the long, tool-heavy runs a part takes go best on these.
+// Matched against what the provider actually lists, never offered by a made-up
+// id: a provider without one shows no suggestion.
+const FRONTIER = [
+  { label: 'Claude Opus 5.5', match: /claude[-_. ]?opus[-_. ]?5[-_.]5(?![0-9])/i },
+  { label: '6.1 Sol', match: /(^|[^0-9.])6[-_.]1[-_. ]?sol\b|\bsol[-_. ]?6[-_.]1(?![0-9])/i },
+  { label: 'Claude Fable 5.2', match: /claude[-_. ]?fable[-_. ]?5[-_.]2(?![0-9])/i },
+]
+// Small variants (mini, nano, lite, flash) are not the frontier model, whatever their family.
+const frontierOf = (m) => (/(mini|nano|lite|flash)/i.test(`${m.id} ${m.name ?? ''}`) ? undefined : FRONTIER.find((f) => f.match.test(`${m.id} ${m.name ?? ''}`)))
 function makePicker(prefix) {
   const p = { models: [], input: $(`#${prefix}-model`), box: $(`#${prefix}-picker`), filter: $(`#${prefix}-models-filter`), list: $(`#${prefix}-models`), note: $(`#${prefix}-models-note`) }
+  const option = (m) => {
+    const extra = [m.vision ? 'images' : '', m.context ? `${Math.round(m.context / 1000)}k` : '', m.price && Number.isFinite(m.price.input) ? `$${m.price.input.toFixed(2)}/$${m.price.output.toFixed(2)} per M` : ''].filter(Boolean).join(' · ')
+    return `<option value="${esc(m.id)}"${m.id === p.input.value.trim() ? ' selected' : ''}>${esc(m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id)}${extra ? ` (${esc(extra)})` : ''}</option>`
+  }
   p.render = () => {
     const q = p.filter.value.trim().toLowerCase()
     const shown = q ? p.models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(q)) : p.models
-    p.list.innerHTML = shown
-      .map((m) => {
-        const extra = [m.vision ? 'images' : '', m.context ? `${Math.round(m.context / 1000)}k` : '', m.price && Number.isFinite(m.price.input) ? `$${m.price.input.toFixed(2)}/$${m.price.output.toFixed(2)} per M` : ''].filter(Boolean).join(' · ')
-        return `<option value="${esc(m.id)}"${m.id === p.input.value.trim() ? ' selected' : ''}>${esc(m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id)}${extra ? ` (${esc(extra)})` : ''}</option>`
-      })
-      .join('')
-    p.note.textContent = q ? `${shown.length} of ${p.models.length} models that can use tools` : `${p.models.length} models that can use tools`
+    const suggested = shown.filter(frontierOf).sort((a, b) => FRONTIER.indexOf(frontierOf(a)) - FRONTIER.indexOf(frontierOf(b)))
+    const rest = shown.filter((m) => !frontierOf(m))
+    p.list.innerHTML = suggested.length
+      ? `<optgroup label="Suggested: frontier models">${suggested.map(option).join('')}</optgroup><optgroup label="All models">${rest.map(option).join('')}</optgroup>`
+      : rest.map(option).join('')
+    const found = [...new Set(p.models.filter(frontierOf).map((m) => frontierOf(m).label))]
+    const hint = found.length
+      ? ` · suggested: ${found.join(', ')}`
+      : ` · no frontier model in this list (${FRONTIER.map((f) => f.label).join(', ')} do this best)`
+    p.note.textContent = (q ? `${shown.length} of ${p.models.length} models that can use tools` : `${p.models.length} models that can use tools`) + hint
   }
   p.filter.oninput = p.render
   // Arrow down from the search box goes into the list.

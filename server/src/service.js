@@ -18,6 +18,7 @@ import { Inbox } from './inbox.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, testLlm } from './llm.js'
 import { ACCEPTED_EXT, ext } from './meshprep.js'
+import { readPointCloud } from './pointcloud.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, localOverview, prepareLocalModel } from './localModels.js'
 
@@ -327,6 +328,21 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         ...(download ? { 'Content-Disposition': `attachment; filename="${path.basename(f)}"` } : {}),
       })
       return fs.createReadStream(f).pipe(res)
+    }
+    // The scan's points as the model was built on them, thinned for the 3D view: float32 x, y, z.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/scan-points$/)
+    if (mm && m === 'GET') {
+      if (!jobs.get(mm[1])) return send(res, 404, 'Not found')
+      const f = path.join(jobs.dirOf(mm[1]), 'scan-points.ply')
+      if (!fs.existsSync(f)) return send(res, 404, 'Not found')
+      const cloud = readPointCloud(f)
+      const step = Math.max(1, Math.ceil(cloud.count / 250000))
+      const n = Math.ceil(cloud.count / step)
+      const out = new Float32Array(n * 3)
+      for (let i = 0, j = 0; i < cloud.count; i += step, j++) out.set(cloud.positions.subarray(i * 3, i * 3 + 3), j * 3)
+      const body = Buffer.from(out.buffer)
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+      return res.end(body)
     }
     if (p.startsWith('/api/')) return send(res, 404, { error: 'Unknown API' })
     // --- static UI

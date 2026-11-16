@@ -57,8 +57,9 @@ How to work
 7. Quality: one continuous solid (reverse_body_check: closed, one solid, no voids); analytic faces where the part has them; rounds where the scan shows rounds (sketch rounds, fillet radius "fit"); symmetric where the part is; snap to a nominal only within T. Simple, clean topology beats the last percent of fit.
 8. Files: never call scan_open, session_reset, project_load or bananascan_open — the pipeline owns the scan. Do not export: after finish the pipeline exports the visible solid bodies to STEP and STL itself, so leave exactly the final part visible (hide or remove helper and tool bodies with reverse_body_set or by joining them).
 9. Context: answers over ${MAX_RESULT_CHARS} characters are cut, and the full answer is saved to a file named in the cut answer — read it with banana { tool: "bananascan_read", arguments: { path, offset } } when you need more. Prefer brief detail levels, section_render and reverse_body_review over full dumps; render pictures at 1024 px or less.${limits.small ? ` Your context is small (about ${Math.round((limits.contextChars / 3.2 / 0.62) / 1024)}k tokens): read guides one section at a time (guide_read with topic and section), request one picture at a time, and keep your own messages short.` : ''}
-10. Budget: about ${maxSteps} model turns in all. Group independent calls with banana_batch. When told the budget is nearly spent: make sure the best body is visible and valid, run a final reverse_body_review, and call finish.
-11. finish exactly once, honestly: status "met" only when the last reverse_body_review's plan verdict says met; otherwise "not_done" with what is still open. Report the review's own numbers — no rounding up.`
+10. Budget: about ${maxSteps} model turns in all. Group independent calls with banana_batch. When told the budget is nearly spent: stop adding features; make sure the best body is visible and valid, run a final reverse_body_review, close its verdict (rule 12), and call finish.
+11. finish exactly once, honestly: status "met" only when the last reverse_body_review's plan verdict says met; otherwise "not_done" with what is still open. Report the review's own numbers — no rounding up.
+12. Close the verdict, honestly, before finishing. The review's target.next lists what keeps it open besides the score: a feature removed after failing and not built again — build it another way, or, when another built feature made it needless, reverse_plan_replace { removed, by, reason }; a feature patch over T — model it, or, only when it truly is warp, lettering or scan noise and not the part's geometry, record the region skipped with that reason (reverse_plan_set or reverse_plan_update). Never skip, replace or remove real geometry to turn the verdict to met.`
 }
 
 function agentTools() {
@@ -159,6 +160,7 @@ export async function runAgent(opts) {
   let chars = opts.context.length
   let finish = null
   let warnedLow = false
+  let verdictPassed = false
   let reviewed = false
   let callNo = 0
 
@@ -260,9 +262,10 @@ export async function runAgent(opts) {
         log('Step budget spent without finish')
         break
       }
-      if (!warnedLow && left <= Math.max(6, Math.round(maxSteps * 0.1))) {
+      // Warned with room to finish properly: a review, the verdict closed, finish.
+      if (!warnedLow && left <= Math.max(10, Math.round(maxSteps * 0.15))) {
         warnedLow = true
-        messages.push({ role: 'user', content: [{ type: 'text', text: `Budget: ${left} turns left. Wrap up now: the best body visible and valid (reverse_body_check), a final reverse_body_review, then finish.` }] })
+        messages.push({ role: 'user', content: [{ type: 'text', text: `Budget: ${left} turns left. Stop adding features and wrap up: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.` }] })
       }
       if (chars > limits.contextChars) await handOver()
 
@@ -305,6 +308,26 @@ export async function runAgent(opts) {
       }
       messages.push({ role: 'tool', results, images })
       chars += results.reduce((n, x) => n + x.content.length, 0) + images.length * IMAGE_CHAR_COST
+
+      // A finish whose score meets the plan's target but whose verdict is open
+      // (a feature removed and not replaced, a patch over T): sent back once,
+      // with the verdict's own list, while there are turns to do it in.
+      if (finish && !verdictPassed && finish.status !== 'met' && maxSteps - usage.turns >= 3) {
+        verdictPassed = true
+        const target = (await engine.call('reverse_body_review', { picture: false, places: 3 }, { signal }).catch(() => null))?.json?.target
+        if (target && target.met === false && Number(target.got) >= Number(target.target) && target.next) {
+          log(`Target reached (${target.got} % ≥ ${target.target} %) but the verdict is open: asking the model to close it`)
+          finish = null
+          messages.push({
+            role: 'user',
+            content: [{ type: 'text', text: `The score meets the plan's target (${target.got} % ≥ ${target.target} %), but the verdict is still open:
+
+${target.next}
+
+Close it as rule 12 says — honestly; never by skipping or replacing real geometry — then review again and call finish once more. ${maxSteps - usage.turns} turns left.` }],
+          })
+        }
+      }
 
       // A second opinion once, before accepting a finish that is not met.
       if (finish && opts.reviewer && !reviewed && finish.status !== 'met' && maxSteps - usage.turns > 8) {

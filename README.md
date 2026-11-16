@@ -79,16 +79,24 @@ app.
   part against the deviation map and pictures. It suggests corrections, which
   the first model checks with measurements and applies. It runs once, only
   when the target wasn't met.
-- **Turn budget**: how many model turns a part may take. Expect 50–150 on a
-  real part; a frontier model on a hard part may want more.
+- **The model**: a frontier model with tool use does this best — the model
+  list marks Claude Opus 5.5 and 6.1 Sol, for instance, where your provider
+  offers them.
+- **Turn budget**: how many model turns a part may take, 70 at most (and by
+  default). When it runs low, the model is told to wrap up: make sure the best
+  solid is valid, review it once more, and report what is still open.
 - **Show the engine window** to watch the model work in Banana Scan live.
 
 ### Point clouds
 
-Banana Scan needs a mesh. In Revo Scan, mesh the scan and export STL, PLY or
-OBJ. A point cloud (PLY without faces, ASC, XYZ) is meshed automatically only
-when Python with Open3D is installed. From a source checkout, run
-`scripts/setup.ps1 -PointClouds` (or `setup.sh --point-clouds`).
+A point cloud — a PLY without faces, or ASC, XYZ or PTS text — works as it is,
+with nothing to install. Each point becomes a small triangle lying on the
+surface (normals from the file, or estimated from each point's neighbours),
+and Banana Scan wraps one closed skin round them. The wrap's gap widens until
+the skin stops changing, so it never falls into the part through a hole in the
+scan; narrow grooves and the insides of tight bends can be bridged over, and
+the report says how much was. A mesh export from Revo Scan keeps the most
+detail where you have the choice.
 
 ## Honest limits
 
@@ -118,7 +126,6 @@ Layout:
 | `engine/` | Banana Scan (public, AGPL), a git clone at the commit `engine.json` pins. Built to `engine/dist`; `engine/mcp` is its agent server |
 | `server/` | The service: job queue, pipeline, LLM providers and agent, inbox, the web UI (`public/`) |
 | `desktop/` | The Electron shell: hosts the service, the engine page in a hidden window, and the installers (`electron-builder.yml`) |
-| `tools/` | The point-cloud mesher |
 | `scripts/` | Setup and installer builds |
 
 How a job runs (`server/src/pipeline.js`):
@@ -150,7 +157,7 @@ the source of what ships.
 
 ## License
 
-Scan2CAD Local (`server/`, `desktop/`, `tools/`, `scripts/`) is proprietary,
+Scan2CAD Local (`server/`, `desktop/`, `scripts/`) is proprietary,
 © 2026 Uname-a: see `LICENSE`.
 
 Banana Scan, the engine in `engine/`, is a separate program and stays free

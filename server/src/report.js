@@ -10,7 +10,12 @@ export function renderReport(r) {
   const f = r.agent?.finish
   const L = []
   L.push(`# ${r.name} — scan to CAD report`, '')
-  L.push(`**Verdict: ${r.status === 'done' ? 'met' : 'not done'}** · route: ${r.route}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
+  const verdict = r.status === 'done' ? 'met' : r.status === 'target_reached' ? 'target reached, verdict open' : 'not done'
+  L.push(`**Verdict: ${verdict}** · route: ${r.route}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
+  if (r.status === 'target_reached') {
+    const t = r.review.target
+    L.push(`The score meets the plan's target — ${n(t.got, 1)} % of the scan within ±${n(t.tolerance ?? r.tolerance?.T)} mm against ${n(t.target, 0)} % — but the plan's verdict is still open: ${t.next ?? 'see below'}`, '')
+  }
   L.push('| | |', '|---|---|')
   L.push(`| Scan | ${r.scanFile} — ${r.scan?.triangles ?? '—'} triangles, ${n(r.scan?.size, 1)} mm across |`)
   L.push(`| Tolerance T | ±${n(r.tolerance?.T)} mm (${r.tolerance?.why ?? ''}) |`)
@@ -35,7 +40,7 @@ export function renderReport(r) {
   L.push('', '## How it was built', '')
   if (f?.summary) L.push(f.summary, '')
   if (r.profile) {
-    L.push(`Profile route: a mid-section profile extruded across each axis — ${r.profile.tried.map((t) => `${t.axis.toUpperCase()} ${n(t.withinT, 1)} %`).join(', ')} — kept ${r.profile.combined ? `${r.profile.combined.axes.map((a) => a.toUpperCase()).join(' ∩ ')} intersected (${n(r.profile.combined.withinT, 1)} %)` : r.profile.kept.toUpperCase()}.`)
+    L.push(`Profile route: a mid-section profile across each axis, extruded over the part, and their combinations, each read against the scan — ${(r.profile.options ?? []).map((o) => `${o.label} ${n(o.withinT, 1)} %`).join(', ')}. Kept **${r.profile.kept}**.`)
     if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map((x) => `R${x.radius} ×${x.edges}`).join(', ')}.`)
     L.push('')
   }

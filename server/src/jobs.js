@@ -8,7 +8,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { runPipeline } from './pipeline.js'
 
-const TERMINAL = new Set(['done', 'not_done', 'failed', 'cancelled'])
+const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'failed', 'cancelled'])
 
 export class JobStore {
   constructor({ dir, engine, settings, log = () => {} }) {
@@ -200,7 +200,7 @@ export class JobStore {
       }
       job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
       job.progress = 100
-      this.log(id, `Finished: ${result.status === 'done' ? 'target met' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm`)
+      this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm`)
     } catch (err) {
       const cancelled = err?.code === 'cancelled' || abort.signal.aborted
       job.status = cancelled ? 'cancelled' : 'failed'

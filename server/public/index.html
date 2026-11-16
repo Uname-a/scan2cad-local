@@ -24,7 +24,7 @@
     <ol class="steps">
       <li id="setup-model">
         <h3>1 · Choose the AI model <span class="dim">(optional)</span></h3>
-        <p class="dim">The model reads measurements and pictures of each scan and drives the CAD rebuild. Without one, a simpler built-in route makes extruded profiles with their rounds.</p>
+        <p class="dim">The model reads measurements and pictures of each scan and drives the CAD rebuild. A frontier model with tool use does this best: <b>Claude Opus 5.5</b> or <b>6.1 Sol</b>, for instance; the model list marks them. Without a model, a simpler built-in route models the part from extruded profiles and their rounds.</p>
         <div id="setup-local" class="setup-local" hidden></div>
         <div class="row" style="flex-wrap: wrap">
           <button id="setup-open-settings">Use a cloud provider…</button>
@@ -80,6 +80,17 @@
         <div class="progress"><div id="d-bar"></div></div>
         <div id="d-stats" class="stats"></div>
         <div id="d-files" class="files"></div>
+        <section id="d-viewer-wrap" class="viewer-wrap" hidden>
+          <div class="viewer-bar">
+            <b>3D view</b>
+            <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
+            <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
+            <button type="button" id="v-fit" class="ghost">Fit</button>
+            <span class="dim small">drag to turn · scroll to zoom · right-drag to move</span>
+          </div>
+          <div id="d-viewer" class="viewer"></div>
+          <p class="dim small" id="v-note"></p>
+        </section>
         <div id="d-images" class="images"></div>
         <details id="d-report-wrap"><summary>Report</summary><div id="d-report" class="report"></div></details>
         <h3>Activity</h3>
@@ -122,7 +133,7 @@
       <small id="s-models-note" class="dim"></small>
       </div>
       <div class="two">
-        <label>Turn budget <input id="s-steps" type="number" min="5" max="1000"></label>
+        <label>Turn budget (5–70) <input id="s-steps" type="number" min="5" max="70"></label>
         <label id="s-effort-wrap">Effort (Claude) <select id="s-effort"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
       </div>
       <label class="row"><input type="checkbox" id="s-vision"> Send pictures of the part (models that read images)</label>
@@ -170,6 +181,7 @@
   </form>
 </dialog>
 
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 <script src="app.js" type="module"></script>
 </body>
 </html>

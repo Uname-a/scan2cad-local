@@ -11,6 +11,7 @@ import { SETTINGS_FILE } from './config.js'
 import { PROVIDERS } from './providers.js'
 import { writeFileAtomic } from './atomic.js'
 import { LANGUAGES } from '../public/i18n.js'
+import { DEFAULT_STYLE, styleName } from '../public/navstyles.js'
 
 /** A job's model turns: at most 70, which bounds what one part can cost. */
 export const MAX_STEPS = 70
@@ -51,8 +52,9 @@ export const DEFAULTS = {
   inbox: { enabled: true, folder: '' },
   /** The AI model's setup (setup.html, run by the installer or on first start): done, and what was chosen. */
   setup: { done: false, choice: null, at: null },
-  /** The app's language: auto (this computer's, else English) or one of public/i18n.js LANGUAGES. */
-  ui: { language: 'auto' },
+  /** The app's language: auto (this computer's, else English) or one of public/i18n.js LANGUAGES.
+   *  The 3D view's mouse and keys as a CAD program has them (public/navstyles.js MOUSE_STYLES): Fusion unless chosen. */
+  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE },
 }
 
 function deepMerge(base, over) {
@@ -85,6 +87,8 @@ export class Settings {
     if (this.#unlockKeys()) this.save()
     // Settings saved before the cap (120 was the default) are held to it too.
     this.data.llm.maxSteps = clampSteps(this.data.llm.maxSteps)
+    // A mouse style not (or no longer) known: the default.
+    this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
     if (!this.data.engine.token) {
       this.data.engine.token = crypto.randomBytes(18).toString('base64url')
       this.save()
@@ -210,6 +214,7 @@ export class Settings {
     const pc = Number(this.data.pipeline.printClearanceMm)
     this.data.pipeline.printClearanceMm = Number.isFinite(pc) && pc >= 0 && pc <= 1 ? pc : 0.15
     if (this.data.ui.language !== 'auto' && !LANGUAGES.some((l) => l.code === this.data.ui.language)) this.data.ui.language = 'auto'
+    this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
     this.save()
     return this.publicView()
   }

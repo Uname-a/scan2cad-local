@@ -13,6 +13,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   tray menu and notifications, the inspection PDF and the AI model's notes
   follow it; the activity log and the Markdown report stay English.
   Translated by Claude, not yet reviewed by native speakers.
+- **The 3D view's mouse and keys in Settings:** a new 3D view tab picks
+  Fusion, SolidWorks, FreeCAD or Scan2CAD and lists that style's keys. The
+  choice is kept in the settings, so it survives a restart, and Fusion is
+  the default for anyone who hasn't chosen. Each style's keys are that
+  program's own: SolidWorks' Ctrl + 1–7, F, Z and the arrows (Alt rolls);
+  FreeCAD's 0–6, V then F, Home, Page Up / Down and Shift + arrows to roll;
+  Fusion's F6 to fit, with 0–6 for the standard views as Fusion has no keys
+  for them. A style picked in the old dropdown in the view is carried over.
 
 ## 0.4.0 — 2026-11-17
 

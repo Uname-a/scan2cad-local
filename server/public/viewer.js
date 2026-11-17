@@ -9,7 +9,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from './vendor/three/OrbitControls.js'
 import { STLLoader } from './vendor/three/STLLoader.js'
-import { VIEWS, dragAction, styleOf } from './navstyles.js'
+import { DEFAULT_STYLE, VIEWS, dragAction, styleName, styleOf } from './navstyles.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
@@ -117,6 +117,7 @@ export function createViewer(el) {
   function view(name) {
     const dirs = VIEWS[name]
     if (!dirs) return
+    camera.up.set(0, 0, 1) // a roll (nudge) undone
     group.updateMatrixWorld(true)
     const box = extent().applyMatrix4(group.matrixWorld)
     if (box.isEmpty()) return
@@ -130,7 +131,7 @@ export function createViewer(el) {
   // does the moving, but which drag turns, pans or zooms is decided here, from
   // the buttons and keys held, and asked again as they change mid-drag (so
   // FreeCAD's middle + left chord turns).
-  let style = 'scan2cad'
+  let style = DEFAULT_STYLE
   controls.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null }
   const STATES = { turn: 0, zoom: 1, pan: 2 }
   let dragging = null
@@ -196,16 +197,24 @@ export function createViewer(el) {
 
   /** The mouse as the named CAD program's (navstyles.js MOUSE_STYLES). */
   function setMouseStyle(name) {
-    style = name
-    controls.zoomToCursor = styleOf(name).zoomAtPointer
+    style = styleName(name)
+    controls.zoomToCursor = styleOf(style).zoomAtPointer
     // Where the right button does nothing, its menu is not offered over the
     // view either (FreeCAD's middle + right chord turns).
-    renderer.domElement.oncontextmenu = name === 'scan2cad' ? null : (e) => e.preventDefault()
+    renderer.domElement.oncontextmenu = style === 'scan2cad' ? null : (e) => e.preventDefault()
   }
 
-  /** The keys' moves (navstyles.js keyAction): turn by degrees, pan by pixels, zoom a step. */
-  function nudge({ turn, pan, zoom }) {
+  /** The keys' moves (navstyles.js keyAction): turn by degrees, pan by pixels, zoom a step, roll by degrees. */
+  function nudge({ turn, pan, zoom, roll }) {
     cancelAnimationFrame(tween)
+    if (roll) {
+      // The camera's up turned about the line of sight: turned clockwise, the
+      // part rolls counter-clockwise on the screen. OrbitControls keeps it,
+      // turning on round Z; a standard view or a fit puts Z up again.
+      const sight = controls.target.clone().sub(camera.position).normalize()
+      camera.up.applyAxisAngle(sight, THREE.MathUtils.degToRad(roll)).normalize()
+      camera.lookAt(controls.target)
+    }
     if (turn) {
       // As a drag that way: the part follows it.
       controls._rotateLeft(THREE.MathUtils.degToRad(turn[0]))
@@ -227,6 +236,7 @@ export function createViewer(el) {
   function fit() {
     // The part and the scan as turned on screen; the hints round them left out.
     group.updateMatrixWorld(true)
+    camera.up.set(0, 0, 1) // a roll (nudge) undone
     const box = extent().applyMatrix4(group.matrixWorld)
     if (box.isEmpty()) return
     const size = box.getSize(new THREE.Vector3())

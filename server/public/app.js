@@ -3,7 +3,7 @@
 
 import { FRONTIER, frontierOf, frontierFirst } from './frontier.js'
 import { POINTS, measure } from './measure.js'
-import { keyAction, MOUSE_STYLES } from './navstyles.js'
+import { keyAction, MOUSE_STYLES, styleName } from './navstyles.js'
 import { t, tn, mark, loadLanguage, translatePage, pickLanguage, LANGUAGES, language } from './i18n.js'
 
 const $ = (s) => document.querySelector(s)
@@ -389,16 +389,31 @@ function showSections(job, result) {
   draw()
 }
 
-// The view keys, over the whole page unless something is being typed, as the
-// chosen mouse style's program has them (navstyles.js keyAction): 0–6 the
-// standard views and F fit in every style; SolidWorks' Ctrl + 1–7, Z and the arrows.
+// The 3D view's mouse and keys as a CAD program has them (navstyles.js),
+// chosen in Settings, 3D view: Fusion unless chosen.
+const mouseStyle = () => styleName(state?.settings?.ui?.mouseStyle)
+function applyMouseStyle() {
+  const name = mouseStyle()
+  viewer?.setMouseStyle(name)
+  $('#v-mouse').textContent = t('Mouse: {style}', { style: MOUSE_STYLES[name].label })
+}
+$('#v-mouse').onclick = () => openSettings('view')
+
+// The view keys, over the whole page unless something is being typed or a
+// dialog is open, as the chosen style's program has them (navstyles.js
+// keyAction). FreeCAD's V then F: the V waits a second and a half for the F.
+let keyChord = { key: '', at: 0 }
 document.addEventListener('keydown', (e) => {
-  if (!viewer || $('#d-viewer-wrap').hidden) return
+  if (!viewer || $('#d-viewer-wrap').hidden || document.querySelector('dialog[open]')) return
   const tgt = e.target
   if (tgt && (tgt.isContentEditable || /^(input|textarea|select)$/i.test(tgt.tagName))) return
-  const act = keyAction($('#v-mouse').value, e)
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return
+  const chord = performance.now() - keyChord.at < 1500 ? keyChord.key : ''
+  const act = keyAction(mouseStyle(), e, chord)
+  keyChord = act?.chord ? { key: act.chord, at: performance.now() } : { key: '', at: 0 }
   if (!act) return
   e.preventDefault()
+  if (act.chord) return
   if (act.view) viewer.view(act.view)
   else if (act.fit) viewer.fit()
   else viewer.nudge(act)
@@ -428,24 +443,8 @@ async function showViewer(job, files, result) {
         sync()
       }
       $('#v-fit').onclick = () => viewer.fit()
-      // The mouse as the CAD program the person knows (viewer.js MOUSE_STYLES), remembered on this computer.
-      const applyMouse = () => {
-        const name = MOUSE_STYLES[$('#v-mouse').value] ? $('#v-mouse').value : 'scan2cad'
-        viewer.setMouseStyle(name)
-        $('#v-mouse-help').textContent = `${t(MOUSE_STYLES[name].help)}; ${t('keys 0–6 the standard views (0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left), F fits')}`
-        try {
-          localStorage.setItem('mouseStyle', name)
-        } catch {
-          /* not remembered */
-        }
-      }
-      try {
-        $('#v-mouse').value = localStorage.getItem('mouseStyle') || 'scan2cad'
-      } catch {
-        /* the default */
-      }
-      $('#v-mouse').onchange = applyMouse
-      applyMouse()
+      // The mouse as the CAD program the person knows, chosen in Settings (applyMouseStyle).
+      applyMouseStyle()
       const recolour = () => showDeviation(viewer.setDeviation({ on: $('#v-dev-on').checked, T: Number($('#v-dev-t').value), R: Number($('#v-dev-r').value) }))
       $('#v-dev-on').onchange = recolour
       $('#v-dev-t').onchange = recolour
@@ -1358,6 +1357,9 @@ function openSettings(tab = 'model') {
   $('#i-enabled').checked = s.inbox.enabled
   $('#i-folder').value = s.inbox.folder
   $('#i-folder').placeholder = state.inbox.folder
+  $('#s-mouse').innerHTML = Object.entries(MOUSE_STYLES).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join('')
+  $('#s-mouse').value = mouseStyle()
+  showMouseStyle()
   $('#s-test-out').textContent = ''
   $('#s-saved').textContent = ''
   showProviderFields()
@@ -1372,6 +1374,16 @@ function setTab(tab) {
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)))
 $('#s-provider').onchange = showProviderFields
 $('#btn-settings').onclick = () => openSettings()
+
+// Settings, 3D view: the style picked, its mouse and its keys as that program
+// has them (navstyles.js MOUSE_STYLES); in use once saved.
+function showMouseStyle() {
+  const m = MOUSE_STYLES[styleName($('#s-mouse').value)]
+  $('#s-mouse-help').textContent = t('Mouse: {how}', { how: t(m.help) })
+  $('#s-mouse-keys').innerHTML = m.keys.map(([keys, what]) => `<tr><th><kbd>${esc(t(keys))}</kbd></th><td>${esc(t(what))}</td></tr>`).join('')
+  $('#s-mouse-note').textContent = m.note ? t(m.note) : ''
+}
+$('#s-mouse').onchange = showMouseStyle
 
 // The language, beside Settings' title: each in its own words; Automatic follows
 // this computer. Chosen, it is saved and the page shown again in it.
@@ -1411,6 +1423,7 @@ function collectSettings() {
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim() },
+    ui: { mouseStyle: styleName($('#s-mouse').value) },
     keys: { [prov]: { apiKey: $('#s-key').value, baseUrl: $('#s-base').value.trim() } },
   }
   if (!state.providers[prov]?.local) patch.llm.model = $('#s-model').value.trim()
@@ -1421,6 +1434,7 @@ function collectSettings() {
 async function saveSettings() {
   await api('/api/settings', { method: 'POST', body: JSON.stringify(collectSettings()) })
   await refresh()
+  applyMouseStyle()
   $('#s-key').value = ''
   showProviderFields()
   $('#s-saved').textContent = t('Saved')
@@ -1570,6 +1584,21 @@ function renderDetailHead() {
 }
 
 await refresh()
+// A mouse style chosen in the 3D view before it moved into Settings (kept in
+// this browser): carried over once. The old default, Scan2CAD, was written
+// for everyone who opened the view, chosen or not, so it gives way to Fusion.
+try {
+  const old = localStorage.getItem('mouseStyle')
+  if (old) {
+    localStorage.removeItem('mouseStyle')
+    if (old !== 'scan2cad' && MOUSE_STYLES[old] && state.settings.ui?.mouseStyle !== old) {
+      state.settings = await api('/api/settings', { method: 'POST', body: JSON.stringify({ ui: { mouseStyle: old } }) })
+    }
+  }
+} catch {
+  /* the one in Settings */
+}
+applyMouseStyle()
 $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
 connect()
 setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)

@@ -102,8 +102,7 @@
             <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
             <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
             <button type="button" id="v-fit" class="ghost">Fit</button>
-            <label title="How the mouse moves the view">Mouse <select id="v-mouse" data-i18n-skip><option value="scan2cad">Scan2CAD</option><option value="fusion">Fusion</option><option value="solidworks">SolidWorks</option><option value="freecad">FreeCAD</option></select></label>
-            <span class="dim small" id="v-mouse-help"></span>
+            <button type="button" id="v-mouse" class="ghost small" title="How the mouse and keys move the view: chosen in Settings, 3D view"></button>
           </div>
           <div id="v-dev" class="viewer-bar dev-bar" hidden>
             <label class="row"><input type="checkbox" id="v-dev-on" checked> Deviation colours</label>
@@ -225,6 +224,7 @@
       <button type="button" data-tab="reviewer">Second opinion</button>
       <button type="button" data-tab="pipeline">Pipeline</button>
       <button type="button" data-tab="engine">Engine &amp; inbox</button>
+      <button type="button" data-tab="view">3D view</button>
     </div>
 
     <section data-pane="model">
@@ -306,6 +306,14 @@
       <label class="row"><input type="checkbox" id="i-enabled"> Watch an inbox folder</label>
       <label>Inbox folder <input id="i-folder" placeholder="default"></label>
       <p class="dim small">Point Revo Scan's export folder here. Each scan saved into it is processed automatically.</p>
+    </section>
+
+    <section data-pane="view" hidden>
+      <label>Mouse and keys, as in <select id="s-mouse" data-i18n-skip></select></label>
+      <p class="small" id="s-mouse-help"></p>
+      <table class="keys small" id="s-mouse-keys"></table>
+      <p class="dim small" id="s-mouse-note"></p>
+      <p class="dim small">Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.</p>
     </section>
 
     <footer><span id="s-saved" class="dim"></span><button type="button" id="s-save" class="primary">Save</button></footer>

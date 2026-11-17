@@ -5,6 +5,18 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **A model download that slows to a crawl picks itself up.** One
+  connection to Hugging Face's servers can get stuck at a trickle while a
+  new one runs at full speed: measured here, 1.5 MB/s against 80, which
+  would have made the 59 GB gpt-oss 120B an 11-hour download. A connection
+  that falls below 15 % of the best the download has had, stops, or
+  drops is now left for a new one, which goes on from where the file is.
+  A line that is simply slow is never cut off: each download is measured
+  against itself. A download that keeps stopping gives up after six tries,
+  keeping what came, to be resumed.
+
 ## 0.5.0 — 2026-11-17
 
 - **Banana Scan moved on** to 2417fe1: unroll and flatten (its pull

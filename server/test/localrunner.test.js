@@ -283,3 +283,137 @@ test('R2: a runner left by an app that was killed is stopped at the next start, 
   fs.rmSync(rt.pidFile)
   assert.equal(await rt.reapLeftover(), null, 'no file: nothing to do')
 })
+
+// ---------------------------------------------------------------- a connection that slows, stops or drops
+
+const { SpeedWatch } = await import('../src/localModels.js')
+
+test('the speed watch: a connection far below the best is slow, one with nothing is stalled, a slow line is not', () => {
+  const w = new SpeedWatch({ windowMs: 10_000, idleMs: 30_000, slowShare: 0.15 })
+  w.connected(0, 0)
+  let have = 0
+  for (let t = 1000; t <= 20_000; t += 1000) assert.equal(w.check(t, (have += 80e6)), 'ok')
+  assert.ok(Math.abs(w.best - 80e6) < 1, `best ${w.best}`)
+  // The next connection, from where the last left off, stuck at 1.5 MB/s.
+  w.connected(20_000, have)
+  const verdicts = []
+  for (let t = 21_000; t <= 31_000; t += 1000) verdicts.push(w.check(t, (have += 1.5e6)))
+  assert.deepEqual(verdicts.slice(0, 9), Array(9).fill('ok'), 'judged only after a whole window')
+  assert.equal(verdicts.at(-1), 'slow')
+  assert.ok(Math.abs(w.best - 80e6) < 1, 'a slow connection does not lower the best')
+  // Nothing at all over a window, after something came: stalled, not slow.
+  w.connected(32_000, have)
+  let z
+  for (let t = 33_000; t <= 42_000; t += 1000) z = w.check(t, have)
+  assert.equal(z, 'stalled')
+  // Nothing at all for idleMs, with no best yet: stalled.
+  w.best = 0
+  w.connected(40_000, have)
+  let v
+  for (let t = 41_000; t <= 70_000; t += 1000) v = w.check(t, have)
+  assert.equal(v, 'stalled')
+
+  // A line that is slow throughout is measured against itself: never slow.
+  const s = new SpeedWatch({ windowMs: 10_000, idleMs: 30_000 })
+  s.connected(0, 0)
+  let n = 0
+  for (let t = 1000; t <= 120_000; t += 1000) assert.equal(s.check(t, (n += 1e6 * (0.9 + 0.2 * Math.random()))), 'ok')
+})
+
+/** A server whose first connection behaves as told (behave(req, res, from)) and whose later ones send the rest at once. */
+async function flakyServer(file, behave) {
+  const asked = []
+  const server = http.createServer((req, res) => {
+    const m = /bytes=(\d+)-/.exec(req.headers.range ?? '')
+    const from = m ? Number(m[1]) : 0
+    asked.push(from)
+    res.writeHead(m ? 206 : 200, { 'Content-Length': file.length - from })
+    if (asked.length === 1) return behave(req, res, from)
+    res.end(file.subarray(from))
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  return { url: `http://127.0.0.1:${server.address().port}/m.gguf`, asked }
+}
+
+const big = crypto.randomBytes(600_000)
+const bigSha = crypto.createHash('sha256').update(big).digest('hex')
+// Windows of a second or two (20 s in use): wide enough that a busy computer's late timers do not look like a slow line.
+const quick = { windowMs: 1000, idleMs: 2000, slowShare: 0.15 }
+
+/** Send file from `from` in pieces of `piece` bytes every `ms`, `until` bytes in all (then stop sending, never ending). */
+function trickle(res, file, { from = 0, until = file.length, piece, ms, then = () => {} }) {
+  let at = from
+  const t = setInterval(() => {
+    if (res.destroyed) return clearInterval(t)
+    if (at >= until) {
+      clearInterval(t)
+      return then()
+    }
+    res.write(file.subarray(at, Math.min(until, at + piece)))
+    at += piece
+  }, ms)
+}
+
+test('a connection that slows to a crawl is left for another, from where the file is', async () => {
+  // 200 KB at once, then 500 bytes a second.
+  const { url, asked } = await flakyServer(big, (req, res) => res.write(big.subarray(0, 200_000), () => trickle(res, big, { from: 200_000, piece: 100, ms: 200 })))
+  const dest = path.join(tmp, 'slow', 'm.gguf')
+  const why = []
+  await downloadVerified(url, dest, { size: big.length, sha256: bigSha, stall: quick, onReconnect: (r) => why.push(r.why) })
+  assert.deepEqual(why, ['slow'])
+  assert.equal(asked.length, 2)
+  assert.ok(asked[1] >= 200_000, `resumed from ${asked[1]}`)
+  assert.ok(fs.readFileSync(dest).equals(big))
+})
+
+test('a connection that stops, or drops, is picked up by another', async () => {
+  const stops = await flakyServer(big, (req, res) => res.write(big.subarray(0, 250_000)))
+  const a = path.join(tmp, 'stops', 'm.gguf')
+  const whyA = []
+  await downloadVerified(stops.url, a, { size: big.length, sha256: bigSha, stall: quick, onReconnect: (r) => whyA.push(r.why) })
+  assert.deepEqual(whyA, ['stalled'])
+  assert.deepEqual(stops.asked, [0, 250_000])
+  assert.ok(fs.readFileSync(a).equals(big))
+
+  const drops = await flakyServer(big, (req, res) => res.write(big.subarray(0, 250_000), () => setTimeout(() => res.destroy(), 50)))
+  const b = path.join(tmp, 'drops', 'm.gguf')
+  const whyB = []
+  await downloadVerified(drops.url, b, { size: big.length, sha256: bigSha, stall: quick, onReconnect: (r) => whyB.push(r.why) })
+  assert.deepEqual(whyB, ['dropped'])
+  assert.deepEqual(drops.asked, [0, 250_000])
+  assert.ok(fs.readFileSync(b).equals(big))
+})
+
+test('a slow line is left alone, and a connection that keeps stopping is given up, the part kept', async () => {
+  // About 100 KB/s from the start to the end: no reconnect.
+  const steady = await flakyServer(big, (req, res) => trickle(res, big, { piece: 2000, ms: 20, then: () => res.end() }))
+  const a = path.join(tmp, 'steady', 'm.gguf')
+  const why = []
+  // Windows of two seconds: the trickle and the download share this process's timers, which come in bursts.
+  await downloadVerified(steady.url, a, { size: big.length, sha256: bigSha, stall: { ...quick, windowMs: 2000, idleMs: 4000 }, onReconnect: (r) => why.push(r.why) })
+  assert.deepEqual(why, [])
+  assert.deepEqual(steady.asked, [0])
+
+  // Every connection sends a little and stops.
+  const asked = []
+  const server = http.createServer((req, res) => {
+    const from = Number(/bytes=(\d+)-/.exec(req.headers.range ?? '')?.[1] ?? 0)
+    asked.push(from)
+    res.writeHead(from ? 206 : 200, { 'Content-Length': big.length - from })
+    res.write(big.subarray(from, from + 10_000))
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  after(() => server.closeAllConnections())
+  const b = path.join(tmp, 'stuck', 'm.gguf')
+  await assert.rejects(
+    downloadVerified(`http://127.0.0.1:${server.address().port}/m.gguf`, b, { size: big.length, sha256: bigSha, stall: { ...quick, maxStallReconnects: 2 } }),
+    /kept stopping: 3 connections in a row\. Try again to resume/,
+  )
+  assert.equal(asked.length, 3)
+  assert.equal(fs.statSync(`${b}.part`).size, 30_000, 'what came is kept, to resume')
+  server.close()
+})

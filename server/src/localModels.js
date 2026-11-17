@@ -342,11 +342,11 @@ function freePort(preferred) {
  * past its size is dropped and started over. free(dir) overrides the disk
  * reading (disk.js), for tests.
  */
-export async function downloadVerified(url, dest, { size, sha256, onBytes = () => {}, signal, free } = {}) {
+export async function downloadVerified(url, dest, { size, sha256, onBytes = () => {}, signal, free, stall, onReconnect = () => {} } = {}) {
   if (fs.existsSync(dest) && (!size || fs.statSync(dest).size === size)) return dest
   fs.mkdirSync(path.dirname(dest), { recursive: true })
   const part = `${dest}.part`
-  const again = () => downloadVerified(url, dest, { size, sha256, onBytes, signal, free })
+  const again = () => downloadVerified(url, dest, { size, sha256, onBytes, signal, free, stall, onReconnect })
   const hash = crypto.createHash('sha256')
   const finish = (have) => {
     if (size && have !== size) throw new Error(`${path.basename(dest)} is ${have} bytes, expected ${size}. Try again to resume.`)
@@ -374,32 +374,117 @@ export async function downloadVerified(url, dest, { size, sha256, onBytes = () =
     }
   }
   if (size) checkRoom(path.dirname(dest), size - have, { what: path.basename(dest), free })
-  const res = await fetch(url, { headers: have ? { Range: `bytes=${have}-` } : {}, redirect: 'follow', signal })
-  if (have && res.status === 416) {
-    // The server has nothing past what is here, yet the size says there should be: start over.
-    await res.body?.cancel()
-    fs.rmSync(part, { force: true })
-    return again()
-  }
-  if (!(res.ok || res.status === 206)) throw new Error(`Download failed (${res.status}) for ${path.basename(dest)}.`)
-  if (have && res.status !== 206) {
-    // The server ignored the range: start over.
-    await res.body?.cancel()
-    fs.rmSync(part, { force: true })
-    return again()
-  }
-  const out = fs.createWriteStream(part, { flags: have ? 'a' : 'w' })
+  const name = path.basename(dest)
+  const final = (message) => Object.assign(new Error(message), { final: true })
+  const o = { ...STALL, ...stall }
+  const watch = new SpeedWatch(o)
+  const tick = Math.max(20, Math.min(o.windowMs, o.idleMs) / 4)
+  let out = null
+  let slowN = 0
+  let stallN = 0
   try {
-    for await (const chunk of res.body) {
-      hash.update(chunk)
-      have += chunk.length
-      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r))
-      onBytes(have)
+    // One connection after another: a connection that slows to a crawl, stops, or drops is left and
+    // another asked for from where the file is, the hash carried on — never read again from the disk.
+    for (;;) {
+      const conn = new AbortController()
+      let why = null
+      watch.connected(Date.now(), have)
+      const timer = setInterval(() => {
+        const v = watch.check(Date.now(), have)
+        if (v === 'slow' && slowN < o.maxSlowReconnects) why = 'slow'
+        else if (v === 'stalled') why = stallN < o.maxStallReconnects ? 'stalled' : 'gave-up'
+        if (why) conn.abort()
+      }, tick)
+      timer.unref?.()
+      try {
+        const res = await fetch(url, { headers: have ? { Range: `bytes=${have}-` } : {}, redirect: 'follow', signal: signal ? AbortSignal.any([signal, conn.signal]) : conn.signal })
+        if (!out) {
+          if (have && res.status === 416) {
+            // The server has nothing past what is here, yet the size says there should be: start over.
+            await res.body?.cancel()
+            fs.rmSync(part, { force: true })
+            return again()
+          }
+          if (!(res.ok || res.status === 206)) throw final(`Download failed (${res.status}) for ${name}.`)
+          if (have && res.status !== 206) {
+            // The server ignored the range: start over.
+            await res.body?.cancel()
+            fs.rmSync(part, { force: true })
+            return again()
+          }
+          out = fs.createWriteStream(part, { flags: have ? 'a' : 'w' })
+        } else if (res.status !== 206) {
+          await res.body?.cancel()
+          throw final(`The server would not go on with ${name} (${res.status}). Try again to resume.`)
+        }
+        for await (const chunk of res.body) {
+          hash.update(chunk)
+          have += chunk.length
+          if (!out.write(chunk)) await new Promise((r) => out.once('drain', r))
+          onBytes(have)
+        }
+        break
+      } catch (err) {
+        if (signal?.aborted || err.final) throw err
+        // The connection dropped mid-file: once something is written, picked up like one that stopped.
+        if (!why) {
+          if (!out || stallN >= o.maxStallReconnects) throw err
+          why = 'dropped'
+        }
+        if (why === 'gave-up') throw new Error(`The download of ${name} kept stopping: ${o.maxStallReconnects + 1} connections in a row. Try again to resume.`)
+      } finally {
+        clearInterval(timer)
+      }
+      if (why === 'slow') slowN++
+      else stallN++
+      onReconnect({ why, have, best: watch.best })
     }
   } finally {
-    await new Promise((r) => out.end(r))
+    if (out) await new Promise((r) => out.end(r))
   }
   return finish(have)
+}
+
+/**
+ * When a download's connection is given up for another (downloadVerified): its rate over windowMs below slowShare
+ * of the best this download has had (a connection to the CDN stuck at 1.5 MB/s where a new one gets 80), up to
+ * maxSlowReconnects times; or nothing at all over a window (once something has come) or for idleMs (before), up to
+ * maxStallReconnects times before giving up. A line that
+ * is slow throughout is never slow by this: it is measured against itself.
+ */
+export const STALL = { windowMs: 20_000, slowShare: 0.15, idleMs: 60_000, maxSlowReconnects: 10, maxStallReconnects: 5 }
+
+/** A connection's progress, sampled: check(now, bytes) → 'ok', 'slow' or 'stalled'. best (bytes/s) carries over connections. */
+export class SpeedWatch {
+  constructor(opts = {}) {
+    this.o = { ...STALL, ...opts }
+    this.best = 0
+    this.samples = []
+    this.since = 0
+  }
+
+  connected(now, have) {
+    this.since = now
+    this.samples = [{ t: now, have }]
+  }
+
+  check(now, have) {
+    const { windowMs, slowShare, idleMs } = this.o
+    this.samples.push({ t: now, have })
+    // Kept: the samples within the longer span, and the last one before it.
+    const horizon = now - Math.max(windowMs, idleMs)
+    while (this.samples.length > 2 && this.samples[1].t <= horizon) this.samples.shift()
+    const at = (ms) => this.samples.findLast((s) => s.t <= now - ms) ?? this.samples[0]
+    if (now - this.since >= idleMs && have === at(idleMs).have) return 'stalled'
+    if (now - this.since < windowMs) return 'ok'
+    const w = at(windowMs)
+    const rate = (have - w.have) / Math.max(0.001, (now - w.t) / 1000)
+    // Nothing over a whole window, where something came before: stopped, not merely slow.
+    if (this.best > 0 && rate === 0) return 'stalled'
+    if (this.best > 0 && rate < this.best * slowShare) return 'slow'
+    this.best = Math.max(this.best, rate)
+    return 'ok'
+  }
 }
 
 // ---------------------------------------------------------------- built in (llama-server)
@@ -679,6 +764,8 @@ export class BuiltIn {
         sha256: p.sha256,
         signal,
         free,
+        // Said on the download's line: a connection given up for another, and why.
+        onReconnect: ({ why }) => onProgress({ status: `${c.label}: the connection ${why === 'slow' ? 'slowed to a crawl' : why === 'dropped' ? 'dropped' : 'stopped'}; reconnecting…` }),
         onBytes: (n) => onProgress({ percent: Math.floor((100 * (done + n)) / total), status: `${c.label}: ${((done + n) / GB).toFixed(1)} of ${(total / GB).toFixed(1)} GB` }),
       })
       done += p.size

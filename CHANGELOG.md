@@ -116,6 +116,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   (its pull request 24).
 - **Banana Scan moved on** to b32977a: PTX scans open as the scan, each
   scan's grid made a surface as it is read (its pull request 23).
+- **Local models** (AUDIT A10, S10, S11, R2, R4, R12). A download that
+  finished but was not renamed now finishes: the file is checked and kept,
+  where before it failed on every try. Downloads come from a fixed revision
+  of each Hugging Face repository, so a file changed there later is not
+  downloaded only to fail its check. A download, or a run, that would not
+  fit on the disk is refused at once, saying how much room it needs. The
+  built-in runner answers only this app: it is started with a key made at
+  each launch. A model sitting unused for 10 minutes with no job running is
+  unloaded, giving its GPU memory back; the model list has "Unload" for
+  doing it now; and a runner left behind by an app that was killed is
+  stopped at the next start. A large model on a slow disk gets longer to
+  load: about 27 minutes for the 63 GB gpt-oss 120B, not 5.
 - **The jobs list, uploads, delete and the first minute** (AUDIT U2–U4,
   U7, U9–U14). The list searches, filters by how each part went, sorts,
   shows each part's picture, renames a part (⋯ menu or a double click on

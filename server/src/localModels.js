@@ -30,6 +30,8 @@ import { execFile, spawn } from 'node:child_process'
 import { LLAMA_DIR, MODELS_DIR, CONFIG_DIR } from './config.js'
 import { readGgufMeta, modelFacts } from './gguf.js'
 import { bandwidths } from './hardware.js'
+import { checkRoom } from './disk.js'
+import { runnerKeyFor, setRunnerKey } from './runnerKeys.js'
 
 const GB = 1024 ** 3
 export const CONTEXT_STEPS = [65536, 49152, 32768, 24576, 16384]
@@ -40,26 +42,28 @@ const OVERHEAD = 0.8 * GB
  * Suggested downloads, best first for this work (long tool-using runs, ideally
  * reading pictures). strength: how well it does this work, 1–10, for choosing
  * between a stronger model run slowly and a weaker one run fast. hf: the exact files on Hugging Face, sizes and SHA-256
- * from the Hub's API. kvKB: KV cache per token of context (sliding windows
+ * from the Hub's API, at a pinned revision (rev, a commit of the repository): a file changed upstream later is not
+ * downloaded only to fail its SHA-256. To move to a newer revision, check each file's lfs oid and size there
+ * (https://huggingface.co/api/models/<repo>/tree/<rev>) and change rev, size and sha256 together. kvKB: KV cache per token of context (sliding windows
  * counted), for planning before the file is here.
  */
 export const CATALOGUE = [
   {
     id: 'gpt-oss-120b', strength: 10, label: 'gpt-oss 120B', params: '117B (MoE)', kvKB: 36, vision: false, active: 5.1 / 117, experts: 128, expertsUsed: 4,
-    hf: { repo: 'ggml-org/gpt-oss-120b-GGUF', file: 'gpt-oss-120b-MXFP4.gguf', size: 63387346208, sha256: '582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d' },
+    hf: { repo: 'ggml-org/gpt-oss-120b-GGUF', rev: 'f59990363fbbb67f01bce03e5e7bf0929e3e320b', file: 'gpt-oss-120b-MXFP4.gguf', size: 63387346208, sha256: '582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d' },
     ollama: 'gpt-oss:120b', lmstudio: 'openai/gpt-oss-120b',
     note: 'The strongest open model here for long tool use; needs a workstation GPU or a 96 GB Mac.',
   },
   {
     id: 'qwen3-32b', strength: 8, label: 'Qwen3 32B', params: '32B', kvKB: 256, vision: false,
-    hf: { repo: 'Qwen/Qwen3-32B-GGUF', file: 'Qwen3-32B-Q4_K_M.gguf', size: 19762149024, sha256: 'efd971561896866f0e910cce52761ca77b1b138090c7f15fe284676d57d1f689' },
+    hf: { repo: 'Qwen/Qwen3-32B-GGUF', rev: '938a7432affaec9157f883a87164e2646ae17555', file: 'Qwen3-32B-Q4_K_M.gguf', size: 19762149024, sha256: 'efd971561896866f0e910cce52761ca77b1b138090c7f15fe284676d57d1f689' },
     ollama: 'qwen3:32b', lmstudio: 'qwen/qwen3-32b',
     note: 'Strong reasoning and tool use; a 24 GB GPU.',
   },
   {
     id: 'mistral-small-3.2', strength: 7.5, label: 'Mistral Small 3.2 24B', params: '24B', kvKB: 160, vision: true,
     hf: {
-      repo: 'unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF', file: 'Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf', size: 14333922848, sha256: 'a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c',
+      repo: 'unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF', rev: 'b750ec2299225e492f1bd27cab88a0a595fa848f', file: 'Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf', size: 14333922848, sha256: 'a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c',
       mmproj: { file: 'mmproj-F16.gguf', size: 878053568, sha256: 'd6af684ae9136398eaa0b59ea9e0b0b850bb6ac5084f1e8c5cb8f85251825eaf' },
     },
     ollama: 'mistral-small3.2:24b', lmstudio: 'mistralai/mistral-small-3.2',
@@ -67,20 +71,20 @@ export const CATALOGUE = [
   },
   {
     id: 'qwen3-30b-a3b', strength: 7, label: 'Qwen3 30B A3B', params: '30B (MoE)', kvKB: 96, vision: false, active: 3.3 / 30.5, experts: 128, expertsUsed: 8,
-    hf: { repo: 'Qwen/Qwen3-30B-A3B-GGUF', file: 'Qwen3-30B-A3B-Q4_K_M.gguf', size: 18556685824, sha256: '0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5' },
+    hf: { repo: 'Qwen/Qwen3-30B-A3B-GGUF', rev: 'e4d4bafdfb96a411a163846265362aceb0b9c63a', file: 'Qwen3-30B-A3B-Q4_K_M.gguf', size: 18556685824, sha256: '0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5' },
     ollama: 'qwen3:30b', lmstudio: 'qwen/qwen3-30b-a3b',
     note: 'Fast for its size (3B active); runs partly on the CPU when the GPU is smaller.',
   },
   {
     id: 'gpt-oss-20b', strength: 7, label: 'gpt-oss 20B', params: '21B (MoE)', kvKB: 24, vision: false, active: 3.6 / 21, experts: 32, expertsUsed: 4,
-    hf: { repo: 'ggml-org/gpt-oss-20b-GGUF', file: 'gpt-oss-20b-MXFP4.gguf', size: 12109566624, sha256: '27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901' },
+    hf: { repo: 'ggml-org/gpt-oss-20b-GGUF', rev: '41e8a94d15d62070b36cf4553a0250717ecf46b8', file: 'gpt-oss-20b-MXFP4.gguf', size: 12109566624, sha256: '27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901' },
     ollama: 'gpt-oss:20b', lmstudio: 'openai/gpt-oss-20b',
     note: 'The best text-only fit for a 16 GB GPU: long context, good tool use.',
   },
   {
     id: 'gemma-4-12b', strength: 6, label: 'Gemma 4 12B', params: '12B', kvKB: 16, vision: true,
     hf: {
-      repo: 'lmstudio-community/gemma-4-12B-it-GGUF', file: 'gemma-4-12B-it-Q4_K_M.gguf', size: 7381382944, sha256: '95d83ba36642b1f385fb906b5962a71763361be3bac930a709945f72d97473f8',
+      repo: 'lmstudio-community/gemma-4-12B-it-GGUF', rev: '40b870babe39398ce917bbf4b4ff9b5a1f12710e', file: 'gemma-4-12B-it-Q4_K_M.gguf', size: 7381382944, sha256: '95d83ba36642b1f385fb906b5962a71763361be3bac930a709945f72d97473f8',
       mmproj: { file: 'mmproj-gemma-4-12B-it-BF16.gguf', size: 175115296, sha256: '7fd884a5f7d9ee60f6b88e5b51287151e547454b2b60a4a6270bb5434310ad0e' },
     },
     ollama: null, lmstudio: 'google/gemma-4-12b',
@@ -88,20 +92,20 @@ export const CATALOGUE = [
   },
   {
     id: 'qwen3-14b', strength: 6, label: 'Qwen3 14B', params: '14B', kvKB: 160, vision: false,
-    hf: { repo: 'Qwen/Qwen3-14B-GGUF', file: 'Qwen3-14B-Q4_K_M.gguf', size: 9001752960, sha256: '500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0' },
+    hf: { repo: 'Qwen/Qwen3-14B-GGUF', rev: '530227a7d994db8eca5ab5ced2fb692b614357fd', file: 'Qwen3-14B-Q4_K_M.gguf', size: 9001752960, sha256: '500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0' },
     ollama: 'qwen3:14b', lmstudio: 'qwen/qwen3-14b',
     note: 'Good tool use on a 12–16 GB GPU; no pictures.',
   },
   {
     id: 'qwen3-8b', strength: 4, label: 'Qwen3 8B', params: '8B', kvKB: 144, vision: false,
-    hf: { repo: 'Qwen/Qwen3-8B-GGUF', file: 'Qwen3-8B-Q4_K_M.gguf', size: 5027783488, sha256: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785' },
+    hf: { repo: 'Qwen/Qwen3-8B-GGUF', rev: '7c41481f57cb95916b40956ab2f0b139b296d974', file: 'Qwen3-8B-Q4_K_M.gguf', size: 5027783488, sha256: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785' },
     ollama: 'qwen3:8b', lmstudio: 'qwen/qwen3-8b',
     note: 'For 8 GB GPUs. Expect simple parts only.',
   },
   {
     id: 'gemma-4-e4b', strength: 3.5, label: 'Gemma 4 E4B', params: '7.5B', kvKB: 28, vision: true, active: 0.55,
     hf: {
-      repo: 'lmstudio-community/gemma-4-E4B-it-GGUF', file: 'gemma-4-E4B-it-Q4_K_M.gguf', size: 5335291936, sha256: '0ffb122c8b6921f13cbc34186e052524d0b5803b17f4867b7197a561400b3770',
+      repo: 'lmstudio-community/gemma-4-E4B-it-GGUF', rev: '99210a71094c6aa8559f764e0cadedd7d89de94d', file: 'gemma-4-E4B-it-Q4_K_M.gguf', size: 5335291936, sha256: '0ffb122c8b6921f13cbc34186e052524d0b5803b17f4867b7197a561400b3770',
       mmproj: { file: 'mmproj-gemma-4-E4B-it-BF16.gguf', size: 991551840, sha256: 'bdfc4935857658dfdc8d1adebfa3897c2fec8b3323410f4f73ade36d6efa02be' },
     },
     ollama: null, lmstudio: 'google/gemma-4-e4b',
@@ -110,6 +114,12 @@ export const CATALOGUE = [
 ]
 
 const catalogueSize = (c) => (c.hf ? c.hf.size + (c.hf.mmproj?.size ?? 0) : 8 * GB)
+
+/** The address of one of a catalogue model's files, at its pinned revision. */
+export function hfUrl(hf, file) {
+  if (!/^[0-9a-f]{40}$/.test(hf.rev ?? '')) throw new Error(`${hf.repo} has no pinned revision.`)
+  return `https://huggingface.co/${hf.repo}/resolve/${hf.rev}/${encodeURIComponent(file)}`
+}
 
 /** Bytes a model needs at a context size, by formula. */
 export function estimateBytes({ sizeBytes, kvKB = 150, swaBytes = 0 }, ctx) {
@@ -325,26 +335,58 @@ function freePort(preferred) {
   })
 }
 
-/** Download one file with resume and a SHA-256 check; onBytes(n) as it grows. */
-export async function downloadVerified(url, dest, { size, sha256, onBytes = () => {}, signal } = {}) {
+/**
+ * Download one file with resume and a SHA-256 check; onBytes(n) as it grows.
+ * A part already at its full size (a download that finished but was not
+ * renamed) is checked and finished without asking the server for more; one
+ * past its size is dropped and started over. free(dir) overrides the disk
+ * reading (disk.js), for tests.
+ */
+export async function downloadVerified(url, dest, { size, sha256, onBytes = () => {}, signal, free } = {}) {
   if (fs.existsSync(dest) && (!size || fs.statSync(dest).size === size)) return dest
   fs.mkdirSync(path.dirname(dest), { recursive: true })
   const part = `${dest}.part`
+  const again = () => downloadVerified(url, dest, { size, sha256, onBytes, signal, free })
   const hash = crypto.createHash('sha256')
+  const finish = (have) => {
+    if (size && have !== size) throw new Error(`${path.basename(dest)} is ${have} bytes, expected ${size}. Try again to resume.`)
+    const got = hash.digest('hex')
+    if (sha256 && got !== sha256) {
+      fs.rmSync(part, { force: true })
+      throw new Error(`${path.basename(dest)} failed its SHA-256 check and was deleted.`)
+    }
+    fs.renameSync(part, dest)
+    return dest
+  }
   let have = 0
   if (fs.existsSync(part)) {
-    // Resume: the bytes already here go through the hash first.
-    for await (const chunk of fs.createReadStream(part)) hash.update(chunk)
     have = fs.statSync(part).size
-    onBytes(have)
+    if (size && have > size) {
+      // Longer than the file can be: nothing in it can be trusted.
+      fs.rmSync(part, { force: true })
+      have = 0
+    } else {
+      // Resume: the bytes already here go through the hash first.
+      for await (const chunk of fs.createReadStream(part)) hash.update(chunk)
+      onBytes(have)
+      // All here already: check it and finish, without asking for bytes past the end (a 416).
+      if (size && have === size) return finish(have)
+    }
   }
+  if (size) checkRoom(path.dirname(dest), size - have, { what: path.basename(dest), free })
   const res = await fetch(url, { headers: have ? { Range: `bytes=${have}-` } : {}, redirect: 'follow', signal })
+  if (have && res.status === 416) {
+    // The server has nothing past what is here, yet the size says there should be: start over.
+    await res.body?.cancel()
+    fs.rmSync(part, { force: true })
+    return again()
+  }
   if (!(res.ok || res.status === 206)) throw new Error(`Download failed (${res.status}) for ${path.basename(dest)}.`)
   if (have && res.status !== 206) {
     // The server ignored the range: start over.
     await res.body?.cancel()
     fs.rmSync(part, { force: true })
-    return downloadVerified(url, dest, { size, sha256, onBytes, signal })
+    return again()
   }
   const out = fs.createWriteStream(part, { flags: have ? 'a' : 'w' })
   try {
@@ -357,14 +399,7 @@ export async function downloadVerified(url, dest, { size, sha256, onBytes = () =
   } finally {
     await new Promise((r) => out.end(r))
   }
-  if (size && have !== size) throw new Error(`${path.basename(dest)} is ${have} bytes, expected ${size}. Try again to resume.`)
-  const got = hash.digest('hex')
-  if (sha256 && got !== sha256) {
-    fs.rmSync(part, { force: true })
-    throw new Error(`${path.basename(dest)} failed its SHA-256 check and was deleted.`)
-  }
-  fs.renameSync(part, dest)
-  return dest
+  return finish(have)
 }
 
 // ---------------------------------------------------------------- built in (llama-server)
@@ -442,17 +477,122 @@ function findGgufs(dir, depth = 3) {
   return out
 }
 
+/**
+ * The longest a model may take to load, by its size: 5 minutes at least, and
+ * time to read the file at 40 MB/s — a hard disk at its slowest — beside the
+ * 2 minutes the runner itself may take. 63 GB: about 29 minutes.
+ */
+export function loadTimeoutMs(bytes = 0) {
+  return Math.round(Math.max(5 * 60_000, 2 * 60_000 + ((bytes || 0) / (40 * 1024 * 1024)) * 1000))
+}
+
+/** Minutes a loaded model may sit unused, no job running, before it is unloaded and its GPU memory given back. */
+export const IDLE_UNLOAD_MIN = 10
+
+/** Whether a process is alive (signal 0 tests without signalling; EPERM: alive, someone else's). */
+function alive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return err.code === 'EPERM'
+  }
+}
+
+/** The program a process runs, by its file name, lower case; null when it cannot be told. */
+async function imageOf(pid) {
+  if (process.platform === 'win32') {
+    const r = await run('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], 10000)
+    const m = /^"([^"]+)","(\d+)"/m.exec(r.out)
+    return m && Number(m[2]) === pid ? m[1].toLowerCase() : null
+  }
+  const r = await run('ps', ['-p', String(pid), '-o', 'comm='], 10000)
+  return r.ok ? path.basename(r.out.trim()).toLowerCase() || null : null
+}
+
 export class BuiltIn {
-  constructor({ binDir = LLAMA_DIR, modelsDir = MODELS_DIR, extraDirs = [path.join(os.homedir(), '.lmstudio', 'models')], logFile = path.join(CONFIG_DIR, 'llama-server.log') } = {}) {
+  constructor({ binDir = LLAMA_DIR, modelsDir = MODELS_DIR, extraDirs = [path.join(os.homedir(), '.lmstudio', 'models')], logFile = path.join(CONFIG_DIR, 'llama-server.log'), pidFile = path.join(path.dirname(logFile), 'llama-server.pid'), spawnRunner = spawn } = {}) {
     this.id = 'builtin'
     this.label = 'Built in'
     this.binDir = binDir
     this.modelsDir = modelsDir
     this.extraDirs = extraDirs
     this.logFile = logFile
+    /** The runner this app started, { pid, owner, port }: a runner left by an app that was killed is found from it at the next start (reapLeftover). */
+    this.pidFile = pidFile
+    this.spawnRunner = spawnRunner
     this.proc = null
     this.current = null // { id, contextTokens, port }
+    this.apiKey = null
+    this.lastUsed = 0
+    this.idleTimer = null
     this.factsCache = new Map()
+  }
+
+  /** The model was used just now: the idle clock starts again. */
+  touch(now = Date.now()) {
+    this.lastUsed = now
+  }
+
+  /**
+   * Unload the model when it has sat unused for minutes() with no job running
+   * (busy()), giving its GPU memory back; the next job starts it again.
+   * Returns whether it unloaded. Called each minute by watchIdle.
+   */
+  async checkIdle({ minutes = IDLE_UNLOAD_MIN, busy = () => false, now = Date.now(), onUnload = () => {} } = {}) {
+    if (!this.proc || !this.current) return false
+    if (busy()) {
+      this.touch(now)
+      return false
+    }
+    if (now - this.lastUsed < minutes * 60_000) return false
+    const name = this.current.name
+    await this.stop()
+    onUnload(name)
+    return true
+  }
+
+  /** Check for an idle model every minute (checkIdle), until stopWatching. */
+  watchIdle(opts = {}, every = 60_000) {
+    this.stopWatching()
+    this.idleTimer = setInterval(() => this.checkIdle(opts).catch(() => {}), every)
+    this.idleTimer.unref?.()
+  }
+
+  stopWatching() {
+    if (this.idleTimer) clearInterval(this.idleTimer)
+    this.idleTimer = null
+  }
+
+  /**
+   * A runner left by this app when it was killed keeps its model in GPU
+   * memory: stopped at the next start. Only when the app that started it is
+   * gone and the process is still llama-server — never another program's.
+   * Returns the pid stopped, or null.
+   */
+  async reapLeftover({ image = imageOf } = {}) {
+    let rec
+    try {
+      rec = JSON.parse(fs.readFileSync(this.pidFile, 'utf8'))
+    } catch {
+      return null
+    }
+    const pid = Number(rec?.pid)
+    const owner = Number(rec?.owner)
+    // Its app still running (another copy, or this one): its runner is its own.
+    if (owner === process.pid || alive(owner)) return null
+    let stopped = null
+    if (pid !== this.proc?.pid && alive(pid) && (await image(pid)) === EXE.toLowerCase()) {
+      try {
+        process.kill(pid)
+        stopped = pid
+      } catch {
+        /* gone meanwhile */
+      }
+    }
+    fs.rmSync(this.pidFile, { force: true })
+    return stopped
   }
 
   binary() {
@@ -516,19 +656,29 @@ export class BuiltIn {
     return estimateBytes(model, ctx)
   }
 
-  /** Download a catalogue model (and its vision file) into the models folder. */
-  async pull(catalogueId, onProgress = () => {}, signal) {
+  /**
+   * Download a catalogue model (and its vision file) into the models folder,
+   * first checking the disk has room for what is still to come.
+   */
+  async pull(catalogueId, onProgress = () => {}, signal, { free } = {}) {
     const c = CATALOGUE.find((x) => x.id === catalogueId)
     if (!c?.hf) throw new Error(`Unknown model ${catalogueId}.`)
     const parts = [{ file: c.hf.file, size: c.hf.size, sha256: c.hf.sha256 }, ...(c.hf.mmproj ? [c.hf.mmproj] : [])]
     const total = parts.reduce((n, p) => n + p.size, 0)
+    const dir = path.join(this.modelsDir, c.id)
+    const sizeOf = (f) => (fs.existsSync(f) ? fs.statSync(f).size : 0)
+    const still = parts.reduce((n, p) => {
+      const dest = path.join(dir, p.file)
+      return n + (sizeOf(dest) === p.size ? 0 : Math.max(0, p.size - sizeOf(`${dest}.part`)))
+    }, 0)
+    checkRoom(dir, still, { what: c.label, free })
     let done = 0
     for (const p of parts) {
-      const url = `https://huggingface.co/${c.hf.repo}/resolve/main/${encodeURIComponent(p.file)}`
-      await downloadVerified(url, path.join(this.modelsDir, c.id, p.file), {
+      await downloadVerified(hfUrl(c.hf, p.file), path.join(dir, p.file), {
         size: p.size,
         sha256: p.sha256,
         signal,
+        free,
         onBytes: (n) => onProgress({ percent: Math.floor((100 * (done + n)) / total), status: `${c.label}: ${((done + n) / GB).toFixed(1)} of ${(total / GB).toFixed(1)} GB` }),
       })
       done += p.size
@@ -551,7 +701,8 @@ export class BuiltIn {
   async ensureLoaded(modelId, contextTokens, { gpuShare = 1, device = 'gpu', cpuMoe = null } = {}) {
     const cpu = device === 'cpu'
     if (this.current?.id === modelId && this.current.contextTokens >= contextTokens && this.current.cpu === cpu && (this.current.gpuShare ?? 1) === gpuShare && (this.current.cpuMoe ?? null) === cpuMoe && (await this.status()).running) {
-      return { baseUrl: this.baseUrl(), model: modelId }
+      this.touch()
+      return { baseUrl: this.baseUrl(), model: modelId, apiKey: this.apiKey }
     }
     const bin = this.binary()
     if (!bin) throw new Error('The built-in model runner is missing from this installation.')
@@ -568,24 +719,45 @@ export class BuiltIn {
     if (model.mmproj) args.push('--mmproj', model.mmproj)
     fs.mkdirSync(path.dirname(this.logFile), { recursive: true })
     const log = fs.openSync(this.logFile, 'w')
-    const proc = spawn(bin, args, { cwd: this.binDir, stdio: ['ignore', log, log], windowsHide: true })
+    // A key made at each launch: the runner answers only calls that carry it — this app's (runnerKeys.js) —
+    // not any program on the computer. Given in its environment, not on its command line, which others can read.
+    const apiKey = crypto.randomBytes(32).toString('hex')
+    const proc = this.spawnRunner(bin, args, { cwd: this.binDir, stdio: ['ignore', log, log], windowsHide: true, env: { ...process.env, LLAMA_API_KEY: apiKey } })
     this.proc = proc
+    this.apiKey = apiKey
     this.current = { id: modelId, contextTokens, port, name: model.name, vision: model.vision, cpu, gpuShare, cpuMoe }
+    const baseUrl = this.baseUrl()
+    setRunnerKey(baseUrl, apiKey)
+    this.touch()
+    try {
+      fs.writeFileSync(this.pidFile, JSON.stringify({ pid: proc.pid, owner: process.pid, port }))
+    } catch {
+      /* found by hand then, if the app is killed */
+    }
     let exited = null
     proc.on('exit', (code) => {
       exited = code ?? 'signal'
+      // Only this launch's key: a later runner may answer on the same port.
+      if (runnerKeyFor(baseUrl) === apiKey) setRunnerKey(baseUrl, null)
       if (this.proc === proc) {
         this.proc = null
         this.current = null
+        this.apiKey = null
+        fs.rmSync(this.pidFile, { force: true })
       }
     })
-    for (let i = 0; i < 600 && exited === null; i++) {
-      if ((await getJson(`http://127.0.0.1:${port}/health`, {}, 1500))?.status === 'ok') return { baseUrl: this.baseUrl(), model: modelId }
+    // A large model on a slow disk takes a while to read: the limit grows with its size.
+    const deadline = Date.now() + loadTimeoutMs(model.sizeBytes)
+    while (exited === null && Date.now() < deadline) {
+      if ((await getJson(`http://127.0.0.1:${port}/health`, {}, 1500))?.status === 'ok') {
+        this.touch()
+        return { baseUrl, model: modelId, apiKey }
+      }
       await sleep(500)
     }
     const tail = fs.existsSync(this.logFile) ? fs.readFileSync(this.logFile, 'utf8').trim().split(/\r?\n/).slice(-3).join(' | ') : ''
     await this.stop()
-    throw new Error(`The model runner could not start ${model.name}${exited !== null ? ` (exit ${exited})` : ''}: ${tail.slice(-400)}`)
+    throw new Error(`The model runner could not start ${model.name}${exited !== null ? ` (exit ${exited})` : ` within ${Math.round(loadTimeoutMs(model.sizeBytes) / 60_000)} minutes`}: ${tail.slice(-400)}`)
   }
 
   async start() {
@@ -594,12 +766,16 @@ export class BuiltIn {
 
   async stop() {
     const p = this.proc
+    const baseUrl = this.baseUrl()
     this.proc = null
     this.current = null
+    this.apiKey = null
+    if (baseUrl) setRunnerKey(baseUrl, null)
     if (!p) return
     p.kill()
     for (let i = 0; i < 30 && p.exitCode === null; i++) await sleep(100)
     if (p.exitCode === null) p.kill('SIGKILL')
+    fs.rmSync(this.pidFile, { force: true })
   }
 }
 
@@ -887,7 +1063,7 @@ export function explainPick(byDevice, chosen) {
 
 /** Everything the local-models panel shows, planned for the device chosen (settings llm.device). */
 export async function localOverview(hw, { runtimes = RUNTIMES, device = 'auto' } = {}) {
-  const result = { hardware: hw, device, devices: devicesOf(hw), budgetMinutes: PART_BUDGET_MIN, runtimes: {}, installed: [], suggestions: [] }
+  const result = { hardware: hw, device, devices: devicesOf(hw), budgetMinutes: PART_BUDGET_MIN, unloadAfterMin: IDLE_UNLOAD_MIN, runtimes: {}, installed: [], suggestions: [] }
   for (const [id, rt] of Object.entries(runtimes)) {
     const st = await rt.status()
     result.runtimes[id] = { id, label: rt.label, ...st }
@@ -971,5 +1147,5 @@ export async function prepareLocalModel(settings, hw, log = () => {}, { runtimes
   const speed = plan.tokensPerSecond ? `, about ${plan.tokensPerSecond} tokens a second` : ''
   log(`Starting ${model.name} on ${rt.label} ${placeOf(plan)} at a ${Math.round(contextTokens / 1024)}k context${speed}${plan.fit !== 'gpu' ? ' (slower than all on the GPU)' : ''}`)
   const loaded = await rt.ensureLoaded(model.id, contextTokens, { gpuShare: plan.fit === 'cpu' ? 0 : (plan.gpuShare ?? 1), device: plan.device, cpuMoe: plan.fit === 'experts' ? plan.cpuMoe : null })
-  return { baseUrl: loaded.baseUrl, model: loaded.model, contextTokens, vision: Boolean(model.vision), name: model.name, runtime: rtId, device: plan.device }
+  return { baseUrl: loaded.baseUrl, model: loaded.model, apiKey: loaded.apiKey ?? null, contextTokens, vision: Boolean(model.vision), name: model.name, runtime: rtId, device: plan.device }
 }

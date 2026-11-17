@@ -37,7 +37,7 @@ import { packReadings, readDeviationPly } from './deviation.js'
 import { planEdits } from './model.js'
 import { projectFiles } from './pipeline.js'
 import { detectHardware } from './hardware.js'
-import { RUNTIMES, PROVIDER_RUNTIME, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
+import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { zipFiles } from './zip.js'
 import { SAMPLE, writeSample } from './sample.js'
 
@@ -310,6 +310,16 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       return { ok: true, provider, model: id, contextTokens: m.plan.contextTokens, fit: m.plan.fit }
     },
   }
+  // The built-in model runner: one left running by an app that was killed is stopped, and a model that sits
+  // unused with no job running is unloaded after a few minutes, giving its GPU memory back.
+  RUNTIMES.builtin.reapLeftover().then((pid) => pid && syslog(`Stopped a model runner left running before (process ${pid})`)).catch(() => {})
+  RUNTIMES.builtin.watchIdle({
+    busy: () => Boolean(jobs.running),
+    onUnload: (name) => {
+      syslog(`Unloaded ${name}: unused for ${IDLE_UNLOAD_MIN} minutes`)
+      local.cache = null
+    },
+  })
 
   const routes = async (req, res, url) => {
     const p = url.pathname
@@ -368,8 +378,10 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       try {
         if (which === 'llm' && PROVIDERS[c.provider]?.local) {
           // A local model is started at its planned context first, as a job would.
-          const local = await prepareLocalModel(settings, await detectHardware(), syslog)
-          return send(res, 200, await testLlm({ provider: 'custom', baseUrl: local.baseUrl, model: local.model, maxOutputTokens: 2000 }))
+          const loaded = await prepareLocalModel(settings, await detectHardware(), syslog)
+          // Loaded now: the model list shows it so (with Unload) without waiting out its cache.
+          local.cache = null
+          return send(res, 200, await testLlm({ provider: 'custom', baseUrl: loaded.baseUrl, apiKey: loaded.apiKey ?? undefined, model: loaded.model, maxOutputTokens: 2000 }))
         }
         return send(res, 200, await testLlm({ provider: c.provider, apiKey: settings.keyFor(c.provider), baseUrl: settings.baseUrlFor(c.provider), model: c.model, effort: 'low', maxOutputTokens: 2000 }))
       } catch (err) {
@@ -422,6 +434,13 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    if (p === '/api/local/unload' && m === 'POST') {
+      // The built-in runner's model out of memory now; the next job loads it again.
+      if (jobs.running) return send(res, 409, { error: 'A job is using the model: wait for it to finish.' })
+      await RUNTIMES.builtin.stop()
+      local.cache = null
+      return send(res, 200, { ok: true })
     }
     if (p === '/api/engine/start' && m === 'POST') {
       const body = await readJson(req)
@@ -774,6 +793,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       await new Promise((r) => server.close(r))
       await engine.stop()
       for (const d of Object.values(local.downloads)) d.abort?.abort()
+      RUNTIMES.builtin.stopWatching()
       await RUNTIMES.builtin.stop()
     },
   }

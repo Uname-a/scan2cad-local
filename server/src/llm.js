@@ -9,6 +9,7 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { providerInfo } from './providers.js'
+import { runnerKeyFor } from './runnerKeys.js'
 
 export class LlmError extends Error {
   constructor(message, { status, retryable = false, provider, retryAfterMs = null } = {}) {
@@ -327,7 +328,10 @@ export function createLlm(cfg) {
       let delay = 2000
       for (let attempt = 0; ; attempt++) {
         try {
-          const r = await chatImpl(full, req)
+          // A model runner of this app's own answers only with the key it was started with (runnerKeys.js),
+          // looked up each call: a runner started again has a new one. Sent to that address alone.
+          const key = full.apiKey || runnerKeyFor(full.baseUrl)
+          const r = await chatImpl(key ? { ...full, apiKey: key } : full, req)
           // A model on this computer costs nothing: $0, known, so the spend limit does not warn it could not apply.
           if (info.local && r.usage && r.usage.cost == null) r.usage.cost = 0
           return r

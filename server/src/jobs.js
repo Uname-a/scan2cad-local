@@ -14,6 +14,7 @@ import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
 import { brokenOf } from './broken.js'
 import { makePrepare, prepareInRun } from './prepare.js'
 import { writeFileAtomic } from './atomic.js'
+import { checkRoom } from './disk.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -47,10 +48,22 @@ export const TRASH = '.trash'
 export const TRASH_DAYS = 7
 const DELETED_AT = 'deleted-at.txt'
 
+/** Bytes of the files in a folder, all levels down; 0 when it is missing. */
+function folderBytes(dir) {
+  let n = 0
+  if (!fs.existsSync(dir)) return 0
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    n += e.isDirectory() ? folderBytes(p) : e.isFile() ? fs.statSync(p).size : 0
+  }
+  return n
+}
+
 export class JobStore {
-  /** runners: { run, edit } in place of the pipeline's, for tests. */
-  constructor({ dir, engine, settings, log = () => {}, runners = { run: runPipeline, edit: runEdit } }) {
+  /** runners: { run, edit } in place of the pipeline's, for tests; free(dir): the disk's free bytes (disk.js), for tests. */
+  constructor({ dir, engine, settings, log = () => {}, runners = { run: runPipeline, edit: runEdit }, free }) {
     this.dir = dir
+    this.free = free
     this.engine = engine
     this.settings = settings
     this.syslog = log
@@ -443,6 +456,9 @@ export class JobStore {
       },
     }
     try {
+      // Room on the disk first: a run writes its outputs and a checkpoint holding the scan, about twice its inputs —
+      // refused plainly now rather than failing part way with a full disk.
+      checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
       const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, pieces: job.pieces === true, resume: job.resume === true }
       // A run takes the hints as they are now; a change made later keeps the part's run as it was.
       if (!request) job.hintsChanged = job.prepareChanged = false

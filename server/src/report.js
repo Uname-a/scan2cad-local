@@ -57,6 +57,18 @@ export function renderReport(r) {
     L.push('', '## Hints placed on the scan', '', '| # | Hint | Taken |', '|---|---|---|')
     r.hints.forEach((h, i) => L.push(`| ${i + 1} | ${describeHint(h).replace(/\|/g, '\\|')} | ${how(h)} |`))
   }
+  if (r.broken) {
+    // A broken part: rebuilt whole, or the missing piece made to fit the broken one.
+    L.push('', '## Broken part', '')
+    if (r.broken.piece) {
+      L.push(`Made as a **replacement piece**, to print and fit against the broken part with ${n(r.broken.clearanceMm)} mm clearance at the break: \`${r.step?.file ?? 'the STEP'}\`${r.stl ? ` and \`${r.stl.file}\`` : ''}${r.broken.volume ? `, ${n(r.broken.volume, 1)} mm³` : ''}.`)
+      if (r.broken.files?.step) L.push(`The whole part as rebuilt is beside it: \`${r.broken.files.step}\`${r.broken.files.stl ? ` and \`${r.broken.files.stl}\`` : ''}. The score above is the whole part's against the scan.`)
+    } else if (r.broken.mode === 'piece') {
+      L.push('Asked for a replacement piece, but none was made: the whole part is exported. See the warnings.')
+    } else {
+      L.push('Rebuilt **whole**, across the break: the missing region is inferred (below), from the part\'s own symmetry, repeats and walls.')
+    }
+  }
   L.push('', '## How it was built', '')
   if (f?.summary) L.push(f.summary, '')
   if (r.profile) {

@@ -33,6 +33,8 @@ export function createViewer(el) {
   axes.renderOrder = 2
   scene.add(axes)
   let model = null
+  // A broken part's replacement piece, drawn in orange over the whole part.
+  let piece = null
   let points = null
   let marker = null
   let shown = null
@@ -152,11 +154,13 @@ export function createViewer(el) {
   function clear() {
     clearHints()
     clearInferred()
-    for (const o of [model, points, marker]) {
+    for (const o of [model, points, marker, piece]) {
       if (!o) continue
       group.remove(o)
       o.geometry.dispose()
     }
+    piece?.material.dispose()
+    piece = null
     for (const m of [plain.model, plain.points, coloured.model, coloured.points, marker?.material]) m?.dispose()
     model = points = marker = dev = null
     plain.model = plain.points = coloured.model = coloured.points = null
@@ -226,16 +230,17 @@ export function createViewer(el) {
      * already shown. deviation: the job's result.deviationMap, or null —
      * with it, the part and the points carry the deviation's colours.
      */
-    async show(jobId, stlName, stamp, deviation = null) {
-      const key = `${jobId}/${stlName}/${stamp}`
+    async show(jobId, stlName, stamp, deviation = null, pieceName = null) {
+      const key = `${jobId}/${stlName}/${pieceName}/${stamp}`
       if (shown === key) return null
       shown = key
       clear()
       const get = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null), () => null)
-      const [stl, partD, scanD] = await Promise.all([
+      const [stl, partD, scanD, pieceStl] = await Promise.all([
         stlName ? get(`/api/jobs/${jobId}/out/${encodeURIComponent(stlName)}`) : null,
         deviation?.reference ? get(`/api/jobs/${jobId}/deviation/reference`) : null,
         deviation?.scan ? get(`/api/jobs/${jobId}/deviation/scan`) : null,
+        pieceName ? get(`/api/jobs/${jobId}/out/${encodeURIComponent(pieceName)}`) : null,
       ])
       // Without readings on the scan, its plain points.
       const pts = scanD ? null : await get(`/api/jobs/${jobId}/scan-points`)
@@ -273,6 +278,13 @@ export function createViewer(el) {
         }
         model = new THREE.Mesh(geometry, plain.model)
         group.add(model)
+      }
+      if (pieceStl) {
+        const g = new STLLoader().parse(pieceStl)
+        g.computeVertexNormals()
+        // Drawn a hair proud of the whole part where they share a face, so the orange shows.
+        piece = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#f08a24', metalness: 0.05, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+        group.add(piece)
       }
       const cloud = scanD ? new Float32Array(scanD) : pts ? new Float32Array(pts) : null
       if (cloud) {
@@ -406,6 +418,7 @@ export function createViewer(el) {
     setVisible(v) {
       this.visible = v
       if (model) model.visible = v.model
+      if (piece) piece.visible = v.model
       if (points) points.visible = v.scan
       draw()
     },

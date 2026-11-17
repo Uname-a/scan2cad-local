@@ -17,6 +17,7 @@ import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
 import { dimensionPart } from './dimensions.js'
 import { partProvenance } from './provenance.js'
+import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
@@ -347,6 +348,7 @@ export async function runPipeline(job, ctx) {
   if (!hasBody()) {
     if (route === 'agent') result.warnings.push('The model left no closed solid; the profile route built one instead.')
     route = route === 'agent' ? 'agent+profile' : 'profile'
+    if (job.broken) result.warnings.push('A broken part is rebuilt by an AI model only: the built-in route modelled it as scanned. Set up a model, then run again.')
     const told = (result.hints ?? []).filter((h) => h.kind !== 'ignore').length
     if (told) result.warnings.push(`${told} hint${told === 1 ? '' : 's'} on the scan ${told === 1 ? 'is' : 'are'} read by an AI model only: the built-in route used the areas to ignore alone. Set up a model, then run again.`)
     await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal })
@@ -355,6 +357,17 @@ export async function runPipeline(job, ctx) {
   result.route = route
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
   if (!hasBody()) throw new Error('No closed solid could be built from this scan.')
+
+  // A broken part made as a replacement piece: both bodies there, named as the model was told (broken.js).
+  result.broken = job.broken ? { ...job.broken } : null
+  if (job.broken?.mode === 'piece' && route === 'agent') {
+    const named = result.agent?.finish?.bodies ?? {}
+    const whole = named.whole || WHOLE_BODY
+    const piece = named.piece || PIECE_BODY
+    const both = (await tryCall('reverse_body_set', { body: whole, name: WHOLE_BODY }, { quiet: true })) && (await tryCall('reverse_body_set', { body: piece, name: PIECE_BODY, color: 'orange' }, { quiet: true }))
+    if (both) Object.assign(result.broken, { whole: WHOLE_BODY, piece: PIECE_BODY })
+    else result.warnings.push('The model left no replacement piece beside the whole part: the whole part is exported.')
+  }
 
   // The agent's verdict counts only when the score agrees with it.
   return finishPart({
@@ -523,9 +536,13 @@ export async function runEdit(job, request, ctx) {
  * report. isMet(target) says whether the plan's whole verdict may be claimed.
  */
 export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, isMet }) {
+  // A replacement piece (broken.js): the whole part is what is held against
+  // the scan; the piece is exported as the part, the whole beside it.
+  const pc = result.broken?.piece ? result.broken : null
+  const show = async (body, visible) => pc && tryCall('reverse_body_set', { body, visible }, { quiet: true })
   // ---- review
   stage('review', 88)
-  const review = await tryCall('reverse_body_review', { tolerance: T, picture: true, inline: true, places: 8 })
+  const review = await tryCall('reverse_body_review', { tolerance: T, picture: true, inline: true, places: 8, ...(pc ? { bodies: [pc.whole] } : {}) })
   if (review) {
     writeJson(dir, 'review.json', review.json)
     review.images.forEach((img, i) => fs.writeFileSync(path.join(outDir, `${base}_deviation${i ? `-${i}` : ''}.png`), Buffer.from(img.data, 'base64')))
@@ -544,14 +561,25 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   stage('export', 92)
   const stepFile = path.join(outDir, `${base}.step`)
   const stlFile = path.join(outDir, `${base}.stl`)
-  const step = await call('reverse_export_step', { path: stepFile, verify: true })
+  const only = (body) => (pc ? { bodies: [body] } : {})
+  const step = await call('reverse_export_step', { path: stepFile, verify: true, ...only(pc?.piece) })
   result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
+  if (pc) {
+    // The whole part beside the piece, as built before it was cut.
+    const wholeStep = path.join(outDir, `${base}_whole.step`)
+    const wholeStl = path.join(outDir, `${base}_whole.stl`)
+    const ws = await tryCall('reverse_export_step', { path: wholeStep, ...only(pc.whole) })
+    const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
+    pc.files = { step: ws ? path.basename(wholeStep) : null, stl: wl ? path.basename(wholeStl) : null }
+  }
   if (exportStl) {
-    await call('reverse_export_stl', { path: stlFile, resolution: 'normal' })
+    await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
     // ---- verify, independently of the engine
     stage('verify', 95)
     const v = checkStl(stlFile)
-    const bodyVolume = (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)
+    // The bodies' volume to hold the STL against: all of them, or the piece's alone (read after it was named).
+    const bodyVolume = pc ? 0 : (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)
+    if (pc) pc.volume = Number(v.volume.toFixed(1))
     v.volumeDelta = bodyVolume ? Math.abs(v.volume - bodyVolume) / bodyVolume : null
     v.bodyVolume = bodyVolume
     result.stl = { file: path.basename(stlFile), ...v }
@@ -560,13 +588,15 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   }
   // The model alone from every side — front and back, top and bottom — so it is
   // plain whether the whole part was modelled, not one side of it; then the
-  // model on the scan.
-  const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false } })
+  // model on the scan. A replacement piece is pictured alone, then on the scan where it goes.
+  await show(pc?.whole, false)
+  const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false, elements: false, sections: false } })
   model?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_model.png`), Buffer.from(img.data, 'base64')))
   // The scan's points in the pose the model was built in, for the results page's 3D view.
   if (!fs.existsSync(path.join(dir, 'scan-points.ply'))) await tryCall('export_cloud', { format: 'ply', path: path.join(dir, 'scan-points.ply') }, { quiet: true })
-  const views = await tryCall('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1600, height: 1000 })
+  const views = await tryCall('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1600, height: 1000, show: { elements: false, sections: false } })
   views?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_views.png`), Buffer.from(img.data, 'base64')))
+  await show(pc?.whole, true)
   await tryCall('project_save', { path: path.join(outDir, `${base}.bananascan`) })
   // The feature tree as built, for the results page's editor.
   const tree = await readModel(call).catch((err) => {
@@ -576,9 +606,12 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   if (tree) writeJson(dir, 'model.json', tree)
   // Reading by reading, for the results page's deviation colours: after the
   // save, so the project is as the model left it.
+  // A replacement piece: the readings are the whole part's, the piece hidden meanwhile.
+  await show(pc?.piece, false)
   result.deviationMap = await deviationReadings({ dir, T, tryCall, log })
   // Each face: measured, partial or inferred, from those readings (provenance.js).
   result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
+  await show(pc?.piece, true)
 
   // ---- verdict
   // Three outcomes, never rounded up: met (the plan's whole verdict), target
@@ -684,6 +717,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     '',
     `Scan bounds after align_auto: ${JSON.stringify(bounds)}`,
     hintFacts(result.hints),
+    brokenBrief(job.broken),
     `align_auto note: ${align?.note ?? ''}`,
     '',
     `scan_qa: ${JSON.stringify(qa).slice(0, 5000)}`,

@@ -94,6 +94,15 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
    pictures of the part, file names) goes to that model's provider, unless
    the model runs on this computer.
 
+**Broken parts:** under "Is it broken?" in the details, choose **rebuild it
+whole** or **make only the missing piece**. The AI model finds the break and
+rebuilds the part across it, mirroring the surviving side where the part is
+symmetric. A replacement piece is cut at the break and set back from it by
+the fit clearance (0.2 mm by default), so it fits against the broken part;
+it is the STEP and STL, with the whole part beside it (`_whole.step`,
+`_whole.stl`). Marking a symmetry plane as a hint helps where the break
+hides it.
+
 **Marker dots**, Revopoint's 6 mm tracking dots and the 3 mm aftermarket ones
 for small parts, are found on each scan,
 cut out and filled to the surface round them before anything is measured, and

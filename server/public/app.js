@@ -145,6 +145,7 @@ async function placeHint(job, point) {
 }
 
 $('#h-kind').onchange = showHintFields
+$('#next-broken').onchange = () => ($('#next-clearance-wrap').hidden = $('#next-broken').value !== 'piece')
 $('#h-place').onclick = () => {
   if (!placing && $('#h-kind').value === 'feature' && !$('#h-text').value.trim()) {
     $('#h-note').textContent = 'Say what the feature is first: “a Ø8 bore, through”, say.'
@@ -238,7 +239,10 @@ $('#a-choices').onclick = async (e) => {
 $('#v-inferred').onchange = () => syncInferred(detail?.result)
 
 async function showViewer(job, files, result) {
-  const stl = files.find((f) => /\.stl$/i.test(f.name))
+  // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
+  const wholeName = result?.broken?.files?.stl
+  const pieceFile = wholeName ? files.find((f) => /\.stl$/i.test(f.name) && f.name !== wholeName) : null
+  const stl = (wholeName && files.find((f) => f.name === wholeName)) || files.find((f) => /\.stl$/i.test(f.name))
   const wrap = $('#d-viewer-wrap')
   const waiting = job.status === 'waiting'
   if ((!stl && !waiting) || job.status === 'running' || job.status === 'queued') {
@@ -274,7 +278,7 @@ async function showViewer(job, files, result) {
           : `At the point clicked: ${mmText(d)} — ${Math.abs(d) <= viewer.deviation().T ? 'within tolerance' : d > 0 ? 'the scan stands outside the part (the part is too small here)' : 'the scan lies inside the part (the part is too big here)'}.`
       })
     }
-    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null))
+    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null))
     if (got) viewer.setPreview(null)
     await showAxes(job)
     showHintFields()
@@ -294,6 +298,7 @@ async function showViewer(job, files, result) {
       : got.scan
         ? 'The model (solid) with the scan’s points over it: turn it round to check every side was modelled.'
         : 'The model. The scan’s points are not available for this job.'
+    if (pieceFile) $('#v-note').textContent = `In orange, the replacement piece (${pieceFile.name}), on the whole part rebuilt (${wholeName}), which is coloured by its distance from the scan.`
     syncInferred(result)
   } catch (err) {
     showDeviation(null)
@@ -907,9 +912,11 @@ async function submitFiles(fileList) {
   const spray = Number($('#next-spray').value) || 0
   const units = $('#next-units').value || null
   const checkAxes = $('#next-axes').checked
+  const mode = $('#next-broken').value
+  const broken = mode ? { mode, clearanceMm: Number($('#next-clearance').value) } : null
   for (const scan of scans) {
     const group = [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken }) })
     selected = job.id
     await refresh()
     for (const f of group) {

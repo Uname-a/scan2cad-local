@@ -178,6 +178,11 @@ function agentTools() {
           assumptions: { type: 'array', items: { type: 'string' } },
           open: { type: 'array', items: { type: 'string' }, description: 'What is not done, with numbers.' },
           changes: { type: 'array', items: { type: 'string' }, description: 'For a change asked by the person: each change made, in their terms, with numbers.' },
+          bodies: {
+            type: 'object',
+            description: 'For a broken part made as a replacement piece: the two bodies left, by name.',
+            properties: { whole: { type: 'string' }, piece: { type: 'string' } },
+          },
         },
         required: ['status', 'summary'],
       },

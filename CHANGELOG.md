@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Broken parts:** rebuild a broken part whole, or make only the missing
+  piece with a fit clearance, to print. The AI model mirrors the surviving
+  side where the part is symmetric. The piece is the STEP and STL, the whole
+  part beside it; the 3D view shows the piece in orange on the whole part.
+  On a buffer with a quarter cut away: the whole part rebuilt within 0.13 %
+  of the original's volume, the piece 4.80 mm deep for 5.00 mm missing less
+  0.2 mm clearance.
+- **Pictures without the model's helpers:** the report's pictures leave out
+  the fitted elements and sections the model worked with.
 - **Where each face comes from:** each face of the part measured, partial or
   inferred from the scan, summed by feature: a tag on each feature in the
   Features list, and a table in the report with what was omitted from the

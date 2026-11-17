@@ -5,8 +5,31 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.4.0 — 2026-11-17
 
+- **An audit for clients** (`AUDIT.md`): bugs, security, licensing, the UI,
+  features and speed measured on real scans, each with its file and line;
+  its P1 fixes are in this version.
+- **Files kept safe:** a damaged settings file is moved aside, keys and
+  all, and the page says where; job, result, checkpoint and settings files
+  are written whole, so a crash never leaves half of one; a local model is
+  removed only from its own folder.
+- **Security:** the AI model's tool guard checks every call in a batch and
+  every file path at any depth of its arguments; a link stays in the app
+  only on the app's own address; every page carries a Content-Security-Policy
+  and a job's reports are served sandboxed; the installed app ignores
+  `NODE_OPTIONS` and `--inspect` and encrypts its cookies (Electron's fuses).
+- **The spend limit applies with Anthropic:** its calls are priced from its
+  list prices; a model on this computer counts as $0, with no warning.
+- **A model call that stalls** is given up after 15 minutes (an hour on this
+  computer) and tried again, waiting as long as the provider asks.
+- **Jobs:** Delete is refused on a running job, with the reason, rather than
+  cancelling it; Run again and Cancel ask first; a cancelled run keeps its
+  checkpoint and can be picked up where it stopped.
+- **The inbox** takes a `.txt` only when it holds points, keeps an earlier
+  file of the same name in `processed/`, and stops retrying a copy that
+  failed.
+- **Ollama:** two sizes of one model no longer share a context variant.
 - **Mouse styles and view keys** in the 3D view: Scan2CAD (the default,
   now middle-drag turns, right-drag pans), Fusion, SolidWorks or FreeCAD,
   remembered; keys 0–6 for the standard views, F to fit.

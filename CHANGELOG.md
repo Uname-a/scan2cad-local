@@ -7,6 +7,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Closing the app mid-run asks first.** Closing the window or choosing
+  Quit while a scan runs or waits in the queue offers to keep running in
+  the background: the window closes, the queue is finished with a
+  notification for each result, and the app then quits. Starting the app
+  again brings the window back.
+
+- **The computer stays awake while scans run**, so an overnight batch is
+  no longer stopped by Windows going to sleep. It may sleep again once the
+  queue is idle.
+
+- **A crashed window reloads itself**, and one that stops responding
+  offers to reload. The scans carry on either way.
+
+- **Reload and the developer tools are no longer in an installed app's
+  menu.** Start it with `--devtools`, or with `SCANLOCAL_DEVTOOLS=1`, to
+  have them.
+
 - **PTX point clouds** from long-range laser scanners (Leica, FARO, Trimble):
   every scan in the file is taken through its own transform, the points the
   beam got nothing back for are left out, and it is read in metres whatever

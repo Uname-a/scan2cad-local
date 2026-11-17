@@ -14,12 +14,13 @@
 // before (an update). On a normal start the same window opens once while
 // no AI model is set up — the first start on Linux, or after a silent install.
 
-const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, safeStorage, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, powerSaveBlocker, safeStorage, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
 const { sameOrigin } = require('./origin.cjs')
+const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed } = require('./runstate.cjs')
 
 // A second, separate copy (a test beside an installed app): its own profile, so
 // its own single-instance lock and settings. Ports: SCANLOCAL_PORT, _ENGINE_PORT, _CDP_PORT.
@@ -34,6 +35,8 @@ const icon = path.join(__dirname, 'build', 'icon.png')
 const setupMode = process.argv.includes('--setup')
 // --hidden (started by the scan2cad command line): no window until one is asked for.
 let hiddenMode = process.argv.includes('--hidden')
+// Reload and the developer tools: from the sources, or with --devtools / SCANLOCAL_DEVTOOLS=1; never a client's by default (AUDIT S13).
+const devTools = devToolsAllowed({ packaged, env: process.env, argv: process.argv })
 // The control file: where the command line finds this app (its address and this launch's token).
 const controlFile = path.join(app.getPath('userData'), 'control.json')
 // Windows shows an app's notifications under its app id, the installer's (electron-builder appId).
@@ -70,6 +73,10 @@ let mainWin = null
 let engineWin = null
 // server/src/openfiles.js, loaded with the service.
 let openFiles = null
+// The person closed the window while scans ran and chose to keep them running: the app quits once the queue is idle (AUDIT A15).
+let background = false
+// The person, the command line or the system said quit: no more asking.
+let quitConfirmed = false
 const logFile = () => path.join(process.env.SCANLOCAL_CONFIG_DIR, 'scan2cad.log')
 function log(m) {
   const line = `[${new Date().toISOString()}] ${m}\n`
@@ -136,7 +143,7 @@ function createSetupWindow(url, { parent = null, onClosed = () => {} } = {}) {
     parent: parent ?? undefined,
     autoHideMenuBar: true,
     show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
   })
   win.once('ready-to-show', () => win.show())
   guardLinks(win, new URL(url).origin)
@@ -160,17 +167,168 @@ function createMainWindow(url) {
     title: 'Scan2CAD Local',
     icon,
     show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
   })
+  background = false
   mainWin.once('ready-to-show', () => mainWin.show())
   mainWin.on('focus', () => mainWin.flashFrame(false))
   // Pictures and reports from the service open in a window of their own; the web opens outside.
   guardLinks(mainWin, new URL(url).origin)
+  // Closing the window while scans run asks first (AUDIT A15).
+  mainWin.on('close', (e) => {
+    if (closeAction({ active: activeCount(), confirmed: quitConfirmed }) === 'ask') {
+      e.preventDefault()
+      askToQuit()
+    }
+  })
+  // Windows signing out or shutting down: never held up by the question.
+  mainWin.on('query-session-end', () => {
+    quitConfirmed = true
+  })
   mainWin.on('closed', () => {
     mainWin = null
-    app.quit()
+    if (!background) app.quit()
   })
+  watchPage(mainWin)
   mainWin.loadURL(url)
+}
+
+/**
+ * The main window's page loaded again (after the setup). Not while the window
+ * is being destroyed: its child, the setup, closes first, when the window has
+ * no page left but does not say it is destroyed yet.
+ */
+function reloadMainPage() {
+  const wc = mainWin && !mainWin.isDestroyed() ? mainWin.webContents : null
+  if (wc && !wc.isDestroyed()) wc.reload()
+}
+
+/** The scans running or queued now (the service's job list). */
+const activeCount = () => (svc ? activeJobs(svc.jobs.list()).length : 0)
+
+/**
+ * Scans are running and the person closed the window or chose Quit: keep them
+ * running in the background (the window closes, the app finishes the queue,
+ * tells each result, then quits), quit now (each can be run again at the
+ * next start, from its checkpoint where it has one), or cancel.
+ */
+let asking = false
+async function askToQuit() {
+  if (asking || !mainWin) return
+  asking = true
+  try {
+    if (mainWin.isMinimized()) mainWin.restore()
+    mainWin.show()
+    const { response } = await dialog.showMessageBox(mainWin, {
+      type: 'question',
+      title: 'Scan2CAD Local',
+      message: t('A scan is still running.'),
+      detail: t('Keep it running in the background: the window closes, the scans in the queue are finished, you are told as each one is, and then the app quits. Or quit now: the scans stop, and next time each can be run again, from its last checkpoint where it has one.'),
+      buttons: [t('Keep running in the background'), t('Quit now'), t('Cancel')],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+    })
+    const choice = closeChoice(response)
+    log(`Closing with ${activeCount()} scan(s) running or queued: ${choice}`)
+    if (choice === 'quit') {
+      quitConfirmed = true
+      app.quit()
+    } else if (choice === 'background') {
+      background = true
+      mainWin?.destroy()
+      onQueue()
+    }
+  } finally {
+    asking = false
+  }
+}
+
+/**
+ * The main window's page crashed or hangs (AUDIT R9): a crash reloads it, a
+ * few times a minute at most; a hang asks whether to reload or wait. The
+ * scans run in the app itself, not the page, and carry on either way.
+ */
+function watchPage(win) {
+  const guard = new CrashGuard()
+  const wc = win.webContents
+  wc.on('render-process-gone', (_e, d) => {
+    log(`Main window's page gone (${d.reason}, exit code ${d.exitCode})`)
+    if (!crashed(d) || win.isDestroyed()) return
+    if (guard.note()) {
+      log('Main window reloaded after the crash')
+      wc.reload()
+    } else {
+      // Closed, as if kept running in the background: the scans finish, and starting the app again opens a new window.
+      log('Main window crashed again within the minute; closed, not reloaded')
+      // Not showErrorBox: it would hold up the app's main process, and the scans with it, until answered.
+      dialog
+        .showMessageBox({
+          type: 'error',
+          title: 'Scan2CAD Local',
+          message: t('The window keeps crashing'),
+          detail: `${t('It is closed. Scans carry on, and the app quits when they are done; start the app again to open the window.')}\n\n${t('Log: {file}', { file: logFile() })}`,
+        })
+        .catch(() => {})
+        // With nothing running, the app quits once the person has read it.
+        .finally(onQueue)
+      background = true
+      win.destroy()
+    }
+  })
+  let hang = null
+  win.on('unresponsive', async () => {
+    if (hang) return
+    log('Main window not responding')
+    hang = new AbortController()
+    try {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        title: 'Scan2CAD Local',
+        message: t('The window is not responding.'),
+        detail: t('Reload it, or wait a little longer. Scans carry on either way.'),
+        buttons: [t('Reload'), t('Wait')],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        signal: hang.signal,
+      })
+      if (response === 0 && !win.isDestroyed() && !hang.signal.aborted) {
+        log('Main window reloaded: it was not responding')
+        wc.reload()
+      }
+    } catch {
+      /* the window went */
+    } finally {
+      hang = null
+    }
+  })
+  win.on('responsive', () => {
+    log('Main window responding again')
+    hang?.abort()
+  })
+}
+
+/**
+ * The queue changed: the computer is kept awake while scans run or wait in
+ * the queue, and let sleep once it is idle (AUDIT R1); the app, running on
+ * after its window was closed, quits once the queue is idle.
+ */
+const power = new PowerHold(powerSaveBlocker, (held) => log(held ? 'Keeping the computer awake while scans run' : 'The queue is idle: the computer may sleep again'))
+let idleQuit = null
+function onQueue() {
+  const active = activeCount()
+  power.set(active > 0)
+  clearTimeout(idleQuit)
+  if (quitWhenIdle({ background, hasWindow: Boolean(mainWin), active })) {
+    // A few seconds for the last notification to show.
+    idleQuit = setTimeout(() => {
+      if (!quitWhenIdle({ background, hasWindow: Boolean(mainWin), active: activeCount() })) return
+      log('The queue is done: quitting, as asked when the window was closed')
+      quitConfirmed = true
+      app.quit()
+    }, 5000)
+  }
 }
 
 /** What a job's new status is worth telling, as a notification's words; null for the rest. */
@@ -208,11 +366,14 @@ function notifyJobs(jobs) {
     }
     if (told.get(j.id) === key) return
     told.set(j.id, key)
-    if (!mainWin || mainWin.isFocused()) return
-    mainWin.flashFrame(true)
+    // With no window, told only when the person closed it and kept the scans running (not under the command line's --hidden).
+    if (mainWin ? mainWin.isFocused() : !background) return
+    mainWin?.flashFrame(true)
     if (Notification.isSupported()) {
       const n = new Notification({ title: j.status === 'waiting' ? t('A scan is waiting for you') : j.status === 'changed' ? t('A change is made') : t('A scan is finished'), body: say(j), icon })
       n.on('click', () => {
+        if (!mainWin && svc) createMainWindow(`${svc.url}#job=${j.id}`)
+        if (!mainWin) return
         if (mainWin.isMinimized()) mainWin.restore()
         mainWin.show()
         mainWin.focus()
@@ -240,9 +401,7 @@ function buildMenu() {
       submenu: [
         { label: t('Show engine window'), click: () => engineWin?.show() },
         { type: 'separator' },
-        { role: 'reload' },
-        { role: 'toggleDevTools' },
-        { type: 'separator' },
+        ...(devTools ? [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }] : []),
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },
@@ -370,7 +529,17 @@ app.whenReady().then(async () => {
     // A token for this launch: the windows carry it as a cookie, so nothing else on this computer can use the service.
     const apiToken = process.env.SCANLOCAL_API_TOKEN || newApiToken()
     const vault = systemVault()
-    svc = await startService({ pageHost: engineWin, log, openInbox: !setupMode, apiToken, vault, onQuit: () => app.quit() })
+    svc = await startService({
+      pageHost: engineWin,
+      log,
+      openInbox: !setupMode,
+      apiToken,
+      vault,
+      onQuit: () => {
+        quitConfirmed = true
+        app.quit()
+      },
+    })
     engineWin.settings = svc.settings
     // The menu and notifications in the app's language.
     const { translatorFor, languageOf } = await import(pathToFileURL(path.join(serverDir, 'src', 'locale.js')).href)
@@ -398,9 +567,13 @@ app.whenReady().then(async () => {
     const opened = openScanArgs(process.argv)
     if (!hiddenMode) createMainWindow(opened.length ? `${svc.url}#job=${opened[opened.length - 1]}` : svc.url)
     notifyJobs(svc.jobs)
+    svc.jobs.on((msg) => {
+      if (msg.type === 'job' || msg.type === 'removed') onQueue()
+    })
+    onQueue()
     if (mainWin && !setUp(svc.settings)) {
       // Not set up yet (Linux, a silent install): the setup over the app, which reloads after it.
-      mainWin.once('ready-to-show', () => createSetupWindow(new URL('setup.html', svc.url).href, { parent: mainWin, onClosed: () => mainWin?.webContents.reload() }))
+      mainWin.once('ready-to-show', () => createSetupWindow(new URL('setup.html', svc.url).href, { parent: mainWin, onClosed: reloadMainPage }))
     }
     // Start the engine at once when the person already consented, so the first drop is quick.
     if (svc.settings.get().engine.consent) svc.engine.ensurePage().catch((e) => log(`Engine start: ${e.message}`))
@@ -413,6 +586,12 @@ app.whenReady().then(async () => {
 
 let closing = false
 app.on('before-quit', (e) => {
+  // Quit from the menu while scans run: asked as closing the window is (AUDIT A15); the app stays as it was if not.
+  if (!closing && svc && closeAction({ active: activeCount(), confirmed: quitConfirmed, hasWindow: Boolean(mainWin) }) === 'ask') {
+    e.preventDefault()
+    askToQuit()
+    return
+  }
   try {
     if (JSON.parse(fs.readFileSync(controlFile, 'utf8')).pid === process.pid) fs.rmSync(controlFile, { force: true })
   } catch {
@@ -426,4 +605,6 @@ app.on('before-quit', (e) => {
     app.exit(0)
   })
 })
-app.on('window-all-closed', () => app.quit())
+app.on('window-all-closed', () => {
+  if (!background) app.quit()
+})

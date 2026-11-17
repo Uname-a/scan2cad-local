@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The desktop shell's decisions while scans run, apart from Electron so they
+// can be tested (server/test/runstate.test.js): whether closing asks first
+// (AUDIT A15), holding the computer awake (R1), reloading a crashed window (R9),
+// and whether the developer tools are offered (S13).
+
+/** The jobs that are working or will: running, or queued behind one. A job waiting for the person is not. */
+const ACTIVE = new Set(['queued', 'running'])
+const activeJobs = (list) => (list ?? []).filter((j) => ACTIVE.has(j?.status))
+
+/**
+ * What closing the window, or quitting, does now: 'quit' at once, or 'ask'
+ * first. Asked only while scans run and there is a window to ask in; never
+ * once the person said quit, or when the command line or the system quits.
+ */
+function closeAction({ active, confirmed = false, hasWindow = true }) {
+  if (confirmed || !hasWindow || !active) return 'quit'
+  return 'ask'
+}
+
+/** The buttons of the question, in order, and what each does. */
+const CLOSE_CHOICES = ['background', 'quit', 'cancel']
+const closeChoice = (response) => CLOSE_CHOICES[response] ?? 'cancel'
+
+/**
+ * Whether the app, running on in the background after its window was closed,
+ * should now quit: once nothing runs or waits in the queue, and no window was
+ * opened again meanwhile.
+ */
+const quitWhenIdle = ({ background, hasWindow, active }) => Boolean(background && !hasWindow && !active)
+
+/**
+ * The computer kept awake while scans run (Electron's powerSaveBlocker,
+ * 'prevent-app-suspension': the screen may still turn off). set(true) holds
+ * it, set(false) lets go; each change is told once to onChange.
+ */
+class PowerHold {
+  constructor(blocker, onChange = () => {}) {
+    this.blocker = blocker
+    this.onChange = onChange
+    this.id = null
+  }
+
+  get held() {
+    return this.id !== null && this.blocker.isStarted(this.id)
+  }
+
+  set(want) {
+    if (want && !this.held) {
+      this.id = this.blocker.start('prevent-app-suspension')
+      this.onChange(true)
+    } else if (!want && this.id !== null) {
+      if (this.blocker.isStarted(this.id)) this.blocker.stop(this.id)
+      this.id = null
+      this.onChange(false)
+    }
+  }
+}
+
+/**
+ * A window whose page crashed is reloaded, but not over and over: after
+ * `limit` crashes within `windowMs`, note() says no and the page is left.
+ */
+class CrashGuard {
+  constructor({ limit = 3, windowMs = 60_000 } = {}) {
+    this.limit = limit
+    this.windowMs = windowMs
+    this.times = []
+  }
+
+  /** A crash at `now`: true to reload, false to stop trying. */
+  note(now = Date.now()) {
+    this.times = this.times.filter((t) => now - t < this.windowMs)
+    this.times.push(now)
+    return this.times.length <= this.limit
+  }
+}
+
+/** A crash worth reloading for: anything but the page closing itself. */
+const crashed = (details) => details?.reason !== 'clean-exit'
+
+/**
+ * Whether reload and the developer tools are offered (AUDIT S13): always when
+ * run from the sources; in an installed app only with --devtools on its command
+ * line or SCANLOCAL_DEVTOOLS=1, so a client never meets them.
+ */
+function devToolsAllowed({ packaged, env = {}, argv = [] }) {
+  if (!packaged) return true
+  return argv.includes('--devtools') || env.SCANLOCAL_DEVTOOLS === '1'
+}
+
+module.exports = { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed }

@@ -27,6 +27,7 @@ files:
   - preload.cjs
   - slicers.cjs
   - origin.cjs
+  - runstate.cjs
   - package.json
   - build/icon.png
 extraResources:

@@ -57,6 +57,10 @@ export function createViewer(el) {
   group.add(inferGroup)
   let inferredOn = false
   let inferredKey = ''
+  // Measurements (measure.js): their points, lines and values, drawn over the part.
+  const measureGroup = new THREE.Group()
+  group.add(measureGroup)
+  const MEASURE = '#d6336c'
 
   const draw = () => {
     sun.position.copy(camera.position)
@@ -111,6 +115,50 @@ export function createViewer(el) {
     return box
   }
 
+  function clearMeasures() {
+    for (const o of [...measureGroup.children]) {
+      measureGroup.remove(o)
+      o.geometry?.dispose()
+      o.material?.map?.dispose()
+      o.material?.dispose()
+    }
+  }
+
+  /** A value that faces the camera, the same size on screen, over everything. */
+  function textLabel(text) {
+    const c = document.createElement('canvas')
+    const g = c.getContext('2d')
+    const font = 'bold 30px system-ui, sans-serif'
+    g.font = font
+    const w = Math.ceil(g.measureText(text).width) + 24
+    c.width = w
+    c.height = 46
+    g.font = font
+    g.fillStyle = 'rgba(255,255,255,0.92)'
+    g.strokeStyle = MEASURE
+    g.lineWidth = 3
+    g.beginPath()
+    g.roundRect(2, 2, w - 4, 42, 10)
+    g.fill()
+    g.stroke()
+    g.fillStyle = '#1b1f24'
+    g.textBaseline = 'middle'
+    g.fillText(text, 12, 24)
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, sizeAttenuation: false }))
+    sp.scale.set((0.045 * w) / 46, 0.045, 1)
+    sp.center.set(0, -0.3)
+    sp.renderOrder = 6
+    return sp
+  }
+
+  function lineThrough(points, loop = false) {
+    const g = new THREE.BufferGeometry().setFromPoints(points.map((q) => new THREE.Vector3(...q)))
+    const m = new THREE.LineBasicMaterial({ color: MEASURE, depthTest: false, transparent: true })
+    const l = loop ? new THREE.LineLoop(g, m) : new THREE.Line(g, m)
+    l.renderOrder = 5
+    return l
+  }
+
   function clearInferred() {
     for (const o of [...inferGroup.children]) {
       inferGroup.remove(o)
@@ -154,6 +202,7 @@ export function createViewer(el) {
   function clear() {
     clearHints()
     clearInferred()
+    clearMeasures()
     for (const o of [model, points, marker, piece]) {
       if (!o) continue
       group.remove(o)
@@ -399,6 +448,44 @@ export function createViewer(el) {
       if (dev) paint()
       else draw()
       return Boolean(dev?.modelD)
+    },
+    /**
+     * Draw the measurements: done [{ kind, pts, text, at, circle? }] and the
+     * points of the one being made (pending), all in the part's axes.
+     */
+    setMeasures(done = [], pending = []) {
+      clearMeasures()
+      const size = extent().getSize(new THREE.Vector3()).length() || 50
+      const dot = (q) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(size / 300, 12, 8), new THREE.MeshBasicMaterial({ color: MEASURE, depthTest: false }))
+        m.position.set(...q)
+        m.renderOrder = 5
+        measureGroup.add(m)
+      }
+      for (const m of done) {
+        m.pts.forEach(dot)
+        if (m.kind === 'distance') measureGroup.add(lineThrough(m.pts))
+        else if (m.kind === 'angle') measureGroup.add(lineThrough([m.pts[0], m.pts[1], m.pts[2]]))
+        else if (m.circle) {
+          // The circle itself, round its centre in its plane.
+          const { centre, r, normal } = m.circle
+          const n = new THREE.Vector3(...normal)
+          const u = new THREE.Vector3().subVectors(new THREE.Vector3(...m.pts[0]), new THREE.Vector3(...centre)).normalize()
+          const v = new THREE.Vector3().crossVectors(n, u)
+          const ring = Array.from({ length: 72 }, (_, i) => {
+            const t = (i / 72) * Math.PI * 2
+            return new THREE.Vector3(...centre).addScaledVector(u, r * Math.cos(t)).addScaledVector(v, r * Math.sin(t)).toArray()
+          })
+          measureGroup.add(lineThrough(ring, true))
+          dot(centre)
+        }
+        const tag = textLabel(m.text)
+        tag.position.set(...m.at)
+        measureGroup.add(tag)
+      }
+      pending.forEach(dot)
+      if (pending.length > 1) measureGroup.add(lineThrough(pending))
+      draw()
     },
     /** Called with { point, d, on } when the part or the scan is clicked; d undefined without readings, NaN where none was near. */
     onPick(fn) {

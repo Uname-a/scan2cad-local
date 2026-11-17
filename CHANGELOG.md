@@ -7,6 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Measure in the 3D view:** distance, angle, and radius and Ø from three
+  points on a rim, on the part or the scan. The hints and measurements are
+  listed under the view, so it stays put while you click.
 - **Standard sizes count only holes and pegs:** a face counts by how far round
   it goes, read from its rims, so the rounded corners of an extruded profile
   are no longer listed (a threaded screw on the built-in route: 70 rows to

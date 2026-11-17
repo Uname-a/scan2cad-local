@@ -126,8 +126,20 @@
             <button type="button" id="h-run" class="primary" hidden>Run again with the hints</button>
             <span class="dim small" id="h-note"></span>
           </div>
-          <ol id="h-list" class="hints-list small" hidden></ol>
+          <div id="v-measure" class="viewer-bar">
+            <b>Measure</b>
+            <select id="m-kind" aria-label="What to measure">
+              <option value="">Off</option>
+              <option value="distance">Distance: two points</option>
+              <option value="angle">Angle: three points, at the middle one</option>
+              <option value="circle">Radius and Ø: three points on a rim</option>
+            </select>
+            <button type="button" id="m-clear" class="ghost">Clear</button>
+            <span class="dim small" id="m-note">On the part or on the scan's points, in the part's axes.</span>
+          </div>
           <div id="d-viewer" class="viewer"></div>
+          <ol id="h-list" class="hints-list small" hidden></ol>
+          <ol id="m-list" class="measure-list small" hidden></ol>
           <div id="v-legend" class="legend" hidden>
             <div class="legend-scale">
               <div id="v-legend-bar" class="legend-bar"></div>

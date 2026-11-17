@@ -151,6 +151,11 @@ and **Run again with these axes** rebuilds the part in that pose. Tick "Let me
 check the axes and mark the scan before modelling" in the details and a job
 waits after alignment, before any AI is used, for **Model with these axes**.
 
+**Measure** under the 3D view: pick Distance, Angle or Radius and Ø, then
+click two or three points on the part or the scan. Each measurement is drawn
+in the view with its value and listed under it (a distance with its X, Y and
+Z parts); × takes one away, Clear takes them all.
+
 **Hints:** tell the run what the scan cannot. Pick a kind under the 3D view,
 press **Place on the scan** and click the spot:
 - **A feature**, in words: "a Ø8 bore, through", "M5 thread", "this face is

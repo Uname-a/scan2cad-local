@@ -2,6 +2,7 @@
 // The UI: drop scans, follow jobs live (server-sent events), get the files.
 
 import { FRONTIER, frontierOf, frontierFirst } from './frontier.js'
+import { POINTS, measure } from './measure.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -101,7 +102,7 @@ function hintWords(h) {
 
 function setPlacing(on) {
   placing = on
-  $('#d-viewer').classList.toggle('placing', on)
+  $('#d-viewer').classList.toggle('placing', on || Boolean($('#m-kind').value))
   $('#h-place').textContent = on ? 'Click the scan… (Esc to stop)' : 'Place on the scan'
 }
 
@@ -156,7 +157,54 @@ $('#h-place').onclick = () => {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && placing) setPlacing(false)
+  if (e.key === 'Escape' && pendingPts.length) {
+    pendingPts = []
+    showMeasures()
+  }
 })
+
+// ---- Measuring in the 3D view (measure.js): distance, angle, radius and Ø,
+// clicked on the part or the scan; kept while the job is shown.
+let measures = []
+let pendingPts = []
+const MEASURE_WORDS = { distance: 'Distance', angle: 'Angle', circle: 'Circle' }
+
+function showMeasures(note) {
+  viewer?.setMeasures(measures, pendingPts)
+  const kind = $('#m-kind').value
+  $('#d-viewer').classList.toggle('placing', Boolean(kind) || placing)
+  $('#m-list').hidden = !measures.length
+  $('#m-list').innerHTML = measures.map((m, i) => `<li>${MEASURE_WORDS[m.kind]}: <b>${esc(m.text)}</b> <span class="dim">${esc(m.detail)}</span><button type="button" class="ghost" data-measure="${i}" aria-label="Remove this measurement">×</button></li>`).join('')
+  const left = kind ? POINTS[kind] - pendingPts.length : 0
+  $('#m-note').textContent = note ?? (kind ? `Click ${left} more point${left === 1 ? '' : 's'} on the part or the scan${pendingPts.length ? ' (Esc starts again)' : ''}.` : "On the part or on the scan's points, in the part's axes.")
+}
+
+function addMeasurePoint(point) {
+  const kind = $('#m-kind').value
+  pendingPts.push(point)
+  if (pendingPts.length < POINTS[kind]) return showMeasures()
+  const m = measure(kind, pendingPts)
+  pendingPts = []
+  if (m) measures.push(m)
+  showMeasures(m ? undefined : 'Those points lie in a line (or two are the same): pick three apart.')
+}
+
+$('#m-kind').onchange = () => {
+  pendingPts = []
+  if ($('#m-kind').value && placing) setPlacing(false)
+  showMeasures()
+}
+$('#m-clear').onclick = () => {
+  measures = []
+  pendingPts = []
+  showMeasures()
+}
+$('#m-list').onclick = (e) => {
+  const i = e.target.closest('button[data-measure]')?.dataset.measure
+  if (i === undefined) return
+  measures.splice(Number(i), 1)
+  showMeasures()
+}
 $('#h-list').onclick = async (e) => {
   const id = e.target.closest('button[data-hint]')?.dataset.hint
   if (!id || !detail) return
@@ -267,6 +315,7 @@ async function showViewer(job, files, result) {
       $('#v-dev-t').onchange = recolour
       $('#v-dev-r').onchange = recolour
       viewer.onPick(({ point, d }) => {
+        if (!placing && $('#m-kind').value) return addMeasurePoint(point)
         if (placing && detail) {
           setPlacing(false)
           placeHint(detail.job, point).catch((e) => ($('#h-note').textContent = e.message))
@@ -284,6 +333,10 @@ async function showViewer(job, files, result) {
     showHintFields()
     showHints(job)
     if (!got) return // already shown
+    // Another part: its own measurements.
+    measures = []
+    pendingPts = []
+    showMeasures()
     $('#v-pick').textContent = ''
     if (got.deviation && !scanTouched && $('#v-scan').checked) {
       // The colours on the part say where the scan was; its points would hide them.

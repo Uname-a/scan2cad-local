@@ -213,7 +213,11 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   resume where they stopped.
 - **Run models on GPU, CPU or Auto:**
   - The app reads the GPU memory, the RAM's size, type and speed, and the
-    cores.
+    cores. The RAM's speed: from its modules on Windows (WMI), on Linux
+    (dmidecode, where it may run) and on an Intel Mac (system_profiler);
+    on Apple silicon from the chip's stated bandwidth; elsewhere measured
+    in about a second (on WSL: 59.7 GB/s for modules rated 57.6), never
+    just assumed.
   - It estimates each model's speed and the minutes a typical part takes.
   - It picks the best model that does a part in about 30 minutes, run the
     faster way. A larger mixture-of-experts model goes to the CPU when the
@@ -298,6 +302,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 | 1 | **The built-in route: an open section, and turned parts** | app | Found by the bench. A side section of a part whose underside was not scanned is open, so the route keeps only the cut it can close (the bracket gets its upright, not its L); a turned part needs a revolve, not an extrude (the shaft); a single section misses a bore where it was not scanned (the flange). Close an open section along the scan's bounds; try a revolve about a fitted axis. |
 
 Done since the review:
+- **RAM speed read on Linux and macOS** (was Next 1).
 - **Section view with a DXF** (was Next 1).
 - **Faster large models on GPU + RAM** (was Next 1).
 - **Pick up after a crash** (was Next 1).
@@ -336,20 +341,19 @@ Done since the review:
 
 | # | Feature | Where | From | Notes |
 |---|---|---|---|---|
-| 1 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
-| 2 | **Code-signed installers** | app | Here | No SmartScreen warning. |
-| 3 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
-| 4 | **More languages** | app | Revo | Revo Design ships ten. |
+| 1 | **Code-signed installers** | app | Here | No SmartScreen warning. |
+| 2 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
+| 3 | **More languages** | app | Revo | Revo Design ships ten. |
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 5 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 6 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 7 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 8 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 9 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 10 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 4 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
+| 5 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 6 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 7 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 8 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 9 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

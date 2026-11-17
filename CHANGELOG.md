@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **RAM speed on Linux and macOS:** read from the modules (dmidecode, an
+  Intel Mac's system_profiler), from Apple silicon's chip, or measured in
+  about a second where nothing says — no longer assumed. On WSL the
+  measurement put modules rated 57.6 GB/s at 59.7.
 - **Sections with a DXF:** the part cut across X, Y and Z at three levels,
   its exact outline over the scan, each scan point coloured by its
   distance; on the results page with a DXF of each for CAD, and the three

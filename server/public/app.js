@@ -723,7 +723,7 @@ function hwLine(hw) {
   if (!hw) return ''
   const g = hw.usable?.gpu
   const m = hw.memory
-  const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM${hw.bandwidth ? ` (~${Math.round(hw.bandwidth.ramGBs)} GB/s)` : ''}`
+  const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM${hw.bandwidth ? ` (~${Math.round(hw.bandwidth.ramGBs)} GB/s${hw.bandwidth.ramFrom === 'measured' ? ', measured' : hw.bandwidth.ramFrom === 'assumed' ? ', assumed' : ''})` : ''}`
   const where =
     hw.usable?.where === 'cpu'
       ? `no suitable GPU: models run on the CPU, ${gb(hw.cpuUsable ?? 0)} for a model`

@@ -81,10 +81,12 @@ test('a log deleted or moved while the app runs is started again; a log that can
   fs.rmSync(file)
   log.write('two\n')
   assert.equal(read(file), 'two\n')
-  // A folder where the log should be: the line is dropped, nothing thrown.
+  // A folder where the log should be: the line is dropped, nothing thrown, and the folder is never rotated away.
   const blocked = new RotatingLog(path.join(dir, 'blocked'), { maxBytes: 100 })
   fs.mkdirSync(path.join(dir, 'blocked'))
   assert.equal(blocked.write('lost\n'), false)
+  assert.ok(fs.statSync(path.join(dir, 'blocked')).isDirectory())
+  assert.equal(fs.existsSync(path.join(dir, 'blocked.1')), false)
 })
 
 test('rotate on its own: shifts the files up and drops the one past keep', (t) => {

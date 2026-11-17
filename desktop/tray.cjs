@@ -4,8 +4,6 @@
 // tray says of the queue, whether this desktop has a tray at all, and the
 // "start with Windows" login item.
 
-const path = require('node:path')
-
 /**
  * What closing the window does now:
  *   'close' – it closes (and the app quits, as before the tray);
@@ -74,7 +72,8 @@ function loginItem({ execPath, packaged, appPath, separateProfile = null }) {
   // Not quoted here: Electron quotes each argument that needs it (a quote of ours would be escaped and kept).
   const args = [...(packaged ? [] : [appPath]), TRAY_START_ARG]
   const item = { path: execPath, args }
-  if (separateProfile) item.name = `Scan2CAD Local (${path.basename(separateProfile)})`
+  // The folder's last name, split at either slash, whatever this platform's own.
+  if (separateProfile) item.name = `Scan2CAD Local (${String(separateProfile).split(/[\\/]+/).filter(Boolean).pop()})`
   return item
 }
 

@@ -78,7 +78,8 @@ test('the login item read back: openAtLogin for the app id, launchItems for a lo
 
 test("a second copy with a profile of its own never turns the installed app's login item on or off", () => {
   const item = loginItem({ execPath: 'C:\\e\\electron.exe', packaged: false, appPath: 'C:\\src\\desktop', separateProfile: 'C:\\tmp\\t34\\userdata' })
-  assert.equal(item.name, 'Scan2CAD Local (userdata)')
+  assert.equal(item.name, 'Scan2CAD Local (userdata)', 'a Windows path, read on any platform')
+  assert.equal(loginItem({ execPath: 'x', packaged: true, appPath: 'y', separateProfile: '/tmp/t34/userdata/' }).name, 'Scan2CAD Local (userdata)', 'a POSIX path')
   assert.equal(loginItem({ execPath: 'x', packaged: true, appPath: 'y' }).name, undefined, "the installed app: Electron's default name, its app id")
 })
 

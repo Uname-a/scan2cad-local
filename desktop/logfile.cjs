@@ -50,11 +50,15 @@ class RotatingLog {
     try {
       if (this.size === null) {
         fs.mkdirSync(path.dirname(file), { recursive: true })
+        let stat = null
         try {
-          this.size = fs.statSync(file).size
+          stat = fs.statSync(file)
         } catch {
-          this.size = 0
+          /* none yet */
         }
+        // Something else where the log should be (a folder): left alone, never rotated away; the line is dropped.
+        if (stat && !stat.isFile()) throw new Error(`${file} is not a file`)
+        this.size = stat ? stat.size : 0
       }
       const bytes = Buffer.byteLength(line)
       if (this.size > 0 && this.size + bytes > this.maxBytes) {

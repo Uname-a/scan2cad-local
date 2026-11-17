@@ -1400,4 +1400,13 @@ function renderDetailHead() {
 await refresh()
 connect()
 setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)
-if (state.jobs[0]) select(state.jobs[0].id)
+// A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.
+const jobInHash = () => location.hash.match(/job=([\w-]+)/)?.[1] ?? null
+const wanted = jobInHash()
+if (wanted || state.jobs[0]) select(wanted ?? state.jobs[0].id)
+window.addEventListener('hashchange', async () => {
+  const id = jobInHash()
+  if (!id) return
+  await refresh()
+  select(id)
+})

@@ -135,6 +135,28 @@ over its defaults.
 itself. Point Revo Scan's export folder there. An OBJ with its MTL and
 textures counts as one scan.
 
+**Open with:** right-click a scan in the file manager → Open with →
+Scan2CAD Local. The installer adds the app to that list for STL, PLY, OBJ,
+3MF and point clouds, without making it their default. The scan starts as a
+job at once.
+
+**Command line:** `scan2cad` in the install folder (Windows:
+`%LOCALAPPDATA%\Programs\Scan2CAD Local\scan2cad.cmd`; Linux: `scan2cad`
+beside the app) runs scans through the app as it is set up — its AI model and
+keys — for a batch overnight:
+
+```
+scan2cad D:\scans\*.stl --out D:\cad
+scan2cad bracket.stl --tolerance 0.05 --units in
+scan2cad D:\scans --no-wait
+```
+
+Each part's files land in `<out>/<scan name>/` (by default a folder beside the
+scan, "<scan name> CAD"), with one line per scan and an exit code: 0 when every
+scan came out as a part. When the app is not running it is started without a
+window and closed again after; start it once first to accept the engine's
+note. `scan2cad --help` lists the rest.
+
 Results are in `Documents/Scan2CAD/jobs/<job>/out/`, or use the buttons in the
 app.
 

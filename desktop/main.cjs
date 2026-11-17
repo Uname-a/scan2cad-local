@@ -31,6 +31,10 @@ const engineDir = path.join(resources, 'engine')
 const docs = path.join(app.getPath('documents'), 'Scan2CAD')
 const icon = path.join(__dirname, 'build', 'icon.png')
 const setupMode = process.argv.includes('--setup')
+// --hidden (started by the scan2cad command line): no window until one is asked for.
+let hiddenMode = process.argv.includes('--hidden')
+// The control file: where the command line finds this app (its address and this launch's token).
+const controlFile = path.join(app.getPath('userData'), 'control.json')
 // Windows shows an app's notifications under its app id, the installer's (electron-builder appId).
 if (process.platform === 'win32') app.setAppUserModelId('local.scan2cad.app')
 
@@ -63,6 +67,8 @@ if (!app.requestSingleInstanceLock()) {
 let svc = null
 let mainWin = null
 let engineWin = null
+// server/src/openfiles.js, loaded with the service.
+let openFiles = null
 const logFile = () => path.join(process.env.SCANLOCAL_CONFIG_DIR, 'scan2cad.log')
 function log(m) {
   const line = `[${new Date().toISOString()}] ${m}\n`
@@ -282,7 +288,26 @@ ipcMain.handle('open-in-slicer', (_e, id, file, slicerId) => {
 ipcMain.handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
 ipcMain.handle('show-engine', () => engineWin?.show())
 
-app.on('second-instance', () => {
+/**
+ * Scans handed to the app (double-clicked, "Open with", on its command
+ * line): each a job, started; the window shows the last of them.
+ */
+function openScanArgs(argv) {
+  if (!svc || !openFiles) return []
+  const scans = openFiles.scansIn(argv.slice(1))
+  if (!scans.length) return []
+  const ids = openFiles.openScans(svc.jobs, scans, { log })
+  if (mainWin) mainWin.webContents.executeJavaScript(`location.hash = 'job=${ids[ids.length - 1]}'`).catch(() => {})
+  return ids
+}
+
+app.on('second-instance', (_event, argv) => {
+  const opened = openScanArgs(argv)
+  // A second start without the command line's switch: the person wants the window.
+  if (!argv.includes('--hidden') && !mainWin && svc && !setupMode) {
+    hiddenMode = false
+    createMainWindow(opened.length ? `${svc.url}#job=${opened[opened.length - 1]}` : svc.url)
+  }
   if (mainWin) {
     if (mainWin.isMinimized()) mainWin.restore()
     mainWin.focus()
@@ -293,6 +318,7 @@ app.whenReady().then(async () => {
   buildMenu()
   try {
     const { startService, newApiToken } = await import(pathToFileURL(path.join(serverDir, 'src', 'service.js')).href)
+    openFiles = await import(pathToFileURL(path.join(serverDir, 'src', 'openfiles.js')).href)
     // The engine window needs the settings object, which the service creates: hand it a
     // host whose settings are filled in once the service is up.
     const holder = { get: () => ({ engine: { showWindow: false, consent: false } }) }
@@ -300,7 +326,7 @@ app.whenReady().then(async () => {
     // A token for this launch: the windows carry it as a cookie, so nothing else on this computer can use the service.
     const apiToken = process.env.SCANLOCAL_API_TOKEN || newApiToken()
     const vault = systemVault()
-    svc = await startService({ pageHost: engineWin, log, openInbox: !setupMode, apiToken, vault })
+    svc = await startService({ pageHost: engineWin, log, openInbox: !setupMode, apiToken, vault, onQuit: () => app.quit() })
     engineWin.settings = svc.settings
     await session.defaultSession.cookies.set({
       url: svc.url,
@@ -319,9 +345,12 @@ app.whenReady().then(async () => {
       createSetupWindow(new URL('setup.html?installer', svc.url).href, { onClosed: () => app.quit() })
       return
     }
-    createMainWindow(svc.url)
+    // Where the command line finds this launch: readable by this user only, gone when the app closes.
+    fs.writeFileSync(controlFile, JSON.stringify({ url: svc.url, token: apiToken, pid: process.pid, hidden: hiddenMode }), { mode: 0o600 })
+    const opened = openScanArgs(process.argv)
+    if (!hiddenMode) createMainWindow(opened.length ? `${svc.url}#job=${opened[opened.length - 1]}` : svc.url)
     notifyJobs(svc.jobs)
-    if (!setUp(svc.settings)) {
+    if (mainWin && !setUp(svc.settings)) {
       // Not set up yet (Linux, a silent install): the setup over the app, which reloads after it.
       mainWin.once('ready-to-show', () => createSetupWindow(new URL('setup.html', svc.url).href, { parent: mainWin, onClosed: () => mainWin?.webContents.reload() }))
     }
@@ -336,6 +365,11 @@ app.whenReady().then(async () => {
 
 let closing = false
 app.on('before-quit', (e) => {
+  try {
+    if (JSON.parse(fs.readFileSync(controlFile, 'utf8')).pid === process.pid) fs.rmSync(controlFile, { force: true })
+  } catch {
+    /* none written */
+  }
   if (closing || !svc) return
   e.preventDefault()
   closing = true

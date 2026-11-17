@@ -26,6 +26,7 @@ extraResources:
     filter:
       - src/**
       - public/**
+      - bin/**
       - package.json
   - from: ../engine/dist
     to: engine/dist
@@ -42,6 +43,10 @@ extraResources:
     to: NOTICE.md
 icon: build/icon.png
 win:
+  # The command line beside the app: scan2cad.cmd runs the app's own executable as Node.
+  extraFiles:
+    - from: build/scan2cad.cmd
+      to: scan2cad.cmd
   # The bundled model runner: llama-server and the libraries it loads, nothing else of llama.cpp.
   extraResources:
     - from: ../vendor/llama/win-x64
@@ -59,7 +64,7 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Scan2CAD Local
   license: ../LICENSE
-  # After the files are in place: the AI model setup (build/installer.nsh).
+  # After the files are in place: the AI model setup, and "Open with" for scans (build/installer.nsh).
   include: build/installer.nsh
 linux:
   extraResources:
@@ -70,6 +75,11 @@ linux:
     - AppImage
     - deb
   category: Graphics
+  # Offered for these in "Open with" (the .desktop file's MimeType), never made their default here.
+  mimeTypes: [model/stl, model/obj, model/3mf, model/x-ply, application/sla]
+  extraFiles:
+    - from: build/scan2cad.sh
+      to: scan2cad
   maintainer: Scan2CAD Local <noreply@scan2cad.invalid>
   executableName: scan2cad-local
   synopsis: Scan to STEP, locally

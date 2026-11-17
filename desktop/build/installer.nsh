@@ -9,11 +9,48 @@
 ;
 ; Skipped in a silent install (/S); the app then opens the same setup on its
 ; first start. An update finds the setup done and returns at once.
+;
+; "Open with" for scans: the app is added to the list Windows offers for
+; STL, PLY, OBJ, 3MF and point-cloud files (OpenWithProgids), for this user —
+; never made their default: what opens them on a double-click stays as it was.
+
+!macro scan2cadOpenWith EXT
+  WriteRegStr HKCU "Software\Classes\.${EXT}\OpenWithProgids" "Scan2CADLocal.Scan" ""
+!macroend
+
+!macro scan2cadNoOpenWith EXT
+  DeleteRegValue HKCU "Software\Classes\.${EXT}\OpenWithProgids" "Scan2CADLocal.Scan"
+!macroend
 
 !macro customInstall
+  WriteRegStr HKCU "Software\Classes\Scan2CADLocal.Scan" "" "Scan for Scan2CAD Local"
+  WriteRegStr HKCU "Software\Classes\Scan2CADLocal.Scan" "FriendlyTypeName" "3D scan"
+  WriteRegStr HKCU "Software\Classes\Scan2CADLocal.Scan\DefaultIcon" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME},0"
+  WriteRegStr HKCU "Software\Classes\Scan2CADLocal.Scan\shell\open" "FriendlyAppName" "Scan2CAD Local"
+  WriteRegStr HKCU "Software\Classes\Scan2CADLocal.Scan\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+  !insertmacro scan2cadOpenWith stl
+  !insertmacro scan2cadOpenWith ply
+  !insertmacro scan2cadOpenWith obj
+  !insertmacro scan2cadOpenWith 3mf
+  !insertmacro scan2cadOpenWith asc
+  !insertmacro scan2cadOpenWith xyz
+  !insertmacro scan2cadOpenWith pts
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${IfNot} ${Silent}
     DetailPrint "Setting up the AI model (in the window that opens)..."
     ExecWait '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --setup' $0
     DetailPrint "AI model setup closed."
   ${EndIf}
+!macroend
+
+!macro customUnInstall
+  !insertmacro scan2cadNoOpenWith stl
+  !insertmacro scan2cadNoOpenWith ply
+  !insertmacro scan2cadNoOpenWith obj
+  !insertmacro scan2cadNoOpenWith 3mf
+  !insertmacro scan2cadNoOpenWith asc
+  !insertmacro scan2cadNoOpenWith xyz
+  !insertmacro scan2cadNoOpenWith pts
+  DeleteRegKey HKCU "Software\Classes\Scan2CADLocal.Scan"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend

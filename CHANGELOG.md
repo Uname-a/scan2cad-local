@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Open with, and a command line:** the installer adds Scan2CAD Local to
+  "Open with" for scans (never their default), and a scan opened that way
+  starts as a job at once. `scan2cad <scans> --out <folder>` runs a batch
+  through the app as it is set up, starting it without a window when it is
+  not running.
 - **Inspection report as a PDF** beside every part: the verdict and its
   numbers, the colour map with each place over tolerance numbered and
   listed, the sizes against standards, what was measured or inferred, the

@@ -91,10 +91,12 @@ function cookie(req, name) {
 }
 
 /**
- * startService({ apiToken, vault }): apiToken guards /api (none: open, as in
- * the tests); vault keeps API keys encrypted at rest (see Settings).
+ * startService({ apiToken, vault, onQuit }): apiToken guards /api (none: open,
+ * as in the tests); vault keeps API keys encrypted at rest (see Settings);
+ * onQuit, given by the desktop app, lets the command line close an app it
+ * started hidden (POST /api/app/quit).
  */
-export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null } = {}) {
+export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null } = {}) {
   const settings = new Settings(undefined, { vault })
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
@@ -339,6 +341,13 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       return send(res, 200, { ok: true })
     }
     if (p === '/api/engine/log' && m === 'GET') return send(res, 200, { lines: engineLog })
+    // The command line closing an app it started hidden, once its scans are done.
+    if (p === '/api/app/quit' && m === 'POST') {
+      if (!onQuit) return send(res, 404, { error: 'Only the desktop app closes from here.' })
+      send(res, 200, { ok: true })
+      setTimeout(onQuit, 200)
+      return
+    }
     if (p === '/api/jobs' && m === 'POST') {
       const b = await readJson(req)
       return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken })))

@@ -9,6 +9,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { SETTINGS_FILE } from './config.js'
 import { PROVIDERS } from './providers.js'
+import { writeFileAtomic } from './atomic.js'
 
 /** A job's model turns: at most 70, which bounds what one part can cost. */
 export const MAX_STEPS = 70
@@ -87,10 +88,26 @@ export class Settings {
     }
   }
 
+  /** The settings on disk merged over the defaults. None yet: the defaults. A file that cannot be read as settings is
+   *  moved aside (settings.damaged-<time>.json), keys and all, before the defaults are saved over it; this.damaged says where. */
   #load() {
+    let text
     try {
-      return deepMerge(DEFAULTS, JSON.parse(fs.readFileSync(this.file, 'utf8')))
-    } catch {
+      text = fs.readFileSync(this.file, 'utf8')
+    } catch (err) {
+      if (err.code === 'ENOENT') return structuredClone(DEFAULTS)
+      throw err // there but not readable: stop, rather than save the defaults over it
+    }
+    try {
+      const data = JSON.parse(text)
+      if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error('not an object')
+      return deepMerge(DEFAULTS, data)
+    } catch (err) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const aside = path.join(path.dirname(this.file), `${path.basename(this.file, '.json')}.damaged-${stamp}.json`)
+      fs.renameSync(this.file, aside)
+      this.damaged = { file: aside, error: err.message, at: new Date().toISOString() }
+      console.error(`Settings: ${this.file} could not be read (${err.message}). It was moved to ${aside}; the defaults are used.`)
       return structuredClone(DEFAULTS)
     }
   }
@@ -135,9 +152,7 @@ export class Settings {
 
   save() {
     fs.mkdirSync(path.dirname(this.file), { recursive: true })
-    const tmp = `${this.file}.tmp`
-    fs.writeFileSync(tmp, JSON.stringify(this.#onDisk(), null, 2))
-    fs.renameSync(tmp, this.file)
+    writeFileAtomic(this.file, JSON.stringify(this.#onDisk(), null, 2))
   }
 
   get() {
@@ -213,6 +228,8 @@ export class Settings {
     }
     d.keys = keys
     d.vault = this.vault?.kind ?? null
+    // Settings found damaged at this start: moved aside, the defaults in their place (#load).
+    d.damaged = this.damaged ? { file: this.damaged.file, at: this.damaged.at } : null
     return d
   }
 }

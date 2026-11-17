@@ -13,6 +13,7 @@ import { compose, isIdentity } from './axes.js'
 import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
 import { brokenOf } from './broken.js'
 import { makePrepare, prepareInRun } from './prepare.js'
+import { writeFileAtomic } from './atomic.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -104,7 +105,8 @@ export class JobStore {
   }
 
   #save(job) {
-    fs.writeFileSync(path.join(this.dir, job.id, 'job.json'), JSON.stringify(job, null, 2))
+    // Whole or not at all: half a job.json would drop the job from the list on the next start.
+    writeFileAtomic(path.join(this.dir, job.id, 'job.json'), JSON.stringify(job, null, 2))
     this.#emit({ type: 'job', job: this.summary(job) })
   }
 

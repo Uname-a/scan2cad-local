@@ -538,8 +538,11 @@ export class BuiltIn {
   }
 
   async remove(id) {
-    const dir = path.join(this.modelsDir, id)
-    if (!/^[\w.-]+$/.test(id) || !fs.existsSync(dir)) throw new Error('Only models downloaded by this app can be removed here.')
+    // A model's own folder, directly in the models folder: never the models folder itself ("."), the one above it ("..") or any other.
+    const name = String(id ?? '')
+    const root = path.resolve(this.modelsDir)
+    const dir = path.resolve(root, name)
+    if (!/^[\w.-]+$/.test(name) || /^\.+$/.test(name) || path.dirname(dir) !== root || !fs.existsSync(dir)) throw new Error('Only models downloaded by this app can be removed here.')
     if (this.current?.id === id) await this.stop()
     fs.rmSync(dir, { recursive: true, force: true })
   }

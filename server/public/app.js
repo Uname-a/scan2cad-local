@@ -670,6 +670,10 @@ async function refresh() {
   renderSetup()
   renderJobs()
   $('#inbox-line').textContent = state.settings.inbox.enabled ? `Inbox: ${state.inbox.folder}` : ''
+  // Settings found damaged at this start were moved aside and the defaults used: say where the old file is.
+  const dmg = state.settings.damaged
+  $('#settings-damaged').hidden = !dmg
+  $('#settings-damaged').textContent = dmg ? `Your settings file could not be read, so the defaults are in use and your API keys need entering again. The old file was kept as ${dmg.file}.` : ''
 }
 
 function modelLabel(s) {

@@ -19,6 +19,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
+const { sameOrigin } = require('./origin.cjs')
 
 // A second, separate copy (a test beside an installed app): its own profile, so
 // its own single-instance lock and settings. Ports: SCANLOCAL_PORT, _ENGINE_PORT, _CDP_PORT.
@@ -84,12 +85,12 @@ function log(m) {
 /** Links in a window of ours: the service's pages stay in the app, the web opens in the browser. */
 function guardLinks(win, origin) {
   win.webContents.setWindowOpenHandler(({ url: u }) => {
-    if (u.startsWith(origin)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon } }
+    if (sameOrigin(u, origin)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon } }
     if (/^https?:/.test(u)) shell.openExternal(u)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e, u) => {
-    if (!u.startsWith(origin)) {
+    if (!sameOrigin(u, origin)) {
       e.preventDefault()
       if (/^https?:/.test(u)) shell.openExternal(u)
     }

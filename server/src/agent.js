@@ -194,13 +194,31 @@ function firstLine(s) {
   return String(s || '').split(/(?<=\.)\s|\n/)[0].slice(0, 160)
 }
 
-function guardArgs(tool, args, jobDir) {
+/** Keys whose string value the engine takes as a file or folder on this computer (tools.js: path, saveTo; bananascan_batch: to, file; $file anywhere). */
+const PATH_KEYS = new Set(['path', 'saveTo', 'to', 'file', '$file'])
+
+/** Every [key, value] at any depth of args whose key names a file, its value a string. */
+function pathsIn(value, out = [], depth = 0) {
+  if (depth > 32 || value === null || typeof value !== 'object') return out
+  for (const [k, v] of Object.entries(value)) {
+    if (typeof v === 'string' && PATH_KEYS.has(k)) out.push([k, v, depth])
+    else pathsIn(v, out, depth + 1)
+  }
+  return out
+}
+
+/** Why a call is refused, or null. Exported for its tests. */
+export function guardArgs(tool, args, jobDir) {
   if (BLOCKED_TOOLS.has(tool)) return `${tool} is reserved for the pipeline: the scan is already open. Work on it as it is.`
-  if (args && typeof args.path === 'string' && tool !== 'bananascan_read') {
-    const p = path.resolve(path.isAbsolute(args.path) ? args.path : path.join(jobDir, 'input', args.path))
+  // A batch goes through banana_batch, where each of its calls is checked: never straight to the engine's, nor one inside another.
+  if (tool === 'bananascan_batch') return 'Run several tools with banana_batch { calls: [{ tool, arguments }] }, not bananascan_batch.'
+  const inside = path.resolve(jobDir)
+  for (const [key, value, depth] of pathsIn(args)) {
+    // bananascan_read's own path may be an answer too long to carry, wherever the engine wrote it; the engine confines the rest.
+    if (tool === 'bananascan_read' && key === 'path' && depth === 0) continue
+    const p = path.resolve(path.isAbsolute(value) ? value : path.join(jobDir, 'input', value))
     // Inside the folder itself: a sibling whose name starts with the job's (…-3c3596x) is outside.
-    const inside = path.resolve(jobDir)
-    if (p !== inside && !p.startsWith(inside + path.sep)) return `Write files only inside the job folder (${jobDir}).`
+    if (p !== inside && !p.startsWith(inside + path.sep)) return `Read and write files only inside the job folder (${jobDir}): ${key} "${value}" is outside it.`
   }
   return null
 }
@@ -276,6 +294,8 @@ export async function runAgent(opts) {
       const targs = args?.arguments && typeof args.arguments === 'object' ? args.arguments : {}
       // Smaller models often call one of their own tools through banana: run it as meant.
       if (tool === 'banana_tools' || tool === 'banana_batch' || tool === 'finish') return execTool({ name: tool, args: targs })
+      // The engine's batch, named through banana, is run as banana_batch: each of its calls checked.
+      if (tool === 'bananascan_batch') return execTool({ name: 'banana_batch', args: targs })
       if (!tool) return { content: 'Name the Banana Scan tool: banana { "tool": "guide_read", "arguments": { "topic": "model" } }. banana_tools lists the tools.', isError: true }
       const blocked = guardArgs(tool, targs, job.dir)
       if (blocked) return { content: blocked, isError: true }
@@ -291,6 +311,7 @@ export async function runAgent(opts) {
     if (name === 'banana_batch') {
       const calls = Array.isArray(args?.calls) ? args.calls : []
       for (const c of calls) {
+        if (!c || typeof c !== 'object') return { content: 'Each call in banana_batch is { "tool": "…", "arguments": { … } }.', isError: true }
         const blocked = guardArgs(String(c.tool || ''), c.arguments ?? {}, job.dir)
         if (blocked) return { content: `Call to ${c.tool}: ${blocked}`, isError: true }
       }

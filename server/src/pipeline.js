@@ -15,6 +15,7 @@ import { closeCloud, writeMeshStl } from './closecloud.js'
 import { faceExtents, solidRegions } from './profile.js'
 import { readCloudPly } from './scancheck.js'
 import { checkStl } from './verify.js'
+import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
@@ -61,7 +62,7 @@ export function chooseTolerance({ jobTolerance, defaultTolerance, qa }) {
 }
 
 function writeJson(dir, name, data) {
-  fs.writeFileSync(path.join(dir, name), JSON.stringify(data, null, 2))
+  writeFileAtomic(path.join(dir, name), JSON.stringify(data, null, 2))
 }
 
 /** A cloud model as set up, or null. Local models go through configureLlm. */
@@ -422,8 +423,9 @@ export function readCheckpoint(dir) {
 
 /** The checkpoint written: the state as JSON, and the project — copied from a saved one, when given. */
 export function writeCheckpoint(dir, state, fromProject = null) {
-  if (fromProject && fs.existsSync(fromProject)) fs.copyFileSync(fromProject, path.join(dir, 'checkpoint.bananascan'))
-  fs.writeFileSync(path.join(dir, 'checkpoint.json'), JSON.stringify({ ...state, savedAt: new Date().toISOString() }))
+  // Each written whole or not at all: a crash mid-write leaves the last one, never half a file.
+  if (fromProject && fs.existsSync(fromProject)) copyFileAtomic(fromProject, path.join(dir, 'checkpoint.bananascan'))
+  writeFileAtomic(path.join(dir, 'checkpoint.json'), JSON.stringify({ ...state, savedAt: new Date().toISOString() }))
 }
 
 export function dropCheckpoint(dir) {

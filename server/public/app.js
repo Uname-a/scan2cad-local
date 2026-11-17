@@ -3,6 +3,7 @@
 
 import { FRONTIER, frontierOf, frontierFirst } from './frontier.js'
 import { POINTS, measure } from './measure.js'
+import { keyAction, MOUSE_STYLES } from './navstyles.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -364,25 +365,19 @@ function showSections(job, result) {
   draw()
 }
 
-// The view keys, over the whole page unless something is being typed: 0–6 the
-// standard views (FreeCAD's), Ctrl + 1–7 SolidWorks' with that style, F fit.
-document.addEventListener('keydown', async (e) => {
+// The view keys, over the whole page unless something is being typed, as the
+// chosen mouse style's program has them (navstyles.js keyAction): 0–6 the
+// standard views and F fit in every style; SolidWorks' Ctrl + 1–7, Z and the arrows.
+document.addEventListener('keydown', (e) => {
   if (!viewer || $('#d-viewer-wrap').hidden) return
   const t = e.target
   if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName))) return
-  if (e.altKey) return
-  const { VIEW_KEYS, VIEW_KEYS_SOLIDWORKS } = await import('./viewer.js')
-  const sw = $('#v-mouse').value === 'solidworks'
-  let name = null
-  if ((e.ctrlKey || e.metaKey) && sw) name = VIEW_KEYS_SOLIDWORKS[e.key] ?? null
-  else if (!e.ctrlKey && !e.metaKey) name = VIEW_KEYS[e.key] ?? null
-  if (name) {
-    e.preventDefault()
-    viewer.view(name)
-  } else if (!e.ctrlKey && !e.metaKey && (e.key === 'f' || e.key === 'F')) {
-    e.preventDefault()
-    viewer.fit()
-  }
+  const act = keyAction($('#v-mouse').value, e)
+  if (!act) return
+  e.preventDefault()
+  if (act.view) viewer.view(act.view)
+  else if (act.fit) viewer.fit()
+  else viewer.nudge(act)
 })
 
 async function showViewer(job, files, result) {
@@ -410,11 +405,10 @@ async function showViewer(job, files, result) {
       }
       $('#v-fit').onclick = () => viewer.fit()
       // The mouse as the CAD program the person knows (viewer.js MOUSE_STYLES), remembered on this computer.
-      const { MOUSE_STYLES } = await import('./viewer.js')
       const applyMouse = () => {
         const name = MOUSE_STYLES[$('#v-mouse').value] ? $('#v-mouse').value : 'scan2cad'
         viewer.setMouseStyle(name)
-        $('#v-mouse-help').textContent = `${MOUSE_STYLES[name].help}; keys 0–6 the standard views, F fits`
+        $('#v-mouse-help').textContent = `${MOUSE_STYLES[name].help}; keys 0–6 the standard views (0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left), F fits`
         try {
           localStorage.setItem('mouseStyle', name)
         } catch {

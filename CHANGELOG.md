@@ -9,8 +9,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 - **Mouse styles and view keys** in the 3D view: Scan2CAD (the default,
   now middle-drag turns, right-drag pans), Fusion, SolidWorks or FreeCAD,
-  remembered; keys 0–6 for the standard views,
-  Ctrl + 1–7 with the SolidWorks style, F to fit.
+  remembered; keys 0–6 for the standard views, F to fit.
+- **Each style as its program's defaults:** Fusion zooms with Ctrl + Shift +
+  middle and fits on a double-click of the wheel; SolidWorks zooms with
+  Shift + middle, rolls the wheel the other way, fits on a double-click of
+  the wheel and has its keys (Ctrl + 1–7, Z / Shift + Z, the arrows);
+  FreeCAD pans with the middle and turns with middle + left (or right) held
+  together, no longer left-drag. Fusion, SolidWorks and FreeCAD zoom at the
+  pointer. A middle click no longer starts the browser's autoscroll over
+  the view, and only the left button picks a point.
 - **RAM speed on Linux and macOS:** read from the modules (dmidecode, an
   Intel Mac's system_profiler), from Apple silicon's chip, or measured in
   about a second where nothing says — no longer assumed. On WSL the

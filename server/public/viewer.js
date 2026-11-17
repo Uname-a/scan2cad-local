@@ -9,41 +9,13 @@
 import * as THREE from 'three'
 import { OrbitControls } from './vendor/three/OrbitControls.js'
 import { STLLoader } from './vendor/three/STLLoader.js'
+import { VIEWS, dragAction, styleOf } from './navstyles.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
-/**
- * Mouse styles, as the CAD programs people know move the view. The wheel
- * zooms in all; a held Ctrl, Shift or Cmd turns a pan into a turn and a turn
- * into a pan (OrbitControls). A left click still picks a point in each.
- */
-export const MOUSE_STYLES = {
-  // The app's own: the middle button turns, as in SolidWorks, and the right pans; the left only picks.
-  scan2cad: { label: 'Scan2CAD', buttons: { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN }, help: 'middle-drag turns, right-drag or Ctrl + middle-drag pans, the wheel zooms' },
-  fusion: { label: 'Fusion', buttons: { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: null }, help: 'middle-drag pans, Shift + middle-drag turns, the wheel zooms' },
-  solidworks: { label: 'SolidWorks', buttons: { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: null }, help: 'middle-drag turns, Ctrl + middle-drag pans, the wheel zooms; Ctrl + 1–7 the standard views' },
-  freecad: { label: 'FreeCAD', buttons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }, help: 'left-drag turns, middle- or right-drag pans, the wheel zooms' },
-}
-
-/**
- * The standard views: where the camera looks from, Z up (front from −Y, as
- * Banana Scan's). Keys as FreeCAD's: 0 iso, 1 front, 2 top, 3 right, 4 rear,
- * 5 bottom, 6 left; SolidWorks' Ctrl + 1 front, 2 rear, 3 left, 4 right,
- * 5 top, 6 bottom, 7 iso.
- */
-export const VIEWS = {
-  iso: [1, -1.4, 0.9],
-  front: [0, -1, 0],
-  rear: [0, 1, 0],
-  right: [1, 0, 0],
-  left: [-1, 0, 0],
-  // Straight down or up, a hair off the pole: the camera's up stays Z.
-  top: [0, -1e-4, 1],
-  bottom: [0, -1e-4, -1],
-}
-export const VIEW_KEYS = { 0: 'iso', 1: 'front', 2: 'top', 3: 'right', 4: 'rear', 5: 'bottom', 6: 'left' }
-export const VIEW_KEYS_SOLIDWORKS = { 1: 'front', 2: 'rear', 3: 'left', 4: 'right', 5: 'top', 6: 'bottom', 7: 'iso' }
+// How the view is moved, as the CAD programs people know (navstyles.js).
+export { MOUSE_STYLES, VIEWS, VIEW_KEYS, VIEW_KEYS_SOLIDWORKS } from './navstyles.js'
 
 export function createViewer(el) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -154,12 +126,102 @@ export function createViewer(el) {
     turnTo(centre, centre.clone().addScaledVector(new THREE.Vector3(...dirs).normalize(), dist), dist / 100, dist * 100)
   }
 
-  /** The mouse moves the view as a CAD program does (MOUSE_STYLES). */
+  // The mouse moves the view as a CAD program does (navstyles.js): OrbitControls
+  // does the moving, but which drag turns, pans or zooms is decided here, from
+  // the buttons and keys held, and asked again as they change mid-drag (so
+  // FreeCAD's middle + left chord turns).
+  let style = 'scan2cad'
+  controls.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null }
+  const STATES = { turn: 0, zoom: 1, pan: 2 }
+  let dragging = null
+  // A drag begun over the view (moves with buttons held from elsewhere are not one).
+  let pressed = false
+  const startDrag = (action, e) => {
+    dragging = action
+    if (action === 'turn') controls._handleMouseDownRotate(e)
+    else if (action === 'pan') controls._handleMouseDownPan(e)
+    else if (action === 'zoom') controls._handleMouseDownDolly(e)
+    controls.state = action ? STATES[action] : -1
+  }
+  let lastMiddle = { t: 0, x: 0, y: 0 }
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return
+    cancelAnimationFrame(tween)
+    // A double-click of the wheel fits (Fusion, SolidWorks).
+    if (e.button === 1) {
+      const now = performance.now()
+      if (styleOf(style).wheelDoubleClickFits && now - lastMiddle.t < 400 && Math.hypot(e.clientX - lastMiddle.x, e.clientY - lastMiddle.y) < 6) {
+        lastMiddle = { t: 0, x: 0, y: 0 }
+        startDrag(null, e)
+        fit()
+        return
+      }
+      lastMiddle = { t: now, x: e.clientX, y: e.clientY }
+    }
+    pressed = true
+    startDrag(dragAction(style, e), e)
+  })
+  // The middle button over the view moves it: not the browser's autoscroll,
+  // which also swallows the next press (so a double-click never came).
+  renderer.domElement.addEventListener('mousedown', (e) => {
+    if (e.button === 1) e.preventDefault()
+  })
+  // A button pressed or let go while another is held comes as a move.
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (!pressed || e.pointerType === 'touch' || !e.buttons) return
+    const action = dragAction(style, e)
+    if (action !== dragging) startDrag(action, e)
+  })
+  for (const ended of ['pointerup', 'pointercancel']) {
+    renderer.domElement.addEventListener(ended, () => {
+      pressed = false
+      dragging = null
+    })
+  }
+  // SolidWorks: the wheel rolled away from you zooms out. The wheel turned
+  // round before OrbitControls reads it.
+  const flipped = new WeakSet()
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      if (flipped.has(e) || !styleOf(style).wheelAwayZoomsOut || e.target !== renderer.domElement) return
+      e.preventDefault()
+      e.stopPropagation()
+      const turned = new WheelEvent('wheel', { deltaX: e.deltaX, deltaY: -e.deltaY, deltaMode: e.deltaMode, clientX: e.clientX, clientY: e.clientY, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, metaKey: e.metaKey, bubbles: true, cancelable: true })
+      flipped.add(turned)
+      renderer.domElement.dispatchEvent(turned)
+    },
+    { capture: true, passive: false },
+  )
+
+  /** The mouse as the named CAD program's (navstyles.js MOUSE_STYLES). */
   function setMouseStyle(name) {
-    const style = MOUSE_STYLES[name] ?? MOUSE_STYLES.scan2cad
-    controls.mouseButtons = { ...style.buttons }
-    // Where the right button does nothing, its menu is not offered over the view either.
-    renderer.domElement.oncontextmenu = style.buttons.RIGHT === null ? (e) => e.preventDefault() : null
+    style = name
+    controls.zoomToCursor = styleOf(name).zoomAtPointer
+    // Where the right button does nothing, its menu is not offered over the
+    // view either (FreeCAD's middle + right chord turns).
+    renderer.domElement.oncontextmenu = name === 'scan2cad' ? null : (e) => e.preventDefault()
+  }
+
+  /** The keys' moves (navstyles.js keyAction): turn by degrees, pan by pixels, zoom a step. */
+  function nudge({ turn, pan, zoom }) {
+    cancelAnimationFrame(tween)
+    if (turn) {
+      // As a drag that way: the part follows it.
+      controls._rotateLeft(THREE.MathUtils.degToRad(turn[0]))
+      controls._rotateUp(THREE.MathUtils.degToRad(turn[1]))
+    }
+    if (pan) controls._pan(pan[0], pan[1])
+    if (zoom) {
+      const was = controls.zoomToCursor
+      controls.zoomToCursor = false
+      if (zoom === 'in') controls._dollyIn(0.8)
+      else controls._dollyOut(0.8)
+      controls.update()
+      controls.zoomToCursor = was
+    }
+    controls.update()
+    draw()
   }
 
   function fit() {
@@ -339,6 +401,8 @@ export function createViewer(el) {
   const down = new THREE.Vector2()
   renderer.domElement.addEventListener('pointerdown', (e) => down.set(e.clientX, e.clientY))
   renderer.domElement.addEventListener('pointerup', (e) => {
+    // The left button picks; the others move the view.
+    if (e.button !== 0) return
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return
     const targets = [model, points].filter((o) => o?.visible)
     if (!targets.length) return
@@ -366,6 +430,7 @@ export function createViewer(el) {
     fit,
     view,
     setMouseStyle,
+    nudge,
     /**
      * Show a job's model and scan; does nothing when that job's files are
      * already shown. deviation: the job's result.deviationMap, or null —

@@ -185,10 +185,19 @@ note. `scan2cad --help` lists the rest.
 Results are in `Documents/Scan2CAD/jobs/<job>/out/`, or use the buttons in the
 app.
 
-**Moving the 3D view:** pick the mouse style you know (Scan2CAD, Fusion,
-SolidWorks or FreeCAD) beside **Fit**; keys 0–6 turn to the standard views
-(0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left), Ctrl + 1–7 too
-with the SolidWorks style, and F fits.
+**Moving the 3D view:** pick the mouse style you know beside **Fit**, and the
+view moves as that program does by default:
+
+| Style | Turn | Pan | Zoom | Fit |
+|---|---|---|---|---|
+| Scan2CAD | middle-drag | right-drag, Ctrl + middle | wheel | F |
+| Fusion | Shift + middle | middle-drag | wheel at the pointer, Ctrl + Shift + middle | double-click the wheel, F |
+| SolidWorks | middle-drag, arrows (15°, Shift 90°) | Ctrl + middle, Ctrl + arrows | wheel at the pointer (away zooms out), Shift + middle, Z / Shift + Z | double-click the wheel, F |
+| FreeCAD | middle + left (or right) held | middle-drag | wheel at the pointer | V, F |
+
+In every style keys 0–6 turn to the standard views (0 iso, 1 front, 2 top,
+3 right, 4 rear, 5 bottom, 6 left); with SolidWorks, Ctrl + 1–7 too (front,
+rear, left, right, top, bottom, iso). A left click picks a point.
 
 **The 3D view** shows the finished part coloured by its distance from the
 scan: green within tolerance, yellow to red where the scan stands outside the

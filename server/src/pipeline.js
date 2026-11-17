@@ -411,6 +411,60 @@ export function projectFiles(dir, name) {
   return { base, project: path.join(dir, 'out', `${base}.bananascan`), asBuilt: path.join(dir, 'out', `${base}_as-built.bananascan`) }
 }
 
+/** How long the page may stay busy building the part before a change gives up. */
+export const SETTLE_LIMIT_MS = 5 * 60 * 1000
+
+const closedSolid = (check) => (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
+
+/**
+ * project_load and a change to the tree answer before the page has rebuilt
+ * the bodies — on a cold engine the CAD kernel may still be starting — so
+ * what runs next (the check, the review, the export) can find none. Wait
+ * until the page is idle, at most busyMs, then until a closed solid stands,
+ * at most solidMs of idle time. Returns the reverse_body_check answer; throws
+ * { code: 'busy' } or { code: 'no_solid', check } with a plain message.
+ */
+export async function waitForBodies(call, { log = () => {}, signal, busyMs = SETTLE_LIMIT_MS, solidMs = 30000, pauseMs = 1000, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const start = now()
+  let said = false
+  let idleSince = null
+  let check = null
+  let refused = null
+  for (;;) {
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
+    const left = busyMs - (now() - start)
+    const w = (await call('bananascan_wait', { for: 'idle', timeoutSeconds: Math.max(1, Math.min(40, Math.ceil(left / 1000))) }))?.json ?? {}
+    if (w.state === 'running') {
+      idleSince = null
+      if (!said) log(`Waiting for the page to build the part${w.busy ? ` (${w.busy})` : ''}`)
+      said = true
+      if (now() - start >= busyMs) {
+        throw Object.assign(new Error(`The page was still building the part after ${Math.round(busyMs / 1000)} s${w.busy ? ` (${w.busy})` : ''}: nothing was exported. Try again.`), { code: 'busy' })
+      }
+    } else {
+      idleSince ??= now()
+      try {
+        check = (await call('reverse_body_check', {}))?.json
+        refused = null
+      } catch (err) {
+        if (err.code === 'cancelled') throw err
+        check = null
+        refused = err.message
+      }
+      if (closedSolid(check)) {
+        if (said) log(`The part is built (${Math.round((now() - start) / 1000)} s)`)
+        return check
+      }
+      if (now() - idleSince >= solidMs) {
+        const n = (check?.bodies ?? []).length
+        const found = refused ?? (n ? `${n} bod${n === 1 ? 'y' : 'ies'}, none a closed solid` : 'no bodies')
+        throw Object.assign(new Error(`No closed solid was built (${found}).`), { code: 'no_solid', check, found })
+      }
+    }
+    await sleep(pauseMs)
+  }
+}
+
 /** Model turns an instruction may take, at most (and never more than the settings' budget). */
 export const INSTRUCTION_STEPS = 25
 
@@ -476,6 +530,13 @@ export async function runEdit(job, request, ctx) {
   stage('open', 10)
   await call('session_reset', { discard: true })
   await call('project_load', { path: from, discard: true })
+  // The edit, review and export need the bodies the project builds.
+  try {
+    await waitForBodies(call, { log, signal })
+  } catch (err) {
+    if (err.code === 'no_solid') throw new Error(`The saved project opened but built no closed solid (${err.found}): nothing was changed.`)
+    throw err
+  }
   let changes
   let instructionRecord = null
   if (request.revert) {
@@ -523,9 +584,16 @@ export async function runEdit(job, request, ctx) {
     changes = await applyEdits(call, plan)
     for (const c of changes) log(`Changed: ${c}`)
   }
-  const check = (await tryCall('reverse_body_check', {}))?.json
+  // The change rebuilds the part, and may still be at it.
+  let check
+  try {
+    check = await waitForBodies(call, { log, signal, solidMs: 5000 })
+  } catch (err) {
+    if (err.code !== 'no_solid') throw err
+    check = err.check
+  }
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
-  if (!(check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)) throw new Error('After the change there is no closed solid: nothing was exported. Try another value.')
+  if (!closedSolid(check)) throw new Error('After the change there is no closed solid: nothing was exported. Try another value.')
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.

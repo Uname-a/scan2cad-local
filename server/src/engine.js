@@ -64,6 +64,7 @@ export class Engine {
     // The page lives in our own Chrome, or — in the desktop app — in a hidden Electron window.
     this.browser = pageHost ?? new BrowserHost({ settings, log })
     this.starting = null
+    this.pairing = null
     this.lastStatus = null
   }
 
@@ -149,8 +150,20 @@ export class Engine {
     return r.json
   }
 
-  /** A paired, connected page — starting the browser if need be. */
-  async ensurePage({ timeoutMs = 90000 } = {}) {
+  /**
+   * A paired, connected page — starting the browser if need be. Callers at
+   * the same time share one start: a second open would load the page again,
+   * aborting the first load or wiping a project a job had just opened in it
+   * (the app starts the engine at launch while a change may already wait).
+   */
+  ensurePage(opts) {
+    this.pairing ??= this.#ensurePage(opts).finally(() => {
+      this.pairing = null
+    })
+    return this.pairing
+  }
+
+  async #ensurePage({ timeoutMs = 90000 } = {}) {
     await this.start()
     let st = await this.status()
     if (st?.connected) return st

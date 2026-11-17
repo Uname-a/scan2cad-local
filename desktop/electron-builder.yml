@@ -17,6 +17,7 @@ files:
   - main.cjs
   - engine-window.cjs
   - preload.cjs
+  - slicers.cjs
   - package.json
   - build/icon.png
 extraResources:

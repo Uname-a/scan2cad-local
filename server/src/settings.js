@@ -32,6 +32,10 @@ export const DEFAULTS = {
     /** Marker dots — 6 mm Revopoint and 3 mm aftermarket — found, cut out and filled (markers.js). */
     removeMarkers: true,
     exportStl: true,
+    /** A 3MF beside the STL: the part in millimetres, said in the file, each body an object of its own. */
+    export3mf: true,
+    /** mm: threads in the STL and 3MF are made this much looser to print (the STEP keeps them nominal); 0 leaves them as built. */
+    printClearanceMm: 0.15,
     defaultTolerance: null, // null: decided from the part's process
   },
   engine: {
@@ -179,6 +183,9 @@ export class Settings {
     this.data.llm.maxSteps = clampSteps(steps)
     // Where a local model runs: auto (this computer decides), gpu or cpu.
     if (!['auto', 'gpu', 'cpu'].includes(this.data.llm.device)) this.data.llm.device = 'auto'
+    // A print clearance from 0 to 1 mm; anything else back to the default.
+    const pc = Number(this.data.pipeline.printClearanceMm)
+    this.data.pipeline.printClearanceMm = Number.isFinite(pc) && pc >= 0 && pc <= 1 ? pc : 0.15
     this.save()
     return this.publicView()
   }

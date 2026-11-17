@@ -821,11 +821,25 @@ function renderDetail() {
     $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch((e) => alert(e.message))
   }
 
-  const rank = (f) => (/\.step$/i.test(f.name) ? 0 : /\.stl$/i.test(f.name) ? 1 : /REPORT/.test(f.name) ? 2 : 3)
+  const rank = (f) => (/\.step$/i.test(f.name) ? 0 : /\.stl$/i.test(f.name) ? 1 : /\.3mf$/i.test(f.name) ? 2 : /REPORT/.test(f.name) ? 3 : 4)
   const fl = [...files].filter((f) => !/\.png$/i.test(f.name)).sort((a, b) => rank(a) - rank(b))
   $('#d-files').innerHTML = fl
     .map((f) => `<a class="${rank(f) === 0 ? 'main' : ''}" href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" data-file="${esc(f.name)}">${esc(f.name)} <span class="dim">${fmtSize(f.size)}</span></a>`)
     .join('')
+  // Open the part in a slicer on this computer: its 3MF (in mm, said in the file), else its STL.
+  const printable = fl.find((f) => /\.3mf$/i.test(f.name) && !/_whole\./i.test(f.name)) || fl.find((f) => /\.stl$/i.test(f.name) && !/_whole\./i.test(f.name))
+  if (desktop && printable && window.scan2cad.slicers) {
+    window.scan2cad.slicers().then((list) => {
+      if (!list?.length || detail?.job?.id !== job.id) return
+      $('#d-files').insertAdjacentHTML('beforeend', list.map((s) => `<a href="#" class="slicer" data-slicer="${esc(s.id)}">Open in ${esc(s.name)}</a>`).join(''))
+      for (const a of document.querySelectorAll('#d-files a.slicer')) {
+        a.onclick = (e) => {
+          e.preventDefault()
+          window.scan2cad.openInSlicer(job.id, printable.name, a.dataset.slicer)
+        }
+      }
+    })
+  }
   if (desktop) {
     $('#d-files').insertAdjacentHTML('beforeend', '<a href="#" id="d-folder">Open folder</a>')
     $('#d-folder').onclick = (e) => {
@@ -1069,6 +1083,8 @@ function openSettings(tab = 'model') {
   $('#p-islands').checked = s.pipeline.removeIslands
   $('#p-markers').checked = s.pipeline.removeMarkers !== false
   $('#p-stl').checked = s.pipeline.exportStl
+  $('#p-3mf').checked = s.pipeline.export3mf !== false
+  $('#p-clear').value = s.pipeline.printClearanceMm ?? 0.15
   $('#e-show').checked = s.engine.showWindow
   $('#e-browser').value = s.engine.browserPath
   $('#e-browser-wrap').hidden = desktop
@@ -1102,6 +1118,8 @@ function collectSettings() {
       removeIslands: $('#p-islands').checked,
       removeMarkers: $('#p-markers').checked,
       exportStl: $('#p-stl').checked,
+      export3mf: $('#p-3mf').checked,
+      printClearanceMm: $('#p-clear').value === '' ? 0.15 : Number($('#p-clear').value),
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim() },

@@ -94,6 +94,12 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
    pictures of the part, file names) goes to that model's provider, unless
    the model runs on this computer.
 
+**To print:** each part comes as a STEP for CAD, and an STL and a 3MF to
+print. Threads in the STL and 3MF are 0.15 mm looser than drawn, so they
+print and screw in (Settings → Pipeline; the STEP keeps them nominal). In
+the desktop app, **Open in OrcaSlicer** (or Bambu Studio, PrusaSlicer, Cura:
+whichever is installed) opens the 3MF in it.
+
 **Broken parts:** under "Is it broken?" in the details, choose **rebuild it
 whole** or **make only the missing piece**. The AI model finds the break and
 rebuilds the part across it, mirroring the surviving side where the part is

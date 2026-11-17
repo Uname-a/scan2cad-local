@@ -41,6 +41,7 @@ const MIME = {
   '.md': 'text/markdown; charset=utf-8',
   '.step': 'application/step',
   '.stl': 'model/stl',
+  '.3mf': 'model/3mf',
   '.ico': 'image/x-icon',
 }
 const MAX_UPLOAD = 4 * 1024 ** 3

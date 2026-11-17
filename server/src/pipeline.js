@@ -18,6 +18,7 @@ import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
 import { dimensionPart } from './dimensions.js'
 import { partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
+import { withPrintClearance } from './printable.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
@@ -381,6 +382,7 @@ export async function runPipeline(job, ctx) {
     log,
     stage,
     exportStl: s.pipeline.exportStl,
+    printOptions: { export3mf: s.pipeline.export3mf !== false, clearanceMm: s.pipeline.printClearanceMm ?? 0.15 },
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
   })
 }
@@ -526,7 +528,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, exportStl: settings.get().pipeline.exportStl, isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, isMet: (target) => target?.met === true })
 }
 
 /**
@@ -535,7 +537,7 @@ export async function runEdit(job, request, ctx) {
  * the deviation readings and the feature tree, then the verdict and the
  * report. isMet(target) says whether the plan's whole verdict may be claimed.
  */
-export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, isMet }) {
+export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -564,21 +566,33 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   const only = (body) => (pc ? { bodies: [body] } : {})
   const step = await call('reverse_export_step', { path: stepFile, verify: true, ...only(pc?.piece) })
   result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
+  let ws = null
   if (pc) {
     // The whole part beside the piece, as built before it was cut.
-    const wholeStep = path.join(outDir, `${base}_whole.step`)
-    const wholeStl = path.join(outDir, `${base}_whole.stl`)
-    const ws = await tryCall('reverse_export_step', { path: wholeStep, ...only(pc.whole) })
-    const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
-    pc.files = { step: ws ? path.basename(wholeStep) : null, stl: wl ? path.basename(wholeStl) : null }
+    ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${base}_whole.step`), ...only(pc.whole) })
   }
+  // The printable files: threads loosened by the print clearance for them alone (printable.js).
+  const printing = { export3mf: true, clearanceMm: 0.15, ...printOptions }
+  result.printable = await withPrintClearance({ tryCall, clearanceMm: printing.clearanceMm, log }, async () => {
+    if (pc) {
+      const wholeStl = path.join(outDir, `${base}_whole.stl`)
+      const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
+      pc.files = { step: ws ? `${base}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
+    }
+    if (printing.export3mf) {
+      const f3 = path.join(outDir, `${base}.3mf`)
+      const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution: 'normal', ...only(pc?.piece) })
+      result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null
+    }
+    if (exportStl) await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
+  })
   if (exportStl) {
-    await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
     // ---- verify, independently of the engine
     stage('verify', 95)
     const v = checkStl(stlFile)
-    // The bodies' volume to hold the STL against: all of them, or the piece's alone (read after it was named).
-    const bodyVolume = pc ? 0 : (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)
+    // The bodies' volume to hold the STL against: all of them — not the piece's
+    // alone, nor with threads loosened to print, which the bodies are not.
+    const bodyVolume = pc || result.printable?.threads ? 0 : (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)
     if (pc) pc.volume = Number(v.volume.toFixed(1))
     v.volumeDelta = bodyVolume ? Math.abs(v.volume - bodyVolume) / bodyVolume : null
     v.bodyVolume = bodyVolume

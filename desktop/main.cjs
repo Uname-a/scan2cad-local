@@ -266,6 +266,19 @@ ipcMain.handle('open-job-folder', (_e, id) => {
   if (!/^[\w-]+$/.test(id)) return
   return shell.openPath(path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out'))
 })
+// The slicers on this computer (slicers.cjs), looked for once a launch; a part's 3MF or STL opened in one.
+let slicerList = null
+const slicers = () => (slicerList ??= require('./slicers.cjs').findSlicers())
+ipcMain.handle('slicers', () => slicers().map(({ id, name }) => ({ id, name })))
+ipcMain.handle('open-in-slicer', (_e, id, file, slicerId) => {
+  if (!/^[\w-]+$/.test(id) || !/^[^\\/:*?"<>|]+\.(3mf|stl)$/i.test(file)) return false
+  const s = slicers().find((x) => x.id === slicerId)
+  const f = path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out', file)
+  if (!s || !fs.existsSync(f)) return false
+  require('node:child_process').spawn(s.exe, [f], { detached: true, stdio: 'ignore' }).unref()
+  log(`Opened ${file} in ${s.name}`)
+  return true
+})
 ipcMain.handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
 ipcMain.handle('show-engine', () => engineWin?.show())
 

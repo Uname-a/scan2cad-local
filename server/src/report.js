@@ -30,7 +30,13 @@ export function renderReport(r) {
   L.push(`| Within T | ${n(r.review?.withinT, 1)} % of the scan${f?.withinT !== undefined ? ` (model reported ${n(f.withinT, 1)} %${f.tolerance && Number(f.tolerance) !== Number(r.tolerance?.T) ? ` within its own ±${n(f.tolerance)} mm` : ''})` : ''} |`)
   L.push(`| RMS / p95 | ${n(r.review?.rms)} / ${n(r.review?.p95)} mm |`)
   L.push(`| Missing / excess volume | ${n(r.review?.missing?.volume, 1)} / ${n(r.review?.excess?.volume, 1)} mm³ |`)
-  if (r.stl) L.push(`| STL check | ${r.stl.manifold ? 'watertight' : 'NOT watertight'}, ${r.stl.triangles} triangles, ${n(r.stl.volume, 2)} mm³ (solid ${n(r.stl.bodyVolume, 2)} mm³) |`)
+  if (r.stl) L.push(`| STL check | ${r.stl.manifold ? 'watertight' : 'NOT watertight'}, ${r.stl.triangles} triangles, ${n(r.stl.volume, 2)} mm³${r.stl.bodyVolume ? ` (solid ${n(r.stl.bodyVolume, 2)} mm³)` : ''} |`)
+  // The files to print: the STL and the 3MF, threads loosened to print where the part has them.
+  if (r.stl || r.threeMf) {
+    const files = [r.stl?.file, r.threeMf?.file].filter(Boolean).map((f) => `\`${f}\``).join(' and ')
+    const threads = r.printable?.threads ? `; ${r.printable.threads} thread${r.printable.threads === 1 ? '' : 's'} ${n(r.printable.clearanceMm)} mm looser to print — the STEP keeps them nominal` : r.printable?.refused ? '; the threads would not build looser, so they print as built' : ''
+    L.push(`| To print | ${files}${threads} |`)
+  }
   if (r.agent?.usage) {
     const u = r.agent.usage
     L.push(`| Model use | ${u.turns} turns, ${u.input} in / ${u.output} out tokens${u.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''} |`)

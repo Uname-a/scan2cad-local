@@ -7,6 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Ready to print:** a 3MF beside the STL; threads in both 0.15 mm looser
+  to print (the STEP keeps them nominal; Settings → Pipeline); and **Open in
+  OrcaSlicer / Bambu Studio / PrusaSlicer / Cura** for those installed.
 - **Broken parts:** rebuild a broken part whole, or make only the missing
   piece with a fit clearance, to print. The AI model mirrors the surviving
   side where the part is symmetric. The piece is the STEP and STL, the whole

@@ -20,9 +20,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   `scan2cad --pieces`), become one job: each piece placed on the largest
   where the two share surface and merged into it before anything is
   measured, through Banana Scan's new Merge scans. A piece that cannot be
-  placed is left out and said so in the scan check. Needs the engine with
-  Merge scans (Banana Scan pull request 21): with the engine pinned now, the
-  pieces after the first are left out, and said so.
+  placed is left out and said so in the scan check.
+- **Banana Scan moved on** to 61de009: Merge scans (its pull request 21),
+  and its build and tests working again with three-mesh-bvh 0.9 and
+  occt-wasm 5.17 (pull request 22).
 - **Ten languages:** German, French, Spanish, Italian, Portuguese
   (Brazil), Polish, Japanese, Simplified Chinese and Korean beside
   English, chosen in Settings or this computer's. The page, the setup, the

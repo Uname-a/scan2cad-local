@@ -340,7 +340,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 
 Done since the review:
 - **The built-in route: open sections and turned parts** (was Fix 1, found by the bench). A section across a side the scanner did not see is an open chain, which makes no region: its ends are now bridged across a gap the scanner could not reach (a deep bore's middle), carried on along their lines and closed along the scan's extent, on the side the scan's normals put the part. A turned part, told by its sides' normals all running through one axis, is half its profile revolved, taken at the angle clear of bolt holes and cross holes. On the bench: the bracket 2 → 4 of 7 sizes (fit 93 → 98 %), the shaft 2 → 5 of 6 (53 → 98 %), the flange 2 → 6 of 8 (66 → 96 %), the plate still 8 of 8.
-- **Merge several scans of one part** (was Engine 2): in Banana Scan (pull request 21, into dev) and in the app; the engine pin moves to it once it is merged.
+- **Merge several scans of one part** (was Engine 2): in Banana Scan (pull request 21) and in the app, the engine pinned to it (61de009).
 - **More languages** (was Next 2): ten in all.
 - **Camera presets and view keys** (was Next 2).
 - **RAM speed read on Linux and macOS** (was Next 1).

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Read a GGUF model file's header: the metadata a runner needs to plan memory
 // (architecture, layers, attention shape, trained context) and whether its
-// chat template knows tools. Reads from the start of the file only; large
-// arrays (the tokenizer's vocabulary) are skipped, never held.
+// chat template knows tools, and — from the tensors' table — how many bytes
+// a mixture of experts keeps in its experts, layer by layer. Reads from the
+// start of the file only; large arrays (the tokenizer's vocabulary) are
+// skipped, never held.
 
 import fs from 'node:fs'
 
@@ -80,7 +82,7 @@ export function readGgufMeta(file) {
     r.off = 4
     const version = r.u32()
     if (version < 2) throw new Error(`GGUF version ${version} is too old`)
-    r.u64() // tensor count
+    const tensorCount = r.u64()
     const kvCount = r.u64()
     const meta = {}
     for (let i = 0; i < kvCount; i++) {
@@ -102,9 +104,46 @@ export function readGgufMeta(file) {
         } else throw new Error(`GGUF nested array in ${key}`)
       } else meta[key] = r.scalar(t)
     }
-    return { version, meta }
+    return { version, meta, tensors: expertsOf(r, tensorCount, Number(meta['general.alignment']) || 32, fs.fstatSync(fd).size) }
   } finally {
     fs.closeSync(fd)
+  }
+}
+
+/** An expert's weights: blk.<n>.ffn_{gate,up,down,gate_up}_exps.* (shared experts, _shexp, are not). */
+const EXPERT_TENSOR = /^blk\.(\d+)\.ffn_(?:gate|up|down|gate_up)_exps\./
+
+/**
+ * The tensors' table, read after the metadata: each tensor's size is the gap
+ * to the next one's offset (the last's, to the file's end). Returns the bytes
+ * in experts' weights and the layers that hold them; { expertBytes: 0 } for a
+ * dense model, null when the table cannot be read.
+ */
+function expertsOf(r, count, alignment, fileSize) {
+  try {
+    const list = []
+    for (let i = 0; i < count; i++) {
+      const name = r.str()
+      const dims = r.u32()
+      r.skip(8 * dims)
+      r.u32() // type
+      list.push({ name, offset: r.u64() })
+    }
+    const at = r.pos + r.off
+    const dataStart = Math.ceil(at / alignment) * alignment
+    list.sort((a, b) => a.offset - b.offset)
+    let expertBytes = 0
+    const layers = new Set()
+    for (let i = 0; i < list.length; i++) {
+      const end = i + 1 < list.length ? list[i + 1].offset : fileSize - dataStart
+      const m = list[i].name.match(EXPERT_TENSOR)
+      if (!m) continue
+      expertBytes += Math.max(0, end - list[i].offset)
+      layers.add(m[1])
+    }
+    return { expertBytes, expertLayers: layers.size }
+  } catch {
+    return null
   }
 }
 
@@ -114,7 +153,7 @@ export function readGgufMeta(file) {
  * fixed cache of sliding-window layers, which keep only their window
  * (Gemma, gpt-oss). Per layer where the file gives per-layer values.
  */
-export function modelFacts(meta) {
+export function modelFacts(meta, tensors = null) {
   const arch = meta['general.architecture'] ?? 'unknown'
   const g = (k) => meta[`${arch}.${k}`]
   const layers = Number(g('block_count')) || null
@@ -157,6 +196,10 @@ export function modelFacts(meta) {
     swaBytes,
     tools: template ? /tool/i.test(template) : null,
     experts: experts || null,
+    expertsUsed: used || null,
+    // Bytes in the experts' weights and the layers holding them (from the tensors' table): what --n-cpu-moe moves to RAM.
+    expertBytes: tensors?.expertBytes || null,
+    expertLayers: tensors?.expertLayers || null,
     activeShare,
   }
 }

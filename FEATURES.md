@@ -210,6 +210,13 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   - It picks the best model that does a part in about 30 minutes, run the
     faster way. A larger mixture-of-experts model goes to the CPU when the
     RAM allows.
+  - **A mixture of experts too large for the GPU** keeps every layer there
+    and moves just enough layers' experts to RAM (llama-server
+    `--n-cpu-moe`): each word reads only the few experts it is routed to
+    from RAM, the attention and the cache stay on the GPU. The experts'
+    bytes are read from the model file's tensors. On a 16 GB GPU with 64 GB
+    of DDR4, gpt-oss 120B is planned at about 17 words a second, 20
+    minutes a part.
   - It says why it chose what it did.
 - **Context sized to the GPU**, and smaller when other programs hold GPU
   memory.
@@ -279,6 +286,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 | 1 | **The built-in route: an open section, and turned parts** | app | Found by the bench. A side section of a part whose underside was not scanned is open, so the route keeps only the cut it can close (the bracket gets its upright, not its L); a turned part needs a revolve, not an extrude (the shaft); a single section misses a bore where it was not scanned (the flange). Close an open section along the scan's bounds; try a revolve about a fitted axis. |
 
 Done since the review:
+- **Faster large models on GPU + RAM** (was Next 1).
 - **Pick up after a crash** (was Next 1).
 - **Keep the scanner's coordinates** (was Next 1).
 - **Open scans from the file manager, and a command line** (was Next 1).
@@ -315,22 +323,21 @@ Done since the review:
 
 | # | Feature | Where | From | Notes |
 |---|---|---|---|---|
-| 1 | **Faster large models on GPU + RAM** | app | Here | Keep a mixture of experts' experts in RAM and the rest on the GPU (`--n-cpu-moe`). |
-| 2 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
-| 3 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
-| 4 | **Code-signed installers** | app | Here | No SmartScreen warning. |
-| 5 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
-| 6 | **More languages** | app | Revo | Revo Design ships ten. |
+| 1 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
+| 2 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
+| 3 | **Code-signed installers** | app | Here | No SmartScreen warning. |
+| 4 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
+| 5 | **More languages** | app | Revo | Revo Design ships ten. |
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 7 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 8 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 9 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 10 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 11 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 12 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 6 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
+| 7 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 8 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 9 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 10 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 11 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

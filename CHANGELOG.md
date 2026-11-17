@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Large mixture-of-experts models on GPU and RAM:** too large for the
+  GPU, every layer stays there and just enough layers' experts go to RAM
+  (`--n-cpu-moe`), the experts' size read from the model file. On a 16 GB
+  GPU with 64 GB of DDR4, gpt-oss 120B now runs at about 17 words a second
+  and is the one recommended.
 - **Pick up after a crash:** a run keeps a checkpoint as it models (the
   prepared scan, then the AI model's work every 4 turns); cut short by the
   app stopping, it reads **cut short** on the next start and is picked up

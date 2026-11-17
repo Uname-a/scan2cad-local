@@ -693,7 +693,7 @@ async function loadLocal(refresh = false) {
 function fitTag(plan) {
   if (!plan) return ''
   if (plan.fit === 'no') return `<span class="pill bad">too large ${plan.device === 'cpu' ? 'for the RAM a model may use' : 'for this computer'}</span>`
-  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'partial' ? 'GPU + RAM' : 'CPU only'
+  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? 'GPU + experts in RAM' : plan.fit === 'partial' ? 'GPU + RAM' : 'CPU only'
   const slow = plan.minutesPerPart > (localData?.budgetMinutes ?? 30)
   const speed = plan.tokensPerSecond
     ? `<span class="pill ${slow ? 'warn' : ''}" title="Estimated from this computer's memory speed: the time a typical part takes.">~${plan.tokensPerSecond} tokens/s · ~${plan.minutesPerPart} min a part</span>`

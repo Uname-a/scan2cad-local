@@ -5,7 +5,7 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.5.0 — 2026-11-17
 
 - **Banana Scan moved on** to 2417fe1: unroll and flatten (its pull
   request 25), flat patterns of a scanned surface as DXF and SVG — a

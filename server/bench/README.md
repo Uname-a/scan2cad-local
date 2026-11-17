@@ -61,6 +61,19 @@ The model is measured in the run's axes and the reference's places are moved
 there by the run's alignment (`result.frame`), so a part scanned at any
 angle, in any units, is measured where it is.
 
+## First results
+
+17 November 2026, the app at e401c2c:
+
+| Run | Sizes in tolerance | Cost | Time |
+|---|---|---|---|
+| Built-in route (no AI model) | 6 of 29 | $0 | 5 min |
+| GPT-6.1 Sol (OpenRouter) | 29 of 29, every surface within ±0.1 mm | $1.80 | 16 min |
+
+The shaft failed in both: a point cloud whose end was not scanned does
+not wrap (FEATURES, Fix 1). The four parts that ran are too easy for a
+frontier model to tell models apart; harder parts are to come (Fix 3).
+
 ## Writing a reference.json
 
 ```json

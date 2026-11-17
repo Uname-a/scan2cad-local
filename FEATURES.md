@@ -212,6 +212,10 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   the scanner saw, did not see, and where it was broken off, and its volume.
   Real scans join with a `reference.json` of sizes measured by calipers. Two
   runs side by side compare models or changes on the same parts.
+  First runs, 17 November 2026: GPT-6.1 Sol 29 of 29 sizes in tolerance on
+  the four parts that ran, every surface within ±0.1 mm, the unscanned bore
+  and the broken-off eye rebuilt, for $1.80 in all; the built-in route 6 of
+  29, holes left out. The shaft fails before modelling (Fix 1).
 
 ## To do, in order of priority
 
@@ -230,6 +234,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 |---|---|---|---|
 | 1 | **A point cloud whose end was not scanned does not wrap** | app, engine | Found by the bench (the shaft, scanned standing on its Ø20 end). The wrap's ball gets in through any opening wider than its gap and carves the inside away, so no gap settles (25 → 3,375 mm³ against 7,890). Close a large open border flat before wrapping, or wrap from outside only. A MetroY point cloud of a part stood on the table is the usual case. |
 | 2 | **The built-in route leaves holes out and takes its depth from the scan's span** | app | Found by the bench: on the five parts it gets 2 of 8 sizes on the plate, none of the holes. It sketches only a section's largest loop, so holes and bores are filled in, and extrudes the span of the scan's bounds, noise included (+0.1 mm on the plate). Sketch the inner loops as holes; take the depth from the faces fitted. |
+| 3 | **Harder reference parts** | app | GPT-6.1 Sol scores 100 % on all four bench parts that run, so the bench cannot yet tell a better model or change from a worse one there. Add parts with rounds and chamfers, draft, a thread, a freeform face, a thin rib, and a scan with a doubled skin. |
 
 Done since the review:
 - **Bores capped by hole filling** (found by the bench): a through hole whose end face was not scanned came out domed over — the patch carried the bore's wall up and out of its top face, 1 mm proud on the plate (7.06 mm for 6), the holes filled in. Its rim is now told by the bore's wall round it and left open: the plate's fit went from 51.7 % to 90.9 %.

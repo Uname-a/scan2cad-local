@@ -11,8 +11,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   every scan in the file is taken through its own transform, the points the
   beam got nothing back for are left out, and it is read in metres whatever
   units the job says. It then goes the way of any point cloud. Banana Scan
-  opens PTX itself as well, as a surface made from each scan's grid, once
-  its pull request is merged and the engine pin moves.
+  opens PTX itself as well, as a surface made from each scan's grid.
+- **Banana Scan moved on** to b32977a: PTX scans open as the scan, each
+  scan's grid made a surface as it is read (its pull request 23).
 - **The jobs list, uploads, delete and the first minute** (AUDIT U2–U4,
   U7, U9–U14). The list searches, filters by how each part went, sorts,
   shows each part's picture, renames a part (⋯ menu or a double click on

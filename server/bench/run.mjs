@@ -5,6 +5,7 @@
 //   node bench/run.mjs [--port 8470] [--token <api token>] [--label <name>]
 //                      [--settings '<json>'] [--out <folder>] [--timeout <min>]
 //                      [part ...]
+//   node bench/run.mjs --job <job id> <part>        (score a job already run)
 //   node bench/run.mjs --compare <results.json> <results.json> ...
 //
 // A part is a synthetic one by name (bench/parts.js: plate, bracket, shaft,
@@ -28,7 +29,7 @@ const RESULTS = path.resolve(HERE, '../../testdata/bench-results')
 const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting'])
 
 function args(argv) {
-  const o = { port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, label: null, settings: null, out: RESULTS, timeout: 60, parts: [], compare: null }
+  const o = { port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, label: null, settings: null, out: RESULTS, timeout: 60, parts: [], compare: null, job: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--compare') o.compare = argv.slice(i + 1)
@@ -37,7 +38,7 @@ function args(argv) {
       if (v === undefined) throw new Error(`${a} needs a value`)
       if (a === '--settings') o.settings = JSON.parse(v)
       else if (a === '--port' || a === '--timeout') o[a.slice(2)] = Number(v)
-      else if (['--token', '--label', '--out'].includes(a)) o[a.slice(2)] = v
+      else if (['--token', '--label', '--out', '--job'].includes(a)) o[a.slice(2)] = v
       else throw new Error(`Unknown option ${a}`)
     } else o.parts.push(a)
     if (o.compare) break
@@ -60,10 +61,21 @@ function client(port, token) {
   const base = `http://127.0.0.1:${port}`
   const headers = token ? { 'x-scan2cad-token': token } : {}
   const call = async (p, opt = {}) => {
-    const r = await fetch(base + p, { ...opt, headers: { 'content-type': 'application/json', ...headers, ...(opt.headers ?? {}) } })
+    // A request the app drops (a file read as a finishing job writes it) is tried again, a few times.
+    let r = null
+    for (let attempt = 1; ; attempt++) {
+      try {
+        r = await fetch(base + p, { ...opt, headers: { 'content-type': 'application/json', ...headers, ...(opt.headers ?? {}) } })
+        const ct = r.headers.get('content-type') ?? ''
+        r.body_ = ct.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer())
+        break
+      } catch (err) {
+        if (attempt >= 4 || (opt.method && opt.method !== 'GET')) throw new Error(`${opt.method ?? 'GET'} ${p}: ${err.message}${err.cause ? ` (${err.cause.code ?? err.cause.message})` : ''}`)
+        await new Promise((res) => setTimeout(res, 3000))
+      }
+    }
     if (r.status === 401 || r.status === 403) throw new Error('The app refused the request: pass its API token with --token (or SCANLOCAL_API_TOKEN).')
-    const ct = r.headers.get('content-type') ?? ''
-    const body = ct.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer())
+    const body = r.body_
     if (!r.ok) throw new Error(`${opt.method ?? 'GET'} ${p}: ${r.status} ${body?.error ?? ''}`)
     return body
   }
@@ -81,15 +93,18 @@ function before(current, patch) {
   return out
 }
 
-async function runPart(api, refFile, { timeout, keepDir, log }) {
+async function runPart(api, refFile, { timeout, keepDir, log, jobId = null }) {
   const ref = JSON.parse(fs.readFileSync(refFile, 'utf8'))
   const dir = path.dirname(refFile)
   const name = ref.synthetic ?? path.basename(dir)
-  const scan = fs.readFileSync(path.join(dir, ref.scan))
-  const t0 = Date.now()
-  const job = await api.post('/api/jobs', { name: `Bench · ${ref.title ?? name}`, units: ref.units ?? null, ...(ref.job ?? {}) })
-  await api.put(`/api/jobs/${job.id}/files/${encodeURIComponent(ref.scan)}`, scan)
-  await api.post(`/api/jobs/${job.id}/start`)
+  let t0 = Date.now()
+  let job = { id: jobId }
+  if (!jobId) {
+    const scan = fs.readFileSync(path.join(dir, ref.scan))
+    job = await api.post('/api/jobs', { name: `Bench · ${ref.title ?? name}`, units: ref.units ?? null, ...(ref.job ?? {}) })
+    await api.put(`/api/jobs/${job.id}/files/${encodeURIComponent(ref.scan)}`, scan)
+    await api.post(`/api/jobs/${job.id}/start`)
+  }
   let s
   let last = ''
   for (;;) {
@@ -116,7 +131,7 @@ async function runPart(api, refFile, { timeout, keepDir, log }) {
     model: r.agent?.model ?? (r.agent ? 'unknown' : 'built-in'),
     route: r.route ?? null,
     T,
-    seconds: Math.round((Date.now() - t0) / 1000),
+    seconds: jobId && s.job?.created && s.job?.finished ? Math.round((Date.parse(s.job.finished) - Date.parse(s.job.created)) / 1000) : Math.round((Date.now() - t0) / 1000),
     cost: usage ? { usd: Number((usage.cost ?? 0).toFixed(4)), known: Boolean(usage.costKnown), turns: usage.turns ?? null } : null,
     dims: null,
     surface: null,
@@ -147,13 +162,13 @@ async function main() {
   }
   const names = o.parts.length ? o.parts : Object.keys(PARTS)
   const refs = names.map(findReference)
+  if (o.job && refs.length !== 1) throw new Error('--job scores one finished job: name its one part.')
   const api = client(o.port, o.token)
   const state = await api.get('/api/state')
-  let restore = null
-  if (o.settings) {
-    restore = before(state.settings, o.settings)
-    await api.post('/api/settings', o.settings)
-  }
+  // The STL scored is the part as drawn: a print clearance would loosen its threads on purpose.
+  const patch = { ...(o.settings ?? {}), pipeline: { ...(o.settings?.pipeline ?? {}), printClearanceMm: 0 } }
+  const restore = before(state.settings, patch)
+  await api.post('/api/settings', patch)
   const now = await api.get('/api/state')
   const llm = now.settings.llm
   const label = o.label ?? (now.settings.pipeline.useLlm ? `${llm.provider}-${llm.model || 'default'}` : 'built-in').replace(/[^\w.-]+/g, '_')
@@ -172,11 +187,11 @@ async function main() {
     const eng = await api.post('/api/engine/start').catch((e) => ({ ok: false, error: e.message }))
     if (eng.ok === false) throw new Error(`The engine did not start: ${eng.error}`)
     for (const ref of refs) {
-      run.parts.push(await runPart(api, ref, { timeout: o.timeout, keepDir: file.replace(/\.json$/, ''), log: console.log }))
+      run.parts.push(await runPart(api, ref, { timeout: o.timeout, keepDir: file.replace(/\.json$/, ''), log: console.log, jobId: o.job }))
       fs.writeFileSync(file, JSON.stringify(run, null, 2) + '\n')
     }
   } finally {
-    if (restore) await api.post('/api/settings', restore).catch((e) => console.error(`Settings not put back: ${e.message}`))
+    await api.post('/api/settings', restore).catch((e) => console.error(`Settings not put back: ${e.message}`))
   }
   console.log('\n' + table([run]))
   console.log(`\nWritten to ${path.relative(process.cwd(), file)}`)

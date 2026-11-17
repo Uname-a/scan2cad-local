@@ -205,9 +205,12 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   build.
 
 ### Testing
-- **Reference bench** (`server/bench`): five parts of known shape — a
+- **Reference bench** (`server/bench`): eight parts of known shape — a
   plate with holes, a sheet bracket, a turned shaft (as a point cloud), a
-  flange with a bore too deep to scan, a link with one end broken off —
+  flange with a bore too deep to scan, a link with one end broken off, and
+  three harder: a moulded cover (draft, rounds, a freeform dome, thin
+  ribs), an M10 hex bolt (a thread), a chamfered block with counterbores
+  scanned twice down one side (a doubled skin) —
   turned into the scans a MetroY would leave (noise, marker dots, the faces
   it did not see open, set at an angle). Each is run through the app and the
   model scored: every size measured on the STL as calipers would, the share
@@ -220,6 +223,9 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   and the broken-off eye rebuilt, for $1.80 in all; the built-in route 6 of
   29, holes left out. The shaft failed before modelling; since its point cloud is closed by its
   normals, GPT-6.1 Sol gets its 6 of 6 sizes too ($0.54): 35 of 35 in all.
+  The harder three: GPT-6.1 Sol 26 of 26 sizes ($1.74) — the cover's draft
+  and dome, the doubled side ignored — its only shortfall the bolt's
+  thread, 98.9 % of its surface within ±0.1 mm; the built-in route 13 of 26.
 
 ## To do, in order of priority
 
@@ -237,9 +243,9 @@ Found in a review of the project on 16 November 2026, after the features above w
 | # | What | Where | Notes |
 |---|---|---|---|
 | 1 | **The built-in route: an open section, and turned parts** | app | Found by the bench. A side section of a part whose underside was not scanned is open, so the route keeps only the cut it can close (the bracket gets its upright, not its L); a turned part needs a revolve, not an extrude (the shaft); a single section misses a bore where it was not scanned (the flange). Close an open section along the scan's bounds; try a revolve about a fitted axis. |
-| 2 | **Harder reference parts** | app | GPT-6.1 Sol scores 100 % on all five bench parts, so the bench cannot yet tell a better model or change from a worse one there. Add parts with rounds and chamfers, draft, a thread, a freeform face, a thin rib, and a scan with a doubled skin. |
 
 Done since the review:
+- **Harder reference parts** (was Fix 2): a moulded cover with draft, rounds, a freeform dome and ribs; an M10 hex bolt; a chamfered, counterbored block with a doubled skin. The bench scores the part as drawn: a run's print clearance is set to 0 while it runs, as it would loosen a thread on purpose.
 - **The built-in route keeps holes and takes its depth from the end faces** (was Fix 1, found by the bench): each section's every chain is sketched and only its solid regions extruded, so holes and bores stay holes; the depth runs between the end faces the scanner saw, not the extremes of its noise. On the bench the built-in route went from 8 to 17 of 35 sizes: the plate 8 of 8 (it was 2), every surface within ±0.1 mm.
 - **A part re-aligned while it is modelled** (found by the bench): when the AI model turns the part to new axes (align_datum, a symmetry plane), the run's frame and the scan's points shown with the part now follow it. Before, the points in the 3D view stood where the part had been — the shaft's end for end — and hints and the prepare box were placed by the old axes.
 - **A point cloud whose end was not scanned** (was Fix 1, found by the bench): closed by its normals when the wrap cannot settle. The bench's shaft, which failed in every run, now closes in under 2 s to within 0.3 % of its volume, the unscanned Ø20 end drawn across.

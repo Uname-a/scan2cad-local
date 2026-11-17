@@ -143,3 +143,35 @@ test('results as a table, one run and two compared', () => {
   assert.match(two, /b\s+plate/)
   assert.match(two, /\$0\.50/)
 })
+
+test('harder shapes: planes, a turned profile, a wall, a thread', async () => {
+  const { plane, inter, revolve, shell, thread, polygonDistance } = await import('../bench/shapes.js')
+  // A unit square's distance field.
+  const sq = [[0, 0], [1, 0], [1, 1], [0, 1]]
+  assert.ok(Math.abs(polygonDistance(sq, 0.5, 0.5) + 0.5) < 1e-12)
+  assert.ok(Math.abs(polygonDistance(sq, 2, 0.5) - 1) < 1e-12)
+  // A chamfered block: the corner cut by a 45° plane.
+  const F = compile(inter(box([0, 0, 0], [10, 10, 10]), plane([10, 0, 9], [1, 0, 1])))
+  assert.ok(F(9.8, 5, 9.8) > 0 && F(5, 5, 5) < 0)
+  // A turned cup's wall, 1 mm.
+  const cup = compile(shell(revolve('z', [0, 0, 0], [[0, 0], [5, 0], [5, 10], [0, 10]]), 1))
+  assert.ok(cup(4.5, 0, 5) < 0 && cup(3, 0, 5) > 0)
+  // A thread meshed and measured: crest and root round its axis.
+  const t = thread('z', [0, 0, 0], { from: 0, to: 12, major: 10, pitch: 1.5 })
+  const M = meshFromIndexed(meshOf(compile(t), [-5, -5, 0], [5, 5, 12], 0.15))
+  const crest = diameter(M, [0, 0, 6], z, { side: 'outer', expect: 10, rays: 360, pick: 'max' }).diameter
+  const root = diameter(M, [0, 0, 6], z, { side: 'outer', expect: 10, rays: 360, pick: 'min' }).diameter
+  assert.ok(Math.abs(crest - 10) < 0.1, `crest ${crest}`)
+  assert.ok(Math.abs(root - (10 - 2 * 0.6134 * 1.5)) < 0.15, `root ${root}`)
+})
+
+test('a scan with a side scanned twice: the faces there doubled, the passes apart', () => {
+  const def = { part: box([-10, -5, 0], [10, 5, 4]), bounds: [[-10, -5, 0], [10, 5, 4]], cell: 0.3, hidden: [], markers: [], pose: { rotate: [0, 0, 0], move: [0, 0, 0] }, seed: 9, dims: [] }
+  const once = makeScan(def)
+  const twice = makeScan({ ...def, doubled: { region: { box: { min: [0, 4.5, -1], max: [11, 6, 5] } }, offset: 0.35 } })
+  assert.ok(twice.triangles.length > once.triangles.length)
+  const P = twice.positions
+  let out = 0
+  for (let i = 0; i < P.length; i += 3) if (P[i + 1] > 5.25) out++
+  assert.ok(out > 50, `${out} points out on the second pass`)
+})

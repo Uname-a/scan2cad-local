@@ -40,6 +40,40 @@ export const union = (...parts) => ({ union: parts })
 export const diff = (part, ...cuts) => ({ diff: [part, ...cuts] })
 /** A rough half-space: the side of the plane its normal points to, its face rippled by `amp` mm — a fracture. */
 export const rough = (point, normal, amp = 0.5, seed = 1) => ({ rough: { point, normal, amp, seed } })
+export const inter = (...parts) => ({ inter: parts })
+/** A half-space: the side of the plane through point its normal points away from (inside behind the plane). */
+export const plane = (point, normal) => ({ plane: { point, normal } })
+/** The shape grown by d mm (shrunk where negative): grown from a shape shrunk by r, every convex edge comes out round r. */
+export const offset = (part, d) => ({ offset: { part, d } })
+/** A wall t mm thick inside the shape's surface. */
+export const shell = (part, t) => ({ shell: { part, t } })
+/** A turned shape: a closed polygon of [r, h] (radius from the axis, height along it) swept round an axis through at. */
+export const revolve = (axis, at, poly) => ({ revolve: { axis, at, poly } })
+/**
+ * An external thread round an axis through at, from..to along it: its crest
+ * at major/2, its root depth below, a 60° vee advancing pitch a turn.
+ */
+export const thread = (axis, at, { from, to, major, pitch, depth = 0.6134 * pitch }) => ({ thread: { axis, at, from, to, major, pitch, depth } })
+/** Any signed function (x, y, z) → mm, for a shape the others cannot make (a domed top). */
+export const custom = (fn) => ({ custom: fn })
+
+/** The signed distance to a closed polygon in 2D (negative inside). */
+export function polygonDistance(poly, x, y) {
+  let d = Infinity
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, ay] = poly[j]
+    const [bx, by] = poly[i]
+    const ex = bx - ax
+    const ey = by - ay
+    const wx = x - ax
+    const wy = y - ay
+    const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1)))
+    d = Math.min(d, Math.hypot(wx - ex * t, wy - ey * t))
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside
+  }
+  return inside ? -d : d
+}
 
 function roughField(seed) {
   const r = rng(seed)
@@ -89,6 +123,60 @@ export function compile(n) {
     // Inside (negative) on the side the normal points to.
     return (x, y, z) => -((x - point[0]) * nn[0] + (y - point[1]) * nn[1] + (z - point[2]) * nn[2]) + amp * f(x, y, z)
   }
+  if (n.plane) {
+    const { point, normal } = n.plane
+    const l = Math.hypot(...normal)
+    const nn = normal.map((c) => c / l)
+    return (x, y, z) => (x - point[0]) * nn[0] + (y - point[1]) * nn[1] + (z - point[2]) * nn[2]
+  }
+  if (n.offset) {
+    const f = compile(n.offset.part)
+    const d = n.offset.d
+    return (x, y, z) => f(x, y, z) - d
+  }
+  if (n.shell) {
+    const f = compile(n.shell.part)
+    const t = n.shell.t
+    return (x, y, z) => Math.abs(f(x, y, z) + t / 2) - t / 2
+  }
+  if (n.revolve) {
+    const { axis, at, poly } = n.revolve
+    const a = AX[axis]
+    const u = (a + 1) % 3
+    const v = (a + 2) % 3
+    return (x, y, z) => {
+      const p = [x, y, z]
+      return polygonDistance(poly, Math.hypot(p[u] - at[u], p[v] - at[v]), p[a])
+    }
+  }
+  if (n.thread) {
+    const { axis, at, from, to, major, pitch, depth } = n.thread
+    const a = AX[axis]
+    const u = (a + 1) % 3
+    const v = (a + 2) % 3
+    // The vee's flanks lean 30° off square to the axis: across them the radius changes by depth over half the flank's run.
+    const k = Math.cos(Math.PI / 6)
+    return (x, y, z) => {
+      const p = [x, y, z]
+      const r = Math.hypot(p[u] - at[u], p[v] - at[v])
+      const th = Math.atan2(p[v] - at[v], p[u] - at[u])
+      const ph = (((p[a] - (pitch * th) / (2 * Math.PI)) / pitch) % 1 + 1) % 1
+      const tri = Math.abs(ph - 0.5) * 2 // 1 at the crest's middle, 0 at the root's
+      const R = major / 2 - depth * (1 - tri)
+      const radial = (r - R) * k
+      const ax = Math.max(from - p[a], p[a] - to)
+      return Math.max(radial, ax)
+    }
+  }
+  if (n.custom) return n.custom
+  if (n.inter) {
+    const fs = n.inter.map(compile)
+    return (x, y, z) => {
+      let d = -Infinity
+      for (const f of fs) d = Math.max(d, f(x, y, z))
+      return d
+    }
+  }
   if (n.union) {
     const fs = n.union.map(compile)
     return (x, y, z) => {
@@ -106,6 +194,14 @@ export function compile(n) {
     }
   }
   throw new Error('Unknown shape node')
+}
+
+/** Whether the true surface can be sampled face by face: boxes and cylinders, joined and cut. */
+export function sampledExactly(n) {
+  if (n.box || n.cyl) return true
+  if (n.union) return n.union.every(sampledExactly)
+  if (n.diff) return n.diff.every(sampledExactly)
+  return false
 }
 
 /** Every box and cylinder in the tree (the leaves sampled for the true surface). */

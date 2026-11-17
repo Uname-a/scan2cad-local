@@ -6,7 +6,7 @@ two models, and compare on evidence.
 
 ## The parts
 
-Five synthetic parts (`parts.js`), each a true shape in millimetres turned
+Eight synthetic parts (`parts.js`), each a true shape in millimetres turned
 into the scan a MetroY would leave: noise of 0.015 mm along the surface,
 marker dots standing 0.1 mm proud (6 mm and 3 mm), the faces the scanner did
 not see left open, and the part sitting at an angle somewhere in the
@@ -19,6 +19,9 @@ scanner's coordinates.
 | `shaft` | A turned part, Ø20 / Ø12 / Ø8 and a Ø4 cross hole, given as a point cloud (PLY with normals). |
 | `flange` | A disc and boss with a Ø16 bore too deep to scan in its middle, six bolt holes on a 46 mm circle. |
 | `link` | A symmetric link with one eye broken off along a rough break, run as a broken part (rebuilt whole). |
+| `housing` | Harder: a moulded cover, 2 mm wall, sides drafted 1.5°, a shallow freeform dome, R3 rounds outside, three 1.2 mm ribs inside; open underneath. |
+| `bolt` | Harder: an M10 × 1.5 hex bolt, the thread 20 mm long with a chamfered end; stood on its head. Its crest and root diameters are the largest and smallest it comes round its axis. |
+| `block` | Harder: chamfered top edges, two M6 counterbores, a pocket; one side scanned twice, the passes 0.35 mm apart (a doubled skin). |
 
 Real parts: a folder with a scan and a `reference.json` whose sizes were
 measured on the part with calipers, e.g.
@@ -44,6 +47,9 @@ remakes them); results, with each model's STL, go to
 cost; the table lists it.
 
 ## What is scored
+
+The part as drawn: the run's print clearance (which loosens threads in the
+STL on purpose) is set to 0 while the bench runs, and put back after.
 
 - **Sizes in tolerance:** each size measured on the exported STL, the way
   calipers would — `thickness` (the solid along a line through a point),
@@ -72,8 +78,19 @@ angle, in any units, is measured where it is.
 
 The shaft failed in both: a point cloud whose end was not scanned did
 not wrap. Since it is closed by its normals, GPT-6.1 Sol gets its 6 of 6
-sizes too ($0.54), 35 of 35 in all. The parts are now too easy for a frontier model to tell models apart; harder parts are to
-come (FEATURES, Fix 2).
+sizes too ($0.54), 35 of 35 in all.
+
+The harder three, the same day:
+
+| Part | Built-in route | GPT-6.1 Sol | Cost | Time |
+|---|---|---|---|---|
+| `housing` | 4 of 8, the draft and the inside missed | 8 of 8, every surface within ±0.2 mm | $0.66 | 8:44 |
+| `bolt` | 3 of 7, no hex, no thread | 7 of 7, 98.9 % of the surface within ±0.1 mm | $0.60 | 10:35 |
+| `block` | 6 of 11, counterbores and pocket missed | 11 of 11, the doubled side ignored | $0.48 | 3:52 |
+
+The thread is where a model can still fall short; the rest a frontier
+model now models within tolerance, so these parts tell a weaker model,
+or a change for the worse, from a good one.
 
 ## Writing a reference.json
 

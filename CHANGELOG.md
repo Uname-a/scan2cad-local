@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Harder bench parts:** a moulded cover (draft, rounds, a freeform dome,
+  thin ribs), an M10 hex bolt and a chamfered, counterbored block scanned
+  twice down one side. GPT-6.1 Sol 26 of 26 sizes on them, the built-in
+  route 13. The bench scores the part as drawn (no print clearance),
+  retries a request the app drops, and can score a job already run.
 - **The built-in route keeps holes:** it sketched only a section's outline,
   so holes and bores were filled in, and extruded the scan's whole span,
   its noise included. Now every chain is sketched and only the solid

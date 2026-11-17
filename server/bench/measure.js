@@ -168,7 +168,7 @@ export function fitCircle(pts) {
  * face (`'outer'`, a boss or shaft), a circle fitted to where they land.
  * { diameter, centre, rms, rays } or null when too few rays find it.
  */
-export function diameter(M, at, axis, { side = 'inner', expect = null, rays = 72 } = {}) {
+export function diameter(M, at, axis, { side = 'inner', expect = null, rays = 72, pick = 'fit' } = {}) {
   const a = unit(axis)
   const u = unit(Math.abs(a[0]) < 0.9 ? cross(a, [1, 0, 0]) : cross(a, [0, 1, 0]))
   const v = cross(a, u)
@@ -191,6 +191,11 @@ export function diameter(M, at, axis, { side = 'inner', expect = null, rays = 72
     if (p !== null) pts.push([p * Math.cos(th), p * Math.sin(th)])
   }
   if (pts.length < rays * 0.6) return null
+  // A thread's crest or root: the farthest or nearest the face comes to the axis through at, not a circle.
+  if (pick !== 'fit') {
+    const radii = pts.map(([x, y]) => Math.hypot(x, y))
+    return { diameter: 2 * (pick === 'max' ? Math.max(...radii) : Math.min(...radii)), centre: at, rms: null, rays: pts.length }
+  }
   const c = fitCircle(pts)
   if (!c || c.rms > Math.max(0.1, 0.1 * c.r)) return null
   return { diameter: 2 * c.r, centre: [0, 1, 2].map((k) => at[k] + c.cx * u[k] + c.cy * v[k]), rms: c.rms, rays: pts.length }

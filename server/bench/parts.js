@@ -8,9 +8,43 @@
 // through a point on the part: `thickness` — the solid's length along `dir`
 // through `at`; `gap` — the empty space's; `extent` — first face to last; `diameter` — a round face round
 // `axis` through `at`, from inside (`side: 'inner'`, a hole) or outside (a
-// boss); `spacing` — the distance between two round faces' axes.
+// boss); `spacing` — the distance between two round faces' axes; `crest` and
+// `root` — a thread's largest and smallest diameter round its axis.
 
-import { box, cyl, diff, union, rough, compile, meshOf, sampleSurface, vertexNormals, inRegion, rotationOf, applyRot, rng, volumeOf } from './shapes.js'
+import { box, cyl, diff, union, inter, plane, offset, shell, revolve, thread, custom, rough, compile, meshOf, sampleSurface, sampledExactly, gradient, vertexNormals, inRegion, rotationOf, applyRot, rng, volumeOf } from './shapes.js'
+
+// The housing: a moulded cover, its sides drafted 1.5°, its top a shallow dome, its outside edges round R3.
+const DRAFT = (1.5 * Math.PI) / 180
+const domeTop = (x, y) => 16 + 3 * Math.exp(-(x * x) / (2 * 18 * 18) - (y * y) / (2 * 12 * 12))
+const domeSlope = (x, y) => {
+  const e = domeTop(x, y) - 16
+  return [(-x / (18 * 18)) * e, (-y / (12 * 12)) * e]
+}
+/** The cover's outside: drafted sides and the dome, every edge round r (built shrunk by r, grown back by r). */
+function housingOutside(r) {
+  const side = (nx, ny, half) => {
+    const n = [nx * Math.cos(DRAFT), ny * Math.cos(DRAFT), Math.sin(DRAFT)]
+    return plane([nx * half - r * n[0], ny * half - r * n[1], -r * n[2]], n)
+  }
+  const top = custom((x, y, z) => {
+    const [gx, gy] = domeSlope(x, y)
+    return (z - domeTop(x, y)) / Math.sqrt(1 + gx * gx + gy * gy) + r
+  })
+  return offset(inter(side(1, 0, 35), side(-1, 0, 35), side(0, 1, 22.5), side(0, -1, 22.5), top, plane([0, 0, -6 + r], [0, 0, -1])), r)
+}
+const HOUSING_OUT = housingOutside(3)
+const halfAt = (half, z) => half - z * Math.tan(DRAFT)
+/** The dome wall's thickness straight down through (x, y): 2 mm square to the surface. */
+const topWall = (x, y) => {
+  const [gx, gy] = domeSlope(x, y)
+  return 2 * Math.sqrt(1 + gx * gx + gy * gy)
+}
+
+// The bolt: an M10 × 1.5 hex bolt, 16 across flats, its thread 20 mm long with a 1 mm chamfer at the end.
+const hexSlab = (deg) => {
+  const n = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180), 0]
+  return [plane([8 * n[0], 8 * n[1], 0], n), plane([-8 * n[0], -8 * n[1], 0], n.map((c) => -c))]
+}
 
 const down = { normal: [0, 0, -1], minDot: 0.9 }
 const z = [0, 0, 1]
@@ -154,6 +188,89 @@ export const PARTS = {
       { name: 'Overall length', kind: 'extent', at: [0, 0, 2.5], dir: [1, 0, 0], value: 68 },
     ],
   },
+
+  housing: {
+    title: 'Moulded cover: draft, rounds, a domed top, ribs',
+    why: 'A moulded cover with a 2 mm wall: its sides drafted 1.5°, a shallow freeform dome on top, R3 round its outside edges, three 1.2 mm ribs inside; open underneath.',
+    hard: true,
+    part: union(
+      inter(shell(HOUSING_OUT, 2), plane([0, 0, 0], [0, 0, -1])),
+      inter(union(box([11.4, -25, 5], [12.6, 25, 25]), box([-12.6, -25, 5], [-11.4, 25, 25]), box([-36, -0.6, 5], [36, 0.6, 25])), offset(HOUSING_OUT, -1.5)),
+    ),
+    bounds: [[-36, -23.5, 0], [36, 23.5, 19.2]],
+    cell: 0.3,
+    hidden: [down],
+    markers: [{ at: [-22, 10, domeTop(-22, 10)], normal: z, d: 6 }],
+    pose: { rotate: [-25, 30, 15], move: [-10, 40, 250] },
+    seed: 61,
+    dims: [
+      { name: 'Length at the rim', kind: 'extent', at: [0, 8, 1.5], dir: [1, 0, 0], value: 2 * halfAt(35, 1.5) },
+      { name: 'Length up the side (draft)', kind: 'extent', at: [0, 8, 12], dir: [1, 0, 0], value: 2 * halfAt(35, 12) },
+      { name: 'Width at the rim', kind: 'extent', at: [5, 0, 1.5], dir: [0, 1, 0], value: 2 * halfAt(22.5, 1.5) },
+      { name: 'Width up the side (draft)', kind: 'extent', at: [5, 0, 12], dir: [0, 1, 0], value: 2 * halfAt(22.5, 12) },
+      { name: 'Dome top over the rib edge', kind: 'extent', at: [0, 0, 10], dir: z, value: 14 },
+      { name: 'Wall, side', kind: 'thickness', at: [halfAt(35, 6) - 1, 8, 6], dir: [1, 0, 0], value: 2 / Math.cos(DRAFT) },
+      { name: 'Wall, top', kind: 'thickness', at: [-5, 8, domeTop(-5, 8) - 1], dir: z, value: topWall(-5, 8) },
+      { name: 'Rib', kind: 'thickness', at: [12, 8, 10], dir: [1, 0, 0], value: 1.2 },
+    ],
+  },
+
+  bolt: {
+    title: 'Hex bolt, M10 × 1.5',
+    why: 'A hex head and a threaded shank, a 1 mm chamfer at its end; scanned standing on its head.',
+    hard: true,
+    part: union(
+      inter(...hexSlab(0), ...hexSlab(60), ...hexSlab(120), plane([0, 0, 0], [0, 0, -1]), plane([0, 0, 6.5], z)),
+      cyl('z', [0, 0, 0], 5, 6, 11.5),
+      inter(revolve('z', [0, 0, 0], [[0, 11], [5, 11], [5, 30.5], [4, 31.5], [0, 31.5]]), thread('z', [0, 0, 0], { from: 11.5, to: 31.5, major: 10, pitch: 1.5 })),
+    ),
+    bounds: [[-9.3, -9.3, 0], [9.3, 9.3, 31.5]],
+    cell: 0.2,
+    hidden: [down],
+    markers: [],
+    pose: { rotate: [65, -20, 40], move: [20, -35, 230] },
+    seed: 67,
+    dims: [
+      { name: 'Across flats', kind: 'extent', at: [0, 0, 3], dir: [1, 0, 0], value: 16 },
+      { name: 'Across corners', kind: 'extent', at: [0, 0, 3], dir: [0, 1, 0], value: 16 / Math.cos(Math.PI / 6) },
+      { name: 'Head height', kind: 'extent', at: [7, 0, 3], dir: z, value: 6.5 },
+      { name: 'Overall length', kind: 'extent', at: [0, 0, 15], dir: z, value: 31.5 },
+      { name: 'Shank Ø', kind: 'diameter', side: 'outer', at: [0, 0, 9], axis: z, value: 10 },
+      { name: 'Thread, crest Ø', kind: 'crest', at: [0, 0, 22], axis: z, value: 10, tol: 0.25 },
+      { name: 'Thread, root Ø', kind: 'root', at: [0, 0, 22], axis: z, value: 10 - 2 * 0.6134 * 1.5, tol: 0.25 },
+    ],
+  },
+
+  block: {
+    title: 'Block with chamfers, counterbores and a pocket; a doubled scan',
+    why: 'A machined block, its top edges chamfered 1.5 mm, two M6 counterbores and a pocket; one side scanned twice, the passes 0.35 mm apart.',
+    hard: true,
+    part: diff(
+      inter(box([-25, -15, 0], [25, 15, 14]), ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => plane([25 * x, 15 * y, 12.5], [x, y, 1]))),
+      ...[14, -14].map((x) => revolve('z', [x, 0, 0], [[0, -1], [3.3, -1], [3.3, 8], [5.5, 8], [5.5, 15], [0, 15]])),
+      box([-6, -5, 10], [6, 5, 15]),
+    ),
+    bounds: [[-25, -15, 0], [25, 15, 14]],
+    cell: 0.3,
+    hidden: [down],
+    markers: [{ at: [-6, 10, 14], normal: z, d: 6 }],
+    doubled: { region: { box: { min: [0, 14.5, -1], max: [26, 16, 15] } }, offset: 0.35 },
+    pose: { rotate: [30, 5, -55], move: [40, 25, 215] },
+    seed: 71,
+    dims: [
+      { name: 'Length', kind: 'extent', at: [0, 8, 7], dir: [1, 0, 0], value: 50 },
+      { name: 'Width, single side', kind: 'extent', at: [-10, 0, 4], dir: [0, 1, 0], value: 30 },
+      { name: 'Width, side scanned twice', kind: 'extent', at: [10, 0, 4], dir: [0, 1, 0], value: 30 },
+      { name: 'Height', kind: 'extent', at: [-20, 8, 7], dir: z, value: 14 },
+      { name: 'Length under the chamfer', kind: 'extent', at: [0, 8, 13.5], dir: [1, 0, 0], value: 48 },
+      { name: 'Hole Ø', kind: 'diameter', side: 'inner', at: [14, 0, 4], axis: z, value: 6.6 },
+      { name: 'Counterbore Ø', kind: 'diameter', side: 'inner', at: [14, 0, 11], axis: z, value: 11 },
+      { name: 'Counterbore floor', kind: 'thickness', at: [18.4, 0, 4], dir: z, value: 8 },
+      { name: 'Hole spacing', kind: 'spacing', a: { at: [14, 0, 4], axis: z }, b: { at: [-14, 0, 4], axis: z }, value: 28 },
+      { name: 'Pocket floor', kind: 'thickness', at: [0, 0, 5], dir: z, value: 10 },
+      { name: 'Pocket length', kind: 'gap', at: [0, 0, 12], dir: [1, 0, 0], value: 12 },
+    ],
+  },
 }
 
 /** MetroY-like scan noise, mm (one standard deviation, along the surface normal). */
@@ -210,6 +327,17 @@ export function makeScan(def, { noise = NOISE_MM } = {}) {
     const g = noise * r.gauss()
     for (let k = 0; k < 3; k++) P[v + k] += N[v + k] * g
   }
+  // A side scanned twice, the passes apart: the faces there copied out along their normals.
+  const twice = []
+  if (def.doubled) {
+    for (let t = 0; t < keep.length; t += 3) {
+      const ids = [keep[t], keep[t + 1], keep[t + 2]]
+      const centre = [0, 1, 2].map((k) => (P[3 * ids[0] + k] + P[3 * ids[1] + k] + P[3 * ids[2] + k]) / 3)
+      const n = [0, 1, 2].map((k) => (N[3 * ids[0] + k] + N[3 * ids[1] + k] + N[3 * ids[2] + k]) / 3)
+      if (!inRegion(centre, n, [def.doubled.region])) continue
+      twice.push(ids.map((i) => ({ p: [0, 1, 2].map((k) => P[3 * i + k] + N[3 * i + k] * def.doubled.offset), n: [N[3 * i], N[3 * i + 1], N[3 * i + 2]] })))
+    }
+  }
   // Drop the vertices no kept face uses, and move it all to where it sat.
   const used = new Int32Array(P.length / 3).fill(-1)
   const pos = []
@@ -224,6 +352,13 @@ export function makeScan(def, { noise = NOISE_MM } = {}) {
     }
     tris.push(used[i])
   }
+  for (const tri of twice) {
+    for (const v of tri) {
+      tris.push(pos.length / 3)
+      pos.push(...point(v.p))
+      nrm.push(...dir(v.n))
+    }
+  }
   return { positions: Float64Array.from(pos), triangles: Uint32Array.from(tris), normals: Float64Array.from(nrm) }
 }
 
@@ -233,13 +368,62 @@ export function makeScan(def, { noise = NOISE_MM } = {}) {
  * it) or `missing` (broken off).
  */
 export function truthOf(def, spacing = 0.6) {
-  const { points, normals } = sampleSurface(def.part, spacing, def.seed + 1)
+  const { points, normals } = sampledExactly(def.part) ? sampleSurface(def.part, spacing, def.seed + 1) : sampleByMesh(def, spacing)
   const chunk = def.broken ? compile(def.broken) : null
   const { point } = transform(def.pose)
   return points.map((p, i) => ({
     p: point(p),
     where: chunk && chunk(p[0], p[1], p[2]) < 0 ? 'missing' : inRegion(p, normals[i], def.hidden) ? 'hidden' : 'seen',
   }))
+}
+
+/** Points on the true surface about spacing apart: a fine mesh sampled by area, each point stepped onto the surface. */
+function sampleByMesh(def, spacing) {
+  const F = compile(def.part)
+  const m = meshOf(F, def.bounds[0], def.bounds[1], Math.min(def.cell, 0.2))
+  const P = m.positions
+  const T = m.triangles
+  const areas = []
+  let total = 0
+  for (let t = 0; t < T.length; t += 3) {
+    const [a, b, c] = [3 * T[t], 3 * T[t + 1], 3 * T[t + 2]]
+    const e1 = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]]
+    const e2 = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]
+    total += Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]) / 2
+    areas.push(total)
+  }
+  const count = Math.round(total / (spacing * spacing))
+  const r = rng(def.seed + 1)
+  const points = []
+  const normals = []
+  for (let k = 0; k < count; k++) {
+    const x = r() * total
+    let lo = 0
+    let hi = areas.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (areas[mid] < x) lo = mid + 1
+      else hi = mid
+    }
+    const t = 3 * lo
+    let u = r()
+    let v = r()
+    if (u + v > 1) {
+      u = 1 - u
+      v = 1 - v
+    }
+    const [a, b, c] = [3 * T[t], 3 * T[t + 1], 3 * T[t + 2]]
+    let q = [0, 1, 2].map((i) => P[a + i] + u * (P[b + i] - P[a + i]) + v * (P[c + i] - P[a + i]))
+    for (let it = 0; it < 4; it++) {
+      const d = F(q[0], q[1], q[2])
+      if (Math.abs(d) < 1e-6) break
+      const g = gradient(F, q[0], q[1], q[2])
+      q = q.map((x, i) => x - d * g[i])
+    }
+    points.push(q)
+    normals.push(gradient(F, q[0], q[1], q[2]))
+  }
+  return { points, normals }
 }
 
 /** The true part's signed distance, taking a point in the scan's coordinates. */
@@ -250,7 +434,11 @@ export function truthDistance(def) {
     const d = [q[0] - def.pose.move[0], q[1] - def.pose.move[1], q[2] - def.pose.move[2]]
     // Rᵀ·d: back into the part's own axes.
     const p = [R[0] * d[0] + R[3] * d[1] + R[6] * d[2], R[1] * d[0] + R[4] * d[1] + R[7] * d[2], R[2] * d[0] + R[5] * d[1] + R[8] * d[2]]
-    return F(p[0], p[1], p[2])
+    const f = F(p[0], p[1], p[2])
+    if (Math.abs(f) > 1) return f
+    const e = 1e-4
+    const g = Math.hypot(F(p[0] + e, p[1], p[2]) - F(p[0] - e, p[1], p[2]), F(p[0], p[1] + e, p[2]) - F(p[0], p[1] - e, p[2]), F(p[0], p[1], p[2] + e) - F(p[0], p[1], p[2] - e)) / (2 * e)
+    return g > 0.2 ? f / g : f
   }
 }
 

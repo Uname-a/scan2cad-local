@@ -33,6 +33,8 @@ export function measureDim(M, d, frame = FRAME0) {
   }
   const s = placeInRun(d, frame)
   if (d.kind === 'diameter') return diameter(M, s.at, s.axis, { side: d.side ?? 'inner', expect: d.value != null ? d.value * mm : null })?.diameter ?? null
+  // A thread's crest and root: the largest and smallest it comes round the axis, from outside.
+  if (d.kind === 'crest' || d.kind === 'root') return diameter(M, s.at, s.axis, { side: 'outer', expect: d.value != null ? d.value * mm : null, rays: 360, pick: d.kind === 'crest' ? 'max' : 'min' })?.diameter ?? null
   const f = { thickness, gap, extent }[d.kind]
   if (!f) throw new Error(`Unknown size kind "${d.kind}"`)
   return f(M, s.at, s.dir)

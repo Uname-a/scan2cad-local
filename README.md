@@ -93,8 +93,8 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
 
    You can also skip the model: a built-in route then builds an extruded
    profile, or for a turned part a revolved one, with the rounds it reads
-   off the scan, which suits prismatic, sheet and turned parts only; a hole
-   off the part's middle sections is not modelled. Its profiles come
+   off the scan and the round holes it shows drilled, which suits prismatic,
+   sheet and turned parts only. Its extruded profiles come
    dimensioned as measured, and the
    extrudes' lengths and the rounds' radii are parameters (`len_x`,
    `r_round`…), so the part can be changed under **Features** without a

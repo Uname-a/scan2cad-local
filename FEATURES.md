@@ -72,7 +72,9 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **Built-in route** (no AI): mid-section profiles on three axes, extruded,
   and for a turned part half its profile revolved about its axis; joined or
   intersected, the best kept, with rounds read off the scan. A section left
-  open by a side the scanner did not see is closed along the scan.
+  open by a side the scanner did not see is closed along the scan, and the
+  round holes the scan shows in any direction are drilled as deep as it
+  shows them.
 - **Honest outcome:** done, target reached or not done, with the score
   (share within ±T), the target and every open place. Nothing is rounded up.
 
@@ -334,11 +336,10 @@ Found in a review of the project on 16 November 2026, after the features above w
 
 **The audit of 17 November 2026 is in [AUDIT.md](AUDIT.md):** bugs to fix first, security, licensing for clients, reliability, the UI, and features to add, each with its file and line.
 
-| # | What | Where | Notes |
-|---|---|---|---|
-| 1 | **The built-in route: holes off its middle sections** | app | Found by the bench. Each profile is read on one section through the middle, so a hole that does not cross it is not modelled: the bracket's four holes, the flange's bolt circle, the shaft's cross hole (every size the route now misses on the bench). Read the holes from the scan itself (round faces square to an axis, through the part) and cut them. |
+Nothing from the review or the bench is open here; the audit's open items are in AUDIT.md.
 
 Done since the review:
+- **The built-in route: holes off its middle sections** (was Fix 1, found by the bench). Its profiles are read on sections through the middle, so a hole that did not cross one was not modelled. The round holes are now read off the scan itself (`server/src/scanholes.js`): two nearby wall points give a cylinder's direction (the cross of their normals) and, where their normals meet in front of both at one distance, its axis and radius; where many pairs agree there is a hole, fitted again on its whole wall and kept when the wall goes two-thirds of the way round. Each one the part lacks is drilled along its own axis — square to the part's axes or not, as the shaft's cross hole is, 17° off — as deep as the scan shows its wall, and the holes are kept only if the part then fits the scan no worse. On the bench, built-in route: the bracket 4 → 7 of 7 sizes (fit 98 → 99.9 %), the shaft 5 → 6 of 6 (98 → 99.9 %), the flange 6 → 8 of 8 (96 → 100 %), the plate still 8 of 8: every size of the four parts.
 - **The built-in route: open sections and turned parts** (was Fix 1, found by the bench). A section across a side the scanner did not see is an open chain, which makes no region: its ends are now bridged across a gap the scanner could not reach (a deep bore's middle), carried on along their lines and closed along the scan's extent, on the side the scan's normals put the part. A turned part, told by its sides' normals all running through one axis, is half its profile revolved, taken at the angle clear of bolt holes and cross holes. On the bench: the bracket 2 → 4 of 7 sizes (fit 93 → 98 %), the shaft 2 → 5 of 6 (53 → 98 %), the flange 2 → 6 of 8 (66 → 96 %), the plate still 8 of 8.
 - **Merge several scans of one part** (was Engine 2): in Banana Scan (pull request 21) and in the app, the engine pinned to it (61de009).
 - **More languages** (was Next 2): ten in all.

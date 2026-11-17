@@ -82,7 +82,9 @@ export function renderReport(r) {
   L.push('', '## How it was built', '')
   if (f?.summary) L.push(f.summary, '')
   if (r.profile) {
-    L.push(`Profile route: a mid-section profile across each axis, extruded over the part, and their combinations, each read against the scan — ${(r.profile.options ?? []).map((o) => `${o.label} ${n(o.withinT, 1)} %`).join(', ')}. Kept **${r.profile.kept}**.`)
+    L.push(`Profile route: a mid-section profile across each axis, extruded over the part (for a turned part, half its profile revolved), and their combinations, each read against the scan — ${(r.profile.options ?? []).map((o) => `${o.label} ${n(o.withinT, 1)} %`).join(', ')}. Kept **${r.profile.kept}**.`)
+    const ho = r.profile.holes
+    if (ho?.drilled) L.push(ho.kept ? `Holes read off the scan and drilled as deep as it shows them: ${ho.holes.map((h) => `Ø${n(h.diameter, 2)}`).join(', ')} — ${n(ho.withinT, 1)} % within ±T after.` : `Holes read off the scan (${ho.holes.map((h) => `Ø${n(h.diameter, 2)}`).join(', ')}) left off: the part fitted the scan less well with them.`)
     if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map((x) => `R${x.radius} ×${x.edges}`).join(', ')}.`)
     const dm = r.profile.dimensions
     if (dm) {

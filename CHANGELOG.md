@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The built-in route drills the holes it used to miss.** Its profiles
+  are read through the middle of the part, so a hole off them was lost;
+  the round holes are now read off the scan itself, in any direction (a
+  shaft's cross hole at an angle too), and drilled as deep as the scan
+  shows them, kept only where the part fits the scan no worse. On the
+  bench, with no AI model, every size of the bracket (7), the shaft (6),
+  the flange (8) and the plate (8) is now within tolerance (was 23 of 29).
+
 - **A simpler window, with every tool one switch away.** Simple, the new
   default, shows the part in a 3D view that fills the window, one sentence
   on how well it matches the scan ("Good match", "Close", "Needs a look"),
@@ -34,7 +42,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   about the axis its sides turn round, clear of bolt holes and cross
   holes. On the bench, with no AI model: the bracket 4 of 7 sizes (was 2),
   the shaft 5 of 6 (was 2), the flange 6 of 8 (was 2); the plate still 8
-  of 8. Holes off the middle sections are still missed.
+  of 8. (Its holes off the middle sections: the entry above.)
 - **A part scanned in pieces:** its top and its underside, say, dropped
   together with "These scans are one part, scanned in pieces" ticked (or
   `scan2cad --pieces`), become one job: each piece placed on the largest

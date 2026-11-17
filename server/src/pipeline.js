@@ -13,6 +13,7 @@ import { classifyInputs } from './meshprep.js'
 import { cloudToSplats } from './pointcloud.js'
 import { closeCloud, writeMeshStl } from './closecloud.js'
 import { closeOpenChains, faceExtents, profileAngle, sketchSamples, solidRegions, turnedAxis } from './profile.js'
+import { drillScanHoles } from './scanholes.js'
 import { readCloudPly } from './scancheck.js'
 import { checkStl } from './verify.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
@@ -1242,6 +1243,9 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
   log(`Kept ${pick.label}: ${pick.withinT}% within ±${T} mm`)
   result.profile = { tried, options: options.map(({ label, withinT, kind }) => ({ label, withinT, kind })), kept: pick.label, combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT } }
 
+  // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
+  if (cloud && !signal?.aborted) result.profile.holes = await drillScanHoles({ cloud, body: bodyName, T, withinT: pick.withinT, tryCall, log })
+
   // Rounds on the edges the profile left sharp, where the scan shows one round along the edge.
   const read = await tryCall('reverse_body_fillet_read', { body: bodyName, edges: [{ sharp: true }] })
   const groups = new Map()
@@ -1274,7 +1278,8 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
   result.profile.dimensions = await dimensionPart({
     tryCall,
     log,
-    sketches: pick.axes.map((a) => `Sketch ${a}`),
+    // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
+    sketches: pick.axes.filter((a) => a !== 'turned').map((a) => `Sketch ${a}`),
     extrudes: pick.axes.filter((a) => a !== 'turned').map((a) => ({ feature: `Body ${a}`, axis: a, value: tried.find((t) => t.axis === a)?.span })),
     fillets,
   })

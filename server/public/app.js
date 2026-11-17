@@ -1546,7 +1546,7 @@ async function submitFiles(fileList) {
     notify(t('Start the engine first (Set up → step 2).'), { bad: true })
     return
   }
-  const scans = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd)$/i.test(f.name))
+  const scans = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx)$/i.test(f.name))
   if (!scans.length) {
     notify(t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.'), { bad: true })
     return

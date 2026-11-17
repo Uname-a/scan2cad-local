@@ -133,6 +133,75 @@ function readText(buf) {
   return { positions, normals, count: n, format: 'text' }
 }
 
+/**
+ * PTX, a long-range laser scanner's export (Leica Cyclone, FARO SCENE, Trimble
+ * RealWorks): one scan or several, each its columns, its rows, the scanner's
+ * position, its three axes and a 4 × 4 transform (a point [x y z 1] times it,
+ * the translation on the last row), then columns × rows points of x y z
+ * intensity [r g b] in the scanner's frame. A point the beam got nothing back
+ * for is 0 0 0. The points come out through their scan's transform, in metres
+ * as written: chooseUnits (units.js) opens a PTX in metres. Read a line at a
+ * time off the bytes, so a file past the longest string still reads.
+ */
+export function readPtx(buf) {
+  let positions = new Float32Array(1 << 16)
+  let n = 0
+  const push = (x, y, z) => {
+    if (n * 3 + 3 > positions.length) {
+      const bigger = new Float32Array(Math.ceil(positions.length * 1.5) + 3)
+      bigger.set(positions)
+      positions = bigger
+    }
+    positions[n * 3] = x
+    positions[n * 3 + 1] = y
+    positions[n * 3 + 2] = z
+    n++
+  }
+  let header = []
+  let scan = null
+  let scans = 0
+  let lineNo = 0
+  const fail = (why) => {
+    throw new Error(`Not a PTX file this reads: ${why} (line ${lineNo})`)
+  }
+  for (let at = 0; at < buf.length; ) {
+    let end = buf.indexOf(10, at)
+    if (end < 0) end = buf.length
+    const line = buf.toString('latin1', at, end).trim()
+    at = end + 1
+    lineNo++
+    if (scan === null) {
+      if (line === '' && header.length === 0) continue
+      const nums = line.split(/\s+/).map(Number)
+      if (header.length < 2 && !(nums.length === 1 && Number.isInteger(nums[0]) && nums[0] > 0)) fail('a scan does not start with its columns and rows')
+      header.push(nums)
+      if (header.length === 10) {
+        const shape = [1, 1, 3, 3, 3, 3, 4, 4, 4, 4]
+        if (header.some((h, i) => h.length < shape[i] || h.slice(0, shape[i]).some((v) => !Number.isFinite(v)))) fail('a scan’s header is not its position, axes and transform')
+        scan = { points: header[0][0] * header[1][0], read: 0, m: header.slice(6, 10).flatMap((r) => r.slice(0, 4)) }
+        header = []
+      }
+      continue
+    }
+    const f = line.split(/\s+/)
+    const x = Number(f[0])
+    const y = Number(f[1])
+    const z = Number(f[2])
+    if (f.length < 3 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) fail('a point is not x y z')
+    if (x !== 0 || y !== 0 || z !== 0) {
+      const m = scan.m
+      push(x * m[0] + y * m[4] + z * m[8] + m[12], x * m[1] + y * m[5] + z * m[9] + m[13], x * m[2] + y * m[6] + z * m[10] + m[14])
+    }
+    if (++scan.read === scan.points) {
+      scan = null
+      scans++
+    }
+  }
+  if (scan !== null) throw new Error(`PTX file ends partway through scan ${scans + 1}: ${scan.read} of its ${scan.points} points are there`)
+  if (header.length > 0) throw new Error(`PTX file ends partway through the header of scan ${scans + 1}`)
+  return { positions: positions.slice(0, n * 3), normals: null, count: n, format: `ptx, ${scans} scan${scans === 1 ? '' : 's'}` }
+}
+
 /** Normals all zero (or missing) are no normals. */
 function usableNormals(normals, n) {
   if (!normals) return null
@@ -145,7 +214,7 @@ function usableNormals(normals, n) {
 
 export function readPointCloud(file) {
   const buf = fs.readFileSync(file)
-  const cloud = buf.subarray(0, 3).toString('latin1') === 'ply' ? readPly(buf) : readText(buf)
+  const cloud = buf.subarray(0, 3).toString('latin1') === 'ply' ? readPly(buf) : path.extname(file).toLowerCase() === '.ptx' ? readPtx(buf) : readText(buf)
   if (cloud.count < 100) throw new Error(`${path.basename(file)} has only ${cloud.count} points: not a scan`)
   return cloud
 }

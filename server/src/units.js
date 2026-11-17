@@ -62,10 +62,12 @@ export function unitsFromHeader(file) {
 /**
  * The units to open a scan in, and why: the person's choice (job.units, not
  * "auto"), else the file's header, else millimetres. A 3MF is always opened
- * as millimetres here, since it scales itself by the unit it declares.
+ * as millimetres here, since it scales itself by the unit it declares; a PTX
+ * in metres, which the format is written in.
  */
 export function chooseUnits(file, chosen) {
   if (path.extname(file).toLowerCase() === '.3mf') return { units: 'mm', from: 'the 3MF file declares its own unit' }
+  if (path.extname(file).toLowerCase() === '.ptx') return { units: 'm', from: 'a PTX file is in metres' }
   if (UNITS.includes(chosen)) return { units: chosen, from: 'as chosen' }
   const said = unitsFromHeader(file)
   if (said) return { units: said, from: "the file's header" }

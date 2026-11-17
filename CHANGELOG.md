@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **PTX point clouds** from long-range laser scanners (Leica, FARO, Trimble):
+  every scan in the file is taken through its own transform, the points the
+  beam got nothing back for are left out, and it is read in metres whatever
+  units the job says. It then goes the way of any point cloud. Banana Scan
+  opens PTX itself as well, as a surface made from each scan's grid, once
+  its pull request is merged and the engine pin moves.
 - **Security** (AUDIT S5–S9, S12, A18): the desktop app answers its own page
   only, refuses pages a camera, microphone or location, and embeds no other
   page; the settings file and its folder are readable by you alone (Linux,

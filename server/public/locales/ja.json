@@ -21,7 +21,7 @@
   "A feature: say what it is": "フィーチャー：何かを書く",
   "A key saved here before cannot be opened by this computer’s secure store: paste it again.": "以前ここに保存したキーを、このコンピューターの安全な保存領域で開けません。もう一度貼り付けてください。",
   "A machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.": "この目的のために作った機械加工プレートを、ほかのスキャンと同じように作成します。数分で、クラウドのAIモデルなら数セントです。",
-  "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS), from Revo Scan or any scanner; or click to pick": "メッシュ（STL、PLY、MTLとテクスチャ付きOBJ、3MF、STEP）または点群（PLY、ASC、XYZ、PTS）。Revo Scanや任意のスキャナーから。クリックして選ぶこともできます",
+  "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX), from Revo Scan or any scanner; or click to pick": "メッシュ（STL、PLY、MTLとテクスチャ付きOBJ、3MF、STEP）または点群（PLY、ASC、XYZ、PTS、PTX）。Revo Scanや任意のスキャナーから。クリックして選ぶこともできます",
   "A new name for this part:": "この部品の新しい名前：",
   "A scan is finished": "スキャンが完了しました",
   "A scan is waiting for you": "スキャンがあなたを待っています",

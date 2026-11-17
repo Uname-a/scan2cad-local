@@ -320,7 +320,8 @@ model cannot make leaves the part as it was and says why. It takes up to
 
 ### Point clouds
 
-A point cloud — a PLY without faces, or ASC, XYZ or PTS text — works as it is,
+A point cloud — a PLY without faces, ASC, XYZ or PTS text, or a long-range
+laser scanner's PTX (each scan through its transform, read in metres) — works as it is,
 with nothing to install. Each point becomes a small triangle lying on the
 surface (normals from the file, or estimated from each point's neighbours),
 and Banana Scan wraps one closed skin round them. The wrap's gap widens until

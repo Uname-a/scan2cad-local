@@ -93,3 +93,51 @@ test('per-point triangle sizes', () => {
   assert.ok(Math.abs(Math.hypot(a[0], a[1]) - 1) < 1e-5)
   assert.ok(Math.abs(Math.hypot(b[0] - 10, b[1]) - 3) < 1e-5)
 })
+
+/** A PTX of one scan or several: each a grid of points on the wall x = d
+ *  (metres) seen from the scanner, in its own frame, with its transform. */
+function ptxScan({ columns, rows, d, matrix = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], hole = () => false }) {
+  const lines = [String(columns), String(rows), matrix[3].slice(0, 3).join(' '), '1 0 0', '0 1 0', '0 0 1', ...matrix.map((r) => r.join(' '))]
+  for (let c = 0; c < columns; c++) {
+    for (let r = 0; r < rows; r++) lines.push(hole(c, r) ? '0 0 0 0.5' : `${d} ${(c * 0.01).toFixed(4)} ${(r * 0.01).toFixed(4)} 0.5 120 130 140`)
+  }
+  return lines
+}
+
+test('PTX: every scan through its transform, no-return points left out, its header no points', async () => {
+  const { classifyInputs } = await import('../src/meshprep.js')
+  const { chooseUnits } = await import('../src/units.js')
+  const f = path.join(tmp, 'site.ptx')
+  // The second scan moved 3 m up z.
+  const lift = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 3, 1]]
+  const lines = [...ptxScan({ columns: 12, rows: 10, d: 5, hole: (c, r) => c === 0 && r < 4 }), ...ptxScan({ columns: 10, rows: 10, d: 5, matrix: lift })]
+  fs.writeFileSync(f, lines.join('\r\n') + '\r\n')
+  const c = readPointCloud(f)
+  assert.equal(c.count, 12 * 10 - 4 + 100)
+  assert.equal(c.format, 'ptx, 2 scans')
+  assert.equal(c.normals, null)
+  let lifted = 0
+  for (let i = 0; i < c.count; i++) {
+    // Not one header number taken for a point: every point is on the wall.
+    assert.ok(Math.abs(c.positions[i * 3] - 5) < 1e-5, `point ${i} at x ${c.positions[i * 3]}`)
+    if (c.positions[i * 3 + 2] >= 3) lifted++
+  }
+  assert.equal(lifted, 100)
+  // A PTX is a cloud, and in metres whatever the job says.
+  assert.deepEqual(classifyInputs([f]).cloud, f)
+  assert.deepEqual(chooseUnits(f, 'mm'), { units: 'm', from: 'a PTX file is in metres' })
+  // Made splats like any cloud, in the file's metres.
+  const r = cloudToSplats(f, path.join(tmp, 'site-points.stl'))
+  assert.equal(r.points, c.count)
+  assert.ok(r.bounds.max[2] > 3 && r.bounds.max[2] < 3.2)
+})
+
+test('PTX: a file cut off, or not a PTX, is said so', () => {
+  const cut = path.join(tmp, 'cut.ptx')
+  const lines = ptxScan({ columns: 12, rows: 10, d: 2 })
+  fs.writeFileSync(cut, lines.slice(0, -5).join('\n'))
+  assert.throws(() => readPointCloud(cut), /ends partway through scan 1: 115 of its 120 points/)
+  const not = path.join(tmp, 'not.ptx')
+  fs.writeFileSync(not, '1 2 3\n4 5 6\n')
+  assert.throws(() => readPointCloud(not), /Not a PTX file this reads: a scan does not start with its columns and rows \(line 1\)/)
+})

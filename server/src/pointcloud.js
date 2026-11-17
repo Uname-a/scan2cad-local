@@ -13,6 +13,125 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 // ---------------------------------------------------------------- reading
+//
+// A cloud is read a chunk at a time (16 MB), never whole: a file past 2 GB
+// reads, and a text cloud's points go straight into typed arrays, with no
+// array of lines or rows kept meanwhile.
+
+let CHUNK = 1 << 24
+
+/** For the tests: a small chunk, so lines and records cross chunk ends. Returns the size it was. */
+export function setReadChunk(bytes) {
+  const was = CHUNK
+  CHUNK = bytes
+  return was
+}
+
+/** The bytes of a file, read a chunk at a time; or of a Buffer already in memory. */
+function sourceOf(fileOrBuf) {
+  if (Buffer.isBuffer(fileOrBuf)) {
+    const b = fileOrBuf
+    return { size: b.length, read: (into, at, len, pos) => (pos >= b.length ? 0 : b.copy(into, at, pos, Math.min(b.length, pos + len))), close() {} }
+  }
+  const fd = fs.openSync(fileOrBuf, 'r')
+  try {
+    return { size: fs.fstatSync(fd).size, read: (into, at, len, pos) => fs.readSync(fd, into, at, len, pos), close: () => fs.closeSync(fd) }
+  } catch (err) {
+    fs.closeSync(fd)
+    throw err
+  }
+}
+
+/** The first bytes of a source: its header. */
+function headOf(src, n = 65536) {
+  const head = Buffer.alloc(Math.min(src.size, n))
+  let got = 0
+  while (got < head.length) {
+    const k = src.read(head, got, head.length - got, got)
+    if (!k) break
+    got += k
+  }
+  return head.subarray(0, got)
+}
+
+/** Each line from byte `start` on, without its line end; fn returning false stops. */
+function eachLine(src, start, fn, chunk = CHUNK) {
+  const buf = Buffer.allocUnsafe(chunk)
+  let pos = start
+  let carry = ''
+  for (;;) {
+    const got = src.read(buf, 0, chunk, pos)
+    pos += got
+    const text = got ? carry + buf.toString('latin1', 0, got) : carry
+    let at = 0
+    for (let end; (end = text.indexOf('\n', at)) >= 0; at = end + 1) {
+      if (fn(text.slice(at, end)) === false) return
+    }
+    carry = at ? text.slice(at) : text
+    if (!got) {
+      if (carry) fn(carry)
+      return
+    }
+    if (carry.length > 1 << 20) throw new Error('Not a point cloud as text: a line runs past 1 MB')
+  }
+}
+
+/** Bytes in order from `start`: need(k) makes k of them lie at buf[at…], false where the file ends first. */
+function byteStream(src, start, chunk = CHUNK) {
+  const s = { buf: Buffer.allocUnsafe(chunk), at: 0, len: 0, pos: start, view: null }
+  s.view = new DataView(s.buf.buffer, s.buf.byteOffset, s.buf.byteLength)
+  s.need = (k) => {
+    if (s.len - s.at >= k) return true
+    s.buf.copy(s.buf, 0, s.at, s.len)
+    s.len -= s.at
+    s.at = 0
+    if (k > s.buf.length) {
+      const bigger = Buffer.allocUnsafe(k)
+      s.buf.copy(bigger, 0, 0, s.len)
+      s.buf = bigger
+      s.view = new DataView(bigger.buffer, bigger.byteOffset, bigger.byteLength)
+    }
+    while (s.len < k) {
+      const got = src.read(s.buf, s.len, s.buf.length - s.len, s.pos)
+      if (!got) break
+      s.len += got
+      s.pos += got
+    }
+    return s.len - s.at >= k
+  }
+  return s
+}
+
+/** About how many lines a file holds, from those in its head: room for its points, allocated once. */
+function linesIn(head, size) {
+  let lines = 0
+  for (let at = 0; (at = head.indexOf(10, at) + 1) > 0; ) lines++
+  if (head.length >= size) return lines + 1
+  return Math.ceil(((size * Math.max(lines, 1)) / Math.max(head.length, 1)) * 1.02) + 1024
+}
+
+/** Float32s pushed three at a time, the array grown as it fills. */
+class Floats {
+  constructor(points) {
+    this.a = new Float32Array(Math.max(3, points * 3))
+    this.n = 0
+  }
+  push(x, y, z) {
+    if (this.n + 3 > this.a.length) {
+      const bigger = new Float32Array(Math.ceil(this.a.length * 1.5) + 3)
+      bigger.set(this.a.subarray(0, this.n))
+      this.a = bigger
+    }
+    this.a[this.n] = x
+    this.a[this.n + 1] = y
+    this.a[this.n + 2] = z
+    this.n += 3
+  }
+  /** The points pushed: a view of the array where little of it is spare (a copy would double the peak), else a copy. */
+  done() {
+    return this.a.length - this.n <= this.a.length / 16 ? this.a.subarray(0, this.n) : this.a.slice(0, this.n)
+  }
+}
 
 const PLY_TYPES = {
   char: ['getInt8', 1], int8: ['getInt8', 1], uchar: ['getUint8', 1], uint8: ['getUint8', 1],
@@ -44,8 +163,8 @@ function plyHeaderOf(buf) {
   return { format, elements, dataStart: m.index + m[0].length }
 }
 
-function readPly(buf) {
-  const { format, elements, dataStart } = plyHeaderOf(buf)
+function readPly(src, head) {
+  const { format, elements, dataStart } = plyHeaderOf(head)
   const vi = elements.findIndex((e) => e.name === 'vertex')
   if (vi < 0) throw new Error('PLY has no vertex element')
   const v = elements[vi]
@@ -56,39 +175,47 @@ function readPly(buf) {
   const n = v.count
   const positions = new Float32Array(n * 3)
   const normals = nset ? new Float32Array(n * 3) : null
+  const short = () => new Error('PLY file is shorter than its header says')
 
   if (format === 'ascii') {
-    const text = buf.subarray(dataStart).toString('latin1')
-    let pos = 0
-    const nextLine = () => {
-      const end = text.indexOf('\n', pos)
-      const line = text.slice(pos, end < 0 ? text.length : end)
-      pos = end < 0 ? text.length : end + 1
-      return line
-    }
     // Elements before the vertices (rare) are skipped line by line.
-    for (let e = 0; e < vi; e++) for (let k = 0; k < elements[e].count; k++) nextLine()
-    for (let i = 0; i < n; i++) {
-      const f = nextLine().trim().split(/\s+/)
-      for (let a = 0; a < 3; a++) positions[i * 3 + a] = Number(f[ix[a]])
-      if (normals) for (let a = 0; a < 3; a++) normals[i * 3 + a] = Number(f[nset[a]])
+    let skip = 0
+    for (let e = 0; e < vi; e++) skip += elements[e].count
+    let i = 0
+    if (n > 0) {
+      eachLine(src, dataStart, (line) => {
+        if (skip > 0) {
+          skip--
+          return
+        }
+        const f = line.trim().split(/\s+/)
+        for (let a = 0; a < 3; a++) positions[i * 3 + a] = Number(f[ix[a]])
+        if (normals) for (let a = 0; a < 3; a++) normals[i * 3 + a] = Number(f[nset[a]])
+        return ++i < n
+      })
     }
+    if (i < n) throw short()
   } else if (format === 'binary_little_endian' || format === 'binary_big_endian') {
     const little = format === 'binary_little_endian'
-    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
-    let off = dataStart
-    const skipElement = (el) => {
-      for (let k = 0; k < el.count; k++) {
-        for (const p of el.props) {
+    const s = byteStream(src, dataStart)
+    for (let e = 0; e < vi; e++) {
+      for (let k = 0; k < elements[e].count; k++) {
+        for (const p of elements[e].props) {
           if (p.list) {
             const [cg, cs] = PLY_TYPES[p.countType]
-            const c = dv[cg](off, little)
-            off += cs + c * PLY_TYPES[p.type][1]
-          } else off += PLY_TYPES[p.type][1]
+            if (!s.need(cs)) throw short()
+            const c = s.view[cg](s.at, little)
+            s.at += cs
+            const bytes = c * PLY_TYPES[p.type][1]
+            if (!s.need(bytes)) throw short()
+            s.at += bytes
+          } else {
+            if (!s.need(PLY_TYPES[p.type][1])) throw short()
+            s.at += PLY_TYPES[p.type][1]
+          }
         }
       }
     }
-    for (let e = 0; e < vi; e++) skipElement(elements[e])
     if (v.props.some((p) => p.list)) throw new Error('PLY vertices carry lists; not a point cloud this reads')
     const offs = []
     let stride = 0
@@ -97,40 +224,51 @@ function readPly(buf) {
       offs.push(stride)
       stride += PLY_TYPES[p.type][1]
     }
-    if (off + stride * n > buf.length) throw new Error('PLY file is shorter than its header says')
+    if (vi === 0 && dataStart + stride * n > src.size) throw short()
     const getter = (i) => PLY_TYPES[v.props[i].type][0]
     const g = ix.map(getter)
     const gn = nset?.map(getter)
-    for (let i = 0; i < n; i++, off += stride) {
-      for (let a = 0; a < 3; a++) positions[i * 3 + a] = dv[g[a]](off + offs[ix[a]], little)
-      if (normals) for (let a = 0; a < 3; a++) normals[i * 3 + a] = dv[gn[a]](off + offs[nset[a]], little)
+    for (let i = 0; i < n; ) {
+      if (!s.need(stride)) throw short()
+      const dv = s.view
+      const m = Math.min(n - i, Math.floor((s.len - s.at) / stride))
+      for (let k = 0, off = s.at; k < m; k++, i++, off += stride) {
+        for (let a = 0; a < 3; a++) positions[i * 3 + a] = dv[g[a]](off + offs[ix[a]], little)
+        if (normals) for (let a = 0; a < 3; a++) normals[i * 3 + a] = dv[gn[a]](off + offs[nset[a]], little)
+      }
+      s.at += m * stride
     }
   } else throw new Error(`Unsupported PLY format ${format}`)
   return { positions, normals: usableNormals(normals, n), count: n, format: `ply ${format}` }
 }
 
+const TEXT_SEP = /[\s,;]+/
+
 /** ASC, XYZ, PTS, TXT: a point a line, x y z first; then either normals (unit vectors) or anything else. */
-function readText(buf) {
-  const text = buf.toString('latin1')
-  const rows = []
-  for (const line of text.split(/\r?\n/)) {
-    const f = line.trim().split(/[\s,;]+/)
-    if (f.length < 3) continue // PTS's count line, blank lines
-    const nums = f.slice(0, 6).map(Number)
-    if (nums.slice(0, 3).some((x) => !Number.isFinite(x))) continue // a header line
-    rows.push(nums)
-  }
-  const n = rows.length
-  const positions = new Float32Array(n * 3)
-  // Columns 4–6 are normals only when they are unit vectors (not colours).
-  const sample = rows.slice(0, 200)
-  const hasNormals = n > 0 && sample.every((r) => r.length >= 6 && r.slice(3, 6).every(Number.isFinite) && Math.abs(Math.hypot(r[3], r[4], r[5]) - 1) < 0.05)
-  const normals = hasNormals ? new Float32Array(n * 3) : null
-  rows.forEach((r, i) => {
-    positions.set(r.slice(0, 3), i * 3)
-    if (normals) normals.set(r.slice(3, 6), i * 3)
+function readText(src, head) {
+  const room = linesIn(head, src.size)
+  const pos = new Floats(room)
+  // Columns 4–6 while they may be normals: unit vectors on each of the first 200 rows (not colours).
+  let nrm = new Floats(room)
+  let rows = 0
+  eachLine(src, 0, (line) => {
+    const f = line.trim().split(TEXT_SEP)
+    if (f.length < 3) return // PTS's count line, blank lines
+    const x = Number(f[0])
+    const y = Number(f[1])
+    const z = Number(f[2])
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return // a header line
+    pos.push(x, y, z)
+    if (nrm) {
+      const a = f.length > 3 ? Number(f[3]) : 0
+      const b = f.length > 4 ? Number(f[4]) : 0
+      const c = f.length > 5 ? Number(f[5]) : 0
+      if (rows < 200 && !(f.length >= 6 && Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && Math.abs(Math.hypot(a, b, c) - 1) < 0.05)) nrm = null
+      else nrm.push(a, b, c)
+    }
+    rows++
   })
-  return { positions, normals, count: n, format: 'text' }
+  return { positions: pos.done(), normals: rows > 0 && nrm ? nrm.done() : null, count: rows, format: 'text' }
 }
 
 /**
@@ -141,22 +279,11 @@ function readText(buf) {
  * intensity [r g b] in the scanner's frame. A point the beam got nothing back
  * for is 0 0 0. The points come out through their scan's transform, in metres
  * as written: chooseUnits (units.js) opens a PTX in metres. Read a line at a
- * time off the bytes, so a file past the longest string still reads.
+ * time, off a file or a Buffer.
  */
-export function readPtx(buf) {
-  let positions = new Float32Array(1 << 16)
-  let n = 0
-  const push = (x, y, z) => {
-    if (n * 3 + 3 > positions.length) {
-      const bigger = new Float32Array(Math.ceil(positions.length * 1.5) + 3)
-      bigger.set(positions)
-      positions = bigger
-    }
-    positions[n * 3] = x
-    positions[n * 3 + 1] = y
-    positions[n * 3 + 2] = z
-    n++
-  }
+export function readPtx(input, head) {
+  const src = Buffer.isBuffer(input) ? sourceOf(input) : input
+  const pos = new Floats(linesIn(head ?? headOf(src), src.size))
   let header = []
   let scan = null
   let scans = 0
@@ -164,14 +291,11 @@ export function readPtx(buf) {
   const fail = (why) => {
     throw new Error(`Not a PTX file this reads: ${why} (line ${lineNo})`)
   }
-  for (let at = 0; at < buf.length; ) {
-    let end = buf.indexOf(10, at)
-    if (end < 0) end = buf.length
-    const line = buf.toString('latin1', at, end).trim()
-    at = end + 1
+  eachLine(src, 0, (raw) => {
+    const line = raw.trim()
     lineNo++
     if (scan === null) {
-      if (line === '' && header.length === 0) continue
+      if (line === '' && header.length === 0) return
       const nums = line.split(/\s+/).map(Number)
       if (header.length < 2 && !(nums.length === 1 && Number.isInteger(nums[0]) && nums[0] > 0)) fail('a scan does not start with its columns and rows')
       header.push(nums)
@@ -181,7 +305,7 @@ export function readPtx(buf) {
         scan = { points: header[0][0] * header[1][0], read: 0, m: header.slice(6, 10).flatMap((r) => r.slice(0, 4)) }
         header = []
       }
-      continue
+      return
     }
     const f = line.split(/\s+/)
     const x = Number(f[0])
@@ -190,21 +314,167 @@ export function readPtx(buf) {
     if (f.length < 3 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) fail('a point is not x y z')
     if (x !== 0 || y !== 0 || z !== 0) {
       const m = scan.m
-      push(x * m[0] + y * m[4] + z * m[8] + m[12], x * m[1] + y * m[5] + z * m[9] + m[13], x * m[2] + y * m[6] + z * m[10] + m[14])
+      pos.push(x * m[0] + y * m[4] + z * m[8] + m[12], x * m[1] + y * m[5] + z * m[9] + m[13], x * m[2] + y * m[6] + z * m[10] + m[14])
     }
     if (++scan.read === scan.points) {
       scan = null
       scans++
     }
-  }
+  })
   if (scan !== null) throw new Error(`PTX file ends partway through scan ${scans + 1}: ${scan.read} of its ${scan.points} points are there`)
   if (header.length > 0) throw new Error(`PTX file ends partway through the header of scan ${scans + 1}`)
-  return { positions: positions.slice(0, n * 3), normals: null, count: n, format: `ptx, ${scans} scan${scans === 1 ? '' : 's'}` }
+  return { positions: pos.done(), normals: null, count: pos.n / 3, format: `ptx, ${scans} scan${scans === 1 ? '' : 's'}` }
 }
 
-/** Normals all zero (or missing) are no normals. */
+// PCD (the Point Cloud Library's): a header of FIELDS, SIZE, TYPE, COUNT,
+// WIDTH, HEIGHT, POINTS, ending with its DATA line, then the points as text
+// (ascii), as packed little-endian records (binary), or LZF-compressed a field
+// at a time (binary_compressed). A point of an organised cloud the camera got
+// nothing back for is NaN: left out.
+const PCD_TYPES = {
+  F4: 'getFloat32', F8: 'getFloat64', I1: 'getInt8', I2: 'getInt16', I4: 'getInt32', U1: 'getUint8', U2: 'getUint16', U4: 'getUint32',
+}
+
+const isPcdHead = (head) => /^(\s*#[^\n]*\n)*\s*(VERSION|FIELDS)\s/.test(head.subarray(0, 4096).toString('latin1'))
+
+function pcdHeaderOf(head) {
+  const text = head.toString('latin1')
+  const h = {}
+  let at = 0
+  for (;;) {
+    const end = text.indexOf('\n', at)
+    if (end < 0) throw new Error('PCD header has no DATA line')
+    const line = text.slice(at, end).trim()
+    at = end + 1
+    if (!line || line.startsWith('#')) continue
+    const [key, ...rest] = line.split(/\s+/)
+    h[key.toUpperCase()] = rest
+    if (key.toUpperCase() === 'DATA') break
+  }
+  const fields = h.FIELDS ?? []
+  const n = fields.length
+  const size = (h.SIZE ?? []).map(Number)
+  const type = h.TYPE ?? []
+  const count = h.COUNT ? h.COUNT.map(Number) : fields.map(() => 1)
+  if (!n || size.length !== n || type.length !== n || count.length !== n) throw new Error('PCD header: FIELDS, SIZE, TYPE and COUNT do not match')
+  const width = Number(h.WIDTH?.[0] ?? 0)
+  const height = Number(h.HEIGHT?.[0] ?? 1)
+  const points = h.POINTS ? Number(h.POINTS[0]) : width * height
+  if (!Number.isInteger(points) || points < 0) throw new Error('PCD header: POINTS is not a count')
+  const layout = []
+  let offset = 0
+  let column = 0
+  for (let i = 0; i < n; i++) {
+    layout.push({ name: fields[i], size: size[i], type: type[i].toUpperCase(), count: count[i], offset, column })
+    offset += size[i] * count[i]
+    column += count[i]
+  }
+  return { layout, stride: offset, points, data: (h.DATA[0] ?? '').toLowerCase(), dataStart: at }
+}
+
+/** LZF, as PCL's binary_compressed writes it (liblzf's format). */
+export function lzfDecompress(input, outLength) {
+  const out = Buffer.alloc(outLength)
+  let ip = 0
+  let op = 0
+  const bad = () => new Error('PCD file: its compressed points do not decompress')
+  while (ip < input.length) {
+    let ctrl = input[ip++]
+    if (ctrl < 32) {
+      ctrl++
+      if (op + ctrl > outLength || ip + ctrl > input.length) throw bad()
+      input.copy(out, op, ip, ip + ctrl)
+      op += ctrl
+      ip += ctrl
+    } else {
+      let len = ctrl >> 5
+      let ref = op - ((ctrl & 0x1f) << 8) - 1
+      if (len === 7) len += input[ip++]
+      ref -= input[ip++]
+      len += 2
+      if (ref < 0 || op + len > outLength || ip > input.length) throw bad()
+      for (let k = 0; k < len; k++) out[op++] = out[ref++]
+    }
+  }
+  if (op !== outLength) throw bad()
+  return out
+}
+
+function readPcd(src, head) {
+  const { layout, stride, points: n, data, dataStart } = pcdHeaderOf(head)
+  const field = (name) => layout.find((f) => f.name === name)
+  const xyz = ['x', 'y', 'z'].map(field)
+  if (xyz.some((f) => !f)) throw new Error('PCD points have no x, y, z')
+  const nf = ['normal_x', 'normal_y', 'normal_z'].map(field)
+  const withNormals = nf.every(Boolean)
+  const want = withNormals ? [...xyz, ...nf] : xyz
+  const pos = new Floats(n)
+  const nrm = withNormals ? new Floats(n) : null
+  const put = (x, y, z, a, b, c) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return
+    pos.push(x, y, z)
+    if (nrm) nrm.push(a, b, c)
+  }
+  if (data === 'ascii') {
+    const col = want.map((f) => f.column)
+    let i = 0
+    if (n > 0) {
+      eachLine(src, dataStart, (line) => {
+        const t = line.trim()
+        if (!t) return
+        const f = t.split(/\s+/)
+        const v = col.map((c) => Number(f[c]))
+        put(v[0], v[1], v[2], v[3], v[4], v[5])
+        return ++i < n
+      })
+    }
+    if (i < n) throw new Error(`PCD file ends after ${i} of its ${n} points`)
+  } else if (data === 'binary' || data === 'binary_compressed') {
+    for (const f of want) {
+      if (!PCD_TYPES[`${f.type}${f.size}`]) throw new Error(`PCD field ${f.name} is ${f.type}${f.size}: not a type this reads`)
+    }
+    const get = want.map((f) => PCD_TYPES[`${f.type}${f.size}`])
+    const v = new Float64Array(6)
+    const s = byteStream(src, dataStart)
+    if (data === 'binary') {
+      const off = want.map((f) => f.offset)
+      for (let i = 0; i < n; ) {
+        if (!s.need(stride)) throw new Error(`PCD file ends after ${i} of its ${n} points`)
+        const dv = s.view
+        const m = Math.min(n - i, Math.floor((s.len - s.at) / stride))
+        for (let k = 0, at = s.at; k < m; k++, i++, at += stride) {
+          for (let a = 0; a < want.length; a++) v[a] = dv[get[a]](at + off[a], true)
+          put(v[0], v[1], v[2], v[3], v[4], v[5])
+        }
+        s.at += m * stride
+      }
+    } else {
+      // One block: its compressed and whole lengths, then the fields one after another, each for every point.
+      if (!s.need(8)) throw new Error('PCD file ends before its compressed points')
+      const packed = s.view.getUint32(s.at, true)
+      const whole = s.view.getUint32(s.at + 4, true)
+      s.at += 8
+      if (whole !== stride * n) throw new Error('PCD file: its compressed points are not the size its header says')
+      if (!s.need(packed)) throw new Error('PCD file ends partway through its compressed points')
+      const raw = lzfDecompress(s.buf.subarray(s.at, s.at + packed), whole)
+      const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
+      // Field f's values for all points start at its offset × n, each point's after the one before.
+      const base = want.map((f) => f.offset * n)
+      const step = want.map((f) => f.size * f.count)
+      for (let i = 0; i < n; i++) {
+        for (let a = 0; a < want.length; a++) v[a] = dv[get[a]](base[a] + i * step[a], true)
+        put(v[0], v[1], v[2], v[3], v[4], v[5])
+      }
+    }
+  } else throw new Error(`PCD DATA ${data || '(none)'}: not a format this reads (ascii, binary and binary_compressed are)`)
+  const count = pos.n / 3
+  return { positions: pos.done(), normals: usableNormals(nrm?.done() ?? null, count), count, format: `pcd ${data}` }
+}
+
+/** Normals all zero (or missing) are no normals; nor are they where any is not a number. */
 function usableNormals(normals, n) {
   if (!normals) return null
+  for (let i = 0; i < n * 3; i++) if (!Number.isFinite(normals[i])) return null
   let ok = 0
   for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 1000))) {
     if (Math.hypot(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]) > 0.5) ok++
@@ -212,9 +482,24 @@ function usableNormals(normals, n) {
   return ok > 0 ? normals : null
 }
 
+/**
+ * A point-cloud file's points (and normals, where it has them): PLY, PCD, PTX,
+ * or text (ASC, XYZ, PTS, TXT). Read a chunk at a time, so its size is bound
+ * by the memory its points take, not by the longest Buffer or string.
+ */
 export function readPointCloud(file) {
-  const buf = fs.readFileSync(file)
-  const cloud = buf.subarray(0, 3).toString('latin1') === 'ply' ? readPly(buf) : path.extname(file).toLowerCase() === '.ptx' ? readPtx(buf) : readText(buf)
+  const src = sourceOf(file)
+  let cloud
+  try {
+    const head = headOf(src)
+    const ext = path.extname(file).toLowerCase()
+    if (head.subarray(0, 3).toString('latin1') === 'ply') cloud = readPly(src, head)
+    else if (ext === '.ptx') cloud = readPtx(src, head)
+    else if (ext === '.pcd' || isPcdHead(head)) cloud = readPcd(src, head)
+    else cloud = readText(src, head)
+  } finally {
+    src.close()
+  }
   if (cloud.count < 100) throw new Error(`${path.basename(file)} has only ${cloud.count} points: not a scan`)
   return cloud
 }

@@ -10,12 +10,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
-import { cloudToSplats } from './pointcloud.js'
-import { closeCloud, writeMeshStl } from './closecloud.js'
+import { checkStlApart, closeCloudApart, cloudToSplatsApart } from './cloudwork.js'
 import { closeOpenChains, compareScore, faceExtents, profileAngle, profileCombos, sketchSamples, solidRegions, turnedAxis } from './profile.js'
 import { drillScanHoles } from './scanholes.js'
 import { readCloudPly } from './scancheck.js'
-import { checkStl } from './verify.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
@@ -52,6 +50,12 @@ const AXES = [
 export function safeName(s) {
   const base = path.basename(String(s || 'part').replace(/\\/g, '/'))
   return base.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'part'
+}
+
+/** The files a run makes in input/ from a point cloud for the engine: its triangles to wrap, and the skin closed by its normals. */
+export function cloudMadeFiles(inputDir, cloudFile) {
+  const stem = safeName(cloudFile)
+  return [path.join(inputDir, `${stem}-points.stl`), path.join(inputDir, `${stem}-closed.stl`)]
 }
 
 /** T from the user, the settings, or the scan: sheet metal 0.2, else 3 σ of the scan, at least 0.1. */
@@ -140,6 +144,28 @@ function reviewerConfigured(settings) {
  * Returns the result object written to result.json.
  */
 export async function runPipeline(job, ctx) {
+  try {
+    return await runJob(job, ctx)
+  } finally {
+    // A run that failed or was cancelled before the wrap leaves no triangles made for the engine behind: twice the cloud's size.
+    removeCloudMade(path.join(job.dir, 'input'))
+  }
+}
+
+/** The files made from the point clouds in input/ (cloudMadeFiles), gone. */
+function removeCloudMade(inputDir) {
+  let files
+  try {
+    files = fs.readdirSync(inputDir).map((f) => path.join(inputDir, f)).filter((f) => fs.statSync(f).isFile())
+  } catch {
+    return []
+  }
+  const made = classifyInputs(files).clouds.flatMap((c) => cloudMadeFiles(inputDir, c)).filter((f) => files.includes(f))
+  for (const f of made) fs.rmSync(f, { force: true })
+  return made
+}
+
+async function runJob(job, ctx) {
   const { engine, settings, log, stage, signal } = ctx
   const event = ctx.event ?? (() => {})
   const s = settings.get()
@@ -185,6 +211,9 @@ export async function runPipeline(job, ctx) {
 
   // ---- ingest
   stage('ingest', 2)
+  // Triangles an earlier run made from a point cloud and did not get to remove (the app was
+  // stopped partway): the cloud is meshed again, and they are not taken for a mesh the user dropped.
+  removeCloudMade(inputDir)
   const files = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
   const picked = classifyInputs(files)
   let scanFile = picked.mesh
@@ -195,7 +224,8 @@ export async function runPipeline(job, ctx) {
   let cloud = null
   if (!scanFile && picked.cloud) {
     // Points only: each becomes a small triangle in its tangent plane, wrapped into one skin after opening.
-    cloud = cloudToSplats(picked.cloud, path.join(inputDir, `${safeName(picked.cloud)}-points.stl`), { log })
+    // In a worker (cloudwork.js): seconds to minutes of arithmetic the service's thread stays free of.
+    cloud = await cloudToSplatsApart(picked.cloud, cloudMadeFiles(inputDir, picked.cloud)[0], { log, signal })
     scanFile = cloud.file
     result.cloud = { from: path.basename(picked.cloud), points: cloud.points, read: cloud.read, normals: cloud.normals, spacing: cloud.spacing }
   }
@@ -231,6 +261,7 @@ export async function runPipeline(job, ctx) {
   if (cloud) {
     stage('wrap', 10)
     let w = null
+    const [splatFile, closedFile] = cloudMadeFiles(inputDir, picked.cloud)
     try {
       w = await wrapCloud({ cloud, call, tryCall, log })
     } catch (err) {
@@ -238,16 +269,20 @@ export async function runPipeline(job, ctx) {
       // file's normals the cloud is closed here instead (closecloud.js), across that side.
       if (cloud.normals !== 'file' || signal?.aborted) throw err
       log(`${err.message.split(':')[0]}. Closing it by its normals instead`)
-      const closed = closeCloud(cloud.data)
-      const file = path.join(inputDir, `${safeName(picked.cloud)}-closed.stl`)
-      writeMeshStl(file, closed)
-      const reopened = await call('scan_open', { path: file, discard: true, units: units.units })
+      const closed = await closeCloudApart(cloud.data, closedFile, { signal })
+      const reopened = await call('scan_open', { path: closedFile, discard: true, units: units.units })
       const mm = MM_PER[units.units] ?? 1
-      w = { closed: true, triangles: closed.triangles.length / 3, cell: Number((closed.cell * mm).toFixed(3)), inferred: Number((closed.inferredArea * mm * mm).toFixed(0)) }
+      w = { closed: true, triangles: closed.triangles, cell: Number((closed.cell * mm).toFixed(3)), inferred: Number((closed.inferredArea * mm * mm).toFixed(0)) }
       result.scan = reopened.json?.scan ?? result.scan
-      result.scanFile = path.basename(file)
+      result.scanFile = path.basename(closedFile)
       log(`Closed the point cloud: ${w.triangles.toLocaleString('en')} triangles, ${w.inferred} mm² drawn where there were no points`)
+    } finally {
+      // The engine holds the wrapped (or closed) skin now: the triangles made for it, twice the
+      // cloud's size, go. The cloud stays, for a run again; the report names the file only.
+      for (const f of [splatFile, closedFile]) fs.rmSync(f, { force: true })
     }
+    // The points were for the wrap and the close: not held through the hours of modelling after.
+    cloud.data = null
     result.cloud.wrap = w
     result.scan = { ...result.scan, triangles: w.triangles }
     result.prep.push(
@@ -891,7 +926,7 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   if (exportStl) {
     // ---- verify, independently of the engine
     stage('verify', 95)
-    const v = checkStl(stlFile)
+    const v = await checkStlApart(stlFile)
     // The bodies' volume to hold the STL against: all of them — not the piece's
     // alone, nor with threads loosened to print, which the bodies are not.
     const bodyVolume = pc || result.printable?.threads ? 0 : (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)

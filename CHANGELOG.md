@@ -7,6 +7,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Point clouds: files of any size, binary PCD, and the app answers while
+  one is meshed** (AUDIT R6, R13, O6, O8, O9). A point cloud is read 16 MB
+  at a time: a 2.3 GB binary PLY, which failed, reads in under a second,
+  and a text cloud past 512 MB, which failed too, reads. A text cloud takes
+  a quarter of the memory it did (3 million points: 848 → 217 MB) and about
+  half the time. PCD files are read by their header, binary and compressed
+  ones too; a binary PCD used to fail as "only N points". Reading, thinning
+  and normals, closing a cloud by its normals, and the STL check run in a
+  worker thread, so the window and its requests no longer wait for them
+  (400,000 points held them 14 s). A job keeps no copy of the triangles made
+  for the engine, twice the cloud's size, once they are wrapped; and a run
+  again meshes the cloud again instead of opening those triangles as the scan.
+
 - **Marker dots are no longer found on scans that have none, and come
   off a large scan in one pass** (AUDIT O3). Bumps on a cast or scanned
   surface were taken for dots and cut out: 1 on the Artec gear, 4 on the

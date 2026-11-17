@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The point cloud's heavy stages in a worker thread: reading it, thinning it
+// and estimating its normals (cloudToSplats), closing it round its normals
+// (closeCloud) and checking the exported STL (checkStl). Each takes 5 to 25 s
+// on a large scan; on the service's own thread — in the desktop app, the
+// app's main process — no request was answered meanwhile and the window's
+// menus waited. The work and its results are the same as on that thread: the
+// points come back as typed arrays handed over, not copied.
+
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { cloudToSplats } from './pointcloud.js'
+import { closeCloud, writeMeshStl } from './closecloud.js'
+import { checkStl } from './verify.js'
+
+const TASKS = {
+  splats: ({ input, outFile, maxPoints }, log) => {
+    const r = cloudToSplats(input, outFile, { log, ...(maxPoints ? { maxPoints } : {}) })
+    return { result: r, transfer: [r.data.positions.buffer, r.data.normals.buffer] }
+  },
+  close: ({ data, file }) => {
+    const closed = closeCloud(data)
+    writeMeshStl(file, closed)
+    return { result: { triangles: closed.triangles.length / 3, cell: closed.cell, spacing: closed.spacing, inferredArea: closed.inferredArea } }
+  },
+  check: ({ file }) => ({ result: checkStl(file) }),
+}
+
+/** One task in a worker of its own; its log lines passed on as they come. Cancelling stops the worker. */
+function apart(task, args, { log = () => {}, signal, transfer = [] } = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
+    const w = new Worker(new URL(import.meta.url), { workerData: { cloudTask: task, args }, transferList: [...new Set(transfer)] })
+    let settled = false
+    const settle = (fn, v) => {
+      if (settled) return
+      settled = true
+      signal?.removeEventListener('abort', onAbort)
+      fn(v)
+    }
+    const onAbort = () => {
+      w.terminate()
+      settle(reject, Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    w.on('message', (m) => {
+      if (m.log !== undefined) log(m.log)
+      else if (m.error !== undefined) settle(reject, new Error(m.error))
+      else settle(resolve, m.result)
+    })
+    w.once('error', (err) => settle(reject, err))
+    w.once('exit', (code) => settle(reject, new Error(`The point-cloud worker stopped before it finished (exit ${code})`)))
+  })
+}
+
+/** cloudToSplats (pointcloud.js), off the service's thread. */
+export const cloudToSplatsApart = (input, outFile, { log, signal, maxPoints } = {}) => apart('splats', { input, outFile, maxPoints }, { log, signal })
+
+/**
+ * closeCloud (closecloud.js) written as an STL, off the service's thread:
+ * { triangles (a count), cell, spacing, inferredArea }. The cloud's arrays
+ * are copied over, so the caller's stay whole.
+ */
+export const closeCloudApart = (data, file, { signal } = {}) => apart('close', { data, file }, { signal })
+
+/** checkStl (verify.js), off the service's thread. */
+export const checkStlApart = (file, { signal } = {}) => apart('check', { file }, { signal })
+
+// Run as that worker.
+if (!isMainThread && workerData?.cloudTask) {
+  try {
+    const { result, transfer } = TASKS[workerData.cloudTask](workerData.args, (line) => parentPort.postMessage({ log: line }))
+    parentPort.postMessage({ result }, [...new Set(transfer ?? [])])
+  } catch (err) {
+    parentPort.postMessage({ error: err.message })
+  }
+}

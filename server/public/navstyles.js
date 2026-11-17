@@ -20,6 +20,8 @@
 //
 // Kept in every style, as the app's own: 0–6 the standard views and F to fit.
 
+import { mark } from './i18n.js'
+
 /** The buttons in MouseEvent.buttons. */
 const LEFT = 1
 const RIGHT = 2
@@ -28,28 +30,28 @@ const MIDDLE = 4
 export const MOUSE_STYLES = {
   scan2cad: {
     label: 'Scan2CAD',
-    help: 'middle-drag turns, right-drag or Ctrl + middle-drag pans, the wheel zooms',
+    help: mark('middle-drag turns, right-drag or Ctrl + middle-drag pans, the wheel zooms'),
     zoomAtPointer: false,
     wheelAwayZoomsOut: false,
     wheelDoubleClickFits: false,
   },
   fusion: {
     label: 'Fusion',
-    help: 'middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit',
+    help: mark('middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit'),
     zoomAtPointer: true,
     wheelAwayZoomsOut: false,
     wheelDoubleClickFits: true,
   },
   solidworks: {
     label: 'SolidWorks',
-    help: 'middle-drag turns, Ctrl + middle-drag pans, Shift + middle-drag zooms, the wheel zooms at the pointer (rolled away, out); double-click the wheel to fit; Ctrl + 1–7 the standard views, Z / Shift + Z zoom, the arrows turn (Shift 90°, Ctrl pans)',
+    help: mark('middle-drag turns, Ctrl + middle-drag pans, Shift + middle-drag zooms, the wheel zooms at the pointer (rolled away, out); double-click the wheel to fit; Ctrl + 1–7 the standard views, Z / Shift + Z zoom, the arrows turn (Shift 90°, Ctrl pans)'),
     zoomAtPointer: true,
     wheelAwayZoomsOut: true,
     wheelDoubleClickFits: true,
   },
   freecad: {
     label: 'FreeCAD',
-    help: 'middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer; V then F fits',
+    help: mark('middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer; V then F fits'),
     zoomAtPointer: true,
     wheelAwayZoomsOut: false,
     wheelDoubleClickFits: false,

@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Ten languages:** German, French, Spanish, Italian, Portuguese
+  (Brazil), Polish, Japanese, Simplified Chinese and Korean beside
+  English, chosen in Settings or this computer's. The page, the setup, the
+  tray menu and notifications, the inspection PDF and the AI model's notes
+  follow it; the activity log and the Markdown report stay English.
+  Translated by Claude, not yet reviewed by native speakers.
 - **Mouse styles and view keys** in the 3D view: Scan2CAD (the default,
   now middle-drag turns, right-drag pans), Fusion, SolidWorks or FreeCAD,
   remembered; keys 0–6 for the standard views, F to fit.

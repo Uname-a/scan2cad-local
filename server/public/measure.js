@@ -4,6 +4,8 @@
 // radius and diameter). Points are in the part's axes, mm. Plain maths, no
 // three.js, so the server's tests check it.
 
+import { t } from './i18n.js'
+
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k]
@@ -54,8 +56,8 @@ export function measure(kind, pts) {
   }
   if (kind === 'angle') {
     const deg = angle(pts[0], pts[1], pts[2])
-    return deg === null ? null : { kind, pts, value: deg, text: `${deg.toFixed(1)}°`, detail: `at the second point; ${(180 - deg).toFixed(1)}° the other way round`, at: pts[1] }
+    return deg === null ? null : { kind, pts, value: deg, text: `${deg.toFixed(1)}°`, detail: t('at the second point; {deg}° the other way round', { deg: (180 - deg).toFixed(1) }), at: pts[1] }
   }
   const c = circle(pts[0], pts[1], pts[2])
-  return c ? { kind, pts, value: c.d, text: `Ø${c.d.toFixed(2)} mm`, detail: `R${c.r.toFixed(2)} · centre (${c.centre.map((v) => v.toFixed(2)).join(', ')})`, at: c.centre, circle: c } : null
+  return c ? { kind, pts, value: c.d, text: `Ø${c.d.toFixed(2)} mm`, detail: t('R{r} · centre ({at})', { r: c.r.toFixed(2), at: c.centre.map((v) => v.toFixed(2)).join(', ') }), at: c.centre, circle: c } : null
 }

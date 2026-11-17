@@ -284,6 +284,12 @@ model cannot make leaves the part as it was and says why. It takes up to
 
 ### Optional settings
 
+- **Language**: beside the Settings title. English, Deutsch, Français,
+  Español, Italiano, Português (Brasil), Polski, 日本語, 简体中文 or 한국어;
+  Automatic follows this computer. The page, the setup, the tray menu and
+  notifications (from the next start), the inspection PDF and the AI
+  model's notes follow it; the activity log and the Markdown report stay
+  English.
 - **Second opinion**: a second model, from any provider, reviews the finished
   part against the deviation map and pictures. It suggests corrections, which
   the first model checks with measurements and applies. It runs once, only
@@ -336,7 +342,16 @@ npm --prefix desktop start # the desktop app from source
 node server/src/main.js --open   # the service alone; the engine page then runs in your Chrome/Edge
 npm --prefix server test   # unit tests
 node server/bench/run.mjs --port 8470 --token <token>  # the reference bench, against a running app
+node server/scripts/i18n-extract.mjs  # gather the page's English into server/public/locales/en.json
 ```
+
+Translations: English is the source. The page's HTML is translated as it
+stands (an element marked `data-i18n-html` whole, with its markup; one marked
+`data-i18n-skip` not at all), and the code passes its words through `t()`,
+`tn()` for a count, or `mark()` for a word shown later
+(`server/public/i18n.js`). After changing a text, run the extract script; it
+lists what each language lacks, and `server/test/i18n.test.js` fails until
+`server/public/locales/<code>.json` has it, with the same {names} and tags.
 
 Layout:
 

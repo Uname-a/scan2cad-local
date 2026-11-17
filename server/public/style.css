@@ -216,3 +216,6 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .prov.meas { color: var(--ok); border-color: var(--ok); }
 .prov.part { color: var(--warn); border-color: var(--warn); }
 .prov.inf { color: #d9861a; border-color: #d9861a; }
+/* The language, beside the settings' title. */
+.settings header .lang { display: flex; align-items: center; gap: 6px; margin: 0 12px 0 auto; font-size: 13px; }
+.settings header .lang select { width: auto; }

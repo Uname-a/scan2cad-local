@@ -10,6 +10,7 @@ import crypto from 'node:crypto'
 import { SETTINGS_FILE } from './config.js'
 import { PROVIDERS } from './providers.js'
 import { writeFileAtomic } from './atomic.js'
+import { LANGUAGES } from '../public/i18n.js'
 
 /** A job's model turns: at most 70, which bounds what one part can cost. */
 export const MAX_STEPS = 70
@@ -50,6 +51,8 @@ export const DEFAULTS = {
   inbox: { enabled: true, folder: '' },
   /** The AI model's setup (setup.html, run by the installer or on first start): done, and what was chosen. */
   setup: { done: false, choice: null, at: null },
+  /** The app's language: auto (this computer's, else English) or one of public/i18n.js LANGUAGES. */
+  ui: { language: 'auto' },
 }
 
 function deepMerge(base, over) {
@@ -206,6 +209,7 @@ export class Settings {
     // A print clearance from 0 to 1 mm; anything else back to the default.
     const pc = Number(this.data.pipeline.printClearanceMm)
     this.data.pipeline.printClearanceMm = Number.isFinite(pc) && pc >= 0 && pc <= 1 ? pc : 0.15
+    if (this.data.ui.language !== 'auto' && !LANGUAGES.some((l) => l.code === this.data.ui.language)) this.data.ui.language = 'auto'
     this.save()
     return this.publicView()
   }

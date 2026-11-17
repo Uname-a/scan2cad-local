@@ -268,6 +268,19 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   Requests with a foreign Host or Origin are refused, and the service's API
   needs a token made at each launch, which the app's windows carry as a
   cookie, so other programs and users on the computer cannot drive it.
+- **Ten languages:** English, German, French, Spanish, Italian, Portuguese
+  (Brazil), Polish, Japanese, Simplified Chinese and Korean, picked beside
+  Settings' title or this computer's by default.
+  - The page, the setup, the tray menu and notifications, and the
+    inspection PDF are in it.
+  - The AI model writes the notes the person reads in it: its summary,
+    assumptions, inferred regions and choices.
+  - Still English: the activity log, the Markdown report, the scan check's
+    lines and other messages the service writes.
+  - English is the source (`server/public/locales/en.json`, gathered by
+    `server/scripts/i18n-extract.mjs`); a test holds every language to it,
+    with the same {names} and tags. Translated by Claude, not yet reviewed
+    by native speakers.
 
 ### Licensing
 - The app is proprietary. Banana Scan stays AGPL as a separate program, its
@@ -317,6 +330,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 | 1 | **The built-in route: an open section, and turned parts** | app | Found by the bench. A side section of a part whose underside was not scanned is open, so the route keeps only the cut it can close (the bracket gets its upright, not its L); a turned part needs a revolve, not an extrude (the shaft); a single section misses a bore where it was not scanned (the flange). Close an open section along the scan's bounds; try a revolve about a fitted axis. |
 
 Done since the review:
+- **More languages** (was Next 2): ten in all.
 - **Camera presets and view keys** (was Next 2).
 - **RAM speed read on Linux and macOS** (was Next 1).
 - **Section view with a DXF** (was Next 1).
@@ -358,17 +372,16 @@ Done since the review:
 | # | Feature | Where | From | Notes |
 |---|---|---|---|---|
 | 1 | **Code-signed installers** | app | Here | No SmartScreen warning. |
-| 2 | **More languages** | app | Revo | Revo Design ships ten. |
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 3 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 4 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 5 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 6 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 7 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 8 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 2 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
+| 3 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 4 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 5 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 6 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 7 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

@@ -5,6 +5,7 @@
 // model. Run by the installer (?installer), on first start, and from Settings.
 
 import { frontierFirst } from './frontier.js'
+import { t, loadLanguage, translatePage, pickLanguage } from './i18n.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -28,28 +29,37 @@ let busy = false
 let finished = false
 
 const choice = () => document.querySelector('input[name="choice"]:checked').value
+const pill = (cls, text) => `<span class="pill ${cls}">${esc(text)}</span>`
 
 function hwLine(hw) {
   const g = hw.usable?.gpu
   const m = hw.memory
   const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM`
-  return `${g ? `${esc(g.name)} · ${gb(g.vramBytes)}${g.unified ? ' unified memory' : ''} · ` : ''}${esc(hw.cpu)} · ${ram}`
+  return `${g ? `${esc(g.name)} · ${gb(g.vramBytes)}${g.unified ? ` ${esc(t('unified memory'))}` : ''} · ` : ''}${esc(hw.cpu)} · ${ram}`
 }
 
 function tags(plan, extra = '') {
-  if (!plan || plan.fit === 'no') return '<span class="pill bad">too large for this computer</span>'
-  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? 'GPU + experts in RAM' : plan.fit === 'partial' ? 'GPU + RAM' : 'CPU only'
+  if (!plan || plan.fit === 'no') return pill('bad', t('too large for this computer'))
+  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? t('GPU + experts in RAM') : plan.fit === 'partial' ? 'GPU + RAM' : t('CPU only')
   const slow = plan.minutesPerPart > (local?.budgetMinutes ?? 30)
-  return `<span class="pill ${plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : ''}">${where}</span><span class="pill ${slow ? 'warn' : ''}">~${plan.tokensPerSecond} tokens/s · ~${plan.minutesPerPart} min a part</span>${extra}`
+  return `${pill(plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : '', where)}${pill(slow ? 'warn' : '', t('~{tps} tokens/s · ~{min} min a part', { tps: plan.tokensPerSecond, min: plan.minutesPerPart }))}${extra}`
 }
 
 /** The models offered: the ones already here (no download), then the catalogue's that fit, the recommended first. */
 function offered() {
   const here = (local.installed ?? []).filter((m) => m.runtime === 'builtin' && m.plan?.fit !== 'no')
-  const rows = here.map((m) => ({ kind: 'installed', id: m.id, label: m.name, plan: m.plan, vision: m.vision, catalogue: m.catalogue, meta: `Already on this computer${m.source && m.source !== 'downloaded' ? ` (from ${m.source})` : ''}` }))
+  const rows = here.map((m) => ({
+    kind: 'installed',
+    id: m.id,
+    label: m.name,
+    plan: m.plan,
+    vision: m.vision,
+    catalogue: m.catalogue,
+    meta: m.source && m.source !== 'downloaded' ? t('Already on this computer (from {source})', { source: m.source }) : t('Already on this computer'),
+  }))
   for (const s of local.suggestions ?? []) {
     if (!s.hf || s.plan.fit === 'no' || here.some((m) => m.catalogue === s.id)) continue
-    rows.push({ kind: 'download', id: s.id, label: s.label, plan: s.plan, vision: s.vision, catalogue: s.id, sizeBytes: s.sizeBytes, meta: `${gb(s.sizeBytes)} download, checked against its SHA-256 · ${s.note}` })
+    rows.push({ kind: 'download', id: s.id, label: s.label, plan: s.plan, vision: s.vision, catalogue: s.id, sizeBytes: s.sizeBytes, meta: `${t('{size} download, checked against its SHA-256', { size: gb(s.sizeBytes) })} · ${s.note}` })
   }
   // The recommended first, then what is already here, then what does a part in time, then the slow.
   const rec = local.recommended
@@ -64,19 +74,20 @@ function renderRunner() {
   box.classList.remove('warn')
   if (!runner.present) {
     box.classList.add('warn')
-    box.innerHTML = 'The local runner is missing from this installation. Install Scan2CAD Local again to run models on this computer, or choose a cloud provider.'
+    box.textContent = t('The local runner is missing from this installation. Install Scan2CAD Local again to run models on this computer, or choose a cloud provider.')
     return
   }
   if (runner.missing) {
     box.classList.add('warn')
     const vendor = { nvidia: 'NVIDIA', amd: 'AMD', intel: 'Intel' }[runner.missing.vendor] ?? 'GPU'
-    box.innerHTML = `<b>GPU parts missing.</b> <span>${esc(runner.missing.why)}</span>
-      <span class="row">${runner.missing.driverUrl ? `<a class="btn" href="${esc(runner.missing.driverUrl)}" target="_blank" rel="noopener">Get the ${vendor} driver</a>` : ''}<button type="button" id="su-recheck" class="ghost">Check again</button></span>`
+    box.innerHTML = `<b>${esc(t('GPU parts missing.'))}</b> <span>${esc(runner.missing.why)}</span>
+      <span class="row">${runner.missing.driverUrl ? `<a class="btn" href="${esc(runner.missing.driverUrl)}" target="_blank" rel="noopener">${esc(t('Get the {vendor} driver', { vendor }))}</a>` : ''}<button type="button" id="su-recheck" class="ghost">${esc(t('Check again'))}</button></span>`
     $('#su-recheck').onclick = () => load(true)
     return
   }
   const gpu = runner.devices[0]
-  box.innerHTML = `<span><span class="pill ok">ready</span> Local runner (llama.cpp ${esc(runner.build ?? '')})${gpu ? ` · GPU: ${esc(gpu.name)} through ${esc(gpu.backend)}` : ' · CPU'}</span>`
+  const what = t('Local runner (llama.cpp {build})', { build: runner.build ?? '' })
+  box.innerHTML = `<span>${pill('ok', t('ready'))} ${esc(what)}${gpu ? ` · ${esc(t('GPU: {name} through {backend}', { name: gpu.name, backend: gpu.backend }))}` : ' · CPU'}</span>`
 }
 
 /** The cloud part: providers that take a key, the key's state, the models once the key is checked. */
@@ -95,28 +106,28 @@ function renderCloud() {
   const a = $('#su-keyurl')
   a.hidden = !p.keyUrl
   if (p.keyUrl) a.href = p.keyUrl
-  const where = { system: `kept encrypted by ${app.settings.vault}`, plain: 'written as plain text', env: 'from the environment' }
+  const where = { system: t('kept encrypted by {vault}', { vault: app.settings.vault }), plain: t('written as plain text'), env: t('from the environment') }
   $('#su-key-state').textContent =
     k?.storage === 'locked'
-      ? 'A key saved here before cannot be opened by this computer’s secure store: paste it again.'
+      ? t('A key saved here before cannot be opened by this computer’s secure store: paste it again.')
       : k?.hasKey
-        ? `Saved key …${k.last4}, ${where[k.storage] ?? 'saved'}. Paste another to replace it.`
-        : 'No key yet.'
+        ? t('Saved key …{last4}, {where}. Paste another to replace it.', { last4: k.last4, where: where[k.storage] ?? t('saved') })
+        : t('No key yet.')
   $('#su-vault').textContent = app.settings.vault
-    ? `The key is kept encrypted by ${app.settings.vault}: only your account on this computer can read it, and it is sent only to ${p.label}.`
-    : 'This system has no secure store: the key is written as plain text in the settings file, readable by your account. It is sent only to the provider.'
+    ? t('The key is kept encrypted by {vault}: only your account on this computer can read it, and it is sent only to {provider}.', { vault: app.settings.vault, provider: p.label })
+    : t('This system has no secure store: the key is written as plain text in the settings file, readable by your account. It is sent only to the provider.')
   const m = $('#su-cmodel')
   if (cloudModels) {
     const { suggested, rest } = frontierFirst(cloudModels)
     const want = m.value || app.settings.llm.model || suggested[0]?.id || p.defaultModel || ''
     const option = (x) => `<option value="${esc(x.id)}">${esc(x.name && x.name !== x.id ? `${x.name} — ${x.id}` : x.id)}</option>`
     m.innerHTML = suggested.length
-      ? `<optgroup label="Suggested: frontier models">${suggested.map(option).join('')}</optgroup><optgroup label="All models">${rest.map(option).join('')}</optgroup>`
+      ? `<optgroup label="${esc(t('Suggested: frontier models'))}">${suggested.map(option).join('')}</optgroup><optgroup label="${esc(t('All models'))}">${rest.map(option).join('')}</optgroup>`
       : rest.map(option).join('')
     if ([...m.options].some((o) => o.value === want)) m.value = want
     m.disabled = busy || finished
   } else {
-    m.innerHTML = `<option value="">${k?.hasKey ? 'check the key to list its models' : 'paste a key and check it to list its models'}</option>`
+    m.innerHTML = `<option value="">${esc(k?.hasKey ? t('check the key to list its models') : t('paste a key and check it to list its models'))}</option>`
     m.disabled = true
   }
 }
@@ -130,16 +141,16 @@ async function checkKey() {
   const key = $('#su-key').value.trim()
   $('#su-error').hidden = true
   $('#su-check').disabled = true
-  $('#su-key-state').textContent = 'Checking…'
+  $('#su-key-state').textContent = t('Checking…')
   try {
     const r = await api('/api/check-key', { method: 'POST', body: JSON.stringify({ provider: id, apiKey: key }) })
     app.settings = r.settings
     $('#su-key').value = ''
     cloudModels = r.models.filter((m) => m.tools !== false)
-    if (!cloudModels.length) throw new Error('the key works, but this provider lists no model that can use tools.')
+    if (!cloudModels.length) throw new Error(t('the key works, but this provider lists no model that can use tools.'))
   } catch (err) {
     cloudModels = null
-    showError(`The key could not be checked: ${err.message}`)
+    showError(t('The key could not be checked: {error}', { error: err.message }))
   } finally {
     $('#su-check').disabled = false
     render()
@@ -157,7 +168,7 @@ function render() {
   for (const o of sel.options) o.disabled = o.value !== 'auto' && !(local.devices ?? []).includes(o.value)
   sel.value = local.device ?? 'auto'
   const r = local.recommendation
-  $('#su-why').textContent = r ? `${local.device === 'auto' ? 'Auto picks' : 'The pick is'} ${r.text}` : 'No model runs well enough on this computer: a cloud provider will do better.'
+  $('#su-why').textContent = r ? `${local.device === 'auto' ? t('Auto picks') : t('The pick is')} ${r.text}` : t('No model runs well enough on this computer: a cloud provider will do better.')
   const rows = offered()
   if (!picked || !rows.some((x) => x.kind === picked.kind && x.id === picked.id)) {
     const first = rows[0]
@@ -169,12 +180,12 @@ function render() {
           const sel = picked && picked.kind === x.kind && picked.id === x.id
           return `<li class="model ${sel ? 'sel' : ''}" data-kind="${x.kind}" data-id="${esc(x.id)}">
             <span class="mn"><input type="radio" name="model" ${sel ? 'checked' : ''} aria-label="${esc(x.label)}"> ${esc(x.label)}</span>
-            <span class="tags">${tags(x.plan, `${x.vision ? '<span class="pill">reads pictures</span>' : ''}${x.catalogue === local.recommended ? '<span class="pill ok">recommended for this computer</span>' : ''}`)}</span>
+            <span class="tags">${tags(x.plan, `${x.vision ? pill('', t('reads pictures')) : ''}${x.catalogue === local.recommended ? pill('ok', t('recommended for this computer')) : ''}`)}</span>
             <span class="meta">${esc(x.meta)}</span>
           </li>`
         })
         .join('')
-    : '<li class="dim small">No model fits this computer. Choose a cloud provider, or Not now.</li>'
+    : `<li class="dim small">${esc(t('No model fits this computer. Choose a cloud provider, or Not now.'))}</li>`
   renderButtons()
 }
 
@@ -185,10 +196,9 @@ function renderButtons() {
   go.disabled = busy
   const c = choice()
   $('#su-cloud').hidden = c !== 'cloud'
-  if (c === 'cloud') go.textContent = cloudModels && $('#su-cmodel').value ? 'Use it and finish' : keyToCheck() ? 'Check the key' : 'Finish — I’ll add the key later'
-  else if (c === 'none') go.textContent = 'Finish'
-  else if (!picked) go.textContent = 'Finish'
-  else go.textContent = picked.kind === 'installed' ? 'Use it and finish' : `Download and finish (${gb(offered().find((x) => x.id === picked.id)?.sizeBytes ?? 0)})`
+  if (c === 'cloud') go.textContent = cloudModels && $('#su-cmodel').value ? t('Use it and finish') : keyToCheck() ? t('Check the key') : t('Finish — I’ll add the key later')
+  else if (c === 'none' || !picked) go.textContent = t('Finish')
+  else go.textContent = picked.kind === 'installed' ? t('Use it and finish') : t('Download and finish ({size})', { size: gb(offered().find((x) => x.id === picked.id)?.sizeBytes ?? 0) })
   for (const i of document.querySelectorAll('#su-choice input, #su-device, #su-models input, #su-provider, #su-key, #su-check')) i.disabled = busy || finished
 }
 
@@ -242,7 +252,7 @@ function finish(text) {
   const close = document.createElement('button')
   close.type = 'button'
   close.className = 'primary'
-  close.textContent = fromInstaller ? 'Finish the installation' : 'Close'
+  close.textContent = fromInstaller ? t('Finish the installation') : t('Close')
   close.onclick = () => {
     window.close()
     setTimeout(() => (location.href = '/'), 300) // in a browser tab that cannot be closed
@@ -262,39 +272,48 @@ $('#su-go').onclick = async () => {
       const model = cloudModels ? $('#su-cmodel').value : ''
       if (model) {
         await markDone('cloud', { llm: { provider: id, model }, pipeline: { useLlm: true } })
-        return finish(`Ready: ${model} through ${app.providers[id].label}. Change it any time in Settings → AI model.`)
+        return finish(t('Ready: {model} through {provider}. Change it any time in Settings → AI model.', { model, provider: app.providers[id].label }))
       }
       await markDone('cloud', { llm: { provider: id }, pipeline: { useLlm: true } })
-      return finish('Done. Add your provider’s key and pick a model in Scan2CAD Local: Settings → AI model.')
+      return finish(t('Done. Add your provider’s key and pick a model in Scan2CAD Local: Settings → AI model.'))
     }
     if (c === 'none' || !picked) {
       await markDone('none', { pipeline: { useLlm: false } })
-      return finish('Done. Parts are modelled by the built-in route; set up an AI model any time in Settings → AI model.')
+      return finish(t('Done. Parts are modelled by the built-in route; set up an AI model any time in Settings → AI model.'))
     }
     busy = true
     renderButtons()
     let id = picked.id
     if (picked.kind === 'download') {
       $('#su-progress').hidden = false
-      $('#su-status').textContent = 'Starting the download…'
+      $('#su-status').textContent = t('Starting the download…')
       const key = `builtin:${picked.id}`
       const done = downloaded(key)
       await api('/api/local/download', { method: 'POST', body: JSON.stringify({ runtime: 'builtin', id: picked.id }) })
       await done
-      $('#su-status').textContent = 'Checked. Putting it in use…'
+      $('#su-status').textContent = t('Checked. Putting it in use…')
       local = await api('/api/local?refresh')
       id = local.installed.find((m) => m.runtime === 'builtin' && m.catalogue === picked.id)?.id
-      if (!id) throw new Error('The model downloaded, but could not be found afterwards. Choose it in Settings → AI model.')
+      if (!id) throw new Error(t('The model downloaded, but could not be found afterwards. Choose it in Settings → AI model.'))
     }
     const used = await api('/api/local/use', { method: 'POST', body: JSON.stringify({ runtime: 'builtin', id }) })
     await markDone('local')
     const m = (local.installed ?? []).find((x) => x.id === id)
-    const where = { gpu: 'on the GPU', partial: 'on the GPU and in RAM', cpu: 'on the CPU' }[m?.plan?.fit ?? used.fit] ?? ''
-    finish(`Ready: ${m?.name ?? id} ${where}. Change the model or where it runs any time in Settings → AI model.`)
+    const name = m?.name ?? id
+    const fit = m?.plan?.fit ?? used.fit
+    finish(
+      fit === 'gpu'
+        ? t('Ready: {model} on the GPU. Change the model or where it runs any time in Settings → AI model.', { model: name })
+        : fit === 'partial'
+          ? t('Ready: {model} on the GPU and in RAM. Change the model or where it runs any time in Settings → AI model.', { model: name })
+          : fit === 'cpu'
+            ? t('Ready: {model} on the CPU. Change the model or where it runs any time in Settings → AI model.', { model: name })
+            : t('Ready: {model}. Change the model or where it runs any time in Settings → AI model.', { model: name }),
+    )
   } catch (err) {
     busy = false
     renderButtons()
-    showError(`${err.message} You can try again, or close this window: a download picks up where it stopped next time.`)
+    showError(`${err.message} ${t('You can try again, or close this window: a download picks up where it stopped next time.')}`)
   }
 }
 
@@ -336,5 +355,17 @@ $('#su-models').addEventListener('click', (e) => {
   picked = { kind: li.dataset.kind, id: li.dataset.id }
   render()
 })
-$('#su-where').textContent = fromInstaller ? 'Part of the installation' : ''
+
+// The page in the app's language (i18n.js): as chosen in Settings, else this computer's.
+{
+  let chosen = 'auto'
+  try {
+    chosen = (await api('/api/state')).settings?.ui?.language ?? 'auto'
+  } catch {
+    /* this computer's */
+  }
+  await loadLanguage(pickLanguage(chosen, navigator.languages))
+  translatePage()
+}
+$('#su-where').textContent = fromInstaller ? t('Part of the installation') : ''
 load()

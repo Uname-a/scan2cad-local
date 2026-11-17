@@ -224,16 +224,27 @@ export function guardArgs(tool, args, jobDir) {
 }
 
 /**
+ * The person reads the app in this language: the notes they see written in it.
+ * Tool calls, names and numbers stay as they are. Nothing for English.
+ */
+export function languageNote(language) {
+  if (!language || language === 'English') return ''
+  return `
+
+The person reads Scan2CAD Local in ${language}. Write the words they read in ${language}: finish's summary, assumptions, each inferred region's name and evidence, and each choice's built and other; and the notes you add to the plan. Tool calls, feature and parameter names, file names and numbers stay as they are.`
+}
+
+/**
  * Run the agent. Returns { finish, steps, usage, error? }.
  * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
- *   instruction?, onTurnEnd?(usage) } — onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
+ *   instruction?, onTurnEnd?(usage), language? } — language: the app's, its English name (languageNote). onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
  *   and no sending back to close the plan's verdict: the change asked for is the goal, not the score.
  */
 export async function runAgent(opts) {
   const { engine, llm, job, maxSteps, signal, log = () => {}, onEvent = () => {} } = opts
   const limits = agentLimits(opts.contextTokens)
   const MAX_RESULT_CHARS = limits.resultChars
-  const system = opts.instruction ? instructionPrompt({ maxSteps, limits }) : systemPrompt({ maxSteps, limits })
+  const system = (opts.instruction ? instructionPrompt({ maxSteps, limits }) : systemPrompt({ maxSteps, limits })) + languageNote(opts.language)
   const tools = agentTools()
   const workDir = path.join(job.dir, 'agent')
   const overflowDir = path.join(job.dir, 'input', 'banana-scan-work', 'answers')

@@ -4,10 +4,24 @@
 import { FRONTIER, frontierOf, frontierFirst } from './frontier.js'
 import { POINTS, measure } from './measure.js'
 import { keyAction, MOUSE_STYLES } from './navstyles.js'
+import { t, tn, mark, loadLanguage, translatePage, pickLanguage, LANGUAGES, language } from './i18n.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const desktop = Boolean(window.scan2cad?.desktop)
+
+// The page in the language chosen in Settings, else this computer's (i18n.js),
+// before anything is written into it.
+{
+  let chosen = 'auto'
+  try {
+    chosen = (await (await fetch('/api/state')).json()).settings?.ui?.language ?? 'auto'
+  } catch {
+    /* this computer's */
+  }
+  await loadLanguage(pickLanguage(chosen, navigator.languages))
+  translatePage()
+}
 
 // The 3D view, made on first use: loaded on its own, so a machine without
 // WebGL still gets the rest of the page.
@@ -38,8 +52,9 @@ function showDeviation(d) {
   $('#v-legend-ticks').innerHTML = [-d.R, -d.T, d.T, d.R].map((v) => `<span style="left:${at(v)}">${mmText(v)}</span>`).join('')
   const parts = []
   const pct = (v) => `${v.toFixed(1)} %`
-  if (d.part) parts.push(`Part: <b>${pct(d.part.within)}</b> of its surface within ±${d.T} mm of the scan; ${pct(d.part.unread)} has no scan near it (grey; amber with Inferred on) — inferred or not scanned.`)
-  if (d.scan) parts.push(`Scan: <b>${pct(d.scan.within)}</b> of its points within ±${d.T} mm of the part.`)
+  // Numbers only into the HTML (the deviation's settings come from the page's fields).
+  if (d.part) parts.push(t('Part: <b>{within}</b> of its surface within ±{T} mm of the scan; {unread} has no scan near it (grey; amber with Inferred on) — inferred or not scanned.', { within: pct(Number(d.part.within)), T: Number(d.T), unread: pct(Number(d.part.unread)) }))
+  if (d.scan) parts.push(t('Scan: <b>{within}</b> of its points within ±{T} mm of the part.', { within: pct(Number(d.scan.within)), T: Number(d.T) }))
   $('#v-dev-stats').innerHTML = parts.join(' ')
 }
 
@@ -53,13 +68,13 @@ async function showAxes(job) {
   const key = `${job.id}/${job.finished}`
   if (axesKey !== key) {
     axesKey = key
-    $('#v-up').innerHTML = DIRS.map((d) => `<option value="${d}">${LABEL[d]}</option>`).join('')
+    $('#v-up').innerHTML = DIRS.map((d) => `<option value="${d}">${t(LABEL[d])}</option>`).join('')
     $('#v-up').value = '+z'
   }
   const fillSides = () => {
     const keep = $('#v-x').value
     const opts = sides($('#v-up').value)
-    $('#v-x').innerHTML = opts.map((d) => `<option value="${d}">${LABEL[d]}</option>`).join('')
+    $('#v-x').innerHTML = opts.map((d) => `<option value="${d}">${t(LABEL[d])}</option>`).join('')
     $('#v-x').value = opts.includes(keep) ? keep : opts[0]
   }
   if (!$('#v-x').options.length || !sides($('#v-up').value).includes($('#v-x').value)) fillSides()
@@ -69,12 +84,12 @@ async function showAxes(job) {
     previewing = !isIdentity(c)
     viewer?.setPreview(previewing ? rows(c) : null)
     const go = $('#v-axes-go')
-    go.textContent = waiting ? 'Model with these axes' : 'Run again with these axes'
+    go.textContent = waiting ? t('Model with these axes') : t('Run again with these axes')
     go.className = waiting ? 'primary' : ''
     go.disabled = !waiting && isIdentity(c)
     $('#v-axes-note').textContent = waiting
-      ? 'Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.'
-      : 'X red · Y green · Z blue. A choice turns the view to show it; running again rebuilds the part with those axes.'
+      ? t('Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.')
+      : t('X red · Y green · Z blue. A choice turns the view to show it; running again rebuilds the part with those axes.')
   }
   $('#v-up').onchange = () => {
     fillSides()
@@ -96,22 +111,23 @@ let previewing = false
 
 function hintWords(h) {
   const at = h.point.map((v) => v.toFixed(1)).join(', ')
-  if (h.kind === 'feature') return `“${h.text}” at (${at})`
-  if (h.kind === 'ignore') return `Ignore within ${h.radius} mm of (${at})${h.text ? `: ${h.text}` : ''}`
-  return `Symmetric about the plane through (${at})${h.axis ? `, square to ${h.axis.toUpperCase()}` : ''}${h.text ? `: ${h.text}` : ''}`
+  const note = h.text ? `: ${h.text}` : ''
+  if (h.kind === 'feature') return t('“{text}” at ({at})', { text: h.text, at })
+  if (h.kind === 'ignore') return t('Ignore within {r} mm of ({at})', { r: h.radius, at }) + note
+  return (h.axis ? t('Symmetric about the plane through ({at}), square to {axis}', { at, axis: h.axis.toUpperCase() }) : t('Symmetric about the plane through ({at})', { at })) + note
 }
 
 function setPlacing(on) {
   placing = on
   $('#d-viewer').classList.toggle('placing', on || Boolean($('#m-kind').value))
-  $('#h-place').textContent = on ? 'Click the scan… (Esc to stop)' : 'Place on the scan'
+  $('#h-place').textContent = on ? t('Click the scan… (Esc to stop)') : t('Place on the scan')
 }
 
 function showHintFields() {
   const kind = $('#h-kind').value
   $('#h-radius-wrap').hidden = kind !== 'ignore'
   $('#h-axis-wrap').hidden = kind !== 'symmetric'
-  $('#h-text').placeholder = kind === 'feature' ? 'a Ø8 bore, through' : kind === 'ignore' ? 'what it is (optional): putty, a clamp' : 'a note (optional)'
+  $('#h-text').placeholder = kind === 'feature' ? t('a Ø8 bore, through') : kind === 'ignore' ? t('what it is (optional): putty, a clamp') : t('a note (optional)')
 }
 
 function showHints(job) {
@@ -122,21 +138,21 @@ function showHints(job) {
   const list = job.hints ?? []
   viewer?.setHints(can ? list : [])
   $('#h-list').hidden = !can || !list.length
-  $('#h-list').innerHTML = list.map((h) => `<li class="k-${h.kind}">${esc(hintWords(h))}<button type="button" class="ghost" data-hint="${esc(h.id)}" aria-label="Remove this hint">×</button></li>`).join('')
+  $('#h-list').innerHTML = list.map((h) => `<li class="k-${h.kind}">${esc(hintWords(h))}<button type="button" class="ghost" data-hint="${esc(h.id)}" aria-label="${esc(t('Remove this hint'))}">×</button></li>`).join('')
   const waiting = job.status === 'waiting'
   $('#h-run').hidden = waiting || !job.hintsChanged
   $('#h-note').textContent = waiting
-    ? 'Mark what the scan cannot say, then model: the hints go with it.'
+    ? t('Mark what the scan cannot say, then model: the hints go with it.')
     : job.hintsChanged
-      ? 'Changed since this part was built: run again to use them.'
+      ? t('Changed since this part was built: run again to use them.')
       : list.length
-        ? 'Used by the last run.'
-        : 'Mark what the scan cannot say: the next run uses it.'
+        ? t('Used by the last run.')
+        : t('Mark what the scan cannot say: the next run uses it.')
 }
 
 async function placeHint(job, point) {
   const kind = $('#h-kind').value
-  if (kind === 'symmetric' && previewing) throw new Error('The view shows other axes: model with them, or set them back, before placing a symmetry plane.')
+  if (kind === 'symmetric' && previewing) throw new Error(t('The view shows other axes: model with them, or set them back, before placing a symmetry plane.'))
   const body = { kind, text: $('#h-text').value.trim(), point }
   if (kind === 'ignore') body.radius = Number($('#h-radius').value)
   if (kind === 'symmetric') body.axis = $('#h-axis').value
@@ -150,7 +166,7 @@ $('#h-kind').onchange = showHintFields
 $('#next-broken').onchange = () => ($('#next-clearance-wrap').hidden = $('#next-broken').value !== 'piece')
 $('#h-place').onclick = () => {
   if (!placing && $('#h-kind').value === 'feature' && !$('#h-text').value.trim()) {
-    $('#h-note').textContent = 'Say what the feature is first: “a Ø8 bore, through”, say.'
+    $('#h-note').textContent = t('Say what the feature is first: “a Ø8 bore, through”, say.')
     $('#h-text').focus()
     return
   }
@@ -194,8 +210,8 @@ function showPrepare(job) {
   $('#pp-box-fields').hidden = !$('#pp-box').checked
   viewer?.setClipBox($('#pp-box').checked ? boxFromFields() : null)
   const waiting = job.status === 'waiting'
-  $('#pp-apply').textContent = waiting ? 'Apply and show' : 'Apply and show (back to the axes check)'
-  $('#pp-note').textContent = job.prepareChanged && !waiting ? 'Changed since this part was built.' : waiting ? 'Runs to this check again with the scan prepared: seconds, no model.' : ''
+  $('#pp-apply').textContent = waiting ? t('Apply and show') : t('Apply and show (back to the axes check)')
+  $('#pp-note').textContent = job.prepareChanged && !waiting ? t('Changed since this part was built.') : waiting ? t('Runs to this check again with the scan prepared: seconds, no model.') : ''
 }
 
 $('#pp-box').onchange = () => {
@@ -210,7 +226,7 @@ for (const id of BOX_FIELDS) $(`#${id}`).oninput = () => viewer?.setClipBox($('#
 $('#pp-apply').onclick = async () => {
   if (!detail) return
   const finished = FINISHED.includes(detail.job.status)
-  if (finished && !confirm('Go back to the axes check with the scan prepared? The part is modelled again when you press "Model with these axes".')) return
+  if (finished && !confirm(t('Go back to the axes check with the scan prepared? The part is modelled again when you press "Model with these axes".'))) return
   const body = { box: $('#pp-box').checked ? boxFromFields() : null, smooth: $('#pp-smooth').value, fillHolesMm: $('#pp-fill').value === '' ? null : Number($('#pp-fill').value), preview: true }
   try {
     await api(`/api/jobs/${detail.job.id}/prepare`, { method: 'POST', body: JSON.stringify(body) })
@@ -225,16 +241,22 @@ $('#pp-apply').onclick = async () => {
 // clicked on the part or the scan; kept while the job is shown.
 let measures = []
 let pendingPts = []
-const MEASURE_WORDS = { distance: 'Distance', angle: 'Angle', circle: 'Circle' }
+const MEASURE_WORDS = { distance: mark('Distance'), angle: mark('Angle'), circle: mark('Circle') }
 
 function showMeasures(note) {
   viewer?.setMeasures(measures, pendingPts)
   const kind = $('#m-kind').value
   $('#d-viewer').classList.toggle('placing', Boolean(kind) || placing)
   $('#m-list').hidden = !measures.length
-  $('#m-list').innerHTML = measures.map((m, i) => `<li>${MEASURE_WORDS[m.kind]}: <b>${esc(m.text)}</b> <span class="dim">${esc(m.detail)}</span><button type="button" class="ghost" data-measure="${i}" aria-label="Remove this measurement">×</button></li>`).join('')
+  $('#m-list').innerHTML = measures.map((m, i) => `<li>${esc(t(MEASURE_WORDS[m.kind]))}: <b>${esc(m.text)}</b> <span class="dim">${esc(m.detail)}</span><button type="button" class="ghost" data-measure="${i}" aria-label="${esc(t('Remove this measurement'))}">×</button></li>`).join('')
   const left = kind ? POINTS[kind] - pendingPts.length : 0
-  $('#m-note').textContent = note ?? (kind ? `Click ${left} more point${left === 1 ? '' : 's'} on the part or the scan${pendingPts.length ? ' (Esc starts again)' : ''}.` : "On the part or on the scan's points, in the part's axes.")
+  $('#m-note').textContent =
+    note ??
+    (kind
+      ? pendingPts.length
+        ? tn(left, 'Click {n} more point on the part or the scan (Esc starts again).', 'Click {n} more points on the part or the scan (Esc starts again).')
+        : tn(left, 'Click {n} more point on the part or the scan.', 'Click {n} more points on the part or the scan.')
+      : t("On the part or on the scan's points, in the part's axes."))
 }
 
 function addMeasurePoint(point) {
@@ -244,7 +266,7 @@ function addMeasurePoint(point) {
   const m = measure(kind, pendingPts)
   pendingPts = []
   if (m) measures.push(m)
-  showMeasures(m ? undefined : 'Those points lie in a line (or two are the same): pick three apart.')
+  showMeasures(m ? undefined : t('Those points lie in a line (or two are the same): pick three apart.'))
 }
 
 $('#m-kind').onchange = () => {
@@ -288,7 +310,7 @@ const pointOk = (at) => Array.isArray(at) && at.length === 3 && at.every(Number.
 function syncInferred(result) {
   const on = $('#v-inferred').checked
   viewer?.setInferred(on, result?.agent?.finish?.inferred ?? [])
-  if (on) $('#v-note').textContent = 'Amber: the part where no scan is near — inferred by the model, or not scanned. The numbers are the regions the model named, listed under the view.'
+  if (on) $('#v-note').textContent = t('Amber: the part where no scan is near — inferred by the model, or not scanned. The numbers are the regions the model named, listed under the view.')
 }
 
 /** Each choice's state from the part's changes: switched (to the other reading) or as built. */
@@ -308,7 +330,7 @@ function showAssumptions(job, result) {
   if (box.hidden) return
   $('#a-error').hidden = true
   $('#a-inferred').innerHTML = inferred
-    .map((r) => `<li><b>${esc(r.region)}</b> — ${esc(r.evidence)}${pointOk(r.at) ? '' : ' <span class="dim">(no place given)</span>'}</li>`)
+    .map((r) => `<li><b>${esc(r.region)}</b> — ${esc(r.evidence)}${pointOk(r.at) ? '' : ` <span class="dim">${esc(t('(no place given)'))}</span>`}</li>`)
     .join('')
   const states = choiceStates(result)
   const idle = FINISHED.includes(job.status)
@@ -316,15 +338,17 @@ function showAssumptions(job, result) {
     .map((c, i) => {
       const switched = states.get(i) === true
       return `<li class="${switched ? 'switched' : ''}"><span class="what">${
-        switched ? `<span>Switched to: <b>${esc(c.other)}</b></span><span class="dim small">Built first: ${esc(c.built)}</span>` : `<span>Built: <b>${esc(c.built)}</b></span><span class="dim small">Or: ${esc(c.other)}</span>`
-      }</span><button type="button" data-choice="${i}" data-back="${switched}" ${idle ? '' : 'disabled'}>${switched ? 'Switch back' : `Make it: ${esc(c.other)}`}</button></li>`
+        switched
+          ? `<span>${t('Switched to: <b>{other}</b>', { other: esc(c.other) })}</span><span class="dim small">${esc(t('Built first: {built}', { built: c.built }))}</span>`
+          : `<span>${t('Built: <b>{built}</b>', { built: esc(c.built) })}</span><span class="dim small">${esc(t('Or: {other}', { other: c.other }))}</span>`
+      }</span><button type="button" data-choice="${i}" data-back="${switched}" data-other="${esc(c.other)}" ${idle ? '' : 'disabled'}>${esc(switched ? t('Switch back') : t('Make it: {other}', { other: c.other }))}</button></li>`
     })
     .join('')
   $('#a-other').innerHTML = other.map((a) => `<li>${esc(a)}</li>`).join('')
   $('#a-note').textContent = choices.length
-    ? 'A switch asks the AI model to rebuild the part that way, as "Ask for a change" does (usually a few cents and a minute or two). Back to the part as built, under Features, undoes every change.'
+    ? t('A switch asks the AI model to rebuild the part that way, as "Ask for a change" does (usually a few cents and a minute or two). Back to the part as built, under Features, undoes every change.')
     : inferred.length
-      ? 'Tick Inferred in the 3D view to see where.'
+      ? t('Tick Inferred in the 3D view to see where.')
       : ''
   $('#v-inferred-wrap').hidden = !inferred.length && !result?.deviationMap?.reference
 }
@@ -333,7 +357,7 @@ $('#a-choices').onclick = async (e) => {
   const b = e.target.closest('button[data-choice]')
   if (!b || !detail) return
   const back = b.dataset.back === 'true'
-  if (!confirm(back ? 'Ask the AI model to change it back to how it was built first?' : `Ask the AI model to rebuild the part with this: ${b.textContent.replace(/^Make it: /, '')}?`)) return
+  if (!confirm(back ? t('Ask the AI model to change it back to how it was built first?') : t('Ask the AI model to rebuild the part with this: {other}?', { other: b.dataset.other }))) return
   try {
     await api(`/api/jobs/${detail.job.id}/model`, { method: 'POST', body: JSON.stringify({ choice: Number(b.dataset.choice), back }) })
     select(detail.job.id)
@@ -370,8 +394,8 @@ function showSections(job, result) {
 // standard views and F fit in every style; SolidWorks' Ctrl + 1–7, Z and the arrows.
 document.addEventListener('keydown', (e) => {
   if (!viewer || $('#d-viewer-wrap').hidden) return
-  const t = e.target
-  if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName))) return
+  const tgt = e.target
+  if (tgt && (tgt.isContentEditable || /^(input|textarea|select)$/i.test(tgt.tagName))) return
   const act = keyAction($('#v-mouse').value, e)
   if (!act) return
   e.preventDefault()
@@ -408,7 +432,7 @@ async function showViewer(job, files, result) {
       const applyMouse = () => {
         const name = MOUSE_STYLES[$('#v-mouse').value] ? $('#v-mouse').value : 'scan2cad'
         viewer.setMouseStyle(name)
-        $('#v-mouse-help').textContent = `${MOUSE_STYLES[name].help}; keys 0–6 the standard views (0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left), F fits`
+        $('#v-mouse-help').textContent = `${t(MOUSE_STYLES[name].help)}; ${t('keys 0–6 the standard views (0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left), F fits')}`
         try {
           localStorage.setItem('mouseStyle', name)
         } catch {
@@ -435,8 +459,12 @@ async function showViewer(job, files, result) {
         }
         if (d === undefined) return
         $('#v-pick').textContent = Number.isNaN(d)
-          ? 'At the point clicked: no scan near it — this surface was inferred or not scanned.'
-          : `At the point clicked: ${mmText(d)} — ${Math.abs(d) <= viewer.deviation().T ? 'within tolerance' : d > 0 ? 'the scan stands outside the part (the part is too small here)' : 'the scan lies inside the part (the part is too big here)'}.`
+          ? t('At the point clicked: no scan near it — this surface was inferred or not scanned.')
+          : Math.abs(d) <= viewer.deviation().T
+            ? t('At the point clicked: {d} — within tolerance.', { d: mmText(d) })
+            : d > 0
+              ? t('At the point clicked: {d} — the scan stands outside the part (the part is too small here).', { d: mmText(d) })
+              : t('At the point clicked: {d} — the scan lies inside the part (the part is too big here).', { d: mmText(d) })
       })
     }
     // Files in the scanner's coordinates: turned back into the run's axes to sit on the scan here.
@@ -464,56 +492,62 @@ async function showViewer(job, files, result) {
     }
     showDeviation(got.deviation)
     $('#v-note').textContent = waiting
-      ? 'The scan as aligned, before modelling.'
+      ? t('The scan as aligned, before modelling.')
       : got.deviation
-      ? 'The part coloured by its distance from the scan. Click the part to read the deviation at a point; show the scan’s points to see them coloured the same way.'
+      ? t('The part coloured by its distance from the scan. Click the part to read the deviation at a point; show the scan’s points to see them coloured the same way.')
       : got.scan
-        ? 'The model (solid) with the scan’s points over it: turn it round to check every side was modelled.'
-        : 'The model. The scan’s points are not available for this job.'
-    if (pieceFile) $('#v-note').textContent = `In orange, the replacement piece (${pieceFile.name}), on the whole part rebuilt (${wholeName}), which is coloured by its distance from the scan.`
+        ? t('The model (solid) with the scan’s points over it: turn it round to check every side was modelled.')
+        : t('The model. The scan’s points are not available for this job.')
+    if (pieceFile) $('#v-note').textContent = t('In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.', { piece: pieceFile.name, whole: wholeName })
     syncInferred(result)
   } catch (err) {
     showDeviation(null)
-    $('#v-note').textContent = `The 3D view could not start here (${err.message}); the pictures below show the model from every side.`
+    $('#v-note').textContent = t('The 3D view could not start here ({error}); the pictures below show the model from every side.', { error: err.message })
   }
 }
 
 // ---- The feature tree: the part's numbers — parameters, each feature's
 // key number, the sketches' dimensions — changed here and rebuilt by the job.
 let tree = null // { key, jobId, data }
-const KIND_WORDS = { boolean: 'combine', extract: 'block', cutPlane: 'cut', deleteFace: 'delete face', moveFace: 'move face', moveBody: 'move body', offsetBody: 'offset' }
+const KIND_WORDS = { boolean: mark('combine'), extract: mark('block'), cutPlane: mark('cut'), deleteFace: mark('delete face'), moveFace: mark('move face'), moveBody: mark('move body'), offsetBody: mark('offset') }
 const FINISHED = ['done', 'target_reached', 'not_done', 'changed']
 
 function fieldInput({ type, id, sketch, value, number }) {
   const attrs = `data-type="${type}" data-id="${id}"${sketch !== undefined ? ` data-sketch="${sketch}"` : ''} data-orig="${esc(value)}" value="${esc(value)}"`
   return number
     ? `<input type="number" step="any" class="num" ${attrs} aria-label="${esc(number)}">`
-    : `<input type="text" class="expr" spellcheck="false" ${attrs} aria-label="expression">`
+    : `<input type="text" class="expr" spellcheck="false" ${attrs} aria-label="${esc(t('expression'))}">`
 }
 
 function renderTree(job, data) {
-  const t = data.tree
+  const tr = data.tree
   const provenanceOf = new Map((detail?.result?.provenance?.byFeature ?? []).map((g) => [g.feature, g]))
   $('#t-error').hidden = true
-  $('#t-params').innerHTML = t.parameters.length
-    ? `<div class="params"><b class="small">Parameters</b><ul class="params-list">${t.parameters
+  $('#t-params').innerHTML = tr.parameters.length
+    ? `<div class="params"><b class="small">${esc(t('Parameters'))}</b><ul class="params-list">${tr.parameters
         .map(
           (p) =>
-            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${p.drives.length ? `drives ${esc(p.drives.join(', '))}` : 'drives nothing'}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression })}<span class="dim small">= ${p.value ?? '?'} ${esc(p.unit ?? '')}</span></span></li>`,
+            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${esc(p.drives.length ? t('drives {what}', { what: p.drives.join(', ') }) : t('drives nothing'))}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression })}<span class="dim small">= ${p.value ?? '?'} ${esc(p.unit ?? '')}</span></span></li>`,
         )
         .join('')}</ul></div>`
     : ''
   const number = (f, label) =>
     f.editable
       ? `${fieldInput({ ...f, value: f.value, number: label })} ${esc(f.unit)}`
-      : `<span class="driven" title="Follows this expression: change its parameter">= ${esc(f.expr ?? '')}</span> ${f.value} ${esc(f.unit)}`
-  $('#t-features').innerHTML = t.features
+      : `<span class="driven" title="${esc(t('Follows this expression: change its parameter'))}">= ${esc(f.expr ?? '')}</span> ${f.value} ${esc(f.unit)}`
+  $('#t-features').innerHTML = tr.features
     .map((f) => {
       const status = f.status === 'ok' ? '' : `<span class="pill ${f.status === 'failed' ? 'bad' : 'warn'}">${esc(f.status)}</span>`
       // Where its faces come from (provenance.js): measured, partial, inferred.
       const pv = provenanceOf.get(f.name)
       const prov = pv
-        ? `<span class="prov ${pv.inferredPct >= 50 ? 'inf' : pv.backedPct >= 80 ? 'meas' : 'part'}" title="${pv.faces} face${pv.faces === 1 ? '' : 's'}: ${pv.measured} measured, ${pv.partial} partial, ${pv.inferred} inferred">${pv.backedPct >= 80 && pv.inferredPct < 20 ? `measured ${Math.round(pv.backedPct)} %` : pv.inferredPct >= 50 ? `inferred ${Math.round(pv.inferredPct)} %` : `partly measured: ${Math.round(pv.backedPct)} % within ±T, ${Math.round(pv.inferredPct)} % no scan`}</span>`
+        ? `<span class="prov ${pv.inferredPct >= 50 ? 'inf' : pv.backedPct >= 80 ? 'meas' : 'part'}" title="${esc(tn(pv.faces, '{n} face: {measured} measured, {partial} partial, {inferred} inferred', '{n} faces: {measured} measured, {partial} partial, {inferred} inferred', { measured: pv.measured, partial: pv.partial, inferred: pv.inferred }))}">${esc(
+            pv.backedPct >= 80 && pv.inferredPct < 20
+              ? t('measured {pct} %', { pct: Math.round(pv.backedPct) })
+              : pv.inferredPct >= 50
+                ? t('inferred {pct} %', { pct: Math.round(pv.inferredPct) })
+                : t('partly measured: {backed} % within ±T, {inferred} % no scan', { backed: Math.round(pv.backedPct), inferred: Math.round(pv.inferredPct) }),
+          )}</span>`
         : ''
       const value = f.value !== undefined ? `<span class="fval"><span class="dim small">${esc(f.label)}</span> ${number({ type: 'feature', id: f.id, ...f }, `${f.name} ${f.label}`)}</span>` : ''
       const dims = f.dimensions?.length
@@ -521,7 +555,7 @@ function renderTree(job, data) {
             .map((d) => `<li><span>${esc(d.label)}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${d.label}`)}</span></li>`)
             .join('')}</ul>`
         : ''
-      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ?? f.kind)}</span>${status}${prov}${value}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
+      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ? t(KIND_WORDS[f.kind]) : f.kind)}</span>${status}${prov}${value}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
     })
     .join('')
   const edits = data.edits ?? []
@@ -530,12 +564,12 @@ function renderTree(job, data) {
     .map((e) => {
       const when = `<time class="dim">${new Date(e.at).toLocaleString()}</time>`
       if (!e.instruction) return `<li>${when} — ${esc(e.changes.join('; '))}</li>`
-      const turns = e.usage ? ` · ${e.usage.turns} turns${e.usage.costKnown && e.usage.cost ? ` · $${e.usage.cost.toFixed(2)}` : ''}` : ''
-      return `<li>${when} — asked “${esc(e.instruction)}”: ${esc(e.changes.join('; '))}${e.status !== 'met' ? ' <span class="pill warn">not fully made</span>' : ''} <span class="dim">(${esc(e.model ?? '')}${turns})</span></li>`
+      const turns = e.usage ? ` · ${tn(e.usage.turns, '{n} turn', '{n} turns')}${e.usage.costKnown && e.usage.cost ? ` · $${e.usage.cost.toFixed(2)}` : ''}` : ''
+      return `<li>${when} — ${esc(t('asked “{instruction}”', { instruction: e.instruction }))}: ${esc(e.changes.join('; '))}${e.status !== 'met' ? ` <span class="pill warn">${esc(t('not fully made'))}</span>` : ''} <span class="dim">(${esc(e.model ?? '')}${esc(turns)})</span></li>`
     })
     .join('')
   $('#t-revert').hidden = !data.canRevert
-  const fields = t.parameters.length + t.features.filter((f) => f.editable).length + t.features.reduce((n, f) => n + (f.dimensions?.filter((d) => d.editable).length ?? 0), 0)
+  const fields = tr.parameters.length + tr.features.filter((f) => f.editable).length + tr.features.reduce((n, f) => n + (f.dimensions?.filter((d) => d.editable).length ?? 0), 0)
   tree.fields = fields
   trackChanges()
 }
@@ -566,17 +600,17 @@ function trackChanges() {
   $('#t-ask').disabled = busy || !hasModel
   $('#t-ask-go').disabled = busy || !hasModel || !$('#t-ask').value.trim()
   $('#t-ask-model').textContent = hasModel
-    ? `The AI model (${llm.model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.`
-    : 'Needs an AI model: choose one in Settings → AI model.'
+    ? t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: llm.model })
+    : t('Needs an AI model: choose one in Settings → AI model.')
   $('#t-note').textContent = busy
     ? tree?.asking
-      ? 'The AI model is making your change…'
-      : 'Rebuilding the part with your changes…'
+      ? t('The AI model is making your change…')
+      : t('Rebuilding the part with your changes…')
     : n
-      ? `${n} change${n === 1 ? '' : 's'}: rebuilding exports the STEP and STL again and measures the part against the scan.`
+      ? tn(n, '{n} change: rebuilding exports the STEP and STL again and measures the part against the scan.', '{n} changes: rebuilding exports the STEP and STL again and measures the part against the scan.')
       : tree?.fields
-        ? 'Change a number, then rebuild.'
-        : 'Nothing here has a number to change.'
+        ? t('Change a number, then rebuild.')
+        : t('Nothing here has a number to change.')
 }
 
 async function showTree(job) {
@@ -648,7 +682,7 @@ $('#t-ask-go').onclick = async () => {
   else tree.asking = false
 }
 $('#t-revert').onclick = () => {
-  if (confirm('Go back to the part as it was first built? Your changes to it are undone, and the STEP and STL are exported again.')) sendTree({ revert: true })
+  if (confirm(t('Go back to the part as it was first built? Your changes to it are undone, and the STEP and STL are exported again.'))) sendTree({ revert: true })
 }
 
 let state = null
@@ -669,24 +703,24 @@ async function refresh() {
   renderHeader()
   renderSetup()
   renderJobs()
-  $('#inbox-line').textContent = state.settings.inbox.enabled ? `Inbox: ${state.inbox.folder}` : ''
+  $('#inbox-line').textContent = state.settings.inbox.enabled ? t('Inbox: {folder}', { folder: state.inbox.folder }) : ''
   // Settings found damaged at this start were moved aside and the defaults used: say where the old file is.
   const dmg = state.settings.damaged
   $('#settings-damaged').hidden = !dmg
-  $('#settings-damaged').textContent = dmg ? `Your settings file could not be read, so the defaults are in use and your API keys need entering again. The old file was kept as ${dmg.file}.` : ''
+  $('#settings-damaged').textContent = dmg ? t('Your settings file could not be read, so the defaults are in use and your API keys need entering again. The old file was kept as {file}.', { file: dmg.file }) : ''
 }
 
 function modelLabel(s) {
-  if (!s.pipeline.useLlm) return { text: 'Built-in route (no AI model)', cls: '' }
+  if (!s.pipeline.useLlm) return { text: t('Built-in route (no AI model)'), cls: '' }
   const p = state.providers[s.llm.provider]
   const k = s.keys[s.llm.provider]
-  if (p?.needsKey && !k?.hasKey) return { text: `${p.label}: no key`, cls: 'warn' }
-  if (!s.llm.model && !p?.defaultModel) return { text: `${p?.label}: no model`, cls: 'warn' }
+  if (p?.needsKey && !k?.hasKey) return { text: t('{provider}: no key', { provider: p.label }), cls: 'warn' }
+  if (!s.llm.model && !p?.defaultModel) return { text: t('{provider}: no model', { provider: p?.label }), cls: 'warn' }
   if (p?.local) {
     const ctx = s.llm.contextTokens ? ` · ${Math.round(s.llm.contextTokens / 1024)}k` : ''
-    return { text: `${localName(s.llm.model)} on this computer${ctx}`, cls: 'ok' }
+    return { text: t('{model} on this computer', { model: localName(s.llm.model) }) + ctx, cls: 'ok' }
   }
-  return { text: `${p?.label} · ${s.llm.model || p.defaultModel}${state.llmLocal ? ' (local)' : ''}`, cls: 'ok' }
+  return { text: `${p?.label} · ${s.llm.model || p.defaultModel}${state.llmLocal ? ` (${t('local')})` : ''}`, cls: 'ok' }
 }
 
 function localName(id) {
@@ -697,7 +731,7 @@ function localName(id) {
 function renderHeader() {
   const e = state.engine
   const pe = $('#pill-engine')
-  pe.textContent = e.connected ? `Engine ready · Banana Scan ${e.version ?? ''}` : e.running ? 'Engine starting…' : 'Engine off'
+  pe.textContent = e.connected ? t('Engine ready · Banana Scan {version}', { version: e.version ?? '' }) : e.running ? t('Engine starting…') : t('Engine off')
   pe.className = `pill ${e.connected ? 'ok' : e.running ? 'warn' : ''}`
   const m = modelLabel(state.settings)
   const pm = $('#pill-model')
@@ -748,43 +782,44 @@ async function loadLocal(refresh = false) {
 /** Where a model would run and how fast, as estimated for this computer. */
 function fitTag(plan) {
   if (!plan) return ''
-  if (plan.fit === 'no') return `<span class="pill bad">too large ${plan.device === 'cpu' ? 'for the RAM a model may use' : 'for this computer'}</span>`
-  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? 'GPU + experts in RAM' : plan.fit === 'partial' ? 'GPU + RAM' : 'CPU only'
+  if (plan.fit === 'no') return `<span class="pill bad">${esc(plan.device === 'cpu' ? t('too large for the RAM a model may use') : t('too large for this computer'))}</span>`
+  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? t('GPU + experts in RAM') : plan.fit === 'partial' ? 'GPU + RAM' : t('CPU only')
   const slow = plan.minutesPerPart > (localData?.budgetMinutes ?? 30)
   const speed = plan.tokensPerSecond
-    ? `<span class="pill ${slow ? 'warn' : ''}" title="Estimated from this computer's memory speed: the time a typical part takes.">~${plan.tokensPerSecond} tokens/s · ~${plan.minutesPerPart} min a part</span>`
+    ? `<span class="pill ${slow ? 'warn' : ''}" title="${esc(t("Estimated from this computer's memory speed: the time a typical part takes."))}">${esc(t('~{tps} tokens/s · ~{min} min a part', { tps: plan.tokensPerSecond, min: plan.minutesPerPart }))}</span>`
     : ''
-  return `<span class="pill ${plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : ''}">${where} · ${Math.round(plan.contextTokens / 1024)}k context</span>${speed}`
+  return `<span class="pill ${plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : ''}">${esc(where)} · ${esc(t('{k}k context', { k: Math.round(plan.contextTokens / 1024) }))}</span>${speed}`
 }
 
 function hwLine(hw) {
   if (!hw) return ''
   const g = hw.usable?.gpu
   const m = hw.memory
-  const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM${hw.bandwidth ? ` (~${Math.round(hw.bandwidth.ramGBs)} GB/s${hw.bandwidth.ramFrom === 'measured' ? ', measured' : hw.bandwidth.ramFrom === 'assumed' ? ', assumed' : ''})` : ''}`
+  const from = hw.bandwidth?.ramFrom === 'measured' ? `, ${t('measured')}` : hw.bandwidth?.ramFrom === 'assumed' ? `, ${t('assumed')}` : ''
+  const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM${hw.bandwidth ? ` (~${Math.round(hw.bandwidth.ramGBs)} GB/s${from})` : ''}`
   const where =
     hw.usable?.where === 'cpu'
-      ? `no suitable GPU: models run on the CPU, ${gb(hw.cpuUsable ?? 0)} for a model`
+      ? t('no suitable GPU: models run on the CPU, {gb} for a model', { gb: gb(hw.cpuUsable ?? 0) })
       : hw.usable?.where === 'unified'
-        ? `${gb(hw.usable.bytes)} for models`
-        : `${gb(hw.usable.bytes)} for a model on the GPU, ${gb(hw.cpuUsable ?? 0)} on the CPU`
-  return `${g ? `${esc(g.name)} · ${gb(g.vramBytes)}${g.unified ? ' unified memory' : ''}` : esc(hw.cpu)} · ${ram} · ${where}`
+        ? t('{gb} for models', { gb: gb(hw.usable.bytes) })
+        : t('{gpu} for a model on the GPU, {cpu} on the CPU', { gpu: gb(hw.usable.bytes), cpu: gb(hw.cpuUsable ?? 0) })
+  return `${g ? `${esc(g.name)} · ${gb(g.vramBytes)}${g.unified ? ` ${esc(t('unified memory'))}` : ''}` : esc(hw.cpu)} · ${esc(ram)} · ${esc(where)}`
 }
 
 /** The device choice: what this computer offers, the setting, and why auto picked what it did. */
-const DEVICE_LABELS = { auto: 'Auto: this computer decides', gpu: 'GPU: fastest; a model too big for it spills into RAM', cpu: 'CPU only: all the RAM, so larger models fit; much slower' }
+const DEVICE_LABELS = { auto: mark('Auto: this computer decides'), gpu: mark('GPU: fastest; a model too big for it spills into RAM'), cpu: mark('CPU only: all the RAM, so larger models fit; much slower') }
 function deviceControl(id) {
   const offered = localData?.devices ?? ['gpu', 'cpu']
   const current = state?.settings?.llm?.device ?? 'auto'
   const options = ['auto', 'gpu', 'cpu']
-    .map((d) => `<option value="${d}" ${d === current ? 'selected' : ''} ${d !== 'auto' && !offered.includes(d) ? 'disabled' : ''}>${esc(DEVICE_LABELS[d])}${d !== 'auto' && !offered.includes(d) ? ' (not on this computer)' : ''}</option>`)
+    .map((d) => `<option value="${d}" ${d === current ? 'selected' : ''} ${d !== 'auto' && !offered.includes(d) ? 'disabled' : ''}>${esc(t(DEVICE_LABELS[d]))}${d !== 'auto' && !offered.includes(d) ? ` ${esc(t('(not on this computer)'))}` : ''}</option>`)
     .join('')
-  return `<div class="device"><label for="${id}">Run models on</label><select id="${id}" data-device-select>${options}</select><p class="small why">${esc(whyLine())}</p></div>`
+  return `<div class="device"><label for="${id}">${esc(t('Run models on'))}</label><select id="${id}" data-device-select>${options}</select><p class="small why">${esc(whyLine())}</p></div>`
 }
 function whyLine() {
   const r = localData?.recommendation
   if (!r) return ''
-  const mode = localData.device === 'auto' ? 'Auto picks' : localData.device === 'cpu' ? 'On the CPU alone, the pick is' : 'On the GPU, the pick is'
+  const mode = localData.device === 'auto' ? t('Auto picks') : localData.device === 'cpu' ? t('On the CPU alone, the pick is') : t('On the GPU, the pick is')
   return `${mode} ${r.text}`
 }
 async function setDevice(device) {
@@ -796,14 +831,16 @@ document.addEventListener('change', (e) => {
   if (e.target.matches('select[data-device-select]')) setDevice(e.target.value).catch((err) => alert(err.message))
 })
 
+const pill = (cls, text) => `<span class="pill ${cls}">${esc(text)}</span>`
+
 function downloadRow(runtime, s) {
   const d = localData.downloads?.[`${runtime}:${s.id}`]
   const busy = d && !d.done && !d.error
   return `<li class="model" data-key="${runtime}:${s.id}">
     <span class="mn">${esc(s.label)} <span class="dim small">${esc(s.params)}</span></span>
-    <span class="acts">${busy ? `<button type="button" class="ghost" data-cancel="${s.id}">Cancel</button>` : `<button type="button" class="${s.id === localData.recommended ? 'primary' : ''}" data-download="${s.id}" ${s.plan.fit === 'no' ? 'disabled' : ''}>Download</button>`}</span>
-    <span class="tags">${fitTag(s.plan)}${s.vision ? '<span class="pill">reads pictures</span>' : ''}${s.id === localData.recommended ? '<span class="pill ok">recommended for this computer</span>' : ''}</span>
-    <span class="meta">${gb(s.sizeBytes)} download · ${esc(s.note)}${d?.error ? ` · <span style="color: var(--bad)">${esc(d.error)}</span>` : ''}</span>
+    <span class="acts">${busy ? `<button type="button" class="ghost" data-cancel="${s.id}">${esc(t('Cancel'))}</button>` : `<button type="button" class="${s.id === localData.recommended ? 'primary' : ''}" data-download="${s.id}" ${s.plan.fit === 'no' ? 'disabled' : ''}>${esc(t('Download'))}</button>`}</span>
+    <span class="tags">${fitTag(s.plan)}${s.vision ? pill('', t('reads pictures')) : ''}${s.id === localData.recommended ? pill('ok', t('recommended for this computer')) : ''}</span>
+    <span class="meta">${esc(t('{size} download', { size: gb(s.sizeBytes) }))} · ${esc(s.note)}${d?.error ? ` · <span style="color: var(--bad)">${esc(d.error)}</span>` : ''}</span>
     ${busy ? `<div class="progress"><div style="width: ${d.percent || 1}%"></div></div><span class="meta">${esc(d.status || '')}</span>` : ''}
   </li>`
 }
@@ -824,25 +861,25 @@ function renderLocal() {
   const current = state.settings.llm.provider === $('#s-provider').value ? state.settings.llm.model : null
   const mine = (localData.installed ?? []).filter((m) => m.runtime === runtime)
   if (rt && !rt.installed) {
-    $('#l-installed').innerHTML = `<li class="dim small">${esc(rt.label)} is not installed on this computer. “This computer (built in)” needs nothing extra.</li>`
+    $('#l-installed').innerHTML = `<li class="dim small">${esc(t('{runtime} is not installed on this computer. “This computer (built in)” needs nothing extra.', { runtime: rt.label }))}</li>`
   } else {
     $('#l-installed').innerHTML = mine.length
       ? mine
           .map(
             (m) => `<li class="model ${m.id === current ? 'sel' : ''}">
         <span class="mn">${esc(m.name)}</span>
-        <span class="acts">${m.id === current ? '<span class="pill ok">in use</span>' : `<button type="button" data-use="${esc(m.id)}" ${m.plan.fit === 'no' ? 'disabled' : ''}>Use</button>`}${m.source === 'downloaded' ? `<button type="button" class="ghost danger" data-remove="${esc(m.id)}">Remove</button>` : ''}</span>
-        <span class="tags">${fitTag(m.plan)}${m.vision ? '<span class="pill">reads pictures</span>' : ''}${m.tools === false ? '<span class="pill warn">not trained for tools</span>' : ''}</span>
-        <span class="meta">${m.sizeBytes ? gb(m.sizeBytes) : ''}${m.params ? ` · ${esc(m.params)}` : ''}${m.source && m.source !== 'downloaded' ? ` · from ${esc(m.source)}` : ''}</span>
+        <span class="acts">${m.id === current ? pill('ok', t('in use')) : `<button type="button" data-use="${esc(m.id)}" ${m.plan.fit === 'no' ? 'disabled' : ''}>${esc(t('Use'))}</button>`}${m.source === 'downloaded' ? `<button type="button" class="ghost danger" data-remove="${esc(m.id)}">${esc(t('Remove'))}</button>` : ''}</span>
+        <span class="tags">${fitTag(m.plan)}${m.vision ? pill('', t('reads pictures')) : ''}${m.tools === false ? pill('warn', t('not trained for tools')) : ''}</span>
+        <span class="meta">${m.sizeBytes ? gb(m.sizeBytes) : ''}${m.params ? ` · ${esc(m.params)}` : ''}${m.source && m.source !== 'downloaded' ? ` · ${esc(t('from {source}', { source: m.source }))}` : ''}</span>
       </li>`,
           )
           .join('')
-      : '<li class="dim small">No models yet. Download one below.</li>'
+      : `<li class="dim small">${esc(t('No models yet. Download one below.'))}</li>`
   }
   const field = runtime === 'builtin' ? 'hf' : runtime
   $('#l-catalogue').innerHTML = rt?.installed === false
     ? ''
-    : (localData.suggestions ?? []).filter((s) => s[field] && !s.installed).map((s) => downloadRow(runtime, s)).join('') || '<li class="dim small">Every suggested model is already here.</li>'
+    : (localData.suggestions ?? []).filter((s) => s[field] && !s.installed).map((s) => downloadRow(runtime, s)).join('') || `<li class="dim small">${esc(t('Every suggested model is already here.'))}</li>`
 }
 
 function renderSetupLocal() {
@@ -850,13 +887,13 @@ function renderSetupLocal() {
   if (!box) return
   if (!localData || localData.error) {
     box.hidden = !localLoading
-    box.innerHTML = localLoading ? '<span class="dim small">Checking what this computer can run…</span>' : ''
+    box.innerHTML = localLoading ? `<span class="dim small">${esc(t('Checking what this computer can run…'))}</span>` : ''
     return
   }
   const rec = localData.suggestions?.find((s) => s.id === localData.recommended)
   box.hidden = false
   if (!rec) {
-    box.innerHTML = `<span class="dim small">${hwLine(localData.hardware)}. Local models would be slow here: a cloud provider works better.</span>`
+    box.innerHTML = `<span class="dim small">${hwLine(localData.hardware)}. ${esc(t('Local models would be slow here: a cloud provider works better.'))}</span>`
     return
   }
   const have = localData.installed?.find((m) => m.runtime === 'builtin' && m.catalogue === rec.id)
@@ -865,9 +902,9 @@ function renderSetupLocal() {
   box.innerHTML = `<span class="dim small">${hwLine(localData.hardware)}</span>
     ${(localData.devices ?? []).length > 1 ? deviceControl('setup-device') : ''}
     <div class="model"><span class="mn">${esc(rec.label)}</span>
-      <span class="acts">${have ? `<button type="button" class="primary" data-setup-use="${esc(have.id)}">Use it</button>` : busy ? `<button type="button" class="ghost" data-setup-cancel="${rec.id}">Cancel</button>` : `<button type="button" class="primary" data-setup-download="${rec.id}">Download and use it</button>`}</span>
-      <span class="tags">${fitTag(have?.plan ?? rec.plan)}${rec.vision ? '<span class="pill">reads pictures</span>' : ''}<span class="pill ok">recommended for this computer</span></span>
-      <span class="meta">${have ? `Already on this computer${have.source !== 'downloaded' ? ` (from ${esc(have.source)})` : ''}. ` : `${gb(rec.sizeBytes)} download, once. `}Runs on this computer: nothing you scan leaves it.${d?.error ? ` <span style="color: var(--bad)">${esc(d.error)}</span>` : ''}</span>
+      <span class="acts">${have ? `<button type="button" class="primary" data-setup-use="${esc(have.id)}">${esc(t('Use it'))}</button>` : busy ? `<button type="button" class="ghost" data-setup-cancel="${rec.id}">${esc(t('Cancel'))}</button>` : `<button type="button" class="primary" data-setup-download="${rec.id}">${esc(t('Download and use it'))}</button>`}</span>
+      <span class="tags">${fitTag(have?.plan ?? rec.plan)}${rec.vision ? pill('', t('reads pictures')) : ''}${pill('ok', t('recommended for this computer'))}</span>
+      <span class="meta">${esc(have ? (have.source !== 'downloaded' ? t('Already on this computer (from {source}).', { source: have.source }) : t('Already on this computer.')) : t('{size} download, once.', { size: gb(rec.sizeBytes) }))} ${esc(t('Runs on this computer: nothing you scan leaves it.'))}${d?.error ? ` <span style="color: var(--bad)">${esc(d.error)}</span>` : ''}</span>
       ${busy ? `<div class="progress"><div style="width: ${d.percent || 1}%"></div></div><span class="meta">${esc(d.status || '')}</span>` : ''}
     </div>`
 }
@@ -883,7 +920,7 @@ async function useLocal(runtime, id) {
 
 async function startDownload(runtime, id, { thenUse = false } = {}) {
   if (thenUse) pendingUse = `${runtime}:${id}`
-  localData.downloads = { ...localData.downloads, [`${runtime}:${id}`]: { percent: 0, status: 'Starting…', done: false, error: null } }
+  localData.downloads = { ...localData.downloads, [`${runtime}:${id}`]: { percent: 0, status: t('Starting…'), done: false, error: null } }
   renderLocal()
   renderSetupLocal()
   await api('/api/local/download', { method: 'POST', body: JSON.stringify({ runtime, id }) })
@@ -910,23 +947,27 @@ async function onLocalProgress(msg) {
 }
 
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('button')
-  if (!t) return
+  const btn = e.target.closest('button')
+  if (!btn) return
   const runtime = RUNTIME_OF[$('#s-provider')?.value] ?? 'builtin'
   const fail = (err) => alert(err.message)
-  if (t.dataset.use) useLocal(runtime, t.dataset.use).catch(fail)
-  else if (t.dataset.download) startDownload(runtime, t.dataset.download).catch(fail)
-  else if (t.dataset.cancel) api('/api/local/cancel', { method: 'POST', body: JSON.stringify({ runtime, id: t.dataset.cancel }) }).catch(fail)
-  else if (t.dataset.remove) {
-    if (confirm('Remove this model from this computer?')) api('/api/local/remove', { method: 'POST', body: JSON.stringify({ id: t.dataset.remove }) }).then(() => loadLocal(true)).catch(fail)
-  } else if (t.dataset.setupUse) useLocal('builtin', t.dataset.setupUse).catch(fail)
-  else if (t.dataset.setupDownload) startDownload('builtin', t.dataset.setupDownload, { thenUse: true }).catch(fail)
-  else if (t.dataset.setupCancel) api('/api/local/cancel', { method: 'POST', body: JSON.stringify({ runtime: 'builtin', id: t.dataset.setupCancel }) }).catch(fail)
+  if (btn.dataset.use) useLocal(runtime, btn.dataset.use).catch(fail)
+  else if (btn.dataset.download) startDownload(runtime, btn.dataset.download).catch(fail)
+  else if (btn.dataset.cancel) api('/api/local/cancel', { method: 'POST', body: JSON.stringify({ runtime, id: btn.dataset.cancel }) }).catch(fail)
+  else if (btn.dataset.remove) {
+    if (confirm(t('Remove this model from this computer?'))) api('/api/local/remove', { method: 'POST', body: JSON.stringify({ id: btn.dataset.remove }) }).then(() => loadLocal(true)).catch(fail)
+  } else if (btn.dataset.setupUse) useLocal('builtin', btn.dataset.setupUse).catch(fail)
+  else if (btn.dataset.setupDownload) startDownload('builtin', btn.dataset.setupDownload, { thenUse: true }).catch(fail)
+  else if (btn.dataset.setupCancel) api('/api/local/cancel', { method: 'POST', body: JSON.stringify({ runtime: 'builtin', id: btn.dataset.setupCancel }) }).catch(fail)
 })
 
 // ------------------------------------------------------------------ jobs
 
-const STATUS = { draft: 'draft', queued: 'queued', running: 'running', waiting: 'check the axes', interrupted: 'cut short', done: 'met', target_reached: 'target reached', changed: 'changed', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
+const STATUS = { draft: mark('draft'), queued: mark('queued'), running: mark('running'), waiting: mark('check the axes'), interrupted: mark('cut short'), done: mark('met'), target_reached: mark('target reached'), changed: mark('changed'), not_done: mark('not done'), failed: mark('failed'), cancelled: mark('cancelled') }
+const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
+// The steps of a run (pipeline.js stage()), as the job's line says them.
+const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), revert: mark('going back'), instruction: mark('making the change') }
+const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))
 
 function renderJobs() {
   const ul = $('#jobs')
@@ -936,13 +977,13 @@ function renderJobs() {
     li.className = j.id === selected ? 'sel' : ''
     const sub =
       j.status === 'running'
-        ? `${j.stage ?? ''}${j.usage ? ` · ${j.usage.turns} turns` : ''}`
+        ? `${stageWord(j.stage)}${j.usage ? ` · ${tn(j.usage.turns, '{n} turn', '{n} turns')}` : ''}`
         : j.result
-          ? `${j.result.withinT ?? '?'} % within ±${j.result.T} mm`
+          ? t('{pct} % within ±{T} mm', { pct: j.result.withinT ?? '?', T: j.result.T })
           : j.error
             ? j.error
             : new Date(j.created).toLocaleString()
-    li.innerHTML = `<span class="jn" title="${esc(j.name)}">${esc(j.name)}</span><span class="badge ${j.status}">${STATUS[j.status] ?? j.status}</span>
+    li.innerHTML = `<span class="jn" title="${esc(j.name)}">${esc(j.name)}</span><span class="badge ${j.status}">${esc(statusWord(j.status))}</span>
       <span class="js dim">${esc(sub)}</span><span></span>
       ${j.status === 'running' || j.status === 'queued' ? `<span class="jbar"><i style="width:${j.progress || 2}%"></i></span>` : ''}`
     li.onclick = () => select(j.id)
@@ -971,39 +1012,48 @@ function renderDetail() {
   $('#empty').hidden = true
   $('#detail').hidden = false
   $('#d-name').textContent = job.name
-  $('#d-sub').textContent = `${STATUS[job.status] ?? job.status}${job.stage && job.status === 'running' ? ` · ${job.stage}` : ''}${job.error ? ` — ${job.error}` : ''}`
+  $('#d-sub').textContent = `${statusWord(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.error ? ` — ${job.error}` : ''}`
   $('#d-bar').style.width = `${job.status === 'running' || job.status === 'queued' ? job.progress || 2 : job.status === 'draft' ? 0 : 100}%`
   $('#d-cancel').hidden = !['running', 'queued'].includes(job.status)
   $('#d-retry').hidden = ['running', 'queued'].includes(job.status)
   $('#d-delete').hidden = job.status === 'running'
 
   const st = []
-  if (result?.review) st.push(stat(`within ±${result.tolerance?.T} mm`, `${result.review.withinT ?? '?'} %`))
-  if (result?.review?.rms !== undefined) st.push(stat('rms deviation', `${result.review.rms} mm`))
-  if (result?.route) st.push(stat('route', result.route))
-  if (result?.stl) st.push(stat('STL', result.stl.manifold ? 'watertight' : 'open edges'))
-  if (result?.agent?.finish?.inferred?.length) st.push(stat('inferred regions', String(result.agent.finish.inferred.length)))
+  if (result?.review) st.push(stat(t('within ±{T} mm', { T: result.tolerance?.T }), `${result.review.withinT ?? '?'} %`))
+  if (result?.review?.rms !== undefined) st.push(stat(t('rms deviation'), `${result.review.rms} mm`))
+  if (result?.route) st.push(stat(t('route'), result.route))
+  if (result?.stl) st.push(stat('STL', result.stl.manifold ? t('watertight') : t('open edges')))
+  if (result?.agent?.finish?.inferred?.length) st.push(stat(t('inferred regions'), String(result.agent.finish.inferred.length)))
   const u = job.usage || result?.agent?.usage
-  if (u) st.push(stat(job.spent?.runs > 1 ? 'model turns, last run' : 'model turns', `${u.turns}${u.costKnown && u.cost ? ` · $${u.cost.toFixed(2)}` : ''}`))
+  if (u) st.push(stat(job.spent?.runs > 1 ? t('model turns, last run') : t('model turns'), `${u.turns}${u.costKnown && u.cost ? ` · $${u.cost.toFixed(2)}` : ''}`))
   // The part's whole spend, over every run and change.
-  if (job.spent?.runs > 1) st.push(stat(`model cost in all, ${job.spent.runs} runs and changes`, `${job.spent.costKnown ? '' : 'at least '}$${job.spent.cost.toFixed(2)}`))
-  if (job.status === 'changed') st.push(stat('changed after the build', `${result?.edits?.length ?? 0} change${result?.edits?.length === 1 ? '' : 's'}`))
+  if (job.spent?.runs > 1) st.push(stat(t('model cost in all, {runs} runs and changes', { runs: job.spent.runs }), job.spent.costKnown ? `$${job.spent.cost.toFixed(2)}` : t('at least ${cost}', { cost: job.spent.cost.toFixed(2) })))
+  if (job.status === 'changed') st.push(stat(t('changed after the build'), tn(result?.edits?.length ?? 0, '{n} change', '{n} changes')))
   $('#d-stats').innerHTML = st.join('')
   // Scan check warnings (scancheck.js): what in the scan itself may lead the model wrong, said before it models.
   const checks = result?.scanChecks ?? []
   $('#d-checks').hidden = !checks.length || job.status === 'running' || job.status === 'queued'
-  $('#d-checks').innerHTML = checks.length ? `<b>Scan check</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : ''
+  $('#d-checks').innerHTML = checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : ''
   // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
   // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
   const cut = job.interrupted
   $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
   if (cut && !$('#d-resume').hidden) {
-    const spent = cut.cost ? `, $${cut.cost.toFixed(2)} spent` : ''
     $('#d-resume').innerHTML = cut.cancelled
-      ? `<span>This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.</span> <button type="button" id="d-resume-go">Pick up where it stopped</button> <button type="button" id="d-resume-again">Start again</button>`
+      ? `<span>${t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.')}</span> <button type="button" id="d-resume-go">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.kind === 'edit'
-        ? `<span>The app stopped before this change was made${cut.request?.instruction ? `: <b>${esc(cut.request.instruction)}</b>` : ''}. The part is as it stood.</span> <button type="button" id="d-resume-go">Make the change again</button>`
-        : `<span>This run was <b>cut short</b> when the app stopped${cut.turns ? ` after ${cut.turns} turns of modelling${spent}` : ', before modelling began'}. Its last checkpoint is kept.</span> <button type="button" id="d-resume-go">Pick up where it stopped</button> <button type="button" id="d-resume-again">Start again</button>`
+        ? `<span>${
+            cut.request?.instruction
+              ? t('The app stopped before this change was made: <b>{instruction}</b>. The part is as it stood.', { instruction: esc(cut.request.instruction) })
+              : t('The app stopped before this change was made. The part is as it stood.')
+          }</span> <button type="button" id="d-resume-go">${esc(t('Make the change again'))}</button>`
+        : `<span>${
+            !cut.turns
+              ? t('This run was <b>cut short</b> when the app stopped, before modelling began. Its last checkpoint is kept.')
+              : cut.cost
+                ? tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling, ${cost} spent. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling, ${cost} spent. Its last checkpoint is kept.', { cost: cut.cost.toFixed(2) })
+                : tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling. Its last checkpoint is kept.')
+          }</span> <button type="button" id="d-resume-go">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
     const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch((e) => alert(e.message))
     $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)
     if ($('#d-resume-again')) $('#d-resume-again').onclick = () => go(`/api/jobs/${job.id}/start`)
@@ -1011,7 +1061,7 @@ function renderDetail() {
   const hint = result?.unitsHint
   $('#d-units').hidden = !hint || job.status === 'running' || job.status === 'queued'
   if (hint) {
-    $('#d-units').innerHTML = `<span>This part is <b>${hint.sizeMm.join(' × ')} mm</b>, read as millimetres because the file does not say. If the file is in inches it is ${hint.ifInches.join(' × ')} mm.</span> <button type="button" id="d-units-in">Run again in inches</button>`
+    $('#d-units').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Run again in inches'))}</button>`
     $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch((e) => alert(e.message))
   }
 
@@ -1025,7 +1075,7 @@ function renderDetail() {
   if (desktop && printable && window.scan2cad.slicers) {
     window.scan2cad.slicers().then((list) => {
       if (!list?.length || detail?.job?.id !== job.id) return
-      $('#d-files').insertAdjacentHTML('beforeend', list.map((s) => `<a href="#" class="slicer" data-slicer="${esc(s.id)}">Open in ${esc(s.name)}</a>`).join(''))
+      $('#d-files').insertAdjacentHTML('beforeend', list.map((s) => `<a href="#" class="slicer" data-slicer="${esc(s.id)}">${esc(t('Open in {app}', { app: s.name }))}</a>`).join(''))
       for (const a of document.querySelectorAll('#d-files a.slicer')) {
         a.onclick = (e) => {
           e.preventDefault()
@@ -1035,7 +1085,7 @@ function renderDetail() {
     })
   }
   if (desktop) {
-    $('#d-files').insertAdjacentHTML('beforeend', '<a href="#" id="d-folder">Open folder</a>')
+    $('#d-files').insertAdjacentHTML('beforeend', `<a href="#" id="d-folder">${esc(t('Open folder'))}</a>`)
     $('#d-folder').onclick = (e) => {
       e.preventDefault()
       window.scan2cad.openJobFolder(job.id)
@@ -1106,12 +1156,12 @@ async function submitFiles(fileList) {
   const files = [...fileList]
   if (!files.length) return
   if (!state.settings.engine.consent) {
-    alert('Start the engine first (Set up → step 2).')
+    alert(t('Start the engine first (Set up → step 2).'))
     return
   }
   const scans = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd)$/i.test(f.name))
   if (!scans.length) {
-    alert('No scan among these files. Drop an STL, PLY, OBJ or 3MF.')
+    alert(t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.'))
     return
   }
   // One job per scan; sidecars (MTL, textures) go with the scan that shares their base name, else the first.
@@ -1172,17 +1222,17 @@ $('#file').addEventListener('change', (e) => submitFiles(e.target.files).catch((
 $('#d-cancel').onclick = () => {
   const job = detail?.job
   const turns = job?.usage?.turns ?? 0
-  if (job?.status === 'running' && turns && !confirm(`Cancel this run after ${turns} turn${turns === 1 ? '' : 's'} of modelling? Its last checkpoint is kept: you can pick up from there.`)) return
+  if (job?.status === 'running' && turns && !confirm(tn(turns, 'Cancel this run after {n} turn of modelling? Its last checkpoint is kept: you can pick up from there.', 'Cancel this run after {n} turns of modelling? Its last checkpoint is kept: you can pick up from there.'))) return
   api(`/api/jobs/${selected}/cancel`, { method: 'POST' }).then(refresh).catch((e) => alert(e.message))
 }
 $('#d-retry').onclick = () => {
   const job = detail?.job
   const ai = state.settings?.pipeline?.useLlm
-  if ((job?.outputs ?? []).length && !confirm(`Run this job again? Its STEP, STL and report are replaced${ai ? ', and the AI model is paid for again' : ''}.`)) return
+  if ((job?.outputs ?? []).length && !confirm(ai ? t('Run this job again? Its STEP, STL and report are replaced, and the AI model is paid for again.') : t('Run this job again? Its STEP, STL and report are replaced.'))) return
   api(`/api/jobs/${selected}/start`, { method: 'POST' }).then(() => select(selected)).catch((e) => alert(e.message))
 }
 $('#d-delete').onclick = async () => {
-  if (!confirm('Delete this job and its files?')) return
+  if (!confirm(t('Delete this job and its files?'))) return
   try {
     await api(`/api/jobs/${selected}`, { method: 'DELETE' })
   } catch (e) {
@@ -1221,7 +1271,7 @@ $('#setup-skip-model').onclick = async () => {
   refresh()
 }
 $('#setup-consent-btn').onclick = async () => {
-  $('#setup-consent-msg').textContent = 'Starting… (the first start takes a few seconds)'
+  $('#setup-consent-msg').textContent = t('Starting… (the first start takes a few seconds)')
   try {
     await api('/api/engine/start', { method: 'POST', body: JSON.stringify({ consent: true }) })
     $('#setup-consent-msg').textContent = ''
@@ -1244,15 +1294,17 @@ function fillProviders(sel, value, { skip = [] } = {}) {
 /** Where a provider's key is kept, in words: the system's secure store, plain text, the environment, or locked. */
 function keyState(k, p) {
   const where = {
-    system: `encrypted by ${state.settings.vault || 'the system'}`,
-    plain: 'written as plain text in settings.json: this system has no secure store',
-    env: 'from the environment',
+    system: state.settings.vault ? t('encrypted by {vault}', { vault: state.settings.vault }) : t('encrypted by the system'),
+    plain: t('written as plain text in settings.json: this system has no secure store'),
+    env: t('from the environment'),
   }
   if (k?.storage === 'locked') {
-    return `a saved key this computer's secure store cannot open (saved by another user or computer)${k.hasKey ? `; using …${k.last4} from the environment meanwhile` : ''}: paste it again`
+    return k.hasKey
+      ? t("a saved key this computer's secure store cannot open (saved by another user or computer); using …{last4} from the environment meanwhile: paste it again", { last4: k.last4 })
+      : t("a saved key this computer's secure store cannot open (saved by another user or computer): paste it again")
   }
-  if (k?.hasKey) return `saved key …${k.last4}, ${where[k.storage] ?? 'saved'}`
-  return p.keyUrl ? 'get one from your provider' : ''
+  if (k?.hasKey) return t('saved key …{last4}, {where}', { last4: k.last4, where: where[k.storage] ?? t('saved') })
+  return p.keyUrl ? t('get one from your provider') : ''
 }
 function showProviderFields() {
   const id = $('#s-provider').value
@@ -1271,7 +1323,7 @@ function showProviderFields() {
   $('#s-key-state').textContent = keyState(k, p)
   $('#s-base').value = k?.baseUrl || p.baseUrl
   $('#s-base-wrap').hidden = !['custom', 'ollama', 'lmstudio'].includes(id) && !$('#s-base').value.includes('localhost')
-  $('#s-model').placeholder = p.defaultModel ? `default: ${p.defaultModel}` : 'pick from the list or type a model id'
+  $('#s-model').placeholder = p.defaultModel ? t('default: {model}', { model: p.defaultModel }) : t('pick from the list or type a model id')
   // Another provider's list no longer applies.
   if (pickers.s) {
     pickers.s.box.hidden = true
@@ -1309,6 +1361,7 @@ function openSettings(tab = 'model') {
   $('#s-test-out').textContent = ''
   $('#s-saved').textContent = ''
   showProviderFields()
+  fillLanguages()
   setTab(tab)
   dlg.showModal()
 }
@@ -1319,6 +1372,25 @@ function setTab(tab) {
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)))
 $('#s-provider').onchange = showProviderFields
 $('#btn-settings').onclick = () => openSettings()
+
+// The language, beside Settings' title: each in its own words; Automatic follows
+// this computer. Chosen, it is saved and the page shown again in it.
+function fillLanguages() {
+  const chosen = state.settings.ui?.language ?? 'auto'
+  const own = LANGUAGES.find((l) => l.code === pickLanguage('auto', navigator.languages))
+  $('#s-lang').innerHTML =
+    `<option value="auto">${esc(t('Automatic ({language})', { language: own.name }))}</option>` +
+    LANGUAGES.map((l) => `<option value="${l.code}" lang="${l.code}">${esc(l.name)}</option>`).join('')
+  $('#s-lang').value = chosen
+}
+$('#s-lang').onchange = async () => {
+  try {
+    await api('/api/settings', { method: 'POST', body: JSON.stringify({ ui: { language: $('#s-lang').value } }) })
+    location.reload()
+  } catch (err) {
+    $('#s-saved').textContent = err.message
+  }
+}
 
 function collectSettings() {
   const prov = $('#s-provider').value
@@ -1351,7 +1423,7 @@ async function saveSettings() {
   await refresh()
   $('#s-key').value = ''
   showProviderFields()
-  $('#s-saved').textContent = 'Saved'
+  $('#s-saved').textContent = t('Saved')
 }
 $('#s-save').onclick = () => saveSettings().catch((e) => ($('#s-saved').textContent = e.message))
 
@@ -1361,7 +1433,7 @@ const pickers = {}
 function makePicker(prefix) {
   const p = { models: [], input: $(`#${prefix}-model`), box: $(`#${prefix}-picker`), filter: $(`#${prefix}-models-filter`), list: $(`#${prefix}-models`), note: $(`#${prefix}-models-note`) }
   const option = (m) => {
-    const extra = [m.vision ? 'images' : '', m.context ? `${Math.round(m.context / 1000)}k` : '', m.price && Number.isFinite(m.price.input) ? `$${m.price.input.toFixed(2)}/$${m.price.output.toFixed(2)} per M` : ''].filter(Boolean).join(' · ')
+    const extra = [m.vision ? t('images') : '', m.context ? `${Math.round(m.context / 1000)}k` : '', m.price && Number.isFinite(m.price.input) ? t('${input}/${output} per M', { input: m.price.input.toFixed(2), output: m.price.output.toFixed(2) }) : ''].filter(Boolean).join(' · ')
     return `<option value="${esc(m.id)}"${m.id === p.input.value.trim() ? ' selected' : ''}>${esc(m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id)}${extra ? ` (${esc(extra)})` : ''}</option>`
   }
   p.render = () => {
@@ -1369,13 +1441,13 @@ function makePicker(prefix) {
     const shown = q ? p.models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(q)) : p.models
     const { suggested, rest } = frontierFirst(shown)
     p.list.innerHTML = suggested.length
-      ? `<optgroup label="Suggested: frontier models">${suggested.map(option).join('')}</optgroup><optgroup label="All models">${rest.map(option).join('')}</optgroup>`
+      ? `<optgroup label="${esc(t('Suggested: frontier models'))}">${suggested.map(option).join('')}</optgroup><optgroup label="${esc(t('All models'))}">${rest.map(option).join('')}</optgroup>`
       : rest.map(option).join('')
     const found = [...new Set(p.models.filter(frontierOf).map((m) => frontierOf(m).label))]
     const hint = found.length
-      ? ` · suggested: ${found.join(', ')}`
-      : ` · no frontier model in this list (${FRONTIER.map((f) => f.label).join(', ')} do this best)`
-    p.note.textContent = (q ? `${shown.length} of ${p.models.length} models that can use tools` : `${p.models.length} models that can use tools`) + hint
+      ? ` · ${t('suggested: {models}', { models: found.join(', ') })}`
+      : ` · ${t('no frontier model in this list ({models} do this best)', { models: FRONTIER.map((f) => f.label).join(', ') })}`
+    p.note.textContent = (q ? tn(p.models.length, '{shown} of {n} model that can use tools', '{shown} of {n} models that can use tools', { shown: shown.length }) : tn(p.models.length, '{n} model that can use tools', '{n} models that can use tools')) + hint
   }
   p.filter.oninput = p.render
   // Arrow down from the search box goes into the list.
@@ -1393,7 +1465,7 @@ function makePicker(prefix) {
     p.box.hidden = true
   }
   p.load = async (provider) => {
-    p.note.textContent = 'Loading…'
+    p.note.textContent = t('Loading…')
     try {
       const { models } = await api(`/api/models?provider=${provider}`)
       p.models = models.filter((m) => m.tools !== false)
@@ -1421,10 +1493,10 @@ $('#r-load-models').onclick = async () => {
 }
 $('#s-test').onclick = async () => {
   await saveSettings()
-  $('#s-test-out').textContent = 'Testing…'
+  $('#s-test-out').textContent = t('Testing…')
   try {
     const r = await api('/api/test-llm', { method: 'POST', body: JSON.stringify({ which: 'llm' }) })
-    $('#s-test-out').textContent = r.ok ? `OK: ${r.model} can call tools` : `The model answered but did not call the tool: ${r.text}`
+    $('#s-test-out').textContent = r.ok ? t('OK: {model} can call tools', { model: r.model }) : t('The model answered but did not call the tool: {text}', { text: r.text })
   } catch (err) {
     $('#s-test-out').textContent = err.message
   }
@@ -1435,21 +1507,21 @@ $('#r-provider').onchange = () => {
 }
 $('#r-test').onclick = async () => {
   await saveSettings()
-  $('#r-test-out').textContent = 'Testing…'
+  $('#r-test-out').textContent = t('Testing…')
   try {
     const r = await api('/api/test-llm', { method: 'POST', body: JSON.stringify({ which: 'reviewer' }) })
-    $('#r-test-out').textContent = r.ok ? `OK: ${r.model}` : `Answered without the tool: ${r.text}`
+    $('#r-test-out').textContent = r.ok ? t('OK: {model}', { model: r.model }) : t('Answered without the tool: {text}', { text: r.text })
   } catch (err) {
     $('#r-test-out').textContent = err.message
   }
 }
 $('#e-restart').onclick = async () => {
   await saveSettings()
-  $('#e-msg').textContent = 'Restarting…'
+  $('#e-msg').textContent = t('Restarting…')
   await api('/api/engine/stop', { method: 'POST' })
   try {
     await api('/api/engine/start', { method: 'POST', body: '{}' })
-    $('#e-msg').textContent = 'Running'
+    $('#e-msg').textContent = t('Running')
   } catch (err) {
     $('#e-msg').textContent = err.message
   }
@@ -1487,7 +1559,7 @@ function connect() {
 
 function renderDetailHead() {
   const job = detail.job
-  $('#d-sub').textContent = `${STATUS[job.status] ?? job.status}${job.stage && job.status === 'running' ? ` · ${job.stage}` : ''}${job.usage ? ` · ${job.usage.turns} turns` : ''}`
+  $('#d-sub').textContent = `${statusWord(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   $('#d-bar').style.width = `${job.progress || 2}%`
   $('#d-cancel').hidden = !['running', 'queued'].includes(job.status)
   // A job that starts under an open detail: no Run again, and no Delete while it runs.

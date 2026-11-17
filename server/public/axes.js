@@ -3,7 +3,9 @@
 // runs, as a rotation the 3D view previews (as server/src/axes.js applies it).
 
 export const DIRS = ['+z', '-z', '+x', '-x', '+y', '-y']
-export const LABEL = { '+x': '+X (red)', '-x': '−X', '+y': '+Y (green)', '-y': '−Y', '+z': '+Z (blue)', '-z': '−Z' }
+import { mark } from './i18n.js'
+
+export const LABEL = { '+x': mark('+X (red)'), '-x': '−X', '+y': mark('+Y (green)'), '-y': '−Y', '+z': mark('+Z (blue)'), '-z': '−Z' }
 
 export function vec(dir) {
   const v = [0, 0, 0]

@@ -10,7 +10,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img src="icon.svg" alt=""><span>Scan2CAD <b>Local</b></span></div>
+  <div class="brand" data-i18n-skip><img src="icon.svg" alt=""><span>Scan2CAD <b>Local</b></span></div>
   <div class="pills">
     <span id="pill-engine" class="pill" title="The Banana Scan engine">Engine…</span>
     <span id="pill-model" class="pill" title="The model that drives the modelling">Model…</span>
@@ -24,7 +24,7 @@
     <ol class="steps">
       <li id="setup-model">
         <h3>1 · Choose the AI model <span class="dim">(optional)</span></h3>
-        <p class="dim">The model reads measurements and pictures of each scan and drives the CAD rebuild. A frontier model with tool use does this best: <b>Claude Opus 5.5</b> or <b>6.1 Sol</b>, for instance; the model list marks them. Without a model, a simpler built-in route models the part from extruded profiles and their rounds.</p>
+        <p class="dim" data-i18n-html>The model reads measurements and pictures of each scan and drives the CAD rebuild. A frontier model with tool use does this best: <b>Claude Opus 5.5</b> or <b>6.1 Sol</b>, for instance; the model list marks them. Without a model, a simpler built-in route models the part from extruded profiles and their rounds.</p>
         <div id="setup-local" class="setup-local" hidden></div>
         <div class="row" style="flex-wrap: wrap">
           <button id="setup-open-settings">Use a cloud provider…</button>
@@ -34,7 +34,7 @@
       </li>
       <li id="setup-consent">
         <h3>2 · Start the engine</h3>
-        <p>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model's provider</b>: measurements, reports, pictures of the part and file names. That's unless the model runs on this computer (Ollama, LM Studio). Don't process parts you may not share with your provider.</p>
+        <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model's provider</b>: measurements, reports, pictures of the part and file names. That's unless the model runs on this computer (Ollama, LM Studio). Don't process parts you may not share with your provider.</p>
         <button id="setup-consent-btn" class="primary">I understand — start the engine</button>
         <span id="setup-consent-msg" class="dim"></span>
       </li>
@@ -75,7 +75,7 @@
     <div class="col-right">
       <div id="empty" class="card empty">
         <h2>Scan in, STEP out</h2>
-        <p>Drop a scan exported from Revo Scan. Each one is checked and repaired, aligned, then rebuilt as a solid: planes, extrusions, cylinders, fillets. The model fills gaps the scanner missed, using the part's own symmetry and patterns, and labels them <i>inferred</i>. You get a STEP, a printable STL, deviation maps and an honest report.</p>
+        <p data-i18n-html>Drop a scan exported from Revo Scan. Each one is checked and repaired, aligned, then rebuilt as a solid: planes, extrusions, cylinders, fillets. The model fills gaps the scanner missed, using the part's own symmetry and patterns, and labels them <i>inferred</i>. You get a STEP, a printable STL, deviation maps and an honest report.</p>
       </div>
       <article id="detail" class="card detail" hidden>
         <div class="d-head">
@@ -102,7 +102,7 @@
             <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
             <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
             <button type="button" id="v-fit" class="ghost">Fit</button>
-            <label title="How the mouse moves the view">Mouse <select id="v-mouse"><option value="scan2cad">Scan2CAD</option><option value="fusion">Fusion</option><option value="solidworks">SolidWorks</option><option value="freecad">FreeCAD</option></select></label>
+            <label title="How the mouse moves the view">Mouse <select id="v-mouse" data-i18n-skip><option value="scan2cad">Scan2CAD</option><option value="fusion">Fusion</option><option value="solidworks">SolidWorks</option><option value="freecad">FreeCAD</option></select></label>
             <span class="dim small" id="v-mouse-help"></span>
           </div>
           <div id="v-dev" class="viewer-bar dev-bar" hidden>
@@ -126,7 +126,7 @@
             </select>
             <input id="h-text" class="h-text" maxlength="200" spellcheck="false" placeholder="a Ø8 bore, through" aria-label="What it is">
             <label class="row" id="h-radius-wrap" hidden>Radius <input type="number" id="h-radius" class="num" value="4" min="0.5" max="60" step="0.5"> mm</label>
-            <label class="row" id="h-axis-wrap" hidden>Plane square to <select id="h-axis"><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
+            <label class="row" id="h-axis-wrap" hidden>Plane square to <select id="h-axis" data-i18n-skip><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
             <button type="button" id="h-place">Place on the scan</button>
             <button type="button" id="h-run" class="primary" hidden>Run again with the hints</button>
             <span class="dim small" id="h-note"></span>
@@ -219,7 +219,7 @@
 
 <dialog id="settings">
   <form method="dialog" class="settings">
-    <header><h2>Settings</h2><button value="close" class="ghost" aria-label="Close">✕</button></header>
+    <header><h2>Settings</h2><label class="lang">Language <select id="s-lang" data-i18n-skip></select></label><button value="close" class="ghost" aria-label="Close">✕</button></header>
     <div class="tabs" role="tablist">
       <button type="button" data-tab="model" class="on">AI model</button>
       <button type="button" data-tab="reviewer">Second opinion</button>
@@ -249,7 +249,7 @@
       </div>
       <div id="s-cloud">
       <label id="s-key-wrap">API key <input id="s-key" type="password" autocomplete="off" placeholder="paste a key"> <small id="s-key-state" class="dim"></small></label>
-      <label id="s-base-wrap">Base URL <input id="s-base" type="url" placeholder="https://…/v1"></label>
+      <label id="s-base-wrap">Base URL <input id="s-base" type="url" placeholder="https://…/v1" data-i18n-skip></label>
       <label>Model <span class="inline"><input id="s-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="s-load-models" class="ghost">Load list</button></span></label>
       <!-- A list in the page, not a <datalist>: Electron's datalist popup does not scroll, and OpenRouter lists hundreds. -->
       <div class="picker" id="s-picker" hidden>
@@ -261,11 +261,11 @@
       <div class="two">
         <label>Turn budget (5–70) <input id="s-steps" type="number" min="5" max="70"></label>
         <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).</small></label>
-        <label id="s-effort-wrap">Effort (Claude) <select id="s-effort"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
+        <label id="s-effort-wrap">Effort (Claude) <select id="s-effort" data-i18n-skip><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
       </div>
       <label class="row"><input type="checkbox" id="s-vision"> Send pictures of the part (models that read images)</label>
       <div class="row"><button type="button" id="s-test" class="ghost">Test the model</button> <span id="s-test-out" class="dim"></span></div>
-      <p class="dim small">Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
+      <p class="dim small" data-i18n-html>Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
     </section>
 
     <section data-pane="reviewer" hidden>

@@ -39,6 +39,7 @@ import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
 import { applyEdits, planEdits, readModel } from './model.js'
+import { languageOf, languageName } from './locale.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -465,6 +466,7 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
       job,
       maxSteps,
       maxCost,
+      language: languageName(languageOf(s)),
       onTurnEnd: async (u) => {
         if (u.turns % CHECKPOINT_EVERY) return
         const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
@@ -530,6 +532,7 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     exportStl: s.pipeline.exportStl,
     printOptions: { export3mf: s.pipeline.export3mf !== false, clearanceMm: s.pipeline.printClearanceMm ?? 0.15 },
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
+    lang: languageOf(s),
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
   })
 }
@@ -738,6 +741,7 @@ export async function runEdit(job, request, ctx) {
       job: { id: job.id, dir: job.dir, name: job.name },
       maxSteps,
       maxCost: s.llm.maxCostUsd,
+      language: languageName(languageOf(s)),
       contextTokens: chosen.contextTokens,
       signal,
       log,
@@ -779,7 +783,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
 }
 
 /**
@@ -810,7 +814,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false }) {
+export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en' }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -933,7 +937,7 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   result.finished = new Date().toISOString()
   stage('report', 98)
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
-  result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections })
+  result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang })
   writeJson(dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result)
   return result

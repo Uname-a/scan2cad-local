@@ -131,7 +131,7 @@ function createSetupWindow(url, { parent = null, onClosed = () => {} } = {}) {
     height: 820,
     minWidth: 560,
     minHeight: 520,
-    title: 'Set up the AI model · Scan2CAD Local',
+    title: t('Set up the AI model · Scan2CAD Local'),
     icon,
     parent: parent ?? undefined,
     autoHideMenuBar: true,
@@ -174,13 +174,20 @@ function createMainWindow(url) {
 }
 
 /** What a job's new status is worth telling, as a notification's words; null for the rest. */
+// The app's language for the menu and the notifications (server/src/locale.js):
+// English until the service is up, then the one chosen in Settings, else this
+// computer's. A language changed in Settings shows here from the next start.
+let tr = null
+const t = (text, vars) => (tr ? tr.t(text, vars) : text.replace(/\{(\w+)\}/g, (m, k) => (vars?.[k] === undefined ? m : String(vars[k]))))
+
+const fig = (j) => ({ name: j.name, pct: j.result?.withinT ?? '?', T: j.result?.T ?? '?' })
 const NOTICE = {
-  done: (j) => `${j.name}: met — ${j.result?.withinT ?? '?'} % within ±${j.result?.T ?? '?'} mm. The STEP is ready.`,
-  target_reached: (j) => `${j.name}: target reached — ${j.result?.withinT ?? '?'} % within ±${j.result?.T ?? '?'} mm. The STEP is ready.`,
-  not_done: (j) => `${j.name}: not done — ${j.result?.withinT ?? '?'} % within ±${j.result?.T ?? '?'} mm. The STEP is ready; the report lists what is open.`,
-  changed: (j) => `${j.name}: changed as asked — ${j.result?.withinT ?? '?'} % of the scan within ±${j.result?.T ?? '?'} mm. The STEP is ready.`,
-  failed: (j) => `${j.name} failed: ${j.error ?? 'see its log'}`,
-  waiting: (j) => `${j.name} is waiting: check its axes in the 3D view, then model.`,
+  done: (j) => t('{name}: met — {pct} % within ±{T} mm. The STEP is ready.', fig(j)),
+  target_reached: (j) => t('{name}: target reached — {pct} % within ±{T} mm. The STEP is ready.', fig(j)),
+  not_done: (j) => t('{name}: not done — {pct} % within ±{T} mm. The STEP is ready; the report lists what is open.', fig(j)),
+  changed: (j) => t('{name}: changed as asked — {pct} % of the scan within ±{T} mm. The STEP is ready.', fig(j)),
+  failed: (j) => (j.error ? t('{name} failed: {error}', { name: j.name, error: j.error }) : t('{name} failed: see its log', { name: j.name })),
+  waiting: (j) => t('{name} is waiting: check its axes in the 3D view, then model.', { name: j.name }),
 }
 
 /**
@@ -204,7 +211,7 @@ function notifyJobs(jobs) {
     if (!mainWin || mainWin.isFocused()) return
     mainWin.flashFrame(true)
     if (Notification.isSupported()) {
-      const n = new Notification({ title: j.status === 'waiting' ? 'A scan is waiting for you' : j.status === 'changed' ? 'A change is made' : 'A scan is finished', body: say(j), icon })
+      const n = new Notification({ title: j.status === 'waiting' ? t('A scan is waiting for you') : j.status === 'changed' ? t('A change is made') : t('A scan is finished'), body: say(j), icon })
       n.on('click', () => {
         if (mainWin.isMinimized()) mainWin.restore()
         mainWin.show()
@@ -220,18 +227,18 @@ function buildMenu() {
   const jobsDir = process.env.SCANLOCAL_JOBS_DIR
   const template = [
     {
-      label: 'File',
+      label: t('File'),
       submenu: [
-        { label: 'Open inbox folder', click: () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR) },
-        { label: 'Open jobs folder', click: () => shell.openPath(jobsDir) },
+        { label: t('Open inbox folder'), click: () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR) },
+        { label: t('Open jobs folder'), click: () => shell.openPath(jobsDir) },
         { type: 'separator' },
         { role: 'quit' },
       ],
     },
     {
-      label: 'View',
+      label: t('View'),
       submenu: [
-        { label: 'Show engine window', click: () => engineWin?.show() },
+        { label: t('Show engine window'), click: () => engineWin?.show() },
         { type: 'separator' },
         { role: 'reload' },
         { role: 'toggleDevTools' },
@@ -242,25 +249,22 @@ function buildMenu() {
       ],
     },
     {
-      label: 'Help',
+      label: t('Help'),
       submenu: [
-        { label: 'Open log file', click: () => shell.openPath(logFile()) },
-        { label: 'Open settings folder', click: () => shell.openPath(process.env.SCANLOCAL_CONFIG_DIR) },
-        { label: 'Third-party notices', click: () => shell.openPath(path.join(resources, 'NOTICE.md')) },
+        { label: t('Open log file'), click: () => shell.openPath(logFile()) },
+        { label: t('Open settings folder'), click: () => shell.openPath(process.env.SCANLOCAL_CONFIG_DIR) },
+        { label: t('Third-party notices'), click: () => shell.openPath(path.join(resources, 'NOTICE.md')) },
         { type: 'separator' },
         {
-          label: 'About Scan2CAD Local',
+          label: t('About Scan2CAD Local'),
           click: () =>
             dialog.showMessageBox(mainWin, {
               type: 'info',
               title: 'Scan2CAD Local',
               message: `Scan2CAD Local ${app.getVersion()}`,
-              detail:
-                'Scan to STEP on this computer. Proprietary software, © 2026 Uname-a. All rights reserved (LICENSE).\n\n' +
-                'It runs Banana Scan, a fork of ScanRuler by Stefan Hermann (CNC Kitchen), as a separate program. ' +
-                'Banana Scan is free software under the GNU AGPL v3: its complete source comes with this app ' +
-                '(resources/engine-source.zip) and is at github.com/Uname-a/banana-scan. ' +
-                'Help → Third-party notices lists every component and its licence.',
+              detail: `${t('Scan to STEP on this computer. Proprietary software, © 2026 Uname-a. All rights reserved (LICENSE).')}\n\n${t(
+                'It runs Banana Scan, a fork of ScanRuler by Stefan Hermann (CNC Kitchen), as a separate program. Banana Scan is free software under the GNU AGPL v3: its complete source comes with this app (resources/engine-source.zip) and is at github.com/Uname-a/banana-scan. Help → Third-party notices lists every component and its licence.',
+              )}`,
             }),
         },
       ],
@@ -316,6 +320,8 @@ app.on('second-instance', (_event, argv) => {
 })
 
 app.whenReady().then(async () => {
+  // This computer's language, for "auto" (server/src/locale.js).
+  process.env.SCANLOCAL_LOCALE = process.env.SCANLOCAL_LOCALE || app.getLocale()
   buildMenu()
   try {
     const { startService, newApiToken } = await import(pathToFileURL(path.join(serverDir, 'src', 'service.js')).href)
@@ -329,6 +335,10 @@ app.whenReady().then(async () => {
     const vault = systemVault()
     svc = await startService({ pageHost: engineWin, log, openInbox: !setupMode, apiToken, vault, onQuit: () => app.quit() })
     engineWin.settings = svc.settings
+    // The menu and notifications in the app's language.
+    const { translatorFor, languageOf } = await import(pathToFileURL(path.join(serverDir, 'src', 'locale.js')).href)
+    tr = translatorFor(languageOf(svc.settings.get()))
+    buildMenu()
     await session.defaultSession.cookies.set({
       url: svc.url,
       name: `s2c_token_${new URL(svc.url).port}`,
@@ -359,7 +369,7 @@ app.whenReady().then(async () => {
     if (svc.settings.get().engine.consent) svc.engine.ensurePage().catch((e) => log(`Engine start: ${e.message}`))
   } catch (err) {
     log(`Startup failed: ${err.stack || err}`)
-    dialog.showErrorBox('Scan2CAD Local could not start', `${err.message}\n\nLog: ${logFile()}`)
+    dialog.showErrorBox(t('Scan2CAD Local could not start'), `${err.message}\n\n${t('Log: {file}', { file: logFile() })}`)
     app.quit()
   }
 })

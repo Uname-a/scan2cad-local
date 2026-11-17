@@ -344,6 +344,7 @@ Done since the review:
 - **The built-in route: open sections and turned parts** (was Fix 1, found by the bench). A section across a side the scanner did not see is an open chain, which makes no region: its ends are now bridged across a gap the scanner could not reach (a deep bore's middle), carried on along their lines and closed along the scan's extent, on the side the scan's normals put the part. A turned part, told by its sides' normals all running through one axis, is half its profile revolved, taken at the angle clear of bolt holes and cross holes. On the bench: the bracket 2 → 4 of 7 sizes (fit 93 → 98 %), the shaft 2 → 5 of 6 (53 → 98 %), the flange 2 → 6 of 8 (66 → 96 %), the plate still 8 of 8.
 - **Merge several scans of one part** (was Engine 2): in Banana Scan (pull request 21) and in the app, the engine pinned to it (61de009).
 - **PTX import** (was Engine 6), from long-range laser scanners: in Banana Scan (pull request 23), which opens a PTX as the scan with each scan's grid made a surface, the engine pinned to it (b32977a); and in the app, which reads a PTX as a point cloud (pointcloud.js).
+- **Unroll and flatten** (was Engine 3): in Banana Scan (pull request 25) — a cylinder or cone unrolled by its fitted element, a bent sheet flattened with its stretch reported, the pattern as DXF and SVG — the engine pinned to it (2417fe1).
 - **More languages** (was Next 2): ten in all.
 - **Camera presets and view keys** (was Next 2).
 - **RAM speed read on Linux and macOS** (was Next 1).
@@ -392,7 +393,6 @@ Done since the review:
 | # | Feature | From | Notes |
 |---|---|---|---|
 | 2 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 3 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
 | 4 | Roll sketches onto surfaces; planes along a path | Revo | |
 | 5 | Class A and feature-aligned automatic surfaces | Revo | Curvature shading of the scan, the first half of this row, is done (Banana Scan pull request 24, pinned at 0de72bd). |
 

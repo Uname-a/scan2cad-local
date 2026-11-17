@@ -1,5 +1,5 @@
 {
   "repository": "https://github.com/Uname-a/banana-scan.git",
-  "commit": "0de72bdbad022f8f1781bf722c745ef5f8fffba9",
+  "commit": "2417fe1f10b6fc0d6f577379fd75e83f92cced5d",
   "note": "The Banana Scan commit the app is built and tested with. Setup checks it out, CI builds it, and the installer refuses to build from anything else, so the source it bundles is the source of what ships. Move it on purpose, then rebuild and test."
 }

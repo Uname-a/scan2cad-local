@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Banana Scan moved on** to 2417fe1: unroll and flatten (its pull
+  request 25), flat patterns of a scanned surface as DXF and SVG — a
+  cylinder or cone unrolled by the element fitted to it, a bent sheet
+  flattened with how far it had to stretch reported — and `mesh.unroll`,
+  `mesh.flatten` and `mesh.export_pattern` for an agent. It brings three.js
+  0.187 with it (Banana Scan's pull request 19).
 - **Point clouds: files of any size, binary PCD, and the app answers while
   one is meshed** (AUDIT R6, R13, O6, O8, O9). A point cloud is read 16 MB
   at a time: a 2.3 GB binary PLY, which failed, reads in under a second,

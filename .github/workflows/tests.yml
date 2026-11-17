@@ -27,3 +27,41 @@ jobs:
       - name: Tests
         shell: bash
         run: cd server && npm ci --no-audit --no-fund && npm test
+  # The same tests with Banana Scan built (AUDIT R15): engine/ checked out at the
+  # commit engine.json pins and built as scripts/setup.sh does, so the engine
+  # smoke test (server/test/engine.test.js) runs instead of being skipped — the
+  # agent server starts, serves the page and answers, and a headless Chrome
+  # pairs the page with it.
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: The pinned Banana Scan commit
+        id: engine
+        shell: bash
+        run: echo "commit=$(node -p "require('./engine.json').commit")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: Uname-a/banana-scan
+          ref: ${{ steps.engine.outputs.commit }}
+          path: engine
+          persist-credentials: false
+      - name: Engine
+        shell: bash
+        run: cd engine && npm ci --no-audit --no-fund && npm --prefix mcp ci --omit=dev --no-audit --no-fund && npx vite build
+      # Ubuntu 24.04 keeps unprivileged user namespaces from programs without an
+      # AppArmor profile, which Chrome's sandbox needs.
+      - name: Chrome's sandbox
+        shell: bash
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Tests, with the engine
+        shell: bash
+        env:
+          SCANLOCAL_REQUIRE_ENGINE: '1'
+        run: cd server && npm ci --no-audit --no-fund && npm test

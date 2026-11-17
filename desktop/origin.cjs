@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Whether a link is on one of the app's own pages: the same origin (scheme, host and port), parsed, never compared by
 // the start of the text — "http://127.0.0.1:8470@evil.example/" starts like the service and is another site.
+// Also the shell's decisions built on it, kept free of Electron so they can be tested (server/test/desktop.test.js):
+// what a link in a window does, which frame may ask the app for something, and the IPC handlers' argument checks.
 
 /** True when url and origin share scheme, host and port. A link that cannot be parsed is not ours. */
 function sameOrigin(url, origin) {
@@ -14,4 +16,36 @@ function sameOrigin(url, origin) {
   }
 }
 
-module.exports = { sameOrigin }
+/**
+ * What a link opened or followed in one of our windows does: 'allow' (stays in the app: the service's own page),
+ * 'external' (a web page: the person's browser), or 'deny' (anything else — file:, javascript:, a custom scheme).
+ */
+function linkAction(url, origin) {
+  if (sameOrigin(url, origin)) return 'allow'
+  if (typeof url === 'string' && /^https?:/i.test(url)) {
+    try {
+      new URL(url)
+      return 'external'
+    } catch {
+      return 'deny'
+    }
+  }
+  return 'deny'
+}
+
+/**
+ * Whether an IPC request comes from the service's own page (AUDIT S5): the sending frame's address has the service's
+ * origin. No service yet, no frame address, or one that cannot be parsed: refused.
+ */
+function fromService(frameUrl, serviceUrl) {
+  if (!serviceUrl || !frameUrl) return false
+  return sameOrigin(frameUrl, serviceUrl)
+}
+
+/** A job id as the service makes them: letters, digits, `_` and `-`, nothing that walks a path. */
+const isJobId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id)
+
+/** A part's printable file, by its bare name in the job's out folder: a .3mf or .stl, no folder, no drive. */
+const isPrintFile = (name) => typeof name === 'string' && /^[^\\/:*?"<>|]+\.(3mf|stl)$/i.test(name)
+
+module.exports = { sameOrigin, linkAction, fromService, isJobId, isPrintFile }

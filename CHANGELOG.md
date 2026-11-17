@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Watching for security problems** (AUDIT S14, R15, S15). Every Monday
+  `npm audit` checks the service's, the desktop shell's and the engine's
+  dependencies, and fails on a high-severity issue in anything that ships;
+  Dependabot proposes updates into `dev`. `SECURITY.md` says how to report
+  a problem. The tests now also run with the engine built, starting it and
+  pairing its page in a headless browser, and the desktop shell's link and
+  IPC guards are tested. The README explains the shell's two GPU switches
+  and what they cost.
+
 - **The built-in route no longer spends minutes on parts it cannot
   model.** It ranks its profiles and their combinations on a comparison
   with the scan that takes under a second, leaving the full review (a

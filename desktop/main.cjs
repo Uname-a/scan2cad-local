@@ -19,7 +19,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
-const { sameOrigin } = require('./origin.cjs')
+const { linkAction, fromService, isJobId, isPrintFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed } = require('./runstate.cjs')
 
 // A second, separate copy (a test beside an installed app): its own profile, so
@@ -92,14 +92,16 @@ function log(m) {
 /** Links in a window of ours: the service's pages stay in the app, the web opens in the browser. */
 function guardLinks(win, origin) {
   win.webContents.setWindowOpenHandler(({ url: u }) => {
-    if (sameOrigin(u, origin)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon } }
-    if (/^https?:/.test(u)) shell.openExternal(u)
+    const act = linkAction(u, origin)
+    if (act === 'allow') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon } }
+    if (act === 'external') shell.openExternal(u)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e, u) => {
-    if (!sameOrigin(u, origin)) {
+    const act = linkAction(u, origin)
+    if (act !== 'allow') {
       e.preventDefault()
-      if (/^https?:/.test(u)) shell.openExternal(u)
+      if (act === 'external') shell.openExternal(u)
     }
   })
 }
@@ -437,13 +439,7 @@ function buildMenu() {
  * (AUDIT S5): a frame of any other origin — an engine page, a link that got
  * through — is refused, and nothing it asked is done.
  */
-const fromApp = (event) => {
-  try {
-    return Boolean(svc) && new URL(event.senderFrame?.url ?? '').origin === new URL(svc.url).origin
-  } catch {
-    return false
-  }
-}
+const fromApp = (event) => fromService(event.senderFrame?.url, svc?.url)
 const handle = (channel, run) =>
   ipcMain.handle(channel, (event, ...args) => {
     if (!fromApp(event)) {
@@ -454,7 +450,7 @@ const handle = (channel, run) =>
   })
 
 handle('open-job-folder', (_e, id) => {
-  if (!/^[\w-]+$/.test(id)) return
+  if (!isJobId(id)) return
   return shell.openPath(path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out'))
 })
 // The slicers on this computer (slicers.cjs), looked for once a launch; a part's 3MF or STL opened in one.
@@ -462,7 +458,7 @@ let slicerList = null
 const slicers = () => (slicerList ??= require('./slicers.cjs').findSlicers())
 handle('slicers', () => slicers().map(({ id, name }) => ({ id, name })))
 handle('open-in-slicer', (_e, id, file, slicerId) => {
-  if (!/^[\w-]+$/.test(id) || !/^[^\\/:*?"<>|]+\.(3mf|stl)$/i.test(file)) return false
+  if (!isJobId(id) || !isPrintFile(file)) return false
   const s = slicers().find((x) => x.id === slicerId)
   const f = path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out', file)
   if (!s || !fs.existsSync(f)) return false

@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# A weekly look at the dependencies' known vulnerabilities (AUDIT S14), and by
+# hand. Each package's full report is printed; the run fails on a high or
+# critical one in what ships: the service's production dependencies, Electron
+# (a devDependency here, but it is the app's runtime), and the engine's agent
+# server's production dependencies (engine/mcp, at the commit engine.json pins).
+# The build tools' own issues (electron-builder and the like) are reported, not
+# failed on: they never reach a client's computer. Dependabot (dependabot.yml)
+# proposes the updates.
+name: audit
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  npm-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: The pinned Banana Scan commit
+        id: engine
+        shell: bash
+        run: echo "commit=$(node -p "require('./engine.json').commit")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: Uname-a/banana-scan
+          ref: ${{ steps.engine.outputs.commit }}
+          path: engine
+          persist-credentials: false
+      # npm audit reads the lock files; nothing is installed.
+      - name: Reports (everything, dev tools included)
+        shell: bash
+        run: |
+          for d in server desktop engine/mcp; do
+            echo "::group::$d"
+            (cd "$d" && npm audit) || true
+            echo "::endgroup::"
+          done
+      - name: Service (production dependencies)
+        if: always()
+        shell: bash
+        run: cd server && npm audit --omit=dev --audit-level=high
+      - name: Engine's agent server (production dependencies)
+        if: always()
+        shell: bash
+        run: cd engine/mcp && npm audit --omit=dev --audit-level=high
+      - name: Desktop (production dependencies, and Electron)
+        if: always()
+        shell: bash
+        run: |
+          cd desktop
+          npm audit --omit=dev --audit-level=high
+          npm audit --json > audit.json || true
+          node -e '
+            const v = require("./audit.json").vulnerabilities ?? {}
+            const e = v.electron
+            if (e && ["high", "critical"].includes(e.severity)) {
+              console.log(`::error::Electron: ${e.severity} (${e.range}) — move desktop/package.json to a fixed version`)
+              process.exit(1)
+            }
+            console.log(e ? `Electron: ${e.severity}, under high` : "Electron: no known vulnerability")
+          '

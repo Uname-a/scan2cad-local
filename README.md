@@ -388,6 +388,21 @@ address with it (`?t=…`; the page swaps it for a cookie). Set
 token, so it never clashes with a Banana Scan MCP server you run for another
 tool on 7317.
 
+**GPU switches.** The desktop shell starts Chromium with
+`enable-unsafe-swiftshader` and `ignore-gpu-blocklist` (`desktop/main.cjs`).
+They are the price of WebGL for the engine page everywhere: the second uses a
+GPU whose driver Chromium has blocklisted, the first falls back to SwiftShader,
+WebGL drawn on the CPU, where there is no usable GPU at all (a virtual machine,
+a remote desktop, an old driver). Chromium's switches are per process, so they
+apply to every window of the app, not just the engine's. What they cost: a
+blocklisted driver can draw wrongly, hang, or crash the GPU process;
+SwiftShader is slow, so a big scan turns and fits slowly; and both widen what a hostile page could reach through WebGL,
+which is why Chromium keeps them off. The app's windows only ever load the
+service's and the engine's own pages on 127.0.0.1 (links elsewhere open in
+your browser), so the content WebGL sees is the app's and your scans.
+
+Security problems: see [SECURITY.md](SECURITY.md).
+
 ## Build the installers
 
 ```

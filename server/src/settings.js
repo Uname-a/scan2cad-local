@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { SETTINGS_FILE } from './config.js'
-import { PROVIDERS } from './providers.js'
+import { PROVIDERS, isLocalUrl } from './providers.js'
 import { writeFileAtomic } from './atomic.js'
 import { LANGUAGES } from '../public/i18n.js'
 import { DEFAULT_STYLE, styleName } from '../public/navstyles.js'
@@ -61,14 +61,80 @@ export const DEFAULTS = {
   ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, level: 'simple' },
 }
 
+/** Names a patch may not set: they reach past the settings into the object's own make (AUDIT S12). */
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 function deepMerge(base, over) {
   if (over === undefined) return structuredClone(base)
   if (base === null || typeof base !== 'object' || Array.isArray(base)) return over
   const out = structuredClone(base)
   for (const [k, v] of Object.entries(over ?? {})) {
-    out[k] = k in base ? deepMerge(base[k], v) : v
+    if (UNSAFE_KEYS.has(k)) continue
+    out[k] = Object.hasOwn(base, k) ? deepMerge(base[k], v) : v
   }
   return out
+}
+
+/** The bounds of the settings that are counts or sizes; one outside them goes back to its default. */
+const RANGES = {
+  'llm.maxOutputTokens': [256, 1_000_000],
+  'llm.contextTokens': [1024, 10_000_000],
+  'pipeline.maxTriangles': [20_000, 50_000_000],
+  'pipeline.fillHolesUnderMm': [0, 1000],
+  'pipeline.defaultTolerance': [0.001, 100],
+}
+/** The settings that are one of a few words. */
+const CHOICES = {
+  'llm.effort': ['low', 'medium', 'high', 'xhigh', 'max'],
+  'llm.provider': Object.keys(PROVIDERS),
+  'reviewer.provider': Object.keys(PROVIDERS),
+}
+
+/**
+ * Every setting the defaults have, held to its default's type — a number a
+ * finite number, a switch true or false, a folder text — and to its range or
+ * its choices; anything else back to the default (AUDIT A18). Saved from the
+ * page or read from the file at start: `maxTriangles: "lots"` or a folder
+ * that is a number would otherwise be kept, and could stop the next start.
+ * Keys are held by update itself; what the defaults do not name is left.
+ */
+export function checkValues(data, defaults = DEFAULTS, at = '') {
+  for (const [k, def] of Object.entries(defaults)) {
+    if (k === 'keys' && !at) continue
+    const key = at ? `${at}.${k}` : k
+    const v = data[k]
+    if (def !== null && typeof def === 'object' && !Array.isArray(def)) {
+      if (v === null || typeof v !== 'object' || Array.isArray(v)) data[k] = structuredClone(def)
+      else checkValues(v, def, key)
+      continue
+    }
+    const range = RANGES[key]
+    if (def === null) {
+      // Not set, or a number (a tolerance, a context) or a text (a choice made at setup).
+      if (v !== null && !(typeof v === 'number' && Number.isFinite(v)) && !(typeof v === 'string' && !range)) data[k] = null
+    } else if (typeof v !== typeof def || (typeof def === 'number' && !Number.isFinite(v))) data[k] = def
+    if (range && typeof data[k] === 'number' && (data[k] < range[0] || data[k] > range[1])) data[k] = def
+    if (CHOICES[key] && !CHOICES[key].includes(data[k])) data[k] = def
+  }
+  return data
+}
+
+/**
+ * Why a provider's key may not go to this address, or null when it may: never
+ * as plain text over the network — http:// is for this computer only, where a
+ * model runs locally (AUDIT S9).
+ */
+export function keyAddressRefused(provider, baseUrl) {
+  if (!baseUrl) return null
+  let u
+  try {
+    u = new URL(baseUrl)
+  } catch {
+    return `"${baseUrl}" is not an address.`
+  }
+  if (u.protocol === 'https:') return null
+  if (u.protocol === 'http:' && isLocalUrl(baseUrl)) return null
+  return `${PROVIDERS[provider]?.label ?? provider}'s key would be sent unencrypted to ${u.host}: give an https:// address, or one on this computer.`
 }
 
 /**
@@ -112,7 +178,7 @@ export class Settings {
     try {
       const data = JSON.parse(text)
       if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error('not an object')
-      return deepMerge(DEFAULTS, data)
+      return checkValues(deepMerge(DEFAULTS, data))
     } catch (err) {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')
       const aside = path.join(path.dirname(this.file), `${path.basename(this.file, '.json')}.damaged-${stamp}.json`)
@@ -161,9 +227,18 @@ export class Settings {
     return envKey(provider) ? 'env' : 'none'
   }
 
+  /** Written for this user alone, the folder too: keys may be in it as text, and the engine's token is (AUDIT S6). Windows keeps a profile's folders to its user already. */
   save() {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true })
-    writeFileAtomic(this.file, JSON.stringify(this.#onDisk(), null, 2))
+    const dir = path.dirname(this.file)
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    if (process.platform !== 'win32') {
+      try {
+        fs.chmodSync(dir, 0o700)
+      } catch {
+        /* a folder not ours to change: the file is still 0600 */
+      }
+    }
+    writeFileAtomic(this.file, JSON.stringify(this.#onDisk(), null, 2), { mode: 0o600 })
   }
 
   get() {
@@ -201,12 +276,16 @@ export class Settings {
           if (!v.baseUrl) delete next.baseUrl
           else next.baseUrl = String(v.baseUrl).trim().replace(/\/+$/, '')
         }
+        // A key never follows an address it would travel to in the clear (AUDIT S9).
+        const keyed = next.apiKey || next.apiKeyEnc || next.locked || envKey(prov)
+        const refused = keyed ? keyAddressRefused(prov, next.baseUrl ?? PROVIDERS[prov].baseUrl) : null
+        if (refused) throw new Error(refused)
         this.data.keys[prov] = next
       }
       delete p.keys
     }
     if (p.engine) delete p.engine.token
-    this.data = deepMerge(this.data, p)
+    this.data = checkValues(deepMerge(this.data, p))
     const steps = Number(this.data.llm.maxSteps)
     this.data.llm.maxSteps = clampSteps(steps)
     // Where a local model runs: auto (this computer decides), gpu or cpu.
@@ -238,6 +317,8 @@ export class Settings {
         fromEnv: storage === 'env',
         storage,
         baseUrl: this.baseUrlFor(id),
+        // A keyed provider sent somewhere other than its own address: said in Settings (AUDIT S9).
+        addressNotOwn: Boolean(k) && Boolean(PROVIDERS[id].baseUrl) && this.baseUrlFor(id) !== PROVIDERS[id].baseUrl,
       }
     }
     d.keys = keys

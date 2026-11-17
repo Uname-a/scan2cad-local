@@ -273,15 +273,36 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
-ipcMain.handle('open-job-folder', (_e, id) => {
+/**
+ * What the page may ask of the app, answered only for the service's own page
+ * (AUDIT S5): a frame of any other origin — an engine page, a link that got
+ * through — is refused, and nothing it asked is done.
+ */
+const fromApp = (event) => {
+  try {
+    return Boolean(svc) && new URL(event.senderFrame?.url ?? '').origin === new URL(svc.url).origin
+  } catch {
+    return false
+  }
+}
+const handle = (channel, run) =>
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!fromApp(event)) {
+      log(`Refused ${channel} from ${event.senderFrame?.url ?? 'an unknown frame'}`)
+      return undefined
+    }
+    return run(event, ...args)
+  })
+
+handle('open-job-folder', (_e, id) => {
   if (!/^[\w-]+$/.test(id)) return
   return shell.openPath(path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out'))
 })
 // The slicers on this computer (slicers.cjs), looked for once a launch; a part's 3MF or STL opened in one.
 let slicerList = null
 const slicers = () => (slicerList ??= require('./slicers.cjs').findSlicers())
-ipcMain.handle('slicers', () => slicers().map(({ id, name }) => ({ id, name })))
-ipcMain.handle('open-in-slicer', (_e, id, file, slicerId) => {
+handle('slicers', () => slicers().map(({ id, name }) => ({ id, name })))
+handle('open-in-slicer', (_e, id, file, slicerId) => {
   if (!/^[\w-]+$/.test(id) || !/^[^\\/:*?"<>|]+\.(3mf|stl)$/i.test(file)) return false
   const s = slicers().find((x) => x.id === slicerId)
   const f = path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out', file)
@@ -290,8 +311,24 @@ ipcMain.handle('open-in-slicer', (_e, id, file, slicerId) => {
   log(`Opened ${file} in ${s.name}`)
   return true
 })
-ipcMain.handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
-ipcMain.handle('show-engine', () => engineWin?.show())
+handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
+handle('show-engine', () => engineWin?.show())
+
+// No window of the app asks for a camera, a microphone, the location or the
+// like: every such request is refused (AUDIT S5), all but the few a page uses
+// in passing — a copy to the clipboard, full screen, the 3D view's pointer lock.
+const PERMITTED = new Set(['clipboard-sanitized-write', 'fullscreen', 'pointerLock'])
+app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => {
+    if (!PERMITTED.has(permission)) log(`Refused a page the permission "${permission}"`)
+    done(PERMITTED.has(permission))
+  })
+  session.defaultSession.setPermissionCheckHandler((_contents, permission) => PERMITTED.has(permission))
+})
+// Nor does any embed another page as a <webview>.
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-attach-webview', (event) => event.preventDefault())
+})
 
 /**
  * Scans handed to the app (double-clicked, "Open with", on its command

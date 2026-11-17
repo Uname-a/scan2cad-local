@@ -1712,7 +1712,11 @@ function keyState(k, p) {
       ? t("a saved key this computer's secure store cannot open (saved by another user or computer); using …{last4} from the environment meanwhile: paste it again", { last4: k.last4 })
       : t("a saved key this computer's secure store cannot open (saved by another user or computer): paste it again")
   }
-  if (k?.hasKey) return t('saved key …{last4}, {where}', { last4: k.last4, where: where[k.storage] ?? t('saved') })
+  if (k?.hasKey) {
+    const saved = t('saved key …{last4}, {where}', { last4: k.last4, where: where[k.storage] ?? t('saved') })
+    // The key goes wherever the address says: said when it is not the provider's own (AUDIT S9).
+    return k.addressNotOwn ? `${saved}. ${t('It is sent to {address}, not {provider}’s own address: check that is where you mean it to go.', { address: k.baseUrl, provider: p.label })}` : saved
+  }
   return p.keyUrl ? t('get one from your provider') : ''
 }
 function showProviderFields() {

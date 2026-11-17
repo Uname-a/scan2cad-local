@@ -52,6 +52,27 @@ function errorOf(parsed) {
 
 const PAGE_GONE = /no banana scan page is connected|needs the banana scan page|page is not connected|no page/i
 
+/**
+ * What of the service's environment the engine's server is given: what Node
+ * and the system need to run it (the path, the temporary and home folders,
+ * the locale, a display on Linux), and its own BANANA_SCAN_MCP_ settings —
+ * nothing else, so no API key in the environment reaches it (AUDIT S8).
+ */
+const ENGINE_ENV = new Set([
+  'PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE',
+  'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'HOMEDRIVE', 'HOMEPATH',
+  'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'TZ',
+  'DISPLAY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS',
+])
+export function engineEnv(env) {
+  const out = {}
+  for (const [k, v] of Object.entries(env)) {
+    if (v === undefined) continue
+    if (ENGINE_ENV.has(k.toUpperCase()) || k.startsWith('BANANA_SCAN_MCP_')) out[k] = v
+  }
+  return out
+}
+
 export class Engine {
   constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = JOBS_DIR, pageHost = null }) {
     this.settings = settings
@@ -94,7 +115,7 @@ export class Engine {
         command: process.execPath,
         args: [MCP_BIN, '--serve', ENGINE_DIST, '--port', String(this.port), '--out', this.outDir, '--answer-within', '40', '--no-update', '--tools', 'full'],
         env: {
-          ...process.env,
+          ...engineEnv(process.env),
           BANANA_SCAN_MCP_TOKEN: this.token,
           BANANA_SCAN_MCP_CONFIG_DIR: MCP_CONFIG_DIR,
           BANANA_SCAN_MCP_HOST: HOST,

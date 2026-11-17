@@ -206,6 +206,7 @@
   "Inferred: {region}": "Inferido: {region}",
   "Inspection report": "Relatório de inspeção",
   "Is it broken?": "Está quebrada?",
+  "It is sent to {address}, not {provider}’s own address: check that is where you mean it to go.": "Ela é enviada para {address}, não para o endereço próprio de {provider}: confira se é para lá que deve ir.",
   "It runs Banana Scan, a fork of ScanRuler by Stefan Hermann (CNC Kitchen), as a separate program. Banana Scan is free software under the GNU AGPL v3: its complete source comes with this app (resources/engine-source.zip) and is at github.com/Uname-a/banana-scan. Help → Third-party notices lists every component and its licence.": "Ele roda o Banana Scan, um fork do ScanRuler de Stefan Hermann (CNC Kitchen), como programa separado. O Banana Scan é software livre sob a GNU AGPL v3: seu código-fonte completo vem com este app (resources/engine-source.zip) e está em github.com/Uname-a/banana-scan. Ajuda → Avisos de terceiros lista cada componente e sua licença.",
   "Jobs": "Trabalhos",
   "Keep only inside a box": "Manter só o que está dentro de uma caixa",

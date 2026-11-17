@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// The browser that hosts the Banana Scan page. Banana Scan does its scan
-// work in a page (WebGL, workers, WebAssembly), so the service keeps one
+// The browser that hosts the Banana Scan page when the service runs on its
+// own (the desktop app hosts it in a window of its own). Banana Scan does its
+// scan work in a page (WebGL, workers, WebAssembly), so the service keeps one
 // Chrome or Edge of its own — headless unless the person wants to watch —
 // with its own profile, paired to the service's engine server. The page's
 // "your data leaves this computer" warning is accepted here only after the
 // person accepted the same warning in the service's UI (settings.engine.consent).
+//
+// The service drives it through the DevTools protocol over a pipe the browser
+// is started with (--remote-debugging-pipe), not over a debug port: a port
+// would let any program or user on the computer drive this browser and read
+// local files through it (AUDIT S7). The pipe is the service's alone, and the
+// browser closes when it does.
 
 import fs from 'node:fs'
+import path from 'node:path'
 import { spawn } from 'node:child_process'
-import WebSocket from 'ws'
-import { BROWSER_PROFILE, CDP_PORT, HOST } from './config.js'
+import { BROWSER_PROFILE } from './config.js'
 
 const CANDIDATES = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -23,34 +30,101 @@ const CANDIDATES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ]
 
+/** The names a Chrome, Chromium or Edge program goes by. */
+const BROWSER_NAMES = new Set(['chrome', 'chrome.exe', 'msedge', 'msedge.exe', 'chromium', 'chromium.exe', 'chromium-browser', 'google-chrome', 'google-chrome-stable', 'google chrome', 'microsoft-edge', 'microsoft-edge-stable', 'microsoft edge'])
+
+/** Whether a path names a browser the service may start: a file called as Chrome, Chromium or Edge are (AUDIT S7). */
+export function isBrowserFile(p) {
+  return BROWSER_NAMES.has(path.basename(String(p)).toLowerCase())
+}
+
+/** The browser to start: the one set in Settings, if it is a browser that is there, else the first found. */
 export function findBrowser(preferred) {
-  if (preferred && fs.existsSync(preferred)) return preferred
+  if (preferred && isBrowserFile(preferred) && fs.existsSync(preferred)) return preferred
   return CANDIDATES.find((p) => p && fs.existsSync(p)) || null
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/**
+ * The DevTools protocol over the browser's pipe: each message JSON, ended by
+ * a NUL byte, commands written to its fd 3 and answers read from its fd 4. A
+ * page is spoken to through a session of its own (flat mode).
+ */
+export class PipeCdp {
+  constructor(write, read) {
+    this.write = write
+    this.nextId = 1
+    this.pending = new Map()
+    this.closed = false
+    let buf = Buffer.alloc(0)
+    read.on('data', (chunk) => {
+      buf = buf.length ? Buffer.concat([buf, chunk]) : chunk
+      for (let end = buf.indexOf(0); end >= 0; end = buf.indexOf(0)) {
+        const text = buf.subarray(0, end).toString('utf8')
+        buf = buf.subarray(end + 1)
+        let msg
+        try {
+          msg = JSON.parse(text)
+        } catch {
+          continue
+        }
+        const wait = msg.id !== undefined ? this.pending.get(msg.id) : null
+        if (!wait) continue
+        this.pending.delete(msg.id)
+        clearTimeout(wait.timer)
+        if (msg.error) wait.reject(new Error(msg.error.message))
+        else wait.resolve(msg.result)
+      }
+    })
+    const gone = () => this.close(new Error('the browser closed'))
+    read.on('close', gone)
+    read.on('error', gone)
+    write.on('error', gone)
+  }
+
+  send(method, params = {}, sessionId = undefined, timeoutMs = 8000) {
+    if (this.closed) return Promise.reject(new Error('the browser is not running'))
+    const id = this.nextId++
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(`CDP ${method} timed out`))
+      }, timeoutMs)
+      this.pending.set(id, { resolve, reject, timer })
+      this.write.write(`${JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })}\0`)
+    })
+  }
+
+  close(err = new Error('closed')) {
+    if (this.closed) return
+    this.closed = true
+    for (const w of this.pending.values()) {
+      clearTimeout(w.timer)
+      w.reject(err)
+    }
+    this.pending.clear()
+  }
+}
+
 export class BrowserHost {
-  constructor({ settings, log = () => {}, cdpPort = CDP_PORT, profile = BROWSER_PROFILE }) {
+  constructor({ settings, log = () => {}, profile = BROWSER_PROFILE }) {
     this.settings = settings
     this.log = log
-    this.cdpPort = cdpPort
     this.profile = profile
     this.proc = null
+    this.cdp = null
     this.visible = null
   }
 
-  async #targets() {
-    try {
-      const r = await fetch(`http://${HOST}:${this.cdpPort}/json/list`, { signal: AbortSignal.timeout(1500) })
-      return r.ok ? await r.json() : null
-    } catch {
-      return null
-    }
-  }
-
   async alive() {
-    return (await this.#targets()) !== null
+    if (!this.proc || !this.cdp || this.cdp.closed) return false
+    try {
+      await this.cdp.send('Browser.getVersion', {}, undefined, 1500)
+      return true
+    } catch {
+      return false
+    }
   }
 
   /** Start the browser at `url`, or point the running one's page at it. */
@@ -60,7 +134,7 @@ export class BrowserHost {
       if (this.visible === showWindow) {
         const page = await this.#page()
         if (page) {
-          await this.#send(page, 'Page.navigate', { url })
+          await this.#inPage(page, (send) => send('Page.navigate', { url }))
           return
         }
       } else {
@@ -71,8 +145,7 @@ export class BrowserHost {
     if (!exe) throw new Error('No Chrome or Edge found. Install Chrome, or set its path under Settings → Engine.')
     fs.mkdirSync(this.profile, { recursive: true })
     const args = [
-      `--remote-debugging-port=${this.cdpPort}`,
-      `--remote-debugging-address=${HOST}`,
+      '--remote-debugging-pipe',
       `--user-data-dir=${this.profile}`,
       '--no-first-run',
       '--no-default-browser-check',
@@ -88,19 +161,36 @@ export class BrowserHost {
     if (showWindow) args.push(`--app=${url}`)
     else args.push('--headless=new', '--mute-audio', url)
     this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser: ${exe}`)
-    this.proc = spawn(exe, args, { stdio: 'ignore', detached: false, windowsHide: !showWindow })
-    this.proc.on('exit', (code) => {
+    const proc = spawn(exe, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: false, windowsHide: !showWindow })
+    this.proc = proc
+    this.cdp = new PipeCdp(proc.stdio[3], proc.stdio[4])
+    proc.on('exit', (code) => {
       this.log(`Browser exited (${code ?? 'signal'})`)
-      this.proc = null
+      if (this.proc === proc) {
+        this.proc = null
+        this.cdp?.close(new Error('the browser exited'))
+      }
     })
     this.visible = showWindow
     for (let i = 0; i < 40 && !(await this.alive()); i++) await sleep(250)
-    if (!(await this.alive())) throw new Error('The browser started but its debug port never answered.')
+    if (!(await this.alive())) throw new Error('The browser started but never answered on its pipe.')
   }
 
+  /** The Banana Scan page: the one paired with the engine, else the first. */
   async #page() {
-    const list = (await this.#targets()) ?? []
-    return list.find((t) => t.type === 'page' && /#agent=|127\.0\.0\.1|localhost/.test(t.url)) || list.find((t) => t.type === 'page') || null
+    const { targetInfos = [] } = (await this.cdp.send('Target.getTargets')) ?? {}
+    const pages = targetInfos.filter((t) => t.type === 'page')
+    return pages.find((t) => /#agent=|127\.0\.0\.1|localhost/.test(t.url)) || pages[0] || null
+  }
+
+  /** Run `job` with a send bound to a session on the target, the session let go after. */
+  async #inPage(target, job) {
+    const { sessionId } = await this.cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: true })
+    try {
+      return await job((method, params, timeoutMs) => this.cdp.send(method, params, sessionId, timeoutMs))
+    } finally {
+      await this.cdp.send('Target.detachFromTarget', { sessionId }).catch(() => {})
+    }
   }
 
   /**
@@ -110,50 +200,28 @@ export class BrowserHost {
   async printPdf(file) {
     if (!(await this.alive())) throw new Error('the browser is not running')
     const url = `file:///${file.replace(/\\/g, '/').replace(/^\/+/, '')}`
-    const r = await fetch(`http://${HOST}:${this.cdpPort}/json/new?${encodeURI(url)}`, { method: 'PUT' })
-    if (!r.ok) throw new Error(`no tab to print in (${r.status})`)
-    const tab = await r.json()
+    const { targetId } = await this.cdp.send('Target.createTarget', { url })
     try {
-      for (let i = 0; i < 100; i++) {
-        const s = await this.#send(tab, 'Runtime.evaluate', { expression: 'document.readyState', returnByValue: true })
-        if (s?.result?.value === 'complete') break
-        await sleep(100)
-      }
-      const out = await this.#send(tab, 'Page.printToPDF', { printBackground: true, preferCSSPageSize: true }, 60000)
-      return Buffer.from(out.data, 'base64')
+      return await this.#inPage({ targetId }, async (send) => {
+        for (let i = 0; i < 100; i++) {
+          const s = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true })
+          if (s?.result?.value === 'complete') break
+          await sleep(100)
+        }
+        const out = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true }, 60000)
+        return Buffer.from(out.data, 'base64')
+      })
     } finally {
-      await fetch(`http://${HOST}:${this.cdpPort}/json/close/${tab.id}`).catch(() => {})
+      await this.cdp.send('Target.closeTarget', { targetId }).catch(() => {})
     }
-  }
-
-  #send(target, method, params = {}, timeoutMs = 8000) {
-    return new Promise((resolve, reject) => {
-      const ws = new WebSocket(target.webSocketDebuggerUrl, { perMessageDeflate: false })
-      const timer = setTimeout(() => {
-        ws.terminate()
-        reject(new Error(`CDP ${method} timed out`))
-      }, timeoutMs)
-      ws.on('open', () => ws.send(JSON.stringify({ id: 1, method, params })))
-      ws.on('message', (raw) => {
-        const msg = JSON.parse(String(raw))
-        if (msg.id !== 1) return
-        clearTimeout(timer)
-        ws.close()
-        if (msg.error) reject(new Error(msg.error.message))
-        else resolve(msg.result)
-      })
-      ws.on('error', (e) => {
-        clearTimeout(timer)
-        reject(e)
-      })
-    })
   }
 
   /** Evaluate an expression in the Banana Scan page; null without one. */
   async evaluate(expression) {
+    if (!(await this.alive())) return null
     const page = await this.#page()
     if (!page) return null
-    const r = await this.#send(page, 'Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    const r = await this.#inPage(page, (send) => send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }))
     return r?.result?.value ?? null
   }
 
@@ -171,19 +239,15 @@ export class BrowserHost {
   async stop() {
     const p = this.proc
     if (p) {
-      p.kill()
+      // Asked to close, then made to: a browser that holds its profile blocks the next start.
+      await this.cdp?.send('Browser.close', {}, undefined, 3000).catch(() => {})
       for (let i = 0; i < 20 && this.proc; i++) await sleep(100)
-    } else if (await this.alive()) {
-      // A browser left from an earlier run of the service: close it through CDP.
-      try {
-        const r = await fetch(`http://${HOST}:${this.cdpPort}/json/version`)
-        const v = await r.json()
-        await this.#send({ webSocketDebuggerUrl: v.webSocketDebuggerUrl }, 'Browser.close')
-      } catch {
-        /* already gone */
-      }
+      if (this.proc) p.kill()
+      for (let i = 0; i < 20 && this.proc; i++) await sleep(100)
     }
+    this.cdp?.close()
     this.proc = null
+    this.cdp = null
     this.visible = null
   }
 }

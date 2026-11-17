@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Security** (AUDIT S5–S9, S12, A18): the desktop app answers its own page
+  only, refuses pages a camera, microphone or location, and embeds no other
+  page; the settings file and its folder are readable by you alone (Linux,
+  macOS); the service run on its own drives its browser over a pipe, with no
+  debug port open to other programs, and starts only a file named as a
+  browser; the engine is given no API key from the environment; a key is
+  never sent unencrypted to another computer, and Settings says when a key
+  goes somewhere other than its provider's own address; settings are checked
+  when saved and when read, and an inbox folder that cannot be opened no
+  longer stops the app from starting.
 - **The finished STL is checked 5 to 7 times faster, on a third to half the
   memory** (AUDIT O5): the same answers to the last digit, 13 s down to 2 s on
   a scan of 3.4 million triangles.

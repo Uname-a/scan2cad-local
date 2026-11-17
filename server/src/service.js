@@ -145,7 +145,17 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
   const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog })
-  if (openInbox && settings.get().inbox.enabled) inbox.start()
+  // An inbox folder that cannot be made (a drive gone, no rights) is said, and the app starts without it (AUDIT A18).
+  const startInbox = () => {
+    try {
+      inbox.start()
+      return null
+    } catch (err) {
+      syslog(`Inbox: ${inbox.folder} could not be opened (${err.message}); it is not watched`)
+      return err.message
+    }
+  }
+  if (openInbox && settings.get().inbox.enabled) startInbox()
 
   const clients = new Set()
   const broadcast = (msg) => {
@@ -321,8 +331,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const s = settings.get()
       const folder = s.inbox.folder || defaultInbox()
       if (folder !== before) inbox.setFolder(folder)
-      if (s.inbox.enabled) inbox.start()
-      else inbox.stop()
+      const inboxError = s.inbox.enabled ? startInbox() : (inbox.stop(), null)
+      if (inboxError) return send(res, 400, { error: `The inbox folder ${folder} could not be opened: ${inboxError}` })
       return send(res, 200, view)
     }
     if (p === '/api/models' && m === 'GET') {

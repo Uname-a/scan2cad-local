@@ -200,6 +200,7 @@
   "Inferred: {region}": "추론: {region}",
   "Inspection report": "검사 보고서",
   "Is it broken?": "파손되었나요?",
+  "It is sent to {address}, not {provider}’s own address: check that is where you mean it to go.": "키는 {provider}의 자체 주소가 아닌 {address}(으)로 전송됩니다. 보내려는 곳이 맞는지 확인하세요.",
   "It runs Banana Scan, a fork of ScanRuler by Stefan Hermann (CNC Kitchen), as a separate program. Banana Scan is free software under the GNU AGPL v3: its complete source comes with this app (resources/engine-source.zip) and is at github.com/Uname-a/banana-scan. Help → Third-party notices lists every component and its licence.": "Stefan Hermann(CNC Kitchen)의 ScanRuler 포크인 Banana Scan을 별도 프로그램으로 실행합니다. Banana Scan은 GNU AGPL v3의 자유 소프트웨어입니다: 전체 소스가 이 앱에 포함되어 있으며(resources/engine-source.zip) github.com/Uname-a/banana-scan에도 있습니다. 도움말 → 타사 고지에 모든 구성 요소와 라이선스가 나와 있습니다.",
   "Jobs": "작업",
   "Keep only inside a box": "상자 안쪽만 남기기",

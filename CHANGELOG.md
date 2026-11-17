@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The engine finds a free port, a cancel is quick, and the command
+  line no longer hangs or leaves the app running** (AUDIT R3, R8, A16).
+  When another program holds the engine's port (7417), the engine takes
+  a free one, as the service does, and its page pairs there. Cancel
+  answers at once instead of waiting up to 40 s for the engine's call,
+  and stops the build the engine was running, so it is idle for the
+  next scan. `scan2cad` stops waiting on a scan the app's restart cut
+  short, closes an app it started when you press Ctrl+C, and sends
+  scans as they are read, so files above 2 GB go too.
+
 - **Watching for security problems** (AUDIT S14, R15, S15). Every Monday
   `npm audit` checks the service's, the desktop shell's and the engine's
   dependencies, and fails on a high-severity issue in anything that ships;

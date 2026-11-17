@@ -14,14 +14,16 @@
 // 1 when one did not, 2 when nothing could run.
 
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isScan, filesOf } from '../src/openfiles.js'
 
-const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting'])
-const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes' }
+/** A job's statuses that end the wait: jobs.js TERMINAL (a test keeps the two the same). */
+export const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'interrupted'])
+const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes', interrupted: 'cut short when the app stopped (pick it up in the app)' }
 
 const HELP = `scan2cad — scans to CAD through Scan2CAD Local
 
@@ -114,20 +116,69 @@ export function controlFile(env = process.env, platform = process.platform) {
   return path.join(appData, 'Scan2CAD Local', 'control.json')
 }
 
-function client(url, token) {
+/** A wait of `ms` that Ctrl+C (`signal`) ends at once, rejecting. */
+function pause(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    const done = () => {
+      clearTimeout(t)
+      reject(signal.reason)
+    }
+    const t = setTimeout(() => {
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', done, { once: true })
+  })
+}
+
+/**
+ * A file sent to the service as it is read (AUDIT A16): never whole in memory,
+ * so a scan above 2 GB goes too. PUT `url` with the token; the service's JSON answer.
+ */
+export function putFile(url, token, file, { signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const size = fs.statSync(file).size
+    const req = http.request(url, { method: 'PUT', signal, headers: { 'content-type': 'application/octet-stream', 'content-length': String(size), 'x-scan2cad-token': token } }, (res) => {
+      const chunks = []
+      res.on('data', (c) => chunks.push(c))
+      res.on('error', reject)
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8')
+        let body = null
+        try {
+          body = JSON.parse(text)
+        } catch {
+          /* not JSON */
+        }
+        if (res.statusCode >= 400) return reject(Object.assign(new Error(body?.error ?? `${res.statusCode}`), { status: res.statusCode }))
+        resolve(body)
+      })
+    })
+    req.on('error', reject)
+    const src = fs.createReadStream(file)
+    src.on('error', (err) => {
+      req.destroy(err)
+      reject(err)
+    })
+    src.pipe(req)
+  })
+}
+
+function client(url, token, signal) {
   const call = async (p, opt = {}) => {
     let lastErr = null
     for (let attempt = 1; attempt <= 4; attempt++) {
       try {
-        const r = await fetch(new URL(p, url), { ...opt, headers: { 'content-type': 'application/json', 'x-scan2cad-token': token, ...(opt.headers ?? {}) } })
+        const r = await fetch(new URL(p, url), { signal, ...opt, headers: { 'content-type': 'application/json', 'x-scan2cad-token': token, ...(opt.headers ?? {}) } })
         const ct = r.headers.get('content-type') ?? ''
         const body = ct.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer())
         if (!r.ok) throw Object.assign(new Error(body?.error ?? `${r.status}`), { status: r.status })
         return body
       } catch (err) {
-        if (err.status || (opt.method && opt.method !== 'GET')) throw err
+        if (err.status || signal?.aborted || (opt.method && opt.method !== 'GET')) throw err
         lastErr = err
-        await new Promise((res) => setTimeout(res, 2000))
+        await pause(2000, signal)
       }
     }
     throw lastErr
@@ -135,14 +186,16 @@ function client(url, token) {
   return {
     get: (p) => call(p),
     post: (p, b) => call(p, { method: 'POST', body: JSON.stringify(b ?? {}) }),
-    put: (p, buf) => call(p, { method: 'PUT', body: buf, headers: { 'content-type': 'application/octet-stream', 'content-length': String(buf.length) } }),
+    putFile: (p, file) => putFile(new URL(p, url), token, file, { signal }),
+    /** Close the app; after Ctrl+C too, so not tied to it, and given 10 s. */
+    quit: () => fetch(new URL('/api/app/quit', url), { method: 'POST', signal: AbortSignal.timeout(10000), headers: { 'content-type': 'application/json', 'x-scan2cad-token': token }, body: '{}' }),
   }
 }
 
-async function reach(file) {
+async function reach(file, signal) {
   try {
     const c = JSON.parse(fs.readFileSync(file, 'utf8'))
-    const api = client(c.url, c.token)
+    const api = client(c.url, c.token, signal)
     await api.get('/api/state')
     return { api, control: c }
   } catch {
@@ -150,11 +203,16 @@ async function reach(file) {
   }
 }
 
-/** The running app, or one started without a window; { api, started }. */
-async function connect(say) {
+/**
+ * The running app, or one started without a window; { api, started }. When
+ * Ctrl+C (`signal`) comes while a started app is coming up, it is waited for a
+ * little longer and closed, or ended, so it is not left running hidden.
+ */
+async function connect(say, signal) {
   const file = controlFile()
-  const found = await reach(file)
+  const found = await reach(file, signal)
   if (found) return { api: found.api, started: false }
+  if (signal?.aborted) throw signal.reason
   // Run as the app itself (scan2cad.cmd: the app's own executable as Node): start it hidden.
   const exe = process.env.SCAN2CAD_APP || (process.versions.electron ? process.execPath : null)
   if (!exe) throw new Error('Scan2CAD Local is not running. Start it, then run this again.')
@@ -163,21 +221,46 @@ async function connect(say) {
   delete env.ELECTRON_RUN_AS_NODE
   // From source the app is Electron given its folder (SCAN2CAD_APP_DIR); installed, its own executable.
   const args = [...(process.env.SCAN2CAD_APP_DIR ? [process.env.SCAN2CAD_APP_DIR] : []), '--hidden']
-  spawn(exe, args, { detached: true, stdio: 'ignore', env, windowsHide: true }).unref()
-  for (let i = 0; i < 120; i++) {
-    await new Promise((r) => setTimeout(r, 1000))
-    const up = await reach(file)
-    if (up) return { api: up.api, started: true }
+  const child = spawn(exe, args, { detached: true, stdio: 'ignore', env, windowsHide: true })
+  child.unref()
+  try {
+    for (let i = 0; i < 120; i++) {
+      await pause(1000, signal)
+      const up = await reach(file, signal)
+      if (up) return { api: up.api, started: true }
+    }
+  } catch (err) {
+    if (!signal?.aborted) throw err
+    // Interrupted while it starts: close it the way it would be closed after its scans.
+    for (let i = 0; i < 15; i++) {
+      const up = await reach(file)
+      if (up) {
+        await up.api.quit().catch(() => {})
+        throw err
+      }
+      await pause(1000)
+    }
+    try {
+      child.kill()
+    } catch {
+      /* gone */
+    }
+    throw err
   }
   throw new Error('Scan2CAD Local did not start within two minutes.')
 }
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
-async function main() {
+/**
+ * The command line's run: its exit code. `stop` is aborted by Ctrl+C (or the
+ * console closing): the wait ends, and an app this started is closed (AUDIT A16).
+ */
+export async function main(argv = process.argv.slice(2), { stop = new AbortController() } = {}) {
+  const signal = stop.signal
   let o
   try {
-    o = parseArgs(process.argv.slice(2))
+    o = parseArgs(argv)
     if (o.help || !o.inputs.length) {
       console.log(HELP)
       return o.help ? 0 : 2
@@ -197,12 +280,17 @@ async function main() {
   }
   let app
   try {
-    app = await connect(say)
+    app = await connect(say, signal)
   } catch (err) {
+    if (signal.aborted) {
+      console.error('scan2cad: stopped.')
+      return 130
+    }
     console.error(`scan2cad: ${err.message}`)
     return 2
   }
   const { api } = app
+  const queued = []
   try {
     const state = await api.get('/api/state')
     if (!state.settings?.engine?.consent) {
@@ -216,7 +304,8 @@ async function main() {
     for (const scan of pieces ? scans.slice(0, 1) : scans) {
       const name = pieces ? `${path.basename(scan)} and ${scans.length - 1} more piece${scans.length === 2 ? '' : 's'}` : path.basename(scan)
       const job = await api.post('/api/jobs', { name, description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame, pieces })
-      for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.put(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, fs.readFileSync(f))
+      queued.push(job.id)
+      for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
       await api.post(`/api/jobs/${job.id}/start`)
       jobs.push({ scan, id: job.id, last: '', t0: Date.now() })
       say(`Queued ${path.basename(scan)}`)
@@ -237,7 +326,7 @@ async function main() {
         }
         j.last = st
         if (DONE.has(st)) break
-        await new Promise((r) => setTimeout(r, 3000))
+        await pause(3000, signal)
       }
       const r = s.result ?? {}
       const st = s.job.status
@@ -256,16 +345,33 @@ async function main() {
     say(failed ? `${jobs.length - failed} of ${jobs.length} came out as parts.` : `All ${jobs.length} came out as parts.`)
     return failed ? 1 : 0
   } catch (err) {
+    if (signal.aborted) {
+      // Ctrl+C: an app this started is closed below; one already running keeps the scans queued in it.
+      if (app.started) console.error(`scan2cad: stopped. Closing the Scan2CAD Local it started${queued.length ? '; the scans it was running are kept, to pick up in the app' : ''}.`)
+      else console.error(`scan2cad: stopped.${queued.length ? ' The scans queued run on in Scan2CAD Local.' : ''}`)
+      return 130
+    }
     console.error(`scan2cad: ${err.message}`)
     return 2
   } finally {
-    if (app.started) await api.post('/api/app/quit').catch(() => {})
+    if (app.started) await api.quit().catch(() => {})
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // Ctrl+C, Ctrl+Break or the console closing ends the wait, and main() closes an app it started
+  // (AUDIT A16: before, an interrupt skipped that). A second one ends at once.
+  const stop = new AbortController()
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]
+  for (const sig of signals) {
+    process.on(sig, () => {
+      if (stop.signal.aborted) process.exit(130)
+      stop.abort(Object.assign(new Error('Interrupted'), { code: 'interrupted' }))
+    })
+  }
   // Ended by itself, not process.exit(): on Windows, exiting while fetch's connections close trips a libuv assertion.
-  main().then((code) => {
+  main(process.argv.slice(2), { stop }).then((code) => {
     process.exitCode = code
+    for (const sig of signals) process.removeAllListeners(sig)
   })
 }

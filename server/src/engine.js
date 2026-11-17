@@ -9,6 +9,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import fs from 'node:fs'
+import net from 'node:net'
 import { ENGINE_DIST, ENGINE_PORT, HOST, JOBS_DIR, MCP_BIN, MCP_CONFIG_DIR } from './config.js'
 import { BrowserHost } from './browser.js'
 
@@ -73,10 +74,42 @@ export function engineEnv(env) {
   return out
 }
 
+/** Listen on `port` (0: any free one) at `host` and let go again: the port taken, or the error. */
+function probe(port, host) {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer()
+    s.unref()
+    s.once('error', reject)
+    s.listen(port, host, () => {
+      const got = s.address().port
+      s.close(() => resolve(got))
+    })
+  })
+}
+
+/**
+ * The port for the engine's server (AUDIT R3): the one asked for when it is
+ * free, otherwise any free one, as the service does for its own. A port held
+ * by another program (EADDRINUSE) or barred by Windows (EACCES: a reserved
+ * range) is passed over; any other error is thrown.
+ */
+export async function freeEnginePort(preferred, host = HOST) {
+  if (preferred) {
+    try {
+      return await probe(preferred, host)
+    } catch (err) {
+      if (err.code !== 'EADDRINUSE' && err.code !== 'EACCES') throw err
+    }
+  }
+  return probe(0, host)
+}
+
 export class Engine {
   constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = JOBS_DIR, pageHost = null }) {
     this.settings = settings
     this.log = log
+    /** The port asked for (SCANLOCAL_ENGINE_PORT, else 7417); this.port is the one taken, set by start(). */
+    this.wantPort = port
     this.port = port
     this.outDir = outDir
     this.client = null
@@ -87,6 +120,8 @@ export class Engine {
     this.starting = null
     this.pairing = null
     this.lastStatus = null
+    /** After a cancel: the build being stopped and the engine settling (AUDIT R8); the next call waits for it. */
+    this.settling = null
   }
 
   get token() {
@@ -111,41 +146,89 @@ export class Engine {
       if (!fs.existsSync(`${ENGINE_DIST}/index.html`)) throw new Error('Banana Scan is not built (engine/dist). Run setup.ps1.')
       fs.mkdirSync(MCP_CONFIG_DIR, { recursive: true })
       fs.mkdirSync(this.outDir, { recursive: true })
-      const transport = new StdioClientTransport({
-        command: process.execPath,
-        args: [MCP_BIN, '--serve', ENGINE_DIST, '--port', String(this.port), '--out', this.outDir, '--answer-within', '40', '--no-update', '--tools', 'full'],
-        env: {
-          ...engineEnv(process.env),
-          BANANA_SCAN_MCP_TOKEN: this.token,
-          BANANA_SCAN_MCP_CONFIG_DIR: MCP_CONFIG_DIR,
-          BANANA_SCAN_MCP_HOST: HOST,
-          // Inside Electron, process.execPath is the app: run it as plain Node.
-          ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
-        },
-        stderr: 'pipe',
-      })
-      transport.stderr?.on('data', (b) => {
-        for (const line of String(b).split(/\r?\n/)) if (line.trim()) this.log(`[engine] ${line.trim()}`)
-      })
-      const client = new Client({ name: 'scanlocal', version: '0.1.0' })
-      client.onclose = () => {
-        this.log('Engine server closed')
-        this.client = null
+      // The port asked for, or a free one when another program holds it (AUDIT R3). The pairing
+      // link, and so the page (the app's engine window, or Chrome), follows this.port.
+      let port = await freeEnginePort(this.wantPort)
+      if (port !== this.wantPort) this.log(`Engine port ${this.wantPort} is taken; the engine uses ${port}`)
+      for (let attempt = 1; ; attempt++) {
+        await this.#spawn(port)
+        // Taken between the check and the server's listen: the server would wait for it, or relay
+        // through whoever holds it. Start it again on another free port, once.
+        const { role, error } = await this.#role()
+        if (role === 'holder' || attempt > 1) {
+          if (role !== 'holder') this.log(`Engine server on ${HOST}:${port} has no port of its own (${role}${error ? `: ${error}` : ''})`)
+          break
+        }
+        this.log(`Engine port ${port} was taken as the engine started (${role}${error ? `: ${error}` : ''}); trying another`)
+        await this.#closeClient()
+        port = await freeEnginePort(0)
       }
-      await client.connect(transport)
-      this.client = client
-      this.transport = transport
-      await this.refreshTools()
-      client.setNotificationHandler?.(
-        (await import('@modelcontextprotocol/sdk/types.js')).ToolListChangedNotificationSchema,
-        () => this.refreshTools().catch(() => {}),
-      )
       this.log(`Engine server up on ${HOST}:${this.port}`)
     })()
     try {
       await this.starting
     } finally {
       this.starting = null
+    }
+  }
+
+  async #spawn(port) {
+    this.port = port
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [MCP_BIN, '--serve', ENGINE_DIST, '--port', String(port), '--out', this.outDir, '--answer-within', '40', '--no-update', '--tools', 'full'],
+      env: {
+        ...engineEnv(process.env),
+        BANANA_SCAN_MCP_TOKEN: this.token,
+        BANANA_SCAN_MCP_CONFIG_DIR: MCP_CONFIG_DIR,
+        BANANA_SCAN_MCP_HOST: HOST,
+        // Inside Electron, process.execPath is the app: run it as plain Node.
+        ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+      },
+      stderr: 'pipe',
+    })
+    transport.stderr?.on('data', (b) => {
+      for (const line of String(b).split(/\r?\n/)) if (line.trim()) this.log(`[engine] ${line.trim()}`)
+    })
+    const client = new Client({ name: 'scanlocal', version: '0.1.0' })
+    client.onclose = () => {
+      if (this.client !== client) return
+      this.log('Engine server closed')
+      this.client = null
+    }
+    await client.connect(transport)
+    this.client = client
+    this.transport = transport
+    await this.refreshTools()
+    client.setNotificationHandler?.(
+      (await import('@modelcontextprotocol/sdk/types.js')).ToolListChangedNotificationSchema,
+      () => this.refreshTools().catch(() => {}),
+    )
+  }
+
+  /** The server's hold on its port, { role: holder | relay | none, error }, waiting up to 5 s while it is still trying. */
+  async #role() {
+    const until = Date.now() + 5000
+    for (;;) {
+      let server = null
+      try {
+        server = parseResult(await this.client.callTool({ name: 'bananascan_status', arguments: {} }, undefined, { timeout: 15000 })).json?.server
+      } catch {
+        /* a slow server: taken as holding, as an older one that does not say */
+      }
+      if (!server?.role) return { role: 'holder', error: null }
+      if (server.role !== 'none' || server.error || Date.now() > until) return { role: server.role, error: server.error ?? null }
+      await sleep(250)
+    }
+  }
+
+  async #closeClient() {
+    const client = this.client
+    this.client = null
+    try {
+      await client?.close()
+    } catch {
+      /* already closed */
     }
   }
 
@@ -218,9 +301,43 @@ export class Engine {
     throw new EngineError('no_page', `The Banana Scan page did not connect within ${Math.round(timeoutMs / 1000)} s.`)
   }
 
-  async #raw(name, args, timeoutMs) {
+  async #raw(name, args, timeoutMs, signal) {
+    // A cancelled job's build is still being stopped: the next job's calls wait for it rather than find the engine busy.
+    if (this.settling) await this.settling
     if (!this.client) await this.start()
-    return parseResult(await this.client.callTool({ name, arguments: args ?? {} }, undefined, { timeout: timeoutMs, resetTimeoutOnProgress: true }))
+    const opts = { timeout: timeoutMs, resetTimeoutOnProgress: true, ...(signal ? { signal } : {}) }
+    return parseResult(await this.client.callTool({ name, arguments: args ?? {} }, undefined, opts))
+  }
+
+  /**
+   * After a cancel cut a call short (AUDIT R8): stop the build the engine may
+   * be running (reverse_build_stop: the step running is suppressed and the
+   * kernel restarted), then wait for the engine to be idle, at most `idleS`
+   * seconds, so the next job does not find it busy. Cancel does not wait for it.
+   */
+  settle({ idleS = 60 } = {}) {
+    this.settling ??= (async () => {
+      const client = this.client
+      if (!client) return
+      const t0 = Date.now()
+      if (this.hasTool('reverse_build_stop')) {
+        const r = parseResult(await client.callTool({ name: 'reverse_build_stop', arguments: {} }, undefined, { timeout: 60000 }))
+        const s = r.json?.stopped
+        this.log(s ? `Cancel: the build was stopped at ${s.feature ?? 'a step'}${s.seconds != null ? ` after ${s.seconds} s` : ''}` : 'Cancel: nothing was building')
+      }
+      const until = Date.now() + idleS * 1000
+      while (Date.now() < until) {
+        const left = Math.max(1, Math.min(40, Math.ceil((until - Date.now()) / 1000)))
+        const w = parseResult(await client.callTool({ name: 'bananascan_wait', arguments: { for: 'idle', timeoutSeconds: left } }, undefined, { timeout: (left + 30) * 1000 }))
+        if (w.isError || w.json?.state !== 'running') break
+      }
+      this.log(`Cancel: the engine settled in ${((Date.now() - t0) / 1000).toFixed(1)} s`)
+    })()
+      .catch((e) => this.log(`Cancel: stopping the engine's work: ${e?.message || e}`))
+      .finally(() => {
+        this.settling = null
+      })
+    return this.settling
   }
 
   /**
@@ -232,19 +349,29 @@ export class Engine {
     let retried = false
     for (;;) {
       if (signal?.aborted) throw new EngineError('cancelled', 'Cancelled')
-      let r = await this.#raw(name, args, 120000)
-      if (r.isError) {
-        const err = errorOf(r)
-        if (!retried && (err.code === 'unavailable' || err.code === 'no_page') && PAGE_GONE.test(err.message)) {
-          retried = true
-          this.log(`Page lost during ${name}; pairing again`)
-          await this.ensurePage()
-          continue
+      try {
+        let r = await this.#raw(name, args, 120000, signal)
+        if (r.isError) {
+          const err = errorOf(r)
+          if (!retried && (err.code === 'unavailable' || err.code === 'no_page') && PAGE_GONE.test(err.message)) {
+            retried = true
+            this.log(`Page lost during ${name}; pairing again`)
+            await this.ensurePage()
+            continue
+          }
+          throw err
+        }
+        if (r.json?.queued && r.json?.job) r = await this.#waitJob(r.json.job, timeoutMs, signal)
+        return r
+      } catch (err) {
+        // Cancelled mid-call (AUDIT R8): answer at once, and stop what the engine is building.
+        if (signal?.aborted) {
+          this.log(`Cancelled during ${name}`)
+          this.settle()
+          throw new EngineError('cancelled', 'Cancelled')
         }
         throw err
       }
-      if (r.json?.queued && r.json?.job) r = await this.#waitJob(r.json.job, timeoutMs, signal)
-      return r
     }
   }
 
@@ -252,7 +379,7 @@ export class Engine {
     const until = Date.now() + timeoutMs
     while (Date.now() < until) {
       if (signal?.aborted) throw new EngineError('cancelled', 'Cancelled')
-      const r = await this.#raw('bananascan_wait', { for: 'job', job, timeoutSeconds: 40 }, 90000)
+      const r = await this.#raw('bananascan_wait', { for: 'job', job, timeoutSeconds: 40 }, 90000, signal)
       if (r.isError) throw errorOf(r)
       const j = r.json ?? {}
       if (j.state === 'running') continue

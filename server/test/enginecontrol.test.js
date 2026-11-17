@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The engine's port and its cancel (AUDIT R3, R8): the engine takes a free
+// port when its own is held, as the service does; a cancel answers at once,
+// stops the build the engine is running and lets the next call wait for it.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+
+// Never the user's config: the engine's token and MCP folder go to a scratch folder.
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-engine-'))
+process.env.SCANLOCAL_CONFIG_DIR = path.join(scratch, 'config')
+const { Engine, freeEnginePort } = await import('../src/engine.js')
+const { ENGINE_DIST, MCP_BIN } = await import('../src/config.js')
+
+const settings = { get: () => ({ engine: { token: 'engine-test-token', consent: false } }) }
+
+/** A program holding a port on the loopback. */
+function hold(port = 0) {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer()
+    s.once('error', reject)
+    s.listen(port, '127.0.0.1', () => resolve(s))
+  })
+}
+const close = (s) => new Promise((r) => s.close(r))
+
+test('freeEnginePort: the port asked for when free, another free one when it is held', async () => {
+  const probe = await hold()
+  const free = probe.address().port
+  await close(probe)
+  assert.equal(await freeEnginePort(free), free)
+
+  const held = await hold()
+  const port = held.address().port
+  try {
+    const other = await freeEnginePort(port)
+    assert.notEqual(other, port)
+    // The one given is free: it can be listened on.
+    const s = await hold(other)
+    await close(s)
+  } finally {
+    await close(held)
+  }
+})
+
+test('the engine moves off a held port, and its pairing link names the port taken', { skip: !fs.existsSync(MCP_BIN) || !fs.existsSync(path.join(ENGINE_DIST, 'index.html')) ? 'engine not built here' : false, timeout: 60000 }, async () => {
+  const held = await hold()
+  const want = held.address().port
+  const lines = []
+  const engine = new Engine({ settings, port: want, outDir: path.join(scratch, 'jobs'), log: (l) => lines.push(l), pageHost: { stop: async () => {} } })
+  try {
+    await engine.start()
+    assert.notEqual(engine.port, want)
+    assert.equal(engine.wantPort, want)
+    assert.match(engine.pairingLink(), new RegExp(`^http://127\\.0\\.0\\.1:${engine.port}/#agent=${engine.port}:`))
+    assert.ok(lines.some((l) => l.includes(`Engine port ${want} is taken`)), lines.join('\n'))
+    const st = await engine.status()
+    assert.equal(st.server.role, 'holder')
+    assert.equal(st.server.port, engine.port)
+    // The page it serves is there, on the port taken.
+    const r = await fetch(`http://127.0.0.1:${engine.port}/`)
+    assert.equal(r.status, 200)
+  } finally {
+    await engine.stop()
+    await close(held)
+  }
+})
+
+/**
+ * A stand-in MCP client: `reverse_build` (or a job wait) runs until aborted,
+ * as a long build does; reverse_build_stop and the idle wait answer after `stopMs`.
+ */
+function fakeClient({ stopMs = 0, queued = false } = {}) {
+  const calls = []
+  const t0 = Date.now()
+  const text = (o) => ({ content: [{ type: 'text', text: JSON.stringify(o) }] })
+  const forever = (signal) =>
+    new Promise((_, reject) => {
+      signal?.addEventListener('abort', () => reject(Object.assign(new Error('AbortError'), { name: 'AbortError' })), { once: true })
+    })
+  return {
+    calls,
+    async callTool({ name, arguments: args }, _schema, opts = {}) {
+      calls.push({ name, args, at: Date.now() - t0 })
+      if (name === 'reverse_build') return queued ? text({ queued: true, job: 'j7' }) : forever(opts.signal)
+      if (name === 'bananascan_wait' && args.for === 'job') return forever(opts.signal)
+      if (name === 'reverse_build_stop') {
+        await new Promise((r) => setTimeout(r, stopMs))
+        return text({ stopped: { feature: 'Boss 2', step: 3, seconds: 41 }, message: 'stopped' })
+      }
+      if (name === 'bananascan_wait' && args.for === 'idle') return text({ connected: true, state: 'idle', finished: [] })
+      if (name === 'scan_query') return text({ ok: true })
+      throw new Error(`unexpected ${name}`)
+    },
+    async close() {},
+  }
+}
+
+function engineWith(client) {
+  const lines = []
+  const engine = new Engine({ settings, outDir: path.join(scratch, 'jobs'), log: (l) => lines.push(l), pageHost: { stop: async () => {} } })
+  engine.client = client
+  engine.tools = new Map([['reverse_build', {}], ['reverse_build_stop', {}], ['scan_query', {}]])
+  return { engine, lines }
+}
+
+for (const queued of [false, true]) {
+  test(`cancel during ${queued ? 'a queued build (waiting for its job)' : 'a build call'} answers at once and stops the build`, async () => {
+    const client = fakeClient({ stopMs: 300, queued })
+    const { engine, lines } = engineWith(client)
+    const abort = new AbortController()
+    const t0 = Date.now()
+    setTimeout(() => abort.abort(), 100)
+    await assert.rejects(engine.call('reverse_build', {}, { signal: abort.signal }), (e) => e.code === 'cancelled')
+    const took = Date.now() - t0
+    assert.ok(took < 1000, `the cancel took ${took} ms`)
+    // The build is being stopped: the next call waits for that and for the engine to be idle.
+    assert.ok(engine.settling, 'settling after the cancel')
+    const r = await engine.call('scan_query', {})
+    assert.deepEqual(r.json, { ok: true })
+    const names = client.calls.map((c) => (c.name === 'bananascan_wait' ? `wait:${c.args.for}` : c.name))
+    const stopAt = names.indexOf('reverse_build_stop')
+    assert.ok(stopAt > 0, names.join(' '))
+    assert.ok(names.indexOf('wait:idle') > stopAt, names.join(' '))
+    assert.equal(names.at(-1), 'scan_query', 'the next call went after the stop')
+    const stop = client.calls.find((c) => c.name === 'reverse_build_stop')
+    assert.ok(client.calls.at(-1).at >= stop.at + 300, 'the next call waited for the stop to answer')
+    assert.ok(lines.some((l) => l.includes('the build was stopped at Boss 2')), lines.join('\n'))
+    assert.equal(engine.settling, null)
+  })
+}
+
+test('cancel before a call does not touch the engine; a build stop is not tried without the tool', async () => {
+  const client = fakeClient()
+  const { engine } = engineWith(client)
+  const abort = new AbortController()
+  abort.abort()
+  await assert.rejects(engine.call('reverse_build', {}, { signal: abort.signal }), (e) => e.code === 'cancelled')
+  assert.equal(client.calls.length, 0)
+  assert.equal(engine.settling, null)
+
+  engine.tools.delete('reverse_build_stop')
+  const later = new AbortController()
+  setTimeout(() => later.abort(), 50)
+  await assert.rejects(engine.call('reverse_build', {}, { signal: later.signal }), (e) => e.code === 'cancelled')
+  await engine.settling
+  assert.deepEqual(
+    client.calls.map((c) => c.name),
+    ['reverse_build', 'bananascan_wait'],
+  )
+})
+
+test('a failing call without a cancel still throws its own error', async () => {
+  const { engine } = engineWith({
+    async callTool() {
+      throw new Error('boom')
+    },
+  })
+  await assert.rejects(engine.call('scan_query', {}, { signal: new AbortController().signal }), /boom/)
+  assert.equal(engine.settling, null)
+})

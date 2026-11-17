@@ -12,3 +12,6 @@ desktop/build/icon.html
 # Third-party runtimes fetched by scripts/fetch-llama.mjs
 /vendor/
 /models/
+
+# Real-world test scans (testdata/README.md says where from): kept out of git
+testdata/

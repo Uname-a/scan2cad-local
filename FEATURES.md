@@ -394,6 +394,6 @@ Done since the review:
 | 2 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
 | 3 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
 | 4 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 5 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 5 | Class A and feature-aligned automatic surfaces | Revo | Curvature shading of the scan, the first half of this row, is done (Banana Scan pull request 24, pinned at 0de72bd). |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

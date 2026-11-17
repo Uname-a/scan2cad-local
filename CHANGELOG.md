@@ -98,6 +98,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   A point cloud in metres was wrapped without the check that the wrap
   covers all of it (its size was compared in metres with the wrap's in
   millimetres): now compared in millimetres.
+- **Banana Scan moved on** to 0de72bd: curvature shading, the scan
+  coloured by how it bends (convex, flat, concave) with a legend in radius
+  and a control for the neighbourhood, and `scan.curvature` for an agent
+  (its pull request 24).
 - **Banana Scan moved on** to b32977a: PTX scans open as the scan, each
   scan's grid made a surface as it is read (its pull request 23).
 - **The jobs list, uploads, delete and the first minute** (AUDIT U2–U4,

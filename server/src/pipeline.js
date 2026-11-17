@@ -439,7 +439,7 @@ export async function waitForBodies(call, { log = () => {}, signal, busyMs = SET
       if (!said) log(`Waiting for the page to build the part${w.busy ? ` (${w.busy})` : ''}`)
       said = true
       if (now() - start >= busyMs) {
-        throw Object.assign(new Error(`The page was still building the part after ${Math.round(busyMs / 1000)} s${w.busy ? ` (${w.busy})` : ''}: nothing was exported. Try again.`), { code: 'busy' })
+        throw Object.assign(new Error(`The page was still building the part after ${Math.round(busyMs / 1000)} s${w.busy ? ` (${w.busy})` : ''}: the part was left as it was. Try again.`), { code: 'busy' })
       }
     } else {
       idleSince ??= now()
@@ -452,7 +452,9 @@ export async function waitForBodies(call, { log = () => {}, signal, busyMs = SET
         refused = err.message
       }
       if (closedSolid(check)) {
-        if (said) log(`The part is built (${Math.round((now() - start) / 1000)} s)`)
+        // The idle wait itself holds until the page is done (up to 40 s), so a short build is only seen in the time.
+        const took = now() - start
+        if (said || took >= 2000) log(`The page finished building the part (${Math.round(took / 1000)} s)`)
         return check
       }
       if (now() - idleSince >= solidMs) {

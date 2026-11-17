@@ -51,7 +51,7 @@ test('a page still building is waited for, then the body checked', async () => {
   await waitForBodies(p.call, { now: p.now, sleep: p.sleep, log: (l) => logs.push(l) })
   assert.deepEqual(p.calls, ['bananascan_wait', 'bananascan_wait', 'bananascan_wait', 'reverse_body_check'])
   assert.match(logs[0], /building the bodies/)
-  assert.match(logs.at(-1), /The part is built/)
+  assert.match(logs.at(-1), /The page finished building the part \(8\d s\)/)
 })
 
 test('idle before the body closes, or the check refused: checked again until it does', async () => {

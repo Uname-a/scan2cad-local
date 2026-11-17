@@ -33,10 +33,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the part amber where no scan is near; its choices that could go the other
   way, each switched with one click (the AI model rebuilds it, and back); its
   other decisions. The report lists the choices and which were switched.
-- **A change sent while the app is starting** no longer fails with "There is
-  no visible body to export": the engine page is opened once, not twice, and
-  the change waits for the part to be built after opening it and after each
-  edit (at most 5 min), saying plainly if no closed solid comes of it.
+- **Changing a finished part waits for the engine:** a change sent while the
+  app is starting no longer loads the engine page twice (the second load
+  aborted the first), and the change waits for the part to be built after
+  opening it and after each edit (at most 5 min), saying plainly if no
+  closed solid comes of it.
 
 ## 0.2.0 — 2026-11-16
 

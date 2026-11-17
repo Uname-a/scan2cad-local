@@ -1,5 +1,8 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+<!-- Two levels of detail (app.js setLevel): Simple shows the part, its files and
+     asking for a change; Engineer adds every tool. An element marked .eng is
+     the engineer's alone, .simple-only the other way round. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -8,178 +11,211 @@
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-level="simple">
 <header class="top">
   <div class="brand" data-i18n-skip><img src="icon.svg" alt=""><span>Scan2CAD <b>Local</b></span></div>
-  <div class="pills">
-    <span id="pill-engine" class="pill" title="The Banana Scan engine">Engine…</span>
-    <span id="pill-model" class="pill" title="The model that drives the modelling">Model…</span>
+  <div class="top-right">
+    <button type="button" id="warn-chip" class="chip warn" hidden></button>
+    <div class="pills eng">
+      <span id="pill-engine" class="pill" title="The Banana Scan engine">Engine…</span>
+      <span id="pill-model" class="pill" title="The model that drives the modelling">Model…</span>
+    </div>
+    <div class="level" role="group" aria-label="Level of detail">
+      <button type="button" data-level="simple" aria-pressed="true" title="The part, its files, and asking for a change">Simple</button>
+      <button type="button" data-level="engineer" aria-pressed="false" title="Every tool: axes, hints, the feature tree, sections, the activity">Engineer</button>
+    </div>
+    <button type="button" id="btn-settings" class="ghost">Settings</button>
   </div>
-  <button id="btn-settings" class="ghost">Settings</button>
 </header>
 
-<main>
-  <section id="setup" class="card setup" hidden>
-    <h2>Set up</h2>
-    <ol class="steps">
-      <li id="setup-model">
-        <h3>1 · Choose the AI model <span class="dim">(optional)</span></h3>
-        <p class="dim" data-i18n-html>The model reads measurements and pictures of each scan and drives the CAD rebuild. A frontier model with tool use does this best: <b>Claude Opus 5.5</b> or <b>6.1 Sol</b>, for instance; the model list marks them. Without a model, a simpler built-in route models the part from extruded profiles and their rounds.</p>
-        <div id="setup-local" class="setup-local" hidden></div>
-        <div class="row" style="flex-wrap: wrap">
-          <button id="setup-open-settings">Use a cloud provider…</button>
-          <button id="setup-skip-model" class="ghost">Use the built-in route only</button>
-          <button id="setup-wizard" class="ghost">Open the full setup</button>
-        </div>
-      </li>
-      <li id="setup-consent">
-        <h3>2 · Start the engine</h3>
-        <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model's provider</b>: measurements, reports, pictures of the part and file names. That's unless the model runs on this computer (Ollama, LM Studio). Don't process parts you may not share with your provider.</p>
-        <button id="setup-consent-btn" class="primary">I understand — start the engine</button>
-        <span id="setup-consent-msg" class="dim"></span>
-      </li>
-    </ol>
-  </section>
-
-  <section class="grid">
-    <div class="col-left">
-      <label id="drop" class="drop" tabindex="0">
-        <input id="file" type="file" multiple hidden accept=".stl,.ply,.obj,.3mf,.step,.stp,.mtl,.png,.jpg,.jpeg,.asc,.xyz,.pts,.pcd">
-        <div class="drop-inner">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <b>Drop a scan here</b>
-          <span class="dim">STL · PLY · OBJ (+MTL, textures) · 3MF from Revo Scan, or click to pick</span>
-        </div>
-      </label>
-      <details class="card next" id="next-details">
-        <summary>Details for the next scan <span class="dim">(optional, helps the model)</span></summary>
-        <label>What is it? <textarea id="next-desc" rows="3" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn't scanned"></textarea></label>
+<div class="app">
+  <aside class="side">
+    <label id="drop" class="drop" tabindex="0" role="button" aria-label="Add a scan">
+      <input id="file" type="file" multiple hidden accept=".stl,.ply,.obj,.3mf,.step,.stp,.mtl,.png,.jpg,.jpeg,.asc,.xyz,.pts,.pcd">
+      <span class="drop-inner">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <b>Drop a scan here</b>
+        <span class="dim small">STL · PLY · OBJ (+MTL, textures) · 3MF from Revo Scan, or click to pick</span>
+      </span>
+      <span class="drop-compact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>New scan</span>
+    </label>
+    <details class="next" id="next-details">
+      <summary>Details for the next scan <span class="dim">(optional, helps the model)</span></summary>
+      <label>What is it? <textarea id="next-desc" rows="3" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn't scanned"></textarea></label>
+      <label>Is it broken? <select id="next-broken">
+        <option value="">Not broken</option>
+        <option value="whole">Broken: rebuild it whole</option>
+        <option value="piece">Broken: make only the missing piece, to print</option>
+      </select> <small class="dim">The AI model finds the break and rebuilds the part across it, from its symmetry, repeats and the walls round the gap.</small></label>
+      <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece's broken face is set back by this from the break, so it fits against the part.</small></label>
+      <div class="eng">
         <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"></label>
-        <label class="row"><input type="checkbox" id="next-axes"> Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></label>
-        <label class="row"><input type="checkbox" id="next-pieces"> These scans are one part, scanned in pieces: merge them <small class="dim">(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)</small></label>
-        <label class="row"><input type="checkbox" id="next-frame"> Keep the scanner's coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></label>
-        <label>Is it broken? <select id="next-broken">
-          <option value="">Not broken</option>
-          <option value="whole">Broken: rebuild it whole</option>
-          <option value="piece">Broken: make only the missing piece, to print</option>
-        </select> <small class="dim">The AI model finds the break and rebuilds the part across it, from its symmetry, repeats and the walls round the gap.</small></label>
-        <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece's broken face is set back by this from the break, so it fits against the part.</small></label>
+        <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
+        <label class="row check"><input type="checkbox" id="next-pieces"> <span>These scans are one part, scanned in pieces: merge them <small class="dim">(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)</small></span></label>
+        <label class="row check"><input type="checkbox" id="next-frame"> <span>Keep the scanner's coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></span></label>
         <label>Units of the file <select id="next-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
         <label>Scanning spray, mm thick <input id="next-spray" type="number" step="0.005" min="0" max="0.2" placeholder="none"> <small class="dim">The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).</small></label>
-      </details>
-      <div class="inbox dim" id="inbox-line"></div>
-      <p class="damaged" id="settings-damaged" role="alert" hidden></p>
-      <h2 class="list-h">Jobs</h2>
-      <ul id="jobs" class="jobs"></ul>
+      </div>
+      <button type="button" class="link simple-only" data-show-engineer>More options</button>
+    </details>
+    <div class="inbox dim small eng" id="inbox-line"></div>
+    <p class="damaged" id="settings-damaged" role="alert" hidden></p>
+    <h2 class="list-h">Jobs</h2>
+    <ul id="jobs" class="jobs"></ul>
+  </aside>
+
+  <main class="pane" id="pane">
+    <section id="setup" class="card setup" hidden>
+      <h2>Set up</h2>
+      <ol class="steps">
+        <li id="setup-model">
+          <h3>1 · Choose the AI model <span class="dim">(optional)</span></h3>
+          <p class="dim">The model reads measurements and pictures of each scan and drives the CAD rebuild.</p>
+          <div class="choices">
+            <button type="button" class="choice" id="setup-local"><b>On this computer</b><span class="dim small">Private and free per part: nothing you scan leaves it. A one-time model download.</span></button>
+            <button type="button" class="choice" id="setup-cloud"><b>A cloud provider</b><span class="dim small">The best results (Claude Opus 5.5, 6.1 Sol…). Needs an API key from the provider; a few dollars a part.</span></button>
+            <button type="button" class="choice" id="setup-skip-model"><b>Not now</b><span class="dim small">The built-in route only: extruded profiles and their rounds, for prismatic and sheet parts.</span></button>
+          </div>
+        </li>
+        <li id="setup-consent">
+          <h3>2 · Start the engine</h3>
+          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model's provider</b>: measurements, reports, pictures of the part and file names. That's unless the model runs on this computer (Ollama, LM Studio). Don't process parts you may not share with your provider.</p>
+          <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
+          <span id="setup-consent-msg" class="dim"></span>
+        </li>
+      </ol>
+    </section>
+
+    <div id="empty" class="empty">
+      <h2>Scan in, STEP out</h2>
+      <p data-i18n-html>Drop a scan exported from Revo Scan. Each one is checked and repaired, aligned, then rebuilt as a solid: planes, extrusions, cylinders, fillets. The model fills gaps the scanner missed, using the part's own symmetry and patterns, and labels them <i>inferred</i>. You get a STEP, a printable STL, deviation maps and an honest report.</p>
     </div>
 
-    <div class="col-right">
-      <div id="empty" class="card empty">
-        <h2>Scan in, STEP out</h2>
-        <p data-i18n-html>Drop a scan exported from Revo Scan. Each one is checked and repaired, aligned, then rebuilt as a solid: planes, extrusions, cylinders, fillets. The model fills gaps the scanner missed, using the part's own symmetry and patterns, and labels them <i>inferred</i>. You get a STEP, a printable STL, deviation maps and an honest report.</p>
-      </div>
-      <article id="detail" class="card detail" hidden>
-        <div class="d-head">
-          <div>
-            <h2 id="d-name"></h2>
-            <div class="dim" id="d-sub"></div>
+    <article id="detail" class="detail" hidden>
+      <div class="d-head">
+        <div class="d-title">
+          <h2 id="d-name"></h2>
+          <p id="d-verdict" class="verdict" aria-live="polite"></p>
+          <p id="d-sub" class="dim small eng"></p>
+        </div>
+        <div class="d-actions">
+          <button type="button" id="d-cancel" class="ghost">Cancel</button>
+          <a id="d-save" class="btn primary" hidden></a>
+          <div class="menu" id="d-more" hidden>
+            <button type="button" class="ghost" aria-haspopup="true" aria-expanded="false">More files ▾</button>
+            <div class="menu-list" id="d-files" hidden></div>
           </div>
-          <div class="d-actions">
-            <button id="d-cancel" class="ghost">Cancel</button>
-            <button id="d-retry" class="ghost">Run again</button>
-            <button id="d-delete" class="ghost danger">Delete</button>
+          <div class="menu" id="d-dots">
+            <button type="button" class="ghost icon" aria-haspopup="true" aria-expanded="false" aria-label="More actions" title="More actions">⋯</button>
+            <div class="menu-list" hidden>
+              <button type="button" id="d-retry">Build again</button>
+              <button type="button" id="d-folder" hidden>Open folder</button>
+              <button type="button" id="d-delete" class="danger">Delete</button>
+            </div>
           </div>
         </div>
-        <div class="progress"><div id="d-bar"></div></div>
-        <div id="d-units" class="units-hint" hidden></div>
-        <div id="d-resume" class="units-hint" hidden></div>
-        <div id="d-checks" class="scan-checks" hidden></div>
-        <div id="d-stats" class="stats"></div>
-        <div id="d-files" class="files"></div>
-        <section id="d-viewer-wrap" class="viewer-wrap" hidden>
-          <div class="viewer-bar">
-            <b>3D view</b>
+      </div>
+      <div class="progress" id="d-progress"><div id="d-bar"></div></div>
+      <div id="d-stats" class="stats eng"></div>
+      <div id="d-wait" class="banner turn" hidden>
+        <span><b>Your turn.</b> Check the part is the right way up in the 3D view. If it is not, turn it with Up and Long side, then build.</span>
+        <button type="button" id="d-wait-go" class="primary">Build with these axes</button>
+      </div>
+      <div id="d-fail" class="banner bad" hidden></div>
+      <div id="d-units" class="banner" hidden></div>
+      <div id="d-resume" class="banner" hidden></div>
+      <ol id="d-steps" class="run-steps" hidden></ol>
+
+      <section id="d-viewer-wrap" class="viewer-wrap" hidden>
+        <div class="vbar" role="toolbar" aria-label="3D view tools">
+          <div class="vtools">
+            <button type="button" data-tool="measure" aria-pressed="false">Measure</button>
+            <button type="button" data-tool="deviation" class="eng" aria-pressed="false" hidden>Deviation</button>
+            <button type="button" data-tool="axes" class="eng" aria-pressed="false" hidden>Axes</button>
+            <button type="button" data-tool="hints" class="eng" aria-pressed="false" hidden>Hints</button>
+            <button type="button" data-tool="prepare" class="eng" aria-pressed="false" hidden>Prepare</button>
+            <button type="button" class="link simple-only" data-show-engineer>More tools</button>
+          </div>
+          <div class="vview">
             <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
             <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
-            <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
-            <button type="button" id="v-fit" class="ghost">Fit</button>
-            <button type="button" id="v-mouse" class="ghost small" title="How the mouse and keys move the view: chosen in Settings, 3D view"></button>
+            <label class="row eng" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
+            <button type="button" id="v-fit" class="ghost small">Fit</button>
+            <button type="button" id="v-mouse" class="ghost small eng" title="How the mouse and keys move the view: chosen in Settings, 3D view"></button>
           </div>
-          <div id="v-dev" class="viewer-bar dev-bar" hidden>
-            <label class="row"><input type="checkbox" id="v-dev-on" checked> Deviation colours</label>
-            <label class="row">Tolerance ± <input type="number" id="v-dev-t" class="num" min="0.01" step="0.05"> mm</label>
-            <label class="row">Range ± <input type="number" id="v-dev-r" class="num" min="0.02" step="0.1"> mm</label>
+        </div>
+        <div class="vpanel" data-tool-panel="deviation" id="v-dev" hidden>
+          <label class="row"><input type="checkbox" id="v-dev-on" checked> Deviation colours</label>
+          <label class="row">Tolerance ± <input type="number" id="v-dev-t" class="num" min="0.01" step="0.05"> mm</label>
+          <label class="row">Range ± <input type="number" id="v-dev-r" class="num" min="0.02" step="0.1"> mm</label>
+        </div>
+        <div class="vpanel" data-tool-panel="axes" id="v-axes" hidden>
+          <label class="row">Up <select id="v-up"></select></label>
+          <label class="row">Long side along <select id="v-x"></select></label>
+          <button type="button" id="v-axes-go">Build again with these axes</button>
+          <span class="dim small note" id="v-axes-note">X red · Y green · Z blue. A choice turns the view to show it.</span>
+        </div>
+        <div class="vpanel" data-tool-panel="hints" id="v-hints" hidden>
+          <select id="h-kind" aria-label="Kind of hint">
+            <option value="feature">A feature: say what it is</option>
+            <option value="ignore">Ignore this area</option>
+            <option value="symmetric">Symmetric here</option>
+          </select>
+          <input id="h-text" class="h-text" maxlength="200" spellcheck="false" placeholder="a Ø8 bore, through" aria-label="What it is">
+          <label class="row" id="h-radius-wrap" hidden>Radius <input type="number" id="h-radius" class="num" value="4" min="0.5" max="60" step="0.5"> mm</label>
+          <label class="row" id="h-axis-wrap" hidden>Plane square to <select id="h-axis" data-i18n-skip><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
+          <button type="button" id="h-place">Place on the scan</button>
+          <button type="button" id="h-run" class="primary" hidden>Build again with the hints</button>
+          <span class="dim small note" id="h-note"></span>
+        </div>
+        <div class="vpanel" data-tool-panel="prepare" id="v-prepare" hidden>
+          <label class="row"><input type="checkbox" id="pp-box"> Keep only inside a box</label>
+          <span id="pp-box-fields" class="row wrap" hidden>
+            X <input type="number" class="num" id="pp-x0" step="0.5"> to <input type="number" class="num" id="pp-x1" step="0.5">
+            Y <input type="number" class="num" id="pp-y0" step="0.5"> to <input type="number" class="num" id="pp-y1" step="0.5">
+            Z <input type="number" class="num" id="pp-z0" step="0.5"> to <input type="number" class="num" id="pp-z1" step="0.5"> mm
+          </span>
+          <label class="row">Smooth <select id="pp-smooth"><option value="none">no</option><option value="light">lightly</option><option value="medium">more</option></select></label>
+          <label class="row">Fill holes under <input type="number" class="num" id="pp-fill" min="0" max="100" step="1" placeholder="as set"> mm</label>
+          <button type="button" id="pp-apply">Apply and show</button>
+          <span class="dim small note" id="pp-note"></span>
+        </div>
+        <div class="vpanel" data-tool-panel="measure" id="v-measure" hidden>
+          <select id="m-kind" aria-label="What to measure">
+            <option value="distance">Distance: two points</option>
+            <option value="angle">Angle: three points, at the middle one</option>
+            <option value="circle">Radius and Ø: three points on a rim</option>
+          </select>
+          <button type="button" id="m-clear" class="ghost">Clear</button>
+          <span class="dim small note" id="m-note">On the part or on the scan's points, in the part's axes.</span>
+        </div>
+        <div id="d-viewer" class="viewer"></div>
+        <ol id="h-list" class="hints-list small" hidden></ol>
+        <ol id="m-list" class="measure-list small" hidden></ol>
+        <div id="v-legend" class="legend" hidden>
+          <div class="legend-scale">
+            <div id="v-legend-bar" class="legend-bar"></div>
+            <div class="legend-ticks" id="v-legend-ticks"></div>
+            <div class="legend-ends small dim"><span>scan inside the part: part too big</span><span>scan outside the part: part too small</span></div>
           </div>
-          <div id="v-axes" class="viewer-bar axes-bar" hidden>
-            <b>Axes</b>
-            <label class="row">Up <select id="v-up"></select></label>
-            <label class="row">Long side along <select id="v-x"></select></label>
-            <button type="button" id="v-axes-go">Run again with these axes</button>
-            <span class="dim small" id="v-axes-note">X red · Y green · Z blue. A choice turns the view to show it.</span>
-          </div>
-          <div id="v-hints" class="viewer-bar hints-bar" hidden>
-            <b>Hints</b>
-            <select id="h-kind" aria-label="Kind of hint">
-              <option value="feature">A feature: say what it is</option>
-              <option value="ignore">Ignore this area</option>
-              <option value="symmetric">Symmetric here</option>
-            </select>
-            <input id="h-text" class="h-text" maxlength="200" spellcheck="false" placeholder="a Ø8 bore, through" aria-label="What it is">
-            <label class="row" id="h-radius-wrap" hidden>Radius <input type="number" id="h-radius" class="num" value="4" min="0.5" max="60" step="0.5"> mm</label>
-            <label class="row" id="h-axis-wrap" hidden>Plane square to <select id="h-axis" data-i18n-skip><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label>
-            <button type="button" id="h-place">Place on the scan</button>
-            <button type="button" id="h-run" class="primary" hidden>Run again with the hints</button>
-            <span class="dim small" id="h-note"></span>
-          </div>
-          <div id="v-prepare" class="viewer-bar prepare-bar" hidden>
-            <b>Prepare</b>
-            <label class="row"><input type="checkbox" id="pp-box"> Keep only inside a box</label>
-            <span id="pp-box-fields" class="row" hidden>
-              X <input type="number" class="num" id="pp-x0" step="0.5"> to <input type="number" class="num" id="pp-x1" step="0.5">
-              Y <input type="number" class="num" id="pp-y0" step="0.5"> to <input type="number" class="num" id="pp-y1" step="0.5">
-              Z <input type="number" class="num" id="pp-z0" step="0.5"> to <input type="number" class="num" id="pp-z1" step="0.5"> mm
-            </span>
-            <label class="row">Smooth <select id="pp-smooth"><option value="none">no</option><option value="light">lightly</option><option value="medium">more</option></select></label>
-            <label class="row">Fill holes under <input type="number" class="num" id="pp-fill" min="0" max="100" step="1" placeholder="as set"> mm</label>
-            <button type="button" id="pp-apply">Apply and show</button>
-            <span class="dim small" id="pp-note"></span>
-          </div>
-          <div id="v-measure" class="viewer-bar">
-            <b>Measure</b>
-            <select id="m-kind" aria-label="What to measure">
-              <option value="">Off</option>
-              <option value="distance">Distance: two points</option>
-              <option value="angle">Angle: three points, at the middle one</option>
-              <option value="circle">Radius and Ø: three points on a rim</option>
-            </select>
-            <button type="button" id="m-clear" class="ghost">Clear</button>
-            <span class="dim small" id="m-note">On the part or on the scan's points, in the part's axes.</span>
-          </div>
-          <div id="d-viewer" class="viewer"></div>
-          <ol id="h-list" class="hints-list small" hidden></ol>
-          <ol id="m-list" class="measure-list small" hidden></ol>
-          <div id="v-legend" class="legend" hidden>
-            <div class="legend-scale">
-              <div id="v-legend-bar" class="legend-bar"></div>
-              <div class="legend-ticks" id="v-legend-ticks"></div>
-              <div class="legend-ends small dim"><span>scan inside the part: part too big</span><span>scan outside the part: part too small</span></div>
-            </div>
-            <span class="small"><span class="swatch none"></span> no scan near (amber with Inferred on)</span>
-          </div>
-          <p class="small" id="v-dev-stats"></p>
-          <p class="small" id="v-pick"></p>
-          <p class="dim small" id="v-note"></p>
-        </section>
-        <section id="d-sections" class="sections" hidden>
-          <div class="viewer-bar">
-            <b>Sections</b>
-            <label>Across <select id="s-plane"><option value="XY">Z (seen from above)</option><option value="XZ">Y (seen from the front)</option><option value="YZ">X (seen from the side)</option></select></label>
-            <label>At <select id="s-level"><option value="25">a quarter</option><option value="50" selected>the middle</option><option value="75">three quarters</option></select></label>
-            <a id="s-dxf" href="#">Download DXF</a>
-          </div>
-          <img id="s-img" alt="The part's outline over the scan, cut at a plane">
-          <p class="dim small">The part's outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part's own x, y and z as the run left it).</p>
-        </section>
+          <span class="small"><span class="swatch none"></span> no scan near (amber with Inferred on)</span>
+        </div>
+        <p class="small" id="v-pick"></p>
+        <p class="small eng" id="v-dev-stats"></p>
+        <p class="dim small" id="v-note"></p>
+      </section>
+
+      <div class="dtabs" role="tablist" id="d-tabs" aria-label="About this part">
+        <button type="button" role="tab" data-dtab="summary" aria-selected="true">Summary</button>
+        <button type="button" role="tab" data-dtab="ask" aria-selected="false">Ask for a change</button>
+        <button type="button" role="tab" data-dtab="features" class="eng" aria-selected="false">Features</button>
+        <button type="button" role="tab" data-dtab="sections" class="eng" aria-selected="false">Sections</button>
+        <button type="button" role="tab" data-dtab="report" class="eng" aria-selected="false">Report</button>
+        <button type="button" role="tab" data-dtab="activity" class="eng" aria-selected="false">Activity</button>
+      </div>
+
+      <section data-dpane="summary" role="tabpanel" class="dpane">
+        <div id="d-checks" class="banner" hidden></div>
         <section id="d-assume" class="assume" hidden>
           <h3>What the model assumed</h3>
           <ol id="a-inferred" class="assume-list"></ol>
@@ -188,128 +224,160 @@
           <p class="dim small" id="a-note"></p>
           <p id="a-error" class="small bad-text" hidden></p>
         </section>
-        <section id="d-tree" class="tree" hidden>
+        <div id="d-images" class="images"></div>
+        <p class="dim small" id="d-summary-empty" hidden>Nothing more to show for this part yet.</p>
+      </section>
+
+      <section data-dpane="ask" role="tabpanel" class="dpane" hidden>
+        <div class="ask">
+          <label for="t-ask">Say what to change, in your own words</label>
+          <textarea id="t-ask" rows="3" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
+          <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-go" class="primary">Update the part</button></div>
+          <div id="t-ask-setup" class="ask-row" hidden><span class="small">Asking for a change needs an AI model.</span><button type="button" id="t-ask-choose">Choose a model</button></div>
+        </div>
+        <p class="small bad-text" id="t-ask-error" hidden></p>
+        <div id="t-history-wrap" class="history" hidden>
+          <div class="history-head"><h3>Changes so far</h3><button type="button" id="t-revert" class="ghost" hidden>Back to the part as built</button></div>
+          <ol id="t-history" class="small"></ol>
+        </div>
+      </section>
+
+      <section data-dpane="features" role="tabpanel" class="dpane" hidden>
+        <section id="d-tree" class="tree">
           <div class="tree-head">
-            <h3>Features</h3>
             <span class="dim small" id="t-note"></span>
             <div class="tree-acts">
-              <button type="button" id="t-revert" class="ghost" hidden>Back to the part as built</button>
               <button type="button" id="t-discard" class="ghost" hidden>Discard changes</button>
-              <button type="button" id="t-apply" class="primary" disabled>Rebuild with changes</button>
+              <button type="button" id="t-apply" class="primary" disabled>Update the part</button>
             </div>
           </div>
           <p class="small bad-text" id="t-error" hidden></p>
-          <div class="ask">
-            <label for="t-ask">Ask for a change</label>
-            <textarea id="t-ask" rows="2" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
-            <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-go">Make this change</button></div>
-          </div>
           <div id="t-params"></div>
           <ol id="t-features" class="features"></ol>
-          <details id="t-history-wrap" hidden><summary>Changes made by hand</summary><ol id="t-history" class="small"></ol></details>
         </section>
-        <div id="d-images" class="images"></div>
-        <details id="d-report-wrap"><summary>Report</summary><div id="d-report" class="report"></div></details>
-        <h3>Activity</h3>
+      </section>
+
+      <section data-dpane="sections" role="tabpanel" class="dpane" hidden>
+        <div id="d-sections" class="sections">
+          <div class="row wrap">
+            <label class="row">Across <select id="s-plane"><option value="XY">Z (seen from above)</option><option value="XZ">Y (seen from the front)</option><option value="YZ">X (seen from the side)</option></select></label>
+            <label class="row">At <select id="s-level"><option value="25">a quarter</option><option value="50" selected>the middle</option><option value="75">three quarters</option></select></label>
+            <a id="s-dxf" class="btn" href="#">Download DXF</a>
+          </div>
+          <img id="s-img" alt="The part's outline over the scan, cut at a plane">
+          <p class="dim small">The part's outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part's own x, y and z as the run left it).</p>
+        </div>
+      </section>
+
+      <section data-dpane="report" role="tabpanel" class="dpane" hidden>
+        <div id="d-report" class="report"></div>
+      </section>
+
+      <section data-dpane="activity" role="tabpanel" class="dpane" hidden>
         <ol id="d-log" class="log"></ol>
-      </article>
-    </div>
-  </section>
-</main>
+      </section>
+    </article>
+  </main>
+</div>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
-    <header><h2>Settings</h2><label class="lang">Language <select id="s-lang" data-i18n-skip></select></label><button value="close" class="ghost" aria-label="Close">✕</button></header>
+    <header><h2>Settings</h2><label class="lang">Language <select id="s-lang" data-i18n-skip></select></label><button type="button" id="s-close" class="ghost icon" aria-label="Close">✕</button></header>
     <div class="tabs" role="tablist">
-      <button type="button" data-tab="model" class="on">AI model</button>
-      <button type="button" data-tab="reviewer">Second opinion</button>
-      <button type="button" data-tab="pipeline">Pipeline</button>
-      <button type="button" data-tab="engine">Engine &amp; inbox</button>
-      <button type="button" data-tab="view">3D view</button>
+      <button type="button" role="tab" data-tab="model" class="on" aria-selected="true">AI model</button>
+      <button type="button" role="tab" data-tab="reviewer" class="eng" aria-selected="false">Second opinion</button>
+      <button type="button" role="tab" data-tab="pipeline" class="eng" aria-selected="false">Pipeline</button>
+      <button type="button" role="tab" data-tab="inbox" aria-selected="false">Inbox</button>
+      <button type="button" role="tab" data-tab="engine" class="eng" aria-selected="false">Engine</button>
+      <button type="button" role="tab" data-tab="view" class="eng" aria-selected="false">3D view</button>
     </div>
 
-    <section data-pane="model">
-      <label class="row"><input type="checkbox" id="s-usellm"> Use an AI model to drive the modelling</label>
+    <section data-pane="model" role="tabpanel">
+      <label class="row check"><input type="checkbox" id="s-usellm"> <span>Use an AI model to drive the modelling</span></label>
       <label>Provider <select id="s-provider"></select></label>
       <div id="s-local" class="local" hidden>
-        <div id="l-hw" class="hw small dim">Reading this computer…</div>
-        <div class="device">
-          <label for="l-device">Run models on</label>
-          <select id="l-device" data-device-select>
-            <option value="auto">Auto: this computer decides</option>
-            <option value="gpu">GPU: fastest; a model too big for it spills into RAM</option>
-            <option value="cpu">CPU only: all the RAM, so larger models fit; much slower</option>
-          </select>
-          <p id="l-why" class="small why"></p>
+        <div class="eng">
+          <div id="l-hw" class="hw small dim">Reading this computer…</div>
+          <div class="device">
+            <label for="l-device">Run models on</label>
+            <select id="l-device" data-device-select>
+              <option value="auto">Auto: this computer decides</option>
+              <option value="gpu">GPU: fastest; a model too big for it spills into RAM</option>
+              <option value="cpu">CPU only: all the RAM, so larger models fit; much slower</option>
+            </select>
+            <p id="l-why" class="small why"></p>
+          </div>
         </div>
         <h3>On this computer</h3>
         <ul id="l-installed" class="models"><li class="dim small">Looking for models…</li></ul>
         <h3>Download a model</h3>
         <ul id="l-catalogue" class="models"></ul>
-        <div class="row small"><span class="dim">Runs on this computer: nothing you scan leaves it.</span><button type="button" id="l-setup" class="ghost" style="margin-left: auto">Run the setup again</button><button type="button" id="l-refresh" class="ghost">Refresh</button></div>
+        <div class="row small wrap"><span class="dim">Runs on this computer: nothing you scan leaves it.</span><button type="button" id="l-setup" class="ghost" style="margin-left: auto">Run the setup again</button><button type="button" id="l-refresh" class="ghost">Refresh</button></div>
       </div>
       <div id="s-cloud">
-      <label id="s-key-wrap">API key <input id="s-key" type="password" autocomplete="off" placeholder="paste a key"> <small id="s-key-state" class="dim"></small></label>
-      <label id="s-base-wrap">Base URL <input id="s-base" type="url" placeholder="https://…/v1" data-i18n-skip></label>
-      <label>Model <span class="inline"><input id="s-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="s-load-models" class="ghost">Load list</button></span></label>
-      <!-- A list in the page, not a <datalist>: Electron's datalist popup does not scroll, and OpenRouter lists hundreds. -->
-      <div class="picker" id="s-picker" hidden>
-        <input id="s-models-filter" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
-        <select id="s-models" size="9" aria-label="Models"></select>
+        <label id="s-key-wrap">API key <input id="s-key" type="password" autocomplete="off" placeholder="paste a key"> <small id="s-key-state" class="dim"></small></label>
+        <label id="s-base-wrap">Base URL <input id="s-base" type="url" placeholder="https://…/v1" data-i18n-skip></label>
+        <label>Model <span class="inline"><input id="s-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="s-load-models" class="ghost nowrap">Load list</button></span></label>
+        <!-- A list in the page, not a <datalist>: Electron's datalist popup does not scroll, and OpenRouter lists hundreds. -->
+        <div class="picker" id="s-picker" hidden>
+          <input id="s-models-filter" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
+          <select id="s-models" size="9" aria-label="Models"></select>
+        </div>
+        <small id="s-models-note" class="dim"></small>
       </div>
-      <small id="s-models-note" class="dim"></small>
-      </div>
-      <div class="two">
+      <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).</small></label>
+      <div class="two eng">
         <label>Turn budget (5–70) <input id="s-steps" type="number" min="5" max="70"></label>
-        <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).</small></label>
         <label id="s-effort-wrap">Effort (Claude) <select id="s-effort" data-i18n-skip><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
       </div>
-      <label class="row"><input type="checkbox" id="s-vision"> Send pictures of the part (models that read images)</label>
-      <div class="row"><button type="button" id="s-test" class="ghost">Test the model</button> <span id="s-test-out" class="dim"></span></div>
+      <label class="row check eng"><input type="checkbox" id="s-vision"> <span>Send pictures of the part (models that read images)</span></label>
+      <div class="row"><button type="button" id="s-test" class="ghost">Save and test the model</button> <span id="s-test-out" class="dim"></span></div>
       <p class="dim small" data-i18n-html>Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
     </section>
 
-    <section data-pane="reviewer" hidden>
+    <section data-pane="reviewer" role="tabpanel" hidden>
       <p class="dim">A second model (any provider) looks at the finished part against the scan: the deviation map and pictures. It suggests corrections, which the first model checks and applies. It runs once per job, only when the target wasn't met.</p>
-      <label class="row"><input type="checkbox" id="r-enabled"> Ask a second model</label>
+      <label class="row check"><input type="checkbox" id="r-enabled"> <span>Ask a second model</span></label>
       <label>Provider <select id="r-provider"></select></label>
-      <label>Model <span class="inline"><input id="r-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="r-load-models" class="ghost">Load list</button></span></label>
+      <label>Model <span class="inline"><input id="r-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="r-load-models" class="ghost nowrap">Load list</button></span></label>
       <div class="picker" id="r-picker" hidden>
         <input id="r-models-filter" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
         <select id="r-models" size="9" aria-label="Models"></select>
       </div>
       <small id="r-models-note" class="dim"></small>
       <p class="dim small">The second model uses that provider's key from the AI model tab.</p>
-      <div class="row"><button type="button" id="r-test" class="ghost">Test it</button> <span id="r-test-out" class="dim"></span></div>
+      <div class="row"><button type="button" id="r-test" class="ghost">Save and test it</button> <span id="r-test-out" class="dim"></span></div>
     </section>
 
-    <section data-pane="pipeline" hidden>
+    <section data-pane="pipeline" role="tabpanel" hidden>
       <div class="two">
         <label>Default tolerance ± mm <input id="p-tol" type="number" step="0.01" min="0" placeholder="auto"></label>
         <label>Reduce scans above (triangles) <input id="p-maxtri" type="number" step="10000" min="20000"></label>
       </div>
       <div class="two">
         <label>Fill scan holes under (mm) <input id="p-holes" type="number" step="0.5" min="0"></label>
-        <label class="row"><input type="checkbox" id="p-islands"> Remove floating specks</label>
+        <label class="row check"><input type="checkbox" id="p-islands"> <span>Remove floating specks</span></label>
       </div>
-      <label class="row"><input type="checkbox" id="p-markers"> Remove marker dots: 6 mm (Revopoint) and 3 mm (aftermarket), cut out and filled, listed in the report</label>
-      <label class="row"><input type="checkbox" id="p-stl"> Also export a printable STL</label>
-      <label class="row"><input type="checkbox" id="p-3mf"> And a 3MF beside it (millimetres, said in the file; opens in OrcaSlicer, Bambu Studio, PrusaSlicer)</label>
-      <label class="row"><input type="checkbox" id="p-frame"> Export in the scanner's coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "Details for the next scan")</small></label>
+      <label class="row check"><input type="checkbox" id="p-markers"> <span>Remove marker dots: 6 mm (Revopoint) and 3 mm (aftermarket), cut out and filled, listed in the report</span></label>
+      <label class="row check"><input type="checkbox" id="p-stl"> <span>Also export a printable STL</span></label>
+      <label class="row check"><input type="checkbox" id="p-3mf"> <span>And a 3MF beside it (millimetres, said in the file; opens in OrcaSlicer, Bambu Studio, PrusaSlicer)</span></label>
+      <label class="row check"><input type="checkbox" id="p-frame"> <span>Export in the scanner's coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "Details for the next scan")</small></span></label>
       <label>Thread print clearance (mm) <input id="p-clear" type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
     </section>
 
-    <section data-pane="engine" hidden>
-      <label class="row"><input type="checkbox" id="e-show"> Show the engine window (watch the model work)</label>
-      <label id="e-browser-wrap">Browser for the engine <input id="e-browser" placeholder="auto: Chrome or Edge"></label>
-      <div class="row"><button type="button" id="e-restart" class="ghost">Restart engine</button> <span id="e-msg" class="dim"></span></div>
-      <hr>
-      <label class="row"><input type="checkbox" id="i-enabled"> Watch an inbox folder</label>
+    <section data-pane="inbox" role="tabpanel" hidden>
+      <label class="row check"><input type="checkbox" id="i-enabled"> <span>Watch an inbox folder</span></label>
       <label>Inbox folder <input id="i-folder" placeholder="default"></label>
       <p class="dim small">Point Revo Scan's export folder here. Each scan saved into it is processed automatically.</p>
     </section>
 
-    <section data-pane="view" hidden>
+    <section data-pane="engine" role="tabpanel" hidden>
+      <label class="row check"><input type="checkbox" id="e-show"> <span>Show the engine window (watch the model work)</span></label>
+      <label id="e-browser-wrap">Browser for the engine <input id="e-browser" placeholder="auto: Chrome or Edge"></label>
+      <div class="row"><button type="button" id="e-restart" class="ghost">Restart engine</button> <span id="e-msg" class="dim"></span></div>
+    </section>
+
+    <section data-pane="view" role="tabpanel" hidden>
       <label>Mouse and keys, as in <select id="s-mouse" data-i18n-skip></select></label>
       <p class="small" id="s-mouse-help"></p>
       <table class="keys small" id="s-mouse-keys"></table>
@@ -317,9 +385,26 @@
       <p class="dim small">Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.</p>
     </section>
 
-    <footer><span id="s-saved" class="dim"></span><button type="button" id="s-save" class="primary">Save</button></footer>
+    <footer>
+      <span id="s-saved" class="dim small"></span>
+      <button type="button" class="link simple-only" data-show-engineer>Show advanced settings</button>
+      <span class="grow"></span>
+      <button type="button" id="s-cancel" class="ghost">Cancel</button>
+      <button type="button" id="s-save" class="primary">Save</button>
+    </footer>
   </form>
 </dialog>
+
+<dialog id="ask-dlg" class="ask-dlg">
+  <form method="dialog">
+    <p id="ask-text"></p>
+    <div class="acts">
+      <button value="no" id="ask-no" class="ghost">Cancel</button>
+      <button value="yes" id="ask-yes" class="primary">OK</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 <script src="app.js" type="module"></script>

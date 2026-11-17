@@ -162,10 +162,18 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     broadcast({ type: 'engine-log', line: m })
   }
 
+  // The window asks every 10 s. A job's long engine call (hole filling on a
+  // large scan) holds the status back behind it, so the answer is the last
+  // status known once 1.5 s pass: the window keeps answering through a run.
   const engineState = async () => {
     try {
       if (!engine.client) return { running: false, connected: false }
-      const st = await engine.status()
+      const late = Symbol('late')
+      const st = await Promise.race([engine.status(), new Promise((r) => setTimeout(() => r(late), 1500).unref?.())])
+      if (st === late) {
+        const last = engine.lastStatus
+        return { running: true, connected: Boolean(last?.connected), version: last?.page?.version ?? null, tools: engine.tools.size, busy: true }
+      }
       return { running: true, connected: Boolean(st?.connected), version: st?.page?.version ?? null, tools: engine.tools.size }
     } catch (err) {
       return { running: Boolean(engine.client), connected: false, error: err.message }

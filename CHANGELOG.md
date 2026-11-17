@@ -7,6 +7,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A simpler window, with every tool one switch away.** Simple, the new
+  default, shows the part in a 3D view that fills the window, one sentence
+  on how well it matches the scan ("Good match", "Close", "Needs a look"),
+  Save STEP with the other files in a menu that says what each is for, and
+  "Ask for a change". Engineer, a switch in the header, adds the axes,
+  hints, prepare and deviation tools, the feature tree, sections, the
+  report, the activity and the advanced settings. The jobs keep their own
+  scrolling list; a run shows its steps ticked off with their times and
+  the scan as soon as it is aligned; a failure says what happened and what
+  to try, the raw message under Details; the first start shows the setup
+  alone, and the setup opens in the window and starts on a model already
+  on the computer when one does a part in time. Settings apply on Save
+  and ask before dropping changes; the app's own dialogs replace the
+  system's. The design audit behind it is `DESIGN_AUDIT.md`.
+- **The window keeps answering through a long run.** The engine's status
+  the window asks for every 10 s no longer waits behind a long engine
+  call (hole filling on a large scan): after 1.5 s the last status known
+  is given. The marker-dot search runs on a thread of its own (4.6 s on
+  the 144,000-point bracket), and the repair step says when it starts
+  filling holes.
 - **The built-in route closes open sections and revolves turned parts.**
   A section across a side the scanner did not see is closed along the
   scan (bridged across a bore's unscanned middle, on the side the scan's

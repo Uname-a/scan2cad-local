@@ -16,6 +16,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { readPointCloud } from './pointcloud.js'
 
 /** Marker diameters, mm: 6 (Revopoint's own) and 3 (aftermarket, for small parts). */
@@ -200,9 +201,13 @@ export async function removeMarkerDots({ dir, call, tryCall, log = () => {} }) {
   const file = path.join(dir, 'markers-scan.ply')
   const exported = await tryCall('export_cloud', { format: 'ply', path: file }, { quiet: true })
   if (!exported || !fs.existsSync(file)) return { found: [], removed: [] }
-  const cloud = readPointCloud(file)
-  const found = findMarkerDots(cloud.positions, cloud.normals, cloud.count)
-  fs.rmSync(file, { force: true })
+  log('Marker dots: looking over the scan')
+  let found
+  try {
+    found = await findMarkerDotsApart(file)
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
   if (!found.length) return { found, removed: [] }
   log(`Marker dots: ${found.length} found (${MARKER_DIAMETERS.map((d) => `${found.filter((f) => f.diameter === d).length} × ${d} mm`).join(', ')})`)
   const removed = []
@@ -214,4 +219,28 @@ export async function removeMarkerDots({ dir, call, tryCall, log = () => {} }) {
     removed.push({ ...f, filled: Boolean(fill) })
   }
   return { found, removed }
+}
+
+/**
+ * findMarkerDots on a point file, in a worker thread: seconds of arithmetic
+ * on a large scan (4.6 s on a 144,000-point bracket), which on the service's
+ * own thread would hold every request to the window back meanwhile.
+ */
+export function findMarkerDotsApart(file) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { markersFile: file } })
+    w.once('message', (m) => (m.error ? reject(new Error(m.error)) : resolve(m.found)))
+    w.once('error', reject)
+    w.once('exit', (code) => code !== 0 && reject(new Error(`the marker search stopped (exit ${code})`)))
+  })
+}
+
+// Run as that worker: read the points, find the dots, hand them back.
+if (!isMainThread && workerData?.markersFile) {
+  try {
+    const cloud = readPointCloud(workerData.markersFile)
+    parentPort.postMessage({ found: findMarkerDots(cloud.positions, cloud.normals, cloud.count) })
+  } catch (err) {
+    parentPort.postMessage({ error: err.message })
+  }
 }

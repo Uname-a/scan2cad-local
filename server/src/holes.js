@@ -99,6 +99,8 @@ export async function fillScanHoles({ dir, size, tryCall, log = () => {} }) {
     }
   }
   const bores = ends.filter((e) => e.bore)
+  // Said before it starts: on a large scan, filling takes minutes.
+  log(`Holes: filling ${holes} hole${holes === 1 ? '' : 's'} under ${size} mm in the scan`)
   if (!bores.length) {
     const r = await tryCall('mesh_fill_holes', { size, patch: 'curved' })
     return r ? { holes, filled: holes, bores: [] } : null

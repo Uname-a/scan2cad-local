@@ -11,7 +11,10 @@ const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const GiB = 1024 ** 3
 const gb = (b) => `${(b / GiB).toFixed(b >= 10 * GiB ? 0 : 1)} GB`
-const fromInstaller = new URLSearchParams(location.search).has('installer')
+const params = new URLSearchParams(location.search)
+const fromInstaller = params.has('installer')
+// Opened in the app's own window (?back): done or skipped, it goes back there rather than closing.
+const backToApp = params.has('back')
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })
@@ -38,14 +41,20 @@ function hwLine(hw) {
   return `${g ? `${esc(g.name)} · ${gb(g.vramBytes)}${g.unified ? ` ${esc(t('unified memory'))}` : ''} · ` : ''}${esc(hw.cpu)} · ${ram}`
 }
 
+/** A model's fit: the time a part takes for everyone; where it runs and its speed for the engineer. */
 function tags(plan, extra = '') {
   if (!plan || plan.fit === 'no') return pill('bad', t('too large for this computer'))
   const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? t('GPU + experts in RAM') : plan.fit === 'partial' ? 'GPU + RAM' : t('CPU only')
   const slow = plan.minutesPerPart > (local?.budgetMinutes ?? 30)
-  return `${pill(plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : '', where)}${pill(slow ? 'warn' : '', t('~{tps} tokens/s · ~{min} min a part', { tps: plan.tokensPerSecond, min: plan.minutesPerPart }))}${extra}`
+  const speed = `<span class="pill ${slow ? 'warn' : 'ok'}" title="${esc(t('~{tps} tokens/s · ~{min} min a part', { tps: plan.tokensPerSecond, min: plan.minutesPerPart }))}">${esc(t('about {min} min a part', { min: plan.minutesPerPart }))}</span>`
+  return `${speed}<span class="pill eng">${esc(where)}</span>${extra}`
 }
 
-/** The models offered: the ones already here (no download), then the catalogue's that fit, the recommended first. */
+/**
+ * The models offered: the ones already here (no download), then the
+ * catalogue's that fit. First, one usable now: the largest already here that
+ * does a part in time; then the recommended download, then the rest.
+ */
 function offered() {
   const here = (local.installed ?? []).filter((m) => m.runtime === 'builtin' && m.plan?.fit !== 'no')
   const rows = here.map((m) => ({
@@ -61,17 +70,21 @@ function offered() {
     if (!s.hf || s.plan.fit === 'no' || here.some((m) => m.catalogue === s.id)) continue
     rows.push({ kind: 'download', id: s.id, label: s.label, plan: s.plan, vision: s.vision, catalogue: s.id, sizeBytes: s.sizeBytes, meta: `${t('{size} download, checked against its SHA-256', { size: gb(s.sizeBytes) })} · ${s.note}` })
   }
-  // The recommended first, then what is already here, then what does a part in time, then the slow.
   const rec = local.recommended
   const budget = local.budgetMinutes ?? 30
-  const rank = (x) => (x.catalogue === rec ? 0 : x.kind === 'installed' ? 1 : x.plan.minutesPerPart <= budget ? 2 : 3)
-  return rows.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map(({ x }) => x)
+  const inTime = (x) => x.plan.minutesPerPart <= budget
+  const sizeOf = (x) => (local.installed ?? []).find((m) => m.id === x.id)?.sizeBytes ?? 0
+  const rank = (x) => (x.kind === 'installed' && inTime(x) ? 0 : x.catalogue === rec ? 1 : x.kind === 'installed' ? 2 : inTime(x) ? 3 : 4)
+  return rows
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => rank(a.x) - rank(b.x) || (rank(a.x) === 0 ? sizeOf(b.x) - sizeOf(a.x) : 0) || a.i - b.i)
+    .map(({ x }) => x)
 }
 
 function renderRunner() {
   const box = $('#su-runner')
   box.hidden = false
-  box.classList.remove('warn')
+  box.classList.remove('warn', 'eng')
   if (!runner.present) {
     box.classList.add('warn')
     box.textContent = t('The local runner is missing from this installation. Install Scan2CAD Local again to run models on this computer, or choose a cloud provider.')
@@ -85,6 +98,8 @@ function renderRunner() {
     $('#su-recheck').onclick = () => load(true)
     return
   }
+  // Ready: a detail for the engineer; the warnings above are for everyone.
+  box.classList.add('eng')
   const gpu = runner.devices[0]
   const what = t('Local runner (llama.cpp {build})', { build: runner.build ?? '' })
   box.innerHTML = `<span>${pill('ok', t('ready'))} ${esc(what)}${gpu ? ` · ${esc(t('GPU: {name} through {backend}', { name: gpu.name, backend: gpu.backend }))}` : ' · CPU'}</span>`
@@ -253,10 +268,7 @@ function finish(text) {
   close.type = 'button'
   close.className = 'primary'
   close.textContent = fromInstaller ? t('Finish the installation') : t('Close')
-  close.onclick = () => {
-    window.close()
-    setTimeout(() => (location.href = '/'), 300) // in a browser tab that cannot be closed
-  }
+  close.onclick = leave
   $('.su-acts').append(close)
   renderButtons()
 }
@@ -323,8 +335,14 @@ $('#su-skip').onclick = async () => {
   } catch {
     /* closing anyway */
   }
+  leave()
+}
+
+/** Done or skipped: back to the app in its own window, else this window closed. */
+function leave() {
+  if (backToApp) return (location.href = '/')
   window.close()
-  setTimeout(() => (location.href = '/'), 300)
+  setTimeout(() => (location.href = '/'), 300) // in a browser tab that cannot be closed
 }
 
 $('#su-choice').addEventListener('change', render)
@@ -358,14 +376,22 @@ $('#su-models').addEventListener('click', (e) => {
 
 // The page in the app's language (i18n.js): as chosen in Settings, else this computer's.
 {
-  let chosen = 'auto'
+  let ui = {}
   try {
-    chosen = (await api('/api/state')).settings?.ui?.language ?? 'auto'
+    ui = (await api('/api/state')).settings?.ui ?? {}
   } catch {
     /* this computer's */
   }
-  await loadLanguage(pickLanguage(chosen, navigator.languages))
+  await loadLanguage(pickLanguage(ui.language ?? 'auto', navigator.languages))
   translatePage()
+  // The app's level of detail (style.css .eng): the engineer sees where a model runs and how fast.
+  document.body.dataset.level = ui.level === 'engineer' ? 'engineer' : 'simple'
 }
 $('#su-where').textContent = fromInstaller ? t('Part of the installation') : ''
+// Started from a choice on the app's first screen.
+{
+  const c = params.get('choice')
+  const radio = c && document.querySelector(`input[name="choice"][value="${c}"]`)
+  if (radio) radio.checked = true
+}
 load()

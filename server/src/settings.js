@@ -20,6 +20,9 @@ export function clampSteps(v) {
   return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), 5), MAX_STEPS) : MAX_STEPS
 }
 
+/** The window's levels of detail (public/app.js): simple, or engineer with every tool. */
+export const UI_LEVELS = ['simple', 'engineer']
+
 export const DEFAULTS = {
   /** The model that drives the reverse engineering. */
   llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, maxCostUsd: 5, effort: 'high', maxOutputTokens: 16000, contextTokens: null, device: 'auto' },
@@ -53,8 +56,9 @@ export const DEFAULTS = {
   /** The AI model's setup (setup.html, run by the installer or on first start): done, and what was chosen. */
   setup: { done: false, choice: null, at: null },
   /** The app's language: auto (this computer's, else English) or one of public/i18n.js LANGUAGES.
-   *  The 3D view's mouse and keys as a CAD program has them (public/navstyles.js MOUSE_STYLES): Fusion unless chosen. */
-  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE },
+   *  The 3D view's mouse and keys as a CAD program has them (public/navstyles.js MOUSE_STYLES): Fusion unless chosen.
+   *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool). */
+  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, level: 'simple' },
 }
 
 function deepMerge(base, over) {
@@ -215,6 +219,7 @@ export class Settings {
     this.data.pipeline.printClearanceMm = Number.isFinite(pc) && pc >= 0 && pc <= 1 ? pc : 0.15
     if (this.data.ui.language !== 'auto' && !LANGUAGES.some((l) => l.code === this.data.ui.language)) this.data.ui.language = 'auto'
     this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
+    if (!UI_LEVELS.includes(this.data.ui.level)) this.data.ui.level = 'simple'
     this.save()
     return this.publicView()
   }

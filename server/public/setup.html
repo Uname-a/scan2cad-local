@@ -32,18 +32,20 @@
     </fieldset>
 
     <div id="su-local">
-      <h3>This computer</h3>
-      <p id="su-hw" class="small dim">Reading this computer…</p>
       <div id="su-runner" class="su-runner small" hidden></div>
-      <div class="device">
-        <label for="su-device">Run models on</label>
-        <select id="su-device">
-          <option value="auto">Auto: this computer decides</option>
-          <option value="gpu">GPU: fastest; a model too big for it spills into RAM</option>
-          <option value="cpu">CPU only: all the RAM, so larger models fit; much slower</option>
-        </select>
-        <p id="su-why" class="small why"></p>
-      </div>
+      <details class="su-details" id="su-details">
+        <summary>This computer</summary>
+        <p id="su-hw" class="small dim">Reading this computer…</p>
+        <div class="device">
+          <label for="su-device">Run models on</label>
+          <select id="su-device">
+            <option value="auto">Auto: this computer decides</option>
+            <option value="gpu">GPU: fastest; a model too big for it spills into RAM</option>
+            <option value="cpu">CPU only: all the RAM, so larger models fit; much slower</option>
+          </select>
+          <p id="su-why" class="small why"></p>
+        </div>
+      </details>
       <h3>Model</h3>
       <ul id="su-models" class="models su-models"><li class="dim small">Planning models for this computer…</li></ul>
     </div>

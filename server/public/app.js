@@ -1,27 +1,62 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The UI: drop scans, follow jobs live (server-sent events), get the files.
+//
+// Two levels of detail (setLevel): Simple, the default, shows the part, a
+// sentence on how well it matches the scan, its files and asking for a
+// change; Engineer adds every tool. Elements marked .eng are the engineer's
+// (style.css hides them in Simple); nothing is taken away, only folded.
 
 import { FRONTIER, frontierOf, frontierFirst } from './frontier.js'
 import { POINTS, measure } from './measure.js'
 import { keyAction, MOUSE_STYLES, styleName } from './navstyles.js'
-import { t, tn, mark, loadLanguage, translatePage, pickLanguage, LANGUAGES, language } from './i18n.js'
+import { t, tn, mark, loadLanguage, translatePage, pickLanguage, LANGUAGES } from './i18n.js'
+import { ask, notify, fail, menu } from './ui.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const desktop = Boolean(window.scan2cad?.desktop)
 
 // The page in the language chosen in Settings, else this computer's (i18n.js),
-// before anything is written into it.
+// before anything is written into it; and at the level of detail chosen.
 {
-  let chosen = 'auto'
+  let ui = {}
   try {
-    chosen = (await (await fetch('/api/state')).json()).settings?.ui?.language ?? 'auto'
+    ui = (await (await fetch('/api/state')).json()).settings?.ui ?? {}
   } catch {
-    /* this computer's */
+    /* this computer's language, Simple */
   }
-  await loadLanguage(pickLanguage(chosen, navigator.languages))
+  await loadLanguage(pickLanguage(ui.language ?? 'auto', navigator.languages))
   translatePage()
+  document.body.dataset.level = ui.level === 'engineer' ? 'engineer' : 'simple'
 }
+
+// ------------------------------------------------------------------ level of detail
+
+const level = () => document.body.dataset.level
+/** Simple or Engineer: shown at once, and kept in the settings unless save is false. */
+async function setLevel(next, { save = true } = {}) {
+  document.body.dataset.level = next
+  for (const b of document.querySelectorAll('.level button')) b.setAttribute('aria-pressed', String(b.dataset.level === next))
+  // A tool or a tab of the engineer's, open when going to Simple: closed.
+  syncTools()
+  syncTabs()
+  // The badges and lines that say things differently at each level.
+  if (state) renderJobs()
+  if (detail) renderDetailHead()
+  if (document.querySelector('.tabs button.on')?.matches('.eng') && next === 'simple') setTab('model')
+  if (!save) return
+  try {
+    await api('/api/settings', { method: 'POST', body: JSON.stringify({ ui: { level: next } }) })
+    if (state) state.settings.ui = { ...state.settings.ui, level: next }
+  } catch (err) {
+    fail(err)
+  }
+}
+for (const b of document.querySelectorAll('.level button')) b.onclick = () => setLevel(b.dataset.level)
+// "More tools", "More options", "Show advanced settings": Engineer.
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-show-engineer]')) setLevel('engineer')
+})
 
 // The 3D view, made on first use: loaded on its own, so a machine without
 // WebGL still gets the rest of the page.
@@ -33,9 +68,55 @@ const mmText = (v) => {
   return `${Number(s) === 0 ? '' : v > 0 ? '+' : '−'}${s} mm`
 }
 
+// ------------------------------------------------------------------ the 3D view's tools
+// One row of tool buttons over the view; the open tool's controls in a strip
+// under it, one at a time. A tool is offered when it applies to the job shown
+// (setAvail); the engineer's are .eng, hidden in Simple.
+
+const toolAvail = { measure: true, deviation: false, axes: false, hints: false, prepare: false }
+let openTool = ''
+const measuring = () => openTool === 'measure'
+
+function setAvail(tool, on) {
+  toolAvail[tool] = on
+  syncTools()
+}
+function toolShown(tool) {
+  const b = document.querySelector(`[data-tool="${tool}"]`)
+  return toolAvail[tool] && !(level() === 'simple' && b?.classList.contains('eng'))
+}
+function syncTools() {
+  if (openTool && !toolShown(openTool)) closeTool()
+  for (const b of document.querySelectorAll('[data-tool]')) {
+    b.hidden = !toolAvail[b.dataset.tool]
+    b.setAttribute('aria-pressed', String(openTool === b.dataset.tool))
+  }
+  for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = openTool !== p.dataset.toolPanel
+}
+function openToolNamed(tool) {
+  if (openTool === tool) return
+  closeTool()
+  openTool = tool
+  syncTools()
+  if (tool === 'measure') showMeasures()
+}
+/** Close the open tool: a measurement under way dropped, a hint being placed stopped. */
+function closeTool() {
+  const was = openTool
+  openTool = ''
+  if (was === 'measure') {
+    pendingPts = []
+    showMeasures()
+  }
+  if (was === 'hints') setPlacing(false)
+  for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = true
+  for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', 'false')
+}
+for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => (openTool === b.dataset.tool ? closeTool() : openToolNamed(b.dataset.tool))
+
 /** The deviation's legend, shares and controls, as the viewer has them now. */
 function showDeviation(d) {
-  $('#v-dev').hidden = !d
+  setAvail('deviation', Boolean(d))
   $('#v-legend').hidden = !d || !d.on
   if (!d) {
     $('#v-dev-stats').textContent = ''
@@ -59,17 +140,20 @@ function showDeviation(d) {
 }
 
 // The axes choice under the 3D view: up and the long side as seen on screen,
-// previewed by turning the view; applied by running the job with them.
+// previewed by turning the view; applied by building the job with them. A job
+// waiting at its axes check opens this tool, at either level.
 let axesKey = null
 async function showAxes(job) {
   const { DIRS, LABEL, rows, isIdentity, sides } = await import('./axes.js')
   const waiting = job.status === 'waiting'
-  $('#v-axes').hidden = !(waiting || FINISHED.includes(job.status))
+  document.querySelector('[data-tool="axes"]').classList.toggle('eng', !waiting)
+  setAvail('axes', waiting || FINISHED.includes(job.status))
   const key = `${job.id}/${job.finished}`
   if (axesKey !== key) {
     axesKey = key
     $('#v-up').innerHTML = DIRS.map((d) => `<option value="${d}">${t(LABEL[d])}</option>`).join('')
     $('#v-up').value = '+z'
+    if (waiting) openToolNamed('axes')
   }
   const fillSides = () => {
     const keep = $('#v-x').value
@@ -83,10 +167,9 @@ async function showAxes(job) {
     const c = choice()
     previewing = !isIdentity(c)
     viewer?.setPreview(previewing ? rows(c) : null)
-    const go = $('#v-axes-go')
-    go.textContent = waiting ? t('Model with these axes') : t('Run again with these axes')
-    go.className = waiting ? 'primary' : ''
-    go.disabled = !waiting && isIdentity(c)
+    // Waiting: the banner over the view holds the one button that builds.
+    $('#v-axes-go').hidden = waiting
+    $('#v-axes-go').disabled = isIdentity(c)
     $('#v-axes-note').textContent = waiting
       ? t('Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.')
       : t('X red · Y green · Z blue. A choice turns the view to show it; running again rebuilds the part with those axes.')
@@ -96,10 +179,12 @@ async function showAxes(job) {
     update()
   }
   $('#v-x').onchange = update
-  $('#v-axes-go').onclick = () =>
+  const go = () =>
     api(`/api/jobs/${job.id}/axes`, { method: 'POST', body: JSON.stringify(choice()) })
       .then(() => select(job.id))
-      .catch((e) => alert(e.message))
+      .catch(fail)
+  $('#v-axes-go').onclick = go
+  $('#d-wait-go').onclick = go
   update()
 }
 
@@ -119,7 +204,7 @@ function hintWords(h) {
 
 function setPlacing(on) {
   placing = on
-  $('#d-viewer').classList.toggle('placing', on || Boolean($('#m-kind').value))
+  $('#d-viewer').classList.toggle('placing', on || measuring())
   $('#h-place').textContent = on ? t('Click the scan… (Esc to stop)') : t('Place on the scan')
 }
 
@@ -133,7 +218,7 @@ function showHintFields() {
 function showHints(job) {
   const busy = job.status === 'running' || job.status === 'queued'
   const can = job.canHint && !busy && $('#d-viewer-wrap').hidden === false
-  $('#v-hints').hidden = !can
+  setAvail('hints', Boolean(can))
   if (!can) setPlacing(false)
   const list = job.hints ?? []
   viewer?.setHints(can ? list : [])
@@ -172,12 +257,14 @@ $('#h-place').onclick = () => {
   }
   setPlacing(!placing)
 }
+// Esc: a hint being placed stopped, else a measurement under way started again, else the open tool closed.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && placing) setPlacing(false)
-  if (e.key === 'Escape' && pendingPts.length) {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+  if (placing) setPlacing(false)
+  else if (pendingPts.length) {
     pendingPts = []
     showMeasures()
-  }
+  } else if (openTool && !(openTool === 'axes' && detail?.job?.status === 'waiting')) closeTool()
 })
 
 // ---- Prepare the scan (server prepare.js): a box to keep, smoothing, holes
@@ -194,7 +281,7 @@ function boxFromFields() {
 function showPrepare(job) {
   const busy = job.status === 'running' || job.status === 'queued'
   const can = job.canHint && !busy && $('#d-viewer-wrap').hidden === false
-  $('#v-prepare').hidden = !can
+  setAvail('prepare', Boolean(can))
   if (!can) return viewer?.setClipBox(null)
   // Filled from the job when it changes; kept as typed while it is the same job.
   if (prepareJob !== `${job.id}/${job.finished}`) {
@@ -226,7 +313,7 @@ for (const id of BOX_FIELDS) $(`#${id}`).oninput = () => viewer?.setClipBox($('#
 $('#pp-apply').onclick = async () => {
   if (!detail) return
   const finished = FINISHED.includes(detail.job.status)
-  if (finished && !confirm(t('Go back to the axes check with the scan prepared? The part is modelled again when you press "Model with these axes".'))) return
+  if (finished && !(await ask(t('Go back to the axes check with the scan prepared? The part is built again when you press "Build with these axes".')))) return
   const body = { box: $('#pp-box').checked ? boxFromFields() : null, smooth: $('#pp-smooth').value, fillHolesMm: $('#pp-fill').value === '' ? null : Number($('#pp-fill').value), preview: true }
   try {
     await api(`/api/jobs/${detail.job.id}/prepare`, { method: 'POST', body: JSON.stringify(body) })
@@ -238,14 +325,15 @@ $('#pp-apply').onclick = async () => {
 }
 
 // ---- Measuring in the 3D view (measure.js): distance, angle, radius and Ø,
-// clicked on the part or the scan; kept while the job is shown.
+// clicked on the part or the scan while the Measure tool is open; kept while
+// the job is shown.
 let measures = []
 let pendingPts = []
 const MEASURE_WORDS = { distance: mark('Distance'), angle: mark('Angle'), circle: mark('Circle') }
 
 function showMeasures(note) {
   viewer?.setMeasures(measures, pendingPts)
-  const kind = $('#m-kind').value
+  const kind = measuring() ? $('#m-kind').value : ''
   $('#d-viewer').classList.toggle('placing', Boolean(kind) || placing)
   $('#m-list').hidden = !measures.length
   $('#m-list').innerHTML = measures.map((m, i) => `<li>${esc(t(MEASURE_WORDS[m.kind]))}: <b>${esc(m.text)}</b> <span class="dim">${esc(m.detail)}</span><button type="button" class="ghost" data-measure="${i}" aria-label="${esc(t('Remove this measurement'))}">×</button></li>`).join('')
@@ -271,7 +359,7 @@ function addMeasurePoint(point) {
 
 $('#m-kind').onchange = () => {
   pendingPts = []
-  if ($('#m-kind').value && placing) setPlacing(false)
+  if (placing) setPlacing(false)
   showMeasures()
 }
 $('#m-clear').onclick = () => {
@@ -293,13 +381,13 @@ $('#h-list').onclick = async (e) => {
     detail.job = j
     showHints(j)
   } catch (err) {
-    alert(err.message)
+    fail(err)
   }
 }
 $('#h-run').onclick = () =>
   api(`/api/jobs/${detail.job.id}/start`, { method: 'POST' })
     .then(() => select(detail.job.id))
-    .catch((e) => alert(e.message))
+    .catch(fail)
 
 // ---- What the model assumed (agent finish): the regions it inferred, shown
 // amber in the 3D view and numbered where it said they are; the choices that
@@ -327,6 +415,7 @@ function showAssumptions(job, result) {
   const other = f?.assumptions ?? []
   const box = $('#d-assume')
   box.hidden = !f || (!inferred.length && !choices.length && !other.length)
+  $('#v-inferred-wrap').hidden = !inferred.length && !result?.deviationMap?.reference
   if (box.hidden) return
   $('#a-error').hidden = true
   $('#a-inferred').innerHTML = inferred
@@ -346,18 +435,17 @@ function showAssumptions(job, result) {
     .join('')
   $('#a-other').innerHTML = other.map((a) => `<li>${esc(a)}</li>`).join('')
   $('#a-note').textContent = choices.length
-    ? t('A switch asks the AI model to rebuild the part that way, as "Ask for a change" does (usually a few cents and a minute or two). Back to the part as built, under Features, undoes every change.')
-    : inferred.length
+    ? t('A switch asks the AI model to rebuild the part that way, as "Ask for a change" does (usually a few cents and a minute or two). Back to the part as built, under Ask for a change, undoes every change.')
+    : inferred.length && level() === 'engineer'
       ? t('Tick Inferred in the 3D view to see where.')
       : ''
-  $('#v-inferred-wrap').hidden = !inferred.length && !result?.deviationMap?.reference
 }
 
 $('#a-choices').onclick = async (e) => {
   const b = e.target.closest('button[data-choice]')
   if (!b || !detail) return
   const back = b.dataset.back === 'true'
-  if (!confirm(back ? t('Ask the AI model to change it back to how it was built first?') : t('Ask the AI model to rebuild the part with this: {other}?', { other: b.dataset.other }))) return
+  if (!(await ask(back ? t('Ask the AI model to change it back to how it was built first?') : t('Ask the AI model to rebuild the part with this: {other}?', { other: b.dataset.other })))) return
   try {
     await api(`/api/jobs/${detail.job.id}/model`, { method: 'POST', body: JSON.stringify({ choice: Number(b.dataset.choice), back }) })
     select(detail.job.id)
@@ -374,15 +462,15 @@ const toRunMatrix = (f) => [f.rotation[0], f.rotation[1], f.rotation[2], f.trans
 /** The part's sections over the scan (sections.js): a plane and a level chosen, its picture and its DXF. */
 function showSections(job, result) {
   const list = result?.sections ?? []
-  $('#d-sections').hidden = !list.length
+  tabAvail.sections = list.length > 0
   if (!list.length) return
   const draw = () => {
     const plane = $('#s-plane').value
-    const level = $('#s-level').value
-    const has = list.some((s) => s.plane === plane && String(s.level) === level)
+    const lvl = $('#s-level').value
+    const has = list.some((s) => s.plane === plane && String(s.level) === lvl)
     $('#s-img').hidden = !has
-    if (has) $('#s-img').src = `/api/jobs/${job.id}/sections/${plane}/${level}.svg?t=${encodeURIComponent(job.finished ?? '')}`
-    $('#s-dxf').href = `/api/jobs/${job.id}/sections/${plane}/${level}.dxf`
+    if (has) $('#s-img').src = `/api/jobs/${job.id}/sections/${plane}/${lvl}.svg?t=${encodeURIComponent(job.finished ?? '')}`
+    $('#s-dxf').href = `/api/jobs/${job.id}/sections/${plane}/${lvl}.dxf`
   }
   $('#s-plane').onchange = draw
   $('#s-level').onchange = draw
@@ -406,7 +494,8 @@ let keyChord = { key: '', at: 0 }
 document.addEventListener('keydown', (e) => {
   if (!viewer || $('#d-viewer-wrap').hidden || document.querySelector('dialog[open]')) return
   const tgt = e.target
-  if (tgt && (tgt.isContentEditable || /^(input|textarea|select)$/i.test(tgt.tagName))) return
+  // Typing, or moving within a tab list or a menu (their arrow keys are theirs).
+  if (tgt && (tgt.isContentEditable || /^(input|textarea|select)$/i.test(tgt.tagName) || tgt.closest?.('[role="tablist"], .menu, .jobs'))) return
   if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return
   const chord = performance.now() - keyChord.at < 1500 ? keyChord.key : ''
   const act = keyAction(mouseStyle(), e, chord)
@@ -419,6 +508,45 @@ document.addEventListener('keydown', (e) => {
   else viewer.nudge(act)
 })
 
+async function ensureViewer() {
+  if (viewer) return viewer
+  const { createViewer } = await import('./viewer.js')
+  viewer = createViewer($('#d-viewer'))
+  const sync = () => viewer.setVisible({ model: $('#v-model').checked, scan: $('#v-scan').checked })
+  $('#v-model').onchange = sync
+  $('#v-scan').onchange = () => {
+    scanTouched = true
+    sync()
+  }
+  $('#v-fit').onclick = () => viewer.fit()
+  // The mouse as the CAD program the person knows, chosen in Settings (applyMouseStyle).
+  applyMouseStyle()
+  const recolour = () => showDeviation(viewer.setDeviation({ on: $('#v-dev-on').checked, T: Number($('#v-dev-t').value), R: Number($('#v-dev-r').value) }))
+  $('#v-dev-on').onchange = recolour
+  $('#v-dev-t').onchange = recolour
+  $('#v-dev-r').onchange = recolour
+  viewer.onPick(({ point, d }) => {
+    if (!placing && measuring()) return addMeasurePoint(point)
+    if (placing && detail) {
+      setPlacing(false)
+      placeHint(detail.job, point).catch((e) => ($('#h-note').textContent = e.message))
+      return
+    }
+    if (d === undefined) return
+    $('#v-pick').textContent = Number.isNaN(d)
+      ? t('At the point clicked: no scan near it — this surface was inferred or not scanned.')
+      : Math.abs(d) <= viewer.deviation().T
+        ? t('At the point clicked: {d} — within tolerance.', { d: mmText(d) })
+        : d > 0
+          ? t('At the point clicked: {d} — the scan stands outside the part (the part is too small here).', { d: mmText(d) })
+          : t('At the point clicked: {d} — the scan lies inside the part (the part is too big here).', { d: mmText(d) })
+  })
+  return viewer
+}
+
+/** The stages of a full run from aligning on: the scan's points are written by then, to show while it models. */
+const AFTER_ALIGN = ['model', 'review', 'export', 'verify', 'report']
+
 async function showViewer(job, files, result) {
   // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
   const wholeName = result?.broken?.files?.stl
@@ -426,46 +554,40 @@ async function showViewer(job, files, result) {
   const stl = (wholeName && files.find((f) => f.name === wholeName)) || files.find((f) => /\.stl$/i.test(f.name))
   const wrap = $('#d-viewer-wrap')
   const waiting = job.status === 'waiting'
-  if ((!stl && !waiting) || job.status === 'running' || job.status === 'queued') {
+  const busy = job.status === 'running' || job.status === 'queued'
+  const offTools = () => ['axes', 'hints', 'prepare'].forEach((x) => setAvail(x, false))
+  // A full run past aligning: the scan as aligned, while the part is modelled.
+  if (busy) {
+    offTools()
+    showDeviation(null)
+    if (job.status !== 'running' || !AFTER_ALIGN.includes(job.stage)) {
+      wrap.hidden = true
+      return
+    }
+    wrap.hidden = false
+    try {
+      await ensureViewer()
+      const got = await viewer.show(job.id, null, `running-${job.started ?? job.created}`, null, null, null)
+      if (got && !got.scan) wrap.hidden = true
+      if (got) {
+        $('#v-scan').checked = true
+        viewer.setVisible({ model: true, scan: true })
+      }
+      $('#v-note').textContent = t('The scan, aligned: the part is being modelled on it.')
+    } catch {
+      wrap.hidden = true
+    }
+    return
+  }
+  if (!stl && !waiting) {
     wrap.hidden = true
-    $('#v-axes').hidden = true
+    offTools()
+    showDeviation(null)
     return
   }
   wrap.hidden = false
   try {
-    if (!viewer) {
-      const { createViewer } = await import('./viewer.js')
-      viewer = createViewer($('#d-viewer'))
-      const sync = () => viewer.setVisible({ model: $('#v-model').checked, scan: $('#v-scan').checked })
-      $('#v-model').onchange = sync
-      $('#v-scan').onchange = () => {
-        scanTouched = true
-        sync()
-      }
-      $('#v-fit').onclick = () => viewer.fit()
-      // The mouse as the CAD program the person knows, chosen in Settings (applyMouseStyle).
-      applyMouseStyle()
-      const recolour = () => showDeviation(viewer.setDeviation({ on: $('#v-dev-on').checked, T: Number($('#v-dev-t').value), R: Number($('#v-dev-r').value) }))
-      $('#v-dev-on').onchange = recolour
-      $('#v-dev-t').onchange = recolour
-      $('#v-dev-r').onchange = recolour
-      viewer.onPick(({ point, d }) => {
-        if (!placing && $('#m-kind').value) return addMeasurePoint(point)
-        if (placing && detail) {
-          setPlacing(false)
-          placeHint(detail.job, point).catch((e) => ($('#h-note').textContent = e.message))
-          return
-        }
-        if (d === undefined) return
-        $('#v-pick').textContent = Number.isNaN(d)
-          ? t('At the point clicked: no scan near it — this surface was inferred or not scanned.')
-          : Math.abs(d) <= viewer.deviation().T
-            ? t('At the point clicked: {d} — within tolerance.', { d: mmText(d) })
-            : d > 0
-              ? t('At the point clicked: {d} — the scan stands outside the part (the part is too small here).', { d: mmText(d) })
-              : t('At the point clicked: {d} — the scan lies inside the part (the part is too big here).', { d: mmText(d) })
-      })
-    }
+    await ensureViewer()
     // Files in the scanner's coordinates: turned back into the run's axes to sit on the scan here.
     const toRun = result?.exportFrame === 'scan' && result?.frame ? toRunMatrix(result.frame) : null
     const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun)
@@ -493,10 +615,10 @@ async function showViewer(job, files, result) {
     $('#v-note').textContent = waiting
       ? t('The scan as aligned, before modelling.')
       : got.deviation
-      ? t('The part coloured by its distance from the scan. Click the part to read the deviation at a point; show the scan’s points to see them coloured the same way.')
-      : got.scan
-        ? t('The model (solid) with the scan’s points over it: turn it round to check every side was modelled.')
-        : t('The model. The scan’s points are not available for this job.')
+        ? t('The part coloured by its distance from the scan. Click the part to read the deviation at a point; show the scan’s points to see them coloured the same way.')
+        : got.scan
+          ? t('The model (solid) with the scan’s points over it: turn it round to check every side was modelled.')
+          : t('The model. The scan’s points are not available for this job.')
     if (pieceFile) $('#v-note').textContent = t('In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.', { piece: pieceFile.name, whole: wholeName })
     syncInferred(result)
   } catch (err) {
@@ -504,6 +626,58 @@ async function showViewer(job, files, result) {
     $('#v-note').textContent = t('The 3D view could not start here ({error}); the pictures below show the model from every side.', { error: err.message })
   }
 }
+
+// ------------------------------------------------------------------ tabs under the view
+// Summary · Ask for a change · Features · Sections · Report · Activity: each
+// offered when it has something (tabAvail); the one picked is kept while
+// another job is shown, and comes back when it has something again.
+
+const tabAvail = { summary: true, ask: false, features: false, sections: false, report: false, activity: true }
+let wantTab = 'summary'
+try {
+  wantTab = localStorage.getItem('detailTab') || 'summary'
+} catch {
+  /* the summary */
+}
+
+function tabShown(b) {
+  return tabAvail[b.dataset.dtab] && !(level() === 'simple' && b.classList.contains('eng'))
+}
+function syncTabs() {
+  const buttons = [...document.querySelectorAll('[data-dtab]')]
+  for (const b of buttons) b.hidden = !tabAvail[b.dataset.dtab]
+  const shown = buttons.filter(tabShown)
+  let tab = shown.find((b) => b.dataset.dtab === wantTab)?.dataset.dtab ?? shown[0]?.dataset.dtab ?? null
+  // In Simple a run's activity is folded, one click away, unless it was asked for.
+  if (level() === 'simple' && tab === 'activity' && wantTab !== 'activity') tab = null
+  for (const b of buttons) {
+    b.setAttribute('aria-selected', String(b.dataset.dtab === tab))
+    b.tabIndex = b.dataset.dtab === (tab ?? shown[0]?.dataset.dtab) ? 0 : -1
+  }
+  for (const p of document.querySelectorAll('[data-dpane]')) p.hidden = p.dataset.dpane !== tab
+  $('#d-tabs').hidden = !shown.length
+}
+function pickTab(tab) {
+  wantTab = tab
+  try {
+    localStorage.setItem('detailTab', tab)
+  } catch {
+    /* for this window only */
+  }
+  syncTabs()
+}
+for (const b of document.querySelectorAll('[data-dtab]')) b.onclick = () => pickTab(b.dataset.dtab)
+// Left and right move between the tabs, as a tab list does.
+$('#d-tabs').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  const shown = [...document.querySelectorAll('[data-dtab]')].filter(tabShown)
+  const i = shown.findIndex((b) => b.getAttribute('aria-selected') === 'true')
+  const next = shown[(i + (e.key === 'ArrowRight' ? 1 : shown.length - 1)) % shown.length]
+  if (!next) return
+  e.preventDefault()
+  pickTab(next.dataset.dtab)
+  next.focus()
+})
 
 // ---- The feature tree: the part's numbers — parameters, each feature's
 // key number, the sketches' dimensions — changed here and rebuilt by the job.
@@ -558,7 +732,7 @@ function renderTree(job, data) {
     })
     .join('')
   const edits = data.edits ?? []
-  $('#t-history-wrap').hidden = !edits.length
+  $('#t-history-wrap').hidden = !edits.length && !data.canRevert
   $('#t-history').innerHTML = edits
     .map((e) => {
       const when = `<time class="dim">${new Date(e.at).toLocaleString()}</time>`
@@ -570,6 +744,8 @@ function renderTree(job, data) {
   $('#t-revert').hidden = !data.canRevert
   const fields = tr.parameters.length + tr.features.filter((f) => f.editable).length + tr.features.reduce((n, f) => n + (f.dimensions?.filter((d) => d.editable).length ?? 0), 0)
   tree.fields = fields
+  tabAvail.features = tr.features.length > 0 || tr.parameters.length > 0
+  syncTabs()
   trackChanges()
 }
 
@@ -593,14 +769,18 @@ function trackChanges() {
   $('#t-discard').hidden = busy || n === 0
   $('#t-revert').disabled = busy
   for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy
-  // Asking for a change in words: only with an AI model set up.
+  // Asking for a change in words: only with an AI model set up; without one, the way to set one up.
   const llm = state?.settings?.llm
   const hasModel = Boolean(state?.settings?.pipeline?.useLlm && llm?.model)
   $('#t-ask').disabled = busy || !hasModel
-  $('#t-ask-go').disabled = busy || !hasModel || !$('#t-ask').value.trim()
-  $('#t-ask-model').textContent = hasModel
-    ? t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: llm.model })
-    : t('Needs an AI model: choose one in Settings → AI model.')
+  $('#t-ask-go').hidden = !hasModel
+  $('#t-ask-go').disabled = busy || !$('#t-ask').value.trim()
+  $('#t-ask-setup').hidden = hasModel
+  $('#t-ask-model').textContent = !hasModel
+    ? ''
+    : busy && tree?.asking
+      ? t('The AI model is making your change…')
+      : t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: llm.model })
   $('#t-note').textContent = busy
     ? tree?.asking
       ? t('The AI model is making your change…')
@@ -613,7 +793,6 @@ function trackChanges() {
 }
 
 async function showTree(job) {
-  const wrap = $('#d-tree')
   const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'revert', 'instruction', 'model', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
   if (busy) {
     tree.busy = true
@@ -622,8 +801,9 @@ async function showTree(job) {
     return
   }
   if (!FINISHED.includes(job.status)) {
-    wrap.hidden = true
+    tabAvail.features = false
     tree = null
+    syncTabs()
     return
   }
   const key = `${job.id}/${job.finished}`
@@ -634,18 +814,18 @@ async function showTree(job) {
     data = await api(`/api/jobs/${job.id}/model`)
   } catch (err) {
     if (tree?.key !== key) return
-    wrap.hidden = false
     $('#t-params').innerHTML = ''
     $('#t-features').innerHTML = ''
     $('#t-history-wrap').hidden = true
     $('#t-revert').hidden = true
     tree.fields = 0
+    tabAvail.features = false
+    syncTabs()
     trackChanges()
     $('#t-note').textContent = err.message
     return
   }
   if (tree?.key !== key) return
-  wrap.hidden = false
   tree.data = data
   renderTree(job, data)
 }
@@ -657,17 +837,17 @@ $('#t-discard').onclick = () => {
   for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
   trackChanges()
 }
-async function sendTree(body) {
+async function sendTree(body, errorBox = '#t-error') {
   const jobId = tree?.jobId
   if (!jobId) return
-  $('#t-error').hidden = true
+  $(errorBox).hidden = true
   try {
     await api(`/api/jobs/${jobId}/model`, { method: 'POST', body: JSON.stringify(body) })
     tree.busy = true
     trackChanges()
   } catch (err) {
-    $('#t-error').textContent = err.message
-    $('#t-error').hidden = false
+    $(errorBox).textContent = err.message
+    $(errorBox).hidden = false
   }
 }
 $('#t-apply').onclick = () => sendTree({ edits: treeEdits() })
@@ -676,12 +856,13 @@ $('#t-ask-go').onclick = async () => {
   const instruction = $('#t-ask').value.trim()
   if (!instruction) return
   tree.asking = true
-  await sendTree({ instruction })
+  await sendTree({ instruction }, '#t-ask-error')
   if (tree?.busy) $('#t-ask').value = ''
   else tree.asking = false
 }
-$('#t-revert').onclick = () => {
-  if (confirm(t('Go back to the part as it was first built? Your changes to it are undone, and the STEP and STL are exported again.'))) sendTree({ revert: true })
+$('#t-ask-choose').onclick = () => openSettings('model')
+$('#t-revert').onclick = async () => {
+  if (await ask(t('Go back to the part as it was first built? Your changes to it are undone, and the STEP and STL are exported again.'))) sendTree({ revert: true }, '#t-ask-error')
 }
 
 let state = null
@@ -727,6 +908,8 @@ function localName(id) {
   return m?.name ?? m?.label ?? String(id).replace(/^found:/, '').split('/').pop().replace(/\.gguf$/i, '')
 }
 
+// What the header says in Simple: nothing while all is well, one warning when not.
+let chipAction = null
 function renderHeader() {
   const e = state.engine
   const pe = $('#pill-engine')
@@ -736,6 +919,29 @@ function renderHeader() {
   const pm = $('#pill-model')
   pm.textContent = m.text
   pm.className = `pill ${m.cls}`
+  const chip = $('#warn-chip')
+  chipAction = null
+  // Off is no trouble (a job starts it); off with an error is.
+  if (state.settings.engine.consent && !e.connected && e.error) {
+    chip.textContent = t('The engine is off: start it')
+    chipAction = () => startEngine()
+  } else if (m.cls === 'warn') {
+    chip.textContent = t('The AI model needs setting up')
+    chipAction = () => openSettings('model')
+  }
+  chip.hidden = !chipAction
+  chip.classList.toggle('simple-only', true)
+}
+$('#warn-chip').onclick = () => chipAction?.()
+
+async function startEngine() {
+  try {
+    notify(t('Starting… (the first start takes a few seconds)'))
+    await api('/api/engine/start', { method: 'POST', body: '{}' })
+  } catch (err) {
+    fail(err)
+  }
+  refresh()
 }
 
 function modelChosen(s) {
@@ -744,50 +950,57 @@ function modelChosen(s) {
   return (!p?.needsKey || s.keys[s.llm.provider]?.hasKey) && Boolean(s.llm.model || p?.defaultModel)
 }
 
+// First run: the setup alone, until the engine is started.
 function renderSetup() {
   const s = state.settings
-  const modelOk = modelChosen(s) || localStorage.getItem('skipModel') === '1'
+  let skipped = false
+  try {
+    skipped = localStorage.getItem('skipModel') === '1'
+  } catch {
+    /* asked again */
+  }
+  const modelOk = modelChosen(s) || skipped || s.setup?.done === true
   const consentOk = s.engine.consent
-  $('#setup').hidden = modelOk && consentOk
+  const needed = !(modelOk && consentOk)
+  $('#setup').hidden = !needed
+  document.body.classList.toggle('first-run', needed)
+  // The setup says it all: no warning over it.
+  if (needed) $('#warn-chip').hidden = true
   $('#setup-model').classList.toggle('done', modelOk)
   $('#setup-consent').classList.toggle('done', consentOk)
-  if (!modelOk && !localData && !localLoading) loadLocal()
-  renderSetupLocal()
 }
 
-// ------------------------------------------------------------------ local models
+// ------------------------------------------------------------------ local models (Settings → AI model)
 
 let localData = null
 let localLoading = false
-let pendingUse = null // a download to put in use when it finishes: "runtime:id"
 const RUNTIME_OF = { local: 'builtin', ollama: 'ollama', lmstudio: 'lmstudio' }
 const GiB = 1024 ** 3
 const gb = (b) => `${(b / GiB).toFixed(b >= 10 * GiB ? 0 : 1)} GB`
 
-async function loadLocal(refresh = false) {
+async function loadLocal(refreshIt = false) {
   localLoading = true
   try {
-    localData = await api(`/api/local${refresh ? '?refresh' : ''}`)
+    localData = await api(`/api/local${refreshIt ? '?refresh' : ''}`)
   } catch (err) {
     localData = { error: err.message, installed: [], suggestions: [], runtimes: {}, downloads: {} }
   } finally {
     localLoading = false
   }
   renderLocal()
-  renderSetupLocal()
   if (state) renderHeader()
 }
 
-/** Where a model would run and how fast, as estimated for this computer. */
+/** Where a model would run and how fast, as estimated for this computer: the time a part takes for everyone, the rest for the engineer. */
 function fitTag(plan) {
   if (!plan) return ''
   if (plan.fit === 'no') return `<span class="pill bad">${esc(plan.device === 'cpu' ? t('too large for the RAM a model may use') : t('too large for this computer'))}</span>`
   const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? t('GPU + experts in RAM') : plan.fit === 'partial' ? 'GPU + RAM' : t('CPU only')
   const slow = plan.minutesPerPart > (localData?.budgetMinutes ?? 30)
   const speed = plan.tokensPerSecond
-    ? `<span class="pill ${slow ? 'warn' : ''}" title="${esc(t("Estimated from this computer's memory speed: the time a typical part takes."))}">${esc(t('~{tps} tokens/s · ~{min} min a part', { tps: plan.tokensPerSecond, min: plan.minutesPerPart }))}</span>`
+    ? `<span class="pill ${slow ? 'warn' : ''}" title="${esc(t('~{tps} tokens/s · ~{min} min a part', { tps: plan.tokensPerSecond, min: plan.minutesPerPart }))}">${esc(t('about {min} min a part', { min: plan.minutesPerPart }))}</span>`
     : ''
-  return `<span class="pill ${plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : ''}">${esc(where)} · ${esc(t('{k}k context', { k: Math.round(plan.contextTokens / 1024) }))}</span>${speed}`
+  return `${speed}<span class="pill eng ${plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : ''}">${esc(where)} · ${esc(t('{k}k context', { k: Math.round(plan.contextTokens / 1024) }))}</span>`
 }
 
 function hwLine(hw) {
@@ -805,16 +1018,6 @@ function hwLine(hw) {
   return `${g ? `${esc(g.name)} · ${gb(g.vramBytes)}${g.unified ? ` ${esc(t('unified memory'))}` : ''}` : esc(hw.cpu)} · ${esc(ram)} · ${esc(where)}`
 }
 
-/** The device choice: what this computer offers, the setting, and why auto picked what it did. */
-const DEVICE_LABELS = { auto: mark('Auto: this computer decides'), gpu: mark('GPU: fastest; a model too big for it spills into RAM'), cpu: mark('CPU only: all the RAM, so larger models fit; much slower') }
-function deviceControl(id) {
-  const offered = localData?.devices ?? ['gpu', 'cpu']
-  const current = state?.settings?.llm?.device ?? 'auto'
-  const options = ['auto', 'gpu', 'cpu']
-    .map((d) => `<option value="${d}" ${d === current ? 'selected' : ''} ${d !== 'auto' && !offered.includes(d) ? 'disabled' : ''}>${esc(t(DEVICE_LABELS[d]))}${d !== 'auto' && !offered.includes(d) ? ` ${esc(t('(not on this computer)'))}` : ''}</option>`)
-    .join('')
-  return `<div class="device"><label for="${id}">${esc(t('Run models on'))}</label><select id="${id}" data-device-select>${options}</select><p class="small why">${esc(whyLine())}</p></div>`
-}
 function whyLine() {
   const r = localData?.recommendation
   if (!r) return ''
@@ -827,7 +1030,7 @@ async function setDevice(device) {
   await loadLocal()
 }
 document.addEventListener('change', (e) => {
-  if (e.target.matches('select[data-device-select]')) setDevice(e.target.value).catch((err) => alert(err.message))
+  if (e.target.matches('select[data-device-select]')) setDevice(e.target.value).catch(fail)
 })
 
 const pill = (cls, text) => `<span class="pill ${cls}">${esc(text)}</span>`
@@ -881,83 +1084,44 @@ function renderLocal() {
     : (localData.suggestions ?? []).filter((s) => s[field] && !s.installed).map((s) => downloadRow(runtime, s)).join('') || `<li class="dim small">${esc(t('Every suggested model is already here.'))}</li>`
 }
 
-function renderSetupLocal() {
-  const box = $('#setup-local')
-  if (!box) return
-  if (!localData || localData.error) {
-    box.hidden = !localLoading
-    box.innerHTML = localLoading ? `<span class="dim small">${esc(t('Checking what this computer can run…'))}</span>` : ''
-    return
-  }
-  const rec = localData.suggestions?.find((s) => s.id === localData.recommended)
-  box.hidden = false
-  if (!rec) {
-    box.innerHTML = `<span class="dim small">${hwLine(localData.hardware)}. ${esc(t('Local models would be slow here: a cloud provider works better.'))}</span>`
-    return
-  }
-  const have = localData.installed?.find((m) => m.runtime === 'builtin' && m.catalogue === rec.id)
-  const d = localData.downloads?.[`builtin:${rec.id}`]
-  const busy = d && !d.done && !d.error
-  box.innerHTML = `<span class="dim small">${hwLine(localData.hardware)}</span>
-    ${(localData.devices ?? []).length > 1 ? deviceControl('setup-device') : ''}
-    <div class="model"><span class="mn">${esc(rec.label)}</span>
-      <span class="acts">${have ? `<button type="button" class="primary" data-setup-use="${esc(have.id)}">${esc(t('Use it'))}</button>` : busy ? `<button type="button" class="ghost" data-setup-cancel="${rec.id}">${esc(t('Cancel'))}</button>` : `<button type="button" class="primary" data-setup-download="${rec.id}">${esc(t('Download and use it'))}</button>`}</span>
-      <span class="tags">${fitTag(have?.plan ?? rec.plan)}${rec.vision ? pill('', t('reads pictures')) : ''}${pill('ok', t('recommended for this computer'))}</span>
-      <span class="meta">${esc(have ? (have.source !== 'downloaded' ? t('Already on this computer (from {source}).', { source: have.source }) : t('Already on this computer.')) : t('{size} download, once.', { size: gb(rec.sizeBytes) }))} ${esc(t('Runs on this computer: nothing you scan leaves it.'))}${d?.error ? ` <span style="color: var(--bad)">${esc(d.error)}</span>` : ''}</span>
-      ${busy ? `<div class="progress"><div style="width: ${d.percent || 1}%"></div></div><span class="meta">${esc(d.status || '')}</span>` : ''}
-    </div>`
-}
-
 async function useLocal(runtime, id) {
   await api('/api/local/use', { method: 'POST', body: JSON.stringify({ runtime, id }) })
-  localStorage.removeItem('skipModel')
+  try {
+    localStorage.removeItem('skipModel')
+  } catch {
+    /* nothing kept */
+  }
   await refresh()
   if (!$('#settings').open) return
   $('#s-provider').value = Object.keys(RUNTIME_OF).find((p) => RUNTIME_OF[p] === runtime)
   renderLocal()
 }
 
-async function startDownload(runtime, id, { thenUse = false } = {}) {
-  if (thenUse) pendingUse = `${runtime}:${id}`
+async function startDownload(runtime, id) {
   localData.downloads = { ...localData.downloads, [`${runtime}:${id}`]: { percent: 0, status: t('Starting…'), done: false, error: null } }
   renderLocal()
-  renderSetupLocal()
   await api('/api/local/download', { method: 'POST', body: JSON.stringify({ runtime, id }) })
 }
 
 async function onLocalProgress(msg) {
   if (!localData) return
   localData.downloads = { ...localData.downloads, [msg.key]: msg }
-  if (msg.done) {
-    await loadLocal(true)
-    if (pendingUse === msg.key) {
-      pendingUse = null
-      const m = localData.installed.find((x) => x.runtime === msg.runtime && x.catalogue === msg.id)
-      if (m) await useLocal(msg.runtime, m.id)
-    }
-    return
-  }
+  if (msg.done) return loadLocal(true)
   // Update the bar in place rather than redrawing the lists on every tick.
   for (const row of document.querySelectorAll(`[data-key="${msg.key}"] .progress div`)) row.style.width = `${msg.percent || 1}%`
-  if (!document.querySelector(`[data-key="${msg.key}"] .progress`)) {
-    renderLocal()
-  }
-  renderSetupLocal()
+  if (!document.querySelector(`[data-key="${msg.key}"] .progress`)) renderLocal()
 }
 
-document.addEventListener('click', (e) => {
-  const btn = e.target.closest('button')
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('#s-local button')
   if (!btn) return
   const runtime = RUNTIME_OF[$('#s-provider')?.value] ?? 'builtin'
-  const fail = (err) => alert(err.message)
   if (btn.dataset.use) useLocal(runtime, btn.dataset.use).catch(fail)
   else if (btn.dataset.download) startDownload(runtime, btn.dataset.download).catch(fail)
   else if (btn.dataset.cancel) api('/api/local/cancel', { method: 'POST', body: JSON.stringify({ runtime, id: btn.dataset.cancel }) }).catch(fail)
   else if (btn.dataset.remove) {
-    if (confirm(t('Remove this model from this computer?'))) api('/api/local/remove', { method: 'POST', body: JSON.stringify({ id: btn.dataset.remove }) }).then(() => loadLocal(true)).catch(fail)
-  } else if (btn.dataset.setupUse) useLocal('builtin', btn.dataset.setupUse).catch(fail)
-  else if (btn.dataset.setupDownload) startDownload('builtin', btn.dataset.setupDownload, { thenUse: true }).catch(fail)
-  else if (btn.dataset.setupCancel) api('/api/local/cancel', { method: 'POST', body: JSON.stringify({ runtime: 'builtin', id: btn.dataset.setupCancel }) }).catch(fail)
+    if (await ask(t('Remove this model from this computer?'), { danger: true })) api('/api/local/remove', { method: 'POST', body: JSON.stringify({ id: btn.dataset.remove }) }).then(() => loadLocal(true)).catch(fail)
+  }
 })
 
 // ------------------------------------------------------------------ jobs
@@ -968,32 +1132,97 @@ const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
 const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), revert: mark('going back'), instruction: mark('making the change') }
 const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))
 
+/** How well a finished part matches its scan, in one of three plain grades: the plan's own verdict first, else its share within tolerance. */
+function grade(status, withinT) {
+  if (status === 'done' || status === 'target_reached') return 'good'
+  const w = Number(withinT)
+  if (status === 'changed' && w >= 95) return 'good'
+  return Number.isFinite(w) && w >= 85 ? 'close' : 'look'
+}
+const PLAIN = { good: mark('Good match'), close: mark('Close'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), draft: mark('Not started') }
+/** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
+function badgeOf(j) {
+  const s = j.status
+  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : 'draft'
+  const css = { queued: 'busy', stopped: 'turn', cancelled: '', draft: '' }[cls] ?? cls
+  return { cls: css, text: level() === 'engineer' ? statusWord(s) : t(PLAIN[cls]) }
+}
+
+// ---- Failures in plain words: what happened and what to try, the raw message kept under Details.
+const FAILURES = [
+  { test: /did not answer within|timed? ?out/i, title: mark('The scan engine stopped answering.'), next: mark('Large scans can keep it busy for a long time. Try again; if it happens twice, restart the engine first.'), engine: true },
+  { test: /point cloud \(no triangles\)/i, title: mark('This file is a point cloud, not a mesh.'), next: mark('Export a mesh from Revo Scan (Mesh → Export as STL, PLY or OBJ) and drop that.'), file: true },
+  { test: /\b40[13]\b|api key|unauthori[sz]ed|invalid.{0,20}key|no key/i, title: mark('The AI provider refused the key.'), next: mark('Check the key in Settings → AI model, then try again.'), settings: true },
+  { test: /ENOSPC|no space left/i, title: mark('The disk is full.'), next: mark('Make room on the disk the jobs are kept on, then try again.') },
+  { test: /fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET|network/i, title: mark('The AI provider could not be reached.'), next: mark('Check the internet connection, then try again.') },
+  { test: /engine|banana scan|browser|chrome|edge|page/i, title: mark('The scan engine could not do this step.'), next: mark('Restart the engine, then try again.'), engine: true },
+  { test: /not a scan|could not read|unsupported|parse|no scan/i, title: mark('The file could not be read as a scan.'), next: mark('Export it again from Revo Scan as STL, PLY, OBJ or 3MF and drop that.'), file: true },
+]
+function failureOf(job) {
+  const f = FAILURES.find((x) => x.test.test(job.error ?? ''))
+  // file: the file itself is the trouble, so trying again is not the first thing to do.
+  if (f) return { title: t(f.title), next: t(f.next), engine: f.engine, settings: f.settings, file: f.file }
+  return { title: t('Something went wrong while {stage}.', { stage: stageWord(job.stage) || t('building') }), next: t('Try again. If it happens again, the details below say what went wrong.') }
+}
+
 function renderJobs() {
   const ul = $('#jobs')
   ul.innerHTML = ''
+  $('#drop').classList.toggle('compact', state.jobs.length > 0)
   for (const j of state.jobs) {
     const li = document.createElement('li')
-    li.className = j.id === selected ? 'sel' : ''
+    const b = badgeOf(j)
     const sub =
       j.status === 'running'
-        ? `${stageWord(j.stage)}${j.usage ? ` · ${tn(j.usage.turns, '{n} turn', '{n} turns')}` : ''}`
-        : j.result
-          ? t('{pct} % within ±{T} mm', { pct: j.result.withinT ?? '?', T: j.result.T })
-          : j.error
-            ? j.error
-            : new Date(j.created).toLocaleString()
-    li.innerHTML = `<span class="jn" title="${esc(j.name)}">${esc(j.name)}</span><span class="badge ${j.status}">${esc(statusWord(j.status))}</span>
-      <span class="js dim">${esc(sub)}</span><span></span>
-      ${j.status === 'running' || j.status === 'queued' ? `<span class="jbar"><i style="width:${j.progress || 2}%"></i></span>` : ''}`
-    li.onclick = () => select(j.id)
+        ? `${stageWord(j.stage)}${j.usage && level() === 'engineer' ? ` · ${tn(j.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+        : j.status === 'waiting'
+          ? t('Check the axes, then build')
+          : j.result
+            ? t('{pct} % within ±{T} mm', { pct: j.result.withinT ?? '?', T: j.result.T })
+            : j.error
+              ? level() === 'engineer'
+                ? j.error
+                : failureOf(j).title
+              : new Date(j.created).toLocaleString()
+    li.innerHTML = `<button type="button" class="job${j.id === selected ? ' sel' : ''}" ${j.id === selected ? 'aria-current="true"' : ''}><span class="jn" title="${esc(j.name)}">${esc(j.name)}</span><span class="badge ${b.cls}">${esc(b.text)}</span>
+      <span class="js">${esc(sub)}</span>
+      ${j.status === 'running' || j.status === 'queued' ? `<span class="jbar"><i style="width:${j.progress || 2}%"></i></span>` : ''}</button>`
+    li.firstChild.onclick = () => select(j.id)
     ul.appendChild(li)
   }
 }
 
+// A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
+let picking = 0
 async function select(id) {
+  const ticket = ++picking
+  const changed = selected !== id
   selected = id
   renderJobs()
-  detail = await api(`/api/jobs/${id}`)
+  if (changed) {
+    const j = state?.jobs.find((x) => x.id === id)
+    $('#empty').hidden = true
+    $('#detail').hidden = false
+    $('#detail').classList.add('loading')
+    $('#d-name').textContent = j?.name ?? ''
+    $('#d-verdict').className = 'verdict busy'
+    $('#d-verdict').textContent = t('Loading…')
+    $('#pane').scrollTop = 0
+    closeTool()
+  }
+  let d
+  try {
+    d = await api(`/api/jobs/${id}`)
+  } catch (err) {
+    if (ticket === picking) {
+      $('#detail').classList.remove('loading')
+      fail(err)
+    }
+    return
+  }
+  if (ticket !== picking) return
+  detail = d
+  $('#detail').classList.remove('loading')
   renderDetail()
 }
 
@@ -1005,17 +1234,191 @@ function stat(label, value) {
   return `<div class="stat"><b>${esc(value)}</b><span>${esc(label)}</span></div>`
 }
 
+/** The sentence under the part's name: how it went, in words anyone can read. */
+function verdictOf(job, result) {
+  const s = job.status
+  if (FINISHED.includes(s)) {
+    const w = result?.review?.withinT
+    const T = result?.tolerance?.T
+    if (w === undefined || T === undefined) return { cls: 'good', text: t('Finished.') }
+    const g = grade(s, w)
+    const vars = { pct: w, T }
+    return {
+      cls: g,
+      text: g === 'good' ? t('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? t('Close: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : t('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
+    }
+  }
+  if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage) }) }
+  if (s === 'queued') return { cls: 'busy', text: t('In line: it starts when the job before it finishes.') }
+  if (s === 'waiting') return { cls: 'turn', text: t('Your turn: check the axes, then build.') }
+  if (s === 'failed') return { cls: 'failed', text: failureOf(job).title }
+  if (s === 'cancelled') return { cls: '', text: t('Cancelled.') }
+  if (s === 'interrupted') return { cls: 'turn', text: t('Stopped when the app closed.') }
+  return { cls: '', text: t('Not started.') }
+}
+
+/** The files: the STEP as the one button, the rest in a menu with what each is for; the app's working files only in Engineer. */
+const FILE_RANK = (f) => (/\.(step|stp)$/i.test(f.name) ? 0 : /\.stl$/i.test(f.name) ? 1 : /\.3mf$/i.test(f.name) ? 2 : /_inspection\.(pdf|html)$/i.test(f.name) ? 3 : /REPORT/.test(f.name) ? 4 : 5)
+const FILE_KIND = [mark('CAD model'), mark('for 3D printing'), mark('for slicers, in millimetres'), mark('inspection report'), mark('report, as text'), mark('working file')]
+function renderFiles(job, files) {
+  const fl = [...files].filter((f) => !/\.png$/i.test(f.name)).sort((a, b) => FILE_RANK(a) - FILE_RANK(b))
+  const main = fl.find((f) => FILE_RANK(f) === 0) ?? null
+  const save = $('#d-save')
+  save.hidden = !main
+  if (main) {
+    save.href = `/api/jobs/${job.id}/out/${encodeURIComponent(main.name)}?download`
+    save.textContent = t('Save STEP')
+    save.title = `${main.name} · ${fmtSize(main.size)}`
+  }
+  const rest = fl.filter((f) => f !== main)
+  // Two files of a kind (a broken part's piece and whole): named, not described.
+  const same = (f) => rest.filter((g) => FILE_RANK(g) === FILE_RANK(f)).length > 1
+  const ext = (n) => (n.match(/\.(\w+)$/)?.[1] ?? '').toUpperCase()
+  const items = rest.map(
+    (f) =>
+      `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" class="${FILE_RANK(f) === 5 ? 'eng' : ''}" title="${esc(f.name)}"><span class="ext">${esc(ext(f.name))}</span><span>${esc(same(f) || FILE_RANK(f) === 5 ? f.name : t(FILE_KIND[FILE_RANK(f)]))}</span><span class="size">${fmtSize(f.size)}</span></a>`,
+  )
+  $('#d-files').innerHTML = items.join('')
+  const ordinary = rest.some((f) => FILE_RANK(f) < 5)
+  $('#d-more').hidden = !rest.length
+  $('#d-more').classList.toggle('eng', !ordinary)
+  // Open the part in a slicer on this computer: its 3MF (in mm, said in the file), else its STL.
+  const printable = fl.find((f) => /\.3mf$/i.test(f.name) && !/_whole\./i.test(f.name)) || fl.find((f) => /\.stl$/i.test(f.name) && !/_whole\./i.test(f.name))
+  if (desktop && printable && window.scan2cad.slicers) {
+    window.scan2cad.slicers().then((list) => {
+      if (!list?.length || detail?.job?.id !== job.id) return
+      $('#d-files').insertAdjacentHTML('beforeend', `<hr>${list.map((s) => `<a href="#" class="slicer" data-slicer="${esc(s.id)}"><span>${esc(t('Open in {app}', { app: s.name }))}</span></a>`).join('')}`)
+      $('#d-more').hidden = false
+      $('#d-more').classList.remove('eng')
+      for (const a of document.querySelectorAll('#d-files a.slicer')) {
+        a.onclick = (e) => {
+          e.preventDefault()
+          window.scan2cad.openInSlicer(job.id, printable.name, a.dataset.slicer)
+        }
+      }
+    })
+  }
+}
+$('#d-folder').hidden = !desktop
+menu($('#d-more'))
+menu($('#d-dots'))
+$('#d-folder').onclick = () => detail && window.scan2cad?.openJobFolder(detail.job.id)
+
+// ---- A run under way: its steps, each ticked when done, with the time it took.
+const RUN_ORDER = ['ingest', 'merge', 'open', 'wrap', 'inspect', 'repair', 'align', 'model', 'review', 'export', 'verify', 'report']
+const EDIT_STAGES = ['edit', 'instruction', 'revert']
+const stageOf = (l) => (l.kind === 'stage' ? (l.msg.match(/^▸\s*(\w+)/)?.[1] ?? null) : null)
+/** The stage lines of the current run: from the last start of a run on. */
+function currentRun(log) {
+  const stages = []
+  for (const l of log) {
+    const s = stageOf(l)
+    if (!s) continue
+    if (s === 'ingest' || EDIT_STAGES.includes(s)) stages.length = 0
+    stages.push({ stage: s === 'engine' ? 'ingest' : s, at: new Date(l.t).getTime() })
+  }
+  // One entry per stage: the first time it was reached.
+  return stages.filter((x, i) => stages.findIndex((y) => y.stage === x.stage) === i)
+}
+const fmtDur = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000))
+  return s < 60 ? t('{s} s', { s }) : t('{m} min {s} s', { m: Math.floor(s / 60), s: s % 60 })
+}
+function renderSteps() {
+  const box = $('#d-steps')
+  const job = detail?.job
+  const busy = job && (job.status === 'running' || job.status === 'queued')
+  box.hidden = !busy
+  if (!busy) return
+  const run = currentRun(detail.log ?? [])
+  const seen = run.map((x) => x.stage)
+  const edit = seen.length && EDIT_STAGES.includes(seen[0])
+  let order = edit ? [seen[0], 'export', 'verify', 'report'] : RUN_ORDER.filter((s) => !['merge', 'wrap', 'review'].includes(s) || seen.includes(s) || (s === 'merge' && job.pieces))
+  for (const s of seen) if (!order.includes(s)) order = [...order, s]
+  const now = job.status === 'running' ? (job.stage === 'engine' ? 'ingest' : job.stage) : null
+  const at = Object.fromEntries(run.map((x) => [x.stage, x.at]))
+  const nowIdx = order.indexOf(now)
+  box.innerHTML =
+    order
+      .map((s, i) => {
+        const done = nowIdx > i || (nowIdx < 0 && seen.includes(s) && s !== now)
+        const cls = s === now ? 'now' : done ? 'done' : ''
+        const next = order.slice(i + 1).map((x) => at[x]).find(Boolean)
+        const took = s === now && at[s] ? fmtDur(Date.now() - at[s]) : done && at[s] && next ? fmtDur(next - at[s]) : ''
+        return `<li class="${cls}"><span>${esc(stageWord(s))}</span>${took ? `<span class="took">${esc(took)}</span>` : ''}</li>`
+      })
+      .join('') + (run.length ? `<li class="run-time">${esc(t('{time} so far', { time: fmtDur(Date.now() - run[0].at) }))}</li>` : `<li class="run-time">${esc(t('In line: it starts when the job before it finishes.'))}</li>`)
+}
+setInterval(() => {
+  if (detail?.job?.status === 'running' && !document.hidden) renderSteps()
+}, 1000)
+
+/** The head of a job: name, sentence, buttons, bar, banners and steps; drawn again on every live update. */
+function renderDetailHead() {
+  const job = detail.job
+  const result = detail.result
+  $('#d-name').textContent = job.name
+  const v = verdictOf(job, result)
+  $('#d-verdict').className = `verdict ${v.cls}`
+  $('#d-verdict').textContent = v.text
+  $('#d-sub').textContent = `${statusWord(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+  const busy = ['running', 'queued'].includes(job.status)
+  $('#d-progress').hidden = !busy
+  $('#d-bar').style.width = `${job.progress || 2}%`
+  $('#d-cancel').hidden = !busy
+  // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
+  $('#d-retry').hidden = busy || job.status === 'waiting'
+  $('#d-delete').hidden = job.status === 'running'
+  $('#d-dots').hidden = [...document.querySelectorAll('#d-dots .menu-list > button')].every((b) => b.hidden)
+  $('#d-wait').hidden = job.status !== 'waiting'
+  renderFailure(job)
+  renderSteps()
+  // While a run is under way, its activity is the thing to read, at either level.
+  document.querySelector('[data-dtab="activity"]').classList.toggle('eng', FINISHED.includes(job.status))
+  syncTabs()
+  showHints(job)
+  showPrepare(job)
+}
+
+function renderFailure(job) {
+  const box = $('#d-fail')
+  box.hidden = job.status !== 'failed'
+  if (box.hidden) return
+  const f = failureOf(job)
+  box.innerHTML = `<b>${esc(f.title)}</b><span>${esc(f.next)}</span>
+    <span class="fail-acts"><button type="button" class="${f.file ? '' : 'primary'}" data-fail="again">${esc(t('Try again'))}</button>${f.engine ? `<button type="button" data-fail="engine">${esc(t('Restart engine'))}</button>` : ''}${f.settings ? `<button type="button" data-fail="settings">${esc(t('Settings'))}</button>` : ''}</span>
+    <details><summary>${esc(t('Details'))}</summary><pre>${esc(job.error ?? '')}</pre></details>`
+}
+$('#d-fail').addEventListener('click', async (e) => {
+  const what = e.target.closest('button[data-fail]')?.dataset.fail
+  if (!what || !detail) return
+  if (what === 'settings') return openSettings('model')
+  if (what === 'engine') {
+    const b = e.target.closest('button')
+    b.disabled = true
+    b.textContent = t('Restarting…')
+    try {
+      await api('/api/engine/stop', { method: 'POST' })
+      await api('/api/engine/start', { method: 'POST', body: '{}' })
+      notify(t('The engine is running again.'))
+    } catch (err) {
+      fail(err)
+    }
+    b.disabled = false
+    b.textContent = t('Restart engine')
+    return refresh()
+  }
+  api(`/api/jobs/${detail.job.id}/start`, { method: 'POST' })
+    .then(() => select(detail.job.id))
+    .catch(fail)
+})
+
 function renderDetail() {
   if (!detail) return
   const { job, result, files, log } = detail
   $('#empty').hidden = true
   $('#detail').hidden = false
-  $('#d-name').textContent = job.name
-  $('#d-sub').textContent = `${statusWord(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.error ? ` — ${job.error}` : ''}`
-  $('#d-bar').style.width = `${job.status === 'running' || job.status === 'queued' ? job.progress || 2 : job.status === 'draft' ? 0 : 100}%`
-  $('#d-cancel').hidden = !['running', 'queued'].includes(job.status)
-  $('#d-retry').hidden = ['running', 'queued'].includes(job.status)
-  $('#d-delete').hidden = job.status === 'running'
+  renderDetailHead()
 
   const st = []
   if (result?.review) st.push(stat(t('within ±{T} mm', { T: result.tolerance?.T }), `${result.review.withinT ?? '?'} %`))
@@ -1029,70 +1432,47 @@ function renderDetail() {
   if (job.spent?.runs > 1) st.push(stat(t('model cost in all, {runs} runs and changes', { runs: job.spent.runs }), job.spent.costKnown ? `$${job.spent.cost.toFixed(2)}` : t('at least ${cost}', { cost: job.spent.cost.toFixed(2) })))
   if (job.status === 'changed') st.push(stat(t('changed after the build'), tn(result?.edits?.length ?? 0, '{n} change', '{n} changes')))
   $('#d-stats').innerHTML = st.join('')
+  $('#d-stats').hidden = !st.length
   // Scan check warnings (scancheck.js): what in the scan itself may lead the model wrong, said before it models.
   const checks = result?.scanChecks ?? []
   $('#d-checks').hidden = !checks.length || job.status === 'running' || job.status === 'queued'
   $('#d-checks').innerHTML = checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : ''
-  // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
   // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
   const cut = job.interrupted
   $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
   if (cut && !$('#d-resume').hidden) {
     $('#d-resume').innerHTML = cut.cancelled
-      ? `<span>${t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.')}</span> <button type="button" id="d-resume-go">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+      ? `<span>${t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.kind === 'edit'
         ? `<span>${
             cut.request?.instruction
               ? t('The app stopped before this change was made: <b>{instruction}</b>. The part is as it stood.', { instruction: esc(cut.request.instruction) })
               : t('The app stopped before this change was made. The part is as it stood.')
-          }</span> <button type="button" id="d-resume-go">${esc(t('Make the change again'))}</button>`
+          }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Make the change again'))}</button>`
         : `<span>${
             !cut.turns
               ? t('This run was <b>cut short</b> when the app stopped, before modelling began. Its last checkpoint is kept.')
               : cut.cost
                 ? tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling, ${cost} spent. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling, ${cost} spent. Its last checkpoint is kept.', { cost: cut.cost.toFixed(2) })
                 : tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling. Its last checkpoint is kept.')
-          }</span> <button type="button" id="d-resume-go">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
-    const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch((e) => alert(e.message))
+          }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+    const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch(fail)
     $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)
     if ($('#d-resume-again')) $('#d-resume-again').onclick = () => go(`/api/jobs/${job.id}/start`)
   }
+  // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
   const hint = result?.unitsHint
   $('#d-units').hidden = !hint || job.status === 'running' || job.status === 'queued'
   if (hint) {
-    $('#d-units').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Run again in inches'))}</button>`
-    $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch((e) => alert(e.message))
+    $('#d-units').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
+    $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch(fail)
   }
 
-  const rank = (f) => (/\.step$/i.test(f.name) ? 0 : /\.stl$/i.test(f.name) ? 1 : /\.3mf$/i.test(f.name) ? 2 : /_inspection\.(pdf|html)$/i.test(f.name) ? 3 : /REPORT/.test(f.name) ? 4 : 5)
-  const fl = [...files].filter((f) => !/\.png$/i.test(f.name)).sort((a, b) => rank(a) - rank(b))
-  $('#d-files').innerHTML = fl
-    .map((f) => `<a class="${rank(f) === 0 ? 'main' : ''}" href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" data-file="${esc(f.name)}">${esc(f.name)} <span class="dim">${fmtSize(f.size)}</span></a>`)
-    .join('')
-  // Open the part in a slicer on this computer: its 3MF (in mm, said in the file), else its STL.
-  const printable = fl.find((f) => /\.3mf$/i.test(f.name) && !/_whole\./i.test(f.name)) || fl.find((f) => /\.stl$/i.test(f.name) && !/_whole\./i.test(f.name))
-  if (desktop && printable && window.scan2cad.slicers) {
-    window.scan2cad.slicers().then((list) => {
-      if (!list?.length || detail?.job?.id !== job.id) return
-      $('#d-files').insertAdjacentHTML('beforeend', list.map((s) => `<a href="#" class="slicer" data-slicer="${esc(s.id)}">${esc(t('Open in {app}', { app: s.name }))}</a>`).join(''))
-      for (const a of document.querySelectorAll('#d-files a.slicer')) {
-        a.onclick = (e) => {
-          e.preventDefault()
-          window.scan2cad.openInSlicer(job.id, printable.name, a.dataset.slicer)
-        }
-      }
-    })
-  }
-  if (desktop) {
-    $('#d-files').insertAdjacentHTML('beforeend', `<a href="#" id="d-folder">${esc(t('Open folder'))}</a>`)
-    $('#d-folder').onclick = (e) => {
-      e.preventDefault()
-      window.scan2cad.openJobFolder(job.id)
-    }
-  }
+  renderFiles(job, files)
   showViewer(job, files, result)
   showSections(job, result)
   showAssumptions(job, result)
+  tabAvail.ask = FINISHED.includes(job.status)
   showTree(job)
   // The model from every side first, then the model on the scan, then the deviation map.
   const picRank = (n) => (/_model\.png$/i.test(n) ? 0 : /_views\.png$/i.test(n) ? 1 : 2)
@@ -1101,22 +1481,30 @@ function renderDetail() {
     .sort((a, b) => picRank(a.name) - picRank(b.name))
     .map((f) => `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}" target="_blank"><img loading="lazy" src="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?t=${Date.now()}" alt="${esc(f.name)}"></a>`)
     .join('')
+  const summaryHas = !$('#d-checks').hidden || !$('#d-assume').hidden || $('#d-images').children.length > 0
+  $('#d-summary-empty').hidden = summaryHas
+  tabAvail.summary = summaryHas || FINISHED.includes(job.status)
 
   const rep = files.find((f) => /_REPORT\.md$/.test(f.name))
-  $('#d-report-wrap').hidden = !rep
-  if (rep) fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(rep.name)}`).then((r) => r.text()).then((md) => ($('#d-report').innerHTML = mdToHtml(md)))
+  tabAvail.report = Boolean(rep)
+  $('#d-report').innerHTML = ''
+  if (rep) fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(rep.name)}`).then((r) => r.text()).then((md) => detail?.job?.id === job.id && ($('#d-report').innerHTML = mdToHtml(md)))
+  syncTabs()
 
   const ol = $('#d-log')
   ol.innerHTML = ''
-  for (const l of log) addLogLine(l, false)
+  log.forEach((l, i) => addLogLine(l, false, i))
   ol.scrollTop = ol.scrollHeight
 }
 
-function addLogLine(l, scroll = true) {
+/** One line of the activity: a stage in the app's words, a new run set apart by a rule. */
+function addLogLine(l, scroll = true, index = null) {
   const ol = $('#d-log')
   const li = document.createElement('li')
+  const s = stageOf(l)
   li.className = l.kind || ''
-  li.innerHTML = `<time>${new Date(l.t).toLocaleTimeString()}</time>${esc(l.msg)}`
+  if (s && (s === 'ingest' || EDIT_STAGES.includes(s)) && (index ?? ol.children.length) > 0) li.classList.add('run-start')
+  li.innerHTML = `<time>${new Date(l.t).toLocaleTimeString()}</time>${esc(s ? `▸ ${stageWord(s)}` : l.msg)}`
   const atBottom = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 40
   ol.appendChild(li)
   if (scroll && atBottom) ol.scrollTop = ol.scrollHeight
@@ -1155,12 +1543,12 @@ async function submitFiles(fileList) {
   const files = [...fileList]
   if (!files.length) return
   if (!state.settings.engine.consent) {
-    alert(t('Start the engine first (Set up → step 2).'))
+    notify(t('Start the engine first (Set up → step 2).'), { bad: true })
     return
   }
   const scans = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd)$/i.test(f.name))
   if (!scans.length) {
-    alert(t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.'))
+    notify(t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.'), { bad: true })
     return
   }
   // One job per scan; sidecars (MTL, textures) go with the scan that shares their base name, else the first.
@@ -1191,6 +1579,8 @@ async function submitFiles(fileList) {
   $('#next-tol').value = ''
   $('#next-spray').value = ''
   $('#next-units').value = ''
+  $('#next-broken').value = ''
+  $('#next-clearance-wrap').hidden = true
   $('#next-axes').checked = false
   $('#next-pieces').checked = false
   $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
@@ -1208,39 +1598,58 @@ drop.addEventListener('dragleave', () => drop.classList.remove('over'))
 drop.addEventListener('drop', (e) => {
   e.preventDefault()
   drop.classList.remove('over')
-  submitFiles(e.dataTransfer.files).catch((err) => alert(err.message))
+  document.body.classList.remove('dragging')
+  submitFiles(e.dataTransfer.files).catch(fail)
 })
-// Dropping anywhere on the window works too.
-window.addEventListener('dragover', (e) => e.preventDefault())
+// Enter or Space on the drop area picks files, as a click does.
+drop.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    $('#file').click()
+  }
+})
+// Dropping anywhere on the window works too; the drop area shows it will.
+window.addEventListener('dragover', (e) => {
+  e.preventDefault()
+  if ([...(e.dataTransfer?.types ?? [])].includes('Files')) document.body.classList.add('dragging')
+})
+window.addEventListener('dragleave', (e) => {
+  if (!e.relatedTarget) document.body.classList.remove('dragging')
+})
 window.addEventListener('drop', (e) => {
+  document.body.classList.remove('dragging')
   if (e.target.closest?.('#drop')) return
   e.preventDefault()
-  submitFiles(e.dataTransfer.files).catch((err) => alert(err.message))
+  submitFiles(e.dataTransfer.files).catch(fail)
 })
-$('#file').addEventListener('change', (e) => submitFiles(e.target.files).catch((err) => alert(err.message)))
+$('#file').addEventListener('change', (e) => {
+  submitFiles(e.target.files)
+    .catch(fail)
+    .finally(() => (e.target.value = ''))
+})
 
 // ------------------------------------------------------------------ job buttons
 
-// Cancel and Run again ask first when they would throw work away: a run's paid turns, a finished part's files.
-$('#d-cancel').onclick = () => {
+// Cancel and Build again ask first when they would throw work away: a run's paid turns, a finished part's files.
+$('#d-cancel').onclick = async () => {
   const job = detail?.job
   const turns = job?.usage?.turns ?? 0
-  if (job?.status === 'running' && turns && !confirm(tn(turns, 'Cancel this run after {n} turn of modelling? Its last checkpoint is kept: you can pick up from there.', 'Cancel this run after {n} turns of modelling? Its last checkpoint is kept: you can pick up from there.'))) return
-  api(`/api/jobs/${selected}/cancel`, { method: 'POST' }).then(refresh).catch((e) => alert(e.message))
+  if (job?.status === 'running' && turns && !(await ask(tn(turns, 'Cancel this run after {n} turn of modelling? Its last checkpoint is kept: you can pick up from there.', 'Cancel this run after {n} turns of modelling? Its last checkpoint is kept: you can pick up from there.')))) return
+  api(`/api/jobs/${selected}/cancel`, { method: 'POST' }).then(refresh).catch(fail)
 }
-$('#d-retry').onclick = () => {
+$('#d-retry').onclick = async () => {
   const job = detail?.job
   const ai = state.settings?.pipeline?.useLlm
-  if ((job?.outputs ?? []).length && !confirm(ai ? t('Run this job again? Its STEP, STL and report are replaced, and the AI model is paid for again.') : t('Run this job again? Its STEP, STL and report are replaced.'))) return
-  api(`/api/jobs/${selected}/start`, { method: 'POST' }).then(() => select(selected)).catch((e) => alert(e.message))
+  if ((job?.outputs ?? []).length && !(await ask(ai ? t('Build this part again? Its STEP, STL and report are replaced, and the AI model is paid for again.') : t('Build this part again? Its STEP, STL and report are replaced.'), { ok: t('Build again') }))) return
+  api(`/api/jobs/${selected}/start`, { method: 'POST' }).then(() => select(selected)).catch(fail)
 }
 $('#d-delete').onclick = async () => {
-  if (!confirm(t('Delete this job and its files?'))) return
+  if (!(await ask(t('Delete this job and its files?'), { ok: t('Delete'), danger: true }))) return
   try {
     await api(`/api/jobs/${selected}`, { method: 'DELETE' })
   } catch (e) {
     // Refused (the job is running): say so, and leave the job on screen.
-    return alert(e.message)
+    return fail(e)
   }
   selected = null
   detail = null
@@ -1251,25 +1660,18 @@ $('#d-delete').onclick = async () => {
 
 // ------------------------------------------------------------------ setup
 
-$('#setup-open-settings').onclick = () => openSettings('model')
+// The setup wizard (setup.html) in this window, back here when it is done.
+const openSetup = (choice) => (location.href = `/setup.html?back${choice ? `&choice=${choice}` : ''}`)
+$('#setup-local').onclick = () => openSetup('local')
+$('#setup-cloud').onclick = () => openSetup('cloud')
+$('#l-setup').onclick = () => openSetup()
 $('#l-refresh').onclick = () => loadLocal(true)
-// The full setup (setup.html) in a window of its own; once it was opened, the
-// page reads the settings again when it is back in front.
-let setupOpened = false
-const openSetup = () => {
-  setupOpened = true
-  window.open('/setup.html', '_blank')
-}
-$('#l-setup').onclick = openSetup
-$('#setup-wizard').onclick = openSetup
-window.addEventListener('focus', () => {
-  if (!setupOpened) return
-  setupOpened = false
-  if (localData) loadLocal(true)
-  refresh().catch(() => {})
-})
 $('#setup-skip-model').onclick = async () => {
-  localStorage.setItem('skipModel', '1')
+  try {
+    localStorage.setItem('skipModel', '1')
+  } catch {
+    /* the setting says it too */
+  }
   await api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { useLlm: false } }) })
   refresh()
 }
@@ -1285,8 +1687,12 @@ $('#setup-consent-btn').onclick = async () => {
 }
 
 // ------------------------------------------------------------------ settings
+// Every field applies on Save, which closes the dialog; Cancel, ✕ and Esc ask
+// before dropping changes. Load list keeps only the key it needs, Restart
+// engine only the engine's fields; the tests say they save.
 
 const dlg = $('#settings')
+let snapshot = null
 function fillProviders(sel, value, { skip = [] } = {}) {
   sel.innerHTML = Object.entries(state.providers)
     .filter(([id]) => !skip.includes(id))
@@ -1365,19 +1771,37 @@ function openSettings(tab = 'model') {
   $('#s-mouse').value = mouseStyle()
   showMouseStyle()
   $('#s-test-out').textContent = ''
+  $('#r-test-out').textContent = ''
+  $('#e-msg').textContent = ''
   $('#s-saved').textContent = ''
   showProviderFields()
   fillLanguages()
   setTab(tab)
-  dlg.showModal()
+  snapshot = collectSettings()
+  if (!dlg.open) dlg.showModal()
 }
 function setTab(tab) {
-  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab))
+  document.querySelectorAll('.tabs button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.tab === tab)
+    b.setAttribute('aria-selected', String(b.dataset.tab === tab))
+  })
   document.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab))
 }
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)))
 $('#s-provider').onchange = showProviderFields
 $('#btn-settings').onclick = () => openSettings()
+
+const dirty = () => snapshot && JSON.stringify(collectSettings()) !== JSON.stringify(snapshot)
+async function closeSettings() {
+  if (dirty() && !(await ask(t('Close without saving your changes?'), { ok: t('Discard changes') }))) return
+  dlg.close()
+}
+$('#s-close').onclick = closeSettings
+$('#s-cancel').onclick = closeSettings
+dlg.addEventListener('cancel', (e) => {
+  e.preventDefault()
+  closeSettings()
+})
 
 // Settings, 3D view: the style picked, its mouse and its keys as that program
 // has them (navstyles.js MOUSE_STYLES); in use once saved.
@@ -1390,7 +1814,7 @@ function showMouseStyle() {
 $('#s-mouse').onchange = showMouseStyle
 
 // The language, beside Settings' title: each in its own words; Automatic follows
-// this computer. Chosen, it is saved and the page shown again in it.
+// this computer. Saved with the rest, and the page shown again in it.
 function fillLanguages() {
   const chosen = state.settings.ui?.language ?? 'auto'
   const own = LANGUAGES.find((l) => l.code === pickLanguage('auto', navigator.languages))
@@ -1398,14 +1822,6 @@ function fillLanguages() {
     `<option value="auto">${esc(t('Automatic ({language})', { language: own.name }))}</option>` +
     LANGUAGES.map((l) => `<option value="${l.code}" lang="${l.code}">${esc(l.name)}</option>`).join('')
   $('#s-lang').value = chosen
-}
-$('#s-lang').onchange = async () => {
-  try {
-    await api('/api/settings', { method: 'POST', body: JSON.stringify({ ui: { language: $('#s-lang').value } }) })
-    location.reload()
-  } catch (err) {
-    $('#s-saved').textContent = err.message
-  }
 }
 
 function collectSettings() {
@@ -1427,23 +1843,54 @@ function collectSettings() {
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim() },
-    ui: { mouseStyle: styleName($('#s-mouse').value) },
+    ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value },
     keys: { [prov]: { apiKey: $('#s-key').value, baseUrl: $('#s-base').value.trim() } },
   }
   if (!state.providers[prov]?.local) patch.llm.model = $('#s-model').value.trim()
   else if (prov !== state.settings.llm.provider) patch.llm.model = ''
-  if (patch.pipeline.useLlm) localStorage.removeItem('skipModel')
   return patch
 }
 async function saveSettings() {
-  await api('/api/settings', { method: 'POST', body: JSON.stringify(collectSettings()) })
+  const patch = collectSettings()
+  const relang = patch.ui.language !== (state.settings.ui?.language ?? 'auto')
+  await api('/api/settings', { method: 'POST', body: JSON.stringify(patch) })
+  if (patch.pipeline.useLlm) {
+    try {
+      localStorage.removeItem('skipModel')
+    } catch {
+      /* nothing kept */
+    }
+  }
+  if (relang) return location.reload()
   await refresh()
   applyMouseStyle()
   $('#s-key').value = ''
   showProviderFields()
-  $('#s-saved').textContent = t('Saved')
+  snapshot = collectSettings()
+  if (detail) trackChanges()
 }
-$('#s-save').onclick = () => saveSettings().catch((e) => ($('#s-saved').textContent = e.message))
+$('#s-save').onclick = async () => {
+  try {
+    await saveSettings()
+    dlg.close()
+    notify(t('Saved'))
+  } catch (e) {
+    $('#s-saved').textContent = e.message
+  }
+}
+/** Save part of the settings: what one button needs, the rest left as typed. */
+async function savePart(pick) {
+  const now = collectSettings()
+  const part = pick(now)
+  await api('/api/settings', { method: 'POST', body: JSON.stringify(part) })
+  for (const k of Object.keys(part)) snapshot[k] = now[k]
+  if (part.keys) {
+    $('#s-key').value = ''
+    snapshot.keys = collectSettings().keys
+    state = await api('/api/state')
+    $('#s-key-state').textContent = keyState(state.settings.keys[$('#s-provider').value], state.providers[$('#s-provider').value])
+  }
+}
 
 // The model pickers: a search box over a scrollable list in the page. Picking a
 // model fills the model box; the box still takes any id typed by hand.
@@ -1501,16 +1948,24 @@ function makePicker(prefix) {
 }
 makePicker('s')
 makePicker('r')
+// Listing a provider's models needs its key: that, and nothing else, is saved first.
 $('#s-load-models').onclick = async () => {
-  await saveSettings()
+  try {
+    await savePart((s) => ({ keys: s.keys }))
+  } catch (err) {
+    pickers.s.note.textContent = err.message
+    return
+  }
   pickers.s.load($('#s-provider').value)
 }
-$('#r-load-models').onclick = async () => {
-  await saveSettings()
-  pickers.r.load($('#r-provider').value)
-}
+$('#r-load-models').onclick = () => pickers.r.load($('#r-provider').value)
 $('#s-test').onclick = async () => {
-  await saveSettings()
+  try {
+    await saveSettings()
+  } catch (err) {
+    $('#s-test-out').textContent = err.message
+    return
+  }
   $('#s-test-out').textContent = t('Testing…')
   try {
     const r = await api('/api/test-llm', { method: 'POST', body: JSON.stringify({ which: 'llm' }) })
@@ -1524,7 +1979,12 @@ $('#r-provider').onchange = () => {
   pickers.r.note.textContent = ''
 }
 $('#r-test').onclick = async () => {
-  await saveSettings()
+  try {
+    await saveSettings()
+  } catch (err) {
+    $('#r-test-out').textContent = err.message
+    return
+  }
   $('#r-test-out').textContent = t('Testing…')
   try {
     const r = await api('/api/test-llm', { method: 'POST', body: JSON.stringify({ which: 'reviewer' }) })
@@ -1534,10 +1994,10 @@ $('#r-test').onclick = async () => {
   }
 }
 $('#e-restart').onclick = async () => {
-  await saveSettings()
   $('#e-msg').textContent = t('Restarting…')
-  await api('/api/engine/stop', { method: 'POST' })
   try {
+    await savePart((s) => ({ engine: s.engine }))
+    await api('/api/engine/stop', { method: 'POST' })
     await api('/api/engine/start', { method: 'POST', body: '{}' })
     $('#e-msg').textContent = t('Running')
   } catch (err) {
@@ -1559,13 +2019,21 @@ function connect() {
       renderJobs()
       // Only into the detail on screen: a new job is selected before its detail is loaded (submitFiles).
       if (msg.job.id === selected && detail?.job?.id === msg.job.id) {
-        const wasRunning = detail?.job?.status === 'running'
+        const before = detail.job
         detail.job = msg.job
-        if (wasRunning && msg.job.status !== 'running') select(selected)
+        const wasBusy = ['running', 'queued'].includes(before.status)
+        // A run ending, or reaching the stage where its scan can be shown: the whole detail again.
+        if ((wasBusy && !['running', 'queued'].includes(msg.job.status)) || (msg.job.status === 'running' && before.stage !== msg.job.stage && msg.job.stage === 'model')) select(selected)
+        else if (!wasBusy && msg.job.status === 'running') select(selected)
         else renderDetailHead()
       }
-    } else if (msg.type === 'log' && msg.id === selected) addLogLine(msg.line)
-    else if (msg.type === 'removed') refresh()
+    } else if (msg.type === 'log' && msg.id === selected) {
+      if (detail?.job?.id === msg.id) {
+        detail.log.push(msg.line)
+        renderSteps()
+      }
+      addLogLine(msg.line)
+    } else if (msg.type === 'removed') refresh()
     else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()
   }
@@ -1575,19 +2043,8 @@ function connect() {
   }
 }
 
-function renderDetailHead() {
-  const job = detail.job
-  $('#d-sub').textContent = `${statusWord(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
-  $('#d-bar').style.width = `${job.progress || 2}%`
-  $('#d-cancel').hidden = !['running', 'queued'].includes(job.status)
-  // A job that starts under an open detail: no Run again, and no Delete while it runs.
-  $('#d-retry').hidden = ['running', 'queued'].includes(job.status)
-  $('#d-delete').hidden = job.status === 'running'
-  showHints(job)
-  showPrepare(job)
-}
-
 await refresh()
+await setLevel(state.settings.ui?.level === 'engineer' ? 'engineer' : 'simple', { save: false })
 // A mouse style chosen in the 3D view before it moved into Settings (kept in
 // this browser): carried over once. The old default, Scan2CAD, was written
 // for everyone who opened the view, chosen or not, so it gives way to Fusion.

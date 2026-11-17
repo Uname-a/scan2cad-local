@@ -156,8 +156,9 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   with their values and listed under the view.
 - **Spend limit per run** ($5 by default, Settings → AI model): the model is
   told to wrap up at 80 % and stopped at the limit, the part left as it
-  stood; it applies where the provider says what a call costs (OpenRouter,
-  Anthropic), and the run says when it cannot.
+  stood; it applies where the cost of a call is known (OpenRouter says it,
+  Anthropic's models are priced from its list prices in `llm.js`, a model on
+  this computer costs nothing), and the run says when it cannot.
 - **Ready to print:** a 3MF beside the STL (millimetres, said in the file),
   threads in both made 0.15 mm looser so they print and screw in (Settings;
   the STEP keeps them nominal), and **Open in OrcaSlicer / Bambu Studio /

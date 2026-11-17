@@ -999,8 +999,9 @@ function renderDetail() {
   $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
   if (cut && !$('#d-resume').hidden) {
     const spent = cut.cost ? `, $${cut.cost.toFixed(2)} spent` : ''
-    $('#d-resume').innerHTML =
-      cut.kind === 'edit'
+    $('#d-resume').innerHTML = cut.cancelled
+      ? `<span>This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.</span> <button type="button" id="d-resume-go">Pick up where it stopped</button> <button type="button" id="d-resume-again">Start again</button>`
+      : cut.kind === 'edit'
         ? `<span>The app stopped before this change was made${cut.request?.instruction ? `: <b>${esc(cut.request.instruction)}</b>` : ''}. The part is as it stood.</span> <button type="button" id="d-resume-go">Make the change again</button>`
         : `<span>This run was <b>cut short</b> when the app stopped${cut.turns ? ` after ${cut.turns} turns of modelling${spent}` : ', before modelling began'}. Its last checkpoint is kept.</span> <button type="button" id="d-resume-go">Pick up where it stopped</button> <button type="button" id="d-resume-again">Start again</button>`
     const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch((e) => alert(e.message))
@@ -1167,11 +1168,27 @@ $('#file').addEventListener('change', (e) => submitFiles(e.target.files).catch((
 
 // ------------------------------------------------------------------ job buttons
 
-$('#d-cancel').onclick = () => api(`/api/jobs/${selected}/cancel`, { method: 'POST' }).then(refresh)
-$('#d-retry').onclick = () => api(`/api/jobs/${selected}/start`, { method: 'POST' }).then(() => select(selected)).catch((e) => alert(e.message))
+// Cancel and Run again ask first when they would throw work away: a run's paid turns, a finished part's files.
+$('#d-cancel').onclick = () => {
+  const job = detail?.job
+  const turns = job?.usage?.turns ?? 0
+  if (job?.status === 'running' && turns && !confirm(`Cancel this run after ${turns} turn${turns === 1 ? '' : 's'} of modelling? Its last checkpoint is kept: you can pick up from there.`)) return
+  api(`/api/jobs/${selected}/cancel`, { method: 'POST' }).then(refresh).catch((e) => alert(e.message))
+}
+$('#d-retry').onclick = () => {
+  const job = detail?.job
+  const ai = state.settings?.pipeline?.useLlm
+  if ((job?.outputs ?? []).length && !confirm(`Run this job again? Its STEP, STL and report are replaced${ai ? ', and the AI model is paid for again' : ''}.`)) return
+  api(`/api/jobs/${selected}/start`, { method: 'POST' }).then(() => select(selected)).catch((e) => alert(e.message))
+}
 $('#d-delete').onclick = async () => {
   if (!confirm('Delete this job and its files?')) return
-  await api(`/api/jobs/${selected}`, { method: 'DELETE' })
+  try {
+    await api(`/api/jobs/${selected}`, { method: 'DELETE' })
+  } catch (e) {
+    // Refused (the job is running): say so, and leave the job on screen.
+    return alert(e.message)
+  }
   selected = null
   detail = null
   $('#detail').hidden = true
@@ -1450,7 +1467,8 @@ function connect() {
       if (i >= 0) state.jobs[i] = msg.job
       else state.jobs.unshift(msg.job)
       renderJobs()
-      if (msg.job.id === selected) {
+      // Only into the detail on screen: a new job is selected before its detail is loaded (submitFiles).
+      if (msg.job.id === selected && detail?.job?.id === msg.job.id) {
         const wasRunning = detail?.job?.status === 'running'
         detail.job = msg.job
         if (wasRunning && msg.job.status !== 'running') select(selected)
@@ -1472,6 +1490,9 @@ function renderDetailHead() {
   $('#d-sub').textContent = `${STATUS[job.status] ?? job.status}${job.stage && job.status === 'running' ? ` · ${job.stage}` : ''}${job.usage ? ` · ${job.usage.turns} turns` : ''}`
   $('#d-bar').style.width = `${job.progress || 2}%`
   $('#d-cancel').hidden = !['running', 'queued'].includes(job.status)
+  // A job that starts under an open detail: no Run again, and no Delete while it runs.
+  $('#d-retry').hidden = ['running', 'queued'].includes(job.status)
+  $('#d-delete').hidden = job.status === 'running'
   showHints(job)
   showPrepare(job)
 }

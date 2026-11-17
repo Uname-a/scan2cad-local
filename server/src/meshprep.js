@@ -15,6 +15,38 @@ export const ACCEPTED_EXT = new Set([...MESH_EXT, ...CLOUD_EXT, ...SIDECAR_EXT])
 
 export const ext = (f) => path.extname(f).slice(1).toLowerCase()
 
+/**
+ * Whether a .txt is a point cloud — lines of three or more numbers (x y z, then perhaps normals or colours), split by
+ * spaces, tabs, commas or semicolons — and not a README or notes that happen to sit in the inbox. Reads the start only.
+ */
+export function isPointText(file) {
+  let text
+  let whole
+  try {
+    const fd = fs.openSync(file, 'r')
+    try {
+      const buf = Buffer.alloc(65536)
+      const n = fs.readSync(fd, buf, 0, buf.length, 0)
+      whole = n < buf.length
+      text = buf.subarray(0, n).toString('latin1')
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch {
+    return false
+  }
+  // The last line read may be cut off part way, unless the whole file was read.
+  const lines = text.split(/\r?\n/).slice(0, whole ? undefined : -1).map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && !l.startsWith('//'))
+  const sample = lines.slice(0, 50)
+  if (sample.length < 3) return false
+  const numeric = sample.filter((l) => {
+    const parts = l.split(/[\s,;]+/)
+    return parts.length >= 3 && parts.every((p) => p !== '' && Number.isFinite(Number(p)))
+  })
+  // A header line or two may be words (X Y Z); the rest numbers.
+  return numeric.length >= 3 && numeric.length >= sample.length - 2
+}
+
 /** Read a PLY header: vertex and face counts. */
 export function plyHeader(file) {
   const fd = fs.openSync(file, 'r')

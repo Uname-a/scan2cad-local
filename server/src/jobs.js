@@ -330,8 +330,9 @@ export class JobStore {
   }
 
   remove(id) {
+    // Refused before anything is done: a running job is cancelled by Cancel, never as a side effect of a refused delete.
+    if (this.running?.id === id) throw Object.assign(new Error('This job is running: cancel it first, then delete it.'), { code: 'busy' })
     this.cancel(id)
-    if (this.running?.id === id) throw new Error('Wait for the job to stop first.')
     this.jobs.delete(id)
     fs.rmSync(path.join(this.dir, id), { recursive: true, force: true })
     this.#emit({ type: 'removed', id })
@@ -418,6 +419,9 @@ export class JobStore {
       }
       job.status = cancelled ? 'cancelled' : 'failed'
       job.error = cancelled ? null : err?.message || String(err)
+      // A cancelled run keeps its checkpoint (pipeline.js): offered to pick up, as after the app stopped, so the turns paid for are not lost.
+      const cp = cancelled ? readCheckpointInfo(path.join(this.dir, id)) : null
+      if (cp) job.interrupted = { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null, cancelled: true, at: new Date().toISOString() }
       job.outputs = fs.existsSync(path.join(this.dir, id, 'out')) ? fs.readdirSync(path.join(this.dir, id, 'out')) : []
       this.log(id, cancelled ? 'Cancelled' : `Failed: ${job.error}`, { kind: 'error' })
       this.syslog(`Job ${id} ${job.status}: ${job.error ?? ''}`)

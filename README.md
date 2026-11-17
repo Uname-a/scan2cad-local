@@ -296,7 +296,9 @@ model cannot make leaves the part as it was and says why. It takes up to
   solid is valid, review it once more, and report what is still open.
 - **Spend limit per run**: $5 by default. At 80 % of it the model is told to
   wrap up; at the limit it is stopped and the part is left as it stood. It
-  applies where the provider reports costs (OpenRouter, Anthropic); 0 for none.
+  applies where the cost of a call is known: OpenRouter says it, Anthropic's
+  models are priced from its list prices, and a model on this computer costs
+  nothing; 0 for none.
 - **Show the engine window** to watch the model work in Banana Scan live.
 
 ### Point clouds

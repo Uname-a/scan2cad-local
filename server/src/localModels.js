@@ -629,7 +629,8 @@ export class Ollama {
   async models() {
     const tags = await getJson(`${this.base}/api/tags`)
     const out = []
-    for (const m of (tags?.models ?? []).filter((x) => !/-s2cd+k(:latest)?$/.test(x.name))) {
+    // Not the context variants this app made of them (ensureLoaded): those are the same weights again.
+    for (const m of (tags?.models ?? []).filter((x) => !isOllamaAlias(x.name))) {
       const show = await getJson(`${this.base}/api/show`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: m.name }) }, 5000)
       const info = show?.model_info ?? {}
       const ctxKey = Object.keys(info).find((k) => k.endsWith('.context_length'))
@@ -689,7 +690,7 @@ export class Ollama {
   async ensureLoaded(model, contextTokens, { device = 'gpu' } = {}) {
     await this.start()
     const cpu = device === 'cpu'
-    const alias = `${model.replace(/:.*$/, '')}-s2c${Math.round(contextTokens / 1024)}k${cpu ? '-cpu' : ''}`
+    const alias = ollamaAlias(model, contextTokens, cpu)
     const have = await getJson(`${this.base}/api/tags`)
     if (!(have?.models ?? []).some((m) => m.name === alias || m.name === `${alias}:latest`)) {
       const r = await fetch(`${this.base}/api/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: alias, from: model, parameters: { num_ctx: contextTokens, ...(cpu ? { num_gpu: 0 } : {}) }, stream: false }) })
@@ -697,6 +698,21 @@ export class Ollama {
     }
     return { baseUrl: this.baseUrl(), model: alias }
   }
+}
+
+/**
+ * The name of this app's variant of an Ollama model at a context size: the model's whole name, tag and all, so two
+ * sizes of one model (qwen3:14b, qwen3:8b) get variants of their own — qwen3-14b-s2c32k — and never share one.
+ * ":latest" is left out, as Ollama does, which keeps the names made before.
+ */
+export function ollamaAlias(model, contextTokens, cpu = false) {
+  const base = String(model).replace(/:latest$/, '').replace(/[^\w.-]+/g, '-')
+  return `${base}-s2c${Math.round(contextTokens / 1024)}k${cpu ? '-cpu' : ''}`
+}
+
+/** A variant ollamaAlias made, as Ollama lists it. */
+export function isOllamaAlias(name) {
+  return /-s2c\d+k(-cpu)?(:latest)?$/.test(String(name))
 }
 
 // ---------------------------------------------------------------- LM Studio

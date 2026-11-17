@@ -146,7 +146,11 @@ export async function runPipeline(job, ctx) {
   // Picked up where the app's stopping cut it short: from the checkpoint that run left (checkpoint.json).
   const resume = job.resume ? readCheckpoint(job.dir) : null
   // A run starts clean: nothing the last run made may pass for this one's.
-  if (!resume) clearRun(job.dir)
+  if (!resume) {
+    clearRun(job.dir)
+    // A checkpoint an earlier run kept (cancelled) is not this run's to pick up from.
+    dropCheckpoint(job.dir)
+  }
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
   const call = (tool, args) => engine.call(tool, args, { signal })
@@ -167,11 +171,12 @@ export async function runPipeline(job, ctx) {
     await engine.ensurePage()
     await call('session_reset', { discard: true })
     await call('project_load', { path: resume.project, discard: true })
-    log(`Picked up where the app stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
     try {
       return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
     } finally {
-      dropCheckpoint(job.dir)
+      // Cancelled: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
+      if (!signal?.aborted) dropCheckpoint(job.dir)
     }
   }
 
@@ -403,7 +408,8 @@ export async function runPipeline(job, ctx) {
   try {
     return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null })
   } finally {
-    dropCheckpoint(job.dir)
+    // Cancelled: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
+    if (!signal?.aborted) dropCheckpoint(job.dir)
   }
 }
 

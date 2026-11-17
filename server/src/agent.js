@@ -331,6 +331,12 @@ export async function runAgent(opts) {
   fs.mkdirSync(overflowDir, { recursive: true })
   const transcript = fs.createWriteStream(path.join(workDir, 'transcript.jsonl'), { flags: 'a' })
   const record = (o) => transcript.write(`${JSON.stringify({ t: new Date().toISOString(), ...o })}\n`)
+  // The run returns only once the transcript is on disk and closed: whoever reads it next (the job, a test) reads all of it.
+  const closeTranscript = () =>
+    new Promise((resolve) => {
+      transcript.once('close', resolve)
+      transcript.end()
+    })
 
   const usage = { input: 0, output: 0, cost: 0, costKnown: true, turns: 0 }
   const opening = { role: 'user', content: [{ type: 'text', text: opts.context }] }
@@ -645,11 +651,11 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
       }
     }
   } catch (err) {
-    transcript.end()
+    await closeTranscript()
     if (err.code === 'cancelled') throw err
     return { finish, usage, stoppedBy, error: err.message || String(err) }
   }
-  transcript.end()
+  await closeTranscript()
   return { finish, usage, stoppedBy }
 }
 

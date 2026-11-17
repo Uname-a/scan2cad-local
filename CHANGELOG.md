@@ -38,6 +38,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   beam got nothing back for are left out, and it is read in metres whatever
   units the job says. It then goes the way of any point cloud. Banana Scan
   opens PTX itself as well, as a surface made from each scan's grid.
+  A point cloud in metres was wrapped without the check that the wrap
+  covers all of it (its size was compared in metres with the wrap's in
+  millimetres): now compared in millimetres.
 - **Banana Scan moved on** to b32977a: PTX scans open as the scan, each
   scan's grid made a surface as it is read (its pull request 23).
 - **The jobs list, uploads, delete and the first minute** (AUDIT U2–U4,

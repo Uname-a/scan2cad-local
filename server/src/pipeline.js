@@ -214,8 +214,7 @@ export async function runPipeline(job, ctx) {
   const units = chooseUnits(cloud ? picked.cloud : scanFile, job.units)
   result.units = units
   if (units.units !== 'mm') log(`Units: ${units.units} (${units.from}); scaled to millimetres on opening`)
-  // A point cloud's spacing was read in the file's units: the wrap's gaps are in millimetres.
-  if (cloud) cloud.spacing *= MM_PER[units.units] ?? 1
+  if (cloud) cloudInMm(cloud, units.units)
   const opened = await call('scan_open', { path: scanFile, discard: true, units: units.units })
   result.scan = opened.json?.scan ?? null
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
@@ -995,6 +994,7 @@ export async function deviationReadings({ dir, T, tryCall, log = () => {} }) {
  * one is kept, provided it is one closed skin spanning the whole cloud.
  */
 export async function wrapCloud({ cloud, call, tryCall, log }) {
+  // cloud.spacing and cloud.bounds in millimetres (cloudInMm), as the engine answers.
   const g0 = Math.max(0.5, 10 * cloud.spacing)
   const gaps = [1, 2, 3, 5, 8].map((m) => Number((m * g0).toFixed(2)))
   const tries = []
@@ -1028,6 +1028,21 @@ export async function wrapCloud({ cloud, call, tryCall, log }) {
   await call('mesh_use_edited', {})
   log(`Wrapped the point cloud: one closed skin, ${ins.triangles} triangles, gaps under ${pick.gap} mm bridged`)
   return { gap: pick.gap, tries, triangles: ins.triangles, volume: ins.volume, bridged: pick.bridged }
+}
+
+/**
+ * A point cloud's spacing and box, read in the file's units, in millimetres:
+ * the wrap's gaps and the engine's bounds are. Its points (cloud.data) stay in
+ * the file's units, as the file closed from them is opened in those. A cloud
+ * in metres (every PTX) had its box compared in metres with the wrap's in
+ * millimetres, and any wrap passed for spanning it.
+ */
+export function cloudInMm(cloud, units) {
+  const mm = MM_PER[units] ?? 1
+  cloud.spacing *= mm
+  const b = cloud.bounds
+  if (b) cloud.bounds = { min: b.min.map((v) => v * mm), max: b.max.map((v) => v * mm), size: b.size.map((v) => v * mm) }
+  return cloud
 }
 
 function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps }) {

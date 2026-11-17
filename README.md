@@ -244,7 +244,10 @@ surface (normals from the file, or estimated from each point's neighbours),
 and Banana Scan wraps one closed skin round them. The wrap's gap widens until
 the skin stops changing, so it never falls into the part through a hole in the
 scan; narrow grooves and the insides of tight bends can be bridged over, and
-the report says how much was. A mesh export from Revo Scan keeps the most
+the report says how much was. A cloud with a side never scanned — the end a
+part stood on — lets any wrap inside; with normals in the file (Revo Scan
+writes them) it is then closed here instead, across that side, and the
+report says how much surface was drawn where there were no points. A mesh export from Revo Scan keeps the most
 detail where you have the choice.
 
 ## Honest limits

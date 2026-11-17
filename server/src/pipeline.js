@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { cloudToSplats } from './pointcloud.js'
+import { closeCloud, writeMeshStl } from './closecloud.js'
 import { checkStl } from './verify.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
@@ -186,13 +187,37 @@ export async function runPipeline(job, ctx) {
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
   if (cloud) {
     stage('wrap', 10)
-    const w = await wrapCloud({ cloud, call, tryCall, log })
+    let w = null
+    try {
+      w = await wrapCloud({ cloud, call, tryCall, log })
+    } catch (err) {
+      // A side never scanned (the end it stood on) lets the wrap's ball inside. With the
+      // file's normals the cloud is closed here instead (closecloud.js), across that side.
+      if (cloud.normals !== 'file' || signal?.aborted) throw err
+      log(`${err.message.split(':')[0]}. Closing it by its normals instead`)
+      const closed = closeCloud(cloud.data)
+      const file = path.join(inputDir, `${safeName(picked.cloud)}-closed.stl`)
+      writeMeshStl(file, closed)
+      const reopened = await call('scan_open', { path: file, discard: true, units: units.units })
+      const mm = MM_PER[units.units] ?? 1
+      w = { closed: true, triangles: closed.triangles.length / 3, cell: Number((closed.cell * mm).toFixed(3)), inferred: Number((closed.inferredArea * mm * mm).toFixed(0)) }
+      result.scan = reopened.json?.scan ?? result.scan
+      result.scanFile = path.basename(file)
+      log(`Closed the point cloud: ${w.triangles.toLocaleString('en')} triangles, ${w.inferred} mm² drawn where there were no points`)
+    }
     result.cloud.wrap = w
     result.scan = { ...result.scan, triangles: w.triangles }
-    result.prep.push({
-      step: `meshed the point cloud (${cloud.points.toLocaleString('en')} points, normals ${cloud.normals === 'file' ? 'from the file' : 'estimated'}) by wrapping it, gaps under ${w.gap} mm bridged`,
-      note: w.bridged > 0 ? `${w.bridged.toFixed(0)} mm² bridged where the scan had no points: inferred surface` : undefined,
-    })
+    result.prep.push(
+      w.closed
+        ? {
+            step: `meshed the point cloud (${cloud.points.toLocaleString('en')} points, normals from the file) by closing it round its normals, on a ${w.cell} mm grid`,
+            note: w.inferred > 0 ? `${w.inferred} mm² closed over where the scan had no points — a side never scanned, such as the end it stood on: inferred surface` : undefined,
+          }
+        : {
+            step: `meshed the point cloud (${cloud.points.toLocaleString('en')} points, normals ${cloud.normals === 'file' ? 'from the file' : 'estimated'}) by wrapping it, gaps under ${w.gap} mm bridged`,
+            note: w.bridged > 0 ? `${w.bridged.toFixed(0)} mm² bridged where the scan had no points: inferred surface` : undefined,
+          },
+    )
   }
 
   // ---- inspect
@@ -666,11 +691,34 @@ export async function runEdit(job, request, ctx) {
  * the deviation readings and the feature tree, then the verdict and the
  * report. isMet(target) says whether the plan's whole verdict may be claimed.
  */
+/**
+ * The AI model may re-align the part while it models it (align_datum, a
+ * symmetry plane): the model is then in new axes, and the run's frame and
+ * the scan's points saved before it would put hints, the prepare box and the
+ * points in the 3D view where the part no longer is. The engine's alignment
+ * now is read back; when it moved, the frame follows it and the points are
+ * exported again (finishPart does, finding them gone).
+ */
+export async function followRealignment({ dir, result, tryCall, log = () => {} }) {
+  if (!result.frame) return false
+  const now = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan?.appliedAlignment
+  if (!now) return false
+  const f = frameOf({ appliedAlignment: now }, result.frame.mmPerUnit)
+  const moved = f.rotation.some((r, i) => Math.abs(r - result.frame.rotation[i]) > 1e-5) || f.translation.some((t, i) => Math.abs(t - result.frame.translation[i]) > 1e-4)
+  if (!moved) return false
+  result.frame = f
+  result.realigned = true
+  fs.rmSync(path.join(dir, 'scan-points.ply'), { force: true })
+  log('The part was re-aligned while it was modelled: its axes, and the scan shown with it, follow')
+  return true
+}
+
 export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
   const show = async (body, visible) => pc && tryCall('reverse_body_set', { body, visible }, { quiet: true })
+  await followRealignment({ dir, result, tryCall, log })
   // ---- review
   stage('review', 88)
   const review = await tryCall('reverse_body_review', { tolerance: T, picture: true, inline: true, places: 8, ...(pc ? { bodies: [pc.whole] } : {}) })
@@ -856,7 +904,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     job.tolerance ? `The user's tolerance T: ±${job.tolerance} mm.` : `No tolerance given: choose T as the guide says. The pipeline's own estimate was ±${tol.T} mm (${tol.why}).`,
     `Budget: about ${maxSteps} turns.`,
     '',
-    result.cloud ? `This scan came as a point cloud (${result.cloud.points} points); it was wrapped into one closed skin, gaps under ${result.cloud.wrap?.gap} mm bridged — so narrow grooves and the insides of tight bends may be filled over: treat them as uncertain.` : '',
+    result.cloud ? (result.cloud.wrap?.closed ? `This scan came as a point cloud (${result.cloud.points} points) with a side never scanned; it was closed into one skin by its normals, ${result.cloud.wrap.inferred} mm² drawn across where there were no points (flat or gently curved): treat that side as inferred, and model it from the part's form.` : `This scan came as a point cloud (${result.cloud.points} points); it was wrapped into one closed skin, gaps under ${result.cloud.wrap?.gap} mm bridged — so narrow grooves and the insides of tight bends may be filled over: treat them as uncertain.`) : '',
     'Repairs already done on the mesh:',
     result.prep.length ? result.prep.map((p) => `- ${p.step}${p.note ? ` (${p.note})` : ''}`).join('\n') : '- none',
     '',

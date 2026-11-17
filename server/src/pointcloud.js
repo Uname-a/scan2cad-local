@@ -468,5 +468,6 @@ export function cloudToSplats(input, outFile, { maxPoints = 1_500_000, log = () 
   // and one size for all leaves the flats full of holes the wrap falls through.
   const radii = localRadii(cloud.positions, cloud.count, 6)
   writeSplatStl(outFile, cloud.positions, cloud.normals, cloud.count, radii)
-  return { file: outFile, points: cloud.count, read: cloud.thinnedFrom ?? cloud.count, normals: normalsFrom, spacing, bounds: bounds(cloud.positions, cloud.count) }
+  // The points themselves too: closecloud.js closes them here when the engine's wrap cannot.
+  return { file: outFile, points: cloud.count, read: cloud.thinnedFrom ?? cloud.count, normals: normalsFrom, spacing, bounds: bounds(cloud.positions, cloud.count), data: { positions: cloud.positions, normals: cloud.normals, count: cloud.count } }
 }

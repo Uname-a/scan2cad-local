@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A point cloud with a side never scanned** (the end a part stood on) is
+  closed by its normals when the wrap cannot settle, across that side, and
+  the area drawn where there were no points is reported as inferred.
+  Before, it failed: the wrap's ball got in through the opening.
+- **A part re-aligned by the AI model while it models it:** the run's axes
+  and the scan's points in the 3D view follow it. Before, the points stood
+  where the part had been, and hints and the prepare box were placed by
+  the old axes.
 - **Reference bench** (`server/bench`): five parts of known shape made into
   MetroY-like scans — noise, marker dots, unseen faces, a broken end, a
   point cloud — run through the app, each model scored on its true sizes,

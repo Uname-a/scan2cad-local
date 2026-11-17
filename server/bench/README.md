@@ -70,9 +70,10 @@ angle, in any units, is measured where it is.
 | Built-in route (no AI model) | 6 of 29 | $0 | 5 min |
 | GPT-6.1 Sol (OpenRouter) | 29 of 29, every surface within ±0.1 mm | $1.80 | 16 min |
 
-The shaft failed in both: a point cloud whose end was not scanned does
-not wrap (FEATURES, Fix 1). The four parts that ran are too easy for a
-frontier model to tell models apart; harder parts are to come (Fix 3).
+The shaft failed in both: a point cloud whose end was not scanned did
+not wrap. Since it is closed by its normals, GPT-6.1 Sol gets its 6 of 6
+sizes too ($0.54), 35 of 35 in all. The parts are now too easy for a frontier model to tell models apart; harder parts are to
+come (FEATURES, Fix 2).
 
 ## Writing a reference.json
 

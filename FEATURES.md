@@ -14,7 +14,10 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - Point clouds: PLY without faces, **ASC, XYZ, PTS**, with nothing to install.
   Normals come from the file or are estimated. The cloud is wrapped into one
   closed skin at the narrowest gap that holds, and the bridged area is
-  reported.
+  reported. A cloud with a side never scanned (the end a part stood on),
+  which no wrap can close, is closed here by its normals — inside where the
+  points' winding number says so — across that side, and the area drawn
+  where there were no points is reported as inferred.
 - Per scan: a description (material, process, known sizes, what the scanner
   missed) and a tolerance, taken over the defaults.
 
@@ -215,7 +218,8 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   First runs, 17 November 2026: GPT-6.1 Sol 29 of 29 sizes in tolerance on
   the four parts that ran, every surface within ±0.1 mm, the unscanned bore
   and the broken-off eye rebuilt, for $1.80 in all; the built-in route 6 of
-  29, holes left out. The shaft fails before modelling (Fix 1).
+  29, holes left out. The shaft failed before modelling; since its point cloud is closed by its
+  normals, GPT-6.1 Sol gets its 6 of 6 sizes too ($0.54): 35 of 35 in all.
 
 ## To do, in order of priority
 
@@ -232,11 +236,12 @@ Found in a review of the project on 16 November 2026, after the features above w
 
 | # | What | Where | Notes |
 |---|---|---|---|
-| 1 | **A point cloud whose end was not scanned does not wrap** | app, engine | Found by the bench (the shaft, scanned standing on its Ø20 end). The wrap's ball gets in through any opening wider than its gap and carves the inside away, so no gap settles (25 → 3,375 mm³ against 7,890). Close a large open border flat before wrapping, or wrap from outside only. A MetroY point cloud of a part stood on the table is the usual case. |
-| 2 | **The built-in route leaves holes out and takes its depth from the scan's span** | app | Found by the bench: on the five parts it gets 2 of 8 sizes on the plate, none of the holes. It sketches only a section's largest loop, so holes and bores are filled in, and extrudes the span of the scan's bounds, noise included (+0.1 mm on the plate). Sketch the inner loops as holes; take the depth from the faces fitted. |
-| 3 | **Harder reference parts** | app | GPT-6.1 Sol scores 100 % on all four bench parts that run, so the bench cannot yet tell a better model or change from a worse one there. Add parts with rounds and chamfers, draft, a thread, a freeform face, a thin rib, and a scan with a doubled skin. |
+| 1 | **The built-in route leaves holes out and takes its depth from the scan's span** | app | Found by the bench: on the five parts it gets 2 of 8 sizes on the plate, none of the holes. It sketches only a section's largest loop, so holes and bores are filled in, and extrudes the span of the scan's bounds, noise included (+0.1 mm on the plate). Sketch the inner loops as holes; take the depth from the faces fitted. |
+| 2 | **Harder reference parts** | app | GPT-6.1 Sol scores 100 % on all five bench parts, so the bench cannot yet tell a better model or change from a worse one there. Add parts with rounds and chamfers, draft, a thread, a freeform face, a thin rib, and a scan with a doubled skin. |
 
 Done since the review:
+- **A part re-aligned while it is modelled** (found by the bench): when the AI model turns the part to new axes (align_datum, a symmetry plane), the run's frame and the scan's points shown with the part now follow it. Before, the points in the 3D view stood where the part had been — the shaft's end for end — and hints and the prepare box were placed by the old axes.
+- **A point cloud whose end was not scanned** (was Fix 1, found by the bench): closed by its normals when the wrap cannot settle. The bench's shaft, which failed in every run, now closes in under 2 s to within 0.3 % of its volume, the unscanned Ø20 end drawn across.
 - **Bores capped by hole filling** (found by the bench): a through hole whose end face was not scanned came out domed over — the patch carried the bore's wall up and out of its top face, 1 mm proud on the plate (7.06 mm for 6), the holes filled in. Its rim is now told by the bore's wall round it and left open: the plate's fit went from 51.7 % to 90.9 %.
 - **Reference parts to test against** (was Next 1): `server/bench`.
 - **Scan check warnings** (was Next 1).

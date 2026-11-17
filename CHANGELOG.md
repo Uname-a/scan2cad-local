@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Reference bench** (`server/bench`): five parts of known shape made into
+  MetroY-like scans — noise, marker dots, unseen faces, a broken end, a
+  point cloud — run through the app, each model scored on its true sizes,
+  on the true surface and its volume; real scans join with sizes measured
+  by calipers, and runs compare side by side.
+- **A bore's open end is no longer capped:** where the face a through hole
+  ends in was not scanned (the underside a part stood on), filling small
+  holes domed the bore over and up out of its top face — 1 mm proud on the
+  bench's plate. Such a rim is now told by the bore's wall round it and
+  left open, and the report says how many.
 - **Scan check warnings** before modelling: a doubled skin (two passes not
   aligned), faces out of parallel, a bowed face; shown at the top of the
   job and in the report. The cost on the results page has its dollar sign

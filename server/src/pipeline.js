@@ -15,6 +15,7 @@ import { checkStl } from './verify.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
+import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
 import { partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
@@ -250,10 +251,15 @@ export async function runPipeline(job, ctx) {
   // The holes to fill: the job's own size (Prepare the scan), else the settings'.
   const fillUnder = job.prepare?.fillHolesMm ?? s.pipeline.fillHolesUnderMm
   if (fillUnder > 0 && (inspect?.holes?.holes ?? 0) > 0) {
-    const r = await tryCall('mesh_fill_holes', { size: fillUnder, patch: 'curved' })
-    if (r) {
+    // The open end of a bore is left open (holes.js): a patch there domes up the bore and out of its face.
+    const r = await fillScanHoles({ dir: job.dir, size: fillUnder, tryCall, log })
+    if (r?.filled) {
       edited = true
-      result.prep.push({ step: `filled scan holes under ${fillUnder} mm`, holes: inspect.holes.holes, note: 'missing data patched on the mesh only; the model infers larger gaps from the part itself' })
+      result.prep.push({ step: `filled scan holes under ${fillUnder} mm`, holes: r.filled, note: 'missing data patched on the mesh only; the model infers larger gaps from the part itself' })
+    }
+    if (r?.bores.length) {
+      const n = r.bores.length
+      result.prep.push({ step: `left ${n} open end${n === 1 ? '' : 's'} of bores open`, note: "where the face a bore ends in was not scanned, its rim is a small hole: filled, it would cap the bore and dome up out of it" })
     }
   }
   // Smoothing the scan's scatter (Prepare the scan): sharp edges kept, each point moved a little at most.

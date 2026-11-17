@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { box, cyl, diff, compile, meshOf, volumeOf, sampleSurface, inRegion, rotationOf, applyRot } from '../bench/shapes.js'
+import { meshFromIndexed, thickness, gap, extent, diameter, spacing, distanceTo, fitCircle, meshVolume } from '../bench/measure.js'
+import { makeScan, posedDim, truthOf } from '../bench/parts.js'
+import { scoreDims } from '../bench/score.js'
+import { table } from '../bench/table.js'
+
+const z = [0, 0, 1]
+const plate = (r = 3) => diff(box([-20, -10, 0], [20, 10, 5]), cyl('z', [-12, 0, 0], r, -1, 6), cyl('z', [12, 0, 0], r, -1, 6))
+const meshed = (part, h = 0.25) => meshFromIndexed(meshOf(compile(part), [-20, -10, 0], [20, 10, 5], h))
+
+test('a meshed part winds outward and keeps its volume', () => {
+  const m = meshOf(compile(plate()), [-20, -10, 0], [20, 10, 5], 0.25)
+  const want = 40 * 20 * 5 - 2 * Math.PI * 9 * 5
+  const got = volumeOf(m)
+  assert.ok(got > 0)
+  assert.ok(Math.abs(got - want) / want < 0.003, `${got} vs ${want}`)
+})
+
+test('sizes measured on a mesh: thickness, gap, extent, diameter, spacing', () => {
+  const M = meshed(plate())
+  assert.ok(Math.abs(thickness(M, [0, 0, 2.5], z) - 5) < 0.005)
+  assert.ok(Math.abs(extent(M, [0, 5, 2.5], [1, 0, 0]) - 40) < 0.005)
+  // Through the hole along x: the empty stretch is the hole's width.
+  assert.ok(Math.abs(gap(M, [-12, 0, 2.5], [1, 0, 0]) - 6) < 0.02)
+  const d = diameter(M, [-12, 0, 2.5], z, { expect: 6 })
+  assert.ok(Math.abs(d.diameter - 6) < 0.02)
+  assert.ok(Math.hypot(d.centre[0] + 12, d.centre[1]) < 0.01)
+  assert.ok(Math.abs(spacing(M, { at: [-12, 0, 2.5], axis: z, expect: 6 }, { at: [12, 0, 2.5], axis: z, expect: 6 }) - 24) < 0.01)
+  // A boss from outside.
+  const B = meshFromIndexed(meshOf(compile(cyl('z', [0, 0, 0], 7, 0, 10)), [-7, -7, 0], [7, 7, 10], 0.25))
+  assert.ok(Math.abs(diameter(B, [0, 0, 5], z, { side: 'outer', expect: 14 }).diameter - 14) < 0.02)
+  // Nothing there: no diameter.
+  assert.equal(diameter(M, [0, 0, 2.5], z, { expect: 6 }), null)
+})
+
+test('a circle fitted through points, a stray point dropped', () => {
+  const pts = Array.from({ length: 40 }, (_, i) => [3 + 5 * Math.cos(i / 6), -2 + 5 * Math.sin(i / 6)])
+  pts.push([3, 9])
+  const c = fitCircle(pts)
+  assert.ok(Math.abs(c.r - 5) < 1e-6 && Math.abs(c.cx - 3) < 1e-6 && Math.abs(c.cy + 2) < 1e-6)
+})
+
+test('distance from points to a mesh, and nothing past its reach', () => {
+  const M = meshed(box([-20, -10, 0], [20, 10, 5]))
+  const near = distanceTo(M, 2)
+  assert.ok(Math.abs(near([0, 0, 6]) - 1) < 1e-3)
+  assert.equal(near([0, 0, 2.5]), Infinity) // inside, 2.5 from the nearest face: past reach
+  assert.equal(near([0, 0, 9]), Infinity)
+  assert.ok(Math.abs(meshVolume(M) - 4000) < 5)
+})
+
+test('sizes scored: right sizes pass, a wrong hole fails, the alignment undone', () => {
+  const ref = { dims: [
+    { name: 'Thickness', kind: 'thickness', at: [0, 0, 2.5], dir: z, value: 5 },
+    { name: 'Hole', kind: 'diameter', side: 'inner', at: [-12, 0, 2.5], axis: z, value: 6 },
+    { name: 'Spacing', kind: 'spacing', a: { at: [-12, 0, 2.5], axis: z }, b: { at: [12, 0, 2.5], axis: z }, value: 24 },
+    { name: 'Calipers to come', kind: 'thickness', at: [5, 5, 2.5], dir: z, value: null },
+  ] }
+  const good = scoreDims(meshed(plate()), ref, { T: 0.05 })
+  assert.deepEqual(good.map((d) => d.pass), [true, true, true, null])
+  assert.ok(Math.abs(good[3].measured - 5) < 0.01)
+  const bad = scoreDims(meshed(plate(3.2)), ref, { T: 0.05 })
+  assert.equal(bad[1].pass, false)
+  assert.ok(Math.abs(bad[1].error - 0.4) < 0.03)
+  // The model in a run's axes: the scan turned and moved by the alignment.
+  const R = rotationOf([30, -20, 65])
+  const t = [5, -7, 40]
+  const m = meshOf(compile(plate()), [-20, -10, 0], [20, 10, 5], 0.25)
+  const P = m.positions
+  for (let i = 0; i < P.length; i += 3) {
+    const q = applyRot(R, [P[i], P[i + 1], P[i + 2]])
+    for (let k = 0; k < 3; k++) P[i + k] = q[k] + t[k]
+  }
+  const turned = scoreDims(meshFromIndexed(m), ref, { T: 0.05, frame: { rotation: R, translation: t, mmPerUnit: 1 } })
+  assert.deepEqual(turned.map((d) => d.pass), [true, true, true, null])
+})
+
+test('a part in inches: sizes in its units, measured on a model in millimetres', () => {
+  const ref = { dims: [{ name: 'Thickness', kind: 'thickness', at: [0, 0, 0.1], dir: z, value: 5 / 25.4 }] }
+  const s = scoreDims(meshed(plate()), ref, { T: 0.05, frame: { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], mmPerUnit: 25.4 } })
+  assert.equal(s[0].pass, true)
+})
+
+test('a made scan: the faces it stood on left open, dots proud, noise, moved where it sat', () => {
+  const def = {
+    part: plate(),
+    bounds: [[-20, -10, 0], [20, 10, 5]],
+    cell: 0.3,
+    hidden: [{ normal: [0, 0, -1], minDot: 0.9 }],
+    markers: [{ at: [0, 5, 5], normal: z, d: 6 }],
+    pose: { rotate: [0, 0, 0], move: [0, 0, 100] },
+    seed: 3,
+    dims: [],
+  }
+  const s = makeScan(def)
+  const P = s.positions
+  let low = 0
+  let dot = 0
+  let flatTop = []
+  for (let i = 0; i < P.length; i += 3) {
+    const zz = P[i + 2] - 100
+    if (zz < 0.2) low++
+    const r = Math.hypot(P[i], P[i + 1] - 5)
+    if (r < 2 && zz > 4.5) dot = Math.max(dot, zz)
+    if (Math.hypot(P[i], P[i + 1] + 5) < 2 && zz > 4.5) flatTop.push(zz - 5)
+  }
+  // The bottom face is gone; only the rim of the sides reaches down there.
+  assert.ok(low < 0.05 * (P.length / 3), `${low} low points`)
+  assert.ok(dot > 5.06 && dot < 5.2, `dot top ${dot}`)
+  const sd = Math.sqrt(flatTop.reduce((a, x) => a + x * x, 0) / flatTop.length)
+  assert.ok(sd > 0.005 && sd < 0.03, `noise ${sd}`)
+  const truth = truthOf(def, 1)
+  assert.ok(truth.some((t) => t.where === 'hidden') && truth.some((t) => t.where === 'seen'))
+})
+
+test('regions the scanner did not see, and dimensions moved with the part', () => {
+  assert.equal(inRegion([0, 0, 0], [0, 0, -1], [{ normal: [0, 0, -1] }]), true)
+  assert.equal(inRegion([0, 0, 0], [0, 0, 1], [{ normal: [0, 0, -1] }]), false)
+  assert.equal(inRegion([0, 0, 5], [1, 0, 0], [{ inCyl: { axis: 'z', at: [0, 0, 0], r: 2, from: 4, to: 6 } }]), true)
+  const d = posedDim({ kind: 'diameter', at: [1, 0, 0], axis: z }, { rotate: [0, 0, 90], move: [10, 0, 0] })
+  assert.ok(Math.hypot(d.at[0] - 10, d.at[1] - 1, d.at[2]) < 1e-9)
+  assert.ok(Math.abs(d.axis[2] - 1) < 1e-9)
+})
+
+test('the true surface sampled: only the part\'s outside, not inner faces', () => {
+  const { points } = sampleSurface(plate(), 1)
+  const F = compile(plate())
+  assert.ok(points.length > 500)
+  assert.ok(points.every((p) => Math.abs(F(...p)) < 1e-6))
+  // The holes' cylinder caps (outside the plate) are not kept.
+  assert.ok(!points.some((p) => p[2] < -0.5 || p[2] > 5.5))
+})
+
+test('results as a table, one run and two compared', () => {
+  const part = (cost) => ({ part: 'plate', status: 'done', seconds: 125, cost: cost === null ? null : { usd: cost, known: true }, dims: [{ name: 'Hole', value: 6.6, measured: 6.5, error: -0.1, tol: 0.05, pass: false }], surface: { fit: 0.98, cover: { seen: 0.97, hidden: 0.5 }, volume: { error: 0.012 } } })
+  const one = table([{ label: 'a', model: 'built-in', parts: [part(null)] }])
+  assert.match(one, /plate\s+done\s+0\/1/)
+  assert.match(one, /Hole — 6.6 wanted, 6.5 measured/)
+  const two = table([{ label: 'a', model: 'x', parts: [part(null)] }, { label: 'b', model: 'y', parts: [part(0.5)] }])
+  assert.match(two, /b\s+plate/)
+  assert.match(two, /\$0\.50/)
+})

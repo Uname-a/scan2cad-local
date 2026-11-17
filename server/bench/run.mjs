@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The reference bench: runs reference parts through a running Scan2CAD Local
+// and scores each model against the sizes the part truly has.
+//
+//   node bench/run.mjs [--port 8470] [--token <api token>] [--label <name>]
+//                      [--settings '<json>'] [--out <folder>] [--timeout <min>]
+//                      [part ...]
+//   node bench/run.mjs --compare <results.json> <results.json> ...
+//
+// A part is a synthetic one by name (bench/parts.js: plate, bracket, shaft,
+// flange, link — made by bench/make.mjs when missing) or a folder holding a
+// reference.json (a real scan with sizes measured by calipers). With none
+// named, every synthetic part runs. --settings is applied for the run and
+// put back after: '{"pipeline":{"useLlm":false}}' for the built-in route, or
+// another model. Results are written to testdata/bench-results.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { PARTS } from './parts.js'
+import { DEFAULT_DIR, makePart } from './make.mjs'
+import { meshFromStl } from './measure.js'
+import { scoreDims, scoreSurface } from './score.js'
+import { table } from './table.js'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const RESULTS = path.resolve(HERE, '../../testdata/bench-results')
+const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting'])
+
+function args(argv) {
+  const o = { port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, label: null, settings: null, out: RESULTS, timeout: 60, parts: [], compare: null }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--compare') o.compare = argv.slice(i + 1)
+    else if (a.startsWith('--')) {
+      const v = argv[++i]
+      if (v === undefined) throw new Error(`${a} needs a value`)
+      if (a === '--settings') o.settings = JSON.parse(v)
+      else if (a === '--port' || a === '--timeout') o[a.slice(2)] = Number(v)
+      else if (['--token', '--label', '--out'].includes(a)) o[a.slice(2)] = v
+      else throw new Error(`Unknown option ${a}`)
+    } else o.parts.push(a)
+    if (o.compare) break
+  }
+  return o
+}
+
+/** The reference.json of a part named, making a synthetic one when it is not there yet. */
+export function findReference(name) {
+  if (fs.existsSync(path.join(name, 'reference.json'))) return path.resolve(name, 'reference.json')
+  if (PARTS[name]) {
+    const file = path.join(DEFAULT_DIR, name, 'reference.json')
+    if (!fs.existsSync(file)) makePart(name)
+    return file
+  }
+  throw new Error(`"${name}" is neither a synthetic part (${Object.keys(PARTS).join(', ')}) nor a folder with a reference.json`)
+}
+
+function client(port, token) {
+  const base = `http://127.0.0.1:${port}`
+  const headers = token ? { 'x-scan2cad-token': token } : {}
+  const call = async (p, opt = {}) => {
+    const r = await fetch(base + p, { ...opt, headers: { 'content-type': 'application/json', ...headers, ...(opt.headers ?? {}) } })
+    if (r.status === 401 || r.status === 403) throw new Error('The app refused the request: pass its API token with --token (or SCANLOCAL_API_TOKEN).')
+    const ct = r.headers.get('content-type') ?? ''
+    const body = ct.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer())
+    if (!r.ok) throw new Error(`${opt.method ?? 'GET'} ${p}: ${r.status} ${body?.error ?? ''}`)
+    return body
+  }
+  return {
+    get: (p) => call(p),
+    post: (p, b) => call(p, { method: 'POST', body: JSON.stringify(b ?? {}) }),
+    put: (p, buf) => call(p, { method: 'PUT', body: buf, headers: { 'content-type': 'application/octet-stream', 'content-length': String(buf.length) } }),
+  }
+}
+
+/** The settings a patch would change, as they are now: what to put back. */
+function before(current, patch) {
+  const out = {}
+  for (const [k, v] of Object.entries(patch)) out[k] = v && typeof v === 'object' && !Array.isArray(v) ? before(current?.[k] ?? {}, v) : (current?.[k] ?? null)
+  return out
+}
+
+async function runPart(api, refFile, { timeout, keepDir, log }) {
+  const ref = JSON.parse(fs.readFileSync(refFile, 'utf8'))
+  const dir = path.dirname(refFile)
+  const name = ref.synthetic ?? path.basename(dir)
+  const scan = fs.readFileSync(path.join(dir, ref.scan))
+  const t0 = Date.now()
+  const job = await api.post('/api/jobs', { name: `Bench · ${ref.title ?? name}`, units: ref.units ?? null, ...(ref.job ?? {}) })
+  await api.put(`/api/jobs/${job.id}/files/${encodeURIComponent(ref.scan)}`, scan)
+  await api.post(`/api/jobs/${job.id}/start`)
+  let s
+  let last = ''
+  for (;;) {
+    s = await api.get(`/api/jobs/${job.id}`)
+    const st = s.job?.status
+    if (st !== last) log(`  ${name}: ${st}${s.job?.stage ? ` (${s.job.stage})` : ''}`)
+    last = st
+    if (DONE.has(st)) break
+    if (Date.now() - t0 > timeout * 60000) {
+      await api.post(`/api/jobs/${job.id}/cancel`).catch(() => {})
+      log(`  ${name}: stopped after ${timeout} min`)
+      break
+    }
+    await new Promise((r) => setTimeout(r, 3000))
+  }
+  const r = s.result ?? {}
+  const T = r.tolerance?.T ?? 0.1
+  const usage = r.agent?.usage ?? null
+  const rec = {
+    part: name,
+    title: ref.title ?? name,
+    job: job.id,
+    status: s.job?.status ?? 'unknown',
+    model: r.agent?.model ?? (r.agent ? 'unknown' : 'built-in'),
+    route: r.route ?? null,
+    T,
+    seconds: Math.round((Date.now() - t0) / 1000),
+    cost: usage ? { usd: Number((usage.cost ?? 0).toFixed(4)), known: Boolean(usage.costKnown), turns: usage.turns ?? null } : null,
+    dims: null,
+    surface: null,
+    stl: null,
+    error: s.job?.error ?? null,
+  }
+  const stlName = r.stl?.file
+  if (stlName && s.files?.some((f) => f.name === stlName)) {
+    const buf = await api.get(`/api/jobs/${job.id}/out/${encodeURIComponent(stlName)}`)
+    fs.mkdirSync(keepDir, { recursive: true })
+    const kept = path.join(keepDir, `${name}.stl`)
+    fs.writeFileSync(kept, buf)
+    rec.stl = path.relative(path.dirname(keepDir), kept)
+    const M = meshFromStl(kept)
+    const frame = r.frame ?? undefined
+    rec.dims = scoreDims(M, ref, { frame, T })
+    if (ref.synthetic) rec.surface = scoreSurface(M, ref, { frame, T })
+  }
+  return rec
+}
+
+async function main() {
+  const o = args(process.argv.slice(2))
+  if (o.compare) {
+    const runs = o.compare.map((f) => JSON.parse(fs.readFileSync(f, 'utf8')))
+    console.log(table(runs))
+    return
+  }
+  const names = o.parts.length ? o.parts : Object.keys(PARTS)
+  const refs = names.map(findReference)
+  const api = client(o.port, o.token)
+  const state = await api.get('/api/state')
+  let restore = null
+  if (o.settings) {
+    restore = before(state.settings, o.settings)
+    await api.post('/api/settings', o.settings)
+  }
+  const now = await api.get('/api/state')
+  const llm = now.settings.llm
+  const label = o.label ?? (now.settings.pipeline.useLlm ? `${llm.provider}-${llm.model || 'default'}` : 'built-in').replace(/[^\w.-]+/g, '_')
+  const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)
+  const run = {
+    label,
+    started: new Date().toISOString(),
+    app: { port: o.port, engine: now.engine?.version ?? null },
+    model: now.settings.pipeline.useLlm ? `${llm.provider} · ${llm.model || '(default)'}` : 'built-in route (no AI model)',
+    parts: [],
+  }
+  const file = path.join(o.out, `${stamp}-${label}.json`)
+  fs.mkdirSync(o.out, { recursive: true })
+  console.log(`Bench "${label}": ${refs.length} part${refs.length === 1 ? '' : 's'}, ${run.model}`)
+  try {
+    const eng = await api.post('/api/engine/start').catch((e) => ({ ok: false, error: e.message }))
+    if (eng.ok === false) throw new Error(`The engine did not start: ${eng.error}`)
+    for (const ref of refs) {
+      run.parts.push(await runPart(api, ref, { timeout: o.timeout, keepDir: file.replace(/\.json$/, ''), log: console.log }))
+      fs.writeFileSync(file, JSON.stringify(run, null, 2) + '\n')
+    }
+  } finally {
+    if (restore) await api.post('/api/settings', restore).catch((e) => console.error(`Settings not put back: ${e.message}`))
+  }
+  console.log('\n' + table([run]))
+  console.log(`\nWritten to ${path.relative(process.cwd(), file)}`)
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((e) => {
+    console.error(e.message)
+    process.exit(1)
+  })
+}

@@ -267,6 +267,7 @@ node scripts/fetch-llama.mjs  # the pinned llama.cpp runner into vendor/llama (t
 npm --prefix desktop start # the desktop app from source
 node server/src/main.js --open   # the service alone; the engine page then runs in your Chrome/Edge
 npm --prefix server test   # unit tests
+node server/bench/run.mjs --port 8470 --token <token>  # the reference bench, against a running app
 ```
 
 Layout:
@@ -277,9 +278,10 @@ Layout:
 | `server/` | The service: job queue, pipeline, LLM providers and agent, inbox, the web UI (`public/`) |
 | `desktop/` | The Electron shell: hosts the service, the engine page in a hidden window, and the installers (`electron-builder.yml`) |
 | `scripts/` | Setup and installer builds |
+| `server/bench/` | The reference bench: parts of known shape made into scans, each model scored against their true sizes ([README](server/bench/README.md)) |
 
 How a job runs (`server/src/pipeline.js`):
-ingest → engine → open → inspect (`scan_qa`, `mesh_inspect`) → repair (specks, small holes) → align (`align_auto`, reduce)
+ingest → engine → open → inspect (`scan_qa`, `mesh_inspect`) → repair (specks, small holes — a bore's open end left open) → align (`align_auto`, reduce)
 → model (the agent, or the profile route) → review (`reverse_body_review`) → export STEP + STL → verify the STL independently → report.
 
 The service listens on 127.0.0.1 only and refuses requests with a foreign

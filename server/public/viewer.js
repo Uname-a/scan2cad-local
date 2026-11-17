@@ -13,6 +13,37 @@ import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
+/**
+ * Mouse styles, as the CAD programs people know move the view. The wheel
+ * zooms in all; a held Ctrl, Shift or Cmd turns a pan into a turn and a turn
+ * into a pan (OrbitControls). A left click still picks a point in each.
+ */
+export const MOUSE_STYLES = {
+  scan2cad: { label: 'Scan2CAD', buttons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }, help: 'left-drag turns, right-drag pans, the wheel zooms' },
+  fusion: { label: 'Fusion', buttons: { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: null }, help: 'middle-drag pans, Shift + middle-drag turns, the wheel zooms' },
+  solidworks: { label: 'SolidWorks', buttons: { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: null }, help: 'middle-drag turns, Ctrl + middle-drag pans, the wheel zooms; Ctrl + 1–7 the standard views' },
+  freecad: { label: 'FreeCAD', buttons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }, help: 'left-drag turns, middle- or right-drag pans, the wheel zooms' },
+}
+
+/**
+ * The standard views: where the camera looks from, Z up (front from −Y, as
+ * Banana Scan's). Keys as FreeCAD's: 0 iso, 1 front, 2 top, 3 right, 4 rear,
+ * 5 bottom, 6 left; SolidWorks' Ctrl + 1 front, 2 rear, 3 left, 4 right,
+ * 5 top, 6 bottom, 7 iso.
+ */
+export const VIEWS = {
+  iso: [1, -1.4, 0.9],
+  front: [0, -1, 0],
+  rear: [0, 1, 0],
+  right: [1, 0, 0],
+  left: [-1, 0, 0],
+  // Straight down or up, a hair off the pole: the camera's up stays Z.
+  top: [0, -1e-4, 1],
+  bottom: [0, -1e-4, -1],
+}
+export const VIEW_KEYS = { 0: 'iso', 1: 'front', 2: 'top', 3: 'right', 4: 'rear', 5: 'bottom', 6: 'left' }
+export const VIEW_KEYS_SOLIDWORKS = { 1: 'front', 2: 'rear', 3: 'left', 4: 'right', 5: 'top', 6: 'bottom', 7: 'iso' }
+
 export function createViewer(el) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -84,6 +115,51 @@ export function createViewer(el) {
   }
   new ResizeObserver(resize).observe(el)
   loop()
+
+  // A view turned to smoothly, over a fifth of a second.
+  let tween = 0
+  function turnTo(target, position, near, far) {
+    cancelAnimationFrame(tween)
+    const fromPos = camera.position.clone()
+    const fromTarget = controls.target.clone()
+    const t0 = performance.now()
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / 200)
+      const e = k * k * (3 - 2 * k)
+      controls.target.lerpVectors(fromTarget, target, e)
+      camera.position.lerpVectors(fromPos, position, e)
+      if (near) {
+        camera.near = near
+        camera.far = far
+        camera.updateProjectionMatrix()
+      }
+      controls.update()
+      draw()
+      if (k < 1) tween = requestAnimationFrame(step)
+    }
+    step()
+  }
+
+  /** Look at the part from a standard side (VIEWS), the whole of it in view. */
+  function view(name) {
+    const dirs = VIEWS[name]
+    if (!dirs) return
+    group.updateMatrixWorld(true)
+    const box = extent().applyMatrix4(group.matrixWorld)
+    if (box.isEmpty()) return
+    const centre = box.getCenter(new THREE.Vector3())
+    const r = box.getSize(new THREE.Vector3()).length() / 2
+    const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.05
+    turnTo(centre, centre.clone().addScaledVector(new THREE.Vector3(...dirs).normalize(), dist), dist / 100, dist * 100)
+  }
+
+  /** The mouse moves the view as a CAD program does (MOUSE_STYLES). */
+  function setMouseStyle(name) {
+    const style = MOUSE_STYLES[name] ?? MOUSE_STYLES.scan2cad
+    controls.mouseButtons = { ...style.buttons }
+    // Where the right button does nothing, its menu is not offered over the view either.
+    renderer.domElement.oncontextmenu = style.buttons.RIGHT === null ? (e) => e.preventDefault() : null
+  }
 
   function fit() {
     // The part and the scan as turned on screen; the hints round them left out.
@@ -287,6 +363,8 @@ export function createViewer(el) {
 
   return {
     fit,
+    view,
+    setMouseStyle,
     /**
      * Show a job's model and scan; does nothing when that job's files are
      * already shown. deviation: the job's result.deviationMap, or null —

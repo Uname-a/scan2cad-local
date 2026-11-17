@@ -185,6 +185,11 @@ note. `scan2cad --help` lists the rest.
 Results are in `Documents/Scan2CAD/jobs/<job>/out/`, or use the buttons in the
 app.
 
+**Moving the 3D view:** pick the mouse style you know (Scan2CAD, Fusion,
+SolidWorks or FreeCAD) beside **Fit**; keys 0–6 turn to the standard views
+(0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left), Ctrl + 1–7 too
+with the SolidWorks style, and F fits.
+
 **The 3D view** shows the finished part coloured by its distance from the
 scan: green within tolerance, yellow to red where the scan stands outside the
 part (the part is too small there), cyan to blue where it lies inside (too

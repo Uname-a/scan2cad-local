@@ -107,6 +107,12 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **No doubled-skin alarm on a thread or ribs:** two faces with any
   surface between them are two faces of the part, not two passes.
 - **3D view:** turn, zoom and fit, with the part and the scan's points.
+  - **Mouse as the CAD program you know:** Scan2CAD (left turns, right
+    pans), Fusion (middle pans, Shift + middle turns), SolidWorks (middle
+    turns, Ctrl + middle pans), FreeCAD (left turns, middle or right pans);
+    the wheel zooms in all, and the choice is remembered.
+  - **View keys:** 0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left
+    (FreeCAD's), and Ctrl + 1–7 with the SolidWorks style (its own); F fits.
 - **Live deviation colour map:**
   - The part is coloured by its distance from the scan: green within
     tolerance, warm where the part is too small, cool where it is too big,
@@ -302,6 +308,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 | 1 | **The built-in route: an open section, and turned parts** | app | Found by the bench. A side section of a part whose underside was not scanned is open, so the route keeps only the cut it can close (the bracket gets its upright, not its L); a turned part needs a revolve, not an extrude (the shaft); a single section misses a bore where it was not scanned (the flange). Close an open section along the scan's bounds; try a revolve about a fitted axis. |
 
 Done since the review:
+- **Camera presets and view keys** (was Next 2).
 - **RAM speed read on Linux and macOS** (was Next 1).
 - **Section view with a DXF** (was Next 1).
 - **Faster large models on GPU + RAM** (was Next 1).
@@ -342,18 +349,17 @@ Done since the review:
 | # | Feature | Where | From | Notes |
 |---|---|---|---|---|
 | 1 | **Code-signed installers** | app | Here | No SmartScreen warning. |
-| 2 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
-| 3 | **More languages** | app | Revo | Revo Design ships ten. |
+| 2 | **More languages** | app | Revo | Revo Design ships ten. |
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 4 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 5 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 6 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 7 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 8 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 9 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 3 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
+| 4 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 5 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 6 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 7 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 8 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

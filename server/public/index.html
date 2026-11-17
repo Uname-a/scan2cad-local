@@ -101,7 +101,8 @@
             <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
             <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
             <button type="button" id="v-fit" class="ghost">Fit</button>
-            <span class="dim small">drag to turn · scroll to zoom · right-drag to move</span>
+            <label title="How the mouse moves the view">Mouse <select id="v-mouse"><option value="scan2cad">Scan2CAD</option><option value="fusion">Fusion</option><option value="solidworks">SolidWorks</option><option value="freecad">FreeCAD</option></select></label>
+            <span class="dim small" id="v-mouse-help"></span>
           </div>
           <div id="v-dev" class="viewer-bar dev-bar" hidden>
             <label class="row"><input type="checkbox" id="v-dev-on" checked> Deviation colours</label>

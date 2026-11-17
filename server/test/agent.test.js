@@ -197,3 +197,34 @@ test('the instruction prompt says to change only what was asked, and the person 
   assert.match(p, /The person's words outrank the scan/)
   assert.match(p, /change nothing — undo what you tried/)
 })
+
+test('the spend limit: the model told to wrap up at 80 %, stopped at the limit', async () => {
+  const engine = fakeEngine()
+  // A model that never finishes, at $0.001 a call.
+  const llm = scriptedLlm([{ calls: [{ id: 'q', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] }])
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 50, maxCost: 0.005 })
+  assert.equal(r.stoppedBy, 'spend')
+  assert.equal(r.finish, null)
+  assert.equal(r.usage.turns, 5, 'stopped once $0.005 was spent')
+  const told = llm.seen.flat().flatMap((m) => m.content ?? []).filter((c) => c.type === 'text' && /Spend: \$0\.00 of the \$0\.01 limit used\. Stop adding features and wrap up now/.test(c.text))
+  assert.ok(told.length >= 1, 'warned at 80 %')
+})
+
+test('the spend limit cannot stop a provider that reports no cost, and the run says so', async () => {
+  const { spendWarnings } = await import('../src/pipeline.js')
+  const engine = fakeEngine()
+  const llm = scriptedLlm([{ calls: [{ id: 'q', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] }])
+  const chat = llm.chat
+  llm.chat = async (req) => ({ ...(await chat(req)), usage: { input: 10, output: 5, cost: null } })
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 6, maxCost: 0.001 })
+  assert.equal(r.stoppedBy, 'turns', 'the turn budget stops it, not the spend limit')
+  const result = { warnings: [] }
+  spendWarnings(result, r, 0.001)
+  assert.match(result.warnings[0], /could not apply: this provider does not say what a call costs/)
+  const stopped = { warnings: [] }
+  spendWarnings(stopped, { stoppedBy: 'spend', usage: { cost: 5.02, costKnown: true, turns: 40 } }, 5)
+  assert.match(stopped.warnings[0], /The spend limit \(\$5\.00 a run\) stopped the model at \$5\.02/)
+  const none = { warnings: [] }
+  spendWarnings(none, { stoppedBy: 'spend', usage: { cost: 9, costKnown: true, turns: 9 } }, 0)
+  assert.deepEqual(none.warnings, [], 'no limit, no warning')
+})

@@ -220,6 +220,7 @@
       </div>
       <div class="two">
         <label>Turn budget (5–70) <input id="s-steps" type="number" min="5" max="70"></label>
+        <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).</small></label>
         <label id="s-effort-wrap">Effort (Claude) <select id="s-effort"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
       </div>
       <label class="row"><input type="checkbox" id="s-vision"> Send pictures of the part (models that read images)</label>

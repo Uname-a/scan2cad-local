@@ -230,6 +230,10 @@ export async function runAgent(opts) {
   let chars = opts.context.length
   let finish = null
   let warnedLow = false
+  // The spend limit (opts.maxCost, US dollars for this run): warned at 80 %, stopped at it.
+  const maxCost = Number(opts.maxCost) > 0 ? Number(opts.maxCost) : 0
+  let warnedCost = false
+  let stoppedBy = null
   let verdictPassed = false
   let reviewed = false
   let callNo = 0
@@ -330,7 +334,27 @@ export async function runAgent(opts) {
       const left = maxSteps - usage.turns
       if (left <= 0) {
         log('Step budget spent without finish')
+        stoppedBy = 'turns'
         break
+      }
+      if (maxCost && usage.costKnown && usage.cost >= maxCost) {
+        log(`Spend limit reached: $${usage.cost.toFixed(2)} of $${maxCost.toFixed(2)}`)
+        stoppedBy = 'spend'
+        break
+      }
+      if (maxCost && usage.costKnown && !warnedCost && !warnedLow && usage.cost >= 0.8 * maxCost) {
+        warnedCost = true
+        messages.push({
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: opts.instruction
+                ? `Spend: $${usage.cost.toFixed(2)} of the $${maxCost.toFixed(2)} limit used. Wrap up now: the part one valid solid (reverse_body_check), one reverse_body_review, then finish with what you changed.`
+                : `Spend: $${usage.cost.toFixed(2)} of the $${maxCost.toFixed(2)} limit used. Stop adding features and wrap up now: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.`,
+            },
+          ],
+        })
       }
       // Warned with room to finish properly: a review, the verdict closed, finish.
       if (!warnedLow && left <= Math.max(10, Math.round(maxSteps * 0.15))) {
@@ -427,10 +451,10 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
   } catch (err) {
     transcript.end()
     if (err.code === 'cancelled') throw err
-    return { finish, usage, error: err.message || String(err) }
+    return { finish, usage, stoppedBy, error: err.message || String(err) }
   }
   transcript.end()
-  return { finish, usage }
+  return { finish, usage, stoppedBy }
 }
 
 async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage }) {

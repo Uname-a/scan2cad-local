@@ -211,6 +211,9 @@ model cannot make leaves the part as it was and says why. It takes up to
 - **Turn budget**: how many model turns a part may take, 70 at most (and by
   default). When it runs low, the model is told to wrap up: make sure the best
   solid is valid, review it once more, and report what is still open.
+- **Spend limit per run**: $5 by default. At 80 % of it the model is told to
+  wrap up; at the limit it is stopped and the part is left as it stood. It
+  applies where the provider reports costs (OpenRouter, Anthropic); 0 for none.
 - **Show the engine window** to watch the model work in Banana Scan live.
 
 ### Point clouds
@@ -230,7 +233,8 @@ detail where you have the choice.
   organic shells) become fitted surface patches, not a designer's model. The
   report says so.
 - A run costs model tokens: often a few dollars per part on a frontier model,
-  and less on cheaper ones, which are also less able. The turn budget caps it.
+  and less on cheaper ones, which are also less able. The turn budget and the
+  spend limit cap it.
 - "Not done" means the target wasn't reached. You still get the best solid,
   with the open places listed. Open the `.bananascan` project in Banana Scan
   to finish by hand.

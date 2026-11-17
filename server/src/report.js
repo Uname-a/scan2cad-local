@@ -40,7 +40,8 @@ export function renderReport(r) {
   }
   if (r.agent?.usage) {
     const u = r.agent.usage
-    L.push(`| Model use | ${u.turns} turns, ${u.input} in / ${u.output} out tokens${u.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''} |`)
+    const stopped = r.agent?.stoppedBy === 'spend' ? ' — stopped by the spend limit' : r.agent?.stoppedBy === 'turns' ? ' — stopped by the turn budget' : ''
+    L.push(`| Model use | ${u.turns} turns, ${u.input} in / ${u.output} out tokens${u.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''}${stopped} |`)
   }
   L.push('')
   L.push('## Scan check', '')

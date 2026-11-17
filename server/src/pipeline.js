@@ -327,6 +327,7 @@ export async function runPipeline(job, ctx) {
       reviewer,
       job,
       maxSteps: s.llm.maxSteps,
+      maxCost: s.llm.maxCostUsd,
       contextTokens: chosen.contextTokens,
       signal,
       log,
@@ -336,7 +337,8 @@ export async function runPipeline(job, ctx) {
       },
       context: openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps }),
     })
-    result.agent = { model: llm.label, usage: agent.usage, finish: agent.finish, error: agent.error ?? null }
+    result.agent = { model: llm.label, usage: agent.usage, finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null }
+    spendWarnings(result, agent, s.llm.maxCostUsd)
     if (agent.error) {
       result.warnings.push(`The model stopped: ${agent.error}`)
       log(`Agent stopped: ${agent.error}`)
@@ -386,6 +388,20 @@ export async function runPipeline(job, ctx) {
     printOptions: { export3mf: s.pipeline.export3mf !== false, clearanceMm: s.pipeline.printClearanceMm ?? 0.15 },
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
   })
+}
+
+/**
+ * What the spend limit did, as warnings: it stopped the model, or it could
+ * not apply because the provider does not say what a call costs.
+ */
+export function spendWarnings(result, agent, maxCostUsd) {
+  const limit = Number(maxCostUsd)
+  if (!(limit > 0)) return
+  if (agent.stoppedBy === 'spend') {
+    result.warnings.push(`The spend limit ($${limit.toFixed(2)} a run) stopped the model at $${agent.usage.cost.toFixed(2)}: the part is as it stood then. Raise the limit in Settings → AI model to let it go further.`)
+  } else if (agent.usage && agent.usage.costKnown === false && agent.usage.turns > 0) {
+    result.warnings.push(`The spend limit ($${limit.toFixed(2)} a run) could not apply: this provider does not say what a call costs.`)
+  }
 }
 
 /** What a run makes in the job folder, beside out/ — written again by every run. */
@@ -559,6 +575,7 @@ export async function runEdit(job, request, ctx) {
       llm: chosen.llm,
       job: { id: job.id, dir: job.dir, name: job.name },
       maxSteps,
+      maxCost: s.llm.maxCostUsd,
       contextTokens: chosen.contextTokens,
       signal,
       log,
@@ -571,6 +588,7 @@ export async function runEdit(job, request, ctx) {
     })
     if (agent.error) throw new Error(`The model stopped: ${agent.error}`)
     const fin = agent.finish
+    if (!fin && agent.stoppedBy === 'spend') throw new Error(`The spend limit ($${Number(s.llm.maxCostUsd).toFixed(2)} a run) stopped the model at $${agent.usage.cost.toFixed(2)} before it finished: nothing was changed. Raise it in Settings → AI model to go further.`)
     if (!fin) throw new Error(`The model used its ${maxSteps} turns without finishing: nothing was changed.`)
     // Nothing made: the part stays as it was, files and all.
     if (fin.status !== 'met' && !fin.changes?.length) throw new Error(`the model found no way to make it — ${String(fin.summary ?? 'it gave no reason').slice(0, 400)}`)

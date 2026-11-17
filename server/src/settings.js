@@ -19,7 +19,7 @@ export function clampSteps(v) {
 
 export const DEFAULTS = {
   /** The model that drives the reverse engineering. */
-  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, effort: 'high', maxOutputTokens: 16000, contextTokens: null, device: 'auto' },
+  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, maxCostUsd: 5, effort: 'high', maxOutputTokens: 16000, contextTokens: null, device: 'auto' },
   /** An optional second model that reviews the result and suggests fixes. */
   reviewer: { enabled: false, provider: 'openrouter', model: '', vision: true },
   /** Per provider: { apiKey, baseUrl }. */
@@ -183,6 +183,9 @@ export class Settings {
     this.data.llm.maxSteps = clampSteps(steps)
     // Where a local model runs: auto (this computer decides), gpu or cpu.
     if (!['auto', 'gpu', 'cpu'].includes(this.data.llm.device)) this.data.llm.device = 'auto'
+    // The spend limit per run, US dollars: 0 for none; anything not a number back to the default.
+    const mc = Number(this.data.llm.maxCostUsd)
+    this.data.llm.maxCostUsd = Number.isFinite(mc) && mc >= 0 ? Math.min(mc, 1000) : 5
     // A print clearance from 0 to 1 mm; anything else back to the default.
     const pc = Number(this.data.pipeline.printClearanceMm)
     this.data.pipeline.printClearanceMm = Number.isFinite(pc) && pc >= 0 && pc <= 1 ? pc : 0.15

@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Spend limit per run:** $5 by default (Settings → AI model). The model is
+  told to wrap up at 80 % of it and stopped at it; the part is left as it
+  stood, the built-in route making one when the model had not. Where the
+  provider does not report costs, the run says the limit could not apply.
 - **Standard sizes in the report:** every hole and peg beside the nearest
   standard size (ISO and ANSI clearance holes and tap drills, socket-head
   counterbores, bearings, thread diameters), as built and as the scan has

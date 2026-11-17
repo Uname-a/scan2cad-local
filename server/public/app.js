@@ -1072,6 +1072,7 @@ function openSettings(tab = 'model') {
   $('#s-usellm').checked = s.pipeline.useLlm
   $('#s-model').value = state.providers[s.llm.provider]?.local ? '' : s.llm.model
   $('#s-steps').value = s.llm.maxSteps
+  $('#s-spend').value = s.llm.maxCostUsd ?? 5
   $('#s-effort').value = s.llm.effort
   $('#s-vision').checked = s.llm.vision
   $('#s-datadir').textContent = state.configDir
@@ -1108,7 +1109,7 @@ $('#btn-settings').onclick = () => openSettings()
 function collectSettings() {
   const prov = $('#s-provider').value
   const patch = {
-    llm: { provider: prov, maxSteps: Number($('#s-steps').value), effort: $('#s-effort').value, vision: $('#s-vision').checked },
+    llm: { provider: prov, maxSteps: Number($('#s-steps').value), maxCostUsd: $('#s-spend').value === '' ? 5 : Number($('#s-spend').value), effort: $('#s-effort').value, vision: $('#s-vision').checked },
     reviewer: { enabled: $('#r-enabled').checked, provider: $('#r-provider').value, model: $('#r-model').value.trim() },
     pipeline: {
       useLlm: $('#s-usellm').checked,

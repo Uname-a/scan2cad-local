@@ -4,6 +4,7 @@
 
 import fs from 'node:fs'
 import { describeHint } from './hints.js'
+import { nameOf } from './standards.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
@@ -115,6 +116,20 @@ export function renderReport(r) {
       for (const o of pv.omitted) L.push(`- ${o.what} — ${o.why}`)
       L.push('')
     }
+  }
+  if (r.standards?.length) {
+    // Each hole and boss beside the nearest standard size (standards.js): snapped only within ±T, and every snap listed.
+    const T = r.tolerance?.T
+    const snaps = r.standards.filter((s) => s.snapped)
+    const past = snaps.filter((s) => /check it/.test(s.verdict))
+    L.push('## Standard sizes', '', `${r.standards.length} round feature${r.standards.length === 1 ? '' : 's'}, each beside the nearest standard size: ISO and ANSI clearance holes and tap drills, socket-head counterbores, radial bearings, thread diameters. A standard counts only within ±${n(T)} mm of the scan. ${snaps.length ? `${snaps.length} ${snaps.length === 1 ? 'is' : 'are'} at a standard or round size` : 'None is at a standard size'}${past.length ? `, and ${past.length} of them lie${past.length === 1 ? 's' : ''} further than ±${n(T)} mm from the scan: check ${past.length === 1 ? 'it' : 'them'}` : ''}.`, '')
+    L.push('| Feature | Built Ø | Scan Ø | Nearest standard | Verdict |', '|---|---|---|---|---|')
+    for (const s of r.standards) {
+      const what = `${s.side}${s.count > 1 ? ` ×${s.count}` : ''}${s.feature ? ` (${s.feature})` : ''}`
+      const std = s.standard ? `Ø${n(s.standard.d)}: ${nameOf(s.standard)}` : '—'
+      L.push(`| ${what.replace(/\|/g, '\\|')} | ${n(s.built)} | ${s.measured === null || s.measured === undefined ? '—' : n(s.measured)} | ${std.replace(/\|/g, '\\|')} | ${String(s.verdict).replace(/\|/g, '\\|')} |`)
+    }
+    L.push('')
   }
   if (f?.inferred?.length) {
     L.push('## Inferred (not seen by the scanner)', '', '| Region | Evidence |', '|---|---|')

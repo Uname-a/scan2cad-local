@@ -94,6 +94,12 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
    pictures of the part, file names) goes to that model's provider, unless
    the model runs on this computer.
 
+**Standard sizes:** the report lists every hole and peg with its diameter as
+built and as the scan has it, beside the nearest standard size (ISO and ANSI
+clearance holes and tap drills, socket-head counterbores, bearing seats and
+shafts, thread diameters) and whether it was snapped to it. A standard counts
+only within ±T of the scan; a snap further off says "check it".
+
 **To print:** each part comes as a STEP for CAD, and an STL and a 3MF to
 print. Threads in the STL and 3MF are 0.15 mm looser than drawn, so they
 print and screw in (Settings → Pipeline; the STEP keeps them nominal). In

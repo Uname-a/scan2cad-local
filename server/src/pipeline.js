@@ -19,6 +19,7 @@ import { dimensionPart } from './dimensions.js'
 import { partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
+import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
@@ -625,6 +626,8 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   result.deviationMap = await deviationReadings({ dir, T, tryCall, log })
   // Each face: measured, partial or inferred, from those readings (provenance.js).
   result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
+  // Each hole and boss beside the nearest standard size (standards.js); a replacement piece still hidden.
+  result.standards = await standardSizes({ tryCall, T, log })
   await show(pc?.piece, true)
 
   // ---- verdict

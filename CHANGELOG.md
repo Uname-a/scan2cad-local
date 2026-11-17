@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Standard sizes in the report:** every hole and peg beside the nearest
+  standard size (ISO and ANSI clearance holes and tap drills, socket-head
+  counterbores, bearings, thread diameters), as built and as the scan has
+  it, snapped or not and why; a snap further from the scan than ±T says
+  "check it".
 - **Ready to print:** a 3MF beside the STL; threads in both 0.15 mm looser
   to print (the STEP keeps them nominal; Settings → Pipeline); and **Open in
   OrcaSlicer / Bambu Studio / PrusaSlicer / Cura** for those installed.

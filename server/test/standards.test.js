@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Standard sizes: the nearest standard to a hole or a boss, whether it was
+// snapped and why, the round features read from a body's faces, and the
+// report's table.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { nearestStandard, nameOf, judge, roundFeatures, standardSizes } from '../src/standards.js'
+import { renderReport } from '../src/report.js'
+
+test('the nearest standard to a bore or a boss; ties named, not picked silently', () => {
+  assert.equal(nearestStandard(3.4, 'bore').label, 'M3 clearance, medium (ISO 273)')
+  assert.equal(nearestStandard(6.8, 'bore').label, 'M8 tap drill')
+  assert.equal(nearestStandard(11, 'bore').label, 'M10 clearance, medium (ISO 273)')
+  const b22 = nearestStandard(22, 'bore')
+  assert.equal(b22.off, 0)
+  assert.match(nameOf(b22), /608 bearing seat \(Ø22 × 7\)/, 'a Ø22 bore: the 608 seat named beside the M20 clearance')
+  const peg = nearestStandard(8, 'boss')
+  assert.match(nameOf(peg), /shaft for a 688, 698 or 608 bearing/)
+  assert.match(nameOf(peg), /M8 thread, major diameter/)
+  assert.equal(nearestStandard(7.4, 'boss').kind, 'round', 'between standards: a round size')
+  assert.equal(nearestStandard(6.4, 'bore').off, 0)
+})
+
+test('snapped within T, snapped past T, could be snapped, and nothing near', () => {
+  const T = 0.1
+  const a = judge({ built: 3.4, measured: 3.42, side: 'bore' }, T)
+  assert.equal(a.snapped, true)
+  assert.match(a.verdict, /snapped to Ø3\.4, 0\.02 mm off the scan, within ±0\.1 mm/)
+  const b = judge({ built: 3.4, measured: 3.6, side: 'bore' }, T)
+  assert.equal(b.snapped, true)
+  assert.match(b.verdict, /past ±0\.1 mm — check it/)
+  const c = judge({ built: 6.43, measured: 6.42, side: 'bore' }, T)
+  assert.equal(c.snapped, false)
+  assert.equal(c.standard.d, 6.4)
+  assert.match(c.verdict, /not snapped: built Ø6\.43; the standard Ø6\.4 is 0\.02 mm from the scan, within ±0\.1 mm — it could be/)
+  const d = judge({ built: 7.73, measured: 7.73, side: 'bore' }, T)
+  assert.equal(d.snapped, false)
+  assert.match(d.verdict, /kept as built, Ø7\.73: no standard within ±0\.1 mm of the scan/)
+  const e = judge({ built: 7.5, measured: 7.52, side: 'bore' }, T)
+  assert.equal(e.snapped, true)
+  assert.match(e.verdict, /a round size, Ø7\.5/)
+  assert.match(judge({ built: 3.4, measured: null, side: 'bore' }, T).verdict, /^snapped to Ø3\.4$/, 'no scan near it: no distance given')
+})
+
+/** A cylinder face as reverse.body.describe lists it: radius r, length L, swept `turn` radians. */
+const cyl = (index, { r, L = 10, turn = Math.PI, axis = [0, 0, 1], at = [0, 0, 5], side = 'bore', by = 'Hole' }) => ({
+  index, kind: 'cylinder', radius: r, diameter: 2 * r, length: L, area: turn * r * L, axis, centroid: at, side, madeBy: { name: by },
+})
+
+test('round features from faces: a bore split in two counts once, rounds and part-round faces left out, the scan’s size from the mean', () => {
+  const faces = [
+    // One Ø3.4 bore, split by the kernel in two half faces: each centroid 2r/π off the axis, either side (axes opposite: the same line).
+    cyl(1, { r: 1.7, at: [10 + (2 * 1.7) / Math.PI, 0, 5] }),
+    cyl(2, { r: 1.7, at: [10 - (2 * 1.7) / Math.PI, 0, 5], axis: [0, 0, -1] }),
+    // A second Ø3.4 bore elsewhere.
+    cyl(3, { r: 1.7, turn: 2 * Math.PI, at: [-10, 0, 5] }),
+    // A round on an edge: left out by its maker.
+    cyl(4, { r: 1.7, turn: Math.PI / 2, at: [0, 9, 9], by: 'Top rounds' }),
+    // A sliver of a cylinder: left out.
+    cyl(5, { r: 4, turn: 1, at: [0, -9, 5] }),
+    // A slot's half-round end: under three-quarters round, left out.
+    cyl(8, { r: 1.7, turn: Math.PI, at: [0, 20, 5] }),
+    // A Ø8 peg.
+    cyl(6, { r: 4, turn: 2 * Math.PI, at: [30, 0, 5], side: 'boss', by: 'Peg' }),
+    { index: 7, kind: 'plane', area: 100 },
+  ]
+  const reads = new Map([[1, { mean: 0.01, read: 100 }], [2, { mean: 0.03, read: 100 }], [3, { mean: 0.02, read: 200 }], [6, { mean: -0.02, read: 50 }]])
+  const r = roundFeatures(faces, reads, new Set(['Top rounds']))
+  assert.equal(r.length, 2)
+  assert.deepEqual(r[0], { side: 'bore', feature: 'Hole', count: 2, built: 3.4, measured: 3.44 })
+  assert.deepEqual(r[1], { side: 'boss', feature: 'Peg', count: 1, built: 8, measured: 7.96 })
+})
+
+test('standard sizes read from the engine, and the report’s table', async () => {
+  const calls = []
+  const tryCall = async (tool, args) => {
+    calls.push(tool)
+    if (tool === 'reverse_body_describe') return { json: { bodies: [{ id: 2, faceList: [cyl(1, { r: 1.7, turn: 2 * Math.PI }), cyl(2, { r: 2.5, turn: 2 * Math.PI, at: [9, 0, 5], by: 'Edge round' })] }] } }
+    if (tool === 'reverse_feature_list') return { json: { features: [{ name: 'Hole', kind: 'hole' }, { name: 'Edge round', kind: 'fillet' }] } }
+    if (tool === 'reverse_body_compare') return { json: { faces: [{ face: { index: 1 }, mean: 0.15, read: 300 }] } }
+    return null
+  }
+  const list = await standardSizes({ tryCall, T: 0.1 })
+  assert.deepEqual(calls, ['reverse_body_describe', 'reverse_feature_list', 'reverse_body_compare'])
+  assert.equal(list.length, 1, 'the fillet left out')
+  assert.equal(list[0].measured, 3.7)
+  assert.match(list[0].verdict, /check it/, 'snapped to Ø3.4 with the scan at Ø3.7')
+  assert.equal(await standardSizes({ tryCall: async () => null, T: 0.1 }), null)
+
+  const md = renderReport({ name: 'p', status: 'done', route: 'agent', prep: [], warnings: [], tolerance: { T: 0.1 }, review: {}, standards: list })
+  assert.match(md, /## Standard sizes/)
+  assert.match(md, /1 is at a standard or round size, and 1 of them lies further than ±0\.1 mm from the scan: check it\./)
+  assert.match(md, /\| bore \(Hole\) \| 3\.4 \| 3\.7 \| Ø3\.4: M3 clearance, medium \(ISO 273\) \| snapped to Ø3\.4, 0\.3 mm off the scan: past ±0\.1 mm — check it \|/)
+})

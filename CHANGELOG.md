@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Standard sizes count only holes and pegs:** a face counts by how far round
+  it goes, read from its rims, so the rounded corners of an extruded profile
+  are no longer listed (a threaded screw on the built-in route: 70 rows to
+  none; the CP33 buffer: 13 to its 3 real holes).
 - **Spend limit per run:** $5 by default (Settings → AI model). The model is
   told to wrap up at 80 % of it and stopped at it; the part is left as it
   stood, the built-in route making one when the model had not. Where the

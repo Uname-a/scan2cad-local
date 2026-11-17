@@ -42,10 +42,16 @@ test('snapped within T, snapped past T, could be snapped, and nothing near', () 
   assert.match(judge({ built: 3.4, measured: null, side: 'bore' }, T).verdict, /^snapped to Ø3\.4$/, 'no scan near it: no distance given')
 })
 
-/** A cylinder face as reverse.body.describe lists it: radius r, length L, swept `turn` radians. */
-const cyl = (index, { r, L = 10, turn = Math.PI, axis = [0, 0, 1], at = [0, 0, 5], side = 'bore', by = 'Hole' }) => ({
-  index, kind: 'cylinder', radius: r, diameter: 2 * r, length: L, area: turn * r * L, axis, centroid: at, side, madeBy: { name: by },
+/**
+ * A cylinder face as reverse.body.describe lists it: radius r, axial length
+ * L, swept `turn` radians. Its `length` is the engine's: the area over the
+ * circumference, the same for a half face as a whole one.
+ */
+const cyl = (index, { r, L = 10, turn = Math.PI, axis = [0, 0, 1], at = [0, 0, 5], center, side = 'bore', by = 'Hole' }) => ({
+  index, kind: 'cylinder', radius: r, diameter: 2 * r, length: (turn * r * L) / (2 * Math.PI * r), area: turn * r * L, axis, centroid: at, ...(center ? { center } : {}), side, madeBy: { name: by }, _turn: turn,
 })
+/** Each face's rims as describe's circle edges: arc length = turn × r. */
+const rims = (faces) => faces.filter((f) => f.kind === 'cylinder').map((f, i) => ({ index: 500 + i, kind: 'circle', radius: f.radius, length: f._turn * f.radius, faces: [f.index, 999] }))
 
 test('round features from faces: a bore split in two counts once, rounds and part-round faces left out, the scan’s size from the mean', () => {
   const faces = [
@@ -65,23 +71,38 @@ test('round features from faces: a bore split in two counts once, rounds and par
     { index: 7, kind: 'plane', area: 100 },
   ]
   const reads = new Map([[1, { mean: 0.01, read: 100 }], [2, { mean: 0.03, read: 100 }], [3, { mean: 0.02, read: 200 }], [6, { mean: -0.02, read: 50 }]])
-  const r = roundFeatures(faces, reads, new Set(['Top rounds']))
+  const r = roundFeatures(faces, reads, new Set(['Top rounds']), rims(faces))
   assert.equal(r.length, 2)
   assert.deepEqual(r[0], { side: 'bore', feature: 'Hole', count: 2, built: 3.4, measured: 3.44 })
   assert.deepEqual(r[1], { side: 'boss', feature: 'Peg', count: 1, built: 8, measured: 7.96 })
+})
+
+test('how far round a face goes comes from its rims, not its length: a profile’s half-round arcs are no holes', () => {
+  // The built-in route's extruded profile: arcs at its corners, each half round or less, on axes of their own.
+  const arcs = [0.8, 1.2, 1.6, 2.1].map((r, i) => cyl(20 + i, { r, turn: Math.PI * (0.5 + 0.1 * i), at: [i * 5, 0, 5], center: [i * 5, 0, 5], by: 'Body x' }))
+  assert.deepEqual(roundFeatures(arcs, new Map(), new Set(), rims(arcs)), [])
+  // Without rims nothing is known of how far round: nothing counted.
+  assert.deepEqual(roundFeatures([cyl(30, { r: 3, turn: 2 * Math.PI })], new Map(), new Set(), []), [])
+  // A bore a slot cuts open, two faces of 145°: 290° round, one hole on its axis (center), counted once.
+  const slotted = [cyl(40, { r: 3.014, turn: (145 * Math.PI) / 180, at: [2.17, 0.5, 11.2], center: [0, 0.5, 11.9], axis: [0, 1, 0] }), cyl(41, { r: 3.014, turn: (145 * Math.PI) / 180, at: [-2.17, 0.5, 11.2], center: [0, 0.5, 11.9], axis: [0, 1, 0] })]
+  const r = roundFeatures(slotted, new Map(), new Set(), rims(slotted))
+  assert.equal(r.length, 1)
+  assert.equal(r[0].count, 1)
+  assert.equal(r[0].built, 6.03)
 })
 
 test('standard sizes read from the engine, and the report’s table', async () => {
   const calls = []
   const tryCall = async (tool, args) => {
     calls.push(tool)
-    if (tool === 'reverse_body_describe') return { json: { bodies: [{ id: 2, faceList: [cyl(1, { r: 1.7, turn: 2 * Math.PI }), cyl(2, { r: 2.5, turn: 2 * Math.PI, at: [9, 0, 5], by: 'Edge round' })] }] } }
+    const faces = [cyl(1, { r: 1.7, turn: 2 * Math.PI }), cyl(2, { r: 2.5, turn: 2 * Math.PI, at: [9, 0, 5], by: 'Edge round' })]
+    if (tool === 'reverse_body_describe') return { json: { bodies: [args.where?.kind === 'circle' ? { id: 2, edgeList: rims(faces) } : { id: 2, faceList: faces }] } }
     if (tool === 'reverse_feature_list') return { json: { features: [{ name: 'Hole', kind: 'hole' }, { name: 'Edge round', kind: 'fillet' }] } }
     if (tool === 'reverse_body_compare') return { json: { faces: [{ face: { index: 1 }, mean: 0.15, read: 300 }] } }
     return null
   }
   const list = await standardSizes({ tryCall, T: 0.1 })
-  assert.deepEqual(calls, ['reverse_body_describe', 'reverse_feature_list', 'reverse_body_compare'])
+  assert.deepEqual(calls, ['reverse_body_describe', 'reverse_body_describe', 'reverse_feature_list', 'reverse_body_compare'])
   assert.equal(list.length, 1, 'the fillet left out')
   assert.equal(list[0].measured, 3.7)
   assert.match(list[0].verdict, /check it/, 'snapped to Ø3.4 with the scan at Ø3.7')

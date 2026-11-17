@@ -103,13 +103,36 @@ export class BrowserHost {
     return list.find((t) => t.type === 'page' && /#agent=|127\.0\.0\.1|localhost/.test(t.url)) || list.find((t) => t.type === 'page') || null
   }
 
-  #send(target, method, params = {}) {
+  /**
+   * An HTML file printed to PDF in a tab of its own (CDP Page.printToPDF):
+   * opened, waited on until it has loaded, printed, closed.
+   */
+  async printPdf(file) {
+    if (!(await this.alive())) throw new Error('the browser is not running')
+    const url = `file:///${file.replace(/\\/g, '/').replace(/^\/+/, '')}`
+    const r = await fetch(`http://${HOST}:${this.cdpPort}/json/new?${encodeURI(url)}`, { method: 'PUT' })
+    if (!r.ok) throw new Error(`no tab to print in (${r.status})`)
+    const tab = await r.json()
+    try {
+      for (let i = 0; i < 100; i++) {
+        const s = await this.#send(tab, 'Runtime.evaluate', { expression: 'document.readyState', returnByValue: true })
+        if (s?.result?.value === 'complete') break
+        await sleep(100)
+      }
+      const out = await this.#send(tab, 'Page.printToPDF', { printBackground: true, preferCSSPageSize: true }, 60000)
+      return Buffer.from(out.data, 'base64')
+    } finally {
+      await fetch(`http://${HOST}:${this.cdpPort}/json/close/${tab.id}`).catch(() => {})
+    }
+  }
+
+  #send(target, method, params = {}, timeoutMs = 8000) {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(target.webSocketDebuggerUrl, { perMessageDeflate: false })
       const timer = setTimeout(() => {
         ws.terminate()
         reject(new Error(`CDP ${method} timed out`))
-      }, 8000)
+      }, timeoutMs)
       ws.on('open', () => ws.send(JSON.stringify({ id: 1, method, params })))
       ws.on('message', (raw) => {
         const msg = JSON.parse(String(raw))

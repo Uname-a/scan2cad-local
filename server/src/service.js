@@ -37,6 +37,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.pdf': 'application/pdf',
   '.json': 'application/json',
   '.md': 'text/markdown; charset=utf-8',
   '.step': 'application/step',

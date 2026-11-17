@@ -96,6 +96,20 @@ export function doubledSkins({ count, positions, normals }, { noiseMm = 0.01, sa
   const minGap = Math.max(0.08, 6 * noiseMm, 0.5 * spacing)
   const offsets = []
   const where = [[], [], []]
+  // A second layer has only air between it and the first. Any surface between them — the next
+  // flank of a thread, the far face of a rib — means solid between: two faces of the part, not two
+  // passes of the scan.
+  const between = (p, nu, a, cx, cy, cz) => {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const k of grid.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) {
+        const v = [positions[3 * k] - p[0], positions[3 * k + 1] - p[1], positions[3 * k + 2] - p[2]]
+        const along = v[0] * nu[0] + v[1] * nu[1] + v[2] * nu[2]
+        if (along * a <= 0 || Math.abs(along) <= minGap || Math.abs(along) >= Math.abs(a) - minGap) continue
+        if (Math.hypot(v[0] - along * nu[0], v[1] - along * nu[1], v[2] - along * nu[2]) <= 2 * lateral) return true
+      }
+    }
+    return false
+  }
   for (const i of picks) {
     const p = [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]]
     const n = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]]
@@ -116,7 +130,7 @@ export function doubledSkins({ count, positions, normals }, { noiseMm = 0.01, sa
             const along = v[0] * nu[0] + v[1] * nu[1] + v[2] * nu[2]
             if (Math.abs(along) <= minGap || Math.abs(along) > MAX_GAP) continue
             const side = Math.hypot(v[0] - along * nu[0], v[1] - along * nu[1], v[2] - along * nu[2])
-            if (side <= lateral) {
+            if (side <= lateral && !between(p, nu, along, cx, cy, cz)) {
               found = Math.abs(along)
               break
             }

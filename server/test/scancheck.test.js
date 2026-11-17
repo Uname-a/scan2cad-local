@@ -72,3 +72,16 @@ test('the check on the engine: points written and read, the heightmap asked', as
   assert.deepEqual(calls, ['export_cloud', 'scan_heightmap'])
   assert.deepEqual(out.map((w) => w.kind), ['doubled', 'warp'])
 })
+
+test('a thread\'s flanks, a pitch apart, are not taken for a doubled skin; a side scanned twice is', async () => {
+  const { thread, box } = await import('../bench/shapes.js')
+  const { makeScan } = await import('../bench/parts.js')
+  const pose = { rotate: [0, 0, 0], move: [0, 0, 0] }
+  const cloud = (s) => ({ count: s.positions.length / 3, positions: Float32Array.from(s.positions), normals: Float32Array.from(s.normals) })
+  const threaded = makeScan({ part: thread('z', [0, 0, 0], { from: 0, to: 12, major: 10, pitch: 1.5 }), bounds: [[-5, -5, 0], [5, 5, 12]], cell: 0.2, hidden: [], markers: [], pose, seed: 3 })
+  assert.ok(doubledSkins(cloud(threaded), { noiseMm: 0.015 }).share < 0.03)
+  const twice = makeScan({ part: box([-10, -5, 0], [10, 5, 4]), bounds: [[-10, -5, 0], [10, 5, 4]], cell: 0.3, hidden: [], markers: [], pose, seed: 4, doubled: { region: { box: { min: [-11, -6, 3.5], max: [11, 6, 5] } }, offset: 0.35 } })
+  const d = doubledSkins(cloud(twice), { noiseMm: 0.015 })
+  assert.ok(d.share > 0.1, `${d.share}`)
+  assert.ok(Math.abs(d.offsetMm - 0.35) < 0.05, `${d.offsetMm}`)
+})

@@ -940,7 +940,7 @@ function renderDetail() {
     $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch((e) => alert(e.message))
   }
 
-  const rank = (f) => (/\.step$/i.test(f.name) ? 0 : /\.stl$/i.test(f.name) ? 1 : /\.3mf$/i.test(f.name) ? 2 : /REPORT/.test(f.name) ? 3 : 4)
+  const rank = (f) => (/\.step$/i.test(f.name) ? 0 : /\.stl$/i.test(f.name) ? 1 : /\.3mf$/i.test(f.name) ? 2 : /_inspection\.(pdf|html)$/i.test(f.name) ? 3 : /REPORT/.test(f.name) ? 4 : 5)
   const fl = [...files].filter((f) => !/\.png$/i.test(f.name)).sort((a, b) => rank(a) - rank(b))
   $('#d-files').innerHTML = fl
     .map((f) => `<a class="${rank(f) === 0 ? 'main' : ''}" href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" data-file="${esc(f.name)}">${esc(f.name)} <span class="dim">${fmtSize(f.size)}</span></a>`)

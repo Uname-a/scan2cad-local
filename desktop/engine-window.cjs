@@ -90,6 +90,17 @@ class EngineWindow {
     return this.win.webContents.executeJavaScript(expression, true)
   }
 
+  /** An HTML file printed to PDF in a hidden window of its own: its bytes. */
+  async printPdf(file) {
+    const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, spellcheck: false } })
+    try {
+      await win.loadFile(file)
+      return await win.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true })
+    } finally {
+      win.destroy()
+    }
+  }
+
   async acceptAgentWarning() {
     if (!this.settings.get().engine.consent) return 'no-consent'
     return this.evaluate(`(() => {

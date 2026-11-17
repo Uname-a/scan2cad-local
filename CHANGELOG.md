@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Inspection report as a PDF** beside every part: the verdict and its
+  numbers, the colour map with each place over tolerance numbered and
+  listed, the sizes against standards, what was measured or inferred, the
+  scan's warnings and the part pictured. Printed by the app's own window,
+  or Chrome for the service alone.
+- **A thread no longer reads as a doubled skin:** the scan check took a
+  thread's flanks, a pitch apart, for two scan passes; a twin with any
+  surface between it and the first layer is no longer counted.
 - **Harder bench parts:** a moulded cover (draft, rounds, a freeform dome,
   thin ribs), an M10 hex bolt and a chamfered, counterbored block scanned
   twice down one side. GPT-6.1 Sol 26 of 26 sizes on them, the built-in

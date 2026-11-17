@@ -31,6 +31,7 @@ import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } f
 import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
 import { writeReport } from './report.js'
+import { writeInspection } from './inspection.js'
 import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
@@ -448,6 +449,7 @@ export async function runPipeline(job, ctx) {
     T: tol.T,
     result,
     call,
+    printPdf: (file) => engine.printPdf(file),
     tryCall,
     log,
     stage,
@@ -684,7 +686,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, isMet: (target) => target?.met === true })
 }
 
 /**
@@ -715,7 +717,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet }) {
+export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -824,6 +826,8 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   } else delete result.scanVerdict
   result.finished = new Date().toISOString()
   stage('report', 98)
+  // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
+  result.inspection = await writeInspection({ result, outDir, base, printPdf, log })
   writeJson(dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result)
   return result

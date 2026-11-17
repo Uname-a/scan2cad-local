@@ -7,8 +7,10 @@ Built for Revopoint MetroY exports from Revo Scan. Any STL, PLY, OBJ or 3MF
 scan works. Each scan is checked, repaired, aligned and rebuilt as a solid
 with designer-like geometry: planes, extrusions, cylinders, fillets and
 chamfers at nominal sizes. You get a **STEP**, a printable **STL**, deviation
-maps, the Banana Scan project, and a report that states the target, the score
-reached and everything inferred. Nothing is rounded up.
+maps, the Banana Scan project, a report that states the target, the score
+reached and everything inferred, and an **inspection report as a PDF** — the
+colour map with every place over tolerance called out, the sizes against
+standards, and what was measured or inferred. Nothing is rounded up.
 
 The engine is [Banana Scan](https://github.com/Uname-a/banana-scan), a fork of
 ScanRuler, built from source in `engine/`. An AI model of your choice drives

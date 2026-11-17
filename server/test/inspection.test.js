@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { renderInspection, writeInspection } from '../src/inspection.js'
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
+const result = {
+  name: 'Bracket <A>',
+  status: 'target_reached',
+  finished: '2026-11-17T04:00:00Z',
+  scanFile: 'bracket.stl',
+  scan: { triangles: 1000, size: 50 },
+  tolerance: { T: 0.1, why: "3 σ of the scan's noise" },
+  review: { withinT: 97.7, rms: 0.05, p95: 0.08, missing: { volume: 2, share: 0.06 }, excess: { volume: 0, share: 0 }, target: { target: 90, tolerance: 0.1, next: 'not done: 1 feature patch over T (0.27 mm) — model it, or say so in the chat' }, places: [{ n: 1, kind: 'missing', mm3: 2, maxDepth: 0.27, area: 18, at: [1, 2, 3], face: { madeBy: 'Chamfer' } }, { n: 2, kind: 'excess', mm3: 1, maxDepth: 0.12, at: [4, 5, 6] }] },
+  provenance: { T: 0.1, backedPct: 86.4, inferredPct: 5.8, byFeature: [{ feature: 'Base', faces: 6, measured: 5, partial: 1, inferred: 0, backedPct: 90 }] },
+  standards: [{ side: 'bore', feature: 'Hole', count: 2, built: 6.6, measured: 6.58, standard: { label: 'M6 clearance, medium' }, verdict: 'snapped to Ø6.6' }],
+  agent: { model: 'OpenRouter · openai/gpt-6.1-sol', usage: { turns: 40, cost: 0.6, costKnown: true }, finish: { inferred: [{ region: 'Underside', evidence: 'not scanned', at: [0, 0, 0] }], choices: [{ built: 'R2 rounds', other: 'R1.9 as measured' }] } },
+  scanChecks: [{ text: 'Two layers of scan, 0.35 mm apart' }],
+  prep: [{ step: 'removed 2 marker dots' }],
+  stl: { manifold: true, bodyVolume: 1234.5 },
+}
+
+test('the inspection report: verdict, numbers, the colour map with its callouts, sizes, provenance', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-insp-'))
+  fs.writeFileSync(path.join(dir, 'p_deviation.png'), PNG)
+  const html = renderInspection(result, { outDir: dir, base: 'p' })
+  assert.match(html, /Bracket &lt;A&gt;/)
+  assert.match(html, /Target reached/)
+  assert.match(html, /target 90 % within ±0.1 mm/)
+  assert.match(html, /97\.7 %/)
+  assert.match(html, /data:image\/png;base64,/)
+  assert.match(html, /class="legend"/)
+  assert.match(html, /<span class="pin missing">1<\/span>/)
+  assert.match(html, /<span class="pin excess">2<\/span>/)
+  assert.match(html, /M6 clearance, medium/)
+  assert.match(html, /Surface measured/)
+  assert.match(html, /Inferred: Underside/)
+  assert.match(html, /Two layers of scan/)
+  assert.match(html, /\$0\.60/)
+  // Said once, escaped once: no &amp;#39;
+  assert.match(html, /scan&#39;s noise/)
+  assert.doesNotMatch(html, /&amp;#39;/)
+  // The model's working note reads as a person's: its chat instructions cut.
+  assert.match(html, /Still open: 1 feature patch over T \(0\.27 mm\)\./)
+  assert.doesNotMatch(html, /say so in the chat/)
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('no place over tolerance: no map, said so; the built-in route named', () => {
+  const r = { ...result, status: 'done', agent: null, review: { ...result.review, places: [], target: null } }
+  const html = renderInspection(r, { outDir: os.tmpdir(), base: 'none-such' })
+  assert.match(html, /No place over ±0\.1 mm to point at/)
+  assert.match(html, /the built-in route \(no AI model\)/)
+  assert.doesNotMatch(html, /class="legend"/)
+})
+
+test('written as a PDF when the page host prints it, kept as HTML when it cannot', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-insp-'))
+  const ok = await writeInspection({ result, outDir: dir, base: 'p', printPdf: async (file) => (fs.existsSync(file) ? Buffer.from('%PDF-1.7 test') : null) })
+  assert.deepEqual(ok, { file: 'p_inspection.pdf', pdf: true })
+  assert.ok(fs.existsSync(path.join(dir, 'p_inspection.pdf')))
+  assert.ok(!fs.existsSync(path.join(dir, 'p_inspection.html')))
+  const logs = []
+  const kept = await writeInspection({ result, outDir: dir, base: 'q', printPdf: async () => { throw new Error('cannot print') }, log: (m) => logs.push(m) })
+  assert.deepEqual(kept, { file: 'q_inspection.html', pdf: false })
+  assert.ok(fs.existsSync(path.join(dir, 'q_inspection.html')))
+  assert.match(logs[0], /cannot print/)
+  fs.rmSync(dir, { recursive: true, force: true })
+})

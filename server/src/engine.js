@@ -72,6 +72,12 @@ export class Engine {
     return this.settings.get().engine.token
   }
 
+  /** An HTML file printed to a PDF by the page host (the app's window, or Chrome): its bytes. */
+  async printPdf(file) {
+    if (typeof this.browser.printPdf !== 'function') throw new Error('this page host cannot print')
+    return this.browser.printPdf(file)
+  }
+
   pairingLink() {
     return `http://${HOST}:${this.port}/#agent=${this.port}:${this.token}`
   }

@@ -18,6 +18,85 @@ import path from 'node:path'
 
 export const BLOCKED_TOOLS = new Set(['scan_open', 'session_reset', 'project_load', 'bananascan_open', 'deviation_open_reference', 'flat_open_image'])
 const IMAGE_CHAR_COST = 6000
+/** The least one tool answer is given when a turn's room is used up: enough for a refusal or a short answer, and the note saying where the rest is. */
+const MIN_RESULT_CHARS = 800
+
+/**
+ * How each provider says a request is longer than the model's context. They differ:
+ * OpenAI (code context_length_exceeded, "This model's maximum context length is …", "Please reduce the length of the messages"),
+ * OpenRouter and vLLM ("This endpoint's maximum context length is …"), Anthropic ("prompt is too long: N tokens > M maximum",
+ * "input length and `max_tokens` exceed context limit"), llama.cpp's llama-server ("the request exceeds the available context size",
+ * type exceed_context_size_error; older builds "input is too large to process"), LM Studio ("… the model is loaded with context
+ * length of only N tokens", "context overflow"), Mistral ("… too large for model with N maximum context length") and Gemini
+ * ("The input token count (N) exceeds the maximum number of tokens allowed").
+ */
+const OVERFLOW_PATTERNS = [
+  /context[_ ]length[_ ]exceeded/i,
+  /maximum context length/i,
+  /exceeds? the (available |maximum )?context (size|length|window)/i,
+  /exceed_context_size/i,
+  /prompt is too long/i,
+  /exceeds? (the )?context (limit|window)/i,
+  /context (window|length|size) (is )?(exceeded|overflow)/i,
+  /context overflow/i,
+  /loaded with context length of only/i,
+  /input is too (large|long)/i,
+  /input token count.*exceeds/i,
+  /reduce the length of the (messages|prompt|input)/i,
+]
+
+/** Whether a failed model call failed because the request did not fit the model's context (R7). Exported for its tests. */
+export function isContextOverflow(err) {
+  if (!err || err.code === 'cancelled' || err.name === 'AbortError') return false
+  // A rate limit's "tokens per minute" or a rejected key is not a full context, whatever its words.
+  if (err.status === 429 || err.status === 401 || err.status === 403) return false
+  const text = `${err.message ?? ''} ${typeof err.code === 'string' ? err.code : ''}`
+  return OVERFLOW_PATTERNS.some((re) => re.test(text))
+}
+
+const cutTo = (text, n) => (text.length <= n ? text : `${text.slice(0, n)}\n…[cut to make room]`)
+
+/**
+ * The history made smaller to fit a context that overflowed, without changing the original (R7). Level 1: every
+ * picture dropped, every tool answer but the last round's replaced by a stub, the last round's and the app's own
+ * long messages cut short. Level 2, as well: only the opening and the last four rounds of the model's work kept.
+ * The model's own messages are never edited (Claude's thinking blocks go back as they came), only dropped whole
+ * with their answers, so every tool call still has its answer. Exported for its tests.
+ */
+export function shrinkHistory(messages, level, keep = 1500) {
+  if (level <= 0) return messages
+  const lastTool = messages.findLastIndex((m) => m.role === 'tool')
+  let out = messages.map((m, i) => {
+    if (m.role === 'tool') {
+      return {
+        ...m,
+        images: [],
+        results: m.results.map((r) => ({
+          ...r,
+          content: i === lastTool && level === 1 ? cutTo(r.content, keep) : `[an earlier answer of ${r.content.length} characters, dropped to make room]`,
+        })),
+      }
+    }
+    if (m.role === 'user' && i > 0) return { ...m, content: m.content.filter((c) => c.type === 'text').map((c) => ({ ...c, text: cutTo(c.text, keep * 2) })) }
+    return m
+  })
+  if (level >= 2) {
+    const rounds = out.flatMap((m, i) => (i > 0 && m.role === 'assistant' ? [i] : []))
+    if (rounds.length > 4) out = [out[0], ...out.slice(rounds.at(-4))]
+  }
+  return out
+}
+
+/** About how many characters a history holds, a picture counted as IMAGE_CHAR_COST. */
+function historyChars(messages) {
+  let n = 0
+  for (const m of messages) {
+    if (m.role === 'user') for (const c of m.content) n += c.type === 'text' ? c.text.length : IMAGE_CHAR_COST
+    else if (m.role === 'assistant') n += (m.text?.length ?? 0) + JSON.stringify(m.toolCalls ?? []).length
+    else if (m.role === 'tool') n += m.results.reduce((s, r) => s + r.content.length, 0) + (m.images?.length ?? 0) * IMAGE_CHAR_COST
+  }
+  return n
+}
 
 /**
  * Limits scaled to the model's context window (tokens). A cloud model gets
@@ -242,8 +321,8 @@ The person reads Scan2CAD Local in ${language}. Write the words they read in ${l
  */
 export async function runAgent(opts) {
   const { engine, llm, job, maxSteps, signal, log = () => {}, onEvent = () => {} } = opts
-  const limits = agentLimits(opts.contextTokens)
-  const MAX_RESULT_CHARS = limits.resultChars
+  // Lowered during the run when the model's context proves smaller than assumed (learnSmaller).
+  const limits = { ...agentLimits(opts.contextTokens) }
   const system = (opts.instruction ? instructionPrompt({ maxSteps, limits }) : systemPrompt({ maxSteps, limits })) + languageNote(opts.language)
   const tools = agentTools()
   const workDir = path.join(job.dir, 'agent')
@@ -266,6 +345,13 @@ export async function runAgent(opts) {
   let verdictPassed = false
   let reviewed = false
   let callNo = 0
+  let pictureNo = 0
+  // Context overflows since the model last answered: a third in a row ends the run (R7).
+  let overflows = 0
+  // What the record shows, for a handover the model could not write: the tools called, its last notes, the last review.
+  const trail = []
+  const thoughts = []
+  let lastReview = null
 
   const addUsage = (u) => {
     usage.input += u.input
@@ -276,15 +362,33 @@ export async function runAgent(opts) {
     onEvent({ type: 'usage', usage: { ...usage } })
   }
 
-  const clip = (text, tool) => {
-    if (text.length <= MAX_RESULT_CHARS) return text
+  /** An answer cut at limit characters, the whole of it saved to a file the model can read on from. */
+  const clip = (text, tool, limit = limits.resultChars) => {
+    text = String(text ?? '')
+    if (text.length <= limit) return text
     callNo++
-    const name = `${String(callNo).padStart(4, '0')}-${tool}.json`
+    const name = `${String(callNo).padStart(4, '0')}-${String(tool).replace(/[^\w-]/g, '_')}.json`
     fs.writeFileSync(path.join(overflowDir, name), text)
     const rel = `banana-scan-work/answers/${name}`
-    return `${text.slice(0, MAX_RESULT_CHARS)}\n…[cut at ${MAX_RESULT_CHARS} of ${text.length} characters; the full answer is in ${rel} — read on with banana { tool: "bananascan_read", arguments: { path: "${rel}", offset: ${MAX_RESULT_CHARS} } }]`
+    return `${text.slice(0, limit)}\n…[cut at ${limit} of ${text.length} characters; the full answer is in ${rel} — read on with banana { tool: "bananascan_read", arguments: { path: "${rel}", offset: ${limit} } }]`
   }
 
+  /** What all of one turn's answers may add to the context together: three full answers, or a quarter of the context if less. */
+  const turnChars = () => Math.max(limits.resultChars, Math.min(limits.resultChars * 3, Math.round(limits.contextChars * 0.25)))
+
+  /**
+   * The model's context proved smaller than assumed (its size not known, or set larger than its runner's): the request
+   * of about `size` characters overflowed it. From now on hand over well below that, with shorter answers and one picture a turn.
+   */
+  function learnSmaller(size) {
+    const fit = Math.max(8000, Math.round(size * 0.6))
+    if (fit < limits.contextChars) limits.contextChars = fit
+    limits.resultChars = Math.min(limits.resultChars, Math.max(1500, Math.round(limits.contextChars * 0.1)))
+    limits.imagesPerTurn = 1
+    log(`The model's context is smaller than assumed: handing over at about ${Math.round(limits.contextChars / 1000)}k characters, answers cut at ${limits.resultChars}`)
+  }
+
+  /** The tool's answer, whole: the turn's loop cuts it to the room left (clip). clipAs names the file a long one is saved to. */
   async function execTool(call) {
     const { name, args } = call
     if (args?.__unparsed !== undefined) return { content: `Your arguments were not valid JSON: ${String(args.__unparsed).slice(0, 300)}`, isError: true }
@@ -292,13 +396,13 @@ export async function runAgent(opts) {
       const names = Array.isArray(args?.names) ? args.names : null
       if (!names?.length) {
         const lines = [...engine.tools.values()].filter((t) => !BLOCKED_TOOLS.has(t.name)).map((t) => `${t.name} — ${firstLine(t.description)}`)
-        return { content: lines.join('\n') }
+        return { content: lines.join('\n'), clipAs: 'tools' }
       }
       const out = names.map((n) => {
         const t = engine.tools.get(n)
         return t ? { name: t.name, description: t.description, inputSchema: t.inputSchema } : { name: n, unknown: true }
       })
-      return { content: clip(JSON.stringify(out), 'tools') }
+      return { content: JSON.stringify(out), clipAs: 'tools' }
     }
     if (name === 'banana') {
       const tool = String(args?.tool || '').trim()
@@ -313,7 +417,7 @@ export async function runAgent(opts) {
       if (!engine.hasTool(tool)) return { content: `No Banana Scan tool "${tool}". banana_tools lists them.`, isError: true }
       try {
         const r = await engine.call(tool, targs, { signal })
-        return { content: clip(r.text || JSON.stringify(r.json), tool), images: r.images }
+        return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images }
       } catch (err) {
         if (err.code === 'cancelled') throw err
         return { content: `Refused (${err.code}): ${err.message}`, isError: true }
@@ -330,7 +434,7 @@ export async function runAgent(opts) {
       for (const k of ['stopOnError', 'rollback', 'build']) if (args?.[k] !== undefined) bargs[k] = args[k]
       try {
         const r = await engine.call('bananascan_batch', bargs, { signal })
-        return { content: clip(r.text || JSON.stringify(r.json), 'batch'), images: r.images }
+        return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images }
       } catch (err) {
         if (err.code === 'cancelled') throw err
         return { content: `Refused (${err.code}): ${err.message}`, isError: true }
@@ -340,24 +444,56 @@ export async function runAgent(opts) {
     return { content: `Unknown tool ${name}.`, isError: true }
   }
 
-  async function handOver() {
-    log('Context is full: asking the model for a handover summary and starting a fresh context')
+  /** A handover put together from the record, with no model call: for when even a shortened history does not fit. */
+  function digest() {
+    const calls = trail.slice(-25).map((t) => `${t.label}${t.isError ? ' (refused)' : ''}`).join(', ')
+    const notes = thoughts.slice(-3).map((t) => `- ${t.slice(0, 400)}`).join('\n')
+    return [
+      `(Put together by the app: your context was too full for you to write a handover.) ${trail.length} tool calls so far; the last: ${calls || 'none'}.`,
+      notes && `Your last notes:\n${notes}`,
+      lastReview && `The last reverse_body_review answered:\n${lastReview.slice(0, 1500)}`,
+      'Read session_state, reverse_feature_list (brief) and reverse_body_review to see where the part stands.',
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+  }
+
+  /**
+   * The model writes itself a handover and carries on in a fresh context. overflowed: the context already overflowed
+   * (R7), so the history it writes from is shrunk first. A handover that does not fit is asked again from a smaller
+   * history (shrinkHistory), and when none fits, the app puts one together from the record (digest).
+   */
+  async function handOver({ overflowed = false } = {}) {
+    log(overflowed ? "The model's context overflowed: asking for a handover from a shortened history and starting a fresh context" : 'Context is full: asking the model for a handover summary and starting a fresh context')
     const ask = {
       role: 'user',
       content: [{ type: 'text', text: 'Your context is nearly full and will be reset. Write a handover for yourself: the part, T, the plan and regions, every feature built and what it fixed, the last review numbers, what is inferred and why, decisions taken, and the next steps. Plain text, no tool calls.' }],
     }
-    const r = await llm.chat({ system, messages: [...messages, ask], tools: [], signal })
-    addUsage(r.usage)
-    record({ handover: r.text })
+    let text = null
+    for (const level of overflowed ? [1, 2] : [0, 1, 2]) {
+      const asked = [...shrinkHistory(messages, level), ask]
+      try {
+        const r = await llm.chat({ system, messages: asked, tools: [], signal })
+        addUsage(r.usage)
+        text = r.text?.trim() || null
+        break
+      } catch (err) {
+        if (!isContextOverflow(err) || signal?.aborted) throw err
+        record({ overflow: String(err.message).slice(0, 500), handover: true, level })
+        learnSmaller(historyChars(asked))
+      }
+    }
+    if (!text) text = digest()
+    record({ handover: text })
     messages = [
       opening,
       { role: 'assistant', text: 'I worked on this part earlier; my handover follows.', toolCalls: [] },
       {
         role: 'user',
-        content: [{ type: 'text', text: `Your handover from the earlier context:\n\n${r.text}\n\nRead session_state and reverse_plan via the tools as needed, then carry on. ${maxSteps - usage.turns} turns remain.` }],
+        content: [{ type: 'text', text: `Your handover from the earlier context:\n\n${text}\n\nRead session_state and reverse_plan via the tools as needed, then carry on. ${maxSteps - usage.turns} turns remain.` }],
       },
     ]
-    chars = JSON.stringify(messages).length
+    chars = historyChars(messages)
   }
 
   try {
@@ -403,15 +539,33 @@ export async function runAgent(opts) {
           ],
         })
       }
-      if (chars > limits.contextChars) await handOver()
+      // Not straight after a handover: a fresh context over the line (a long opening) would hand over every turn.
+      if (chars > limits.contextChars && messages.length > 3) await handOver()
 
-      const r = await llm.chat({ system, messages, tools, signal })
+      let r
+      try {
+        r = await llm.chat({ system, messages, tools, signal })
+        overflows = 0
+      } catch (err) {
+        // The request did not fit the model's context (R7): hand over from a shortened history and carry on, rather
+        // than fail the job. A context that overflows again and again, fresh each time, is too small for the part.
+        if (!isContextOverflow(err) || signal?.aborted) throw err
+        record({ overflow: String(err.message).slice(0, 500), chars })
+        if (++overflows > 2) throw new Error(`The model's context is too small for this part, even after starting afresh (${firstLine(err.message)}). Give the model a larger context, or choose another model.`)
+        learnSmaller(chars)
+        await handOver({ overflowed: true })
+        continue
+      }
       addUsage(r.usage)
       const assistant = { role: 'assistant', text: r.text, toolCalls: r.toolCalls, raw: r.raw }
       messages.push(assistant)
       chars += (r.text?.length ?? 0) + JSON.stringify(r.toolCalls).length
       record({ assistant: r.text, toolCalls: r.toolCalls, usage: r.usage })
-      if (r.text?.trim()) onEvent({ type: 'thought', text: r.text.trim().slice(0, 2000) })
+      if (r.text?.trim()) {
+        onEvent({ type: 'thought', text: r.text.trim().slice(0, 2000) })
+        thoughts.push(r.text.trim())
+        if (thoughts.length > 3) thoughts.shift()
+      }
 
       if (!r.toolCalls.length) {
         // A turn with no tool call: nudge once toward tools or finish.
@@ -422,17 +576,25 @@ export async function runAgent(opts) {
 
       const results = []
       let images = []
+      // What this turn's answers may still add to the context: one long answer leaves the rest of the turn less (R7).
+      let room = turnChars()
       for (const call of r.toolCalls) {
         const label = call.name === 'banana' ? call.args?.tool : call.name === 'banana_batch' ? `batch(${(call.args?.calls ?? []).map((c) => c.tool).join(', ')})` : call.name
         onEvent({ type: 'tool', name: label, args: call.name === 'banana' ? call.args?.arguments : undefined })
         const t0 = Date.now()
         const out = await execTool(call)
+        out.content = clip(out.content, out.clipAs ?? 'answer', Math.max(MIN_RESULT_CHARS, Math.min(limits.resultChars, room)))
+        room -= out.content.length
+        trail.push({ label, isError: Boolean(out.isError) })
+        if (label === 'reverse_body_review' && !out.isError) lastReview = out.content
         record({ tool: call.name, args: call.args, ms: Date.now() - t0, isError: Boolean(out.isError), result: out.content.slice(0, 4000), images: out.images?.length ?? 0 })
         if (out.isError) onEvent({ type: 'tool_error', name: label, text: out.content.slice(0, 400) })
         if (out.finish) finish = out.finish
         results.push({ id: call.id, name: call.name, content: out.content, isError: Boolean(out.isError) })
         for (const img of out.images ?? []) {
-          fs.writeFileSync(path.join(workDir, `view-${Date.now()}.${img.mime.split('/')[1] || 'png'}`), Buffer.from(img.data, 'base64'))
+          // Numbered as well as timed: two pictures in one millisecond are two files (R14).
+          const ext = String(img.mime ?? '').split('/')[1]?.replace(/\+.*$/, '').replace(/\W/g, '') || 'png'
+          fs.writeFileSync(path.join(workDir, `view-${Date.now()}-${++pictureNo}.${ext}`), Buffer.from(img.data, 'base64'))
           onEvent({ type: 'image', mime: img.mime })
           images.push(img)
         }

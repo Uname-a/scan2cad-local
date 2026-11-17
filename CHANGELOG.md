@@ -7,6 +7,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A model whose context fills up no longer ends the run** (AUDIT R7,
+  R14). When the provider says the request is too long (OpenAI, OpenRouter,
+  Anthropic, Gemini, Mistral, LM Studio and the built-in llama.cpp runner
+  each word it differently), the model writes itself a handover from a
+  shortened history (old answers and pictures dropped) and carries on in
+  a fresh context; when not even that fits, the app writes the handover
+  from what the run did. From then on it hands over sooner and cuts long
+  answers shorter. One turn's answers together are capped too, the tool
+  list included, each long one saved whole for the model to read on. Only
+  a context too small for the part when fresh still ends the run, saying
+  so. Two pictures taken in the same millisecond are no longer saved over
+  each other.
+
 - **The engine finds a free port, a cancel is quick, and the command
   line no longer hangs or leaves the app running** (AUDIT R3, R8, A16).
   When another program holds the engine's port (7417), the engine takes

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// Settings, kept in config/settings.json beside the workspace (gitignored).
-// API keys are stored here in plain text on this computer only, and never
-// sent back to the browser: the UI sees whether a key is set and its last
-// four characters.
+// Settings, kept in config/settings.json beside the workspace (gitignored),
+// readable by this user alone. API keys are kept encrypted by the system's
+// secure store when the desktop app hands one in (the vault, below), and as
+// they are only when the service runs on its own, which Settings says. A key
+// is never sent back to the browser: the UI sees whether one is set, where it
+// is kept, and its last four characters; and never to an address that would
+// carry it unencrypted (keyAddressRefused).
 
 import fs from 'node:fs'
 import path from 'node:path'

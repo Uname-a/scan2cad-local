@@ -19,7 +19,8 @@ const css = (name, fallback) => getComputedStyle(document.documentElement).getPr
  * into a pan (OrbitControls). A left click still picks a point in each.
  */
 export const MOUSE_STYLES = {
-  scan2cad: { label: 'Scan2CAD', buttons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }, help: 'left-drag turns, right-drag pans, the wheel zooms' },
+  // The app's own: the middle button turns, as in SolidWorks, and the right pans; the left only picks.
+  scan2cad: { label: 'Scan2CAD', buttons: { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN }, help: 'middle-drag turns, right-drag or Ctrl + middle-drag pans, the wheel zooms' },
   fusion: { label: 'Fusion', buttons: { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: null }, help: 'middle-drag pans, Shift + middle-drag turns, the wheel zooms' },
   solidworks: { label: 'SolidWorks', buttons: { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: null }, help: 'middle-drag turns, Ctrl + middle-drag pans, the wheel zooms; Ctrl + 1–7 the standard views' },
   freecad: { label: 'FreeCAD', buttons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }, help: 'left-drag turns, middle- or right-drag pans, the wheel zooms' },

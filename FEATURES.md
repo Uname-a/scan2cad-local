@@ -107,10 +107,11 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **No doubled-skin alarm on a thread or ribs:** two faces with any
   surface between them are two faces of the part, not two passes.
 - **3D view:** turn, zoom and fit, with the part and the scan's points.
-  - **Mouse as the CAD program you know:** Scan2CAD (left turns, right
-    pans), Fusion (middle pans, Shift + middle turns), SolidWorks (middle
-    turns, Ctrl + middle pans), FreeCAD (left turns, middle or right pans);
-    the wheel zooms in all, and the choice is remembered.
+  - **Mouse as the CAD program you know:** Scan2CAD (the default: middle
+    turns, right or Ctrl + middle pans), Fusion (middle pans, Shift +
+    middle turns), SolidWorks (middle turns, Ctrl + middle pans), FreeCAD
+    (left turns, middle or right pans); the wheel zooms in all, and the
+    choice is remembered.
   - **View keys:** 0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left
     (FreeCAD's), and Ctrl + 1–7 with the SolidWorks style (its own); F fits.
 - **Live deviation colour map:**

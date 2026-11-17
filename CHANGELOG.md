@@ -7,8 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
-- **Mouse styles and view keys** in the 3D view: Scan2CAD, Fusion,
-  SolidWorks or FreeCAD, remembered; keys 0–6 for the standard views,
+- **Mouse styles and view keys** in the 3D view: Scan2CAD (the default,
+  now middle-drag turns, right-drag pans), Fusion, SolidWorks or FreeCAD,
+  remembered; keys 0–6 for the standard views,
   Ctrl + 1–7 with the SolidWorks style, F to fit.
 - **RAM speed on Linux and macOS:** read from the modules (dmidecode, an
   Intel Mac's system_profiler), from Apple silicon's chip, or measured in

@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The finished STL is checked 5 to 7 times faster, on a third to half the
+  memory** (AUDIT O5): the same answers to the last digit, 13 s down to 2 s on
+  a scan of 3.4 million triangles.
+- **The window's status no longer waits for a busy engine** (AUDIT O7): it
+  answers from the engine's last known status and asks again in the
+  background, so the page stays quick while a large scan is being repaired.
 - **The built-in route drills the holes it used to miss.** Its profiles
   are read through the middle of the part, so a hole off them was lost;
   the round holes are now read off the scan itself, in any direction (a

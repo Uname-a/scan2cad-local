@@ -162,20 +162,53 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     broadcast({ type: 'engine-log', line: m })
   }
 
-  // The window asks every 10 s. A job's long engine call (hole filling on a
-  // large scan) holds the status back behind it, so the answer is the last
-  // status known once 1.5 s pass: the window keeps answering through a run.
+  // The engine's status, as /api/state says it (AUDIT O7). The window asks every
+  // 10 s and on every engine event, and a job's long engine call (hole filling
+  // on a large scan) holds a status call back behind it for seconds. So the
+  // answer is the status last known, and the engine is asked again in the
+  // background, at most every 2 s. Only with none known — at the first ask, or
+  // just after the engine connected or closed — is the answer waited for, and
+  // then for 1.5 s at most.
+  const ENGINE_ASK_MS = 2000
+  let engineAsked = 0
+  let engineAsking = null
+  let engineKnown = false
+  const askEngine = () => {
+    engineAsked = Date.now()
+    engineAsking ??= engine
+      .status()
+      .then((st) => {
+        engineKnown = true
+        return st
+      })
+      .finally(() => {
+        engineAsking = null
+      })
+    return engineAsking
+  }
+  engine.log = ((log) => (m) => {
+    // A connection made or lost: what was known no longer holds.
+    if (/connected|closed|exited/i.test(m)) engineKnown = false
+    log(m)
+  })(engine.log)
+  const shapeStatus = (st, busy = false) => ({ running: true, connected: Boolean(st?.connected), version: st?.page?.version ?? null, tools: engine.tools.size, ...(busy ? { busy: true } : {}) })
   const engineState = async () => {
     try {
-      if (!engine.client) return { running: false, connected: false }
-      const late = Symbol('late')
-      const st = await Promise.race([engine.status(), new Promise((r) => setTimeout(() => r(late), 1500).unref?.())])
-      if (st === late) {
-        const last = engine.lastStatus
-        return { running: true, connected: Boolean(last?.connected), version: last?.page?.version ?? null, tools: engine.tools.size, busy: true }
+      if (!engine.client) {
+        engineKnown = false
+        return { running: false, connected: false }
       }
-      return { running: true, connected: Boolean(st?.connected), version: st?.page?.version ?? null, tools: engine.tools.size }
+      if (engineKnown && engine.lastStatus) {
+        if (Date.now() - engineAsked >= ENGINE_ASK_MS) askEngine().catch(() => {})
+        // Busy: an ask in the background has waited longer than the answer would have.
+        return shapeStatus(engine.lastStatus, Boolean(engineAsking) && Date.now() - engineAsked > 1500)
+      }
+      const late = Symbol('late')
+      const st = await Promise.race([askEngine(), new Promise((r) => setTimeout(() => r(late), 1500).unref?.())])
+      if (st === late) return shapeStatus(engine.lastStatus, true)
+      return shapeStatus(st)
     } catch (err) {
+      engineKnown = false
       return { running: Boolean(engine.client), connected: false, error: err.message }
     }
   }

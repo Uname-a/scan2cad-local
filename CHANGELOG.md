@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Pick up after a crash:** a run keeps a checkpoint as it models (the
+  prepared scan, then the AI model's work every 4 turns); cut short by the
+  app stopping, it reads **cut short** on the next start and is picked up
+  from there, the model told so and its earlier turns and spend counted. A
+  change cut short is kept in its words, to make again.
 - **Keep the scanner's coordinates:** the STEP, STL and 3MF where the part
   sat in the scan, so parts of an assembly scanned together line up — per
   scan, as a default in Settings, or `scan2cad --scanner-coordinates`. The

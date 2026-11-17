@@ -141,8 +141,10 @@ export async function runPipeline(job, ctx) {
   const inputDir = path.join(job.dir, 'input')
   const outDir = path.join(job.dir, 'out')
   fs.mkdirSync(outDir, { recursive: true })
+  // Picked up where the app's stopping cut it short: from the checkpoint that run left (checkpoint.json).
+  const resume = job.resume ? readCheckpoint(job.dir) : null
   // A run starts clean: nothing the last run made may pass for this one's.
-  clearRun(job.dir)
+  if (!resume) clearRun(job.dir)
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
   const call = (tool, args) => engine.call(tool, args, { signal })
@@ -154,6 +156,20 @@ export async function runPipeline(job, ctx) {
       if (!quiet) result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)
       return null
+    }
+  }
+
+  if (resume) {
+    Object.assign(result, resume.result, { started: result.started, resumed: { savedAt: resume.savedAt ?? null, turns: resume.turns ?? 0 } })
+    stage('engine', 5)
+    await engine.ensurePage()
+    await call('session_reset', { discard: true })
+    await call('project_load', { path: resume.project, discard: true })
+    log(`Picked up where the app stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    try {
+      return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
+    } finally {
+      dropCheckpoint(job.dir)
     }
   }
 
@@ -380,7 +396,45 @@ export async function runPipeline(job, ctx) {
   }
 
   result.tolerance = tol
+  // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
+  writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
+  try {
+    return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null })
+  } finally {
+    dropCheckpoint(job.dir)
+  }
+}
 
+/** Turns of modelling between checkpoints. */
+export const CHECKPOINT_EVERY = 4
+
+/** The run's checkpoint: { ...state, project, savedAt }, or null when there is none whole. */
+export function readCheckpoint(dir) {
+  try {
+    const c = JSON.parse(fs.readFileSync(path.join(dir, 'checkpoint.json'), 'utf8'))
+    const project = path.join(dir, 'checkpoint.bananascan')
+    return fs.existsSync(project) && c.result && c.tol ? { ...c, project } : null
+  } catch {
+    return null
+  }
+}
+
+/** The checkpoint written: the state as JSON, and the project — copied from a saved one, when given. */
+export function writeCheckpoint(dir, state, fromProject = null) {
+  if (fromProject && fs.existsSync(fromProject)) fs.copyFileSync(fromProject, path.join(dir, 'checkpoint.bananascan'))
+  fs.writeFileSync(path.join(dir, 'checkpoint.json'), JSON.stringify({ ...state, savedAt: new Date().toISOString() }))
+}
+
+export function dropCheckpoint(dir) {
+  for (const f of ['checkpoint.json', 'checkpoint.bananascan']) fs.rmSync(path.join(dir, f), { force: true })
+}
+
+/**
+ * The part modelled and finished, from the prepared scan: a run's own, or a
+ * checkpoint's (resume: what the cut-short run had spent and built). While
+ * the AI model works, the project is saved every few turns as the checkpoint.
+ */
+async function modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume }) {
   // ---- model
   stage('model', 25)
   const chosen = await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
@@ -390,13 +444,23 @@ export async function runPipeline(job, ctx) {
     route = 'agent'
     log(`Modelling with ${llm.label}${chosen.contextTokens ? ` (${Math.round(chosen.contextTokens / 1024)}k context)` : ''}`)
     const reviewer = reviewerConfigured(settings)
+    // What the cut-short run spent counts against this run's limits.
+    const before = resume?.usage ?? null
+    const maxSteps = Math.max(15, s.llm.maxSteps - (before?.turns ?? 0))
+    const maxCost = s.llm.maxCostUsd > 0 && before?.costKnown ? Math.max(0.2 * s.llm.maxCostUsd, s.llm.maxCostUsd - (before.cost ?? 0)) : s.llm.maxCostUsd
+    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps })
     const agent = await runAgent({
       engine,
       llm,
       reviewer,
       job,
-      maxSteps: s.llm.maxSteps,
-      maxCost: s.llm.maxCostUsd,
+      maxSteps,
+      maxCost,
+      onTurnEnd: async (u) => {
+        if (u.turns % CHECKPOINT_EVERY) return
+        const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
+        if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: (before?.turns ?? 0) + u.turns, usage: addedUsage(before, u) })
+      },
       contextTokens: chosen.contextTokens,
       signal,
       log,
@@ -404,9 +468,9 @@ export async function runPipeline(job, ctx) {
         event({ ...e, type: 'agent', subtype: e.type })
         if (e.type === 'usage') stage('model', Math.min(85, 25 + Math.round((60 * e.usage.turns) / s.llm.maxSteps)))
       },
-      context: openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps }),
+      context: resume ? `${opening}\n\n${resumeNote(resume)}` : opening,
     })
-    result.agent = { model: llm.label, usage: agent.usage, finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null }
+    result.agent = { model: llm.label, usage: addedUsage(before, agent.usage), finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null }
     spendWarnings(result, agent, s.llm.maxCostUsd)
     if (agent.error) {
       result.warnings.push(`The model stopped: ${agent.error}`)
@@ -459,6 +523,24 @@ export async function runPipeline(job, ctx) {
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
   })
+}
+
+/** Two runs' model usage added up (a resumed run and the one cut short). */
+export function addedUsage(a, b) {
+  if (!a) return b
+  if (!b) return a
+  return { input: a.input + b.input, output: a.output + b.output, cost: (a.cost ?? 0) + (b.cost ?? 0), costKnown: Boolean(a.costKnown && b.costKnown), turns: a.turns + b.turns }
+}
+
+/** What a resumed model is told: where it stands, and to carry on rather than start over. */
+export function resumeNote(resume) {
+  const turns = resume.turns ?? 0
+  return [
+    `RESUMED: this run was cut short when the app stopped${turns ? `, after ${turns} turns of modelling` : ', before modelling began'}.`,
+    turns
+      ? 'The session you are in is the project saved then: the scan prepared and aligned as above, and the features, bodies and plan you had built (reverse_feature_list, reverse_plan, session_state). Read them first, review the part against the scan, and carry on from where it stood — do not start over unless what is there is wrong.'
+      : 'The session you are in is the prepared scan, as above: model it from the start.',
+  ].join(' ')
 }
 
 /**

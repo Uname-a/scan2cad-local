@@ -208,7 +208,7 @@ function guardArgs(tool, args, jobDir) {
 /**
  * Run the agent. Returns { finish, steps, usage, error? }.
  * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
- *   instruction? } — instruction: a person's change to a finished part (instructionPrompt); no second opinion
+ *   instruction?, onTurnEnd?(usage) } — onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
  *   and no sending back to close the plan's verdict: the change asked for is the goal, not the score.
  */
 export async function runAgent(opts) {
@@ -412,6 +412,8 @@ export async function runAgent(opts) {
       }
       messages.push({ role: 'tool', results, images })
       chars += results.reduce((n, x) => n + x.content.length, 0) + images.length * IMAGE_CHAR_COST
+      // After each turn (opts.onTurnEnd): the pipeline saves its checkpoint every few. Never stops the run.
+      if (opts.onTurnEnd) await opts.onTurnEnd({ ...usage }).catch((err) => log(`Checkpoint not saved: ${err.message}`))
 
       // A finish whose score meets the plan's target but whose verdict is open
       // (a feature removed and not replaced, a patch over T): sent back once,

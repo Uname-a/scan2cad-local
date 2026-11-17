@@ -870,7 +870,7 @@ document.addEventListener('click', (e) => {
 
 // ------------------------------------------------------------------ jobs
 
-const STATUS = { draft: 'draft', queued: 'queued', running: 'running', waiting: 'check the axes', done: 'met', target_reached: 'target reached', changed: 'changed', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
+const STATUS = { draft: 'draft', queued: 'queued', running: 'running', waiting: 'check the axes', interrupted: 'cut short', done: 'met', target_reached: 'target reached', changed: 'changed', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
 
 function renderJobs() {
   const ul = $('#jobs')
@@ -938,6 +938,19 @@ function renderDetail() {
   $('#d-checks').hidden = !checks.length || job.status === 'running' || job.status === 'queued'
   $('#d-checks').innerHTML = checks.length ? `<b>Scan check</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : ''
   // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
+  // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
+  const cut = job.interrupted
+  $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
+  if (cut && !$('#d-resume').hidden) {
+    const spent = cut.cost ? `, $${cut.cost.toFixed(2)} spent` : ''
+    $('#d-resume').innerHTML =
+      cut.kind === 'edit'
+        ? `<span>The app stopped before this change was made${cut.request?.instruction ? `: <b>${esc(cut.request.instruction)}</b>` : ''}. The part is as it stood.</span> <button type="button" id="d-resume-go">Make the change again</button>`
+        : `<span>This run was <b>cut short</b> when the app stopped${cut.turns ? ` after ${cut.turns} turns of modelling${spent}` : ', before modelling began'}. Its last checkpoint is kept.</span> <button type="button" id="d-resume-go">Pick up where it stopped</button> <button type="button" id="d-resume-again">Start again</button>`
+    const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch((e) => alert(e.message))
+    $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)
+    if ($('#d-resume-again')) $('#d-resume-again').onclick = () => go(`/api/jobs/${job.id}/start`)
+  }
   const hint = result?.unitsHint
   $('#d-units').hidden = !hint || job.status === 'running' || job.status === 'queued'
   if (hint) {
@@ -1412,7 +1425,8 @@ connect()
 setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)
 // A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.
 const jobInHash = () => location.hash.match(/job=([\w-]+)/)?.[1] ?? null
-const wanted = jobInHash()
+// Else a job the app's stopping cut short, to pick up.
+const wanted = jobInHash() ?? state.jobs.find((j) => j.interrupted)?.id ?? null
 if (wanted || state.jobs[0]) select(wanted ?? state.jobs[0].id)
 window.addEventListener('hashchange', async () => {
   const id = jobInHash()

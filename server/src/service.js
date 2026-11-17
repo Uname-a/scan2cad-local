@@ -430,6 +430,15 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return send(res, 400, { error: err.message })
       }
     }
+    // Pick up what the app's stopping cut short: a run from its checkpoint, a change in its words (jobs.resume).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/resume$/)
+    if (mm && m === 'POST') {
+      try {
+        return send(res, 200, jobs.summary(jobs.resume(mm[1])))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/(start|cancel)$/)
     if (mm && m === 'POST') {
       try {

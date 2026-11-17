@@ -16,7 +16,18 @@ import { makePrepare, prepareInRun } from './prepare.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
-const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting'])
+/** A run's checkpoint (pipeline.js), saved as it modelled: { turns, usage, savedAt }, or null. */
+function readCheckpointInfo(dir) {
+  try {
+    const c = JSON.parse(fs.readFileSync(path.join(dir, 'checkpoint.json'), 'utf8'))
+    return fs.existsSync(path.join(dir, 'checkpoint.bananascan')) ? c : null
+  } catch {
+    return null
+  }
+}
+
+// interrupted: cut short when the app stopped; offered again from its checkpoint (pipeline.js) or, a change, in its words.
+const TERMINAL = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'interrupted'])
 
 /** Model usage added up: the part's whole spend over its runs and changes. */
 export function addUsage(total, u) {
@@ -54,10 +65,21 @@ export class JobStore {
         // A change waiting or under way when the service stopped was not
         // made; a run under way did not finish.
         if (!TERMINAL.has(j.status) && j.before) {
-          Object.assign(j, j.before, { before: undefined, error: 'The service stopped before the change was made.' })
+          // The change, kept in its words, is offered again.
+          Object.assign(j, j.before, { before: undefined, error: 'The app stopped before the change was made.' })
+          if (j.pending) j.interrupted = { kind: 'edit', request: j.pending, at: new Date().toISOString() }
+          j.pending = undefined
         } else if (!TERMINAL.has(j.status) && j.status !== 'draft') {
-          j.status = 'failed'
-          j.error = 'The service stopped while this job ran. Retry it.'
+          // A run with a checkpoint (pipeline.js) is offered again from it; one without starts again.
+          const cp = readCheckpointInfo(path.join(this.dir, id))
+          if (cp) {
+            j.status = 'interrupted'
+            j.interrupted = { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null }
+            j.error = null
+          } else {
+            j.status = 'failed'
+            j.error = 'The app stopped while this job ran. Retry it.'
+          }
         }
         this.jobs.set(j.id, j)
       } catch {
@@ -87,10 +109,10 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, outputs, usage, spent, result, source, hintsChanged, prepareChanged } = job
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged) }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, interrupted: interrupted ?? null, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged) }
   }
 
   list() {
@@ -161,17 +183,33 @@ export class JobStore {
     }
   }
 
-  start(id) {
+  start(id, { resume = false } = {}) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') return job
     const input = path.join(this.dir, id, 'input')
     if (!fs.readdirSync(input).length) throw new Error('The job has no files yet.')
-    Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null })
+    Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null, interrupted: null, resume: resume === true })
     this.#save(job)
     this.queue.push({ id })
     this.#pump()
     return job
+  }
+
+  /**
+   * Pick up what the app's stopping cut short: a run from its checkpoint, a
+   * change made again in its own words.
+   */
+  resume(id) {
+    const job = this.jobs.get(id)
+    if (!job?.interrupted) throw new Error('Nothing was cut short here.')
+    if (job.interrupted.kind === 'edit') {
+      const request = job.interrupted.request
+      job.interrupted = null
+      return this.edit(id, request)
+    }
+    if (!readCheckpointInfo(path.join(this.dir, id))) throw new Error('Its checkpoint is gone: start it again.')
+    return this.start(id, { resume: true })
   }
 
   /**
@@ -186,6 +224,9 @@ export class JobStore {
     if (!['done', 'target_reached', 'not_done', 'changed'].includes(job.status)) throw new Error('Only a finished part can be changed.')
     if (!fs.existsSync(path.join(this.dir, id, 'result.json'))) throw new Error('This job has no result to change.')
     job.before = { status: job.status, stage: job.stage, progress: job.progress, finished: job.finished }
+    // Kept with the job until it is made, so a change the app's stopping cut short can be offered again.
+    job.pending = request
+    job.interrupted = null
     Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : request.instruction ? 'instruction' : 'edit', progress: 0, error: null })
     this.#save(job)
     this.queue.push({ id, request })
@@ -334,11 +375,13 @@ export class JobStore {
       },
     }
     try {
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, resume: job.resume === true }
       // A run takes the hints as they are now; a change made later keeps the part's run as it was.
       if (!request) job.hintsChanged = job.prepareChanged = false
       const result = request ? await this.runners.edit(spec, request, ctx) : await this.runners.run(spec, ctx)
       job.before = undefined
+      job.pending = undefined
+      job.resume = false
       if (result.frame) job.frame = result.frame
       if (result.status === 'waiting') {
         // Stopped before modelling: the queue goes on while the person looks.
@@ -361,6 +404,8 @@ export class JobStore {
       this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : result.status === 'changed' ? 'changed as asked' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm`)
     } catch (err) {
       const cancelled = err?.code === 'cancelled' || abort.signal.aborted
+      job.pending = undefined
+      job.resume = false
       if (request && job.before) {
         // A change that could not be made leaves the part as it stood.
         Object.assign(job, job.before, { before: undefined })

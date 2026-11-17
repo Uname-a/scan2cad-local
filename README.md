@@ -141,6 +141,12 @@ or as the default in Settings) and its STEP, STL and 3MF come out where it sat
 in the scan instead, as Revo Scan wrote it. Scan the parts of an assembly
 together, and the parts modelled one by one line up in CAD.
 
+**If the app stops mid-run** (a crash, a restart, the power): the run kept
+a checkpoint, and on the next start it reads **cut short**. **Pick up where it
+stopped** carries on from the AI model's last saved work (saved every few
+turns), its turns and spend so far counted; **Start again** runs it afresh. A
+change cut short is kept in its words, to make again.
+
 **Open with:** right-click a scan in the file manager → Open with →
 Scan2CAD Local. The installer adds the app to that list for STL, PLY, OBJ,
 3MF and point clouds, without making it their default. The scan starts as a

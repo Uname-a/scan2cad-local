@@ -176,3 +176,51 @@ test('the part’s model spend adds up over its run and its changes, a failed ch
   assert.deepEqual(after.spent, { cost: 0.82, costKnown: true, turns: 67, runs: 3 })
   assert.deepEqual(after.usage, { cost: 0.05, costKnown: true, turns: 8 }, 'usage: the last run or change alone')
 })
+
+test('a run the app\'s stopping cut short: offered again from its checkpoint, or failed without one', async () => {
+  const { s, dir } = store()
+  const a = s.create({ name: 'a.stl' })
+  const b = s.create({ name: 'b.stl' })
+  for (const j of [a, b]) {
+    fs.writeFileSync(s.inputPath(j.id, 'x.stl'), 'solid x')
+    // As the app stopping mid-run leaves them on disk.
+    const file = path.join(dir, j.id, 'job.json')
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), status: 'running', stage: 'model' }))
+  }
+  fs.writeFileSync(path.join(dir, a.id, 'checkpoint.json'), JSON.stringify({ turns: 12, usage: { cost: 0.31 }, savedAt: '2026-11-17T06:00:00Z', result: {}, tol: { T: 0.1 } }))
+  fs.writeFileSync(path.join(dir, a.id, 'checkpoint.bananascan'), 'project')
+  const calls = []
+  const reopened = new JobStore({ dir, engine: null, settings, runners: { run: async (spec) => (calls.push(spec), fs.writeFileSync(path.join(spec.dir, 'result.json'), '{}'), finished()), edit: async () => finished() } })
+  const ja = reopened.get(a.id)
+  assert.equal(ja.status, 'interrupted')
+  assert.deepEqual(ja.interrupted, { kind: 'run', turns: 12, savedAt: '2026-11-17T06:00:00Z', cost: 0.31 })
+  assert.equal(reopened.summary(ja).interrupted.turns, 12)
+  const jb = reopened.get(b.id)
+  assert.equal(jb.status, 'failed')
+  assert.match(jb.error, /stopped while this job ran/)
+  assert.throws(() => reopened.resume(b.id), /Nothing was cut short/)
+  // Picked up: the run is told to resume; afterwards it is a run like any.
+  reopened.resume(a.id)
+  await settle(reopened)
+  assert.equal(calls[0].resume, true)
+  assert.equal(reopened.get(a.id).status, 'not_done')
+  assert.equal(reopened.get(a.id).interrupted, null)
+  await settle(s)
+})
+
+test('a change the app\'s stopping cut short is kept in its words, and made again on asking', async () => {
+  const { s, dir } = store()
+  const job = await startedJob(s)
+  s.edit(job.id, { instruction: 'make it 8 mm' })
+  const edits = []
+  const reopened = new JobStore({ dir, engine: null, settings, runners: { run: async () => finished(), edit: async (spec, request) => (edits.push(request), finished({ status: 'changed' })) } })
+  const back = reopened.get(job.id)
+  assert.equal(back.status, 'not_done')
+  assert.deepEqual(back.interrupted.request, { instruction: 'make it 8 mm' })
+  reopened.resume(job.id)
+  await settle(reopened)
+  assert.deepEqual(edits, [{ instruction: 'make it 8 mm' }])
+  assert.equal(reopened.get(job.id).status, 'changed')
+  assert.equal(reopened.get(job.id).interrupted, null)
+  await settle(s)
+})

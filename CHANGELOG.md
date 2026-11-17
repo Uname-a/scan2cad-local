@@ -5,7 +5,7 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.3.0 — 2026-11-16
 
 - **Open with, and a command line:** the installer adds Scan2CAD Local to
   "Open with" for scans (never their default), and a scan opened that way
@@ -48,6 +48,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   holes domed the bore over and up out of its top face — 1 mm proud on the
   bench's plate. Such a rim is now told by the bore's wall round it and
   left open, and the report says how many.
+- **A CAD export densified before modelling:** an STL from CAD, with its
+  points only on its edges, is cut into triangles no longer than the scan
+  check suggests (1 mm) before anything is measured, kept under the triangle
+  limit. Its sections now close, so the profiles from every side can be
+  combined: the M12 charger adapter went from a filled-in slab (58.7 %
+  within ±0.2 mm, 77 % too much material) to the plate's outline (85.2 %).
 - **Scan check warnings** before modelling: a doubled skin (two passes not
   aligned), faces out of parallel, a bowed face; shown at the top of the
   job and in the report. The cost on the results page has its dollar sign

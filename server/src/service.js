@@ -12,6 +12,15 @@ import http from 'node:http'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+
+// The app's version, from server/package.json: what /api/state reports.
+const APP_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  } catch {
+    return null
+  }
+})()
 import os from 'node:os'
 import { pipeline as streamPipeline } from 'node:stream/promises'
 import { HOST, PORT, JOBS_DIR, PUBLIC_DIR, DATA_DIR, ENGINE_DIR, INBOX_DIR, CONFIG_DIR } from './config.js'
@@ -134,7 +143,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     const llm = s.llm
     const base = settings.baseUrlFor(llm.provider)
     return {
-      version: '0.1.0',
+      version: APP_VERSION,
       settings: s,
       providers: PROVIDERS,
       llmLocal: Boolean(PROVIDERS[llm.provider]?.local) || isLocalUrl(base),

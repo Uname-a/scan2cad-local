@@ -332,7 +332,8 @@ export class Settings {
   }
 }
 
-const ENV_KEYS = {
+/** Each provider's key as an environment variable: read when Settings has none, and scrubbed from a diagnostics bundle (diagnostics.js). */
+export const ENV_KEYS = {
   openrouter: 'OPENROUTER_API_KEY',
   anthropic: 'ANTHROPIC_API_KEY',
   openai: 'OPENAI_API_KEY',

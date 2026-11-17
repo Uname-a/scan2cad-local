@@ -8,6 +8,7 @@
 //   scan2cad <scan | folder | pattern> ... [--out <folder>] [--tolerance <mm>]
 //            [--units mm|cm|in] [--broken whole|piece] [--description <text>]
 //            [--scanner-coordinates | --squared] [--no-wait] [--quiet]
+//   scan2cad diagnostics [<job id>] [--out <file>] [--no-pictures]
 //
 // Each scan's files land in <out>/<scan name>/, by default a folder beside the
 // scan named "<scan name> CAD". Exit code 0 when every scan came out as a part,
@@ -46,6 +47,13 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   --no-wait             queue the scans in the app and return at once
   --quiet               only each scan's outcome
   -h, --help            this
+
+  scan2cad diagnostics [<job id>] [--out <file>] [--no-pictures]
+
+  A diagnostics bundle for support: the job's record, log and transcript (or
+  the app's alone), the app's log, versions, hardware and settings, as one
+  zip with no API key or token in it. From the running app, or, when it is
+  not running, from its files.
 
 Scan2CAD Local is used as it is set up: start it once and accept the engine's
 note first. When it is not running it is started without a window, and closed
@@ -250,6 +258,84 @@ async function connect(say, signal) {
   throw new Error('Scan2CAD Local did not start within two minutes.')
 }
 
+/** scan2cad diagnostics's options: [<job id>] [--out <file>] [--no-pictures]. */
+export function parseDiagnosticsArgs(argv) {
+  const o = { job: null, out: null, pictures: true, help: false }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '-h' || a === '--help') o.help = true
+    else if (a === '--out' || a === '-o') {
+      o.out = argv[++i]
+      if (o.out === undefined) throw new Error(`${a} needs a value`)
+    } else if (a === '--no-pictures') o.pictures = false
+    else if (a.startsWith('-')) throw new Error(`Unknown option ${a}`)
+    else if (!o.job) {
+      if (!/^[\w-]+$/.test(a)) throw new Error(`Not a job id: ${a}`)
+      o.job = a
+    } else throw new Error(`One job at a time: ${a}`)
+  }
+  return o
+}
+
+/** Where the app keeps its jobs and settings when it is not running to say: as the desktop app sets them (desktop/main.cjs). */
+export function appDirs(env = process.env, platform = process.platform) {
+  const configDir = env.SCANLOCAL_CONFIG_DIR || path.join(path.dirname(controlFile(env, platform)), 'config')
+  const docs = [path.join(os.homedir(), 'Documents'), path.join(os.homedir(), 'OneDrive', 'Documents')].map((d) => path.join(d, 'Scan2CAD', 'jobs'))
+  const jobsDir = env.SCANLOCAL_JOBS_DIR || docs.find((d) => fs.existsSync(d)) || docs[0]
+  return { configDir, jobsDir }
+}
+
+/** The diagnostics bundle written to a file: its exit code. The running app makes it; one not running, this from its files. */
+export async function diagnostics(argv, { signal, say = (m) => console.log(m) } = {}) {
+  let o
+  try {
+    o = parseDiagnosticsArgs(argv)
+  } catch (err) {
+    console.error(`scan2cad diagnostics: ${err.message}`)
+    return 2
+  }
+  if (o.help) {
+    console.log(HELP)
+    return 0
+  }
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-')
+  const dest = path.resolve(o.out ?? `scan2cad-diagnostics-${o.job ?? 'app'}-${stamp}.zip`)
+  try {
+    let zip
+    const found = await reach(controlFile(), signal)
+    if (found) {
+      zip = await found.api.get(`/api${o.job ? `/jobs/${o.job}` : ''}/diagnostics${o.pictures ? '' : '?pictures=0'}`)
+    } else {
+      // The app not running (or not starting: the case support most needs): from its files.
+      say('Scan2CAD Local is not running: the bundle is made from its files.')
+      const { configDir, jobsDir } = appDirs()
+      const job = o.job ? { id: o.job, dir: path.join(jobsDir, o.job) } : null
+      if (job && !fs.existsSync(path.join(job.dir, 'job.json'))) throw new Error(`No job ${o.job} in ${jobsDir}`)
+      let rawSettings = null
+      try {
+        rawSettings = JSON.parse(fs.readFileSync(path.join(configDir, 'settings.json'), 'utf8'))
+      } catch {
+        /* none, or not readable: left out */
+      }
+      let token = null
+      try {
+        token = JSON.parse(fs.readFileSync(controlFile(), 'utf8')).token
+      } catch {
+        /* no control file */
+      }
+      const { buildDiagnostics } = await import('../src/diagnostics.js')
+      zip = (await buildDiagnostics({ job, rawSettings, configDir, secrets: [token], pictures: o.pictures })).zip
+    }
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, zip)
+    say(`Diagnostics written to ${dest} — no API key or token is in it. Send this file for support.`)
+    return 0
+  } catch (err) {
+    console.error(`scan2cad diagnostics: ${signal?.aborted ? 'stopped.' : err.message}`)
+    return signal?.aborted ? 130 : 2
+  }
+}
+
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
 /**
@@ -258,6 +344,7 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStar
  */
 export async function main(argv = process.argv.slice(2), { stop = new AbortController() } = {}) {
   const signal = stop.signal
+  if (argv[0] === 'diagnostics') return diagnostics(argv.slice(1), { signal })
   let o
   try {
     o = parseArgs(argv)

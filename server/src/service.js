@@ -695,6 +695,18 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
       return res.end(body)
     }
+    // A diagnostics bundle for support (diagnostics.js, AUDIT F8): a job's, or the app's alone. ?pictures=0 leaves the agent's pictures out.
+    mm = p.match(/^\/api(?:\/jobs\/([\w-]+))?\/diagnostics$/)
+    if (mm && m === 'GET') {
+      const j = mm[1] ? jobs.get(mm[1]) : null
+      if (mm[1] && !j) return send(res, 404, { error: 'No such job' })
+      const { buildDiagnostics } = await import('./diagnostics.js')
+      const hardware = await detectHardware().catch((err) => ({ error: err.message }))
+      const pictures = !['0', 'false', 'no'].includes(url.searchParams.get('pictures') ?? '')
+      const b = await buildDiagnostics({ job: j && { id: j.id, dir: jobs.dirOf(j.id) }, settings, configDir: CONFIG_DIR, secrets: [apiToken], engineLog, engine: await engineState().catch(() => null), hardware, pictures })
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': b.zip.length, 'Content-Disposition': `attachment; filename="${b.name}"`, 'Cache-Control': 'no-store' })
+      return res.end(b.zip)
+    }
     if (p.startsWith('/api/')) return send(res, 404, { error: 'Unknown API' })
     // --- static UI
     const rel = p === '/' ? 'index.html' : p.slice(1)

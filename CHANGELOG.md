@@ -7,6 +7,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A diagnostics bundle for support, with no key or token in it**
+  (AUDIT F8, L12). One zip holds a job's record, log, agent transcript
+  and pictures (or leave the pictures out), the app's logs, the
+  versions, the hardware and the settings, so a client can send a
+  failing job safely. API keys, encrypted keys, the app's tokens and
+  anything shaped like a provider's key, a `Bearer` or `Authorization`
+  header or `x-scan2cad-token` are scrubbed from every file in it, the
+  logs and the transcript too; `MANIFEST.json` lists the files and
+  counts what was scrubbed, never the values. The part's own files are
+  listed, not included. From `GET /api/jobs/<id>/diagnostics`,
+  `GET /api/diagnostics`, or `scan2cad diagnostics [<job>]`, which works
+  from the app's files when the app is not running.
+
 - **A model whose context fills up no longer ends the run** (AUDIT R7,
   R14). When the provider says the request is too long (OpenAI, OpenRouter,
   Anthropic, Gemini, Mistral, LM Studio and the built-in llama.cpp runner

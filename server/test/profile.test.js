@@ -1,7 +1,159 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { faceExtents, solidRegions } from '../src/profile.js'
+import { closeOpenChains, faceExtents, profileAngle, sketchSamples, solidRegions, turnedAxis } from '../src/profile.js'
+
+/** A cloud from [[x, y, z, nx, ny, nz], …]. */
+const cloudOf = (pts) => ({ positions: Float32Array.from(pts.flatMap((p) => p.slice(0, 3))), normals: Float32Array.from(pts.flatMap((p) => p.slice(3))), count: pts.length })
+
+/** A stepped shaft about z through (cx, cy): Ø20 to z 15, Ø12 to 40, Ø8 to 50, a little noise on the normals; a cross hole along y at z 30 when asked. */
+function shaftCloud({ cx = 0, cy = 0, crossHole = false } = {}) {
+  const pts = []
+  const steps = [[0, 15, 10], [15, 40, 6], [40, 50, 4]]
+  let k = 0
+  for (const [z0, z1, r] of steps) {
+    for (let z = z0 + 0.25; z < z1; z += 0.5) {
+      for (let t = 0; t < 360; t += 3) {
+        const a = (t * Math.PI) / 180
+        // The cross hole takes the journal's side where it comes out (y ≈ ±r, |z − 30| < 2).
+        if (crossHole && r === 6 && Math.abs(z - 30) < 2 && Math.abs(Math.cos(a)) < 0.34) continue
+        const wobble = 0.01 * Math.sin(k++ * 1.7)
+        pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a), z, Math.cos(a + wobble), Math.sin(a + wobble), 0])
+      }
+    }
+    // The shoulder at the step's top, facing up.
+    for (let rr = 0.5; rr < r; rr += 0.5) for (let t = 0; t < 360; t += 6) pts.push([cx + rr * Math.cos((t * Math.PI) / 180), cy + rr * Math.sin((t * Math.PI) / 180), z1, 0, 0, 1])
+  }
+  return cloudOf(pts)
+}
+
+test('a turned part: the axis its sides turn round found, off the origin; a block is no turned part', () => {
+  const t = turnedAxis(shaftCloud({ cx: 3, cy: -2 }))
+  assert.equal(t.axis, 2)
+  assert.ok(Math.abs(t.center[0] - 3) < 0.05 && Math.abs(t.center[1] + 2) < 0.05, `${t.center}`)
+  assert.ok(t.share > 0.95 && t.cover === 1)
+  // A 40 × 20 × 10 block: its sides' normals meet nowhere.
+  const pts = []
+  for (let x = -20; x <= 20; x += 0.5) for (let z = 0; z <= 10; z += 0.5) pts.push([x, -10, z, 0, -1, 0], [x, 10, z, 0, 1, 0])
+  for (let y = -10; y <= 10; y += 0.5) for (let z = 0; z <= 10; z += 0.5) pts.push([-20, y, z, -1, 0, 0], [20, y, z, 1, 0, 0])
+  for (let x = -20; x <= 20; x += 1) for (let y = -10; y <= 10; y += 1) pts.push([x, y, 10, 0, 0, 1])
+  assert.equal(turnedAxis(cloudOf(pts)), null)
+  assert.equal(turnedAxis(null), null)
+})
+
+test('the half section to revolve is taken where the profile shows whole: not through the cross hole', () => {
+  const c = shaftCloud({ crossHole: true })
+  const t = turnedAxis(c)
+  const { angleDeg, radius } = profileAngle(c, t, 0, 50)
+  // The hole comes out at 90° and 270° (along y): any angle clear of them by its half width.
+  const off = Math.min(Math.abs(angleDeg - 90), Math.abs(angleDeg - 270))
+  assert.ok(off > 20, `angle ${angleDeg}`)
+  assert.ok(Math.abs(radius - 10) < 0.05, `${radius}`)
+})
+
+test('bolt holes, which change no radius, are kept out of the half section by their walls; more angles to try, apart', () => {
+  // A disc Ø60 × 8 with six Ø6.6 holes on a 46 mm circle at 30°, 90° … : walls whose normals run round the axis.
+  const pts = []
+  for (let z = 0.25; z < 8; z += 0.5) {
+    for (let t = 0; t < 360; t += 1) pts.push([30 * Math.cos((t * Math.PI) / 180), 30 * Math.sin((t * Math.PI) / 180), z, Math.cos((t * Math.PI) / 180), Math.sin((t * Math.PI) / 180), 0])
+    for (let h = 30; h < 360; h += 60) {
+      const c = [23 * Math.cos((h * Math.PI) / 180), 23 * Math.sin((h * Math.PI) / 180)]
+      for (let t = 0; t < 360; t += 6) pts.push([c[0] + 3.3 * Math.cos((t * Math.PI) / 180), c[1] + 3.3 * Math.sin((t * Math.PI) / 180), z, -Math.cos((t * Math.PI) / 180), -Math.sin((t * Math.PI) / 180), 0])
+    }
+  }
+  const c = cloudOf(pts)
+  const { angleDeg, angles } = profileAngle(c, { axis: 2, center: [0, 0] }, 0, 8)
+  const fromHole = (a) => Math.min(...[30, 90, 150, 210, 270, 330].map((h) => Math.abs(((a - h + 540) % 360) - 180)))
+  assert.ok(fromHole(angleDeg) >= 15, `angle ${angleDeg}`)
+  assert.equal(angles.length, 3)
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(Math.abs(((angles[i] - angles[j] + 540) % 360) - 180) >= 20, `${angles}`)
+})
+
+// The bracket's section across X as the engine fitted it: an L open along its unscanned underside.
+const L = [
+  { kind: 'line', a: [19.99, 0.198], b: [20.013, 3.029], id: 1 },
+  { kind: 'line', a: [20.013, 3.029], b: [-16.999, 3.044], id: 2 },
+  { kind: 'line', a: [-16.999, 3.044], b: [-16.999, 30.042], id: 3 },
+  { kind: 'line', a: [-16.999, 30.042], b: [-19.997, 30.042], id: 4 },
+  { kind: 'line', a: [-19.997, 30.042], b: [-19.997, 0.354], id: 5 },
+]
+const lBox = { min: [-20.05, 0], max: [20.05, 30.085] }
+
+test('an open section closed along the scan where its underside was not scanned', () => {
+  const c = closeOpenChains(L, lBox)
+  assert.equal(c.closed, 1)
+  // Both ends carried on down their lines to the bottom, and one line across.
+  assert.deepEqual(Object.keys(c.set).sort(), ['1', '5'])
+  assert.equal(c.set[5].b[1], 0)
+  assert.ok(Math.abs(c.set[1].a[0] - 19.988) < 0.002)
+  assert.equal(c.add.length, 1)
+  assert.deepEqual(c.add[0].a, c.set[5].b)
+  assert.deepEqual(c.add[0].b, c.set[1].a)
+  // Closed already: nothing to do.
+  const ring = [...L, { kind: 'line', a: [-19.997, 0.354], b: [19.99, 0.198], id: 6 }]
+  assert.deepEqual(closeOpenChains(ring, lBox), { set: {}, add: [], drop: [], closed: 0, bridged: 0 })
+})
+
+test('two sides unseen: closed round the corner the part is on, told by the scan’s normals', () => {
+  // The upright's back unseen too: the chain ends at the top of the upright and at the base's end.
+  const open = L.slice(0, 4).map((e) => (e.id === 4 ? { ...e, b: [-18.5, 30.042] } : e))
+  // Both ways round are 70 mm long; the part (201 mm²) is inside the one by the corner (−20, 0).
+  const c = closeOpenChains(open, lBox)
+  const corner = c.add.find((e) => e.a[0] === -20.05 && e.b[1] === 0)
+  assert.ok(corner, JSON.stringify(c.add))
+  // A part filling most of its box: its outside is the smaller area, and the scan's normals choose the part.
+  const shaft = [
+    { kind: 'line', a: [4, 49.93], b: [4, 40], id: 1 },
+    { kind: 'line', a: [4, 40], b: [6, 40], id: 2 },
+    { kind: 'line', a: [6, 40], b: [6, 15], id: 3 },
+    { kind: 'line', a: [6, 15], b: [10, 15], id: 4 },
+    { kind: 'line', a: [10, 15], b: [10, 0], id: 5 },
+    { kind: 'line', a: [10, 0], b: [0.0007, 0.03], id: 6 },
+  ]
+  const half = { min: [0, 0.003], max: [10.8, 49.932] }
+  const byArea = closeOpenChains(shaft, half)
+  assert.ok(byArea.add.some((e) => e.a[0] === 10.8 || e.b[0] === 10.8), 'by area alone it goes round the outside')
+  const samples = []
+  for (let v = 1; v < 15; v += 1) samples.push({ p: [10, v], n: [1, 0] })
+  for (let v = 16; v < 40; v += 1) samples.push({ p: [6, v], n: [1, 0] })
+  const byScan = closeOpenChains(shaft, half, { samples })
+  assert.ok(!byScan.add.some((e) => e.a[0] === 10.8 || e.b[0] === 10.8), JSON.stringify(byScan.add))
+  // Closed along the axis (u = 0) from the bottom to the top.
+  assert.ok(byScan.add.some((e) => e.a[0] === 0 && e.b[0] === 0 && Math.abs(e.b[1] - e.a[1]) > 49), JSON.stringify(byScan.add))
+})
+
+test('a bore whose middle was not scanned bridged; a half section to revolve keeps its outline alone', () => {
+  // The flange's half section: the bore wall seen at its top and bottom only, the underside unseen.
+  const fl = [
+    { id: 1, kind: 'line', a: [8, 13], b: [8, 20] },
+    { id: 2, kind: 'line', a: [8, 20], b: [15, 20] },
+    { id: 3, kind: 'line', a: [15, 20], b: [15, 8] },
+    { id: 4, kind: 'line', a: [15, 8], b: [30, 8] },
+    { id: 5, kind: 'line', a: [30, 8], b: [30, 0.3] },
+    { id: 6, kind: 'line', a: [8, 4], b: [8, 0.2] },
+    // A cross hole's half circle, its ends on the axis.
+    { id: 7, kind: 'arc', c: [0, 16], r: 2, start: -Math.PI / 2, sweep: Math.PI },
+  ]
+  const c = closeOpenChains(fl, { min: [0, 0], max: [30.05, 20.05] }, { only: 'longest' })
+  assert.equal(c.bridged, 1)
+  assert.equal(c.closed, 1)
+  assert.deepEqual(c.drop, [7])
+  assert.deepEqual(c.add[0], { kind: 'line', a: [8, 13], b: [8, 4] })
+  assert.deepEqual(c.add[1], { kind: 'line', a: [8, 0], b: [30, 0] })
+  // A gap wider than half the section is no gap to bridge.
+  assert.equal(closeOpenChains(fl.slice(0, 6), { min: [0, 0], max: [30.05, 20.05] }, { maxBridge: 5 }).bridged, 0)
+})
+
+test('the scan’s points near a sketch, with their normals laid on it', () => {
+  const c = cloudOf([
+    [1, 0.1, 5, 0, 0, 1],
+    [2, 3, 5, 1, 0, 0],
+    [2, 0, 5, 0, 1, 0],
+  ])
+  const s = sketchSamples(c, { origin: [0, 0, 0], normal: [0, 1, 0], basisU: [1, 0, 0], basisV: [0, 0, 1] })
+  // The point 3 mm off the plane is left out, and the one whose normal stands square to it.
+  assert.deepEqual(s, [{ p: [1, 5], n: [0, 1] }])
+})
 
 test('solid regions: the outline kept, its holes left, a boss in a hole kept again', () => {
   const regions = [

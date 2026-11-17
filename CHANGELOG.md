@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The built-in route closes open sections and revolves turned parts.**
+  A section across a side the scanner did not see is closed along the
+  scan (bridged across a bore's unscanned middle, on the side the scan's
+  normals put the part), and a turned part is half its profile revolved
+  about the axis its sides turn round, clear of bolt holes and cross
+  holes. On the bench, with no AI model: the bracket 4 of 7 sizes (was 2),
+  the shaft 5 of 6 (was 2), the flange 6 of 8 (was 2); the plate still 8
+  of 8. Holes off the middle sections are still missed.
 - **A part scanned in pieces:** its top and its underside, say, dropped
   together with "These scans are one part, scanned in pieces" ticked (or
   `scan2cad --pieces`), become one job: each piece placed on the largest

@@ -52,3 +52,435 @@ export function faceExtents(cloud, bounds, { band = 1, facing = 0.95, minPoints 
     return { lo: l ?? bounds.min[a], hi: h ?? bounds.max[a], from: [l === null ? 'bounds' : 'face', h === null ? 'bounds' : 'face'] }
   })
 }
+
+/**
+ * Whether the part is turned, and about which axis: the lines along the
+ * normals of its side points (square to a coordinate axis) meet on one line
+ * for a turned part, and nowhere for a prism. For each coordinate axis the
+ * point nearest every such line is found by least squares, lines further
+ * than thr from it dropped and it found again; the axis kept is the one most
+ * of whose side points' normals run through it, from all round (cover).
+ * Returns { axis: 0 | 1 | 2, center: [ci, cj] (on the next two axes round:
+ * x → y, z; y → z, x; z → x, y), share, cover, rms } or null.
+ */
+export function turnedAxis(cloud, { maxPoints = 40000, side = 0.3, minShare = 0.6, minCover = 0.75 } = {}) {
+  if (!cloud?.count) return null
+  const P = cloud.positions
+  const N = cloud.normals
+  const step = Math.max(1, Math.floor(cloud.count / maxPoints))
+  let best = null
+  for (const a of [0, 1, 2]) {
+    const i = (a + 1) % 3
+    const j = (a + 2) % 3
+    const L = []
+    let lo = [Infinity, Infinity]
+    let hi = [-Infinity, -Infinity]
+    for (let k = 0; k < cloud.count; k += step) {
+      if (Math.abs(N[3 * k + a]) > side) continue
+      const ni = N[3 * k + i]
+      const nj = N[3 * k + j]
+      const m = Math.hypot(ni, nj)
+      if (m < 1e-6) continue
+      const px = P[3 * k + i]
+      const py = P[3 * k + j]
+      L.push([px, py, ni / m, nj / m])
+      lo = [Math.min(lo[0], px), Math.min(lo[1], py)]
+      hi = [Math.max(hi[0], px), Math.max(hi[1], py)]
+    }
+    if (L.length < 50) continue
+    // A line's distance from c is |n × (c − p)|, linear in c.
+    const thr = Math.max(0.25, 0.02 * Math.max(hi[0] - lo[0], hi[1] - lo[1]))
+    const off = (c, [px, py, ni, nj]) => Math.abs(nj * (c[0] - px) - ni * (c[1] - py))
+    let use = L
+    let c = null
+    for (let it = 0; it < 5 && use.length >= 20; it++) {
+      let a11 = 0
+      let a12 = 0
+      let a22 = 0
+      let b1 = 0
+      let b2 = 0
+      for (const [px, py, ni, nj] of use) {
+        const r = nj * px - ni * py
+        a11 += nj * nj
+        a12 -= nj * ni
+        a22 += ni * ni
+        b1 += nj * r
+        b2 -= ni * r
+      }
+      const det = a11 * a22 - a12 * a12
+      // Normals all one way (a flat side): they meet nowhere.
+      if (det < 1e-6 * use.length * use.length) {
+        c = null
+        break
+      }
+      c = [(b1 * a22 - b2 * a12) / det, (a11 * b2 - a12 * b1) / det]
+      use = L.filter((l) => off(c, l) <= thr)
+    }
+    if (!c || !use.length) continue
+    const bins = new Set(use.map(([px, py]) => Math.floor(((Math.atan2(py - c[1], px - c[0]) + Math.PI) / (2 * Math.PI)) * 36) % 36))
+    const rms = Math.sqrt(use.reduce((s, l) => s + off(c, l) ** 2, 0) / use.length)
+    const found = { axis: a, center: c, share: use.length / L.length, cover: bins.size / 36, rms }
+    if (found.share >= minShare && found.cover >= minCover && (!best || found.share > best.share)) best = found
+  }
+  return best
+}
+
+/**
+ * The angle of a half section through a turned part's axis that shows its
+ * profile best, clear of what does not turn. A turned surface is there all
+ * round: at its height and radius the scan has points at every angle. The
+ * walls of a bolt hole or a cross hole, or a flat, are there at a few angles
+ * only; the angle kept has the fewest of its points on such places, and its
+ * outline, height by height, nearest the outline all round (a gap in the
+ * scan on one side). Angles as the engine counts them: 0° on the next axis
+ * round, toward the one after. Returns { angleDeg, radius, angles }: the
+ * best angle, the furthest the part reaches from the axis, and the angles to
+ * try in order, each at least spread° from those before it.
+ */
+export function profileAngle(cloud, turn, lo, hi, { bins = 100, radial = 200, stepDeg = 5, halfWidthDeg = 6, spread = 20, tries = 3 } = {}) {
+  const a = turn.axis
+  const i = (a + 1) % 3
+  const j = (a + 2) % 3
+  const P = cloud.positions
+  const span = hi - lo
+  if (!(span > 0)) return { angleDeg: 0, radius: 0, angles: [0] }
+  const pts = []
+  let rmax = 0
+  for (let k = 0; k < cloud.count; k++) {
+    const h = P[3 * k + a]
+    if (h < lo || h > hi) continue
+    const x = P[3 * k + i] - turn.center[0]
+    const y = P[3 * k + j] - turn.center[1]
+    const r = Math.hypot(x, y)
+    rmax = Math.max(rmax, r)
+    pts.push([Math.min(bins - 1, Math.floor(((h - lo) / span) * bins)), r, ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360])
+  }
+  // Which of 36 angles round the axis have points at each height and radius (a radius either side, for the noise).
+  const cell = rmax / radial || 1
+  const seen = new Uint8Array(bins * (radial + 1) * 36)
+  const at = (b, r) => (b * (radial + 1) + Math.min(radial, Math.floor(r / cell))) * 36
+  for (const [b, r, phi] of pts) seen[at(b, r) + (Math.floor(phi / 10) % 36)] = 1
+  const rare = pts.map(([b, r]) => {
+    let n = 0
+    for (let s = 0; s < 36; s++) if (seen[at(b, r) + s] || (r >= cell && seen[at(b, r - cell) + s]) || seen[at(b, r + cell) + s]) n++
+    return n < 18
+  })
+  const envOf = (keep) => {
+    const mx = new Array(bins).fill(null)
+    const mn = new Array(bins).fill(null)
+    let n = 0
+    let few = 0
+    pts.forEach(([b, r, phi], k) => {
+      if (!keep(phi)) return
+      n++
+      if (rare[k]) few++
+      if (mx[b] === null || r > mx[b]) mx[b] = r
+      if (mn[b] === null || r < mn[b]) mn[b] = r
+    })
+    return { mx, mn, share: n ? few / n : 1 }
+  }
+  const all = envOf(() => true)
+  const scale = all.mx.reduce((s, r) => s + (r ?? 0), 0) || 1
+  const scored = []
+  for (let t = 0; t < 360; t += stepDeg) {
+    const w = envOf((phi) => Math.abs(((phi - t + 540) % 360) - 180) <= halfWidthDeg)
+    let off = 0
+    for (let b = 0; b < bins; b++) {
+      if (all.mx[b] === null) continue
+      off += w.mx[b] === null ? 2 * all.mx[b] - all.mn[b] : Math.abs(all.mx[b] - w.mx[b]) + Math.abs(all.mn[b] - w.mn[b])
+    }
+    scored.push({ angleDeg: t, off: off / scale + w.share })
+  }
+  scored.sort((p, q) => p.off - q.off || p.angleDeg - q.angleDeg)
+  const angles = []
+  for (const { angleDeg } of scored) {
+    if (angles.length >= tries) break
+    if (angles.every((x) => Math.abs(((x - angleDeg + 540) % 360) - 180) >= spread)) angles.push(angleDeg)
+  }
+  return { angleDeg: angles[0], radius: Math.max(0, ...all.mx.filter((r) => r !== null)), angles }
+}
+
+const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
+
+/** A sketch piece's two ends, each with the way the piece runs out of it (lines only). */
+function endsOf(e) {
+  if (e.kind === 'line') {
+    const d = [e.a[0] - e.b[0], e.a[1] - e.b[1]]
+    const m = Math.hypot(d[0], d[1]) || 1
+    return [
+      { id: e.id, at: 'a', p: e.a, dir: [d[0] / m, d[1] / m] },
+      { id: e.id, at: 'b', p: e.b, dir: [-d[0] / m, -d[1] / m] },
+    ]
+  }
+  if (e.kind === 'arc') {
+    const pt = (t) => [e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)]
+    return [
+      { id: e.id, at: 'a', p: pt(e.start), dir: null },
+      { id: e.id, at: 'b', p: pt(e.start + e.sweep), dir: null },
+    ]
+  }
+  if (e.kind === 'spline' && Array.isArray(e.pts) && e.pts.length > 1 && !e.closed) {
+    return [
+      { id: e.id, at: 'a', p: e.pts[0], dir: null },
+      { id: e.id, at: 'b', p: e.pts[e.pts.length - 1], dir: null },
+    ]
+  }
+  return []
+}
+
+/** Points along a piece from one end to the other, for the area a chain encloses. */
+function alongOf(e, from) {
+  let pts
+  if (e.kind === 'line') pts = [e.a, e.b]
+  else if (e.kind === 'arc') pts = Array.from({ length: 9 }, (_, k) => [e.c[0] + e.r * Math.cos(e.start + (e.sweep * k) / 8), e.c[1] + e.r * Math.sin(e.start + (e.sweep * k) / 8)])
+  else pts = e.pts ?? []
+  return from === 'a' ? pts : [...pts].reverse()
+}
+
+const shoelace = (pts) => Math.abs(pts.reduce((s, p, k) => s + p[0] * pts[(k + 1) % pts.length][1] - pts[(k + 1) % pts.length][0] * p[1], 0) / 2)
+
+/** Whether a point lies inside a polygon (crossings of a ray along +u). */
+function insidePoly(q, pts) {
+  let inside = false
+  for (let k = 0, m = pts.length - 1; k < pts.length; m = k++) {
+    const [a, b] = [pts[k], pts[m]]
+    if (a[1] > q[1] !== b[1] > q[1] && q[0] < ((b[0] - a[0]) * (q[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside
+  }
+  return inside
+}
+
+/**
+ * The scan's points near a sketch's plane, on the sketch: [{ p: [u, v], n: [nu, nv] }],
+ * n the point's normal laid on the plane — the side of the outline the part is on.
+ * frame: { origin, normal, basisU, basisV } as reverse.feature.list gives it.
+ */
+export function sketchSamples(cloud, frame, { band = 0.3, max = 3000, minU = -Infinity } = {}) {
+  if (!cloud?.count || !frame) return []
+  const dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2]
+  const out = []
+  const P = cloud.positions
+  const N = cloud.normals
+  for (let k = 0; k < cloud.count; k++) {
+    const d = [P[3 * k] - frame.origin[0], P[3 * k + 1] - frame.origin[1], P[3 * k + 2] - frame.origin[2]]
+    if (Math.abs(dot(d, frame.normal)) > band) continue
+    const u = dot(d, frame.basisU)
+    if (u < minU) continue
+    const n = [N[3 * k], N[3 * k + 1], N[3 * k + 2]]
+    const nu = dot(n, frame.basisU)
+    const nv = dot(n, frame.basisV)
+    const m = Math.hypot(nu, nv)
+    if (m < 0.5) continue
+    out.push({ p: [u, dot(d, frame.basisV)], n: [nu / m, nv / m] })
+  }
+  if (out.length <= max) return out
+  const step = out.length / max
+  return Array.from({ length: max }, (_, i) => out[Math.floor(i * step)])
+}
+
+/**
+ * A sketch's open chains closed, as a scan with a side unseen needs: the
+ * engine fits only what was scanned, so a section across a part whose
+ * underside was not scanned is an open chain, and an open chain makes no
+ * region to extrude. Two ends of different chains facing each other across
+ * a gap (a bore whose middle was too deep to scan), both off the scan's
+ * bounds, are bridged by a line, nearest first; a chain whose two ends then
+ * both reach the scan's bounds
+ * (box, on the sketch: { min: [u, v], max: [u, v] }) is closed along them,
+ * the way round that puts the part inside: samples (sketchSamples) are the
+ * scan's points with their normals, the part behind each; without them, or
+ * where they cannot tell, the way enclosing less. An end that stops short of
+ * the bounds is carried on along its line to them, or straight across where
+ * the piece is no line.
+ *
+ * With only: 'longest' (a half section to revolve) the longest chain alone
+ * is closed, and the pieces of every other chain are given in drop: a cross
+ * hole or a void cut in the half section is no part of what turns.
+ *
+ * entities: the sketch's pieces as reverse.feature.list gives them. Returns
+ * { set: { [id]: { a | b: [u, v] } }, add: [line entities], drop: [ids],
+ * closed, bridged } for reverse.sketch.edit.
+ */
+export function closeOpenChains(entities, box, { margin = null, maxBridge = null, eps = 1e-5, only = null, samples = [] } = {}) {
+  const W = box.max[0] - box.min[0]
+  const H = box.max[1] - box.min[1]
+  const step = Math.min(0.5, 0.02 * Math.min(W, H))
+  // How many of the scan's points have the part inside the ring and the air outside, less those the other way.
+  const vote = (ring) => samples.reduce((s, { p, n }) => s + (insidePoly([p[0] - step * n[0], p[1] - step * n[1]], ring) ? 1 : 0) - (insidePoly([p[0] + step * n[0], p[1] + step * n[1]], ring) ? 1 : 0), 0)
+  margin ??= Math.max(1, 0.04 * Math.max(W, H))
+  maxBridge ??= 0.5 * Math.min(W, H)
+  const pieces = (entities ?? []).filter((e) => e && e.id != null)
+  const byId = new Map(pieces.map((e) => [e.id, e]))
+  const ends = pieces.flatMap(endsOf)
+  // Chains: pieces whose ends meet, joined.
+  const parent = new Map(pieces.map((e) => [e.id, e.id]))
+  const root = (x) => (parent.get(x) === x ? x : root(parent.get(x)))
+  const join = (x, y) => {
+    if (root(x) !== root(y)) parent.set(root(x), root(y))
+  }
+  const loose = []
+  for (const e of ends) {
+    const meets = ends.filter((f) => f.id !== e.id && dist(f.p, e.p) < eps)
+    for (const f of meets) join(e.id, f.id)
+    if (!meets.length) loose.push(e)
+  }
+  // Each chain's length; a speck (a few points fitted as a piece) has no ends worth meeting.
+  const lengthOf = (e) => (e.kind === 'line' ? dist(e.a, e.b) : e.kind === 'arc' ? Math.abs(e.r * e.sweep) : e.kind === 'circle' ? 2 * Math.PI * e.r : (e.pts ?? []).reduce((s, p, k, a) => s + (k ? dist(a[k - 1], p) : 0), 0))
+  const chainLength = new Map()
+  for (const e of pieces) chainLength.set(root(e.id), (chainLength.get(root(e.id)) ?? 0) + lengthOf(e))
+  const speck = Math.max(0.5, 0.01 * Math.max(W, H))
+  const free = loose.filter((e) => chainLength.get(root(e.id)) >= speck)
+  // Every piece as straight steps, to tell whether a line drawn would cross one.
+  const steps = pieces.flatMap((e) => alongOf(e, 'a').slice(1).map((q, k, a) => ({ id: e.id, p: k ? a[k - 1] : alongOf(e, 'a')[0], q })))
+  const crosses = (p, q, skip) => steps.some((st) => {
+    if (st.id === skip) return false
+    const d = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    const d1 = d(p, q, st.p)
+    const d2 = d(p, q, st.q)
+    const d3 = d(st.p, st.q, p)
+    const d4 = d(st.p, st.q, q)
+    return d1 * d2 < 0 && d3 * d4 < 0
+  })
+
+  // Where an end meets the bounds: along its line, else straight across; null when further than margin.
+  const sides = [
+    { k: 0, at: box.min[0] },
+    { k: 0, at: box.max[0] },
+    { k: 1, at: box.min[1] },
+    { k: 1, at: box.max[1] },
+  ]
+  const clampTo = (q, s) => {
+    const o = 1 - s.k
+    const r = [...q]
+    r[s.k] = s.at
+    r[o] = Math.min(Math.max(r[o], box.min[o]), box.max[o])
+    return r
+  }
+  const onBox = (e) => {
+    if (e.dir) {
+      let hit = null
+      for (const s of sides) {
+        const d = e.dir[s.k]
+        if (Math.abs(d) < 1e-9) continue
+        const t = (s.at - e.p[s.k]) / d
+        if (t < -margin || t > margin || (hit && Math.abs(t) >= Math.abs(hit.t))) continue
+        const o = 1 - s.k
+        const q = e.p[o] + t * e.dir[o]
+        if (q < box.min[o] - margin || q > box.max[o] + margin) continue
+        hit = { s, t }
+      }
+      if (hit) return { q: clampTo([e.p[0] + hit.t * e.dir[0], e.p[1] + hit.t * e.dir[1]], hit.s), along: true }
+    }
+    let near = null
+    for (const s of sides) {
+      const d = Math.abs(e.p[s.k] - s.at)
+      if (d <= margin && (!near || d < near.d)) near = { s, d }
+    }
+    return near ? { q: clampTo(e.p, near.s), along: false } : null
+  }
+
+  const set = {}
+  const add = []
+  let bridged = 0
+  let closed = 0
+
+  // Bridges: two ends off the bounds, of different chains, each the other's nearest.
+  const nearestOf = (e, pool) => pool.filter((f) => root(f.id) !== root(e.id)).reduce((b, f) => (!b || dist(e.p, f.p) < dist(e.p, b.p) ? f : b), null)
+  const inside = free.filter((e) => !onBox(e))
+  for (;;) {
+    const open = inside.filter((e) => !e.bridge)
+    let pick = null
+    for (const e of open) {
+      const f = nearestOf(e, open)
+      if (f && nearestOf(f, open) === e && dist(e.p, f.p) <= maxBridge && (!pick || dist(e.p, f.p) < pick.d)) pick = { e, f, d: dist(e.p, f.p) }
+    }
+    if (!pick) break
+    add.push({ kind: 'line', a: [...pick.e.p], b: [...pick.f.p] })
+    pick.e.bridge = pick.f
+    pick.f.bridge = pick.e
+    join(pick.e.id, pick.f.id)
+    bridged++
+  }
+  // An end off the bounds with nothing to meet: carried on along its line to
+  // them where no piece is in the way — a bore whose middle was not scanned
+  // runs on through.
+  for (const e of inside) {
+    if (e.bridge || !e.dir) continue
+    let hit = null
+    for (const s of sides) {
+      const d = e.dir[s.k]
+      if (Math.abs(d) < 1e-9) continue
+      const t = (s.at - e.p[s.k]) / d
+      if (t <= 0 || (hit && t >= hit.t)) continue
+      hit = { s, t }
+    }
+    if (!hit) continue
+    const q = clampTo([e.p[0] + hit.t * e.dir[0], e.p[1] + hit.t * e.dir[1]], hit.s)
+    if (!crosses(e.p, q, e.id)) e.reach = { q, along: true }
+  }
+
+  // A chain left with two free ends, both at the bounds: closed along them.
+  const perim = (q) => {
+    if (Math.abs(q[1] - box.min[1]) < 1e-9) return q[0] - box.min[0]
+    if (Math.abs(q[0] - box.max[0]) < 1e-9) return W + (q[1] - box.min[1])
+    if (Math.abs(q[1] - box.max[1]) < 1e-9) return W + H + (box.max[0] - q[0])
+    return 2 * W + H + (box.max[1] - q[1])
+  }
+  const L = 2 * (W + H)
+  const corners = [
+    [W, [box.max[0], box.min[1]]],
+    [W + H, [box.max[0], box.max[1]]],
+    [2 * W + H, [box.min[0], box.max[1]]],
+    [L, [box.min[0], box.min[1]]],
+  ]
+  // The corners met going round from s0 to s1, counter-clockwise.
+  const ccw = (s0, s1) => {
+    const span = (s1 - s0 + L) % L
+    return corners
+      .flatMap(([s, p]) => [[s, p], [s + L, p], [s - L, p]])
+      .filter(([s]) => s > s0 + 1e-9 && s < s0 + span - 1e-9)
+      .sort((x, y) => x[0] - y[0])
+      .map(([, p]) => p)
+  }
+  // The longest chain, by the length of its pieces.
+  const total = new Map()
+  for (const e of pieces) total.set(root(e.id), (total.get(root(e.id)) ?? 0) + lengthOf(e))
+  const main = [...total.entries()].reduce((b, x) => (!b || x[1] > b[1] ? x : b), null)?.[0]
+  const drop = only === 'longest' ? pieces.filter((e) => root(e.id) !== main).map((e) => e.id) : []
+  const groups = new Map()
+  for (const e of free) if (!e.bridge) groups.set(root(e.id), [...(groups.get(root(e.id)) ?? []), e])
+  for (const [r, es] of groups) {
+    if (es.length !== 2 || (only === 'longest' && r !== main)) continue
+    const [A, B] = es
+    const qa = A.reach ?? onBox(A)
+    const qb = B.reach ?? onBox(B)
+    if (!qa || !qb) continue
+    // The chain from A to B, across any bridges: the area each way round encloses.
+    const path = []
+    let cur = A
+    for (let guard = 0; cur && guard <= ends.length; guard++) {
+      path.push(...alongOf(byId.get(cur.id), cur.at))
+      const out = ends.find((f) => f.id === cur.id && f.at !== cur.at)
+      if (out === B) break
+      cur = out.bridge ?? ends.find((f) => f.id !== out.id && dist(f.p, out.p) < eps) ?? null
+    }
+    const sa = perim(qa.q)
+    const sb = perim(qb.q)
+    const ring = (via) => [qa.q, ...path, qb.q, ...via]
+    const viaCcw = ccw(sb, sa)
+    const viaCw = ccw(sa, sb).reverse()
+    const [va, vb] = [vote(ring(viaCcw)), vote(ring(viaCw))]
+    const via = va !== vb ? (va > vb ? viaCcw : viaCw) : shoelace(ring(viaCcw)) <= shoelace(ring(viaCw)) ? viaCcw : viaCw
+    for (const [e, q] of [
+      [A, qa],
+      [B, qb],
+    ]) {
+      if (dist(e.p, q.q) < eps) continue
+      if (q.along) set[e.id] = { ...(set[e.id] ?? {}), [e.at]: q.q }
+      else add.push({ kind: 'line', a: [...e.p], b: [...q.q] })
+    }
+    const pts = [qb.q, ...via, qa.q]
+    for (let k = 0; k + 1 < pts.length; k++) if (dist(pts[k], pts[k + 1]) > eps) add.push({ kind: 'line', a: [...pts[k]], b: [...pts[k + 1]] })
+    closed++
+  }
+  return { set, add, drop, closed, bridged }
+}

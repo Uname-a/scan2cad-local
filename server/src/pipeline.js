@@ -12,7 +12,7 @@ import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { cloudToSplats } from './pointcloud.js'
 import { closeCloud, writeMeshStl } from './closecloud.js'
-import { faceExtents, solidRegions } from './profile.js'
+import { closeOpenChains, faceExtents, profileAngle, sketchSamples, solidRegions, turnedAxis } from './profile.js'
 import { readCloudPly } from './scancheck.js'
 import { checkStl } from './verify.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
@@ -1058,7 +1058,8 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
 /**
  * The deterministic route: a profile fitted on a mid-section across each
  * axis (tangent arcs and squared lines accepted within 2 σ), extruded over
- * the part's span, the best of the three kept — the route that reproduced an
+ * the part's span, and — for a turned part — half its profile revolved about
+ * its axis; the best of these, or of them combined, kept. It reproduced an
  * extruded sheet-metal channel within ±0.2 mm. Then the rounds the scan shows
  * on the remaining sharp edges, read and added at their nominal radii.
  */
@@ -1072,6 +1073,34 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     cloud = null
   }
   const ends = faceExtents(cloud, bounds)
+  // A side the scanner did not see leaves a section open, and an open chain
+  // makes no region: its ends bridged across a gap and closed along the
+  // scan's extent, on the side the scan's normals put the part (profile.js).
+  const closeSketch = async (name, boxOf, opts = {}) => {
+    const listed = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json
+    if (!listed?.open?.length || !listed.frame) return listed
+    const samples = sketchSamples(cloud, listed.frame, { minU: opts.only ? 0 : -Infinity })
+    const c = closeOpenChains(listed.sketch?.entities, boxOf(listed.frame), { ...opts, samples })
+    if (!c.closed && !c.bridged) return listed
+    const edit = { sketch: name, detail: 'none' }
+    if (c.drop.length) edit.remove = { pieces: c.drop }
+    if (Object.keys(c.set).length) edit.set = c.set
+    if (c.add.length) edit.add = { entities: c.add }
+    if (!(await tryCall('reverse_sketch_edit', edit, { quiet: true }))) return listed
+    const said = [c.closed ? 'closed along the scan where a side was not scanned' : '', c.bridged ? `${c.bridged} gap${c.bridged === 1 ? '' : 's'} in the scan bridged` : '']
+    log(`${name}: ${said.filter(Boolean).join('; ')}`)
+    return (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json ?? listed
+  }
+  // The scan's extent, end face to end face, on a sketch's plane.
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+  const extentOn = (frame) => {
+    const uv = []
+    for (const x of [ends[0].lo, ends[0].hi]) for (const y of [ends[1].lo, ends[1].hi]) for (const z of [ends[2].lo, ends[2].hi]) {
+      const d = [x - frame.origin[0], y - frame.origin[1], z - frame.origin[2]]
+      uv.push([dot(d, frame.basisU), dot(d, frame.basisV)])
+    }
+    return { min: [Math.min(...uv.map((p) => p[0])), Math.min(...uv.map((p) => p[1]))], max: [Math.max(...uv.map((p) => p[0])), Math.max(...uv.map((p) => p[1]))] }
+  }
   const tried = []
   for (const a of AXES) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
@@ -1088,7 +1117,7 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     })
     if (!sk) continue
     // The solid regions only: a hole's own region left unpicked stays a hole.
-    const listed = (await tryCall('reverse_feature_list', { feature: `Sketch ${a.axis}`, detail: 'full' }, { quiet: true }))?.json
+    const listed = await closeSketch(`Sketch ${a.axis}`, extentOn)
     const solid = solidRegions(listed?.regions)
     const holes = (listed?.regions ?? []).length - solid.length
     const ex = await tryCall('reverse_feature_add', {
@@ -1104,6 +1133,57 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     const score = rv?.json?.score?.withinT ?? -1
     log(`Profile across ${a.axis.toUpperCase()}: ${score}% of the scan within ±${T} mm`)
     tried.push({ axis: a.axis, withinT: score, span })
+  }
+
+  // A turned part — its sides' normals all running through one axis — is a
+  // revolve: half its profile, on the side of the axis that shows it best
+  // (a cross hole or a flat on the other), closed along the axis, turned.
+  const turn = signal?.aborted ? null : turnedAxis(cloud)
+  if (turn) {
+    const { lo, hi } = ends[turn.axis]
+    const at = (h) => {
+      const p = [0, 0, 0]
+      p[turn.axis] = h
+      p[(turn.axis + 1) % 3] = turn.center[0]
+      p[(turn.axis + 2) % 3] = turn.center[1]
+      return p.map((v) => Number(v.toFixed(4)))
+    }
+    const { angles, radius } = profileAngle(cloud, turn, lo, hi)
+    const p0 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(lo), name: 'Turned axis start' }, { quiet: true }))?.json?.element?.id
+    const p1 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(hi), name: 'Turned axis end' }, { quiet: true }))?.json?.element?.id
+    const axisId = p0 && p1 ? (await tryCall('element_construct', { kind: 'line', method: 'line-two-points', refs: [p0, p1], name: 'Turned axis' }, { quiet: true }))?.json?.element?.id : null
+    const sketch = 'Sketch turned'
+    let made = null
+    let body = null
+    // The best angle first; the next where its fit will not close into a region (the scan's noise along an unseen end can cross itself).
+    for (const angleDeg of axisId ? angles : []) {
+      const plane = { kind: 'radial', axis: { kind: 'element', id: axisId }, angleDeg: Number(angleDeg.toFixed(1)) }
+      const frame = (await tryCall('reverse_plane_describe', { plane }, { quiet: true }))?.json
+      if (!frame?.basisV) break
+      // On the sketch: u out from the axis, v along it; the half section on the u side only.
+      const v = (h) => dot([at(h)[0] - frame.origin[0], at(h)[1] - frame.origin[1], at(h)[2] - frame.origin[2]], frame.basisV)
+      const half = { min: [0, Math.min(v(lo), v(hi))], max: [radius, Math.max(v(lo), v(hi))] }
+      const pad = 0.02 * (half.max[1] - half.min[1])
+      if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
+      made = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane, sketch: { fit: { chains: 'all', closeGaps: 0.5, within: { min: [0, half.min[1] - pad], max: [radius + pad, half.max[1] + pad] }, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } } } }, detail: 'none' }, { quiet: true })
+      const listed = made ? await closeSketch(sketch, () => half, { only: 'longest' }) : null
+      if (listed?.regions?.length) {
+        body = await tryCall('reverse_feature_add', { feature: { kind: 'revolve', name: 'Body turned', sketchId: sketch, regions: 'largest', axis: { kind: 'element', id: axisId }, op: 'new' }, detail: 'none' })
+      }
+      if (body) break
+    }
+    if (body) {
+      const rv = await tryCall('reverse_body_review', { tolerance: T, bodies: ['Body turned'], picture: false, places: 1 })
+      const score = rv?.json?.score?.withinT ?? -1
+      log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (its sides' normals ${Math.round(100 * turn.share)} % through one axis), half its profile revolved: ${score}% of the scan within ±${T} mm`)
+      tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true })
+      for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
+    } else {
+      if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
+      if (p0) await tryCall('element_remove', { element: p0 }, { quiet: true })
+      if (p1) await tryCall('element_remove', { element: p1 }, { quiet: true })
+      log('Turned, by its sides, but its profile could not be revolved: left to the extruded profiles')
+    }
   }
   if (!tried.length) throw new Error('The profile route found no closed profile on any axis.')
   tried.sort((p, q) => q.withinT - p.withinT)
@@ -1121,15 +1201,18 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     const v = rv?.json?.volume
     return { withinT: rv?.json?.score?.withinT ?? -1, off: (v?.missing?.share ?? 0) + (v?.excess?.share ?? 0), one }
   }
-  const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, off: t.off ?? 100, label: t.axis.toUpperCase() }))
+  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x.toUpperCase())
+  const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, off: t.off ?? 100, label: labelOf(t.axis) }))
   for (const t of tried) {
     const r = await reviewOf(`Body ${t.axis}`)
     options.find((o) => o.kind === 'single' && o.axes[0] === t.axis).off = r.off
   }
-  const axes = tried.map((t) => t.axis)
+  const axes = tried.map((t) => t.axis).filter((x) => x !== 'turned')
   const combos = []
   for (let i = 0; i < axes.length; i++) for (let j = i + 1; j < axes.length; j++) for (const op of ['join', 'intersect']) combos.push({ op, axes: [axes[i], axes[j]] })
   if (axes.length === 3) for (const op of ['join', 'intersect']) combos.push({ op, axes: [...axes] })
+  // The revolve, when it is the best body, trimmed by each extruded profile: a cross hole, a flat, a key's slot it cannot turn.
+  if (tried[0]?.axis === 'turned') for (const x of axes) combos.push({ op: 'intersect', axes: ['turned', x] })
   for (const c of combos) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
     const [first, ...rest] = c.axes
@@ -1137,7 +1220,7 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     const f = await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name, op: c.op, body: `Body ${first}`, tool: rest.length === 1 ? `Body ${rest[0]}` : rest.map((x) => `Body ${x}`) }, detail: 'none' }, { quiet: true })
     if (!f) continue
     const r = await reviewOf(name)
-    const label = c.axes.map((x) => x.toUpperCase()).join(c.op === 'join' ? ' ∪ ' : ' ∩ ')
+    const label = c.axes.map(labelOf).join(c.op === 'join' ? ' ∪ ' : ' ∩ ')
     log(`Profiles ${label}: ${r.withinT}% within ±${T} mm${r.one ? '' : ' (not one solid)'}`)
     if (r.one) options.push({ kind: c.op, axes: c.axes, withinT: r.withinT, off: r.off, label })
     await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
@@ -1154,6 +1237,7 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     if (pick.axes.includes(t.axis)) continue
     await tryCall('reverse_feature_remove', { feature: `Body ${t.axis}`, detail: 'none' })
     await tryCall('reverse_feature_remove', { feature: `Sketch ${t.axis}`, detail: 'none' })
+    if (t.axis === 'turned') for (const element of ['Turned axis start', 'Turned axis end']) await tryCall('element_remove', { element }, { quiet: true })
   }
   log(`Kept ${pick.label}: ${pick.withinT}% within ±${T} mm`)
   result.profile = { tried, options: options.map(({ label, withinT, kind }) => ({ label, withinT, kind })), kept: pick.label, combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT } }
@@ -1191,7 +1275,7 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     tryCall,
     log,
     sketches: pick.axes.map((a) => `Sketch ${a}`),
-    extrudes: pick.axes.map((a) => ({ feature: `Body ${a}`, axis: a, value: tried.find((t) => t.axis === a)?.span })),
+    extrudes: pick.axes.filter((a) => a !== 'turned').map((a) => ({ feature: `Body ${a}`, axis: a, value: tried.find((t) => t.axis === a)?.span })),
     fillets,
   })
   return result.profile

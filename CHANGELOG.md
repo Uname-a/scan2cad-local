@@ -5,6 +5,13 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **Keep the scanner's coordinates:** the STEP, STL and 3MF where the part
+  sat in the scan, so parts of an assembly scanned together line up — per
+  scan, as a default in Settings, or `scan2cad --scanner-coordinates`. The
+  part is moved there for the exports alone.
+
 ## 0.3.0 — 2026-11-16
 
 - **Open with, and a command line:** the installer adds Scan2CAD Local to

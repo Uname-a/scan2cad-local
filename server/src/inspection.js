@@ -101,7 +101,7 @@ export function renderInspection(r, { outDir, base }) {
   H.push(`<div class="tiles">${tiles.map((t) => `<div class="tile ${t.tone ?? ''}"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}</div><div class="s">${esc(t.s)}</div></div>`).join('')}</div>`)
   const u = r.agent?.usage
   const built = r.agent ? `${esc(r.agent.model)}, ${u?.turns ?? '—'} turns${u?.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''}` : 'the built-in route (no AI model)'
-  H.push(`<p class="built">Modelled by ${built}. Lengths in millimetres; places in the part's axes as exported.</p>`)
+  H.push(`<p class="built">Modelled by ${built}. Lengths in millimetres; places in the run's axes${r.exportFrame === 'scan' ? ", the files in the scanner's own coordinates" : ', as exported'}.</p>`)
   if (r.agent && target?.next && r.status !== 'done') H.push(`<p class="note">Still open: ${esc(String(target.next).split(' — ')[0].replace(/^not done: /, ''))}.</p>`)
 
   // The colour map and its callouts.

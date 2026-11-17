@@ -32,6 +32,7 @@ import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
+import { withScanFrame } from './scanframe.js'
 import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
@@ -455,6 +456,7 @@ export async function runPipeline(job, ctx) {
     stage,
     exportStl: s.pipeline.exportStl,
     printOptions: { export3mf: s.pipeline.export3mf !== false, clearanceMm: s.pipeline.printClearanceMm ?? 0.15 },
+    inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
   })
 }
@@ -686,7 +688,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, isMet: (target) => target?.met === true })
 }
 
 /**
@@ -717,7 +719,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null }) {
+export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -745,28 +747,35 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   const stepFile = path.join(outDir, `${base}.step`)
   const stlFile = path.join(outDir, `${base}.stl`)
   const only = (body) => (pc ? { bodies: [body] } : {})
-  const step = await call('reverse_export_step', { path: stepFile, verify: true, ...only(pc?.piece) })
-  result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
-  let ws = null
-  if (pc) {
-    // The whole part beside the piece, as built before it was cut.
-    ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${base}_whole.step`), ...only(pc.whole) })
-  }
-  // The printable files: threads loosened by the print clearance for them alone (printable.js).
-  const printing = { export3mf: true, clearanceMm: 0.15, ...printOptions }
-  result.printable = await withPrintClearance({ tryCall, clearanceMm: printing.clearanceMm, log }, async () => {
+  // The files in the scan's own coordinates when asked (scanframe.js): the bodies moved there for the exports alone.
+  const bodies = [...new Set((result.bodyCheck ?? []).map((b) => b.name).filter(Boolean))]
+  const writeFiles = async () => {
+    const step = await call('reverse_export_step', { path: stepFile, verify: true, ...only(pc?.piece) })
+    result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
+    let ws = null
     if (pc) {
-      const wholeStl = path.join(outDir, `${base}_whole.stl`)
-      const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
-      pc.files = { step: ws ? `${base}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
+      // The whole part beside the piece, as built before it was cut.
+      ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${base}_whole.step`), ...only(pc.whole) })
     }
-    if (printing.export3mf) {
-      const f3 = path.join(outDir, `${base}.3mf`)
-      const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution: 'normal', ...only(pc?.piece) })
-      result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null
-    }
-    if (exportStl) await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
-  })
+    // The printable files: threads loosened by the print clearance for them alone (printable.js).
+    const printing = { export3mf: true, clearanceMm: 0.15, ...printOptions }
+    result.printable = await withPrintClearance({ tryCall, clearanceMm: printing.clearanceMm, log }, async () => {
+      if (pc) {
+        const wholeStl = path.join(outDir, `${base}_whole.stl`)
+        const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
+        pc.files = { step: ws ? `${base}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
+      }
+      if (printing.export3mf) {
+        const f3 = path.join(outDir, `${base}.3mf`)
+        const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution: 'normal', ...only(pc?.piece) })
+        result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null
+      }
+      if (exportStl) await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
+    })
+  }
+  result.exportFrame = inScanFrame ? await withScanFrame({ tryCall, frame: result.frame, bodies, log }, writeFiles) : (await writeFiles(), 'run')
+  if (inScanFrame && result.exportFrame === 'scan') log("Exported in the scanner's coordinates: the files line up with the scan as Revo Scan wrote it")
+  else if (inScanFrame) result.warnings.push("The part could not be moved to the scanner's coordinates: its files are in the run's axes.")
   if (exportStl) {
     // ---- verify, independently of the engine
     stage('verify', 95)

@@ -292,8 +292,8 @@ export function createViewer(el) {
      * already shown. deviation: the job's result.deviationMap, or null —
      * with it, the part and the points carry the deviation's colours.
      */
-    async show(jobId, stlName, stamp, deviation = null, pieceName = null) {
-      const key = `${jobId}/${stlName}/${pieceName}/${stamp}`
+    async show(jobId, stlName, stamp, deviation = null, pieceName = null, toRun = null) {
+      const key = `${jobId}/${stlName}/${pieceName}/${stamp}/${toRun ? toRun.join(',') : ''}`
       if (shown === key) return null
       shown = key
       clear()
@@ -312,8 +312,10 @@ export function createViewer(el) {
       coloured.model = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.7, side: THREE.DoubleSide })
       coloured.points = new THREE.PointsMaterial({ vertexColors: true, size: 2, sizeAttenuation: false })
       if (partD || scanD) dev = { on: true, T: deviation.tolerance, R: 5 * deviation.tolerance, modelD: null, partD: null, scanD: null, grid: null, radius: 0 }
+      // Files written in the scanner's coordinates come back to the run's axes, where the scan and readings are.
+      const placed = (g) => (toRun ? g.applyMatrix4(new THREE.Matrix4().set(...toRun)) : g)
       if (stl) {
-        let geometry = new STLLoader().parse(stl)
+        let geometry = placed(new STLLoader().parse(stl))
         if (partD) {
           // The part's surface split fine enough to carry its readings'
           // colours, each corner coloured by the readings round it.
@@ -342,7 +344,7 @@ export function createViewer(el) {
         group.add(model)
       }
       if (pieceStl) {
-        const g = new STLLoader().parse(pieceStl)
+        const g = placed(new STLLoader().parse(pieceStl))
         g.computeVertexNormals()
         // Drawn a hair proud of the whole part where they share a face, so the orange shows.
         piece = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#f08a24', metalness: 0.05, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))

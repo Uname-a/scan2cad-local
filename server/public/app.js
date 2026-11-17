@@ -343,6 +343,9 @@ $('#a-choices').onclick = async (e) => {
 }
 $('#v-inferred').onchange = () => syncInferred(detail?.result)
 
+/** The 4×4 (row-major) taking the scanner's coordinates (mm) to the run's axes: p = R·q + t. */
+const toRunMatrix = (f) => [f.rotation[0], f.rotation[1], f.rotation[2], f.translation[0], f.rotation[3], f.rotation[4], f.rotation[5], f.translation[1], f.rotation[6], f.rotation[7], f.rotation[8], f.translation[2], 0, 0, 0, 1]
+
 async function showViewer(job, files, result) {
   // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
   const wholeName = result?.broken?.files?.stl
@@ -384,7 +387,9 @@ async function showViewer(job, files, result) {
           : `At the point clicked: ${mmText(d)} — ${Math.abs(d) <= viewer.deviation().T ? 'within tolerance' : d > 0 ? 'the scan stands outside the part (the part is too small here)' : 'the scan lies inside the part (the part is too big here)'}.`
       })
     }
-    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null))
+    // Files in the scanner's coordinates: turned back into the run's axes to sit on the scan here.
+    const toRun = result?.exportFrame === 'scan' && result?.frame ? toRunMatrix(result.frame) : null
+    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun)
     if (got) viewer.setPreview(null)
     await showAxes(job)
     showHintFields()
@@ -1045,11 +1050,12 @@ async function submitFiles(fileList) {
   const spray = Number($('#next-spray').value) || 0
   const units = $('#next-units').value || null
   const checkAxes = $('#next-axes').checked
+  const scanFrame = $('#next-frame').checked
   const mode = $('#next-broken').value
   const broken = mode ? { mode, clearanceMm: Number($('#next-clearance').value) } : null
   for (const scan of scans) {
     const group = [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame }) })
     selected = job.id
     await refresh()
     for (const f of group) {
@@ -1063,6 +1069,7 @@ async function submitFiles(fileList) {
   $('#next-spray').value = ''
   $('#next-units').value = ''
   $('#next-axes').checked = false
+  $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
   $('#next-details').open = false
   await refresh()
   if (selected) select(selected)
@@ -1204,6 +1211,7 @@ function openSettings(tab = 'model') {
   $('#p-markers').checked = s.pipeline.removeMarkers !== false
   $('#p-stl').checked = s.pipeline.exportStl
   $('#p-3mf').checked = s.pipeline.export3mf !== false
+  $('#p-frame').checked = s.pipeline.keepScanFrame === true
   $('#p-clear').value = s.pipeline.printClearanceMm ?? 0.15
   $('#e-show').checked = s.engine.showWindow
   $('#e-browser').value = s.engine.browserPath
@@ -1239,6 +1247,7 @@ function collectSettings() {
       removeMarkers: $('#p-markers').checked,
       exportStl: $('#p-stl').checked,
       export3mf: $('#p-3mf').checked,
+      keepScanFrame: $('#p-frame').checked,
       printClearanceMm: $('#p-clear').value === '' ? 0.15 : Number($('#p-clear').value),
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
@@ -1398,6 +1407,7 @@ function renderDetailHead() {
 }
 
 await refresh()
+$('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
 connect()
 setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)
 // A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.

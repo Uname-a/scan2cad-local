@@ -7,7 +7,7 @@
 //
 //   scan2cad <scan | folder | pattern> ... [--out <folder>] [--tolerance <mm>]
 //            [--units mm|cm|in] [--broken whole|piece] [--description <text>]
-//            [--no-wait] [--quiet]
+//            [--scanner-coordinates | --squared] [--no-wait] [--quiet]
 //
 // Each scan's files land in <out>/<scan name>/, by default a folder beside the
 // scan named "<scan name> CAD". Exit code 0 when every scan came out as a part,
@@ -35,6 +35,9 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   --units mm|cm|in      the scan's units, when its file does not say
   --broken whole|piece  a broken part: rebuilt whole, or the missing piece alone
   --description <text>  what the part is: material, process, known sizes
+  --scanner-coordinates the files where the part sat in the scan, so parts of
+                        an assembly line up (--squared: on the axes instead;
+                        neither: as the app's settings say)
   --no-wait             queue the scans in the app and return at once
   --quiet               only each scan's outcome
   -h, --help            this
@@ -44,7 +47,7 @@ note first. When it is not running it is started without a window, and closed
 again when the scans are done.`
 
 export function parseArgs(argv) {
-  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', wait: true, quiet: false, help: false }
+  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', scanFrame: null, wait: true, quiet: false, help: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const val = () => {
@@ -65,6 +68,8 @@ export function parseArgs(argv) {
       if (!['whole', 'piece'].includes(b)) throw new Error('--broken takes whole or piece')
       o.broken = { mode: b }
     } else if (a === '--description') o.description = val()
+    else if (a === '--scanner-coordinates') o.scanFrame = true
+    else if (a === '--squared') o.scanFrame = false
     else if (a === '--no-wait') o.wait = false
     else if (a === '--quiet' || a === '-q') o.quiet = true
     else if (a.startsWith('-')) throw new Error(`Unknown option ${a}`)
@@ -203,7 +208,7 @@ async function main() {
     // Every scan queued first: the app runs them one after another while this waits.
     const jobs = []
     for (const scan of scans) {
-      const job = await api.post('/api/jobs', { name: path.basename(scan), description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken })
+      const job = await api.post('/api/jobs', { name: path.basename(scan), description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame })
       for (const f of filesOf(scan)) await api.put(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, fs.readFileSync(f))
       await api.post(`/api/jobs/${job.id}/start`)
       jobs.push({ scan, id: job.id, last: '', t0: Date.now() })

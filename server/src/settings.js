@@ -34,6 +34,8 @@ export const DEFAULTS = {
     exportStl: true,
     /** A 3MF beside the STL: the part in millimetres, said in the file, each body an object of its own. */
     export3mf: true,
+    /** Export parts in the scan's own coordinates (scanframe.js), so an assembly's parts line up; a job can say otherwise. */
+    keepScanFrame: false,
     /** mm: threads in the STL and 3MF are made this much looser to print (the STEP keeps them nominal); 0 leaves them as built. */
     printClearanceMm: 0.15,
     defaultTolerance: null, // null: decided from the part's process

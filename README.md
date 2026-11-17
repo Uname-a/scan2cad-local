@@ -135,6 +135,12 @@ over its defaults.
 itself. Point Revo Scan's export folder there. An OBJ with its MTL and
 textures counts as one scan.
 
+**Keep the scanner's coordinates:** a part is squared to its own axes for
+modelling; tick "Keep the scanner's coordinates" (Details for the next scan,
+or as the default in Settings) and its STEP, STL and 3MF come out where it sat
+in the scan instead, as Revo Scan wrote it. Scan the parts of an assembly
+together, and the parts modelled one by one line up in CAD.
+
 **Open with:** right-click a scan in the file manager → Open with →
 Scan2CAD Local. The installer adds the app to that list for STL, PLY, OBJ,
 3MF and point clouds, without making it their default. The scan starts as a
@@ -148,6 +154,7 @@ keys — for a batch overnight:
 ```
 scan2cad D:\scans\*.stl --out D:\cad
 scan2cad bracket.stl --tolerance 0.05 --units in
+scan2cad D:\assembly --scanner-coordinates --out D:\cad
 scan2cad D:\scans --no-wait
 ```
 

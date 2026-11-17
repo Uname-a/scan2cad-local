@@ -73,6 +73,12 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   **report**.
 - Pictures: the part from six sides with the scan hidden, the part on the
   scan, and the deviation map.
+- **Keep the scanner's coordinates:** the STEP, STL and 3MF where the part
+  sat in the scan, as Revo Scan wrote it, so parts of an assembly scanned
+  together line up — per scan ("Details for the next scan"), as a default
+  in Settings, or `scan2cad --scanner-coordinates`. The part is moved there
+  for the exports alone; the review, the pictures and the 3D view stay in
+  the axes it was squared to.
 - **Inspection report as a PDF** (`<part>_inspection.pdf`): the verdict and
   its numbers, the colour map with each place over tolerance numbered and
   listed (material missing or extra, how deep, where, the face it is on),
@@ -263,6 +269,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 | 1 | **The built-in route: an open section, and turned parts** | app | Found by the bench. A side section of a part whose underside was not scanned is open, so the route keeps only the cut it can close (the bracket gets its upright, not its L); a turned part needs a revolve, not an extrude (the shaft); a single section misses a bore where it was not scanned (the flange). Close an open section along the scan's bounds; try a revolve about a fitted axis. |
 
 Done since the review:
+- **Keep the scanner's coordinates** (was Next 1).
 - **Open scans from the file manager, and a command line** (was Next 1).
 - **Inspection report as a PDF** (was Next 1). Its first prints showed the scan check calling a thread's flanks a doubled skin (7 % of the bolt); a twin with any surface between it and the first layer is no longer counted (0.2 %), and the bench's doubled block still is (32 %).
 - **Harder reference parts** (was Fix 2): a moulded cover with draft, rounds, a freeform dome and ribs; an M10 hex bolt; a chamfered, counterbored block with a doubled skin. The bench scores the part as drawn: a run's print clearance is set to 0 while it runs, as it would loosen a thread on purpose.
@@ -297,24 +304,23 @@ Done since the review:
 
 | # | Feature | Where | From | Notes |
 |---|---|---|---|---|
-| 1 | **Keep the scanner's coordinates** | app | PartWeaver | Export in the scan's original frame when asked, so parts of an assembly line up. |
-| 2 | **Pick up after a crash** | app | PartWeaver | A run or edit cut short by a crash or restart is offered again on the next start, from its last saved project. |
-| 3 | **Faster large models on GPU + RAM** | app | Here | Keep a mixture of experts' experts in RAM and the rest on the GPU (`--n-cpu-moe`). |
-| 4 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
-| 5 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
-| 6 | **Code-signed installers** | app | Here | No SmartScreen warning. |
-| 7 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
-| 8 | **More languages** | app | Revo | Revo Design ships ten. |
+| 1 | **Pick up after a crash** | app | PartWeaver | A run or edit cut short by a crash or restart is offered again on the next start, from its last saved project. |
+| 2 | **Faster large models on GPU + RAM** | app | Here | Keep a mixture of experts' experts in RAM and the rest on the GPU (`--n-cpu-moe`). |
+| 3 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
+| 4 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
+| 5 | **Code-signed installers** | app | Here | No SmartScreen warning. |
+| 6 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
+| 7 | **More languages** | app | Revo | Revo Design ships ten. |
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 9 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 10 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 11 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 12 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 13 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 14 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 8 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
+| 9 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 10 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 11 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 12 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 13 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

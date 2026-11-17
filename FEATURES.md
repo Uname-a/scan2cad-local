@@ -67,12 +67,36 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **Honest outcome:** done, target reached or not done, with the score
   (share within ±T), the target and every open place. Nothing is rounded up.
 
+### When the app stops mid-run
+- **Picked up after a crash or restart:** a run keeps a checkpoint while
+  it models — the prepared scan and, every 4 turns, the AI model's work so
+  far. A run the app's stopping cut short reads **cut short** on the next
+  start and opens first: **Pick up where it stopped** loads the checkpoint
+  and the model carries on, told so, the turns and money already spent
+  counted against its limits; **Start again** runs it from the scan. A
+  change to a finished part cut short is kept in its words: **Make the
+  change again**.
+
 ### Results
 - **STEP** (verified by reading it back), a printable **STL** checked
   independently (watertight, volume), the `.bananascan` project and a
   **report**.
 - Pictures: the part from six sides with the scan hidden, the part on the
   scan, and the deviation map.
+- **Keep the scanner's coordinates:** the STEP, STL and 3MF where the part
+  sat in the scan, as Revo Scan wrote it, so parts of an assembly scanned
+  together line up — per scan ("Details for the next scan"), as a default
+  in Settings, or `scan2cad --scanner-coordinates`. The part is moved there
+  for the exports alone; the review, the pictures and the 3D view stay in
+  the axes it was squared to.
+- **Sections with a DXF:** the part cut across X, Y and Z at a quarter,
+  half and three quarters of its way: its exact outline (lines, arcs,
+  circles) over the scan cut at the same plane, each scan point coloured by
+  its distance from the outline (red outside, blue inside, green within
+  ±T). On the results page, plane and level chosen, with a DXF of each to
+  sketch on in CAD — drawn as seen from above, the front and the side, in
+  the part's own coordinates. The three through the middle are in the
+  inspection report.
 - **Inspection report as a PDF** (`<part>_inspection.pdf`): the verdict and
   its numbers, the colour map with each place over tolerance numbered and
   listed (material missing or extra, how deep, where, the face it is on),
@@ -83,6 +107,20 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **No doubled-skin alarm on a thread or ribs:** two faces with any
   surface between them are two faces of the part, not two passes.
 - **3D view:** turn, zoom and fit, with the part and the scan's points.
+  - **Mouse as the CAD program you know,** each with that program's own
+    defaults; the choice is remembered, and the left button picks in all:
+    - Scan2CAD (the app's own): middle turns, right or Ctrl + middle pans,
+      the wheel zooms.
+    - Fusion: middle pans, Shift + middle turns, Ctrl + Shift + middle
+      zooms, the wheel zooms at the pointer, a double-click of the wheel fits.
+    - SolidWorks: middle turns, Ctrl + middle pans, Shift + middle zooms, the
+      wheel zooms at the pointer (rolled away from you, out), a double-click
+      of the wheel fits; Ctrl + 1–7 the standard views, Z / Shift + Z zoom,
+      the arrows turn 15° (Shift 90°) and Ctrl + arrows pan.
+    - FreeCAD (its default "CAD" navigation): middle pans, middle + left
+      (or right) held together turns, the wheel zooms at the pointer.
+  - **View keys in every style:** 0 iso, 1 front, 2 top, 3 right, 4 rear,
+    5 bottom, 6 left (FreeCAD's); F fits (FreeCAD's V, F too).
 - **Live deviation colour map:**
   - The part is coloured by its distance from the scan: green within
     tolerance, warm where the part is too small, cool where it is too big,
@@ -118,8 +156,9 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   with their values and listed under the view.
 - **Spend limit per run** ($5 by default, Settings → AI model): the model is
   told to wrap up at 80 % and stopped at the limit, the part left as it
-  stood; it applies where the provider says what a call costs (OpenRouter,
-  Anthropic), and the run says when it cannot.
+  stood; it applies where the cost of a call is known (OpenRouter says it,
+  Anthropic's models are priced from its list prices in `llm.js`, a model on
+  this computer costs nothing), and the run says when it cannot.
 - **Ready to print:** a 3MF beside the STL (millimetres, said in the file),
   threads in both made 0.15 mm looser so they print and screw in (Settings;
   the STEP keeps them nominal), and **Open in OrcaSlicer / Bambu Studio /
@@ -189,11 +228,24 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   resume where they stopped.
 - **Run models on GPU, CPU or Auto:**
   - The app reads the GPU memory, the RAM's size, type and speed, and the
-    cores.
+    cores. The RAM's speed: from its modules on Windows (WMI), on Linux
+    (dmidecode, where it may run) and on an Intel Mac (system_profiler);
+    on Apple silicon from the chip's stated bandwidth; elsewhere measured
+    in about a second (on WSL: 59.7 GB/s for modules rated 57.6), never
+    just assumed.
   - It estimates each model's speed and the minutes a typical part takes.
   - It picks the best model that does a part in about 30 minutes, run the
     faster way. A larger mixture-of-experts model goes to the CPU when the
     RAM allows.
+  - **A mixture of experts too large for the GPU** keeps every layer there
+    and moves just enough layers' experts to RAM (llama-server
+    `--n-cpu-moe`): each word reads only the few experts it is routed to
+    from RAM, the attention and the cache stay on the GPU. The experts'
+    bytes are read from the model file's tensors. Measured on an RTX 5070 Ti
+    with 64 GB of DDR4-3600: Qwen3 30B A3B writes 24.3 tokens a second this
+    way against 16.8 with whole layers spilled; gpt-oss 120B is planned at
+    about 10.5, 29 minutes a part. Planning uses the free GPU memory at the
+    moment it starts, and estimates from those measurements.
   - It says why it chose what it did.
 - **Context sized to the GPU**, and smaller when other programs hold GPU
   memory.
@@ -258,11 +310,19 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 
 Found in a review of the project on 16 November 2026, after the features above were built, and by the reference bench.
 
+**The audit of 17 November 2026 is in [AUDIT.md](AUDIT.md):** bugs to fix first, security, licensing for clients, reliability, the UI, and features to add, each with its file and line.
+
 | # | What | Where | Notes |
 |---|---|---|---|
 | 1 | **The built-in route: an open section, and turned parts** | app | Found by the bench. A side section of a part whose underside was not scanned is open, so the route keeps only the cut it can close (the bracket gets its upright, not its L); a turned part needs a revolve, not an extrude (the shaft); a single section misses a bore where it was not scanned (the flange). Close an open section along the scan's bounds; try a revolve about a fitted axis. |
 
 Done since the review:
+- **Camera presets and view keys** (was Next 2).
+- **RAM speed read on Linux and macOS** (was Next 1).
+- **Section view with a DXF** (was Next 1).
+- **Faster large models on GPU + RAM** (was Next 1).
+- **Pick up after a crash** (was Next 1).
+- **Keep the scanner's coordinates** (was Next 1).
 - **Open scans from the file manager, and a command line** (was Next 1).
 - **Inspection report as a PDF** (was Next 1). Its first prints showed the scan check calling a thread's flanks a doubled skin (7 % of the bolt); a twin with any surface between it and the first layer is no longer counted (0.2 %), and the bench's doubled block still is (32 %).
 - **Harder reference parts** (was Fix 2): a moulded cover with draft, rounds, a freeform dome and ribs; an M10 hex bolt; a chamfered, counterbored block with a doubled skin. The bench scores the part as drawn: a run's print clearance is set to 0 while it runs, as it would loosen a thread on purpose.
@@ -297,24 +357,18 @@ Done since the review:
 
 | # | Feature | Where | From | Notes |
 |---|---|---|---|---|
-| 1 | **Keep the scanner's coordinates** | app | PartWeaver | Export in the scan's original frame when asked, so parts of an assembly line up. |
-| 2 | **Pick up after a crash** | app | PartWeaver | A run or edit cut short by a crash or restart is offered again on the next start, from its last saved project. |
-| 3 | **Faster large models on GPU + RAM** | app | Here | Keep a mixture of experts' experts in RAM and the rest on the GPU (`--n-cpu-moe`). |
-| 4 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
-| 5 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
-| 6 | **Code-signed installers** | app | Here | No SmartScreen warning. |
-| 7 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
-| 8 | **More languages** | app | Revo | Revo Design ships ten. |
+| 1 | **Code-signed installers** | app | Here | No SmartScreen warning. |
+| 2 | **More languages** | app | Revo | Revo Design ships ten. |
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 9 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 10 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 11 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 12 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 13 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 14 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 3 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
+| 4 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 5 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 6 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 7 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 8 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { runAgent } from '../src/agent.js'
+import { guardArgs, runAgent } from '../src/agent.js'
 
 function fakeEngine() {
   const calls = []
@@ -119,6 +119,47 @@ test('writing outside the job folder is refused, on every platform; inside it is
   ])
   await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 5 })
   assert.ok(engine.calls.some((c) => c.name === 'project_save'), 'a path inside the job folder is let through')
+})
+
+/** The calls the model's tools sent, without the review the agent runs itself at the end. */
+const sent = (engine) => engine.calls.map((c) => c.name).filter((n) => n !== 'reverse_body_review')
+
+test('the engine batch named through banana is checked call by call: no reserved tool, no path outside, at any depth', async () => {
+  const j = job()
+  const evil = path.resolve(os.tmpdir(), 'evil.step')
+  const attempts = [
+    // The reserved tool hidden in the engine's own batch.
+    { tool: 'bananascan_batch', arguments: { calls: [{ tool: 'scan_open', arguments: { path: 'x.stl' } }] } },
+    // A path outside, in a batch, in its call's own `to`, and as a $file deep in the arguments.
+    { tool: 'bananascan_batch', arguments: { calls: [{ tool: 'scan_qa', arguments: { path: evil } }] } },
+    { tool: 'scan_qa', arguments: { saveTo: evil } },
+    { tool: 'scan_qa', arguments: { points: [{ at: { $file: evil } }] } },
+  ]
+  for (const a of attempts) {
+    const engine = fakeEngine()
+    const llm = scriptedLlm([{ calls: [{ id: 'x', name: 'banana', args: a }] }, { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] }])
+    await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 5 })
+    assert.deepEqual(sent(engine), [], `${JSON.stringify(a)} never reaches the engine`)
+    assert.equal(llm.seen[1].find((m) => m.role === 'tool').results[0].isError, true)
+  }
+  // A nested batch inside banana_batch is refused too; a batch named through banana with good calls runs as banana_batch.
+  const nested = fakeEngine()
+  const llm1 = scriptedLlm([{ calls: [{ id: 'n', name: 'banana_batch', args: { calls: [{ tool: 'bananascan_batch', arguments: { calls: [{ tool: 'scan_open' }] } }, null] } }] }, { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] }])
+  await runAgent({ engine: nested, llm: llm1, job: j, context: 'Part', maxSteps: 5 })
+  assert.deepEqual(sent(nested), [])
+  const good = fakeEngine()
+  const llm2 = scriptedLlm([{ calls: [{ id: 'g', name: 'banana', args: { tool: 'bananascan_batch', arguments: { calls: [{ tool: 'scan_qa', arguments: { path: 'work/a.json' } }], file: evil } } }] }, { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] }])
+  await runAgent({ engine: good, llm: llm2, job: j, context: 'Part', maxSteps: 5 })
+  assert.deepEqual(sent(good), ['bananascan_batch'])
+  assert.deepEqual(good.calls[0].args, { calls: [{ tool: 'scan_qa', arguments: { path: 'work/a.json' } }] }, 'only the checked calls go on: the batch-level file is dropped')
+})
+
+test('guardArgs: an element named in `to` is no path outside; bananascan_read may read its long answers anywhere', () => {
+  const dir = path.resolve(os.tmpdir(), 'scanlocal-guard-job')
+  assert.equal(guardArgs('dimension_add', { from: 'Plane 1', to: 'Sphere 1' }, dir), null)
+  assert.equal(guardArgs('bananascan_read', { path: path.resolve(os.tmpdir(), 'answer.json') }, dir), null)
+  assert.match(guardArgs('bananascan_read', { path: 'a.json', also: { $file: path.resolve(os.tmpdir(), 'x.json') } }, dir), /outside/)
+  assert.match(guardArgs('project_save', { path: `${dir}x${path.sep}p.bananascan` }, dir), /outside/)
 })
 
 test('a meta-tool called through banana runs as meant, and an empty tool name gets the right form', async () => {

@@ -81,6 +81,92 @@ export function appleUnified({ brand, memsize }) {
   return { vendor: 'apple', name: brand.trim(), vramBytes: Math.floor(ram * share), freeBytes: null, driver: null, api: 'metal', unified: true }
 }
 
+/**
+ * Apple silicon's unified memory bandwidth by chip, GB/s, as Apple states it
+ * (the binned Max chips' lower figure where there are two). Read for both the
+ * GPU and the CPU, which share it.
+ */
+export const APPLE_BANDWIDTH = [
+  [/M1 Ultra/i, 800], [/M1 Max/i, 400], [/M1 Pro/i, 200], [/M1\b/i, 68],
+  [/M2 Ultra/i, 800], [/M2 Max/i, 400], [/M2 Pro/i, 200], [/M2\b/i, 100],
+  [/M3 Ultra/i, 819], [/M3 Max/i, 300], [/M3 Pro/i, 150], [/M3\b/i, 100],
+  [/M4 Max/i, 410], [/M4 Pro/i, 273], [/M4\b/i, 120],
+  [/M5\b/i, 153],
+]
+
+/** An Apple chip's memory bandwidth, GB/s; null when the chip is not known. */
+export function appleBandwidth(brand) {
+  return APPLE_BANDWIDTH.find(([re]) => re.test(brand ?? ''))?.[1] ?? null
+}
+
+/** macOS system_profiler SPMemoryDataType -json (an Intel Mac): { type, mtps, modules } or null. */
+export function parseMacMemory(json) {
+  let items
+  try {
+    items = JSON.parse(json)?.SPMemoryDataType?.[0]?._items
+  } catch {
+    return null
+  }
+  const mods = (items ?? []).filter((m) => /\d/.test(m.dimm_size ?? '') && !/empty/i.test(m.dimm_size ?? ''))
+  if (!mods.length) return null
+  const mtps = Math.min(...mods.map((m) => Number(String(m.dimm_speed ?? '').match(/\d+/)?.[0]) || Infinity))
+  return { type: (mods[0].dimm_type ?? '').match(/(LP)?DDR\d/i)?.[0]?.toUpperCase() ?? null, mtps: Number.isFinite(mtps) ? mtps : null, modules: mods.length }
+}
+
+/** Linux dmidecode -t 17 (it needs root): { type, mtps, modules } or null. */
+export function parseDmidecode(text) {
+  const blocks = String(text ?? '').split(/\n(?=Handle )/).filter((b) => /Memory Device/.test(b))
+  const mods = blocks
+    .map((b) => {
+      const field = (name) => b.match(new RegExp(`^\\s*${name}:\\s*(.+)$`, 'mi'))?.[1]?.trim() ?? null
+      return { size: field('Size'), type: field('Type'), speed: field('Configured Memory Speed') ?? field('Configured Clock Speed') ?? field('Speed') }
+    })
+    .filter((m) => m.size && /\d/.test(m.size) && !/no module/i.test(m.size))
+  if (!mods.length) return null
+  const mtps = Math.min(...mods.map((m) => Number(m.speed?.match(/\d+/)?.[0]) || Infinity))
+  return { type: mods[0].type?.match(/(LP)?DDR\d/i)?.[0]?.toUpperCase() ?? null, mtps: Number.isFinite(mtps) ? mtps : null, modules: mods.length }
+}
+
+/** Measured RAM reads against the modules' rated bandwidth: 36.6 GB/s (the median of five, 34.5–37.6) against 57.6 on dual-channel DDR4-3600. */
+export const MEASURED_SHARE = 0.635
+
+const BENCH = `
+const { parentPort, workerData } = require('node:worker_threads')
+const a = Buffer.alloc(workerData.mb * 1048576, 7)
+const b = Buffer.alloc(workerData.mb * 1048576, 7)
+let s = a.equals(b) ? 1 : 0
+parentPort.postMessage('ready')
+parentPort.once('message', () => {
+  const t0 = performance.now()
+  let bytes = 0
+  while (performance.now() - t0 < workerData.ms) {
+    s += a.equals(b) ? 1 : 0
+    bytes += a.length * 2
+  }
+  parentPort.postMessage({ bytes, ms: performance.now() - t0, s })
+})`
+
+/**
+ * RAM read bandwidth measured, GB/s, where the modules cannot be read: a few
+ * workers comparing buffers far larger than the caches (native memcmp, held by
+ * the memory, not the CPU), the best of two rounds. About a second.
+ */
+export async function measureRamGBs({ workers = Math.min(4, Math.max(1, Math.round(os.cpus().length / 2))), mb = 96, ms = 400 } = {}) {
+  const { Worker } = await import('node:worker_threads')
+  let best = 0
+  for (let round = 0; round < 2; round++) {
+    const ws = Array.from({ length: workers }, () => new Worker(BENCH, { eval: true, workerData: { mb, ms } }))
+    try {
+      await Promise.all(ws.map((w) => new Promise((ok, bad) => (w.once('message', ok), w.once('error', bad)))))
+      const got = await Promise.all(ws.map((w) => new Promise((ok, bad) => (w.once('message', ok), w.once('error', bad), w.postMessage('go')))))
+      best = Math.max(best, got.reduce((n, x) => n + x.bytes / (x.ms / 1000), 0) / 1e9)
+    } finally {
+      for (const w of ws) w.terminate()
+    }
+  }
+  return Math.round(best * 10) / 10
+}
+
 /** WMI's SMBIOS memory types the speed estimate knows. */
 const MEMORY_TYPES = { 24: 'DDR3', 26: 'DDR4', 27: 'LPDDR4', 29: 'LPDDR4', 34: 'DDR5', 35: 'LPDDR5' }
 
@@ -105,24 +191,26 @@ export function parseMemoryModules(json) {
 
 /**
  * Memory bandwidth in GB/s, the limit on how fast a model writes: every token
- * reads the model's active weights once. RAM: the modules' speed × 8 bytes ×
- * channels (two on a desktop or laptop — four modules still run on two), or
- * dual-channel DDR4-2666 where the modules cannot be read. GPU: by its memory
- * size, a cautious figure for the cards of that size; Apple's unified memory
- * by chip family.
+ * reads the model's active weights once. RAM: Apple's unified memory by its
+ * chip; else the modules' speed × 8 bytes × channels (two on a desktop or
+ * laptop — four modules still run on two); else measured (measureRamGBs,
+ * scaled to what the modules would be rated); else dual-channel DDR4-2666,
+ * assumed. GPU: by its memory size, a cautious figure for the cards of that
+ * size; Apple's unified memory by its chip.
  */
 export function bandwidths(hw) {
   const m = hw.memory
-  const ram = m?.mtps ? (m.mtps * 8 * Math.min(2, Math.max(1, m.modules))) / 1000 : 42.7
+  const ram = m?.chipGBs ?? (m?.mtps ? (m.mtps * 8 * Math.min(2, Math.max(1, m.modules))) / 1000 : m?.measuredGBs ? m.measuredGBs / MEASURED_SHARE : 42.7)
+  const ramFrom = m?.chipGBs ? 'chip' : m?.mtps ? 'modules' : m?.measuredGBs ? 'measured' : 'assumed'
   const g = hw.usable?.gpu
   const where = hw.usable?.where
   let gpu = null
-  if (g?.unified || where === 'unified') gpu = /max/i.test(g?.name ?? '') ? 400 : /pro/i.test(g?.name ?? '') ? 200 : /ultra/i.test(g?.name ?? '') ? 800 : 100
+  if (g?.unified || where === 'unified') gpu = appleBandwidth(g?.name) ?? (/max/i.test(g?.name ?? '') ? 400 : /pro/i.test(g?.name ?? '') ? 200 : /ultra/i.test(g?.name ?? '') ? 800 : 100)
   else if (g || where === 'gpu') {
     const v = (g?.vramBytes ?? (hw.usable?.bytes ?? 0) / 0.9) / GB
     gpu = v <= 6 ? 190 : v <= 8 ? 270 : v <= 12 ? 450 : v <= 16 ? 550 : 900
   }
-  return { ramGBs: Math.round(ram * 10) / 10, gpuGBs: gpu, ramFrom: m?.mtps ? 'modules' : 'assumed' }
+  return { ramGBs: Math.round(ram * 10) / 10, gpuGBs: gpu, ramFrom }
 }
 
 /**
@@ -163,8 +251,14 @@ export async function detectHardware({ refresh = false } = {}) {
   if (platform === 'darwin') {
     const [brand, memsize] = await Promise.all([run('sysctl', ['-n', 'machdep.cpu.brand_string']), run('sysctl', ['-n', 'hw.memsize'])])
     const apple = appleUnified({ brand, memsize })
-    if (apple) hw.gpus.push(apple)
-    else hw.notes.push('An Intel Mac: local models run on the CPU only.')
+    if (apple) {
+      hw.gpus.push(apple)
+      const chipGBs = appleBandwidth(brand)
+      if (chipGBs) hw.memory = { type: null, mtps: null, modules: null, chipGBs }
+    } else {
+      hw.notes.push('An Intel Mac: local models run on the CPU only.')
+      hw.memory = parseMacMemory(await run('system_profiler', ['SPMemoryDataType', '-json']))
+    }
   } else {
     const smi = await run('nvidia-smi', ['--query-gpu=name,memory.total,memory.free,driver_version', '--format=csv,noheader,nounits'])
     hw.gpus.push(...parseNvidiaSmi(smi))
@@ -196,6 +290,16 @@ export async function detectHardware({ refresh = false } = {}) {
         /* no drm */
       }
       for (const g of parseLinuxDrm(cards)) if (!hw.gpus.some((x) => x.vendor === g.vendor && x.vramBytes === g.vramBytes)) hw.gpus.push(g)
+      // The modules, where dmidecode may read them (as root); else measured below.
+      hw.memory = parseDmidecode(await run('dmidecode', ['-t', '17']))
+    }
+  }
+  // Modules that cannot be read (Linux without root, a virtual machine): the RAM measured instead of assumed.
+  if (!hw.memory?.mtps && !hw.memory?.chipGBs) {
+    try {
+      hw.memory = { ...(hw.memory ?? { type: null, mtps: null, modules: null }), measuredGBs: await measureRamGBs() }
+    } catch {
+      /* left assumed */
     }
   }
   hw.usable = usableMemory(hw)

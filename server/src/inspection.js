@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sectionSvg } from './sections.js'
 
 const VERSION = (() => {
   try {
@@ -76,7 +77,7 @@ ul { margin: 4px 0 0; padding-left: 16px; } li { margin: 2px 0; }
  * The report's page: result is the job's result.json, outDir its output
  * folder (for the pictures), base the files' common name.
  */
-export function renderInspection(r, { outDir, base }) {
+export function renderInspection(r, { outDir, base, sections = [] }) {
   const T = r.tolerance?.T
   const rv = r.review ?? {}
   const [verdict, tone] = VERDICT[r.status] ?? [r.status ?? '—', 'warn']
@@ -101,7 +102,7 @@ export function renderInspection(r, { outDir, base }) {
   H.push(`<div class="tiles">${tiles.map((t) => `<div class="tile ${t.tone ?? ''}"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}</div><div class="s">${esc(t.s)}</div></div>`).join('')}</div>`)
   const u = r.agent?.usage
   const built = r.agent ? `${esc(r.agent.model)}, ${u?.turns ?? '—'} turns${u?.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''}` : 'the built-in route (no AI model)'
-  H.push(`<p class="built">Modelled by ${built}. Lengths in millimetres; places in the part's axes as exported.</p>`)
+  H.push(`<p class="built">Modelled by ${built}. Lengths in millimetres; places in the run's axes${r.exportFrame === 'scan' ? ", the files in the scanner's own coordinates" : ', as exported'}.</p>`)
   if (r.agent && target?.next && r.status !== 'done') H.push(`<p class="note">Still open: ${esc(String(target.next).split(' — ')[0].replace(/^not done: /, ''))}.</p>`)
 
   // The colour map and its callouts.
@@ -119,6 +120,14 @@ export function renderInspection(r, { outDir, base }) {
       H.push(`<tr><td><span class="pin ${p.kind === 'excess' ? 'excess' : 'missing'}">${esc(p.n)}</span></td><td>${p.kind === 'excess' ? 'Material extra' : 'Material missing'}${p.region ? ` — ${esc(p.region)}` : ''}</td><td class="n">${num(p.maxDepth, 2)}</td><td class="n">${num(p.mm3, 1)}</td><td class="n">${num(p.area, 1)}</td><td>${at(p.at)}</td><td>${esc(p.face?.madeBy ?? '—')}</td></tr>`)
     }
     H.push('</tbody></table>')
+  }
+
+  // Sections through the middle, across each axis (sections.js).
+  const mids = sections.filter((x) => x.level === 50)
+  if (mids.length) {
+    H.push('<h2>Sections through the middle</h2>')
+    for (const x of mids) H.push(`<figure>${sectionSvg(x, { width: 680 }).replace('<svg ', '<svg style="width:100%;height:auto" ')}</figure>`)
+    H.push("<p class=\"note\">The part's outline over the scan cut at the same plane, each scan point coloured by its distance from it on the ±T scale above. Each is in the results as a DXF.</p>")
   }
 
   // Sizes against standards.
@@ -166,8 +175,8 @@ export function renderInspection(r, { outDir, base }) {
  * The report written as a PDF beside the part, printed by the page host;
  * the HTML is kept instead when nothing can print it. Returns { file, pdf }.
  */
-export async function writeInspection({ result, outDir, base, printPdf, log = () => {} }) {
-  const html = renderInspection(result, { outDir, base })
+export async function writeInspection({ result, outDir, base, printPdf, log = () => {}, sections = [] }) {
+  const html = renderInspection(result, { outDir, base, sections })
   const htmlFile = path.join(outDir, `${base}_inspection.html`)
   const pdfFile = path.join(outDir, `${base}_inspection.pdf`)
   fs.writeFileSync(htmlFile, html)

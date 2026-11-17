@@ -15,6 +15,7 @@ import { closeCloud, writeMeshStl } from './closecloud.js'
 import { faceExtents, solidRegions } from './profile.js'
 import { readCloudPly } from './scancheck.js'
 import { checkStl } from './verify.js'
+import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
@@ -32,6 +33,8 @@ import { runAgent } from './agent.js'
 import { createLlm } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
+import { withScanFrame } from './scanframe.js'
+import { cutSections } from './sections.js'
 import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
@@ -59,7 +62,7 @@ export function chooseTolerance({ jobTolerance, defaultTolerance, qa }) {
 }
 
 function writeJson(dir, name, data) {
-  fs.writeFileSync(path.join(dir, name), JSON.stringify(data, null, 2))
+  writeFileAtomic(path.join(dir, name), JSON.stringify(data, null, 2))
 }
 
 /** A cloud model as set up, or null. Local models go through configureLlm. */
@@ -140,8 +143,14 @@ export async function runPipeline(job, ctx) {
   const inputDir = path.join(job.dir, 'input')
   const outDir = path.join(job.dir, 'out')
   fs.mkdirSync(outDir, { recursive: true })
+  // Picked up where the app's stopping cut it short: from the checkpoint that run left (checkpoint.json).
+  const resume = job.resume ? readCheckpoint(job.dir) : null
   // A run starts clean: nothing the last run made may pass for this one's.
-  clearRun(job.dir)
+  if (!resume) {
+    clearRun(job.dir)
+    // A checkpoint an earlier run kept (cancelled) is not this run's to pick up from.
+    dropCheckpoint(job.dir)
+  }
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
   const call = (tool, args) => engine.call(tool, args, { signal })
@@ -153,6 +162,21 @@ export async function runPipeline(job, ctx) {
       if (!quiet) result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)
       return null
+    }
+  }
+
+  if (resume) {
+    Object.assign(result, resume.result, { started: result.started, resumed: { savedAt: resume.savedAt ?? null, turns: resume.turns ?? 0 } })
+    stage('engine', 5)
+    await engine.ensurePage()
+    await call('session_reset', { discard: true })
+    await call('project_load', { path: resume.project, discard: true })
+    log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    try {
+      return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
+    } finally {
+      // Cancelled: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
+      if (!signal?.aborted) dropCheckpoint(job.dir)
     }
   }
 
@@ -379,7 +403,47 @@ export async function runPipeline(job, ctx) {
   }
 
   result.tolerance = tol
+  // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
+  writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
+  try {
+    return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null })
+  } finally {
+    // Cancelled: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
+    if (!signal?.aborted) dropCheckpoint(job.dir)
+  }
+}
 
+/** Turns of modelling between checkpoints. */
+export const CHECKPOINT_EVERY = 4
+
+/** The run's checkpoint: { ...state, project, savedAt }, or null when there is none whole. */
+export function readCheckpoint(dir) {
+  try {
+    const c = JSON.parse(fs.readFileSync(path.join(dir, 'checkpoint.json'), 'utf8'))
+    const project = path.join(dir, 'checkpoint.bananascan')
+    return fs.existsSync(project) && c.result && c.tol ? { ...c, project } : null
+  } catch {
+    return null
+  }
+}
+
+/** The checkpoint written: the state as JSON, and the project — copied from a saved one, when given. */
+export function writeCheckpoint(dir, state, fromProject = null) {
+  // Each written whole or not at all: a crash mid-write leaves the last one, never half a file.
+  if (fromProject && fs.existsSync(fromProject)) copyFileAtomic(fromProject, path.join(dir, 'checkpoint.bananascan'))
+  writeFileAtomic(path.join(dir, 'checkpoint.json'), JSON.stringify({ ...state, savedAt: new Date().toISOString() }))
+}
+
+export function dropCheckpoint(dir) {
+  for (const f of ['checkpoint.json', 'checkpoint.bananascan']) fs.rmSync(path.join(dir, f), { force: true })
+}
+
+/**
+ * The part modelled and finished, from the prepared scan: a run's own, or a
+ * checkpoint's (resume: what the cut-short run had spent and built). While
+ * the AI model works, the project is saved every few turns as the checkpoint.
+ */
+async function modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume }) {
   // ---- model
   stage('model', 25)
   const chosen = await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
@@ -389,13 +453,23 @@ export async function runPipeline(job, ctx) {
     route = 'agent'
     log(`Modelling with ${llm.label}${chosen.contextTokens ? ` (${Math.round(chosen.contextTokens / 1024)}k context)` : ''}`)
     const reviewer = reviewerConfigured(settings)
+    // What the cut-short run spent counts against this run's limits.
+    const before = resume?.usage ?? null
+    const maxSteps = Math.max(15, s.llm.maxSteps - (before?.turns ?? 0))
+    const maxCost = s.llm.maxCostUsd > 0 && before?.costKnown ? Math.max(0.2 * s.llm.maxCostUsd, s.llm.maxCostUsd - (before.cost ?? 0)) : s.llm.maxCostUsd
+    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps })
     const agent = await runAgent({
       engine,
       llm,
       reviewer,
       job,
-      maxSteps: s.llm.maxSteps,
-      maxCost: s.llm.maxCostUsd,
+      maxSteps,
+      maxCost,
+      onTurnEnd: async (u) => {
+        if (u.turns % CHECKPOINT_EVERY) return
+        const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
+        if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: (before?.turns ?? 0) + u.turns, usage: addedUsage(before, u) })
+      },
       contextTokens: chosen.contextTokens,
       signal,
       log,
@@ -403,9 +477,9 @@ export async function runPipeline(job, ctx) {
         event({ ...e, type: 'agent', subtype: e.type })
         if (e.type === 'usage') stage('model', Math.min(85, 25 + Math.round((60 * e.usage.turns) / s.llm.maxSteps)))
       },
-      context: openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps }),
+      context: resume ? `${opening}\n\n${resumeNote(resume)}` : opening,
     })
-    result.agent = { model: llm.label, usage: agent.usage, finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null }
+    result.agent = { model: llm.label, usage: addedUsage(before, agent.usage), finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null }
     spendWarnings(result, agent, s.llm.maxCostUsd)
     if (agent.error) {
       result.warnings.push(`The model stopped: ${agent.error}`)
@@ -455,8 +529,27 @@ export async function runPipeline(job, ctx) {
     stage,
     exportStl: s.pipeline.exportStl,
     printOptions: { export3mf: s.pipeline.export3mf !== false, clearanceMm: s.pipeline.printClearanceMm ?? 0.15 },
+    inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
   })
+}
+
+/** Two runs' model usage added up (a resumed run and the one cut short). */
+export function addedUsage(a, b) {
+  if (!a) return b
+  if (!b) return a
+  return { input: a.input + b.input, output: a.output + b.output, cost: (a.cost ?? 0) + (b.cost ?? 0), costKnown: Boolean(a.costKnown && b.costKnown), turns: a.turns + b.turns }
+}
+
+/** What a resumed model is told: where it stands, and to carry on rather than start over. */
+export function resumeNote(resume) {
+  const turns = resume.turns ?? 0
+  return [
+    `RESUMED: this run was cut short when the app stopped${turns ? `, after ${turns} turns of modelling` : ', before modelling began'}.`,
+    turns
+      ? 'The session you are in is the project saved then: the scan prepared and aligned as above, and the features, bodies and plan you had built (reverse_feature_list, reverse_plan, session_state). Read them first, review the part against the scan, and carry on from where it stood — do not start over unless what is there is wrong.'
+      : 'The session you are in is the prepared scan, as above: model it from the start.',
+  ].join(' ')
 }
 
 /**
@@ -474,7 +567,7 @@ export function spendWarnings(result, agent, maxCostUsd) {
 }
 
 /** What a run makes in the job folder, beside out/ — written again by every run. */
-const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json']
+const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json']
 
 /**
  * Clear what the last run made before a new one: every file in out/ (the
@@ -686,7 +779,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, isMet: (target) => target?.met === true })
 }
 
 /**
@@ -717,7 +810,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null }) {
+export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -745,28 +838,35 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   const stepFile = path.join(outDir, `${base}.step`)
   const stlFile = path.join(outDir, `${base}.stl`)
   const only = (body) => (pc ? { bodies: [body] } : {})
-  const step = await call('reverse_export_step', { path: stepFile, verify: true, ...only(pc?.piece) })
-  result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
-  let ws = null
-  if (pc) {
-    // The whole part beside the piece, as built before it was cut.
-    ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${base}_whole.step`), ...only(pc.whole) })
-  }
-  // The printable files: threads loosened by the print clearance for them alone (printable.js).
-  const printing = { export3mf: true, clearanceMm: 0.15, ...printOptions }
-  result.printable = await withPrintClearance({ tryCall, clearanceMm: printing.clearanceMm, log }, async () => {
+  // The files in the scan's own coordinates when asked (scanframe.js): the bodies moved there for the exports alone.
+  const bodies = [...new Set((result.bodyCheck ?? []).map((b) => b.name).filter(Boolean))]
+  const writeFiles = async () => {
+    const step = await call('reverse_export_step', { path: stepFile, verify: true, ...only(pc?.piece) })
+    result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
+    let ws = null
     if (pc) {
-      const wholeStl = path.join(outDir, `${base}_whole.stl`)
-      const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
-      pc.files = { step: ws ? `${base}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
+      // The whole part beside the piece, as built before it was cut.
+      ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${base}_whole.step`), ...only(pc.whole) })
     }
-    if (printing.export3mf) {
-      const f3 = path.join(outDir, `${base}.3mf`)
-      const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution: 'normal', ...only(pc?.piece) })
-      result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null
-    }
-    if (exportStl) await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
-  })
+    // The printable files: threads loosened by the print clearance for them alone (printable.js).
+    const printing = { export3mf: true, clearanceMm: 0.15, ...printOptions }
+    result.printable = await withPrintClearance({ tryCall, clearanceMm: printing.clearanceMm, log }, async () => {
+      if (pc) {
+        const wholeStl = path.join(outDir, `${base}_whole.stl`)
+        const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
+        pc.files = { step: ws ? `${base}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
+      }
+      if (printing.export3mf) {
+        const f3 = path.join(outDir, `${base}.3mf`)
+        const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution: 'normal', ...only(pc?.piece) })
+        result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null
+      }
+      if (exportStl) await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
+    })
+  }
+  result.exportFrame = inScanFrame ? await withScanFrame({ tryCall, frame: result.frame, bodies, log }, writeFiles) : (await writeFiles(), 'run')
+  if (inScanFrame && result.exportFrame === 'scan') log("Exported in the scanner's coordinates: the files line up with the scan as Revo Scan wrote it")
+  else if (inScanFrame) result.warnings.push("The part could not be moved to the scanner's coordinates: its files are in the run's axes.")
   if (exportStl) {
     // ---- verify, independently of the engine
     stage('verify', 95)
@@ -808,6 +908,12 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
   // Each hole and boss beside the nearest standard size (standards.js); a replacement piece still hidden.
   result.standards = await standardSizes({ tryCall, T, log })
+  // Sections across X, Y and Z (sections.js): the outline over the scan, for the results page, the report and CAD.
+  const scanBounds = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan?.bounds
+  const sections = await cutSections({ tryCall, bounds: scanBounds, T, log })
+  if (sections.length) fs.writeFileSync(path.join(dir, 'sections.json'), JSON.stringify(sections))
+  result.sections = sections.map((x) => ({ plane: x.plane, level: x.level, offset: x.offset, ...x.stats }))
+
   await show(pc?.piece, true)
 
   // ---- verdict
@@ -827,7 +933,7 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   result.finished = new Date().toISOString()
   stage('report', 98)
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
-  result.inspection = await writeInspection({ result, outDir, base, printPdf, log })
+  result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections })
   writeJson(dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result)
   return result

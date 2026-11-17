@@ -5,6 +5,7 @@
 // evaluate(), alive(), stop().
 
 const { BrowserWindow, shell } = require('electron')
+const { sameOrigin } = require('./origin.cjs')
 
 class EngineWindow {
   constructor({ settings, log = () => {}, icon }) {
@@ -56,7 +57,7 @@ class EngineWindow {
       return { action: 'deny' }
     })
     wc.on('will-navigate', (e, url) => {
-      if (this.origin && !url.startsWith(this.origin)) e.preventDefault()
+      if (this.origin && !sameOrigin(url, this.origin)) e.preventDefault()
     })
     // Closing the engine window hides it; the app keeps its engine.
     this.win.on('close', (e) => {

@@ -56,6 +56,7 @@
         <label>What is it? <textarea id="next-desc" rows="3" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn't scanned"></textarea></label>
         <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"></label>
         <label class="row"><input type="checkbox" id="next-axes"> Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></label>
+        <label class="row"><input type="checkbox" id="next-frame"> Keep the scanner's coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></label>
         <label>Is it broken? <select id="next-broken">
           <option value="">Not broken</option>
           <option value="whole">Broken: rebuild it whole</option>
@@ -66,6 +67,7 @@
         <label>Scanning spray, mm thick <input id="next-spray" type="number" step="0.005" min="0" max="0.2" placeholder="none"> <small class="dim">The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).</small></label>
       </details>
       <div class="inbox dim" id="inbox-line"></div>
+      <p class="damaged" id="settings-damaged" role="alert" hidden></p>
       <h2 class="list-h">Jobs</h2>
       <ul id="jobs" class="jobs"></ul>
     </div>
@@ -89,6 +91,7 @@
         </div>
         <div class="progress"><div id="d-bar"></div></div>
         <div id="d-units" class="units-hint" hidden></div>
+        <div id="d-resume" class="units-hint" hidden></div>
         <div id="d-checks" class="scan-checks" hidden></div>
         <div id="d-stats" class="stats"></div>
         <div id="d-files" class="files"></div>
@@ -99,7 +102,8 @@
             <label class="row"><input type="checkbox" id="v-scan" checked> Scan points</label>
             <label class="row" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
             <button type="button" id="v-fit" class="ghost">Fit</button>
-            <span class="dim small">drag to turn · scroll to zoom · right-drag to move</span>
+            <label title="How the mouse moves the view">Mouse <select id="v-mouse"><option value="scan2cad">Scan2CAD</option><option value="fusion">Fusion</option><option value="solidworks">SolidWorks</option><option value="freecad">FreeCAD</option></select></label>
+            <span class="dim small" id="v-mouse-help"></span>
           </div>
           <div id="v-dev" class="viewer-bar dev-bar" hidden>
             <label class="row"><input type="checkbox" id="v-dev-on" checked> Deviation colours</label>
@@ -165,6 +169,16 @@
           <p class="small" id="v-dev-stats"></p>
           <p class="small" id="v-pick"></p>
           <p class="dim small" id="v-note"></p>
+        </section>
+        <section id="d-sections" class="sections" hidden>
+          <div class="viewer-bar">
+            <b>Sections</b>
+            <label>Across <select id="s-plane"><option value="XY">Z (seen from above)</option><option value="XZ">Y (seen from the front)</option><option value="YZ">X (seen from the side)</option></select></label>
+            <label>At <select id="s-level"><option value="25">a quarter</option><option value="50" selected>the middle</option><option value="75">three quarters</option></select></label>
+            <a id="s-dxf" href="#">Download DXF</a>
+          </div>
+          <img id="s-img" alt="The part's outline over the scan, cut at a plane">
+          <p class="dim small">The part's outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part's own x, y and z as the run left it).</p>
         </section>
         <section id="d-assume" class="assume" hidden>
           <h3>What the model assumed</h3>
@@ -280,6 +294,7 @@
       <label class="row"><input type="checkbox" id="p-markers"> Remove marker dots: 6 mm (Revopoint) and 3 mm (aftermarket), cut out and filled, listed in the report</label>
       <label class="row"><input type="checkbox" id="p-stl"> Also export a printable STL</label>
       <label class="row"><input type="checkbox" id="p-3mf"> And a 3MF beside it (millimetres, said in the file; opens in OrcaSlicer, Bambu Studio, PrusaSlicer)</label>
+      <label class="row"><input type="checkbox" id="p-frame"> Export in the scanner's coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "Details for the next scan")</small></label>
       <label>Thread print clearance (mm) <input id="p-clear" type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
     </section>
 

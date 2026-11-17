@@ -146,7 +146,8 @@ async function runPart(api, refFile, { timeout, keepDir, log, jobId = null }) {
     fs.writeFileSync(kept, buf)
     rec.stl = path.relative(path.dirname(keepDir), kept)
     const M = meshFromStl(kept)
-    const frame = r.frame ?? undefined
+    // Files in the scanner's coordinates are where the reference's places are: no frame to undo.
+    const frame = r.exportFrame === 'scan' ? undefined : (r.frame ?? undefined)
     rec.dims = scoreDims(M, ref, { frame, T })
     if (ref.synthetic) rec.surface = scoreSurface(M, ref, { frame, T })
   }

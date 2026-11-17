@@ -5,6 +5,44 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **Mouse styles and view keys** in the 3D view: Scan2CAD (the default,
+  now middle-drag turns, right-drag pans), Fusion, SolidWorks or FreeCAD,
+  remembered; keys 0–6 for the standard views, F to fit.
+- **Each style as its program's defaults:** Fusion zooms with Ctrl + Shift +
+  middle and fits on a double-click of the wheel; SolidWorks zooms with
+  Shift + middle, rolls the wheel the other way, fits on a double-click of
+  the wheel and has its keys (Ctrl + 1–7, Z / Shift + Z, the arrows);
+  FreeCAD pans with the middle and turns with middle + left (or right) held
+  together, no longer left-drag. Fusion, SolidWorks and FreeCAD zoom at the
+  pointer. A middle click no longer starts the browser's autoscroll over
+  the view, and only the left button picks a point.
+- **RAM speed on Linux and macOS:** read from the modules (dmidecode, an
+  Intel Mac's system_profiler), from Apple silicon's chip, or measured in
+  about a second where nothing says — no longer assumed. On WSL the
+  measurement put modules rated 57.6 GB/s at 59.7.
+- **Sections with a DXF:** the part cut across X, Y and Z at three levels,
+  its exact outline over the scan, each scan point coloured by its
+  distance; on the results page with a DXF of each for CAD, and the three
+  through the middle in the inspection report.
+- **Large mixture-of-experts models on GPU and RAM:** too large for the
+  GPU, every layer stays there and just enough layers' experts go to RAM
+  (`--n-cpu-moe`), the experts' size read from the model file. Measured on a
+  16 GB GPU with 64 GB of DDR4: Qwen3 30B A3B writes 24.3 tokens a second,
+  against 16.8 with whole layers spilled. The speed estimates for work
+  shared by GPU and CPU now follow those measurements; gpt-oss 120B is
+  planned at about 10.5 tokens a second there, 29 minutes a part.
+- **Pick up after a crash:** a run keeps a checkpoint as it models (the
+  prepared scan, then the AI model's work every 4 turns); cut short by the
+  app stopping, it reads **cut short** on the next start and is picked up
+  from there, the model told so and its earlier turns and spend counted. A
+  change cut short is kept in its words, to make again.
+- **Keep the scanner's coordinates:** the STEP, STL and 3MF where the part
+  sat in the scan, so parts of an assembly scanned together line up — per
+  scan, as a default in Settings, or `scan2cad --scanner-coordinates`. The
+  part is moved there for the exports alone.
+
 ## 0.3.0 — 2026-11-16
 
 - **Open with, and a command line:** the installer adds Scan2CAD Local to

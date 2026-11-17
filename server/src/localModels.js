@@ -45,7 +45,7 @@ const OVERHEAD = 0.8 * GB
  */
 export const CATALOGUE = [
   {
-    id: 'gpt-oss-120b', strength: 10, label: 'gpt-oss 120B', params: '117B (MoE)', kvKB: 36, vision: false, active: 5.1 / 117,
+    id: 'gpt-oss-120b', strength: 10, label: 'gpt-oss 120B', params: '117B (MoE)', kvKB: 36, vision: false, active: 5.1 / 117, experts: 128, expertsUsed: 4,
     hf: { repo: 'ggml-org/gpt-oss-120b-GGUF', file: 'gpt-oss-120b-MXFP4.gguf', size: 63387346208, sha256: '582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d' },
     ollama: 'gpt-oss:120b', lmstudio: 'openai/gpt-oss-120b',
     note: 'The strongest open model here for long tool use; needs a workstation GPU or a 96 GB Mac.',
@@ -66,13 +66,13 @@ export const CATALOGUE = [
     note: 'Reads pictures and calls tools; a 24 GB GPU for a long context.',
   },
   {
-    id: 'qwen3-30b-a3b', strength: 7, label: 'Qwen3 30B A3B', params: '30B (MoE)', kvKB: 96, vision: false, active: 3.3 / 30.5,
+    id: 'qwen3-30b-a3b', strength: 7, label: 'Qwen3 30B A3B', params: '30B (MoE)', kvKB: 96, vision: false, active: 3.3 / 30.5, experts: 128, expertsUsed: 8,
     hf: { repo: 'Qwen/Qwen3-30B-A3B-GGUF', file: 'Qwen3-30B-A3B-Q4_K_M.gguf', size: 18556685824, sha256: '0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5' },
     ollama: 'qwen3:30b', lmstudio: 'qwen/qwen3-30b-a3b',
     note: 'Fast for its size (3B active); runs partly on the CPU when the GPU is smaller.',
   },
   {
-    id: 'gpt-oss-20b', strength: 7, label: 'gpt-oss 20B', params: '21B (MoE)', kvKB: 24, vision: false, active: 3.6 / 21,
+    id: 'gpt-oss-20b', strength: 7, label: 'gpt-oss 20B', params: '21B (MoE)', kvKB: 24, vision: false, active: 3.6 / 21, experts: 32, expertsUsed: 4,
     hf: { repo: 'ggml-org/gpt-oss-20b-GGUF', file: 'gpt-oss-20b-MXFP4.gguf', size: 12109566624, sha256: '27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901' },
     ollama: 'gpt-oss:20b', lmstudio: 'openai/gpt-oss-20b',
     note: 'The best text-only fit for a 16 GB GPU: long context, good tool use.',
@@ -130,15 +130,40 @@ export const PART_BUDGET_MIN = 30
 /** Share of the memory bandwidth a token's reads get, in practice. Measured
  *  with Gemma 4 E4B and a 1.5k-token turn on an RTX 5070 Ti (GDDR7, taken as
  *  the cautious 550 GB/s) and dual-channel DDR4-3600: 111 tokens/s on the
- *  GPU, 8.6 on the CPU alone. */
-const EFFICIENCY = { gpu: 0.7, ram: 0.5 }
+ *  GPU, 8.6 on the CPU alone. When the GPU and the CPU share each token, RAM
+ *  gives less (shared): measured with Qwen3 30B A3B on the same computer,
+ *  24.3 tokens/s with the experts of 28 of 48 layers in RAM and 16.8 with
+ *  whole layers spilled — 0.30 and 0.29 of the RAM's bandwidth. */
+const EFFICIENCY = { gpu: 0.7, ram: 0.5, shared: 0.3 }
 export const DEVICES = ['auto', 'gpu', 'cpu']
 
 /** Bytes a token written reads: the weights, less the picture reader, times
  *  the share a mixture of experts routes it to. */
 export function bytesPerToken(model) {
   const weights = Math.max(0.5 * GB, (model.sizeBytes ?? 8 * GB) - (model.mmprojBytes ?? 0))
+  // From the file: the rest read in full, the experts by the share a token is routed to.
+  if (model.expertBytes && model.experts && model.expertsUsed) return weights - model.expertBytes + (model.expertBytes * model.expertsUsed) / model.experts
   return weights * (model.activeShare ?? model.active ?? 1)
+}
+
+/**
+ * A catalogue mixture of experts' experts, before its file is here: with a
+ * the share of parameters a token uses and u = used / experts, the share f
+ * of the weights outside the experts solves a = f + u·(1 − f).
+ */
+export function catalogueExperts(c) {
+  if (!c.experts || !c.expertsUsed || !c.active) return {}
+  const u = c.expertsUsed / c.experts
+  const f = Math.max(0, Math.min(1, (c.active - u) / (1 - u)))
+  const weights = catalogueSize(c) - (c.hf?.mmproj?.size ?? 0)
+  return { experts: c.experts, expertsUsed: c.expertsUsed, expertBytes: (1 - f) * weights }
+}
+
+/** Of a token's reads, the bytes in experts' weights. */
+function expertBytesPerToken(model) {
+  if (model.expertsUsed && model.experts) return (model.expertBytes * model.expertsUsed) / model.experts
+  const weights = Math.max(0.5 * GB, (model.sizeBytes ?? 8 * GB) - (model.mmprojBytes ?? 0))
+  return Math.max(0.3 * bytesPerToken(model), bytesPerToken(model) - (weights - model.expertBytes))
 }
 
 /**
@@ -151,10 +176,26 @@ export function bytesPerToken(model) {
 export function speedOf(model, plan, hw) {
   if (!plan || plan.fit === 'no') return null
   const bw = hw.bandwidth ?? bandwidths(hw)
+  if (plan.fit === 'experts') {
+    // Every layer on the GPU; the experts moved to RAM read from there, the share of a token's expert reads they hold.
+    const gpuRate = (bw.gpuGBs ?? 0) * 1e9 * EFFICIENCY.gpu
+    const ramRate = bw.ramGBs * 1e9 * EFFICIENCY.shared
+    const bytes = bytesPerToken(model)
+    const cpuBytes = expertBytesPerToken(model) * Math.min(1, plan.movedBytes / model.expertBytes)
+    const write = 1 / ((bytes - cpuBytes) / gpuRate + cpuBytes / ramRate)
+    const activeB = bytes / (0.6 * 1e9)
+    const onGpu = 1 - cpuBytes / bytes
+    const readGpu = ((bw.gpuGBs / 550) * 30000) / activeB
+    const readCpu = ((hw.physicalCores ?? Math.max(1, Math.round((os.cpus().length || 8) / 2))) * 50) / activeB
+    const read = 1 / (onGpu / readGpu + (1 - onGpu) / readCpu)
+    const minutes = (TYPICAL_PART.turns * (TYPICAL_PART.read / read + TYPICAL_PART.written / write)) / 60
+    return { tokensPerSecond: Math.round(write * 10) / 10, readPerSecond: Math.round(read), minutesPerPart: Math.max(1, Math.round(minutes)) }
+  }
   const share = plan.fit === 'cpu' ? 0 : plan.fit === 'gpu' ? 1 : Math.max(0, Math.min(1, plan.gpuShare ?? 0))
   const onGpu = hw.usable?.where === 'cpu' ? 0 : share
   const gpuRate = (bw.gpuGBs ?? 0) * 1e9 * EFFICIENCY.gpu
-  const ramRate = bw.ramGBs * 1e9 * EFFICIENCY.ram
+  // The CPU alone gets more of the RAM than when it shares each token with the GPU.
+  const ramRate = bw.ramGBs * 1e9 * (onGpu > 0 ? EFFICIENCY.shared : EFFICIENCY.ram)
   const bytes = bytesPerToken(model)
   const write = 1 / ((onGpu > 0 && gpuRate ? (onGpu * bytes) / gpuRate : 0) + ((1 - onGpu) * bytes) / ramRate)
   const activeB = bytes / (0.6 * 1e9)
@@ -199,7 +240,9 @@ export function planOn(planned, device) {
 }
 
 /**
- * The largest context step that fits. fit: "gpu" (all on the GPU), "partial"
+ * The largest context step that fits. fit: "gpu" (all on the GPU), "experts"
+ * (a mixture of experts: every layer on the GPU, the experts of the first
+ * cpuMoe layers in RAM — llama-server --n-cpu-moe), "partial"
  * (spills to system RAM: works, several times slower), "cpu" (on the CPU
  * alone, in RAM), "no". estimate(ctx) → bytes overrides the formula. device
  * "cpu" plans in the RAM a model may take (hardware.js cpuUsableBytes).
@@ -225,6 +268,23 @@ export async function planFit(model, hw, estimate, { device = 'gpu' } = {}) {
     const need = await est(ctx)
     if (need == null) continue
     if (need <= usable) return { fit: hw.usable?.where === 'cpu' ? 'partial' : 'gpu', contextTokens: ctx, needBytes: need }
+  }
+  // A mixture of experts too large for the GPU: its experts, layer by layer, to RAM — each token
+  // reads only the few it is routed to there — the attention, the cache and the rest kept on the GPU.
+  if (model.expertBytes > 0 && hw.usable?.where !== 'cpu' && usable > 0) {
+    const room = hw.cpuUsable ?? Math.floor(ram * 0.5)
+    const perLayer = model.expertLayers ? model.expertBytes / model.expertLayers : null
+    for (const c of CONTEXT_STEPS) {
+      if (c > maxCtx) continue
+      const need = await est(c)
+      if (need == null) continue
+      const over = need - usable
+      if (over <= 0 || over > 0.97 * model.expertBytes) continue
+      const cpuMoe = perLayer ? Math.ceil(over / perLayer) : null
+      const movedBytes = perLayer ? Math.min(model.expertBytes, cpuMoe * perLayer) : over
+      if (movedBytes > room || (cpuMoe != null && cpuMoe > model.expertLayers)) continue
+      return { fit: 'experts', contextTokens: c, needBytes: need, gpuShare: (need - movedBytes) / need, cpuMoe, movedBytes }
+    }
   }
   const ctx = Math.min(MIN_CONTEXT, maxCtx)
   const need = await est(ctx)
@@ -414,7 +474,8 @@ export class BuiltIn {
     const key = `${file}:${st.size}:${st.mtimeMs}`
     if (!this.factsCache.has(key)) {
       try {
-        this.factsCache.set(key, modelFacts(readGgufMeta(file).meta))
+        const r = readGgufMeta(file)
+        this.factsCache.set(key, modelFacts(r.meta, r.tensors))
       } catch {
         this.factsCache.set(key, null)
       }
@@ -442,6 +503,7 @@ export class BuiltIn {
         tools: facts.tools, vision: Boolean(mmproj), maxContext: facts.contextLength,
         kvKB: facts.kvKB ?? known?.kvKB ?? guessKvKB(facts.sizeLabel), swaBytes: facts.swaBytes ?? 0, layers: facts.layers,
         mmprojBytes: mmproj ? fs.statSync(mmproj).size : 0, activeShare: known?.active ?? facts.activeShare ?? 1,
+        experts: facts.experts, expertsUsed: facts.expertsUsed, expertBytes: facts.expertBytes, expertLayers: facts.expertLayers,
         catalogue: known?.id ?? null,
       })
     }
@@ -476,16 +538,19 @@ export class BuiltIn {
   }
 
   async remove(id) {
-    const dir = path.join(this.modelsDir, id)
-    if (!/^[\w.-]+$/.test(id) || !fs.existsSync(dir)) throw new Error('Only models downloaded by this app can be removed here.')
+    // A model's own folder, directly in the models folder: never the models folder itself ("."), the one above it ("..") or any other.
+    const name = String(id ?? '')
+    const root = path.resolve(this.modelsDir)
+    const dir = path.resolve(root, name)
+    if (!/^[\w.-]+$/.test(name) || /^\.+$/.test(name) || path.dirname(dir) !== root || !fs.existsSync(dir)) throw new Error('Only models downloaded by this app can be removed here.')
     if (this.current?.id === id) await this.stop()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 
   /** Start llama-server with this model at this context, or keep the one running if it matches. */
-  async ensureLoaded(modelId, contextTokens, { gpuShare = 1, device = 'gpu' } = {}) {
+  async ensureLoaded(modelId, contextTokens, { gpuShare = 1, device = 'gpu', cpuMoe = null } = {}) {
     const cpu = device === 'cpu'
-    if (this.current?.id === modelId && this.current.contextTokens >= contextTokens && this.current.cpu === cpu && (this.current.gpuShare ?? 1) === gpuShare && (await this.status()).running) {
+    if (this.current?.id === modelId && this.current.contextTokens >= contextTokens && this.current.cpu === cpu && (this.current.gpuShare ?? 1) === gpuShare && (this.current.cpuMoe ?? null) === cpuMoe && (await this.status()).running) {
       return { baseUrl: this.baseUrl(), model: modelId }
     }
     const bin = this.binary()
@@ -494,8 +559,10 @@ export class BuiltIn {
     if (!model) throw new Error(`Model ${modelId} is not on this computer. Download it under Settings → AI model.`)
     await this.stop()
     const port = await freePort(8475)
-    const layers = cpu ? 0 : gpuShare >= 1 || !model.layers ? 999 : Math.max(0, Math.floor(model.layers * gpuShare * 0.95))
+    // A mixture of experts too large for the GPU: every layer there, the experts of the first cpuMoe layers in RAM.
+    const layers = cpu ? 0 : cpuMoe != null || gpuShare >= 1 || !model.layers ? 999 : Math.max(0, Math.floor(model.layers * gpuShare * 0.95))
     const args = ['-m', model.file, '-c', String(contextTokens), '-ngl', String(layers), '--jinja', '--host', '127.0.0.1', '--port', String(port), '--alias', modelId, '--no-webui']
+    if (!cpu && cpuMoe != null) args.push('--n-cpu-moe', String(cpuMoe))
     // On the CPU alone: no GPU device at all, so nothing is put on one.
     if (cpu) args.push('--device', 'none')
     if (model.mmproj) args.push('--mmproj', model.mmproj)
@@ -503,7 +570,7 @@ export class BuiltIn {
     const log = fs.openSync(this.logFile, 'w')
     const proc = spawn(bin, args, { cwd: this.binDir, stdio: ['ignore', log, log], windowsHide: true })
     this.proc = proc
-    this.current = { id: modelId, contextTokens, port, name: model.name, vision: model.vision, cpu, gpuShare }
+    this.current = { id: modelId, contextTokens, port, name: model.name, vision: model.vision, cpu, gpuShare, cpuMoe }
     let exited = null
     proc.on('exit', (code) => {
       exited = code ?? 'signal'
@@ -562,7 +629,8 @@ export class Ollama {
   async models() {
     const tags = await getJson(`${this.base}/api/tags`)
     const out = []
-    for (const m of (tags?.models ?? []).filter((x) => !/-s2cd+k(:latest)?$/.test(x.name))) {
+    // Not the context variants this app made of them (ensureLoaded): those are the same weights again.
+    for (const m of (tags?.models ?? []).filter((x) => !isOllamaAlias(x.name))) {
       const show = await getJson(`${this.base}/api/show`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: m.name }) }, 5000)
       const info = show?.model_info ?? {}
       const ctxKey = Object.keys(info).find((k) => k.endsWith('.context_length'))
@@ -622,7 +690,7 @@ export class Ollama {
   async ensureLoaded(model, contextTokens, { device = 'gpu' } = {}) {
     await this.start()
     const cpu = device === 'cpu'
-    const alias = `${model.replace(/:.*$/, '')}-s2c${Math.round(contextTokens / 1024)}k${cpu ? '-cpu' : ''}`
+    const alias = ollamaAlias(model, contextTokens, cpu)
     const have = await getJson(`${this.base}/api/tags`)
     if (!(have?.models ?? []).some((m) => m.name === alias || m.name === `${alias}:latest`)) {
       const r = await fetch(`${this.base}/api/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: alias, from: model, parameters: { num_ctx: contextTokens, ...(cpu ? { num_gpu: 0 } : {}) }, stream: false }) })
@@ -630,6 +698,21 @@ export class Ollama {
     }
     return { baseUrl: this.baseUrl(), model: alias }
   }
+}
+
+/**
+ * The name of this app's variant of an Ollama model at a context size: the model's whole name, tag and all, so two
+ * sizes of one model (qwen3:14b, qwen3:8b) get variants of their own — qwen3-14b-s2c32k — and never share one.
+ * ":latest" is left out, as Ollama does, which keeps the names made before.
+ */
+export function ollamaAlias(model, contextTokens, cpu = false) {
+  const base = String(model).replace(/:latest$/, '').replace(/[^\w.-]+/g, '-')
+  return `${base}-s2c${Math.round(contextTokens / 1024)}k${cpu ? '-cpu' : ''}`
+}
+
+/** A variant ollamaAlias made, as Ollama lists it. */
+export function isOllamaAlias(name) {
+  return /-s2c\d+k(-cpu)?(:latest)?$/.test(String(name))
 }
 
 // ---------------------------------------------------------------- LM Studio
@@ -761,6 +844,7 @@ export function placeOf(plan) {
   if (!plan || plan.fit === 'no') return 'does not fit'
   if (plan.fit === 'cpu') return 'on the CPU'
   if (plan.fit === 'partial') return 'on the GPU and in RAM'
+  if (plan.fit === 'experts') return plan.cpuMoe ? `on the GPU, the experts of ${plan.cpuMoe} layers in RAM` : 'on the GPU, some experts in RAM'
   return 'on the GPU'
 }
 
@@ -815,7 +899,7 @@ export async function localOverview(hw, { runtimes = RUNTIMES, device = 'auto' }
     }
   }
   for (const c of CATALOGUE) {
-    const shape = { sizeBytes: catalogueSize(c), kvKB: c.kvKB, mmprojBytes: c.hf?.mmproj?.size ?? 0, activeShare: c.active ?? 1 }
+    const shape = { sizeBytes: catalogueSize(c), kvKB: c.kvKB, mmprojBytes: c.hf?.mmproj?.size ?? 0, activeShare: c.active ?? 1, ...catalogueExperts(c) }
     const planned = await planWays(shape, hw)
     const installed = result.installed.some((m) => m.catalogue === c.id)
     result.suggestions.push({ ...c, sizeBytes: catalogueSize(c), ways: planned.ways, plan: planOn(planned, device), installed })
@@ -868,12 +952,13 @@ export async function prepareLocalModel(settings, hw, log = () => {}, { runtimes
   }
   // Other programs may hold GPU memory right now (a game, a browser, another model):
   // plan against what is free at this moment, unless this model is already running.
-  if (rtId === 'builtin' && plan.fit === 'gpu' && rt.current?.id !== model.id && freeNow) {
+  if (rtId === 'builtin' && (plan.fit === 'gpu' || plan.fit === 'experts') && rt.current?.id !== model.id && freeNow) {
     const free = await freeNow()
     if (free != null && free < hw.usable.bytes) {
       const nowPlan = await planFit(shape, { ...hw, usable: { ...hw.usable, bytes: Math.floor(free * 0.95) } }, estimate)
-      if (nowPlan.fit !== 'no' && (nowPlan.fit !== plan.fit || nowPlan.contextTokens !== plan.contextTokens)) {
-        log(`Other programs are using ${((hw.usable.gpu?.vramBytes ?? 0) / GB - free / GB).toFixed(1)} GB of GPU memory; using a ${Math.round(nowPlan.contextTokens / 1024)}k context${nowPlan.fit === 'partial' ? ', partly on the CPU' : ''}`)
+      if (nowPlan.fit !== 'no' && (nowPlan.fit !== plan.fit || nowPlan.contextTokens !== plan.contextTokens || nowPlan.cpuMoe !== plan.cpuMoe)) {
+        const where = nowPlan.fit === 'partial' ? ', partly on the CPU' : nowPlan.fit === 'experts' ? `, the experts of ${nowPlan.cpuMoe ?? 'some'} layers in RAM` : ''
+        log(`Other programs are using ${((hw.usable.gpu?.vramBytes ?? 0) / GB - free / GB).toFixed(1)} GB of GPU memory; using a ${Math.round(nowPlan.contextTokens / 1024)}k context${where}`)
         plan = { ...nowPlan, device: 'gpu' }
       }
     }
@@ -885,6 +970,6 @@ export async function prepareLocalModel(settings, hw, log = () => {}, { runtimes
   const contextTokens = Math.min(s.llm.contextTokens || plan.contextTokens, plan.contextTokens)
   const speed = plan.tokensPerSecond ? `, about ${plan.tokensPerSecond} tokens a second` : ''
   log(`Starting ${model.name} on ${rt.label} ${placeOf(plan)} at a ${Math.round(contextTokens / 1024)}k context${speed}${plan.fit !== 'gpu' ? ' (slower than all on the GPU)' : ''}`)
-  const loaded = await rt.ensureLoaded(model.id, contextTokens, { gpuShare: plan.fit === 'cpu' ? 0 : (plan.gpuShare ?? 1), device: plan.device })
+  const loaded = await rt.ensureLoaded(model.id, contextTokens, { gpuShare: plan.fit === 'cpu' ? 0 : (plan.gpuShare ?? 1), device: plan.device, cpuMoe: plan.fit === 'experts' ? plan.cpuMoe : null })
   return { baseUrl: loaded.baseUrl, model: loaded.model, contextTokens, vision: Boolean(model.vision), name: model.name, runtime: rtId, device: plan.device }
 }

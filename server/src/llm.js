@@ -11,15 +11,38 @@ import Anthropic from '@anthropic-ai/sdk'
 import { providerInfo } from './providers.js'
 
 export class LlmError extends Error {
-  constructor(message, { status, retryable = false, provider } = {}) {
+  constructor(message, { status, retryable = false, provider, retryAfterMs = null } = {}) {
     super(message)
     this.status = status
     this.retryable = retryable
     this.provider = provider
+    this.retryAfterMs = retryAfterMs
   }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * The longest one model call may take before it is given up and tried again: a stalled connection otherwise holds the
+ * job, and an overnight batch, for ever. A model on this computer may write slowly on its processor: an hour.
+ */
+export const CALL_TIMEOUT_MS = { cloud: 15 * 60 * 1000, local: 60 * 60 * 1000 }
+
+/** A Retry-After header in milliseconds (seconds or an HTTP date), at most 2 minutes; null when absent or unreadable. */
+export function retryAfterMs(value, now = Date.now()) {
+  if (value == null || value === '') return null
+  const s = Number(value)
+  const ms = Number.isFinite(s) ? s * 1000 : Date.parse(value) - now
+  return Number.isFinite(ms) && ms >= 0 ? Math.min(ms, 120000) : null
+}
+
+/** Whether a failed call is worth trying again: the provider said so, the network failed, or the call timed out. Not a bug in this code. */
+export function isRetryable(err) {
+  if (err instanceof LlmError) return err.retryable
+  if (err?.name === 'TimeoutError') return true
+  // fetch() throws TypeError("fetch failed") with the network's error as its cause; any other TypeError is a bug.
+  return err?.name === 'TypeError' && err.message === 'fetch failed'
+}
 
 function safeParse(s) {
   if (s && typeof s === 'object') return s
@@ -81,19 +104,22 @@ async function openAiChat(cfg, { system, messages, tools, signal }) {
   const headers = { 'Content-Type': 'application/json' }
   if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`
   if (isOpenRouter) headers['X-Title'] = 'scanlocal'
-  const res = await fetch(`${cfg.baseUrl}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal })
+  // Cancelled by the person, or given up after the call's time limit (CALL_TIMEOUT_MS): a TimeoutError, tried again.
+  const limit = cfg.timeoutMs ? AbortSignal.timeout(cfg.timeoutMs) : null
+  const res = await fetch(`${cfg.baseUrl}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: signal && limit ? AbortSignal.any([signal, limit]) : signal || limit })
   const raw = await res.text()
   let data
   try {
     data = JSON.parse(raw)
   } catch {
-    throw new LlmError(`${res.status} from ${cfg.baseUrl}: ${raw.slice(0, 300)}`, { status: res.status, retryable: res.status >= 500 || res.status === 429 })
+    throw new LlmError(`${res.status} from ${cfg.baseUrl}: ${raw.slice(0, 300)}`, { status: res.status, retryable: res.status >= 500 || res.status === 429, retryAfterMs: retryAfterMs(res.headers.get('retry-after')) })
   }
   if (!res.ok || data.error) {
     const msg = data.error?.message || data.error || raw.slice(0, 300)
     throw new LlmError(`${res.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`, {
       status: res.status,
       retryable: res.status >= 500 || res.status === 429 || res.status === 408,
+      retryAfterMs: retryAfterMs(res.headers.get('retry-after')),
     })
   }
   const choice = data.choices?.[0]
@@ -177,11 +203,49 @@ export function toAnthropicMessages(messages, vision) {
   return out
 }
 
+/**
+ * Anthropic's list prices, US dollars per million tokens (first-party API, as published on 3 November 2026):
+ * [input, output, cache read as a share of input]. Anthropic does not say what a call cost, so the spend limit
+ * works from these. A model not here is priced at null: the limit then says it cannot apply, as before.
+ * Cache writes are 1.25 × input (the 5-minute cache this app asks for), 2 × for the 1-hour one.
+ */
+const ANTHROPIC_PRICES = {
+  'claude-fable-5-2': [8, 40, 0.025],
+  'claude-mythos-5-2': [8, 40, 0.025],
+  'claude-fable-5-1': [10, 50, 0.025],
+  'claude-mythos-5-1': [10, 50, 0.025],
+  'claude-fable-5': [10, 50, 0.1],
+  'claude-opus-5-5': [4, 20, 0.05],
+  'claude-opus-5': [5, 25, 0.1],
+  'claude-opus-4-8': [5, 25, 0.1],
+  'claude-opus-4-7': [5, 25, 0.1],
+  'claude-opus-4-6': [5, 25, 0.1],
+  'claude-sonnet-5-5': [2, 10, 0.05],
+  'claude-sonnet-5': [2, 10, 0.1],
+  'claude-sonnet-4-6': [3, 15, 0.1],
+  'claude-haiku-5-5': [0.1, 0.5, 0.1], // prompts over 100 000 tokens: 0.5 and 2.5 (below)
+  'claude-haiku-4-5': [1, 5, 0.1],
+}
+
+/** What an Anthropic call cost in US dollars, from its usage block; null for a model not in the table. */
+export function anthropicCost(model, u = {}) {
+  const id = Object.keys(ANTHROPIC_PRICES).find((k) => model === k || String(model).startsWith(`${k}-20`))
+  if (!id) return null
+  let [inPrice, outPrice, readShare] = ANTHROPIC_PRICES[id]
+  const plain = u.input_tokens ?? 0
+  const read = u.cache_read_input_tokens ?? 0
+  const written = u.cache_creation_input_tokens ?? 0
+  const written1h = u.cache_creation?.ephemeral_1h_input_tokens ?? 0
+  if (id === 'claude-haiku-5-5' && plain + read + written > 100000) [inPrice, outPrice] = [0.5, 2.5]
+  const dollars = plain * inPrice + read * inPrice * readShare + (written - written1h) * inPrice * 1.25 + written1h * inPrice * 2 + (u.output_tokens ?? 0) * outPrice
+  return dollars / 1e6
+}
+
 /** Server-side refusal fallbacks exist for these; the request opts in. */
 const FALLBACK_MODELS = new Set(['claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5'])
 
 async function anthropicChat(cfg, { system, messages, tools, signal }) {
-  const client = new Anthropic({ apiKey: cfg.apiKey, baseURL: cfg.baseUrl || undefined, maxRetries: 2 })
+  const client = new Anthropic({ apiKey: cfg.apiKey, baseURL: cfg.baseUrl || undefined, maxRetries: 2, ...(cfg.timeoutMs ? { timeout: cfg.timeoutMs } : {}) })
   const params = {
     model: cfg.model,
     max_tokens: cfg.maxOutputTokens || 64000,
@@ -206,7 +270,11 @@ async function anthropicChat(cfg, { system, messages, tools, signal }) {
     }
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) throw new LlmError('Anthropic rejected the API key.', { status: 401 })
-    if (err instanceof Anthropic.RateLimitError) throw new LlmError('Anthropic rate limit reached.', { status: 429, retryable: true })
+    if (err instanceof Anthropic.RateLimitError) {
+      const h = err.headers
+      const after = typeof h?.get === 'function' ? h.get('retry-after') : h?.['retry-after']
+      throw new LlmError('Anthropic rate limit reached.', { status: 429, retryable: true, retryAfterMs: retryAfterMs(after) })
+    }
     if (err instanceof Anthropic.BadRequestError) throw new LlmError(`Anthropic: ${err.message}`, { status: 400 })
     if (err instanceof Anthropic.APIError) throw new LlmError(`Anthropic ${err.status}: ${err.message}`, { status: err.status, retryable: (err.status ?? 500) >= 500 })
     throw err
@@ -225,7 +293,8 @@ async function anthropicChat(cfg, { system, messages, tools, signal }) {
     usage: {
       input: (msg.usage?.input_tokens ?? 0) + (msg.usage?.cache_read_input_tokens ?? 0) + (msg.usage?.cache_creation_input_tokens ?? 0),
       output: msg.usage?.output_tokens ?? 0,
-      cost: null,
+      // Priced from the table at the model that answered (a refusal fallback may answer in another's place).
+      cost: anthropicCost(msg.model || cfg.model, msg.usage),
     },
   }
 }
@@ -243,6 +312,7 @@ async function anthropicModels(cfg) {
 export function createLlm(cfg) {
   const info = providerInfo(cfg.provider)
   const full = { ...cfg, baseUrl: (cfg.baseUrl || info.baseUrl || '').replace(/\/+$/, ''), model: cfg.model || info.defaultModel || '' }
+  full.timeoutMs ??= info.local ? CALL_TIMEOUT_MS.local : CALL_TIMEOUT_MS.cloud
   if (!full.model) throw new LlmError(`No model chosen for ${info.label}.`)
   if (info.needsKey && !full.apiKey) throw new LlmError(`No API key for ${info.label}.`)
   if (!full.baseUrl) throw new LlmError(`No base URL for ${info.label}.`)
@@ -257,12 +327,15 @@ export function createLlm(cfg) {
       let delay = 2000
       for (let attempt = 0; ; attempt++) {
         try {
-          return await chatImpl(full, req)
+          const r = await chatImpl(full, req)
+          // A model on this computer costs nothing: $0, known, so the spend limit does not warn it could not apply.
+          if (info.local && r.usage && r.usage.cost == null) r.usage.cost = 0
+          return r
         } catch (err) {
           if (req.signal?.aborted) throw err
-          const retry = err instanceof LlmError ? err.retryable : err?.name === 'TypeError' // fetch network errors
-          if (!retry || attempt >= 4) throw err
-          await sleep(delay)
+          if (!isRetryable(err) || attempt >= 4) throw err
+          // The provider's Retry-After when it gave one, else backing off.
+          await sleep(err.retryAfterMs ?? delay)
           delay = Math.min(delay * 2, 30000)
         }
       }

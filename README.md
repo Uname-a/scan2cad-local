@@ -63,7 +63,9 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
 
      **Run models on** chooses where a local model runs:
      - **GPU**: the fastest. A model larger than the GPU's memory spills
-       into RAM, which slows it down.
+       into RAM, which slows it down — least for a mixture of experts,
+       which keeps every layer on the GPU and only some of its experts in
+       RAM.
      - **CPU only**: uses all the RAM, so larger models fit, but much slower.
      - **Auto** (the default): the app reads this computer (GPU memory,
        RAM size, type and speed, cores) and estimates each model's speed
@@ -74,7 +76,10 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
      Mixture-of-experts models (gpt-oss, Qwen3 30B A3B) read only a tenth
      of themselves per word, so they run at a usable pace on a CPU with
      plenty of fast RAM. Dense models of the same size don't. A computer
-     with no GPU and 128 GB of DDR5 runs gpt-oss 120B this way. Each
+     with no GPU and 128 GB of DDR5 runs gpt-oss 120B this way; one with a
+     16 GB GPU and 64 GB of RAM runs it on the GPU with most of its experts
+     in RAM, at about 10 words a second (estimated); Qwen3 30B A3B runs that
+     way at 24 (measured), half again as fast as spilling whole layers. Each
      model in the list shows where it would run, its estimated speed and
      minutes per part, and the settings say why Auto chose what it did.
    - **A cloud provider.** Pick one, paste a key, press **Load list**,
@@ -135,6 +140,25 @@ over its defaults.
 itself. Point Revo Scan's export folder there. An OBJ with its MTL and
 textures counts as one scan.
 
+**Sections:** under the 3D view, the part cut across X, Y or Z (a quarter,
+the middle, three quarters of the way): its outline over the scan cut at the
+same plane, each scan point coloured by how far it lies from it. **Download
+DXF** gives the section to sketch on in CAD — the outline as lines, arcs and
+circles, the scan as points. The inspection report has the three through the
+middle.
+
+**Keep the scanner's coordinates:** a part is squared to its own axes for
+modelling; tick "Keep the scanner's coordinates" (Details for the next scan,
+or as the default in Settings) and its STEP, STL and 3MF come out where it sat
+in the scan instead, as Revo Scan wrote it. Scan the parts of an assembly
+together, and the parts modelled one by one line up in CAD.
+
+**If the app stops mid-run** (a crash, a restart, the power): the run kept
+a checkpoint, and on the next start it reads **cut short**. **Pick up where it
+stopped** carries on from the AI model's last saved work (saved every few
+turns), its turns and spend so far counted; **Start again** runs it afresh. A
+change cut short is kept in its words, to make again.
+
 **Open with:** right-click a scan in the file manager → Open with →
 Scan2CAD Local. The installer adds the app to that list for STL, PLY, OBJ,
 3MF and point clouds, without making it their default. The scan starts as a
@@ -148,6 +172,7 @@ keys — for a batch overnight:
 ```
 scan2cad D:\scans\*.stl --out D:\cad
 scan2cad bracket.stl --tolerance 0.05 --units in
+scan2cad D:\assembly --scanner-coordinates --out D:\cad
 scan2cad D:\scans --no-wait
 ```
 
@@ -159,6 +184,20 @@ note. `scan2cad --help` lists the rest.
 
 Results are in `Documents/Scan2CAD/jobs/<job>/out/`, or use the buttons in the
 app.
+
+**Moving the 3D view:** pick the mouse style you know beside **Fit**, and the
+view moves as that program does by default:
+
+| Style | Turn | Pan | Zoom | Fit |
+|---|---|---|---|---|
+| Scan2CAD | middle-drag | right-drag, Ctrl + middle | wheel | F |
+| Fusion | Shift + middle | middle-drag | wheel at the pointer, Ctrl + Shift + middle | double-click the wheel, F |
+| SolidWorks | middle-drag, arrows (15°, Shift 90°) | Ctrl + middle, Ctrl + arrows | wheel at the pointer (away zooms out), Shift + middle, Z / Shift + Z | double-click the wheel, F |
+| FreeCAD | middle + left (or right) held | middle-drag | wheel at the pointer | V, F |
+
+In every style keys 0–6 turn to the standard views (0 iso, 1 front, 2 top,
+3 right, 4 rear, 5 bottom, 6 left); with SolidWorks, Ctrl + 1–7 too (front,
+rear, left, right, top, bottom, iso). A left click picks a point.
 
 **The 3D view** shows the finished part coloured by its distance from the
 scan: green within tolerance, yellow to red where the scan stands outside the
@@ -257,7 +296,9 @@ model cannot make leaves the part as it was and says why. It takes up to
   solid is valid, review it once more, and report what is still open.
 - **Spend limit per run**: $5 by default. At 80 % of it the model is told to
   wrap up; at the limit it is stopped and the part is left as it stood. It
-  applies where the provider reports costs (OpenRouter, Anthropic); 0 for none.
+  applies where the cost of a call is known: OpenRouter says it, Anthropic's
+  models are priced from its list prices, and a model on this computer costs
+  nothing; 0 for none.
 - **Show the engine window** to watch the model work in Banana Scan live.
 
 ### Point clouds

@@ -9,9 +9,13 @@
 import * as THREE from 'three'
 import { OrbitControls } from './vendor/three/OrbitControls.js'
 import { STLLoader } from './vendor/three/STLLoader.js'
+import { VIEWS, dragAction, styleOf } from './navstyles.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+
+// How the view is moved, as the CAD programs people know (navstyles.js).
+export { MOUSE_STYLES, VIEWS, VIEW_KEYS, VIEW_KEYS_SOLIDWORKS } from './navstyles.js'
 
 export function createViewer(el) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -84,6 +88,141 @@ export function createViewer(el) {
   }
   new ResizeObserver(resize).observe(el)
   loop()
+
+  // A view turned to smoothly, over a fifth of a second.
+  let tween = 0
+  function turnTo(target, position, near, far) {
+    cancelAnimationFrame(tween)
+    const fromPos = camera.position.clone()
+    const fromTarget = controls.target.clone()
+    const t0 = performance.now()
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / 200)
+      const e = k * k * (3 - 2 * k)
+      controls.target.lerpVectors(fromTarget, target, e)
+      camera.position.lerpVectors(fromPos, position, e)
+      if (near) {
+        camera.near = near
+        camera.far = far
+        camera.updateProjectionMatrix()
+      }
+      controls.update()
+      draw()
+      if (k < 1) tween = requestAnimationFrame(step)
+    }
+    step()
+  }
+
+  /** Look at the part from a standard side (VIEWS), the whole of it in view. */
+  function view(name) {
+    const dirs = VIEWS[name]
+    if (!dirs) return
+    group.updateMatrixWorld(true)
+    const box = extent().applyMatrix4(group.matrixWorld)
+    if (box.isEmpty()) return
+    const centre = box.getCenter(new THREE.Vector3())
+    const r = box.getSize(new THREE.Vector3()).length() / 2
+    const dist = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.05
+    turnTo(centre, centre.clone().addScaledVector(new THREE.Vector3(...dirs).normalize(), dist), dist / 100, dist * 100)
+  }
+
+  // The mouse moves the view as a CAD program does (navstyles.js): OrbitControls
+  // does the moving, but which drag turns, pans or zooms is decided here, from
+  // the buttons and keys held, and asked again as they change mid-drag (so
+  // FreeCAD's middle + left chord turns).
+  let style = 'scan2cad'
+  controls.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null }
+  const STATES = { turn: 0, zoom: 1, pan: 2 }
+  let dragging = null
+  // A drag begun over the view (moves with buttons held from elsewhere are not one).
+  let pressed = false
+  const startDrag = (action, e) => {
+    dragging = action
+    if (action === 'turn') controls._handleMouseDownRotate(e)
+    else if (action === 'pan') controls._handleMouseDownPan(e)
+    else if (action === 'zoom') controls._handleMouseDownDolly(e)
+    controls.state = action ? STATES[action] : -1
+  }
+  let lastMiddle = { t: 0, x: 0, y: 0 }
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return
+    cancelAnimationFrame(tween)
+    // A double-click of the wheel fits (Fusion, SolidWorks).
+    if (e.button === 1) {
+      const now = performance.now()
+      if (styleOf(style).wheelDoubleClickFits && now - lastMiddle.t < 400 && Math.hypot(e.clientX - lastMiddle.x, e.clientY - lastMiddle.y) < 6) {
+        lastMiddle = { t: 0, x: 0, y: 0 }
+        startDrag(null, e)
+        fit()
+        return
+      }
+      lastMiddle = { t: now, x: e.clientX, y: e.clientY }
+    }
+    pressed = true
+    startDrag(dragAction(style, e), e)
+  })
+  // The middle button over the view moves it: not the browser's autoscroll,
+  // which also swallows the next press (so a double-click never came).
+  renderer.domElement.addEventListener('mousedown', (e) => {
+    if (e.button === 1) e.preventDefault()
+  })
+  // A button pressed or let go while another is held comes as a move.
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (!pressed || e.pointerType === 'touch' || !e.buttons) return
+    const action = dragAction(style, e)
+    if (action !== dragging) startDrag(action, e)
+  })
+  for (const ended of ['pointerup', 'pointercancel']) {
+    renderer.domElement.addEventListener(ended, () => {
+      pressed = false
+      dragging = null
+    })
+  }
+  // SolidWorks: the wheel rolled away from you zooms out. The wheel turned
+  // round before OrbitControls reads it.
+  const flipped = new WeakSet()
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      if (flipped.has(e) || !styleOf(style).wheelAwayZoomsOut || e.target !== renderer.domElement) return
+      e.preventDefault()
+      e.stopPropagation()
+      const turned = new WheelEvent('wheel', { deltaX: e.deltaX, deltaY: -e.deltaY, deltaMode: e.deltaMode, clientX: e.clientX, clientY: e.clientY, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, metaKey: e.metaKey, bubbles: true, cancelable: true })
+      flipped.add(turned)
+      renderer.domElement.dispatchEvent(turned)
+    },
+    { capture: true, passive: false },
+  )
+
+  /** The mouse as the named CAD program's (navstyles.js MOUSE_STYLES). */
+  function setMouseStyle(name) {
+    style = name
+    controls.zoomToCursor = styleOf(name).zoomAtPointer
+    // Where the right button does nothing, its menu is not offered over the
+    // view either (FreeCAD's middle + right chord turns).
+    renderer.domElement.oncontextmenu = name === 'scan2cad' ? null : (e) => e.preventDefault()
+  }
+
+  /** The keys' moves (navstyles.js keyAction): turn by degrees, pan by pixels, zoom a step. */
+  function nudge({ turn, pan, zoom }) {
+    cancelAnimationFrame(tween)
+    if (turn) {
+      // As a drag that way: the part follows it.
+      controls._rotateLeft(THREE.MathUtils.degToRad(turn[0]))
+      controls._rotateUp(THREE.MathUtils.degToRad(turn[1]))
+    }
+    if (pan) controls._pan(pan[0], pan[1])
+    if (zoom) {
+      const was = controls.zoomToCursor
+      controls.zoomToCursor = false
+      if (zoom === 'in') controls._dollyIn(0.8)
+      else controls._dollyOut(0.8)
+      controls.update()
+      controls.zoomToCursor = was
+    }
+    controls.update()
+    draw()
+  }
 
   function fit() {
     // The part and the scan as turned on screen; the hints round them left out.
@@ -262,6 +401,8 @@ export function createViewer(el) {
   const down = new THREE.Vector2()
   renderer.domElement.addEventListener('pointerdown', (e) => down.set(e.clientX, e.clientY))
   renderer.domElement.addEventListener('pointerup', (e) => {
+    // The left button picks; the others move the view.
+    if (e.button !== 0) return
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return
     const targets = [model, points].filter((o) => o?.visible)
     if (!targets.length) return
@@ -287,13 +428,16 @@ export function createViewer(el) {
 
   return {
     fit,
+    view,
+    setMouseStyle,
+    nudge,
     /**
      * Show a job's model and scan; does nothing when that job's files are
      * already shown. deviation: the job's result.deviationMap, or null —
      * with it, the part and the points carry the deviation's colours.
      */
-    async show(jobId, stlName, stamp, deviation = null, pieceName = null) {
-      const key = `${jobId}/${stlName}/${pieceName}/${stamp}`
+    async show(jobId, stlName, stamp, deviation = null, pieceName = null, toRun = null) {
+      const key = `${jobId}/${stlName}/${pieceName}/${stamp}/${toRun ? toRun.join(',') : ''}`
       if (shown === key) return null
       shown = key
       clear()
@@ -312,8 +456,10 @@ export function createViewer(el) {
       coloured.model = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.7, side: THREE.DoubleSide })
       coloured.points = new THREE.PointsMaterial({ vertexColors: true, size: 2, sizeAttenuation: false })
       if (partD || scanD) dev = { on: true, T: deviation.tolerance, R: 5 * deviation.tolerance, modelD: null, partD: null, scanD: null, grid: null, radius: 0 }
+      // Files written in the scanner's coordinates come back to the run's axes, where the scan and readings are.
+      const placed = (g) => (toRun ? g.applyMatrix4(new THREE.Matrix4().set(...toRun)) : g)
       if (stl) {
-        let geometry = new STLLoader().parse(stl)
+        let geometry = placed(new STLLoader().parse(stl))
         if (partD) {
           // The part's surface split fine enough to carry its readings'
           // colours, each corner coloured by the readings round it.
@@ -342,7 +488,7 @@ export function createViewer(el) {
         group.add(model)
       }
       if (pieceStl) {
-        const g = new STLLoader().parse(pieceStl)
+        const g = placed(new STLLoader().parse(pieceStl))
         g.computeVertexNormals()
         // Drawn a hair proud of the whole part where they share a face, so the orange shows.
         piece = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#f08a24', metalness: 0.05, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))

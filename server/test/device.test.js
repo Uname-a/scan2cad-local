@@ -68,16 +68,18 @@ test('auto runs a much stronger model on the CPU when RAM allows, and keeps the 
   assert.equal(pick.plan.device, 'cpu')
   assert.ok(pick.plan.minutesPerPart <= big.budgetMinutes)
   assert.deepEqual(big.devices, ['cpu'])
-  // A 16 GB GPU and 64 GB of DDR4: a picture-reading model on the GPU beats the
-  // text-only one the CPU could run, and the explanation names that one.
+  // A 16 GB GPU and 64 GB of DDR4: the 117B mixture of experts runs on the GPU with its
+  // experts in RAM (--n-cpu-moe) within the budget; the explanation names what the CPU alone would run.
   const mid = await localOverview(machine({ vramGB: 16, ramGB: 64, mtps: 3600 }), { runtimes: { builtin: none } })
   const midPick = mid.suggestions.find((s) => s.id === mid.recommended)
+  assert.equal(midPick.id, 'gpt-oss-120b')
   assert.equal(midPick.plan.device, 'gpu')
-  assert.equal(midPick.vision, true)
+  assert.equal(midPick.plan.fit, 'experts')
+  assert.ok(midPick.plan.minutesPerPart <= mid.budgetMinutes)
   assert.match(mid.recommendation.text, /On the CPU alone, the best would be/)
   // Forced onto the CPU, the explanation names the better pick the GPU would run.
   const forced = await localOverview(machine({ vramGB: 16, ramGB: 64, mtps: 3600 }), { runtimes: { builtin: none }, device: 'cpu' })
-  assert.match(forced.recommendation.text, /A better pick for this work, .+ \(it reads pictures\), would run on the GPU/)
+  assert.match(forced.recommendation.text, /A better pick for this work, gpt-oss 120B, would run on the GPU, some experts in RAM/)
   // Forced onto the CPU, the pick is the best the CPU runs within the budget.
   const cpuOnly = await localOverview(machine({ vramGB: 16, ramGB: 64, mtps: 3600 }), { runtimes: { builtin: none }, device: 'cpu' })
   const cpuPick = cpuOnly.suggestions.find((s) => s.id === cpuOnly.recommended)
@@ -102,7 +104,7 @@ test('the runner is started on the device chosen, CPU alone when asked', async (
   const logs = []
   const cpu = await prepareLocalModel(settings('cpu'), hw, (m) => logs.push(m), { runtimes: { builtin: rt }, freeNow: null, freeRam: () => 64 * GB })
   assert.equal(cpu.device, 'cpu')
-  assert.deepEqual(loads.at(-1), { gpuShare: 0, device: 'cpu' })
+  assert.deepEqual(loads.at(-1), { gpuShare: 0, device: 'cpu', cpuMoe: null })
   assert.match(logs.at(-1), /on the CPU/)
   const gpu = await prepareLocalModel(settings('gpu'), hw, () => {}, { runtimes: { builtin: rt }, freeNow: null })
   assert.equal(gpu.device, 'gpu')

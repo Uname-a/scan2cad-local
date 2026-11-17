@@ -38,7 +38,7 @@ function hwLine(hw) {
 
 function tags(plan, extra = '') {
   if (!plan || plan.fit === 'no') return '<span class="pill bad">too large for this computer</span>'
-  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'partial' ? 'GPU + RAM' : 'CPU only'
+  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? 'GPU + experts in RAM' : plan.fit === 'partial' ? 'GPU + RAM' : 'CPU only'
   const slow = plan.minutesPerPart > (local?.budgetMinutes ?? 30)
   return `<span class="pill ${plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : ''}">${where}</span><span class="pill ${slow ? 'warn' : ''}">~${plan.tokensPerSecond} tokens/s · ~${plan.minutesPerPart} min a part</span>${extra}`
 }

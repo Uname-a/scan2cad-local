@@ -3,6 +3,7 @@
 
 import { FRONTIER, frontierOf, frontierFirst } from './frontier.js'
 import { POINTS, measure } from './measure.js'
+import { keyAction, MOUSE_STYLES } from './navstyles.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -343,6 +344,42 @@ $('#a-choices').onclick = async (e) => {
 }
 $('#v-inferred').onchange = () => syncInferred(detail?.result)
 
+/** The 4×4 (row-major) taking the scanner's coordinates (mm) to the run's axes: p = R·q + t. */
+const toRunMatrix = (f) => [f.rotation[0], f.rotation[1], f.rotation[2], f.translation[0], f.rotation[3], f.rotation[4], f.rotation[5], f.translation[1], f.rotation[6], f.rotation[7], f.rotation[8], f.translation[2], 0, 0, 0, 1]
+
+/** The part's sections over the scan (sections.js): a plane and a level chosen, its picture and its DXF. */
+function showSections(job, result) {
+  const list = result?.sections ?? []
+  $('#d-sections').hidden = !list.length
+  if (!list.length) return
+  const draw = () => {
+    const plane = $('#s-plane').value
+    const level = $('#s-level').value
+    const has = list.some((s) => s.plane === plane && String(s.level) === level)
+    $('#s-img').hidden = !has
+    if (has) $('#s-img').src = `/api/jobs/${job.id}/sections/${plane}/${level}.svg?t=${encodeURIComponent(job.finished ?? '')}`
+    $('#s-dxf').href = `/api/jobs/${job.id}/sections/${plane}/${level}.dxf`
+  }
+  $('#s-plane').onchange = draw
+  $('#s-level').onchange = draw
+  draw()
+}
+
+// The view keys, over the whole page unless something is being typed, as the
+// chosen mouse style's program has them (navstyles.js keyAction): 0–6 the
+// standard views and F fit in every style; SolidWorks' Ctrl + 1–7, Z and the arrows.
+document.addEventListener('keydown', (e) => {
+  if (!viewer || $('#d-viewer-wrap').hidden) return
+  const t = e.target
+  if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName))) return
+  const act = keyAction($('#v-mouse').value, e)
+  if (!act) return
+  e.preventDefault()
+  if (act.view) viewer.view(act.view)
+  else if (act.fit) viewer.fit()
+  else viewer.nudge(act)
+})
+
 async function showViewer(job, files, result) {
   // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
   const wholeName = result?.broken?.files?.stl
@@ -367,6 +404,24 @@ async function showViewer(job, files, result) {
         sync()
       }
       $('#v-fit').onclick = () => viewer.fit()
+      // The mouse as the CAD program the person knows (viewer.js MOUSE_STYLES), remembered on this computer.
+      const applyMouse = () => {
+        const name = MOUSE_STYLES[$('#v-mouse').value] ? $('#v-mouse').value : 'scan2cad'
+        viewer.setMouseStyle(name)
+        $('#v-mouse-help').textContent = `${MOUSE_STYLES[name].help}; keys 0–6 the standard views (0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left), F fits`
+        try {
+          localStorage.setItem('mouseStyle', name)
+        } catch {
+          /* not remembered */
+        }
+      }
+      try {
+        $('#v-mouse').value = localStorage.getItem('mouseStyle') || 'scan2cad'
+      } catch {
+        /* the default */
+      }
+      $('#v-mouse').onchange = applyMouse
+      applyMouse()
       const recolour = () => showDeviation(viewer.setDeviation({ on: $('#v-dev-on').checked, T: Number($('#v-dev-t').value), R: Number($('#v-dev-r').value) }))
       $('#v-dev-on').onchange = recolour
       $('#v-dev-t').onchange = recolour
@@ -384,7 +439,9 @@ async function showViewer(job, files, result) {
           : `At the point clicked: ${mmText(d)} — ${Math.abs(d) <= viewer.deviation().T ? 'within tolerance' : d > 0 ? 'the scan stands outside the part (the part is too small here)' : 'the scan lies inside the part (the part is too big here)'}.`
       })
     }
-    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null))
+    // Files in the scanner's coordinates: turned back into the run's axes to sit on the scan here.
+    const toRun = result?.exportFrame === 'scan' && result?.frame ? toRunMatrix(result.frame) : null
+    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun)
     if (got) viewer.setPreview(null)
     await showAxes(job)
     showHintFields()
@@ -613,6 +670,10 @@ async function refresh() {
   renderSetup()
   renderJobs()
   $('#inbox-line').textContent = state.settings.inbox.enabled ? `Inbox: ${state.inbox.folder}` : ''
+  // Settings found damaged at this start were moved aside and the defaults used: say where the old file is.
+  const dmg = state.settings.damaged
+  $('#settings-damaged').hidden = !dmg
+  $('#settings-damaged').textContent = dmg ? `Your settings file could not be read, so the defaults are in use and your API keys need entering again. The old file was kept as ${dmg.file}.` : ''
 }
 
 function modelLabel(s) {
@@ -688,7 +749,7 @@ async function loadLocal(refresh = false) {
 function fitTag(plan) {
   if (!plan) return ''
   if (plan.fit === 'no') return `<span class="pill bad">too large ${plan.device === 'cpu' ? 'for the RAM a model may use' : 'for this computer'}</span>`
-  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'partial' ? 'GPU + RAM' : 'CPU only'
+  const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? 'GPU + experts in RAM' : plan.fit === 'partial' ? 'GPU + RAM' : 'CPU only'
   const slow = plan.minutesPerPart > (localData?.budgetMinutes ?? 30)
   const speed = plan.tokensPerSecond
     ? `<span class="pill ${slow ? 'warn' : ''}" title="Estimated from this computer's memory speed: the time a typical part takes.">~${plan.tokensPerSecond} tokens/s · ~${plan.minutesPerPart} min a part</span>`
@@ -700,7 +761,7 @@ function hwLine(hw) {
   if (!hw) return ''
   const g = hw.usable?.gpu
   const m = hw.memory
-  const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM${hw.bandwidth ? ` (~${Math.round(hw.bandwidth.ramGBs)} GB/s)` : ''}`
+  const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM${hw.bandwidth ? ` (~${Math.round(hw.bandwidth.ramGBs)} GB/s${hw.bandwidth.ramFrom === 'measured' ? ', measured' : hw.bandwidth.ramFrom === 'assumed' ? ', assumed' : ''})` : ''}`
   const where =
     hw.usable?.where === 'cpu'
       ? `no suitable GPU: models run on the CPU, ${gb(hw.cpuUsable ?? 0)} for a model`
@@ -865,7 +926,7 @@ document.addEventListener('click', (e) => {
 
 // ------------------------------------------------------------------ jobs
 
-const STATUS = { draft: 'draft', queued: 'queued', running: 'running', waiting: 'check the axes', done: 'met', target_reached: 'target reached', changed: 'changed', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
+const STATUS = { draft: 'draft', queued: 'queued', running: 'running', waiting: 'check the axes', interrupted: 'cut short', done: 'met', target_reached: 'target reached', changed: 'changed', not_done: 'not done', failed: 'failed', cancelled: 'cancelled' }
 
 function renderJobs() {
   const ul = $('#jobs')
@@ -933,6 +994,20 @@ function renderDetail() {
   $('#d-checks').hidden = !checks.length || job.status === 'running' || job.status === 'queued'
   $('#d-checks').innerHTML = checks.length ? `<b>Scan check</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : ''
   // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
+  // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
+  const cut = job.interrupted
+  $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
+  if (cut && !$('#d-resume').hidden) {
+    const spent = cut.cost ? `, $${cut.cost.toFixed(2)} spent` : ''
+    $('#d-resume').innerHTML = cut.cancelled
+      ? `<span>This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.</span> <button type="button" id="d-resume-go">Pick up where it stopped</button> <button type="button" id="d-resume-again">Start again</button>`
+      : cut.kind === 'edit'
+        ? `<span>The app stopped before this change was made${cut.request?.instruction ? `: <b>${esc(cut.request.instruction)}</b>` : ''}. The part is as it stood.</span> <button type="button" id="d-resume-go">Make the change again</button>`
+        : `<span>This run was <b>cut short</b> when the app stopped${cut.turns ? ` after ${cut.turns} turns of modelling${spent}` : ', before modelling began'}. Its last checkpoint is kept.</span> <button type="button" id="d-resume-go">Pick up where it stopped</button> <button type="button" id="d-resume-again">Start again</button>`
+    const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch((e) => alert(e.message))
+    $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)
+    if ($('#d-resume-again')) $('#d-resume-again').onclick = () => go(`/api/jobs/${job.id}/start`)
+  }
   const hint = result?.unitsHint
   $('#d-units').hidden = !hint || job.status === 'running' || job.status === 'queued'
   if (hint) {
@@ -967,6 +1042,7 @@ function renderDetail() {
     }
   }
   showViewer(job, files, result)
+  showSections(job, result)
   showAssumptions(job, result)
   showTree(job)
   // The model from every side first, then the model on the scan, then the deviation map.
@@ -1045,11 +1121,12 @@ async function submitFiles(fileList) {
   const spray = Number($('#next-spray').value) || 0
   const units = $('#next-units').value || null
   const checkAxes = $('#next-axes').checked
+  const scanFrame = $('#next-frame').checked
   const mode = $('#next-broken').value
   const broken = mode ? { mode, clearanceMm: Number($('#next-clearance').value) } : null
   for (const scan of scans) {
     const group = [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame }) })
     selected = job.id
     await refresh()
     for (const f of group) {
@@ -1063,6 +1140,7 @@ async function submitFiles(fileList) {
   $('#next-spray').value = ''
   $('#next-units').value = ''
   $('#next-axes').checked = false
+  $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
   $('#next-details').open = false
   await refresh()
   if (selected) select(selected)
@@ -1090,11 +1168,27 @@ $('#file').addEventListener('change', (e) => submitFiles(e.target.files).catch((
 
 // ------------------------------------------------------------------ job buttons
 
-$('#d-cancel').onclick = () => api(`/api/jobs/${selected}/cancel`, { method: 'POST' }).then(refresh)
-$('#d-retry').onclick = () => api(`/api/jobs/${selected}/start`, { method: 'POST' }).then(() => select(selected)).catch((e) => alert(e.message))
+// Cancel and Run again ask first when they would throw work away: a run's paid turns, a finished part's files.
+$('#d-cancel').onclick = () => {
+  const job = detail?.job
+  const turns = job?.usage?.turns ?? 0
+  if (job?.status === 'running' && turns && !confirm(`Cancel this run after ${turns} turn${turns === 1 ? '' : 's'} of modelling? Its last checkpoint is kept: you can pick up from there.`)) return
+  api(`/api/jobs/${selected}/cancel`, { method: 'POST' }).then(refresh).catch((e) => alert(e.message))
+}
+$('#d-retry').onclick = () => {
+  const job = detail?.job
+  const ai = state.settings?.pipeline?.useLlm
+  if ((job?.outputs ?? []).length && !confirm(`Run this job again? Its STEP, STL and report are replaced${ai ? ', and the AI model is paid for again' : ''}.`)) return
+  api(`/api/jobs/${selected}/start`, { method: 'POST' }).then(() => select(selected)).catch((e) => alert(e.message))
+}
 $('#d-delete').onclick = async () => {
   if (!confirm('Delete this job and its files?')) return
-  await api(`/api/jobs/${selected}`, { method: 'DELETE' })
+  try {
+    await api(`/api/jobs/${selected}`, { method: 'DELETE' })
+  } catch (e) {
+    // Refused (the job is running): say so, and leave the job on screen.
+    return alert(e.message)
+  }
   selected = null
   detail = null
   $('#detail').hidden = true
@@ -1204,6 +1298,7 @@ function openSettings(tab = 'model') {
   $('#p-markers').checked = s.pipeline.removeMarkers !== false
   $('#p-stl').checked = s.pipeline.exportStl
   $('#p-3mf').checked = s.pipeline.export3mf !== false
+  $('#p-frame').checked = s.pipeline.keepScanFrame === true
   $('#p-clear').value = s.pipeline.printClearanceMm ?? 0.15
   $('#e-show').checked = s.engine.showWindow
   $('#e-browser').value = s.engine.browserPath
@@ -1239,6 +1334,7 @@ function collectSettings() {
       removeMarkers: $('#p-markers').checked,
       exportStl: $('#p-stl').checked,
       export3mf: $('#p-3mf').checked,
+      keepScanFrame: $('#p-frame').checked,
       printClearanceMm: $('#p-clear').value === '' ? 0.15 : Number($('#p-clear').value),
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
@@ -1371,7 +1467,8 @@ function connect() {
       if (i >= 0) state.jobs[i] = msg.job
       else state.jobs.unshift(msg.job)
       renderJobs()
-      if (msg.job.id === selected) {
+      // Only into the detail on screen: a new job is selected before its detail is loaded (submitFiles).
+      if (msg.job.id === selected && detail?.job?.id === msg.job.id) {
         const wasRunning = detail?.job?.status === 'running'
         detail.job = msg.job
         if (wasRunning && msg.job.status !== 'running') select(selected)
@@ -1393,16 +1490,21 @@ function renderDetailHead() {
   $('#d-sub').textContent = `${STATUS[job.status] ?? job.status}${job.stage && job.status === 'running' ? ` · ${job.stage}` : ''}${job.usage ? ` · ${job.usage.turns} turns` : ''}`
   $('#d-bar').style.width = `${job.progress || 2}%`
   $('#d-cancel').hidden = !['running', 'queued'].includes(job.status)
+  // A job that starts under an open detail: no Run again, and no Delete while it runs.
+  $('#d-retry').hidden = ['running', 'queued'].includes(job.status)
+  $('#d-delete').hidden = job.status === 'running'
   showHints(job)
   showPrepare(job)
 }
 
 await refresh()
+$('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
 connect()
 setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)
 // A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.
 const jobInHash = () => location.hash.match(/job=([\w-]+)/)?.[1] ?? null
-const wanted = jobInHash()
+// Else a job the app's stopping cut short, to pick up.
+const wanted = jobInHash() ?? state.jobs.find((j) => j.interrupted)?.id ?? null
 if (wanted || state.jobs[0]) select(wanted ?? state.jobs[0].id)
 window.addEventListener('hashchange', async () => {
   const id = jobInHash()

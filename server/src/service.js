@@ -30,6 +30,7 @@ import { JobStore } from './jobs.js'
 import { Inbox } from './inbox.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, testLlm } from './llm.js'
+import { sectionSvg, sectionDxf } from './sections.js'
 import { ACCEPTED_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
@@ -60,9 +61,42 @@ export function defaultInbox() {
   return INBOX_DIR
 }
 
+/**
+ * The app's pages may load only what the service itself serves: a second line of defence behind the pages' own
+ * escaping. Inline scripts (the import map) are let through by their hash alone (pageCsp); styles may be inline.
+ */
+const CSP_BASE = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+const cspCache = new Map() // file -> { mtimeMs, csp }
+
+/** The policy for one of the app's HTML pages: the base, with each inline <script> allowed by its SHA-256. */
+export function pageCsp(html) {
+  const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => `'sha256-${crypto.createHash('sha256').update(m[1], 'utf8').digest('base64')}'`)
+  return `${CSP_BASE}; script-src 'self'${hashes.length ? ` ${hashes.join(' ')}` : ''}`
+}
+
+function cspFor(file) {
+  const mtimeMs = fs.statSync(file).mtimeMs
+  const hit = cspCache.get(file)
+  if (hit?.mtimeMs === mtimeMs) return hit.csp
+  const csp = pageCsp(fs.readFileSync(file, 'utf8'))
+  cspCache.set(file, { mtimeMs, csp })
+  return csp
+}
+
+/**
+ * A job's files are served on the app's own origin: an HTML report or an SVG from there could otherwise run script
+ * with the app's rights. Each is sandboxed (an origin of its own, no script) — but for pictures and PDFs, which the
+ * browser shows itself (its PDF viewer does not work sandboxed) and which run nothing.
+ */
+const SHOWN_AS_IS = new Set(['.png', '.jpg', '.jpeg', '.pdf'])
+export function outFileHeaders(file) {
+  if (SHOWN_AS_IS.has(path.extname(file).toLowerCase())) return { 'X-Content-Type-Options': 'nosniff' }
+  return { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'none'" }
+}
+
 function send(res, status, body, headers = {}) {
   const isBuf = Buffer.isBuffer(body) || typeof body === 'string'
-  res.writeHead(status, { 'Content-Type': isBuf ? 'text/plain; charset=utf-8' : 'application/json', 'Cache-Control': 'no-store', ...headers })
+  res.writeHead(status, { 'Content-Type': isBuf ? 'text/plain; charset=utf-8' : 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers })
   res.end(isBuf ? body : JSON.stringify(body))
 }
 
@@ -359,7 +393,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     }
     if (p === '/api/jobs' && m === 'POST') {
       const b = await readJson(req)
-      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken })))
+      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null })))
     }
     let mm = p.match(/^\/api\/jobs\/([\w-]+)$/)
     if (mm && m === 'GET') {
@@ -376,7 +410,12 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       return send(res, 200, { job: jobs.summary(j), log: jobs.readLog(j.id), result, files })
     }
     if (mm && m === 'DELETE') {
-      jobs.remove(mm[1])
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      try {
+        jobs.remove(mm[1])
+      } catch (err) {
+        return send(res, err.code === 'busy' ? 409 : 500, { error: err.message })
+      }
       return send(res, 200, { ok: true })
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/files\/([^/]+)$/)
@@ -430,6 +469,32 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return send(res, 400, { error: err.message })
       }
     }
+    // A section of the part over the scan (sections.js), as a picture or a DXF for CAD.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/sections\/(XY|XZ|YZ)\/(\d+)\.(svg|dxf)$/)
+    if (mm && m === 'GET') {
+      let list = []
+      try {
+        list = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(mm[1]), 'sections.json'), 'utf8'))
+      } catch {
+        return send(res, 404, { error: 'This part has no sections.' })
+      }
+      const s = list.find((x) => x.plane === mm[2] && x.level === Number(mm[3]))
+      if (!s) return send(res, 404, { error: 'No such section.' })
+      const job = jobs.get(mm[1])
+      const body = mm[4] === 'svg' ? sectionSvg(s, { width: 900 }) : sectionDxf(s)
+      const name = `${(job?.name ?? 'part').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_')}_section-${s.plane}-${s.level}.dxf`
+      res.writeHead(200, { 'Content-Type': mm[4] === 'svg' ? 'image/svg+xml' : 'application/dxf', ...outFileHeaders(`section.${mm[4]}`), ...(mm[4] === 'dxf' ? { 'Content-Disposition': `attachment; filename="${name}"` } : {}) })
+      return res.end(body)
+    }
+    // Pick up what the app's stopping cut short: a run from its checkpoint, a change in its words (jobs.resume).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/resume$/)
+    if (mm && m === 'POST') {
+      try {
+        return send(res, 200, jobs.summary(jobs.resume(mm[1])))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/(start|cancel)$/)
     if (mm && m === 'POST') {
       try {
@@ -449,6 +514,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       res.writeHead(200, {
         'Content-Type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream',
         'Content-Length': fs.statSync(f).size,
+        ...outFileHeaders(f),
         ...(download ? { 'Content-Disposition': `attachment; filename="${path.basename(f)}"` } : {}),
       })
       return fs.createReadStream(f).pipe(res)
@@ -541,7 +607,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     const rel = p === '/' ? 'index.html' : p.slice(1)
     const f = path.resolve(PUBLIC_DIR, rel)
     if (!f.startsWith(path.resolve(PUBLIC_DIR) + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(res, 404, 'Not found')
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' })
+    const isPage = path.extname(f).toLowerCase() === '.html'
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', ...(isPage ? { 'Content-Security-Policy': cspFor(f) } : {}) })
     fs.createReadStream(f).pipe(res)
   }
 

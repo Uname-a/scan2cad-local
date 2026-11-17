@@ -130,8 +130,11 @@ export const PART_BUDGET_MIN = 30
 /** Share of the memory bandwidth a token's reads get, in practice. Measured
  *  with Gemma 4 E4B and a 1.5k-token turn on an RTX 5070 Ti (GDDR7, taken as
  *  the cautious 550 GB/s) and dual-channel DDR4-3600: 111 tokens/s on the
- *  GPU, 8.6 on the CPU alone. */
-const EFFICIENCY = { gpu: 0.7, ram: 0.5 }
+ *  GPU, 8.6 on the CPU alone. When the GPU and the CPU share each token, RAM
+ *  gives less (shared): measured with Qwen3 30B A3B on the same computer,
+ *  24.3 tokens/s with the experts of 28 of 48 layers in RAM and 16.8 with
+ *  whole layers spilled — 0.30 and 0.29 of the RAM's bandwidth. */
+const EFFICIENCY = { gpu: 0.7, ram: 0.5, shared: 0.3 }
 export const DEVICES = ['auto', 'gpu', 'cpu']
 
 /** Bytes a token written reads: the weights, less the picture reader, times
@@ -176,7 +179,7 @@ export function speedOf(model, plan, hw) {
   if (plan.fit === 'experts') {
     // Every layer on the GPU; the experts moved to RAM read from there, the share of a token's expert reads they hold.
     const gpuRate = (bw.gpuGBs ?? 0) * 1e9 * EFFICIENCY.gpu
-    const ramRate = bw.ramGBs * 1e9 * EFFICIENCY.ram
+    const ramRate = bw.ramGBs * 1e9 * EFFICIENCY.shared
     const bytes = bytesPerToken(model)
     const cpuBytes = expertBytesPerToken(model) * Math.min(1, plan.movedBytes / model.expertBytes)
     const write = 1 / ((bytes - cpuBytes) / gpuRate + cpuBytes / ramRate)
@@ -191,7 +194,8 @@ export function speedOf(model, plan, hw) {
   const share = plan.fit === 'cpu' ? 0 : plan.fit === 'gpu' ? 1 : Math.max(0, Math.min(1, plan.gpuShare ?? 0))
   const onGpu = hw.usable?.where === 'cpu' ? 0 : share
   const gpuRate = (bw.gpuGBs ?? 0) * 1e9 * EFFICIENCY.gpu
-  const ramRate = bw.ramGBs * 1e9 * EFFICIENCY.ram
+  // The CPU alone gets more of the RAM than when it shares each token with the GPU.
+  const ramRate = bw.ramGBs * 1e9 * (onGpu > 0 ? EFFICIENCY.shared : EFFICIENCY.ram)
   const bytes = bytesPerToken(model)
   const write = 1 / ((onGpu > 0 && gpuRate ? (onGpu * bytes) / gpuRate : 0) + ((1 - onGpu) * bytes) / ramRate)
   const activeB = bytes / (0.6 * 1e9)
@@ -929,12 +933,13 @@ export async function prepareLocalModel(settings, hw, log = () => {}, { runtimes
   }
   // Other programs may hold GPU memory right now (a game, a browser, another model):
   // plan against what is free at this moment, unless this model is already running.
-  if (rtId === 'builtin' && plan.fit === 'gpu' && rt.current?.id !== model.id && freeNow) {
+  if (rtId === 'builtin' && (plan.fit === 'gpu' || plan.fit === 'experts') && rt.current?.id !== model.id && freeNow) {
     const free = await freeNow()
     if (free != null && free < hw.usable.bytes) {
       const nowPlan = await planFit(shape, { ...hw, usable: { ...hw.usable, bytes: Math.floor(free * 0.95) } }, estimate)
-      if (nowPlan.fit !== 'no' && (nowPlan.fit !== plan.fit || nowPlan.contextTokens !== plan.contextTokens)) {
-        log(`Other programs are using ${((hw.usable.gpu?.vramBytes ?? 0) / GB - free / GB).toFixed(1)} GB of GPU memory; using a ${Math.round(nowPlan.contextTokens / 1024)}k context${nowPlan.fit === 'partial' ? ', partly on the CPU' : ''}`)
+      if (nowPlan.fit !== 'no' && (nowPlan.fit !== plan.fit || nowPlan.contextTokens !== plan.contextTokens || nowPlan.cpuMoe !== plan.cpuMoe)) {
+        const where = nowPlan.fit === 'partial' ? ', partly on the CPU' : nowPlan.fit === 'experts' ? `, the experts of ${nowPlan.cpuMoe ?? 'some'} layers in RAM` : ''
+        log(`Other programs are using ${((hw.usable.gpu?.vramBytes ?? 0) / GB - free / GB).toFixed(1)} GB of GPU memory; using a ${Math.round(nowPlan.contextTokens / 1024)}k context${where}`)
         plan = { ...nowPlan, device: 'gpu' }
       }
     }

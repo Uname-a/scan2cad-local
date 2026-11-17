@@ -214,9 +214,11 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     and moves just enough layers' experts to RAM (llama-server
     `--n-cpu-moe`): each word reads only the few experts it is routed to
     from RAM, the attention and the cache stay on the GPU. The experts'
-    bytes are read from the model file's tensors. On a 16 GB GPU with 64 GB
-    of DDR4, gpt-oss 120B is planned at about 17 words a second, 20
-    minutes a part.
+    bytes are read from the model file's tensors. Measured on an RTX 5070 Ti
+    with 64 GB of DDR4-3600: Qwen3 30B A3B writes 24.3 tokens a second this
+    way against 16.8 with whole layers spilled; gpt-oss 120B is planned at
+    about 10.5, 29 minutes a part. Planning uses the free GPU memory at the
+    moment it starts, and estimates from those measurements.
   - It says why it chose what it did.
 - **Context sized to the GPU**, and smaller when other programs hold GPU
   memory.

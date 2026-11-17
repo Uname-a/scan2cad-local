@@ -78,7 +78,8 @@ run: choose **More info → Run anyway**. On Linux, the AppImage may need
      plenty of fast RAM. Dense models of the same size don't. A computer
      with no GPU and 128 GB of DDR5 runs gpt-oss 120B this way; one with a
      16 GB GPU and 64 GB of RAM runs it on the GPU with most of its experts
-     in RAM, at about 17 words a second. Each
+     in RAM, at about 10 words a second (estimated); Qwen3 30B A3B runs that
+     way at 24 (measured), half again as fast as spilling whole layers. Each
      model in the list shows where it would run, its estimated speed and
      minutes per part, and the settings say why Auto chose what it did.
    - **A cloud provider.** Pick one, paste a key, press **Load list**,

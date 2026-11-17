@@ -9,9 +9,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 - **Large mixture-of-experts models on GPU and RAM:** too large for the
   GPU, every layer stays there and just enough layers' experts go to RAM
-  (`--n-cpu-moe`), the experts' size read from the model file. On a 16 GB
-  GPU with 64 GB of DDR4, gpt-oss 120B now runs at about 17 words a second
-  and is the one recommended.
+  (`--n-cpu-moe`), the experts' size read from the model file. Measured on a
+  16 GB GPU with 64 GB of DDR4: Qwen3 30B A3B writes 24.3 tokens a second,
+  against 16.8 with whole layers spilled. The speed estimates for work
+  shared by GPU and CPU now follow those measurements; gpt-oss 120B is
+  planned at about 10.5 tokens a second there, 29 minutes a part.
 - **Pick up after a crash:** a run keeps a checkpoint as it models (the
   prepared scan, then the AI model's work every 4 turns); cut short by the
   app stopping, it reads **cut short** on the next start and is picked up

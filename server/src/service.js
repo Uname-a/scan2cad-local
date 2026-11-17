@@ -38,6 +38,8 @@ import { planEdits } from './model.js'
 import { projectFiles } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
+import { zipFiles } from './zip.js'
+import { SAMPLE, writeSample } from './sample.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
@@ -446,6 +448,18 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const b = await readJson(req)
       return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, pieces: b.pieces === true })))
     }
+    // "Try it with a sample part" (sample.js): a job made from the synthetic plate, and started.
+    if (p === '/api/sample' && m === 'POST') {
+      if (!settings.get().engine.consent) return send(res, 409, { error: 'Start the engine first.' })
+      const job = jobs.create({ name: SAMPLE.name, description: SAMPLE.description })
+      try {
+        await writeSample(jobs.inputPath(job.id, SAMPLE.file))
+        return send(res, 200, jobs.summary(jobs.start(job.id)))
+      } catch (err) {
+        jobs.remove(job.id)
+        return send(res, 500, { error: err.message })
+      }
+    }
     let mm = p.match(/^\/api\/jobs\/([\w-]+)$/)
     if (mm && m === 'GET') {
       const j = jobs.get(mm[1])
@@ -463,11 +477,39 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     if (mm && m === 'DELETE') {
       if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
       try {
-        jobs.remove(mm[1])
+        jobs.remove(mm[1], { forever: url.searchParams.has('forever') })
       } catch (err) {
         return send(res, err.code === 'busy' ? 409 : 500, { error: err.message })
       }
       return send(res, 200, { ok: true })
+    }
+    // A new name for the part: { name }. A deleted job brought back from the trash (jobs.restore).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/(name|restore)$/)
+    if (mm && m === 'POST') {
+      try {
+        if (mm[2] === 'restore') return send(res, 200, jobs.summary(jobs.restore(mm[1])))
+        return send(res, 200, jobs.summary(jobs.rename(mm[1], (await readJson(req)).name)))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    // Every file the part has, in one zip (zip.js), named after the part.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/zip$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const out = path.join(jobs.dirOf(j.id), 'out')
+      const names = fs.existsSync(out) ? fs.readdirSync(out).filter((f) => fs.statSync(path.join(out, f)).isFile()) : []
+      if (!names.length) return send(res, 404, { error: 'This part has no files yet.' })
+      let body
+      try {
+        body = zipFiles(names.map((f) => ({ name: f, data: fs.readFileSync(path.join(out, f)), mtime: fs.statSync(path.join(out, f)).mtime })))
+      } catch (err) {
+        return send(res, 500, { error: err.message })
+      }
+      const zipName = `${j.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'part'}.zip`
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="${zipName}"`, 'Cache-Control': 'no-store' })
+      return res.end(body)
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/files\/([^/]+)$/)
     if (mm && m === 'PUT') {

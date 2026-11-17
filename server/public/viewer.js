@@ -86,7 +86,8 @@ export function createViewer(el) {
     camera.updateProjectionMatrix()
     draw()
   }
-  new ResizeObserver(resize).observe(el)
+  const sizer = new ResizeObserver(resize)
+  sizer.observe(el)
   loop()
 
   // A view turned to smoothly, over a fifth of a second.
@@ -698,10 +699,24 @@ export function createViewer(el) {
       if (points) points.visible = v.scan
       draw()
     },
+    /** The view as it is now, drawn at once onto a canvas of its own (its background left clear, for the page's colour under it). */
+    snapshot() {
+      draw()
+      const c = document.createElement('canvas')
+      c.width = renderer.domElement.width
+      c.height = renderer.domElement.height
+      c.getContext('2d').drawImage(renderer.domElement, 0, 0)
+      return c
+    },
+    /** The canvas the view draws on: for the page to hear of a lost graphics context. */
+    canvas: renderer.domElement,
     dispose() {
       cancelAnimationFrame(frame)
+      sizer.disconnect()
       clear()
+      controls.dispose()
       renderer.dispose()
+      renderer.domElement.remove()
     },
   }
 }

@@ -42,6 +42,11 @@ export function addUsage(total, u) {
   }
 }
 
+/** Deleted jobs wait here (inside the jobs folder) for TRASH_DAYS days, to be brought back. */
+export const TRASH = '.trash'
+export const TRASH_DAYS = 7
+const DELETED_AT = 'deleted-at.txt'
+
 export class JobStore {
   /** runners: { run, edit } in place of the pipeline's, for tests. */
   constructor({ dir, engine, settings, log = () => {}, runners = { run: runPipeline, edit: runEdit } }) {
@@ -56,6 +61,7 @@ export class JobStore {
     this.running = null
     this.listeners = new Set()
     fs.mkdirSync(dir, { recursive: true })
+    this.#purgeTrash()
     this.#loadAll()
   }
 
@@ -331,13 +337,70 @@ export class JobStore {
     }
   }
 
-  remove(id) {
+  /** A new name for the part, as the list and its files' downloads show it (1 to 120 characters). */
+  rename(id, name) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    const clean = String(name ?? '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, 120)
+    if (!clean) throw new Error('A name cannot be empty.')
+    job.name = clean
+    this.#save(job)
+    return job
+  }
+
+  /**
+   * Delete a job: its folder moved into the trash (jobs/.trash), where
+   * restore() can bring it back, and gone for good after TRASH_DAYS days.
+   * forever: gone at once (an upload that broke off: nothing worth keeping).
+   */
+  remove(id, { forever = false } = {}) {
     // Refused before anything is done: a running job is cancelled by Cancel, never as a side effect of a refused delete.
     if (this.running?.id === id) throw Object.assign(new Error('This job is running: cancel it first, then delete it.'), { code: 'busy' })
     this.cancel(id)
     this.jobs.delete(id)
-    fs.rmSync(path.join(this.dir, id), { recursive: true, force: true })
+    const from = path.join(this.dir, id)
+    const to = path.join(this.dir, TRASH, id)
+    try {
+      if (forever) throw new Error('not kept')
+      fs.mkdirSync(path.dirname(to), { recursive: true })
+      fs.rmSync(to, { recursive: true, force: true })
+      fs.renameSync(from, to)
+      fs.writeFileSync(path.join(to, DELETED_AT), new Date().toISOString())
+    } catch {
+      // A folder that cannot be moved (held open): deleted as before.
+      fs.rmSync(from, { recursive: true, force: true })
+    }
     this.#emit({ type: 'removed', id })
+  }
+
+  /** Bring a deleted job back from the trash, as it was. */
+  restore(id) {
+    if (!/^[\w-]+$/.test(id) || this.jobs.has(id)) throw new Error('Nothing to bring back.')
+    const from = path.join(this.dir, TRASH, id)
+    if (!fs.existsSync(path.join(from, 'job.json'))) throw new Error('This job is no longer in the trash.')
+    fs.rmSync(path.join(from, DELETED_AT), { force: true })
+    fs.renameSync(from, path.join(this.dir, id))
+    const job = JSON.parse(fs.readFileSync(path.join(this.dir, id, 'job.json'), 'utf8'))
+    this.jobs.set(job.id, job)
+    this.#emit({ type: 'job', job: this.summary(job) })
+    return job
+  }
+
+  /** The trash emptied of jobs deleted more than TRASH_DAYS days ago. */
+  #purgeTrash() {
+    const bin = path.join(this.dir, TRASH)
+    if (!fs.existsSync(bin)) return
+    const before = Date.now() - TRASH_DAYS * 864e5
+    for (const id of fs.readdirSync(bin)) {
+      const folder = path.join(bin, id)
+      let at
+      try {
+        at = Date.parse(fs.readFileSync(path.join(folder, DELETED_AT), 'utf8'))
+      } catch {
+        at = fs.statSync(folder).mtimeMs
+      }
+      if (!(at > before)) fs.rmSync(folder, { recursive: true, force: true })
+    }
   }
 
   async #pump() {

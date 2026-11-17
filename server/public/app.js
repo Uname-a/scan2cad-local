@@ -541,8 +541,70 @@ async function ensureViewer() {
           ? t('At the point clicked: {d} — the scan stands outside the part (the part is too small here).', { d: mmText(d) })
           : t('At the point clicked: {d} — the scan lies inside the part (the part is too big here).', { d: mmText(d) })
   })
+  // A graphics driver reset takes the view's context: said over it, with a way to start it again.
+  viewer.canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
+    $('#v-lost').hidden = false
+  })
   return viewer
 }
+
+/** Start the 3D view again after its graphics context was lost: a new one, showing the job as it was. */
+$('#v-restart').onclick = () => {
+  viewer?.dispose()
+  viewer = null
+  $('#v-lost').hidden = true
+  if (detail) showViewer(detail.job, detail.files, detail.result)
+}
+
+/** A part's name as a file name: its extension off, anything but letters, digits, dots and dashes one underscore. */
+const fileBase = (name) => name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'part'
+
+// A picture of the view as it is, on the view's own background, saved as a PNG.
+$('#v-shot').onclick = () => {
+  if (!viewer || !detail) return
+  const shot = viewer.snapshot()
+  const out = document.createElement('canvas')
+  out.width = shot.width
+  out.height = shot.height
+  const g = out.getContext('2d')
+  g.fillStyle = getComputedStyle($('#d-viewer')).backgroundColor
+  g.fillRect(0, 0, out.width, out.height)
+  g.drawImage(shot, 0, 0)
+  out.toBlob((blob) => {
+    if (!blob) return fail(new Error(t('The picture could not be made.')))
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `${fileBase(detail.job.name)}_view.png`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+  }, 'image/png')
+}
+
+// The view's background: as the app (light or dark with the system), light, or dark; kept in this window.
+const VIEW_BGS = ['', 'light', 'dark']
+const VIEW_BG_WORDS = { '': mark('Background: as the app'), light: mark('Background: light'), dark: mark('Background: dark') }
+let viewBg = ''
+try {
+  viewBg = VIEW_BGS.includes(localStorage.getItem('viewBg')) ? localStorage.getItem('viewBg') : ''
+} catch {
+  /* as the app */
+}
+function applyViewBg() {
+  $('#d-viewer').classList.toggle('bg-light', viewBg === 'light')
+  $('#d-viewer').classList.toggle('bg-dark', viewBg === 'dark')
+  $('#v-bg').textContent = t(VIEW_BG_WORDS[viewBg])
+}
+$('#v-bg').onclick = () => {
+  viewBg = VIEW_BGS[(VIEW_BGS.indexOf(viewBg) + 1) % VIEW_BGS.length]
+  try {
+    localStorage.setItem('viewBg', viewBg)
+  } catch {
+    /* for this window only */
+  }
+  applyViewBg()
+}
+applyViewBg()
 
 /** The stages of a full run from aligning on: the scan's points are written by then, to show while it models. */
 const AFTER_ALIGN = ['model', 'review', 'export', 'verify', 'report']
@@ -933,6 +995,9 @@ function renderHeader() {
   chip.classList.toggle('simple-only', true)
 }
 $('#warn-chip').onclick = () => chipAction?.()
+// The engineer's pills open their settings: the engine's, the AI model's.
+$('#pill-engine').onclick = () => openSettings('engine')
+$('#pill-model').onclick = () => openSettings('model')
 
 async function startEngine() {
   try {
@@ -1136,7 +1201,8 @@ const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))
 function grade(status, withinT) {
   if (status === 'done' || status === 'target_reached') return 'good'
   const w = Number(withinT)
-  if (status === 'changed' && w >= 95) return 'good'
+  // As good as the scan can show, whatever else the plan left open (its exact status is the engineer's).
+  if (w >= 99 || (status === 'changed' && w >= 95)) return 'good'
   return Number.isFinite(w) && w >= 85 ? 'close' : 'look'
 }
 const PLAIN = { good: mark('Good match'), close: mark('Close'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), draft: mark('Not started') }
@@ -1165,15 +1231,39 @@ function failureOf(job) {
   return { title: t('Something went wrong while {stage}.', { stage: stageWord(job.stage) || t('building') }), next: t('Try again. If it happens again, the details below say what went wrong.') }
 }
 
+// ---- The jobs list: searched by name, filtered by how each went, put in
+// order; each with a small picture of its part; several picked to delete.
+const listView = { q: '', filter: '', sort: 'new' }
+let chosen = null // a Set of job ids while picking several, else null
+/** A job's part as a picture: its views' first, the model from every side. */
+const thumbOf = (j) => {
+  const png = (j.outputs ?? []).find((f) => /_model\.png$/i.test(f))
+  return png ? `/api/jobs/${j.id}/out/${encodeURIComponent(png)}?t=${encodeURIComponent(j.finished ?? '')}` : null
+}
+function listed() {
+  const q = listView.q.trim().toLowerCase()
+  const list = state.jobs.filter((j) => (!q || j.name.toLowerCase().includes(q)) && (!listView.filter || badgeOf(j).cls === listView.filter))
+  if (listView.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+  else if (listView.sort === 'best') list.sort((a, b) => (b.result?.withinT ?? -1) - (a.result?.withinT ?? -1))
+  return list
+}
+
 function renderJobs() {
   const ul = $('#jobs')
   ul.innerHTML = ''
   $('#drop').classList.toggle('compact', state.jobs.length > 0)
-  for (const j of state.jobs) {
+  // The tools once the list is long enough to need them, or while they are in use.
+  $('#jobs-tools').hidden = state.jobs.length < 5 && !listView.q && !listView.filter
+  $('#j-select').hidden = !state.jobs.length || Boolean(chosen)
+  ul.classList.toggle('picking', Boolean(chosen))
+  const list = listed()
+  for (const j of list) {
     const li = document.createElement('li')
     const b = badgeOf(j)
-    const sub =
-      j.status === 'running'
+    const up = uploads.get(j.id)
+    const sub = up
+      ? t('Uploading: {pct} %', { pct: Math.floor((100 * up.loaded) / Math.max(1, up.total)) })
+      : j.status === 'running'
         ? `${stageWord(j.stage)}${j.usage && level() === 'engineer' ? ` · ${tn(j.usage.turns, '{n} turn', '{n} turns')}` : ''}`
         : j.status === 'waiting'
           ? t('Check the axes, then build')
@@ -1184,12 +1274,85 @@ function renderJobs() {
                 ? j.error
                 : failureOf(j).title
               : new Date(j.created).toLocaleString()
-    li.innerHTML = `<button type="button" class="job${j.id === selected ? ' sel' : ''}" ${j.id === selected ? 'aria-current="true"' : ''}><span class="jn" title="${esc(j.name)}">${esc(j.name)}</span><span class="badge ${b.cls}">${esc(b.text)}</span>
+    const thumb = thumbOf(j)
+    const picked = chosen?.has(j.id)
+    li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<img class="thumb" src="${thumb}" alt="" loading="lazy">` : ''}<span class="jn" title="${esc(j.name)}">${esc(j.name)}</span><span class="badge ${b.cls}">${esc(b.text)}</span>
       <span class="js">${esc(sub)}</span>
-      ${j.status === 'running' || j.status === 'queued' ? `<span class="jbar"><i style="width:${j.progress || 2}%"></i></span>` : ''}</button>`
-    li.firstChild.onclick = () => select(j.id)
+      ${j.status === 'running' || j.status === 'queued' || up ? `<span class="jbar"><i style="width:${up ? Math.floor((100 * up.loaded) / Math.max(1, up.total)) : j.progress || 2}%"></i></span>` : ''}</button>`
+    const toggle = () => {
+      if (chosen.has(j.id)) chosen.delete(j.id)
+      else chosen.add(j.id)
+      renderJobs()
+    }
+    li.querySelector('.job').onclick = () => (chosen ? toggle() : select(j.id))
+    if (chosen) li.querySelector('.pick').onchange = toggle
     ul.appendChild(li)
   }
+  $('#jobs-none').hidden = list.length > 0 || !state.jobs.length
+  if (chosen) {
+    $('#j-sel-n').textContent = tn(chosen.size, '{n} picked', '{n} picked')
+    $('#j-sel-delete').disabled = !chosen.size
+  }
+  $('#jobs-sel').hidden = !chosen
+}
+$('#j-search').addEventListener('input', (e) => {
+  listView.q = e.target.value
+  renderJobs()
+})
+$('#j-filter').onchange = (e) => {
+  listView.filter = e.target.value
+  renderJobs()
+}
+$('#j-sort').onchange = (e) => {
+  listView.sort = e.target.value
+  renderJobs()
+}
+$('#j-select').onclick = () => {
+  chosen = new Set()
+  renderJobs()
+}
+$('#j-sel-done').onclick = () => {
+  chosen = null
+  renderJobs()
+}
+$('#j-sel-all').onclick = () => {
+  chosen = new Set(listed().map((j) => j.id))
+  renderJobs()
+}
+$('#j-sel-delete').onclick = async () => {
+  const ids = [...(chosen ?? [])]
+  if (!ids.length) return
+  if (!(await ask(tn(ids.length, 'Delete {n} part? It is kept in the trash for a week.', 'Delete {n} parts? They are kept in the trash for a week.'), { ok: t('Delete'), danger: true }))) return
+  const done = []
+  let refused = 0
+  for (const id of ids) {
+    try {
+      await api(`/api/jobs/${id}`, { method: 'DELETE' })
+      done.push(id)
+    } catch {
+      refused++
+    }
+  }
+  chosen = null
+  if (done.includes(selected)) clearDetail()
+  await refresh()
+  notify(
+    refused ? `${tn(done.length, 'Deleted {n} part.', 'Deleted {n} parts.')} ${tn(refused, '{n} is running: cancel it first.', '{n} are running: cancel them first.')}` : tn(done.length, 'Deleted {n} part.', 'Deleted {n} parts.'),
+    { action: done.length ? { label: t('Undo'), run: () => restoreJobs(done) } : null },
+  )
+}
+
+/** Deleted jobs brought back from the trash; the first one shown. */
+async function restoreJobs(ids) {
+  for (const id of ids) await api(`/api/jobs/${id}/restore`, { method: 'POST' }).catch(fail)
+  await refresh()
+  if (ids[0]) select(ids[0])
+}
+function clearDetail() {
+  selected = null
+  detail = null
+  $('#detail').hidden = true
+  $('#empty').hidden = false
 }
 
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
@@ -1278,10 +1441,12 @@ function renderFiles(job, files) {
     (f) =>
       `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" class="${FILE_RANK(f) === 5 ? 'eng' : ''}" title="${esc(f.name)}"><span class="ext">${esc(ext(f.name))}</span><span>${esc(same(f) || FILE_RANK(f) === 5 ? f.name : t(FILE_KIND[FILE_RANK(f)]))}</span><span class="size">${fmtSize(f.size)}</span></a>`,
   )
-  $('#d-files').innerHTML = items.join('')
-  const ordinary = rest.some((f) => FILE_RANK(f) < 5)
-  $('#d-more').hidden = !rest.length
-  $('#d-more').classList.toggle('eng', !ordinary)
+  // Every file the part has, in one zip, first.
+  const zip = fl.length ? `<a href="/api/jobs/${job.id}/zip" title="${esc(t('Every file of this part, in one zip'))}"><span class="ext">ZIP</span><span>${esc(t('every file, in one zip'))}</span></a>${rest.length ? '<hr>' : ''}` : ''
+  $('#d-files').innerHTML = zip + items.join('')
+  // While a run is under way its files are half made: offered once it ends.
+  $('#d-more').hidden = !fl.length || ['running', 'queued'].includes(job.status)
+  $('#d-more').classList.remove('eng')
   // Open the part in a slicer on this computer: its 3MF (in mm, said in the file), else its STL.
   const printable = fl.find((f) => /\.3mf$/i.test(f.name) && !/_whole\./i.test(f.name)) || fl.find((f) => /\.stl$/i.test(f.name) && !/_whole\./i.test(f.name))
   if (desktop && printable && window.scan2cad.slicers) {
@@ -1347,7 +1512,16 @@ function renderSteps() {
         const took = s === now && at[s] ? fmtDur(Date.now() - at[s]) : done && at[s] && next ? fmtDur(next - at[s]) : ''
         return `<li class="${cls}"><span>${esc(stageWord(s))}</span>${took ? `<span class="took">${esc(took)}</span>` : ''}</li>`
       })
-      .join('') + (run.length ? `<li class="run-time">${esc(t('{time} so far', { time: fmtDur(Date.now() - run[0].at) }))}</li>` : `<li class="run-time">${esc(t('In line: it starts when the job before it finishes.'))}</li>`)
+      .join('') + (run.length ? `<li class="run-time">${esc(runSoFar(job, run[0].at))}</li>` : `<li class="run-time">${esc(t('In line: it starts when the job before it finishes.'))}</li>`)
+}
+/** A run's time so far, and, live, what the AI model has spent of its limit and (for the engineer) its turns of the budget. */
+function runSoFar(job, since) {
+  const bits = [t('{time} so far', { time: fmtDur(Date.now() - since) })]
+  const u = job.usage
+  const llm = state?.settings?.llm ?? {}
+  if (u?.turns && level() === 'engineer') bits.push(t('turn {n} of {max}', { n: u.turns, max: llm.maxSteps ?? '?' }))
+  if (u?.costKnown && u.cost > 0) bits.push(llm.maxCostUsd > 0 ? t('${cost} of ${limit} spent', { cost: u.cost.toFixed(2), limit: Number(llm.maxCostUsd).toFixed(2) }) : t('${cost} spent', { cost: u.cost.toFixed(2) }))
+  return bits.join(' · ')
 }
 setInterval(() => {
   if (detail?.job?.status === 'running' && !document.hidden) renderSteps()
@@ -1358,6 +1532,7 @@ function renderDetailHead() {
   const job = detail.job
   const result = detail.result
   $('#d-name').textContent = job.name
+  showUpload()
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
   $('#d-verdict').textContent = v.text
@@ -1505,9 +1680,35 @@ function addLogLine(l, scroll = true, index = null) {
   li.className = l.kind || ''
   if (s && (s === 'ingest' || EDIT_STAGES.includes(s)) && (index ?? ol.children.length) > 0) li.classList.add('run-start')
   li.innerHTML = `<time>${new Date(l.t).toLocaleTimeString()}</time>${esc(s ? `▸ ${stageWord(s)}` : l.msg)}`
+  li.classList.toggle('filtered', !logShows(li))
   const atBottom = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 40
   ol.appendChild(li)
   if (scroll && atBottom) ol.scrollTop = ol.scrollHeight
+  countLog()
+}
+
+// The activity, filtered by kind (the steps, the model's notes, the tools it used, the errors), and copied as text.
+const LOG_KINDS = { stage: ['stage'], thought: ['thought'], tool: ['tool', 'tool-error'], error: ['error', 'tool-error'] }
+const logShows = (li) => {
+  const f = $('#log-filter').value
+  return !f || LOG_KINDS[f].some((k) => li.classList.contains(k))
+}
+function countLog() {
+  const shown = [...$('#d-log').children].filter((li) => !li.classList.contains('filtered')).length
+  $('#log-count').textContent = tn(shown, '{n} line', '{n} lines')
+}
+$('#log-filter').onchange = () => {
+  for (const li of $('#d-log').children) li.classList.toggle('filtered', !logShows(li))
+  countLog()
+}
+$('#log-copy').onclick = async () => {
+  const lines = [...$('#d-log').children].filter((li) => !li.classList.contains('filtered')).map((li) => `${li.querySelector('time')?.textContent ?? ''}  ${li.textContent.replace(li.querySelector('time')?.textContent ?? '', '')}`)
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'))
+    notify(tn(lines.length, 'Copied {n} line.', 'Copied {n} lines.'))
+  } catch (err) {
+    fail(err)
+  }
 }
 
 // A small Markdown renderer for the report: headings, tables, lists, bold.
@@ -1539,11 +1740,53 @@ function mdToHtml(md) {
 
 // ------------------------------------------------------------------ dropping files
 
+// ---- Uploads: each scan's progress in its line and over its detail; one
+// that breaks off leaves nothing behind (its draft deleted for good).
+const uploads = new Map() // job id → { name, loaded, total }
+function upload(jobId, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest()
+    x.open('PUT', `/api/jobs/${jobId}/files/${encodeURIComponent(file.name)}`)
+    x.setRequestHeader('Content-Type', 'application/octet-stream')
+    x.upload.onprogress = (e) => onProgress(e.loaded)
+    x.onload = () => {
+      if (x.status < 300) return resolve()
+      let msg = x.statusText
+      try {
+        msg = JSON.parse(x.responseText).error || msg
+      } catch {
+        /* not JSON */
+      }
+      reject(new Error(msg))
+    }
+    x.onerror = () => reject(new Error(t('The upload broke off.')))
+    x.send(file)
+  })
+}
+let uploadDrawn = 0
+function showUpload() {
+  const u = detail && uploads.get(detail.job.id)
+  $('#d-upload').hidden = !u
+  if (!u) return
+  const pct = Math.floor((100 * u.loaded) / Math.max(1, u.total))
+  $('#d-upload-text').textContent = t('Uploading {name}: {pct} %', { name: u.name, pct })
+  $('#d-upload-bar').style.width = `${pct}%`
+}
+
+// A scan dropped before the engine was started: kept, and taken in once it is.
+let heldFiles = null
+
 async function submitFiles(fileList) {
   const files = [...fileList]
   if (!files.length) return
   if (!state.settings.engine.consent) {
-    notify(t('Start the engine first (Set up → step 2).'), { bad: true })
+    heldFiles = files
+    const step = $('#setup-consent')
+    step.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    step.classList.remove('attention')
+    void step.offsetWidth
+    step.classList.add('attention')
+    notify(t('Start the engine first: your scan is kept, and goes in as soon as the engine starts.'))
     return
   }
   const scans = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd)$/i.test(f.name))
@@ -1567,13 +1810,33 @@ async function submitFiles(fileList) {
     const group = pieces ? files : [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
     const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, pieces }) })
-    selected = job.id
+    const u = { name: scan.name, loaded: 0, total: group.reduce((s, f) => s + f.size, 0) }
+    uploads.set(job.id, u)
     await refresh()
-    for (const f of group) {
-      const res = await fetch(`/api/jobs/${job.id}/files/${encodeURIComponent(f.name)}`, { method: 'PUT', body: f, headers: { 'Content-Type': 'application/octet-stream' } })
-      if (!res.ok) throw new Error((await res.json()).error)
+    select(job.id)
+    try {
+      let before = 0
+      for (const f of group) {
+        await upload(job.id, f, (loaded) => {
+          u.loaded = before + loaded
+          // Redrawn a few times a second, not on every chunk.
+          if (performance.now() - uploadDrawn > 250) {
+            uploadDrawn = performance.now()
+            showUpload()
+            renderJobs()
+          }
+        })
+        before += f.size
+      }
+      uploads.delete(job.id)
+      await api(`/api/jobs/${job.id}/start`, { method: 'POST' })
+    } catch (err) {
+      uploads.delete(job.id)
+      await api(`/api/jobs/${job.id}?forever`, { method: 'DELETE' }).catch(() => {})
+      if (selected === job.id) clearDetail()
+      await refresh()
+      throw new Error(t('{name} was not uploaded: {error}', { name: scan.name, error: err.message }))
     }
-    await api(`/api/jobs/${job.id}/start`, { method: 'POST' })
   }
   $('#next-desc').value = ''
   $('#next-tol').value = ''
@@ -1643,19 +1906,50 @@ $('#d-retry').onclick = async () => {
   if ((job?.outputs ?? []).length && !(await ask(ai ? t('Build this part again? Its STEP, STL and report are replaced, and the AI model is paid for again.') : t('Build this part again? Its STEP, STL and report are replaced.'), { ok: t('Build again') }))) return
   api(`/api/jobs/${selected}/start`, { method: 'POST' }).then(() => select(selected)).catch(fail)
 }
+// Delete at once, with Undo: the job waits in the trash for a week (server jobs.js).
 $('#d-delete').onclick = async () => {
-  if (!(await ask(t('Delete this job and its files?'), { ok: t('Delete'), danger: true }))) return
+  const job = detail?.job
+  if (!job) return
   try {
-    await api(`/api/jobs/${selected}`, { method: 'DELETE' })
+    await api(`/api/jobs/${job.id}`, { method: 'DELETE' })
   } catch (e) {
     // Refused (the job is running): say so, and leave the job on screen.
     return fail(e)
   }
-  selected = null
-  detail = null
-  $('#detail').hidden = true
-  $('#empty').hidden = false
-  refresh()
+  clearDetail()
+  await refresh()
+  notify(t('Deleted “{name}”. It is kept in the trash for a week.', { name: job.name }), { action: { label: t('Undo'), run: () => restoreJobs([job.id]) } })
+}
+// A new name for the part: from the ⋯ menu, or a double click on its name.
+async function renameJob() {
+  const job = detail?.job
+  if (!job) return
+  const name = await ask(t('A new name for this part:'), { input: job.name, ok: t('Rename') })
+  if (name === null || !name.trim() || name.trim() === job.name) return
+  try {
+    detail.job = await api(`/api/jobs/${job.id}/name`, { method: 'POST', body: JSON.stringify({ name }) })
+    renderDetailHead()
+    refresh()
+  } catch (err) {
+    fail(err)
+  }
+}
+$('#d-rename').onclick = renameJob
+$('#d-name').ondblclick = renameJob
+$('#d-name').title = t('Double-click to rename')
+// "Try it with a sample part" (server sample.js): the made-up plate, built as any scan is.
+$('#try-sample').onclick = async (e) => {
+  const b = e.currentTarget
+  b.disabled = true
+  try {
+    const job = await api('/api/sample', { method: 'POST' })
+    await refresh()
+    select(job.id)
+  } catch (err) {
+    fail(err)
+  } finally {
+    b.disabled = false
+  }
 }
 
 // ------------------------------------------------------------------ setup
@@ -1683,7 +1977,13 @@ $('#setup-consent-btn').onclick = async () => {
   } catch (err) {
     $('#setup-consent-msg').textContent = err.message
   }
-  refresh()
+  await refresh()
+  // A scan dropped before: in now.
+  if (heldFiles && state.settings.engine.consent) {
+    const files = heldFiles
+    heldFiles = null
+    submitFiles(files).catch(fail)
+  }
 }
 
 // ------------------------------------------------------------------ settings

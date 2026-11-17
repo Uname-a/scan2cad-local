@@ -7,6 +7,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The jobs list, uploads, delete and the first minute** (AUDIT U2–U4,
+  U7, U9–U14). The list searches, filters by how each part went, sorts,
+  shows each part's picture, renames a part (⋯ menu or a double click on
+  its name) and deletes several at once. Delete is no longer for good: a
+  job waits a week in the trash (`jobs/.trash`), with Undo. An upload shows
+  its progress, and one that breaks off leaves nothing behind. A scan
+  dropped before the engine was started goes in once it is, and "Try it
+  with a sample part" builds a made-up machined plate. A run shows the AI
+  model's spend of its limit live. More files offers every file in one
+  zip; the 3D view saves a picture, switches its background, and starts
+  again after the graphics driver resets; the activity filters by kind
+  and copies. The header pills open their settings, and the drop area
+  names every format it takes.
 - **Security** (AUDIT S5–S9, S12, A18): the desktop app answers its own page
   only, refuses pages a camera, microphone or location, and embeds no other
   page; the settings file and its folder are readable by you alone (Linux,

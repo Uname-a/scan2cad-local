@@ -6,41 +6,68 @@
 
 const $ = (s) => document.querySelector(s)
 
-/** Ask a question in the app's dialog: resolves true for yes. ok names the yes button; danger colours it. */
-export function ask(text, { ok, cancel, danger = false } = {}) {
+/**
+ * Ask a question in the app's dialog: resolves true for yes. ok names the yes
+ * button; danger colours it. With input (its starting text), a text box is
+ * asked for: resolves to what was typed, or null when cancelled.
+ */
+export function ask(text, { ok, cancel, danger = false, input } = {}) {
   const dlg = $('#ask-dlg')
   $('#ask-text').textContent = text
   const yes = $('#ask-yes')
   const no = $('#ask-no')
+  const box = $('#ask-input')
   if (!yes.dataset.ok) yes.dataset.ok = yes.textContent
   if (!no.dataset.cancel) no.dataset.cancel = no.textContent
   yes.textContent = ok ?? yes.dataset.ok
   no.textContent = cancel ?? no.dataset.cancel
   yes.classList.toggle('danger', danger)
+  box.hidden = input === undefined
+  box.value = input ?? ''
   dlg.returnValue = ''
   dlg.showModal()
-  yes.focus()
-  return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'yes'), { once: true }))
+  if (input !== undefined) {
+    box.focus()
+    box.select()
+  } else yes.focus()
+  return new Promise((resolve) =>
+    dlg.addEventListener('close', () => resolve(input === undefined ? dlg.returnValue === 'yes' : dlg.returnValue === 'yes' ? box.value : null), { once: true }),
+  )
 }
 
 let toastTimer = null
-/** A message in the corner, gone after a while (an error stays longer, and until closed when long). */
-export function notify(text, { bad = false } = {}) {
+/**
+ * A message in the corner, gone after a while (an error stays longer). action:
+ * { label, run } adds a button (Undo, say), which closes the message when used.
+ */
+export function notify(text, { bad = false, action = null, ms } = {}) {
   const el = $('#toast')
   el.className = `toast${bad ? ' bad' : ''}`
   el.innerHTML = ''
   const span = document.createElement('span')
   span.textContent = String(text)
+  el.append(span)
+  if (action) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'small'
+    b.textContent = action.label
+    b.onclick = () => {
+      el.hidden = true
+      action.run()
+    }
+    el.append(b)
+  }
   const close = document.createElement('button')
   close.type = 'button'
   close.className = 'ghost small'
   close.textContent = '✕'
   close.setAttribute('aria-label', document.querySelector('#s-close')?.getAttribute('aria-label') ?? 'Close')
   close.onclick = () => (el.hidden = true)
-  el.append(span, close)
+  el.append(close)
   el.hidden = false
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => (el.hidden = true), bad ? 12000 : 5000)
+  toastTimer = setTimeout(() => (el.hidden = true), ms ?? (bad ? 12000 : action ? 10000 : 5000))
 }
 /** An error, as a message. */
 export const fail = (err) => notify(err?.message ?? err, { bad: true })

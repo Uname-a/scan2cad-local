@@ -37,6 +37,10 @@ extraResources:
       - public/**
       - bin/**
       - package.json
+      # The sample part's maker (server/src/sample.js): the bench's synthetic parts, not its runner.
+      - bench/parts.js
+      - bench/shapes.js
+      - bench/make.mjs
   - from: ../engine/dist
     to: engine/dist
   - from: ../engine/mcp

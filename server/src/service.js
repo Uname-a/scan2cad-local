@@ -30,6 +30,7 @@ import { JobStore } from './jobs.js'
 import { Inbox } from './inbox.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, testLlm } from './llm.js'
+import { sectionSvg, sectionDxf } from './sections.js'
 import { ACCEPTED_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
@@ -429,6 +430,23 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    // A section of the part over the scan (sections.js), as a picture or a DXF for CAD.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/sections\/(XY|XZ|YZ)\/(\d+)\.(svg|dxf)$/)
+    if (mm && m === 'GET') {
+      let list = []
+      try {
+        list = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(mm[1]), 'sections.json'), 'utf8'))
+      } catch {
+        return send(res, 404, { error: 'This part has no sections.' })
+      }
+      const s = list.find((x) => x.plane === mm[2] && x.level === Number(mm[3]))
+      if (!s) return send(res, 404, { error: 'No such section.' })
+      const job = jobs.get(mm[1])
+      const body = mm[4] === 'svg' ? sectionSvg(s, { width: 900 }) : sectionDxf(s)
+      const name = `${(job?.name ?? 'part').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_')}_section-${s.plane}-${s.level}.dxf`
+      res.writeHead(200, { 'Content-Type': mm[4] === 'svg' ? 'image/svg+xml' : 'application/dxf', ...(mm[4] === 'dxf' ? { 'Content-Disposition': `attachment; filename="${name}"` } : {}) })
+      return res.end(body)
     }
     // Pick up what the app's stopping cut short: a run from its checkpoint, a change in its words (jobs.resume).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/resume$/)

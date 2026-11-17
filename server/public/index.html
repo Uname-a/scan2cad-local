@@ -168,6 +168,16 @@
           <p class="small" id="v-pick"></p>
           <p class="dim small" id="v-note"></p>
         </section>
+        <section id="d-sections" class="sections" hidden>
+          <div class="viewer-bar">
+            <b>Sections</b>
+            <label>Across <select id="s-plane"><option value="XY">Z (seen from above)</option><option value="XZ">Y (seen from the front)</option><option value="YZ">X (seen from the side)</option></select></label>
+            <label>At <select id="s-level"><option value="25">a quarter</option><option value="50" selected>the middle</option><option value="75">three quarters</option></select></label>
+            <a id="s-dxf" href="#">Download DXF</a>
+          </div>
+          <img id="s-img" alt="The part's outline over the scan, cut at a plane">
+          <p class="dim small">The part's outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part's own x, y and z as the run left it).</p>
+        </section>
         <section id="d-assume" class="assume" hidden>
           <h3>What the model assumed</h3>
           <ol id="a-inferred" class="assume-list"></ol>

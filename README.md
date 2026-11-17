@@ -140,6 +140,13 @@ over its defaults.
 itself. Point Revo Scan's export folder there. An OBJ with its MTL and
 textures counts as one scan.
 
+**Sections:** under the 3D view, the part cut across X, Y or Z (a quarter,
+the middle, three quarters of the way): its outline over the scan cut at the
+same plane, each scan point coloured by how far it lies from it. **Download
+DXF** gives the section to sketch on in CAD — the outline as lines, arcs and
+circles, the scan as points. The inspection report has the three through the
+middle.
+
 **Keep the scanner's coordinates:** a part is squared to its own axes for
 modelling; tick "Keep the scanner's coordinates" (Details for the next scan,
 or as the default in Settings) and its STEP, STL and 3MF come out where it sat

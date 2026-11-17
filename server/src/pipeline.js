@@ -33,6 +33,7 @@ import { createLlm } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
 import { withScanFrame } from './scanframe.js'
+import { cutSections } from './sections.js'
 import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
@@ -558,7 +559,7 @@ export function spendWarnings(result, agent, maxCostUsd) {
 }
 
 /** What a run makes in the job folder, beside out/ — written again by every run. */
-const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json']
+const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json']
 
 /**
  * Clear what the last run made before a new one: every file in out/ (the
@@ -899,6 +900,12 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
   // Each hole and boss beside the nearest standard size (standards.js); a replacement piece still hidden.
   result.standards = await standardSizes({ tryCall, T, log })
+  // Sections across X, Y and Z (sections.js): the outline over the scan, for the results page, the report and CAD.
+  const scanBounds = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan?.bounds
+  const sections = await cutSections({ tryCall, bounds: scanBounds, T, log })
+  if (sections.length) fs.writeFileSync(path.join(dir, 'sections.json'), JSON.stringify(sections))
+  result.sections = sections.map((x) => ({ plane: x.plane, level: x.level, offset: x.offset, ...x.stats }))
+
   await show(pc?.piece, true)
 
   // ---- verdict
@@ -918,7 +925,7 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   result.finished = new Date().toISOString()
   stage('report', 98)
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
-  result.inspection = await writeInspection({ result, outDir, base, printPdf, log })
+  result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections })
   writeJson(dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result)
   return result

@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Sections with a DXF:** the part cut across X, Y and Z at three levels,
+  its exact outline over the scan, each scan point coloured by its
+  distance; on the results page with a DXF of each for CAD, and the three
+  through the middle in the inspection report.
 - **Large mixture-of-experts models on GPU and RAM:** too large for the
   GPU, every layer stays there and just enough layers' experts go to RAM
   (`--n-cpu-moe`), the experts' size read from the model file. Measured on a

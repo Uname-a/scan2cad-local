@@ -89,6 +89,14 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   in Settings, or `scan2cad --scanner-coordinates`. The part is moved there
   for the exports alone; the review, the pictures and the 3D view stay in
   the axes it was squared to.
+- **Sections with a DXF:** the part cut across X, Y and Z at a quarter,
+  half and three quarters of its way: its exact outline (lines, arcs,
+  circles) over the scan cut at the same plane, each scan point coloured by
+  its distance from the outline (red outside, blue inside, green within
+  ±T). On the results page, plane and level chosen, with a DXF of each to
+  sketch on in CAD — drawn as seen from above, the front and the side, in
+  the part's own coordinates. The three through the middle are in the
+  inspection report.
 - **Inspection report as a PDF** (`<part>_inspection.pdf`): the verdict and
   its numbers, the colour map with each place over tolerance numbered and
   listed (material missing or extra, how deep, where, the face it is on),
@@ -283,11 +291,14 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 
 Found in a review of the project on 16 November 2026, after the features above were built, and by the reference bench.
 
+**The audit of 17 November 2026 is in [AUDIT.md](AUDIT.md):** bugs to fix first, security, licensing for clients, reliability, the UI, and features to add, each with its file and line.
+
 | # | What | Where | Notes |
 |---|---|---|---|
 | 1 | **The built-in route: an open section, and turned parts** | app | Found by the bench. A side section of a part whose underside was not scanned is open, so the route keeps only the cut it can close (the bracket gets its upright, not its L); a turned part needs a revolve, not an extrude (the shaft); a single section misses a bore where it was not scanned (the flange). Close an open section along the scan's bounds; try a revolve about a fitted axis. |
 
 Done since the review:
+- **Section view with a DXF** (was Next 1).
 - **Faster large models on GPU + RAM** (was Next 1).
 - **Pick up after a crash** (was Next 1).
 - **Keep the scanner's coordinates** (was Next 1).
@@ -325,21 +336,20 @@ Done since the review:
 
 | # | Feature | Where | From | Notes |
 |---|---|---|---|---|
-| 1 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
-| 2 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
-| 3 | **Code-signed installers** | app | Here | No SmartScreen warning. |
-| 4 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
-| 5 | **More languages** | app | Revo | Revo Design ships ten. |
+| 1 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
+| 2 | **Code-signed installers** | app | Here | No SmartScreen warning. |
+| 3 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
+| 4 | **More languages** | app | Revo | Revo Design ships ten. |
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 6 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 7 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 8 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 9 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 10 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 11 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 5 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
+| 6 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 7 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 8 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 9 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 10 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

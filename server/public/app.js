@@ -346,6 +346,24 @@ $('#v-inferred').onchange = () => syncInferred(detail?.result)
 /** The 4×4 (row-major) taking the scanner's coordinates (mm) to the run's axes: p = R·q + t. */
 const toRunMatrix = (f) => [f.rotation[0], f.rotation[1], f.rotation[2], f.translation[0], f.rotation[3], f.rotation[4], f.rotation[5], f.translation[1], f.rotation[6], f.rotation[7], f.rotation[8], f.translation[2], 0, 0, 0, 1]
 
+/** The part's sections over the scan (sections.js): a plane and a level chosen, its picture and its DXF. */
+function showSections(job, result) {
+  const list = result?.sections ?? []
+  $('#d-sections').hidden = !list.length
+  if (!list.length) return
+  const draw = () => {
+    const plane = $('#s-plane').value
+    const level = $('#s-level').value
+    const has = list.some((s) => s.plane === plane && String(s.level) === level)
+    $('#s-img').hidden = !has
+    if (has) $('#s-img').src = `/api/jobs/${job.id}/sections/${plane}/${level}.svg?t=${encodeURIComponent(job.finished ?? '')}`
+    $('#s-dxf').href = `/api/jobs/${job.id}/sections/${plane}/${level}.dxf`
+  }
+  $('#s-plane').onchange = draw
+  $('#s-level').onchange = draw
+  draw()
+}
+
 async function showViewer(job, files, result) {
   // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
   const wholeName = result?.broken?.files?.stl
@@ -985,6 +1003,7 @@ function renderDetail() {
     }
   }
   showViewer(job, files, result)
+  showSections(job, result)
   showAssumptions(job, result)
   showTree(job)
   // The model from every side first, then the model on the scan, then the deviation map.

@@ -12,6 +12,8 @@ import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { cloudToSplats } from './pointcloud.js'
 import { closeCloud, writeMeshStl } from './closecloud.js'
+import { faceExtents, solidRegions } from './profile.js'
+import { readCloudPly } from './scancheck.js'
 import { checkStl } from './verify.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
@@ -420,7 +422,7 @@ export async function runPipeline(job, ctx) {
     if (job.broken) result.warnings.push('A broken part is rebuilt by an AI model only: the built-in route modelled it as scanned. Set up a model, then run again.')
     const told = (result.hints ?? []).filter((h) => h.kind !== 'ignore').length
     if (told) result.warnings.push(`${told} hint${told === 1 ? '' : 's'} on the scan ${told === 1 ? 'is' : 'are'} read by an AI model only: the built-in route used the areas to ignore alone. Set up a model, then run again.`)
-    await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal })
+    await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir })
     check = (await tryCall('reverse_body_check', {}))?.json
   }
   result.route = route
@@ -929,25 +931,40 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
  * extruded sheet-metal channel within ±0.2 mm. Then the rounds the scan shows
  * on the remaining sharp edges, read and added at their nominal radii.
  */
-export async function profileRoute({ engine, bounds, T, call, tryCall, log, result, signal }) {
+export async function profileRoute({ engine, bounds, T, call, tryCall, log, result, signal, dir = null }) {
   if (!bounds) throw new Error('No scan bounds to build from.')
+  // How far the part runs along each axis: from the end faces the scanner saw (profile.js), not the extremes of its noise.
+  let cloud = null
+  try {
+    if (dir && fs.existsSync(path.join(dir, 'scan-points.ply'))) cloud = readCloudPly(path.join(dir, 'scan-points.ply'))
+  } catch {
+    cloud = null
+  }
+  const ends = faceExtents(cloud, bounds)
   const tried = []
   for (const a of AXES) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
-    const mid = (bounds.min[a.i] + bounds.max[a.i]) / 2
-    const span = bounds.max[a.i] - bounds.min[a.i]
+    const { lo, hi } = ends[a.i]
+    const mid = (lo + hi) / 2
+    const span = hi - lo
     const sec = await tryCall('section_cut', { across: a.plane, offset: mid, name: `Profile ${a.axis}` })
     const secId = sec?.json?.section?.id
     if (!secId) continue
+    // Every chain of the section: its outlines and the holes in them.
     const sk = await tryCall('reverse_feature_add', {
-      feature: { kind: 'sketch', name: `Sketch ${a.axis}`, plane: { kind: 'section', id: secId }, sketch: { fit: { chains: 'largest', closeGaps: 0.5, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } } } },
+      feature: { kind: 'sketch', name: `Sketch ${a.axis}`, plane: { kind: 'section', id: secId }, sketch: { fit: { chains: 'all', closeGaps: 0.5, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } } } },
       detail: 'none',
     })
     if (!sk) continue
+    // The solid regions only: a hole's own region left unpicked stays a hole.
+    const listed = (await tryCall('reverse_feature_list', { feature: `Sketch ${a.axis}`, detail: 'full' }, { quiet: true }))?.json
+    const solid = solidRegions(listed?.regions)
+    const holes = (listed?.regions ?? []).length - solid.length
     const ex = await tryCall('reverse_feature_add', {
-      feature: { kind: 'extrude', name: `Body ${a.axis}`, sketchId: `Sketch ${a.axis}`, regions: 'all', extent: { kind: 'symmetric', total: span }, op: 'new' },
+      feature: { kind: 'extrude', name: `Body ${a.axis}`, sketchId: `Sketch ${a.axis}`, regions: solid.length ? solid : 'all', extent: { kind: 'symmetric', total: span }, op: 'new' },
       detail: 'none',
     })
+    if (ex && holes > 0) log(`Profile across ${a.axis.toUpperCase()}: ${solid.length} outline${solid.length === 1 ? '' : 's'}, ${holes} hole${holes === 1 ? '' : 's'}`)
     if (!ex) {
       await tryCall('reverse_feature_remove', { feature: `Sketch ${a.axis}`, detail: 'none' })
       continue

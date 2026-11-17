@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The built-in route keeps holes:** it sketched only a section's outline,
+  so holes and bores were filled in, and extruded the scan's whole span,
+  its noise included. Now every chain is sketched and only the solid
+  regions extruded, between the end faces the scanner saw: the bench's
+  plate 8 of 8 sizes (it was 2).
 - **A point cloud with a side never scanned** (the end a part stood on) is
   closed by its normals when the wrap cannot settle, across that side, and
   the area drawn where there were no points is reported as inferred.

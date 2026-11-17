@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Marker dots are no longer found on scans that have none, and come
+  off a large scan in one pass** (AUDIT O3). Bumps on a cast or scanned
+  surface were taken for dots and cut out: 1 on the Artec gear, 4 on the
+  compressor, 16 on the suspension bracket. A dot must now have a
+  sticker's shape: a flat top, a sharp rim 3 or 6 mm across, flat
+  surface round it on every side; and a scan must have at least three of
+  a size, as stickers come in numbers. Those three scans now lose
+  nothing, and real dots are still found. Every dot is cut in one edit
+  and filled in one more, not two edits a dot: 16 places on the 6.1
+  million-triangle bracket took 437 s, now 38 s. The search itself is
+  about three times faster (125 → 39 s there).
+
 - **A tray icon: the app keeps working with its window closed** (AUDIT
   F11). While a scan runs or waits, or the inbox is on, closing the
   window hides it to the tray (said once, the first time). The tray's

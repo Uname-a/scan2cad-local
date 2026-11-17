@@ -1,5 +1,6 @@
 {
   "${input}/${output} per M": "${input}/${output} per M",
+  "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)": "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)",
   "(no place given)": "(no place given)",
   "(not on this computer)": "(not on this computer)",
   "(optional)": "(optional)",
@@ -377,6 +378,7 @@
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).",
   "The second model uses that provider's key from the AI model tab.": "The second model uses that provider's key from the AI model tab.",
   "The view shows other axes: model with them, or set them back, before placing a symmetry plane.": "The view shows other axes: model with them, or set them back, before placing a symmetry plane.",
+  "These scans are one part, scanned in pieces: merge them": "These scans are one part, scanned in pieces: merge them",
   "Third-party notices": "Third-party notices",
   "This computer": "This computer",
   "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.": "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.",
@@ -486,6 +488,7 @@
   "measured": "measured",
   "measured {pct} %": "measured {pct} %",
   "measuring against the scan": "measuring against the scan",
+  "merging the scans": "merging the scans",
   "met": "met",
   "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit": "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit",
   "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer": "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer",
@@ -566,6 +569,10 @@
   "{k}k context": "{k}k context",
   "{missing} % / {extra} % of the volume": "{missing} % / {extra} % of the volume",
   "{model} on this computer": "{model} on this computer",
+  "{name} and {n} more piece": {
+    "one": "{name} and {n} more piece",
+    "other": "{name} and {n} more pieces"
+  },
   "{name} failed: see its log": "{name} failed: see its log",
   "{name} failed: {error}": "{name} failed: {error}",
   "{name} is waiting: check its axes in the 3D view, then model.": "{name} is waiting: check its axes in the 3D view, then model.",

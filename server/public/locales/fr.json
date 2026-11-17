@@ -1,5 +1,6 @@
 {
   "${input}/${output} per M": "${input}/${output} par M",
+  "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)": "(son dessus et son dessous, par exemple, déposés ensemble : chacun placé sur le plus grand là où ils partagent de la surface, puis modélisés comme une seule pièce)",
   "(no place given)": "(aucun emplacement donné)",
   "(not on this computer)": "(pas sur cet ordinateur)",
   "(optional)": "(facultatif)",
@@ -380,6 +381,7 @@
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "Le scan est réduit de cette valeur avant la mesure : les pièces pulvérisées scannent plus épais de la couche (souvent 0,01–0,04 mm).",
   "The second model uses that provider's key from the AI model tab.": "Le second modèle utilise la clé de ce fournisseur de l’onglet Modèle d’IA.",
   "The view shows other axes: model with them, or set them back, before placing a symmetry plane.": "La vue montre d’autres axes : modélisez avec eux, ou remettez-les, avant de placer un plan de symétrie.",
+  "These scans are one part, scanned in pieces: merge them": "Ces scans sont une seule pièce, scannée en plusieurs fois : les fusionner",
   "Third-party notices": "Mentions tierces",
   "This computer": "Cet ordinateur",
   "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.": "Cette pièce mesure <b>{size} mm</b>, lue en millimètres car le fichier ne le dit pas. Si le fichier est en pouces, elle mesure {inches} mm.",
@@ -491,6 +493,7 @@
   "measured": "mesurée",
   "measured {pct} %": "mesurée à {pct} %",
   "measuring against the scan": "mesure par rapport au scan",
+  "merging the scans": "fusion des scans",
   "met": "atteint",
   "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit": "glisser au milieu fait un panoramique, Maj + glisser au milieu fait tourner, Ctrl + Maj + glisser au milieu zoome, la molette zoome au pointeur ; double-clic sur la molette pour ajuster",
   "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer": "glisser au milieu fait un panoramique, milieu + gauche (ou droite) maintenus fait tourner, la molette zoome au pointeur",
@@ -571,6 +574,11 @@
   "{k}k context": "contexte de {k}k",
   "{missing} % / {extra} % of the volume": "{missing} % / {extra} % du volume",
   "{model} on this computer": "{model} sur cet ordinateur",
+  "{name} and {n} more piece": {
+    "one": "{name} et {n} autre morceau",
+    "many": "{name} et {n} autres morceaux",
+    "other": "{name} et {n} autres morceaux"
+  },
   "{name} failed: see its log": "{name} a échoué : voir son journal",
   "{name} failed: {error}": "{name} a échoué : {error}",
   "{name} is waiting: check its axes in the 3D view, then model.": "{name} attend : vérifiez ses axes dans la vue 3D, puis modélisez.",

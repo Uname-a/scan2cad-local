@@ -1,5 +1,6 @@
 {
   "${input}/${output} per M": "${input}/${output} por M",
+  "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)": "(su parte superior y su parte inferior, por ejemplo, soltadas juntas: cada una colocada sobre la mayor donde comparten superficie, y luego modeladas como una sola pieza)",
   "(no place given)": "(sin lugar indicado)",
   "(not on this computer)": "(no en este equipo)",
   "(optional)": "(opcional)",
@@ -380,6 +381,7 @@
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "El escaneo se reduce en este valor antes de medir: las piezas rociadas escanean más gruesas por la capa (a menudo 0,01–0,04 mm).",
   "The second model uses that provider's key from the AI model tab.": "El segundo modelo usa la clave de ese proveedor de la pestaña Modelo de IA.",
   "The view shows other axes: model with them, or set them back, before placing a symmetry plane.": "La vista muestra otros ejes: modele con ellos, o restáurelos, antes de colocar un plano de simetría.",
+  "These scans are one part, scanned in pieces: merge them": "Estos escaneos son una pieza, escaneada por partes: unirlos",
   "Third-party notices": "Avisos de terceros",
   "This computer": "Este equipo",
   "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.": "Esta pieza mide <b>{size} mm</b>, leída en milímetros porque el archivo no lo indica. Si el archivo está en pulgadas, mide {inches} mm.",
@@ -491,6 +493,7 @@
   "measured": "medida",
   "measured {pct} %": "medida {pct} %",
   "measuring against the scan": "midiendo frente al escaneo",
+  "merging the scans": "uniendo los escaneos",
   "met": "cumplido",
   "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit": "arrastrar con el central desplaza, Mayús + arrastrar con el central gira, Ctrl + Mayús + arrastrar con el central hace zoom, la rueda hace zoom en el puntero; doble clic en la rueda para encuadrar",
   "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer": "arrastrar con el central desplaza, central + izquierdo (o derecho) pulsados gira, la rueda hace zoom en el puntero",
@@ -571,6 +574,11 @@
   "{k}k context": "contexto de {k}k",
   "{missing} % / {extra} % of the volume": "{missing} % / {extra} % del volumen",
   "{model} on this computer": "{model} en este equipo",
+  "{name} and {n} more piece": {
+    "one": "{name} y {n} parte más",
+    "many": "{name} y {n} partes más",
+    "other": "{name} y {n} partes más"
+  },
   "{name} failed: see its log": "{name} falló: vea su registro",
   "{name} failed: {error}": "{name} falló: {error}",
   "{name} is waiting: check its axes in the 3D view, then model.": "{name} está en espera: compruebe sus ejes en la vista 3D y luego modele.",

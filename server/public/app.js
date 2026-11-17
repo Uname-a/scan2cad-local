@@ -965,7 +965,7 @@ document.addEventListener('click', (e) => {
 const STATUS = { draft: mark('draft'), queued: mark('queued'), running: mark('running'), waiting: mark('check the axes'), interrupted: mark('cut short'), done: mark('met'), target_reached: mark('target reached'), changed: mark('changed'), not_done: mark('not done'), failed: mark('failed'), cancelled: mark('cancelled') }
 const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
 // The steps of a run (pipeline.js stage()), as the job's line says them.
-const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), revert: mark('going back'), instruction: mark('making the change') }
+const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), revert: mark('going back'), instruction: mark('making the change') }
 const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))
 
 function renderJobs() {
@@ -1173,9 +1173,12 @@ async function submitFiles(fileList) {
   const scanFrame = $('#next-frame').checked
   const mode = $('#next-broken').value
   const broken = mode ? { mode, clearanceMm: Number($('#next-clearance').value) } : null
-  for (const scan of scans) {
-    const group = [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name: scan.name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame }) })
+  // Pieces of one part (its top and its underside, say): one job with every file, merged before modelling (server pieces.js).
+  const pieces = $('#next-pieces').checked && scans.length > 1
+  for (const scan of pieces ? scans.slice(0, 1) : scans) {
+    const group = pieces ? files : [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
+    const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, pieces }) })
     selected = job.id
     await refresh()
     for (const f of group) {
@@ -1189,6 +1192,7 @@ async function submitFiles(fileList) {
   $('#next-spray').value = ''
   $('#next-units').value = ''
   $('#next-axes').checked = false
+  $('#next-pieces').checked = false
   $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
   $('#next-details').open = false
   await refresh()

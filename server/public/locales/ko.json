@@ -1,5 +1,6 @@
 {
   "${input}/${output} per M": "100만당 ${input}/${output}",
+  "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)": "(예: 윗면과 아랫면을 함께 끌어다 놓기: 각각 공유하는 면을 기준으로 가장 큰 스캔 위에 놓은 뒤 하나의 부품으로 모델링)",
   "(no place given)": "(위치 지정 없음)",
   "(not on this computer)": "(이 컴퓨터에 없음)",
   "(optional)": "(선택 사항)",
@@ -374,6 +375,7 @@
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "측정 전에 스캔을 이 값만큼 줄입니다: 스프레이한 부품은 코팅만큼 두껍게 스캔됩니다(흔히 0.01–0.04 mm).",
   "The second model uses that provider's key from the AI model tab.": "두 번째 모델은 AI 모델 탭에 있는 해당 공급자의 키를 사용합니다.",
   "The view shows other axes: model with them, or set them back, before placing a symmetry plane.": "보기가 다른 축을 보여 줍니다: 대칭 평면을 놓기 전에 그 축으로 모델링하거나 되돌리세요.",
+  "These scans are one part, scanned in pieces: merge them": "이 스캔들은 나누어 스캔한 하나의 부품: 합치기",
   "Third-party notices": "타사 고지",
   "This computer": "이 컴퓨터",
   "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.": "이 부품은 <b>{size} mm</b>입니다. 파일에 단위가 없어 밀리미터로 읽었습니다. 파일이 인치라면 {inches} mm입니다.",
@@ -481,6 +483,7 @@
   "measured": "측정됨",
   "measured {pct} %": "측정됨 {pct} %",
   "measuring against the scan": "스캔과 대조 측정 중",
+  "merging the scans": "스캔 합치는 중",
   "met": "충족",
   "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit": "가운데 드래그로 이동, Shift + 가운데 드래그로 회전, Ctrl + Shift + 가운데 드래그로 확대/축소, 휠은 포인터 위치에서 확대/축소. 휠을 두 번 클릭하면 맞춤",
   "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer": "가운데 드래그로 이동, 가운데 + 왼쪽(또는 오른쪽)을 누른 채로 회전, 휠은 포인터 위치에서 확대/축소",
@@ -561,6 +564,9 @@
   "{k}k context": "{k}k 컨텍스트",
   "{missing} % / {extra} % of the volume": "부피의 {missing} % / {extra} %",
   "{model} on this computer": "이 컴퓨터의 {model}",
+  "{name} and {n} more piece": {
+    "other": "{name} 외 {n}개"
+  },
   "{name} failed: see its log": "{name} 실패: 로그를 확인하세요",
   "{name} failed: {error}": "{name} 실패: {error}",
   "{name} is waiting: check its axes in the 3D view, then model.": "{name} 대기 중: 3D 보기에서 축을 확인한 뒤 모델링하세요.",

@@ -26,6 +26,7 @@ import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
 import { SMOOTH, boxCuts, boxInRun, describeBox } from './prepare.js'
 import { checkScan } from './scancheck.js'
+import { describePieces, mergePieces, piecesOf } from './pieces.js'
 import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
@@ -186,6 +187,10 @@ export async function runPipeline(job, ctx) {
   const files = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
   const picked = classifyInputs(files)
   let scanFile = picked.mesh
+  // A part scanned in pieces: the largest opened, the others merged into it (pieces.js).
+  const pieces = job.pieces && picked.meshes.length > 1 ? piecesOf(picked.meshes) : []
+  if (pieces.length > 1) scanFile = pieces[0]
+  let pieceWarnings = []
   let cloud = null
   if (!scanFile && picked.cloud) {
     // Points only: each becomes a small triangle in its tangent plane, wrapped into one skin after opening.
@@ -213,6 +218,16 @@ export async function runPipeline(job, ctx) {
   const opened = await call('scan_open', { path: scanFile, discard: true, units: units.units })
   result.scan = opened.json?.scan ?? null
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
+  if (pieces.length > 1) {
+    stage('merge', 10)
+    const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => chooseUnits(file, job.units), call, tryCall, log })
+    result.pieces = done
+    const told = describePieces(done)
+    if (told.prep) result.prep.push(told.prep)
+    pieceWarnings = told.warnings
+    const added = done.reduce((n, d) => n + (d.added ?? 0), 0)
+    if (result.scan && added) result.scan = { ...result.scan, triangles: (result.scan.triangles ?? 0) + added }
+  }
   if (cloud) {
     stage('wrap', 10)
     let w = null
@@ -391,6 +406,8 @@ export async function runPipeline(job, ctx) {
   // The tolerance the run will hold to, chosen here so the checks weigh what they find against it.
   const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa })
   result.scanChecks = await checkScan({ dir: job.dir, qa, T: tol.T, tryCall, log })
+  // A piece of the part left out, or merged doubtfully, is said before modelling too.
+  result.scanChecks.push(...pieceWarnings.map((text) => ({ kind: 'pieces', text })))
   for (const c of result.scanChecks) result.warnings.push(c.text)
   // Asked to check the axes before modelling: stop here, the scan's points
   // written for the 3D view, until the person confirms or turns them.

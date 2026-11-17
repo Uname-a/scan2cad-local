@@ -1,5 +1,6 @@
 {
   "${input}/${output} per M": "${input}/${output} pro Mio.",
+  "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)": "(etwa Ober- und Unterseite, zusammen abgelegt: jedes Stück dort auf das größte gesetzt, wo sie gemeinsame Fläche haben, dann als ein Teil modelliert)",
   "(no place given)": "(keine Stelle angegeben)",
   "(not on this computer)": "(nicht auf diesem Computer)",
   "(optional)": "(optional)",
@@ -377,6 +378,7 @@
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "Der Scan wird vor dem Messen um diesen Wert geschrumpft: besprühte Teile scannen um die Schicht dicker (oft 0,01–0,04 mm).",
   "The second model uses that provider's key from the AI model tab.": "Das zweite Modell nutzt den Schlüssel dieses Anbieters aus dem Reiter KI-Modell.",
   "The view shows other axes: model with them, or set them back, before placing a symmetry plane.": "Die Ansicht zeigt andere Achsen: modellieren Sie mit ihnen oder setzen Sie sie zurück, bevor Sie eine Symmetrieebene setzen.",
+  "These scans are one part, scanned in pieces: merge them": "Diese Scans sind ein Teil, in Stücken gescannt: zusammenführen",
   "Third-party notices": "Hinweise zu Drittanbietern",
   "This computer": "Dieser Computer",
   "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.": "Dieses Teil misst <b>{size} mm</b>, als Millimeter gelesen, weil die Datei nichts angibt. Ist die Datei in Zoll, misst es {inches} mm.",
@@ -486,6 +488,7 @@
   "measured": "gemessen",
   "measured {pct} %": "gemessen {pct} %",
   "measuring against the scan": "Messen gegen den Scan",
+  "merging the scans": "Scans werden zusammengeführt",
   "met": "erfüllt",
   "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit": "Mitte ziehen schwenkt, Umschalt + Mitte ziehen dreht, Strg + Umschalt + Mitte ziehen zoomt, das Rad zoomt am Zeiger; Doppelklick aufs Rad passt ein",
   "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer": "Mitte ziehen schwenkt, Mitte + links (oder rechts) gehalten dreht, das Rad zoomt am Zeiger",
@@ -566,6 +569,10 @@
   "{k}k context": "{k}k Kontext",
   "{missing} % / {extra} % of the volume": "{missing} % / {extra} % des Volumens",
   "{model} on this computer": "{model} auf diesem Computer",
+  "{name} and {n} more piece": {
+    "one": "{name} und {n} weiteres Stück",
+    "other": "{name} und {n} weitere Stücke"
+  },
   "{name} failed: see its log": "{name} fehlgeschlagen: siehe Protokoll",
   "{name} failed: {error}": "{name} fehlgeschlagen: {error}",
   "{name} is waiting: check its axes in the 3D view, then model.": "{name} wartet: prüfen Sie die Achsen in der 3D-Ansicht, dann modellieren.",

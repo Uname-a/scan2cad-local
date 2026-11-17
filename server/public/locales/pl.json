@@ -1,5 +1,6 @@
 {
   "${input}/${output} per M": "${input}/${output} za M",
+  "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)": "(np. góra i spód, upuszczone razem: każdy umieszczony na największym tam, gdzie mają wspólną powierzchnię, a potem modelowane jako jedna część)",
   "(no place given)": "(nie podano miejsca)",
   "(not on this computer)": "(nie na tym komputerze)",
   "(optional)": "(opcjonalnie)",
@@ -383,6 +384,7 @@
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "Skan jest pomniejszany o tę wartość przed pomiarem: części pokryte sprayem skanują się grubsze o warstwę (często 0,01–0,04 mm).",
   "The second model uses that provider's key from the AI model tab.": "Drugi model używa klucza tego dostawcy z karty Model AI.",
   "The view shows other axes: model with them, or set them back, before placing a symmetry plane.": "Widok pokazuje inne osie: modeluj z nimi albo je przywróć, zanim umieścisz płaszczyznę symetrii.",
+  "These scans are one part, scanned in pieces: merge them": "Te skany to jedna część zeskanowana w kawałkach: połącz je",
   "Third-party notices": "Informacje o stronach trzecich",
   "This computer": "Ten komputer",
   "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.": "Ta część ma <b>{size} mm</b>, odczytane jako milimetry, bo plik tego nie podaje. Jeśli plik jest w calach, ma {inches} mm.",
@@ -496,6 +498,7 @@
   "measured": "zmierzone",
   "measured {pct} %": "zmierzone {pct} %",
   "measuring against the scan": "pomiar względem skanu",
+  "merging the scans": "łączenie skanów",
   "met": "spełniono",
   "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit": "przeciąganie środkowym przesuwa, Shift + przeciąganie środkowym obraca, Ctrl + Shift + przeciąganie środkowym przybliża, kółko przybliża w miejscu wskaźnika; dwuklik kółkiem dopasowuje",
   "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer": "przeciąganie środkowym przesuwa, środkowy + lewy (lub prawy) przytrzymane obraca, kółko przybliża w miejscu wskaźnika",
@@ -576,6 +579,12 @@
   "{k}k context": "kontekst {k}k",
   "{missing} % / {extra} % of the volume": "{missing} % / {extra} % objętości",
   "{model} on this computer": "{model} na tym komputerze",
+  "{name} and {n} more piece": {
+    "one": "{name} i {n} kawałek więcej",
+    "few": "{name} i {n} kawałki więcej",
+    "many": "{name} i {n} kawałków więcej",
+    "other": "{name} i {n} kawałka więcej"
+  },
   "{name} failed: see its log": "{name} — niepowodzenie: zobacz dziennik",
   "{name} failed: {error}": "{name} — niepowodzenie: {error}",
   "{name} is waiting: check its axes in the 3D view, then model.": "{name} czeka: sprawdź osie w widoku 3D, a potem modeluj.",

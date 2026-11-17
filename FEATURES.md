@@ -29,6 +29,13 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   where there were no points is reported as inferred.
 - Per scan: a description (material, process, known sizes, what the scanner
   missed) and a tolerance, taken over the defaults.
+- **A part scanned in pieces** (its top, then turned over for its
+  underside): tick "These scans are one part, scanned in pieces" and drop the
+  files together, or `scan2cad --pieces`. One job: the largest piece is
+  opened, each other placed on it where the two share surface (by shape, or
+  where its file put it) and merged, less what only scans it again, before
+  anything is measured (`server/src/pieces.js`, Banana Scan's Merge scans).
+  A piece that cannot be placed is left out and said so in the scan check.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment
@@ -330,6 +337,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 | 1 | **The built-in route: an open section, and turned parts** | app | Found by the bench. A side section of a part whose underside was not scanned is open, so the route keeps only the cut it can close (the bracket gets its upright, not its L); a turned part needs a revolve, not an extrude (the shaft); a single section misses a bore where it was not scanned (the flange). Close an open section along the scan's bounds; try a revolve about a fitted axis. |
 
 Done since the review:
+- **Merge several scans of one part** (was Engine 2): in Banana Scan (pull request 21, into dev) and in the app; the engine pin moves to it once it is merged.
 - **More languages** (was Next 2): ten in all.
 - **Camera presets and view keys** (was Next 2).
 - **RAM speed read on Linux and macOS** (was Next 1).
@@ -377,11 +385,10 @@ Done since the review:
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 2 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 3 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 4 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 5 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 6 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 7 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 2 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 3 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 4 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 5 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 6 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

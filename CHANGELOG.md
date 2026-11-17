@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A part scanned in pieces:** its top and its underside, say, dropped
+  together with "These scans are one part, scanned in pieces" ticked (or
+  `scan2cad --pieces`), become one job: each piece placed on the largest
+  where the two share surface and merged into it before anything is
+  measured, through Banana Scan's new Merge scans. A piece that cannot be
+  placed is left out and said so in the scan check. Needs the engine with
+  Merge scans (Banana Scan pull request 21): with the engine pinned now, the
+  pieces after the first are left out, and said so.
 - **Ten languages:** German, French, Spanish, Italian, Portuguese
   (Brazil), Polish, Japanese, Simplified Chinese and Korean beside
   English, chosen in Settings or this computer's. The page, the setup, the

@@ -38,6 +38,9 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   --scanner-coordinates the files where the part sat in the scan, so parts of
                         an assembly line up (--squared: on the axes instead;
                         neither: as the app's settings say)
+  --pieces              the scans are pieces of one part (its top and its
+                        underside, say): one job, each placed on the largest
+                        where they share surface and merged before modelling
   --no-wait             queue the scans in the app and return at once
   --quiet               only each scan's outcome
   -h, --help            this
@@ -47,7 +50,7 @@ note first. When it is not running it is started without a window, and closed
 again when the scans are done.`
 
 export function parseArgs(argv) {
-  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', scanFrame: null, wait: true, quiet: false, help: false }
+  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', scanFrame: null, pieces: false, wait: true, quiet: false, help: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const val = () => {
@@ -70,6 +73,7 @@ export function parseArgs(argv) {
     } else if (a === '--description') o.description = val()
     else if (a === '--scanner-coordinates') o.scanFrame = true
     else if (a === '--squared') o.scanFrame = false
+    else if (a === '--pieces') o.pieces = true
     else if (a === '--no-wait') o.wait = false
     else if (a === '--quiet' || a === '-q') o.quiet = true
     else if (a.startsWith('-')) throw new Error(`Unknown option ${a}`)
@@ -207,9 +211,12 @@ async function main() {
     }
     // Every scan queued first: the app runs them one after another while this waits.
     const jobs = []
-    for (const scan of scans) {
-      const job = await api.post('/api/jobs', { name: path.basename(scan), description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame })
-      for (const f of filesOf(scan)) await api.put(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, fs.readFileSync(f))
+    // Pieces of one part: one job holding every scan given, merged in the app (server pieces.js).
+    const pieces = o.pieces && scans.length > 1
+    for (const scan of pieces ? scans.slice(0, 1) : scans) {
+      const name = pieces ? `${path.basename(scan)} and ${scans.length - 1} more piece${scans.length === 2 ? '' : 's'}` : path.basename(scan)
+      const job = await api.post('/api/jobs', { name, description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame, pieces })
+      for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.put(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, fs.readFileSync(f))
       await api.post(`/api/jobs/${job.id}/start`)
       jobs.push({ scan, id: job.id, last: '', t0: Date.now() })
       say(`Queued ${path.basename(scan)}`)

@@ -153,6 +153,14 @@ or as the default in Settings) and its STEP, STL and 3MF come out where it sat
 in the scan instead, as Revo Scan wrote it. Scan the parts of an assembly
 together, and the parts modelled one by one line up in CAD.
 
+**A part scanned in pieces:** a part scanned in two goes — its top, then
+turned over for its underside — comes as two files. Tick "These scans are one
+part, scanned in pieces" (Details for the next scan) and drop them together:
+one job, each piece placed on the largest where the two share surface and
+merged into it before anything is measured. Pieces with a good band of
+surface in common place best; one that cannot be placed is left out, and the
+scan check says so.
+
 **If the app stops mid-run** (a crash, a restart, the power): the run kept
 a checkpoint, and on the next start it reads **cut short**. **Pick up where it
 stopped** carries on from the AI model's last saved work (saved every few
@@ -173,6 +181,7 @@ keys — for a batch overnight:
 scan2cad D:\scans\*.stl --out D:\cad
 scan2cad bracket.stl --tolerance 0.05 --units in
 scan2cad D:\assembly --scanner-coordinates --out D:\cad
+scan2cad top.ply underside.ply --pieces
 scan2cad D:\scans --no-wait
 ```
 

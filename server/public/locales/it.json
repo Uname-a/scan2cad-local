@@ -1,5 +1,6 @@
 {
   "${input}/${output} per M": "${input}/${output} per M",
+  "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)": "(il lato superiore e quello inferiore, per esempio, trascinati insieme: ognuno posato sul più grande dove condividono superficie, poi modellati come un solo pezzo)",
   "(no place given)": "(nessun punto indicato)",
   "(not on this computer)": "(non su questo computer)",
   "(optional)": "(facoltativo)",
@@ -380,6 +381,7 @@
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "La scansione viene ridotta di questo valore prima di misurare: i pezzi spruzzati risultano più spessi dello strato (spesso 0,01–0,04 mm).",
   "The second model uses that provider's key from the AI model tab.": "Il secondo modello usa la chiave di quel fornitore dalla scheda Modello di IA.",
   "The view shows other axes: model with them, or set them back, before placing a symmetry plane.": "La vista mostra altri assi: modella con essi, o ripristinali, prima di mettere un piano di simmetria.",
+  "These scans are one part, scanned in pieces: merge them": "Queste scansioni sono un solo pezzo, scansionato in parti: uniscile",
   "Third-party notices": "Note di terze parti",
   "This computer": "Questo computer",
   "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.": "Questo pezzo misura <b>{size} mm</b>, letto in millimetri perché il file non lo dice. Se il file è in pollici misura {inches} mm.",
@@ -491,6 +493,7 @@
   "measured": "misurata",
   "measured {pct} %": "misurato {pct} %",
   "measuring against the scan": "misura rispetto alla scansione",
+  "merging the scans": "unione delle scansioni",
   "met": "raggiunto",
   "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit": "trascinare col centrale fa la panoramica, Maiusc + trascinare col centrale ruota, Ctrl + Maiusc + trascinare col centrale fa lo zoom, la rotellina fa lo zoom sul puntatore; doppio clic sulla rotellina per adattare",
   "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer": "trascinare col centrale fa la panoramica, centrale + sinistro (o destro) premuti ruota, la rotellina fa lo zoom sul puntatore",
@@ -571,6 +574,11 @@
   "{k}k context": "contesto di {k}k",
   "{missing} % / {extra} % of the volume": "{missing} % / {extra} % del volume",
   "{model} on this computer": "{model} su questo computer",
+  "{name} and {n} more piece": {
+    "one": "{name} e {n} altra parte",
+    "many": "{name} e altre {n} parti",
+    "other": "{name} e altre {n} parti"
+  },
   "{name} failed: see its log": "{name} non riuscito: vedi il suo registro",
   "{name} failed: {error}": "{name} non riuscito: {error}",
   "{name} is waiting: check its axes in the 3D view, then model.": "{name} è in attesa: controlla i suoi assi nella vista 3D, poi modella.",

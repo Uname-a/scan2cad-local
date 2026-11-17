@@ -1,5 +1,6 @@
 {
   "${input}/${output} per M": "每百万 ${input}/${output}",
+  "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)": "（例如上面和底面一起拖入：每个都按共享的表面放到最大的那个上，再作为一个零件建模）",
   "(no place given)": "（未给出位置）",
   "(not on this computer)": "（不在这台电脑上）",
   "(optional)": "（可选）",
@@ -374,6 +375,7 @@
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "测量前扫描会缩小此值：喷涂过的零件扫描会厚出涂层（通常 0.01–0.04 mm）。",
   "The second model uses that provider's key from the AI model tab.": "第二个模型使用 AI 模型选项卡中该服务商的密钥。",
   "The view shows other axes: model with them, or set them back, before placing a symmetry plane.": "视图显示的是其他坐标轴：放置对称平面前，请用它们建模或改回去。",
+  "These scans are one part, scanned in pieces: merge them": "这些扫描是分块扫描的同一个零件：合并它们",
   "Third-party notices": "第三方声明",
   "This computer": "这台电脑",
   "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.": "该零件尺寸为 <b>{size} mm</b>，因文件未注明单位而按毫米读取。如果文件以英寸为单位，则为 {inches} mm。",
@@ -481,6 +483,7 @@
   "measured": "已测量",
   "measured {pct} %": "已测量 {pct} %",
   "measuring against the scan": "对照扫描测量中",
+  "merging the scans": "合并扫描中",
   "met": "已达成",
   "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit": "中键拖动平移，Shift + 中键拖动旋转，Ctrl + Shift + 中键拖动缩放，滚轮在指针处缩放；双击滚轮适应窗口",
   "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer": "中键拖动平移，按住中键 + 左键（或右键）旋转，滚轮在指针处缩放",
@@ -561,6 +564,9 @@
   "{k}k context": "{k}k 上下文",
   "{missing} % / {extra} % of the volume": "体积的 {missing} % / {extra} %",
   "{model} on this computer": "{model}（在这台电脑上）",
+  "{name} and {n} more piece": {
+    "other": "{name} 及另外 {n} 块"
+  },
   "{name} failed: see its log": "{name} 失败：请查看其日志",
   "{name} failed: {error}": "{name} 失败：{error}",
   "{name} is waiting: check its axes in the 3D view, then model.": "{name} 正在等待：在 3D 视图中检查其坐标轴，然后建模。",

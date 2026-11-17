@@ -1,5 +1,6 @@
 {
   "${input}/${output} per M": "100万あたり ${input}/${output}",
+  "(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)": "（例：上面と下面を一緒にドロップ。共有する面で最大のスキャンに位置合わせし、1 つの部品としてモデリングします）",
   "(no place given)": "（位置の指定なし）",
   "(not on this computer)": "（このコンピューターにはありません）",
   "(optional)": "（任意）",
@@ -374,6 +375,7 @@
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "測定前にスキャンをこの値だけ縮めます：スプレーした部品は塗膜の分だけ太くスキャンされます（多くは 0.01〜0.04 mm）。",
   "The second model uses that provider's key from the AI model tab.": "2 つ目のモデルは、AI モデルタブにあるそのプロバイダーのキーを使います。",
   "The view shows other axes: model with them, or set them back, before placing a symmetry plane.": "ビューは別の軸を表示しています：対称面を置く前に、その軸でモデリングするか元に戻してください。",
+  "These scans are one part, scanned in pieces: merge them": "これらのスキャンは分けてスキャンした 1 つの部品：統合する",
   "Third-party notices": "サードパーティの通知",
   "This computer": "このコンピューター",
   "This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.": "この部品は <b>{size} mm</b> です。ファイルに単位がないためミリメートルとして読みました。ファイルがインチなら {inches} mm になります。",
@@ -481,6 +483,7 @@
   "measured": "測定",
   "measured {pct} %": "測定 {pct} %",
   "measuring against the scan": "スキャンと照合中",
+  "merging the scans": "スキャンを統合中",
   "met": "達成",
   "middle-drag pans, Shift + middle-drag turns, Ctrl + Shift + middle-drag zooms, the wheel zooms at the pointer; double-click the wheel to fit": "中ボタンドラッグでパン、Shift + 中ボタンドラッグで回転、Ctrl + Shift + 中ボタンドラッグでズーム、ホイールでポインター位置にズーム。ホイールのダブルクリックで全体表示",
   "middle-drag pans, middle + left (or right) held turns, the wheel zooms at the pointer": "中ボタンドラッグでパン、中ボタン + 左（または右）を押したままで回転、ホイールでポインター位置にズーム",
@@ -561,6 +564,9 @@
   "{k}k context": "{k}k コンテキスト",
   "{missing} % / {extra} % of the volume": "体積の {missing} % / {extra} %",
   "{model} on this computer": "{model}（このコンピューター）",
+  "{name} and {n} more piece": {
+    "other": "{name} ほか {n} 個"
+  },
   "{name} failed: see its log": "{name} が失敗しました：ログを確認してください",
   "{name} failed: {error}": "{name} が失敗しました：{error}",
   "{name} is waiting: check its axes in the 3D view, then model.": "{name} が待機中です：3D ビューで軸を確認してから、モデリングしてください。",

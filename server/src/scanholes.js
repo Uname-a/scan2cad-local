@@ -14,6 +14,8 @@
 // on every point of its wall, kept when the wall goes most of the way round,
 // and given the depth the scan shows it.
 
+import { compareScore } from './profile.js'
+
 /** A small fixed-seed generator: the same scan finds the same holes. */
 function rng(seed = 1) {
   let s = seed >>> 0
@@ -338,8 +340,8 @@ export async function drillScanHoles({ cloud, body, T, withinT, tryCall, log = (
     log(`Holes read off the scan: ${holes.length}, all of them on the part already${missing.length ? ' or not drilled' : ''}`)
     return { found: holes.length, drilled: 0, kept: false, withinT }
   }
-  const rv = await tryCall('reverse_body_review', { tolerance: T, bodies: [body], picture: false, places: 1 }, { quiet: true })
-  const after = rv?.json?.score?.withinT ?? -1
+  // Read by the comparison alone, as the route reads its bodies (profile.js compareScore).
+  const after = compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [body], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
   const kept = after >= withinT - 0.5
   if (kept) {
     for (const m of made) for (const element of m.elements) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })

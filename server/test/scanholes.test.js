@@ -85,7 +85,8 @@ function fakeEngine({ after, faces = [] }) {
     if (tool === 'reverse_body_describe') return { json: { bodies: [{ faceList: faces }] } }
     if (tool === 'element_construct') return { json: { element: { id: ++id } } }
     if (tool === 'reverse_feature_add') return { json: { status: 'ok' } }
-    if (tool === 'reverse_body_review') return { json: { score: { withinT: after } } }
+    // The comparison's answer: `after` of every 1000 scan points within, 200 of them too far to read.
+    if (tool === 'reverse_body_compare') return { json: { read: 800, within: 10 * after, rms: 0.05, far: { count: 200, inside: { count: 50 }, outside: { count: 150 } } } }
     return { json: {} }
   }
   return { calls, tryCall }

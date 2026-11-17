@@ -12,7 +12,7 @@ import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { cloudToSplats } from './pointcloud.js'
 import { closeCloud, writeMeshStl } from './closecloud.js'
-import { closeOpenChains, faceExtents, profileAngle, sketchSamples, solidRegions, turnedAxis } from './profile.js'
+import { closeOpenChains, compareScore, faceExtents, profileAngle, profileCombos, sketchSamples, solidRegions, turnedAxis } from './profile.js'
 import { drillScanHoles } from './scanholes.js'
 import { readCloudPly } from './scancheck.js'
 import { checkStl } from './verify.js'
@@ -1102,6 +1102,9 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     }
     return { min: [Math.min(...uv.map((p) => p[0])), Math.min(...uv.map((p) => p[1]))], max: [Math.max(...uv.map((p) => p[0])), Math.max(...uv.map((p) => p[1]))] }
   }
+  // A body read against the scan: its share within ±T and its RMS, from the comparison alone (profile.js) —
+  // a full review adds a volume comparison of a minute or two on a large scan, kept for the part as finished.
+  const scoreOf = async (body, opts) => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [body], detail: 'score' }, opts))?.json) ?? { withinT: -1, rms: Infinity }
   const tried = []
   for (const a of AXES) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
@@ -1130,10 +1133,9 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
       await tryCall('reverse_feature_remove', { feature: `Sketch ${a.axis}`, detail: 'none' })
       continue
     }
-    const rv = await tryCall('reverse_body_review', { tolerance: T, bodies: [`Body ${a.axis}`], picture: false, places: 1 })
-    const score = rv?.json?.score?.withinT ?? -1
+    const { withinT: score, rms } = await scoreOf(`Body ${a.axis}`)
     log(`Profile across ${a.axis.toUpperCase()}: ${score}% of the scan within ±${T} mm`)
-    tried.push({ axis: a.axis, withinT: score, span })
+    tried.push({ axis: a.axis, withinT: score, span, rms })
   }
 
   // A turned part — its sides' normals all running through one axis — is a
@@ -1174,10 +1176,9 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
       if (body) break
     }
     if (body) {
-      const rv = await tryCall('reverse_body_review', { tolerance: T, bodies: ['Body turned'], picture: false, places: 1 })
-      const score = rv?.json?.score?.withinT ?? -1
+      const { withinT: score, rms } = await scoreOf('Body turned')
       log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (its sides' normals ${Math.round(100 * turn.share)} % through one axis), half its profile revolved: ${score}% of the scan within ±${T} mm`)
-      tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true })
+      tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms })
       for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
     } else {
       if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
@@ -1193,27 +1194,24 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
   // its folded ends, not both. Profiles from different axes joined (one adds
   // what the other lacks) or intersected (one trims the other) often model the
   // whole part; each is read against the scan, and the best of everything —
-  // one profile or a combination — is kept. Ties go to less material missing
-  // and extra.
+  // one profile or a combination — is kept. Ties go to the simpler body.
+  // (A single profile's figures come from its one review above.)
   const reviewOf = async (body) => {
-    const rv = await tryCall('reverse_body_review', { tolerance: T, bodies: [body], picture: false, places: 1 }, { quiet: true })
+    // The check first: a combination that is not one closed solid is not reviewed at all.
     const chk = (await tryCall('reverse_body_check', { body }, { quiet: true }))?.json
-    const one = (chk?.bodies ?? []).every((x) => x.closed !== false && (x.solids ?? 1) <= 1)
-    const v = rv?.json?.volume
-    return { withinT: rv?.json?.score?.withinT ?? -1, off: (v?.missing?.share ?? 0) + (v?.excess?.share ?? 0), one }
+    // Refused: the combination fell apart into several bodies.
+    const one = Boolean(chk) && (chk.bodies ?? []).every((x) => x.closed !== false && (x.solids ?? 1) <= 1)
+    if (!one) return { withinT: -1, rms: Infinity, one }
+    return { ...(await scoreOf(body, { quiet: true })), one }
   }
   const labelOf = (x) => (x === 'turned' ? 'Revolved' : x.toUpperCase())
-  const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, off: t.off ?? 100, label: labelOf(t.axis) }))
-  for (const t of tried) {
-    const r = await reviewOf(`Body ${t.axis}`)
-    options.find((o) => o.kind === 'single' && o.axes[0] === t.axis).off = r.off
+  const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, rms: t.rms, label: labelOf(t.axis) }))
+  // A part whose best profile fits little of the scan is beyond this route: no combination will save it (profile.js).
+  const { combos, beyond } = profileCombos(tried)
+  if (beyond) {
+    log(`The best profile fits ${tried[0].withinT}% of the scan within ±${T} mm: this part is beyond the built-in route; its combinations and holes are not tried`)
+    result.warnings?.push(`This part is beyond the built-in route (no AI model): its best profile fits ${tried[0].withinT} % of the scan within ±${T} mm. Teeth, ribs and cast or moulded shapes need an AI model: set one up in Settings and run it again.`)
   }
-  const axes = tried.map((t) => t.axis).filter((x) => x !== 'turned')
-  const combos = []
-  for (let i = 0; i < axes.length; i++) for (let j = i + 1; j < axes.length; j++) for (const op of ['join', 'intersect']) combos.push({ op, axes: [axes[i], axes[j]] })
-  if (axes.length === 3) for (const op of ['join', 'intersect']) combos.push({ op, axes: [...axes] })
-  // The revolve, when it is the best body, trimmed by each extruded profile: a cross hole, a flat, a key's slot it cannot turn.
-  if (tried[0]?.axis === 'turned') for (const x of axes) combos.push({ op: 'intersect', axes: ['turned', x] })
   for (const c of combos) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
     const [first, ...rest] = c.axes
@@ -1222,11 +1220,12 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     if (!f) continue
     const r = await reviewOf(name)
     const label = c.axes.map(labelOf).join(c.op === 'join' ? ' ∪ ' : ' ∩ ')
-    log(`Profiles ${label}: ${r.withinT}% within ±${T} mm${r.one ? '' : ' (not one solid)'}`)
-    if (r.one) options.push({ kind: c.op, axes: c.axes, withinT: r.withinT, off: r.off, label })
+    log(r.one ? `Profiles ${label}: ${r.withinT}% within ±${T} mm` : `Profiles ${label}: not one solid, left out`)
+    if (r.one) options.push({ kind: c.op, axes: c.axes, withinT: r.withinT, rms: r.rms, label })
     await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
   }
-  options.sort((p, q) => q.withinT - p.withinT || p.off - q.off)
+  // Ties go to the simpler body (fewer profiles), then to the one nearer the scan.
+  options.sort((p, q) => q.withinT - p.withinT || p.axes.length - q.axes.length || p.rms - q.rms)
   const pick = options[0]
   let bodyName = `Body ${pick.axes[0]}`
   if (pick.kind !== 'single') {
@@ -1241,10 +1240,10 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
     if (t.axis === 'turned') for (const element of ['Turned axis start', 'Turned axis end']) await tryCall('element_remove', { element }, { quiet: true })
   }
   log(`Kept ${pick.label}: ${pick.withinT}% within ±${T} mm`)
-  result.profile = { tried, options: options.map(({ label, withinT, kind }) => ({ label, withinT, kind })), kept: pick.label, combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT } }
+  result.profile = { tried, options: options.map(({ label, withinT, kind }) => ({ label, withinT, kind })), kept: pick.label, combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT }, ...(beyond ? { beyond: true } : {}) }
 
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
-  if (cloud && !signal?.aborted) result.profile.holes = await drillScanHoles({ cloud, body: bodyName, T, withinT: pick.withinT, tryCall, log })
+  if (cloud && !beyond && !signal?.aborted) result.profile.holes = await drillScanHoles({ cloud, body: bodyName, T, withinT: pick.withinT, tryCall, log })
 
   // Rounds on the edges the profile left sharp, where the scan shows one round along the edge.
   const read = await tryCall('reverse_body_fillet_read', { body: bodyName, edges: [{ sharp: true }] })

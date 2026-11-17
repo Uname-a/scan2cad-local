@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The built-in route no longer spends minutes on parts it cannot
+  model.** It ranks its profiles and their combinations on a comparison
+  with the scan that takes under a second, leaving the full review (a
+  minute or two on a large scan) to the finished part, and stops after its
+  single profiles when the best fits under 20 % of the scan, saying the
+  part needs an AI model. The gear: modelled in 35 s, not 334 s; the
+  compressor in 4 s, not 374 s; the bench's parts in about a minute each
+  (up to 6½ before), every size still found.
+
 - **Closing the app mid-run asks first.** Closing the window or choosing
   Quit while a scan runs or waits in the queue offers to keep running in
   the background: the window closes, the queue is finished with a

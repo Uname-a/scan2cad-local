@@ -1,7 +1,37 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closeOpenChains, faceExtents, profileAngle, sketchSamples, solidRegions, turnedAxis } from '../src/profile.js'
+import { ROUTE_REACH, closeOpenChains, compareScore, faceExtents, profileAngle, profileCombos, sketchSamples, solidRegions, turnedAxis } from '../src/profile.js'
+
+test("a body's share of the scan within ±T from the comparison alone: the points too far to read count against it", () => {
+  // The gear's Z profile as the engine answered: 413 within of 1125 read, 20 271 too far — the review said 1.9 %.
+  assert.deepEqual(compareScore({ read: 1125, within: 413, rms: 0.273, far: { count: 20271, share: 0.947, inside: { count: 0 }, outside: { count: 20271 } } }), { withinT: 1.9, rms: 0.273 })
+  // Without a count, the far points summed from either side.
+  assert.equal(compareScore({ read: 900, within: 450, far: { inside: { count: 40 }, outside: { count: 60 } } }).withinT, 45)
+  assert.equal(compareScore({ read: 100, within: 100 }).withinT, 100)
+  assert.equal(compareScore({ read: 0, within: 0, far: { count: 0 } }).withinT, 0)
+  assert.equal(compareScore(null), null)
+  assert.equal(compareScore({ error: 'no scan' }), null)
+})
+
+test('the combinations worth reading: every pair and all three extrudes, the revolve trimmed when it is best; none for a part beyond the route', () => {
+  const three = [{ axis: 'x', withinT: 60 }, { axis: 'z', withinT: 40 }, { axis: 'y', withinT: 30 }]
+  const a = profileCombos(three)
+  assert.equal(a.beyond, false)
+  // Three pairs and the three together, each joined and intersected.
+  assert.equal(a.combos.length, 8)
+  assert.deepEqual(a.combos[0], { op: 'join', axes: ['x', 'z'] })
+  assert.deepEqual(a.combos.at(-1), { op: 'intersect', axes: ['x', 'z', 'y'] })
+  // A revolve best: the extrudes' combinations, then the revolve trimmed by each.
+  const b = profileCombos([{ axis: 'turned', withinT: 93 }, { axis: 'z', withinT: 38 }, { axis: 'y', withinT: 26 }])
+  assert.deepEqual(b.combos.filter((c) => c.axes[0] === 'turned'), [{ op: 'intersect', axes: ['turned', 'z'] }, { op: 'intersect', axes: ['turned', 'y'] }])
+  // A revolve not the best is not trimmed.
+  assert.ok(!profileCombos([{ axis: 'z', withinT: 50 }, { axis: 'turned', withinT: 40 }]).combos.some((c) => c.axes.includes('turned')))
+  // The gear: its best profile 2.7 % — beyond the route, nothing more read.
+  assert.deepEqual(profileCombos([{ axis: 'z', withinT: 2.7 }, { axis: 'y', withinT: -1 }]), { combos: [], beyond: true })
+  assert.equal(profileCombos([{ axis: 'z', withinT: ROUTE_REACH }]).beyond, false)
+  assert.deepEqual(profileCombos([]), { combos: [], beyond: false })
+})
 
 /** A cloud from [[x, y, z, nx, ny, nz], …]. */
 const cloudOf = (pts) => ({ positions: Float32Array.from(pts.flatMap((p) => p.slice(0, 3))), normals: Float32Array.from(pts.flatMap((p) => p.slice(3))), count: pts.length })

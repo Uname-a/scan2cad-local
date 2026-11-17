@@ -484,3 +484,40 @@ export function closeOpenChains(entities, box, { margin = null, maxBridge = null
   }
   return { set, add, drop, closed, bridged }
 }
+
+/**
+ * The share of the scan within ±T of the bodies, from reverse.body.compare's
+ * answer: the points within over every point of the scan, the ones too far
+ * to read included — reverse.body.review's withinT, without its volume
+ * comparison, which is nearly all of its time (101 of 116 s on the gear).
+ * Returns { withinT (percent, one decimal), rms } or null.
+ */
+export function compareScore(json) {
+  if (!json || !Number.isFinite(json.within) || !Number.isFinite(json.read)) return null
+  const n = (x) => (typeof x === 'number' ? x : (x?.count ?? 0))
+  const far = json.far?.count ?? n(json.far?.inside) + n(json.far?.outside)
+  const all = json.read + far
+  return { withinT: all > 0 ? Math.round((1000 * json.within) / all) / 10 : 0, rms: Number.isFinite(json.rms) ? json.rms : Infinity }
+}
+
+/** Under this share of the scan within ±T, the best single profile says the part is beyond the built-in route. */
+export const ROUTE_REACH = 20
+
+/**
+ * The combinations of the route's bodies worth reading against the scan,
+ * given the single ones tried ([{ axis, withinT }], best first): each pair
+ * of extruded profiles and all three, joined and intersected; the revolve,
+ * when it is the best, trimmed by each extruded one. None when the best
+ * single profile fits under reach % of the scan: such a part (teeth, ribs,
+ * a casting) is beyond the route, and on a large scan each combination
+ * costs a minute or two to read.
+ */
+export function profileCombos(tried, { reach = ROUTE_REACH } = {}) {
+  if (!tried.length || tried[0].withinT < reach) return { combos: [], beyond: tried.length > 0 }
+  const axes = tried.map((t) => t.axis).filter((x) => x !== 'turned')
+  const combos = []
+  for (let i = 0; i < axes.length; i++) for (let j = i + 1; j < axes.length; j++) for (const op of ['join', 'intersect']) combos.push({ op, axes: [axes[i], axes[j]] })
+  if (axes.length === 3) for (const op of ['join', 'intersect']) combos.push({ op, axes: [...axes] })
+  if (tried[0].axis === 'turned') for (const x of axes) combos.push({ op: 'intersect', axes: ['turned', x] })
+  return { combos, beyond: false }
+}

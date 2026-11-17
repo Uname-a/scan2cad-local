@@ -28,6 +28,8 @@ files:
   - slicers.cjs
   - origin.cjs
   - runstate.cjs
+  - tray.cjs
+  - logfile.cjs
   - package.json
   - build/icon.png
 extraResources:

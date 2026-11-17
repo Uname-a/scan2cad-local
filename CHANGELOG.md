@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A tray icon: the app keeps working with its window closed** (AUDIT
+  F11). While a scan runs or waits, or the inbox is on, closing the
+  window hides it to the tray (said once, the first time). The tray's
+  menu opens the window, shows the scan building and its stage, opens
+  the inbox folder and quits, asking first while scans run. "Start with
+  Windows, in the tray" starts the app at sign-in with no window, so
+  scans dropped in the inbox are processed unattended; it is off until
+  you tick it. On Linux the tray shows where the desktop has one.
+
+- **The app's log no longer grows forever** (AUDIT R5, the log half).
+  `scan2cad.log` rotates at 5 MB, keeping three older files beside it.
+
 - **A diagnostics bundle for support, with no key or token in it**
   (AUDIT F8, L12). One zip holds a job's record, log, agent transcript
   and pictures (or leave the pictures out), the app's logs, the

@@ -14,13 +14,15 @@
 // before (an update). On a normal start the same window opens once while
 // no AI model is set up — the first start on Linux, or after a silent install.
 
-const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, powerSaveBlocker, safeStorage, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, powerSaveBlocker, safeStorage, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
 const { linkAction, fromService, isJobId, isPrintFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed } = require('./runstate.cjs')
+const { windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
+const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
 
 // A second, separate copy (a test beside an installed app): its own profile, so
 // its own single-instance lock and settings. Ports: SCANLOCAL_PORT, _ENGINE_PORT, _CDP_PORT.
@@ -35,6 +37,8 @@ const icon = path.join(__dirname, 'build', 'icon.png')
 const setupMode = process.argv.includes('--setup')
 // --hidden (started by the scan2cad command line): no window until one is asked for.
 let hiddenMode = process.argv.includes('--hidden')
+// --tray (the login item, "Start with Windows"): no window, the icon in the tray, the inbox watched (AUDIT F11).
+const trayStart = process.argv.includes(TRAY_START_ARG)
 // Reload and the developer tools: from the sources, or with --devtools / SCANLOCAL_DEVTOOLS=1; never a client's by default (AUDIT S13).
 const devTools = devToolsAllowed({ packaged, env: process.env, argv: process.argv })
 // The control file: where the command line finds this app (its address and this launch's token).
@@ -77,16 +81,39 @@ let openFiles = null
 let background = false
 // The person, the command line or the system said quit: no more asking.
 let quitConfirmed = false
+// The icon in the tray (AUDIT F11): null where there is none, before the service is up, and in --setup.
+let tray = null
+// Windows signing out or shutting down: never held up by the question, whichever window is told first.
+app.on('browser-window-created', (_e, win) => {
+  win.on('query-session-end', () => {
+    quitConfirmed = true
+  })
+})
 const logFile = () => path.join(process.env.SCANLOCAL_CONFIG_DIR, 'scan2cad.log')
+// Kept to 5 MB, with three old files beside it (AUDIT R5); SCANLOCAL_LOG_MAX_BYTES for a test.
+const logger = new RotatingLog(logFile(), { maxBytes: logLimit(process.env), keep: LOG_KEEP })
 function log(m) {
   const line = `[${new Date().toISOString()}] ${m}\n`
-  try {
-    fs.mkdirSync(path.dirname(logFile()), { recursive: true })
-    fs.appendFileSync(logFile(), line)
-  } catch {
-    /* no log is no reason to stop */
-  }
+  // No log is no reason to stop: a line that cannot be written is dropped.
+  logger.write(line)
   if (!packaged) process.stdout.write(line)
+}
+
+// The shell's own few settings, in its profile: whether the tray's first notice was shown (AUDIT F11).
+const prefsFile = path.join(app.getPath('userData'), 'desktop.json')
+function readPrefs() {
+  try {
+    return JSON.parse(fs.readFileSync(prefsFile, 'utf8')) ?? {}
+  } catch {
+    return {}
+  }
+}
+function writePrefs(change) {
+  try {
+    fs.writeFileSync(prefsFile, JSON.stringify({ ...readPrefs(), ...change }, null, 2))
+  } catch (err) {
+    log(`Could not save ${prefsFile}: ${err.message}`)
+  }
 }
 
 /** Links in a window of ours: the service's pages stay in the app, the web opens in the browser. */
@@ -176,16 +203,18 @@ function createMainWindow(url) {
   mainWin.on('focus', () => mainWin.flashFrame(false))
   // Pictures and reports from the service open in a window of their own; the web opens outside.
   guardLinks(mainWin, new URL(url).origin)
-  // Closing the window while scans run asks first (AUDIT A15).
+  // Closing the window hides it to the tray while scans run or the inbox is on (AUDIT F11);
+  // with no tray, closing while scans run asks first (AUDIT A15).
   mainWin.on('close', (e) => {
-    if (closeAction({ active: activeCount(), confirmed: quitConfirmed }) === 'ask') {
+    const act = windowCloseAction({ hasTray: Boolean(tray), active: activeCount(), inboxOn: inboxOn(), confirmed: quitConfirmed || closing })
+    if (act === 'hide') {
+      e.preventDefault()
+      mainWin.hide()
+      tellTrayOnce()
+    } else if (act === 'ask') {
       e.preventDefault()
       askToQuit()
     }
-  })
-  // Windows signing out or shutting down: never held up by the question.
-  mainWin.on('query-session-end', () => {
-    quitConfirmed = true
   })
   mainWin.on('closed', () => {
     mainWin = null
@@ -207,6 +236,143 @@ function reloadMainPage() {
 
 /** The scans running or queued now (the service's job list). */
 const activeCount = () => (svc ? activeJobs(svc.jobs.list()).length : 0)
+/** Whether the inbox folder is watched: then the app has work to do with no window. */
+const inboxOn = () => Boolean(svc && !setupMode && svc.settings.get().inbox?.enabled)
+
+/** The main window brought up: shown again from the tray, or opened anew (at `hash`, a job's). */
+function showMainWindow(hash = '') {
+  if (!svc || setupMode) return
+  if (!mainWin) {
+    hiddenMode = false
+    createMainWindow(`${svc.url}${hash}`)
+    return
+  }
+  if (mainWin.isMinimized()) mainWin.restore()
+  mainWin.show()
+  mainWin.focus()
+}
+
+/**
+ * The window hid to the tray for the first time: say once, in a notification,
+ * that the app keeps running there (and where to quit it).
+ */
+function tellTrayOnce() {
+  if (!shouldTellTray(readPrefs())) return
+  writePrefs({ trayNoticeShown: true })
+  log('The window hid to the tray; told once')
+  if (!Notification.isSupported()) return
+  const n = new Notification({
+    title: t('Scan2CAD Local is still running'),
+    body: t('Scans and the inbox carry on with the window closed. Click the icon in the tray to open it again, or right-click it to quit.'),
+    icon,
+  })
+  n.on('click', () => showMainWindow())
+  n.show()
+}
+
+/** A run's step (pipeline.js stage()) as the tray says it: the page's words for it. */
+const stageWord = (s) =>
+  ({
+    engine: t('starting the engine'),
+    ingest: t('reading the files'),
+    merge: t('merging the scans'),
+    open: t('opening the scan'),
+    wrap: t('closing the point cloud'),
+    inspect: t('checking the scan'),
+    repair: t('repairing the scan'),
+    align: t('aligning'),
+    model: t('modelling'),
+    review: t('second opinion'),
+    export: t('exporting'),
+    verify: t('measuring against the scan'),
+    report: t('writing the report'),
+    edit: t('making the change'),
+    revert: t('going back'),
+    instruction: t('making the change'),
+  })[s] ?? s ?? ''
+
+/** The tray's lines about the queue: what builds now, what waits behind it, what waits for the person. */
+function queueLines(q) {
+  const lines = []
+  if (q.running) lines.push(q.running.stage ? t('Building {name}: {stage}', { name: q.running.name, stage: stageWord(q.running.stage) }) : t('Building {name}', { name: q.running.name }))
+  if (q.queued) lines.push(t('In the queue: {n}', { n: q.queued }))
+  if (q.waiting) lines.push(t('Waiting for you: {n}', { n: q.waiting }))
+  if (!lines.length) lines.push(t('No scan running'))
+  return lines
+}
+
+/** Whether "Start with Windows" is on: the login item read back from the system. */
+const loginOptions = () =>
+  loginItem({ execPath: process.execPath, packaged, appPath: app.getAppPath(), separateProfile: process.env.SCANLOCAL_USER_DATA || null })
+function startsAtLogin() {
+  try {
+    const item = loginOptions()
+    return loginItemOn(app.getLoginItemSettings({ path: item.path, args: item.args }), item)
+  } catch {
+    return false
+  }
+}
+function setStartAtLogin(on) {
+  try {
+    app.setLoginItemSettings({ ...loginOptions(), openAtLogin: on })
+    log(`Start with ${process.platform === 'darwin' ? 'login' : 'Windows'}: ${on ? 'on' : 'off'} (read back: ${startsAtLogin() ? 'on' : 'off'})`)
+  } catch (err) {
+    log(`Could not change the login item: ${err.message}`)
+  }
+  updateTray(true)
+}
+
+/** The tray's menu, built again when what it says of the queue changes (or `force`). */
+let traySaid = null
+function updateTray(force = false) {
+  if (!tray || tray.isDestroyed()) return
+  const q = queueSummary(svc?.jobs.list())
+  if (!force && sameSummary(q, traySaid)) return
+  traySaid = q
+  const lines = queueLines(q)
+  tray.setToolTip(`Scan2CAD Local\n${lines.join('\n')}`.slice(0, 127))
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: t('Open Scan2CAD Local'), click: () => showMainWindow() },
+      { type: 'separator' },
+      ...lines.map((label) => ({ label, enabled: false })),
+      { type: 'separator' },
+      { label: t('Open inbox folder'), click: () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR) },
+      ...(loginItemSupported(process.platform)
+        ? [
+            {
+              label: process.platform === 'darwin' ? t('Start at login, in the menu bar') : t('Start with Windows, in the tray'),
+              type: 'checkbox',
+              checked: startsAtLogin(),
+              click: (item) => setStartAtLogin(item.checked),
+            },
+          ]
+        : []),
+      { type: 'separator' },
+      // Through the same question as File → Quit while scans run (AUDIT A15).
+      { label: t('Quit Scan2CAD Local'), click: () => app.quit() },
+    ]),
+  )
+}
+
+/** The icon in the tray, where this desktop has one (tray.cjs trayWanted). */
+function createTray() {
+  if (tray || setupMode || !trayWanted(process.platform, process.env)) return
+  try {
+    const big = nativeImage.createFromPath(icon)
+    const img = big.resize({ width: 16, height: 16, quality: 'best' })
+    img.addRepresentation({ scaleFactor: 2, width: 32, height: 32, buffer: big.resize({ width: 32, height: 32, quality: 'best' }).toPNG() })
+    tray = new Tray(img)
+    // A click on the icon brings the window up; the menu is on a right-click (on Linux, on any click).
+    tray.on('click', () => showMainWindow())
+    tray.on('double-click', () => showMainWindow())
+    updateTray(true)
+    log('Tray icon shown')
+  } catch (err) {
+    tray = null
+    log(`No tray icon: ${err.message}`)
+  }
+}
 
 /**
  * Scans are running and the person closed the window or chose Quit: keep them
@@ -216,12 +382,14 @@ const activeCount = () => (svc ? activeJobs(svc.jobs.list()).length : 0)
  */
 let asking = false
 async function askToQuit() {
-  if (asking || !mainWin) return
+  if (asking || (!mainWin && !tray)) return
   asking = true
   try {
-    if (mainWin.isMinimized()) mainWin.restore()
-    mainWin.show()
-    const { response } = await dialog.showMessageBox(mainWin, {
+    if (mainWin?.isMinimized()) mainWin.restore()
+    mainWin?.show()
+    // Quit from the tray with no window open: asked in a box of its own.
+    const ask = (opts) => (mainWin ? dialog.showMessageBox(mainWin, opts) : dialog.showMessageBox(opts))
+    const { response } = await ask({
       type: 'question',
       title: 'Scan2CAD Local',
       message: t('A scan is still running.'),
@@ -321,6 +489,7 @@ let idleQuit = null
 function onQueue() {
   const active = activeCount()
   power.set(active > 0)
+  updateTray()
   clearTimeout(idleQuit)
   if (quitWhenIdle({ background, hasWindow: Boolean(mainWin), active })) {
     // A few seconds for the last notification to show.
@@ -373,13 +542,7 @@ function notifyJobs(jobs) {
     mainWin?.flashFrame(true)
     if (Notification.isSupported()) {
       const n = new Notification({ title: j.status === 'waiting' ? t('A scan is waiting for you') : j.status === 'changed' ? t('A change is made') : t('A scan is finished'), body: say(j), icon })
-      n.on('click', () => {
-        if (!mainWin && svc) createMainWindow(`${svc.url}#job=${j.id}`)
-        if (!mainWin) return
-        if (mainWin.isMinimized()) mainWin.restore()
-        mainWin.show()
-        mainWin.focus()
-      })
+      n.on('click', () => showMainWindow(`#job=${j.id}`))
       n.show()
       log(`Notified: ${say(j)}`)
     }
@@ -500,15 +663,9 @@ function openScanArgs(argv) {
 
 app.on('second-instance', (_event, argv) => {
   const opened = openScanArgs(argv)
-  // A second start without the command line's switch: the person wants the window.
-  if (!argv.includes('--hidden') && !mainWin && svc && !setupMode) {
-    hiddenMode = false
-    createMainWindow(opened.length ? `${svc.url}#job=${opened[opened.length - 1]}` : svc.url)
-  }
-  if (mainWin) {
-    if (mainWin.isMinimized()) mainWin.restore()
-    mainWin.focus()
-  }
+  // A second start without the command line's or the login item's switch: the person wants the window (hidden in the tray, or none yet).
+  if (!argv.includes('--hidden') && !argv.includes(TRAY_START_ARG)) showMainWindow(opened.length ? `#job=${opened[opened.length - 1]}` : '')
+  else if (mainWin?.isVisible()) mainWin.focus()
 })
 
 app.whenReady().then(async () => {
@@ -561,7 +718,10 @@ app.whenReady().then(async () => {
     // Where the command line finds this launch: readable by this user only, gone when the app closes.
     fs.writeFileSync(controlFile, JSON.stringify({ url: svc.url, token: apiToken, pid: process.pid, hidden: hiddenMode }), { mode: 0o600 })
     const opened = openScanArgs(process.argv)
-    if (!hiddenMode) createMainWindow(opened.length ? `${svc.url}#job=${opened[opened.length - 1]}` : svc.url)
+    createTray()
+    // Started at login (--tray): the icon alone, unless this desktop has no tray to bring the window back from.
+    if (trayStart) log(`Started at login${tray ? ', in the tray' : ''}`)
+    if (!hiddenMode && !(trayStart && tray)) createMainWindow(opened.length ? `${svc.url}#job=${opened[opened.length - 1]}` : svc.url)
     notifyJobs(svc.jobs)
     svc.jobs.on((msg) => {
       if (msg.type === 'job' || msg.type === 'removed') onQueue()
@@ -583,7 +743,8 @@ app.whenReady().then(async () => {
 let closing = false
 app.on('before-quit', (e) => {
   // Quit from the menu while scans run: asked as closing the window is (AUDIT A15); the app stays as it was if not.
-  if (!closing && svc && closeAction({ active: activeCount(), confirmed: quitConfirmed, hasWindow: Boolean(mainWin) }) === 'ask') {
+  // With no window open, the tray's Quit asks in a box of its own (AUDIT F11).
+  if (!closing && svc && closeAction({ active: activeCount(), confirmed: quitConfirmed, hasWindow: Boolean(mainWin || tray) }) === 'ask') {
     e.preventDefault()
     askToQuit()
     return
@@ -598,6 +759,8 @@ app.on('before-quit', (e) => {
   closing = true
   Promise.race([svc.close(), new Promise((r) => setTimeout(r, 4000))]).finally(() => {
     engineWin?.stop()
+    // Gone from the tray at once, not left there until the pointer passes over it.
+    tray?.destroy()
     app.exit(0)
   })
 })

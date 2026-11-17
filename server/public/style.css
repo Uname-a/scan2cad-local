@@ -18,6 +18,8 @@
 .choice-list .what { display: grid; gap: 2px; }
 .prepare-bar .num { width: 5.5em; }
 .prepare-bar select { width: auto; }
+.scan-checks { border: 1px solid var(--warn); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: var(--panel); }
+.scan-checks ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .measure-list { margin: 4px 0 6px; padding-left: 22px; display: grid; gap: 2px; }
 .measure-list li::marker { color: #d6336c; font-weight: 700; }
 .measure-list li button { padding: 0 6px; margin-left: 6px; line-height: 1.4; }

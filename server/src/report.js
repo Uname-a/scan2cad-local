@@ -48,6 +48,7 @@ export function renderReport(r) {
   L.push(`- Noise (median / p90): ${n(r.qa?.noise?.median, 4)} / ${n(r.qa?.noise?.p90, 4)} mm`)
   L.push(`- Open rims: ${r.qa?.rims ?? '—'}${r.qa?.sheet ? ` · sheet gauge ${n(r.qa.sheet)} mm` : ''}`)
   for (const note of r.qa?.notes ?? []) L.push(`- ${note}`)
+  for (const c of r.scanChecks ?? []) L.push(`- **Warning:** ${c.text}`)
   L.push(`- Alignment: ${r.align?.note ?? '—'}`)
   if (r.prep?.length) {
     L.push('', '## Repairs on the mesh', '')

@@ -473,7 +473,7 @@ function renderTree(job, data) {
     .map((e) => {
       const when = `<time class="dim">${new Date(e.at).toLocaleString()}</time>`
       if (!e.instruction) return `<li>${when} — ${esc(e.changes.join('; '))}</li>`
-      const turns = e.usage ? ` · ${e.usage.turns} turns${e.usage.costKnown && e.usage.cost ? ` · ${e.usage.cost.toFixed(2)}` : ''}` : ''
+      const turns = e.usage ? ` · ${e.usage.turns} turns${e.usage.costKnown && e.usage.cost ? ` · $${e.usage.cost.toFixed(2)}` : ''}` : ''
       return `<li>${when} — asked “${esc(e.instruction)}”: ${esc(e.changes.join('; '))}${e.status !== 'met' ? ' <span class="pill warn">not fully made</span>' : ''} <span class="dim">(${esc(e.model ?? '')}${turns})</span></li>`
     })
     .join('')
@@ -919,15 +919,19 @@ function renderDetail() {
   const st = []
   if (result?.review) st.push(stat(`within ±${result.tolerance?.T} mm`, `${result.review.withinT ?? '?'} %`))
   if (result?.review?.rms !== undefined) st.push(stat('rms deviation', `${result.review.rms} mm`))
-  if (result) st.push(stat('route', result.route))
+  if (result?.route) st.push(stat('route', result.route))
   if (result?.stl) st.push(stat('STL', result.stl.manifold ? 'watertight' : 'open edges'))
   if (result?.agent?.finish?.inferred?.length) st.push(stat('inferred regions', String(result.agent.finish.inferred.length)))
   const u = job.usage || result?.agent?.usage
-  if (u) st.push(stat(job.spent?.runs > 1 ? 'model turns, last run' : 'model turns', `${u.turns}${u.costKnown && u.cost ? ` · ${u.cost.toFixed(2)}` : ''}`))
+  if (u) st.push(stat(job.spent?.runs > 1 ? 'model turns, last run' : 'model turns', `${u.turns}${u.costKnown && u.cost ? ` · $${u.cost.toFixed(2)}` : ''}`))
   // The part's whole spend, over every run and change.
-  if (job.spent?.runs > 1) st.push(stat(`model cost in all, ${job.spent.runs} runs and changes`, `${job.spent.costKnown ? '' : 'at least '}${job.spent.cost.toFixed(2)}`))
+  if (job.spent?.runs > 1) st.push(stat(`model cost in all, ${job.spent.runs} runs and changes`, `${job.spent.costKnown ? '' : 'at least '}$${job.spent.cost.toFixed(2)}`))
   if (job.status === 'changed') st.push(stat('changed after the build', `${result?.edits?.length ?? 0} change${result?.edits?.length === 1 ? '' : 's'}`))
   $('#d-stats').innerHTML = st.join('')
+  // Scan check warnings (scancheck.js): what in the scan itself may lead the model wrong, said before it models.
+  const checks = result?.scanChecks ?? []
+  $('#d-checks').hidden = !checks.length || job.status === 'running' || job.status === 'queued'
+  $('#d-checks').innerHTML = checks.length ? `<b>Scan check</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : ''
   // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
   const hint = result?.unitsHint
   $('#d-units').hidden = !hint || job.status === 'running' || job.status === 'queued'

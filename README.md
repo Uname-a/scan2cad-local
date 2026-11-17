@@ -151,6 +151,14 @@ and **Run again with these axes** rebuilds the part in that pose. Tick "Let me
 check the axes and mark the scan before modelling" in the details and a job
 waits after alignment, before any AI is used, for **Model with these axes**.
 
+**Scan check:** before modelling, a box at the top of the job says what in
+the scan may lead the model wrong: two layers of scan facing the same way a
+fraction of a millimetre apart (two passes not aligned to each other in Revo
+Scan, or the part moved), faces that should be parallel leaning apart
+(tracking drift along a long part, or a real taper), or a large face bowed.
+Tick "check the axes" when you start a job to see it before anything is
+modelled.
+
 **Prepare** under the 3D view, while a job waits for its axes or on a
 finished part: tick **Keep only inside a box** and set its sides (it is drawn
 as you type) to cut away a turntable, putty or the table; smooth the scan

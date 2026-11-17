@@ -20,6 +20,8 @@ import { partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
 import { SMOOTH, boxCuts, boxInRun, describeBox } from './prepare.js'
+import { checkScan } from './scancheck.js'
+import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
@@ -307,6 +309,9 @@ export async function runPipeline(job, ctx) {
       result.prep.push({ step: `reduced ${tri} → ≤ ${s.pipeline.maxTriangles} triangles`, held: r.json?.within ?? r.json?.tolerance ?? null })
     }
   }
+  // A sparse CAD export (densify.js): points added inside its faces, so the sections the model is read from close.
+  const dense = await densifySparse({ qa, maxTriangles: s.pipeline.maxTriangles, tryCall, log })
+  if (dense) result.prep.push(dense)
   if (result.prep.length) {
     const qa2 = (await tryCall('scan_qa', {}))?.json
     if (qa2?.noise?.median && qa?.noise?.median && qa2.noise.median > 2 * qa.noise.median) {
@@ -322,6 +327,12 @@ export async function runPipeline(job, ctx) {
     result.warnings.push(`This part is ${hint.sizeMm.join(' × ')} mm, read as millimetres because the file does not say. If the file is in inches, it is ${hint.ifInches.join(' × ')} mm: run it again in inches.`)
   }
   await tryCall('project_save', { path: path.join(outDir, `${base}_prep.bananascan`) })
+  // Scan check warnings (scancheck.js), before anything is modelled: a doubled
+  // skin from the scan's points and normals, faces out of parallel, a bowed face.
+  // The tolerance the run will hold to, chosen here so the checks weigh what they find against it.
+  const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa })
+  result.scanChecks = await checkScan({ dir: job.dir, qa, T: tol.T, tryCall, log })
+  for (const c of result.scanChecks) result.warnings.push(c.text)
   // Asked to check the axes before modelling: stop here, the scan's points
   // written for the 3D view, until the person confirms or turns them.
   if (job.checkAxes && !job.axesConfirmed) {
@@ -333,7 +344,6 @@ export async function runPipeline(job, ctx) {
     return result
   }
 
-  const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa })
   result.tolerance = tol
 
   // ---- model

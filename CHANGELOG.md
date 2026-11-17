@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Scan check warnings** before modelling: a doubled skin (two passes not
+  aligned), faces out of parallel, a bowed face; shown at the top of the
+  job and in the report. The cost on the results page has its dollar sign
+  back, and a job waiting for its axes no longer shows an empty route.
 - **Prepare the scan:** keep only what lies inside a box, smooth the scatter,
   fill holes up to a size, set in the 3D view and shown by running to the
   axes check again. A job waiting for its axes now always shows the scan's

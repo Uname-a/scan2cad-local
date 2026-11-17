@@ -151,6 +151,13 @@ and **Run again with these axes** rebuilds the part in that pose. Tick "Let me
 check the axes and mark the scan before modelling" in the details and a job
 waits after alignment, before any AI is used, for **Model with these axes**.
 
+**Prepare** under the 3D view, while a job waits for its axes or on a
+finished part: tick **Keep only inside a box** and set its sides (it is drawn
+as you type) to cut away a turntable, putty or the table; smooth the scan
+lightly or more; fill its holes up to a size. **Apply and show** runs to the
+axes check again, in seconds and with no model, so you see the scan as it
+will be modelled. The report lists what was cut away as omitted.
+
 **Measure** under the 3D view: pick Distance, Angle or Radius and Ø, then
 click two or three points on the part or the scan. Each measurement is drawn
 in the view with its value and listed under it (a distance with its X, Y and

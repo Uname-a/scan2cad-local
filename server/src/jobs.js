@@ -12,6 +12,7 @@ import { UNITS } from './units.js'
 import { compose, isIdentity } from './axes.js'
 import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
 import { brokenOf } from './broken.js'
+import { makePrepare, prepareInRun } from './prepare.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -86,10 +87,10 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, outputs, usage, spent, result, source, hintsChanged } = job
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, outputs, usage, spent, result, source, hintsChanged, prepareChanged } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame) }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged) }
   }
 
   list() {
@@ -209,6 +210,29 @@ export class JobStore {
    * Place a hint on the scan (hints.js): input in the axes the last run left
    * the part in. It is used by the next run.
    */
+  /**
+   * Prepare the scan (prepare.js): a box to keep, smoothing, holes to fill —
+   * set in the axes the last run left the part in. preview: run again to the
+   * axes check at once, so the person sees the scan as prepared before
+   * anything is modelled.
+   */
+  setPrepare(id, input, { preview = false } = {}) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    if (!job.frame) throw new Error('The scan is prepared in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
+    job.prepare = makePrepare(input, job.frame)
+    job.prepareChanged = true
+    if (!preview) {
+      this.#save(job)
+      return job
+    }
+    // To the axes check again: prepared, aligned, and shown — nothing modelled until the person says so.
+    job.checkAxes = true
+    job.axesConfirmed = false
+    return this.start(id)
+  }
+
   addHint(id, input) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
@@ -308,9 +332,9 @@ export class JobStore {
       },
     }
     try {
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], frame: job.frame, broken: job.broken ?? null }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null }
       // A run takes the hints as they are now; a change made later keeps the part's run as it was.
-      if (!request) job.hintsChanged = false
+      if (!request) job.hintsChanged = job.prepareChanged = false
       const result = request ? await this.runners.edit(spec, request, ctx) : await this.runners.run(spec, ctx)
       job.before = undefined
       if (result.frame) job.frame = result.frame

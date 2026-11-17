@@ -19,6 +19,7 @@ import { dimensionPart } from './dimensions.js'
 import { partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
+import { SMOOTH, boxCuts, boxInRun, describeBox } from './prepare.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
@@ -244,11 +245,22 @@ export async function runPipeline(job, ctx) {
       result.prep.push({ step: 'removed floating specks', islands: inspect.islands.islands })
     }
   }
-  if (s.pipeline.fillHolesUnderMm > 0 && (inspect?.holes?.holes ?? 0) > 0) {
-    const r = await tryCall('mesh_fill_holes', { size: s.pipeline.fillHolesUnderMm, patch: 'curved' })
+  // The holes to fill: the job's own size (Prepare the scan), else the settings'.
+  const fillUnder = job.prepare?.fillHolesMm ?? s.pipeline.fillHolesUnderMm
+  if (fillUnder > 0 && (inspect?.holes?.holes ?? 0) > 0) {
+    const r = await tryCall('mesh_fill_holes', { size: fillUnder, patch: 'curved' })
     if (r) {
       edited = true
-      result.prep.push({ step: `filled scan holes under ${s.pipeline.fillHolesUnderMm} mm`, holes: inspect.holes.holes, note: 'missing data patched on the mesh only; the model infers larger gaps from the part itself' })
+      result.prep.push({ step: `filled scan holes under ${fillUnder} mm`, holes: inspect.holes.holes, note: 'missing data patched on the mesh only; the model infers larger gaps from the part itself' })
+    }
+  }
+  // Smoothing the scan's scatter (Prepare the scan): sharp edges kept, each point moved a little at most.
+  const smooth = SMOOTH[job.prepare?.smooth ?? 'none']
+  if (smooth) {
+    const r = await tryCall('mesh_smooth', smooth)
+    if (r) {
+      edited = true
+      result.prep.push({ step: `smoothed the scan (${job.prepare.smooth}: no point moved more than ${smooth.limit} mm)`, note: 'scatter evened out; sharp edges kept as scanned' })
     }
   }
   if (edited) await tryCall('mesh_use_edited', {})
@@ -275,6 +287,18 @@ export async function runPipeline(job, ctx) {
   // earlier run's axes, follow the part into these.
   result.frame = frameOf(pose, MM_PER[units.units] ?? 1)
   result.hints = hintsInRun(job.hints, result.frame).map((h) => ({ ...h, used: h.kind === 'ignore' ? ignored.includes(h.id) : null }))
+  // Keep only the scan inside the box (Prepare the scan), in these axes: a turntable, putty or the table cut away.
+  const box = boxInRun(job.prepare, result.frame)
+  if (box) {
+    const b = (await call('session_state', {})).json?.scan?.bounds
+    let cut = 0
+    for (const c of boxCuts(box, b)) if (await tryCall('mesh_cut', c, { quiet: true })) cut++
+    if (cut && (await tryCall('mesh_use_edited', {}))) {
+      result.clip = box
+      result.prep.push({ step: `kept only the scan inside the box ${describeBox(box)}`, note: 'the rest cut away in Prepare the scan: omitted, not part of the part' })
+      log(`Prepare: the scan cut to the box ${describeBox(box)} (${cut} side${cut === 1 ? '' : 's'})`)
+    }
+  }
 
   const tri = result.scan?.triangles ?? 0
   if (tri > s.pipeline.maxTriangles) {

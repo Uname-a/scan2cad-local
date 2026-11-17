@@ -92,6 +92,7 @@ export function omittedOf(result) {
   const out = []
   for (const s of result?.agent?.finish?.skipped ?? []) out.push({ what: s.region, why: s.reason })
   if (result?.markers?.length) out.push({ what: `${result.markers.length} marker dot${result.markers.length === 1 ? '' : 's'}`, why: 'tracking marks, not part of the part' })
+  if (result?.clip) out.push({ what: 'the scan outside the box kept', why: 'cut away in Prepare the scan' })
   for (const h of result?.hints ?? []) if (h.kind === 'ignore' && h.used) out.push({ what: `the scan within ${h.radius} mm of (${h.point.map((v) => v.toFixed(1)).join(', ')})`, why: h.text ? `marked to ignore: ${h.text}` : 'marked to ignore' })
   return out
 }

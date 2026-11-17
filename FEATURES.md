@@ -74,6 +74,13 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   the scan, every snap is listed, and a snap further off the scan than T says
   "check it". Sizes just as near are named beside it (a Ø22 bore: M20
   clearance or a 608 bearing seat).
+- **Prepare the scan** in the 3D view, while a job waits for its axes or on a
+  finished part: keep only what lies inside a box (a turntable, putty or the
+  table cut away; the box drawn as it is set), smooth the scatter lightly or
+  more (sharp edges kept), fill holes up to a size. **Apply and show** runs
+  to the axes check again in seconds, with no model, to show the result. The
+  box stays on the same stretch of scan in other axes or units; what it cuts
+  away is listed as omitted.
 - **Measure in the 3D view:** a distance (two points, with its X, Y and Z
   parts), an angle (three points, at the middle one), or a radius and Ø
   (three points on a rim), clicked on the part or the scan's points, drawn
@@ -200,6 +207,7 @@ Found in a review of the project on 16 November 2026, after the features above w
 Nothing is open here now.
 
 Done since the review:
+- **Prepare-scan panel** (was Next 1): the box, smoothing and hole filling; reduction stays automatic, de-featuring is left to the model and hints.
 - **Measure in the 3D view** (was Next 1).
 - **Spend limit per part** (was Next 1), as a limit per run, as the turn budget is.
 - **Standard sizes in the report** (was Next 1).
@@ -224,29 +232,28 @@ Done since the review:
 
 | # | Feature | Where | From | Notes |
 |---|---|---|---|---|
-| 1 | **Prepare-scan panel**: reduce, smooth, fill holes, clipping box, de-feature, remove a turntable or putty | app | Revo, PartWeaver | With a preview, before the run. What is removed is listed as *omitted*. |
-| 2 | **Scan check warnings**: two misaligned scan skins, tracking warp | app | PartWeaver | Plain warnings before modelling, from `scan_qa` (tilt) and a check for two near-parallel skins facing the same way. |
-| 3 | **Reference parts to test against**: synthetic and real | app | PartWeaver, Here | Ground-truth CAD parts turned into scans with MetroY-like noise, markers, holes the scanner can't see and broken pieces. Plus real MetroY scans measured with calipers. Score every change against them, and compare local and cloud models on evidence, not size. |
-| 4 | **Inspection report as a PDF** | app | Revo | Colour map, callouts, target. |
-| 5 | **Open scans from the file manager, and a command line** | app | Revo, PartWeaver | Double-click or "Open with"; `scan2cad <scan> --out <folder>` for batch runs overnight. |
-| 6 | **Keep the scanner's coordinates** | app | PartWeaver | Export in the scan's original frame when asked, so parts of an assembly line up. |
-| 7 | **Pick up after a crash** | app | PartWeaver | A run or edit cut short by a crash or restart is offered again on the next start, from its last saved project. |
-| 8 | **Faster large models on GPU + RAM** | app | Here | Keep a mixture of experts' experts in RAM and the rest on the GPU (`--n-cpu-moe`). |
-| 9 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
-| 10 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
-| 11 | **Code-signed installers** | app | Here | No SmartScreen warning. |
-| 12 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
-| 13 | **More languages** | app | Revo | Revo Design ships ten. |
+| 1 | **Scan check warnings**: two misaligned scan skins, tracking warp | app | PartWeaver | Plain warnings before modelling, from `scan_qa` (tilt) and a check for two near-parallel skins facing the same way. |
+| 2 | **Reference parts to test against**: synthetic and real | app | PartWeaver, Here | Ground-truth CAD parts turned into scans with MetroY-like noise, markers, holes the scanner can't see and broken pieces. Plus real MetroY scans measured with calipers. Score every change against them, and compare local and cloud models on evidence, not size. |
+| 3 | **Inspection report as a PDF** | app | Revo | Colour map, callouts, target. |
+| 4 | **Open scans from the file manager, and a command line** | app | Revo, PartWeaver | Double-click or "Open with"; `scan2cad <scan> --out <folder>` for batch runs overnight. |
+| 5 | **Keep the scanner's coordinates** | app | PartWeaver | Export in the scan's original frame when asked, so parts of an assembly line up. |
+| 6 | **Pick up after a crash** | app | PartWeaver | A run or edit cut short by a crash or restart is offered again on the next start, from its last saved project. |
+| 7 | **Faster large models on GPU + RAM** | app | Here | Keep a mixture of experts' experts in RAM and the rest on the GPU (`--n-cpu-moe`). |
+| 8 | **Section view with a DXF**: the cut, the part's outline over the scan points | app | PartWeaver, Revo | A 2D section in the results, coloured by deviation, exported as DXF (`export_dxf`). |
+| 9 | **RAM speed read on Linux and macOS** | app | Here | Today it is assumed there. |
+| 10 | **Code-signed installers** | app | Here | No SmartScreen warning. |
+| 11 | **Camera presets and view keys** | app | PartWeaver | Fusion / SolidWorks / FreeCAD mouse styles, number keys for the standard views. |
+| 12 | **More languages** | app | Revo | Revo Design ships ten. |
 
 ### Engine (Banana Scan)
 
 | # | Feature | From | Notes |
 |---|---|---|---|
-| 14 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
-| 15 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 16 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
-| 17 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 18 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
-| 19 | PTX import (long-range scanners) | Revo, PartWeaver | |
+| 13 | **Merge several scans of one part** | Revo | Align and merge scans of each side. |
+| 14 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
+| 15 | **Unroll and flatten**: flat patterns to DXF and SVG | Revo, PartWeaver | Cylindrical unroll and the flattening of curved sheets. |
+| 16 | Roll sketches onto surfaces; planes along a path | Revo | |
+| 17 | Curvature shading of the scan; Class A and feature-aligned automatic surfaces | Revo | |
+| 18 | PTX import (long-range scanners) | Revo, PartWeaver | |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

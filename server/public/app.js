@@ -163,6 +163,63 @@ document.addEventListener('keydown', (e) => {
   }
 })
 
+// ---- Prepare the scan (server prepare.js): a box to keep, smoothing, holes
+// to fill — set while a job waits for its axes (or on a finished part), and
+// shown at once by running to that wait again.
+const BOX_FIELDS = ['pp-x0', 'pp-y0', 'pp-z0', 'pp-x1', 'pp-y1', 'pp-z1']
+let prepareJob = null
+
+function boxFromFields() {
+  const v = BOX_FIELDS.map((id) => Number($(`#${id}`).value))
+  return v.every(Number.isFinite) ? { min: v.slice(0, 3), max: v.slice(3) } : null
+}
+
+function showPrepare(job) {
+  const busy = job.status === 'running' || job.status === 'queued'
+  const can = job.canHint && !busy && $('#d-viewer-wrap').hidden === false
+  $('#v-prepare').hidden = !can
+  if (!can) return viewer?.setClipBox(null)
+  // Filled from the job when it changes; kept as typed while it is the same job.
+  if (prepareJob !== `${job.id}/${job.finished}`) {
+    prepareJob = `${job.id}/${job.finished}`
+    const p = job.prepare
+    const box = p?.box ?? null
+    $('#pp-box').checked = Boolean(box)
+    const b = box ?? viewer?.bounds()
+    if (b) BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = (i < 3 ? b.min[i] : b.max[i - 3]).toFixed(1)))
+    $('#pp-smooth').value = p?.smooth ?? 'none'
+    $('#pp-fill').value = p?.fillHolesMm ?? ''
+  }
+  $('#pp-box-fields').hidden = !$('#pp-box').checked
+  viewer?.setClipBox($('#pp-box').checked ? boxFromFields() : null)
+  const waiting = job.status === 'waiting'
+  $('#pp-apply').textContent = waiting ? 'Apply and show' : 'Apply and show (back to the axes check)'
+  $('#pp-note').textContent = job.prepareChanged && !waiting ? 'Changed since this part was built.' : waiting ? 'Runs to this check again with the scan prepared: seconds, no model.' : ''
+}
+
+$('#pp-box').onchange = () => {
+  // Starting a box: the part and scan as they stand.
+  if ($('#pp-box').checked && !BOX_FIELDS.every((id) => $(`#${id}`).value !== '')) {
+    const b = viewer?.bounds()
+    if (b) BOX_FIELDS.forEach((id, i) => ($(`#${id}`).value = (i < 3 ? b.min[i] : b.max[i - 3]).toFixed(1)))
+  }
+  if (detail) showPrepare(detail.job)
+}
+for (const id of BOX_FIELDS) $(`#${id}`).oninput = () => viewer?.setClipBox($('#pp-box').checked ? boxFromFields() : null)
+$('#pp-apply').onclick = async () => {
+  if (!detail) return
+  const finished = FINISHED.includes(detail.job.status)
+  if (finished && !confirm('Go back to the axes check with the scan prepared? The part is modelled again when you press "Model with these axes".')) return
+  const body = { box: $('#pp-box').checked ? boxFromFields() : null, smooth: $('#pp-smooth').value, fillHolesMm: $('#pp-fill').value === '' ? null : Number($('#pp-fill').value), preview: true }
+  try {
+    await api(`/api/jobs/${detail.job.id}/prepare`, { method: 'POST', body: JSON.stringify(body) })
+    prepareJob = null
+    select(detail.job.id)
+  } catch (err) {
+    $('#pp-note').textContent = err.message
+  }
+}
+
 // ---- Measuring in the 3D view (measure.js): distance, angle, radius and Ø,
 // clicked on the part or the scan; kept while the job is shown.
 let measures = []
@@ -332,6 +389,7 @@ async function showViewer(job, files, result) {
     await showAxes(job)
     showHintFields()
     showHints(job)
+    showPrepare(job)
     if (!got) return // already shown
     // Another part: its own measurements.
     measures = []
@@ -342,6 +400,10 @@ async function showViewer(job, files, result) {
       // The colours on the part say where the scan was; its points would hide them.
       $('#v-scan').checked = false
       viewer.setVisible({ model: $('#v-model').checked, scan: false })
+    } else if (!got.model && got.scan && !$('#v-scan').checked) {
+      // Only the scan to see (a job waiting for its axes): its points shown, whatever the last part left the switch at.
+      $('#v-scan').checked = true
+      viewer.setVisible({ model: $('#v-model').checked, scan: true })
     }
     showDeviation(got.deviation)
     $('#v-note').textContent = waiting
@@ -1328,6 +1390,7 @@ function renderDetailHead() {
   $('#d-bar').style.width = `${job.progress || 2}%`
   $('#d-cancel').hidden = !['running', 'queued'].includes(job.status)
   showHints(job)
+  showPrepare(job)
 }
 
 await refresh()

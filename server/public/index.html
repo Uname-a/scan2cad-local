@@ -126,6 +126,19 @@
             <button type="button" id="h-run" class="primary" hidden>Run again with the hints</button>
             <span class="dim small" id="h-note"></span>
           </div>
+          <div id="v-prepare" class="viewer-bar prepare-bar" hidden>
+            <b>Prepare</b>
+            <label class="row"><input type="checkbox" id="pp-box"> Keep only inside a box</label>
+            <span id="pp-box-fields" class="row" hidden>
+              X <input type="number" class="num" id="pp-x0" step="0.5"> to <input type="number" class="num" id="pp-x1" step="0.5">
+              Y <input type="number" class="num" id="pp-y0" step="0.5"> to <input type="number" class="num" id="pp-y1" step="0.5">
+              Z <input type="number" class="num" id="pp-z0" step="0.5"> to <input type="number" class="num" id="pp-z1" step="0.5"> mm
+            </span>
+            <label class="row">Smooth <select id="pp-smooth"><option value="none">no</option><option value="light">lightly</option><option value="medium">more</option></select></label>
+            <label class="row">Fill holes under <input type="number" class="num" id="pp-fill" min="0" max="100" step="1" placeholder="as set"> mm</label>
+            <button type="button" id="pp-apply">Apply and show</button>
+            <span class="dim small" id="pp-note"></span>
+          </div>
           <div id="v-measure" class="viewer-bar">
             <b>Measure</b>
             <select id="m-kind" aria-label="What to measure">

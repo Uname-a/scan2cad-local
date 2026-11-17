@@ -61,6 +61,8 @@ export function createViewer(el) {
   const measureGroup = new THREE.Group()
   group.add(measureGroup)
   const MEASURE = '#d6336c'
+  // The box Prepare the scan keeps: drawn while it is set.
+  let clipBox = null
 
   const draw = () => {
     sun.position.copy(camera.position)
@@ -113,6 +115,16 @@ export function createViewer(el) {
       box.union(o.geometry.boundingBox)
     }
     return box
+  }
+
+  function clearClip() {
+    if (!clipBox) return
+    group.remove(clipBox)
+    clipBox.traverse((o) => {
+      o.geometry?.dispose()
+      o.material?.dispose()
+    })
+    clipBox = null
   }
 
   function clearMeasures() {
@@ -203,6 +215,7 @@ export function createViewer(el) {
     clearHints()
     clearInferred()
     clearMeasures()
+    clearClip()
     for (const o of [model, points, marker, piece]) {
       if (!o) continue
       group.remove(o)
@@ -448,6 +461,26 @@ export function createViewer(el) {
       if (dev) paint()
       else draw()
       return Boolean(dev?.modelD)
+    },
+    /** What is shown, in the part's axes: { min, max } of the part and the scan. */
+    bounds() {
+      const b = extent()
+      return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }
+    },
+    /** Draw the box Prepare the scan keeps, { min, max } in the part's axes, or none. */
+    setClipBox(box) {
+      clearClip()
+      if (box) {
+        const b = new THREE.Box3(new THREE.Vector3(...box.min), new THREE.Vector3(...box.max))
+        const size = b.getSize(new THREE.Vector3())
+        const fill = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshBasicMaterial({ color: '#2b8a3e', transparent: true, opacity: 0.08, depthWrite: false }))
+        fill.position.copy(b.getCenter(new THREE.Vector3()))
+        const edges = new THREE.Box3Helper(b, new THREE.Color('#2b8a3e'))
+        clipBox = new THREE.Group()
+        clipBox.add(fill, edges)
+        group.add(clipBox)
+      }
+      draw()
     },
     /**
      * Draw the measurements: done [{ kind, pts, text, at, circle? }] and the

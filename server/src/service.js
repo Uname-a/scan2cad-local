@@ -381,6 +381,16 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return send(res, 400, { error: err.message })
       }
     }
+    // Prepare the scan (prepare.js): { box, smooth, fillHolesMm, preview }.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/prepare$/)
+    if (mm && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        return send(res, 200, jobs.summary(jobs.setPrepare(mm[1], b, { preview: b.preview === true })))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
     // Hints on the scan (hints.js): POST one placed in the 3D view, DELETE one by its id.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/hints(?:\/([\w-]+))?$/)
     if (mm && ((m === 'POST' && !mm[2]) || (m === 'DELETE' && mm[2]))) {

@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Prepare the scan:** keep only what lies inside a box, smooth the scatter,
+  fill holes up to a size, set in the 3D view and shown by running to the
+  axes check again. A job waiting for its axes now always shows the scan's
+  points, whatever the last part left the switch at.
 - **Measure in the 3D view:** distance, angle, and radius and Ø from three
   points on a rim, on the part or the scan. The hints and measurements are
   listed under the view, so it stays put while you click.

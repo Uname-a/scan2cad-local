@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // A diagnostics bundle (AUDIT F8, L12): one zip a client can send for support.
-// It holds a job's record, log, agent transcript and pictures, the app's logs,
-// the versions, the hardware and the settings — and no API key, encrypted key,
+// It holds a job's record, log, agent transcript and pictures, the app's logs
+// (scan2cad.log and the one rotated before it), the versions, the hardware
+// and the settings — and no API key, encrypted key,
 // token or secret of any kind. The settings go in as publicView has them, less
 // even the keys' last four characters; then every text in the bundle, the logs
 // and the transcript too, is scrubbed of what looks like a key or a token: the
@@ -262,6 +263,8 @@ export async function buildDiagnostics({ job = null, settings = null, rawSetting
 
   if (configDir) {
     addFile('app/scan2cad.log', path.join(configDir, 'scan2cad.log'), MAX_APP_LOG_BYTES)
+    // The log is rotated at 5 MB (desktop/logfile.cjs): just after, what went wrong is in the one before.
+    addFile('app/scan2cad.log.1', path.join(configDir, 'scan2cad.log.1'), MAX_APP_LOG_BYTES)
     addFile('app/llama-server.log', path.join(configDir, 'llama-server.log'), MAX_APP_LOG_BYTES)
   }
   if (engineLog?.length) addText('app/engine.log', engineLog.map((l) => `${l.t} ${l.msg}`).join('\n'))

@@ -110,6 +110,8 @@ function plantConfig(root) {
       `[12:00:04] gemini ${ENV_GEMINI} from the environment`,
     ].join('\n'),
   )
+  // The log rotated just before the failure (desktop/logfile.cjs): the one before holds secrets too.
+  fs.writeFileSync(path.join(configDir, 'scan2cad.log.1'), `[11:59:59] retry with Authorization: Bearer ${BEARER}\n[11:59:59] key ${OPENAI}\n`)
   return configDir
 }
 
@@ -122,7 +124,7 @@ test('a job bundle holds its record, log, transcript, pictures, the app log and 
   const engineToken = settings.get().engine.token
   const b = await buildDiagnostics({ job, settings, configDir, secrets: [SERVICE_TOKEN], env: { GEMINI_API_KEY: ENV_GEMINI }, engineLog: [{ t: '2026-11-17T12:00:00Z', msg: `engine page ?token=${engineToken}` }], hardware: { cpu: 'Fake CPU', cores: 8, gpus: [] } })
   const files = unzip(b.zip)
-  for (const f of ['MANIFEST.json', 'job/job.json', 'job/log.jsonl', 'job/agent/transcript.jsonl', 'job/agent/view-1763380800000-1.png', 'job/files.json', 'app/scan2cad.log', 'app/engine.log', 'app/settings.json', 'app/versions.json', 'app/hardware.json']) assert.ok(files[f], `${f} is in the bundle`)
+  for (const f of ['MANIFEST.json', 'job/job.json', 'job/log.jsonl', 'job/agent/transcript.jsonl', 'job/agent/view-1763380800000-1.png', 'job/files.json', 'app/scan2cad.log', 'app/scan2cad.log.1', 'app/engine.log', 'app/settings.json', 'app/versions.json', 'app/hardware.json']) assert.ok(files[f], `${f} is in the bundle`)
   assertClean(files)
   assert.ok(!Object.values(files).some((d) => d.includes(engineToken)), "the engine's token is scrubbed")
   // The part's own files are listed, never sent.

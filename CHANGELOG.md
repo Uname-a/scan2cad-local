@@ -5,8 +5,16 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.8.0 — 2026-11-18
 
+- **Banana Scan moved on** to afbe23a: Auto layout lays out a part whose
+  creases leave most of it one region (a channel with rounded edges) from its
+  faces, with curves down the middles of its rounds, reads a node's curves in
+  the order they run on the scan, lets go of crease curves that close nothing,
+  and cuts a cell that wraps round a bend across it. The app's sample bracket
+  goes from failing to build to 72 % of it built as a patch network (its
+  pull requests 33 to 35). A network whose patches will not sew along a curve
+  is built open there and the report says where, instead of the build failing.
 - **Bent round bars swept** (AUDIT Q5). A round bar that bends, a pegboard
   hook or a handle, is found in the scan: its round straights, followed with
   the tube trace, and its centreline read from the scan cut through its own

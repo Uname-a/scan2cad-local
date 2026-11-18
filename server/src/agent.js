@@ -16,7 +16,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { fallbackReason } from './llm.js'
+import { fallbackReason, isKeyRefused } from './llm.js'
 
 export const BLOCKED_TOOLS = new Set(['scan_open', 'session_reset', 'project_load', 'bananascan_open', 'deviation_open_reference', 'flat_open_image'])
 const IMAGE_CHAR_COST = 6000
@@ -784,7 +784,8 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
   } catch (err) {
     await closeTranscript()
     if (err.code === 'cancelled') throw err
-    return { finish, usage, stoppedBy, fallback: switched, error: err.message || String(err) }
+    // A refused key (AUDIT Q4) ends the job, not the model alone: pipeline.js stops there, its checkpoint kept.
+    return { finish, usage, stoppedBy, fallback: switched, error: err.message || String(err), ...(isKeyRefused(err) ? { keyRefused: true, model: active.label } : {}) }
   }
   await closeTranscript()
   return { finish, usage, stoppedBy, fallback: switched }

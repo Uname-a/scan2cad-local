@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The angle check (AUDIT Q2): each plane and axis of the part against the
+// scan under it, read from the part-side deviation readings, and the pairs
+// meant parallel, square, 45° or coaxial, at ±0.5°.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { angleCheck, elementsOf, leastSquares, pairWords } from '../src/angles.js'
+import { bandShares } from '../src/scanwork.js'
+import { anglesWords } from '../src/pipeline.js'
+
+const RAD = Math.PI / 180
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const unit = (a) => {
+  const l = Math.hypot(...a)
+  return a.map((x) => x / l)
+}
+
+/** A seeded scatter, so a test reads the same every time. */
+function scatter(seed, sd) {
+  let s = seed
+  return () => {
+    // Two uniforms to a normal (Box–Muller).
+    s = (s * 16807) % 2147483647
+    const u = s / 2147483647
+    s = (s * 16807) % 2147483647
+    const v = s / 2147483647
+    return sd * Math.sqrt(-2 * Math.log(u || 1e-12)) * Math.cos(2 * Math.PI * v)
+  }
+}
+
+/** Readings from samples [{ p, value }]: as deviation.js readDeviationPly gives them. */
+function readingsOf(samples) {
+  const positions = new Float32Array(3 * samples.length)
+  const values = new Float32Array(samples.length)
+  samples.forEach((s, i) => {
+    positions.set(s.p, 3 * i)
+    values[i] = s.value
+  })
+  return { count: samples.length, positions, values }
+}
+
+/**
+ * A rectangle of the part's surface (origin o, edges along eu and ev, outward
+ * normal n) sampled on a grid, each reading the scan's plane through o + shift·n
+ * with outward normal ns: positive where the part stands outside it.
+ */
+function planeSamples({ o, eu, ev, n, nu = 24, nv = 12, ns = n, q0 = o, noise = 0, seed = 7 }) {
+  const jitter = scatter(seed, noise)
+  const out = []
+  for (let i = 0; i < nu; i++) {
+    for (let j = 0; j < nv; j++) {
+      const p = o.map((x, k) => x + ((i + 0.5) / nu) * eu[k] + ((j + 0.5) / nv) * ev[k])
+      out.push({ p, value: dot(sub(p, q0), ns) + jitter() })
+    }
+  }
+  return out
+}
+
+/** A round face round axis a through c (radius R, from t0 to t1 along it, over the angles given), read against a scan cylinder along as through c. */
+function cylinderSamples({ c, a, R, t0, t1, from = 0, to = 360, as = a, bore = false, nt = 16, na = 36 }) {
+  const helper = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
+  const e1 = unit([a[1] * helper[2] - a[2] * helper[1], a[2] * helper[0] - a[0] * helper[2], a[0] * helper[1] - a[1] * helper[0]])
+  const e2 = [a[1] * e1[2] - a[2] * e1[1], a[2] * e1[0] - a[0] * e1[2], a[0] * e1[1] - a[1] * e1[0]]
+  const out = []
+  for (let i = 0; i < nt; i++) {
+    const t = t0 + ((i + 0.5) / nt) * (t1 - t0)
+    for (let j = 0; j < na; j++) {
+      const th = (from + ((j + 0.5) / na) * (to - from)) * RAD
+      const p = c.map((x, k) => x + t * a[k] + R * (Math.cos(th) * e1[k] + Math.sin(th) * e2[k]))
+      // The scan's distance from its own axis, against the radius: outside it on a boss is the part standing out.
+      const w = sub(p, c)
+      const rs = Math.hypot(...sub(w, as.map((x) => x * dot(w, as))))
+      out.push({ p, value: bore ? R - rs : rs - R })
+    }
+  }
+  return out
+}
+
+const face = (index, kind, area, centroid, dir, extra = {}) => ({ index, kind, area, centroid, ...(kind === 'plane' ? { normal: dir } : { axis: dir }), madeBy: { name: extra.by ?? 'Extrude 1' }, ...extra })
+
+test('least squares: a plane through scattered points, its coefficients and their doubt', () => {
+  const rows = []
+  const ys = []
+  for (let x = 0; x < 10; x++) for (let y = 0; y < 10; y++) {
+    rows.push([x, y, 1])
+    ys.push(0.02 * x - 0.01 * y + 3)
+  }
+  const fit = leastSquares(rows, ys)
+  assert.ok(Math.abs(fit.coef[0] - 0.02) < 1e-12 && Math.abs(fit.coef[1] + 0.01) < 1e-12 && Math.abs(fit.coef[2] - 3) < 1e-12)
+  assert.ok(fit.s < 1e-9)
+  assert.equal(leastSquares([[1, 1], [2, 2], [3, 3]], [1, 2, 3]), null, 'columns that do not fix the coefficients')
+})
+
+test('elements: coplanar faces one plane, a round face split in two one axis, slivers left out', () => {
+  const bodies = [
+    {
+      name: 'Solid 1',
+      faceList: [
+        face(0, 'plane', 100, [10, 5, 0], [0, 0, -1], { by: 'Extrude 1' }),
+        face(1, 'plane', 60, [50, 5, 0], [0, 0, -1], { by: 'Extrude 2' }),
+        face(2, 'plane', 160, [30, 5, 10], [0, 0, 1]),
+        face(3, 'plane', 0.5, [30, 5, 5], [1, 0, 0]),
+        face(4, 'cylinder', 40, [20, 10, 5], [0, 0, 1], { center: [20, 10, 5], radius: 3, side: 'bore' }),
+        face(5, 'cylinder', 40, [20, 10, 5], [0, 0, -1], { center: [20, 10, 2], radius: 3, side: 'bore' }),
+        face(6, 'torus', 9, [0, 0, 0], [0, 0, 1], { center: [0, 0, 0], radius: 1 }),
+      ],
+    },
+  ]
+  const el = elementsOf(bodies)
+  assert.deepEqual(el.map((e) => e.id), ['P1', 'P2', 'A1'])
+  const bottom = el.find((e) => e.dir[2] < 0)
+  assert.equal(bottom.faces.length, 2, 'the two bottom faces are one plane')
+  assert.deepEqual(bottom.features, ['Extrude 1', 'Extrude 2'])
+  assert.equal(bottom.area, 160)
+  assert.equal(el.find((e) => e.id === 'A1').faces.length, 2, 'the two halves of the bore are one axis')
+})
+
+/** A box 40 × 20 × 10 mm: its six faces as describe lists them. */
+const BOX = [
+  face(0, 'plane', 800, [20, 10, 0], [0, 0, -1]),
+  face(1, 'plane', 800, [20, 10, 10], [0, 0, 1]),
+  face(2, 'plane', 400, [0, 10, 5], [-1, 0, 0]),
+  face(3, 'plane', 400, [40, 10, 5], [1, 0, 0]),
+  face(4, 'plane', 200, [20, 0, 5], [0, -1, 0]),
+  face(5, 'plane', 200, [20, 20, 5], [0, 1, 0]),
+]
+
+/** The box's readings, the scan's top tilted by tiltDeg about Y (its other faces as the part), with scatter. */
+function boxReadings(tiltDeg, noise = 0.01) {
+  const k = Math.tan(tiltDeg * RAD)
+  return readingsOf([
+    ...planeSamples({ o: [0, 0, 0], eu: [40, 0, 0], ev: [0, 20, 0], n: [0, 0, -1], noise, seed: 3 }),
+    ...planeSamples({ o: [0, 0, 10], eu: [40, 0, 0], ev: [0, 20, 0], n: [0, 0, 1], ns: unit([-k, 0, 1]), q0: [20, 10, 10], noise, seed: 5 }),
+    ...planeSamples({ o: [0, 0, 0], eu: [0, 20, 0], ev: [0, 0, 10], n: [-1, 0, 0], noise, seed: 11 }),
+    ...planeSamples({ o: [40, 0, 0], eu: [0, 20, 0], ev: [0, 0, 10], n: [1, 0, 0], noise, seed: 13 }),
+    ...planeSamples({ o: [0, 0, 0], eu: [40, 0, 0], ev: [0, 0, 10], n: [0, -1, 0], noise, seed: 17 }),
+    ...planeSamples({ o: [0, 20, 0], eu: [40, 0, 0], ev: [0, 0, 10], n: [0, 1, 0], noise, seed: 19 }),
+  ])
+}
+
+test("a face against the scan: the scan's top 0.3° off reads 0.3°, within ±0.5°; the rest square", () => {
+  const a = angleCheck(elementsOf([{ name: 'Solid 1', faceList: BOX }]), boxReadings(0.3), { T: 0.1 })
+  const top = a.elements.find((e) => e.dir[2] === 1)
+  assert.ok(Math.abs(top.tiltDeg - 0.3) < 0.02, `top read ${top.tiltDeg}°`)
+  assert.equal(top.verdict, 'ok')
+  for (const e of a.elements.filter((x) => x !== top)) assert.ok(e.tiltDeg < 0.05, `${e.id} read ${e.tiltDeg}°`)
+  assert.equal(a.faces.read, 6)
+  assert.equal(a.met, true)
+  assert.equal(a.off, 0)
+  // The part's own faces are exactly square and parallel: counted, not listed.
+  assert.equal(a.pairs.exact, a.pairs.checked)
+  assert.equal(a.pairList.length, 0)
+})
+
+test('a face 0.8° off the scan is off, and keeps the part from met', () => {
+  const a = angleCheck(elementsOf([{ name: 'Solid 1', faceList: BOX }]), boxReadings(0.8), { T: 0.1 })
+  const top = a.elements[0]
+  assert.equal(top.verdict, 'off', 'the worst first')
+  assert.ok(Math.abs(top.tiltDeg - 0.8) < 0.03, `read ${top.tiltDeg}°`)
+  assert.equal(a.met, false)
+  assert.equal(a.faces.off, 1)
+  assert.match(anglesWords(a), /^1 face tilted against the scan off by more than ±0\.5°$/)
+})
+
+test('a face with too little scan under it is said unread, never guessed', () => {
+  const few = readingsOf(planeSamples({ o: [0, 0, 10], eu: [2, 0, 0], ev: [0, 2, 0], n: [0, 0, 1], nu: 3, nv: 3 }))
+  const a = angleCheck(elementsOf([{ name: 'Solid 1', faceList: BOX }]), few, { T: 0.1 })
+  assert.equal(a.faces.read, 0)
+  assert.equal(a.faces.unread, 6)
+  assert.equal(a.met, true, 'unread faces do not fail the part')
+  assert.match(a.elements.find((e) => e.dir[2] === 1).unread, /too little scan/)
+  assert.match(a.elements.find((e) => e.dir[2] === -1).unread, /no readings/)
+})
+
+test("a boss's axis against the scan's, and a bore's, each tilted 0.2°", () => {
+  const tilt = 0.2 * RAD
+  const as = unit([0, Math.sin(tilt), Math.cos(tilt)])
+  for (const side of ['boss', 'bore']) {
+    const bodies = [{ name: 'Solid 1', faceList: [face(0, 'cylinder', 300, [10, 10, 5], [0, 0, 1], { center: [10, 10, 5], radius: 5, side })] }]
+    const samples = cylinderSamples({ c: [10, 10, 5], a: [0, 0, 1], R: 5, t0: -5, t1: 5, as, bore: side === 'bore' })
+    const a = angleCheck(elementsOf(bodies), readingsOf(samples), { T: 0.1 })
+    const ax = a.elements[0]
+    assert.ok(Math.abs(ax.tiltDeg - 0.2) < 0.01, `${side}: read ${ax.tiltDeg}°`)
+    assert.equal(ax.verdict, 'ok')
+  }
+})
+
+test('pairs: nearly square on the part and square on the scan is off; leaning as the scan leans is said, not counted', () => {
+  // The box with a wall at x = 40 leaning 0.8° (its normal turned about Y): built so, while the scan stands square.
+  const lean = 0.8 * RAD
+  const n = [Math.cos(lean), 0, Math.sin(lean)]
+  const leaning = BOX.map((f) => (f.index === 3 ? { ...f, normal: n } : f))
+  const elements = () => elementsOf([{ name: 'Solid 1', faceList: leaning }])
+  const k = Math.tan(lean)
+  const up = [-Math.sin(lean), 0, Math.cos(lean)]
+  const wallAt = { o: [40 + 5 * Math.sin(lean), 0, 5 - 5 * Math.cos(lean)], eu: [0, 20, 0], ev: up.map((x) => 10 * x), n }
+  const others = [
+    ...planeSamples({ o: [0, 0, 0], eu: [40, 0, 0], ev: [0, 20, 0], n: [0, 0, -1], seed: 3 }),
+    ...planeSamples({ o: [0, 0, 10], eu: [40, 0, 0], ev: [0, 20, 0], n: [0, 0, 1], seed: 5 }),
+    ...planeSamples({ o: [0, 0, 0], eu: [0, 20, 0], ev: [0, 0, 10], n: [-1, 0, 0], seed: 11 }),
+    ...planeSamples({ o: [0, 0, 0], eu: [40, 0, 0], ev: [0, 0, 10], n: [0, -1, 0], seed: 17 }),
+    ...planeSamples({ o: [0, 20, 0], eu: [40, 0, 0], ev: [0, 0, 10], n: [0, 1, 0], seed: 19 }),
+  ]
+  // The scan square (its wall at x = 40): the leaning wall reads 0.8° off it, and off square to the rest.
+  const square = angleCheck(elements(), readingsOf([...others, ...planeSamples({ ...wallAt, ns: [1, 0, 0], q0: [40, 10, 5], seed: 13 })]), { T: 0.1 })
+  assert.equal(square.elements.find((e) => e.dir[2] > 0 && e.dir[0] > 0.9).verdict, 'off', 'the wall against the scan')
+  const wall = square.pairList.find((p) => p.verdict === 'off' && (p.a.id === 'X' || p.b.id === 'X' || p.relation === 'parallel'))
+  assert.ok(wall, JSON.stringify(square.pairList.slice(0, 4)))
+  assert.ok(Math.abs(wall.offDeg - 0.8) < 0.001)
+  assert.equal(square.met, false)
+  assert.ok(square.pairs.off >= 1)
+
+  // The scan leaning too (the wall's scan on the wall's own plane): as scanned, said, not counted against the part.
+  assert.ok(k > 0)
+  const leaned = angleCheck(elements(), readingsOf([...others, ...planeSamples({ ...wallAt, seed: 13 })]), { T: 0.1 })
+  assert.equal(leaned.pairs.off, 0, JSON.stringify(leaned.pairList.slice(0, 4)))
+  assert.ok(leaned.pairs.asScanned >= 1)
+  assert.equal(leaned.met, true)
+  assert.match(pairWords(leaned.pairList[0]), /(plane P\d \(Extrude 1\)|the [XYZ] axis) (parallel|square) to/)
+})
+
+test('pairs: a 45° face 0.15° off, coaxial bores, and a draft beyond the window left alone', () => {
+  const at = (deg) => [Math.cos(deg * RAD), 0, Math.sin(deg * RAD)]
+  const bodies = [
+    {
+      name: 'Solid 1',
+      faceList: [
+        face(0, 'plane', 800, [20, 10, 0], [0, 0, -1]),
+        face(1, 'plane', 100, [45, 10, 5], at(45.15)),
+        face(2, 'plane', 100, [-5, 10, 5], [-Math.cos(5 * RAD), 0, Math.sin(5 * RAD)]),
+        face(3, 'cylinder', 50, [10, 10, 2], [0, 0, 1], { center: [10, 10, 2], radius: 2, side: 'bore' }),
+        face(4, 'cylinder', 50, [10.05, 10, 8], [Math.sin(0.1 * RAD), 0, Math.cos(0.1 * RAD)], { center: [10.05, 10, 8], radius: 3, side: 'bore' }),
+      ],
+    },
+  ]
+  const a = angleCheck(elementsOf(bodies), null, { T: 0.1 })
+  // The 45° face, 0.15° off: with the bore 0.1° off square to the other way, its worst is 0.25°; against the X axis 0.15°.
+  const fortyFive = a.pairList.filter((p) => p.relation === '45°')
+  assert.ok(fortyFive.some((p) => p.a.id === 'P2' && Math.abs(p.offDeg - 0.25) < 0.001), JSON.stringify(fortyFive))
+  const coax = a.pairList.find((p) => p.relation === 'coaxial')
+  assert.ok(coax && Math.abs(coax.offDeg - 0.1) < 0.001 && coax.offsetMm < 0.1, JSON.stringify(coax))
+  // The 5° draft is past the 2° window: taken as meant.
+  assert.ok(!a.pairList.some((p) => [p.a.id, p.b.id].includes('P3') && p.offDeg > 2))
+  assert.equal(a.met, true, 'no scan: nothing read against it, every pair within ±0.5°')
+})
+
+test('the bands: the share of the readings within ±0.1 and ±0.25 mm, the unmeasured left out', () => {
+  const r = bandShares(new Float32Array([0.05, -0.2, 0.3, NaN, -0.09]), [0.1, 0.25])
+  assert.equal(r.measured, 4)
+  assert.equal(r.within[0.1], 50)
+  assert.equal(r.within[0.25], 75)
+  assert.deepEqual(bandShares(new Float32Array([NaN]), [0.1]), { measured: 0, within: { 0.1: null } })
+})
+
+test('a face whose scan is not flat under it — a round the part squares off — has no angle to read', () => {
+  // The top's scan a cylinder bulging 1 mm over its middle: rms far over T off any plane.
+  const round = planeSamples({ o: [0, 0, 10], eu: [40, 0, 0], ev: [0, 20, 0], n: [0, 0, 1] }).map((s) => ({ ...s, value: -((s.p[0] - 20) ** 2) / 400 + 0.5 }))
+  const a = angleCheck(elementsOf([{ name: 'Solid 1', faceList: BOX }]), readingsOf(round), { T: 0.1 })
+  const top = a.elements.find((e) => e.dir[2] === 1)
+  assert.equal(top.verdict, 'unread')
+  assert.match(top.unread, /the scan under it is not flat \(rms 0\.\d\d mm off a plane\)/)
+  assert.equal(a.met, true)
+})
+
+test('the pairs within the limit: each plane or axis listed once a relation, with its worst', () => {
+  const at = (deg) => [Math.cos(deg * RAD), 0, Math.sin(deg * RAD)]
+  const faces = [face(0, 'plane', 800, [20, 10, 0], [0, 0, -1]), face(1, 'plane', 700, [20, 10, 10], [0, 0, 1]), face(2, 'plane', 100, [45, 10, 5], at(45.15)), face(3, 'plane', 90, [-5, 10, 5], at(134.9))]
+  const a = angleCheck(elementsOf([{ name: 'Solid 1', faceList: faces }]), null, { T: 0.1 })
+  const ids = a.pairList.flatMap((p) => [p.a.id, p.b.id].filter((id) => /^[PA]/.test(id)).map((id) => `${id} ${p.relation}`))
+  assert.equal(new Set(ids).size, ids.length, JSON.stringify(a.pairList.map((p) => `${p.a.id}-${p.b.id} ${p.offDeg}`)))
+  assert.equal(a.pairList[0].offDeg, 0.25, 'the two 45° faces, 0.15° and 0.1° off, are 0.25° off square')
+})

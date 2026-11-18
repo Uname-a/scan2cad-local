@@ -131,6 +131,38 @@ export const signedDistancesApart = (cuts, { signal } = {}) => (cuts.length ? on
  */
 export const deviationSampleApart = (file, max, { signal } = {}) => once('deviationSample', { file, max }, { signal })
 
+/**
+ * The angle check (angles.js angleCheck) off the service's thread: the
+ * elements read against the part-side deviation readings in file (or the
+ * pairs alone, file null).
+ */
+export const angleCheckApart = (file, elements, opts, { signal } = {}) => once('angleCheck', { file, elements, opts }, { signal })
+
+/**
+ * The share of the scan within each band, from the scan-side deviation
+ * readings (deviation-scan.ply): { measured, within: { [band]: percent } }.
+ */
+export const bandSharesApart = (file, bands, { signal } = {}) => once('bandShares', { file, bands }, { signal })
+
+/** bandShares on readings already read: values NaN where a reading does not count. */
+export function bandShares(values, bands) {
+  const hits = bands.map(() => 0)
+  let measured = 0
+  for (const v of values) {
+    if (!Number.isFinite(v)) continue
+    measured++
+    const a = Math.abs(v)
+    bands.forEach((b, i) => {
+      if (a <= b) hits[i]++
+    })
+  }
+  const within = {}
+  bands.forEach((b, i) => {
+    within[b] = measured ? Number(((100 * hits[i]) / measured).toFixed(1)) : null
+  })
+  return { measured, within }
+}
+
 // The work, in the worker: each takes the worker's state and the call's arguments.
 const WORK = {
   async open(st, { file }) {
@@ -167,6 +199,15 @@ const WORK = {
   async signedDistances(st, { cuts }) {
     const { chainPolygons, signedDistances } = await import('./sections.js')
     return cuts.map(({ points, part }) => signedDistances(points, chainPolygons(part)))
+  },
+  async angleCheck(st, { file, elements, opts }) {
+    const { angleCheck } = await import('./angles.js')
+    const readings = file ? (await import('./deviation.js')).readDeviationPly(file) : null
+    return angleCheck(elements, readings, opts)
+  },
+  async bandShares(st, { file, bands }) {
+    const { readDeviationPly } = await import('./deviation.js')
+    return bandShares(readDeviationPly(file).values, bands)
   },
   async deviationSample(st, { file, max }) {
     const { readDeviationPly } = await import('./deviation.js')

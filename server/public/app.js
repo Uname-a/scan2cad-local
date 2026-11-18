@@ -1649,6 +1649,12 @@ $('#d-fail').addEventListener('click', async (e) => {
   const what = e.target.closest('button[data-fail]')?.dataset.fail
   if (!what || !detail) return
   if (what === 'settings') return openSettings('model')
+  // A run the provider refused the key of kept its checkpoint (AUDIT Q4): trying again picks up there.
+  if (what === 'again' && detail.job.interrupted?.keyRefused) {
+    return api(`/api/jobs/${detail.job.id}/resume`, { method: 'POST' })
+      .then(() => select(detail.job.id))
+      .catch(fail)
+  }
   if (what === 'engine') {
     const b = e.target.closest('button')
     b.disabled = true
@@ -1678,6 +1684,12 @@ function renderDetail() {
 
   const st = []
   if (result?.review) st.push(stat(t('within ±{T} mm', { T: result.tolerance?.T }), `${result.review.withinT ?? '?'} %`))
+  // The tolerable band beside T (AUDIT Q3), and the ideal band where T was widened past it.
+  const bands = result?.bands
+  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) st.push(stat(t('within ±{T} mm, the ideal', { T: bands.ideal.mm }), `${bands.ideal.pct ?? '?'} %`))
+  if (bands?.tolerable) st.push(stat(t('within ±{T} mm, tolerable', { T: bands.tolerable.mm }), `${bands.tolerable.pct ?? '?'} %`))
+  const ang = result?.angles
+  if (ang) st.push(stat(t('angles within ±{deg}°', { deg: ang.limitDeg }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all')))
   if (result?.review?.rms !== undefined) st.push(stat(t('rms deviation'), `${result.review.rms} mm`))
   if (result?.route) st.push(stat(t('route'), result.route))
   if (result?.stl) st.push(stat('STL', result.stl.manifold ? t('watertight') : t('open edges')))
@@ -1697,7 +1709,9 @@ function renderDetail() {
   const cut = job.interrupted
   $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
   if (cut && !$('#d-resume').hidden) {
-    $('#d-resume').innerHTML = cut.paused
+    $('#d-resume').innerHTML = cut.keyRefused
+      ? `<span>${t('The AI provider <b>refused the key</b>. Set a new one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+      : cut.paused
       ? `<span>${t('This run is <b>paused</b>. Its checkpoint is kept: resume it to carry on from there.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Resume'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.cancelled
       ? `<span>${t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`

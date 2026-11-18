@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import { describeHint } from './hints.js'
 import { nameOf } from './standards.js'
 import { reportBrand } from './settings.js'
+import { elementWords, pairWords } from './angles.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
@@ -25,7 +26,7 @@ export function renderReport(r, { brand = null } = {}) {
   }
   if (r.status === 'target_reached') {
     const t = r.review.target
-    L.push(`The score meets the plan's target — ${n(t.got, 1)} % of the scan within ±${n(t.tolerance ?? r.tolerance?.T)} mm against ${n(t.target, 0)} % — but the plan's verdict is still open: ${t.next ?? 'see below'}`, '')
+    L.push(`The score meets the plan's target — ${n(t.got, 1)} % of the scan within ±${n(t.tolerance ?? r.tolerance?.T)} mm against ${n(t.target, 0)} % — but the plan's verdict is still open: ${r.angles?.off ? `${r.angles.off} angle${r.angles.off === 1 ? '' : 's'} off by more than ±${r.angles.limitDeg}° (see "Angles")${t.next ? `; ${t.next}` : ''}` : (t.next ?? 'see below')}`, '')
   }
   L.push('| | |', '|---|---|')
   L.push(`| Scan | ${r.scanFile} — ${r.scan?.triangles ?? '—'} triangles, ${n(r.scan?.size, 1)} mm across |`)
@@ -34,6 +35,14 @@ export function renderReport(r, { brand = null } = {}) {
   if (r.units) L.push(`| Units | ${r.units.units}${r.units.units !== 'mm' ? ', scaled to mm on opening' : ''} (${r.units.from}) |`)
   L.push(`| Tolerance T | ±${n(r.tolerance?.T)} mm (${r.tolerance?.why ?? ''}) |`)
   L.push(`| Within T | ${n(r.review?.withinT, 1)} % of the scan${f?.withinT !== undefined ? ` (model reported ${n(f.withinT, 1)} %${f.tolerance && Number(f.tolerance) !== Number(r.tolerance?.T) ? ` within its own ±${n(f.tolerance)} mm` : ''})` : ''} |`)
+  // The engineer's two bands (AUDIT Q3), on the deviation readings: the ideal where T was widened past it, and the tolerable.
+  const b = r.bands
+  if (b) {
+    const bands = [Number(r.tolerance?.T) !== b.ideal.mm ? `±${n(b.ideal.mm)} mm (ideal): ${n(b.ideal.pct, 1)} %` : null, `±${n(b.tolerable.mm)} mm (tolerable): ${n(b.tolerable.pct, 1)} %`].filter(Boolean)
+    L.push(`| Bands | ${bands.join(' · ')} of the scan's ${b.measured} readings |`)
+    if (b.part) L.push(`| — of the part's surface | ±${n(b.ideal.mm)} mm: ${n(b.part.ideal, 1)} % · ±${n(b.tolerable.mm)} mm: ${n(b.part.tolerable, 1)} % of ${b.part.measured} points spread evenly over it, where the scan is near |`)
+  }
+  if (r.angles) L.push(`| Angles | ${r.angles.off ? `**${r.angles.off} off by more than ±${r.angles.limitDeg}°**` : `all within ±${r.angles.limitDeg}°`} — ${r.angles.faces.read} of ${r.angles.faces.checked} planes and axes read against the scan; ${r.angles.pairs.checked} pairs parallel, square, 45° or coaxial (see "Angles") |`)
   L.push(`| RMS / p95 | ${n(r.review?.rms)} / ${n(r.review?.p95)} mm |`)
   L.push(`| Missing / excess volume | ${n(r.review?.missing?.volume, 1)} / ${n(r.review?.excess?.volume, 1)} mm³ |`)
   if (r.stl) L.push(`| STL check | ${r.stl.manifold ? 'watertight' : 'NOT watertight'}, ${r.stl.triangles} triangles, ${n(r.stl.volume, 2)} mm³${r.stl.bodyVolume ? ` (solid ${n(r.stl.bodyVolume, 2)} mm³)` : ''} |`)
@@ -128,6 +137,25 @@ export function renderReport(r, { brand = null } = {}) {
     if (pv.omitted?.length) {
       L.push('Omitted from the scan, not part of the part:', '')
       for (const o of pv.omitted) L.push(`- ${o.what} — ${o.why}`)
+      L.push('')
+    }
+  }
+  const a = r.angles
+  if (a) {
+    // Each plane and axis against the scan under it, then the pairs meant parallel, square, 45° or coaxial (angles.js, AUDIT Q2).
+    const deg = (x) => (typeof x === 'number' ? `${n(x, 3)}°` : '—')
+    const word = { ok: 'ok', off: '**off**', unread: 'not read', 'as-scanned': 'as the scan has it', look: 'check it' }
+    L.push('## Angles', '', `Each flat face and round face's axis against the scan under it, read from the deviation readings on it; then every pair within ${a.windowDeg}° of parallel, square, 45° or coaxial — with each other and with the part's X, Y and Z — against the exact angle. Limit ±${a.limitDeg}°. ${a.off ? `**${a.off} off**: the part is not met until they are within it.` : 'All within it.'}`, '')
+    L.push(`Planes and axes: ${a.faces.checked}, ${a.faces.read} read against the scan (${a.faces.ok} within ±${a.limitDeg}°, ${a.faces.off} off), ${a.faces.unread} with too little scan to read. Pairs: ${a.pairs.checked}, ${a.pairs.exact} exact, ${a.pairs.ok - a.pairs.exact} within ±${a.limitDeg}°, ${a.pairs.off} off${a.pairs.asScanned ? `, ${a.pairs.asScanned} off as the scan has them` : ''}${a.pairs.look ? `, ${a.pairs.look} off with no scan to say` : ''}.`, '')
+    const read = a.elements.filter((e) => e.verdict !== 'unread').slice(0, 20)
+    if (read.length) {
+      L.push('| Face | Where (x, y, z mm) | Against the scan | ± | Readings | |', '|---|---|---|---|---|---|')
+      for (const e of read) L.push(`| ${elementWords(e).replace(/\|/g, '\\|')}${e.diameter ? ` Ø${n(e.diameter, 2)}` : ''} | ${e.at.map((x) => n(x, 1)).join(', ')} | ${deg(e.tiltDeg)} | ${deg(e.seDeg)} | ${e.readings} | ${word[e.verdict]} |`)
+      L.push('')
+    }
+    if (a.pairList.length) {
+      L.push('| Pair | Off on the part | Off on the scan | |', '|---|---|---|---|')
+      for (const p of a.pairList.slice(0, 20)) L.push(`| ${pairWords(p).replace(/\|/g, '\\|')}${p.offsetMm !== undefined ? ` (axes ${n(p.offsetMm, 3)} mm apart)` : ''} | ${deg(p.offDeg)} | ${deg(p.scanOffDeg)} | ${word[p.verdict]} |`)
       L.push('')
     }
   }

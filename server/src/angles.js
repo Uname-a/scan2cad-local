@@ -1,0 +1,381 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The angle check (AUDIT Q2): the part's flat faces and round faces' axes,
+// each against the scan under it, then nominally parallel, square, 45° and
+// coaxial pairs against each other and against the part's X, Y and Z axes,
+// all at ±0.5°.
+//
+// A face against the scan: the part-side deviation readings
+// (deviation-reference.ply, a reading per sample spread over the part, the
+// scan's signed distance from it) that lie on the face are fitted with the
+// face's own shape tilted — a plane's readings with a + b·u + c·v over the
+// plane, a cylinder's with its axis moved and turned. The slope is the angle
+// between the face and the scan's surface under it, read without fitting
+// the scan itself: the readings already hold the scan's distance from the
+// face. Faces the readings barely touch are said unread, never guessed.
+//
+// Coplanar flat faces count as one plane, and the faces of one round face
+// split in two as one axis. Faces under MIN_AREA are left out.
+
+export const ANGLE_LIMIT_DEG = 0.5
+/** How far off parallel, square or 45° a pair may lie and still be taken as meant to be so. */
+export const PAIR_WINDOW_DEG = 2
+export const MIN_AREA = 2
+/** How near its plane a reading must lie to be on it, mm (the readings sit on the part's surface). */
+const ON_PLANE = 0.005
+/** How near its cylinder: a round face is read off its tessellation, a chord's depth off the true surface. */
+const ON_CYLINDER = 0.05
+const MIN_READINGS = 12
+/** The most a slope may be in doubt (one standard error, degrees) and still be read. */
+const MAX_SE_DEG = 0.2
+const DEG = 180 / Math.PI
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k]
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const len = (a) => Math.hypot(a[0], a[1], a[2])
+const unit = (a) => scale(a, 1 / (len(a) || 1))
+const r3 = (x, d = 3) => Number(x.toFixed(d))
+
+/** Two unit vectors square to n, right-handed: u × v = n. */
+export function basisOf(n) {
+  const helper = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
+  const u = unit(cross(n, helper))
+  return [u, cross(n, u)]
+}
+
+/** How far a point lies from a line through p along unit d. */
+const lineDistance = (p, d, q) => {
+  const w = sub(q, p)
+  return len(sub(w, scale(d, dot(w, d))))
+}
+
+/**
+ * The planes and axes of the bodies, as reverse.body.describe lists their
+ * faces: [{ id, kind: 'plane' | 'axis', dir, point, radius?, side?, area,
+ * faces: [{ body, index }], features }], largest first.
+ */
+export function elementsOf(bodies, { minArea = MIN_AREA } = {}) {
+  const planes = []
+  const axes = []
+  for (const b of bodies ?? []) {
+    for (const f of b.faceList ?? []) {
+      if (!(f.area >= minArea)) continue
+      const ref = { body: b.name ?? b.id, index: f.index }
+      const feature = f.madeBy?.name ?? null
+      const into = (g) => {
+        g.faces.push(ref)
+        g.area += f.area
+        if (feature && !g.features.includes(feature)) g.features.push(feature)
+        if (f.area > g.largest) Object.assign(g, { largest: f.area, at: f.centroid })
+      }
+      if (f.kind === 'plane' && Array.isArray(f.normal) && Array.isArray(f.centroid)) {
+        const n = unit(f.normal)
+        // One plane: facing the same way (a face's normal points out of the part), and in it.
+        const g = planes.find((p) => dot(p.dir, n) > 1 - 1e-9 && Math.abs(dot(sub(f.centroid, p.point), p.dir)) < 1e-3)
+        if (g) into(g)
+        else planes.push({ kind: 'plane', dir: n, point: f.centroid, area: f.area, largest: f.area, at: f.centroid, faces: [ref], features: feature ? [feature] : [] })
+      } else if (f.kind === 'cylinder' && Array.isArray(f.axis) && Array.isArray(f.center) && f.radius > 0) {
+        const a = unit(f.axis)
+        const g = axes.find((p) => Math.abs(dot(p.dir, a)) > 1 - 1e-9 && lineDistance(p.point, p.dir, f.center) < 1e-3 && Math.abs(p.radius - f.radius) < 1e-3)
+        if (g) into(g)
+        else axes.push({ kind: 'axis', dir: a, point: f.center, radius: f.radius, side: f.side ?? null, area: f.area, largest: f.area, at: f.centroid ?? f.center, faces: [ref], features: feature ? [feature] : [] })
+      }
+    }
+  }
+  const named = (list, letter) =>
+    list
+      .sort((x, y) => y.area - x.area)
+      .map(({ largest: _l, ...e }, i) => ({ id: `${letter}${i + 1}`, ...e }))
+  return [...named(planes, 'P'), ...named(axes, 'A')]
+}
+
+/**
+ * Least squares, rows · coef ≈ ys: { coef, cov, s (the residuals' standard
+ * deviation), residuals }, or null when the rows do not fix the coefficients.
+ */
+export function leastSquares(rows, ys) {
+  const k = rows[0]?.length ?? 0
+  const n = rows.length
+  if (n <= k) return null
+  // The normal equations, beside the identity to invert them in the same pass.
+  const m = Array.from({ length: k }, () => new Float64Array(2 * k + 1))
+  for (let r = 0; r < n; r++) {
+    const row = rows[r]
+    for (let i = 0; i < k; i++) {
+      for (let j = 0; j < k; j++) m[i][j] += row[i] * row[j]
+      m[i][2 * k] += row[i] * ys[r]
+    }
+  }
+  for (let i = 0; i < k; i++) m[i][k + i] = 1
+  const scaleOf = Math.max(...m.map((row, i) => Math.abs(row[i])), 1e-30)
+  for (let c = 0; c < k; c++) {
+    let p = c
+    for (let r = c + 1; r < k; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r
+    if (Math.abs(m[p][c]) < 1e-12 * scaleOf) return null
+    ;[m[c], m[p]] = [m[p], m[c]]
+    const piv = m[c][c]
+    for (let j = 0; j <= 2 * k; j++) m[c][j] /= piv
+    for (let r = 0; r < k; r++) {
+      if (r === c || !m[r][c]) continue
+      const f = m[r][c]
+      for (let j = 0; j <= 2 * k; j++) m[r][j] -= f * m[c][j]
+    }
+  }
+  const coef = m.map((row) => row[2 * k])
+  const residuals = new Float64Array(n)
+  let ss = 0
+  for (let r = 0; r < n; r++) {
+    let y = 0
+    for (let i = 0; i < k; i++) y += rows[r][i] * coef[i]
+    residuals[r] = ys[r] - y
+    ss += residuals[r] ** 2
+  }
+  const s2 = ss / (n - k)
+  const cov = m.map((row) => Array.from(row.subarray(k, 2 * k), (v) => v * s2))
+  return { coef, cov, s: Math.sqrt(s2), residuals }
+}
+
+/** Fitted, then fitted again without the readings far off it (the scan of an edge round, a neighbouring wall), twice. */
+export function robustFit(rows, ys) {
+  let fit = leastSquares(rows, ys)
+  for (let pass = 0; pass < 2 && fit; pass++) {
+    const abs = Array.from(fit.residuals, Math.abs).sort((a, b) => a - b)
+    const mad = abs[Math.floor(abs.length / 2)] * 1.4826
+    const limit = Math.max(3 * mad, 0.005)
+    const keep = []
+    for (let i = 0; i < rows.length; i++) if (Math.abs(fit.residuals[i]) <= limit) keep.push(i)
+    if (keep.length === rows.length || keep.length < MIN_READINGS) break
+    rows = keep.map((i) => rows[i])
+    ys = keep.map((i) => ys[i])
+    fit = leastSquares(rows, ys)
+  }
+  return fit ? { ...fit, n: rows.length } : null
+}
+
+/**
+ * Each element against the scan under it, from the part-side readings
+ * ({ positions, values, count }: values the scan's signed distance, positive
+ * where the part stands outside it, NaN where no scan is near). Adds to
+ * each: scan { readings, tiltDeg, seDeg, rms, dir } — dir the scan's normal
+ * or axis — or unread, why not.
+ */
+export function measureElements(elements, readings, { T = 0.1 } = {}) {
+  const { positions: P, values: V, count } = readings
+  // Readings further off than this are another surface's scan, not this face's.
+  const cap = Math.max(1, 5 * T)
+  // The scan under a face further off its own best plane than this (rms) is another shape — a round the part squares
+  // off, a step — and its tilt is no angle of the face's.
+  const flatLimit = Math.max(T, 0.05)
+  for (const e of elements) {
+    const rows = []
+    const ys = []
+    let near = 0
+    if (e.kind === 'plane') {
+      const n = e.dir
+      const [u, v] = basisOf(n)
+      const [ox, oy, oz] = e.point
+      for (let i = 0; i < count; i++) {
+        const x = P[3 * i] - ox
+        const y = P[3 * i + 1] - oy
+        const z = P[3 * i + 2] - oz
+        if (Math.abs(x * n[0] + y * n[1] + z * n[2]) > ON_PLANE) continue
+        near++
+        const d = V[i]
+        if (!Number.isFinite(d) || Math.abs(d) > cap) continue
+        rows.push([x * u[0] + y * u[1] + z * u[2], x * v[0] + y * v[1] + z * v[2], 1])
+        ys.push(d)
+      }
+      const fit = rows.length >= MIN_READINGS ? robustFit(rows, ys) : null
+      if (!fit) {
+        e.unread = near ? 'too little scan under it' : 'no readings on it'
+        continue
+      }
+      // The scan's surface is the face moved in by each reading: its normal n + a·u + b·v.
+      const [a, b] = fit.coef
+      const tilt = Math.atan(Math.hypot(a, b)) * DEG
+      const se = Math.sqrt((fit.cov[0][0] + fit.cov[1][1]) / 2) * DEG
+      if (!(se <= MAX_SE_DEG)) {
+        e.unread = 'too small or too scattered to read its angle'
+        continue
+      }
+      if (fit.s > flatLimit) {
+        e.unread = `the scan under it is not flat (rms ${fit.s.toFixed(2)} mm off a plane): no angle to read — the deviation shows where it differs`
+        continue
+      }
+      e.scan = { readings: fit.n, tiltDeg: tilt, seDeg: se, rms: fit.s, dir: unit(add(n, add(scale(u, a), scale(v, b)))) }
+    } else {
+      const ax = e.dir
+      const [e1, e2] = basisOf(ax)
+      const R = e.radius
+      // Outward from the axis on a boss, into it on a bore: the scan's distance from the axis grows by −d on a boss, d in a bore.
+      const way = e.side === 'bore' ? 1 : -1
+      const [ox, oy, oz] = e.point
+      for (let i = 0; i < count; i++) {
+        const w = [P[3 * i] - ox, P[3 * i + 1] - oy, P[3 * i + 2] - oz]
+        const t = dot(w, ax)
+        const r = sub(w, scale(ax, t))
+        const rl = len(r)
+        if (Math.abs(rl - R) > ON_CYLINDER) continue
+        near++
+        const d = V[i]
+        if (!Number.isFinite(d) || Math.abs(d) > cap) continue
+        const c = dot(r, e1) / rl
+        const s = dot(r, e2) / rl
+        rows.push([1, c, s, t * c, t * s])
+        ys.push(way * d)
+      }
+      const fit = rows.length >= MIN_READINGS ? robustFit(rows, ys) : null
+      if (!fit) {
+        e.unread = near ? 'too little scan round it' : 'no readings on it'
+        continue
+      }
+      const [, , , c3, c4] = fit.coef
+      const tilt = Math.atan(Math.hypot(c3, c4)) * DEG
+      const se = Math.sqrt((fit.cov[3][3] + fit.cov[4][4]) / 2) * DEG
+      if (!(se <= MAX_SE_DEG)) {
+        e.unread = 'too short or too little of its round scanned to read its axis'
+        continue
+      }
+      if (fit.s > flatLimit) {
+        e.unread = `the scan round it is not round (rms ${fit.s.toFixed(2)} mm off a cylinder): no axis to read — the deviation shows where it differs`
+        continue
+      }
+      e.scan = { readings: fit.n, tiltDeg: tilt, seDeg: se, rms: fit.s, dir: unit(add(ax, add(scale(e1, c3), scale(e2, c4)))) }
+    }
+  }
+  return elements
+}
+
+const DATUMS = [
+  { id: 'X', kind: 'datum', dir: [1, 0, 0] },
+  { id: 'Y', kind: 'datum', dir: [0, 1, 0] },
+  { id: 'Z', kind: 'datum', dir: [0, 0, 1] },
+]
+
+/** The angle between two features, degrees, 0 to 90: planes by their normals, axes and lines by their directions. */
+function featureAngle(A, B, a = A.dir, b = B.dir) {
+  const phi = Math.acos(Math.min(1, Math.abs(dot(a, b)))) * DEG
+  // A plane against a line: square to it when its normal runs along the line.
+  return (A.kind === 'plane') !== (B.kind === 'plane') ? 90 - phi : phi
+}
+
+/**
+ * Pairs that are nearly parallel, square or at 45° (within PAIR_WINDOW_DEG),
+ * each against the exact angle, on the part and on the scan where both are
+ * read. Planes and axes pair with each other and with the part's X, Y and Z.
+ * verdict: ok (within ±limit), off (further, and the scan does not lean so),
+ * as-scanned (further, and the scan leans as the part does), look (further,
+ * and the scan cannot say).
+ */
+export function pairsOf(elements, { T = 0.1, limit = ANGLE_LIMIT_DEG, window = PAIR_WINDOW_DEG } = {}) {
+  const all = [...elements, ...DATUMS]
+  const out = []
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) {
+      const A = all[i]
+      const B = all[j]
+      if (A.kind === 'datum' && B.kind === 'datum') continue
+      const datum = A.kind === 'datum' || B.kind === 'datum'
+      const psi = featureAngle(A, B)
+      // Against an axis of the part: a plane square to it or at 45°, an axis along it or at 45° (square to one is along another).
+      const nominals = datum ? (A.kind === 'plane' || B.kind === 'plane' ? [90, 45] : [0, 45]) : [0, 45, 90]
+      const nominal = nominals.find((x) => Math.abs(psi - x) <= window)
+      if (nominal === undefined) continue
+      const off = Math.abs(psi - nominal)
+      let relation = nominal === 0 ? 'parallel' : nominal === 90 ? 'square' : '45°'
+      let offset = null
+      if (A.kind === 'axis' && B.kind === 'axis' && nominal === 0) {
+        offset = lineDistance(A.point, A.dir, B.point)
+        if (offset <= Math.max(0.5, 5 * T)) relation = 'coaxial'
+      }
+      const sa = A.kind === 'datum' ? A.dir : A.scan?.dir
+      const sb = B.kind === 'datum' ? B.dir : B.scan?.dir
+      const scanOff = sa && sb ? Math.abs(featureAngle(A, B, sa, sb) - nominal) : null
+      const verdict = off <= limit ? 'ok' : scanOff === null ? 'look' : Math.abs(off - scanOff) <= limit ? 'as-scanned' : 'off'
+      out.push({ a: A.id, b: B.id, relation, nominal, offDeg: off, scanOffDeg: scanOff, ...(offset !== null ? { offsetMm: offset } : {}), verdict })
+    }
+  }
+  return out
+}
+
+const RANK = { off: 0, look: 1, 'as-scanned': 2, ok: 3 }
+
+/**
+ * The whole check: the elements measured against the readings (when there
+ * are any), the pairs, and the verdict. Returns { limitDeg, windowDeg, met,
+ * off, faces: { checked, read, ok, off, unread }, pairs: { checked, exact,
+ * ok, off, asScanned, look }, elements, pairList } — elements and pairList
+ * plain to write, every number rounded, the exact pairs counted but not listed.
+ */
+export function angleCheck(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DEG, listPairs = 40 } = {}) {
+  if (readings?.count) measureElements(elements, readings, { T })
+  for (const e of elements) e.verdict = e.scan ? (e.scan.tiltDeg <= limit ? 'ok' : 'off') : 'unread'
+  const pairs = pairsOf(elements, { T, limit })
+  const exact = (p) => p.offDeg < 0.001 && p.verdict === 'ok'
+  const count = (v) => pairs.filter((p) => p.verdict === v).length
+  const faces = {
+    checked: elements.length,
+    read: elements.filter((e) => e.scan).length,
+    ok: elements.filter((e) => e.verdict === 'ok').length,
+    off: elements.filter((e) => e.verdict === 'off').length,
+    unread: elements.filter((e) => e.verdict === 'unread').length,
+  }
+  const pairCounts = { checked: pairs.length, exact: pairs.filter(exact).length, ok: count('ok'), off: count('off'), asScanned: count('as-scanned'), look: count('look') }
+  const off = faces.off + pairCounts.off
+  const ids = new Map(elements.map((e) => [e.id, e]))
+  // Every pair off is listed; of those within the limit, each plane or axis once a relation (parallel, square, 45°, coaxial), with its worst.
+  const shown = new Set()
+  const listed = pairs
+    .filter((p) => !exact(p))
+    .sort((x, y) => RANK[x.verdict] - RANK[y.verdict] || y.offDeg - x.offDeg)
+    .filter((p) => {
+      if (p.verdict !== 'ok') return true
+      const own = [p.a, p.b].filter((id) => !DATUMS.some((d) => d.id === id)).map((id) => `${id} ${p.relation}`)
+      if (own.some((k) => shown.has(k))) return false
+      own.forEach((k) => shown.add(k))
+      return true
+    })
+    .slice(0, listPairs + count('off') + count('as-scanned') + count('look'))
+  const plainElement = (e) => ({
+    id: e.id,
+    kind: e.kind,
+    features: e.features,
+    faces: e.faces.length,
+    faceList: e.faces.slice(0, 8),
+    area: r3(e.area, 1),
+    at: e.at.map((x) => r3(x, 2)),
+    dir: e.dir.map((x) => r3(x, 5)),
+    ...(e.radius ? { diameter: r3(2 * e.radius, 3) } : {}),
+    ...(e.scan ? { readings: e.scan.readings, tiltDeg: r3(e.scan.tiltDeg), seDeg: r3(e.scan.seDeg), rms: r3(e.scan.rms, 4) } : { unread: e.unread ?? 'no scan readings' }),
+    verdict: e.verdict,
+  })
+  const name = (id) => {
+    const e = ids.get(id)
+    return e ? { id, kind: e.kind, features: e.features, at: e.at.map((x) => r3(x, 2)) } : { id, kind: 'datum' }
+  }
+  return {
+    limitDeg: limit,
+    windowDeg: PAIR_WINDOW_DEG,
+    met: off === 0,
+    off,
+    faces,
+    pairs: pairCounts,
+    elements: elements.map(plainElement).sort((x, y) => RANK[x.verdict] - RANK[y.verdict] || (y.tiltDeg ?? -1) - (x.tiltDeg ?? -1)),
+    pairList: listed.map((p) => ({ ...p, a: name(p.a), b: name(p.b), offDeg: r3(p.offDeg), scanOffDeg: p.scanOffDeg === null ? null : r3(p.scanOffDeg), ...(p.offsetMm !== undefined ? { offsetMm: r3(p.offsetMm) } : {}) })),
+  }
+}
+
+/** One element or datum in words: "plane P3 (Extrude 2)", "the X axis". */
+export function elementWords(e) {
+  if (!e || e.kind === 'datum') return `the ${e?.id ?? '?'} axis`
+  const what = e.kind === 'plane' ? 'plane' : 'axis'
+  return `${what} ${e.id}${e.features?.length ? ` (${e.features.slice(0, 2).join(', ')})` : ''}`
+}
+
+/** A pair in words: "plane P3 (Extrude 2) square to the Z axis". */
+export function pairWords(p) {
+  const rel = p.relation === 'coaxial' ? 'coaxial with' : p.relation === 'parallel' ? 'parallel to' : p.relation === 'square' ? 'square to' : 'at 45° to'
+  return `${elementWords(p.a)} ${rel} ${elementWords(p.b)}`
+}

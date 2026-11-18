@@ -70,9 +70,9 @@ test('settings refuse an unknown provider and clamp the step budget', () => {
   assert.equal(s.get().llm.maxSteps, 70)
 })
 
-test('tolerance: given beats sheet metal beats noise', () => {
+test('tolerance: given beats noise; a sheet-metal guess widens nothing by itself (AUDIT Q3, tolerance.test.js)', () => {
   assert.equal(chooseTolerance({ jobTolerance: 0.05, qa: { sheet: {} } }).T, 0.05)
-  assert.equal(chooseTolerance({ qa: { sheet: { gauge: {} } } }).T, 0.2)
+  assert.equal(chooseTolerance({ qa: { sheet: { gauge: { p5: 1.45, p50: 1.5, p95: 1.6 } } } }).T, 0.1)
   assert.equal(chooseTolerance({ qa: { noise: { median: 0.06 } } }).T, 0.18)
   assert.equal(chooseTolerance({ qa: { noise: { median: 0.004 } } }).T, 0.1)
 })

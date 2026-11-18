@@ -50,6 +50,21 @@ export function isRetryable(err) {
 /** A model name the provider does not know: OpenRouter and others say so with a 400, not a 404. */
 const UNKNOWN_MODEL = /\bmodel\b.*\b(not (a )?valid|not found|does not exist|doesn't exist|unknown|not available|not supported)\b|\b(unknown|invalid|no such|not (a )?valid) model\b|no endpoints found/i
 
+/** What providers say when they refuse a key with a 400 (Google's "API key not valid") or in words alone. */
+const KEY_REFUSED = /\bapi[ _-]?key\b.{0,40}\b(expired|invalid|not valid|revoked|incorrect|disabled|deactivated|refused|rejected)\b|\b(invalid|incorrect|expired|revoked)\b.{0,20}\b(api[ _-]?key|auth(entication)? token|credentials)\b|\bunauthori[sz]ed\b|no auth credentials|authentication (failed|error)/i
+
+/**
+ * Whether the provider refused the key (AUDIT Q4): a 401 or 403, or a 400 that says the key is wrong — from any
+ * provider. Not a rate limit, the model declining, nor a cancel.
+ */
+export function isKeyRefused(err) {
+  if (!err || err.name === 'AbortError' || err.code === 'cancelled' || err.refusal) return false
+  const status = Number(err.status)
+  if (status === 401 || status === 403) return true
+  if (status === 429 || status >= 500) return false
+  return (status === 400 || !status) && err instanceof LlmError && KEY_REFUSED.test(err.message ?? '')
+}
+
 /**
  * Why a failed call, its retries spent, should hand the run to the fallback model (AUDIT F6), or null when it should
  * not: a provider down (5xx, 408), rate-limited past its wait (429), unreachable or too slow, a key refused (401,
@@ -60,7 +75,7 @@ export function fallbackReason(err) {
   if (err.refusal) return 'refused'
   const status = Number(err.status)
   if (status === 429) return 'rate-limited'
-  if (status === 401 || status === 403) return 'key refused'
+  if (isKeyRefused(err)) return 'key refused'
   if (status === 404 || (status === 400 && UNKNOWN_MODEL.test(err.message))) return 'model not found'
   if (status >= 500 || status === 408) return 'down'
   if (isRetryable(err)) return 'unreachable'
@@ -139,9 +154,12 @@ async function openAiChat(cfg, { system, messages, tools, signal }) {
   }
   if (!res.ok || data.error) {
     const msg = data.error?.message || data.error || raw.slice(0, 300)
-    throw new LlmError(`${res.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`, {
-      status: res.status,
-      retryable: res.status >= 500 || res.status === 429 || res.status === 408,
+    // An error inside a 200 (OpenRouter passes the upstream's on): its own code, where it gives one, is the status.
+    const code = Number(data.error?.code)
+    const status = res.ok && code >= 400 && code < 600 ? code : res.status
+    throw new LlmError(`${status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`, {
+      status,
+      retryable: status >= 500 || status === 429 || status === 408,
       retryAfterMs: retryAfterMs(res.headers.get('retry-after')),
     })
   }

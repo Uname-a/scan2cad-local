@@ -13,7 +13,8 @@ import { classifyInputs } from './meshprep.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart } from './cloudwork.js'
 import { closeOpenChains, compareScore, profileCombos, solidRegions } from './profile.js'
 import { drillScanHoles } from './scanholes.js'
-import { openScanApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
+import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
@@ -60,14 +61,46 @@ export function cloudMadeFiles(inputDir, cloudFile) {
   return [path.join(inputDir, `${stem}-points.stl`), path.join(inputDir, `${stem}-closed.stl`)]
 }
 
-/** T from the user, the settings, or the scan: sheet metal 0.2, else 3 σ of the scan, at least 0.1. */
+/** The engineer's bands (AUDIT Q3): ±0.1 mm ideal, ±0.25 mm tolerable (what printing holds). */
+export const IDEAL_T = 0.1
+export const TOLERABLE_T = 0.25
+
+/**
+ * Whether scan_qa's two skins are sheet metal: an even gauge no thicker than
+ * 3 mm (scan_qa says "Thin walls" otherwise), on a scan, not a CAD export —
+ * a printed or moulded part's thin walls read as two skins too. Returns the
+ * gauge (p50, mm) or null.
+ */
+export function sheetMetal(qa) {
+  const g = qa?.sheet?.gauge
+  if (!g || !(g.p50 > 0)) return null
+  if (qa?.tessellation?.cad) return null
+  const noise = Number(qa?.noise?.median) || 0
+  const even = g.p95 <= 1.5 * g.p5 + 2 * noise && g.p50 <= 3
+  return even ? g.p50 : null
+}
+
+/**
+ * T from the user, the settings, or the scan: ±0.1 mm, the ideal, unless the
+ * scan's own scatter is wider (3 σ of its noise, rounded up to 0.01 mm): then
+ * that, and said. A sheet-metal guess widens nothing by itself.
+ */
 export function chooseTolerance({ jobTolerance, defaultTolerance, qa }) {
   const given = Number(jobTolerance) || Number(defaultTolerance)
   if (given > 0) return { T: given, why: 'given' }
-  if (qa?.sheet) return { T: 0.2, why: 'sheet metal (scan_qa found two skins at a constant gauge)' }
   const noise = Number(qa?.noise?.median) || 0
-  const T = Math.max(0.1, Math.round(3 * noise * 100) / 100)
-  return { T, why: `3 σ of the scan's noise (${noise} mm), at least 0.1` }
+  const three = Math.ceil(Number((3 * noise * 100).toFixed(6))) / 100
+  const gauge = sheetMetal(qa)
+  const skins = qa?.sheet?.gauge?.p50
+  const sheet = gauge
+    ? `sheet metal, ${Number(gauge.toFixed(2))} mm gauge`
+    : skins > 0
+      ? `the two skins scan_qa found ${Number(skins.toFixed(2))} mm apart are thin walls, not sheet metal (${qa?.tessellation?.cad ? 'a CAD export' : 'an uneven or thick gauge'})`
+      : ''
+  if (three > IDEAL_T) {
+    return { T: three, widened: true, why: `wider than the ideal ±${IDEAL_T} mm: the scan's own scatter is ${Number(noise.toFixed(4))} mm (3 σ = ${three} mm), more than ±${IDEAL_T} mm can hold${sheet ? `; ${sheet}` : ''}` }
+  }
+  return { T: IDEAL_T, why: `the ideal ±${IDEAL_T} mm; the scan's scatter (3 σ = ${three} mm) needs no more${sheet ? `; ${sheet}` : ''}` }
 }
 
 function writeJson(dir, name, data) {
@@ -203,11 +236,15 @@ async function runJob(job, ctx) {
     await call('session_reset', { discard: true })
     await call('project_load', { path: resume.project, discard: true })
     log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    let kept = false
     try {
       return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
+    } catch (err) {
+      kept = keepsCheckpoint(err)
+      throw err
     } finally {
-      // Cancelled: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
-      if (!signal?.aborted) dropCheckpoint(job.dir)
+      // Cancelled, or stopped by a refused key: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
+      if (!signal?.aborted && !kept) dropCheckpoint(job.dir)
     }
   }
 
@@ -311,7 +348,7 @@ async function runJob(job, ctx) {
   writeJson(job.dir, 'qa.json', qa)
   const inspect = (await tryCall('mesh_inspect', {}))?.json ?? null
   if (inspect) writeJson(job.dir, 'inspect.json', inspect)
-  result.qa = { noise: qa?.noise, rims: qa?.rims?.count, sheet: qa?.sheet?.gauge?.p50 ?? null, tiltDeg: qa?.thickness?.tiltDeg, notes: qa?.notes }
+  result.qa = { noise: qa?.noise, rims: qa?.rims?.count, sheet: sheetMetal(qa), tiltDeg: qa?.thickness?.tiltDeg, notes: qa?.notes }
 
   // ---- repair: the scan's own defects, before any measuring
   stage('repair', 16)
@@ -470,12 +507,25 @@ async function runJob(job, ctx) {
   result.tolerance = tol
   // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
   writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
+  let kept = false
   try {
     return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null })
+  } catch (err) {
+    kept = keepsCheckpoint(err)
+    throw err
   } finally {
-    // Cancelled: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
-    if (!signal?.aborted) dropCheckpoint(job.dir)
+    // Cancelled, or stopped by a refused key: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
+    if (!signal?.aborted && !kept) dropCheckpoint(job.dir)
   }
+}
+
+/** A run stopped by a refused key (AUDIT Q4) keeps its checkpoint: Run again picks up once a new key is set. */
+export const keepsCheckpoint = (err) => err?.code === 'key-refused'
+
+/** The plain words for a refused key: what happened, and what to do. */
+export function keyRefusedMessage(model, error) {
+  const said = String(error ?? '').split('\n')[0].slice(0, 200)
+  return `The AI provider refused the key for ${model}${said ? ` (${said})` : ''}. Set a new key in Settings → AI model, then run it again: it picks up where it stopped.`
 }
 
 /** Turns of modelling between checkpoints. */
@@ -563,6 +613,17 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     result.agent = { model: llm.label, usage: addedUsage(before, agent.usage), finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null, fallback: agent.fallback ?? null }
     if (agent.fallback) result.warnings.push(`${agent.fallback.from} failed at turn ${agent.fallback.turn} (${agent.fallback.reason}: ${agent.fallback.error}): the fallback model, ${agent.fallback.to}, carried on from there.`)
     spendWarnings(result, agent, s.llm.maxCostUsd)
+    // A refused key (AUDIT Q4) stops the job: never the built-in route quietly in the model's place. The fallback
+    // model, set up and allowed, has had its turn already (agent.js askModel, said in the log). The checkpoint is
+    // saved as the model left the part, so Run again picks up from there with the new key.
+    if (agent.keyRefused) {
+      const turns = (before?.turns ?? 0) + (agent.usage?.turns ?? 0)
+      const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
+      if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns, usage: addedUsage(before, agent.usage) })
+      const message = keyRefusedMessage(agent.model ?? llm.label, agent.error)
+      log(`Stopped: ${message}`)
+      throw Object.assign(new Error(message), { code: 'key-refused' })
+    }
     if (agent.error) {
       result.warnings.push(`The model stopped: ${agent.error}`)
       log(`Agent stopped: ${agent.error}`)
@@ -657,7 +718,7 @@ export function spendWarnings(result, agent, maxCostUsd) {
 }
 
 /** What a run makes in the job folder, beside out/ — written again by every run. */
-const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json']
+const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json', 'angles.json']
 
 /**
  * Clear what the last run made before a new one: every file in out/ (the
@@ -783,7 +844,7 @@ export async function runEdit(job, request, ctx) {
   const from = request.revert ? asBuilt : project
   if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : 'This job has no Banana Scan project to change.')
   // Warnings of the export are made again; the run's own stay.
-  result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w))
+  result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w) && !/off by more than ±[\d.]+°: the part is not met/.test(w))
   const call = (tool, args) => engine.call(tool, args, { signal })
   const tryCall = async (tool, args, { quiet = false } = {}) => {
     try {
@@ -843,6 +904,7 @@ export async function runEdit(job, request, ctx) {
       },
       context: instructionMessage({ job, result, tree, instruction: request.instruction, maxSteps }),
     })
+    if (agent.keyRefused) throw Object.assign(new Error(keyRefusedMessage(agent.model ?? chosen.llm.label, agent.error).replace(/then run it again: it picks up where it stopped.$/, 'then ask again.')), { code: 'key-refused' })
     if (agent.error) throw new Error(`The model stopped: ${agent.error}`)
     const fin = agent.finish
     if (!fin && agent.stoppedBy === 'spend') throw new Error(`The spend limit ($${Number(s.llm.maxCostUsd).toFixed(2)} a run) stopped the model at $${agent.usage.cost.toFixed(2)} before it finished: nothing was changed. Raise it in Settings → AI model to go further.`)
@@ -1007,6 +1069,10 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   result.deviationMap = await deviationReadings({ dir, T, tryCall, log })
   // Each face: measured, partial or inferred, from those readings (provenance.js).
   result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
+  // The engineer's two bands (AUDIT Q3) on the same readings: ±0.1 mm ideal, ±0.25 mm tolerable.
+  result.bands = await toleranceBands({ dir, T, log })
+  // Each flat face and axis against the scan, and the pairs meant parallel, square or coaxial (angles.js, AUDIT Q2).
+  result.angles = await checkAngles({ dir, T, result, tryCall, log })
   // Each hole and boss beside the nearest standard size (standards.js); a replacement piece still hidden.
   result.standards = await standardSizes({ tryCall, T, log })
   // Sections across X, Y and Z (sections.js): the outline over the scan, for the results page, the report and CAD.
@@ -1021,9 +1087,12 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   // Three outcomes, never rounded up: met (the plan's whole verdict), target
   // reached (the score meets the plan's target, and the verdict lists what is
   // still open — said in the report), or not done.
+  // A face or a pair further off than ±0.5° (angles.js) keeps the part from "met": the score may still reach its target.
   const target = result.review?.target
   const reached = Boolean(target && Number(target.got) >= Number(target.target))
-  result.status = isMet(target) ? 'done' : reached ? 'target_reached' : 'not_done'
+  const anglesOff = result.angles?.off > 0
+  result.status = isMet(target) && !anglesOff ? 'done' : reached ? 'target_reached' : 'not_done'
+  if (anglesOff) result.warnings.push(`${anglesWords(result.angles)}: the part is not met until they are within ±${result.angles.limitDeg}°.`)
   // Changed after the build, by hand or in words: the person's changes outrank
   // the scan, so the part is "changed", not judged by a scan its changes leave
   // on purpose. What the scan check reads now is kept beside it.
@@ -1063,6 +1132,83 @@ export async function deviationReadings({ dir, T, tryCall, log = () => {} }) {
   if (!out.scan && !out.reference) return null
   if (out.scan) log(`Deviation readings: ${out.scan.measured} on the scan, ${out.scan.withinTolerancePct} % within ±${T} mm`)
   return out
+}
+
+/**
+ * The share of the scan within the ideal band, the tolerable band and T,
+ * from the scan-side readings deviationReadings wrote — and the same of the
+ * part's surface, from the part-side readings, spread evenly over it (a CAD
+ * export's vertices crowd its curves, so its share of the scan leans on them):
+ * { measured, ideal: { mm, pct }, tolerable: { mm, pct }, T: { mm, pct },
+ * part: { measured, ideal, tolerable } | null }, or null.
+ */
+export async function toleranceBands({ dir, T, log = () => {} }) {
+  const file = path.join(dir, 'deviation-scan.ply')
+  if (!fs.existsSync(file)) return null
+  try {
+    const { measured, within } = await bandSharesApart(file, [IDEAL_T, TOLERABLE_T, T])
+    if (!measured) return null
+    const out = { measured, ideal: { mm: IDEAL_T, pct: within[IDEAL_T] }, tolerable: { mm: TOLERABLE_T, pct: within[TOLERABLE_T] }, T: { mm: T, pct: within[T] }, part: null }
+    const partFile = path.join(dir, 'deviation-reference.ply')
+    if (fs.existsSync(partFile)) {
+      const p = await bandSharesApart(partFile, [IDEAL_T, TOLERABLE_T])
+      if (p.measured) out.part = { measured: p.measured, ideal: p.within[IDEAL_T], tolerable: p.within[TOLERABLE_T] }
+    }
+    log(`Bands: ${out.ideal.pct} % of the scan within ±${IDEAL_T} mm (ideal), ${out.tolerable.pct} % within ±${TOLERABLE_T} mm (tolerable)${out.part ? `; of the part's surface ${out.part.ideal} % and ${out.part.tolerable} %` : ''}`)
+    return out
+  } catch (err) {
+    log(`The bands could not be read: ${err.message}`)
+    return null
+  }
+}
+
+/** The angle check's outcome in a phrase: "2 faces and 1 pair off by more than ±0.5°". */
+export function anglesWords(a) {
+  const parts = []
+  if (a.faces.off) parts.push(`${a.faces.off} face${a.faces.off === 1 ? '' : 's'} tilted against the scan`)
+  if (a.pairs.off) parts.push(`${a.pairs.off} pair${a.pairs.off === 1 ? '' : 's'} meant parallel, square or coaxial`)
+  return `${parts.join(' and ')} off by more than ±${a.limitDeg}°`
+}
+
+/**
+ * The angle check (angles.js) after the deviation readings: the part's
+ * planes and axes read from reverse.body.describe, measured against the
+ * part-side readings in a worker, written to angles.json. Returns the
+ * summary with the lists cut short for result.json, or null.
+ */
+export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
+  const t0 = Date.now()
+  const r = await tryCall('reverse_body_describe', { edges: false }, { quiet: true })
+  let json = r?.json
+  // A long answer is saved whole beside the part, and the answer says where: read there, then taken away.
+  if (json?.truncated && typeof json.file === 'string' && path.resolve(json.file).startsWith(path.resolve(dir) + path.sep)) {
+    try {
+      json = JSON.parse(fs.readFileSync(json.file, 'utf8'))
+    } catch {
+      json = null
+    }
+    fs.rmSync(r.json.file, { force: true })
+  }
+  // The bodies held against the scan: a replacement piece's whole part, else every closed solid.
+  const wanted = new Set(result.broken?.whole ? [result.broken.whole] : (result.bodyCheck ?? []).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
+  const bodies = (json?.bodies ?? []).filter((b) => wanted.has(b.name))
+  const elements = elementsOf(bodies)
+  if (!elements.length) {
+    log('Angle check: no flat face or axis to read')
+    return null
+  }
+  const file = path.join(dir, 'deviation-reference.ply')
+  let a
+  try {
+    a = await angleCheckApart(fs.existsSync(file) ? file : null, elements, { T, limit: ANGLE_LIMIT_DEG })
+  } catch (err) {
+    log(`Angle check: not read (${err.message})`)
+    return null
+  }
+  fs.writeFileSync(path.join(dir, 'angles.json'), JSON.stringify(a, null, 1))
+  const said = a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`
+  log(`Angle check: ${a.faces.read} of ${a.faces.checked} planes and axes read against the scan, ${a.pairs.checked - a.pairs.exact} pairs not exactly parallel, square or coaxial; ${said} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+  return { ...a, elements: a.elements.slice(0, 40), pairList: a.pairList.slice(0, 40) }
 }
 
 /**

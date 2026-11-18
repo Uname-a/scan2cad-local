@@ -123,6 +123,9 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     { k: t('Within ±{T} mm', { T: num(T) }), v: `${num(rv.withinT, 1)} %`, s: `${t('of the scan')} · ${r.tolerance?.why ?? ''}` },
     { k: t('RMS / 95th percentile'), v: `${num(rv.rms)} / ${num(rv.p95)} mm`, s: t('distance from the scan to the part') },
     { k: t('Material missing / extra'), v: `${num(rv.missing?.volume, 1)} / ${num(rv.excess?.volume, 1)} mm³`, s: t('{missing} % / {extra} % of the volume', { missing: num(rv.missing?.share, 2), extra: num(rv.excess?.share, 2) }) },
+    // The tolerable band beside T (AUDIT Q3), and the angle check (Q2).
+    r.bands?.tolerable ? { k: t('Within ±{T} mm, tolerable', { T: num(r.bands.tolerable.mm) }), v: `${num(r.bands.tolerable.pct, 1)} %`, s: Number(T) !== r.bands.ideal.mm ? t('±{T} mm, the ideal: {pct} %', { T: num(r.bands.ideal.mm), pct: num(r.bands.ideal.pct, 1) }) : t('of the scan') } : null,
+    r.angles ? { k: t('Angles, ±{deg}°', { deg: num(r.angles.limitDeg, 1) }), v: r.angles.off ? tn(r.angles.off, '{n} off', '{n} off') : t('All within'), s: t('{read} planes and axes read, {pairs} pairs', { read: r.angles.faces.read, pairs: r.angles.pairs.checked }), tone: r.angles.off ? 'bad' : 'ok' } : null,
     prov ? { k: t('Surface measured'), v: `${num(prov.backedPct, 1)} %`, s: t('inferred {pct} % — no scan behind it', { pct: num(prov.inferredPct, 1) }) } : null,
     r.stl ? { k: t('Solid'), v: r.stl.manifold ? t('Watertight') : t('Not watertight'), s: `${num(r.stl.bodyVolume ?? r.stl.volume, 1)} mm³`, tone: r.stl.manifold ? 'ok' : 'bad' } : null,
   ].filter(Boolean)
@@ -163,6 +166,28 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     H.push(`<h2>${esc(t('Sections through the middle'))}</h2>`)
     for (const x of mids) H.push(`<figure>${sectionSvg(x, { width: 680 }).replace('<svg ', '<svg style="width:100%;height:auto" ')}</figure>`)
     H.push(`<p class="note">${esc(t("The part's outline over the scan cut at the same plane, each scan point coloured by its distance from it on the ±T scale above. Each is in the results as a DXF."))}</p>`)
+  }
+
+  // The angle check (angles.js): each plane and axis against the scan, then the pairs meant parallel, square, 45° or coaxial.
+  const ang = r.angles
+  if (ang && (ang.elements.length || ang.pairList.length)) {
+    const deg = (x) => (typeof x === 'number' ? `${num(x, 3)}°` : '—')
+    const word = { ok: t('within'), off: t('off'), unread: t('not read'), 'as-scanned': t('as the scan has it'), look: t('check it') }
+    const what = (e) => (e?.kind === 'datum' || !e ? t('the {axis} axis', { axis: e?.id ?? '?' }) : `${e.kind === 'plane' ? t('plane {id}', { id: e.id }) : t('axis {id}', { id: e.id })}${e.features?.length ? ` (${e.features.slice(0, 2).join(', ')})` : ''}`)
+    const REL = { parallel: t('parallel to'), square: t('square to'), '45°': t('at 45° to'), coaxial: t('coaxial with') }
+    H.push(`<h2>${esc(t('Angles: ±{deg}°', { deg: num(ang.limitDeg, 1) }))}</h2><p class="note">${esc(t("Each flat face and each round face's axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part's axes, against the exact angle.", { window: num(ang.windowDeg, 0) }))}</p>`)
+    const read = ang.elements.filter((e) => e.verdict !== 'unread').slice(0, 12)
+    if (read.length) {
+      H.push(`<table><thead><tr><th>${esc(t('Face'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th><th class="n">${esc(t('Against the scan'))}</th><th class="n">±</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
+      for (const e of read) H.push(`<tr><td>${esc(what(e))}${e.diameter ? ` Ø${num(e.diameter, 2)}` : ''}</td><td>${at(e.at)}</td><td class="n">${deg(e.tiltDeg)}</td><td class="n">${deg(e.seDeg)}</td><td class="${e.verdict === 'off' ? 'warning' : ''}">${esc(word[e.verdict])}</td></tr>`)
+      H.push('</tbody></table>')
+    }
+    const pairs = ang.pairList.slice(0, 12)
+    if (pairs.length) {
+      H.push(`<table><thead><tr><th>${esc(t('Pair'))}</th><th class="n">${esc(t('Off on the part'))}</th><th class="n">${esc(t('Off on the scan'))}</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
+      for (const p of pairs) H.push(`<tr><td>${esc(`${what(p.a)} ${REL[p.relation]} ${what(p.b)}`)}</td><td class="n">${deg(p.offDeg)}</td><td class="n">${deg(p.scanOffDeg)}</td><td class="${p.verdict === 'off' ? 'warning' : ''}">${esc(word[p.verdict])}</td></tr>`)
+      H.push('</tbody></table>')
+    }
   }
 
   // Sizes against standards.

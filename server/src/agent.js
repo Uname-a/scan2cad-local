@@ -687,7 +687,7 @@ export async function runAgent(opts) {
         // than fail the job. A context that overflows again and again, fresh each time, is too small for the part.
         if (!isContextOverflow(err) || signal?.aborted) throw err
         record({ overflow: String(err.message).slice(0, 500), chars })
-        if (++overflows > 2) throw new Error(`The model's context is too small for this part, even after starting afresh (${firstLine(err.message)}). Give the model a larger context, or choose another model.`)
+        if (++overflows > 2) throw new Error(`The model's context is too small for this part, even after starting afresh (${firstLine(err.message)}). Give the model a larger context, or choose another model.`, { cause: err })
         learnSmaller(chars)
         await handOver({ overflowed: true })
         continue

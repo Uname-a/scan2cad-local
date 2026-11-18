@@ -37,7 +37,7 @@ function findSlicers({ platform = process.platform, env = process.env, isFile = 
     }
     // Cura installs under a folder named for its version: the newest.
     for (const r of roots) {
-      let dirs = []
+      let dirs
       try {
         dirs = listDir(r).filter((d) => /^UltiMaker Cura \d/i.test(d)).sort().reverse()
       } catch {

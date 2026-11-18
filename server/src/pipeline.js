@@ -267,7 +267,7 @@ async function runJob(job, ctx) {
   }
   if (cloud) {
     stage('wrap', 10)
-    let w = null
+    let w
     const [splatFile, closedFile] = cloudMadeFiles(inputDir, picked.cloud)
     try {
       w = await wrapCloud({ cloud, call, tryCall, log })
@@ -696,8 +696,8 @@ export async function waitForBodies(call, { log = () => {}, signal, busyMs = SET
   const start = now()
   let said = false
   let idleSince = null
-  let check = null
-  let refused = null
+  let check
+  let refused
   for (;;) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
     const left = busyMs - (now() - start)
@@ -804,7 +804,7 @@ export async function runEdit(job, request, ctx) {
   try {
     await waitForBodies(call, { log, signal })
   } catch (err) {
-    if (err.code === 'no_solid') throw new Error(`The saved project opened but built no closed solid (${err.found}): nothing was changed.`)
+    if (err.code === 'no_solid') throw new Error(`The saved project opened but built no closed solid (${err.found}): nothing was changed.`, { cause: err })
     throw err
   }
   let changes

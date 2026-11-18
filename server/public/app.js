@@ -2077,7 +2077,7 @@ async function submitFiles(fileList) {
       await api(`/api/jobs/${job.id}?forever`, { method: 'DELETE' }).catch(() => {})
       if (selected === job.id) clearDetail()
       await refresh()
-      throw new Error(t('{name} was not uploaded: {error}', { name: scan.name, error: err.message }))
+      throw new Error(t('{name} was not uploaded: {error}', { name: scan.name, error: err.message }), { cause: err })
     }
   }
   $('#next-desc').value = ''

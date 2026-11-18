@@ -62,7 +62,7 @@ function client(port, token) {
   const headers = token ? { 'x-scan2cad-token': token } : {}
   const call = async (p, opt = {}) => {
     // A request the app drops (a file read as a finishing job writes it) is tried again, a few times.
-    let r = null
+    let r
     for (let attempt = 1; ; attempt++) {
       try {
         r = await fetch(base + p, { ...opt, headers: { 'content-type': 'application/json', ...headers, ...(opt.headers ?? {}) } })
@@ -70,7 +70,7 @@ function client(port, token) {
         r.body_ = ct.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer())
         break
       } catch (err) {
-        if (attempt >= 4 || (opt.method && opt.method !== 'GET')) throw new Error(`${opt.method ?? 'GET'} ${p}: ${err.message}${err.cause ? ` (${err.cause.code ?? err.cause.message})` : ''}`)
+        if (attempt >= 4 || (opt.method && opt.method !== 'GET')) throw new Error(`${opt.method ?? 'GET'} ${p}: ${err.message}${err.cause ? ` (${err.cause.code ?? err.cause.message})` : ''}`, { cause: err })
         await new Promise((res) => setTimeout(res, 3000))
       }
     }

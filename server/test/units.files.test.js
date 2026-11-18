@@ -68,7 +68,6 @@ test('no source file carries a raw control character', () => {
         if (!['node_modules', 'vendor', 'build'].includes(e.name)) walk(p)
       } else if (/\.(js|cjs|mjs|html|css|json|nsh|yml)$/.test(e.name)) {
         const text = fs.readFileSync(p, 'utf8')
-        // eslint-disable-next-line no-control-regex
         if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) bad.push(path.relative(root, p))
       }
     }

@@ -730,7 +730,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     // A section of the part over the scan (sections.js), as a picture or a DXF for CAD.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/sections\/(XY|XZ|YZ)\/(\d+)\.(svg|dxf)$/)
     if (mm && m === 'GET') {
-      let list = []
+      let list
       try {
         list = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(mm[1]), 'sections.json'), 'utf8'))
       } catch {

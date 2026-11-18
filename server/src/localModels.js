@@ -431,7 +431,7 @@ export async function downloadVerified(url, dest, { size, sha256, onBytes = () =
           if (!out || stallN >= o.maxStallReconnects) throw err
           why = 'dropped'
         }
-        if (why === 'gave-up') throw new Error(`The download of ${name} kept stopping: ${o.maxStallReconnects + 1} connections in a row. Try again to resume.`)
+        if (why === 'gave-up') throw new Error(`The download of ${name} kept stopping: ${o.maxStallReconnects + 1} connections in a row. Try again to resume.`, { cause: err })
       } finally {
         clearInterval(timer)
       }
@@ -1006,7 +1006,7 @@ export class LmStudio {
     const bin = this.binary()
     if (!bin) return []
     const r = await run(bin, ['ls', '--json'])
-    let list = []
+    let list
     try {
       list = JSON.parse(r.out)
     } catch {

@@ -20,7 +20,7 @@ export function sizeOf(p) {
   if (st.isFile()) return st.size
   if (!st.isDirectory()) return 0
   let n = 0
-  let names = []
+  let names
   try {
     names = fs.readdirSync(p)
   } catch {

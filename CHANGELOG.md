@@ -5,8 +5,13 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.7.0 — 2026-11-18
 
+- **Banana Scan moved on** to 0dc13e0: Auto layout closes an open crease
+  graph into patches, and patches can meet curvature-continuous (G2) where
+  the kernel allows (its pull request 32); Wrap onto a free-form scanned
+  region (pull request 30); and the scan reduced before its pinning passes
+  (pull request 31).
 - **Angles checked** (AUDIT Q2). Each flat face and each axis of the part
   is read against the scan under it, and the faces and axes meant parallel,
   square, at 45° or coaxial are held to the exact angle: ±0.5°, listed per

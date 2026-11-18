@@ -299,6 +299,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       llmLocal: Boolean(PROVIDERS[llm.provider]?.local) || isLocalUrl(base),
       engine: await engineState(),
       inbox: { folder: inbox.folder, running: Boolean(inbox.timer) },
+      queue: jobs.queueState(),
       dataDir: DATA_DIR,
       jobsDir: JOBS_DIR,
       configDir: CONFIG_DIR,
@@ -662,6 +663,42 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const name = `${(job?.name ?? 'part').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_')}_section-${s.plane}-${s.level}.dxf`
       res.writeHead(200, { 'Content-Type': mm[4] === 'svg' ? 'image/svg+xml' : 'application/dxf', ...outFileHeaders(`section.${mm[4]}`), ...(mm[4] === 'dxf' ? { 'Content-Disposition': `attachment; filename="${name}"` } : {}) })
       return res.end(body)
+    }
+    // The queue (jobs.js): GET its state; POST { paused } to hold or release it, { runAt: "HH:MM" } to hold it until then.
+    if (p === '/api/queue' && (m === 'GET' || m === 'POST')) {
+      try {
+        return send(res, 200, m === 'GET' ? jobs.queueState() : jobs.setQueue(await readJson(req)))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    // A job waiting in the queue moved: { id, to: "up" | "down" | "top" | "bottom" | position (1 is next) }.
+    if (p === '/api/queue/move' && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        return send(res, 200, jobs.move(String(b.id), b.to))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    // Old parts' working files to the trash (jobs.js cleanJobs): { days, transcripts, pictures, checkpoints, readings, inputs, dryRun },
+    // each left out taken from the settings' clean-up rules.
+    if (p === '/api/cleanup' && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        return send(res, 200, jobs.cleanup(b, { dryRun: b.dryRun === true }))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    // Pause the run under way at its next safe point, its checkpoint kept (jobs.pause); /resume picks it up.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/pause$/)
+    if (mm && m === 'POST') {
+      try {
+        return send(res, 200, jobs.summary(jobs.pause(mm[1])))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
     }
     // Pick up what the app's stopping cut short: a run from its checkpoint, a change in its words (jobs.resume).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/resume$/)

@@ -60,6 +60,9 @@ export const DEFAULTS = {
     token: '',
   },
   inbox: { enabled: true, folder: '' },
+  /** Old parts' working files moved to the trash (jobs.js cleanJobs), once a day: off unless switched on. After `days` days,
+   *  each kind switched on goes; the outputs, job.json and the log always stay. readings: the 3D view's deviation colours; inputs: the scans as given. */
+  cleanup: { enabled: false, days: 30, transcripts: true, pictures: true, checkpoints: true, readings: false, inputs: false },
   /** The AI model's setup (setup.html, run by the installer or on first start): done, and what was chosen. */
   setup: { done: false, choice: null, at: null },
   /** The app's language: auto (this computer's, else English) or one of public/i18n.js LANGUAGES.
@@ -89,6 +92,7 @@ const RANGES = {
   'pipeline.maxTriangles': [20_000, 50_000_000],
   'pipeline.fillHolesUnderMm': [0, 1000],
   'pipeline.defaultTolerance': [0.001, 100],
+  'cleanup.days': [1, 3650],
 }
 /** The settings that are one of a few words. */
 const CHOICES = {

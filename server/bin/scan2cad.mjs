@@ -9,6 +9,9 @@
 //            [--units mm|cm|in] [--broken whole|piece] [--description <text>]
 //            [--scanner-coordinates | --squared] [--no-wait] [--quiet]
 //   scan2cad diagnostics [<job id>] [--out <file>] [--no-pictures]
+//   scan2cad queue [pause | resume | at <HH:MM> | move <job id> up|down|top|bottom|<n>]
+//   scan2cad pause <job id> | resume <job id>
+//   scan2cad cleanup [--days <n>] [--with <kinds>] [--without <kinds>] [--dry-run]
 //
 // Each scan's files land in <out>/<scan name>/, by default a folder beside the
 // scan named "<scan name> CAD". Exit code 0 when every scan came out as a part,
@@ -23,8 +26,8 @@ import { fileURLToPath } from 'node:url'
 import { isScan, filesOf } from '../src/openfiles.js'
 
 /** A job's statuses that end the wait: jobs.js TERMINAL (a test keeps the two the same). */
-export const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'interrupted'])
-const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes', interrupted: 'cut short when the app stopped (pick it up in the app)' }
+export const DONE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled', 'waiting', 'interrupted', 'paused'])
+const WORDS = { done: 'met', target_reached: 'target reached', not_done: 'not done', changed: 'changed', failed: 'failed', cancelled: 'cancelled', waiting: 'waiting for its axes', interrupted: 'cut short when the app stopped (pick it up in the app)', paused: 'paused (scan2cad resume <job id>, or in the app)' }
 
 const HELP = `scan2cad — scans to CAD through Scan2CAD Local
 
@@ -54,6 +57,24 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   the app's alone), the app's log, versions, hardware and settings, as one
   zip with no API key or token in it. From the running app, or, when it is
   not running, from its files.
+
+  scan2cad queue                  what runs and what waits, in order
+  scan2cad queue pause | resume   hold the queue (the job under way runs on) or let it go
+  scan2cad queue at <HH:MM>       hold the queue until then: "run tonight"
+  scan2cad queue move <job id> up | down | top | bottom | <n>
+  scan2cad pause <job id>         pause the job under way at its next safe point,
+                                  its checkpoint kept; scan2cad resume <job id>
+                                  picks it up (it waits its turn in the queue)
+
+  scan2cad cleanup [--days <n>] [--with <kinds>] [--without <kinds>] [--dry-run]
+
+  Old parts' working files to the trash (kept a week): of each part that
+  ended more than <n> days ago, the kinds the app's clean-up settings name
+  (by default transcripts, pictures and checkpoints after 30 days), with
+  --with and --without changing them: a list of transcripts, pictures,
+  checkpoints, readings (the 3D view's deviation colours) and inputs (the
+  scans as given). The files made, the job's record and its log stay.
+  --dry-run says what would go. Works on the files when the app is not running.
 
 Scan2CAD Local is used as it is set up: start it once and accept the engine's
 note first. When it is not running it is started without a window, and closed
@@ -336,6 +357,124 @@ export async function diagnostics(argv, { signal, say = (m) => console.log(m) } 
   }
 }
 
+/** scan2cad cleanup's options: { days, kinds: { kind: true | false }, dryRun }. */
+export function parseCleanupArgs(argv) {
+  const KINDS = ['transcripts', 'pictures', 'checkpoints', 'readings', 'inputs']
+  const o = { days: undefined, kinds: {}, dryRun: false, help: false }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    const val = () => {
+      const v = argv[++i]
+      if (v === undefined) throw new Error(`${a} needs a value`)
+      return v
+    }
+    if (a === '-h' || a === '--help') o.help = true
+    else if (a === '--days') {
+      o.days = Number(val())
+      if (!(o.days >= 0)) throw new Error('--days takes a number, 0 or more')
+    } else if (a === '--with' || a === '--without') {
+      for (const k of val().split(',').map((x) => x.trim()).filter(Boolean)) {
+        if (!KINDS.includes(k)) throw new Error(`${a} takes ${KINDS.join(', ')}`)
+        o.kinds[k] = a === '--with'
+      }
+    } else if (a === '--dry-run') o.dryRun = true
+    else throw new Error(`Unknown option ${a}`)
+  }
+  return o
+}
+
+const mb = (bytes) => `${(bytes / 1048576).toFixed(bytes < 10 * 1048576 ? 1 : 0)} MB`
+
+/** What a clean-up did (or would do, dry run), in lines. */
+export function cleanupLines(r) {
+  const what = r.kinds.length ? r.kinds.join(', ') : 'nothing (every kind is off)'
+  const lines = r.jobs.map((j) => `  ${j.name} (${j.id}): ${j.files} file${j.files === 1 ? '' : 's'}, ${mb(j.bytes)}`)
+  const head = !r.jobs.length
+    ? `Nothing to clean: no part that ended more than ${r.days} days ago has ${what} left.`
+    : `${r.dryRun ? 'Would move' : 'Moved'} ${r.files} working file${r.files === 1 ? '' : 's'} of ${r.jobs.length} part${r.jobs.length === 1 ? '' : 's'} older than ${r.days} days to the trash (${mb(r.bytes)}): ${what}.${r.dryRun ? '' : ' They are kept there for a week.'}`
+  return [head, ...lines]
+}
+
+/** The queue in lines: what runs, whether it is held, what waits in order (names from the job list). */
+export function queueLines(q, jobs = []) {
+  const name = (id) => `${jobs.find((j) => j.id === id)?.name ?? '?'} (${id})`
+  const at = q.runAt ? new Date(q.runAt).toLocaleString() : null
+  return [
+    q.running ? `Running: ${name(q.running)}${q.pausing ? ', pausing at its next safe point' : ''}` : 'Nothing running.',
+    at ? `The queue is held until ${at}.` : q.paused ? 'The queue is paused: nothing new starts (scan2cad queue resume).' : q.order.length ? 'The queue runs.' : 'Nothing waits.',
+    ...q.order.map((id, i) => `  ${i + 1}. ${name(id)}`),
+  ]
+}
+
+/**
+ * scan2cad queue | pause | resume | cleanup: the running app driven from here; the exit code.
+ * A clean-up with the app not running works on its files (appDirs).
+ */
+export async function control(cmd, argv, { signal, say = (m) => console.log(m) } = {}) {
+  const fail = (m, code = 2) => (console.error(`scan2cad ${cmd}: ${m}`), code)
+  if (argv.includes('-h') || argv.includes('--help')) {
+    console.log(HELP)
+    return 0
+  }
+  let cleanup = null
+  try {
+    if (cmd === 'cleanup') cleanup = parseCleanupArgs(argv)
+    else if (cmd === 'pause' || cmd === 'resume') {
+      if (argv.length !== 1 || !/^[\w-]+$/.test(argv[0])) throw new Error(`give one job id: scan2cad ${cmd} <job id>`)
+    } else if (!(argv.length === 0 || (argv.length === 1 && ['pause', 'resume'].includes(argv[0])) || (argv.length === 2 && argv[0] === 'at') || (argv.length === 3 && argv[0] === 'move'))) {
+      throw new Error('scan2cad queue [pause | resume | at <HH:MM> | move <job id> up|down|top|bottom|<n>]')
+    }
+  } catch (err) {
+    return fail(err.message)
+  }
+  try {
+    const found = await reach(controlFile(), signal)
+    if (cleanup) {
+      const rules = { ...cleanup.kinds, ...(cleanup.days !== undefined ? { days: cleanup.days } : {}) }
+      let r
+      if (found) r = await found.api.post('/api/cleanup', { ...rules, dryRun: cleanup.dryRun })
+      else {
+        say('Scan2CAD Local is not running: its job folders are cleaned directly.')
+        const { configDir, jobsDir } = appDirs()
+        if (!fs.existsSync(jobsDir)) throw new Error(`No jobs folder at ${jobsDir}`)
+        let fromSettings = {}
+        try {
+          const { enabled: _on, ...rest } = JSON.parse(fs.readFileSync(path.join(configDir, 'settings.json'), 'utf8')).cleanup ?? {}
+          fromSettings = rest
+        } catch {
+          /* none: the defaults */
+        }
+        const { cleanJobs } = await import('../src/jobs.js')
+        r = cleanJobs(jobsDir, { ...fromSettings, ...rules }, { dryRun: cleanup.dryRun })
+      }
+      for (const l of cleanupLines(r)) say(l)
+      return 0
+    }
+    if (!found) return fail('Scan2CAD Local is not running. Start it, then run this again.')
+    const { api } = found
+    if (cmd === 'pause') {
+      const j = await api.post(`/api/jobs/${argv[0]}/pause`)
+      say(`${j.name}: pausing at its next safe point; its checkpoint is kept. Pick it up with scan2cad resume ${j.id}.`)
+      return 0
+    }
+    if (cmd === 'resume') {
+      const j = await api.post(`/api/jobs/${argv[0]}/resume`)
+      say(j.status === 'running' ? `${j.name}: the pause is called off; it runs on.` : `${j.name}: ${j.status === 'queued' ? 'queued again, to pick up where it stopped' : j.status}.`)
+      return 0
+    }
+    let q
+    if (argv[0] === 'pause' || argv[0] === 'resume') q = await api.post('/api/queue', { paused: argv[0] === 'pause' })
+    else if (argv[0] === 'at') q = await api.post('/api/queue', { runAt: argv[1] })
+    else if (argv[0] === 'move') q = await api.post('/api/queue/move', { id: argv[1], to: argv[2] })
+    else q = await api.get('/api/queue')
+    const state = await api.get('/api/state').catch(() => ({}))
+    for (const l of queueLines(q, state.jobs ?? [])) say(l)
+    return 0
+  } catch (err) {
+    return fail(signal?.aborted ? 'stopped.' : err.message, signal?.aborted ? 130 : 2)
+  }
+}
+
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
 /**
@@ -345,6 +484,7 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStar
 export async function main(argv = process.argv.slice(2), { stop = new AbortController() } = {}) {
   const signal = stop.signal
   if (argv[0] === 'diagnostics') return diagnostics(argv.slice(1), { signal })
+  if (['queue', 'pause', 'resume', 'cleanup'].includes(argv[0])) return control(argv[0], argv.slice(1), { signal })
   let o
   try {
     o = parseArgs(argv)

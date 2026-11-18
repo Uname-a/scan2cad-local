@@ -62,6 +62,7 @@
     <p class="damaged" id="settings-damaged" role="alert" hidden></p>
     <div class="list-head">
       <h2 class="list-h">Jobs</h2>
+      <label id="q-hold-l" class="row small" hidden><input type="checkbox" id="q-hold"> <span id="q-hold-t">Pause the queue</span></label>
       <button type="button" id="j-select" class="link" hidden>Select</button>
     </div>
     <div class="jobs-tools" id="jobs-tools" hidden>
@@ -128,6 +129,9 @@
           <p id="d-sub" class="dim small eng"></p>
         </div>
         <div class="d-actions">
+          <button type="button" id="d-up" class="ghost" hidden>Move up</button>
+          <button type="button" id="d-down" class="ghost" hidden>Move down</button>
+          <button type="button" id="d-pause" class="ghost" hidden>Pause</button>
           <button type="button" id="d-cancel" class="ghost">Cancel</button>
           <a id="d-save" class="btn primary" hidden></a>
           <div class="menu" id="d-more" hidden>

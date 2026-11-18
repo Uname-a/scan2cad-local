@@ -499,6 +499,11 @@ export function dropCheckpoint(dir) {
 async function modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume }) {
   // ---- model
   stage('model', 25)
+  // Asked to pause (jobs.js pause) before modelling began: stopped here, the checkpoint saved before modelling kept.
+  if (job.pause?.requested()) {
+    job.pause.now()
+    throw Object.assign(new Error('Paused'), { code: 'cancelled' })
+  }
   const chosen = await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
   const llm = chosen?.llm ?? null
   let route = 'profile'
@@ -524,9 +529,13 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
       maxCost,
       language: languageName(languageOf(s)),
       onTurnEnd: async (u) => {
-        if (u.turns % CHECKPOINT_EVERY) return
+        // Asked to pause (jobs.js pause): the checkpoint saved at this turn's end, whatever its count, then the run stopped
+        // as a cancel stops it (the checkpoint kept). Not saved: the next turn's end tries again.
+        const pausing = job.pause?.requested() === true
+        if (!pausing && u.turns % CHECKPOINT_EVERY) return
         const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
         if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: (before?.turns ?? 0) + u.turns, usage: addedUsage(before, u) })
+        if (pausing && saved) job.pause.now()
       },
       contextTokens: chosen.contextTokens,
       signal,

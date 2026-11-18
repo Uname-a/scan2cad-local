@@ -1192,7 +1192,7 @@ document.addEventListener('click', async (e) => {
 
 // ------------------------------------------------------------------ jobs
 
-const STATUS = { draft: mark('draft'), queued: mark('queued'), running: mark('running'), waiting: mark('check the axes'), interrupted: mark('cut short'), done: mark('met'), target_reached: mark('target reached'), changed: mark('changed'), not_done: mark('not done'), failed: mark('failed'), cancelled: mark('cancelled') }
+const STATUS = { draft: mark('draft'), queued: mark('queued'), running: mark('running'), waiting: mark('check the axes'), interrupted: mark('cut short'), paused: mark('paused'), done: mark('met'), target_reached: mark('target reached'), changed: mark('changed'), not_done: mark('not done'), failed: mark('failed'), cancelled: mark('cancelled') }
 const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
 // The steps of a run (pipeline.js stage()), as the job's line says them.
 const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), revert: mark('going back'), instruction: mark('making the change') }
@@ -1206,12 +1206,12 @@ function grade(status, withinT) {
   if (w >= 99 || (status === 'changed' && w >= 95)) return 'good'
   return Number.isFinite(w) && w >= 85 ? 'close' : 'look'
 }
-const PLAIN = { good: mark('Good match'), close: mark('Close'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), draft: mark('Not started') }
+const PLAIN = { good: mark('Good match'), close: mark('Close'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started') }
 /** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
 function badgeOf(j) {
   const s = j.status
-  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : 'draft'
-  const css = { queued: 'busy', stopped: 'turn', cancelled: '', draft: '' }[cls] ?? cls
+  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : 'draft'
+  const css = { queued: 'busy', stopped: 'turn', paused: 'turn', cancelled: '', draft: '' }[cls] ?? cls
   return { cls: css, text: level() === 'engineer' ? statusWord(s) : t(PLAIN[cls]) }
 }
 
@@ -1256,6 +1256,7 @@ function renderJobs() {
   // The tools once the list is long enough to need them, or while they are in use.
   $('#jobs-tools').hidden = state.jobs.length < 5 && !listView.q && !listView.filter
   $('#j-select').hidden = !state.jobs.length || Boolean(chosen)
+  renderQueue()
   ul.classList.toggle('picking', Boolean(chosen))
   const list = listed()
   for (const j of list) {
@@ -1413,7 +1414,13 @@ function verdictOf(job, result) {
     }
   }
   if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage) }) }
-  if (s === 'queued') return { cls: 'busy', text: t('In line: it starts when the job before it finishes.') }
+  if (s === 'queued') {
+    const q = state.queue
+    if (q?.runAt) return { cls: 'busy', text: t('In line: the queue starts at {time}.', { time: new Date(q.runAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) }
+    if (q?.paused) return { cls: 'busy', text: t('In line: the queue is paused.') }
+    return { cls: 'busy', text: t('In line: it starts when the job before it finishes.') }
+  }
+  if (s === 'paused') return { cls: 'turn', text: t('Paused: its checkpoint is kept. Resume it when you are ready.') }
   if (s === 'waiting') return { cls: 'turn', text: t('Your turn: check the axes, then build.') }
   if (s === 'failed') return { cls: 'failed', text: failureOf(job).title }
   if (s === 'cancelled') return { cls: '', text: t('Cancelled.') }
@@ -1542,6 +1549,12 @@ function renderDetailHead() {
   $('#d-progress').hidden = !busy
   $('#d-bar').style.width = `${job.progress || 2}%`
   $('#d-cancel').hidden = !busy
+  // Pause a run at its next safe point; asked and not yet paused, Resume calls it off. A queued job moves up or down.
+  $('#d-pause').hidden = !(job.status === 'running' && job.canPause)
+  $('#d-pause').textContent = job.pausing ? t('Resume') : t('Pause')
+  const at = job.status === 'queued' ? (state.queue?.order ?? []).indexOf(job.id) : -1
+  $('#d-up').hidden = at < 1
+  $('#d-down').hidden = at < 0 || at >= state.queue.order.length - 1
   // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
   $('#d-retry').hidden = busy || job.status === 'waiting'
   $('#d-delete').hidden = job.status === 'running'
@@ -1617,7 +1630,9 @@ function renderDetail() {
   const cut = job.interrupted
   $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
   if (cut && !$('#d-resume').hidden) {
-    $('#d-resume').innerHTML = cut.cancelled
+    $('#d-resume').innerHTML = cut.paused
+      ? `<span>${t('This run is <b>paused</b>. Its checkpoint is kept: resume it to carry on from there.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Resume'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+      : cut.cancelled
       ? `<span>${t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.kind === 'edit'
         ? `<span>${
@@ -1901,6 +1916,27 @@ $('#d-cancel').onclick = async () => {
   if (job?.status === 'running' && turns && !(await ask(tn(turns, 'Cancel this run after {n} turn of modelling? Its last checkpoint is kept: you can pick up from there.', 'Cancel this run after {n} turns of modelling? Its last checkpoint is kept: you can pick up from there.')))) return
   api(`/api/jobs/${selected}/cancel`, { method: 'POST' }).then(refresh).catch(fail)
 }
+$('#d-pause').onclick = () => {
+  const job = detail?.job
+  if (job) api(`/api/jobs/${job.id}/${job.pausing ? 'resume' : 'pause'}`, { method: 'POST' }).then(refresh).catch(fail)
+}
+for (const [btn, to] of [['#d-up', 'up'], ['#d-down', 'down']]) {
+  $(btn).onclick = () => api('/api/queue/move', { method: 'POST', body: JSON.stringify({ id: selected, to }) }).then(refresh).catch(fail)
+}
+
+/** The queue switch above the list: held or not, and until when ("run tonight", set from the command line). */
+function renderQueue() {
+  const q = state.queue
+  $('#q-hold-l').hidden = !q || !state.jobs.length || Boolean(chosen)
+  if (!q) return
+  $('#q-hold').checked = q.paused
+  $('#q-hold-t').textContent = q.runAt ? t('Queue held until {time}', { time: new Date(q.runAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : t('Pause the queue')
+}
+$('#q-hold').onchange = (e) =>
+  api('/api/queue', { method: 'POST', body: JSON.stringify({ paused: e.target.checked }) })
+    .then((q) => ((state.queue = q), renderQueue()))
+    .catch(fail)
+
 $('#d-retry').onclick = async () => {
   const job = detail?.job
   const ai = state.settings?.pipeline?.useLlm
@@ -2358,6 +2394,10 @@ function connect() {
         renderSteps()
       }
       addLogLine(msg.line)
+    } else if (msg.type === 'queue') {
+      state.queue = msg.queue
+      renderQueue()
+      if (detail?.job && ['queued', 'running'].includes(detail.job.status)) renderDetailHead()
     } else if (msg.type === 'removed') refresh()
     else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()

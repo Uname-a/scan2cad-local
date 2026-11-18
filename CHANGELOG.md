@@ -7,6 +7,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The queue can be held, reordered and set for the night** (AUDIT F7).
+  Queued jobs move up and down; the queue can be paused (the job under
+  way runs on, nothing new starts) and released, or held until a time:
+  `scan2cad queue at 22:00` runs the day's scans overnight. The order and
+  the hold outlast a restart: jobs waiting in the queue when the app
+  closed wait again, where they were, instead of failing.
+- **Pause a run and pick it up later** (AUDIT F2). Pause stops a running
+  job at its next safe point — the end of the AI model's turn, or before
+  modelling begins — with its checkpoint saved there, and the queue goes
+  on; Resume carries on from the checkpoint. On the page, from
+  `scan2cad pause` and `scan2cad resume`, and the service's API.
+- **Old parts' working files can be cleaned up** (AUDIT R5). New
+  clean-up rules, off by default: of each part that ended more than 30
+  days ago, its transcripts, the model's pictures and its checkpoints go
+  to the trash (kept a week); its deviation readings and input scans
+  too, on asking. The STEP and every other output stay. Daily when
+  switched on in the settings (`cleanup`), or now with `scan2cad cleanup`
+  (`--dry-run` to see first), which works with the app closed too.
+- **A full disk no longer stalls the queue** (AUDIT R10): a job whose
+  record cannot be saved is failed, saying why, and the next one starts.
 - **The app stays responsive while the built-in route models a part** (AUDIT
   O11). The service's own readings of the scan — the holes it drills, the
   doubled-skin check, the sections' deviations and the face sample at

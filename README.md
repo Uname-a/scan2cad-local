@@ -412,8 +412,15 @@ scripts/build-linux-docker.ps1   # the Linux ones from Windows, in Docker
 ```
 
 `.github/workflows/installers.yml` builds both on GitHub; start it from the
-Actions tab (`gh workflow run installers.yml`). It needs no secrets: Banana
-Scan is public and is checked out at the commit `engine.json` pins.
+Actions tab (`gh workflow run installers.yml --ref main`). It builds from
+`main` or a `v<version>` tag on it, nothing else, and needs no secrets: Banana
+Scan is public and is checked out at the commit `engine.json` pins. Each
+build is started once and runs the sample part through its own command line
+before it is kept (`scripts/smoke-app.mjs`, which also runs locally:
+`node scripts/smoke-app.mjs --app dist-desktop/win-unpacked`). The run ends
+with a draft release: the installers, `SHA256SUMS.txt`, the SBOMs and the
+update manifest, the version's changelog section as its notes. Read it and
+publish it.
 
 **Updates in the app** come from a signed manifest that the workflow builds
 from the installers, on `main`. The app checks each update before it

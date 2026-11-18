@@ -1,20 +1,52 @@
 # SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-# Build the Windows and Linux installers. Runs by hand (workflow_dispatch) only.
-# Banana Scan is public: it is checked out at the commit engine.json pins, with
-# no token.
+# Build the Windows and Linux installers. Runs by hand (workflow_dispatch) only, and only from main or a v<version>
+# tag on main (PLAN REL-3): what reaches a client is what was merged, never a branch in progress. Each build is
+# started once and runs the sample part before it is uploaded (PLAN REL-4). A draft GitHub release then holds the
+# installers, their SHA-256 sums, the SBOMs and the update manifest, with the version's CHANGELOG section as notes:
+# publish it by hand. Banana Scan is public: it is checked out at the commit engine.json pins, with no token.
 name: installers
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  # main, or a tag v<version> that is on main and names the version the app says it is.
+  ref:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Built from main or a version tag only
+        id: check
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          v=$(node -p "require('./desktop/package.json').version")
+          s=$(node -p "require('./server/package.json').version")
+          if [ "$v" != "$s" ]; then echo "::error::desktop/package.json says $v, server/package.json says $s."; exit 1; fi
+          case "$REF" in
+            refs/heads/main) ;;
+            refs/tags/v*)
+              if [ "$REF" != "refs/tags/v$v" ]; then echo "::error::The tag ${REF#refs/tags/} is not this version's (v$v)."; exit 1; fi
+              if ! git merge-base --is-ancestor HEAD origin/main; then echo "::error::The tag ${REF#refs/tags/} is not on main."; exit 1; fi
+              ;;
+            *) echo "::error::Installers are built from main or a v<version> tag on it, not $REF."; exit 1 ;;
+          esac
+          echo "version=$v" >> "$GITHUB_OUTPUT"
   build:
+    needs: ref
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +81,37 @@ jobs:
       - name: Installers (Linux)
         if: runner.os == 'Linux'
         run: node scripts/fetch-llama.mjs linux-x64 && cd desktop && npx electron-builder --linux --publish never
+      # The app as built, started hidden by its own command line: the sample part through the built-in route, a STEP
+      # and an STL out, the app closed again (scripts/smoke-app.mjs). No AI model, nothing spent.
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: node scripts/smoke-app.mjs --app dist-desktop/win-unpacked --work "$RUNNER_TEMP/smoke"
+      # Ubuntu 24.04 keeps unprivileged user namespaces from programs without an AppArmor profile, which Chromium's
+      # sandbox needs; the app needs a display, even hidden.
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run -a node scripts/smoke-app.mjs --app dist-desktop/linux-unpacked --work "$RUNNER_TEMP/smoke"
+      - name: The smoke test's folders, when it failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-${{ runner.os }}
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+      # What ships, as CycloneDX (PLAN REL-3): the service's and the engine's agent server's packages, and the
+      # shell's build (Electron, the runtime, is among its devDependencies). From the lockfiles, once (Linux).
+      - name: SBOMs
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p dist-desktop/sbom
+          (cd server && npm sbom --omit=dev --package-lock-only --sbom-format cyclonedx) > dist-desktop/sbom/scan2cad-service.cdx.json
+          (cd engine/mcp && npm sbom --omit=dev --package-lock-only --sbom-format cyclonedx) > dist-desktop/sbom/banana-scan-agent-server.cdx.json
+          (cd desktop && npm sbom --package-lock-only --sbom-format cyclonedx) > dist-desktop/sbom/desktop-shell-and-electron.cdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installers-${{ runner.os }}
@@ -56,15 +119,15 @@ jobs:
             dist-desktop/*.exe
             dist-desktop/*.AppImage
             dist-desktop/*.deb
+            dist-desktop/sbom/*.json
           if-no-files-found: error
   # The update feed's manifest (AUDIT F1, docs/updates.md), from the installers just built: each one's name, size and
-  # SHA-512, and this version's section of CHANGELOG.md. On main only. Signed here only if the UPDATE_SIGNING_KEY
-  # secret is set (with UPDATE_KEY_PASSPHRASE); otherwise the unsigned payload is uploaded, to be signed on your own
-  # computer: node scripts/update-manifest.mjs sign. Variables: UPDATE_BASE_URL, where the installers will be
-  # downloaded from ({version} filled in), when not beside the manifest; UPDATE_LINK, the page a .deb is sent to.
+  # SHA-512, and this version's section of CHANGELOG.md. Signed here only if the UPDATE_SIGNING_KEY secret is set
+  # (with UPDATE_KEY_PASSPHRASE); otherwise the unsigned payload is uploaded, to be signed on your own computer:
+  # node scripts/update-manifest.mjs sign. Variables: UPDATE_BASE_URL, where the installers will be downloaded from
+  # ({version} filled in), when not beside the manifest; UPDATE_LINK, the page a .deb is sent to.
   manifest:
-    needs: build
-    if: github.ref == 'refs/heads/main'
+    needs: [ref, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -86,8 +149,9 @@ jobs:
           UPDATE_KEY_PASSPHRASE: ${{ secrets.UPDATE_KEY_PASSPHRASE }}
           UPDATE_BASE_URL: ${{ vars.UPDATE_BASE_URL }}
           UPDATE_LINK: ${{ vars.UPDATE_LINK }}
+          VERSION: ${{ needs.ref.outputs.version }}
         run: |
-          v=$(node -p "require('./desktop/package.json').version")
+          v="$VERSION"
           args=(build --dir installers --version "$v" --out installers/latest.unsigned.json)
           if [ -n "$UPDATE_BASE_URL" ]; then args+=(--base-url "${UPDATE_BASE_URL//\{version\}/$v}"); fi
           if [ -n "$UPDATE_LINK" ]; then args+=(--link "${UPDATE_LINK//\{version\}/$v}"); fi
@@ -104,3 +168,45 @@ jobs:
           name: update-manifest
           path: installers/latest*.json
           if-no-files-found: error
+  # A draft release of this version, for you to read and publish: the installers, SHA256SUMS.txt, the SBOMs and the
+  # manifest, the CHANGELOG section as its notes. A draft of this version already there gets the new files; a
+  # release already published is left alone (said in the run).
+  release:
+    needs: [ref, build, manifest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{installers-*,update-manifest}'
+          path: release
+          merge-multiple: true
+      - name: Draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.ref.outputs.version }}
+        run: |
+          v="$VERSION"
+          tag="v$v"
+          cd release
+          sha256sum *.exe *.AppImage *.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          node -e "const u=require('../desktop/updates.cjs');process.stdout.write(u.changelogSection(require('fs').readFileSync('../CHANGELOG.md','utf8'),process.argv[1])||'See CHANGELOG.md.')" "$v" > notes.md
+          files=(*.exe *.AppImage *.deb SHA256SUMS.txt sbom/*.json latest*.json)
+          if state=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$state" = "true" ]; then
+              gh release upload "$tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+              echo "::notice::The draft release $tag has the new files."
+            else
+              echo "::warning::$tag is already published: left as it is. The files are in this run's artifacts."
+            fi
+          else
+            gh release create "$tag" "${files[@]}" --draft --target "$GITHUB_SHA" --title "Scan2CAD Local $v" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+            echo "::notice::Draft release $tag made: read it and publish it."
+          fi

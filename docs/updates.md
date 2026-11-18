@@ -104,9 +104,11 @@ and clients can change it or turn the check off.
 1. **Build.** Bump the version in `desktop/package.json` and
    `server/package.json`, and write its `## X.Y.Z — date` section in
    `CHANGELOG.md`. Merge to `main` and run the installers workflow by
-   hand. Besides the installers, it uploads an **`update-manifest`**
+   hand, on `main` or the version's tag (it refuses any other ref).
+   Besides the installers, it uploads an **`update-manifest`**
    artifact with `latest.unsigned.json`: each installer's size and SHA-512,
-   and the notes.
+   and the notes. It also makes a draft release of the version holding all
+   of it, with `SHA256SUMS.txt` and the SBOMs.
 
 2. **Sign** on your own computer, where the key is:
 

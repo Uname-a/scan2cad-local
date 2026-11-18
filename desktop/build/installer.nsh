@@ -13,6 +13,14 @@
 ; "Open with" for scans: the app is added to the list Windows offers for
 ; STL, PLY, OBJ, 3MF and point-cloud files (OpenWithProgids), for this user —
 ; never made their default: what opens them on a double-click stays as it was.
+;
+; Uninstalling (PLAN BUG-3) takes "Start with Windows" away with the app, and
+; asks once whether to remove the AI models it downloaded and its settings
+; (API keys among them). Never during an update (the old version's
+; uninstaller runs then, --updated), never in a silent uninstall, and never
+; the parts in Documents\Scan2CAD.
+
+!include "FileFunc.nsh"
 
 !macro scan2cadOpenWith EXT
   WriteRegStr HKCU "Software\Classes\.${EXT}\OpenWithProgids" "Scan2CADLocal.Scan" ""
@@ -53,4 +61,31 @@
   !insertmacro scan2cadNoOpenWith pts
   DeleteRegKey HKCU "Software\Classes\Scan2CADLocal.Scan"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  ${IfNot} ${isUpdated}
+    ; The login item the tray's "Start with Windows" writes (Electron names it by the app id).
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "local.scan2cad.app"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "local.scan2cad.app"
+    ${IfNot} ${Silent}
+      StrCpy $R0 "$LOCALAPPDATA\Scan2CAD Local\models"
+      StrCpy $R1 "$APPDATA\Scan2CAD Local"
+      StrCpy $R2 0
+      ${If} ${FileExists} "$R0\*.*"
+        ${GetSize} "$R0" "/S=0M" $R2 $R3 $R4
+      ${EndIf}
+      ${If} $R2 >= 1024
+        IntOp $R5 $R2 / 1024
+        StrCpy $R6 "about $R5 GB"
+      ${Else}
+        StrCpy $R6 "$R2 MB"
+      ${EndIf}
+      ${If} ${FileExists} "$R0\*.*"
+      ${OrIf} ${FileExists} "$R1\*.*"
+        ${If} ${Cmd} `MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also remove what Scan2CAD Local keeps on this computer?$\r$\n$\r$\n- the AI models it downloaded: $R6, in $R0$\r$\n- its settings, with the saved API keys: $R1$\r$\n$\r$\nYour parts and scans in Documents\Scan2CAD stay either way. Choose No to keep these for a later install." IDYES`
+          RMDir /r "$R0"
+          RMDir "$LOCALAPPDATA\Scan2CAD Local"
+          RMDir /r "$R1"
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
 !macroend

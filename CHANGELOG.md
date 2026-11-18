@@ -5,6 +5,31 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **Bent round bars swept** (AUDIT Q5). A round bar that bends, a pegboard
+  hook or a handle, is found in the scan: its round straights, followed with
+  the tube trace, and its centreline read from the scan cut through its own
+  plane. It is built as one round bar swept along that centreline, in place of
+  the stepped slabs that modelled it, and kept only where the part fits the
+  scan as well or better. The M12 charger adapter's two hooks: Ø4 mm, two 45°
+  bends at R2.1 mm, as the engineer drew them, and the 1.8 mm steps gone. The
+  scan within ±0.1 mm 95.0 → 96.3 %, within ±0.25 mm 98.6 → 99.3 %; the
+  engineer's corrected part read against ours at its own mesh's points (which
+  crowd the hooks) 47.5 → 95.5 % within ±0.1 mm, the worst 1.40 → 0.28 mm.
+- **A stacked part's sketches dimensioned, its levels parameters** (AUDIT
+  Q5). Each slab picks its regions by a point inside them, so dimensions no
+  longer take the slabs apart, and the levels are parameters (`z_level_1`, …)
+  that the slabs either side of each follow: move one and they stay touching.
+  The lengths a closed loop already sets are left off, so a snapped profile
+  takes its dimensions in one edit, not dozens. The M12: 57 sketch dimensions
+  and 7 levels; the fridge bracket 125 and 9; the block 17 and 4; the bolt 76
+  and 9.
+- **Large scanned sections snapped and dimensioned in seconds, not minutes.**
+  The edits a sketch gets are capped by its size; faces within ±0.5° not
+  tried are counted in the log and the report. The fridge bracket 305 → 281 s,
+  the block 113 → 105 s, the bolt 247 → 216 s, at the same fit; the M12
+  312 → 326 s with its dimensions and swept hooks added.
 ## 0.7.0 — 2026-11-18
 
 - **Faces snapped square, parallel or to a standard angle** (AUDIT Q1).

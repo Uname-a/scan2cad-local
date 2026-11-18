@@ -133,3 +133,34 @@ test('the report lists the model’s choices, and which were switched', () => {
   assert.match(md, /\| the bore runs through \| blind, 12 mm \| switched to the other reading \|/)
   assert.match(md, /\| R1 rounds \| sharp \\| edges \| as built \|/)
 })
+
+test('the lengths a closed loop already says are left off: two round a loop of held directions, one with a direction free, none with two', async () => {
+  const { impliedLengths } = await import('../src/dimensions.js')
+  const L = (id, a, b) => ({ id, kind: 'line', a, b })
+  // A rectangle, each side level or upright.
+  const rect = [L(1, [0, 0], [10, 0]), L(2, [10, 0], [10, 5]), L(3, [10, 5], [0, 5]), L(4, [0, 5], [0, 0])]
+  const hv = [
+    { kind: 'horizontal', entity: 1 },
+    { kind: 'vertical', entity: 2 },
+    { kind: 'horizontal', entity: 3 },
+    { kind: 'vertical', entity: 4 },
+  ]
+  assert.deepEqual([...impliedLengths({ entities: rect, constraints: hv })].sort(), [3, 4])
+  // Its dimensions: the other two lengths only.
+  assert.deepEqual(
+    sketchDimensions({ entities: rect, constraints: hv, nextId: 10 }).map((d) => d.entity),
+    [1, 2],
+  )
+  // One side free (a chamfer cut across a corner, no relation on it): one length follows.
+  const cham = [L(1, [0, 0], [10, 0]), L(2, [10, 0], [10, 3]), L(5, [10, 3], [8, 5]), L(3, [8, 5], [0, 5]), L(4, [0, 5], [0, 0])]
+  assert.equal(impliedLengths({ entities: cham, constraints: hv }).size, 1)
+  // Two free: none.
+  assert.equal(impliedLengths({ entities: rect, constraints: hv.slice(0, 2) }).size, 0)
+  // Rounded corners tangent both ends still say two; a loop not closed says none.
+  const arc = { id: 6, kind: 'arc', c: [8, 3], r: 2, start: 0, sweep: Math.PI / 2 }
+  const rounded = [L(1, [0, 0], [10, 0]), L(2, [10, 0], [10, 3]), arc, L(3, [8, 5], [0, 5]), L(4, [0, 5], [0, 0])]
+  const tg = [...hv, { kind: 'tangent', a: 2, b: 6 }, { kind: 'tangent', a: 6, b: 3 }]
+  assert.equal(impliedLengths({ entities: rounded, constraints: tg }).size, 2)
+  assert.equal(impliedLengths({ entities: rect.slice(0, 3), constraints: hv }).size, 0)
+  assert.equal(impliedLengths(null).size, 0)
+})

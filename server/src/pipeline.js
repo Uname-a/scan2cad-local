@@ -11,8 +11,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart } from './cloudwork.js'
-import { SNAP_DEG, closeOpenChains, compareScore, profileCombos, snapSummary, solidRegions } from './profile.js'
+import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, profileCombos, regionPicks, slabExtent, snapSummary, solidRegions } from './profile.js'
 import { snapLog, snapPart, snapSketch } from './snap.js'
+import { sweepBars } from './bars.js'
 import { drillScanHoles } from './scanholes.js'
 import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
@@ -1506,18 +1507,19 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const solid = solidRegions(listed.regions, { minArea: 2 })
       const name = `Body ${a.axis} level ${k + 1}`
       // Each slab a body of its own (a slab of two bosses is two solids), joined below in one boolean.
-      // From the slab's lower level to its upper, wherever between them it was cut: symmetric about a cut at its middle.
+      // From the slab's lower level to its upper, wherever between them it was cut (profile.js slabExtent).
       const o = listed.frame ? listed.frame.origin[a.i] : slab.mid
       const sg = Math.sign(listed.frame?.normal?.[a.i] ?? 1) || 1
-      const centred = Math.abs(o - slab.mid) < 1e-3
-      const extent = centred ? { kind: 'symmetric', total: slab.hi - slab.lo } : { kind: 'distance', from: Math.min((slab.lo - o) * sg, (slab.hi - o) * sg), to: Math.max((slab.lo - o) * sg, (slab.hi - o) * sg) }
-      const ex = listed.regions?.length ? await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name, sketchId: sketch, regions: solid.length ? solid : 'all', extent, op: 'new' }, detail: 'none' }, { quiet: true }) : null
+      const extent = slabExtent({ lo: slab.lo, hi: slab.hi, o, sg })
+      // The regions by a point inside each: the sketch dimensioned later takes the same ones again.
+      const regions = solid.length ? regionPicks(listed.regions, solid) : 'all'
+      const ex = listed.regions?.length ? await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name, sketchId: sketch, regions, extent, op: 'new' }, detail: 'none' }, { quiet: true }) : null
       if (!ex || (ex.json?.status ?? 'ok') !== 'ok' || !Number.isFinite(ex.json?.id)) {
         await takeOff([sketch, ...(ex ? [name] : [])])
         continue
       }
       made.push(sketch, name)
-      built.push({ feature: name, id: ex.json.id, sketch, level: k + 1, value: slab.hi - slab.lo })
+      built.push({ feature: name, id: ex.json.id, sketch, level: k + 1, value: slab.hi - slab.lo, lo: slab.lo, hi: slab.hi, o, sg })
     }
     // By the extrudes' ids: each slab with all its solids.
     const joined = built.length >= 2 ? await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: body, op: 'join', body: built[0].id, tool: built.slice(1).map((x) => x.id) }, detail: 'none' }, { quiet: true }) : null
@@ -1529,7 +1531,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     madeOf.set(key, made)
     const { withinT: score, rms } = await scoreOf(body)
     log(`Levels across ${a.axis.toUpperCase()} at ${levels.slice(1, -1).map((h) => Math.round(h * 100) / 100).join(', ')} mm: ${built.length} slabs, each its own outline: ${score}% of the scan within ±${T} mm`)
-    tried.push({ axis: key, withinT: score, span: hi - lo, rms, slabs: built })
+    tried.push({ axis: key, withinT: score, span: hi - lo, rms, slabs: built, levels })
   }
 
   // A turned part — its sides' normals all running through one axis — is a
@@ -1663,7 +1665,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT },
     ...(beyond ? { beyond: true } : {}),
   }
-  result.snapped = { snaps: snapped, refused: unsnapped }
+  const untried = keptSketches.reduce((n, s) => n + (snapsBy.get(s)?.untried ?? 0), 0)
+  result.snapped = { snaps: snapped, refused: unsnapped, ...(untried ? { untried } : {}) }
   if (snapped.length) log(`Snapped on the part as kept: ${snapSummary(snapped)}`)
   if (unsnapped.length) result.warnings?.push(`${unsnapped.length} face${unsnapped.length === 1 ? ' was' : 's were'} left as fitted, within ±${SNAP_DEG}° of square, parallel or a standard angle: snapping ${unsnapped.length === 1 ? 'it' : 'them'} would have moved the part more than ±${T} mm off the scan.`)
 
@@ -1706,17 +1709,35 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       tryCall,
       log,
       // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
-      // A level's sketch is left as fitted too: an edit to it can change which regions the slab keeps, and the slabs come apart.
-      sketches: keptSketches.filter((n) => n !== 'Sketch turned' && !/ level [0-9]+$/.test(n)),
+      // A level's sketch is dimensioned like any other: its slab picks its regions by a point inside each, and takes the same ones again.
+      sketches: keptSketches.filter((n) => n !== 'Sketch turned'),
       extrudes: pick.axes.filter((a) => a !== 'turned').flatMap((a) => {
         const t = tried.find((x) => x.axis === a)
-        // A stacked part's slabs keep their measured thicknesses: rounded to a parameter's 0.01 mm, hairline gaps open between them and the join comes apart.
+        // A stacked part's slabs follow its levels (below), not thicknesses of their own.
         if (t?.slabs) return []
         return [{ feature: `Body ${a}`, axis: a, value: t?.span }]
       }),
       fillets,
+      // A stacked part's levels as parameters, each slab between two of them: rounded to 0.01 mm, two slabs meeting at a level still meet (profile.js).
+      also: pick.axes.flatMap((a) => {
+        const t = tried.find((x) => x.axis === a)
+        return t?.slabs ? [levelParameterPlan({ axis: a[0], levels: t.levels, slabs: t.slabs })] : []
+      }),
     })
   })
   result.profile.dimensions = dimsRun.kept ? dims : { sketches: [], parameters: [], undone: true }
+
+  // Bent round bars — a hook, a handle — swept along their centrelines in
+  // place of the slabs that step round them; taken back where the part fits
+  // the scan worse (bars.js, AUDIT Q5). After the dimensions: a slab's
+  // extent then follows the part's levels, and one with a bar's region taken
+  // out still meets the slabs beside it (taken out before, the join came apart).
+  // Only a stacked part's slabs can be told apart from the bar: an extruded profile's one region is the whole part.
+  const slabsKept = pick.axes.flatMap((a) => tried.find((t) => t.axis === a)?.slabs ?? []).map((x) => ({ feature: x.feature, sketch: x.sketch }))
+  if (!beyond && slabsKept.length && !signal?.aborted) {
+    const bars = await sweepBars({ tryCall, body: bodyName, slabs: slabsKept, T, scoreOf, log })
+    if (bars.length) result.profile.bars = bars.map((b) => ({ diameter: Math.round(2000 * b.r) / 1000, bends: b.turns, bendRadius: b.bendRadius, points: b.points }))
+  }
+
   return result.profile
 }

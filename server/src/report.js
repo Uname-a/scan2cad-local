@@ -116,12 +116,16 @@ export function renderReport(r, { brand = null } = {}) {
   }
   // Faces snapped to the part's axes and to each other within ±0.5° (snap.js, AUDIT Q1).
   const sn = r.snapped
-  if (sn && (sn.snaps?.length || sn.refused?.length || sn.undone)) {
+  if (sn && (sn.snaps?.length || sn.refused?.length || sn.untried || sn.undone)) {
     if (sn.snaps?.length) L.push(`Faces snapped square, parallel or to a standard angle (30, 45, 60°), each within ±0.5° of it: ${snapSummary(sn.snaps)}.`)
     if (sn.refused?.length) L.push(`Left as fitted, though within ±0.5°: ${sn.refused.map((x) => `a face ${n(x.offDeg, 3)}° off ${x.words} in ${x.sketch} (${x.why})`).join('; ')}.`)
+    if (sn.untried) L.push(`Not tried, left as fitted: ${sn.untried} face${sn.untried === 1 ? '' : 's'} within ±0.5° on sketches too large to try every snap (a scanned free-form section).`)
     if (sn.undone) L.push(`The snaps were taken back: ${sn.undone.why}.`)
     L.push('')
   }
+  // Bent round bars swept along their centrelines (bars.js, AUDIT Q5).
+  for (const b of r.profile?.bars ?? []) L.push(`A bent bar swept along its centreline, read off the scan: Ø${n(b.diameter, 2)} mm, ${b.bends.length} bend${b.bends.length === 1 ? '' : 's'} (${b.bends.map((x) => `${n(x, 1)}°`).join(', ')}) at R${n(b.bendRadius, 2)} mm.`)
+  if (r.profile?.bars?.length) L.push('')
   if (f?.archetype) L.push(`Archetype: ${f.archetype}`, '')
   if (r.edits?.length) {
     // Numbers changed after the build, on the results page: the score above

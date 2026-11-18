@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SNAP_DEG, axisLevels, profileCombos, snapPicks, snapSummary } from '../src/profile.js'
-import { snapSketch, snapLog } from '../src/snap.js'
+import { snapEdits, snapSketch, snapLog } from '../src/snap.js'
 
 const cand = (kind, pieces, off, extra = {}) => ({ kind, pieces, off, unit: 'deg', sigma: null, sigmas: null, constraints: [{ kind, ...(pieces.length === 1 ? { entity: pieces[0] } : { a: pieces[0], b: pieces[1] }) }], ...extra })
 
@@ -39,13 +39,13 @@ test('the snaps said: how many, of what, by how much', () => {
 })
 
 /** An engine stand-in for the sketch edits: each edit moves the pieces it names by `moves[kind]`, undo takes the last back. */
-function engine({ candidates, moves, refuse = [], held0 = [] }) {
+function engine({ candidates, moves, refuse = [], held0 = [], entities = [] }) {
   const calls = []
   const held = []
   const tryCall = async (name, args) => {
     calls.push([name, args])
     if (name === 'reverse_sketch_candidates') return { json: { candidates, pieces: [{ id: 1, residual: { max: 0.02 } }] } }
-    if (name === 'reverse_feature_list') return { json: { sketch: { constraints: held0 } } }
+    if (name === 'reverse_feature_list') return { json: { sketch: { constraints: held0, entities } } }
     if (name === 'history_undo') {
       held.pop()
       return { json: {} }
@@ -92,8 +92,25 @@ test('a snap the sketch already implies is not added: a line held level by the f
 
 test('nothing to snap: no edit at all', async () => {
   const e = engine({ candidates: [cand('vertical', [2], 2)], moves: {} })
-  assert.deepEqual(await snapSketch({ sketch: 'Sketch x', T: 0.1, tryCall: e.tryCall }), { snaps: [], refused: [] })
+  assert.deepEqual(await snapSketch({ sketch: 'Sketch x', T: 0.1, tryCall: e.tryCall }), { snaps: [], refused: [], untried: 0 })
   assert.equal(e.calls.length, 1)
+})
+
+test('a scanned free-form section of many pieces gets two edits for its snaps, not one each: the rest left as fitted and counted', async () => {
+  assert.equal(snapEdits(20), 12)
+  assert.equal(snapEdits(0), 12)
+  assert.equal(snapEdits(80), 6)
+  assert.equal(snapEdits(168), 2)
+  assert.equal(snapEdits(1000), 2)
+  // 168 pieces, five snaps that each move the outline too far: the batch and one half tried, none of them alone.
+  const entities = Array.from({ length: 168 }, (_, i) => ({ id: i + 1, kind: 'line' }))
+  const cands = [1, 2, 3, 4, 5].map((k) => cand('parallel', [k, k + 80], 0.2))
+  const e = engine({ candidates: cands, moves: { parallel: 0.5 }, entities })
+  const r = await snapSketch({ sketch: 'Sketch z level 6', T: 0.1, tryCall: e.tryCall })
+  assert.equal(e.calls.filter(([n]) => n === 'reverse_sketch_edit').length, 2)
+  assert.deepEqual(r.snaps, [])
+  assert.equal(r.untried, 5)
+  assert.match(snapLog('Sketch z level 6', r, 0.1, snapSummary).at(-1), /5 faces within ±0.5° .* left as fitted, not tried/)
 })
 
 /** A cloud from [[x, y, z, nx, ny, nz], …]. */

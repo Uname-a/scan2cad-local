@@ -23,16 +23,21 @@ function editOutcome(json) {
  * A sketch's faces snapped: the snaps tried together, a group that moves the
  * outline past T (or will not solve) taken back and tried again in halves,
  * nearest first, each kept while every piece stays within T of where the fit
- * put it. Returns { snaps: [{ sketch, kind, words, pieces, offDeg, nominal?,
- * movedMm }], refused: [{ …, why }] }.
+ * put it. Each edit re-solves the sketch, seconds on a sketch of a hundred
+ * pieces or more (a scanned free-form section, not a drawn profile): the edits
+ * a sketch gets are capped by its size (snapEdits), and the snaps not reached
+ * are left as fitted and counted. Returns { snaps: [{ sketch, kind, words,
+ * pieces, offDeg, nominal?, movedMm }], refused: [{ …, why }], untried }.
  */
 export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG }) {
   const read = (await tryCall('reverse_sketch_candidates', { sketch, net: { angleDeg: maxDeg, mm: 0.001 }, limit: 400 }, { quiet: true }))?.json
   // The relations it holds already: a snap they imply is not added again.
-  if (!snapPicks(read?.candidates, { maxDeg }).length) return { snaps: [], refused: [] }
-  const held = (await tryCall('reverse_feature_list', { feature: sketch, detail: 'full' }, { quiet: true }))?.json?.sketch?.constraints
-  const picks = snapPicks(read?.candidates, { maxDeg, held })
-  if (!picks.length) return { snaps: [], refused: [] }
+  if (!snapPicks(read?.candidates, { maxDeg }).length) return { snaps: [], refused: [], untried: 0 }
+  const listed = (await tryCall('reverse_feature_list', { feature: sketch, detail: 'full' }, { quiet: true }))?.json?.sketch
+  const picks = snapPicks(read?.candidates, { maxDeg, held: listed?.constraints })
+  if (!picks.length) return { snaps: [], refused: [], untried: 0 }
+  let edits = snapEdits((listed?.entities ?? []).filter((e) => !e.construction).length)
+  let untried = 0
   const said = (c, movedMm, why) => ({ sketch, kind: c.kind, words: snapWords(c), pieces: c.pieces, offDeg: round(Math.abs(c.off)), ...(c.kind === 'angle' ? { nominal: c.nominal } : {}), movedMm: round(movedMm), ...(why ? { why } : {}) })
   // Kept while no piece moves further than T from where the fit put it on the scan, and the sketch still solves, defined no twice over.
   const within = (o) => o.ok && o.moved <= T && !(o.redundant > 0)
@@ -44,6 +49,11 @@ export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG }) {
   const snaps = []
   const refused = []
   const tryGroup = async (group) => {
+    if (edits <= 0) {
+      untried += group.length
+      return
+    }
+    edits--
     const r = await tryCall('reverse_sketch_edit', { sketch, add: { constraints: group.flatMap((c) => c.constraints) }, detail: 'brief' }, { quiet: true })
     const o = r ? editOutcome(r.json) : { ok: false, moved: 0, redundant: 0 }
     const most = Math.max(0, ...(r?.json?.moved?.pieces ?? []).map((p) => (travel.get(p.id) ?? 0) + (Number(p.mm) || 0)))
@@ -63,13 +73,27 @@ export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG }) {
     if (r && o.ok && !(o.redundant > 0)) refused.push(said(group[0], most, `it would move the outline ${round(most, 3)} mm`))
   }
   await tryGroup(picks)
-  return { snaps, refused }
+  return { snaps, refused, untried }
+}
+
+/** Sketch pieces times edits a sketch's snaps may take: about two seconds' solving. */
+export const SNAP_EDIT_PIECES = 480
+
+/**
+ * How many edits a sketch of this many pieces gets: 12 for a drawn profile,
+ * down to 2 for a scanned free-form section. per: pieces times edits (each
+ * edit a re-solve of the sketch and a rebuild of the part after it).
+ */
+export function snapEdits(pieces, per = SNAP_EDIT_PIECES) {
+  if (!(pieces > 0)) return 12
+  return Math.max(2, Math.min(12, Math.floor(per / pieces)))
 }
 
 /** A sketch's snaps said in the job's log, or nothing. */
-export function snapLog(sketch, { snaps, refused }, T, summary) {
+export function snapLog(sketch, { snaps, refused, untried = 0 }, T, summary) {
   const lines = []
   if (snaps.length) lines.push(`${sketch}: ${summary(snaps)}`)
+  if (untried) lines.push(`${sketch}: ${untried} face${untried === 1 ? '' : 's'} within ±0.5° of square, parallel or a standard angle left as fitted, not tried: a sketch this large takes seconds an edit`)
   for (const r of refused) lines.push(`${sketch}: a face ${r.offDeg}° off ${r.words} left as fitted: ${r.why}, past ±${T} mm`)
   return lines
 }

@@ -550,6 +550,59 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
   return { levels: at, slabs: at.slice(1).map((h, i) => ({ lo: at[i], hi: h, mid: (at[i] + h) / 2 })) }
 }
 
+/**
+ * A sketch's regions as an extrude picks them: by a point inside each
+ * (reverse.feature.list gives one), so an edit of the sketch — its
+ * dimensions — takes the same regions again; a key where no point was given.
+ */
+export function regionPicks(regions, keys) {
+  const byKey = new Map((regions ?? []).map((r) => [r.key, r]))
+  return keys.map((k) => {
+    const at = byKey.get(k)?.inside
+    return Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) ? { at } : k
+  })
+}
+
+/**
+ * A slab's extent along the axis, from its lower level to its upper, measured
+ * from the plane its sketch lies on (origin o along the axis, its normal's
+ * sign sg along it).
+ */
+export function slabExtent({ lo, hi, o, sg }) {
+  const a = (lo - o) * sg
+  const b = (hi - o) * sg
+  return { kind: 'distance', from: Math.min(a, b), to: Math.max(a, b) }
+}
+
+const mm2 = (x) => Number(x.toFixed(2))
+
+/**
+ * A stacked part's levels as parameters (<axis>_level_1, … from the low end),
+ * each slab's extent following the two it lies between: a level moved moves
+ * both slabs that meet at it, and the two stay touching — rounded to 0.01 mm,
+ * slab thicknesses of their own would open hairline gaps and the join come
+ * apart. slabs: [{ feature, lo, hi, o, sg }], lo and hi among levels.
+ */
+export function levelParameterPlan({ axis, levels, slabs }) {
+  const near = (h) => levels.findIndex((l) => Math.abs(l - h) < 1e-6)
+  const used = new Set()
+  const updates = []
+  for (const s of slabs) {
+    const i = near(s.lo)
+    const j = near(s.hi)
+    if (i < 0 || j < 0) continue
+    used.add(i).add(j)
+    // The plane's place in full (a number's shortest exact form): rounded, the two slabs at a level would miss each other by its rounding.
+    const o = s.o < 0 ? `(${s.o})` : String(s.o)
+    const lo = `${axis}_level_${i + 1}`
+    const hi = `${axis}_level_${j + 1}`
+    const exprs = s.sg >= 0 ? { 'extent.from': `${lo} - ${o}`, 'extent.to': `${hi} - ${o}` } : { 'extent.from': `${o} - ${hi}`, 'extent.to': `${o} - ${lo}` }
+    updates.push({ feature: s.feature, set: { exprs } })
+  }
+  const parameters = [...used].sort((a, b) => a - b).map((i) => ({ name: `${axis}_level_${i + 1}`, expression: String(mm2(levels[i])), comment: `The part's ${i === 0 ? 'low end' : i === levels.length - 1 ? 'high end' : 'level'} along ${axis.toUpperCase()}, read off the scan's faces` }))
+  return { parameters, updates }
+}
+
 /** The angles between two lines a snap may hold, besides parallel and square (AUDIT Q1). */
 export const SNAP_ANGLES = [30, 45, 60, 120, 135, 150]
 

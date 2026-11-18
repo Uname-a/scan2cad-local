@@ -393,7 +393,7 @@ Done since the review:
 | # | Feature | From | Notes |
 |---|---|---|---|
 | 2 | **IGES export** | Revo, PartWeaver | Needs kernel work: the CAD kernel library writes STEP and STL only. |
-| 4 | Roll sketches onto surfaces; planes along a path | Revo | |
-| 5 | Class A and feature-aligned automatic surfaces | Revo | Curvature shading of the scan, the first half of this row, is done (Banana Scan pull request 24, pinned at 0de72bd). |
+| 4 | Roll sketches onto surfaces; planes along a path | Revo | Done for measured cylinders, cones and planes (Banana Scan pull request 28, pinned at 1aaf5bb). Left: wrapping onto a free-form scanned region. |
+| 5 | Class A and feature-aligned automatic surfaces | Revo | Curvature shading (pull request 24) and an automatic patch layout sewn into a body (pull request 27, pinned at 1aaf5bb) are done. Left: creases that do not close into loops (the sample bracket), and curvature-continuous (G2) Class A quality. |
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

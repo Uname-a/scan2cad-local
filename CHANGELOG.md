@@ -5,8 +5,12 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.6.0 — 2026-11-18
 
+- **Banana Scan moved on** to 1aaf5bb: a patch network laid out by itself
+  over a free-form region (Auto layout, `reverse.network.auto`, its pull
+  request 27), and Wrap, a sketch embossed or debossed onto a measured
+  cylinder, cone or plane, with planes along a path (pull request 28).
 - **Updates in the app** (AUDIT F1, L8). The app checks a release feed at start and
   once a day, and Settings → Updates can turn that off.
   - When a newer version is out, it downloads it in the background and says

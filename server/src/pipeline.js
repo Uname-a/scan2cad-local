@@ -41,6 +41,7 @@ import { prepareLocalModel } from './localModels.js'
 import { applyEdits, planEdits, readModel } from './model.js'
 import { languageOf, languageName } from './locale.js'
 import { dropRenamed, outputBase, stlInches } from './exportnames.js'
+import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -249,6 +250,11 @@ async function runJob(job, ctx) {
   const opened = await call('scan_open', { path: scanFile, discard: true, units: units.units })
   result.scan = opened.json?.scan ?? null
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
+  const large = largeScanNote(result.scan?.triangles)
+  if (large) {
+    result.warnings.push(large)
+    log(large)
+  }
   if (pieces.length > 1) {
     stage('merge', 10)
     const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => chooseUnits(file, job.units), call, tryCall, log })
@@ -377,6 +383,24 @@ async function runJob(job, ctx) {
   }
   if (edited) await tryCall('mesh_use_edited', {})
 
+  // The tolerance the run will hold to, from the first reading of the scan:
+  // the reduction holds a share of it, and the scan checks weigh what they find against it.
+  const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa })
+  // Reduced after the repairs (the marker dots and holes are read on the scan as
+  // scanned) and before the alignment, which then votes the faces of the light
+  // mesh, not millions of triangles (reduction.js, AUDIT O2, O4).
+  const tri = result.scan?.triangles ?? 0
+  if (tri > s.pipeline.maxTriangles) {
+    const t0 = Date.now()
+    const r = await tryCall('mesh_reduce', { maxTriangles: s.pipeline.maxTriangles, tolerance: reduceTolerance(tol.T) })
+    if (r && (await tryCall('mesh_apply_reduced', {})) && (await tryCall('mesh_use_edited', {}))) {
+      const told = describeReduction(r.json?.reduced ?? r.json, { fromTriangles: tri, T: tol.T, maxTriangles: s.pipeline.maxTriangles })
+      result.prep.push({ ...told.step, seconds: Math.round((Date.now() - t0) / 100) / 10 })
+      if (told.warning) result.warnings.push(told.warning)
+      log(`${told.step.step}${told.step.note ? `: ${told.step.note}` : ''}`)
+    }
+  }
+
   // ---- align
   stage('align', 20)
   const align = (await call('align_auto', { level: 'settled' })).json
@@ -412,22 +436,11 @@ async function runJob(job, ctx) {
     }
   }
 
-  const tri = result.scan?.triangles ?? 0
-  if (tri > s.pipeline.maxTriangles) {
-    const r = await tryCall('mesh_reduce', { maxTriangles: s.pipeline.maxTriangles })
-    if (r && (await tryCall('mesh_apply_reduced', {})) && (await tryCall('mesh_use_edited', {}))) {
-      result.prep.push({ step: `reduced ${tri} → ≤ ${s.pipeline.maxTriangles} triangles`, held: r.json?.within ?? r.json?.tolerance ?? null })
-    }
-  }
   // A sparse CAD export (densify.js): points added inside its faces, so the sections the model is read from close.
   const dense = await densifySparse({ qa, maxTriangles: s.pipeline.maxTriangles, tryCall, log })
   if (dense) result.prep.push(dense)
-  if (result.prep.length) {
-    const qa2 = (await tryCall('scan_qa', {}))?.json
-    if (qa2?.noise?.median && qa?.noise?.median && qa2.noise.median > 2 * qa.noise.median) {
-      result.warnings.push(`Repairs doubled the scan's noise (${qa.noise.median} → ${qa2.noise.median} mm): read the fit numbers with care.`)
-    }
-  }
+  // No second scan_qa to compare noise: on a reduced mesh its two-ring fits span millimetres
+  // of curved surface and read the curve as scatter. The reduction says what it moved, above.
   const state = (await call('session_state', {})).json
   const bounds = state?.scan?.bounds
   // A part this small with no unit stated may be in inches: said, never changed by itself.
@@ -439,8 +452,6 @@ async function runJob(job, ctx) {
   await tryCall('project_save', { path: path.join(outDir, `${base}_prep.bananascan`) })
   // Scan check warnings (scancheck.js), before anything is modelled: a doubled
   // skin from the scan's points and normals, faces out of parallel, a bowed face.
-  // The tolerance the run will hold to, chosen here so the checks weigh what they find against it.
-  const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa })
   result.scanChecks = await checkScan({ dir: job.dir, qa, T: tol.T, tryCall, log })
   // A piece of the part left out, or merged doubtfully, is said before modelling too.
   result.scanChecks.push(...pieceWarnings.map((text) => ({ kind: 'pieces', text })))

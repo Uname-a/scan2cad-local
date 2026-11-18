@@ -143,6 +143,22 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   against itself. A download that keeps stopping gives up after six tries,
   keeping what came, to be resumed.
 
+- **The scan is reduced to a quarter of the tolerance, and before it is
+  aligned** (AUDIT O2, O4). The warning "Repairs doubled the scan's noise"
+  came from the noise reading, not the scan: on a reduced mesh it reads the
+  surface's curve as scatter, and it is no longer taken. The reduction was
+  held to a four-thousandth of the part's size, up to twice the tolerance
+  the part is scored at on a large part; it now holds a quarter of it, and
+  the preparation says what it moved (99.9 % of the scan within, rms), with
+  a warning only past half the tolerance — when the triangle limit is too
+  low to hold it, with what to change. The alignment runs on the reduced
+  mesh: 2–6 s, from 10–76 s. A scan over 3 million triangles is said as it
+  opens. Measured on four scans: within ±T up on three, rms down on three;
+  the runs take longer, the model being read from more triangles.
+- **Banana Scan moved on** to 2c0ad64: `scan_qa` and `mesh_inspect` run as
+  long reads (its pull request 26), so a scan of 1.5 million triangles or
+  more is no longer refused at the 40 s answer limit.
+
 ## 0.5.0 — 2026-11-17
 
 - **Banana Scan moved on** to 2417fe1: unroll and flatten (its pull

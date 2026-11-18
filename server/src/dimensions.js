@@ -65,21 +65,42 @@ export function parameterPlan({ extrudes = [], fillets = [] }) {
  * part open in the engine. Returns { sketches: [{ sketch, dimensions } |
  * { sketch, left: why }], parameters: [names] }.
  */
-export async function dimensionPart({ tryCall, log = () => {}, sketches = [], extrudes = [], fillets = [] }) {
+export async function dimensionPart({ tryCall, log = () => {}, sketches = [], extrudes = [], fillets = [], maxEdits = 12 }) {
   const out = { sketches: [], parameters: [] }
   for (const name of sketches) {
     const sketch = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json?.sketch
     const dims = sketchDimensions(sketch)
     if (!dims.length) continue
-    const r = (await tryCall('reverse_sketch_edit', { sketch: name, add: { constraints: dims }, detail: 'brief' }, { quiet: true }))?.json
-    const solve = r?.solve
-    if (r && (r.feature?.status ?? r.status) === 'ok' && solve?.ok !== false && !(solve?.redundant > 0)) {
-      out.sketches.push({ sketch: name, dimensions: dims.length })
+    // All at once, as most sketches take them; where they over-define it (a
+    // profile whose every side is held level, upright or at an angle has two
+    // lengths too many round each loop), in halves, the ones that would leave
+    // it defined twice over left off.
+    // At most maxEdits edits a sketch: each rebuilds the part, and a stacked part's tree is long.
+    let kept = 0
+    let why = null
+    let edits = 0
+    const add = async (group) => {
+      if (edits++ >= maxEdits) return
+      const r = (await tryCall('reverse_sketch_edit', { sketch: name, add: { constraints: group }, detail: 'brief' }, { quiet: true }))?.json
+      const solve = r?.solve
+      if (r && (r.feature?.status ?? r.status) === 'ok' && solve?.ok !== false && !(solve?.redundant > 0)) {
+        kept += group.length
+        return
+      }
+      // Over-defined, or the part would not build on it: back as it was.
+      if (r) await tryCall('history_undo', {}, { quiet: true })
+      why ??= !r ? 'refused' : solve?.redundant > 0 ? 'the dimensions would over-define it' : 'it would not solve'
+      if (group.length > 1 && r) {
+        const half = Math.ceil(group.length / 2)
+        await add(group.slice(0, half))
+        await add(group.slice(half))
+      }
+    }
+    await add(dims)
+    if (kept) {
+      out.sketches.push({ sketch: name, dimensions: kept, ...(kept < dims.length ? { over: dims.length - kept } : {}) })
       continue
     }
-    // Over-defined, or the part would not build on it: back as it was.
-    if (r) await tryCall('history_undo', {}, { quiet: true })
-    const why = !r ? 'refused' : solve?.redundant > 0 ? 'the dimensions would over-define it' : 'it would not solve'
     out.sketches.push({ sketch: name, left: why })
     log(`${name}: left without dimensions (${why})`)
   }

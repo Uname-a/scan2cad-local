@@ -9,16 +9,16 @@
  * reverse.feature.list: { key, area, inside, holes, min, max }) that are
  * solid: a region inside another's hole is a hole, one inside that a boss
  * in the hole again, and so on — told by nesting, an even depth solid.
- * Specks under minShare of the largest region are left out. Returns keys.
+ * Specks under minShare of the largest region, or under minArea mm², are left out. Returns keys.
  */
-export function solidRegions(regions, { minShare = 0.01 } = {}) {
+export function solidRegions(regions, { minShare = 0.01, minArea = 0 } = {}) {
   const rs = (regions ?? []).filter((r) => r && r.key != null && Array.isArray(r.min) && Array.isArray(r.max))
   if (!rs.length) return []
   const largest = Math.max(...rs.map((r) => Number(r.area) || 0))
   const within = (b, a) => b !== a && a.holes > 0 && a.min[0] <= b.min[0] + 1e-6 && a.min[1] <= b.min[1] + 1e-6 && a.max[0] >= b.max[0] - 1e-6 && a.max[1] >= b.max[1] - 1e-6 && (a.max[0] - a.min[0]) * (a.max[1] - a.min[1]) > (b.max[0] - b.min[0]) * (b.max[1] - b.min[1])
   return rs
     .filter((r) => rs.filter((a) => within(r, a)).length % 2 === 0)
-    .filter((r) => (Number(r.area) || 0) >= minShare * largest)
+    .filter((r) => (Number(r.area) || 0) >= Math.max(minShare * largest, minArea))
     .map((r) => r.key)
 }
 
@@ -500,6 +500,116 @@ export function compareScore(json) {
   return { withinT: all > 0 ? Math.round((1000 * json.within) / all) / 10 : 0, rms: Number.isFinite(json.rms) ? json.rms : Infinity }
 }
 
+/**
+ * The levels of a part along an axis: the heights of its flat faces square
+ * to the axis (a step, a boss's top, the floor of a pocket), read from the
+ * scan's points facing along it. A part made of slabs — a plate on a lower
+ * plinth, pegs standing on it — is one outline per slab, which a single
+ * section through the middle cannot show (AUDIT Q5). Heights of facing points
+ * are binned, runs of bins within join mm taken as one face, and a face kept
+ * when it holds minShare of the facing points (and minPoints); faces nearer
+ * than minSlab to one another or to the part's ends are one level, the
+ * stronger kept. At most maxSlabs slabs: the strongest levels kept.
+ * cloud: { positions, normals, count } in the run's axes. Returns
+ * { levels: [lo, …, hi], slabs: [{ lo, hi, mid }] }.
+ */
+export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, join = 0.2, minShare = 0.003, minPoints = 20, minSlab = null, maxSlabs = 8 } = {}) {
+  const span = hi - lo
+  minSlab ??= Math.max(0.5, 0.02 * span)
+  const heights = []
+  if (cloud?.count && span > 0) {
+    const P = cloud.positions
+    const N = cloud.normals
+    for (let k = 0; k < cloud.count; k++) {
+      if (Math.abs(N[3 * k + axis]) < facing) continue
+      const h = P[3 * k + axis]
+      if (h > lo + minSlab && h < hi - minSlab) heights.push(h)
+    }
+  }
+  heights.sort((a, b) => a - b)
+  // Runs of heights with no gap over join: each a face (or faces at one height).
+  const faces = []
+  let run = []
+  const flush = () => {
+    if (run.length) faces.push({ at: median(run), n: run.length })
+    run = []
+  }
+  for (const h of heights) {
+    if (run.length && h - run[run.length - 1] > Math.max(join, bin)) flush()
+    run.push(h)
+  }
+  flush()
+  // Facing points counted over the whole part, the ends' too, for the share.
+  let total = 0
+  if (cloud?.count) for (let k = 0; k < cloud.count; k++) if (Math.abs(cloud.normals[3 * k + axis]) >= facing) total++
+  let kept = faces.filter((f) => f.n >= minPoints && f.n >= minShare * total).sort((a, b) => b.n - a.n)
+  const levels = []
+  for (const f of kept) if (levels.every((l) => Math.abs(l.at - f.at) >= minSlab)) levels.push(f)
+  kept = levels.slice(0, Math.max(0, maxSlabs - 1)).sort((a, b) => a.at - b.at)
+  const at = [lo, ...kept.map((f) => f.at), hi]
+  return { levels: at, slabs: at.slice(1).map((h, i) => ({ lo: at[i], hi: h, mid: (at[i] + h) / 2 })) }
+}
+
+/** The angles between two lines a snap may hold, besides parallel and square (AUDIT Q1). */
+export const SNAP_ANGLES = [30, 45, 60, 120, 135, 150]
+
+/** How near a face must be to square, parallel or a standard angle to be snapped to it, degrees (AUDIT Q1). */
+export const SNAP_DEG = 0.5
+
+const SNAP_ORDER = { horizontal: 0, vertical: 0, perpendicular: 1, parallel: 1, angle: 2 }
+
+/**
+ * Of a sketch's candidates (reverse.sketch.candidates), the snaps a designer
+ * would have drawn: a line level or upright (on the part's axes), two lines
+ * square or parallel, or at a standard angle to each other, within maxDeg.
+ * The part's axes first, then the pairs, then the angles; nearest first in each.
+ */
+export function snapPicks(candidates, { maxDeg = SNAP_DEG, angles = SNAP_ANGLES, held = [] } = {}) {
+  const sorted = (candidates ?? [])
+    .filter((c) => c && c.kind in SNAP_ORDER && c.unit === 'deg' && Number.isFinite(c.off) && Math.abs(c.off) <= maxDeg && Array.isArray(c.constraints) && c.constraints.length && Array.isArray(c.pieces))
+    .filter((c) => c.kind !== 'angle' || angles.some((a) => Math.abs(a - c.nominal) < 1e-6))
+    .sort((p, q) => SNAP_ORDER[p.kind] - SNAP_ORDER[q.kind] || Math.abs(p.off) - Math.abs(q.off))
+  // A relation between lines whose directions the snaps before it already
+  // tie together says nothing more, and held twice the solve may refuse it:
+  // lines joined into one group of directions, the part's axes one of them.
+  const parent = new Map()
+  const root = (x) => {
+    if (!parent.has(x)) parent.set(x, x)
+    return parent.get(x) === x ? x : root(parent.get(x))
+  }
+  // The relations the sketch holds already (held: its constraints) tie their lines' directions first.
+  for (const c of held ?? []) {
+    const [a, b] = c?.kind === 'horizontal' || c?.kind === 'vertical' ? [c.entity, 'axes'] : ['parallel', 'perpendicular', 'angle'].includes(c?.kind) ? [c.a, c.b] : []
+    if (a !== undefined && b !== undefined) parent.set(root(a), root(b))
+  }
+  const out = []
+  for (const c of sorted) {
+    const [a, b] = c.kind === 'horizontal' || c.kind === 'vertical' ? [c.pieces[0], 'axes'] : c.pieces
+    if (b === undefined || root(a) === root(b)) continue
+    parent.set(root(a), root(b))
+    out.push(c)
+  }
+  return out
+}
+
+/** How a snap is said: "square to the axes", "parallel", "at 45°". */
+export function snapWords(c) {
+  if (c.kind === 'horizontal' || c.kind === 'vertical') return 'on the part’s axes'
+  if (c.kind === 'perpendicular') return 'square'
+  if (c.kind === 'parallel') return 'parallel'
+  return `at ${c.nominal}°`
+}
+
+/** The snaps said in a line: "5 faces snapped (3 on the part's axes, 2 at 45°), by 0.15° at most, moving the outline 0.02 mm at most". */
+export function snapSummary(snaps) {
+  if (!snaps?.length) return ''
+  const by = new Map()
+  for (const s of snaps) by.set(s.words, (by.get(s.words) ?? 0) + 1)
+  const most = Math.max(...snaps.map((s) => s.offDeg))
+  const moved = Math.max(0, ...snaps.map((s) => s.movedMm ?? 0))
+  return `${snaps.length} face${snaps.length === 1 ? '' : 's'} snapped (${[...by].map(([w, n]) => `${n} ${w}`).join(', ')}), by ${Math.round(most * 1000) / 1000}° at most, moving the outline ${Math.round(moved * 1000) / 1000} mm at most`
+}
+
 /** Under this share of the scan within ±T, the best single profile says the part is beyond the built-in route. */
 export const ROUTE_REACH = 20
 
@@ -514,10 +624,15 @@ export const ROUTE_REACH = 20
  */
 export function profileCombos(tried, { reach = ROUTE_REACH } = {}) {
   if (!tried.length || tried[0].withinT < reach) return { combos: [], beyond: tried.length > 0 }
-  const axes = tried.map((t) => t.axis).filter((x) => x !== 'turned')
+  const keys = tried.map((t) => t.axis)
+  // The mid-section profiles ('x', 'y', 'z'); the levels (AUDIT Q5) have keys of their own: 'z levels'.
+  const axes = keys.filter((x) => x.length === 1)
   const combos = []
   for (let i = 0; i < axes.length; i++) for (let j = i + 1; j < axes.length; j++) for (const op of ['join', 'intersect']) combos.push({ op, axes: [axes[i], axes[j]] })
   if (axes.length === 3) for (const op of ['join', 'intersect']) combos.push({ op, axes: [...axes] })
   if (tried[0].axis === 'turned') for (const x of axes) combos.push({ op: 'intersect', axes: ['turned', x] })
+  // A part's levels along one axis trimmed by the mid-section profile across
+  // another: a stacked plate whose edges are chamfered seen from the side.
+  for (const l of keys.filter((x) => x.endsWith(' levels'))) for (const x of axes.filter((x) => x !== l[0])) combos.push({ op: 'intersect', axes: [l, x] })
   return { combos, beyond: false }
 }

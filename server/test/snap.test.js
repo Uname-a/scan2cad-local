@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { SNAP_DEG, axisLevels, profileCombos, snapPicks, snapSummary } from '../src/profile.js'
+import { snapSketch, snapLog } from '../src/snap.js'
+
+const cand = (kind, pieces, off, extra = {}) => ({ kind, pieces, off, unit: 'deg', sigma: null, sigmas: null, constraints: [{ kind, ...(pieces.length === 1 ? { entity: pieces[0] } : { a: pieces[0], b: pieces[1] }) }], ...extra })
+
+test('the snaps a designer would have drawn: on the axes first, then square and parallel, then 30, 45 and 60°, within ±0.5°', () => {
+  const picks = snapPicks([
+    cand('angle', [3, 4], 0.15, { nominal: 45 }),
+    cand('vertical', [2], 0.098),
+    cand('parallel', [5, 6], 0.3),
+    cand('horizontal', [1], 0.01),
+    cand('angle', [7, 8], 0.2, { nominal: 15 }), // not a standard angle here
+    cand('vertical', [9], 0.7), // past ±0.5°
+    { kind: 'collinear', pieces: [1, 2], off: 0.01, unit: 'mm', constraints: [{ kind: 'collinear' }] }, // a place, not an angle
+    cand('perpendicular', [10, 11], 0.2),
+  ])
+  assert.deepEqual(picks.map((c) => `${c.kind}:${c.pieces}`), ['horizontal:1', 'vertical:2', 'perpendicular:10,11', 'parallel:5,6', 'angle:3,4'])
+  assert.equal(SNAP_DEG, 0.5)
+  assert.deepEqual(snapPicks(undefined), [])
+})
+
+test('a relation the snaps before it already say is left out: two lines each on the axes, a ring of parallels', () => {
+  const picks = snapPicks([cand('horizontal', [1], 0.1), cand('horizontal', [2], 0.2), cand('parallel', [1, 2], 0.1), cand('parallel', [3, 4], 0.1), cand('parallel', [4, 5], 0.1), cand('parallel', [3, 5], 0.2), cand('perpendicular', [5, 1], 0.3)])
+  // 1 ∥ 2 is said by both being level; 3 ∥ 5 by 3 ∥ 4 ∥ 5; 5 ⊥ 1 ties the ring to the axes.
+  assert.deepEqual(picks.map((c) => `${c.kind}:${c.pieces}`), ['horizontal:1', 'horizontal:2', 'parallel:3,4', 'parallel:4,5', 'perpendicular:5,1'])
+})
+
+test('the snaps said: how many, of what, by how much', () => {
+  const s = snapSummary([
+    { words: 'on the part’s axes', offDeg: 0.098, movedMm: 0.012 },
+    { words: 'at 45°', offDeg: 0.153, movedMm: 0.02 },
+    { words: 'at 45°', offDeg: 0.147, movedMm: 0.004 },
+  ])
+  assert.equal(s, '3 faces snapped (1 on the part’s axes, 2 at 45°), by 0.153° at most, moving the outline 0.02 mm at most')
+  assert.equal(snapSummary([]), '')
+})
+
+/** An engine stand-in for the sketch edits: each edit moves the pieces it names by `moves[kind]`, undo takes the last back. */
+function engine({ candidates, moves, refuse = [], held0 = [] }) {
+  const calls = []
+  const held = []
+  const tryCall = async (name, args) => {
+    calls.push([name, args])
+    if (name === 'reverse_sketch_candidates') return { json: { candidates, pieces: [{ id: 1, residual: { max: 0.02 } }] } }
+    if (name === 'reverse_feature_list') return { json: { sketch: { constraints: held0 } } }
+    if (name === 'history_undo') {
+      held.pop()
+      return { json: {} }
+    }
+    if (name === 'reverse_sketch_edit') {
+      const cs = args.add.constraints
+      if (cs.some((c) => refuse.includes(c.kind))) return null
+      held.push(cs)
+      const pieces = cs.map((c) => ({ id: c.entity ?? c.a, mm: moves[c.kind] ?? 0 }))
+      return { json: { solve: { ok: true, fit: { max: 0.03 } }, moved: { count: pieces.length, pieces } } }
+    }
+    return null
+  }
+  return { tryCall, calls, held }
+}
+
+test('a sketch snapped in one edit when the outline stays within T', async () => {
+  const e = engine({ candidates: [cand('vertical', [2], 0.098), cand('angle', [3, 4], 0.15, { nominal: 45 })], moves: { vertical: 0.01, angle: 0.02 } })
+  const r = await snapSketch({ sketch: 'Sketch y', T: 0.1, tryCall: e.tryCall })
+  assert.equal(r.snaps.length, 2)
+  assert.deepEqual(r.refused, [])
+  assert.deepEqual(r.snaps[1], { sketch: 'Sketch y', kind: 'angle', words: 'at 45°', pieces: [3, 4], offDeg: 0.15, nominal: 45, movedMm: 0.02 })
+  assert.equal(e.calls.filter(([n]) => n === 'reverse_sketch_edit').length, 1)
+  assert.match(snapLog('Sketch y', r, 0.1, snapSummary)[0], /^Sketch y: 2 faces snapped/)
+})
+
+test('a snap that would move the outline past T is taken back and said; the rest kept one by one', async () => {
+  const e = engine({ candidates: [cand('horizontal', [1], 0.05), cand('vertical', [2], 0.4)], moves: { horizontal: 0.01, vertical: 0.3 } })
+  const r = await snapSketch({ sketch: 'Sketch z', T: 0.1, tryCall: e.tryCall })
+  assert.deepEqual(r.snaps.map((s) => s.kind), ['horizontal'])
+  assert.equal(r.refused.length, 1)
+  assert.match(r.refused[0].why, /move the outline 0\.3 mm/)
+  // The batch, its undo, then each alone: the second undone.
+  assert.deepEqual(e.calls.map(([n]) => n).filter((n) => n !== 'reverse_sketch_candidates' && n !== 'reverse_feature_list'), ['reverse_sketch_edit', 'history_undo', 'reverse_sketch_edit', 'reverse_sketch_edit', 'history_undo'])
+  assert.equal(e.held.length, 1)
+  assert.match(snapLog('Sketch z', r, 0.1, snapSummary)[1], /a face 0\.4° off on the part’s axes left as fitted: it would move the outline 0\.3 mm, past ±0\.1 mm/)
+})
+
+test('a snap the sketch already implies is not added: a line held level by the fit, its square neighbour already upright', async () => {
+  const e = engine({ candidates: [cand('perpendicular', [1, 2], 0.1), cand('vertical', [3], 0.2)], moves: {}, held0: [{ id: 7, kind: 'horizontal', entity: 1 }, { id: 8, kind: 'vertical', entity: 2 }] })
+  const r = await snapSketch({ sketch: 'Sketch x', T: 0.1, tryCall: e.tryCall })
+  assert.deepEqual(r.snaps.map((x) => x.kind), ['vertical'])
+})
+
+test('nothing to snap: no edit at all', async () => {
+  const e = engine({ candidates: [cand('vertical', [2], 2)], moves: {} })
+  assert.deepEqual(await snapSketch({ sketch: 'Sketch x', T: 0.1, tryCall: e.tryCall }), { snaps: [], refused: [] })
+  assert.equal(e.calls.length, 1)
+})
+
+/** A cloud from [[x, y, z, nx, ny, nz], …]. */
+const cloudOf = (pts) => ({ positions: Float32Array.from(pts.flatMap((p) => p.slice(0, 3))), normals: Float32Array.from(pts.flatMap((p) => p.slice(3))), count: pts.length })
+
+test('the levels of a stacked part: a plinth to 2.15, the plate to 10.25, pegs to 15.35 — one slab between each', () => {
+  const pts = []
+  const face = (z, n, x0, x1, step = 0.5) => {
+    for (let x = x0; x <= x1; x += step) for (let y = -4; y <= 4; y += step) pts.push([x, y, z, 0, 0, n])
+  }
+  face(0, -1, 28, 35) // the plinth's underside
+  face(2.15, 1, 25, 27) // the plinth's top where the plate is not over it (a little)
+  face(4.25, -1, -40, 40) // the plate's underside
+  face(10.25, 1, -40, 40) // the plate's top
+  face(15.35, 1, -2, 2, 0.25) // the pegs' tops
+  face(15.38, 1, -1, 1, 0.5) // the same face, a hair higher: one level
+  for (let z = 0; z < 15; z += 0.25) pts.push([40, 0, z, 1, 0, 0]) // the sides, not facing up
+  const { levels, slabs } = axisLevels(cloudOf(pts), 2, 0, 15.35)
+  assert.deepEqual(levels.map((h) => Math.round(h * 100) / 100), [0, 2.15, 4.25, 10.25, 15.35])
+  assert.equal(slabs.length, 4)
+  assert.deepEqual([slabs[0].lo, slabs[0].hi, slabs[0].mid].map((h) => Math.round(h * 1000) / 1000), [0, 2.15, 1.075])
+  // A plain block: no level between its ends.
+  const block = []
+  for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) block.push([x, y, 0, 0, 0, -1], [x, y, 5, 0, 0, 1])
+  assert.equal(axisLevels(cloudOf(block), 2, 0, 5).slabs.length, 1)
+  assert.equal(axisLevels(null, 2, 0, 5).slabs.length, 1)
+  // At most maxSlabs slabs, the strongest levels kept.
+  assert.equal(axisLevels(cloudOf(pts), 2, 0, 15.35, { maxSlabs: 2 }).levels.length, 3)
+})
+
+test('levels trimmed by the mid-section profiles across the other axes are among the combinations', () => {
+  const tried = [{ axis: 'z levels', withinT: 93 }, { axis: 'y', withinT: 73 }, { axis: 'y levels', withinT: 84 }, { axis: 'x', withinT: 55 }]
+  const { combos } = profileCombos(tried)
+  assert.deepEqual(combos.filter((c) => c.axes.some((a) => a.length > 1)), [
+    { op: 'intersect', axes: ['z levels', 'y'] },
+    { op: 'intersect', axes: ['z levels', 'x'] },
+    { op: 'intersect', axes: ['y levels', 'x'] },
+  ])
+  // The mid-sections' own pairs as before: y and x, joined and intersected.
+  assert.equal(combos.filter((c) => c.axes.every((a) => a.length === 1)).length, 2)
+})
+
+test('the report says what was snapped, what was left as fitted and why', async () => {
+  const { renderReport } = await import('../src/report.js')
+  const base = { name: 'm12', status: 'done', route: 'profile', scanFile: 'm12.stl', tolerance: { T: 0.1, why: 'given' }, review: { withinT: 90 }, prep: [], warnings: [], finished: '2026-11-18T10:00:00Z' }
+  const md = renderReport({
+    ...base,
+    snapped: {
+      snaps: [{ sketch: 'Sketch y', kind: 'vertical', words: 'on the part’s axes', offDeg: 0.098, movedMm: 0.01 }, { sketch: 'Sketch y', kind: 'angle', nominal: 45, words: 'at 45°', offDeg: 0.153, movedMm: 0.02 }],
+      refused: [{ sketch: 'Sketch z', kind: 'parallel', words: 'parallel', offDeg: 0.4, movedMm: 0.3, why: 'it would move the outline 0.3 mm' }],
+    },
+  })
+  assert.match(md, /Faces snapped square, parallel or to a standard angle \(30, 45, 60°\), each within ±0\.5° of it: 2 faces snapped \(1 on the part’s axes, 1 at 45°\), by 0\.153° at most/)
+  assert.match(md, /Left as fitted, though within ±0\.5°: a face 0\.4° off parallel in Sketch z \(it would move the outline 0\.3 mm\)/)
+  assert.doesNotMatch(renderReport(base), /snapped/)
+})
+
+/** What an AI model built, as the engine lists it, and the part's score before and after the snaps. */
+function partEngine({ scores, statusAfter = 'ok' }) {
+  const calls = []
+  let compares = 0
+  let snapped = false
+  const tryCall = async (name, args) => {
+    calls.push(name)
+    if (name === 'reverse_feature_list' && !args.feature) return { json: { features: [{ name: 'Sketch 1', kind: 'sketch', status: 'ok' }, { name: 'Boss', kind: 'extrude', status: snapped ? statusAfter : 'ok' }, { name: 'Old', kind: 'fillet', status: 'failed' }] } }
+    if (name === 'reverse_feature_list') return { json: { sketch: { constraints: [] } } }
+    if (name === 'history_checkpoint') return { json: { checkpoint: 'cp1' } }
+    if (name === 'history_restore') return { json: {} }
+    if (name === 'reverse_body_compare') return { json: { read: 100, within: scores[compares++], rms: 0.05 } }
+    if (name === 'reverse_sketch_candidates') return { json: { candidates: [cand('vertical', [2], 0.1)] } }
+    if (name === 'reverse_sketch_edit') {
+      snapped = true
+      return { json: { solve: { ok: true }, moved: { pieces: [{ id: 2, mm: 0.01 }] } } }
+    }
+    return null
+  }
+  return { tryCall, calls }
+}
+
+test('what the model built is snapped, and kept while it fits the scan as well; a feature failed before is not the snaps’ doing', async () => {
+  const { snapPart } = await import('../src/snap.js')
+  const kept = partEngine({ scores: [90, 90.2] })
+  const r = await snapPart({ T: 0.1, tryCall: kept.tryCall })
+  assert.equal(r.snaps.length, 1)
+  assert.equal(r.undone, false)
+  assert.ok(!kept.calls.includes('history_restore'))
+  // Worse by more than half a point: all taken back.
+  const worse = partEngine({ scores: [90, 88] })
+  const w = await snapPart({ T: 0.1, tryCall: worse.tryCall })
+  assert.deepEqual(w.snaps, [])
+  assert.match(w.undone.why, /fit the scan less well: 88 % within ±0\.1 mm against 90 %/)
+  assert.ok(worse.calls.includes('history_restore'))
+  // A feature the snaps broke: taken back.
+  const broke = partEngine({ scores: [90, 90], statusAfter: 'failed' })
+  assert.match((await snapPart({ T: 0.1, tryCall: broke.tryCall })).undone.why, /Boss would not build on them/)
+})
+
+test('a slab’s slivers, under 2 mm², are left out of its solid regions', async () => {
+  const { solidRegions } = await import('../src/profile.js')
+  const r = (key, area, min, max) => ({ key, area, holes: 0, min, max })
+  const regions = [r('d', 61, [27, -5], [35, 5]), r('neck', 25, [-48, -3], [-41, 3]), r('sliver', 1, [-48, 2], [-47, 3]), r('speck', 0.01, [-47, 2], [-46.9, 2.1])]
+  assert.deepEqual(solidRegions(regions), ['d', 'neck', 'sliver'])
+  assert.deepEqual(solidRegions(regions, { minArea: 2 }), ['d', 'neck'])
+})

@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import { describeHint } from './hints.js'
 import { nameOf } from './standards.js'
 import { reportBrand } from './settings.js'
+import { snapSummary } from './profile.js'
 import { elementWords, pairWords } from './angles.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
@@ -111,6 +112,14 @@ export function renderReport(r, { brand = null } = {}) {
       if (count) L.push(`Dimensioned for editing: ${count} sketch dimensions, each as measured to 0.01 mm${dm.parameters?.length ? `; parameters ${dm.parameters.map((p) => `\`${p}\``).join(', ')} drive the extrudes' lengths and the rounds' radii` : ''}. Change them under Features on the results page.`)
       for (const s of left) L.push(`${s.sketch} was left without dimensions: ${s.left}.`)
     }
+    L.push('')
+  }
+  // Faces snapped to the part's axes and to each other within ±0.5° (snap.js, AUDIT Q1).
+  const sn = r.snapped
+  if (sn && (sn.snaps?.length || sn.refused?.length || sn.undone)) {
+    if (sn.snaps?.length) L.push(`Faces snapped square, parallel or to a standard angle (30, 45, 60°), each within ±0.5° of it: ${snapSummary(sn.snaps)}.`)
+    if (sn.refused?.length) L.push(`Left as fitted, though within ±0.5°: ${sn.refused.map((x) => `a face ${n(x.offDeg, 3)}° off ${x.words} in ${x.sketch} (${x.why})`).join('; ')}.`)
+    if (sn.undone) L.push(`The snaps were taken back: ${sn.undone.why}.`)
     L.push('')
   }
   if (f?.archetype) L.push(`Archetype: ${f.archetype}`, '')

@@ -11,7 +11,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart } from './cloudwork.js'
-import { closeOpenChains, compareScore, profileCombos, solidRegions } from './profile.js'
+import { SNAP_DEG, closeOpenChains, compareScore, profileCombos, snapSummary, solidRegions } from './profile.js'
+import { snapLog, snapPart, snapSketch } from './snap.js'
 import { drillScanHoles } from './scanholes.js'
 import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
@@ -689,6 +690,18 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir })
     check = (await tryCall('reverse_body_check', {}))?.json
   }
+  // What the model built, its faces snapped to the part's axes and to each
+  // other within ±0.5° as the built-in route's are, kept only where the part
+  // fits the scan as well after (snap.js, AUDIT Q1).
+  if (route === 'agent' && hasBody() && !signal?.aborted) {
+    const sp = await snapPart({ T: tol.T, tryCall })
+    if (sp) {
+      result.snapped = { snaps: sp.snaps, refused: sp.refused, ...(sp.undone ? { undone: sp.undone } : {}) }
+      if (sp.snaps.length) log(`Snapped what the model built: ${snapSummary(sp.snaps)}; ${sp.after?.withinT} % within ±${tol.T} mm after, ${sp.before?.withinT} % before`)
+      if (sp.undone) log(`${sp.undone.snaps} snaps taken back: ${sp.undone.why}`)
+      for (const r of sp.refused) log(`${r.sketch}: a face ${r.offDeg}° off ${r.words} left as fitted: ${r.why}, past ±${tol.T} mm`)
+    }
+  }
   result.route = route
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
   if (!hasBody()) throw new Error('No closed solid could be built from this scan.')
@@ -1325,6 +1338,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     job.description ? `The user's description of the part (trust it over defaults): ${job.description}` : 'The user gave no description of the part.',
     job.tolerance ? `The user's tolerance T: ±${job.tolerance} mm.` : `No tolerance given: choose T as the guide says. The pipeline's own estimate was ±${tol.T} mm (${tol.why}).`,
     `Budget: about ${maxSteps} turns.`,
+    'Faces within ±0.5° of square, parallel or 30, 45 or 60° to the part’s axes or to each other are meant so (an engineer’s bar): hold them so in the sketches (reverse.sketch.candidates; accept horizontal, vertical, parallel, perpendicular and angle). After you finish, the app snaps any left within ±0.5°, where the part still fits the scan.',
     '',
     result.cloud ? (result.cloud.wrap?.closed ? `This scan came as a point cloud (${result.cloud.points} points) with a side never scanned; it was closed into one skin by its normals, ${result.cloud.wrap.inferred} mm² drawn across where there were no points (flat or gently curved): treat that side as inferred, and model it from the part's form.` : `This scan came as a point cloud (${result.cloud.points} points); it was wrapped into one closed skin, gaps under ${result.cloud.wrap?.gap} mm bridged — so narrow grooves and the insides of tight bends may be filled over: treat them as uncertain.`) : '',
     'Repairs already done on the mesh:',
@@ -1348,7 +1362,10 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
  * The deterministic route: a profile fitted on a mid-section across each
  * axis (tangent arcs and squared lines accepted within 2 σ), extruded over
  * the part's span, and — for a turned part — half its profile revolved about
- * its axis; the best of these, or of them combined, kept. It reproduced an
+ * its axis; a stacked part read level by level, each slab between two of
+ * its flat faces extruded from its own outline (AUDIT Q5); each profile's
+ * faces snapped square, parallel or to a standard angle within ±0.5° (AUDIT
+ * Q1); the best of these, or of them combined, kept. It reproduced an
  * extruded sheet-metal channel within ±0.2 mm. Then the rounds the scan shows
  * on the remaining sharp edges, read and added at their nominal radii.
  */
@@ -1400,6 +1417,35 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // A body read against the scan: its share within ±T and its RMS, from the comparison alone (profile.js) —
   // a full review adds a volume comparison of a minute or two on a large scan, kept for the part as finished.
   const scoreOf = async (body, opts) => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [body], detail: 'score' }, opts))?.json) ?? { withinT: -1, rms: Infinity }
+  const FIT = { chains: 'all', closeGaps: 0.5, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } }
+  // Each profile's faces snapped to the part's axes, square, parallel or at a
+  // standard angle to each other, within ±0.5°, before anything is built on
+  // it — each snap kept while the outline stays within T of where the scan
+  // put it (snap.js, AUDIT Q1). Snapped later, on the part as kept, an edit
+  // can change which of a sketch's regions an extrude keeps, and a stacked
+  // part's slabs come apart.
+  const snapsBy = new Map()
+  const snap = async (name) => {
+    const r = await snapSketch({ sketch: name, T, tryCall })
+    snapsBy.set(name, r)
+    return r
+  }
+  // A sketch fitted to every chain of a section, closed where a side was not scanned, snapped; its listing after.
+  const fitProfile = async (name, secId, opts = {}) => {
+    const add = (fit) => tryCall('reverse_feature_add', { feature: { kind: 'sketch', name, plane: { kind: 'section', id: secId }, sketch: { fit } }, detail: 'none' }, { quiet: opts.quiet })
+    // A fit whose chain crosses itself is refused accept: fitted again without it, as fitted, unless the caller tries another cut first.
+    const { accept: _accept, ...plain } = FIT
+    const sk = (await add(FIT)) ?? (opts.strict ? null : await add(plain))
+    if (!sk) return null
+    await closeSketch(name, extentOn)
+    await snap(name)
+    return (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json ?? null
+  }
+  // The features each body was made of, to take off those not kept.
+  const madeOf = new Map()
+  const takeOff = async (names) => {
+    for (const feature of [...names].reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+  }
   const tried = []
   for (const a of AXES) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
@@ -1410,13 +1456,9 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const secId = sec?.json?.section?.id
     if (!secId) continue
     // Every chain of the section: its outlines and the holes in them.
-    const sk = await tryCall('reverse_feature_add', {
-      feature: { kind: 'sketch', name: `Sketch ${a.axis}`, plane: { kind: 'section', id: secId }, sketch: { fit: { chains: 'all', closeGaps: 0.5, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } } } },
-      detail: 'none',
-    })
-    if (!sk) continue
+    const listed = await fitProfile(`Sketch ${a.axis}`, secId)
+    if (!listed) continue
     // The solid regions only: a hole's own region left unpicked stays a hole.
-    const listed = await closeSketch(`Sketch ${a.axis}`, extentOn)
     const solid = solidRegions(listed?.regions)
     const holes = (listed?.regions ?? []).length - solid.length
     const ex = await tryCall('reverse_feature_add', {
@@ -1428,9 +1470,66 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       await tryCall('reverse_feature_remove', { feature: `Sketch ${a.axis}`, detail: 'none' })
       continue
     }
+    madeOf.set(a.axis, [`Sketch ${a.axis}`, `Body ${a.axis}`])
     const { withinT: score, rms } = await scoreOf(`Body ${a.axis}`)
     log(`Profile across ${a.axis.toUpperCase()}: ${score}% of the scan within ±${T} mm`)
     tried.push({ axis: a.axis, withinT: score, span, rms })
+  }
+
+  // A part made of slabs — a plate on a lower plinth, pegs standing on it —
+  // has an outline of its own at each level, which a section through the
+  // middle misses: the levels read off the scan's flat faces across each
+  // axis (profile.js axisLevels), each slab's outline fitted at its middle
+  // and extruded between its levels, the slabs joined (AUDIT Q5).
+  for (const a of scan.read ? AXES : []) {
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
+    const { lo, hi } = ends[a.i]
+    const { levels, slabs } = await scan.axisLevels(a.i, lo, hi)
+    if (slabs.length < 2) continue
+    const key = `${a.axis} levels`
+    const body = `Body ${key}`
+    const made = []
+    const built = []
+    for (const [k, slab] of slabs.entries()) {
+      if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
+      const sketch = `Sketch ${a.axis} level ${k + 1}`
+      // Cut at the slab's middle; where the fit there crosses itself (a cut
+      // grazing a round or a step), a little off it, and only then fitted as it comes.
+      let listed = null
+      for (const [i, at] of [0.5, 0.3, 0.7, 0.5].entries()) {
+        const secId = (await tryCall('section_cut', { across: a.plane, offset: slab.lo + at * (slab.hi - slab.lo), name: `Level ${a.axis} ${k + 1}${i ? ` (${i + 1})` : ''}` }, { quiet: true }))?.json?.section?.id
+        listed = secId ? await fitProfile(sketch, secId, { quiet: true, strict: i < 3 }) : null
+        if (listed) break
+      }
+      if (!listed) continue
+      // Slivers a fit leaves where it crosses itself, under 2 mm², are no part of the slab: fused, they wreck the join.
+      const solid = solidRegions(listed.regions, { minArea: 2 })
+      const name = `Body ${a.axis} level ${k + 1}`
+      // Each slab a body of its own (a slab of two bosses is two solids), joined below in one boolean.
+      // From the slab's lower level to its upper, wherever between them it was cut: symmetric about a cut at its middle.
+      const o = listed.frame ? listed.frame.origin[a.i] : slab.mid
+      const sg = Math.sign(listed.frame?.normal?.[a.i] ?? 1) || 1
+      const centred = Math.abs(o - slab.mid) < 1e-3
+      const extent = centred ? { kind: 'symmetric', total: slab.hi - slab.lo } : { kind: 'distance', from: Math.min((slab.lo - o) * sg, (slab.hi - o) * sg), to: Math.max((slab.lo - o) * sg, (slab.hi - o) * sg) }
+      const ex = listed.regions?.length ? await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name, sketchId: sketch, regions: solid.length ? solid : 'all', extent, op: 'new' }, detail: 'none' }, { quiet: true }) : null
+      if (!ex || (ex.json?.status ?? 'ok') !== 'ok' || !Number.isFinite(ex.json?.id)) {
+        await takeOff([sketch, ...(ex ? [name] : [])])
+        continue
+      }
+      made.push(sketch, name)
+      built.push({ feature: name, id: ex.json.id, sketch, level: k + 1, value: slab.hi - slab.lo })
+    }
+    // By the extrudes' ids: each slab with all its solids.
+    const joined = built.length >= 2 ? await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: body, op: 'join', body: built[0].id, tool: built.slice(1).map((x) => x.id) }, detail: 'none' }, { quiet: true }) : null
+    if (!joined || (joined.json?.status ?? 'ok') !== 'ok') {
+      await takeOff([...made, ...(joined ? [body] : [])])
+      continue
+    }
+    made.push(body)
+    madeOf.set(key, made)
+    const { withinT: score, rms } = await scoreOf(body)
+    log(`Levels across ${a.axis.toUpperCase()} at ${levels.slice(1, -1).map((h) => Math.round(h * 100) / 100).join(', ')} mm: ${built.length} slabs, each its own outline: ${score}% of the scan within ±${T} mm`)
+    tried.push({ axis: key, withinT: score, span: hi - lo, rms, slabs: built })
   }
 
   // A turned part — its sides' normals all running through one axis — is a
@@ -1466,6 +1565,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       made = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane, sketch: { fit: { chains: 'all', closeGaps: 0.5, within: { min: [0, half.min[1] - pad], max: [radius + pad, half.max[1] + pad] }, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } } } }, detail: 'none' }, { quiet: true })
       const listed = made ? await closeSketch(sketch, () => half, { only: 'longest' }) : null
       if (listed?.regions?.length) {
+        await snap(sketch)
         body = await tryCall('reverse_feature_add', { feature: { kind: 'revolve', name: 'Body turned', sketchId: sketch, regions: 'largest', axis: { kind: 'element', id: axisId }, op: 'new' }, detail: 'none' })
       }
       if (body) break
@@ -1499,7 +1599,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (!one) return { withinT: -1, rms: Infinity, one }
     return { ...(await scoreOf(body, { quiet: true })), one }
   }
-  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x.toUpperCase())
+  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x.endsWith(' levels') ? `${x[0].toUpperCase()} levels` : x.toUpperCase())
   const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, rms: t.rms, label: labelOf(t.axis) }))
   // A part whose best profile fits little of the scan is beyond this route: no combination will save it (profile.js).
   const { combos, beyond } = profileCombos(tried)
@@ -1530,12 +1630,42 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
   for (const t of tried) {
     if (pick.axes.includes(t.axis)) continue
-    await tryCall('reverse_feature_remove', { feature: `Body ${t.axis}`, detail: 'none' })
-    await tryCall('reverse_feature_remove', { feature: `Sketch ${t.axis}`, detail: 'none' })
+    if (madeOf.has(t.axis)) await takeOff(madeOf.get(t.axis))
+    else {
+      await tryCall('reverse_feature_remove', { feature: `Body ${t.axis}`, detail: 'none' })
+      await tryCall('reverse_feature_remove', { feature: `Sketch ${t.axis}`, detail: 'none' })
+    }
     if (t.axis === 'turned') for (const element of ['Turned axis start', 'Turned axis end']) await tryCall('element_remove', { element }, { quiet: true })
   }
   log(`Kept ${pick.label}: ${pick.withinT}% within ±${T} mm`)
-  result.profile = { tried, options: options.map(({ label, withinT, kind }) => ({ label, withinT, kind })), kept: pick.label, combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT }, ...(beyond ? { beyond: true } : {}) }
+  // The sketches the part is built on: what was snapped on them, and what was left as fitted, said (AUDIT Q1).
+  const keptSketches = pick.axes.flatMap((a) => (a === 'turned' ? ['Sketch turned'] : (madeOf.get(a) ?? [`Sketch ${a}`]).filter((n) => n.startsWith('Sketch '))))
+  const snapped = keptSketches.flatMap((n) => snapsBy.get(n)?.snaps ?? [])
+  const unsnapped = keptSketches.flatMap((n) => snapsBy.get(n)?.refused ?? [])
+  for (const n of keptSketches) for (const line of snapLog(n, snapsBy.get(n) ?? { snaps: [], refused: [] }, T, snapSummary)) log(line)
+  // A run of edits on the part as kept, read against the scan after and
+  // taken back whole (history.restore) where the part fits it worse by more
+  // than half a point.
+  const guarded = async (what, was, edits) => {
+    const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+    await edits()
+    if (!mark) return { kept: true }
+    const now = await scoreOf(bodyName, { quiet: true })
+    if (now.withinT >= was - 0.5) return { kept: true, withinT: now.withinT }
+    await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    log(`${what} taken back: the part would fit the scan less well, ${now.withinT}% within ±${T} mm against ${was}%`)
+    return { kept: false, withinT: now.withinT }
+  }
+  result.profile = {
+    tried: tried.map(({ slabs, ...t }) => ({ ...t, ...(slabs ? { levels: slabs.map((x) => ({ level: x.level, thickness: Math.round(x.value * 1000) / 1000 })) } : {}) })),
+    options: options.map(({ label, withinT, kind }) => ({ label, withinT, kind })),
+    kept: pick.label,
+    combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT },
+    ...(beyond ? { beyond: true } : {}),
+  }
+  result.snapped = { snaps: snapped, refused: unsnapped }
+  if (snapped.length) log(`Snapped on the part as kept: ${snapSummary(snapped)}`)
+  if (unsnapped.length) result.warnings?.push(`${unsnapped.length} face${unsnapped.length === 1 ? ' was' : 's were'} left as fitted, within ±${SNAP_DEG}° of square, parallel or a standard angle: snapping ${unsnapped.length === 1 ? 'it' : 'them'} would have moved the part more than ±${T} mm off the scan.`)
 
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
   if (scan.read && !beyond && !signal?.aborted) result.profile.holes = await drillScanHoles({ holes: await scan.scanHoles(), body: bodyName, T, withinT: pick.withinT, tryCall, log })
@@ -1569,13 +1699,24 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (fillets.length) log(`Added ${fillets.length} round(s) read off the scan`)
 
   // Numbers to change on the results page: the kept sketches dimensioned, the extrudes' lengths and the rounds' radii parameters.
-  result.profile.dimensions = await dimensionPart({
-    tryCall,
-    log,
-    // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
-    sketches: pick.axes.filter((a) => a !== 'turned').map((a) => `Sketch ${a}`),
-    extrudes: pick.axes.filter((a) => a !== 'turned').map((a) => ({ feature: `Body ${a}`, axis: a, value: tried.find((t) => t.axis === a)?.span })),
-    fillets,
+  const dimsWas = (await scoreOf(bodyName, { quiet: true })).withinT
+  let dims = null
+  const dimsRun = await guarded('The dimensions', dimsWas, async () => {
+    dims = await dimensionPart({
+      tryCall,
+      log,
+      // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
+      // A level's sketch is left as fitted too: an edit to it can change which regions the slab keeps, and the slabs come apart.
+      sketches: keptSketches.filter((n) => n !== 'Sketch turned' && !/ level [0-9]+$/.test(n)),
+      extrudes: pick.axes.filter((a) => a !== 'turned').flatMap((a) => {
+        const t = tried.find((x) => x.axis === a)
+        // A stacked part's slabs keep their measured thicknesses: rounded to a parameter's 0.01 mm, hairline gaps open between them and the join comes apart.
+        if (t?.slabs) return []
+        return [{ feature: `Body ${a}`, axis: a, value: t?.span }]
+      }),
+      fillets,
+    })
   })
+  result.profile.dimensions = dimsRun.kept ? dims : { sketches: [], parameters: [], undone: true }
   return result.profile
 }

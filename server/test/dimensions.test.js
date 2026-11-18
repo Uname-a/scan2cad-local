@@ -43,6 +43,18 @@ test('the main sizes become parameters the features follow', () => {
   assert.equal(parameterPlan({ fillets: [{ feature: 'Round R2.00', radius: 2, edges: 3 }] }).parameters[0].name, 'r_round')
 })
 
+test('a snapped sketch the full set would over-define keeps every dimension but the ones that do', async () => {
+  // Over-defined whenever the length of piece 5 is among the dimensions added.
+  const { calls, tryCall } = engine({
+    reverse_feature_list: { sketch: { ...sketch, constraints: [] } },
+    reverse_sketch_edit: (a) => ({ feature: { status: 'ok' }, solve: { ok: true, redundant: a.add.constraints.some((c) => c.entity === 5) ? 1 : 0 } }),
+    history_undo: { ok: true },
+  })
+  const out = await dimensionPart({ tryCall, sketches: ['Sketch z level 2'] })
+  assert.deepEqual(out.sketches, [{ sketch: 'Sketch z level 2', dimensions: 3, over: 1 }])
+  assert.equal(calls.filter((c) => c.tool === 'history_undo').length, 3)
+})
+
 /** An engine stand-in: answers per tool, records the calls. */
 function engine(answers) {
   const calls = []
@@ -79,7 +91,8 @@ test('dimensions that would over-define a sketch, or features that will not buil
   const logs = []
   const out = await dimensionPart({ tryCall, log: (m) => logs.push(m), sketches: ['Sketch x'], extrudes: [{ feature: 'Body x', axis: 'x', value: 10 }] })
   assert.deepEqual(out, { sketches: [{ sketch: 'Sketch x', left: 'the dimensions would over-define it' }], parameters: [] })
-  assert.equal(calls.filter((c) => c.tool === 'history_undo').length, 3, 'the sketch, the update, the parameters')
+  // The three dimensions, then each half, then each alone: five undone; then the update and the parameters.
+  assert.equal(calls.filter((c) => c.tool === 'history_undo').length, 7, 'the sketch, the update, the parameters')
   assert.ok(logs.some((l) => /left without dimensions/.test(l)))
 })
 

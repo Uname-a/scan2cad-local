@@ -7,6 +7,20 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## 0.7.0 — 2026-11-18
 
+- **Faces snapped square, parallel or to a standard angle** (AUDIT Q1).
+  A face within ±0.5° of the part's axes, of square or parallel to
+  another, or of 30, 45 or 60° is held there, as long as the outline stays
+  within ±T of the scan; what was snapped, and what was left as fitted and
+  why, is in the log and the report. The AI model's part is snapped the same
+  way after it finishes, and kept only where it fits the scan as well.
+- **Stacked parts modelled level by level** (AUDIT Q5). The built-in route
+  reads the heights of a part's flat faces and fits each slab between them
+  its own outline, so rounded ends, pegs and steps come out as scanned
+  rather than squared off or left out. The M12 charger adapter: 84 → 95 %
+  of the scan within ±0.1 mm; against an engineer's corrected copy 92 → 94 %
+  within ±0.1 mm and 93 → 96 % within ±0.25 mm. The fridge bracket 76 →
+  84 %, a machined block 48 → 85 %. The built-in route takes 1.5 to 4.5
+  times as long (the M12 71 → 312 s).
 - **Banana Scan moved on** to 0dc13e0: Auto layout closes an open crease
   graph into patches, and patches can meet curvature-continuous (G2) where
   the kernel allows (its pull request 32); Wrap onto a free-form scanned

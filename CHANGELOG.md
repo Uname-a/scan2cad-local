@@ -5,6 +5,24 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **The M12 is one solid again** (a fix). Since 0.7.0 a stacked part's slab
+  left out any region under a hundredth of its largest as a speck: the M12's
+  connector, 25 mm² under a 2,831 mm² plate, was cut off and exported as a
+  second solid. Only slivers under 2 mm² are left out now. A part the built-in
+  route makes in more than one solid, or with a hollow sealed inside, is said
+  in its warnings.
+- **Pockets with leaning walls** (AUDIT Q5). A slab's hole whose walls lean
+  in the scan, a chamfered or drafted recess, is cut from its mouth at the
+  lean the scan shows (30, 45 or 60° where within 1.5° of one), in place of
+  upright walls. The M12's 1 mm recess in its underside, at 45°: the angle
+  check finds no pair of faces off ±0.5° (8 before), the scan within ±0.1 mm
+  96.3 → 98.0 %, the part's surface within ±0.1 mm of the scan 92.9 → 95.5 %.
+- **A swept bar meets the part.** Its root is carried to the part's skin and
+  into it, read with a probe along its first straight, and a bar that would
+  stand apart from the part, a solid of its own, is not swept.
+
 ## 0.8.0 — 2026-11-18
 
 - **Banana Scan moved on** to afbe23a: Auto layout lays out a part whose

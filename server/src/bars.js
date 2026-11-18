@@ -446,8 +446,12 @@ export async function sweepBars({ tryCall, body, slabs = [], T, scoreOf, log = (
   }
   for (const [k, bar] of bars.entries()) {
     const n = k + 1
-    const [root, next] = bar.points
-    const t0 = unit(sub(next, root))
+    const [first, next] = bar.points
+    const t0 = unit(sub(next, first))
+    // Where the bar's two sides meet the part, read off the scan.
+    const meetAt = add(first, mul(t0, bar.rootInside))
+    let root = first
+    let points = bar.points
     const one = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
     // The slabs' regions that are this bar cut across, stepped, taken out of them.
     const reach = 1.6 * bar.r + T
@@ -475,17 +479,39 @@ export async function sweepBars({ tryCall, body, slabs = [], T, scoreOf, log = (
       if (!u || u.json?.stopped || !(u.json?.updated ?? []).every((x) => x.status === 'ok')) why = 'its slabs would not build without it'
       else why = failed(u)
     }
+    // The part behind where the bar meets it, read along the bar's first
+    // straight, back from just outside: the root carried to its skin and
+    // into it, by half the bar's radius or half the material there, whichever
+    // is less. Nothing behind it, or its skin far past where the scan put it,
+    // and the bar would stand apart from the part: not swept.
+    if (!why) {
+      const ray = (await tryCall('reverse_body_probe', { rays: [{ from: add(meetAt, mul(t0, 0.3)), dir: mul(t0, -1) }] }, { quiet: true }))?.json?.rays?.[0]
+      const hits = ray?.hits ?? []
+      const enter = hits.find((h) => h.way === 'enter')
+      const leave = enter ? hits.find((h) => h.way === 'leave' && h.t > enter.t) : null
+      const depth = enter && leave ? leave.t - enter.t : 0
+      const gap = enter ? enter.t - 0.3 : Infinity
+      if (!enter || !(depth > 0.3) || gap > 2 * bar.r) why = !enter ? 'nothing of the part lies behind where it meets it' : gap > 2 * bar.r ? `the part's skin lies ${round(gap, 2)} mm past where the scan meets it` : 'the part is too thin where it meets it'
+      else {
+        root = add(meetAt, mul(t0, -(Math.max(0, gap) + Math.min(bar.r / 2, depth / 2))))
+        points = [root.map((x) => round(x, 4)), ...bar.points.slice(1)]
+      }
+    }
+    const solids = async () => ((await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []).length
+    const before = why ? 0 : await solids()
     if (!why) {
       await tryCall('element_construct', { kind: 'plane', method: 'plane-coords', params: { nx: t0[0], ny: t0[1], nz: t0[2], px: root[0], py: root[1], pz: root[2] }, name: `Bar ${n} start` }, { quiet: true })
       await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: `Bar ${n} section`, plane: { kind: 'plane', name: `Bar ${n} start` }, sketch: { shapes: [{ kind: 'ellipse', world: true, center: root, a: bar.r, b: bar.r }] } }, detail: 'none' }, { quiet: true })
-      why = failed(await tryCall('reverse_feature_add', { feature: { kind: 'sweep', name: `Bar ${n}`, profile: `Bar ${n} section`, route: { points: bar.points, bendRadius: bar.bendRadius }, op: 'join' }, detail: 'none' }, { quiet: true }))
+      why = failed(await tryCall('reverse_feature_add', { feature: { kind: 'sweep', name: `Bar ${n}`, profile: `Bar ${n} section`, route: { points, bendRadius: bar.bendRadius }, op: 'join' }, detail: 'none' }, { quiet: true }))
+      // Joined into the part, not a body of its own beside it.
+      if (!why && (await solids()) > before) why = 'it would stand apart from the part, a solid of its own'
     }
     if (why) {
       if (one) await tryCall('history_restore', { checkpoint: one }, { quiet: true })
       log(`A bent bar (Ø${round(2 * bar.r, 2)} mm) read off the scan was not swept: ${why}; left as the slabs model it`)
       continue
     }
-    built.push(bar)
+    built.push({ ...bar, points })
   }
   const now = built.length ? (await scoreOf(body, { quiet: true })).withinT : was
   if (!built.length || now < was - 0.5) {

@@ -551,6 +551,52 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
 }
 
 /**
+ * How the scan's walls stand in a band across an axis (between two of a
+ * stacked part's levels), in a box when one is given: the points facing
+ * square to the axis (upright walls) against those leaning (a chamfer, a
+ * drafted wall), the lean of those that lean, degrees from the axis (the
+ * median, as a draft angle: 45 for a 45° chamfer), and which way they face
+ * along the axis (-1: down it, the opening below them). The band's ends, a
+ * margin of its thickness in, are left out: the flat faces there.
+ * box: { min, max } in the run's axes, the other two axes read.
+ */
+export function bandSlope(cloud, axis, lo, hi, { box = null, margin = 0.15, upright = 0.15, lean = [0.3, 0.94] } = {}) {
+  const t = hi - lo
+  const a = lo + margin * t
+  const b = hi - margin * t
+  const others = [0, 1, 2].filter((k) => k !== axis)
+  let walls = 0
+  let down = 0
+  let up = 0
+  const degs = []
+  if (cloud?.count && t > 0) {
+    const P = cloud.positions
+    const N = cloud.normals
+    for (let k = 0; k < cloud.count; k++) {
+      const h = P[3 * k + axis]
+      if (h <= a || h >= b) continue
+      if (box && others.some((o) => P[3 * k + o] < box.min[o] || P[3 * k + o] > box.max[o])) continue
+      const n = N[3 * k + axis]
+      const m = Math.abs(n)
+      if (m <= upright) walls++
+      else if (m >= lean[0] && m <= lean[1]) {
+        degs.push((Math.asin(m) * 180) / Math.PI)
+        if (n < 0) down++
+        else up++
+      }
+    }
+  }
+  return { walls, sloped: degs.length, deg: degs.length ? median(degs) : null, facing: down >= up ? -1 : 1 }
+}
+
+/** A draft read off the scan held to 30, 45 or 60° where within tol of one, as a designer drew it (snap.js's rule, wider: a scan's slope reads less sharply than a face). */
+export function snapDraft(deg, tol = 1.5) {
+  if (!Number.isFinite(deg)) return null
+  const near = [15, 30, 45, 60, 75].find((s) => Math.abs(s - deg) <= tol)
+  return near ?? Math.round(deg * 10) / 10
+}
+
+/**
  * A sketch's regions as an extrude picks them: by a point inside each
  * (reverse.feature.list gives one), so an edit of the sketch — its
  * dimensions — takes the same regions again; a key where no point was given.

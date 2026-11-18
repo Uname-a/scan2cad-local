@@ -126,6 +126,9 @@ export function renderReport(r, { brand = null } = {}) {
   // Bent round bars swept along their centrelines (bars.js, AUDIT Q5).
   for (const b of r.profile?.bars ?? []) L.push(`A bent bar swept along its centreline, read off the scan: Ø${n(b.diameter, 2)} mm, ${b.bends.length} bend${b.bends.length === 1 ? '' : 's'} (${b.bends.map((x) => `${n(x, 1)}°`).join(', ')}) at R${n(b.bendRadius, 2)} mm.`)
   if (r.profile?.bars?.length) L.push('')
+  // Pockets whose walls lean, cut from their mouths at the lean the scan shows (pockets.js, AUDIT Q5).
+  for (const p of r.profile?.pockets ?? []) L.push(`A pocket with leaning walls, cut from its mouth at ${n(p.mouth, 3)} mm, ${n(p.depth, 3)} mm deep, its walls at ${n(p.deg, 1)}° as the scan shows them (in place of ${p.slab}'s upright walls).`)
+  if (r.profile?.pockets?.length) L.push('')
   if (f?.archetype) L.push(`Archetype: ${f.archetype}`, '')
   if (r.edits?.length) {
     // Numbers changed after the build, on the results page: the score above

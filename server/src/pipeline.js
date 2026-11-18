@@ -14,6 +14,7 @@ import { checkStlApart, closeCloudApart, cloudToSplatsApart } from './cloudwork.
 import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, profileCombos, regionPicks, slabExtent, snapSummary, solidRegions } from './profile.js'
 import { snapLog, snapPart, snapSketch } from './snap.js'
 import { sweepBars } from './bars.js'
+import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
@@ -706,6 +707,13 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   result.route = route
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
   if (!hasBody()) throw new Error('No closed solid could be built from this scan.')
+  // The built-in route makes one part: more solids than one, or a hollow inside, is a piece cut off or sealed in — said, never passed quietly.
+  if (route === 'profile') {
+    const pieces = result.bodyCheck.reduce((n, b) => n + (Number(b.solids) || 1), 0)
+    const hollows = result.bodyCheck.reduce((n, b) => n + (Number(b.voids) || 0), 0)
+    if (pieces > 1) result.warnings.push(`The part came out as ${pieces} solids, not one: a piece of it is cut off from the rest. Check the STEP before using it.`)
+    if (hollows > 0) result.warnings.push(`The part has ${hollows === 1 ? 'a hollow' : `${hollows} hollows`} sealed inside it. Check the STEP before using it.`)
+  }
 
   // A broken part made as a replacement piece: both bodies there, named as the model was told (broken.js).
   result.broken = job.broken ? { ...job.broken } : null
@@ -1504,7 +1512,9 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       }
       if (!listed) continue
       // Slivers a fit leaves where it crosses itself, under 2 mm², are no part of the slab: fused, they wreck the join.
-      const solid = solidRegions(listed.regions, { minArea: 2 })
+      // No share of the largest: a slab's small region is a column under a plate as often as a speck — the M12's
+      // connector, 25 mm² beside 2,831 mm², left out cut the connector off the part, a solid of its own.
+      const solid = solidRegions(listed.regions, { minArea: 2, minShare: 0 })
       const name = `Body ${a.axis} level ${k + 1}`
       // Each slab a body of its own (a slab of two bosses is two solids), joined below in one boolean.
       // From the slab's lower level to its upper, wherever between them it was cut (profile.js slabExtent).
@@ -1726,6 +1736,18 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     })
   })
   result.profile.dimensions = dimsRun.kept ? dims : { sketches: [], parameters: [], undone: true }
+
+  // A slab's pockets whose walls lean (a chamfered recess): read off the
+  // scan's walls in the band, filled and cut again from their mouths at the
+  // lean the scan shows, in place of the slab's upright walls; taken back
+  // where the part fits worse (pockets.js, AUDIT Q5).
+  for (const key of signal?.aborted || beyond ? [] : pick.axes.filter((x) => x.endsWith(' levels'))) {
+    const t = tried.find((x) => x.axis === key)
+    const ax = AXES.find((x) => x.axis === key[0])
+    if (!t?.slabs?.length || !ax) continue
+    const pockets = await draftPockets({ tryCall, scan, i: ax.i, a: ax.axis, slabs: t.slabs.map((x) => ({ feature: x.feature, sketch: x.sketch, lo: x.lo, hi: x.hi })), body: bodyName, T, scoreOf, log })
+    if (pockets.length) result.profile.pockets = [...(result.profile.pockets ?? []), ...pockets]
+  }
 
   // Bent round bars — a hook, a handle — swept along their centrelines in
   // place of the slabs that step round them; taken back where the part fits

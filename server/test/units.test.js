@@ -80,6 +80,34 @@ test('tolerance: given beats noise; a sheet-metal guess widens nothing by itself
 test('safe names', () => {
   assert.equal(safeName('My Part (v2).stl'), 'My_Part_v2')
   assert.equal(safeName('../../evil'), 'evil')
+  // Letters of any script kept (PLAN BUG-2); decomposed accents put together first.
+  assert.equal(safeName('Gehäuse.stl'), 'Gehäuse')
+  assert.equal(safeName('Gehäuse.stl'), 'Gehäuse')
+  assert.equal(safeName('部品 v2.stl'), '部品_v2')
+  assert.equal(safeName('Ωmega-ŁÓDŹ_3.ply'), 'Ωmega-ŁÓDŹ_3')
+  // Never a device name Windows keeps; never empty; 60 characters, none split.
+  assert.equal(safeName('CON.stl'), 'CON_')
+  assert.equal(safeName('com1.stl'), 'com1_')
+  assert.equal(safeName('console.stl'), 'console')
+  assert.equal(safeName('###.stl'), 'part')
+  assert.equal([...safeName('𝔸'.repeat(80))].length, 60)
+})
+
+test("a part's project is found again after a rename, or from before names kept letters", async () => {
+  const { projectFiles } = await import('../src/pipeline.js')
+  const dir = fs.mkdtempSync(path.join(tmp, 'proj-'))
+  fs.mkdirSync(path.join(dir, 'out'))
+  // Built before: Gehäuse's files were Geh_use.
+  for (const f of ['Geh_use.bananascan', 'Geh_use_prep.bananascan', 'Geh_use_as-built.bananascan']) fs.writeFileSync(path.join(dir, 'out', f), '')
+  const p = projectFiles(dir, 'Gehäuse.stl')
+  assert.equal(p.base, 'Geh_use')
+  assert.equal(path.basename(p.project), 'Geh_use.bananascan')
+  assert.equal(path.basename(p.asBuilt), 'Geh_use_as-built.bananascan')
+  // The name as files are named now wins when it is there.
+  fs.writeFileSync(path.join(dir, 'out', 'Gehäuse.bananascan'), '')
+  assert.equal(projectFiles(dir, 'Gehäuse.stl').base, 'Gehäuse')
+  // No project yet: the name the run will give it.
+  assert.equal(projectFiles(path.join(tmp, 'none'), 'Neu.stl').base, 'Neu')
 })
 
 test('a PLY without faces is a point cloud; meshes are preferred over it', () => {

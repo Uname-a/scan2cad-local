@@ -1028,5 +1028,9 @@
   "±{T} mm, the ideal: {pct} %": "±{T} mm（理想）：{pct} %",
   "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "AI 模型<b>未设置密钥</b>。请在 设置 → AI 模型 中设置：运行将从中断处继续，检查点已保留。",
   "No key is set for the AI model.": "AI 模型未设置密钥。",
-  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "请在 设置 → AI 模型 中设置密钥，或关闭 AI 模型，改用内置方式构建。"
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "请在 设置 → AI 模型 中设置密钥，或关闭 AI 模型，改用内置方式构建。",
+  "{provider} will be reached at {address}. A key is sent only to the address it was saved for, so the saved key is removed: paste the key for the new address.": "将通过 {address} 连接 {provider}。密钥只会发送到保存它时的地址，因此已保存的密钥将被删除：请粘贴用于新地址的密钥。",
+  "Change the address": "更改地址",
+  "Keep the old address": "保留原地址",
+  "The key for {provider} was removed with its old address: paste the key for the new one.": "{provider} 的密钥已随旧地址一起删除：请粘贴用于新地址的密钥。"
 }

@@ -2651,10 +2651,42 @@ function collectSettings() {
   else if (prov !== state.settings.llm.provider) patch.llm.model = ''
   return settingsPatch(patch)
 }
+/**
+ * A keyed provider's address changed with no key typed beside it: the service sends a key only to the address it
+ * was saved for, so the saved one would be dropped (PLAN SEC-2). Asked first: change the address, or keep the old one.
+ */
+async function confirmKeyAddress(patch) {
+  for (const [prov, v] of Object.entries(patch.keys ?? {})) {
+    const k = state.settings.keys?.[prov]
+    const p = state.providers[prov]
+    if (!k || !p || !v || !('baseUrl' in v) || (typeof v.apiKey === 'string' && v.apiKey.trim())) continue
+    if (!(k.hasKey && k.storage !== 'env') && k.storage !== 'locked') continue
+    const norm = (u) => String(u || p.baseUrl || '').trim().replace(/\/+$/, '')
+    if (norm(v.baseUrl) === norm(k.baseUrl)) continue
+    let host = norm(v.baseUrl)
+    try {
+      host = new URL(host).host
+    } catch {
+      /* not an address: the service says so */
+    }
+    const change = await ask(t('{provider} will be reached at {address}. A key is sent only to the address it was saved for, so the saved key is removed: paste the key for the new address.', { provider: p.label, address: host }), {
+      ok: t('Change the address'),
+      cancel: t('Keep the old address'),
+    })
+    if (!change) {
+      v.baseUrl = k.baseUrl
+      $('#s-base').value = k.baseUrl
+    }
+  }
+}
+/** Said after a save that dropped a key for a changed address (the service's keyDropped); null when none was. */
+const keyDroppedText = (view) => (view?.keyDropped ? t('The key for {provider} was removed with its old address: paste the key for the new one.', { provider: state.providers[view.keyDropped.provider]?.label ?? view.keyDropped.provider }) : null)
+
 async function saveSettings() {
   const patch = collectSettings()
   const relang = patch.ui.language !== (state.settings.ui?.language ?? 'auto')
-  await api('/api/settings', { method: 'POST', body: JSON.stringify(patch) })
+  await confirmKeyAddress(patch)
+  const view = await api('/api/settings', { method: 'POST', body: JSON.stringify(patch) })
   if (patch.pipeline.useLlm) {
     try {
       localStorage.removeItem('skipModel')
@@ -2669,12 +2701,13 @@ async function saveSettings() {
   showProviderFields()
   snapshot = collectSettings()
   if (detail) trackChanges()
+  return view
 }
 $('#s-save').onclick = async () => {
   try {
-    await saveSettings()
+    const view = await saveSettings()
     dlg.close()
-    notify(t('Saved'))
+    notify(keyDroppedText(view) ?? t('Saved'))
   } catch (e) {
     $('#s-saved').textContent = e.message
   }
@@ -2683,7 +2716,10 @@ $('#s-save').onclick = async () => {
 async function savePart(pick) {
   const now = collectSettings()
   const part = pick(now)
-  await api('/api/settings', { method: 'POST', body: JSON.stringify(part) })
+  await confirmKeyAddress(part)
+  const view = await api('/api/settings', { method: 'POST', body: JSON.stringify(part) })
+  const dropped = keyDroppedText(view)
+  if (dropped) notify(dropped)
   for (const k of Object.keys(part)) snapshot[k] = now[k]
   if (part.keys) {
     $('#s-key').value = ''

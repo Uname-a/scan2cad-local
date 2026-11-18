@@ -53,9 +53,20 @@ const AXES = [
   { axis: 'z', plane: 'XY', i: 2 },
 ]
 
+/** Names Windows keeps for devices: no file may be called so, whatever its extension. */
+const RESERVED_NAME = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$/i
+
+/**
+ * A part's name as the stem of its files: letters and digits of any script kept (Gehäuse, 部品), anything else
+ * as _, 60 characters at most, never a name Windows keeps for a device (PLAN BUG-2).
+ */
 export function safeName(s) {
-  const base = path.basename(String(s || 'part').replace(/\\/g, '/'))
-  return base.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'part'
+  const base = path.basename(String(s || 'part').replace(/\\/g, '/')).normalize('NFC')
+  const stem = base.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '')
+  // Cut by characters, not by UTF-16 units: a letter outside the basic plane is never split in two.
+  const cut = [...stem].slice(0, 60).join('').replace(/_+$/, '')
+  if (!cut) return 'part'
+  return RESERVED_NAME.test(cut) ? `${cut}_` : cut
 }
 
 /** The files a run makes in input/ from a point cloud for the engine: its triangles to wrap, and the skin closed by its normals. */
@@ -802,10 +813,25 @@ export function clearRun(dir) {
   for (const f of RUN_FILES) fs.rmSync(path.join(dir, f), { force: true })
 }
 
-/** The project a finished job saved, and the copy kept of it as first built. */
+/**
+ * The project a finished job saved, and the copy kept of it as first built. Found by the part's name as its files
+ * are named now; else the one project in out/ — a part renamed since it was built, or built before names kept
+ * letters outside a–z (Gehäuse's files are Geh_use) — so a change and "Back to the part as built" still find it,
+ * and write their files under the name they had.
+ */
 export function projectFiles(dir, name) {
-  const base = safeName(name)
-  return { base, project: path.join(dir, 'out', `${base}.bananascan`), asBuilt: path.join(dir, 'out', `${base}_as-built.bananascan`) }
+  let base = safeName(name)
+  const out = path.join(dir, 'out')
+  if (!fs.existsSync(path.join(out, `${base}.bananascan`))) {
+    let projects = []
+    try {
+      projects = fs.readdirSync(out).filter((f) => f.endsWith('.bananascan') && !/_(prep|as-built)\.bananascan$/.test(f))
+    } catch {
+      /* no out folder yet */
+    }
+    if (projects.length === 1) base = projects[0].slice(0, -'.bananascan'.length)
+  }
+  return { base, project: path.join(out, `${base}.bananascan`), asBuilt: path.join(out, `${base}_as-built.bananascan`) }
 }
 
 /** How long the page may stay busy building the part before a change gives up. */

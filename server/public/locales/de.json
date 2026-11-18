@@ -1053,5 +1053,9 @@
   "±{T} mm, the ideal: {pct} %": "±{T} mm, ideal: {pct} %",
   "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "Für das KI-Modell ist <b>kein Schlüssel festgelegt</b>. Legen Sie unter Einstellungen → KI-Modell einen fest: Der Lauf macht dort weiter, wo er aufhörte, sein Prüfpunkt bleibt erhalten.",
   "No key is set for the AI model.": "Für das KI-Modell ist kein Schlüssel festgelegt.",
-  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "Legen Sie unter Einstellungen → KI-Modell einen fest, oder schalten Sie das KI-Modell aus, um mit dem eingebauten Weg zu bauen."
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "Legen Sie unter Einstellungen → KI-Modell einen fest, oder schalten Sie das KI-Modell aus, um mit dem eingebauten Weg zu bauen.",
+  "{provider} will be reached at {address}. A key is sent only to the address it was saved for, so the saved key is removed: paste the key for the new address.": "{provider} wird unter {address} erreicht. Ein Schlüssel wird nur an die Adresse gesendet, für die er gespeichert wurde; der gespeicherte Schlüssel wird daher entfernt: Fügen Sie den Schlüssel für die neue Adresse ein.",
+  "Change the address": "Adresse ändern",
+  "Keep the old address": "Alte Adresse behalten",
+  "The key for {provider} was removed with its old address: paste the key for the new one.": "Der Schlüssel für {provider} wurde mit seiner alten Adresse entfernt: Fügen Sie den Schlüssel für die neue ein."
 }

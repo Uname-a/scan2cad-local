@@ -75,11 +75,15 @@ test('S9: a key goes over https, or to this computer; never in the clear elsewhe
   const { file } = fresh()
   const s = new Settings(file)
   s.update({ keys: { openai: { apiKey: 'sk-test-1234' } } })
-  assert.throws(() => s.update({ keys: { openai: { baseUrl: 'http://203.0.113.9/v1' } } }), /unencrypted/)
+  assert.throws(() => s.update({ keys: { openai: { apiKey: 'sk-test-1234', baseUrl: 'http://203.0.113.9/v1' } } }), /unencrypted/)
   // Refused whole: the key still goes where it went.
   assert.equal(s.baseUrlFor('openai'), 'https://api.openai.com/v1')
-  // https elsewhere is allowed, and said.
-  s.update({ keys: { openai: { baseUrl: 'https://proxy.example.com/v1' } } })
+  assert.equal(s.keyFor('openai'), 'sk-test-1234')
+  // The address alone changed: the key is not carried there at all (PLAN SEC-2), so nothing is refused.
+  assert.equal(s.update({ keys: { openai: { baseUrl: 'http://203.0.113.9/v1' } } }).keyDropped.provider, 'openai')
+  assert.equal(s.keyFor('openai'), '')
+  // https elsewhere, with its key, is allowed, and said.
+  s.update({ keys: { openai: { apiKey: 'sk-test-5678', baseUrl: 'https://proxy.example.com/v1' } } })
   assert.equal(s.publicView().keys.openai.addressNotOwn, true)
   assert.equal(s.publicView().keys.anthropic.addressNotOwn, false)
   // With no key there is nothing to protect: a plain local server is fine.

@@ -466,7 +466,9 @@ export class JobStore {
   }
 
   inputPath(id, fileName) {
-    const safe = path.basename(String(fileName)).replace(/[<>:"|?*\x00-\x1f]/g, '_')
+    // Windows refuses a name ending in a dot or a space, and one whose stem is a device's (CON, NUL, COM1 …): the second gets a _.
+    let safe = path.basename(String(fileName)).replace(/[<>:"|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '')
+    if (/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i.test(safe)) safe = `_${safe}`
     if (!safe || safe === '.' || safe === '..') throw new Error('Bad file name')
     return path.join(this.dir, id, 'input', safe)
   }

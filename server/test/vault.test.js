@@ -78,6 +78,44 @@ test('a key the vault cannot read is kept locked, never lost; a new key replaces
   assert.equal(s.publicView().keys.openrouter.storage, 'none')
 })
 
+test('a key goes only to the address it was saved for: a new address without a key drops it (PLAN SEC-2)', () => {
+  const f = file('e')
+  const s = new Settings(f, { vault: fakeVault() })
+  s.update({ keys: { openrouter: { apiKey: KEY } } })
+  // The page sends the address with every save: the same one keeps the key, with or without a trailing slash.
+  assert.equal(s.update({ keys: { openrouter: { apiKey: '', baseUrl: 'https://openrouter.ai/api/v1/' } } }).keyDropped, null)
+  assert.equal(s.keyFor('openrouter'), KEY)
+  // Another address, no key given: dropped, and said.
+  const v = s.update({ keys: { openrouter: { apiKey: '', baseUrl: 'https://proxy.example/v1' } } })
+  assert.deepEqual(v.keyDropped, { provider: 'openrouter', address: 'https://proxy.example/v1' })
+  assert.equal(s.keyFor('openrouter'), '')
+  assert.ok(!JSON.parse(fs.readFileSync(f, 'utf8')).keys.openrouter.apiKeyEnc, 'gone from disk too')
+  // Another address with a key given beside it: kept, for that address.
+  s.update({ keys: { openrouter: { apiKey: 'sk-proxy-1111', baseUrl: 'https://other.example/v1' } } })
+  assert.equal(s.keyFor('openrouter'), 'sk-proxy-1111')
+  // A key the vault cannot read is dropped with its address as well.
+  new Settings(f, { vault: fakeVault('someone-else') }).update({ keys: { openrouter: { apiKey: KEY } } })
+  const locked = new Settings(f, { vault: fakeVault() })
+  assert.equal(locked.publicView().keys.openrouter.storage, 'locked')
+  locked.update({ keys: { openrouter: { baseUrl: 'https://third.example/v1' } } })
+  assert.equal(locked.publicView().keys.openrouter.storage, 'none')
+})
+
+test('a key from the environment goes to the provider’s own address alone', () => {
+  process.env.OPENROUTER_API_KEY = 'sk-env-9876'
+  try {
+    const s = new Settings(file('g'), { vault: fakeVault() })
+    assert.equal(s.keyFor('openrouter'), 'sk-env-9876')
+    s.update({ keys: { openrouter: { baseUrl: 'https://proxy.example/v1' } } })
+    assert.equal(s.keyFor('openrouter'), '', 'not sent elsewhere')
+    assert.equal(s.publicView().keys.openrouter.storage, 'none')
+    s.update({ keys: { openrouter: { baseUrl: '' } } })
+    assert.equal(s.keyFor('openrouter'), 'sk-env-9876', 'back at its own address')
+  } finally {
+    delete process.env.OPENROUTER_API_KEY
+  }
+})
+
 test('a key from the environment says so', () => {
   process.env.OPENROUTER_API_KEY = 'sk-env-9876'
   try {

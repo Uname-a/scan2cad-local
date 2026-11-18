@@ -1,0 +1,179 @@
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+# Scan2CAD Local: review of 18 November 2026, and the plan
+
+Review of the whole project at `7197abc` on `dev` (version 0.8.0), with the uncommitted work of another session in the tree (`pockets.js` and its changes to `bars.js`, `pipeline.js`, `profile.js`, `report.js`, `scanwork.js`): that work was not reviewed and is not touched by this plan.
+
+`AUDIT.md` (17 Nov, bugs, security, licensing) and `DESIGN_AUDIT.md` (17 Nov, the redesign) are nearly all ticked off. This file is what is new since, what those two left open, and the order to do it in. Nothing was changed in the code: this is the list and the plan.
+
+**What was looked at.** Read in full: all of `desktop/` (the shell, the updater, the installer script, the build), `server/src/service.js`, `jobs.js`, `settings.js`, `llm.js`, `agent.js`, `engine.js`, `inbox.js`, `browser.js`, `zip.js`, `openfiles.js`, `providers.js`, `server/public/index.html`, the CI workflows, and the three audit and feature files. Read in part: `pipeline.js`, `localModels.js`, `cost.js`, `exportnames.js`, `pointcloud.js`, `server/public/app.js`, and how the engine's agent server takes file paths (`engine/mcp/src/mcp.js`).
+
+**What was run.** The service on its own in a scratch copy (its own folders, port and token; copies of six of your jobs; no engine started, no model called, nothing spent), walked at 1280 × 800 and at the window's smallest size, Simple and Engineer. Three suspected bugs tried against it with `curl`. `npm audit` on `server`, `desktop` and `engine/mcp`: 0 known vulnerabilities in each.
+
+**What was not done.** The tests were not run (shared machine). The Electron shell and an installer were not driven. No AI run. The geometry code (`profile.js`, `bars.js`, `snap.js`, `angles.js`, `markers.js` and the like) was not reviewed: the bench and the engineer's review cover it better than a read does. The nine other languages were not looked at on screen.
+
+How sure each item is: **verified** (run and seen), **seen** (on screen in the scratch copy), **read** (followed in the code, not run), **to check**.
+Priorities: **P1** before a client gets the next build, **P2** soon, **P3** when convenient.
+
+---
+
+## The short version
+
+1. **A page from any other local port can drive the app** (SEC-1, verified). It is the one real hole found: small to close, and it should go first.
+2. **Updates are built but not switched on** (REL-1). The keys are in, the address is empty, so no client can receive a fix. Nothing else in this file reaches a client until that is done.
+3. **Names outside plain English letters break files** (BUG-1 verified, BUG-2 read): a download fails outright, or "Gehäuse" becomes "Geh_use" and "部品" becomes "part". The app ships in ten languages.
+4. **The window breaks at its own smallest size** (UX-1, seen), and the 3D view traps the mouse wheel (UX-2, seen).
+5. **The spend limits only work with OpenRouter, Anthropic and local models** (COST-1). With OpenAI, Gemini and the rest, only the 70 turns bound a run.
+6. **The page has no test** (QA-1): 2,900 lines of `app.js`, and the two layout problems above are what that lets through.
+7. For advanced users nothing needs removing. What is missing is speed and reach: keyboard shortcuts, actions on several parts, settings that move between computers (PRO-1 to PRO-5).
+
+---
+
+## A. Security
+
+- [x] **SEC-1 · P1 · verified · Requests from any local page are accepted.** `server/src/service.js:954-957` lets a changing request through when its `Origin` is any loopback address on any port. The token cookie is `SameSite=Strict`, but a "site" has no port: a page served from `127.0.0.1` on another port, in the same browser or session, sends the cookie too. `readJson` (`:163`) takes a body of any content type, so no preflight stops it. Tried: `POST /api/settings` with `Origin: http://127.0.0.1:9999` and `Content-Type: text/plain` answered 200 and saved. **Done 18 Nov:** a changing request must carry the service's own origin, port included, when it sends one; an `/api` request the browser marks `Sec-Fetch-Site` other than `same-origin` or `none` is refused, reads too; a non-empty body not sent as `application/json` answers 415 (`crossOriginRefusal`, `readJson` in `service.js`). The page, setup and the command line already send JSON. Tested in `server/test/localpages.test.js`, and the page checked in a scratch copy opened as `localhost`. Not tried: the desktop app's Help → Save diagnostics (a download the shell starts, expected to be marked `none`).
+  - **What it allows:** change a provider's address (the key and the scans then go there, SEC-2), move the inbox to another folder, start paid runs, remove local models, quit the app. Reading answers is not possible.
+  - **Who can reach it:** in the desktop app, only the engine's own page (same session, port 7417). With the service run alone in a browser, any page of any local server open in that browser.
+  - **Fix:** in the request guard, (1) an `Origin`, when sent, must be the service's own, port included; (2) refuse `/api` when `Sec-Fetch-Site` is sent and is not `same-origin` or `none`; (3) `readJson` answers 415 unless the body is `application/json` (check the page's `api()` helper and `server/bin/scan2cad.mjs` send it).
+  - **Done when:** `server/test/security.test.js` has the three cases, and the command line and the page still work.
+- [x] **SEC-2 · P2 · read · A key follows its provider to any https address.** `server/src/settings.js:396-404`. AUDIT S9 stopped plain http and added a note in Settings; a changed address still gets the key at the next call. **Fix:** a key is kept with the address it was saved for: a patch that changes a keyed provider's address without giving the key again drops the key (the page then asks for it, naming the new host). `custom` is exempt only while it has no key. **Done 18 Nov:** a save that changes a keyed provider's address without a key beside it drops the key (stored, encrypted or locked) and says so (`keyDropped`); the page asks first, "Change the address" or "Keep the old address", and says it after; a key in the environment goes to the provider's own address alone. Texts in all ten languages. Tested in `vault.test.js` and `security.test.js` (S9 now: a new http address alone drops the key rather than refusing the save); both answers checked on the page with the Custom provider. The page shows the address field for Custom only, so for the other providers this guards the API rather than the page.
+- [ ] **SEC-3 · P2 · read, to check with the engine · The AI model's file guard and the engine disagree on where a relative path starts.** `server/src/agent.js:318` resolves it against the job's `input/`. The engine resolves it against the folder a scan or project was last opened from or saved into (`engine/mcp/src/mcp.js`, `server.relativeTo`). When that is the job's own folder (its checkpoint is saved there), `../<another job>/out/x.step` passes the guard and lands in another part's folder. It cannot leave the jobs folder. Also `bananascan_read`'s own `path` is not checked at all (`:317`). **Fix:** the guard refuses `..` in a relative path and hands the engine the absolute path it checked; `bananascan_read` is held to the job's folder. **Done when:** a test in `agent.test.js` for both, and one run with the engine in `engine.test.js`.
+- [ ] **SEC-4 · P2 · read · The guard's lists are kept by hand against an engine that moves.** `BLOCKED_TOOLS` (`agent.js:21`) and `PATH_KEYS` (`:297`) were written for one engine build; the pin in `engine.json` has moved many times since. A new tool that opens a file, or a new argument that names one, is let through unseen. **Fix:** a test that reads the pinned engine's tool list (`engine/mcp/src/commands.json`) and fails for any tool not in a reviewed list kept beside the guard (each marked: reads, writes, opens, or neither). Moving the pin then forces the look. Add it to "Moving the engine" in the README.
+- [ ] **SEC-5 · P1 · read · `SECURITY.md` still has no contact.** Line 13: `SECURITY-CONTACT-TO-BE-FILLED-IN`. It ships to clients as is.
+- [ ] **SEC-6 · P3 · read · Small hardening, one sitting.**
+  - The engine's token is made once and kept for ever (`settings.js:283-286`). Make one each launch, as the service's is.
+  - The installed app takes `SCANLOCAL_API_TOKEN` from the environment as it is (`desktop/main.cjs:855`): a short fixed one works. Take it only from the sources or with `--devtools`.
+  - `guardLinks` (`main.cjs:121-135`) has no `will-redirect` check; add it, and the fuse `grantFileProtocolExtraPrivileges: false` in `electron-builder.yml` (the PDF print loads a file with scripts off, so it should not need them: check).
+  - A model id from the request goes to `lms get <id>` as written (`localModels.js:1061`): refuse one that starts with `-`.
+  - `settings.json` with `"keys": { "x": null }` stops the start (`settings.js:316`): hold each entry to an object on load.
+  - A PLY's point count is taken from its header before anything is allocated (`pointcloud.js:175-177`): check it against the file's size first. It runs in a worker, so today it only fails the job.
+
+## B. Bugs
+
+- [x] **BUG-1 · P1 · verified · A file whose name has a letter outside Latin-1 cannot be downloaded.** `service.js:834` puts the name into `Content-Disposition` as it is; Node refuses the header and the answer is 500, "Invalid character in header content". Tried with `部品.step`. It happens as soon as a naming pattern is set, since `exportnames.js:20` (rightly) keeps such letters. **Fix:** one helper for every download (`out`, `zip`, DXF, transcript, diagnostics): `filename="<ASCII fallback>"; filename*=UTF-8''<encoded>`. **Done when:** `sentroutes.test.js` or `uploads.test.js` downloads a part named in Japanese and in German. **Done 18 Nov:** every download goes through `attachment()` in `service.js` (`filename` in printable ASCII, `filename*` in UTF-8): the part's files, the zip, the DXF, the transcript and the diagnostics. `localpages.test.js` downloads `部品.step`, `Gehäuse.step` and a name with a quote and brackets.
+- [x] **BUG-2 · P2 · read · With the default naming, every letter outside a–z is lost.** `pipeline.js:56-59` `safeName` keeps `[\w-]` only: `Gehäuse.stl` gives `Geh_use.step`, `部品.stl` gives `part.step`. The zip's name (`service.js:653`) and the DXF's (`:750`) do the same. **Fix:** keep letters and digits of any script (`\p{L}\p{N}`), as `exportnames.js` does; keep Windows' reserved names out (`CON`, `NUL`, a trailing dot or space) there and in `jobs.js:469`. Parts already built keep their files. Do it with BUG-1, never before it. **Done 18 Nov:** `safeName` keeps letters, marks and digits of any script, put together first (NFC), cut at 60 characters without splitting one, and never a device name (`CON` gives `CON_`); the zip and DXF use it. `jobs.js` `inputPath` drops a trailing dot or space and puts `_` before a device name. A part built before, or renamed since, keeps its files: `projectFiles` falls back to the one project in `out/` (this also fixes a change, or "Back to the part as built", after a rename, which looked for the new name). Tested in `units.test.js`.
+- [ ] **BUG-3 · P3 · read · Uninstalling leaves things behind without a word.** `desktop/build/installer.nsh` `customUnInstall` removes "Open with" only. "Start with Windows" stays as a dead start-up entry, and the downloaded models (tens of GB in `%LOCALAPPDATA%\Scan2CAD Local\models`) stay with nothing said. **Fix:** remove the login item; ask once whether to remove the models and the settings, saying how large they are; never touch `Documents\Scan2CAD`.
+- [ ] **BUG-4 · P3 · seen · Files with no path land loose in the jobs folder.** The engine's output folder is the jobs folder itself (`engine.js:179`, `--out`). `Documents\Scan2CAD\jobs\Banana-body.step` (12 MB, 15 Nov) belongs to no part and is neither listed nor cleaned. **Fix:** an output folder of the engine's own in the config folder, counted in Settings → Storage and emptied by the clean-up.
+- [ ] **BUG-5 · P3 · read · Small ones.**
+  - A scan named on the app's command line while it already runs is looked for in the first copy's folder: `main.cjs:836` ignores `workingDirectory`.
+  - Cura's newest version is picked as text (`slicers.cjs:42`): 5.9 beats 5.10. `cadapps.cjs` has `newestFirst`.
+  - One half-written line empties a part's whole activity log (`jobs.js:480-487`): read line by line.
+  - "Save all as a zip" is made in memory, on the service's own thread (`service.js:649`, `zip.js:38`): a 150 MB STL holds every other request for seconds. Stream it, or use a worker as `cloudwork.js` does.
+  - "Open with" on Windows leaves out PCD and PTX (`installer.nsh:31-37`); Linux's list has no point clouds (`electron-builder.yml:98`).
+- [ ] **BUG-6 · to check · Carried over from the audits.** AUDIT A12 (one run with an OpenAI key), S3's last line (three numbers through `Number()`), DESIGN_AUDIT D22 (the nine-minute repair that did not come back).
+- [ ] **BUG-7 · to check · Many parts.** `/api/state` sends every job every 10 seconds and the start reads every `job.json`. Try with 2,000 job folders; page the list if it drags.
+
+## C. Money
+
+- [ ] **COST-1 · P2 · read · The limits apply to three kinds of model only.** A call's cost is known for OpenRouter (it says), Anthropic (`ANTHROPIC_PRICES`, `llm.js:281`) and a local model (nothing). For OpenAI direct, Gemini, DeepSeek, xAI, Mistral, Groq and a custom address it is `null` (`llm.js:210`), so neither the limit per run nor the monthly one can stop anything. The app says so after the run. **Fix, in order:** (1) say it before the run, in the cost line under the drop and in Settings beside the limit; (2) a price field per provider in Settings (dollars per million tokens in and out), which makes the cost known for any of them; (3) a token limit per run that always applies.
+- [ ] **COST-2 · P2 · to check · Claude through OpenRouter pays full price for every turn's history.** `openAiBody` (`llm.js:143`) sends no cache marks; the direct Anthropic path does (`:333`). A run rereads about 1.5 M tokens. **To do:** read OpenRouter's caching page, add the marks for `anthropic/*` models, and compare one part's cost before and after (needs your go-ahead to spend).
+- [ ] **COST-3 · P2 · read · The inbox can spend without asking.** It is on by default (`settings.js:67`), every scan in it is a run, and the monthly limit starts at none. Pointing it at a folder that already holds fifty scans starts fifty runs. **Fix:** when the inbox is switched on or moved to a folder with scans in it, say how many and about what they cost (`/api/cost` has the figure) and offer "only scans added from now on"; at setup, when a cloud model is chosen, ask for a monthly limit.
+- [ ] **COST-4 · P3 · read · Anthropic's prices are a table kept by hand.** Show "prices as of 3 November 2026" beside the limit, and warn before the run for a model not in the table.
+
+## D. Experience
+
+Seen in the scratch copy unless marked.
+
+- [ ] **UX-1 · P1 · The window breaks at its smallest size.** At 760 × 560 (the least `main.cjs:195` allows) the side panel sits on top and takes half the window, the list of parts is cut off under its own heading, and the 3D view is off screen (the tabs start at y = 1127). DESIGN_AUDIT D7's drawer is not what happens. **Fix:** under 860 px the side becomes one row ("New scan", "Parts ▾" opening the list over the page); or raise the least width to where two columns hold. **Done when:** at 760 × 560 a finished part shows its sentence, Save STEP and some of the 3D view, and another part is two clicks away.
+- [ ] **UX-2 · P2 · The 3D view traps the wheel.** With the pointer over the view the wheel zooms the part, so the page under it does not scroll; in Engineer at 1280 × 800 the tabs (Features, Sections, Report, Activity) are below the fold and the view fills what is left. **Fix:** size the view to what is left and keep the tab row on screen always (it sticks to the bottom, its pane opening over or under), or a bar to drag between view and tabs.
+- [ ] **UX-3 · P2 · The 3D view is an empty white box for about five seconds** while a part loads. Say "Loading the part…" in it, and show the part's picture until the model is there.
+- [ ] **UX-4 · P2 · Parts cannot be told apart in the list.** Names are cut to about ten letters ("milwaukee-m1…"), and three runs of one scan look the same. The small picture is the six-view sheet squeezed into 28 px. **Fix:** the name on two lines, a second line with the date and the model, the whole name on hover; one view of the part as its picture.
+- [ ] **UX-5 · P2 · Simple's summary opens with the model's working notes** ("T = ±0.1 mm: the source is a CAD tessellation (noise 0)…"). In Simple, show the inferred regions and the choices first, and fold the other decisions under "Details".
+- [ ] **UX-6 · P2 · read · Folders are typed, not picked.** The inbox folder and the engine's browser are plain text boxes (`index.html:476`, `:501`). Add "Browse…" in the desktop app (`dialog.showOpenDialog`, one more checked call in `preload.cjs`).
+- [ ] **UX-7 · P2 · read · There is no help in the app.** Help holds "Save diagnostics" and "Storage" (`index.html:30-33`). A client has no README. **Add:** a short guide (how to scan for a good result, what "Good match" means, asking for a change, hints, units), "What's new" after an update (the changelog section is already at hand), About on the page, and the list of keys.
+- [ ] **UX-8 · P2 · read · On Windows, closing the window does not quit, by default.** The inbox is on by default, so the window hides to the tray (`tray.cjs:16`); the one notice is a notification, which Windows may not show. **Fix:** ask at the first close ("Keep running in the tray for the inbox, or quit?"), remember it, and say it in Settings → Inbox.
+- [ ] **UX-9 · P3 · Small ones.**
+  - A part cut short shows one tab, "Activity", with nothing under it (Simple).
+  - With "Use an AI model" off, the provider, key and model boxes stay live.
+  - The list is headed "Jobs"; everything else says parts.
+  - In Engineer the eight tiles take two rows, and the side's head takes 270 px before the first part.
+  - The consent text names Ollama and LM Studio, not the built-in runner (`index.html:133`).
+  - Settings has no "Back to defaults" (AUDIT U6 asked for it).
+  - A folder cannot be dropped (an OBJ with its textures); a reload mid-upload is not asked about.
+- [ ] **UX-10 · P2 · to check · Languages and access.** The nine translations were never looked at on screen for overflow, nor read by native speakers (`FEATURES.md` says so); the activity log, the Markdown report and the scan check's lines are still English. Run an accessibility checker over the main page and Settings (names of the 3D tools, contrast of the small grey text).
+
+## E. For advanced users
+
+Nothing here is taken away from Engineer. These add speed and reach.
+
+- [ ] **PRO-1 · P2 · Keyboard.** Ctrl+O (add a scan), Ctrl+S (save the STEP), Ctrl+, (Settings), / (search), up and down through the list, Delete, F1 (the guide). Listed in Help. In the page (`app.js:262`) and as menu accelerators (`main.cjs` `buildMenu`).
+- [ ] **PRO-2 · P2 · Several parts at once.** "Select" offers Delete only. Add: save the STEPs to a folder, build again, and a CSV of the results (name, score, rms, cost, time, model) for a shop's records.
+- [ ] **PRO-3 · P3 · Settings and presets that move.** Export and import, keys left out: a shop sets up one computer and copies it to the rest.
+- [ ] **PRO-4 · P3 · Updates.** "Check for updates…" in the Help menu, and a beta channel (`updates.cjs` already orders pre-release versions).
+- [ ] **PRO-5 · P3 · A command when a part finishes.** A program of the person's choice run with the part's folder, for their own post-processing. Off by default; set in the desktop app only, never from the page.
+- [ ] **PRO-6 · P3 · Carried over.** STEP as AP242 or in inches (AUDIT F14, the engine's side); bars bent in more than one plane (Q5).
+
+## F. Release and build
+
+- [ ] **REL-1 · P1 · read · Switch the updates on.** `desktop/update-keys.json:3`: `"feed": ""`. Both public keys are in; with no address the app checks nothing. **To do:** choose the host (decision 1 below), set `feed`, publish 0.8.0's installers with a signed `latest.json`, then prove it once: install 0.8.0, publish 0.8.1, watch Windows and the AppImage take it (`docs/updates.md`).
+- [ ] **REL-2 · P1 · to check · 0.8.0 has no tag.** The tags stop at `v0.7.0`. Tag it and make its release when it is built.
+- [ ] **REL-3 · P2 · read · Installers can be built from any commit.** `.github/workflows/installers.yml` runs by hand on any ref. **Fix:** build from a `v*` tag on `main` only; publish SHA-256 sums beside the installers; add a build attestation and an SBOM (AUDIT L11's last line; neither needs the code-signing certificate).
+- [ ] **REL-4 · P2 · read · No installer is ever started in CI.** The workflow builds and uploads. A file missing from the package (as `node_modules` once was) is found by a client. **Fix:** after the build, start the unpacked app with `--hidden` and scratch folders, wait for `control.json`, run the sample part through the built-in route with `scan2cad`, check a STEP came out, quit.
+
+## G. Tests and structure
+
+- [ ] **QA-1 · P2 · read · The page has no test.** 85 test files, all for the service and the shell's decisions; `app.js` (2,901 lines), `choices.js` and `setup.js` are tried by hand. **Fix:** a small browser test through the service's own Chrome host (`browser.js`), on fixture jobs: first run, Settings saved, a finished part opened, the level switched, the sizes of UX-1 and UX-2 asserted, no console error, no CSP refusal. One file, run in the `engine` CI job, not on every local run.
+- [ ] **QA-2 · P2 · read · Split `app.js`.** DESIGN_AUDIT step 4 left the 3D tools inside it. Move them out (`tools/axes.js`, `hints.js`, `prepare.js`, `measure.js`), then Settings, then the jobs list, each behind the state they share. QA-1 first, so the move is checked.
+- [ ] **QA-3 · P3 · Types.** `tsc --checkJs --noEmit` over `settings.js`, `jobs.js`, `service.js` and `desktop/*.cjs`, with the JSDoc they already carry; a CI step that warns.
+
+---
+
+## The plan
+
+Work on `dev`, stage only the files of each step, and run only the tests a step touches. Steps inside a phase do not depend on each other unless said.
+
+### Phase 1 · Close the hole and the broken downloads (about 2 days) — done 18 Nov, but for step 4 (the contact address)
+1. SEC-1, with its three tests. Check the page and the command line after.
+2. BUG-1, then BUG-2 in the same change.
+3. SEC-2.
+4. SEC-5 (needs the address: decision 2).
+- **Done when:** the cross-port request is refused, a part named in Japanese and one in German download under their own names, and a changed address asks for the key again.
+
+### Phase 2 · Make a release that can reach clients (2 to 3 days, some of it waiting on you)
+1. REL-1: the host, the feed's address, a signed manifest, one real update from 0.8.0 to the next.
+2. REL-3 and REL-4 in the installers workflow.
+3. REL-2, and BUG-3 (the uninstaller) so the first public installer already cleans up.
+- **Done when:** an installed copy updates itself from the feed, and the workflow refuses to build from anything but a tag.
+
+### Phase 3 · The window (4 to 5 days)
+1. QA-1 first: the browser test, with the sizes it should hold failing today.
+2. UX-1, UX-2, UX-3 (the frame and the view).
+3. UX-4, UX-5 (the list and the summary).
+4. UX-6, UX-8 (folders, closing), then UX-9's small ones.
+- Wording changes go through all ten locale files: batch them per step (`server/scripts/i18n-extract.mjs`).
+- **Done when:** QA-1 passes at 760 × 560, 1280 × 800 and in both levels.
+
+### Phase 4 · Money (2 days, plus one paid test)
+1. COST-1 (the note before the run, then the price fields, then the token limit).
+2. COST-3 and COST-4.
+3. COST-2, once you agree to the cost of two test runs.
+
+### Phase 5 · The AI model's fence (2 days)
+1. SEC-3 and SEC-4 together, with the engine built.
+2. SEC-6's list.
+
+### Phase 6 · Help and the advanced user (4 to 5 days)
+1. UX-7 (the guide, What's new, About).
+2. PRO-1, PRO-2.
+3. PRO-3, PRO-4, PRO-5 as wanted.
+
+### Phase 7 · Housekeeping (as time allows)
+QA-2, QA-3, BUG-4, BUG-5, BUG-6, BUG-7, UX-10.
+
+Phases 1 and 2 are what a client needs. Phases 3 and 4 are what a client notices. Phase 5 can move ahead of 3 if clients will run models you do not choose for them.
+
+---
+
+## On hold, by your decision
+
+Not planned here; listed so the picture is whole.
+- Licensing and code signing: AUDIT L1 to L7, L9 to L11 (`docs/licensing-plan.md`).
+- IGES export (the engine's kernel).
+- The macOS build (AUDIT F10).
+
+## Decisions for you
+
+1. **Where the updates come from** (REL-1): a host of your own, or the private repository's releases behind a small proxy. Nothing ships to clients without it.
+2. **The security contact** (SEC-5): the address clients write to.
+3. **The inbox by default** (COST-3, UX-8): on, as now, with the questions this plan adds; or off until the person switches it on. Off is the safer default for a paid model.
+4. **The least window size** (UX-1): keep 760 px and build the one-row side, or raise it to about 900 px. Raising it is an hour; the one-row side is a day.
+5. **COST-2's test** costs two runs of one part (about $1.50 at the bracket's last price): go ahead or not.

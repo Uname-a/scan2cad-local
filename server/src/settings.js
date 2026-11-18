@@ -345,7 +345,13 @@ export class Settings {
     const k = this.data.keys[provider]
     if (k?.apiKey) return this.vault ? 'system' : 'plain'
     if (k?.locked) return 'locked'
-    return envKey(provider) ? 'env' : 'none'
+    return this.#envKeyHere(provider) ? 'env' : 'none'
+  }
+
+  /** The key in the environment, for the provider's own address alone: never to an address set in its place (PLAN SEC-2). */
+  #envKeyHere(provider) {
+    const own = PROVIDERS[provider]?.baseUrl
+    return own && this.baseUrlFor(provider) === own ? envKey(provider) : ''
   }
 
   /** Written for this user alone, the folder too: keys may be in it as text, and the engine's token is (AUDIT S6). Windows keeps a profile's folders to its user already. */
@@ -367,7 +373,7 @@ export class Settings {
   }
 
   keyFor(provider) {
-    return this.data.keys[provider]?.apiKey || envKey(provider) || ''
+    return this.data.keys[provider]?.apiKey || this.#envKeyHere(provider) || ''
   }
 
   baseUrlFor(provider) {
@@ -377,6 +383,7 @@ export class Settings {
   /** A patch from the UI. A key given as "" or left out is kept; null removes it. */
   update(patch) {
     const p = structuredClone(patch ?? {})
+    this.keyDropped = null
     if (p.keys) {
       for (const [prov, v] of Object.entries(p.keys)) {
         if (!PROVIDERS[prov]) throw new Error(`Unknown provider "${prov}".`)
@@ -397,8 +404,20 @@ export class Settings {
           if (!v.baseUrl) delete next.baseUrl
           else next.baseUrl = String(v.baseUrl).trim().replace(/\/+$/, '')
         }
+        // A key goes only to the address it was saved for (PLAN SEC-2): the address changed and no key given with
+        // it, the saved key is dropped, and the page asks for one for the new address.
+        const was = cur.baseUrl || PROVIDERS[prov].baseUrl || ''
+        const now = next.baseUrl || PROVIDERS[prov].baseUrl || ''
+        const givenKey = typeof v?.apiKey === 'string' && v.apiKey.trim()
+        if (was !== now && !givenKey && (next.apiKey || next.apiKeyEnc || next.locked)) {
+          delete next.apiKey
+          delete next.apiKeyEnc
+          delete next.locked
+          this.keyDropped = { provider: prov, address: now }
+        }
         // A key never follows an address it would travel to in the clear (AUDIT S9).
-        const keyed = next.apiKey || next.apiKeyEnc || next.locked || envKey(prov)
+        // A key from the environment goes to the provider's own address alone (#envKeyHere), which is https.
+        const keyed = next.apiKey || next.apiKeyEnc || next.locked
         const refused = keyed ? keyAddressRefused(prov, next.baseUrl ?? PROVIDERS[prov].baseUrl) : null
         if (refused) throw new Error(refused)
         this.data.keys[prov] = next
@@ -423,7 +442,8 @@ export class Settings {
     this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
     if (!UI_LEVELS.includes(this.data.ui.level)) this.data.ui.level = 'simple'
     this.save()
-    return this.publicView()
+    // keyDropped: this save changed a keyed provider's address without a key for it, so the key was dropped.
+    return { ...this.publicView(), keyDropped: this.keyDropped }
   }
 
   /** The reports' logo saved in the config folder, checked first (logoKind); the one before replaced. Returns the public view. */

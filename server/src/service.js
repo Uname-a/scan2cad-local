@@ -37,7 +37,7 @@ import { ACCEPTED_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
 import { planEdits } from './model.js'
-import { projectFiles } from './pipeline.js'
+import { projectFiles, safeName } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { zipFiles } from './zip.js'
@@ -160,9 +160,26 @@ function send(res, status, body, headers = {}) {
   res.end(isBuf ? body : JSON.stringify(body))
 }
 
+/**
+ * A download's Content-Disposition: the name as it is (RFC 6266 filename*, UTF-8), and a plain-letters copy for
+ * anything that reads only the old form. A name with a letter outside Latin-1 in the old form alone is refused by
+ * Node outright (PLAN BUG-1).
+ */
+export function attachment(name) {
+  const text = String(name ?? 'download').toWellFormed()
+  const plain = text.replace(/[^\x20-\x7e]|["\\]/g, '_')
+  const encoded = encodeURIComponent(text).replace(/['()*!]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+  return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`
+}
+
+/**
+ * A request's JSON body. One that is not sent as application/json is refused (415): a page elsewhere can post
+ * text/plain to the service without asking first, but not JSON (PLAN SEC-1). An empty body is {}.
+ */
 async function readJson(req, limit = 1e6) {
   const body = await readBytes(req, limit)
   if (!body.length) return {}
+  if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) throw Object.assign(new Error('Send the body as application/json.'), { status: 415 })
   try {
     return JSON.parse(body.toString('utf8'))
   } catch {
@@ -196,6 +213,22 @@ export function readBytes(req, limit) {
 }
 
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i
+
+/**
+ * Why a request from another page is refused, or null (PLAN SEC-1). Another port on this computer is another
+ * origin, but the same site: the browser sends it the token cookie (SameSite has no port). So a request that
+ * changes anything must come from the service's own origin, port and all, when it says where it comes from
+ * (Origin); and an /api request the browser marks as from another origin (Sec-Fetch-Site) is refused whatever
+ * its method. A request with neither header (the command line, a test, curl) carries the token itself.
+ */
+export function crossOriginRefusal(req) {
+  const own = `http://${String(req.headers.host ?? '').toLowerCase()}`
+  const origin = req.headers.origin
+  if (req.method !== 'GET' && req.method !== 'HEAD' && origin && origin.toLowerCase() !== own) return 'Cross-origin request refused.'
+  const site = req.headers['sec-fetch-site']
+  if (site && site !== 'same-origin' && site !== 'none' && String(req.url ?? '').startsWith('/api/')) return 'Cross-origin request refused.'
+  return null
+}
 
 /** A token for one launch of the service. */
 export function newApiToken() {
@@ -650,8 +683,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       } catch (err) {
         return send(res, 500, { error: err.message })
       }
-      const zipName = `${j.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'part'}.zip`
-      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="${zipName}"`, 'Cache-Control': 'no-store' })
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': body.length, 'Content-Disposition': attachment(`${safeName(j.name)}.zip`), 'Cache-Control': 'no-store' })
       return res.end(body)
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/files\/([^/]+)$/)
@@ -747,8 +779,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       if (!s) return send(res, 404, { error: 'No such section.' })
       const job = jobs.get(mm[1])
       const body = mm[4] === 'svg' ? sectionSvg(s, { width: 900 }) : sectionDxf(s)
-      const name = `${(job?.name ?? 'part').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_')}_section-${s.plane}-${s.level}.dxf`
-      res.writeHead(200, { 'Content-Type': mm[4] === 'svg' ? 'image/svg+xml' : 'application/dxf', ...outFileHeaders(`section.${mm[4]}`), ...(mm[4] === 'dxf' ? { 'Content-Disposition': `attachment; filename="${name}"` } : {}) })
+      const name = `${safeName(job?.name ?? 'part')}_section-${s.plane}-${s.level}.dxf`
+      res.writeHead(200, { 'Content-Type': mm[4] === 'svg' ? 'image/svg+xml' : 'application/dxf', ...outFileHeaders(`section.${mm[4]}`), ...(mm[4] === 'dxf' ? { 'Content-Disposition': attachment(name) } : {}) })
       return res.end(body)
     }
     // The queue (jobs.js): GET its state; POST { paused } to hold or release it, { runAt: "HH:MM" } to hold it until then.
@@ -816,7 +848,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       if (url.searchParams.has('download')) {
         const f = path.join(jobs.dirOf(mm[1]), 'agent', 'transcript.jsonl')
         if (!fs.existsSync(f)) return send(res, 404, 'Not found')
-        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `attachment; filename="${mm[1]}-sent-to-the-model.jsonl"` })
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': attachment(`${mm[1]}-sent-to-the-model.jsonl`) })
         return fs.createReadStream(f).pipe(res)
       }
       return send(res, 200, readTranscript(jobs.dirOf(mm[1])))
@@ -831,7 +863,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         'Content-Type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream',
         'Content-Length': fs.statSync(f).size,
         ...outFileHeaders(f),
-        ...(download ? { 'Content-Disposition': `attachment; filename="${path.basename(f)}"` } : {}),
+        ...(download ? { 'Content-Disposition': attachment(path.basename(f)) } : {}),
       })
       return fs.createReadStream(f).pipe(res)
     }
@@ -935,7 +967,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const hardware = await detectHardware().catch((err) => ({ error: err.message }))
       const pictures = !['0', 'false', 'no'].includes(url.searchParams.get('pictures') ?? '')
       const b = await buildDiagnostics({ job: j && { id: j.id, dir: jobs.dirOf(j.id) }, settings, configDir: CONFIG_DIR, secrets: [apiToken], engineLog, engine: await engineState().catch(() => null), hardware, pictures })
-      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': b.zip.length, 'Content-Disposition': `attachment; filename="${b.name}"`, 'Cache-Control': 'no-store' })
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': b.zip.length, 'Content-Disposition': attachment(b.name), 'Cache-Control': 'no-store' })
       return res.end(b.zip)
     }
     if (p.startsWith('/api/')) return send(res, 404, { error: 'Unknown API' })
@@ -951,10 +983,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
   const server = http.createServer(async (req, res) => {
     try {
       if (!LOOPBACK_HOST.test(req.headers.host || '')) return send(res, 421, 'This service answers on 127.0.0.1 only.')
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        const origin = req.headers.origin
-        if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(origin)) return send(res, 403, 'Cross-origin request refused.')
-      }
+      const refused = crossOriginRefusal(req)
+      if (refused) return send(res, 403, refused)
       const url = new URL(req.url, `http://${req.headers.host}`)
       if (apiToken) {
         // Cookies are kept per host, not per port: the name carries the port, so two copies running side by side keep theirs apart.

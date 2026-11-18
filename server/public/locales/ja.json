@@ -1028,5 +1028,9 @@
   "±{T} mm, the ideal: {pct} %": "±{T} mm（理想）: {pct} %",
   "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "AIモデルの<b>キーが設定されていません</b>。設定 → AIモデルでキーを設定してください。チェックポイントは保持され、止まったところから再開します。",
   "No key is set for the AI model.": "AIモデルのキーが設定されていません。",
-  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "設定 → AIモデルでキーを設定するか、AIモデルをオフにして内蔵の方法で作成してください。"
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "設定 → AIモデルでキーを設定するか、AIモデルをオフにして内蔵の方法で作成してください。",
+  "{provider} will be reached at {address}. A key is sent only to the address it was saved for, so the saved key is removed: paste the key for the new address.": "{provider} には {address} で接続します。キーは保存時のアドレスにのみ送信されるため、保存済みのキーは削除されます。新しいアドレス用のキーを貼り付けてください。",
+  "Change the address": "アドレスを変更",
+  "Keep the old address": "元のアドレスのままにする",
+  "The key for {provider} was removed with its old address: paste the key for the new one.": "{provider} のキーは古いアドレスとともに削除されました。新しいアドレス用のキーを貼り付けてください。"
 }

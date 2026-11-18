@@ -653,7 +653,7 @@ export class JobStore {
       for (const f of files) fs.copyFileSync(path.join(from, f), path.join(this.dir, again.id, 'input', f))
     } catch (err) {
       this.remove(again.id, { forever: true })
-      throw new Error(`Its scans could not be copied: ${err.message}`)
+      throw new Error(`Its scans could not be copied: ${err.message}`, { cause: err })
     }
     this.#save(again)
     this.log(again.id, `Built again from ${job.name} (${id}) with ${provider === 'none' ? 'the built-in route' : `${PROVIDERS[provider].label} · ${again.llm.model || PROVIDERS[provider].defaultModel || 'its model'}`}`)

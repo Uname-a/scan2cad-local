@@ -69,7 +69,7 @@ export class Inbox {
     const out = [{ dir: this.folder, preset: null }]
     const presets = this.presets() ?? []
     if (!presets.length) return out
-    let subs = []
+    let subs
     try {
       subs = fs.readdirSync(this.folder, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name.toLowerCase() !== 'processed')
     } catch {

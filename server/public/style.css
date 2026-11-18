@@ -460,3 +460,21 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .brand-preview .bp-name { font-size: 20px; font-weight: 700; }
 .brand-preview .bp-meta { font-size: 11px; color: #5b6475; }
 .report img.report-logo { display: block; max-height: 56px; max-width: 220px; object-fit: contain; margin: 0 0 var(--s2); background: #fff; border-radius: 4px; }
+
+/* ---- Choices before and around a run (choices.js): the cost line, presets, comparing two runs ---- */
+.preset-row { display: flex; align-items: flex-end; gap: var(--s2) var(--s3); flex-wrap: wrap; }
+.preset-row .grow { flex: 1 1 160px; margin-bottom: 0; }
+.preset-row .link { padding-bottom: 8px; }
+.cost-line { margin: 0; padding: 6px 10px; color: var(--dim); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); flex: none; }
+.cost-line.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.cost-line.bad { color: var(--bad); border-color: var(--bad); background: var(--bad-soft); }
+.cmp-dlg { width: min(560px, 94vw); }
+.cmp-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); }
+.cmp-dlg header h2 { margin: 0; }
+.cmp-dlg label { margin: 0; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
+table.cmp th, table.cmp td { text-align: left; padding: 6px var(--s2); border-bottom: 1px solid var(--line); vertical-align: top; }
+table.cmp tr:first-child th { color: var(--dim); font-weight: 600; font-size: var(--fs-xs); }
+table.cmp th[scope], table.cmp tr > th:first-child { color: var(--dim); font-weight: 400; width: 38%; }
+table.cmp td.win { color: var(--ok); font-weight: 600; background: var(--ok-soft); }
+table.cmp td { word-break: break-word; }

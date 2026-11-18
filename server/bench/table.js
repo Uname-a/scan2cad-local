@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The bench's results as a text table: one run, or several side by side to
-// compare models or changes on the same parts.
+// compare models or changes on the same parts. Cost and time are written as
+// the app's own comparison of two runs writes them (src/compare.js).
+
+import { clock, money } from '../src/compare.js'
 
 const pct = (x) => (x == null ? '—' : `${(100 * x).toFixed(1)} %`)
 const mm = (x) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${x.toFixed(3)}`)
@@ -21,8 +24,8 @@ function row(p) {
     fit: pct(p.surface?.fit),
     cover,
     volume: p.surface?.volume?.error == null ? '—' : `${p.surface.volume.error >= 0 ? '+' : ''}${(100 * p.surface.volume.error).toFixed(2)} %`,
-    cost: p.cost ? `${p.cost.known ? '' : '≥'}$${p.cost.usd.toFixed(2)}` : '$0',
-    time: `${Math.floor(p.seconds / 60)}:${String(p.seconds % 60).padStart(2, '0')}`,
+    cost: money(p.cost),
+    time: clock(p.seconds),
   }
 }
 

@@ -52,6 +52,15 @@
     </label>
     <details class="next" id="next-details">
       <summary>Details for the next scan <span class="dim">(optional, helps the model)</span></summary>
+      <div class="preset-row">
+        <label class="grow">Preset <select id="next-preset"><option value="">None</option></select></label>
+        <button type="button" class="link" id="next-preset-save" title="Material, process, tolerance and description, saved under a name for the next parts like this one">Save as a preset…</button>
+        <button type="button" class="link danger" id="next-preset-del" hidden>Delete preset</button>
+      </div>
+      <div class="two">
+        <label>Material <input id="next-material" maxlength="80" placeholder="e.g. Aluminium 6061"></label>
+        <label>Process <input id="next-process" maxlength="80" placeholder="e.g. machined, cast, printed"></label>
+      </div>
       <label>What is it? <textarea id="next-desc" rows="3" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn't scanned"></textarea></label>
       <label>Is it broken? <select id="next-broken">
         <option value="">Not broken</option>
@@ -70,6 +79,7 @@
       </div>
       <button type="button" class="link simple-only" data-show-engineer>More options</button>
     </details>
+    <p class="cost-line small" id="cost-line" role="status" hidden></p>
     <div class="inbox dim small eng" id="inbox-line"></div>
     <p class="damaged" id="settings-damaged" role="alert" hidden></p>
     <div class="list-head">
@@ -114,7 +124,7 @@
           <div class="choices">
             <button type="button" class="choice" id="setup-local"><b>On this computer</b><span class="dim small">Private and free per part: nothing you scan leaves it. A one-time model download.</span></button>
             <button type="button" class="choice" id="setup-cloud"><b>A cloud provider</b><span class="dim small">The best results (Claude Opus 5.5, 6.1 Sol…). Needs an API key from the provider; a few dollars a part.</span></button>
-            <button type="button" class="choice" id="setup-skip-model"><b>Not now</b><span class="dim small">The built-in route only: extruded profiles and their rounds, for prismatic and sheet parts.</span></button>
+            <button type="button" class="choice" id="setup-skip-model"><b>Not now</b><span class="dim small">The built-in route only: it suits extruded and turned parts — profiles, their rounds and holes. Teeth, ribs and cast or moulded shapes need an AI model.</span></button>
           </div>
         </li>
         <li id="setup-consent">
@@ -155,6 +165,8 @@
             <div class="menu-list" hidden>
               <button type="button" id="d-rename">Rename</button>
               <button type="button" id="d-retry">Build again</button>
+              <button type="button" id="d-again" hidden>Build again with another model…</button>
+              <button type="button" id="d-compare" hidden>Compare with another run…</button>
               <button type="button" id="d-folder" hidden>Open folder</button>
               <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
@@ -177,6 +189,7 @@
       </div>
       <div id="d-fail" class="banner bad" hidden></div>
       <div id="d-units" class="banner" hidden></div>
+      <div id="d-route" class="banner" hidden></div>
       <div id="d-resume" class="banner" hidden></div>
       <ol id="d-steps" class="run-steps" hidden></ol>
 
@@ -402,6 +415,7 @@
         <small id="s-models-note" class="dim"></small>
       </div>
       <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).</small></label>
+      <label>Monthly limit, $ <input id="s-month" type="number" min="0" step="5"> <small class="dim">Once this month's spend reaches it, no new run with a paid model starts until next month, and a run may spend only what the month has left; 0 for none.</small> <small id="s-month-now" class="dim"></small></label>
       <div class="two eng">
         <label>Turn budget (5–70) <input id="s-steps" type="number" min="5" max="70"></label>
         <label id="s-effort-wrap">Effort (Claude) <select id="s-effort" data-i18n-skip><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
@@ -449,8 +463,10 @@
       <label class="row check"><input type="checkbox" id="p-markers"> <span>Remove marker dots: 6 mm (Revopoint) and 3 mm (aftermarket), cut out and filled, listed in the report</span></label>
       <label class="row check"><input type="checkbox" id="p-stl"> <span>Also export a printable STL</span></label>
       <label class="row check"><input type="checkbox" id="p-3mf"> <span>And a 3MF beside it (millimetres, said in the file; opens in OrcaSlicer, Bambu Studio, PrusaSlicer)</span></label>
+      <label class="row check"><input type="checkbox" id="p-inches"> <span>And an STL in inches <small class="dim">(every point divided by 25.4, for a program that reads an STL as inches). The STEP stays in millimetres, which the file says: CAD set to inches opens it at its true size.</small></span></label>
       <label class="row check"><input type="checkbox" id="p-frame"> <span>Export in the scanner's coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "Details for the next scan")</small></span></label>
       <label>Thread print clearance (mm) <input id="p-clear" type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
+      <label>Name the STEP, STL and 3MF <input id="p-names" maxlength="120" placeholder="{name}" spellcheck="false" data-i18n-skip> <small class="dim">{name} the part, {date} the day it was added, {id} the job, {preset} its preset. The pictures and the report keep the part's name.</small> <small id="p-names-eg" class="dim"></small></label>
     </section>
 
     <section data-pane="inbox" role="tabpanel" hidden>
@@ -540,6 +556,29 @@
     </div>
     <ol id="sent-list" class="sent-list"></ol>
   </div>
+</dialog>
+
+<dialog id="again-dlg" class="ask-dlg">
+  <form method="dialog">
+    <p><b>Build again with another model</b></p>
+    <p class="dim small">A new part beside this one, from the same scans and details, so the two can be compared. Settings stay as they are.</p>
+    <label>Provider <select id="again-provider"></select></label>
+    <label id="again-model-wrap">Model <input id="again-model" autocomplete="off" spellcheck="false" placeholder="type a model id"></label>
+    <p id="again-cost" class="dim small"></p>
+    <div class="acts">
+      <button value="no" class="ghost">Cancel</button>
+      <button value="yes" id="again-go" class="primary">Build</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="cmp-dlg" class="cmp-dlg">
+  <form method="dialog">
+    <header class="row"><h2>Two runs side by side</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
+    <label>Compare with <select id="cmp-other"></select></label>
+    <table class="cmp" id="cmp-table"></table>
+    <p id="cmp-note" class="dim small"></p>
+  </form>
 </dialog>
 
 <dialog id="ask-dlg" class="ask-dlg">

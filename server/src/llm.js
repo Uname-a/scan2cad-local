@@ -254,6 +254,14 @@ const ANTHROPIC_PRICES = {
   'claude-haiku-4-5': [1, 5, 0.1],
 }
 
+/** A Claude model's list price per million tokens, { input, output, readShare } (a cache read's share of input), or null (cost.js). */
+export function anthropicPrice(model) {
+  const id = Object.keys(ANTHROPIC_PRICES).find((k) => model === k || String(model).startsWith(`${k}-20`))
+  if (!id) return null
+  const [input, output, readShare] = ANTHROPIC_PRICES[id]
+  return { input, output, readShare }
+}
+
 /** What an Anthropic call cost in US dollars, from its usage block; null for a model not in the table. */
 export function anthropicCost(model, u = {}) {
   const id = Object.keys(ANTHROPIC_PRICES).find((k) => model === k || String(model).startsWith(`${k}-20`))

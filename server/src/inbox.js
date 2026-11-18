@@ -4,10 +4,15 @@
 // size has held still for a few seconds — Revo Scan writes large files
 // slowly — and files that share a base name (an OBJ, its MTL and textures)
 // go into one job. Processed files move to inbox/processed/.
+// Details for a scan saved unattended (presets.js, AUDIT F4): a subfolder
+// named after a preset gives its scans that preset's details (processed files
+// move to its own processed/), and a details file beside a scan — part.json
+// beside part.stl — gives that scan its own, over the folder's.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { ACCEPTED_EXT, MESH_EXT, CLOUD_EXT, ext, isPointText } from './meshprep.js'
+import { jobDetails, presetNamed, readDetailsFile } from './presets.js'
 
 const STABLE_MS = 4000
 
@@ -21,8 +26,10 @@ export function freeName(dir, name) {
 }
 
 export class Inbox {
-  constructor({ jobs, folder, log = () => {}, intervalMs = 2000 }) {
+  /** presets(): the presets as set now (settings.presets). */
+  constructor({ jobs, folder, log = () => {}, intervalMs = 2000, presets = () => [] }) {
     this.jobs = jobs
+    this.presets = presets
     this.folder = folder
     this.log = log
     this.intervalMs = intervalMs
@@ -52,12 +59,42 @@ export class Inbox {
 
   async scan(now = Date.now()) {
     if (!fs.existsSync(this.folder)) return []
-    const entries = fs
-      .readdirSync(this.folder, { withFileTypes: true })
-      .filter((d) => d.isFile() && ACCEPTED_EXT.has(ext(d.name)) && !d.name.startsWith('.') && !this.taken.has(path.join(this.folder, d.name)))
+    const made = []
+    for (const place of this.#places()) made.push(...this.#scanFolder(place, now))
+    return made
+  }
+
+  /** The folders watched: the inbox, and each subfolder named after a preset, with that preset. */
+  #places() {
+    const out = [{ dir: this.folder, preset: null }]
+    const presets = this.presets() ?? []
+    if (!presets.length) return out
+    let subs = []
+    try {
+      subs = fs.readdirSync(this.folder, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name.toLowerCase() !== 'processed')
+    } catch {
+      return out
+    }
+    for (const d of subs) {
+      const p = presetNamed(presets, d.name)
+      if (p) out.push({ dir: path.join(this.folder, d.name), preset: p.name })
+    }
+    return out
+  }
+
+  #scanFolder({ dir, preset }, now) {
+    let listed
+    try {
+      listed = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return []
+    }
+    const entries = listed.filter((d) => d.isFile() && ACCEPTED_EXT.has(ext(d.name)) && !d.name.startsWith('.') && !this.taken.has(path.join(dir, d.name)))
+    // Details files, by the name of the scan they go with.
+    const detailFiles = new Map(listed.filter((d) => d.isFile() && ext(d.name) === 'json').map((d) => [path.basename(d.name, path.extname(d.name)).toLowerCase(), path.join(dir, d.name)]))
     const ready = []
     for (const d of entries) {
-      const f = path.join(this.folder, d.name)
+      const f = path.join(dir, d.name)
       let st
       try {
         st = fs.statSync(f)
@@ -89,20 +126,23 @@ export class Inbox {
       groups.get(key).push(f)
     }
     const made = []
-    for (const [, files] of groups) {
+    for (const [key, files] of groups) {
       const scan = files.find((f) => MESH_EXT.has(ext(f)) || CLOUD_EXT.has(ext(f)))
       if (!scan) continue
+      const detailsFile = detailFiles.get(key) ?? null
+      const details = this.#details(scan, detailsFile, preset)
       // An OBJ's textures may carry other names: take the image files the MTL names.
       const extra = []
       for (const mtl of files.filter((f) => ext(f) === 'mtl')) {
         for (const m of fs.readFileSync(mtl, 'utf8').matchAll(/map_\w+\s+(.+)/g)) {
-          const img = path.join(this.folder, path.basename(m[1].trim()))
+          const img = path.join(dir, path.basename(m[1].trim()))
           if (fs.existsSync(img) && !files.includes(img)) extra.push(img)
         }
       }
       const all = [...files, ...extra]
-      const job = this.jobs.create({ name: path.basename(scan), source: 'inbox' })
-      const processed = path.join(this.folder, 'processed')
+      const job = this.jobs.create({ name: path.basename(scan), source: 'inbox', description: details.description, tolerance: details.tolerance })
+      if (details.preset) this.jobs.markPreset?.(job, details.preset)
+      const processed = path.join(dir, 'processed')
       fs.mkdirSync(processed, { recursive: true })
       try {
         for (const f of all) fs.copyFileSync(f, this.jobs.inputPath(job.id, path.basename(f)))
@@ -124,7 +164,7 @@ export class Inbox {
         }
         continue
       }
-      for (const f of all) {
+      for (const f of detailsFile ? [...all, detailsFile] : all) {
         try {
           // A name already in processed/ is kept: this one is numbered beside it.
           fs.renameSync(f, freeName(processed, path.basename(f)))
@@ -133,10 +173,23 @@ export class Inbox {
         }
         this.seen.delete(f)
       }
-      this.log(`Inbox: ${path.basename(scan)} → job ${job.id}`)
+      this.log(`Inbox: ${path.basename(scan)} → job ${job.id}${details.preset ? ` (preset ${details.preset})` : ''}${detailsFile ? `, details from ${path.basename(detailsFile)}` : ''}`)
       this.jobs.start(job.id)
       made.push(job.id)
     }
     return made
+  }
+
+  /** A scan's details: its details file's over its folder's preset. What cannot be used is said in the log. */
+  #details(scan, detailsFile, preset) {
+    let given = {}
+    if (detailsFile) {
+      const read = readDetailsFile(detailsFile)
+      if (read.error) this.log(`Inbox: ${path.basename(detailsFile)} was not read as details for ${path.basename(scan)} (${read.error}): the scan goes in without them.`)
+      else given = read
+    }
+    const d = jobDetails(this.presets() ?? [], { preset: preset ?? undefined, ...given })
+    if (d.unknown) this.log(`Inbox: ${path.basename(scan)} names the preset "${d.unknown}", which is not in Settings: its other details are used.`)
+    return d
   }
 }

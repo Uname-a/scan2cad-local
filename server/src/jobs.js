@@ -15,6 +15,8 @@ import { brokenOf } from './broken.js'
 import { makePrepare, prepareInRun } from './prepare.js'
 import { writeFileAtomic } from './atomic.js'
 import { checkRoom } from './disk.js'
+import { monthRefusal, monthSpend, recordSpend } from './cost.js'
+import { PROVIDERS } from './providers.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -406,10 +408,10 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged } = job
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, preset, llm, againOf } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged) }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null }
   }
 
   list() {
@@ -623,6 +625,66 @@ export class JobStore {
     return this.start(id)
   }
 
+  /** The preset a new job's details came from (presets.js), kept for the files' naming pattern. Returns the job. */
+  markPreset(job, name) {
+    if (!job || typeof name !== 'string' || !name) return job
+    job.preset = name.slice(0, 60)
+    this.#save(job)
+    return job
+  }
+
+  /**
+   * The part built again with another model, beside this one (AUDIT F5): a new job with the same scans and
+   * details, run with model { provider, model } in place of the one in Settings, or { provider: 'none' } for the
+   * built-in route. The two can then be compared (compare.js).
+   */
+  runAgain(id, { provider, model = '' } = {}) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    if (provider !== 'none' && !PROVIDERS[provider]) throw new Error(`Unknown provider "${provider}".`)
+    const from = path.join(this.dir, id, 'input')
+    const files = fs.existsSync(from) ? fs.readdirSync(from).filter((f) => fs.statSync(path.join(from, f)).isFile()) : []
+    if (!files.length) throw new Error('Its scans are no longer kept (cleaned up): drop the scan again to build it with another model.')
+    checkRoom(this.dir, 2 * folderBytes(from), { what: 'a copy of its scans', free: this.free })
+    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, source: job.source })
+    Object.assign(again, { preset: job.preset ?? null, hideNames: job.hideNames ?? null, orientation: job.orientation, hints: structuredClone(job.hints ?? []), llm: provider === 'none' ? { provider: 'none' } : { provider, model: String(model ?? '').trim().slice(0, 200) }, againOf: id })
+    try {
+      for (const f of files) fs.copyFileSync(path.join(from, f), path.join(this.dir, again.id, 'input', f))
+    } catch (err) {
+      this.remove(again.id, { forever: true })
+      throw new Error(`Its scans could not be copied: ${err.message}`)
+    }
+    this.#save(again)
+    this.log(again.id, `Built again from ${job.name} (${id}) with ${provider === 'none' ? 'the built-in route' : `${PROVIDERS[provider].label} · ${again.llm.model || PROVIDERS[provider].defaultModel || 'its model'}`}`)
+    return this.start(again.id)
+  }
+
+  /**
+   * The settings a run sees: a model of its own (runAgain) in place of Settings', and the spend limit per run
+   * held to what the month has left (cost.js). Everything else, keys too, as set.
+   */
+  #runSettings(job, monthLeft) {
+    const own = job.llm ?? null
+    if (!own && monthLeft == null) return this.settings
+    const base = this.settings
+    const get = () => {
+      const d = base.get()
+      const llm = { ...d.llm }
+      const pipeline = { ...d.pipeline }
+      if (own?.provider === 'none') pipeline.useLlm = false
+      else if (own) {
+        Object.assign(llm, { provider: own.provider, model: own.model ?? '' })
+        pipeline.useLlm = true
+      }
+      if (monthLeft != null) llm.maxCostUsd = Number(llm.maxCostUsd) > 0 ? Math.min(llm.maxCostUsd, monthLeft) : monthLeft
+      return { ...d, llm, pipeline }
+    }
+    return new Proxy(base, {
+      get: (t, k) => (k === 'get' ? get : typeof t[k] === 'function' ? t[k].bind(t) : t[k]),
+    })
+  }
+
   cancel(id) {
     const job = this.jobs.get(id)
     if (!job) return
@@ -757,6 +819,17 @@ export class JobStore {
           },
     }
     try {
+      // The monthly limit (cost.js): a run that would pay a model does not start once the month's spend reaches it.
+      if (!request || request.instruction) {
+        const limit = Number(this.settings.get()?.llm?.maxMonthUsd) || 0
+        if (limit > 0) {
+          const runSettings = this.#runSettings(job, null)
+          const month = monthSpend(this.dir, { limit, jobs: [...this.jobs.values()] })
+          const refused = monthRefusal(runSettings, month)
+          if (refused) throw Object.assign(new Error(refused), { code: 'month-limit' })
+          ctx.settings = this.#runSettings(job, month.left)
+        } else ctx.settings = this.#runSettings(job, null)
+      }
       job.status = 'running'
       this.#save(job)
       // Room on the disk first: a run writes its outputs and a checkpoint holding the scan, about twice its inputs —
@@ -817,6 +890,12 @@ export class JobStore {
     } finally {
       // Spent whether or not it worked out: the model was paid either way.
       if (runUsage) job.spent = addUsage(job.spent, runUsage)
+      // And added to the month's (cost.js), for the monthly limit.
+      try {
+        if (runUsage) recordSpend(this.dir, { id, usage: runUsage }, [...this.jobs.values()])
+      } catch (err) {
+        this.syslog(`The spend of job ${id} could not be added to the month's: ${err.message}`)
+      }
       job.finished = new Date().toISOString()
       job.pausing = undefined
       this.running = null

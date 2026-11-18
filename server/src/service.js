@@ -31,7 +31,7 @@ import { Engine } from './engine.js'
 import { JobStore } from './jobs.js'
 import { Inbox } from './inbox.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
-import { listModels, testLlm } from './llm.js'
+import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
 import { ACCEPTED_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
@@ -41,6 +41,9 @@ import { projectFiles } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { zipFiles } from './zip.js'
+import { estimatePart, monthSpend, priceOf } from './cost.js'
+import { jobDetails } from './presets.js'
+import { compareRuns, runFacts } from './compare.js'
 import { storageReport } from './storage.js'
 import { SAMPLE, writeSample } from './sample.js'
 
@@ -223,7 +226,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
-  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog })
+  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets })
   // An inbox folder that cannot be made (a drive gone, no rights) is said, and the app starts without it (AUDIT A18).
   const startInbox = () => {
     try {
@@ -445,6 +448,19 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return res.end(logo.data)
       }
     }
+    // What a part costs with a model, about, and this month's spend against its limit (cost.js, AUDIT F3).
+    // ?provider=&model= for another model than Settings' (Run again with…); provider none: the built-in route.
+    if (p === '/api/cost' && m === 'GET') {
+      const s = settings.get()
+      const provider = url.searchParams.get('provider') || s.llm.provider
+      const model = url.searchParams.has('provider') ? (url.searchParams.get('model') ?? '') : s.llm.model
+      const list = [...jobs.jobs.values()]
+      const none = provider === 'none' || (!url.searchParams.has('provider') && !s.pipeline.useLlm)
+      const part = none
+        ? { usd: 0, basis: 'none', runs: 0, tokens: null, capped: false, limit: 0 }
+        : estimatePart({ provider, model, local: runsHere(settings, provider), jobs: list, price: runsHere(settings, provider) ? null : await priceOf(settings, provider, model), maxCostUsd: s.llm.maxCostUsd })
+      return send(res, 200, { provider: none ? 'none' : provider, model: none ? '' : model || PROVIDERS[provider]?.defaultModel || '', part, month: monthSpend(jobs.dir, { limit: s.llm.maxMonthUsd, jobs: list }) })
+    }
     if (p === '/api/models' && m === 'GET') {
       const provider = url.searchParams.get('provider') || settings.get().llm.provider
       try {
@@ -563,7 +579,10 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     }
     if (p === '/api/jobs' && m === 'POST') {
       const b = await readJson(req)
-      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true })))
+      // A preset, and material and process over it (presets.js, AUDIT F4): the description and tolerance they make.
+      const d = b.preset || b.material || b.process ? jobDetails(settings.get().presets, b) : null
+      if (d) Object.assign(b, { description: d.description, tolerance: b.tolerance || d.tolerance })
+      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true }), d?.preset)))
     }
     // "Try it with a sample part" (sample.js): a job made from the synthetic plate, and started.
     if (p === '/api/sample' && m === 'POST') {
@@ -671,6 +690,33 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    // The part built again with another model, as a new job beside it (jobs.runAgain): { provider, model }, provider 'none' for the built-in route.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/again$/)
+    if (mm && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        return send(res, 200, jobs.summary(jobs.runAgain(mm[1], { provider: String(b.provider ?? ''), model: typeof b.model === 'string' ? b.model : '' })))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    // Two runs side by side (compare.js): their score, deviation, cost and time.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/compare\/([\w-]+)$/)
+    if (mm && m === 'GET') {
+      const facts = []
+      for (const id of [mm[1], mm[2]]) {
+        const j = jobs.get(id)
+        if (!j) return send(res, 404, { error: 'No such job' })
+        let result = null
+        try {
+          result = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(id), 'result.json'), 'utf8'))
+        } catch {
+          /* not finished */
+        }
+        facts.push(runFacts(j, result))
+      }
+      return send(res, 200, compareRuns(facts[0], facts[1]))
     }
     // Run a job again with its file read in other units: { units: "in" }.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/units$/)

@@ -28,7 +28,7 @@ export const UI_LEVELS = ['simple', 'engineer']
 
 export const DEFAULTS = {
   /** The model that drives the reverse engineering. */
-  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, maxCostUsd: 5, effort: 'high', maxOutputTokens: 16000, contextTokens: null, device: 'auto' },
+  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, maxCostUsd: 5, maxMonthUsd: 0, effort: 'high', maxOutputTokens: 16000, contextTokens: null, device: 'auto' },
   /** An optional second model that reviews the result and suggests fixes. */
   reviewer: { enabled: false, provider: 'openrouter', model: '', vision: true },
   /** A second model that carries on when the first fails for good: down, rate-limited, refusing, its key or name
@@ -52,6 +52,11 @@ export const DEFAULTS = {
     /** mm: threads in the STL and 3MF are made this much looser to print (the STEP keeps them nominal); 0 leaves them as built. */
     printClearanceMm: 0.15,
     defaultTolerance: null, // null: decided from the part's process
+    /** The STEP, STL and 3MF named by this pattern (pipeline.js outputBase): {name} the part, {date} the day it was
+     *  added, {id} the job, {preset} the preset it came with. */
+    fileNames: '{name}',
+    /** An STL in inches beside the one in millimetres (pipeline.js stlInches), for a program that reads an STL as inches. */
+    exportStlInches: false,
   },
   engine: {
     showWindow: false,
@@ -60,6 +65,9 @@ export const DEFAULTS = {
     token: '',
   },
   inbox: { enabled: true, folder: '' },
+  /** Details saved under a name (AUDIT F4), picked for the next scan, or by the inbox (a subfolder of the preset's
+   *  name, or a details file naming it): [{ name, material, process, tolerance, description }] (presets.js). */
+  presets: [],
   /** Old parts' working files moved to the trash (jobs.js cleanJobs), once a day: off unless switched on. After `days` days,
    *  each kind switched on goes; the outputs, job.json and the log always stay. readings: the 3D view's deviation colours; inputs: the scans as given. */
   cleanup: { enabled: false, days: 30, transcripts: true, pictures: true, checkpoints: true, readings: false, inputs: false },
@@ -99,6 +107,8 @@ const RANGES = {
   'pipeline.fillHolesUnderMm': [0, 1000],
   'pipeline.defaultTolerance': [0.001, 100],
   'cleanup.days': [1, 3650],
+  'llm.maxMonthUsd': [0, 100_000],
+  'presets[].tolerance': [0.001, 100],
 }
 /** The settings that are one of a few words. */
 const CHOICES = {
@@ -115,6 +125,32 @@ const LENGTHS = {
   'report.company': 120,
 }
 
+/** A preset as held: its fields' types and lengths, its tolerance in range (presets.js PRESET_FIELDS). */
+const PRESET = { name: '', material: '', process: '', tolerance: null, description: '' }
+const PRESET_LENGTHS = { name: 60, material: 80, process: 80, description: 4000 }
+export const MAX_PRESETS = 50
+/** The settings that are lists, each held item by item: a preset without a name, or named twice, is dropped. */
+const LISTS = {
+  presets: (v) => {
+    const seen = new Set()
+    const out = []
+    for (const item of Array.isArray(v) ? v : []) {
+      if (item === null || typeof item !== 'object' || Array.isArray(item)) continue
+      const p = checkValues(Object.fromEntries(Object.keys(PRESET).map((f) => [f, item[f] ?? PRESET[f]])), PRESET, 'presets[]')
+      for (const [f, n] of Object.entries(PRESET_LENGTHS)) p[f] = p[f].replace(f === 'description' ? /[\u0000-\u0008\u000b-\u001f\u007f]+/g : /[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n)
+      if (!p.name || seen.has(p.name.toLowerCase()) || out.length >= MAX_PRESETS) continue
+      seen.add(p.name.toLowerCase())
+      out.push(p)
+    }
+    return out
+  },
+}
+/** The settings that are text of a form: held to it, else the default. */
+const TEXTS = {
+  // A naming pattern: text with no folder in it, 120 characters at most; empty, the part's name.
+  'pipeline.fileNames': (v, def) => (typeof v === 'string' && v.trim() && !/[\\/\u0000-\u001f]/.test(v) ? v.trim().slice(0, 120) : def),
+}
+
 /**
  * Every setting the defaults have, held to its default's type — a number a
  * finite number, a switch true or false, a folder text — and to its range or
@@ -128,6 +164,15 @@ export function checkValues(data, defaults = DEFAULTS, at = '') {
     if (k === 'keys' && !at) continue
     const key = at ? `${at}.${k}` : k
     const v = data[k]
+    // A list of a kind (the presets): each item held as one object is, the list to its length.
+    if (LISTS[key]) {
+      data[k] = LISTS[key](v)
+      continue
+    }
+    if (TEXTS[key]) {
+      data[k] = TEXTS[key](v, def)
+      continue
+    }
     if (def !== null && typeof def === 'object' && !Array.isArray(def)) {
       if (v === null || typeof v !== 'object' || Array.isArray(v)) data[k] = structuredClone(def)
       else checkValues(v, def, key)

@@ -7,6 +7,30 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **What a part costs, before it runs** (AUDIT F3). A line under the drop
+  says about what a part costs with the AI model set up — from what it
+  cost on past parts here, else its price times a typical part — and this
+  month's spend. Settings → AI model → Monthly limit: once the month
+  reaches it, no new run with a paid model starts until next month, the
+  part says why, and a run may spend only what the month has left.
+- **Presets for parts** (AUDIT F4). "Details for the next scan" has
+  Material and Process, and presets: details saved under a name and picked
+  for the next part. Scans saved into a subfolder of the inbox named after
+  a preset get its details, and a `part.json` beside `part.stl` gives a
+  scan its own.
+- **Build again with another model, and compare** (AUDIT F5). The part's ⋯
+  menu builds it again beside the first with another model, or the
+  built-in route, and shows two runs side by side: their fit, deviation,
+  cost and time, the better marked.
+- **Export choices** (AUDIT F14). Settings → Pipeline names the STEP, STL
+  and 3MF by a pattern ({name}, {date}, {id}, {preset}), and can add an
+  STL in inches. The STEP stays millimetres, AP214: the engine offers no
+  choice yet, though a STEP file names its unit and CAD in inches opens it
+  at its true size.
+- **What the built-in route is for** (AUDIT O10). Setup and a part the
+  built-in route could not model say it suits extruded and turned parts,
+  and that teeth, ribs and cast or moulded shapes need an AI model; such a
+  part offers to build it again with one.
 - **What was sent to the AI model** (AUDIT F9). A part's ⋯ menu shows
   everything its runs sent to the model's provider, in order and with
   sizes: the app's instructions, the part's details, each tool answer,

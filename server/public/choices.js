@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Choices before and around a run, kept apart from app.js:
+// - what a part costs with the AI model, about, and the month's spend against its limit (F3, server cost.js);
+// - presets in "Details for the next scan" (F4, server presets.js);
+// - "Build again with another model…" and two runs side by side (F5, server jobs.js runAgain, compare.js);
+// - the files' naming pattern and the STL in inches in Settings (F14, server exportnames.js);
+// - what the built-in route is for, on a part beyond it (O10).
+// app.js calls initChoices once with what it shares, then the hooks below.
+
+import { t, tn } from './i18n.js'
+import { ask, notify, fail } from './ui.js'
+
+const $ = (s) => document.querySelector(s)
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const usd = (n) => `$${Number(n ?? 0).toFixed(2)}`
+/** Under this share within ±T the built-in route says a part is beyond it (server profile.js ROUTE_REACH). */
+const ROUTE_REACH = 20
+const DONE = ['done', 'target_reached', 'not_done', 'changed']
+
+let app = null // { api, state(), detail(), select(id), refresh() }
+
+/** What app.js shares: its api(), the state and the job on screen as they are now, select() and refresh(). */
+export function initChoices(shared) {
+  app = shared
+  $('#next-preset').onchange = pickPreset
+  $('#next-preset-save').onclick = () => savePreset().catch(fail)
+  $('#next-preset-del').onclick = () => deletePreset().catch(fail)
+  $('#next-details').addEventListener('toggle', () => $('#next-details').open && refreshCost(true))
+  $('#d-again').onclick = () => openAgain().catch(fail)
+  $('#d-compare').onclick = () => openCompare().catch(fail)
+  $('#again-provider').onchange = () => (againModel(), againCost())
+  $('#again-model').oninput = () => againCost()
+  $('#cmp-other').onchange = () => showCompare().catch(fail)
+  $('#p-names').oninput = namesExample
+}
+
+// ------------------------------------------------------------ the cost line (F3)
+
+let costAt = 0
+let costBusy = null
+
+/** The cost line under the drop: asked again at most every 5 s unless forced (a settings change, the details opened). */
+export function refreshCost(force = false) {
+  if (!app?.state() || (!force && Date.now() - costAt < 5000)) return costBusy
+  costAt = Date.now()
+  costBusy = app
+    .api('/api/cost')
+    .then(showCost)
+    .catch(() => ($('#cost-line').hidden = true))
+    .finally(() => (costBusy = null))
+  return costBusy
+}
+
+function costWords(c) {
+  const p = c.part
+  const model = c.model || t('the model')
+  let words
+  if (p.basis === 'past') words = tn(p.runs, 'About {cost} a part with {model}, from {n} past part', 'About {cost} a part with {model}, from {n} past parts', { cost: usd(p.usd), model })
+  else if (p.basis === 'price' && p.runs) words = t('About {cost} a part with {model}: its price times what past parts used', { cost: usd(p.usd), model })
+  else if (p.basis === 'price') words = t('About {cost} a part with {model}: its price times a typical part (none run here yet)', { cost: usd(p.usd), model })
+  else if (p.basis === 'unknown') return t('What a part costs with {model} is not known: its provider does not list its price.', { model })
+  else return ''
+  return p.capped ? `${words} ${t('(the spend limit per run stops it at {limit})', { limit: usd(p.limit) })}` : words
+}
+
+function showCost(c) {
+  const line = $('#cost-line')
+  const m = c.month
+  const free = c.part.basis === 'none' || c.part.basis === 'local'
+  if (m.reached && !free) {
+    line.className = 'cost-line small bad'
+    line.textContent = t("This month's AI model spend ({spent}) has reached its monthly limit ({limit}): no new run with a paid model starts until next month. Raise the limit in Settings → AI model.", { spent: usd(m.spent), limit: usd(m.limit) })
+    line.hidden = false
+    return
+  }
+  const month = m.spent > 0 || m.limit ? (m.limit ? t('This month: {spent} of {limit}', { spent: `${m.known ? '' : '≥'}${usd(m.spent)}`, limit: usd(m.limit) }) : t('This month: {spent}', { spent: `${m.known ? '' : '≥'}${usd(m.spent)}` })) : ''
+  const text = [free ? '' : costWords(c), month].filter(Boolean).join(' · ')
+  line.className = `cost-line small${m.limit && m.left !== null && m.left < (c.part.usd ?? 0) ? ' warn' : ''}`
+  line.textContent = text
+  line.hidden = !text
+  const now = $('#s-month-now')
+  if (now) now.textContent = month
+}
+
+// ------------------------------------------------------------ presets (F4)
+
+const presets = () => app?.state()?.settings?.presets ?? []
+
+/** The preset list, the one picked kept when it is still there. */
+export function renderPresets() {
+  const sel = $('#next-preset')
+  const was = sel.value
+  sel.innerHTML = `<option value="">${esc(t('None'))}</option>` + presets().map((p) => `<option>${esc(p.name)}</option>`).join('')
+  sel.value = presets().some((p) => p.name === was) ? was : ''
+  $('#next-preset-del').hidden = !sel.value
+}
+
+function pickPreset() {
+  const p = presets().find((x) => x.name === $('#next-preset').value)
+  $('#next-preset-del').hidden = !p
+  if (!p) return
+  $('#next-material').value = p.material
+  $('#next-process').value = p.process
+  $('#next-desc').value = p.description
+  $('#next-tol').value = p.tolerance ?? ''
+}
+
+async function savePreset() {
+  const name = await ask(t('Save these details as a preset: its name'), { input: $('#next-preset').value, ok: t('Save') })
+  if (name === null || !name.trim()) return
+  const tol = Number($('#next-tol').value)
+  const preset = { name: name.trim().slice(0, 60), material: $('#next-material').value.trim(), process: $('#next-process').value.trim(), tolerance: tol > 0 ? tol : null, description: $('#next-desc').value.trim() }
+  const others = presets().filter((p) => p.name.toLowerCase() !== preset.name.toLowerCase())
+  if (others.length !== presets().length && !(await ask(t('Replace the preset “{name}”?', { name: preset.name }), { ok: t('Replace') }))) return
+  await app.api('/api/settings', { method: 'POST', body: JSON.stringify({ presets: [...others, preset] }) })
+  await app.refresh()
+  renderPresets()
+  $('#next-preset').value = preset.name
+  $('#next-preset-del').hidden = false
+  notify(t('Saved the preset “{name}”. Scans dropped in a subfolder of the inbox named “{name}” get it too.', { name: preset.name }))
+}
+
+async function deletePreset() {
+  const name = $('#next-preset').value
+  if (!name || !(await ask(t('Delete the preset “{name}”? Parts made with it keep their details.', { name }), { ok: t('Delete'), danger: true }))) return
+  await app.api('/api/settings', { method: 'POST', body: JSON.stringify({ presets: presets().filter((p) => p.name !== name) }) })
+  await app.refresh()
+  renderPresets()
+}
+
+/** What the next scan's job is made with, beside the fields app.js sends: the preset, material and process. */
+export function nextDetails() {
+  const out = { material: $('#next-material').value.trim(), process: $('#next-process').value.trim() }
+  if ($('#next-preset').value) out.preset = $('#next-preset').value
+  return out
+}
+
+export function resetDetails() {
+  $('#next-material').value = ''
+  $('#next-process').value = ''
+  $('#next-preset').value = ''
+  $('#next-preset-del').hidden = true
+}
+
+// ------------------------------------------------------------ the job on screen (F5, O10)
+
+const rootOf = (j) => j.againOf ?? j.id
+/** Other finished runs of this part: built again from it, or from the same first one, or of the same name. */
+function otherRuns(job) {
+  return (app.state()?.jobs ?? []).filter((j) => j.id !== job.id && DONE.includes(j.status) && (rootOf(j) === rootOf(job) || j.name === job.name))
+}
+
+/** The ⋯ menu's two entries and the built-in route's note, for the job on screen. */
+export function renderJob(job, result) {
+  if (!app) return
+  const finished = DONE.includes(job.status) || job.status === 'failed'
+  $('#d-again').hidden = !finished
+  $('#d-compare').hidden = !DONE.includes(job.status) || !otherRuns(job).length
+  const box = $('#d-route')
+  const T = result?.tolerance?.T
+  const within = result?.review?.withinT
+  const beyond = DONE.includes(job.status) && result?.route === 'profile' && Number.isFinite(within) && within < ROUTE_REACH
+  box.hidden = !beyond
+  if (!beyond) return
+  box.innerHTML = `<span>${esc(t('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: within, T }))}</span> <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
+  $('#d-route-ai').onclick = () => openAgain({ ai: true }).catch(fail)
+}
+
+// ------------------------------------------------------------ build again with another model (F5)
+
+function againModel() {
+  const s = app.state().settings
+  const prov = $('#again-provider').value
+  const p = app.state().providers[prov]
+  $('#again-model-wrap').hidden = prov === 'none' || Boolean(p?.local && prov === 'local')
+  $('#again-model').value = prov === s.llm.provider ? s.llm.model : (p?.defaultModel ?? '')
+}
+
+let againTimer = null
+function againCost() {
+  clearTimeout(againTimer)
+  const prov = $('#again-provider').value
+  const out = $('#again-cost')
+  if (prov === 'none') {
+    out.textContent = t('The built-in route costs nothing.')
+    return
+  }
+  out.textContent = ''
+  againTimer = setTimeout(async () => {
+    try {
+      const c = await app.api(`/api/cost?provider=${encodeURIComponent(prov)}&model=${encodeURIComponent($('#again-model').value.trim())}`)
+      out.textContent = c.part.basis === 'local' ? t('On this computer: nothing to pay.') : c.month.reached ? t("This month's AI model spend has reached its monthly limit: it would not start.") : costWords(c)
+    } catch {
+      out.textContent = ''
+    }
+  }, 300)
+}
+
+async function openAgain({ ai = false } = {}) {
+  const job = app.detail()?.job
+  if (!job) return
+  const st = app.state()
+  const s = st.settings
+  // The providers a run could use: those with a key, and the models on this computer the settings already use.
+  const usable = Object.entries(st.providers).filter(([id, p]) => (p.needsKey ? s.keys[id]?.hasKey : id !== 'local' || s.llm.provider === 'local'))
+  const sel = $('#again-provider')
+  sel.innerHTML = (ai ? '' : `<option value="none">${esc(t('Built-in route (no AI model)'))}</option>`) + usable.map(([id, p]) => `<option value="${id}">${esc(p.label)}</option>`).join('')
+  if (!sel.options.length) {
+    if (await ask(t('No AI model is set up yet. Set one up now?'), { ok: t('Set up') })) location.href = '/setup.html?back'
+    return
+  }
+  sel.value = usable.some(([id]) => id === s.llm.provider) ? s.llm.provider : sel.options[0].value
+  againModel()
+  againCost()
+  const dlg = $('#again-dlg')
+  dlg.returnValue = ''
+  dlg.showModal()
+  const go = await new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'yes'), { once: true }))
+  if (!go) return
+  const again = await app.api(`/api/jobs/${job.id}/again`, { method: 'POST', body: JSON.stringify({ provider: sel.value, model: $('#again-model').value.trim() }) })
+  await app.refresh()
+  app.select(again.id)
+  notify(t('Building it again beside the first. When it is done, compare the two from the ⋯ menu.'))
+}
+
+// ------------------------------------------------------------ two runs side by side (F5)
+
+function runLabel(j) {
+  const when = new Date(j.created).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
+  const p = j.llm ? app.state().providers[j.llm.provider] : null
+  const how = j.llm?.provider === 'none' ? t('built-in route') : p ? `${p.label}${j.llm.model ? ` · ${j.llm.model}` : ''}` : t('the model set up then')
+  return `${when} · ${how}`
+}
+
+async function openCompare() {
+  const job = app.detail()?.job
+  if (!job) return
+  const others = otherRuns(job)
+  $('#cmp-other').innerHTML = others.map((j) => `<option value="${j.id}">${esc(runLabel(j))}</option>`).join('')
+  // The newest built again from this one first, else the newest.
+  $('#cmp-other').value = (others.find((j) => j.againOf === job.id) ?? others[0]).id
+  $('#cmp-table').innerHTML = ''
+  $('#cmp-dlg').showModal()
+  await showCompare()
+}
+
+async function showCompare() {
+  const job = app.detail()?.job
+  const other = $('#cmp-other').value
+  if (!job || !other) return
+  const c = await app.api(`/api/jobs/${job.id}/compare/${other}`)
+  const [a, b] = c.runs
+  const mm = (x, d = 3) => (x === null || x === undefined ? '—' : `${x.toFixed(d)} mm`)
+  const cell = (row, side) => {
+    const v = row[side]
+    if (v === null || v === undefined) return '—'
+    switch (row.key) {
+      case 'withinT':
+        return `${v} %`
+      case 'rms':
+      case 'p95':
+        return mm(v)
+      case 'missing':
+      case 'excess':
+        return `${v.toFixed(1)} mm³`
+      case 'cost': {
+        const f = c.runs[side === 'a' ? 0 : 1].cost
+        return f ? `${f.known ? '' : '≥'}${usd(f.usd)}` : usd(0)
+      }
+      case 'seconds':
+        return `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}`
+      default:
+        return String(v)
+    }
+  }
+  const NAMES = { withinT: t('Within ±T'), rms: t('Deviation, RMS'), p95: t('Deviation, 95 % of points'), missing: t('Volume missing'), excess: t('Volume extra'), cost: t('Cost'), seconds: t('Time'), warnings: t('Warnings') }
+  const how = (f) => (f.builtIn ? t('Built-in route (no AI model)') : f.model || '—')
+  const head = `<tr><th></th><th>${esc(t('This run'))}</th><th>${esc(t('The other'))}</th></tr>`
+  const model = `<tr><th>${esc(t('Model'))}</th><td>${esc(how(a))}</td><td>${esc(how(b))}</td></tr>`
+  const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${a.T} mm`}</td><td>${b.T === null ? '—' : `±${b.T} mm`}</td></tr>`
+  const rows = c.rows.map((r) => `<tr><th>${esc(NAMES[r.key] ?? r.key)}</th><td${r.better === 'a' ? ' class="win"' : ''}>${esc(cell(r, 'a'))}</td><td${r.better === 'b' ? ' class="win"' : ''}>${esc(cell(r, 'b'))}</td></tr>`).join('')
+  $('#cmp-table').innerHTML = head + model + tol + rows
+  $('#cmp-note').textContent = c.sameT ? t('The better of the two is marked at each row.') : t('The two were held to different tolerances: their scores are not compared.')
+}
+
+// ------------------------------------------------------------ settings (F3, F14)
+
+/** The monthly limit, the naming pattern and the STL in inches into Settings as it opens. */
+export function fillSettings(s) {
+  $('#s-month').value = s.llm.maxMonthUsd ?? 0
+  $('#p-names').value = s.pipeline.fileNames ?? '{name}'
+  $('#p-inches').checked = s.pipeline.exportStlInches === true
+  namesExample()
+  refreshCost(true)
+}
+
+/** The same into the patch Settings saves. */
+export function settingsPatch(patch) {
+  const month = Number($('#s-month').value)
+  patch.llm.maxMonthUsd = month > 0 ? month : 0
+  patch.pipeline.fileNames = $('#p-names').value.trim() || '{name}'
+  patch.pipeline.exportStlInches = $('#p-inches').checked
+  costAt = 0 // asked again on the next refresh: the limits may have changed
+  return patch
+}
+
+/** What the pattern makes of a part named "bracket" added today (as server exportnames.js outputBase does). */
+function namesExample() {
+  const pat = $('#p-names').value.trim() || '{name}'
+  const d = new Date()
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const v = { name: 'bracket', date: day, id: `${day.replace(/-/g, '')}-101500-3fa9c1`, preset: presets()[0]?.name ?? 'Aluminium' }
+  const clean = (s) => String(s).replace(/[^\p{L}\p{N}\-_.()]+/gu, '_')
+  const base =
+    clean(pat.replace(/\{(\w+)\}/g, (m, k) => (k in v ? clean(v[k]) : k)))
+      .replace(/[_\-.]{2,}/g, (r) => r[0])
+      .replace(/^[_\-.]+|[_\-.]+$/g, '')
+      .slice(0, 100) || 'bracket'
+  $('#p-names-eg').textContent = /[\\/]/.test(pat) ? t('No folders in the pattern: the part’s name is used.') : t('For example {file}', { file: `${base}.step` })
+}

@@ -40,6 +40,7 @@ import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
 import { applyEdits, planEdits, readModel } from './model.js'
 import { languageOf, languageName } from './locale.js'
+import { dropRenamed, outputBase, stlInches } from './exportnames.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -598,7 +599,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     log,
     stage,
     exportStl: s.pipeline.exportStl,
-    printOptions: { export3mf: s.pipeline.export3mf !== false, clearanceMm: s.pipeline.printClearanceMm ?? 0.15 },
+    printOptions: { export3mf: s.pipeline.export3mf !== false, clearanceMm: s.pipeline.printClearanceMm ?? 0.15, stlInches: s.pipeline.exportStlInches === true },
+    cad: outputBase(s.pipeline.fileNames, job, base),
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     lang: languageOf(s),
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
@@ -861,7 +863,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15 }, inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true }, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
 }
 
 /**
@@ -892,7 +894,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en' }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en' }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -917,8 +919,10 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
 
   // ---- export
   stage('export', 92)
-  const stepFile = path.join(outDir, `${base}.step`)
-  const stlFile = path.join(outDir, `${base}.stl`)
+  // The STEP, STL and 3MF named by the settings' pattern (exportnames.js); the pictures, report and project by the part.
+  const stepFile = path.join(outDir, `${cad}.step`)
+  const stlFile = path.join(outDir, `${cad}.stl`)
+  const madeBefore = [result.step?.file, result.stl?.file, result.threeMf?.file, result.stlInches?.file, result.broken?.files?.step, result.broken?.files?.stl]
   const only = (body) => (pc ? { bodies: [body] } : {})
   // The files in the scan's own coordinates when asked (scanframe.js): the bodies moved there for the exports alone.
   const bodies = [...new Set((result.bodyCheck ?? []).map((b) => b.name).filter(Boolean))]
@@ -928,18 +932,18 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
     let ws = null
     if (pc) {
       // The whole part beside the piece, as built before it was cut.
-      ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${base}_whole.step`), ...only(pc.whole) })
+      ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${cad}_whole.step`), ...only(pc.whole) })
     }
     // The printable files: threads loosened by the print clearance for them alone (printable.js).
     const printing = { export3mf: true, clearanceMm: 0.15, ...printOptions }
     result.printable = await withPrintClearance({ tryCall, clearanceMm: printing.clearanceMm, log }, async () => {
       if (pc) {
-        const wholeStl = path.join(outDir, `${base}_whole.stl`)
+        const wholeStl = path.join(outDir, `${cad}_whole.stl`)
         const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
-        pc.files = { step: ws ? `${base}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
+        pc.files = { step: ws ? `${cad}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
       }
       if (printing.export3mf) {
-        const f3 = path.join(outDir, `${base}.3mf`)
+        const f3 = path.join(outDir, `${cad}.3mf`)
         const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution: 'normal', ...only(pc?.piece) })
         result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null
       }
@@ -949,6 +953,10 @@ export async function finishPart({ dir, outDir, base, T, result, call, tryCall, 
   result.exportFrame = inScanFrame ? await withScanFrame({ tryCall, frame: result.frame, bodies, log }, writeFiles) : (await writeFiles(), 'run')
   if (inScanFrame && result.exportFrame === 'scan') log("Exported in the scanner's coordinates: the files line up with the scan as Revo Scan wrote it")
   else if (inScanFrame) result.warnings.push("The part could not be moved to the scanner's coordinates: its files are in the run's axes.")
+  // An STL in inches beside it, when asked (exportnames.js): every vertex / 25.4.
+  result.stlInches = exportStl && printOptions.stlInches && fs.existsSync(stlFile) ? stlInches(stlFile, path.join(outDir, `${cad}_inches.stl`)) : null
+  if (result.stlInches) log(`An STL in inches beside it: ${result.stlInches.file}`)
+  dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl])
   if (exportStl) {
     // ---- verify, independently of the engine
     stage('verify', 95)
@@ -1293,7 +1301,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   const { combos, beyond } = profileCombos(tried)
   if (beyond) {
     log(`The best profile fits ${tried[0].withinT}% of the scan within ±${T} mm: this part is beyond the built-in route; its combinations and holes are not tried`)
-    result.warnings?.push(`This part is beyond the built-in route (no AI model): its best profile fits ${tried[0].withinT} % of the scan within ±${T} mm. Teeth, ribs and cast or moulded shapes need an AI model: set one up in Settings and run it again.`)
+    result.warnings?.push(`This part is beyond the built-in route (no AI model): its best profile fits ${tried[0].withinT} % of the scan within ±${T} mm. The built-in route suits extruded and turned parts — profiles, their rounds and holes; teeth, ribs and cast or moulded shapes need an AI model: set one up in Settings and run it again.`)
   }
   for (const c of combos) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })

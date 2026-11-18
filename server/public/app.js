@@ -11,6 +11,7 @@ import { POINTS, measure } from './measure.js'
 import { keyAction, MOUSE_STYLES, styleName } from './navstyles.js'
 import { t, tn, mark, loadLanguage, translatePage, pickLanguage, LANGUAGES } from './i18n.js'
 import { ask, notify, fail, menu } from './ui.js'
+import { initChoices, refreshCost, renderPresets, nextDetails, resetDetails, renderJob as renderRunChoices, fillSettings as fillChoices, settingsPatch } from './choices.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -930,6 +931,8 @@ $('#t-revert').onclick = async () => {
 let state = null
 let selected = null
 let detail = null
+// Choices before and around a run (choices.js): the cost, presets, building again with another model, comparing runs.
+initChoices({ api, state: () => state, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })
@@ -967,6 +970,8 @@ async function refresh() {
   const dmg = state.settings.damaged
   $('#settings-damaged').hidden = !dmg
   $('#settings-damaged').textContent = dmg ? t('Your settings file could not be read, so the defaults are in use and your API keys need entering again. The old file was kept as {file}.', { file: dmg.file }) : ''
+  renderPresets()
+  refreshCost()
 }
 
 function modelLabel(s) {
@@ -1615,6 +1620,7 @@ function renderDetailHead() {
   $('#d-down').hidden = at < 0 || at >= state.queue.order.length - 1
   // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
   $('#d-retry').hidden = busy || job.status === 'waiting'
+  renderRunChoices(job, detail?.result)
   $('#d-delete').hidden = job.status === 'running'
   // What was sent to the AI model (F9): for a part an AI model has worked on.
   $('#d-sent').hidden = !(job.usage || job.spent || /agent/.test(job.result?.route ?? ''))
@@ -2045,7 +2051,7 @@ async function submitFiles(fileList) {
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
     const group = pieces ? files : [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces }) })
     const u = { name: scan.name, loaded: 0, total: group.reduce((s, f) => s + f.size, 0) }
     uploads.set(job.id, u)
     await refresh()
@@ -2076,6 +2082,7 @@ async function submitFiles(fileList) {
   }
   $('#next-desc').value = ''
   $('#next-tol').value = ''
+  resetDetails()
   $('#next-spray').value = ''
   $('#next-units').value = ''
   $('#next-broken').value = ''
@@ -2328,6 +2335,7 @@ function openSettings(tab = 'model') {
   $('#p-3mf').checked = s.pipeline.export3mf !== false
   $('#p-frame').checked = s.pipeline.keepScanFrame === true
   $('#p-clear').value = s.pipeline.printClearanceMm ?? 0.15
+  fillChoices(s)
   $('#e-show').checked = s.engine.showWindow
   $('#e-browser').value = s.engine.browserPath
   $('#e-browser-wrap').hidden = desktop
@@ -2535,7 +2543,7 @@ function collectSettings() {
   }
   if (!state.providers[prov]?.local) patch.llm.model = $('#s-model').value.trim()
   else if (prov !== state.settings.llm.provider) patch.llm.model = ''
-  return patch
+  return settingsPatch(patch)
 }
 async function saveSettings() {
   const patch = collectSettings()

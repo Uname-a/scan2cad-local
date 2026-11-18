@@ -291,7 +291,7 @@ $('#su-go').onclick = async () => {
     }
     if (c === 'none' || !picked) {
       await markDone('none', { pipeline: { useLlm: false } })
-      return finish(t('Done. Parts are modelled by the built-in route; set up an AI model any time in Settings → AI model.'))
+      return finish(t('Done. Parts are modelled by the built-in route, which suits extruded and turned parts; for teeth, ribs and cast or moulded shapes, set up an AI model any time in Settings → AI model.'))
     }
     busy = true
     renderButtons()

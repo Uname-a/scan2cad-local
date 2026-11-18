@@ -161,31 +161,38 @@ function send(res, status, body, headers = {}) {
 }
 
 async function readJson(req, limit = 1e6) {
-  let size = 0
-  const chunks = []
-  for await (const c of req) {
-    size += c.length
-    if (size > limit) throw Object.assign(new Error('Body too large'), { status: 413 })
-    chunks.push(c)
-  }
-  if (!chunks.length) return {}
+  const body = await readBytes(req, limit)
+  if (!body.length) return {}
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    return JSON.parse(body.toString('utf8'))
   } catch {
     throw Object.assign(new Error('The body is not valid JSON.'), { status: 400 })
   }
 }
 
-/** A body's bytes as they came, limit bytes at most (413 past it). */
-async function readBytes(req, limit) {
-  let size = 0
-  const chunks = []
-  for await (const c of req) {
-    size += c.length
-    if (size > limit) throw Object.assign(new Error('Body too large'), { status: 413 })
-    chunks.push(c)
-  }
-  return Buffer.concat(chunks)
+/**
+ * A body's bytes as they came, limit bytes at most (413 past it). Past the limit it is refused at once, and
+ * what the sender still has on the way is read and dropped for two seconds at most before the connection is
+ * closed: closing under a sender still writing resets the connection before it reads the 413, as the upload
+ * route says too (an intermittent "fetch failed" in the logo test on Linux).
+ */
+export function readBytes(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    let over = false
+    const chunks = []
+    req.on('data', (c) => {
+      if (over) return
+      size += c.length
+      if (size <= limit) return chunks.push(c)
+      over = true
+      chunks.length = 0
+      setTimeout(() => req.destroy(), 2000).unref()
+      reject(Object.assign(new Error('Body too large'), { status: 413 }))
+    })
+    req.on('end', () => over || resolve(Buffer.concat(chunks)))
+    req.on('error', (err) => over || reject(err))
+  })
 }
 
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i

@@ -15,6 +15,9 @@ const RELAXED = {
   'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', ignoreRestSiblings: true, varsIgnorePattern: '^_' }],
   // Off: the code strips control characters from names, logs and model text on purpose (/[\x00-\x1f]/ and the like).
   'no-control-regex': 'off',
+  // New in @eslint/js 10's recommended set (Dependabot, 18 Nov): 13 places in the code before it, warned until fixed.
+  'no-useless-assignment': 'warn',
+  'preserve-caught-error': 'warn',
 }
 
 export default [

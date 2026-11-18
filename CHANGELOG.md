@@ -5,7 +5,7 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.8.1 — 2026-11-18
 
 - **The M12 is one solid again** (a fix). Since 0.7.0 a stacked part's slab
   left out any region under a hundredth of its largest as a speck: the M12's

@@ -2048,6 +2048,7 @@ function openSettings(tab = 'model') {
   const s = state.settings
   fillProviders($('#s-provider'), s.llm.provider)
   fillProviders($('#r-provider'), s.reviewer.provider, { skip: ['local'] })
+  fillProviders($('#f-provider'), s.fallback.provider, { skip: ['local'] })
   $('#s-usellm').checked = s.pipeline.useLlm
   $('#s-model').value = state.providers[s.llm.provider]?.local ? '' : s.llm.model
   $('#s-steps').value = s.llm.maxSteps
@@ -2057,6 +2058,9 @@ function openSettings(tab = 'model') {
   $('#s-datadir').textContent = state.configDir
   $('#r-enabled').checked = s.reviewer.enabled
   $('#r-model').value = s.reviewer.model
+  $('#f-enabled').checked = s.fallback.enabled
+  $('#f-model').value = s.fallback.model
+  $('#f-cloud').checked = s.fallback.cloudOk === true
   $('#p-tol').value = s.pipeline.defaultTolerance ?? ''
   $('#p-maxtri').value = s.pipeline.maxTriangles
   $('#p-holes').value = s.pipeline.fillHolesUnderMm
@@ -2134,6 +2138,7 @@ function collectSettings() {
   const patch = {
     llm: { provider: prov, maxSteps: Number($('#s-steps').value), maxCostUsd: $('#s-spend').value === '' ? 5 : Number($('#s-spend').value), effort: $('#s-effort').value, vision: $('#s-vision').checked },
     reviewer: { enabled: $('#r-enabled').checked, provider: $('#r-provider').value, model: $('#r-model').value.trim() },
+    fallback: { enabled: $('#f-enabled').checked, provider: $('#f-provider').value, model: $('#f-model').value.trim(), cloudOk: $('#f-cloud').checked },
     pipeline: {
       useLlm: $('#s-usellm').checked,
       defaultTolerance: Number($('#p-tol').value) > 0 ? Number($('#p-tol').value) : null,
@@ -2296,6 +2301,21 @@ $('#r-test').onclick = async () => {
     $('#r-test-out').textContent = r.ok ? t('OK: {model}', { model: r.model }) : t('Answered without the tool: {text}', { text: r.text })
   } catch (err) {
     $('#r-test-out').textContent = err.message
+  }
+}
+$('#f-test').onclick = async () => {
+  try {
+    await saveSettings()
+  } catch (err) {
+    $('#f-test-out').textContent = err.message
+    return
+  }
+  $('#f-test-out').textContent = t('Testing…')
+  try {
+    const r = await api('/api/test-llm', { method: 'POST', body: JSON.stringify({ which: 'fallback' }) })
+    $('#f-test-out').textContent = r.ok ? t('OK: {model}', { model: r.model }) : t('Answered without the tool: {text}', { text: r.text })
+  } catch (err) {
+    $('#f-test-out').textContent = err.message
   }
 }
 $('#e-restart').onclick = async () => {

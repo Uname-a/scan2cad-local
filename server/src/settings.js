@@ -31,6 +31,10 @@ export const DEFAULTS = {
   llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, maxCostUsd: 5, effort: 'high', maxOutputTokens: 16000, contextTokens: null, device: 'auto' },
   /** An optional second model that reviews the result and suggests fixes. */
   reviewer: { enabled: false, provider: 'openrouter', model: '', vision: true },
+  /** A second model that carries on when the first fails for good: down, rate-limited, refusing, its key or name
+   *  refused (agent.js, AUDIT F6). Never the built-in runner. cloudOk: one in the cloud may take over from a model on
+   *  this computer, sending the part away (llm.js fallbackFor); off, it is not used then. */
+  fallback: { enabled: false, provider: 'openrouter', model: '', vision: true, cloudOk: false },
   /** Per provider: { apiKey, baseUrl }. */
   keys: {},
   pipeline: {
@@ -91,6 +95,7 @@ const CHOICES = {
   'llm.effort': ['low', 'medium', 'high', 'xhigh', 'max'],
   'llm.provider': Object.keys(PROVIDERS),
   'reviewer.provider': Object.keys(PROVIDERS),
+  'fallback.provider': Object.keys(PROVIDERS).filter((p) => p !== 'local'),
 }
 
 /**

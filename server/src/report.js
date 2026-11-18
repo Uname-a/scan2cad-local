@@ -42,8 +42,13 @@ export function renderReport(r) {
   if (r.agent?.usage) {
     const u = r.agent.usage
     const stopped = r.agent?.stoppedBy === 'spend' ? ' — stopped by the spend limit' : r.agent?.stoppedBy === 'turns' ? ' — stopped by the turn budget' : ''
-    L.push(`| Model use | ${u.turns} turns, ${u.input} in / ${u.output} out tokens${u.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''}${stopped} |`)
+    L.push(`| Model use | ${u.turns} turns, ${u.input} in / ${u.output} out tokens${u.costKnown && u.cost ? `, ${u.cost.toFixed(2)}` : ''}${stopped} |`)
+    // Two models or more (a fallback, a second opinion): what each spent (F6).
+    const each = Object.entries(u.byModel ?? {})
+    if (each.length > 1) for (const [who, m] of each) L.push(`| — ${who} | ${m.turns} turns, ${m.input} in / ${m.output} out tokens${m.costKnown && m.cost ? `, ${m.cost.toFixed(2)}` : ''} |`)
   }
+  const fb = r.agent?.fallback
+  if (fb) L.push(`| Fallback | ${fb.from} failed at turn ${fb.turn} (${fb.reason}): ${fb.to} carried on |`)
   L.push('')
   L.push('## Scan check', '')
   L.push(`- Noise (median / p90): ${n(r.qa?.noise?.median, 4)} / ${n(r.qa?.noise?.p90, 4)} mm`)

@@ -8,16 +8,18 @@
 // and Claude's preserved thinking stay valid across the loop.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { providerInfo } from './providers.js'
+import { PROVIDERS, providerInfo, isLocalUrl } from './providers.js'
 import { runnerKeyFor } from './runnerKeys.js'
 
 export class LlmError extends Error {
-  constructor(message, { status, retryable = false, provider, retryAfterMs = null } = {}) {
+  constructor(message, { status, retryable = false, provider, retryAfterMs = null, refusal = false } = {}) {
     super(message)
     this.status = status
     this.retryable = retryable
     this.provider = provider
     this.retryAfterMs = retryAfterMs
+    /** The model declined to answer (not an error of the provider's). */
+    this.refusal = refusal
   }
 }
 
@@ -43,6 +45,26 @@ export function isRetryable(err) {
   if (err?.name === 'TimeoutError') return true
   // fetch() throws TypeError("fetch failed") with the network's error as its cause; any other TypeError is a bug.
   return err?.name === 'TypeError' && err.message === 'fetch failed'
+}
+
+/** A model name the provider does not know: OpenRouter and others say so with a 400, not a 404. */
+const UNKNOWN_MODEL = /\bmodel\b.*\b(not (a )?valid|not found|does not exist|doesn't exist|unknown|not available|not supported)\b|\b(unknown|invalid|no such|not (a )?valid) model\b|no endpoints found/i
+
+/**
+ * Why a failed call, its retries spent, should hand the run to the fallback model (AUDIT F6), or null when it should
+ * not: a provider down (5xx, 408), rate-limited past its wait (429), unreachable or too slow, a key refused (401,
+ * 403), a model it does not know, or the model declining. Not a bad request of this app's own, nor a cancel.
+ */
+export function fallbackReason(err) {
+  if (!err || err.name === 'AbortError' || err.code === 'cancelled') return null
+  if (err.refusal) return 'refused'
+  const status = Number(err.status)
+  if (status === 429) return 'rate-limited'
+  if (status === 401 || status === 403) return 'key refused'
+  if (status === 404 || (status === 400 && UNKNOWN_MODEL.test(err.message))) return 'model not found'
+  if (status >= 500 || status === 408) return 'down'
+  if (isRetryable(err)) return 'unreachable'
+  return null
 }
 
 function safeParse(s) {
@@ -126,6 +148,10 @@ async function openAiChat(cfg, { system, messages, tools, signal }) {
   const choice = data.choices?.[0]
   if (!choice) throw new LlmError('The provider answered with no choices.', { retryable: true })
   const m = choice.message ?? {}
+  // A refusal said as such (OpenAI's message.refusal, a content filter), with nothing else to go on.
+  if (!m.tool_calls?.length && !m.content && (typeof m.refusal === 'string' || choice.finish_reason === 'content_filter')) {
+    throw new LlmError(`The model declined${typeof m.refusal === 'string' && m.refusal ? `: ${m.refusal.slice(0, 300)}` : ' (content filter)'}.`, { refusal: true })
+  }
   const toolCalls = (m.tool_calls ?? []).map((t, i) => ({
     id: t.id || `call_${Date.now()}_${i}`,
     name: t.function?.name,
@@ -282,7 +308,7 @@ async function anthropicChat(cfg, { system, messages, tools, signal }) {
   }
   if (msg.stop_reason === 'refusal') {
     const d = msg.stop_details
-    throw new LlmError(`The model declined${d?.category ? ` (${d.category})` : ''}${d?.explanation ? `: ${d.explanation}` : ''}.`)
+    throw new LlmError(`The model declined${d?.category ? ` (${d.category})` : ''}${d?.explanation ? `: ${d.explanation}` : ''}.`, { refusal: true })
   }
   const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n')
   const toolCalls = msg.content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, args: b.input ?? {} }))
@@ -344,6 +370,36 @@ export function createLlm(cfg) {
         }
       }
     },
+  }
+}
+
+/** Whether a provider, at the address set for it, runs on this computer: what it reads then stays here. */
+export function runsHere(settings, provider) {
+  return Boolean(PROVIDERS[provider]?.local) || isLocalUrl(settings.baseUrlFor(provider))
+}
+
+/**
+ * The fallback model as set up (settings.fallback, AUDIT F6): { llm } to use when the first model fails for good,
+ * { refused } (what to log then) when one is set up but may not be used, or null for none. A model on this computer
+ * keeps the part on it, and the consent to start the engine was given on those terms: a fallback in the cloud after
+ * it would send the part away, so it is used only when the person allowed that as well (fallback.cloudOk).
+ */
+export function fallbackFor(settings) {
+  const s = settings.get()
+  const f = s.fallback
+  if (!f?.enabled || !s.pipeline.useLlm || !PROVIDERS[f.provider] || f.provider === 'local') return null
+  if (f.provider === s.llm.provider && (f.model || '') === (s.llm.model || '')) return null
+  const info = PROVIDERS[f.provider]
+  const label = `${info.label} · ${f.model || info.defaultModel || 'no model chosen'}`
+  if (runsHere(settings, s.llm.provider) && !runsHere(settings, f.provider) && f.cloudOk !== true) {
+    return { refused: `The fallback model (${label}) was not used: the model runs on this computer, and the fallback would send this part to ${info.label}. Allow it in Settings → AI model → Fallback model.` }
+  }
+  try {
+    return {
+      llm: createLlm({ provider: f.provider, apiKey: settings.keyFor(f.provider), baseUrl: settings.baseUrlFor(f.provider), model: f.model, vision: f.vision, effort: s.llm.effort, maxOutputTokens: s.llm.maxOutputTokens }),
+    }
+  } catch (err) {
+    return { refused: `The fallback model (${label}) could not be used: ${err.message}` }
   }
 }
 

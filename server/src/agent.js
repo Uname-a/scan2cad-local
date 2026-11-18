@@ -15,6 +15,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { fallbackReason } from './llm.js'
 
 export const BLOCKED_TOOLS = new Set(['scan_open', 'session_reset', 'project_load', 'bananascan_open', 'deviation_open_reference', 'flat_open_image'])
 const IMAGE_CHAR_COST = 6000
@@ -269,6 +270,24 @@ function agentTools() {
   ]
 }
 
+/** A tool call's id as every provider takes it (Claude's: letters, digits, _ and -). */
+const portableId = (id) => String(id ?? '').replace(/[^\w-]/g, '_') || 'call'
+
+/**
+ * The history as another provider can read it (F6): each answer's provider-own record (raw) left out, the
+ * tool calls' ids in the common form, an answer with nothing in it given a word (Claude refuses an empty one).
+ */
+export function portable(messages) {
+  return messages.map((m) => {
+    if (m.role === 'assistant') {
+      const toolCalls = (m.toolCalls ?? []).map((t) => ({ ...t, id: portableId(t.id) }))
+      return { role: 'assistant', text: m.text || (toolCalls.length ? '' : '(no answer)'), toolCalls }
+    }
+    if (m.role === 'tool') return { ...m, results: m.results.map((r) => ({ ...r, id: portableId(r.id) })) }
+    return m
+  })
+}
+
 function firstLine(s) {
   return String(s || '').split(/(?<=\.)\s|\n/)[0].slice(0, 160)
 }
@@ -316,8 +335,11 @@ The person reads Scan2CAD Local in ${language}. Write the words they read in ${l
 /**
  * Run the agent. Returns { finish, steps, usage, error? }.
  * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
- *   instruction?, onTurnEnd?(usage), language? } — language: the app's, its English name (languageNote). onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
+ *   instruction?, onTurnEnd?(usage), language?, fallback?, fallbackRefused? } — language: the app's, its English name (languageNote). onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
  *   and no sending back to close the plan's verdict: the change asked for is the goal, not the score.
+ * fallback: a second model that carries on from where the run stood when the first fails for good (fallbackReason,
+ *   AUDIT F6); fallbackRefused: what to log instead when one is set up but may not be used (a cloud model after a
+ *   local one, not allowed). The result's fallback says when it took over; usage.byModel, what each model spent.
  */
 export async function runAgent(opts) {
   const { engine, llm, job, maxSteps, signal, log = () => {}, onEvent = () => {} } = opts
@@ -338,7 +360,12 @@ export async function runAgent(opts) {
       transcript.end()
     })
 
-  const usage = { input: 0, output: 0, cost: 0, costKnown: true, turns: 0 }
+  const usage = { input: 0, output: 0, cost: 0, costKnown: true, turns: 0, byModel: {} }
+  // The model answering now: the first, or the fallback once the first has failed (F6).
+  let active = llm
+  let fallback = opts.fallback ?? null
+  let switched = null
+  let toldRefused = false
   const opening = { role: 'user', content: [{ type: 'text', text: opts.context }] }
   let messages = [opening]
   let chars = opts.context.length
@@ -359,13 +386,49 @@ export async function runAgent(opts) {
   const thoughts = []
   let lastReview = null
 
-  const addUsage = (u) => {
-    usage.input += u.input
-    usage.output += u.output
-    if (u.cost === null) usage.costKnown = false
-    else usage.cost += u.cost
-    usage.turns++
-    onEvent({ type: 'usage', usage: { ...usage } })
+  const addUsage = (u, who = active.label) => {
+    const each = (usage.byModel[who] ??= { input: 0, output: 0, cost: 0, costKnown: true, turns: 0 })
+    for (const t of [usage, each]) {
+      t.input += u.input
+      t.output += u.output
+      if (u.cost === null) t.costKnown = false
+      else t.cost += u.cost
+      t.turns++
+    }
+    onEvent({ type: 'usage', usage: { ...usage, byModel: structuredClone(usage.byModel) } })
+  }
+
+  /**
+   * One call to the model answering now. When it fails for good (its retries spent) for a reason the fallback is
+   * for, the fallback takes over, from the same history, and is asked again; it stays for the rest of the run.
+   * A context overflow is left to the caller, which hands over (R7).
+   */
+  async function askModel(req) {
+    for (;;) {
+      try {
+        return await active.chat(req)
+      } catch (err) {
+        if (signal?.aborted || isContextOverflow(err)) throw err
+        const why = fallbackReason(err)
+        if (!why) throw err
+        if (!fallback) {
+          if (opts.fallbackRefused && !toldRefused) {
+            toldRefused = true
+            log(opts.fallbackRefused)
+          }
+          throw err
+        }
+        switched = { from: active.label, to: fallback.label, reason: why, error: firstLine(err.message).slice(0, 300), turn: usage.turns + 1 }
+        log(`${switched.from} failed (${why}: ${switched.error}): carrying on with the fallback model, ${switched.to}, from turn ${switched.turn}`)
+        record({ fallback: switched })
+        onEvent({ type: 'fallback', ...switched })
+        active = fallback
+        fallback = null
+        // What one provider made of its own answers (Claude's signed thinking, reasoning details) goes to no other.
+        messages = portable(messages)
+        req = { ...req, messages: portable(req.messages) }
+      }
+    }
   }
 
   /** An answer cut at limit characters, the whole of it saved to a file the model can read on from. */
@@ -479,7 +542,7 @@ export async function runAgent(opts) {
     for (const level of overflowed ? [1, 2] : [0, 1, 2]) {
       const asked = [...shrinkHistory(messages, level), ask]
       try {
-        const r = await llm.chat({ system, messages: asked, tools: [], signal })
+        const r = await askModel({ system, messages: asked, tools: [], signal })
         addUsage(r.usage)
         text = r.text?.trim() || null
         break
@@ -550,7 +613,7 @@ export async function runAgent(opts) {
 
       let r
       try {
-        r = await llm.chat({ system, messages, tools, signal })
+        r = await askModel({ system, messages, tools, signal })
         overflows = 0
       } catch (err) {
         // The request did not fit the model's context (R7): hand over from a shortened history and carry on, rather
@@ -606,7 +669,7 @@ export async function runAgent(opts) {
         }
       }
       if (images.length > limits.imagesPerTurn) images = images.slice(-limits.imagesPerTurn)
-      if (images.length && !llm.vision) {
+      if (images.length && !active.vision) {
         results[results.length - 1].content += '\n(Pictures were returned but this model is set up without vision; they are not shown. Rely on the numbers.)'
         images = []
       }
@@ -653,10 +716,10 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
   } catch (err) {
     await closeTranscript()
     if (err.code === 'cancelled') throw err
-    return { finish, usage, stoppedBy, error: err.message || String(err) }
+    return { finish, usage, stoppedBy, fallback: switched, error: err.message || String(err) }
   }
   await closeTranscript()
-  return { finish, usage, stoppedBy }
+  return { finish, usage, stoppedBy, fallback: switched }
 }
 
 async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage }) {
@@ -679,7 +742,7 @@ async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage }
       tools: [],
       signal,
     })
-    addUsage(r.usage)
+    addUsage(r.usage, reviewer.label)
     return r.text?.trim() || null
   } catch (err) {
     log(`Second opinion failed: ${err.message}`)

@@ -7,6 +7,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A fallback model** (AUDIT F6). Settings → AI model → Fallback model
+  (engineer view) takes a second provider and model. When the first fails
+  for good, its retries spent — down, rate-limited past its wait,
+  unreachable, its key or its model refused, or declining to answer — the
+  fallback carries on from where the run stood, for the rest of the run.
+  The job's log and the report say which model took over, at which turn
+  and why, and the report gives what each model spent. A model on this
+  computer is never followed by one in the cloud unless a box of its own
+  allows it, since the part would then leave the computer: not allowed,
+  the log says the fallback was not used.
+- **Uploads** (AUDIT A17). The 4 GB limit is counted as the bytes arrive,
+  so an upload sent in chunks, which gives no length, is refused at the
+  limit too. An upload is written under a temporary name and moved into
+  the job only when whole: one that breaks off or is refused leaves
+  nothing, and a scan already there stays as it was. A bad %-escape in a
+  file name, or a body that is not JSON, is answered 400, not 500.
+
 - **A model download that slows to a crawl picks itself up.** One
   connection to Hugging Face's servers can get stuck at a trickle while a
   new one runs at full speed: measured here, 1.5 MB/s against 80, which

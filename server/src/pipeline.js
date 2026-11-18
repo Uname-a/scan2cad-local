@@ -30,7 +30,7 @@ import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
 import { runAgent } from './agent.js'
-import { createLlm } from './llm.js'
+import { createLlm, fallbackFor } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
 import { withScanFrame } from './scanframe.js'
@@ -506,6 +506,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     route = 'agent'
     log(`Modelling with ${llm.label}${chosen.contextTokens ? ` (${Math.round(chosen.contextTokens / 1024)}k context)` : ''}`)
     const reviewer = reviewerConfigured(settings)
+    // A second model to carry on with when this one fails for good (F6).
+    const fb = fallbackFor(settings)
     // What the cut-short run spent counts against this run's limits.
     const before = resume?.usage ?? null
     const maxSteps = Math.max(15, s.llm.maxSteps - (before?.turns ?? 0))
@@ -515,6 +517,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
       engine,
       llm,
       reviewer,
+      fallback: fb?.llm ?? null,
+      fallbackRefused: fb?.refused ?? null,
       job,
       maxSteps,
       maxCost,
@@ -533,7 +537,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
       },
       context: resume ? `${opening}\n\n${resumeNote(resume)}` : opening,
     })
-    result.agent = { model: llm.label, usage: addedUsage(before, agent.usage), finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null }
+    result.agent = { model: llm.label, usage: addedUsage(before, agent.usage), finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null, fallback: agent.fallback ?? null }
+    if (agent.fallback) result.warnings.push(`${agent.fallback.from} failed at turn ${agent.fallback.turn} (${agent.fallback.reason}: ${agent.fallback.error}): the fallback model, ${agent.fallback.to}, carried on from there.`)
     spendWarnings(result, agent, s.llm.maxCostUsd)
     if (agent.error) {
       result.warnings.push(`The model stopped: ${agent.error}`)
@@ -593,7 +598,13 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
 export function addedUsage(a, b) {
   if (!a) return b
   if (!b) return a
-  return { input: a.input + b.input, output: a.output + b.output, cost: (a.cost ?? 0) + (b.cost ?? 0), costKnown: Boolean(a.costKnown && b.costKnown), turns: a.turns + b.turns }
+  const sum = { input: a.input + b.input, output: a.output + b.output, cost: (a.cost ?? 0) + (b.cost ?? 0), costKnown: Boolean(a.costKnown && b.costKnown), turns: a.turns + b.turns }
+  // What each model spent (F6), over both runs.
+  if (a.byModel || b.byModel) {
+    sum.byModel = structuredClone(a.byModel ?? {})
+    for (const [who, u] of Object.entries(b.byModel ?? {})) sum.byModel[who] = addedUsage(sum.byModel[who], u)
+  }
+  return sum
 }
 
 /** What a resumed model is told: where it stands, and to carry on rather than start over. */
@@ -787,9 +798,12 @@ export async function runEdit(job, request, ctx) {
     const tree = await readModel(call).catch(() => null)
     if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
     log(`Asking ${chosen.llm.label}: "${request.instruction}"`)
+    const fb = fallbackFor(settings)
     const agent = await runAgent({
       engine,
       llm: chosen.llm,
+      fallback: fb?.llm ?? null,
+      fallbackRefused: fb?.refused ?? null,
       job: { id: job.id, dir: job.dir, name: job.name },
       maxSteps,
       maxCost: s.llm.maxCostUsd,
@@ -811,7 +825,7 @@ export async function runEdit(job, request, ctx) {
     // Nothing made: the part stays as it was, files and all.
     if (fin.status !== 'met' && !fin.changes?.length) throw new Error(`the model found no way to make it — ${String(fin.summary ?? 'it gave no reason').slice(0, 400)}`)
     changes = fin.changes?.length ? fin.changes.map(String) : [String(fin.summary ?? 'no change described').slice(0, 300)]
-    instructionRecord = { instruction: request.instruction, status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, usage: agent.usage, assumptions: fin.assumptions ?? [], ...(request.choice ? { choice: request.choice } : {}) }
+    instructionRecord = { instruction: request.instruction, status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, ...(agent.fallback ? { fallback: agent.fallback } : {}), usage: agent.usage, assumptions: fin.assumptions ?? [], ...(request.choice ? { choice: request.choice } : {}) }
     for (const c of changes) log(`Changed: ${c}`)
     if (fin.status !== 'met') log(`The model could not fully make the change: ${String(fin.summary ?? '').slice(0, 400)}`)
   } else {

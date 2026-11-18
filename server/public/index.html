@@ -384,6 +384,17 @@
         <label id="s-effort-wrap">Effort (Claude) <select id="s-effort" data-i18n-skip><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
       </div>
       <label class="row check eng"><input type="checkbox" id="s-vision"> <span>Send pictures of the part (models that read images)</span></label>
+      <div class="eng" id="f-wrap">
+        <h3>Fallback model</h3>
+        <label class="row check"><input type="checkbox" id="f-enabled"> <span>Carry on with a second model when this one fails</span></label>
+        <div class="two">
+          <label>Provider <select id="f-provider"></select></label>
+          <label>Model <input id="f-model" autocomplete="off" placeholder="type a model id"></label>
+        </div>
+        <label class="row check"><input type="checkbox" id="f-cloud"> <span>A fallback in the cloud may take over from a model on this computer: the part then goes to its provider</span></label>
+        <p class="dim small">Used when the model is down, rate-limited or refuses, or its key or name is refused, once its retries are spent. The fallback carries on from where the run stood, with that provider's key from above; the log and the report say so, and what each model spent.</p>
+        <div class="row"><button type="button" id="f-test" class="ghost">Save and test it</button> <span id="f-test-out" class="dim"></span></div>
+      </div>
       <div class="row"><button type="button" id="s-test" class="ghost">Save and test the model</button> <span id="s-test-out" class="dim"></span></div>
       <p class="dim small" data-i18n-html>Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
     </section>

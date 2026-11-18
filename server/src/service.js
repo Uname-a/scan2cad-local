@@ -23,6 +23,7 @@ const APP_VERSION = (() => {
 })()
 import os from 'node:os'
 import { pipeline as streamPipeline } from 'node:stream/promises'
+import { Transform } from 'node:stream'
 import { HOST, PORT, JOBS_DIR, PUBLIC_DIR, DATA_DIR, ENGINE_DIR, INBOX_DIR, CONFIG_DIR } from './config.js'
 import { Settings } from './settings.js'
 import { Engine } from './engine.js'
@@ -58,6 +59,58 @@ const MIME = {
   '.ico': 'image/x-icon',
 }
 const MAX_UPLOAD = 4 * 1024 ** 3
+
+/** A part of the address, %-decoded; a bad escape is the request's fault (400), not the service's (AUDIT A17). */
+function decodePart(s) {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    throw Object.assign(new Error('The address has a bad %-escape.'), { status: 400 })
+  }
+}
+
+/**
+ * An upload to target: written under a temporary name in the job's folder and renamed into input/ only once
+ * it is whole, so a broken or refused upload leaves nothing in input/ (AUDIT A17). Its bytes are counted as they
+ * arrive: an upload sent in chunks has no Content-Length, and one past limit is refused with 413 there.
+ */
+async function receiveUpload(req, res, target, tmp, limit) {
+  let size = 0
+  let tooLarge = false
+  const counter = new Transform({
+    transform(chunk, _enc, done) {
+      size += chunk.length
+      if (size > limit) {
+        tooLarge = true
+        return done(Object.assign(new Error('File too large'), { status: 413 }))
+      }
+      done(null, chunk)
+    },
+  })
+  try {
+    // The request is not handed to the pipeline: on an error the pipeline would destroy it, and the 413 with it.
+    req.pipe(counter)
+    // The sender gone before the end: no 'end' comes, so the write is stopped here.
+    req.once('close', () => req.complete || counter.destroy(Object.assign(new Error('The upload broke off.'), { status: 400 })))
+    req.once('error', (err) => counter.destroy(err))
+    await streamPipeline(counter, fs.createWriteStream(tmp))
+    if (req.aborted || !req.complete) throw Object.assign(new Error('The upload broke off.'), { status: 400 })
+    fs.renameSync(tmp, target)
+    return size
+  } catch (err) {
+    req.unpipe(counter)
+    fs.rmSync(tmp, { force: true })
+    if (tooLarge && !res.headersSent) {
+      // Said while what the sender still has on the way is read and dropped: closing under a sender still writing would
+      // reset the connection before it reads the 413. Dropped for two seconds at most, then the connection is closed.
+      send(res, 413, { error: 'File too large' })
+      req.resume()
+      setTimeout(() => req.destroy(), 2000).unref()
+      return null
+    }
+    throw err
+  }
+}
 
 export function defaultInbox() {
   return INBOX_DIR
@@ -111,7 +164,11 @@ async function readJson(req, limit = 1e6) {
     chunks.push(c)
   }
   if (!chunks.length) return {}
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    throw Object.assign(new Error('The body is not valid JSON.'), { status: 400 })
+  }
 }
 
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i
@@ -130,7 +187,13 @@ function sameToken(given, token) {
 function cookie(req, name) {
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=')
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim())
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(i + 1).trim())
+      } catch {
+        return null
+      }
+    }
   }
   return null
 }
@@ -141,7 +204,7 @@ function cookie(req, name) {
  * onQuit, given by the desktop app, lets the command line close an app it
  * started hidden (POST /api/app/quit).
  */
-export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null } = {}) {
+export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD } = {}) {
   const settings = new Settings(undefined, { vault })
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
@@ -373,7 +436,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     }
     if (p === '/api/test-llm' && m === 'POST') {
       const body = await readJson(req)
-      const which = body.which === 'reviewer' ? 'reviewer' : 'llm'
+      const which = body.which === 'reviewer' || body.which === 'fallback' ? body.which : 'llm'
       const c = settings.get()[which]
       try {
         if (which === 'llm' && PROVIDERS[c.provider]?.local) {
@@ -534,12 +597,14 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     if (mm && m === 'PUT') {
       const j = jobs.get(mm[1])
       if (!j) return send(res, 404, { error: 'No such job' })
-      const name = decodeURIComponent(mm[2])
+      const name = decodePart(mm[2])
       if (!ACCEPTED_EXT.has(ext(name))) return send(res, 415, { error: `Not a scan file: ${name}` })
-      if (Number(req.headers['content-length'] || 0) > MAX_UPLOAD) return send(res, 413, { error: 'File too large' })
+      if (Number(req.headers['content-length'] || 0) > maxUpload) return send(res, 413, { error: 'File too large' })
       const target = jobs.inputPath(j.id, name)
-      await streamPipeline(req, fs.createWriteStream(target))
-      return send(res, 200, { ok: true, name: path.basename(target), size: fs.statSync(target).size })
+      const tmp = path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`)
+      const size = await receiveUpload(req, res, target, tmp, maxUpload)
+      if (size === null) return
+      return send(res, 200, { ok: true, name: path.basename(target), size })
     }
     // The part's axes as seen on screen: { up, x } (axes.js); runs the job with them.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/axes$/)
@@ -620,7 +685,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/out\/(.+)$/)
     if (mm && m === 'GET') {
       const dir = path.join(jobs.dirOf(mm[1]), 'out')
-      const f = path.resolve(dir, decodeURIComponent(mm[2]))
+      const f = path.resolve(dir, decodePart(mm[2]))
       if (!f.startsWith(path.resolve(dir) + path.sep) || !fs.existsSync(f)) return send(res, 404, 'Not found')
       const download = url.searchParams.has('download')
       res.writeHead(200, {
@@ -761,7 +826,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       }
       await routes(req, res, url)
     } catch (err) {
-      if (!res.headersSent) send(res, err.status || 500, { error: err.message || String(err) })
+      if (!res.headersSent) send(res, err.status || (err instanceof URIError ? 400 : 500), { error: err.message || String(err) })
       else res.end()
     }
   })

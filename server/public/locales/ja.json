@@ -183,7 +183,7 @@
   "Drop a scan here": "ここにスキャンをドロップ",
   "Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.": "いずれもそのプログラムの既定のとおりです。キーは 3D ビューが表示されているあいだ使えます（入力欄に入力中は除く）。",
   "Each face sampled against the scan at ±{T} mm: measured where the scan is behind it, inferred where it is not (unseen, omitted or rebuilt).": "各面を ±{T} mm でスキャンと照合：背後にスキャンがあれば測定済み、なければ推定（見えない、省略、または作り直し）。",
-  "Effort (Claude)": "労力（Claude）",
+  "Effort (Claude, OpenAI)": "労力（Claude、OpenAI）",
   "Engine": "エンジン",
   "Engine off": "エンジン停止中",
   "Engine ready · Banana Scan {version}": "エンジン準備完了 · Banana Scan {version}",

@@ -2306,7 +2306,8 @@ function showProviderFields() {
   // On this computer: the local panel instead of keys and model lists.
   $('#s-local').hidden = !p.local
   $('#s-cloud').hidden = Boolean(p.local)
-  $('#s-effort-wrap').hidden = p.kind !== 'anthropic'
+  // Effort reaches Claude (output_config.effort) and OpenAI itself (reasoning_effort, llm.js), no other provider.
+  $('#s-effort-wrap').hidden = p.kind !== 'anthropic' && id !== 'openai'
   if (p.local) {
     if (localData) renderLocal()
     else loadLocal()

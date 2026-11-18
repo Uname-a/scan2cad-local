@@ -195,7 +195,7 @@
   "Drop a scan here": "Déposez un scan ici",
   "Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.": "Chacun tel que ce programme l’a par défaut. Les touches agissent tant que la vue 3D est affichée, sauf pendant la saisie dans un champ.",
   "Each face sampled against the scan at ±{T} mm: measured where the scan is behind it, inferred where it is not (unseen, omitted or rebuilt).": "Chaque face échantillonnée par rapport au scan à ±{T} mm : mesurée là où le scan est derrière, déduite là où il ne l’est pas (non vue, omise ou reconstruite).",
-  "Effort (Claude)": "Effort (Claude)",
+  "Effort (Claude, OpenAI)": "Effort (Claude, OpenAI)",
   "Engine": "Moteur",
   "Engine off": "Moteur arrêté",
   "Engine ready · Banana Scan {version}": "Moteur prêt · Banana Scan {version}",

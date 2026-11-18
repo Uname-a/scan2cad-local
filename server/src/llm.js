@@ -127,17 +127,36 @@ export function toOpenAiMessages(system, messages, vision) {
   return out
 }
 
-async function openAiChat(cfg, { system, messages, tools, signal }) {
-  const isOpenRouter = /openrouter\.ai/.test(cfg.baseUrl)
-  const body = {
-    model: cfg.model,
-    messages: toOpenAiMessages(system, messages, cfg.vision),
-    max_tokens: cfg.maxOutputTokens || 16000,
-  }
+/** OpenAI's own reasoning effort for the app's Effort setting: theirs stops at high. */
+const OPENAI_EFFORT = { low: 'low', medium: 'medium', high: 'high', xhigh: 'high', max: 'high' }
+
+/** The OpenAI models (by address and name) that refused reasoning_effort: asked without it from then on. */
+const noEffort = new Set()
+
+/**
+ * The body of a chat-completions call. OpenAI itself (api.openai.com, AUDIT
+ * A12) takes max_completion_tokens — its reasoning models refuse max_tokens —
+ * and the Effort setting as reasoning_effort, left off for a model that
+ * refused it. Every other server keeps max_tokens, OpenRouter included (it
+ * passes the right field on), and no effort: what they make of one differs.
+ */
+export function openAiBody(cfg, { system, messages, tools }) {
+  const isOpenAi = /(^|\/\/)api\.openai\.com(\/|$)/.test(cfg.baseUrl)
+  const body = { model: cfg.model, messages: toOpenAiMessages(system, messages, cfg.vision) }
+  if (isOpenAi) body.max_completion_tokens = cfg.maxOutputTokens || 16000
+  else body.max_tokens = cfg.maxOutputTokens || 16000
+  if (isOpenAi && OPENAI_EFFORT[cfg.effort] && !noEffort.has(`${cfg.baseUrl}|${cfg.model}`)) body.reasoning_effort = OPENAI_EFFORT[cfg.effort]
   if (tools?.length) {
     body.tools = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
     body.tool_choice = 'auto'
   }
+  return body
+}
+
+async function openAiChat(cfg, req) {
+  const { signal } = req
+  const isOpenRouter = /openrouter\.ai/.test(cfg.baseUrl)
+  const body = openAiBody(cfg, req)
   if (isOpenRouter) body.usage = { include: true }
   const headers = { 'Content-Type': 'application/json' }
   if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`
@@ -157,6 +176,11 @@ async function openAiChat(cfg, { system, messages, tools, signal }) {
     // An error inside a 200 (OpenRouter passes the upstream's on): its own code, where it gives one, is the status.
     const code = Number(data.error?.code)
     const status = res.ok && code >= 400 && code < 600 ? code : res.status
+    // A model that takes no reasoning effort (an older one): asked again without it, and from then on.
+    if (status === 400 && body.reasoning_effort && /reasoning[_.]effort/i.test(typeof msg === 'string' ? msg : JSON.stringify(msg))) {
+      noEffort.add(`${cfg.baseUrl}|${cfg.model}`)
+      return openAiChat(cfg, req)
+    }
     throw new LlmError(`${status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`, {
       status,
       retryable: status >= 500 || status === 429 || status === 408,

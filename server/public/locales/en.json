@@ -235,7 +235,7 @@
   "Each flat face and each round face's axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part's axes, against the exact angle.": "Each flat face and each round face's axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part's axes, against the exact angle.",
   "Each piece is counted once above. Each request carries the instructions and the whole conversation so far: {chars} went to the provider in all.": "Each piece is counted once above. Each request carries the instructions and the whole conversation so far: {chars} went to the provider in all.",
   "Each piece is counted once above; each request carries the instructions and the whole conversation so far.": "Each piece is counted once above; each request carries the instructions and the whole conversation so far.",
-  "Effort (Claude)": "Effort (Claude)",
+  "Effort (Claude, OpenAI)": "Effort (Claude, OpenAI)",
   "Empty: ±0.1 mm, the ideal, wider only where the scan's own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.": "Empty: ±0.1 mm, the ideal, wider only where the scan's own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.",
   "Engine": "Engine",
   "Engine off": "Engine off",

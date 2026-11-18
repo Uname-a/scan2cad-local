@@ -183,7 +183,7 @@
   "Drop a scan here": "将扫描拖到这里",
   "Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.": "均为该程序的默认设置。只要 3D 视图在显示，这些键就有效（在输入框中输入时除外）。",
   "Each face sampled against the scan at ±{T} mm: measured where the scan is behind it, inferred where it is not (unseen, omitted or rebuilt).": "每个面以 ±{T} mm 对照扫描采样：背后有扫描处为已测量，没有处为推断（未看到、被省略或被重建）。",
-  "Effort (Claude)": "投入度（Claude）",
+  "Effort (Claude, OpenAI)": "投入度（Claude、OpenAI）",
   "Engine": "引擎",
   "Engine off": "引擎已关闭",
   "Engine ready · Banana Scan {version}": "引擎就绪 · Banana Scan {version}",

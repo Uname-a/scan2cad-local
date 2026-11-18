@@ -183,7 +183,7 @@
   "Drop a scan here": "여기에 스캔을 끌어다 놓기",
   "Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.": "모두 그 프로그램의 기본값 그대로입니다. 키는 3D 보기가 표시되는 동안 작동합니다(입력란에 입력 중일 때는 제외).",
   "Each face sampled against the scan at ±{T} mm: measured where the scan is behind it, inferred where it is not (unseen, omitted or rebuilt).": "각 면을 ±{T} mm로 스캔과 대조: 뒤에 스캔이 있으면 측정됨, 없으면 추론됨(보이지 않음, 생략 또는 재구성).",
-  "Effort (Claude)": "노력(Claude)",
+  "Effort (Claude, OpenAI)": "노력(Claude, OpenAI)",
   "Engine": "엔진",
   "Engine off": "엔진 꺼짐",
   "Engine ready · Banana Scan {version}": "엔진 준비됨 · Banana Scan {version}",

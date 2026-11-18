@@ -30,6 +30,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   tried are counted in the log and the report. The fridge bracket 305 → 281 s,
   the block 113 → 105 s, the bolt 247 → 216 s, at the same fit; the M12
   312 → 326 s with its dimensions and swept hooks added.
+- **OpenAI's own API with its newer models** (AUDIT A12). Calls to
+  api.openai.com send `max_completion_tokens`, which its reasoning models
+  need in place of `max_tokens`, and the Effort setting as
+  `reasoning_effort` (now shown in Settings for OpenAI; xhigh and max go as
+  high). A model that refuses an effort is asked again without it. OpenRouter
+  and the other providers as before. Not yet tried with a real OpenAI key.
+
 ## 0.7.0 — 2026-11-18
 
 - **Faces snapped square, parallel or to a standard angle** (AUDIT Q1).

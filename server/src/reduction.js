@@ -8,7 +8,12 @@
 // surface back to the scan. Asked for a count alone it reduces to its own
 // tolerance, a four-thousandth of the part's diagonal (0.05 mm on the gear,
 // 0.1–0.2 mm on the suspension bracket), which on a large part is as wide as
-// the ±T it is scored at. So the tolerance is given: a quarter of T.
+// the ±T it is scored at. So the tolerance is given: a third of T.
+//
+// A third, not a quarter: on the four test scans a quarter kept the gear and
+// the product part at 116 000 and 199 000 triangles, and the modelling and
+// the verify read every one; a third took 78 000 and 112 000, half the
+// modelling time, the fit within ±T and its rms about the same (AUDIT O2).
 //
 // The "noise" scan_qa reads is the scatter off a plane fitted to a vertex's
 // two rings of neighbours. On the dense scan two rings are a fraction of a
@@ -20,7 +25,7 @@
 // the scan.
 
 /** The share of T the reduction may move 99.9 % of the scan by. */
-export const REDUCE_SHARE = 0.25
+export const REDUCE_SHARE = 1 / 3
 
 /** Past this share of T, the reduction is said in the warnings. */
 export const STRAY_SHARE = 0.5
@@ -28,7 +33,7 @@ export const STRAY_SHARE = 0.5
 /** A scan this large is said before it is prepared: minutes, and gigabytes on the engine's page. */
 export const LARGE_SCAN = 3_000_000
 
-/** The tolerance the reduction holds: a quarter of T, to the micrometre, 5 µm at least. */
+/** The tolerance the reduction holds: a third of T, to the micrometre, 5 µm at least. */
 export function reduceTolerance(T) {
   const t = Number(T)
   if (!(t > 0)) return null

@@ -5,6 +5,19 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **Runs about as quick as before 0.6.0, the fit gain kept** (AUDIT O2).
+  The scan is reduced to a third of the tolerance, not a quarter: half the
+  triangles to model on the gear and the product part, with the fit within
+  ±T and its rms about the same. A scan that needs more triangles than the
+  limit is reduced to the limit at once, not after pinning passes it throws
+  away: the 6.1 million triangle bracket's reduction 306 → 60 s, the
+  compressor's 77 → 20 s, the same mesh.
+- **Banana Scan moved on** to 3e2062a: the early cap above (its pull
+  request 31), and Wrap onto a free-form region of the scan, its stretch
+  read and warned of (pull request 30).
+
 ## 0.6.0 — 2026-11-18
 
 - **Banana Scan moved on** to 1aaf5bb: a patch network laid out by itself

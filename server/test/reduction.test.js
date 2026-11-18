@@ -11,10 +11,10 @@ import { runPipeline } from '../src/pipeline.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-red-'))
 
-test('the reduction holds a quarter of T', () => {
-  assert.equal(reduceTolerance(0.1), 0.025)
-  assert.equal(reduceTolerance(0.2), 0.05)
-  assert.equal(reduceTolerance(0.18), 0.045)
+test('the reduction holds a third of T', () => {
+  assert.equal(reduceTolerance(0.1), 0.033)
+  assert.equal(reduceTolerance(0.2), 0.067)
+  assert.equal(reduceTolerance(0.18), 0.06)
   assert.equal(reduceTolerance(0.01), 0.005, 'never under 5 µm')
   assert.equal(reduceTolerance(0), null)
   assert.equal(reduceTolerance(undefined), null)
@@ -83,20 +83,20 @@ async function prepare(name, reduced, pipeline = {}) {
   return { seen, logs, tools: seen.map((s) => s.tool) }
 }
 
-test('the scan is reduced to a quarter of T after the repairs and before the alignment, and its noise is not read again', async () => {
-  const { seen, tools, logs } = await prepare('order', { ...gear, fromTriangles: 3_400_000, tolerance: 0.025 })
+test('the scan is reduced to a third of T after the repairs and before the alignment, and its noise is not read again', async () => {
+  const { seen, tools, logs } = await prepare('order', { ...gear, fromTriangles: 3_400_000, tolerance: 0.033 })
   const reduce = seen.find((s) => s.tool === 'mesh_reduce')
-  assert.deepEqual(reduce.args, { maxTriangles: 400000, tolerance: 0.025 }, 'T is 0.1 (3 σ of 0.007, at least 0.1): a quarter of it')
+  assert.deepEqual(reduce.args, { maxTriangles: 400000, tolerance: 0.033 }, 'T is 0.1 (3 σ of 0.007, at least 0.1): a third of it')
   assert.ok(tools.indexOf('mesh_reduce') < tools.indexOf('align_auto'), tools.join(' '))
   assert.ok(tools.indexOf('mesh_inspect') < tools.indexOf('mesh_reduce'), 'inspected on the scan as scanned')
   assert.equal(tools.filter((t) => t === 'scan_qa').length, 1, 'one noise reading, on the scan as scanned')
   assert.ok(logs.some((l) => /3\.4 million triangles/.test(l)), 'a scan this large is said')
-  assert.ok(logs.some((l) => /reduced 3,400,000 → 42,898 triangles, held to ±0\.025 mm/.test(l)), logs.join('\n'))
+  assert.ok(logs.some((l) => /reduced 3,400,000 → 42,898 triangles, held to ±0\.033 mm/.test(l)), logs.join('\n'))
 })
 
 test("a given tolerance sets the reduction's; a scan under the limit is not reduced", async () => {
   const given = await prepare('given', gear, { defaultTolerance: 0.2 })
-  assert.equal(given.seen.find((s) => s.tool === 'mesh_reduce').args.tolerance, 0.05)
+  assert.equal(given.seen.find((s) => s.tool === 'mesh_reduce').args.tolerance, 0.067)
   const small = await prepare('small', gear, { maxTriangles: 5_000_000 })
   assert.ok(!small.tools.includes('mesh_reduce'))
   assert.ok(small.tools.includes('align_auto'))

@@ -313,10 +313,11 @@ export function hasBore(faces, hole) {
  * along its axis, as deep as the scan shows its wall and margin more each
  * way. Kept when the part is no further from the scan for them (the review's
  * share within ±T falls by no more than half a point); else taken off again.
- * Returns { found, drilled, kept, withinT } or null with no holes found.
+ * holes: scanHoles(cloud) when already found (scanwork.js finds them off the
+ * service's thread). Returns { found, drilled, kept, withinT } or null with no holes found.
  */
-export async function drillScanHoles({ cloud, body, T, withinT, tryCall, log = () => {}, margin = 0.6, max = 40 }) {
-  const holes = scanHoles(cloud)
+export async function drillScanHoles({ cloud, holes: found = null, body, T, withinT, tryCall, log = () => {}, margin = 0.6, max = 40 }) {
+  const holes = found ?? scanHoles(cloud)
   if (!holes.length) return null
   const faces = (await tryCall('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? [])
   const missing = holes.filter((h) => !hasBore(faces, h)).slice(0, max)

@@ -11,6 +11,7 @@
 //   that is itself warped.
 
 import fs from 'node:fs'
+import { doubledSkinsApart } from './scanwork.js'
 
 /** A point cloud PLY with normals (export_cloud): positions and normals, Float32Array each. */
 export function readCloudPly(file) {
@@ -205,7 +206,8 @@ export async function checkScan({ dir, qa, T, tryCall, log = () => {} }) {
   await tryCall('export_cloud', { format: 'ply', path: file }, { quiet: true })
   let doubled = null
   try {
-    doubled = doubledSkins(readCloudPly(file), { noiseMm: qa?.noise?.median ?? 0.01 })
+    // In a worker (scanwork.js): on a large scan this is seconds the service would not answer.
+    doubled = await doubledSkinsApart(file, { noiseMm: qa?.noise?.median ?? 0.01 })
   } catch {
     /* no points to read */
   }

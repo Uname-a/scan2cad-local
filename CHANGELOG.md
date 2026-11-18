@@ -7,6 +7,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The app stays responsive while the built-in route models a part** (AUDIT
+  O11). The service's own readings of the scan — the holes it drills, the
+  doubled-skin check, the sections' deviations and the face sample at
+  verify, the turned axis and the profile's angle — ran on the thread that
+  answers the window (the app's main process), and held it for one to two
+  seconds at a time on a small bracket, longer on a large scan. They run in
+  a worker now, on the same code: the bracket's slowest answer while
+  modelling went from 2.3 s to 3 ms, with the same part and figures.
+- **A test that failed under load no longer can** (AUDIT R16): the engine
+  status test moves its own clock instead of timing answers.
+
 - **A fallback model** (AUDIT F6). Settings → AI model → Fallback model
   (engineer view) takes a second provider and model. When the first fails
   for good, its retries spent — down, rate-limited past its wait,

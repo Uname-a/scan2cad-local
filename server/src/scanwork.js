@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The service's own readings of the scan, off its thread (AUDIT O11). The
+// built-in route reads the scan's points (scan-points.ply) for the part's
+// ends, a turned axis, its profile's best angle, the points on each sketch
+// and the holes (profile.js, scanholes.js); the scan checks look for a
+// doubled skin (scancheck.js); verify measures the sections' points against
+// the part's outline (sections.js) and samples the deviation readings
+// (provenance.js). Each took from a few hundred milliseconds to seconds on
+// the service's own thread — in the desktop app, the app's main process — and
+// no request was answered meanwhile. Here they run in a worker thread, on the
+// same code, so the results are the same (cloudwork.js does this for the
+// point cloud's own stages).
+//
+// The worker loads those modules itself, when first asked: the service's
+// thread never imports them through here, so scancheck.js can call in
+// without a cycle.
+
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+
+const cancelled = () => Object.assign(new Error('Cancelled'), { code: 'cancelled' })
+
+/** A worker of its own, answering calls in turn. Kept alive only while a call is out. */
+class Apart {
+  constructor({ signal } = {}) {
+    this.pending = new Map()
+    this.next = 0
+    this.dead = null
+    this.signal = signal
+    this.worker = new Worker(new URL(import.meta.url), { workerData: { scanWork: true } })
+    this.worker.unref()
+    this.worker.on('message', ({ id, result, error }) => {
+      const p = this.pending.get(id)
+      if (!p) return
+      this.pending.delete(id)
+      if (!this.pending.size) this.worker.unref()
+      if (error !== undefined) p.reject(new Error(error))
+      else p.resolve(result)
+    })
+    this.worker.once('error', (err) => this.#fail(err))
+    this.worker.once('exit', (code) => this.#fail(new Error(`The scan worker stopped before it finished (exit ${code})`)))
+    this.onAbort = () => this.#fail(cancelled())
+    signal?.addEventListener('abort', this.onAbort, { once: true })
+  }
+
+  #fail(err) {
+    if (this.dead) return
+    this.dead = err
+    this.signal?.removeEventListener('abort', this.onAbort)
+    this.worker.terminate()
+    for (const p of this.pending.values()) p.reject(err)
+    this.pending.clear()
+  }
+
+  /** fn(args) in the worker. */
+  call(fn, args = {}) {
+    if (this.signal?.aborted) return Promise.reject(cancelled())
+    if (this.dead) return Promise.reject(this.dead)
+    return new Promise((resolve, reject) => {
+      const id = this.next++
+      this.pending.set(id, { resolve, reject })
+      this.worker.ref()
+      this.worker.postMessage({ id, fn, args })
+    })
+  }
+
+  close() {
+    if (this.dead) return
+    this.dead = new Error('The scan worker was closed')
+    this.signal?.removeEventListener('abort', this.onAbort)
+    this.worker.terminate()
+    for (const p of this.pending.values()) p.reject(this.dead)
+    this.pending.clear()
+  }
+}
+
+/** One call in a worker of its own, closed after. */
+async function once(fn, args, { signal } = {}) {
+  const w = new Apart({ signal })
+  try {
+    return await w.call(fn, args)
+  } finally {
+    w.close()
+  }
+}
+
+/**
+ * The run's scan points, read once in a worker and kept there for the
+ * built-in route's readings (profile.js, scanholes.js), each as there.
+ * file: scan-points.ply, or null. Resolves to { read (whether the file was
+ * read), count, faceExtents, turnedAxis, profileAngle, sketchSamples,
+ * scanHoles, thread, close }; cancelling stops the worker and its calls.
+ * Close it when done.
+ */
+export async function openScanApart(file, { signal } = {}) {
+  const w = new Apart({ signal })
+  try {
+    const { read, count } = await w.call('open', { file })
+    return {
+      read,
+      count,
+      faceExtents: (bounds, opts) => w.call('faceExtents', { bounds, opts }),
+      turnedAxis: (opts) => w.call('turnedAxis', { opts }),
+      profileAngle: (turn, lo, hi, opts) => w.call('profileAngle', { turn, lo, hi, opts }),
+      sketchSamples: (frame, opts) => w.call('sketchSamples', { frame, opts }),
+      scanHoles: (opts) => w.call('scanHoles', { opts }),
+      /** The worker's thread id: not the service's. */
+      thread: () => w.call('thread'),
+      close: () => w.close(),
+    }
+  } catch (err) {
+    w.close()
+    throw err
+  }
+}
+
+/** doubledSkins(readCloudPly(file), opts) (scancheck.js), off the service's thread; refused when the file cannot be read. */
+export const doubledSkinsApart = (file, opts, { signal } = {}) => once('doubledSkins', { file, opts }, { signal })
+
+/**
+ * Each section's scan points against the part's outline (sections.js
+ * signedDistances on chainPolygons), off the service's thread, in one
+ * worker for them all: cuts [{ points, part }] → [distances].
+ */
+export const signedDistancesApart = (cuts, { signal } = {}) => (cuts.length ? once('signedDistances', { cuts }, { signal }) : Promise.resolve([]))
+
+/**
+ * The part-side deviation readings (deviation.js readDeviationPly), read off
+ * the service's thread and sampled evenly (provenance.js evenSample, up to
+ * max): { count (of all the readings), positions, values } of the readings
+ * sampled, in order, as read (float32).
+ */
+export const deviationSampleApart = (file, max, { signal } = {}) => once('deviationSample', { file, max }, { signal })
+
+// The work, in the worker: each takes the worker's state and the call's arguments.
+const WORK = {
+  async open(st, { file }) {
+    const { readCloudPly } = await import('./scancheck.js')
+    try {
+      st.cloud = file ? readCloudPly(file) : null
+    } catch {
+      st.cloud = null
+    }
+    return { read: Boolean(st.cloud), count: st.cloud?.count ?? 0 }
+  },
+  async faceExtents(st, { bounds, opts }) {
+    return (await import('./profile.js')).faceExtents(st.cloud, bounds, opts)
+  },
+  async turnedAxis(st, { opts }) {
+    return (await import('./profile.js')).turnedAxis(st.cloud, opts)
+  },
+  async profileAngle(st, { turn, lo, hi, opts }) {
+    return (await import('./profile.js')).profileAngle(st.cloud, turn, lo, hi, opts)
+  },
+  async sketchSamples(st, { frame, opts }) {
+    return (await import('./profile.js')).sketchSamples(st.cloud, frame, opts)
+  },
+  async scanHoles(st, { opts }) {
+    return (await import('./scanholes.js')).scanHoles(st.cloud, opts)
+  },
+  async thread() {
+    return (await import('node:worker_threads')).threadId
+  },
+  async doubledSkins(st, { file, opts }) {
+    const { doubledSkins, readCloudPly } = await import('./scancheck.js')
+    return doubledSkins(readCloudPly(file), opts)
+  },
+  async signedDistances(st, { cuts }) {
+    const { chainPolygons, signedDistances } = await import('./sections.js')
+    return cuts.map(({ points, part }) => signedDistances(points, chainPolygons(part)))
+  },
+  async deviationSample(st, { file, max }) {
+    const { readDeviationPly } = await import('./deviation.js')
+    const { evenSample } = await import('./provenance.js')
+    const r = readDeviationPly(file)
+    const picks = evenSample(r.count, max)
+    const positions = new Float32Array(3 * picks.length)
+    const values = new Float32Array(picks.length)
+    picks.forEach((k, j) => {
+      positions.set(r.positions.subarray(3 * k, 3 * k + 3), 3 * j)
+      values[j] = r.values[k]
+    })
+    return { count: r.count, positions, values }
+  },
+}
+
+// Run as that worker: calls answered one at a time, in the order they came.
+if (!isMainThread && workerData?.scanWork) {
+  const st = { cloud: null }
+  let chain = Promise.resolve()
+  parentPort.on('message', ({ id, fn, args }) => {
+    chain = chain.then(async () => {
+      try {
+        if (!WORK[fn]) throw new Error(`No such scan work: ${fn}`)
+        parentPort.postMessage({ id, result: await WORK[fn](st, args) })
+      } catch (err) {
+        parentPort.postMessage({ id, error: err.message })
+      }
+    })
+  })
+}

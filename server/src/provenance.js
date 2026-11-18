@@ -14,7 +14,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { readDeviationPly } from './deviation.js'
+import { deviationSampleApart } from './scanwork.js'
 
 export const MEASURED = 0.8
 export const INFERRED = 0.2
@@ -105,13 +105,14 @@ export function omittedOf(result) {
 export async function partProvenance({ dir, T, result, tryCall, log = () => {}, max = 2500 }) {
   const file = path.join(dir, 'deviation-reference.ply')
   if (!fs.existsSync(file) || !(T > 0)) return null
+  // Read and sampled in a worker (scanwork.js): the readings sampled, in order.
   let readings
   try {
-    readings = readDeviationPly(file)
+    readings = await deviationSampleApart(file, max)
   } catch {
     return null
   }
-  const picks = evenSample(readings.count, max)
+  const picks = Array.from({ length: readings.values.length }, (_, j) => j)
   const samples = []
   const probe = async (chunk) => {
     const points = chunk.map((k) => [readings.positions[3 * k], readings.positions[3 * k + 1], readings.positions[3 * k + 2]].map((v) => Number(v.toFixed(4))))

@@ -8,6 +8,7 @@
 // report) and written as a DXF to sketch on in CAD, on a drawing's axes (top, front, side).
 
 import fs from 'node:fs'
+import { signedDistancesApart } from './scanwork.js'
 
 // Each section drawn on the axes a drawing would use, in the run's coordinates (origin 0): seen from
 // above (x across, y up), from the front (x across, z up), from the side (y across, z up).
@@ -112,7 +113,7 @@ export function signedDistances(points, polygons) {
  */
 export async function cutSections({ tryCall, bounds, T, log = () => {} }) {
   if (!bounds) return []
-  const out = []
+  const cuts = []
   for (const [plane, { axis }] of Object.entries(PLANES)) {
     const view = PLANES[plane]
     for (const level of LEVELS) {
@@ -132,20 +133,25 @@ export async function cutSections({ tryCall, bounds, T, log = () => {} }) {
         return [dot(r, frame.u), dot(r, frame.v)]
       })
       const part = lv.chains.map((c) => ({ closed: c.closed, pieces: c.pieces.map((p) => toView(p)) }))
-      const d = signedDistances(pts, chainPolygons(part))
-      const abs = d.map(Math.abs)
-      const within = abs.length ? abs.filter((x) => x <= T).length / abs.length : null
-      out.push({
-        plane,
-        level,
-        offset: Number(offset.toFixed(4)),
-        frame,
-        part,
-        scan: pts.map((p, i) => [Number(p[0].toFixed(3)), Number(p[1].toFixed(3)), Number(d[i].toFixed(4))]),
-        stats: { points: pts.length, withinT: within === null ? null : Number((100 * within).toFixed(1)), max: abs.length ? Number(Math.max(...abs).toFixed(3)) : null, T },
-      })
+      cuts.push({ plane, level, offset, frame, part, pts })
     }
   }
+  // Every scan point against the outline, for all the cuts in one worker (scanwork.js): seconds on a large scan.
+  const ds = await signedDistancesApart(cuts.map(({ pts, part }) => ({ points: pts, part })))
+  const out = cuts.map(({ plane, level, offset, frame, part, pts }, k) => {
+    const d = ds[k]
+    const abs = d.map(Math.abs)
+    const within = abs.length ? abs.filter((x) => x <= T).length / abs.length : null
+    return {
+      plane,
+      level,
+      offset: Number(offset.toFixed(4)),
+      frame,
+      part,
+      scan: pts.map((p, i) => [Number(p[0].toFixed(3)), Number(p[1].toFixed(3)), Number(d[i].toFixed(4))]),
+      stats: { points: pts.length, withinT: within === null ? null : Number((100 * within).toFixed(1)), max: abs.length ? Number(Math.max(...abs).toFixed(3)) : null, T },
+    }
+  })
   log(`Sections: ${out.length} cut, the scan within ±${T} mm on them ${out.map((s) => `${s.plane} ${s.level} % ${s.stats.withinT ?? '–'} %`).join(', ')}`)
   return out
 }

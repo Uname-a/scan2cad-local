@@ -11,9 +11,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart } from './cloudwork.js'
-import { closeOpenChains, compareScore, faceExtents, profileAngle, profileCombos, sketchSamples, solidRegions, turnedAxis } from './profile.js'
+import { closeOpenChains, compareScore, profileCombos, solidRegions } from './profile.js'
 import { drillScanHoles } from './scanholes.js'
-import { readCloudPly } from './scancheck.js'
+import { openScanApart } from './scanwork.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
@@ -1128,23 +1128,30 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
  * extruded sheet-metal channel within ±0.2 mm. Then the rounds the scan shows
  * on the remaining sharp edges, read and added at their nominal radii.
  */
-export async function profileRoute({ engine, bounds, T, call, tryCall, log, result, signal, dir = null }) {
-  if (!bounds) throw new Error('No scan bounds to build from.')
-  // How far the part runs along each axis: from the end faces the scanner saw (profile.js), not the extremes of its noise.
-  let cloud = null
+export async function profileRoute(args) {
+  if (!args.bounds) throw new Error('No scan bounds to build from.')
+  // The scan's points read once, and every reading of them made, in a worker of
+  // their own (scanwork.js): on the service's thread the readings below held
+  // every request back for seconds (AUDIT O11). The same code, the same results.
+  const file = args.dir && fs.existsSync(path.join(args.dir, 'scan-points.ply')) ? path.join(args.dir, 'scan-points.ply') : null
+  const scan = await openScanApart(file, { signal: args.signal })
   try {
-    if (dir && fs.existsSync(path.join(dir, 'scan-points.ply'))) cloud = readCloudPly(path.join(dir, 'scan-points.ply'))
-  } catch {
-    cloud = null
+    return await profileRouteOn(scan, args)
+  } finally {
+    scan.close()
   }
-  const ends = faceExtents(cloud, bounds)
+}
+
+async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal }) {
+  // How far the part runs along each axis: from the end faces the scanner saw (profile.js), not the extremes of its noise.
+  const ends = await scan.faceExtents(bounds)
   // A side the scanner did not see leaves a section open, and an open chain
   // makes no region: its ends bridged across a gap and closed along the
   // scan's extent, on the side the scan's normals put the part (profile.js).
   const closeSketch = async (name, boxOf, opts = {}) => {
     const listed = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json
     if (!listed?.open?.length || !listed.frame) return listed
-    const samples = sketchSamples(cloud, listed.frame, { minU: opts.only ? 0 : -Infinity })
+    const samples = await scan.sketchSamples(listed.frame, { minU: opts.only ? 0 : -Infinity })
     const c = closeOpenChains(listed.sketch?.entities, boxOf(listed.frame), { ...opts, samples })
     if (!c.closed && !c.bridged) return listed
     const edit = { sketch: name, detail: 'none' }
@@ -1205,7 +1212,7 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
   // A turned part — its sides' normals all running through one axis — is a
   // revolve: half its profile, on the side of the axis that shows it best
   // (a cross hole or a flat on the other), closed along the axis, turned.
-  const turn = signal?.aborted ? null : turnedAxis(cloud)
+  const turn = signal?.aborted ? null : await scan.turnedAxis()
   if (turn) {
     const { lo, hi } = ends[turn.axis]
     const at = (h) => {
@@ -1215,7 +1222,7 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
       p[(turn.axis + 2) % 3] = turn.center[1]
       return p.map((v) => Number(v.toFixed(4)))
     }
-    const { angles, radius } = profileAngle(cloud, turn, lo, hi)
+    const { angles, radius } = await scan.profileAngle(turn, lo, hi)
     const p0 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(lo), name: 'Turned axis start' }, { quiet: true }))?.json?.element?.id
     const p1 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(hi), name: 'Turned axis end' }, { quiet: true }))?.json?.element?.id
     const axisId = p0 && p1 ? (await tryCall('element_construct', { kind: 'line', method: 'line-two-points', refs: [p0, p1], name: 'Turned axis' }, { quiet: true }))?.json?.element?.id : null
@@ -1307,7 +1314,7 @@ export async function profileRoute({ engine, bounds, T, call, tryCall, log, resu
   result.profile = { tried, options: options.map(({ label, withinT, kind }) => ({ label, withinT, kind })), kept: pick.label, combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT }, ...(beyond ? { beyond: true } : {}) }
 
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
-  if (cloud && !beyond && !signal?.aborted) result.profile.holes = await drillScanHoles({ cloud, body: bodyName, T, withinT: pick.withinT, tryCall, log })
+  if (scan.read && !beyond && !signal?.aborted) result.profile.holes = await drillScanHoles({ holes: await scan.scanHoles(), body: bodyName, T, withinT: pick.withinT, tryCall, log })
 
   // Rounds on the edges the profile left sharp, where the scan shows one round along the edge.
   const read = await tryCall('reverse_body_fillet_read', { body: bodyName, edges: [{ sharp: true }] })

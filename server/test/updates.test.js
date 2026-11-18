@@ -49,9 +49,13 @@ test('versions compare by number, a release newer than its pre-releases', () => 
 })
 
 test('no key filled in: not set up, nothing to check; a slot holding something else is named, never used', () => {
-  const empty = U.readUpdateConfig(JSON.parse(fs.readFileSync(new URL('../../desktop/update-keys.json', import.meta.url), 'utf8')))
-  assert.equal(empty.keys.length, 0, 'the file in the repository carries no key until the publisher makes one')
+  const empty = U.readUpdateConfig({ feed: '', keys: { current: '', spare: '' } })
+  assert.equal(empty.keys.length, 0)
   assert.equal(empty.setUp, false)
+  // The file in the repository: public keys only, each one usable, and never a private key.
+  const text = fs.readFileSync(new URL('../../desktop/update-keys.json', import.meta.url), 'utf8')
+  assert.doesNotMatch(text, /PRIVATE KEY|BEGIN /)
+  assert.deepEqual(U.readUpdateConfig(JSON.parse(text)).problems, [])
   const odd = U.readUpdateConfig({ keys: { current: 'not a key', spare: U.publicKeyText(spare.publicKey) } })
   assert.equal(odd.setUp, true)
   assert.deepEqual(

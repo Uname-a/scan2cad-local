@@ -294,6 +294,12 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 .log li.thought { background: var(--bg); }
 .log li.tool { color: var(--dim); font-family: var(--mono); }
 .log li.tool-error, .log li.error { color: var(--bad); }
+/* A picture the model saw, in its line (AUDIT U13): small, opened full size in a window of its own. */
+.log li.image a.seen { display: inline-block; vertical-align: top; }
+.log li.image a.seen img { display: block; height: 96px; max-width: 100%; border-radius: var(--radius-s); border: 1px solid var(--line); background: #888; }
+.log li.image a.seen:focus-visible img { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The service started again with a new token (AUDIT R11): said once, over the page, and kept. */
+.banner.stale { position: fixed; top: calc(var(--header-h) + var(--s3)); left: 50%; transform: translateX(-50%); z-index: 11; width: min(560px, calc(100vw - 2 * var(--s4))); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
 .sections { display: grid; gap: var(--s2); }
 .sections label.row { margin: 0; }
 #s-img { max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius-s); background: #fff; }

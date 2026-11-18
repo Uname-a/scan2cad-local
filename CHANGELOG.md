@@ -7,6 +7,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A running part on the taskbar** (AUDIT U2). In the desktop app the
+  taskbar button shows the running scan's progress, in yellow while it
+  pauses or while a scan waits for you to check its axes.
+- **The pictures the model saw, in the activity** (AUDIT U13). Each
+  picture the AI model looked at during its run is shown small in its
+  line of the activity log; a click opens it full size, and the log can
+  show the pictures alone.
+- **A page left open when the app restarts says so** (AUDIT R11). In a
+  browser, a page from the app's previous start now says once "The app
+  restarted: open its new address", instead of an error for every click.
+
 - **The queue can be held, reordered and set for the night** (AUDIT F7).
   Queued jobs move up and down; the queue can be paused (the job under
   way runs on, nothing new starts) and released, or held until a time:

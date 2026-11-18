@@ -20,7 +20,7 @@ const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
 const { linkAction, fromService, isJobId, isPrintFile } = require('./origin.cjs')
-const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed } = require('./runstate.cjs')
+const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
 
@@ -199,7 +199,10 @@ function createMainWindow(url) {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
   })
   background = false
-  mainWin.once('ready-to-show', () => mainWin.show())
+  mainWin.once('ready-to-show', () => {
+    mainWin.show()
+    updateTaskbar(true)
+  })
   mainWin.on('focus', () => mainWin.flashFrame(false))
   // Pictures and reports from the service open in a window of their own; the web opens outside.
   guardLinks(mainWin, new URL(url).origin)
@@ -490,6 +493,7 @@ function onQueue() {
   const active = activeCount()
   power.set(active > 0)
   updateTray()
+  updateTaskbar()
   clearTimeout(idleQuit)
   if (quitWhenIdle({ background, hasWindow: Boolean(mainWin), active })) {
     // A few seconds for the last notification to show.
@@ -500,6 +504,19 @@ function onQueue() {
       app.quit()
     }, 5000)
   }
+}
+
+/**
+ * The running scan's progress on the window's taskbar button (AUDIT U2): set
+ * when it changes by a percent or more, and on a new window.
+ */
+let taskbarSaid = null
+function updateTaskbar(force = false) {
+  if (!mainWin || mainWin.isDestroyed()) return
+  const p = taskbarProgress(svc?.jobs.list())
+  if (!force && sameProgress(p, taskbarSaid)) return
+  taskbarSaid = p
+  mainWin.setProgressBar(p.value, { mode: p.mode })
 }
 
 /** What a job's new status is worth telling, as a notification's words; null for the rest. */

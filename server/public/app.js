@@ -934,8 +934,25 @@ let detail = null
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })
   const body = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text()
+  if (isStale(res.status, body)) throw staleError()
   if (!res.ok) throw new Error(body?.error || body || res.statusText)
   return body
+}
+
+// ------------------------------------------------------------------ the service started again (AUDIT R11)
+// In a browser, the page holds the token of the service's launch it was opened
+// from (a cookie). Started again, the service has a new one, and every call is
+// refused: said once, over the page, rather than in a message per call.
+let stale = false
+/** A refusal for the token itself (the service's 401 with code 'token'), not for anything else. */
+const isStale = (status, body) => status === 401 && body?.code === 'token'
+function staleError() {
+  if (!stale) {
+    stale = true
+    $('#stale-token').hidden = false
+  }
+  // quiet: fail() shows no message for it; the notice says it.
+  return Object.assign(new Error(t('The app restarted: open its new address.')), { quiet: true })
 }
 
 // ------------------------------------------------------------------ state + header
@@ -1695,7 +1712,8 @@ function addLogLine(l, scroll = true, index = null) {
   const s = stageOf(l)
   li.className = l.kind || ''
   if (s && (s === 'ingest' || EDIT_STAGES.includes(s)) && (index ?? ol.children.length) > 0) li.classList.add('run-start')
-  li.innerHTML = `<time>${new Date(l.t).toLocaleTimeString()}</time>${esc(s ? `▸ ${stageWord(s)}` : l.msg)}`
+  li.innerHTML = `<time>${new Date(l.t).toLocaleTimeString()}</time>${l.kind === 'image' && l.file ? seenPicture(l.file) : esc(s ? `▸ ${stageWord(s)}` : l.msg)}`
+  if (l.kind === 'image' && l.file) li.dataset.copy = `(picture) ${l.file}`
   li.classList.toggle('filtered', !logShows(li))
   const atBottom = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 40
   ol.appendChild(li)
@@ -1704,7 +1722,12 @@ function addLogLine(l, scroll = true, index = null) {
 }
 
 // The activity, filtered by kind (the steps, the model's notes, the tools it used, the errors), and copied as text.
-const LOG_KINDS = { stage: ['stage'], thought: ['thought'], tool: ['tool', 'tool-error'], error: ['error', 'tool-error'] }
+const LOG_KINDS = { stage: ['stage'], thought: ['thought'], tool: ['tool', 'tool-error'], error: ['error', 'tool-error'], image: ['image'] }
+/** A picture the model saw (saved in the job's agent folder), small in its line; a click opens it full size (AUDIT U13). */
+function seenPicture(file) {
+  const src = `/api/jobs/${encodeURIComponent(selected)}/seen/${encodeURIComponent(file)}`
+  return `<a class="seen" href="${src}" target="_blank" title="${esc(t('Open full size'))}"><img loading="lazy" src="${src}" alt="${esc(t('A picture the model saw'))}"></a>`
+}
 const logShows = (li) => {
   const f = $('#log-filter').value
   return !f || LOG_KINDS[f].some((k) => li.classList.contains(k))
@@ -1718,7 +1741,7 @@ $('#log-filter').onchange = () => {
   countLog()
 }
 $('#log-copy').onclick = async () => {
-  const lines = [...$('#d-log').children].filter((li) => !li.classList.contains('filtered')).map((li) => `${li.querySelector('time')?.textContent ?? ''}  ${li.textContent.replace(li.querySelector('time')?.textContent ?? '', '')}`)
+  const lines = [...$('#d-log').children].filter((li) => !li.classList.contains('filtered')).map((li) => `${li.querySelector('time')?.textContent ?? ''}  ${li.dataset.copy ?? li.textContent.replace(li.querySelector('time')?.textContent ?? '', '')}`)
   try {
     await navigator.clipboard.writeText(lines.join('\n'))
     notify(tn(lines.length, 'Copied {n} line.', 'Copied {n} lines.'))
@@ -1768,12 +1791,14 @@ function upload(jobId, file, onProgress) {
     x.onload = () => {
       if (x.status < 300) return resolve()
       let msg = x.statusText
+      let body = null
       try {
-        msg = JSON.parse(x.responseText).error || msg
+        body = JSON.parse(x.responseText)
+        msg = body.error || msg
       } catch {
         /* not JSON */
       }
-      reject(new Error(msg))
+      reject(isStale(x.status, body) ? staleError() : new Error(msg))
     }
     x.onerror = () => reject(new Error(t('The upload broke off.')))
     x.send(file)
@@ -2402,8 +2427,12 @@ function connect() {
     else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()
   }
-  es.onerror = () => {
+  es.onerror = async () => {
     es.close()
+    if (stale) return
+    // Refused for the token (the service started again, R11): said, and no more tries; else try again shortly.
+    const r = await fetch('/api/state').catch(() => null)
+    if (r?.status === 401 && isStale(401, await r.json().catch(() => null))) return staleError()
     setTimeout(connect, 2000)
   }
 }

@@ -80,6 +80,26 @@ class CrashGuard {
 const crashed = (details) => details?.reason !== 'clean-exit'
 
 /**
+ * The progress on the window's taskbar button (Electron's win.setProgressBar,
+ * AUDIT U2), from the job list: the running scan's progress, yellow ('paused')
+ * while it pauses; else a scan waiting for the person, yellow at where it
+ * stopped; else none (value -1). Queued scans alone show nothing: they may be
+ * held, or set to run later.
+ */
+function taskbarProgress(list) {
+  const jobs = (list ?? []).filter(Boolean)
+  const frac = (j, floor) => Math.min(1, Math.max(floor, (Number(j.progress) || 0) / 100))
+  const running = jobs.find((j) => j.status === 'running')
+  if (running) return { value: frac(running, 0.02), mode: running.pausing ? 'paused' : 'normal' }
+  const waiting = jobs.find((j) => j.status === 'waiting')
+  if (waiting) return { value: frac(waiting, 0.25), mode: 'paused' }
+  return { value: -1, mode: 'none' }
+}
+
+/** Two taskbar states the same to the percent, so the button is not set again for nothing. */
+const sameProgress = (a, b) => Boolean(a && b) && a.mode === b.mode && Math.round(a.value * 100) === Math.round(b.value * 100)
+
+/**
  * Whether reload and the developer tools are offered (AUDIT S13): always when
  * run from the sources; in an installed app only with --devtools on its command
  * line or SCANLOCAL_DEVTOOLS=1, so a client never meets them.
@@ -89,4 +109,4 @@ function devToolsAllowed({ packaged, env = {}, argv = [] }) {
   return argv.includes('--devtools') || env.SCANLOCAL_DEVTOOLS === '1'
 }
 
-module.exports = { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed }
+module.exports = { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, taskbarProgress, sameProgress }

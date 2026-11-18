@@ -27,6 +27,10 @@
     <button type="button" id="btn-settings" class="ghost">Settings</button>
   </div>
 </header>
+<div id="stale-token" class="banner bad stale" role="alert" hidden>
+  <b>The app restarted: open its new address.</b>
+  <span>Scan2CAD Local was started again, so this page can no longer reach it. Open the address it printed when it started, or open it from the app.</span>
+</div>
 
 <div class="app">
   <aside class="side">
@@ -327,6 +331,7 @@
             <option value="thought">The model's notes</option>
             <option value="tool">Tools used</option>
             <option value="error">Errors</option>
+            <option value="image">Pictures the model saw</option>
           </select>
           <button type="button" id="log-copy" class="ghost small">Copy</button>
           <span id="log-count" class="dim small"></span>

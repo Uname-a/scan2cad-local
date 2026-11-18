@@ -726,7 +726,7 @@ export class JobStore {
         if (e.subtype === 'thought') this.log(id, e.text, { kind: 'thought' })
         else if (e.subtype === 'tool') this.log(id, `→ ${e.name}`, { kind: 'tool' })
         else if (e.subtype === 'tool_error') this.log(id, `✗ ${e.name}: ${e.text}`, { kind: 'tool-error' })
-        else if (e.subtype === 'image') this.log(id, '(picture)', { kind: 'image' })
+        else if (e.subtype === 'image') this.log(id, '(picture)', { kind: 'image', ...(e.file ? { file: e.file } : {}) })
         this.#emit({ type: 'event', id, event: e })
         if (e.usage) {
           job.usage = e.usage

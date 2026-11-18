@@ -69,8 +69,8 @@ export function notify(text, { bad = false, action = null, ms } = {}) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (el.hidden = true), ms ?? (bad ? 12000 : action ? 10000 : 5000))
 }
-/** An error, as a message. */
-export const fail = (err) => notify(err?.message ?? err, { bad: true })
+/** An error, as a message; none for one marked quiet (said another way already: a stale token, AUDIT R11). */
+export const fail = (err) => (err?.quiet ? undefined : notify(err?.message ?? err, { bad: true }))
 
 /** A button that opens the list after it; Esc, a click elsewhere or a pick closes it. */
 export function menu(wrap) {

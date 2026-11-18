@@ -733,6 +733,14 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       })
       return fs.createReadStream(f).pipe(res)
     }
+    // A picture the model saw during its run (agent.js view-<time>-<n>.<ext>), shown in its line of the activity log (AUDIT U13).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/seen\/(view-[\w-]+\.(png|jpe?g|webp|gif))$/)
+    if (mm && m === 'GET') {
+      const f = path.join(jobs.dirOf(mm[1]), 'agent', mm[2])
+      if (!jobs.get(mm[1]) || !fs.existsSync(f)) return send(res, 404, 'Not found')
+      res.writeHead(200, { 'Content-Type': mm[3] === 'png' ? 'image/png' : mm[3].startsWith('j') ? 'image/jpeg' : `image/${mm[3]}`, 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=86400', ...outFileHeaders(f) })
+      return fs.createReadStream(f).pipe(res)
+    }
     // The part's feature tree (model.js), and changes to it: { edits } or
     // { revert: true }, checked against the tree before the job is queued.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/model$/)
@@ -858,7 +866,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
           return send(res, 303, '', headers)
         }
         if (url.pathname.startsWith('/api/') && !sameToken(req.headers['x-scan2cad-token'] ?? cookie(req, name), apiToken)) {
-          return send(res, 401, { error: 'This needs the token Scan2CAD Local was started with: open it from the app, or the address it printed.' })
+          // code 'token': the page tells a stale token (the service started again) from other refusals, and says so once (AUDIT R11).
+          return send(res, 401, { error: 'This needs the token Scan2CAD Local was started with: open it from the app, or the address it printed.', code: 'token' })
         }
       }
       await routes(req, res, url)

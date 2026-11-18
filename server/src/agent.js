@@ -663,8 +663,10 @@ export async function runAgent(opts) {
         for (const img of out.images ?? []) {
           // Numbered as well as timed: two pictures in one millisecond are two files (R14).
           const ext = String(img.mime ?? '').split('/')[1]?.replace(/\+.*$/, '').replace(/\W/g, '') || 'png'
-          fs.writeFileSync(path.join(workDir, `view-${Date.now()}-${++pictureNo}.${ext}`), Buffer.from(img.data, 'base64'))
-          onEvent({ type: 'image', mime: img.mime })
+          const file = `view-${Date.now()}-${++pictureNo}.${ext}`
+          fs.writeFileSync(path.join(workDir, file), Buffer.from(img.data, 'base64'))
+          // Named, so the activity log shows the picture in its line (AUDIT U13).
+          onEvent({ type: 'image', mime: img.mime, file })
           images.push(img)
         }
       }

@@ -12,7 +12,7 @@ import http from 'node:http'
 import { runAgent } from '../src/agent.js'
 import { createLlm, fallbackReason, isKeyRefused, LlmError } from '../src/llm.js'
 import { Settings } from '../src/settings.js'
-import { keepsCheckpoint, readCheckpoint, runPipeline } from '../src/pipeline.js'
+import { keepsCheckpoint, keyProblem, readCheckpoint, requireModel, reviewerConfigured, runPipeline } from '../src/pipeline.js'
 
 // A provider that refuses the key: 401 as OpenAI does, inside a 200 as OpenRouter passes it on, or 400 as Google does.
 let how = 'expired'
@@ -127,4 +127,87 @@ test('a job whose key is refused stops with plain words, its checkpoint kept, th
   assert.ok(!engine.seen.some((t) => /^reverse_(body_check|feature_add|build)/.test(t)), engine.seen.join(' '))
   assert.ok(!lines.some((l) => /profile route/i.test(l)), lines.join('\n'))
   assert.ok(lines.some((l) => /^Stopped: The AI provider refused the key/.test(l)))
+})
+
+// ---- no key at all, and the second opinion's key (AUDIT Q4)
+
+/** Settings in a scratch folder, OPENAI_API_KEY out of the environment while the test runs. */
+function withoutEnvKey(fn) {
+  const was = process.env.OPENAI_API_KEY
+  delete process.env.OPENAI_API_KEY
+  try {
+    return fn()
+  } finally {
+    if (was !== undefined) process.env.OPENAI_API_KEY = was
+  }
+}
+function scratchSettings(patch) {
+  const s = new Settings(path.join(tmp(), 'settings.json'))
+  s.update(patch)
+  return s
+}
+
+test('no key for a cloud model: said plainly; a key in the environment, a model on this computer or the AI model off need none', () =>
+  withoutEnvKey(() => {
+    const none = scratchSettings({ pipeline: { useLlm: true }, llm: { provider: 'openai', model: 'gpt-x' } })
+    assert.equal(keyProblem(none, { provider: 'openai', model: 'gpt-x' }), 'No key is set for OpenAI: set one in Settings → AI model.')
+    assert.throws(() => requireModel(none), (err) => err.code === 'no-key' && /^No key is set for OpenAI: set one in Settings → AI model\. To build with the built-in route instead, switch the AI model off\.$/.test(err.message))
+    process.env.OPENAI_API_KEY = 'sk-test-env-1'
+    assert.equal(keyProblem(none, { provider: 'openai', model: 'gpt-x' }), null, 'a key in the environment')
+    delete process.env.OPENAI_API_KEY
+    assert.equal(keyProblem(none, { provider: 'ollama', model: 'q' }), null, 'on this computer')
+    const off = scratchSettings({ pipeline: { useLlm: false }, llm: { provider: 'openai', model: 'gpt-x' } })
+    assert.doesNotThrow(() => requireModel(off), 'the built-in route was chosen')
+    // A custom server with no address: said too.
+    assert.match(keyProblem(none, { provider: 'custom', model: 'm' }), /No base URL for Custom OpenAI-compatible \(Custom OpenAI-compatible\): set it in Settings → AI model\./)
+  }))
+
+test('a job with no key stops before it starts: nothing asked of the engine, the last run’s files and its checkpoint kept', async () => {
+  const dir = tmp()
+  fs.mkdirSync(path.join(dir, 'input'))
+  fs.mkdirSync(path.join(dir, 'out'))
+  fs.writeFileSync(path.join(dir, 'out', 'part.step'), 'the last run')
+  fs.writeFileSync(path.join(dir, 'result.json'), '{"status":"done"}')
+  fs.writeFileSync(path.join(dir, 'checkpoint.bananascan'), 'project')
+  fs.writeFileSync(path.join(dir, 'checkpoint.json'), JSON.stringify({ result: {}, tol: { T: 0.1 }, turns: 3 }))
+  const engine = fakeEngine()
+  const lines = []
+  const err = await withoutEnvKey(() => {
+    const settings = scratchSettings({ pipeline: { useLlm: true }, llm: { provider: 'openai', model: 'gpt-x' } })
+    return runPipeline({ id: 'j', name: 'part', dir }, { engine, settings, log: (m) => lines.push(m), stage: () => {} }).catch((e) => e)
+  })
+  assert.equal(err.code, 'no-key')
+  assert.match(err.message, /^No key is set for OpenAI/)
+  assert.deepEqual(engine.seen, [], 'nothing done')
+  assert.equal(fs.readFileSync(path.join(dir, 'out', 'part.step'), 'utf8'), 'the last run')
+  assert.ok(fs.existsSync(path.join(dir, 'result.json')))
+  assert.ok(readCheckpoint(dir), 'the checkpoint kept to pick up from')
+  assert.ok(lines.some((l) => /^Stopped: No key is set for OpenAI/.test(l)))
+})
+
+test('the second opinion with no key: not asked, and said', () =>
+  withoutEnvKey(() => {
+    const warned = []
+    const s = scratchSettings({ reviewer: { enabled: true, provider: 'openai', model: 'gpt-review' } })
+    assert.equal(reviewerConfigured(s, (w) => warned.push(w)), null)
+    assert.deepEqual(warned, ['The second-opinion model (gpt-review) was not asked: No key is set for OpenAI: set one in Settings → AI model.'])
+  }))
+
+test('the second opinion’s key refused: the part finishes without it, said in the log and passed on for the report', async () => {
+  how = 'expired'
+  const lines = []
+  // A model that finishes, not met: the second opinion is asked once before that finish is accepted.
+  const modeller = {
+    label: 'modeller',
+    vision: true,
+    async chat() {
+      return { text: '', toolCalls: [{ id: 'f1', name: 'finish', args: { status: 'not_done', summary: 'close', withinT: 80 } }], usage: { input: 10, output: 2, cost: 0 } }
+    },
+  }
+  const reviewer = createLlm({ provider: 'custom', baseUrl, model: 'a' })
+  const r = await runAgent({ engine: fakeEngine(), llm: modeller, reviewer, job: { id: 'j', dir: tmp(), name: 'part' }, context: 'Part', maxSteps: 20, log: (m) => lines.push(m) })
+  assert.equal(r.finish.status, 'not_done', 'the part finished all the same')
+  assert.equal(r.keyRefused, undefined, 'the run is not stopped for the reviewer’s key')
+  assert.match(r.reviewer.error, /^The second-opinion model \(.*\) refused its key \(401: API key expired\): the part was finished without its review\. Set a new key for it in Settings → AI model\.$/)
+  assert.ok(lines.includes(r.reviewer.error))
 })

@@ -1025,5 +1025,8 @@
     "other": "{n} 项超出"
   },
   "{read} planes and axes read, {pairs} pairs": "读取了 {read} 个平面和轴，{pairs} 对",
-  "±{T} mm, the ideal: {pct} %": "±{T} mm（理想）：{pct} %"
+  "±{T} mm, the ideal: {pct} %": "±{T} mm（理想）：{pct} %",
+  "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "AI 模型<b>未设置密钥</b>。请在 设置 → AI 模型 中设置：运行将从中断处继续，检查点已保留。",
+  "No key is set for the AI model.": "AI 模型未设置密钥。",
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "请在 设置 → AI 模型 中设置密钥，或关闭 AI 模型，改用内置方式构建。"
 }

@@ -1241,6 +1241,7 @@ function badgeOf(j) {
 const FAILURES = [
   { test: /did not answer within|timed? ?out/i, title: mark('The scan engine stopped answering.'), next: mark('Large scans can keep it busy for a long time. Try again; if it happens twice, restart the engine first.'), engine: true },
   { test: /point cloud \(no triangles\)/i, title: mark('This file is a point cloud, not a mesh.'), next: mark('Export a mesh from Revo Scan (Mesh → Export as STL, PLY or OBJ) and drop that.'), file: true },
+  { test: /^no key is set for|key store could not open it/i, title: mark('No key is set for the AI model.'), next: mark('Set one in Settings → AI model, or switch the AI model off to build with the built-in route.'), settings: true },
   { test: /\b40[13]\b|api key|unauthori[sz]ed|invalid.{0,20}key|no key/i, title: mark('The AI provider refused the key.'), next: mark('Check the key in Settings → AI model, then try again.'), settings: true },
   { test: /ENOSPC|no space left/i, title: mark('The disk is full.'), next: mark('Make room on the disk the jobs are kept on, then try again.') },
   { test: /fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET|network/i, title: mark('The AI provider could not be reached.'), next: mark('Check the internet connection, then try again.') },
@@ -1650,7 +1651,7 @@ $('#d-fail').addEventListener('click', async (e) => {
   if (!what || !detail) return
   if (what === 'settings') return openSettings('model')
   // A run the provider refused the key of kept its checkpoint (AUDIT Q4): trying again picks up there.
-  if (what === 'again' && detail.job.interrupted?.keyRefused) {
+  if (what === 'again' && (detail.job.interrupted?.keyRefused || detail.job.interrupted?.keyMissing)) {
     return api(`/api/jobs/${detail.job.id}/resume`, { method: 'POST' })
       .then(() => select(detail.job.id))
       .catch(fail)
@@ -1709,8 +1710,8 @@ function renderDetail() {
   const cut = job.interrupted
   $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
   if (cut && !$('#d-resume').hidden) {
-    $('#d-resume').innerHTML = cut.keyRefused
-      ? `<span>${t('The AI provider <b>refused the key</b>. Set a new one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+    $('#d-resume').innerHTML = cut.keyRefused || cut.keyMissing
+      ? `<span>${cut.keyMissing ? t('<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.') : t('The AI provider <b>refused the key</b>. Set a new one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.paused
       ? `<span>${t('This run is <b>paused</b>. Its checkpoint is kept: resume it to carry on from there.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Resume'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
       : cut.cancelled

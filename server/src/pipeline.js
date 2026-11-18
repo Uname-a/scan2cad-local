@@ -156,10 +156,51 @@ export async function configureLlm(settings, { log = () => {}, warn = () => {} }
   }
 }
 
-function reviewerConfigured(settings) {
+/**
+ * Why a cloud model as set up cannot be called, in plain words, or null (AUDIT Q4): no key set for its provider —
+ * none saved, none in the environment — a key saved that this computer's key store cannot open, or what else
+ * creating it refuses (no model chosen). A model on this computer needs no key: null.
+ */
+export function keyProblem(settings, { provider, model, vision }) {
+  const info = PROVIDERS[provider]
+  if (!info || info.local) return null
+  const label = info.label ?? provider
+  if (info.needsKey && !settings.keyFor(provider)) {
+    return settings.keyStorage?.(provider) === 'locked'
+      ? `The key for ${label} is saved, but this computer's key store could not open it: set it again in Settings → AI model.`
+      : `No key is set for ${label}: set one in Settings → AI model.`
+  }
+  try {
+    createLlm({ provider, apiKey: settings.keyFor(provider), baseUrl: settings.baseUrlFor(provider), model, vision })
+  } catch (err) {
+    return `${String(err.message).replace(/\.$/, '')} (${label}): set it in Settings → AI model.`
+  }
+  return null
+}
+
+/**
+ * The AI model switched on and a cloud model that cannot be called (keyProblem): the run stops before it starts,
+ * the last run's files and any checkpoint left as they are — never the built-in route in the model's place.
+ * Nothing when the AI model is off: the built-in route was chosen.
+ */
+export function requireModel(settings, log = () => {}) {
+  const s = settings.get()
+  if (!s.pipeline?.useLlm) return
+  const problem = keyProblem(settings, { provider: s.llm.provider, model: s.llm.model, vision: s.llm.vision })
+  if (!problem) return
+  const message = `${problem} To build with the built-in route instead, switch the AI model off.`
+  log(`Stopped: ${message}`)
+  throw Object.assign(new Error(message), { code: 'no-key' })
+}
+
+/** The second-opinion model as set up, or null; one that cannot be called is said (warn), not dropped without a word. */
+export function reviewerConfigured(settings, warn = () => {}) {
   const s = settings.get()
   if (!s.reviewer.enabled) return null
+  const label = PROVIDERS[s.reviewer.provider]?.label ?? s.reviewer.provider
+  const problem = keyProblem(settings, { provider: s.reviewer.provider, model: s.reviewer.model, vision: s.reviewer.vision })
   try {
+    if (problem) throw new Error(problem)
     return createLlm({
       provider: s.reviewer.provider,
       apiKey: settings.keyFor(s.reviewer.provider),
@@ -168,7 +209,8 @@ function reviewerConfigured(settings) {
       vision: s.reviewer.vision,
       maxOutputTokens: 4000,
     })
-  } catch {
+  } catch (err) {
+    warn(`The second-opinion model (${s.reviewer.model || label}) was not asked: ${err.message}`)
     return null
   }
 }
@@ -204,6 +246,8 @@ async function runJob(job, ctx) {
   const { engine, settings, log, stage, signal } = ctx
   const event = ctx.event ?? (() => {})
   const s = settings.get()
+  // A cloud model chosen with no key to call it (AUDIT Q4): stopped before anything is done or cleared.
+  requireModel(settings, log)
   const inputDir = path.join(job.dir, 'input')
   const outDir = path.join(job.dir, 'out')
   fs.mkdirSync(outDir, { recursive: true })
@@ -572,7 +616,7 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   if (llm) {
     route = 'agent'
     log(`Modelling with ${llm.label}${chosen.contextTokens ? ` (${Math.round(chosen.contextTokens / 1024)}k context)` : ''}`)
-    const reviewer = reviewerConfigured(settings)
+    const reviewer = reviewerConfigured(settings, (w) => (result.warnings.push(w), log(w)))
     // A second model to carry on with when this one fails for good (F6).
     const fb = fallbackFor(settings)
     // What the cut-short run spent counts against this run's limits.
@@ -613,6 +657,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     result.agent = { model: llm.label, usage: addedUsage(before, agent.usage), finish: agent.finish, error: agent.error ?? null, stoppedBy: agent.stoppedBy ?? null, fallback: agent.fallback ?? null }
     if (agent.fallback) result.warnings.push(`${agent.fallback.from} failed at turn ${agent.fallback.turn} (${agent.fallback.reason}: ${agent.fallback.error}): the fallback model, ${agent.fallback.to}, carried on from there.`)
     spendWarnings(result, agent, s.llm.maxCostUsd)
+    // The second opinion's key refused: the part finished without it, and the report says so (AUDIT Q4).
+    if (agent.reviewer?.error) result.warnings.push(agent.reviewer.error)
     // A refused key (AUDIT Q4) stops the job: never the built-in route quietly in the model's place. The fallback
     // model, set up and allowed, has had its turn already (agent.js askModel, said in the log). The checkpoint is
     // saved as the model left the part, so Run again picks up from there with the new key.
@@ -876,6 +922,7 @@ export async function runEdit(job, request, ctx) {
   } else if (request.instruction) {
     // The person's words, made by the model: the same agent, told to change only what was asked.
     stage('model', 20)
+    requireModel(settings, log)
     const chosen = await configureLlm(settings, { log, warn: (w) => log(w) })
     if (!chosen) throw new Error('No AI model is set up: choose one in Settings → AI model.')
     const s = settings.get()

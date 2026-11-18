@@ -1075,5 +1075,8 @@
     "other": "{n} hors limite"
   },
   "{read} planes and axes read, {pairs} pairs": "{read} plans et axes lus, {pairs} paires",
-  "±{T} mm, the ideal: {pct} %": "±{T} mm, l’idéal : {pct} %"
+  "±{T} mm, the ideal: {pct} %": "±{T} mm, l’idéal : {pct} %",
+  "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "<b>Aucune clé n’est définie</b> pour le modèle d’IA. Saisissez-en une dans Paramètres → Modèle d’IA : l’exécution reprend où elle s’est arrêtée, son point de reprise conservé.",
+  "No key is set for the AI model.": "Aucune clé n’est définie pour le modèle d’IA.",
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "Saisissez-en une dans Paramètres → Modèle d’IA, ou désactivez le modèle d’IA pour construire avec la méthode intégrée."
 }

@@ -1075,5 +1075,8 @@
     "other": "{n} fuera"
   },
   "{read} planes and axes read, {pairs} pairs": "{read} planos y ejes leídos, {pairs} pares",
-  "±{T} mm, the ideal: {pct} %": "±{T} mm, el ideal: {pct} %"
+  "±{T} mm, the ideal: {pct} %": "±{T} mm, el ideal: {pct} %",
+  "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "<b>No hay clave</b> para el modelo de IA. Ponga una en Ajustes → Modelo de IA: la ejecución sigue donde se quedó, con su punto de control guardado.",
+  "No key is set for the AI model.": "No hay clave para el modelo de IA.",
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "Ponga una en Ajustes → Modelo de IA, o desactive el modelo de IA para construir con la vía integrada."
 }

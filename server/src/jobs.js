@@ -880,12 +880,14 @@ export class JobStore {
       // A cancelled run keeps its checkpoint (pipeline.js): offered to pick up, as after the app stopped, so the turns paid for are not lost.
       // So does a run the provider refused the key of (AUDIT Q4): it fails, said plainly, and picks up once a new key is set.
       const keyRefused = !cancelled && err?.code === 'key-refused'
-      const cp = cancelled || keyRefused ? readCheckpointInfo(path.join(this.dir, id)) : null
+      // No key set at all: stopped before it started, any checkpoint an earlier run kept still there to pick up.
+      const keyMissing = !cancelled && err?.code === 'no-key'
+      const cp = cancelled || keyRefused || keyMissing ? readCheckpointInfo(path.join(this.dir, id)) : null
       // Paused at a safe point (pause()), its checkpoint saved there: resumed from it later.
       const paused = cancelled && run.paused && Boolean(cp)
       job.status = paused ? 'paused' : cancelled ? 'cancelled' : 'failed'
       job.error = cancelled ? null : err?.message || String(err)
-      if (cp) job.interrupted = { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null, ...(paused ? { paused: true } : keyRefused ? { keyRefused: true } : { cancelled: true }), at: new Date().toISOString() }
+      if (cp) job.interrupted = { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null, ...(paused ? { paused: true } : keyRefused ? { keyRefused: true } : keyMissing ? { keyMissing: true } : { cancelled: true }), at: new Date().toISOString() }
       job.outputs = fs.existsSync(path.join(this.dir, id, 'out')) ? fs.readdirSync(path.join(this.dir, id, 'out')) : []
       this.#tryLog(id, paused ? `Paused${cp.turns ? ` after ${cp.turns} turns of modelling` : ' before modelling'}: its checkpoint is kept, to resume from` : cancelled ? 'Cancelled' : `Failed: ${job.error}`, { kind: paused ? 'stage' : 'error' })
       this.syslog(`Job ${id} ${job.status}: ${job.error ?? ''}`)

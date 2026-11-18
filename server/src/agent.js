@@ -451,6 +451,8 @@ export async function runAgent(opts) {
   const maxCost = Number(opts.maxCost) > 0 ? Number(opts.maxCost) : 0
   let warnedCost = false
   let stoppedBy = null
+  // The second opinion's key refused (secondOpinion): passed on for the report.
+  let reviewerError = null
   let verdictPassed = false
   let reviewed = false
   let callNo = 0
@@ -772,7 +774,7 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
       // A second opinion once, before accepting a finish that is not met.
       if (finish && opts.reviewer && !opts.instruction && !reviewed && finish.status !== 'met' && maxSteps - usage.turns > 8) {
         reviewed = true
-        const advice = await secondOpinion({ engine, reviewer: opts.reviewer, finish, signal, log, addUsage, hide, record })
+        const advice = await secondOpinion({ engine, reviewer: opts.reviewer, finish, signal, log, addUsage, hide, record, onKeyRefused: (said) => (reviewerError = said) })
         if (advice) {
           record({ reviewer: advice })
           onEvent({ type: 'thought', text: `Second opinion (${opts.reviewer.label}):\n${advice.slice(0, 1500)}` })
@@ -785,13 +787,13 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
     await closeTranscript()
     if (err.code === 'cancelled') throw err
     // A refused key (AUDIT Q4) ends the job, not the model alone: pipeline.js stops there, its checkpoint kept.
-    return { finish, usage, stoppedBy, fallback: switched, error: err.message || String(err), ...(isKeyRefused(err) ? { keyRefused: true, model: active.label } : {}) }
+    return { finish, usage, stoppedBy, fallback: switched, error: err.message || String(err), ...(isKeyRefused(err) ? { keyRefused: true, model: active.label } : {}), ...(reviewerError ? { reviewer: { error: reviewerError } } : {}) }
   }
   await closeTranscript()
-  return { finish, usage, stoppedBy, fallback: switched }
+  return { finish, usage, stoppedBy, fallback: switched, ...(reviewerError ? { reviewer: { error: reviewerError } } : {}) }
 }
 
-async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage, hide = (text) => text, record = () => {} }) {
+async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage, hide = (text) => text, record = () => {}, onKeyRefused = () => {} }) {
   try {
     log(`Asking the second-opinion model (${reviewer.label})`)
     const review = await engine.call('reverse_body_review', { picture: true, inline: true }, { signal })
@@ -815,6 +817,13 @@ async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage, 
     addUsage(r.usage, reviewer.label)
     return r.text?.trim() || null
   } catch (err) {
+    // Its key refused (AUDIT Q4): said plainly, in the log and the report; the part finishes without the review.
+    if (isKeyRefused(err)) {
+      const said = `The second-opinion model (${reviewer.label}) refused its key (${firstLine(err.message).slice(0, 200)}): the part was finished without its review. Set a new key for it in Settings → AI model.`
+      log(said)
+      onKeyRefused(said)
+      return null
+    }
     log(`Second opinion failed: ${err.message}`)
     return null
   }

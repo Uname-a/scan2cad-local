@@ -1050,5 +1050,8 @@
     "other": "{n} abweichend"
   },
   "{read} planes and axes read, {pairs} pairs": "{read} Ebenen und Achsen gelesen, {pairs} Paare",
-  "±{T} mm, the ideal: {pct} %": "±{T} mm, ideal: {pct} %"
+  "±{T} mm, the ideal: {pct} %": "±{T} mm, ideal: {pct} %",
+  "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "Für das KI-Modell ist <b>kein Schlüssel festgelegt</b>. Legen Sie unter Einstellungen → KI-Modell einen fest: Der Lauf macht dort weiter, wo er aufhörte, sein Prüfpunkt bleibt erhalten.",
+  "No key is set for the AI model.": "Für das KI-Modell ist kein Schlüssel festgelegt.",
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "Legen Sie unter Einstellungen → KI-Modell einen fest, oder schalten Sie das KI-Modell aus, um mit dem eingebauten Weg zu bauen."
 }

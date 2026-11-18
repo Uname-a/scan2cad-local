@@ -1100,5 +1100,8 @@
     "other": "{n} poza"
   },
   "{read} planes and axes read, {pairs} pairs": "odczytane płaszczyzny i osie: {read}, pary: {pairs}",
-  "±{T} mm, the ideal: {pct} %": "±{T} mm, idealnie: {pct} %"
+  "±{T} mm, the ideal: {pct} %": "±{T} mm, idealnie: {pct} %",
+  "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "<b>Nie ustawiono klucza</b> dla modelu AI. Ustaw go w Ustawienia → Model AI: przebieg wznowi się tam, gdzie się zatrzymał, jego punkt kontrolny zostaje.",
+  "No key is set for the AI model.": "Nie ustawiono klucza dla modelu AI.",
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "Ustaw go w Ustawienia → Model AI albo wyłącz model AI, aby budować wbudowaną metodą."
 }

@@ -1025,5 +1025,8 @@
     "other": "{n}개 범위 밖"
   },
   "{read} planes and axes read, {pairs} pairs": "평면과 축 {read}개 읽음, 쌍 {pairs}개",
-  "±{T} mm, the ideal: {pct} %": "±{T} mm(이상): {pct} %"
+  "±{T} mm, the ideal: {pct} %": "±{T} mm(이상): {pct} %",
+  "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "AI 모델에 <b>키가 설정되지 않았습니다</b>. 설정 → AI 모델에서 키를 설정하세요. 체크포인트가 유지되어 멈춘 곳부터 이어서 실행합니다.",
+  "No key is set for the AI model.": "AI 모델에 키가 설정되지 않았습니다.",
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "설정 → AI 모델에서 키를 설정하거나, AI 모델을 끄고 내장 방식으로 만드세요."
 }

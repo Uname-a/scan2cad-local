@@ -1025,5 +1025,8 @@
     "other": "{n} 件範囲外"
   },
   "{read} planes and axes read, {pairs} pairs": "平面と軸 {read} 件を読み取り、ペア {pairs} 組",
-  "±{T} mm, the ideal: {pct} %": "±{T} mm（理想）: {pct} %"
+  "±{T} mm, the ideal: {pct} %": "±{T} mm（理想）: {pct} %",
+  "<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.": "AIモデルの<b>キーが設定されていません</b>。設定 → AIモデルでキーを設定してください。チェックポイントは保持され、止まったところから再開します。",
+  "No key is set for the AI model.": "AIモデルのキーが設定されていません。",
+  "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "設定 → AIモデルでキーを設定するか、AIモデルをオフにして内蔵の方法で作成してください。"
 }

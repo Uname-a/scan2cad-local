@@ -18,7 +18,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   share within ±0.25 mm, the tolerable band, beside it.
 - **A refused API key stops the run** (AUDIT Q4), with what to do: set a new
   key in Settings → AI model, then pick up where it stopped. The built-in
-  route no longer builds the part in the model's place without a word.
+  route no longer builds the part in the model's place without a word. With
+  no key set at all, the run stops before it starts. The second-opinion
+  model's missing or refused key is said in the log and the report.
 
 - **Runs about as quick as before 0.6.0, the fit gain kept** (AUDIT O2).
   The scan is reduced to a third of the tolerance, not a quarter: half the

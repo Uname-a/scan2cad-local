@@ -424,7 +424,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, pieces = false, source = 'upload' }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, source = 'upload' }) {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-')
     const id = `${stamp}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
@@ -442,6 +442,8 @@ export class JobStore {
       checkAxes: checkAxes === true,
       // Export in the scan's own coordinates (scanframe.js): true or false, or null for the settings' choice.
       scanFrame: typeof scanFrame === 'boolean' ? scanFrame : null,
+      // Its and its files' names kept out of what the AI model reads (agent.js nameHider): true or false, or null for the settings' choice.
+      hideNames: typeof hideNames === 'boolean' ? hideNames : null,
       // Its scans are pieces of one part, merged into one before modelling (pieces.js).
       pieces: pieces === true,
       // A broken part (pipeline.js): rebuilt whole, or the missing piece alone with a fit clearance.
@@ -760,7 +762,7 @@ export class JobStore {
       // Room on the disk first: a run writes its outputs and a checkpoint holding the scan, about twice its inputs —
       // refused plainly now rather than failing part way with a full disk.
       checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, pieces: job.pieces === true, resume: job.resume === true }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, resume: job.resume === true }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run takes the hints as they are now; a change made later keeps the part's run as it was.

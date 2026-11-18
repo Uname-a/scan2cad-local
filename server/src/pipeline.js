@@ -528,6 +528,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
       maxSteps,
       maxCost,
       language: languageName(languageOf(s)),
+      // The part's and its files' names kept out of what the model reads (F9): the job's choice, else the settings'.
+      hideNames: job.hideNames ?? s.privacy?.hideNames === true,
       onTurnEnd: async (u) => {
         // Asked to pause (jobs.js pause): the checkpoint saved at this turn's end, whatever its count, then the run stopped
         // as a cancel stops it (the checkpoint kept). Not saved: the next turn's end tries again.
@@ -814,6 +816,7 @@ export async function runEdit(job, request, ctx) {
       fallback: fb?.llm ?? null,
       fallbackRefused: fb?.refused ?? null,
       job: { id: job.id, dir: job.dir, name: job.name },
+      hideNames: job.hideNames ?? s.privacy?.hideNames === true,
       maxSteps,
       maxCost: s.llm.maxCostUsd,
       language: languageName(languageOf(s)),

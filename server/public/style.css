@@ -403,3 +403,60 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .toast > span { flex: 1; }
 .toast button { flex: none; }
 .ask-dlg input { margin: 0; }
+
+/* ---- What was sent to the AI model (AUDIT F9) ---- */
+.sent-dlg { width: min(880px, 96vw); }
+.sent { display: grid; gap: var(--s2); padding: var(--s3) var(--s4) var(--s4); max-height: 86vh; overflow: auto; }
+.sent header { display: flex; align-items: center; gap: var(--s3); }
+.sent header h2 { margin: 0; flex: 1; }
+.sent > p { margin: 0; }
+.sent-sum p { margin: var(--s2) 0 0; }
+.sent-tools { display: flex; align-items: center; gap: var(--s2); }
+.sent-tools select { width: auto; font-size: var(--fs-s); padding: 4px 6px; }
+.sent-tools a.btn { margin-left: auto; font-size: var(--fs-xs); padding: 4px var(--s2); }
+.sent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-s); }
+.sent-list li { border-left: 3px solid var(--line); padding: 3px 0 3px var(--s2); min-width: 0; }
+.sent-list li.up { border-left-color: var(--accent); }
+.sent-list li.down { border-left-color: var(--ok); }
+.sent-list li.info { border-left-color: var(--warn); color: var(--dim); }
+.sent-list li.refused .what { color: var(--bad); }
+.sent-list li.run { border-left: 0; padding: var(--s3) 0 var(--s1); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s2); border-bottom: 1px solid var(--line); margin-bottom: var(--s1); }
+.sent-list li.run b { font-size: var(--fs-m); }
+.sent-list summary, .sent-row { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; }
+.sent-list summary { cursor: pointer; }
+.sent-list .dir { flex: none; width: 5.5em; font-size: var(--fs-xs); color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+.sent-list li.up .dir { color: var(--accent); }
+.sent-list li.down .dir { color: var(--ok); }
+.sent-list .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sent-list .size { flex: none; color: var(--dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sent-list details p { margin: var(--s1) 0; }
+.sent-text { margin: var(--s1) 0; padding: var(--s2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-s); font: var(--fs-xs)/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; }
+.sent-list .tag { font-size: var(--fs-xs); padding: 1px var(--s2); border-radius: 999px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+.sent-list .tag.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
+.sent-list .thumbs { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s1) 0 var(--s1) calc(5.5em + var(--s2)); }
+.sent-list figure { margin: 0; display: grid; gap: 2px; }
+.sent-list figure img { display: block; height: 84px; max-width: 160px; object-fit: cover; border-radius: var(--radius-s); border: 1px solid var(--line); background: #888; }
+.sent-list figure.not-sent img { opacity: .45; }
+.sent-list figcaption, .sent-list .no-pic { font-size: var(--fs-xs); color: var(--dim); }
+.sent-list[data-filter="up"] li:not([data-dir="up"]):not(.run),
+.sent-list[data-filter="down"] li:not([data-dir="down"]):not(.run),
+.sent-list[data-filter="pictures"] li:not([data-pics]):not(.run) { display: none; }
+
+/* ---- Settings → Report: the client's name and logo on the reports (AUDIT F13) ---- */
+.brand-logo { display: flex; gap: var(--s4); align-items: flex-start; flex-wrap: wrap; margin: var(--s2) 0; }
+.brand-box { flex: none; width: 180px; height: 84px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: var(--radius-s); background: #fff; padding: var(--s2); }
+.brand-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.brand-box .dim { color: #6b7280; }
+.brand-acts { flex: 1; min-width: 220px; }
+.brand-acts p { margin: var(--s1) 0 0; }
+/* The inspection report's head on paper, as the PDF has it: white in either theme. */
+.brand-preview { background: #fff; color: #1d2433; border: 1px solid var(--line); border-radius: var(--radius-s); padding: var(--s3) var(--s4); font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+.brand-preview .bp-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; min-height: 28px; }
+.brand-preview.bare .bp-brand { display: none; }
+.brand-preview .bp-brand img { max-height: 44px; max-width: 160px; object-fit: contain; }
+.brand-preview .bp-brand span { font-size: 17px; font-weight: 600; }
+.brand-preview .bp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s3); padding-bottom: 6px; border-bottom: 3px solid #2457c5; }
+.brand-preview .bp-kind { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: #2457c5; font-weight: 600; }
+.brand-preview .bp-name { font-size: 20px; font-weight: 700; }
+.brand-preview .bp-meta { font-size: 11px; color: #5b6475; }
+.report img.report-logo { display: block; max-height: 56px; max-width: 220px; object-fit: contain; margin: 0 0 var(--s2); background: #fff; border-radius: 4px; }

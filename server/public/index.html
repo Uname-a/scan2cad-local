@@ -59,6 +59,7 @@
         <option value="piece">Broken: make only the missing piece, to print</option>
       </select> <small class="dim">The AI model finds the break and rebuilds the part across it, from its symmetry, repeats and the walls round the gap.</small></label>
       <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece's broken face is set back by this from the break, so it fits against the part.</small></label>
+      <label class="row check"><input type="checkbox" id="next-hide"> <span>Keep this scan's file names out of what the AI model reads <small class="dim">(it reads "part" and "part.stl" instead)</small></span></label>
       <div class="eng">
         <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"></label>
         <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
@@ -155,6 +156,7 @@
               <button type="button" id="d-rename">Rename</button>
               <button type="button" id="d-retry">Build again</button>
               <button type="button" id="d-folder" hidden>Open folder</button>
+              <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
               <hr>
               <a id="d-diag" href="#" title="A zip for support: this part's log, the AI model's record of the run and the pictures it saw, the app's versions and settings, keys and tokens taken out. Nothing is sent.">Save diagnostics</a>
@@ -360,6 +362,7 @@
       <button type="button" role="tab" data-tab="reviewer" class="eng" aria-selected="false">Second opinion</button>
       <button type="button" role="tab" data-tab="pipeline" class="eng" aria-selected="false">Pipeline</button>
       <button type="button" role="tab" data-tab="inbox" aria-selected="false">Inbox</button>
+      <button type="button" role="tab" data-tab="report" aria-selected="false">Report</button>
       <button type="button" role="tab" data-tab="engine" class="eng" aria-selected="false">Engine</button>
       <button type="button" role="tab" data-tab="view" class="eng" aria-selected="false">3D view</button>
       <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
@@ -404,6 +407,7 @@
         <label id="s-effort-wrap">Effort (Claude) <select id="s-effort" data-i18n-skip><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
       </div>
       <label class="row check eng"><input type="checkbox" id="s-vision"> <span>Send pictures of the part (models that read images)</span></label>
+      <label class="row check"><input type="checkbox" id="s-hide-names"> <span>Keep file names out of what the model reads <small class="dim">(the part is called "part" and its scans "part.stl"; each scan can say otherwise under "Details for the next scan". A part's ⋯ menu shows what was sent.)</small></span></label>
       <div class="eng" id="f-wrap">
         <h3>Fallback model</h3>
         <label class="row check"><input type="checkbox" id="f-enabled"> <span>Carry on with a second model when this one fails</span></label>
@@ -455,6 +459,25 @@
       <p class="dim small">Point Revo Scan's export folder here. Each scan saved into it is processed automatically.</p>
     </section>
 
+    <section data-pane="report" role="tabpanel" hidden>
+      <p class="dim">Your company's name and logo at the head of each part's inspection report (the PDF) and its written report. Parts built or changed from now on carry them.</p>
+      <label>Company name <input id="b-company" maxlength="120" autocomplete="organization" placeholder="e.g. Northfield Precision Ltd"></label>
+      <div class="brand-logo">
+        <div class="brand-box" id="b-box"><img id="b-logo" alt="Your logo" hidden><span id="b-none" class="dim small">No logo</span></div>
+        <div class="brand-acts">
+          <div class="row"><button type="button" id="b-pick" class="ghost">Choose a logo…</button><button type="button" id="b-remove" class="ghost" hidden>Remove</button></div>
+          <input type="file" id="b-file" accept="image/png,image/jpeg,image/webp" hidden>
+          <p class="dim small">PNG, JPEG or WebP, up to 512 KB. Saved on this computer straight away, beside the settings.</p>
+          <p class="small bad-text" id="b-error" role="alert" hidden></p>
+        </div>
+      </div>
+      <h3>How the report's head looks</h3>
+      <div class="brand-preview" id="b-preview" aria-hidden="true">
+        <div class="bp-brand"><img id="b-prev-logo" alt="" hidden><span id="b-prev-co"></span></div>
+        <div class="bp-head"><div><div class="bp-kind">Inspection report</div><div class="bp-name" data-i18n-skip>bracket.stl</div></div><div class="bp-meta" data-i18n-skip>Scan2CAD Local</div></div>
+      </div>
+    </section>
+
     <section data-pane="engine" role="tabpanel" hidden>
       <label class="row check"><input type="checkbox" id="e-show"> <span>Show the engine window (watch the model work)</span></label>
       <label id="e-browser-wrap">Browser for the engine <input id="e-browser" placeholder="auto: Chrome or Edge"></label>
@@ -499,6 +522,24 @@
       <button type="button" id="s-save" class="primary">Save</button>
     </footer>
   </form>
+</dialog>
+
+<dialog id="sent-dlg" class="sent-dlg" aria-labelledby="sent-title">
+  <div class="sent">
+    <header><h2 id="sent-title">What was sent to the AI model</h2><button type="button" id="sent-close" class="ghost icon" aria-label="Close">✕</button></header>
+    <p class="dim small">Everything this part sent to the model's provider, in order: the app's instructions, the part's details, each answer from the tools, the pictures, and the notes the app added, each with its size. The model's own answers are shown too, marked as received.</p>
+    <div id="sent-sum" class="sent-sum"></div>
+    <div class="sent-tools">
+      <select id="sent-filter" aria-label="Show">
+        <option value="">Everything</option>
+        <option value="up">What was sent</option>
+        <option value="pictures">Pictures</option>
+        <option value="down">What the model answered</option>
+      </select>
+      <a id="sent-raw" class="btn ghost small" href="#" download>Download the record</a>
+    </div>
+    <ol id="sent-list" class="sent-list"></ol>
+  </div>
 </dialog>
 
 <dialog id="ask-dlg" class="ask-dlg">

@@ -5,12 +5,16 @@
 import fs from 'node:fs'
 import { describeHint } from './hints.js'
 import { nameOf } from './standards.js'
+import { reportBrand } from './settings.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
-export function renderReport(r) {
+/** brand: the client's company and logo at the head (AUDIT F13; settings.js reportBrand), the logo inside the file. */
+export function renderReport(r, { brand = null } = {}) {
   const f = r.agent?.finish
   const L = []
+  if (brand?.logo && /^image\/(png|jpeg|webp)$/.test(brand.logo.mime) && /^[A-Za-z0-9+/=]+$/.test(brand.logo.data)) L.push(`![${String(brand.company || 'Logo').replace(/[[\]\\]/g, '')}](data:${brand.logo.mime};base64,${brand.logo.data})`, '')
+  if (brand?.company) L.push(`**${brand.company.replace(/\*/g, '')}**`, '')
   L.push(`# ${r.name} — scan to CAD report`, '')
   const words = (s) => (s === 'done' ? 'met' : s === 'target_reached' ? 'target reached, verdict open' : 'not done')
   const verdict = r.status === 'changed' ? 'changed after the build' : words(r.status)
@@ -188,6 +192,6 @@ export function renderReport(r) {
   return `${L.join('\n')}\n`
 }
 
-export function writeReport(file, result) {
-  fs.writeFileSync(file, renderReport(result))
+export function writeReport(file, result, { brand = reportBrand() } = {}) {
+  fs.writeFileSync(file, renderReport(result, { brand }))
 }

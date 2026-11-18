@@ -1616,6 +1616,8 @@ function renderDetailHead() {
   // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
   $('#d-retry').hidden = busy || job.status === 'waiting'
   $('#d-delete').hidden = job.status === 'running'
+  // What was sent to the AI model (F9): for a part an AI model has worked on.
+  $('#d-sent').hidden = !(job.usage || job.spent || /agent/.test(job.result?.route ?? ''))
   $('#d-dots').hidden = [...document.querySelectorAll('#d-dots .menu-list > button')].every((b) => b.hidden)
   diagLinks(job)
   $('#d-wait').hidden = job.status !== 'waiting'
@@ -1799,6 +1801,12 @@ function mdToHtml(md) {
   const lines = md.split('\n')
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
+    const logo = l.match(/^!\[([^\]]*)\]\((data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+)\)$/)
+    if (logo) {
+      // The client's logo at the report's head (F13): a picture inside the file, nothing fetched.
+      out.push(`<img class="report-logo" src="${logo[2]}" alt="${esc(logo[1])}">`)
+      continue
+    }
     if (/^#{1,3} /.test(l)) {
       const n = l.match(/^#+/)[0].length + 1
       out.push(`<h${n}>${inline(l.replace(/^#+ /, ''))}</h${n}>`)
@@ -1817,6 +1825,150 @@ function mdToHtml(md) {
     } else if (l.trim()) out.push(`<p>${inline(l)}</p>`)
   }
   return out.join('')
+}
+
+// ------------------------------------------------------------------ what was sent to the AI model (AUDIT F9)
+// The part's record of its AI model runs (server transcript.js), for a client who must know what left the
+// building: what went to the model's provider, in order and with sizes, the pictures (served from /seen/),
+// the model's answers marked as received, and whether the part's file names were kept out.
+const sentDlg = $('#sent-dlg')
+const charsText = (n) => (n == null ? '—' : n >= 1e6 ? t('{n} M characters', { n: (n / 1e6).toFixed(1) }) : n >= 1000 ? t('{n} k characters', { n: (n / 1000).toFixed(1) }) : tn(n, '{n} character', '{n} characters'))
+const sentPre = (text) => (text ? `<pre class="sent-text">${esc(text)}</pre>` : '')
+/** One line of the record: sent (up), received (down), or the run's own news (info). */
+function sentLine(dir, title, size, body = '', cls = '') {
+  const tag = dir === 'up' ? t('Sent') : dir === 'down' ? t('Received') : ''
+  const head = `${tag ? `<span class="dir">${esc(tag)}</span>` : ''}<span class="what">${esc(title)}</span>${size ? `<span class="size">${esc(size)}</span>` : ''}`
+  return `<li class="${dir} ${cls}" data-dir="${dir}">${body ? `<details><summary>${head}</summary>${body}</details>` : `<div class="sent-row">${head}</div>`}</li>`
+}
+function sentPictures(jobId, pictures, dir = 'up') {
+  const sentN = pictures.filter((p) => p.sent).length
+  const bytes = pictures.filter((p) => p.sent).reduce((n, p) => n + (p.bytes ?? 0), 0)
+  const title = sentN === pictures.length ? tn(sentN, '{n} picture', '{n} pictures') : t('{sent} of {n} pictures', { sent: sentN, n: pictures.length })
+  const thumbs = pictures
+    .map((p) => {
+      const cap = `${p.bytes ? fmtSize(p.bytes) : ''}${p.sent ? '' : ` · ${t('kept here, not sent')}`}`
+      const img = p.file ? `<a href="/api/jobs/${encodeURIComponent(jobId)}/seen/${encodeURIComponent(p.file)}" target="_blank" rel="noopener"><img loading="lazy" src="/api/jobs/${encodeURIComponent(jobId)}/seen/${encodeURIComponent(p.file)}" alt="${esc(t('A picture of the part'))}"></a>` : `<span class="no-pic">${esc(t('not kept'))}</span>`
+      return `<figure class="${p.sent ? '' : 'not-sent'}">${img}<figcaption>${esc(cap)}</figcaption></figure>`
+    })
+    .join('')
+  return `<li class="${dir} pics" data-dir="${dir}" data-pics><div class="sent-row"><span class="dir">${esc(dir === 'up' ? t('Sent') : '')}</span><span class="what">${esc(title)}</span><span class="size">${esc(bytes ? fmtSize(bytes) : '')}</span></div><div class="thumbs">${thumbs}</div></li>`
+}
+function sentRun(run, i, jobId) {
+  const s = run.start
+  const L = []
+  if (s) {
+    const when = s.t ? new Date(s.t).toLocaleString() : ''
+    const names = s.hiddenNames ? `<span class="tag on">${esc(t('File names kept out'))}</span>` : `<span class="tag">${esc(t('File names as they are'))}</span>`
+    L.push(`<li class="run" data-dir="run"><b>${esc(s.instruction ? t('A change asked for') : t('The build'))}</b><span class="dim">${esc([when, s.model].filter(Boolean).join(' · '))}</span>${names}</li>`)
+  } else {
+    L.push(`<li class="run" data-dir="run"><b>${esc(i ? t('Run {n}', { n: i + 1 }) : t('The build'))}</b><span class="dim small">${esc(t("Recorded before the app kept everything it sent: the app's instructions, the part's details and its notes are not in this part of the record; the tool answers and pictures are."))}</span></li>`)
+  }
+  let turn = 0
+  let req = null
+  for (const it of run.items) {
+    if (it.kind === 'system') L.push(sentLine('up', t("The app's instructions to the model"), charsText(it.chars), sentPre(it.text) + (s?.tools?.length ? `<p class="dim small">${esc(t('With the tools it may call: {tools}.', { tools: s.tools.join(', ') }))}${s.toolsChars ? ` ${esc(charsText(s.toolsChars))}` : ''}</p>` : '')))
+    else if (it.kind === 'opening') L.push(sentLine('up', t("The part's details: the opening message"), charsText(it.chars), sentPre(it.text)))
+    else if (it.kind === 'request') req = it
+    else if (it.kind === 'reply') {
+      turn++
+      const calls = it.calls.map((c) => c.label).join(', ')
+      const u = it.usage
+      const size = u ? t('{in} tokens in, {out} out', { in: u.input != null ? Number(u.input).toLocaleString() : '—', out: u.output != null ? Number(u.output).toLocaleString() : '—' }) : charsText(it.chars)
+      const reqLine = req ? `<p class="dim small">${esc(req.images ? t('Its request carried {chars} and {n} pictures: the instructions and the whole conversation so far.', { chars: charsText(req.chars), n: req.images }) : t('Its request carried {chars}: the instructions and the whole conversation so far.', { chars: charsText(req.chars) }))}</p>` : ''
+      L.push(sentLine('down', calls ? t('Turn {n}: the model called {calls}', { n: turn, calls }) : t('Turn {n}: the model wrote', { n: turn }), size, sentPre(it.text) + reqLine))
+      req = null
+    } else if (it.kind === 'result') {
+      const cut = it.text.length < it.chars ? `<p class="dim small">${esc(t('The record keeps the first {kept}; all {sent} were sent.', { kept: charsText(it.text.length), sent: charsText(it.chars) }))}</p>` : it.atLeast ? `<p class="dim small">${esc(t('The record keeps the first {kept}; more may have been sent.', { kept: charsText(it.text.length) }))}</p>` : ''
+      L.push(sentLine('up', it.isError ? t('{tool}: refused, and why', { tool: it.tool }) : t('{tool}: its answer', { tool: it.tool }), `${it.atLeast ? '≥ ' : ''}${charsText(it.chars)}`, sentPre(it.text) + cut, it.isError ? 'refused' : ''))
+    } else if (it.kind === 'pictures') L.push(sentPictures(jobId, it.pictures))
+    else if (it.kind === 'note') L.push(sentLine('up', it.handoverAsk ? t("The app's note: the model's context was full, so it was asked for a handover") : t("The app's note"), charsText(it.chars), sentPre(it.text)))
+    else if (it.kind === 'handover') L.push(sentLine('up', t("The model's handover, sent back with the part's details to start a fresh context"), charsText(it.chars), sentPre(it.text)))
+    else if (it.kind === 'reviewer') {
+      L.push(sentLine('up', t('To the second-opinion model, {model}', { model: it.model ?? '' }), charsText(it.chars), sentPre(it.system) + sentPre(it.text)))
+      if (it.pictures?.length) L.push(sentPictures(jobId, it.pictures))
+    } else if (it.kind === 'reviewerReply') L.push(sentLine('down', t('The second opinion'), charsText(it.chars), sentPre(it.text)))
+    else if (it.kind === 'fallback') L.push(sentLine('info', t('{from} failed ({reason}): {to} carried on from here, with the conversation so far', { from: it.from ?? '', reason: it.reason ?? '', to: it.to ?? '' }), ''))
+    else if (it.kind === 'overflow') L.push(sentLine('info', t("The model's context overflowed: the conversation was shortened"), ''))
+  }
+  return L.join('')
+}
+async function openSent(jobId) {
+  let d
+  try {
+    d = await api(`/api/jobs/${encodeURIComponent(jobId)}/transcript`)
+  } catch (err) {
+    return fail(err)
+  }
+  const n = d.totals
+  const names = !d.runs.length ? '—' : n.hiddenNames ? t('Kept out') : d.runs.every((r) => r.start && !r.start.hiddenNames) ? t('As they are') : t('Kept out in some runs')
+  $('#sent-sum').innerHTML = d.runs.length
+    ? `<div class="stats">${stat(t('Requests to the model'), String(n.requests))}${stat(t('Text sent'), charsText(n.sentChars))}${stat(t('Pictures sent'), n.pictures ? `${n.pictures} · ${fmtSize(n.pictureBytes)}` : '0')}${stat(t('File names'), names)}</div>` +
+      `<p class="dim small">${esc(n.requestKnown && n.requestChars ? t('Each piece is counted once above. Each request carries the instructions and the whole conversation so far: {chars} went to the provider in all.', { chars: charsText(n.requestChars) }) : t('Each piece is counted once above; each request carries the instructions and the whole conversation so far.'))}${n.picturesKept ? ` ${esc(tn(n.picturesKept, '{n} picture was kept here and not sent.', '{n} pictures were kept here and not sent.'))}` : ''}${d.cut ? ` ${esc(t('The record is long: only its last part is shown.'))}` : ''}</p>`
+    : `<p>${esc(d.found ? t('Nothing was sent.') : t('No record: no AI model has worked on this part, or its record was cleaned up.'))}</p>`
+  $('#sent-list').innerHTML = d.runs.map((r, i) => sentRun(r, i, jobId)).join('')
+  $('#sent-raw').hidden = !d.found
+  $('#sent-raw').href = `/api/jobs/${encodeURIComponent(jobId)}/transcript?download`
+  $('#sent-filter').value = ''
+  $('#sent-list').dataset.filter = ''
+  if (!sentDlg.open) sentDlg.showModal()
+}
+$('#sent-filter').onchange = () => ($('#sent-list').dataset.filter = $('#sent-filter').value)
+$('#sent-close').onclick = () => sentDlg.close()
+$('#d-sent').onclick = () => detail && openSent(detail.job.id)
+
+// ------------------------------------------------------------------ Settings → Report (AUDIT F13)
+// The client's company and logo at the head of the inspection PDF and the report. The name is saved with the
+// rest of the settings; the logo straight away, checked by the service (an image, 512 KB at most).
+const LOGO_MAX = 512 * 1024
+function fillBrand() {
+  $('#b-company').value = state.settings.report?.company ?? ''
+  $('#b-error').hidden = true
+  showLogo(Boolean(state.settings.report?.logo))
+}
+function showLogo(has) {
+  const src = has ? `/api/settings/logo?at=${Date.now()}` : ''
+  for (const img of [$('#b-logo'), $('#b-prev-logo')]) {
+    img.hidden = !has
+    if (has) img.src = src
+    else img.removeAttribute('src')
+  }
+  $('#b-none').hidden = has
+  $('#b-remove').hidden = !has
+  brandPreview()
+}
+function brandPreview() {
+  const company = $('#b-company').value.trim()
+  $('#b-prev-co').textContent = company
+  $('#b-preview').classList.toggle('bare', !company && $('#b-prev-logo').hidden)
+}
+function logoError(msg) {
+  $('#b-error').textContent = msg
+  $('#b-error').hidden = false
+}
+$('#b-company').addEventListener('input', brandPreview)
+$('#b-pick').onclick = () => $('#b-file').click()
+$('#b-file').onchange = async () => {
+  const f = $('#b-file').files[0]
+  $('#b-file').value = ''
+  if (!f) return
+  $('#b-error').hidden = true
+  if (f.size > LOGO_MAX) return logoError(t('The logo is larger than 512 KB. Save it smaller (a few hundred pixels wide is plenty).'))
+  try {
+    const view = await api('/api/settings/logo', { method: 'PUT', body: f, headers: { 'Content-Type': 'application/octet-stream' } })
+    state.settings.report = view.report
+    showLogo(true)
+  } catch (err) {
+    logoError(err.message)
+  }
+}
+$('#b-remove').onclick = async () => {
+  try {
+    const view = await api('/api/settings/logo', { method: 'DELETE' })
+    state.settings.report = view.report
+    showLogo(false)
+  } catch (err) {
+    logoError(err.message)
+  }
 }
 
 // ------------------------------------------------------------------ dropping files
@@ -1885,6 +2037,7 @@ async function submitFiles(fileList) {
   const units = $('#next-units').value || null
   const checkAxes = $('#next-axes').checked
   const scanFrame = $('#next-frame').checked
+  const hideNames = $('#next-hide').checked
   const mode = $('#next-broken').value
   const broken = mode ? { mode, clearanceMm: Number($('#next-clearance').value) } : null
   // Pieces of one part (its top and its underside, say): one job with every file, merged before modelling (server pieces.js).
@@ -1892,7 +2045,7 @@ async function submitFiles(fileList) {
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
     const group = pieces ? files : [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, pieces }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces }) })
     const u = { name: scan.name, loaded: 0, total: group.reduce((s, f) => s + f.size, 0) }
     uploads.set(job.id, u)
     await refresh()
@@ -1930,6 +2083,7 @@ async function submitFiles(fileList) {
   $('#next-axes').checked = false
   $('#next-pieces').checked = false
   $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
+  $('#next-hide').checked = state.settings?.privacy?.hideNames === true
   $('#next-details').open = false
   await refresh()
   if (selected) select(selected)
@@ -2158,6 +2312,7 @@ function openSettings(tab = 'model') {
   $('#s-spend').value = s.llm.maxCostUsd ?? 5
   $('#s-effort').value = s.llm.effort
   $('#s-vision').checked = s.llm.vision
+  $('#s-hide-names').checked = s.privacy?.hideNames === true
   $('#s-datadir').textContent = state.configDir
   $('#r-enabled').checked = s.reviewer.enabled
   $('#r-model').value = s.reviewer.model
@@ -2188,6 +2343,7 @@ function openSettings(tab = 'model') {
   $('#s-saved').textContent = ''
   showProviderFields()
   fillLanguages()
+  fillBrand()
   fillCleanup()
   setTab(tab)
   snapshot = collectSettings()
@@ -2372,6 +2528,8 @@ function collectSettings() {
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim() },
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value },
+    privacy: { hideNames: $('#s-hide-names').checked },
+    report: { company: $('#b-company').value.trim() },
     cleanup: cleanupRules(),
     keys: { [prov]: { apiKey: $('#s-key').value, baseUrl: $('#s-base').value.trim() } },
   }
@@ -2613,6 +2771,7 @@ try {
 }
 applyMouseStyle()
 $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
+$('#next-hide').checked = state.settings?.privacy?.hideNames === true
 connect()
 setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)
 // A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.

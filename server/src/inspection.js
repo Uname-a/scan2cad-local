@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { sectionSvg } from './sections.js'
 import { mark } from '../public/i18n.js'
 import { translatorFor } from './locale.js'
+import { reportBrand } from './settings.js'
 
 const VERSION = (() => {
   try {
@@ -73,14 +74,18 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 ul { margin: 4px 0 0; padding-left: 16px; } li { margin: 2px 0; }
 .warning { color: var(--bad); }
 .built { color: var(--dim); font-size: 8.5pt; margin: 6px 0 0; }
+.brand { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; min-height: 10mm; }
+.brand img { max-height: 16mm; max-width: 60mm; object-fit: contain; display: block; }
+.brand .co { font-size: 12.5pt; font-weight: 600; letter-spacing: -0.01em; }
 `
 
 /**
  * The report's page: result is the job's result.json, outDir its output
  * folder (for the pictures), base the files' common name, lang the app's
  * language (src/locale.js). What the AI model wrote stays as it wrote it.
+ * brand: the client's company and logo at its head (AUDIT F13; settings.js reportBrand), or null.
  */
-export function renderInspection(r, { outDir, base, sections = [], lang = 'en' }) {
+export function renderInspection(r, { outDir, base, sections = [], lang = 'en', brand = null }) {
   const { t, tn } = translatorFor(lang)
   const T = r.tolerance?.T
   const rv = r.review ?? {}
@@ -101,6 +106,11 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en' }
     }
   }
   H.push(`<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(t('{name} — inspection report', { name: r.name }))}</title><style>${CSS}</style></head><body>`)
+  // The report under the client's name: their logo and company above the title (F13).
+  if (brand?.company || brand?.logo) {
+    const logo = brand.logo && /^image\/(png|jpeg|webp)$/.test(brand.logo.mime) && /^[A-Za-z0-9+/=]+$/.test(brand.logo.data) ? `<img src="data:${brand.logo.mime};base64,${brand.logo.data}" alt="${esc(brand.company || t('Logo'))}">` : ''
+    H.push(`<div class="brand">${logo}${brand.company ? `<span class="co">${esc(brand.company)}</span>` : ''}</div>`)
+  }
   H.push(`<div class="head"><div><div class="kind">${esc(t('Inspection report'))}</div><h1>${esc(r.name)}</h1></div><div class="meta">${esc(when)}<br>${esc(t('Scan: {file}', { file: r.scanFile }))}<br>Scan2CAD Local ${esc(VERSION)}</div></div>`)
 
   // The numbers that say whether the part holds to the scan.
@@ -202,9 +212,10 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en' }
 /**
  * The report written as a PDF beside the part, printed by the page host;
  * the HTML is kept instead when nothing can print it. Returns { file, pdf }.
+ * brand: the client's company and logo, as Settings → Report has them unless given.
  */
-export async function writeInspection({ result, outDir, base, printPdf, log = () => {}, sections = [], lang = 'en' }) {
-  const html = renderInspection(result, { outDir, base, sections, lang })
+export async function writeInspection({ result, outDir, base, printPdf, log = () => {}, sections = [], lang = 'en', brand = reportBrand() }) {
+  const html = renderInspection(result, { outDir, base, sections, lang, brand })
   const htmlFile = path.join(outDir, `${base}_inspection.html`)
   const pdfFile = path.join(outDir, `${base}_inspection.pdf`)
   fs.writeFileSync(htmlFile, html)

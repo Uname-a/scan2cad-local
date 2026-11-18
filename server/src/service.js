@@ -25,7 +25,8 @@ import os from 'node:os'
 import { pipeline as streamPipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 import { HOST, PORT, JOBS_DIR, PUBLIC_DIR, DATA_DIR, ENGINE_DIR, INBOX_DIR, CONFIG_DIR } from './config.js'
-import { Settings } from './settings.js'
+import { Settings, LOGO_MAX_BYTES } from './settings.js'
+import { readTranscript } from './transcript.js'
 import { Engine } from './engine.js'
 import { JobStore } from './jobs.js'
 import { Inbox } from './inbox.js'
@@ -170,6 +171,18 @@ async function readJson(req, limit = 1e6) {
   } catch {
     throw Object.assign(new Error('The body is not valid JSON.'), { status: 400 })
   }
+}
+
+/** A body's bytes as they came, limit bytes at most (413 past it). */
+async function readBytes(req, limit) {
+  let size = 0
+  const chunks = []
+  for await (const c of req) {
+    size += c.length
+    if (size > limit) throw Object.assign(new Error('Body too large'), { status: 413 })
+    chunks.push(c)
+  }
+  return Buffer.concat(chunks)
 }
 
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i
@@ -412,6 +425,26 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       if (inboxError) return send(res, 400, { error: `The inbox folder ${folder} could not be opened: ${inboxError}` })
       return send(res, 200, view)
     }
+    // The reports' logo (AUDIT F13): PUT the picture's bytes, checked (settings.js logoKind) and kept in the config
+    // folder; GET it back for Settings to show; DELETE it.
+    if (p === '/api/settings/logo') {
+      if (m === 'PUT') {
+        try {
+          return send(res, 200, settings.setLogo(await readBytes(req, LOGO_MAX_BYTES)))
+        } catch (err) {
+          if (err.status === 413) return send(res, 413, { error: `The logo is larger than ${LOGO_MAX_BYTES / 1024} KB. Save it smaller (a few hundred pixels wide is plenty).` })
+          if (err.code === 'logo') return send(res, 400, { error: err.message })
+          throw err
+        }
+      }
+      if (m === 'DELETE') return send(res, 200, settings.clearLogo())
+      if (m === 'GET') {
+        const logo = settings.logo()
+        if (!logo) return send(res, 404, 'Not found')
+        res.writeHead(200, { 'Content-Type': logo.mime, 'Content-Length': logo.data.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+        return res.end(logo.data)
+      }
+    }
     if (p === '/api/models' && m === 'GET') {
       const provider = url.searchParams.get('provider') || settings.get().llm.provider
       try {
@@ -530,7 +563,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     }
     if (p === '/api/jobs' && m === 'POST') {
       const b = await readJson(req)
-      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, pieces: b.pieces === true })))
+      return send(res, 200, jobs.summary(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true })))
     }
     // "Try it with a sample part" (sample.js): a job made from the synthetic plate, and started.
     if (p === '/api/sample' && m === 'POST') {
@@ -721,6 +754,19 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    // What was sent to the AI model, in order and with sizes (AUDIT F9, transcript.js); the pictures come from /seen/.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/transcript$/)
+    if (mm && m === 'GET') {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job.' })
+      // ?download: the record itself, as the app wrote it, for the client to keep.
+      if (url.searchParams.has('download')) {
+        const f = path.join(jobs.dirOf(mm[1]), 'agent', 'transcript.jsonl')
+        if (!fs.existsSync(f)) return send(res, 404, 'Not found')
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': `attachment; filename="${mm[1]}-sent-to-the-model.jsonl"` })
+        return fs.createReadStream(f).pipe(res)
+      }
+      return send(res, 200, readTranscript(jobs.dirOf(mm[1])))
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/out\/(.+)$/)
     if (mm && m === 'GET') {

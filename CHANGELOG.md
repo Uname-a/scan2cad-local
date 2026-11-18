@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **What was sent to the AI model** (AUDIT F9). A part's ⋯ menu shows
+  everything its runs sent to the model's provider, in order and with
+  sizes: the app's instructions, the part's details, each tool answer,
+  each picture (and those kept back), the app's own notes, and what went
+  to a second-opinion model, with the model's answers marked as received;
+  the record itself can be downloaded. A new setting, also per scan,
+  keeps file names out of what the model reads: the part is "part", its
+  scans "part.stl", its folder "<job>". The viewer says when it was on.
+- **Reports under your company's name** (AUDIT F13). Settings → Report
+  takes your company's name and logo (PNG, JPEG or WebP, up to 512 KB);
+  the inspection PDF and the written report carry them at their head.
+
 - **A part's files drag out of the window, and its STEP opens in your CAD
   program** (AUDIT U14). In the desktop app, drag Save STEP or any line of
   More files into FreeCAD, Fusion, SolidWorks, a folder or an e-mail: the

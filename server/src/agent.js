@@ -15,6 +15,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import os from 'node:os'
 import { fallbackReason } from './llm.js'
 
 export const BLOCKED_TOOLS = new Set(['scan_open', 'session_reset', 'project_load', 'bananascan_open', 'deviation_open_reference', 'flat_open_image'])
@@ -322,6 +323,72 @@ export function guardArgs(tool, args, jobDir) {
 }
 
 /**
+ * The part's and its files' names kept out of what the model reads (AUDIT F9, settings privacy.hideNames): in the
+ * opening message, every tool answer and the second opinion's, the part is "part" and its files "part.stl",
+ * "part-2.ply"… (each name's stem in turn, its extension kept), the job's folder "<job>" and the home folder "~".
+ * A file or folder the model names in a call (pathsIn) has them put back, so its reads and writes still find their
+ * files. Names under 3 characters are left: they would replace parts of words. Exported for its tests.
+ */
+export function nameHider(job, home = os.homedir()) {
+  const stemOf = (f) => String(f).replace(/\.[^.\s]{1,8}$/, '').trim()
+  const stems = [stemOf(job.name)]
+  try {
+    for (const d of fs.readdirSync(path.join(job.dir, 'input'), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) if (d.isFile()) stems.push(stemOf(d.name))
+  } catch {
+    /* no inputs */
+  }
+  const neutral = new Map() // lower-case real stem → neutral
+  const real = new Map() // neutral → real stem
+  let numbered = 0
+  // The part's own name first; then the shorter first, so a file made from another (x.closed.ply from x.stl) follows it.
+  for (const s of [stems[0], ...stems.slice(1).sort((a, b) => a.length - b.length)]) {
+    const key = s.toLowerCase()
+    if (s.length < 3 || /^part(-\d+)?$/i.test(s) || neutral.has(key)) continue
+    // The part's own name is "part" (its first file's, when its own is too short); a name made from another keeps
+    // the rest of it ("part.closed"); each other name a number of its own.
+    const from = [...neutral.keys()].find((k) => key.startsWith(`${k}.`))
+    const n = from ? `${neutral.get(from)}${s.slice(from.length)}` : numbered++ === 0 ? 'part' : `part-${numbered}`
+    neutral.set(key, n)
+    if (!real.has(n)) real.set(n, s)
+  }
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const bounded = (alts) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alts.join('|')})(?![\\p{L}\\p{N}])`, 'giu')
+  const names = neutral.size ? bounded([...neutral.keys()].sort((a, b) => b.length - a.length).map(reEsc)) : null
+  // A folder as it is, with forward slashes, and inside JSON text (its backslashes doubled).
+  const forms = (dir) => (dir ? [...new Set([dir, dir.replace(/\\/g, '/'), dir.replace(/\\/g, '\\\\')])].sort((a, b) => b.length - a.length) : [])
+  const folders = [...forms(path.resolve(job.dir)).map((f) => [f, '<job>']), ...forms(home).map((f) => [f, '~'])]
+  const folderRe = folders.length ? new RegExp(folders.map(([f]) => reEsc(f)).join('|'), process.platform === 'win32' ? 'gi' : 'g') : null
+  const folderOf = (m) => folders.find(([f]) => (process.platform === 'win32' ? f.toLowerCase() === m.toLowerCase() : f === m))?.[1] ?? m
+  const hide = (text) => {
+    if (typeof text !== 'string' || !text) return text
+    let out = folderRe ? text.replace(folderRe, folderOf) : text
+    if (names) out = out.replace(names, (m) => neutral.get(m.toLowerCase()) ?? m)
+    return out
+  }
+  const backRe = real.size ? bounded([...real.keys()].sort((a, b) => b.length - a.length).map((n) => `${reEsc(n)}(?=\\.\\w)`)) : null
+  const back = (v) => {
+    let out = v.replace(/^<job>(?=$|[\\/])/, () => path.resolve(job.dir)).replace(/^~(?=$|[\\/])/, () => home)
+    if (backRe) out = out.replace(backRe, (m) => real.get(m.toLowerCase()) ?? m)
+    return out
+  }
+  /** A call's arguments with each file or folder put back as it really is; the rest as the model wrote it. */
+  const reveal = (args) => {
+    if (args === null || typeof args !== 'object') return args
+    const copy = structuredClone(args)
+    const walk = (o, depth = 0) => {
+      if (depth > 32 || o === null || typeof o !== 'object') return
+      for (const [k, v] of Object.entries(o)) {
+        if (typeof v === 'string' && PATH_KEYS.has(k)) o[k] = back(v)
+        else walk(v, depth + 1)
+      }
+    }
+    walk(copy)
+    return copy
+  }
+  return { hide, reveal, names: real.size }
+}
+
+/**
  * The person reads the app in this language: the notes they see written in it.
  * Tool calls, names and numbers stay as they are. Nothing for English.
  */
@@ -366,9 +433,18 @@ export async function runAgent(opts) {
   let fallback = opts.fallback ?? null
   let switched = null
   let toldRefused = false
-  const opening = { role: 'user', content: [{ type: 'text', text: opts.context }] }
+  // The part's and its files' names kept out of what is sent (F9): the opening, every answer and the second opinion's through hide.
+  const hider = opts.hideNames ? nameHider(job) : null
+  const hide = hider?.hide ?? ((text) => text)
+  const opening = { role: 'user', content: [{ type: 'text', text: hide(opts.context) }] }
   let messages = [opening]
-  let chars = opts.context.length
+  let chars = opening.content[0].text.length
+  // What was sent, for the viewer (F9): the run's start with its system prompt and opening as sent, and each note the app adds.
+  record({ start: { model: llm.label, instruction: Boolean(opts.instruction), hiddenNames: Boolean(hider), vision: Boolean(llm.vision), system, context: opening.content[0].text, tools: tools.map((x) => x.name), toolsChars: JSON.stringify(tools).length } })
+  const say = (text) => {
+    messages.push({ role: 'user', content: [{ type: 'text', text }] })
+    record({ user: text })
+  }
   let finish = null
   let warnedLow = false
   // The spend limit (opts.maxCost, US dollars for this run): warned at 80 %, stopped at it.
@@ -538,6 +614,7 @@ export async function runAgent(opts) {
       role: 'user',
       content: [{ type: 'text', text: 'Your context is nearly full and will be reset. Write a handover for yourself: the part, T, the plan and regions, every feature built and what it fixed, the last review numbers, what is inferred and why, decisions taken, and the next steps. Plain text, no tool calls.' }],
     }
+    record({ user: ask.content[0].text, handoverAsk: true })
     let text = null
     for (const level of overflowed ? [1, 2] : [0, 1, 2]) {
       const asked = [...shrinkHistory(messages, level), ask]
@@ -581,37 +658,27 @@ export async function runAgent(opts) {
       }
       if (maxCost && usage.costKnown && !warnedCost && !warnedLow && usage.cost >= 0.8 * maxCost) {
         warnedCost = true
-        messages.push({
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: opts.instruction
-                ? `Spend: $${usage.cost.toFixed(2)} of the $${maxCost.toFixed(2)} limit used. Wrap up now: the part one valid solid (reverse_body_check), one reverse_body_review, then finish with what you changed.`
-                : `Spend: $${usage.cost.toFixed(2)} of the $${maxCost.toFixed(2)} limit used. Stop adding features and wrap up now: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.`,
-            },
-          ],
-        })
+        say(
+          opts.instruction
+            ? `Spend: $${usage.cost.toFixed(2)} of the $${maxCost.toFixed(2)} limit used. Wrap up now: the part one valid solid (reverse_body_check), one reverse_body_review, then finish with what you changed.`
+            : `Spend: $${usage.cost.toFixed(2)} of the $${maxCost.toFixed(2)} limit used. Stop adding features and wrap up now: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.`,
+        )
       }
       // Warned with room to finish properly: a review, the verdict closed, finish.
       if (!warnedLow && left <= Math.max(10, Math.round(maxSteps * 0.15))) {
         warnedLow = true
-        messages.push({
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: opts.instruction
-                ? `Budget: ${left} turns left. Wrap up: the part one valid solid (reverse_body_check), one reverse_body_review, then finish with what you changed.`
-                : `Budget: ${left} turns left. Stop adding features and wrap up: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.`,
-            },
-          ],
-        })
+        say(
+          opts.instruction
+            ? `Budget: ${left} turns left. Wrap up: the part one valid solid (reverse_body_check), one reverse_body_review, then finish with what you changed.`
+            : `Budget: ${left} turns left. Stop adding features and wrap up: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.`,
+        )
       }
       // Not straight after a handover: a fresh context over the line (a long opening) would hand over every turn.
       if (chars > limits.contextChars && messages.length > 3) await handOver()
 
       let r
+      // The request's size as sent: each request carries the system prompt, the tools and the whole history (F9).
+      const sent = { chars: system.length + historyChars(messages), images: messages.reduce((n, m) => n + (m.images?.length ?? 0), 0) }
       try {
         r = await askModel({ system, messages, tools, signal })
         overflows = 0
@@ -629,7 +696,7 @@ export async function runAgent(opts) {
       const assistant = { role: 'assistant', text: r.text, toolCalls: r.toolCalls, raw: r.raw }
       messages.push(assistant)
       chars += (r.text?.length ?? 0) + JSON.stringify(r.toolCalls).length
-      record({ assistant: r.text, toolCalls: r.toolCalls, usage: r.usage })
+      record({ assistant: r.text, toolCalls: r.toolCalls, usage: r.usage, model: active.label, sent })
       if (r.text?.trim()) {
         onEvent({ type: 'thought', text: r.text.trim().slice(0, 2000) })
         thoughts.push(r.text.trim())
@@ -638,7 +705,7 @@ export async function runAgent(opts) {
 
       if (!r.toolCalls.length) {
         // A turn with no tool call: nudge once toward tools or finish.
-        messages.push({ role: 'user', content: [{ type: 'text', text: 'Nobody reads the chat during the run. Continue with tool calls, or call finish if you are done.' }] })
+        say('Nobody reads the chat during the run. Continue with tool calls, or call finish if you are done.')
         chars += 100
         continue
       }
@@ -651,12 +718,13 @@ export async function runAgent(opts) {
         const label = call.name === 'banana' ? call.args?.tool : call.name === 'banana_batch' ? `batch(${(call.args?.calls ?? []).map((c) => c.tool).join(', ')})` : call.name
         onEvent({ type: 'tool', name: label, args: call.name === 'banana' ? call.args?.arguments : undefined })
         const t0 = Date.now()
-        const out = await execTool(call)
-        out.content = clip(out.content, out.clipAs ?? 'answer', Math.max(MIN_RESULT_CHARS, Math.min(limits.resultChars, room)))
+        // The model's neutral names put back in the files it names (F9); the record keeps its call as it wrote it.
+        const out = await execTool(hider ? { ...call, args: hider.reveal(call.args) } : call)
+        out.content = clip(hide(out.content), out.clipAs ?? 'answer', Math.max(MIN_RESULT_CHARS, Math.min(limits.resultChars, room)))
         room -= out.content.length
         trail.push({ label, isError: Boolean(out.isError) })
         if (label === 'reverse_body_review' && !out.isError) lastReview = out.content
-        record({ tool: call.name, args: call.args, ms: Date.now() - t0, isError: Boolean(out.isError), result: out.content.slice(0, 4000), images: out.images?.length ?? 0 })
+        record({ tool: call.name, args: call.args, ms: Date.now() - t0, isError: Boolean(out.isError), result: out.content.slice(0, 4000), chars: out.content.length, images: out.images?.length ?? 0 })
         if (out.isError) onEvent({ type: 'tool_error', name: label, text: out.content.slice(0, 400) })
         if (out.finish) finish = out.finish
         results.push({ id: call.id, name: call.name, content: out.content, isError: Boolean(out.isError) })
@@ -665,16 +733,20 @@ export async function runAgent(opts) {
           const ext = String(img.mime ?? '').split('/')[1]?.replace(/\+.*$/, '').replace(/\W/g, '') || 'png'
           const file = `view-${Date.now()}-${++pictureNo}.${ext}`
           fs.writeFileSync(path.join(workDir, file), Buffer.from(img.data, 'base64'))
+          img.file = file
           // Named, so the activity log shows the picture in its line (AUDIT U13).
           onEvent({ type: 'image', mime: img.mime, file })
           images.push(img)
         }
       }
+      const returned = images
       if (images.length > limits.imagesPerTurn) images = images.slice(-limits.imagesPerTurn)
       if (images.length && !active.vision) {
         results[results.length - 1].content += '\n(Pictures were returned but this model is set up without vision; they are not shown. Rely on the numbers.)'
         images = []
       }
+      // The turn's pictures, which of them went to the model, and their sizes (F9).
+      if (returned.length) record({ pictures: returned.map((i) => ({ file: i.file, mime: i.mime, bytes: Math.floor((String(i.data).length * 3) / 4), sent: images.includes(i) })) })
       messages.push({ role: 'tool', results, images })
       chars += results.reduce((n, x) => n + x.content.length, 0) + images.length * IMAGE_CHAR_COST
       // After each turn (opts.onTurnEnd): the pipeline saves its checkpoint every few. Never stops the run.
@@ -689,29 +761,23 @@ export async function runAgent(opts) {
         if (target && target.met === false && Number(target.got) >= Number(target.target) && target.next) {
           log(`Target reached (${target.got} % ≥ ${target.target} %) but the verdict is open: asking the model to close it`)
           finish = null
-          messages.push({
-            role: 'user',
-            content: [{ type: 'text', text: `The score meets the plan's target (${target.got} % ≥ ${target.target} %), but the verdict is still open:
+          say(`The score meets the plan's target (${target.got} % ≥ ${target.target} %), but the verdict is still open:
 
-${target.next}
+${hide(target.next)}
 
-Close it as rule 12 says — honestly; never by skipping or replacing real geometry — then review again and call finish once more. ${maxSteps - usage.turns} turns left.` }],
-          })
+Close it as rule 12 says — honestly; never by skipping or replacing real geometry — then review again and call finish once more. ${maxSteps - usage.turns} turns left.`)
         }
       }
 
       // A second opinion once, before accepting a finish that is not met.
       if (finish && opts.reviewer && !opts.instruction && !reviewed && finish.status !== 'met' && maxSteps - usage.turns > 8) {
         reviewed = true
-        const advice = await secondOpinion({ engine, reviewer: opts.reviewer, finish, signal, log, addUsage })
+        const advice = await secondOpinion({ engine, reviewer: opts.reviewer, finish, signal, log, addUsage, hide, record })
         if (advice) {
           record({ reviewer: advice })
           onEvent({ type: 'thought', text: `Second opinion (${opts.reviewer.label}):\n${advice.slice(0, 1500)}` })
           finish = null
-          messages.push({
-            role: 'user',
-            content: [{ type: 'text', text: `A second model (${opts.reviewer.label}) reviewed the part against the scan and suggests:\n\n${advice}\n\nApply what the scan's evidence supports — check each claim with a measurement first — then review again and call finish once more.` }],
-          })
+          say(`A second model (${opts.reviewer.label}) reviewed the part against the scan and suggests:\n\n${advice}\n\nApply what the scan's evidence supports — check each claim with a measurement first — then review again and call finish once more.`)
         }
       }
     }
@@ -724,21 +790,22 @@ Close it as rule 12 says — honestly; never by skipping or replacing real geome
   return { finish, usage, stoppedBy, fallback: switched }
 }
 
-async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage }) {
+async function secondOpinion({ engine, reviewer, finish, signal, log, addUsage, hide = (text) => text, record = () => {} }) {
   try {
     log(`Asking the second-opinion model (${reviewer.label})`)
     const review = await engine.call('reverse_body_review', { picture: true, inline: true }, { signal })
     const views = await engine.call('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1024, height: 768 }, { signal }).catch(() => null)
     const images = [...review.images, ...(views?.images ?? [])].slice(0, 4)
+    const system = 'You are a senior CAD engineer reviewing a reverse-engineered part against its 3D scan. Be specific and brief: name concrete, checkable corrections (missing features, wrong radii, wrong form, inferred geometry that the evidence contradicts or that should be inferred from symmetry or patterns). Up to 8 numbered points. No pleasantries.'
+    const text = `The modeller's own finish:\n${JSON.stringify(finish, null, 1).slice(0, 6000)}\n\nThe latest review (the volume error and deviation places):\n${hide((review.text || '').slice(0, 9000))}`
+    // What went to the second model, as sent (F9); its pictures are not saved with the run's, so their sizes are said.
+    record({ reviewerAsked: { model: reviewer.label, system, text, pictures: images.map((i) => ({ mime: i.mime, bytes: Math.floor((String(i.data).length * 3) / 4) })) } })
     const r = await reviewer.chat({
-      system: 'You are a senior CAD engineer reviewing a reverse-engineered part against its 3D scan. Be specific and brief: name concrete, checkable corrections (missing features, wrong radii, wrong form, inferred geometry that the evidence contradicts or that should be inferred from symmetry or patterns). Up to 8 numbered points. No pleasantries.',
+      system,
       messages: [
         {
           role: 'user',
-          content: [
-            { type: 'text', text: `The modeller's own finish:\n${JSON.stringify(finish, null, 1).slice(0, 6000)}\n\nThe latest review (the volume error and deviation places):\n${(review.text || '').slice(0, 9000)}` },
-            ...images.map((i) => ({ type: 'image', mime: i.mime, data: i.data })),
-          ],
+          content: [{ type: 'text', text }, ...images.map((i) => ({ type: 'image', mime: i.mime, data: i.data }))],
         },
       ],
       tools: [],

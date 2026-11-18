@@ -69,6 +69,12 @@ export const DEFAULTS = {
    *  The 3D view's mouse and keys as a CAD program has them (public/navstyles.js MOUSE_STYLES): Fusion unless chosen.
    *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool). */
   ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, level: 'simple' },
+  /** What the AI model reads (AUDIT F9): hideNames, the part's and its files' names kept out of what is sent — the part
+   *  called "part", its scans "part.stl" and the like (agent.js nameHider). A job can say otherwise. */
+  privacy: { hideNames: false },
+  /** The reports under the client's name (AUDIT F13): the company on the inspection PDF and the report, and its logo,
+   *  a file in the config folder (Settings.setLogo) named here; only setLogo and clearLogo set it. */
+  report: { company: '', logo: '' },
 }
 
 /** Names a patch may not set: they reach past the settings into the object's own make (AUDIT S12). */
@@ -101,6 +107,13 @@ const CHOICES = {
   'reviewer.provider': Object.keys(PROVIDERS),
   'fallback.provider': Object.keys(PROVIDERS).filter((p) => p !== 'local'),
 }
+/** The settings that are text of a set form, or a set length at most. */
+const PATTERNS = {
+  'report.logo': /^(report-logo\.(png|jpg|webp))?$/,
+}
+const LENGTHS = {
+  'report.company': 120,
+}
 
 /**
  * Every setting the defaults have, held to its default's type — a number a
@@ -127,8 +140,53 @@ export function checkValues(data, defaults = DEFAULTS, at = '') {
     } else if (typeof v !== typeof def || (typeof def === 'number' && !Number.isFinite(v))) data[k] = def
     if (range && typeof data[k] === 'number' && (data[k] < range[0] || data[k] > range[1])) data[k] = def
     if (CHOICES[key] && !CHOICES[key].includes(data[k])) data[k] = def
+    if (PATTERNS[key] && !PATTERNS[key].test(data[k])) data[k] = def
+    if (LENGTHS[key] && typeof data[k] === 'string') data[k] = data[k].replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, LENGTHS[key])
   }
   return data
+}
+
+/** A logo for the reports (AUDIT F13): PNG, JPEG or WebP, read by its first bytes, never its name; 512 KB at most. */
+export const LOGO_MAX_BYTES = 512 * 1024
+const LOGO_KINDS = [
+  { ext: 'png', mime: 'image/png', is: (b) => b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+  { ext: 'jpg', mime: 'image/jpeg', is: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { ext: 'webp', mime: 'image/webp', is: (b) => b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' },
+]
+
+/** What kind of logo these bytes are ({ ext, mime }), or why they are refused (an Error with code 'logo'). */
+export function logoKind(bytes) {
+  const b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes ?? [])
+  const refuse = (msg) => Object.assign(new Error(msg), { code: 'logo' })
+  if (!b.length) throw refuse('The logo file is empty.')
+  if (b.length > LOGO_MAX_BYTES) throw refuse(`The logo is ${Math.ceil(b.length / 1024)} KB: ${LOGO_MAX_BYTES / 1024} KB at most. Save it smaller (a few hundred pixels wide is plenty).`)
+  const kind = LOGO_KINDS.find((k) => k.is(b))
+  if (!kind) throw refuse('The logo must be a PNG, JPEG or WebP picture.')
+  return { ext: kind.ext, mime: kind.mime }
+}
+
+/**
+ * The company and logo the reports carry (inspection.js, report.js), read from the settings as saved:
+ * { company, logo: { mime, data } | null }, or null when neither is set. A logo file gone or no longer
+ * a picture is left out, never a reason for the report to fail.
+ */
+export function reportBrand(file = SETTINGS_FILE) {
+  let report
+  try {
+    report = checkValues(deepMerge(DEFAULTS, JSON.parse(fs.readFileSync(file, 'utf8')))).report
+  } catch {
+    return null
+  }
+  let logo = null
+  if (report.logo) {
+    try {
+      const data = fs.readFileSync(path.join(path.dirname(file), report.logo))
+      logo = { mime: logoKind(data).mime, data: data.toString('base64') }
+    } catch {
+      logo = null
+    }
+  }
+  return report.company || logo ? { company: report.company, logo } : null
 }
 
 /**
@@ -297,6 +355,8 @@ export class Settings {
       delete p.keys
     }
     if (p.engine) delete p.engine.token
+    // The logo is set by its own call (setLogo), checked; never by naming a file.
+    if (p.report && typeof p.report === 'object') delete p.report.logo
     this.data = checkValues(deepMerge(this.data, p))
     const steps = Number(this.data.llm.maxSteps)
     this.data.llm.maxSteps = clampSteps(steps)
@@ -313,6 +373,39 @@ export class Settings {
     if (!UI_LEVELS.includes(this.data.ui.level)) this.data.ui.level = 'simple'
     this.save()
     return this.publicView()
+  }
+
+  /** The reports' logo saved in the config folder, checked first (logoKind); the one before replaced. Returns the public view. */
+  setLogo(bytes) {
+    const { ext } = logoKind(bytes)
+    const dir = path.dirname(this.file)
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const name = `report-logo.${ext}`
+    writeFileAtomic(path.join(dir, name), Buffer.from(bytes))
+    for (const k of LOGO_KINDS) if (k.ext !== ext) fs.rmSync(path.join(dir, `report-logo.${k.ext}`), { force: true })
+    this.data.report.logo = name
+    this.save()
+    return this.publicView()
+  }
+
+  /** The reports' logo removed. */
+  clearLogo() {
+    const dir = path.dirname(this.file)
+    for (const k of LOGO_KINDS) fs.rmSync(path.join(dir, `report-logo.${k.ext}`), { force: true })
+    this.data.report.logo = ''
+    this.save()
+    return this.publicView()
+  }
+
+  /** The logo's file and type, or null. */
+  logo() {
+    if (!this.data.report.logo) return null
+    try {
+      const data = fs.readFileSync(path.join(path.dirname(this.file), this.data.report.logo))
+      return { data, mime: logoKind(data).mime }
+    } catch {
+      return null
+    }
   }
 
   /** What the browser may see: no keys, no token. */

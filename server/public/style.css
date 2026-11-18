@@ -364,6 +364,11 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 
 /* Settings → Storage (AUDIT F12) */
 .st-h { margin: var(--s4) 0 var(--s1); font-size: var(--fs-s); }
+/* Settings → Updates (AUDIT F1): the state, the new version's notes as written, and what the check sends. */
+.chip.update { color: var(--accent); background: var(--soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.up-state { margin: var(--s2) 0; }
+.up-state.bad { color: var(--bad); }
+.up-notes { white-space: pre-wrap; font-family: inherit; max-height: 16em; overflow: auto; padding: var(--s2) var(--s3); border: 1px solid var(--line, color-mix(in srgb, currentColor 15%, transparent)); border-radius: 6px; font-size: var(--fs-xs); }
 .st-days { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .st-days input { width: 6em; }
 .st-kinds { border: 0; padding: 0; margin: 0 0 var(--s2); }

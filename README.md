@@ -415,6 +415,11 @@ scripts/build-linux-docker.ps1   # the Linux ones from Windows, in Docker
 Actions tab (`gh workflow run installers.yml`). It needs no secrets: Banana
 Scan is public and is checked out at the commit `engine.json` pins.
 
+**Updates in the app** come from a signed manifest that the workflow builds
+from the installers, on `main`. The app checks each update before it
+installs one. Setting it up, publishing a release, and replacing a leaked
+key are in [docs/updates.md](docs/updates.md).
+
 **Moving to a newer Banana Scan** is deliberate: set `commit` in
 `engine.json`, run the setup script (it checks that commit out and rebuilds),
 run a job or two, and rebuild the installer. The installer build refuses an

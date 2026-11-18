@@ -14,7 +14,7 @@
 // before (an update). On a normal start the same window opens once while
 // no AI model is set up — the first start on Linux, or after a silent install.
 
-const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, powerSaveBlocker, safeStorage, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, powerSaveBlocker, safeStorage, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
@@ -23,6 +23,7 @@ const { linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile } =
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
+const updates = require('./updates.cjs')
 
 // A second, separate copy (a test beside an installed app): its own profile, so
 // its own single-instance lock and settings. Ports: SCANLOCAL_PORT, _ENGINE_PORT, _CDP_PORT.
@@ -494,6 +495,7 @@ function onQueue() {
   power.set(active > 0)
   updateTray()
   updateTaskbar()
+  updateQueueChanged(active)
   clearTimeout(idleQuit)
   if (quitWhenIdle({ background, hasWindow: Boolean(mainWin), active })) {
     // A few seconds for the last notification to show.
@@ -676,6 +678,130 @@ function saveDiagnostics() {
   session.defaultSession.downloadURL(new URL('api/diagnostics', svc.url).href)
 }
 handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
+
+/**
+ * Updates in the app (AUDIT F1, L8; desktop/updates.cjs): the signed feed checked at start and once a day while
+ * Settings → Updates says so, the newer installer downloaded in the background and checked, and installed when the
+ * app quits or restarts with no scan running or queued. Nothing at all is checked until the publisher's public key is
+ * built in (update-keys.json).
+ */
+let updater = null
+// "Restart now" asked while scans ran: the app restarts into the update once the queue is idle.
+let restartWhenIdle = false
+// Set as the app quits for the update: the installer then starts the app again.
+let relaunchAfterUpdate = false
+function updateConfig() {
+  // From the sources only, SCANLOCAL_UPDATE_KEYS_FILE names other keys (a test feed's); an installed app uses its own.
+  const file = !packaged && process.env.SCANLOCAL_UPDATE_KEYS_FILE ? process.env.SCANLOCAL_UPDATE_KEYS_FILE : path.join(__dirname, 'update-keys.json')
+  try {
+    return updates.readUpdateConfig(JSON.parse(fs.readFileSync(file, 'utf8')))
+  } catch (err) {
+    log(`Updates: could not read ${file}: ${err.message}`)
+    return updates.readUpdateConfig(null)
+  }
+}
+const updateSettings = () => svc?.settings.get().updates ?? { check: true, feed: '' }
+const updateFeed = () => updates.feedUrl(updateSettings().feed, updater?.config.feed)
+/** What the page shows: the updater's state, whether checking is on, and the queue it waits for. */
+function updateView() {
+  if (!updater) return null
+  const v = updater.view()
+  if (!updateSettings().check && ['idle', 'current', 'error'].includes(v.status)) v.status = 'off'
+  return { ...v, active: activeCount(), restartWhenIdle, feed: updateFeed(), builtInFeed: updater.config.feed }
+}
+function tellUpdates() {
+  const v = updateView()
+  if (v && mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('updates-state', v)
+}
+function startUpdates() {
+  const config = updateConfig()
+  for (const p of config.problems) log(`Updates: update-keys.json ${p}`)
+  // From the sources nothing installs; SCANLOCAL_UPDATE_KIND pretends to be an installed copy, to try the download.
+  const kind = packaged ? updates.installKind({ platform: process.platform, packaged, env: process.env }) : process.env.SCANLOCAL_UPDATE_KIND || null
+  updater = new updates.Updater({
+    current: app.getVersion(),
+    config,
+    kind,
+    dir: path.join(app.getPath('userData'), 'updates'),
+    // A plain User-Agent: Electron's own would tell the feed this app's name and version (docs/updates.md).
+    fetch: (url, opts) => net.fetch(url, { ...opts, headers: { 'User-Agent': 'Scan2CAD-Local-Updater' } }),
+    log,
+    onChange: tellUpdates,
+  })
+  const where = updateSettings().check ? `checked at ${updateFeed() || '(no address set)'}` : 'checking is off'
+  log(config.setUp ? `Updates: ${where}; this copy ${kind ? `installs ${kind}` : 'is told only'}` : 'Updates: not set up (no public key built in); nothing is checked')
+  const tick = () => {
+    if (updates.checkDue({ enabled: config.setUp && updateSettings().check !== false, lastCheck: updater.lastCheck })) updater.check(updateFeed())
+  }
+  // A little after start, so the window and the engine come first; then every hour, checking once a day.
+  setTimeout(tick, 15_000)
+  setInterval(tick, 60 * 60_000)
+}
+/** The queue changed: "Restart now", asked while scans ran, happens once nothing runs or waits. */
+let updateToldActive = null
+function updateQueueChanged(active) {
+  if (!updater) return
+  // The page is told when the number waited for changes, not at every step of a run.
+  if (active !== updateToldActive) {
+    updateToldActive = active
+    tellUpdates()
+  }
+  if (restartWhenIdle && updates.installAction({ ready: updater.ready, active }) === 'install') restartForUpdate()
+}
+function restartForUpdate() {
+  restartWhenIdle = false
+  relaunchAfterUpdate = true
+  quitConfirmed = true
+  log(`Restarting into update ${updater.state.version}`)
+  app.quit()
+}
+/**
+ * As the app quits: the ready update installed, if nothing ran or waited in the queue (idle, read before the service
+ * closed). The file is checked against the signed SHA-512 once more first; a changed one is deleted, not run.
+ */
+async function installOnQuit(idle) {
+  if (!updater?.ready) return
+  if (!idle) return log(`Update ${updater.state.version} not installed: scans were in the queue; it waits for the next quit`)
+  const f = await updater.readyFile()
+  if (!f) return
+  const plan = updates.installPlan({ kind: updater.kind, file: f.path, target: process.env.APPIMAGE, relaunch: relaunchAfterUpdate })
+  if (!plan) return
+  if (!packaged) return log(`Update ${updater.state.version}: run from the sources, so not installed (would have: ${JSON.stringify(plan)})`)
+  try {
+    if (plan.run) {
+      require('node:child_process').spawn(plan.run, plan.args, { detached: true, stdio: 'ignore' }).unref()
+      log(`Update ${updater.state.version}: installer started (${f.name} ${plan.args.join(' ')})`)
+    } else if (plan.replace) {
+      // Beside the AppImage, then renamed over it: the running one keeps its open file, the next start is the new one.
+      const next = `${plan.replace}.update`
+      fs.copyFileSync(plan.from, next)
+      fs.chmodSync(next, 0o755)
+      fs.renameSync(next, plan.replace)
+      log(`Update ${updater.state.version}: ${plan.replace} replaced`)
+      if (plan.relaunch) app.relaunch({ execPath: plan.replace, args: process.argv.slice(1) })
+    }
+  } catch (err) {
+    log(`Update ${updater.state.version} could not be installed: ${err.message}`)
+  }
+}
+handle('updates', () => updateView())
+handle('updates-check', () => (updater ? updater.check(updateFeed()).then(updateView) : null))
+/** "Restart now": at once with nothing running; else once the queue is idle (never mid-run). */
+handle('updates-restart', () => {
+  if (!updater?.ready) return updateView()
+  if (updates.installAction({ ready: true, active: activeCount() }) === 'install') restartForUpdate()
+  else {
+    restartWhenIdle = true
+    log(`Update ${updater.state.version}: restarts once the ${activeCount()} scan(s) in the queue are done`)
+    tellUpdates()
+  }
+  return updateView()
+})
+handle('updates-cancel-restart', () => {
+  restartWhenIdle = false
+  tellUpdates()
+  return updateView()
+})
 handle('show-engine', () => engineWin?.show())
 
 // No window of the app asks for a camera, a microphone, the location or the
@@ -769,6 +895,7 @@ app.whenReady().then(async () => {
     if (trayStart) log(`Started at login${tray ? ', in the tray' : ''}`)
     if (!hiddenMode && !(trayStart && tray)) createMainWindow(opened.length ? `${svc.url}#job=${opened[opened.length - 1]}` : svc.url)
     notifyJobs(svc.jobs)
+    startUpdates()
     svc.jobs.on((msg) => {
       if (msg.type === 'job' || msg.type === 'removed') onQueue()
     })
@@ -803,12 +930,17 @@ app.on('before-quit', (e) => {
   if (closing || !svc) return
   e.preventDefault()
   closing = true
-  Promise.race([svc.close(), new Promise((r) => setTimeout(r, 4000))]).finally(() => {
-    engineWin?.stop()
-    // Gone from the tray at once, not left there until the pointer passes over it.
-    tray?.destroy()
-    app.exit(0)
-  })
+  // Read before the service closes: an update installs only if nothing ran or waited (AUDIT F1).
+  const idle = activeCount() === 0
+  Promise.race([svc.close(), new Promise((r) => setTimeout(r, 4000))])
+    .then(() => installOnQuit(idle))
+    .catch((err) => log(`Quitting: ${err.message}`))
+    .finally(() => {
+      engineWin?.stop()
+      // Gone from the tray at once, not left there until the pointer passes over it.
+      tray?.destroy()
+      app.exit(0)
+    })
 })
 app.on('window-all-closed', () => {
   if (!background) app.quit()

@@ -57,3 +57,50 @@ jobs:
             dist-desktop/*.AppImage
             dist-desktop/*.deb
           if-no-files-found: error
+  # The update feed's manifest (AUDIT F1, docs/updates.md), from the installers just built: each one's name, size and
+  # SHA-512, and this version's section of CHANGELOG.md. On main only. Signed here only if the UPDATE_SIGNING_KEY
+  # secret is set (with UPDATE_KEY_PASSPHRASE); otherwise the unsigned payload is uploaded, to be signed on your own
+  # computer: node scripts/update-manifest.mjs sign. Variables: UPDATE_BASE_URL, where the installers will be
+  # downloaded from ({version} filled in), when not beside the manifest; UPDATE_LINK, the page a .deb is sent to.
+  manifest:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+      - name: Manifest
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_KEY_PASSPHRASE: ${{ secrets.UPDATE_KEY_PASSPHRASE }}
+          UPDATE_BASE_URL: ${{ vars.UPDATE_BASE_URL }}
+          UPDATE_LINK: ${{ vars.UPDATE_LINK }}
+        run: |
+          v=$(node -p "require('./desktop/package.json').version")
+          args=(build --dir installers --version "$v" --out installers/latest.unsigned.json)
+          if [ -n "$UPDATE_BASE_URL" ]; then args+=(--base-url "${UPDATE_BASE_URL//\{version\}/$v}"); fi
+          if [ -n "$UPDATE_LINK" ]; then args+=(--link "${UPDATE_LINK//\{version\}/$v}"); fi
+          node scripts/update-manifest.mjs "${args[@]}"
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then
+            umask 077
+            key="$RUNNER_TEMP/update-key.pem"
+            printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key"
+            node scripts/update-manifest.mjs sign --in installers/latest.unsigned.json --key "$key" --out installers/latest.json --dir installers
+            rm -f "$key"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-manifest
+          path: installers/latest*.json
+          if-no-files-found: error

@@ -30,7 +30,8 @@ Answer by number ("1 yes, 2 b, …"). Each one is explained further down.
 
 - There is no licence check of any kind. Anyone with the installer can run it.
 - The service ships as plain readable JavaScript in `resources/server` (`desktop/electron-builder.yml`). Any check placed there can be deleted with a text editor until section 5 is done.
-- Nothing in the app contacts you. There is no telemetry, update check or crash reporter in `server/src` or `desktop/*.cjs`. That is worth keeping: it is a selling point, and every choice below keeps it unless you choose activation.
+- Nothing in the app contacts you. There is no telemetry or crash reporter in `server/src` or `desktop/*.cjs`. That is worth keeping: it is a selling point, and every choice below keeps it unless you choose activation.
+- The one exception is the update check (F1, since 17 Nov; `docs/updates.md`). It asks your release address for one signed file at start and once a day, and sends nothing about the client. Settings → Updates shows it, and the client can turn it off there. It checks nothing until you build in your public key.
 - Banana Scan's AGPL obligations are mostly met already (section 7).
 
 Said plainly, as in the audit: no copy protection in a desktop JavaScript app stops someone determined. What a licence can do is stop casual copying, tie each copy to a customer, end a licence, and make a leak traceable. The contract and your updates do the rest.
@@ -219,7 +220,7 @@ Banana Scan is AGPL-3.0, a fork of ScanRuler by another author. It can't be reli
 
 ### Soon after (P2)
 
-8. **Signed updates from your own release address (L8, F1).** Until then, send each client a new installer by hand.
+8. **Signed updates from your own release address (L8, F1).** Built 17 Nov (`docs/updates.md`). It turns on once you make the key (`scripts/make-update-key.mjs`) and choose where the feed lives. Until then, send each client a new installer by hand.
 9. **Bundling the service, the asar fuses and run-as-Node off** (section 4).
 10. **Releases built in CI only, from a tag, with an SBOM** (L11).
 
@@ -259,7 +260,9 @@ Short, in the app's own voice, for Settings → Privacy and linked from the cons
 
 > **Your data**
 >
-> **We receive nothing.** Scan2CAD Local has no account, no telemetry, no crash reporting and no update check. Nothing about you, your scans or your parts is sent to us. [If activation is added: "To check your licence, the app sends us your licence number, a scrambled id of this computer and the app's version every few days. Never anything about your scans."]
+> **We receive nothing.** Scan2CAD Local has no account, no telemetry and no crash reporting. Nothing about you, your scans or your parts is sent to us.
+>
+> **Updates.** At start and once a day, the app asks the update address shown in Settings → Updates for one small file, the list of the newest version. That server sees your computer's internet address, as any web page does, and nothing else. Every update is signed by us and checked before it installs, and it never installs while a scan runs. You can turn the check off in Settings → Updates. [If activation is added: "To check your licence, the app sends us your licence number, a scrambled id of this computer and the app's version every few days. Never anything about your scans."]
 >
 > **Your scans and parts stay on this computer.** Jobs are kept in Documents › Scan2CAD. Banana Scan, the engine that measures and models the part, runs on this computer.
 >
@@ -283,7 +286,8 @@ Every claim in section 10, with where it comes from. **Bold** marks the ones tha
 
 | Claim | Holds? | Where |
 |---|---|---|
-| No telemetry, crash reporting or update check | Yes | No such calls in `server/src` or `desktop/*.cjs`. The only network calls are the model provider (`llm.js`), Hugging Face model downloads (`localModels.js`) and local runners on `127.0.0.1` |
+| No telemetry or crash reporting | Yes | No such calls in `server/src` or `desktop/*.cjs`. The only network calls are the model provider (`llm.js`), Hugging Face model downloads (`localModels.js`), local runners on `127.0.0.1`, and the update check |
+| The update check sends nothing about the client, and can be turned off | Yes | `desktop/updates.cjs` and `main.cjs`: a GET of the manifest, then of the installer. Its User-Agent is a plain `Scan2CAD-Local-Updater`, with no version. Settings → Updates has the switch and the address, and nothing is checked until a public key is built in. `server/test/updates.test.js` |
 | Engine and service run on this computer | Yes | Everything listens on `127.0.0.1` (`config.js` `HOST`, `desktop/main.cjs` header) |
 | What goes to the provider: measurements, reports, pictures, file names | Yes | The consent text (`locales/en.json`), and the pictures as base64 in `llm.js`. **Also the person's own description and hints** (`agent.js` system prompt): the note adds them, and the consent text doesn't mention them |
 | Provider learns the app's name | Small | OpenRouter receives `X-Title: scanlocal` (`llm.js:107`). Harmless, but true |

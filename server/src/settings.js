@@ -83,6 +83,9 @@ export const DEFAULTS = {
   /** The reports under the client's name (AUDIT F13): the company on the inspection PDF and the report, and its logo,
    *  a file in the config folder (Settings.setLogo) named here; only setLogo and clearLogo set it. */
   report: { company: '', logo: '' },
+  /** Updates in the desktop app (AUDIT F1, desktop/updates.cjs): check the signed feed at start and once a day, or not
+   *  at all; feed: the manifest's address, '' for the one built into the app (desktop/update-keys.json). */
+  updates: { check: true, feed: '' },
 }
 
 /** Names a patch may not set: they reach past the settings into the object's own make (AUDIT S12). */
@@ -120,9 +123,12 @@ const CHOICES = {
 /** The settings that are text of a set form, or a set length at most. */
 const PATTERNS = {
   'report.logo': /^(report-logo\.(png|jpg|webp))?$/,
+  // https, or http on this computer alone (a test feed), as desktop/updates.cjs feedAllowed takes it.
+  'updates.feed': /^(https:\/\/[^\s@]+|http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/[^\s@]*)?$/,
 }
 const LENGTHS = {
   'report.company': 120,
+  'updates.feed': 500,
 }
 
 /** A preset as held: its fields' types and lengths, its tolerance in range (presets.js PRESET_FIELDS). */

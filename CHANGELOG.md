@@ -7,6 +7,20 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Updates in the app** (AUDIT F1, L8). The app checks a release feed at start and
+  once a day, and Settings → Updates can turn that off.
+  - When a newer version is out, it downloads it in the background and says
+    "Version X is ready" with its changelog section.
+  - It installs on restart or quit, never while a scan runs or waits in the queue:
+    NSIS on Windows, the AppImage swapped in place. The .deb gets a notice with a
+    link.
+  - Every update is checked first. The manifest must be signed with the
+    publisher's Ed25519 key (a spare key is built in, for a leak), and each
+    installer must match its signed size and SHA-512. Anything else is refused,
+    deleted and said plainly.
+  - It stays off ("not set up") until the publisher makes the keys
+    (`scripts/make-update-key.mjs`). `scripts/update-manifest.mjs` and the
+    installers workflow build and sign the feed. See `docs/updates.md`.
 - **What a part costs, before it runs** (AUDIT F3). A line under the drop
   says about what a part costs with the AI model set up — from what it
   cost on past parts here, else its price times a typical part — and this

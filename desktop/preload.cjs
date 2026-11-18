@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// What the UI may ask of the desktop app: opening folders, a finished part in a slicer or a CAD program, and a file dragged out.
+// What the UI may ask of the desktop app: opening folders, a finished part in a slicer or a CAD program, a file dragged
+// out, and the app's updates (AUDIT F1).
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('scan2cad', {
@@ -12,4 +13,9 @@ contextBridge.exposeInMainWorld('scan2cad', {
   cadApps: () => ipcRenderer.invoke('cad-apps'),
   openInCad: (id, file, app) => ipcRenderer.invoke('open-in-cad', String(id), String(file), String(app)),
   startDrag: (id, file) => ipcRenderer.send('start-drag', String(id), String(file)),
+  updates: () => ipcRenderer.invoke('updates'),
+  checkUpdates: () => ipcRenderer.invoke('updates-check'),
+  restartToUpdate: () => ipcRenderer.invoke('updates-restart'),
+  cancelUpdateRestart: () => ipcRenderer.invoke('updates-cancel-restart'),
+  onUpdates: (fn) => ipcRenderer.on('updates-state', (_e, state) => fn(state)),
 })

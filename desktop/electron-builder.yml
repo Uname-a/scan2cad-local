@@ -31,6 +31,8 @@ files:
   - runstate.cjs
   - tray.cjs
   - logfile.cjs
+  - updates.cjs
+  - update-keys.json
   - package.json
   - build/icon.png
 extraResources:

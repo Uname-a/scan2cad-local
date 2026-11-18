@@ -24,6 +24,13 @@
       <button type="button" data-level="simple" aria-pressed="true" title="The part, its files, and asking for a change">Simple</button>
       <button type="button" data-level="engineer" aria-pressed="false" title="Every tool: axes, hints, the feature tree, sections, the activity">Engineer</button>
     </div>
+    <div class="menu" id="help-menu">
+      <button type="button" class="ghost icon" aria-haspopup="true" aria-expanded="false" aria-label="Help" title="Help">?</button>
+      <div class="menu-list" hidden>
+        <a id="h-diag" href="/api/diagnostics" title="A zip for support: the app's versions, settings and logs, keys and tokens taken out. Nothing is sent: you choose whom to give it.">Save diagnostics</a>
+        <button type="button" id="h-storage">Storage and clean-up…</button>
+      </div>
+    </div>
     <button type="button" id="btn-settings" class="ghost">Settings</button>
   </div>
 </header>
@@ -149,6 +156,9 @@
               <button type="button" id="d-retry">Build again</button>
               <button type="button" id="d-folder" hidden>Open folder</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
+              <hr>
+              <a id="d-diag" href="#" title="A zip for support: this part's log, the AI model's record of the run and the pictures it saw, the app's versions and settings, keys and tokens taken out. Nothing is sent.">Save diagnostics</a>
+              <a id="d-diag-nopics" href="#" title="The same zip without the pictures the AI model looked at: smaller, and none of the part's shape in pictures.">Save diagnostics without pictures</a>
             </div>
           </div>
         </div>
@@ -352,6 +362,7 @@
       <button type="button" role="tab" data-tab="inbox" aria-selected="false">Inbox</button>
       <button type="button" role="tab" data-tab="engine" class="eng" aria-selected="false">Engine</button>
       <button type="button" role="tab" data-tab="view" class="eng" aria-selected="false">3D view</button>
+      <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
     </div>
 
     <section data-pane="model" role="tabpanel">
@@ -456,6 +467,28 @@
       <table class="keys small" id="s-mouse-keys"></table>
       <p class="dim small" id="s-mouse-note"></p>
       <p class="dim small">Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.</p>
+    </section>
+
+    <section data-pane="storage" role="tabpanel" hidden>
+      <p id="st-sum" class="small"></p>
+      <h3 class="st-h">Clean-up</h3>
+      <label class="row check"><input type="checkbox" id="c-enabled"> <span>Clean up old parts by itself, once a day</span></label>
+      <label class="st-days">Parts finished more than <input id="c-days" type="number" min="1" max="3650" step="1"> days ago</label>
+      <fieldset class="st-kinds">
+        <legend class="small">What goes</legend>
+        <label class="row check"><input type="checkbox" id="c-transcripts"> <span>The AI model's record of the run</span></label>
+        <label class="row check"><input type="checkbox" id="c-pictures"> <span>The pictures it looked at as it worked</span></label>
+        <label class="row check"><input type="checkbox" id="c-checkpoints"> <span>Checkpoints <small class="dim">(a cancelled run can no longer be picked up)</small></span></label>
+        <label class="row check"><input type="checkbox" id="c-readings"> <span>The 3D view's colour readings <small class="dim">(the part's deviation view is then empty)</small></span></label>
+        <label class="row check"><input type="checkbox" id="c-inputs"> <span>The scans as given <small class="dim">(the part cannot be built again)</small></span></label>
+      </fieldset>
+      <p class="dim small">The part's files (STEP, STL, 3MF, the report), its record and its log always stay. What goes waits in the trash for a week. A part waiting, paused or running is never touched.</p>
+      <div class="row"><button type="button" id="c-now" class="ghost">Clean up now…</button> <span id="c-msg" class="dim small"></span></div>
+      <h3 class="st-h">Parts</h3>
+      <table class="st-table small" id="st-jobs"></table>
+      <h3 class="st-h">Local AI models</h3>
+      <table class="st-table small" id="st-models"></table>
+      <p class="dim small">Models that came from Ollama or LM Studio are removed there.</p>
     </section>
 
     <footer>

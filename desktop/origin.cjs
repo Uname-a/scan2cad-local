@@ -48,4 +48,10 @@ const isJobId = (id) => typeof id === 'string' && /^[\w-]+$/.test(id)
 /** A part's printable file, by its bare name in the job's out folder: a .3mf or .stl, no folder, no drive. */
 const isPrintFile = (name) => typeof name === 'string' && /^[^\\/:*?"<>|]+\.(3mf|stl)$/i.test(name)
 
-module.exports = { sameOrigin, linkAction, fromService, isJobId, isPrintFile }
+/** A part's STEP, by its bare name in the job's out folder (AUDIT U14: opened in a CAD program). */
+const isStepFile = (name) => typeof name === 'string' && /^[^\\/:*?"<>|]+\.(step|stp)$/i.test(name)
+
+/** Any of a part's files, by its bare name in the job's out folder (dragged out of the window): no folder, no drive, no dot file. */
+const isOutFile = (name) => typeof name === 'string' && name.length <= 255 && /^[^\\/:*?"<>|.][^\\/:*?"<>|]*$/.test(name) && !/[. ]$/.test(name)
+
+module.exports = { sameOrigin, linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile }

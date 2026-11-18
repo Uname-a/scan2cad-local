@@ -19,7 +19,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
-const { linkAction, fromService, isJobId, isPrintFile } = require('./origin.cjs')
+const { linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
@@ -593,6 +593,7 @@ function buildMenu() {
       label: t('Help'),
       submenu: [
         { label: t('Open log file'), click: () => shell.openPath(logFile()) },
+        { label: t('Save diagnostics…'), enabled: !setupMode, click: saveDiagnostics },
         { label: t('Open settings folder'), click: () => shell.openPath(process.env.SCANLOCAL_CONFIG_DIR) },
         { label: t('Third-party notices'), click: () => shell.openPath(path.join(resources, 'NOTICE.md')) },
         { type: 'separator' },
@@ -646,6 +647,34 @@ handle('open-in-slicer', (_e, id, file, slicerId) => {
   log(`Opened ${file} in ${s.name}`)
   return true
 })
+// The CAD programs on this computer (cadapps.cjs), looked for once a launch; a part's STEP opened in one (AUDIT U14).
+let cadList = null
+const cadApps = () => (cadList ??= require('./cadapps.cjs').findCadApps())
+handle('cad-apps', () => cadApps().map(({ id, name }) => ({ id, name })))
+handle('open-in-cad', (_e, id, file, appId) => {
+  if (!isJobId(id) || !isStepFile(file)) return false
+  const c = cadApps().find((x) => x.id === appId)
+  const f = path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out', file)
+  if (!c || !fs.existsSync(f)) return false
+  if (c.how === 'fusion') shell.openExternal(require('./cadapps.cjs').fusionLink(f)).catch((err) => log(`Fusion did not open ${file}: ${err.message}`))
+  else require('node:child_process').spawn(c.exe, [f], { detached: true, stdio: 'ignore' }).unref()
+  log(`Opened ${file} in ${c.name}`)
+  return true
+})
+// A part's file dragged out of the window, into a CAD program, a folder or an e-mail (AUDIT U14): the system's own drag,
+// carrying the file itself. Sent, not invoked, so the drag starts while the mouse is still down.
+ipcMain.on('start-drag', (event, id, file) => {
+  if (!fromApp(event)) return log(`Refused start-drag from ${event.senderFrame?.url ?? 'an unknown frame'}`)
+  if (!isJobId(id) || !isOutFile(file)) return
+  const f = path.join(process.env.SCANLOCAL_JOBS_DIR, id, 'out', file)
+  if (!fs.existsSync(f)) return
+  event.sender.startDrag({ file: f, icon: nativeImage.createFromPath(icon).resize({ width: 32, height: 32 }) })
+})
+/** Help → Save diagnostics…: the app's diagnostics bundle (AUDIT F8, U15), saved where the person picks, as a download is. */
+function saveDiagnostics() {
+  if (!svc) return
+  session.defaultSession.downloadURL(new URL('api/diagnostics', svc.url).href)
+}
 handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
 handle('show-engine', () => engineWin?.show())
 

@@ -1461,14 +1461,17 @@ function renderFiles(job, files) {
   const rest = fl.filter((f) => f !== main)
   // Two files of a kind (a broken part's piece and whole): named, not described.
   const same = (f) => rest.filter((g) => FILE_RANK(g) === FILE_RANK(f)).length > 1
-  const ext = (n) => (n.match(/\.(\w+)$/)?.[1] ?? '').toUpperCase()
+  // The type, short: the engine's project file (.bananascan) is a "Project", whose full name shows beside it (AUDIT U16).
+  const ext = (n) => (/\.bananascan$/i.test(n) ? t('Project') : (n.match(/\.(\w+)$/)?.[1] ?? '').toUpperCase())
   const items = rest.map(
     (f) =>
-      `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" class="${FILE_RANK(f) === 5 ? 'eng' : ''}" title="${esc(f.name)}"><span class="ext">${esc(ext(f.name))}</span><span>${esc(same(f) || FILE_RANK(f) === 5 ? f.name : t(FILE_KIND[FILE_RANK(f)]))}</span><span class="size">${fmtSize(f.size)}</span></a>`,
+      `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" class="${FILE_RANK(f) === 5 ? 'eng' : ''}" title="${esc(f.name)}" data-file="${esc(f.name)}"><span class="ext">${esc(ext(f.name))}</span><span>${esc(same(f) || FILE_RANK(f) === 5 ? f.name : t(FILE_KIND[FILE_RANK(f)]))}</span><span class="size">${fmtSize(f.size)}</span></a>`,
   )
   // Every file the part has, in one zip, first.
   const zip = fl.length ? `<a href="/api/jobs/${job.id}/zip" title="${esc(t('Every file of this part, in one zip'))}"><span class="ext">ZIP</span><span>${esc(t('every file, in one zip'))}</span></a>${rest.length ? '<hr>' : ''}` : ''
   $('#d-files').innerHTML = zip + items.join('')
+  fileDrags(job, main)
+  offerCad(job, main)
   // While a run is under way its files are half made: offered once it ends.
   $('#d-more').hidden = !fl.length || ['running', 'queued'].includes(job.status)
   $('#d-more').classList.remove('eng')
@@ -1488,6 +1491,44 @@ function renderFiles(job, files) {
       }
     })
   }
+}
+
+/** On the desktop a file dragged out of the window is the file itself: into a CAD program, a folder or an e-mail (AUDIT U14). */
+function fileDrags(job, main) {
+  if (!desktop || !window.scan2cad.startDrag) return
+  const save = $('#d-save')
+  if (main) {
+    save.dataset.file = main.name
+    save.title += ` · ${t('or drag it into your CAD program')}`
+  }
+  for (const a of [...document.querySelectorAll('#d-files a[data-file]'), ...(main ? [save] : [])]) {
+    a.draggable = true
+    a.ondragstart = (e) => {
+      e.preventDefault()
+      window.scan2cad.startDrag(job.id, a.dataset.file)
+    }
+  }
+}
+
+/** The part's STEP opened in a CAD program on this computer (desktop/cadapps.cjs: FreeCAD, Fusion, SolidWorks), first in More files (AUDIT U14). */
+function offerCad(job, main) {
+  if (!desktop || !main || !window.scan2cad.cadApps) return
+  window.scan2cad.cadApps().then((list) => {
+    if (!list?.length || detail?.job?.id !== job.id) return
+    $('#d-files').insertAdjacentHTML('afterbegin', `${list.map((c) => `<a href="#" class="cad" data-cad="${esc(c.id)}"><span>${esc(t('Open the STEP in {app}', { app: c.name }))}</span></a>`).join('')}<hr>`)
+    for (const a of document.querySelectorAll('#d-files a.cad')) {
+      a.onclick = (e) => {
+        e.preventDefault()
+        window.scan2cad.openInCad(job.id, main.name, a.dataset.cad).then((ok) => ok === false && notify(t('That program could not be started.'), { bad: true }))
+      }
+    }
+  })
+}
+
+/** The job's diagnostics bundle (service.js, AUDIT F8), in its ⋯ actions: with the AI model's pictures, or without (AUDIT U15). */
+function diagLinks(job) {
+  $('#d-diag').href = `/api/jobs/${job.id}/diagnostics`
+  $('#d-diag-nopics').href = `/api/jobs/${job.id}/diagnostics?pictures=0`
 }
 $('#d-folder').hidden = !desktop
 menu($('#d-more'))
@@ -1576,6 +1617,7 @@ function renderDetailHead() {
   $('#d-retry').hidden = busy || job.status === 'waiting'
   $('#d-delete').hidden = job.status === 'running'
   $('#d-dots').hidden = [...document.querySelectorAll('#d-dots .menu-list > button')].every((b) => b.hidden)
+  diagLinks(job)
   $('#d-wait').hidden = job.status !== 'waiting'
   renderFailure(job)
   renderSteps()
@@ -2146,6 +2188,7 @@ function openSettings(tab = 'model') {
   $('#s-saved').textContent = ''
   showProviderFields()
   fillLanguages()
+  fillCleanup()
   setTab(tab)
   snapshot = collectSettings()
   if (!dlg.open) dlg.showModal()
@@ -2156,6 +2199,7 @@ function setTab(tab) {
     b.setAttribute('aria-selected', String(b.dataset.tab === tab))
   })
   document.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab))
+  if (tab === 'storage') loadStorage()
 }
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)))
 $('#s-provider').onchange = showProviderFields
@@ -2172,6 +2216,119 @@ dlg.addEventListener('cancel', (e) => {
   e.preventDefault()
   closeSettings()
 })
+
+// Settings → Storage (AUDIT F12): the parts and the local AI models by size, and the clean-up rules (jobs.js cleanJobs),
+// saved with the rest of the settings; "Clean up now" applies the rules as they stand in the form, after saying what goes.
+const CLEAN_KINDS = ['transcripts', 'pictures', 'checkpoints', 'readings', 'inputs']
+let storage = null
+function fillCleanup() {
+  const c = state.settings.cleanup ?? {}
+  $('#c-enabled').checked = c.enabled === true
+  $('#c-days').value = c.days ?? 30
+  for (const k of CLEAN_KINDS) $(`#c-${k}`).checked = c[k] === true
+  $('#c-msg').textContent = ''
+}
+function cleanupRules() {
+  const days = Math.round(Number($('#c-days').value))
+  return { enabled: $('#c-enabled').checked, days: days >= 1 ? Math.min(days, 3650) : 30, ...Object.fromEntries(CLEAN_KINDS.map((k) => [k, $(`#c-${k}`).checked])) }
+}
+const bytesText = (n) => (!n ? '—' : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : fmtSize(n))
+async function loadStorage() {
+  $('#st-sum').textContent = t('Adding up…')
+  try {
+    storage = await api('/api/storage')
+  } catch (err) {
+    $('#st-sum').textContent = err.message
+    return
+  }
+  renderStorage()
+  if (localData) renderStorageModels()
+  else {
+    $('#st-models').innerHTML = `<tr><td class="dim">${esc(t('Looking…'))}</td></tr>`
+    if (!localLoading) loadLocal().then(renderStorageModels)
+  }
+}
+function renderStorage() {
+  const s = storage
+  if (!s) return
+  $('#st-sum').textContent = [
+    t('Parts use {size} in {folder}.', { size: bytesText(s.total), folder: s.folder }),
+    s.free != null ? t('{size} free on that disk.', { size: bytesText(s.free) }) : '',
+    s.trash ? t('The trash holds {size}, emptied after a week.', { size: bytesText(s.trash) }) : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const rules = cleanupRules()
+  const working = (j) => CLEAN_KINDS.filter((k) => rules[k]).reduce((n, k) => n + (j.kinds?.[k] ?? 0), 0)
+  const old = (j) => j.ended && Date.now() - Date.parse(j.ended) > rules.days * 864e5
+  $('#st-jobs').innerHTML = s.jobs.length
+    ? `<tr><th>${esc(t('Part'))}</th><th>${esc(t('Finished'))}</th><th class="num">${esc(t('Size'))}</th><th class="num" title="${esc(t('What the clean-up, as set above, takes from the part once it is old enough'))}">${esc(t('Clean-up takes'))}</th></tr>` +
+      s.jobs
+        .map(
+          (j) =>
+            `<tr><td class="nm"><button type="button" class="link" data-st-job="${esc(j.id)}" title="${esc(j.name)}">${esc(j.name)}</button></td><td class="nowrap">${j.ended ? esc(new Date(j.ended).toLocaleDateString()) : '—'}</td><td class="num">${bytesText(j.bytes)}</td><td class="num ${old(j) ? '' : 'dim'}">${bytesText(working(j))}</td></tr>`,
+        )
+        .join('')
+    : `<tr><td class="dim">${esc(t('No parts yet.'))}</td></tr>`
+}
+function renderStorageModels() {
+  if ($('[data-pane="storage"]').hidden) return
+  // A model the built-in runner found in another app's folder (LM Studio's) is that app's too: listed, and counted, once.
+  const all = localData?.installed ?? []
+  const list = all
+    .filter((m) => !(m.runtime === 'builtin' && m.source !== 'downloaded' && all.some((o) => o.runtime !== 'builtin' && o.name === m.name)))
+    .sort((a, b) => (b.sizeBytes ?? 0) - (a.sizeBytes ?? 0))
+  $('#st-models').innerHTML = list.length
+    ? list
+        .map(
+          (m) =>
+            `<tr><td class="nm" title="${esc(m.name)}">${esc(m.name)}</td><td class="nowrap dim">${esc(m.source === 'downloaded' ? t('downloaded here') : m.source ?? localData.runtimes?.[m.runtime]?.label ?? m.runtime)}</td><td class="num">${bytesText(m.sizeBytes)}</td><td class="num">${m.source === 'downloaded' ? `<button type="button" class="ghost small danger" data-st-remove="${esc(m.id)}">${esc(t('Remove'))}</button>` : ''}</td></tr>`,
+        )
+        .join('')
+    : `<tr><td class="dim">${esc(localData?.error ?? t('No local AI models on this computer.'))}</td></tr>`
+}
+$('[data-pane="storage"]').addEventListener('change', (e) => {
+  if (e.target.closest('#c-days, .st-kinds')) renderStorage()
+})
+$('[data-pane="storage"]').addEventListener('click', async (e) => {
+  const job = e.target.closest('[data-st-job]')?.dataset.stJob
+  const model = e.target.closest('[data-st-remove]')?.dataset.stRemove
+  if (job) {
+    await closeSettings()
+    if (!dlg.open) select(job)
+  } else if (model && (await ask(t('Remove this model from this computer?'), { danger: true }))) {
+    try {
+      await api('/api/local/remove', { method: 'POST', body: JSON.stringify({ id: model }) })
+      await loadLocal(true)
+      renderStorageModels()
+    } catch (err) {
+      fail(err)
+    }
+  }
+})
+$('#c-now').onclick = async () => {
+  const { enabled: _on, ...rules } = cleanupRules()
+  const msg = $('#c-msg')
+  msg.textContent = ''
+  try {
+    const dry = await api('/api/cleanup', { method: 'POST', body: JSON.stringify({ ...rules, dryRun: true }) })
+    if (!dry.files) {
+      msg.textContent = t('Nothing to clean up: no part finished more than {days} days ago has those files.', { days: rules.days })
+      return
+    }
+    const what = { files: tn(dry.files, '{n} working file', '{n} working files'), parts: tn(dry.jobs.length, '{n} part', '{n} parts'), size: bytesText(dry.bytes) }
+    if (!(await ask(t('Move {files} of {parts} to the trash ({size})? They wait there for a week.', what), { ok: t('Clean up') }))) return
+    const done = await api('/api/cleanup', { method: 'POST', body: JSON.stringify(rules) })
+    msg.textContent = t('{size} moved to the trash.', { size: bytesText(done.bytes) })
+    loadStorage()
+  } catch (err) {
+    msg.textContent = err.message
+  }
+}
+
+// Help on the page: the app's diagnostics bundle (AUDIT U15; the desktop has it in its Help menu too), and the storage view.
+menu($('#help-menu'))
+$('#h-storage').onclick = () => openSettings('storage')
 
 // Settings, 3D view: the style picked, its mouse and its keys as that program
 // has them (navstyles.js MOUSE_STYLES); in use once saved.
@@ -2215,6 +2372,7 @@ function collectSettings() {
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim() },
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value },
+    cleanup: cleanupRules(),
     keys: { [prov]: { apiKey: $('#s-key').value, baseUrl: $('#s-base').value.trim() } },
   }
   if (!state.providers[prov]?.local) patch.llm.model = $('#s-model').value.trim()

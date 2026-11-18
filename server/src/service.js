@@ -40,6 +40,7 @@ import { projectFiles } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { zipFiles } from './zip.js'
+import { storageReport } from './storage.js'
 import { SAMPLE, writeSample } from './sample.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
@@ -691,6 +692,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return send(res, 400, { error: err.message })
       }
     }
+    // The disk the parts use (storage.js), for Settings → Storage: each part by size, what the clean-up rules could take, the trash, the space left.
+    if (p === '/api/storage' && m === 'GET') return send(res, 200, storageReport(jobs.dir, { jobs: [...jobs.jobs.values()] }))
     // Pause the run under way at its next safe point, its checkpoint kept (jobs.pause); /resume picks it up.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/pause$/)
     if (mm && m === 'POST') {

@@ -26,6 +26,7 @@ files:
   - engine-window.cjs
   - preload.cjs
   - slicers.cjs
+  - cadapps.cjs
   - origin.cjs
   - runstate.cjs
   - tray.cjs

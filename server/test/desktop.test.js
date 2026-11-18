@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { linkAction, fromService, isJobId, isPrintFile } = require('../../desktop/origin.cjs')
+const { linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile } = require('../../desktop/origin.cjs')
+const { findCadApps, fusionLink } = require('../../desktop/cadapps.cjs')
 
 const svc = 'http://127.0.0.1:8470'
 
@@ -40,4 +41,38 @@ test("the IPC handlers' arguments: a job id and a part's file name, never a path
   for (const f of ['../part.stl', '..\\part.stl', 'C:part.stl', 'sub/part.stl', 'part.step', 'part.stl.exe', 'part.3mf ', '', null]) {
     assert.equal(isPrintFile(f), false, String(f))
   }
+})
+
+test("a part's STEP to open in a CAD program, and any of its files to drag out: a bare name, never a path", () => {
+  for (const f of ['part.step', 'Part 2.STP', 'bracket (2).step']) assert.ok(isStepFile(f), f)
+  for (const f of ['../part.step', '..\\part.step', 'C:part.step', 'sub/part.step', 'part.stl', 'part.step.exe', '', null]) assert.equal(isStepFile(f), false, String(f))
+  for (const f of ['part.step', 'Housing-M2-WIFI.bananascan', 'REPORT.md', 'part_inspection.pdf']) assert.ok(isOutFile(f), f)
+  for (const f of ['..', '.', '.hidden', '../x.step', '..\\x.step', 'a/b.stl', 'a\\b.stl', 'C:x.stl', 'x.stl.', 'x.stl ', 'a'.repeat(256), '', null, 42]) {
+    assert.equal(isOutFile(f), false, String(f))
+  }
+})
+
+test('the CAD programs found where they install (Windows) and on the PATH (Linux); Fusion by its launcher, opened by its link', () => {
+  const env = { ProgramFiles: 'C:\\Program Files', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }
+  const have = new Set([
+    'C:\\Program Files\\FreeCAD 0.21\\bin\\freecad.exe',
+    'C:\\Program Files\\FreeCAD 1.1\\bin\\freecad.exe',
+    'C:\\Users\\u\\AppData\\Local\\Autodesk\\webdeploy\\production\\6a0c9611291d45bb9226980209917c3d\\FusionLauncher.exe',
+    'C:\\Program Files\\SOLIDWORKS Corp\\SOLIDWORKS\\SLDWORKS.exe',
+  ])
+  const dirs = { 'C:\\Program Files': ['FreeCAD 0.21', 'FreeCAD 1.0', 'FreeCAD 1.1', 'SOLIDWORKS Corp'] }
+  const win = findCadApps({ platform: 'win32', env, isFile: (f) => have.has(f), listDir: (d) => dirs[d] ?? [] })
+  assert.deepEqual(
+    win.map((c) => [c.id, c.exe, c.how]),
+    [
+      ['freecad', 'C:\\Program Files\\FreeCAD 1.1\\bin\\freecad.exe', 'args'],
+      ['fusion', 'C:\\Users\\u\\AppData\\Local\\Autodesk\\webdeploy\\production\\6a0c9611291d45bb9226980209917c3d\\FusionLauncher.exe', 'fusion'],
+      ['solidworks', 'C:\\Program Files\\SOLIDWORKS Corp\\SOLIDWORKS\\SLDWORKS.exe', 'args'],
+    ],
+    'the newest FreeCAD with a program in it (1.0 has none here)',
+  )
+  assert.deepEqual(findCadApps({ platform: 'win32', env, isFile: () => false, listDir: () => [] }), [])
+  const linux = findCadApps({ platform: 'linux', env: { PATH: '/usr/bin', HOME: '/home/u' }, isFile: (f) => f === '/home/u/.local/share/flatpak/exports/bin/org.freecad.FreeCAD' })
+  assert.deepEqual(linux.map((c) => c.id), ['freecad'])
+  assert.equal(fusionLink('C:\\Jobs\\a b\\out\\part#1.step'), 'fusion360://host/?command=open&file=C%3A%5CJobs%5Ca%20b%5Cout%5Cpart%231.step')
 })

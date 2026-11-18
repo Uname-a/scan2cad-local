@@ -182,7 +182,10 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 .menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 240px; max-width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); box-shadow: 0 8px 24px rgb(0 0 0 / .15); padding: var(--s1); display: grid; }
 .menu-list > a, .menu-list > button { display: flex; align-items: baseline; gap: var(--s2); width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: var(--fs-s); }
 .menu-list > a:hover, .menu-list > button:hover, .menu-list > a:focus-visible, .menu-list > button:focus-visible { background: var(--soft); }
-.menu-list .ext { font-weight: 600; min-width: 3.4em; }
+.menu-list .ext { font-weight: 600; flex: none; width: 4.6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-list > a > span:not(.ext):not(.size) { min-width: 0; overflow-wrap: anywhere; }
+.menu-list > a[draggable="true"] { cursor: grab; }
+#d-files { min-width: 300px; }
 .menu-list .size { margin-left: auto; padding-left: var(--s3); color: var(--dim); font-size: var(--fs-xs); white-space: nowrap; }
 .menu-list hr { margin: var(--s1) 0; }
 
@@ -358,6 +361,20 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .keys th { text-align: left; font-weight: normal; white-space: nowrap; padding: 3px 14px 3px 0; vertical-align: top; }
 .keys td { padding: 3px 0; }
 .keys kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; background: var(--bg); }
+
+/* Settings → Storage (AUDIT F12) */
+.st-h { margin: var(--s4) 0 var(--s1); font-size: var(--fs-s); }
+.st-days { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.st-days input { width: 6em; }
+.st-kinds { border: 0; padding: 0; margin: 0 0 var(--s2); }
+.st-kinds legend { padding: 0; color: var(--dim); }
+.st-kinds label { margin: 2px 0; }
+.st-table { width: 100%; border-collapse: collapse; }
+.st-table th, .st-table td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.st-table th { font-weight: 600; color: var(--dim); white-space: nowrap; }
+.st-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 0; padding-left: 10px; }
+.st-table .nm { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-table button.link { font-size: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; text-align: left; }
 
 /* Local models */
 .local { display: grid; gap: var(--s1); }

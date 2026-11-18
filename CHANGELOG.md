@@ -7,6 +7,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A part's files drag out of the window, and its STEP opens in your CAD
+  program** (AUDIT U14). In the desktop app, drag Save STEP or any line of
+  More files into FreeCAD, Fusion, SolidWorks, a folder or an e-mail: the
+  file itself goes. More files also offers "Open the STEP in FreeCAD",
+  "Fusion" or "SolidWorks" for each one installed, as it offers the slicers.
+- **Diagnostics from the page and the Help menu** (AUDIT U15). A part's ⋯
+  menu saves its diagnostics bundle, with or without the pictures the AI
+  model looked at; Help (the ? beside Settings) and the desktop app's
+  Help → Save diagnostics… save the app's. Nothing is sent: the zip is
+  yours to pass on.
+- **Settings → Storage** (AUDIT F12): the parts and the local AI models by
+  size, the trash and the free space, and the clean-up rules for old parts'
+  working files, with "Clean up now…", which says what would go and asks
+  first. `GET /api/storage` gives the sizes.
+- **More files: a long file type no longer runs into its name** (AUDIT
+  U16): the engine's project file says "Project", and the type column
+  keeps its width.
 - **A running part on the taskbar** (AUDIT U2). In the desktop app the
   taskbar button shows the running scan's progress, in yellow while it
   pauses or while a scan waits for you to check its axes.

@@ -44,6 +44,8 @@ async function setLevel(next, { save = true } = {}) {
   // The badges and lines that say things differently at each level.
   if (state) renderJobs()
   if (detail) renderDetailHead()
+  // The model's working notes: open for an engineer, folded in Simple (showAssumptions).
+  $('#a-more').open = next === 'engineer'
   if (document.querySelector('.tabs button.on')?.matches('.eng') && next === 'simple') setTab('model')
   if (!save) return
   try {
@@ -434,7 +436,11 @@ function showAssumptions(job, result) {
       }</span><button type="button" data-choice="${i}" data-back="${switched}" data-other="${esc(c.other)}" ${idle ? '' : 'disabled'}>${esc(switched ? t('Switch back') : t('Make it: {other}', { other: c.other }))}</button></li>`
     })
     .join('')
+  // Its working notes folded (PLAN UX-5): the regions it inferred and the choices come first; an engineer sees them open.
   $('#a-other').innerHTML = other.map((a) => `<li>${esc(a)}</li>`).join('')
+  $('#a-more').hidden = !other.length
+  $('#a-more').open = level() === 'engineer'
+  $('#a-more-sum').textContent = tn(other.length, 'One other decision', '{n} other decisions')
   $('#a-note').textContent = choices.length
     ? t('A switch asks the AI model to rebuild the part that way, as "Ask for a change" does (usually a few cents and a minute or two). Back to the part as built, under Ask for a change, undoes every change.')
     : inferred.length && level() === 'engineer'
@@ -610,6 +616,57 @@ applyViewBg()
 /** The stages of a full run from aligning on: the scan's points are written by then, to show while it models. */
 const AFTER_ALIGN = ['model', 'review', 'export', 'verify', 'report']
 
+/**
+ * The 3D view as tall as the pane leaves it, so the tab row under it is on screen without scrolling (PLAN UX-2):
+ * what sits above the view (banners, the engineer's tiles, an open tool) and under it (the legend, its notes) taken
+ * off. Never under 280 px: in a small window the tab row then sticks to the pane's foot (style.css .dtabs).
+ */
+function fitViewer() {
+  const wrap = $('#d-viewer-wrap')
+  const box = $('#d-viewer')
+  const pane = $('#pane')
+  if (wrap.hidden || $('#detail').hidden) return
+  const paneBox = pane.getBoundingClientRect()
+  const viewBox = box.getBoundingClientRect()
+  const top = viewBox.top - paneBox.top + pane.scrollTop
+  const under = wrap.getBoundingClientRect().bottom - viewBox.bottom
+  const tabs = $('#d-tabs')
+  const gap = parseFloat(getComputedStyle($('#detail')).rowGap) || 0
+  const tabsH = tabs.hidden ? 0 : tabs.offsetHeight + gap + (parseFloat(getComputedStyle(tabs).marginTop) || 0)
+  const h = Math.max(280, Math.floor(pane.clientHeight - top - under - tabsH - (parseFloat(getComputedStyle(pane).paddingBottom) || 0)))
+  if (Math.abs(box.offsetHeight - h) > 2) box.style.height = `${h}px`
+}
+let fitQueued = false
+const fitSoon = () => {
+  if (fitQueued) return
+  fitQueued = true
+  requestAnimationFrame(() => {
+    fitQueued = false
+    fitViewer()
+  })
+}
+// The window resized, a banner or a tool opened, the legend came: fitted again.
+new ResizeObserver(fitSoon).observe($('#pane'))
+new ResizeObserver(fitSoon).observe($('#detail'))
+
+/**
+ * The part's picture and "Loading the part…" over the view while its model loads (PLAN UX-3); a model already
+ * shown, or loaded within a moment, shows nothing. Returns the call that takes it away.
+ */
+function coverWhileLoading(job) {
+  const shot = thumbOf(job)
+  const timer = setTimeout(() => {
+    const s = $('#v-load-shot')
+    if (shot) s.style.backgroundImage = `url("${shot}")`
+    else s.removeAttribute('style')
+    $('#v-loading').hidden = false
+  }, 150)
+  return () => {
+    clearTimeout(timer)
+    $('#v-loading').hidden = true
+  }
+}
+
 async function showViewer(job, files, result) {
   // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
   const wholeName = result?.broken?.files?.stl
@@ -628,9 +685,10 @@ async function showViewer(job, files, result) {
       return
     }
     wrap.hidden = false
+    const uncover = coverWhileLoading(job)
     try {
       await ensureViewer()
-      const got = await viewer.show(job.id, null, `running-${job.started ?? job.created}`, null, null, null)
+      const got = await viewer.show(job.id, null, `running-${job.started ?? job.created}`, null, null, null).finally(uncover)
       if (got && !got.scan) wrap.hidden = true
       if (got) {
         $('#v-scan').checked = true
@@ -649,11 +707,12 @@ async function showViewer(job, files, result) {
     return
   }
   wrap.hidden = false
+  const uncover = coverWhileLoading(job)
   try {
     await ensureViewer()
     // Files in the scanner's coordinates: turned back into the run's axes to sit on the scan here.
     const toRun = result?.exportFrame === 'scan' && result?.frame ? toRunMatrix(result.frame) : null
-    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun)
+    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun).finally(uncover)
     if (got) viewer.setPreview(null)
     await showAxes(job)
     showHintFields()
@@ -719,6 +778,8 @@ function syncTabs() {
   }
   for (const p of document.querySelectorAll('[data-dpane]')) p.hidden = p.dataset.dpane !== tab
   $('#d-tabs').hidden = !shown.length
+  // Simple, a run's activity folded: the tab says what it holds (PLAN UX-9), rather than a tab over nothing.
+  $('#d-tabs-note').hidden = tab !== null || !shown.length
 }
 function pickTab(tab) {
   wantTab = tab
@@ -729,7 +790,18 @@ function pickTab(tab) {
   }
   syncTabs()
 }
-for (const b of document.querySelectorAll('[data-dtab]')) b.onclick = () => pickTab(b.dataset.dtab)
+/** A tab picked while its row is stuck at the pane's foot (a small window): the pane scrolled to show what it opened. */
+function showTabPane() {
+  const p = document.querySelector(`[data-dpane="${wantTab}"]`)
+  if (!p || p.hidden || p.getBoundingClientRect().top < $('#pane').getBoundingClientRect().bottom - 80) return
+  $('#d-tabs').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
+for (const b of document.querySelectorAll('[data-dtab]')) {
+  b.onclick = () => {
+    pickTab(b.dataset.dtab)
+    showTabPane()
+  }
+}
 // Left and right move between the tabs, as a tab list does.
 $('#d-tabs').addEventListener('keydown', (e) => {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -966,6 +1038,7 @@ async function refresh() {
   renderSetup()
   renderJobs()
   $('#inbox-line').textContent = state.settings.inbox.enabled ? t('Inbox: {folder}', { folder: state.inbox.folder }) : ''
+  $('#inbox-line').title = state.settings.inbox.enabled ? state.inbox.folder : ''
   // Settings found damaged at this start were moved aside and the defaults used: say where the old file is.
   const dmg = state.settings.damaged
   $('#settings-damaged').hidden = !dmg
@@ -1259,7 +1332,13 @@ function failureOf(job) {
 // order; each with a small picture of its part; several picked to delete.
 const listView = { q: '', filter: '', sort: 'new' }
 let chosen = null // a Set of job ids while picking several, else null
-/** A job's part as a picture: its views' first, the model from every side. */
+/** What built a part, short: the AI model's own name (gpt-6.1-sol, not its provider's), or the built-in route; '' before it ran. */
+function madeWith(j) {
+  if (j.llm?.provider === 'none' || /^profile$/.test(j.result?.route ?? '')) return t('built-in route')
+  const label = Object.keys(j.usage?.byModel ?? {}).pop() ?? (j.llm?.model || '')
+  return label.split('·').pop().trim().split('/').pop()
+}
+/** A job's part as a picture: its sheet of views (the iso one shown alone, style.css .thumb). */
 const thumbOf = (j) => {
   const png = (j.outputs ?? []).find((f) => /_model\.png$/i.test(f))
   return png ? `/api/jobs/${j.id}/out/${encodeURIComponent(png)}?t=${encodeURIComponent(j.finished ?? '')}` : null
@@ -1298,11 +1377,13 @@ function renderJobs() {
               ? level() === 'engineer'
                 ? j.error
                 : failureOf(j).title
-              : new Date(j.created).toLocaleString()
+              : ''
+    // When, and with what: three runs of one scan told apart (PLAN UX-4).
+    const meta = [sub, new Date(j.finished ?? j.created).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), madeWith(j)].filter(Boolean).join(' · ')
     const thumb = thumbOf(j)
     const picked = chosen?.has(j.id)
-    li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<img class="thumb" src="${thumb}" alt="" loading="lazy">` : ''}<span class="jn" title="${esc(j.name)}">${esc(j.name)}</span><span class="badge ${b.cls}">${esc(b.text)}</span>
-      <span class="js">${esc(sub)}</span>
+    li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" title="${esc(j.name)}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<span class="thumb" style="background-image: url(&quot;${esc(thumb)}&quot;)"></span>` : ''}<span class="jn">${esc(j.name)}</span>
+      <span class="jmeta"><span class="badge ${b.cls}">${esc(b.text)}</span><span class="js">${esc(meta)}</span></span>
       ${j.status === 'running' || j.status === 'queued' || up ? `<span class="jbar"><i style="width:${up ? Math.floor((100 * up.loaded) / Math.max(1, up.total)) : j.progress || 2}%"></i></span>` : ''}</button>`
     const toggle = () => {
       if (chosen.has(j.id)) chosen.delete(j.id)
@@ -1314,6 +1395,7 @@ function renderJobs() {
     ul.appendChild(li)
   }
   $('#jobs-none').hidden = list.length > 0 || !state.jobs.length
+  $('#side-count').textContent = state.jobs.length ? String(state.jobs.length) : ''
   if (chosen) {
     $('#j-sel-n').textContent = tn(chosen.size, '{n} picked', '{n} picked')
     $('#j-sel-delete').disabled = !chosen.size
@@ -1380,12 +1462,30 @@ function clearDetail() {
   $('#empty').hidden = false
 }
 
+// ---- A narrow window's side (PLAN UX-1): one row, New scan and Parts; Parts opens the rest over the page, and
+// picking a part, Esc or a click beside it closes it again.
+const sideOpen = () => document.body.classList.contains('side-open')
+function setSideOpen(open) {
+  document.body.classList.toggle('side-open', open)
+  $('#side-toggle').setAttribute('aria-expanded', String(open))
+  $('#side-shade').hidden = !open
+  if (open) ($('#jobs .job.sel') ?? $('#jobs .job'))?.focus({ preventScroll: true })
+}
+$('#side-toggle').onclick = () => setSideOpen(!sideOpen())
+$('#side-shade').onclick = () => setSideOpen(false)
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !sideOpen()) return
+  setSideOpen(false)
+  $('#side-toggle').focus()
+})
+
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
 let picking = 0
 async function select(id) {
   const ticket = ++picking
   const changed = selected !== id
   selected = id
+  if (sideOpen()) setSideOpen(false)
   renderJobs()
   if (changed) {
     const j = state?.jobs.find((x) => x.id === id)
@@ -2064,7 +2164,9 @@ async function submitFiles(fileList) {
   // Pieces of one part (its top and its underside, say): one job with every file, merged before modelling (server pieces.js).
   const pieces = $('#next-pieces').checked && scans.length > 1
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
-    const group = pieces ? files : [scan, ...files.filter((f) => !scans.includes(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
+    // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
+    const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp)$/i.test(f.name)
+    const group = pieces ? files.filter((f) => scans.includes(f) || sidecar(f)) : [scan, ...files.filter((f) => !scans.includes(f) && sidecar(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
     const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces }) })
     const u = { name: scan.name, loaded: 0, total: group.reduce((s, f) => s + f.size, 0) }
@@ -2121,7 +2223,7 @@ drop.addEventListener('drop', (e) => {
   e.preventDefault()
   drop.classList.remove('over')
   document.body.classList.remove('dragging')
-  submitFiles(e.dataTransfer.files).catch(fail)
+  droppedFiles(e.dataTransfer).then(submitFiles).catch(fail)
 })
 // Enter or Space on the drop area picks files, as a click does.
 drop.addEventListener('keydown', (e) => {
@@ -2142,7 +2244,38 @@ window.addEventListener('drop', (e) => {
   document.body.classList.remove('dragging')
   if (e.target.closest?.('#drop')) return
   e.preventDefault()
-  submitFiles(e.dataTransfer.files).catch(fail)
+  droppedFiles(e.dataTransfer).then(submitFiles).catch(fail)
+})
+
+/**
+ * The files of a drop, a folder's own among them (PLAN UX-9): an OBJ dropped as the folder Revo Scan wrote, with
+ * its MTL and textures, comes in whole. A folder's files one level down only; anything else as dropped.
+ */
+async function droppedFiles(dt) {
+  const entries = [...(dt?.items ?? [])].map((i) => (i.kind === 'file' ? i.webkitGetAsEntry?.() : null))
+  if (!entries.some((e) => e?.isDirectory)) return [...(dt?.files ?? [])]
+  const fileOf = (entry) => new Promise((resolve) => entry.file(resolve, () => resolve(null)))
+  const out = []
+  for (const e of entries) {
+    if (!e) continue
+    if (e.isFile) out.push(await fileOf(e))
+    else if (e.isDirectory) {
+      const reader = e.createReader()
+      for (;;) {
+        const batch = await new Promise((resolve) => reader.readEntries(resolve, () => resolve([])))
+        if (!batch.length) break
+        for (const f of batch) if (f.isFile) out.push(await fileOf(f))
+      }
+    }
+  }
+  return out.filter(Boolean)
+}
+
+// A reload or a close while a scan uploads would break it off: asked first (the desktop app asks in its own box).
+window.addEventListener('beforeunload', (e) => {
+  if (!uploads.size) return
+  e.preventDefault()
+  e.returnValue = ''
 })
 $('#file').addEventListener('change', (e) => {
   submitFiles(e.target.files)
@@ -2358,6 +2491,9 @@ function openSettings(tab = 'model') {
   $('#i-enabled').checked = s.inbox.enabled
   $('#i-folder').value = s.inbox.folder
   $('#i-folder').placeholder = state.inbox.folder
+  $('#i-browse').hidden = !window.scan2cad?.pickFolder
+  $('#i-close').value = s.ui?.onClose ?? 'ask'
+  $('#i-close-wrap').hidden = !desktop
   $('#s-mouse').innerHTML = Object.entries(MOUSE_STYLES).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join('')
   $('#s-mouse').value = mouseStyle()
   showMouseStyle()
@@ -2366,6 +2502,7 @@ function openSettings(tab = 'model') {
   $('#e-msg').textContent = ''
   $('#s-saved').textContent = ''
   showProviderFields()
+  syncUseLlm()
   fillLanguages()
   fillBrand()
   fillCleanup()
@@ -2374,6 +2511,35 @@ function openSettings(tab = 'model') {
   snapshot = collectSettings()
   if (!dlg.open) dlg.showModal()
 }
+/** "Use an AI model" off: the provider, key, model and the like stay as set, quiet, until it is on again (PLAN UX-9). */
+function syncUseLlm() {
+  const on = $('#s-usellm').checked
+  for (const el of [$('#s-provider').closest('label'), $('#s-local'), $('#s-cloud'), $('#s-vision').closest('label'), $('#s-steps').closest('.two'), $('#f-wrap'), $('#s-test').closest('.row')]) if (el) el.inert = !on
+}
+$('#s-usellm').addEventListener('change', syncUseLlm)
+
+// Settings → Inbox → Browse… (desktop, PLAN UX-6): the system's folder picker.
+$('#i-browse').onclick = async () => {
+  const f = await window.scan2cad?.pickFolder?.($('#i-folder').value.trim() || state.inbox.folder)
+  if (!f) return
+  $('#i-folder').value = f
+  $('#i-folder').dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+// Back to defaults (PLAN UX-9): every setting as the app came, but keys, the model chosen, the inbox, presets, the
+// report's name and logo, the language and the level. Asked first; applied at once.
+$('#s-defaults').onclick = async () => {
+  if (!(await ask(t('Put the settings back as the app came? Your keys, the AI model chosen, the inbox, your presets, the report’s name and logo and the language stay as they are.'), { ok: t('Back to defaults'), danger: true }))) return
+  try {
+    await api('/api/settings/reset', { method: 'POST' })
+    await refresh()
+    openSettings(document.querySelector('.tabs button.on')?.dataset.tab ?? 'model')
+    notify(t('The settings are back to their defaults.'))
+  } catch (err) {
+    fail(err)
+  }
+}
+
 function setTab(tab) {
   document.querySelectorAll('.tabs button').forEach((b) => {
     b.classList.toggle('on', b.dataset.tab === tab)
@@ -2640,7 +2806,7 @@ function collectSettings() {
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim() },
-    ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value },
+    ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },
     cleanup: cleanupRules(),

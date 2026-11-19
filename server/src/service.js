@@ -468,6 +468,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       if (inboxError) return send(res, 400, { error: `The inbox folder ${folder} could not be opened: ${inboxError}` })
       return send(res, 200, view)
     }
+    // Settings back to the defaults, but for what the person set up (settings.js reset, PLAN UX-9).
+    if (p === '/api/settings/reset' && m === 'POST') return send(res, 200, settings.reset())
     // The reports' logo (AUDIT F13): PUT the picture's bytes, checked (settings.js logoKind) and kept in the config
     // folder; GET it back for Settings to show; DELETE it.
     if (p === '/api/settings/logo') {

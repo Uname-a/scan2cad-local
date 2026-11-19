@@ -64,6 +64,8 @@ jobs:
         shell: bash
         env:
           SCANLOCAL_REQUIRE_ENGINE: '1'
+          # The window in headless Chrome (server/test/window.test.js, PLAN QA-1): its sizes, both levels, no script error.
+          SCANLOCAL_UI_TEST: '1'
         run: cd server && npm ci --no-audit --no-fund && npm test
   # Lint (AUDIT R15): ESLint's recommended rules over the service, the pages,
   # the desktop shell and the scripts (eslint.config.mjs). Errors fail; the

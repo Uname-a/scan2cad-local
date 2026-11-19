@@ -12,7 +12,11 @@ const { windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSuppo
 
 test('closing the window: to the tray while scans run or the inbox is on; asked without a tray; closed otherwise', () => {
   assert.equal(windowCloseAction({ hasTray: true, active: 1 }), 'hide')
-  assert.equal(windowCloseAction({ hasTray: true, active: 0, inboxOn: true }), 'hide', 'the inbox has work to do with no window')
+  // The inbox alone: asked once (PLAN UX-8), then as the person said.
+  assert.equal(windowCloseAction({ hasTray: true, active: 0, inboxOn: true }), 'ask-tray', 'not said yet: asked')
+  assert.equal(windowCloseAction({ hasTray: true, active: 0, inboxOn: true, onClose: 'tray' }), 'hide', 'the inbox has work to do with no window')
+  assert.equal(windowCloseAction({ hasTray: true, active: 0, inboxOn: true, onClose: 'quit' }), 'close', 'the person would rather it quit')
+  assert.equal(windowCloseAction({ hasTray: true, active: 1, inboxOn: true, onClose: 'quit' }), 'hide', 'a scan running is never quit by it')
   assert.equal(windowCloseAction({ hasTray: true, active: 0, inboxOn: false }), 'close', 'nothing to do: closes and quits, as before')
   assert.equal(windowCloseAction({ hasTray: false, active: 2, inboxOn: true }), 'ask', 'no tray: the question of A15')
   assert.equal(windowCloseAction({ hasTray: false, active: 0, inboxOn: true }), 'close', 'no tray: as before the tray')

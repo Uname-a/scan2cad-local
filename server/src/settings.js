@@ -76,7 +76,7 @@ export const DEFAULTS = {
   /** The app's language: auto (this computer's, else English) or one of public/i18n.js LANGUAGES.
    *  The 3D view's mouse and keys as a CAD program has them (public/navstyles.js MOUSE_STYLES): Fusion unless chosen.
    *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool). */
-  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, level: 'simple' },
+  ui: { language: 'auto', mouseStyle: DEFAULT_STYLE, level: 'simple', onClose: 'ask' },
   /** What the AI model reads (AUDIT F9): hideNames, the part's and its files' names kept out of what is sent — the part
    *  called "part", its scans "part.stl" and the like (agent.js nameHider). A job can say otherwise. */
   privacy: { hideNames: false },
@@ -119,6 +119,8 @@ const CHOICES = {
   'llm.provider': Object.keys(PROVIDERS),
   'reviewer.provider': Object.keys(PROVIDERS),
   'fallback.provider': Object.keys(PROVIDERS).filter((p) => p !== 'local'),
+  // Closing the desktop app's window while the inbox is on (PLAN UX-8): ask, keep running in the tray, or quit.
+  'ui.onClose': ['ask', 'tray', 'quit'],
 }
 /** The settings that are text of a set form, or a set length at most. */
 const PATTERNS = {
@@ -444,6 +446,29 @@ export class Settings {
     this.save()
     // keyDropped: this save changed a keyed provider's address without a key for it, so the key was dropped.
     return { ...this.publicView(), keyDropped: this.keyDropped }
+  }
+
+  /**
+   * Settings back to how the app came (PLAN UX-9), but for what the person set up and would have to do again: the
+   * keys and their addresses, the AI model chosen and where it runs, whether one is used, the engine's consent, the
+   * inbox, the presets, the report's name and logo, the language and level, and the setup. Returns the public view.
+   */
+  reset() {
+    const d = this.data
+    const kept = {
+      keys: d.keys,
+      llm: { provider: d.llm.provider, model: d.llm.model, contextTokens: d.llm.contextTokens, device: d.llm.device },
+      pipeline: { useLlm: d.pipeline.useLlm },
+      engine: { consent: d.engine.consent, token: d.engine.token },
+      inbox: d.inbox,
+      presets: d.presets,
+      report: d.report,
+      setup: d.setup,
+      ui: { language: d.ui.language, level: d.ui.level },
+    }
+    this.data = checkValues(deepMerge(DEFAULTS, structuredClone(kept)))
+    this.save()
+    return this.publicView()
   }
 
   /** The reports' logo saved in the config folder, checked first (logoKind); the one before replaced. Returns the public view. */

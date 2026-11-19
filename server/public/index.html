@@ -51,6 +51,9 @@
       </span>
       <span class="drop-compact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>New scan</span>
     </label>
+    <!-- A narrow window (under 860 px): the side is one row, New scan and Parts; Parts opens the rest over the page. -->
+    <button type="button" id="side-toggle" class="side-toggle" aria-expanded="false" aria-controls="side-body"><span>Parts</span> <span id="side-count" class="dim"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="side-body" id="side-body">
     <details class="next" id="next-details">
       <summary>Details for the next scan <span class="dim">(optional, helps the model)</span></summary>
       <div class="preset-row">
@@ -84,7 +87,7 @@
     <div class="inbox dim small eng" id="inbox-line"></div>
     <p class="damaged" id="settings-damaged" role="alert" hidden></p>
     <div class="list-head">
-      <h2 class="list-h">Jobs</h2>
+      <h2 class="list-h">Parts</h2>
       <label id="q-hold-l" class="row small" hidden><input type="checkbox" id="q-hold"> <span id="q-hold-t">Pause the queue</span></label>
       <button type="button" id="j-select" class="link" hidden>Select</button>
     </div>
@@ -113,7 +116,9 @@
     </div>
     <ul id="jobs" class="jobs"></ul>
     <p id="jobs-none" class="dim small" hidden>No part matches.</p>
+    </div>
   </aside>
+  <div class="side-shade" id="side-shade" hidden></div>
 
   <main class="pane" id="pane">
     <section id="setup" class="card setup" hidden>
@@ -130,7 +135,7 @@
         </li>
         <li id="setup-consent">
           <h3>2 · Start the engine</h3>
-          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model's provider</b>: measurements, reports, pictures of the part and file names. That's unless the model runs on this computer (Ollama, LM Studio). Don't process parts you may not share with your provider.</p>
+          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model's provider</b>: measurements, reports, pictures of the part and file names. That's unless the model runs on this computer (built in, Ollama, LM Studio). Don't process parts you may not share with your provider.</p>
           <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
           <span id="setup-consent-msg" class="dim"></span>
         </li>
@@ -261,6 +266,7 @@
         </div>
         <div class="viewer-box">
           <div id="d-viewer" class="viewer"></div>
+          <div id="v-loading" class="v-loading" role="status" hidden><span class="v-load-shot" id="v-load-shot"></span><p>Loading the part…</p></div>
           <div id="v-lost" class="v-lost" role="alert" hidden>
             <p>The 3D view stopped: the graphics driver was reset.</p>
             <button type="button" id="v-restart" class="primary">Start the view again</button>
@@ -288,6 +294,7 @@
         <button type="button" role="tab" data-dtab="sections" class="eng" aria-selected="false">Sections</button>
         <button type="button" role="tab" data-dtab="report" class="eng" aria-selected="false">Report</button>
         <button type="button" role="tab" data-dtab="activity" class="eng" aria-selected="false">Activity</button>
+        <span id="d-tabs-note" class="dim small dtabs-note" hidden>What happened, step by step</span>
       </div>
 
       <section data-dpane="summary" role="tabpanel" class="dpane">
@@ -296,7 +303,7 @@
           <h3>What the model assumed</h3>
           <ol id="a-inferred" class="assume-list"></ol>
           <ul id="a-choices" class="choice-list"></ul>
-          <ul id="a-other" class="assume-list small"></ul>
+          <details class="a-more" id="a-more"><summary id="a-more-sum">Other decisions</summary><ul id="a-other" class="assume-list small"></ul></details>
           <p class="dim small" id="a-note"></p>
           <p id="a-error" class="small bad-text" hidden></p>
         </section>
@@ -473,8 +480,13 @@
 
     <section data-pane="inbox" role="tabpanel" hidden>
       <label class="row check"><input type="checkbox" id="i-enabled"> <span>Watch an inbox folder</span></label>
-      <label>Inbox folder <input id="i-folder" placeholder="default"></label>
+      <label>Inbox folder <span class="inline"><input id="i-folder" placeholder="default"><button type="button" id="i-browse" class="ghost nowrap" hidden>Browse…</button></span></label>
       <p class="dim small">Point Revo Scan's export folder here. Each scan saved into it is processed automatically.</p>
+      <label id="i-close-wrap" hidden>When the window closes while the inbox is on <select id="i-close">
+        <option value="ask">Ask</option>
+        <option value="tray">Keep running in the tray, the inbox watched</option>
+        <option value="quit">Quit: the inbox waits until the app starts again</option>
+      </select> <small class="dim">Where the system has a tray. A scan running or waiting always keeps the app running until it is done.</small></label>
     </section>
 
     <section data-pane="report" role="tabpanel" hidden>
@@ -545,6 +557,7 @@
     <footer>
       <span id="s-saved" class="dim small"></span>
       <button type="button" class="link simple-only" data-show-engineer>Show advanced settings</button>
+      <button type="button" id="s-defaults" class="link">Back to defaults…</button>
       <span class="grow"></span>
       <button type="button" id="s-cancel" class="ghost">Cancel</button>
       <button type="button" id="s-save" class="primary">Save</button>

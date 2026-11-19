@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The window in a real browser (PLAN QA-1): the page as a client sees it, at the app's sizes, in both levels, with
+// no script error and nothing refused by the page's security policy. Headless Chrome or Edge, driven over its
+// DevTools pipe as the service drives the engine's page (browser.js), on made-up parts: no engine, no AI model.
+//
+// It runs where SCANLOCAL_UI_TEST=1 (CI's engine job, which has Chrome), and is skipped elsewhere: a browser and a
+// few seconds of WebGL on every local run would be too much for a quick npm test.
+//
+// The sizes held (PLAN UX-1, UX-2): at 1280 × 800 a finished part shows its sentence, Save STEP, the whole 3D view
+// and the tab row without the page scrolling; at the window's smallest, 760 × 560, the sentence, Save STEP and some
+// of the 3D view, and another part two clicks away.
+import { test, after, before } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+
+const WANTED = process.env.SCANLOCAL_UI_TEST === '1'
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-window-'))
+process.env.SCANLOCAL_DATA_DIR = tmp
+process.env.SCANLOCAL_PORT = '0'
+const { findBrowser, PipeCdp } = await import('../src/browser.js')
+const exe = WANTED ? findBrowser('') : null
+if (WANTED && !exe) throw new Error('SCANLOCAL_UI_TEST=1, but no Chrome or Edge was found')
+const skip = !WANTED ? 'the window test runs where SCANLOCAL_UI_TEST=1 (CI)' : false
+
+// ---- Made-up parts: a cube's STL, its picture, a STEP, and what a finished run records.
+const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+function cubeStl(size = 20) {
+  const v = (x, y, z) => [x * size, y * size, z * size]
+  const quads = [
+    [v(0, 0, 0), v(1, 0, 0), v(1, 1, 0), v(0, 1, 0)],
+    [v(0, 0, 1), v(0, 1, 1), v(1, 1, 1), v(1, 0, 1)],
+    [v(0, 0, 0), v(0, 0, 1), v(1, 0, 1), v(1, 0, 0)],
+    [v(0, 1, 0), v(1, 1, 0), v(1, 1, 1), v(0, 1, 1)],
+    [v(0, 0, 0), v(0, 1, 0), v(0, 1, 1), v(0, 0, 1)],
+    [v(1, 0, 0), v(1, 0, 1), v(1, 1, 1), v(1, 1, 0)],
+  ]
+  const tris = quads.flatMap(([a, b, c, d]) => [[a, b, c], [a, c, d]])
+  const buf = Buffer.alloc(84 + tris.length * 50)
+  buf.writeUInt32LE(tris.length, 80)
+  tris.forEach((t, i) => t.forEach((p, k) => p.forEach((n, j) => buf.writeFloatLE(n, 84 + i * 50 + 12 + k * 12 + j * 4))))
+  return buf
+}
+const LONG = 'milwaukee-m12-charger-pegboard-adapter-left.stl'
+function makePart(jobsDir, i, name) {
+  const id = `20261118-1200${String(i).padStart(2, '0')}-a${String(i).padStart(5, '0')}`
+  const dir = path.join(jobsDir, id)
+  const base = name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'out', `${base}.stl`), cubeStl())
+  fs.writeFileSync(path.join(dir, 'out', `${base}.step`), 'ISO-10303-21;\nEND-ISO-10303-21;\n')
+  fs.writeFileSync(path.join(dir, 'out', `${base}_model.png`), PNG_1PX)
+  const outputs = fs.readdirSync(path.join(dir, 'out'))
+  const created = `2026-11-18T12:00:${String(i).padStart(2, '0')}.000Z`
+  fs.writeFileSync(
+    path.join(dir, 'job.json'),
+    JSON.stringify({ id, name, status: 'done', stage: 'report', progress: 100, created, finished: created, outputs, result: { withinT: 97.9, T: 0.1, route: 'agent', manifold: true, warnings: 0, inferred: 1 }, hints: [], frame: null, source: 'upload' }),
+  )
+  fs.writeFileSync(
+    path.join(dir, 'result.json'),
+    JSON.stringify({
+      id,
+      name,
+      route: 'agent',
+      tolerance: { T: 0.1 },
+      review: { withinT: 97.9, rms: 0.06 },
+      bands: { tolerable: { mm: 0.25, pct: 99.3 } },
+      stl: { manifold: true },
+      warnings: [],
+      agent: {
+        usage: { turns: 40, cost: 0.15, costKnown: true },
+        finish: {
+          status: 'met',
+          summary: 'A plate with four holes.',
+          inferred: [{ region: 'The underside', evidence: 'Not scanned; flat by the walls round it.', at: [10, 10, 0] }],
+          choices: [{ built: 'the Ø6 bore runs through', other: 'blind, 12 mm deep', instruction: 'Make the Ø6 bore blind, 12 mm deep.' }],
+          assumptions: ['T = ±0.1 mm: the source is a CAD tessellation (noise 0), so T is the process value the pipeline estimated, not the scatter.', 'Snapped the bore to Ø6.0 within T.'],
+        },
+      },
+    }),
+  )
+  return id
+}
+
+// ---- The browser, over its DevTools pipe.
+const ids = []
+let svc
+let proc
+let cdp
+let session
+const problems = []
+before(async () => {
+  if (skip) return
+  for (let i = 1; i <= 6; i++) ids.push(makePart(path.join(tmp, 'jobs'), i, i === 6 ? LONG : `part ${i}.stl`))
+  const { startService } = await import('../src/service.js')
+  svc = await startService({ port: 0, log: () => {}, openInbox: false })
+  proc = spawn(exe, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${path.join(tmp, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  cdp = new PipeCdp(proc.stdio[3], proc.stdio[4])
+  cdp.onEvent = (msg) => {
+    if (msg.sessionId !== session) return
+    const p = msg.params ?? {}
+    if (msg.method === 'Runtime.exceptionThrown') problems.push(`exception: ${p.exceptionDetails?.exception?.description ?? p.exceptionDetails?.text}`)
+    else if (msg.method === 'Runtime.consoleAPICalled' && p.type === 'error') problems.push(`console.error: ${(p.args ?? []).map((a) => a.value ?? a.description).join(' ')}`)
+    // A missing reading answers 404 (the app asks for what a part may not have): not a fault of the page.
+    else if (msg.method === 'Log.entryAdded' && p.entry?.level === 'error' && p.entry.source !== 'network') problems.push(`${p.entry.source}: ${p.entry.text}`)
+  }
+  for (let i = 0; i < 40; i++) {
+    try {
+      await cdp.send('Browser.getVersion', {}, undefined, 1000)
+      break
+    } catch {
+      await new Promise((r) => setTimeout(r, 250))
+    }
+  }
+  const { targetInfos } = await cdp.send('Target.getTargets')
+  const page = targetInfos.find((t) => t.type === 'page')
+  session = (await cdp.send('Target.attachToTarget', { targetId: page.targetId, flatten: true })).sessionId
+  for (const m of ['Page.enable', 'Runtime.enable', 'Log.enable']) await send(m)
+})
+after(async () => {
+  await cdp?.send('Browser.close', {}, undefined, 3000).catch(() => {})
+  proc?.kill()
+  await svc?.close()
+})
+
+const send = (method, params = {}, timeoutMs = 15000) => cdp.send(method, params, session, timeoutMs)
+async function js(expression) {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  if (r.exceptionDetails) throw new Error(`${expression.slice(0, 80)}: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`)
+  return r.result.value
+}
+async function until(expression, what, ms = 20000) {
+  const end = Date.now() + ms
+  for (;;) {
+    if (await js(expression)) return
+    if (Date.now() > end) throw new Error(`Waited ${ms / 1000} s for ${what}`)
+    await new Promise((r) => setTimeout(r, 150))
+  }
+}
+async function size(width, height) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+  await new Promise((r) => setTimeout(r, 300))
+}
+async function open(hash = '') {
+  await send('Page.navigate', { url: `${svc.url}${hash}` })
+  await until("document.readyState === 'complete' && !!document.querySelector('#jobs')", 'the page')
+}
+/** Where an element is on screen: its box, whether it is drawn, and whether it is the one under its own middle. */
+const where = (sel) =>
+  js(`(() => {
+    const el = document.querySelector(${JSON.stringify(sel)})
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + Math.min(r.height / 2, 10))))
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height, shown: r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden', onTop: !!top && (el === top || el.contains(top)), vh: innerHeight, vw: innerWidth }
+  })()`)
+const inView = (r) => r && r.shown && r.top >= 0 && r.bottom <= r.vh + 0.5 && r.left >= 0 && r.right <= r.vw + 0.5
+const settle = () => until("!document.querySelector('#detail.loading') && document.querySelector('#v-note').textContent.length > 0", 'the part in the 3D view')
+const level = async (l) => {
+  await js(`document.querySelector('.level [data-level="${l}"]').click()`)
+  await until(`document.body.dataset.level === '${l}'`, `the ${l} level`)
+  await new Promise((r) => setTimeout(r, 200))
+}
+
+test('first run: the setup alone', { skip }, async () => {
+  await size(1280, 800)
+  await open()
+  await until("document.body.classList.contains('first-run')", 'the setup')
+  const setup = await where('#setup')
+  assert.ok(setup.shown && setup.top >= 0 && setup.top < setup.vh / 2, `the setup is on screen (${Math.round(setup.top)}–${Math.round(setup.bottom)} of ${setup.vh})`)
+  assert.equal(await js("getComputedStyle(document.querySelector('.side')).display"), 'none', 'nothing else beside it')
+})
+
+test('a finished part at 1280 × 800: its sentence, Save STEP, the whole view and the tabs, nothing scrolled', { skip }, async () => {
+  svc.settings.update({ engine: { consent: true }, setup: { done: true, choice: 'skip' }, pipeline: { useLlm: false } })
+  await size(1280, 800)
+  await open(`#job=${ids[5]}`)
+  await settle()
+  for (const l of ['simple', 'engineer']) {
+    await level(l)
+    const scroll = await js('document.scrollingElement.scrollHeight - innerHeight')
+    assert.ok(scroll <= 1, `${l}: the page itself does not scroll (${scroll} px)`)
+    for (const sel of ['#d-verdict', '#d-save']) assert.ok(inView(await where(sel)), `${l}: ${sel} on screen`)
+    const view = await where('#d-viewer')
+    assert.ok(inView(view), `${l}: the whole 3D view on screen (${Math.round(view?.top)}–${Math.round(view?.bottom)} of ${view?.vh})`)
+    assert.ok(view.height >= 280, `${l}: the view is a usable size (${Math.round(view.height)} px)`)
+    const tabs = await where('#d-tabs')
+    assert.ok(inView(tabs) && tabs.onTop, `${l}: the tab row on screen, under nothing (${Math.round(tabs?.top)}–${Math.round(tabs?.bottom)})`)
+  }
+  await level('simple')
+})
+
+test('the list: a long name whole on two lines, its picture one view of the part', { skip }, async () => {
+  const name = await js(`(() => { const b = [...document.querySelectorAll('#jobs .job')].find((x) => x.textContent.includes(${JSON.stringify(LONG)})); const n = b?.querySelector('.jn'); return n && { cut: n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1, title: b.title || n.title } })()`)
+  assert.ok(name, 'the long name is listed')
+  assert.equal(name.cut, false, 'not cut')
+  assert.match(name.title, /milwaukee-m12-charger-pegboard-adapter-left/)
+})
+
+test('Simple: the inferred regions and the choices first, the working notes folded', { skip }, async () => {
+  await js(`document.querySelector('[data-dtab="summary"]').click()`)
+  const notes = await js("(() => { const d = document.querySelector('#a-other')?.closest('details'); return { folded: !!d && !d.open, inferred: document.querySelector('#a-inferred').textContent } })()")
+  assert.match(notes.inferred, /underside/)
+  assert.equal(notes.folded, true, 'the other decisions sit under Details')
+})
+
+test('at 760 × 560: the sentence, Save STEP and some of the view; another part two clicks away', { skip }, async () => {
+  await size(760, 560)
+  await open(`#job=${ids[5]}`)
+  await settle()
+  for (const l of ['simple', 'engineer']) {
+    await level(l)
+    for (const sel of ['#d-verdict', '#d-save']) assert.ok(inView(await where(sel)), `${l}: ${sel} on screen`)
+    const view = await where('#d-viewer')
+    assert.ok(view.top < view.vh - 80, `${l}: the 3D view begins on screen (at ${Math.round(view.top)} of ${view.vh})`)
+  }
+  await level('simple')
+  const toggle = await where('#side-toggle')
+  assert.ok(inView(toggle) && toggle.onTop, 'Parts is on screen')
+  await js("document.querySelector('#side-toggle').click()")
+  const other = `#jobs li:nth-child(2) .job`
+  // Within the list (it scrolls on its own), as a person would bring it up.
+  await js(`document.querySelector(${JSON.stringify(other)}).scrollIntoView({ block: 'nearest' })`)
+  const r = await where(other)
+  assert.ok(inView(r) && r.onTop, 'the list opens over the page, another part on screen')
+  const otherName = await js(`document.querySelector(${JSON.stringify(other)}).querySelector('.jn').textContent`)
+  await js(`document.querySelector(${JSON.stringify(other)}).click()`)
+  await until(`document.querySelector('#d-name').textContent === ${JSON.stringify(otherName)}`, 'the other part')
+  assert.equal(await js("document.body.classList.contains('side-open')"), false, 'the list closes again')
+})
+
+test('Settings: opened, saved, closed', { skip }, async () => {
+  await size(1280, 800)
+  await js("document.querySelector('#btn-settings').click()")
+  await until("document.querySelector('#settings').open", 'Settings')
+  await js("document.querySelector('#s-save').click()")
+  await until("!document.querySelector('#settings').open", 'Settings to close')
+})
+
+test('no script error and nothing refused by the page’s policy, all along; no id used twice', { skip }, async () => {
+  assert.deepEqual(problems, [])
+  const twice = await js("(() => { const seen = new Set(), dup = []; for (const e of document.querySelectorAll('[id]')) { if (seen.has(e.id)) dup.push(e.id); seen.add(e.id) } return dup })()")
+  assert.deepEqual(twice, [], 'each id once: a second one is never found by its script')
+})

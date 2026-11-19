@@ -210,7 +210,7 @@ function createMainWindow(url) {
   // Closing the window hides it to the tray while scans run or the inbox is on (AUDIT F11);
   // with no tray, closing while scans run asks first (AUDIT A15).
   mainWin.on('close', (e) => {
-    const act = windowCloseAction({ hasTray: Boolean(tray), active: activeCount(), inboxOn: inboxOn(), confirmed: quitConfirmed || closing })
+    const act = windowCloseAction({ hasTray: Boolean(tray), active: activeCount(), inboxOn: inboxOn(), confirmed: quitConfirmed || closing, onClose: svc?.settings.get().ui?.onClose })
     if (act === 'hide') {
       e.preventDefault()
       mainWin.hide()
@@ -218,7 +218,25 @@ function createMainWindow(url) {
     } else if (act === 'ask') {
       e.preventDefault()
       askToQuit()
+    } else if (act === 'ask-tray') {
+      e.preventDefault()
+      askTrayOrQuit()
     }
+  })
+  // A reload or a close while a scan uploads (the page's beforeunload): asked here, as Electron shows no box of its own.
+  mainWin.webContents.on('will-prevent-unload', (e) => {
+    // Answered at once (Electron needs the answer before it goes on); a rare question, a short wait.
+    const leave = dialog.showMessageBoxSync(mainWin, {
+      type: 'warning',
+      title: 'Scan2CAD Local',
+      message: t('A scan is still uploading.'),
+      detail: t('Leave now and its upload breaks off; the scan is not kept.'),
+      buttons: [t('Leave'), t('Stay')],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    })
+    if (leave === 0) e.preventDefault()
   })
   mainWin.on('closed', () => {
     mainWin = null
@@ -375,6 +393,43 @@ function createTray() {
   } catch (err) {
     tray = null
     log(`No tray icon: ${err.message}`)
+  }
+}
+
+/**
+ * The window closed with the inbox on and nothing running (PLAN UX-8): keep running in the tray, the inbox watched,
+ * or quit. Asked until the person ticks "Remember", which Settings → Inbox can change again (settings ui.onClose).
+ */
+let askingTray = false
+async function askTrayOrQuit() {
+  if (askingTray || !mainWin) return
+  askingTray = true
+  try {
+    const { response, checkboxChecked } = await dialog.showMessageBox(mainWin, {
+      type: 'question',
+      title: 'Scan2CAD Local',
+      message: t('Keep Scan2CAD Local running in the tray?'),
+      detail: t('The inbox folder is watched while the app runs: scans saved into it are built with the window closed. Quit, and the inbox waits until the app is started again.'),
+      buttons: [t('Keep running in the tray'), t('Quit'), t('Cancel')],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+      checkboxLabel: t('Remember this (Settings → Inbox)'),
+      checkboxChecked: true,
+    })
+    const choice = response === 0 ? 'tray' : response === 1 ? 'quit' : null
+    if (!choice) return
+    if (checkboxChecked) svc?.settings.update({ ui: { onClose: choice } })
+    log(`Closing with the inbox on: ${choice}${checkboxChecked ? ' (remembered)' : ''}`)
+    if (choice === 'tray') {
+      mainWin?.hide()
+      tellTrayOnce()
+    } else {
+      quitConfirmed = true
+      app.quit()
+    }
+  } finally {
+    askingTray = false
   }
 }
 
@@ -678,6 +733,13 @@ function saveDiagnostics() {
   session.defaultSession.downloadURL(new URL('api/diagnostics', svc.url).href)
 }
 handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
+// Settings → Inbox → Browse… (PLAN UX-6): the system's folder picker, starting at the folder set; the path chosen, or null.
+handle('pick-folder', async (event, start) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  const opts = { properties: ['openDirectory', 'createDirectory'], ...(typeof start === 'string' && path.isAbsolute(start) ? { defaultPath: start } : {}) }
+  const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+  return r.canceled ? null : (r.filePaths[0] ?? null)
+})
 
 /**
  * Updates in the app (AUDIT F1, L8; desktop/updates.cjs): the signed feed checked at start and once a day while

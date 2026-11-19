@@ -69,7 +69,12 @@ export class PipeCdp {
         } catch {
           continue
         }
-        const wait = msg.id !== undefined ? this.pending.get(msg.id) : null
+        // An event (no id): to whoever listens (the window's browser test), else dropped.
+        if (msg.id === undefined) {
+          this.onEvent?.(msg)
+          continue
+        }
+        const wait = this.pending.get(msg.id)
         if (!wait) continue
         this.pending.delete(msg.id)
         clearTimeout(wait.timer)

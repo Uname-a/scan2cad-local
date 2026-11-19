@@ -7,13 +7,17 @@
 /**
  * What closing the window does now:
  *   'close' – it closes (and the app quits, as before the tray);
- *   'hide'  – it hides to the tray: scans run or wait in the queue, or the inbox is on;
- *   'ask'   – no tray, scans running: the question of AUDIT A15.
- * Never held up once the person, the command line or the system said quit.
+ *   'hide'  – it hides to the tray: scans run or wait in the queue, or the inbox is on and the person chose the tray;
+ *   'ask'   – no tray, scans running: the question of AUDIT A15;
+ *   'ask-tray' – the inbox alone keeps the app busy, and the person has not said what they want (PLAN UX-8):
+ *             asked, keep running in the tray or quit, and the answer remembered (settings ui.onClose).
+ * onClose: settings ui.onClose — 'ask', 'tray' or 'quit'. Never held up once the person, the command line or the
+ * system said quit; never quit by it while a scan runs or waits.
  */
-function windowCloseAction({ hasTray, active = 0, inboxOn = false, confirmed = false }) {
+function windowCloseAction({ hasTray, active = 0, inboxOn = false, confirmed = false, onClose = 'ask' }) {
   if (confirmed) return 'close'
-  if (hasTray && (active > 0 || inboxOn)) return 'hide'
+  if (hasTray && active > 0) return 'hide'
+  if (hasTray && inboxOn) return onClose === 'tray' ? 'hide' : onClose === 'quit' ? 'close' : 'ask-tray'
   if (active > 0) return 'ask'
   return 'close'
 }

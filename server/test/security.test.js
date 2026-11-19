@@ -115,3 +115,46 @@ test('S7: only a file named as Chrome, Chromium or Edge is started from Settings
   fs.writeFileSync(evil, 'echo hi')
   assert.notEqual(findBrowser(evil), evil)
 })
+
+test('Back to defaults (PLAN UX-9): every setting as the app came, but what the person set up', () => {
+  const { file } = fresh()
+  const s = new Settings(file)
+  s.update({
+    keys: { openai: { apiKey: 'sk-test-9999' } },
+    llm: { provider: 'openai', model: 'gpt-x', maxCostUsd: 42, effort: 'low', maxSteps: 12 },
+    pipeline: { useLlm: true, maxTriangles: 900000, printClearanceMm: 0.4 },
+    inbox: { enabled: false, folder: '/scans' },
+    presets: [{ name: 'Cast', material: 'Aluminium' }],
+    report: { company: 'Northfield' },
+    ui: { language: 'de', level: 'engineer', mouseStyle: 'solidworks', onClose: 'quit' },
+    engine: { consent: true, showWindow: true },
+    cleanup: { enabled: true, days: 5 },
+  })
+  const v = s.reset()
+  const d = s.get()
+  // Back as the app came.
+  assert.equal(d.llm.maxCostUsd, DEFAULTS.llm.maxCostUsd)
+  assert.equal(d.llm.effort, DEFAULTS.llm.effort)
+  assert.equal(d.llm.maxSteps, DEFAULTS.llm.maxSteps)
+  assert.equal(d.pipeline.maxTriangles, DEFAULTS.pipeline.maxTriangles)
+  assert.equal(d.pipeline.printClearanceMm, DEFAULTS.pipeline.printClearanceMm)
+  assert.equal(d.ui.mouseStyle, DEFAULTS.ui.mouseStyle)
+  assert.equal(d.ui.onClose, 'ask')
+  assert.equal(d.engine.showWindow, false)
+  assert.equal(d.cleanup.enabled, false)
+  // Kept: what would have to be set up again.
+  assert.equal(s.keyFor('openai'), 'sk-test-9999')
+  assert.equal(d.llm.provider, 'openai')
+  assert.equal(d.llm.model, 'gpt-x')
+  assert.equal(d.pipeline.useLlm, true)
+  assert.deepEqual(d.inbox, { enabled: false, folder: '/scans' })
+  assert.equal(d.presets[0].name, 'Cast')
+  assert.equal(d.report.company, 'Northfield')
+  assert.equal(d.ui.language, 'de')
+  assert.equal(d.ui.level, 'engineer')
+  assert.equal(d.engine.consent, true)
+  assert.ok(d.engine.token, 'the engine keeps its token')
+  assert.equal(v.keys.openai.hasKey, true)
+  // And on disk.
+  assert.equal(new Settings(file).get().llm.maxCostUsd, DEFAULTS.llm.maxCostUsd)
+})

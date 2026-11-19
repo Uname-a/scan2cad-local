@@ -2857,7 +2857,7 @@ async function confirmInboxScans(patch) {
   const was = state.settings.inbox
   const now = patch.inbox
   if (!now?.enabled || (was.enabled && (now.folder || '') === (was.folder || ''))) return
-  let n = 0
+  let n
   let c = null
   try {
     n = (await api(`/api/inbox/waiting?${now.folder ? `folder=${encodeURIComponent(now.folder)}` : 'default'}`)).scans

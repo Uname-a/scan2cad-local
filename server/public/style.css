@@ -161,7 +161,7 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 .jobs .pick { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; margin: 0; z-index: 1; }
 .jobs.picking .job { padding-left: 32px; }
 .jobs .job.picked { border-color: var(--accent); background: var(--soft); }
-.jobs .jn { font-weight: 600; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.jobs .jn { font-weight: 600; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.3; }
 .jobs .jmeta { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .jobs .js { font-size: var(--fs-xs); color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .jobs .jbar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }

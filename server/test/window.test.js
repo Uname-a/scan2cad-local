@@ -193,7 +193,7 @@ test('a finished part at 1280 × 800: its sentence, Save STEP, the whole view an
   await level('simple')
 })
 
-test('the list: a long name whole on two lines, its picture one view of the part', { skip }, async () => {
+test('the list: a long name whole (up to three lines, as wide fonts need), its picture one view of the part', { skip }, async () => {
   const name = await js(`(() => { const b = [...document.querySelectorAll('#jobs .job')].find((x) => x.textContent.includes(${JSON.stringify(LONG)})); const n = b?.querySelector('.jn'); return n && { cut: n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1, title: b.title || n.title } })()`)
   assert.ok(name, 'the long name is listed')
   assert.equal(name.cut, false, 'not cut')

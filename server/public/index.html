@@ -423,8 +423,16 @@
         </div>
         <small id="s-models-note" class="dim"></small>
       </div>
-      <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).</small></label>
+      <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none.</small></label>
       <label>Monthly limit, $ <input id="s-month" type="number" min="0" step="5"> <small class="dim">Once this month's spend reaches it, no new run with a paid model starts until next month, and a run may spend only what the month has left; 0 for none.</small> <small id="s-month-now" class="dim"></small></label>
+      <p id="s-cost-src" class="small cost-src" role="status" hidden></p>
+      <div id="s-price-wrap" class="price-row" hidden>
+        <span class="small">This model's price, $ per million tokens</span>
+        <label class="row small">read <input id="s-price-in" type="number" min="0" step="0.01" class="num"></label>
+        <label class="row small">written <input id="s-price-out" type="number" min="0" step="0.01" class="num"></label>
+        <small class="dim">From the provider's price page. With it, the spend limits apply to this model; the app does not check it.</small>
+      </div>
+      <label>Token limit per run, millions <input id="s-tokens" type="number" min="0" max="1000" step="0.5"> <small class="dim">Read and written together, whatever they cost: the model is told to wrap up at 80 %, and stopped at the limit; 0 for none. A typical part reads 1 to 3 million.</small></label>
       <div class="two eng">
         <label>Turn budget (5–70) <input id="s-steps" type="number" min="5" max="70"></label>
         <label id="s-effort-wrap">Effort (Claude, OpenAI) <select id="s-effort" data-i18n-skip><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>

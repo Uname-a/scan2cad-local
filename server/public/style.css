@@ -503,6 +503,12 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .cost-line { margin: 0; padding: 6px 10px; color: var(--dim); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); flex: none; }
 .cost-line.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
 .cost-line.bad { color: var(--bad); border-color: var(--bad); background: var(--bad-soft); }
+/* Settings → AI model: where a model's cost comes from, and its price where nothing says it (PLAN COST-1). */
+.cost-src { margin: 0 0 var(--s2); color: var(--dim); }
+.cost-src.warn { color: var(--warn); }
+.price-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin: 0 0 var(--s2); }
+.price-row label { margin: 0; }
+.price-row > small { flex-basis: 100%; }
 .cmp-dlg { width: min(560px, 94vw); }
 .cmp-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); }
 .cmp-dlg header h2 { margin: 0; }

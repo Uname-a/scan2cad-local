@@ -134,10 +134,19 @@ export function llmConfigured(settings) {
       vision: s.llm.vision,
       effort: s.llm.effort,
       maxOutputTokens: s.llm.maxOutputTokens,
+      price: settings.priceFor?.(s.llm.provider, s.llm.model) ?? null,
     })
   } catch {
     return null
   }
+}
+
+/** The token limit per run in tokens (settings llm.maxRunMTokens, in millions), less what a run picked up already read and wrote; 0 for none. */
+export function tokenLimit(s, before = null) {
+  const limit = Number(s.llm?.maxRunMTokens) > 0 ? Math.round(Number(s.llm.maxRunMTokens) * 1e6) : 0
+  if (!limit) return 0
+  const used = (before?.input ?? 0) + (before?.output ?? 0)
+  return Math.max(Math.round(0.2 * limit), limit - used)
 }
 
 /**
@@ -222,6 +231,7 @@ export function reviewerConfigured(settings, warn = () => {}) {
       model: s.reviewer.model,
       vision: s.reviewer.vision,
       maxOutputTokens: 4000,
+      price: settings.priceFor?.(s.reviewer.provider, s.reviewer.model) ?? null,
     })
   } catch (err) {
     warn(`The second-opinion model (${s.reviewer.model || label}) was not asked: ${err.message}`)
@@ -647,6 +657,7 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
       job,
       maxSteps,
       maxCost,
+      maxTokens: tokenLimit(s, before),
       language: languageName(languageOf(s)),
       // The part's and its files' names kept out of what the model reads (F9): the job's choice, else the settings'.
       hideNames: job.hideNames ?? s.privacy?.hideNames === true,
@@ -791,8 +802,11 @@ export function spendWarnings(result, agent, maxCostUsd) {
   if (!(limit > 0)) return
   if (agent.stoppedBy === 'spend') {
     result.warnings.push(`The spend limit ($${limit.toFixed(2)} a run) stopped the model at $${agent.usage.cost.toFixed(2)}: the part is as it stood then. Raise the limit in Settings → AI model to let it go further.`)
+  } else if (agent.stoppedBy === 'tokens') {
+    const used = (agent.usage?.input ?? 0) + (agent.usage?.output ?? 0)
+    result.warnings.push(`The token limit stopped the model at ${(used / 1e6).toFixed(1)} million tokens: the part is as it stood then. Raise it in Settings → AI model to let it go further.`)
   } else if (agent.usage && agent.usage.costKnown === false && agent.usage.turns > 0) {
-    result.warnings.push(`The spend limit ($${limit.toFixed(2)} a run) could not apply: this provider does not say what a call costs.`)
+    result.warnings.push(`The spend limit ($${limit.toFixed(2)} a run) could not apply: this provider does not say what a call costs. Give the model's price in Settings → AI model, or set a token limit there.`)
   }
 }
 
@@ -988,6 +1002,7 @@ export async function runEdit(job, request, ctx) {
       hideNames: job.hideNames ?? s.privacy?.hideNames === true,
       maxSteps,
       maxCost: s.llm.maxCostUsd,
+      maxTokens: tokenLimit(s),
       language: languageName(languageOf(s)),
       contextTokens: chosen.contextTokens,
       signal,
@@ -1002,6 +1017,7 @@ export async function runEdit(job, request, ctx) {
     if (agent.keyRefused) throw Object.assign(new Error(keyRefusedMessage(agent.model ?? chosen.llm.label, agent.error).replace(/then run it again: it picks up where it stopped.$/, 'then ask again.')), { code: 'key-refused' })
     if (agent.error) throw new Error(`The model stopped: ${agent.error}`)
     const fin = agent.finish
+    if (!fin && agent.stoppedBy === 'tokens') throw new Error(`The token limit (${Number(s.llm.maxRunMTokens)} million a run) stopped the model before it finished: nothing was changed. Raise it in Settings → AI model to go further.`)
     if (!fin && agent.stoppedBy === 'spend') throw new Error(`The spend limit ($${Number(s.llm.maxCostUsd).toFixed(2)} a run) stopped the model at $${agent.usage.cost.toFixed(2)} before it finished: nothing was changed. Raise it in Settings → AI model to go further.`)
     if (!fin) throw new Error(`The model used its ${maxSteps} turns without finishing: nothing was changed.`)
     // Nothing made: the part stays as it was, files and all.

@@ -32,6 +32,9 @@ export function initChoices(shared) {
   $('#again-model').oninput = () => againCost()
   $('#cmp-other').onchange = () => showCompare().catch(fail)
   $('#p-names').oninput = namesExample
+  // Where the cost of the model in the form comes from, and its price where none says it (PLAN COST-1, COST-4).
+  $('#s-provider').addEventListener('change', () => costSource())
+  $('#s-model').addEventListener('change', () => costSource())
 }
 
 // ------------------------------------------------------------ the cost line (F3)
@@ -58,7 +61,12 @@ function costWords(c) {
   if (p.basis === 'past') words = tn(p.runs, 'About {cost} a part with {model}, from {n} past part', 'About {cost} a part with {model}, from {n} past parts', { cost: usd(p.usd), model })
   else if (p.basis === 'price' && p.runs) words = t('About {cost} a part with {model}: its price times what past parts used', { cost: usd(p.usd), model })
   else if (p.basis === 'price') words = t('About {cost} a part with {model}: its price times a typical part (none run here yet)', { cost: usd(p.usd), model })
-  else if (p.basis === 'unknown') return t('What a part costs with {model} is not known: its provider does not list its price.', { model })
+  else if (p.basis === 'unknown') {
+    // Nothing says what a call costs: the spend limits cannot stop a run (PLAN COST-1). Said before it starts.
+    return c.tokenLimit
+      ? t('What a part costs with {model} is not known, so the spend limits cannot stop a run; the token limit ({n} million) does.', { model, n: c.tokenLimit })
+      : t('What a part costs with {model} is not known, so the spend limits cannot stop a run: give its price, or a token limit, in Settings → AI model.', { model })
+  }
   else return ''
   return p.capped ? `${words} ${t('(the spend limit per run stops it at {limit})', { limit: usd(p.limit) })}` : words
 }
@@ -75,7 +83,8 @@ function showCost(c) {
   }
   const month = m.spent > 0 || m.limit ? (m.limit ? t('This month: {spent} of {limit}', { spent: `${m.known ? '' : '≥'}${usd(m.spent)}`, limit: usd(m.limit) }) : t('This month: {spent}', { spent: `${m.known ? '' : '≥'}${usd(m.spent)}` })) : ''
   const text = [free ? '' : costWords(c), month].filter(Boolean).join(' · ')
-  line.className = `cost-line small${m.limit && m.left !== null && m.left < (c.part.usd ?? 0) ? ' warn' : ''}`
+  const unlimited = c.part.basis === 'unknown' && !c.tokenLimit
+  line.className = `cost-line small${unlimited || (m.limit && m.left !== null && m.left < (c.part.usd ?? 0)) ? ' warn' : ''}`
   line.textContent = text
   line.hidden = !text
   const now = $('#s-month-now')
@@ -288,6 +297,8 @@ async function showCompare() {
 /** The monthly limit, the naming pattern and the STL in inches into Settings as it opens. */
 export function fillSettings(s) {
   $('#s-month').value = s.llm.maxMonthUsd ?? 0
+  $('#s-tokens').value = s.llm.maxRunMTokens ?? 0
+  costSource()
   $('#p-names').value = s.pipeline.fileNames ?? '{name}'
   $('#p-inches').checked = s.pipeline.exportStlInches === true
   namesExample()
@@ -298,10 +309,67 @@ export function fillSettings(s) {
 export function settingsPatch(patch) {
   const month = Number($('#s-month').value)
   patch.llm.maxMonthUsd = month > 0 ? month : 0
+  const tokens = Number($('#s-tokens').value)
+  patch.llm.maxRunMTokens = tokens > 0 ? tokens : 0
+  patch.prices = pricesWith(patch.llm.provider, $('#s-model').value.trim())
   patch.pipeline.fileNames = $('#p-names').value.trim() || '{name}'
   patch.pipeline.exportStlInches = $('#p-inches').checked
   costAt = 0 // asked again on the next refresh: the limits may have changed
   return patch
+}
+
+// ------------------------------------------------------------ what a model costs, where nothing says it (PLAN COST-1, COST-4)
+
+/** The provider's model as the form has it: the one typed, else its default. */
+const formModel = (provider) => $('#s-model').value.trim() || app?.state()?.providers?.[provider]?.defaultModel || ''
+
+/** The prices kept, with the form's price for this provider and model put in (both boxes filled) or taken out (both empty). */
+function pricesWith(provider, model) {
+  const id = model || app?.state()?.providers?.[provider]?.defaultModel || ''
+  const list = (app?.state()?.settings?.prices ?? []).filter((p) => !(p.provider === provider && p.model === id))
+  const a = $('#s-price-in').value
+  const b = $('#s-price-out').value
+  if ($('#s-price-wrap').hidden || a === '' || b === '') return list
+  return [...list, { provider, model: id, input: Number(a), output: Number(b) }]
+}
+
+/**
+ * Settings → AI model: where the cost of the model in the form comes from, said under the limits, and the price boxes
+ * where nothing says it: a provider that does not, a Claude model not in the app's list, or a price given before.
+ */
+let sourceAsk = 0
+async function costSource() {
+  const s = app?.state()
+  if (!s) return
+  const provider = $('#s-provider').value
+  const info = s.providers[provider]
+  const model = formModel(provider)
+  const given = (s.settings.prices ?? []).find((p) => p.provider === provider && p.model === model)
+  $('#s-price-in').value = given?.input ?? ''
+  $('#s-price-out').value = given?.output ?? ''
+  const ticket = ++sourceAsk
+  let c = null
+  try {
+    c = (await app.api(`/api/cost?provider=${encodeURIComponent(provider)}&model=${encodeURIComponent(model)}`)).cost
+  } catch {
+    /* said nothing */
+  }
+  if (ticket !== sourceAsk) return
+  const src = c?.source ?? 'none'
+  const label = info?.label ?? provider
+  const words = {
+    local: '',
+    provider: t('{provider} says what each call costs: the spend limits apply.', { provider: label }),
+    table: t('Priced from Anthropic’s list prices of {date}: the spend limits apply. A price changed since is not known here.', { date: new Date(`${c?.asOf}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) }),
+    yours: t('Priced from the price you gave: the spend limits apply.'),
+    none: c?.unlisted
+      ? t('{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.', { model: model || label })
+      : t('{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.', { provider: label }),
+  }[src]
+  $('#s-cost-src').textContent = words ?? ''
+  $('#s-cost-src').hidden = !words
+  $('#s-cost-src').classList.toggle('warn', src === 'none')
+  $('#s-price-wrap').hidden = Boolean(info?.local) || !(src === 'none' || src === 'yours')
 }
 
 /** What the pattern makes of a part named "bracket" added today (as server exportnames.js outputBase does). */

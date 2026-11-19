@@ -508,7 +508,6 @@
   "The model (solid) with the scan’s points over it: turn it round to check every side was modelled.": "模型（实体）上叠加扫描点：旋转查看，确认每一面都已建模。",
   "The model answered but did not call the tool: {text}": "模型回答了，但没有调用工具：{text}",
   "The model downloaded, but could not be found afterwards. Choose it in Settings → AI model.": "模型已下载，但之后找不到。请在 设置 → AI 模型 中选择它。",
-  "The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).": "模型会在 80 % 时被告知收尾，并在达到上限时停止；0 表示不限。适用于服务商会告知调用费用的情况（OpenRouter、Anthropic）。",
   "The model reads each scan's measurements and pictures and drives the rebuild. Everything here can be changed later in Settings → AI model.": "模型读取每次扫描的测量数据和图片，并主导重建。这里的一切以后都可在 <b>设置 → AI 模型</b> 中更改。",
   "The model reads measurements and pictures of each scan and drives the CAD rebuild.": "模型读取每次扫描的测量值和图片，并驱动 CAD 重建。",
   "The model that drives the modelling: its settings": "驱动建模的模型：其设置",
@@ -952,7 +951,6 @@
   "Volume extra": "多出的体积",
   "Volume missing": "缺失的体积",
   "Warnings": "警告",
-  "What a part costs with {model} is not known: its provider does not list its price.": "无法得知使用 {model} 每个零件的费用：其提供方未公布价格。",
   "Within ±T": "在 ±T 内",
   "built-in route": "内置流程",
   "e.g. Aluminium 6061": "例如 铝 6061",
@@ -1056,5 +1054,31 @@
   "The settings are back to their defaults.": "设置已恢复为默认值。",
   "What happened, step by step": "发生了什么，逐步查看",
   "When the window closes while the inbox is on": "收件箱开启时关闭窗口",
-  "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.": "仅在系统有托盘时。正在运行或排队的扫描总会让应用一直运行到完成。"
+  "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.": "仅在系统有托盘时。正在运行或排队的扫描总会让应用一直运行到完成。",
+  "Build it now": {
+    "other": "立即构建全部 {n} 个"
+  },
+  "Build them now, or only the scans saved there from now on?": "现在全部构建，还是只构建今后保存到那里的扫描?",
+  "Built now, each would be a paid run with {model}, its cost not known.": "现在构建的话，每个都是使用 {model} 的付费运行，费用未知。",
+  "Built now, they run one after another.": "现在构建的话，会一个接一个运行。",
+  "Built now, they would cost about {cost} with {model}.": "现在构建的话，使用 {model} 约需 {cost}。",
+  "From the provider's price page. With it, the spend limits apply to this model; the app does not check it.": "来自服务商的价格页面。填写后，支出上限也适用于此模型；应用不会核对它。",
+  "No new run starts once the month's AI model spend reaches it; 0 for none. Change it any time in Settings → AI model.": "本月 AI 模型支出达到此值后，不再开始新的运行；0 表示不限。可随时在 设置 → AI 模型 中更改。",
+  "Only new scans": "只要新的扫描",
+  "Priced from Anthropic’s list prices of {date}: the spend limits apply. A price changed since is not known here.": "按 Anthropic {date} 的价格表计价：支出上限有效。之后的价格变动这里无法得知。",
+  "Priced from the price you gave: the spend limits apply.": "按你填写的价格计价：支出上限有效。",
+  "Read and written together, whatever they cost: the model is told to wrap up at 80 %, and stopped at the limit; 0 for none. A typical part reads 1 to 3 million.": "读取与写入合计，不论费用：到 80 % 时提示模型收尾，达到上限时停止；0 表示不限。典型零件读取 100 万到 300 万。",
+  "The inbox folder already holds {n} scan.": {
+    "other": "收件箱文件夹中已有 {n} 个扫描。"
+  },
+  "The model is told to wrap up at 80 %, and stopped at the limit; 0 for none.": "到 80 % 时提示模型收尾，达到上限时停止；0 表示不限。",
+  "This model's price, $ per million tokens": "此模型的价格，每百万 token 的美元数",
+  "Token limit per run, millions": "每次运行的 token 上限（百万）",
+  "What a part costs with {model} is not known, so the spend limits cannot stop a run: give its price, or a token limit, in Settings → AI model.": "使用 {model} 的零件费用未知，因此支出上限无法停止运行：请在 设置 → AI 模型 中填写价格或 token 上限。",
+  "What a part costs with {model} is not known, so the spend limits cannot stop a run; the token limit ({n} million) does.": "使用 {model} 的零件费用未知，因此支出上限无法停止运行；token 上限（{n} 百万）可以。",
+  "read": "读取",
+  "written": "写入",
+  "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} 不在本应用的 Claude 价格表中：支出上限无法停止运行。请在此填写其价格，或设置 token 上限。",
+  "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} 不提供每次调用的费用：支出上限无法停止运行。请在此填写模型价格，或设置 token 上限。",
+  "{provider} says what each call costs: the spend limits apply.": "{provider} 会说明每次调用的费用：支出上限有效。"
 }

@@ -2848,10 +2848,40 @@ async function confirmKeyAddress(patch) {
 /** Said after a save that dropped a key for a changed address (the service's keyDropped); null when none was. */
 const keyDroppedText = (view) => (view?.keyDropped ? t('The key for {provider} was removed with its old address: paste the key for the new one.', { provider: state.providers[view.keyDropped.provider]?.label ?? view.keyDropped.provider }) : null)
 
+/**
+ * The inbox switched on, or moved, to a folder that already holds scans (PLAN COST-3): each would be a run at once,
+ * a paid one with a cloud model. Asked first, with what it would cost: build them all now, or only the scans saved
+ * there from now on (the safe answer, and Esc's).
+ */
+async function confirmInboxScans(patch) {
+  const was = state.settings.inbox
+  const now = patch.inbox
+  if (!now?.enabled || (was.enabled && (now.folder || '') === (was.folder || ''))) return
+  let n = 0
+  let c = null
+  try {
+    n = (await api(`/api/inbox/waiting?${now.folder ? `folder=${encodeURIComponent(now.folder)}` : 'default'}`)).scans
+    if (n) c = await api('/api/cost')
+  } catch {
+    return
+  }
+  if (!n) return
+  const model = c?.model || t('the model')
+  const paid = c && !['none', 'local'].includes(c.part.basis)
+  const cost = !paid ? t('Built now, they run one after another.') : c.part.usd != null ? t('Built now, they would cost about {cost} with {model}.', { cost: `$${(c.part.usd * n).toFixed(2)}`, model }) : t('Built now, each would be a paid run with {model}, its cost not known.', { model })
+  const all = await ask(`${tn(n, 'The inbox folder already holds {n} scan.', 'The inbox folder already holds {n} scans.')} ${cost} ${t('Build them now, or only the scans saved there from now on?')}`, {
+    ok: tn(n, 'Build it now', 'Build all {n} now'),
+    cancel: t('Only new scans'),
+    safe: true,
+  })
+  if (!all) patch.inboxFromNow = true
+}
+
 async function saveSettings() {
   const patch = collectSettings()
   const relang = patch.ui.language !== (state.settings.ui?.language ?? 'auto')
   await confirmKeyAddress(patch)
+  await confirmInboxScans(patch)
   const view = await api('/api/settings', { method: 'POST', body: JSON.stringify(patch) })
   if (patch.pipeline.useLlm) {
     try {

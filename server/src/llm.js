@@ -158,6 +158,9 @@ async function openAiChat(cfg, req) {
   const isOpenRouter = /openrouter\.ai/.test(cfg.baseUrl)
   const body = openAiBody(cfg, req)
   if (isOpenRouter) body.usage = { include: true }
+  // Claude through OpenRouter: its automatic prompt cache (PLAN COST-2). The breakpoint follows the conversation, so
+  // each turn reads the history before it at a tenth of the price; OpenRouter's reported cost includes the discount.
+  if (isOpenRouter && /^anthropic\//.test(cfg.model)) body.cache_control = { type: 'ephemeral' }
   const headers = { 'Content-Type': 'application/json' }
   if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`
   if (isOpenRouter) headers['X-Title'] = 'scanlocal'
@@ -226,7 +229,8 @@ async function openAiModels(cfg) {
       tools: Array.isArray(m.supported_parameters) ? m.supported_parameters.includes('tools') : null,
       vision: Array.isArray(m.architecture?.input_modalities) ? m.architecture.input_modalities.includes('image') : null,
       context: m.context_length ?? null,
-      price: m.pricing ? { input: Number(m.pricing.prompt) * 1e6, output: Number(m.pricing.completion) * 1e6 } : null,
+      // A cache read's price where the list gives it (OpenRouter: input_cache_read), for the estimate (cost.js priceOf).
+      price: m.pricing ? { input: Number(m.pricing.prompt) * 1e6, output: Number(m.pricing.completion) * 1e6, ...(m.pricing.input_cache_read != null ? { cacheRead: Number(m.pricing.input_cache_read) * 1e6 } : {}) } : null,
     }))
     .filter((m) => m.id)
     .sort((a, b) => a.id.localeCompare(b.id))
@@ -271,6 +275,9 @@ export function toAnthropicMessages(messages, vision) {
   }
   return out
 }
+
+/** The day Anthropic's prices below were read from its list: shown beside the limits (PLAN COST-4). */
+export const ANTHROPIC_PRICES_AS_OF = '2026-11-03'
 
 /**
  * Anthropic's list prices, US dollars per million tokens (first-party API, as published on 3 November 2026):
@@ -385,7 +392,13 @@ async function anthropicModels(cfg) {
 
 // ---------------------------------------------------------------- public
 
-/** cfg: { provider, apiKey, baseUrl, model, vision, effort, maxOutputTokens } */
+/** What a call cost from its tokens and a price per million ({ input, output }); null with no price. */
+export function costFromPrice(usage, price) {
+  if (!price || !usage) return null
+  return ((usage.input ?? 0) * price.input + (usage.output ?? 0) * price.output) / 1e6
+}
+
+/** cfg: { provider, apiKey, baseUrl, model, vision, effort, maxOutputTokens, price? } — price: what you said the model costs (settings.priceFor). */
 export function createLlm(cfg) {
   const info = providerInfo(cfg.provider)
   const full = { ...cfg, baseUrl: (cfg.baseUrl || info.baseUrl || '').replace(/\/+$/, ''), model: cfg.model || info.defaultModel || '' }
@@ -410,6 +423,8 @@ export function createLlm(cfg) {
           const r = await chatImpl(key ? { ...full, apiKey: key } : full, req)
           // A model on this computer costs nothing: $0, known, so the spend limit does not warn it could not apply.
           if (info.local && r.usage && r.usage.cost == null) r.usage.cost = 0
+          // A provider that does not say: priced from what you said the model costs, so the limits apply to it too.
+          if (r.usage && r.usage.cost == null && full.price) r.usage.cost = costFromPrice(r.usage, full.price)
           return r
         } catch (err) {
           if (req.signal?.aborted) throw err
@@ -446,7 +461,7 @@ export function fallbackFor(settings) {
   }
   try {
     return {
-      llm: createLlm({ provider: f.provider, apiKey: settings.keyFor(f.provider), baseUrl: settings.baseUrlFor(f.provider), model: f.model, vision: f.vision, effort: s.llm.effort, maxOutputTokens: s.llm.maxOutputTokens }),
+      llm: createLlm({ provider: f.provider, apiKey: settings.keyFor(f.provider), baseUrl: settings.baseUrlFor(f.provider), model: f.model, vision: f.vision, effort: s.llm.effort, maxOutputTokens: s.llm.maxOutputTokens, price: settings.priceFor?.(f.provider, f.model) ?? null }),
     }
   } catch (err) {
     return { refused: `The fallback model (${label}) could not be used: ${err.message}` }

@@ -20,6 +20,7 @@
 .su-models input[type="radio"] { width: auto; }
 .su-progress { display: grid; gap: 4px; }
 .su-grid { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; }
+.su-num { width: 7em; flex: none; }
 .su-row { display: flex; gap: 8px; align-items: center; }
 .su-row button, .su-row a { white-space: nowrap; }
 @media (max-width: 560px) { .su-grid { grid-template-columns: 1fr; } }

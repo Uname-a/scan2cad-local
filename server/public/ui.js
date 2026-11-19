@@ -9,9 +9,10 @@ const $ = (s) => document.querySelector(s)
 /**
  * Ask a question in the app's dialog: resolves true for yes. ok names the yes
  * button; danger colours it. With input (its starting text), a text box is
- * asked for: resolves to what was typed, or null when cancelled.
+ * asked for: resolves to what was typed, or null when cancelled. safe: the
+ * no button has the focus, so Enter, like Esc, takes the safer answer.
  */
-export function ask(text, { ok, cancel, danger = false, input } = {}) {
+export function ask(text, { ok, cancel, danger = false, input, safe = false } = {}) {
   const dlg = $('#ask-dlg')
   $('#ask-text').textContent = text
   const yes = $('#ask-yes')
@@ -29,7 +30,7 @@ export function ask(text, { ok, cancel, danger = false, input } = {}) {
   if (input !== undefined) {
     box.focus()
     box.select()
-  } else yes.focus()
+  } else (safe ? no : yes).focus()
   return new Promise((resolve) =>
     dlg.addEventListener('close', () => resolve(input === undefined ? dlg.returnValue === 'yes' : dlg.returnValue === 'yes' ? box.value : null), { once: true }),
   )

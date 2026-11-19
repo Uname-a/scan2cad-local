@@ -28,7 +28,10 @@ export const UI_LEVELS = ['simple', 'engineer']
 
 export const DEFAULTS = {
   /** The model that drives the reverse engineering. */
-  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, maxCostUsd: 5, maxMonthUsd: 0, effort: 'high', maxOutputTokens: 16000, contextTokens: null, device: 'auto' },
+  llm: { provider: 'openrouter', model: '', vision: true, maxSteps: 70, maxCostUsd: 5, maxMonthUsd: 0, maxRunMTokens: 0, effort: 'high', maxOutputTokens: 16000, contextTokens: null, device: 'auto' },
+  /** What a model costs, US dollars per million tokens read and written, where its provider does not say (PLAN
+   *  COST-1): [{ provider, model, input, output }]. With it the spend limits apply to that model too (llm.js). */
+  prices: [],
   /** An optional second model that reviews the result and suggests fixes. */
   reviewer: { enabled: false, provider: 'openrouter', model: '', vision: true },
   /** A second model that carries on when the first fails for good: down, rate-limited, refusing, its key or name
@@ -111,6 +114,8 @@ const RANGES = {
   'pipeline.defaultTolerance': [0.001, 100],
   'cleanup.days': [1, 3650],
   'llm.maxMonthUsd': [0, 100_000],
+  // Millions of tokens a run may read and write together, whatever they cost; 0 for none (agent.js).
+  'llm.maxRunMTokens': [0, 1000],
   'presets[].tolerance': [0.001, 100],
 }
 /** The settings that are one of a few words. */
@@ -139,6 +144,19 @@ const PRESET_LENGTHS = { name: 60, material: 80, process: 80, description: 4000 
 export const MAX_PRESETS = 50
 /** The settings that are lists, each held item by item: a preset without a name, or named twice, is dropped. */
 const LISTS = {
+  // A price per provider and model: dollars per million tokens, 0 to 10 000; the last given for a model wins.
+  prices: (v) => {
+    const out = new Map()
+    for (const item of Array.isArray(v) ? v : []) {
+      if (item === null || typeof item !== 'object' || !PROVIDERS[item.provider] || PROVIDERS[item.provider].local) continue
+      const model = typeof item.model === 'string' ? item.model.replace(/[\u0000-\u001f\u007f]+/g, '').trim().slice(0, 200) : ''
+      const input = Number(item.input)
+      const output = Number(item.output)
+      if (!(input >= 0 && input <= 10_000 && output >= 0 && output <= 10_000)) continue
+      out.set(`${item.provider}|${model}`, { provider: item.provider, model, input, output })
+    }
+    return [...out.values()].slice(-100)
+  },
   presets: (v) => {
     const seen = new Set()
     const out = []
@@ -372,6 +390,16 @@ export class Settings {
 
   get() {
     return this.data
+  }
+
+  /**
+   * The price you gave for a model ({ input, output }, dollars per million tokens), or null: by provider and model, the
+   * provider's default model standing in for none named (PLAN COST-1).
+   */
+  priceFor(provider, model) {
+    const id = model || PROVIDERS[provider]?.defaultModel || ''
+    const p = (this.data.prices ?? []).find((x) => x.provider === provider && x.model === id)
+    return p ? { input: p.input, output: p.output } : null
   }
 
   keyFor(provider) {

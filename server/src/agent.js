@@ -450,6 +450,10 @@ export async function runAgent(opts) {
   // The spend limit (opts.maxCost, US dollars for this run): warned at 80 %, stopped at it.
   const maxCost = Number(opts.maxCost) > 0 ? Number(opts.maxCost) : 0
   let warnedCost = false
+  // The token limit (opts.maxTokens, read and written together, PLAN COST-1): applies whatever a call costs, or whether it is known.
+  const maxTokens = Number(opts.maxTokens) > 0 ? Number(opts.maxTokens) : 0
+  const tokensUsed = () => usage.input + usage.output
+  let warnedTokens = false
   let stoppedBy = null
   // The second opinion's key refused (secondOpinion): passed on for the report.
   let reviewerError = null
@@ -657,6 +661,19 @@ export async function runAgent(opts) {
         log(`Spend limit reached: $${usage.cost.toFixed(2)} of $${maxCost.toFixed(2)}`)
         stoppedBy = 'spend'
         break
+      }
+      if (maxTokens && tokensUsed() >= maxTokens) {
+        log(`Token limit reached: ${(tokensUsed() / 1e6).toFixed(2)} of ${(maxTokens / 1e6).toFixed(2)} million tokens`)
+        stoppedBy = 'tokens'
+        break
+      }
+      if (maxTokens && !warnedTokens && !warnedCost && !warnedLow && tokensUsed() >= 0.8 * maxTokens) {
+        warnedTokens = true
+        say(
+          opts.instruction
+            ? `Tokens: ${(tokensUsed() / 1e6).toFixed(1)} of the ${(maxTokens / 1e6).toFixed(1)} million limit used. Wrap up now: the part one valid solid (reverse_body_check), one reverse_body_review, then finish with what you changed.`
+            : `Tokens: ${(tokensUsed() / 1e6).toFixed(1)} of the ${(maxTokens / 1e6).toFixed(1)} million limit used. Stop adding features and wrap up now: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.`,
+        )
       }
       if (maxCost && usage.costKnown && !warnedCost && !warnedLow && usage.cost >= 0.8 * maxCost) {
         warnedCost = true

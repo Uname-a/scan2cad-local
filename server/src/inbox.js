@@ -25,6 +25,41 @@ export function freeName(dir, name) {
   return candidate
 }
 
+/** The folders an inbox watches: the folder, and each subfolder named after a preset. */
+function placesIn(folder, presets = []) {
+  const out = [folder]
+  if (!presets?.length) return out
+  try {
+    for (const d of fs.readdirSync(folder, { withFileTypes: true })) if (d.isDirectory() && d.name.toLowerCase() !== 'processed' && presetNamed(presets, d.name)) out.push(path.join(folder, d.name))
+  } catch {
+    /* no folder */
+  }
+  return out
+}
+
+/** The scan files in an inbox folder and its preset subfolders now: each would become a job (a .txt only when it holds points). */
+export function scanFilesIn(folder, presets = []) {
+  const out = []
+  for (const dir of placesIn(folder, presets)) {
+    let listed
+    try {
+      listed = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const d of listed) {
+      const f = path.join(dir, d.name)
+      if (!d.isFile() || d.name.startsWith('.') || !(MESH_EXT.has(ext(d.name)) || CLOUD_EXT.has(ext(d.name)))) continue
+      if (ext(d.name) === 'txt' && !isPointText(f)) continue
+      out.push(f)
+    }
+  }
+  return out
+}
+
+/** How many scans an inbox folder holds now (PLAN COST-3): asked about before it is watched, as each would be a run. */
+export const scansWaiting = (folder, presets = []) => scanFilesIn(folder, presets).length
+
 export class Inbox {
   /** presets(): the presets as set now (settings.presets). */
   constructor({ jobs, folder, log = () => {}, intervalMs = 2000, presets = () => [] }) {
@@ -39,6 +74,35 @@ export class Inbox {
     // copied into a job. Looked at again only once the file changes, so a full disk makes one failed job, not one every scan.
     this.passed = new Map()
     this.timer = null
+  }
+
+  /**
+   * "Only scans saved from now on" (PLAN COST-3): every file the folder holds now is set aside as it is, and taken
+   * only once it changes; a scan saved into the folder after this is taken as usual.
+   */
+  skipExisting() {
+    let n = 0
+    for (const dir of placesIn(this.folder, this.presets() ?? [])) {
+      let listed
+      try {
+        listed = fs.readdirSync(dir, { withFileTypes: true })
+      } catch {
+        continue
+      }
+      for (const d of listed) {
+        if (!d.isFile() || !ACCEPTED_EXT.has(ext(d.name))) continue
+        const f = path.join(dir, d.name)
+        try {
+          const st = fs.statSync(f)
+          this.passed.set(f, { size: st.size, mtime: st.mtimeMs })
+          n++
+        } catch {
+          /* gone */
+        }
+      }
+    }
+    this.log(`Inbox: ${n} file${n === 1 ? '' : 's'} already in ${this.folder} left where they are; only scans saved from now on are taken`)
+    return n
   }
 
   setFolder(folder) {

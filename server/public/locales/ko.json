@@ -508,7 +508,6 @@
   "The model (solid) with the scan’s points over it: turn it round to check every side was modelled.": "모델(솔리드) 위에 스캔 점을 겹쳐 표시: 돌려 보며 모든 면이 모델링되었는지 확인하세요.",
   "The model answered but did not call the tool: {text}": "모델이 답했지만 도구를 호출하지 않았습니다: {text}",
   "The model downloaded, but could not be found afterwards. Choose it in Settings → AI model.": "모델을 다운로드했지만 이후 찾을 수 없습니다. 설정 → AI 모델에서 선택하세요.",
-  "The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).": "모델은 80 %에서 마무리하도록 안내되고 한도에서 멈춥니다. 0이면 한도 없음. 공급자가 호출 비용을 알려 주는 경우에 적용됩니다(OpenRouter, Anthropic).",
   "The model reads each scan's measurements and pictures and drives the rebuild. Everything here can be changed later in Settings → AI model.": "모델은 각 스캔의 측정값과 이미지를 읽고 재구성을 이끕니다. 여기 있는 모든 것은 나중에 <b>설정 → AI 모델</b>에서 바꿀 수 있습니다.",
   "The model reads measurements and pictures of each scan and drives the CAD rebuild.": "모델이 각 스캔의 측정값과 그림을 읽고 CAD 재구성을 이끕니다.",
   "The model that drives the modelling: its settings": "모델링을 이끄는 모델: 설정",
@@ -952,7 +951,6 @@
   "Volume extra": "초과 부피",
   "Volume missing": "부족한 부피",
   "Warnings": "경고",
-  "What a part costs with {model} is not known: its provider does not list its price.": "{model}로 부품당 드는 비용을 알 수 없습니다. 제공자가 가격을 공개하지 않습니다.",
   "Within ±T": "±T 이내",
   "built-in route": "내장 경로",
   "e.g. Aluminium 6061": "예: 알루미늄 6061",
@@ -1056,5 +1054,31 @@
   "The settings are back to their defaults.": "설정을 기본값으로 되돌렸습니다.",
   "What happened, step by step": "무슨 일이 있었는지 단계별로",
   "When the window closes while the inbox is on": "받은 편지함이 켜져 있을 때 창을 닫으면",
-  "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.": "시스템에 트레이가 있는 경우. 실행 중이거나 대기 중인 스캔이 있으면 끝날 때까지 항상 앱이 실행됩니다."
+  "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.": "시스템에 트레이가 있는 경우. 실행 중이거나 대기 중인 스캔이 있으면 끝날 때까지 항상 앱이 실행됩니다.",
+  "Build it now": {
+    "other": "{n}개 모두 지금 만들기"
+  },
+  "Build them now, or only the scans saved there from now on?": "지금 모두 만들까요, 아니면 앞으로 그곳에 저장되는 스캔만 만들까요?",
+  "Built now, each would be a paid run with {model}, its cost not known.": "지금 만들면 각각 {model}을(를) 쓰는 유료 실행이 되며, 비용은 알 수 없습니다.",
+  "Built now, they run one after another.": "지금 만들면 하나씩 차례로 실행됩니다.",
+  "Built now, they would cost about {cost} with {model}.": "지금 만들면 {model}로 약 {cost}가 듭니다.",
+  "From the provider's price page. With it, the spend limits apply to this model; the app does not check it.": "공급자의 가격 페이지에서 가져오세요. 입력하면 이 모델에도 지출 한도가 적용됩니다. 앱은 확인하지 않습니다.",
+  "No new run starts once the month's AI model spend reaches it; 0 for none. Change it any time in Settings → AI model.": "이번 달 AI 모델 지출이 이 값에 이르면 새 실행이 시작되지 않습니다. 0이면 한도 없음. 설정 → AI 모델에서 언제든 바꿀 수 있습니다.",
+  "Only new scans": "새 스캔만",
+  "Priced from Anthropic’s list prices of {date}: the spend limits apply. A price changed since is not known here.": "Anthropic의 {date} 가격표 기준: 지출 한도가 적용됩니다. 이후 바뀐 가격은 여기서 알 수 없습니다.",
+  "Priced from the price you gave: the spend limits apply.": "입력한 가격 기준: 지출 한도가 적용됩니다.",
+  "Read and written together, whatever they cost: the model is told to wrap up at 80 %, and stopped at the limit; 0 for none. A typical part reads 1 to 3 million.": "읽기와 쓰기를 합쳐, 비용과 관계없이: 80 %에서 마무리하도록 알리고 한도에서 멈춥니다. 0이면 한도 없음. 일반적인 부품은 100만~300만을 읽습니다.",
+  "The inbox folder already holds {n} scan.": {
+    "other": "받은 편지함 폴더에 이미 스캔 {n}개가 있습니다."
+  },
+  "The model is told to wrap up at 80 %, and stopped at the limit; 0 for none.": "80 %에서 마무리하도록 알리고, 한도에서 멈춥니다. 0이면 한도 없음.",
+  "This model's price, $ per million tokens": "이 모델의 가격, 토큰 100만 개당 $",
+  "Token limit per run, millions": "실행당 토큰 한도, 백만 단위",
+  "What a part costs with {model} is not known, so the spend limits cannot stop a run: give its price, or a token limit, in Settings → AI model.": "{model}로 부품을 만드는 비용을 알 수 없어 지출 한도로는 실행을 멈출 수 없습니다: 설정 → AI 모델에서 가격이나 토큰 한도를 입력하세요.",
+  "What a part costs with {model} is not known, so the spend limits cannot stop a run; the token limit ({n} million) does.": "{model}로 부품을 만드는 비용을 알 수 없어 지출 한도로는 실행을 멈출 수 없습니다. 토큰 한도({n}백만)는 멈출 수 있습니다.",
+  "read": "읽기",
+  "written": "쓰기",
+  "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model}은(는) 이 앱의 Claude 가격표에 없습니다: 지출 한도로는 실행을 멈출 수 없습니다. 여기서 가격을 입력하거나 토큰 한도를 설정하세요.",
+  "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider}은(는) 호출 비용을 알려 주지 않습니다: 지출 한도로는 실행을 멈출 수 없습니다. 여기서 모델 가격을 입력하거나 토큰 한도를 설정하세요.",
+  "{provider} says what each call costs: the spend limits apply.": "{provider}은(는) 호출마다 비용을 알려 줍니다: 지출 한도가 적용됩니다."
 }

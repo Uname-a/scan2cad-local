@@ -17,7 +17,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { PROVIDERS } from './providers.js'
-import { anthropicPrice, listModels, runsHere } from './llm.js'
+import { ANTHROPIC_PRICES_AS_OF, anthropicPrice, listModels, runsHere } from './llm.js'
 
 /** A typical part's tokens when no part has been run here yet: read (the conversation, sent again each turn) and written. */
 export const TYPICAL_TOKENS = { input: 1_500_000, output: 50_000 }
@@ -73,6 +73,8 @@ export async function priceOf(settings, provider, model, { list = listModels } =
   const info = PROVIDERS[provider]
   if (!info) return null
   const id = model || info.defaultModel || ''
+  const yours = settings.priceFor?.(provider, id)
+  if (yours) return yours
   if (info.kind === 'anthropic') return anthropicPrice(id)
   if (provider !== 'openrouter' || !id) return null
   const baseUrl = settings.baseUrlFor(provider)
@@ -87,7 +89,27 @@ export async function priceOf(settings, provider, model, { list = listModels } =
     }
   }
   const m = hit.models.find((x) => x.id === id)
-  return m?.price && Number.isFinite(m.price.input) && Number.isFinite(m.price.output) ? { input: m.price.input, output: m.price.output } : null
+  if (!(m?.price && Number.isFinite(m.price.input) && Number.isFinite(m.price.output))) return null
+  // Claude through OpenRouter reads its history from the prompt cache (llm.js, PLAN COST-2: 92 % of what a run read,
+  // measured): priced as Claude direct is, the read share from OpenRouter's own list.
+  const cached = /^anthropic\//.test(id) && Number.isFinite(m.price.cacheRead) && m.price.input > 0
+  return { input: m.price.input, output: m.price.output, ...(cached ? { readShare: m.price.cacheRead / m.price.input } : {}) }
+}
+
+/**
+ * Where a model's cost comes from, for the page (PLAN COST-1, COST-4): 'local' (nothing to pay), 'yours' (the price
+ * given in Settings), 'table' (Claude, from Anthropic's list of asOf), 'provider' (OpenRouter says what each call
+ * costs), or 'none' (nothing says it: the spend limits cannot stop a run; a token limit can).
+ */
+export function costSource(settings, provider, model) {
+  const info = PROVIDERS[provider]
+  if (!info) return { source: 'none' }
+  if (runsHere(settings, provider)) return { source: 'local' }
+  const id = model || info.defaultModel || ''
+  if (settings.priceFor?.(provider, id)) return { source: 'yours' }
+  if (info.kind === 'anthropic') return anthropicPrice(id) ? { source: 'table', asOf: ANTHROPIC_PRICES_AS_OF } : { source: 'none', unlisted: true }
+  if (/openrouter\.ai/.test(settings.baseUrlFor(provider))) return { source: 'provider' }
+  return { source: 'none' }
 }
 
 /** Whether a run would pay a model: one is set up and runs away from this computer. */

@@ -29,7 +29,7 @@ import { Settings, LOGO_MAX_BYTES } from './settings.js'
 import { readTranscript } from './transcript.js'
 import { Engine } from './engine.js'
 import { JobStore } from './jobs.js'
-import { Inbox } from './inbox.js'
+import { Inbox, scansWaiting } from './inbox.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
@@ -41,7 +41,7 @@ import { projectFiles, safeName } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { zipFiles } from './zip.js'
-import { estimatePart, monthSpend, priceOf } from './cost.js'
+import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
 import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
 import { storageReport } from './storage.js'
@@ -458,12 +458,23 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       })
       return
     }
+    // The scans already in an inbox folder (PLAN COST-3): asked before the inbox is switched on or moved, as each would be a run.
+    if (p === '/api/inbox/waiting' && m === 'GET') {
+      // ?folder=: that one; ?default: the default inbox (the folder box left empty); neither: the one set.
+      const folder = url.searchParams.get('folder') || (url.searchParams.has('default') ? defaultInbox() : settings.get().inbox.folder || defaultInbox())
+      return send(res, 200, { folder, scans: scansWaiting(folder, settings.get().presets) })
+    }
     if (p === '/api/settings' && m === 'POST') {
       const before = settings.get().inbox.folder || defaultInbox()
-      const view = settings.update(await readJson(req))
+      const body = await readJson(req)
+      // "Only scans saved from now on": what the folder holds now is left where it is (inbox.js skipExisting). Not a setting.
+      const fromNow = body.inboxFromNow === true
+      delete body.inboxFromNow
+      const view = settings.update(body)
       const s = settings.get()
       const folder = s.inbox.folder || defaultInbox()
       if (folder !== before) inbox.setFolder(folder)
+      if (fromNow && s.inbox.enabled) inbox.skipExisting()
       const inboxError = s.inbox.enabled ? startInbox() : (inbox.stop(), null)
       if (inboxError) return send(res, 400, { error: `The inbox folder ${folder} could not be opened: ${inboxError}` })
       return send(res, 200, view)
@@ -501,7 +512,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const part = none
         ? { usd: 0, basis: 'none', runs: 0, tokens: null, capped: false, limit: 0 }
         : estimatePart({ provider, model, local: runsHere(settings, provider), jobs: list, price: runsHere(settings, provider) ? null : await priceOf(settings, provider, model), maxCostUsd: s.llm.maxCostUsd })
-      return send(res, 200, { provider: none ? 'none' : provider, model: none ? '' : model || PROVIDERS[provider]?.defaultModel || '', part, month: monthSpend(jobs.dir, { limit: s.llm.maxMonthUsd, jobs: list }) })
+      return send(res, 200, { provider: none ? 'none' : provider, model: none ? '' : model || PROVIDERS[provider]?.defaultModel || '', part, month: monthSpend(jobs.dir, { limit: s.llm.maxMonthUsd, jobs: list }), cost: none ? { source: 'local' } : costSource(settings, provider, model), tokenLimit: Number(s.llm.maxRunMTokens) || 0 })
     }
     if (p === '/api/models' && m === 'GET') {
       const provider = url.searchParams.get('provider') || settings.get().llm.provider

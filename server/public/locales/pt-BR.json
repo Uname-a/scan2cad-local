@@ -520,7 +520,6 @@
   "The model (solid) with the scan’s points over it: turn it round to check every side was modelled.": "O modelo (sólido) com os pontos do escaneamento por cima: gire-o para conferir se todos os lados foram modelados.",
   "The model answered but did not call the tool: {text}": "O modelo respondeu, mas não chamou a ferramenta: {text}",
   "The model downloaded, but could not be found afterwards. Choose it in Settings → AI model.": "O modelo foi baixado, mas não foi encontrado depois. Escolha-o em Configurações → Modelo de IA.",
-  "The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).": "O modelo é instruído a concluir aos 80 % e é parado no limite; 0 para nenhum. Vale onde o provedor informa quanto custa uma chamada (OpenRouter, Anthropic).",
   "The model reads each scan's measurements and pictures and drives the rebuild. Everything here can be changed later in Settings → AI model.": "O modelo lê as medidas e as imagens de cada escaneamento e conduz a reconstrução. Tudo aqui pode ser mudado depois em <b>Configurações → Modelo de IA</b>.",
   "The model reads measurements and pictures of each scan and drives the CAD rebuild.": "O modelo lê as medidas e as imagens de cada escaneamento e conduz a reconstrução em CAD.",
   "The model that drives the modelling: its settings": "O modelo que conduz a modelagem: suas configurações",
@@ -1000,7 +999,6 @@
   "Volume extra": "Volume a mais",
   "Volume missing": "Volume faltando",
   "Warnings": "Avisos",
-  "What a part costs with {model} is not known: its provider does not list its price.": "Não se sabe quanto custa uma peça com {model}: o provedor não informa o preço.",
   "Within ±T": "Dentro de ±T",
   "built-in route": "rota integrada",
   "e.g. Aluminium 6061": "ex.: alumínio 6061",
@@ -1108,5 +1106,35 @@
   "The settings are back to their defaults.": "As configurações voltaram ao padrão.",
   "What happened, step by step": "O que aconteceu, passo a passo",
   "When the window closes while the inbox is on": "Ao fechar a janela com a caixa de entrada ativa",
-  "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.": "Onde o sistema tem bandeja. Um escaneamento em andamento ou na fila sempre mantém o app aberto até terminar."
+  "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.": "Onde o sistema tem bandeja. Um escaneamento em andamento ou na fila sempre mantém o app aberto até terminar.",
+  "Build it now": {
+    "one": "Construir agora",
+    "many": "Construir os {n} agora",
+    "other": "Construir os {n} agora"
+  },
+  "Build them now, or only the scans saved there from now on?": "Construí-los agora, ou só os escaneamentos salvos lá daqui em diante?",
+  "Built now, each would be a paid run with {model}, its cost not known.": "Construídos agora, cada um seria uma execução paga com {model}, de custo desconhecido.",
+  "Built now, they run one after another.": "Construídos agora, eles rodam um após o outro.",
+  "Built now, they would cost about {cost} with {model}.": "Construídos agora, custariam cerca de {cost} com {model}.",
+  "From the provider's price page. With it, the spend limits apply to this model; the app does not check it.": "Da página de preços do provedor. Com ele, os limites de gasto valem para este modelo; o app não o confere.",
+  "No new run starts once the month's AI model spend reaches it; 0 for none. Change it any time in Settings → AI model.": "Nenhuma execução nova começa quando o gasto do mês com modelos de IA chega nele; 0 para nenhum. Mude quando quiser em Configurações → Modelo de IA.",
+  "Only new scans": "Só escaneamentos novos",
+  "Priced from Anthropic’s list prices of {date}: the spend limits apply. A price changed since is not known here.": "Preços da lista da Anthropic de {date}: os limites de gasto valem. Um preço alterado depois não é conhecido aqui.",
+  "Priced from the price you gave: the spend limits apply.": "Pelo preço que você informou: os limites de gasto valem.",
+  "Read and written together, whatever they cost: the model is told to wrap up at 80 %, and stopped at the limit; 0 for none. A typical part reads 1 to 3 million.": "Lidos e escritos juntos, custem o que custarem: o modelo é avisado para concluir em 80 % e parado no limite; 0 para nenhum. Uma peça típica lê de 1 a 3 milhões.",
+  "The inbox folder already holds {n} scan.": {
+    "one": "A pasta de entrada já tem {n} escaneamento.",
+    "many": "A pasta de entrada já tem {n} escaneamentos.",
+    "other": "A pasta de entrada já tem {n} escaneamentos."
+  },
+  "The model is told to wrap up at 80 %, and stopped at the limit; 0 for none.": "O modelo é avisado para concluir em 80 %, e parado no limite; 0 para nenhum.",
+  "This model's price, $ per million tokens": "Preço deste modelo, $ por milhão de tokens",
+  "Token limit per run, millions": "Limite de tokens por execução, em milhões",
+  "What a part costs with {model} is not known, so the spend limits cannot stop a run: give its price, or a token limit, in Settings → AI model.": "Não se sabe quanto custa uma peça com {model}, então os limites de gasto não podem parar uma execução: informe o preço, ou um limite de tokens, em Configurações → Modelo de IA.",
+  "What a part costs with {model} is not known, so the spend limits cannot stop a run; the token limit ({n} million) does.": "Não se sabe quanto custa uma peça com {model}, então os limites de gasto não podem parar uma execução; o limite de tokens ({n} milhões) pode.",
+  "read": "lidos",
+  "written": "escritos",
+  "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} não está na lista de preços do Claude do app: os limites de gasto não podem parar uma execução. Informe o preço aqui, ou defina um limite de tokens.",
+  "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} não diz quanto custa uma chamada: os limites de gasto não podem parar uma execução. Informe aqui o preço do modelo, ou defina um limite de tokens.",
+  "{provider} says what each call costs: the spend limits apply.": "{provider} diz quanto custa cada chamada: os limites de gasto valem."
 }

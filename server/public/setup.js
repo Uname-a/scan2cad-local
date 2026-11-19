@@ -214,7 +214,7 @@ function renderButtons() {
   if (c === 'cloud') go.textContent = cloudModels && $('#su-cmodel').value ? t('Use it and finish') : keyToCheck() ? t('Check the key') : t('Finish — I’ll add the key later')
   else if (c === 'none' || !picked) go.textContent = t('Finish')
   else go.textContent = picked.kind === 'installed' ? t('Use it and finish') : t('Download and finish ({size})', { size: gb(offered().find((x) => x.id === picked.id)?.sizeBytes ?? 0) })
-  for (const i of document.querySelectorAll('#su-choice input, #su-device, #su-models input, #su-provider, #su-key, #su-check')) i.disabled = busy || finished
+  for (const i of document.querySelectorAll('#su-choice input, #su-device, #su-models input, #su-provider, #su-key, #su-check, #su-month')) i.disabled = busy || finished
 }
 
 async function load(refresh = false) {
@@ -282,11 +282,13 @@ $('#su-go').onclick = async () => {
       // A key not checked yet: check it and list its models, for the person to pick one.
       if (keyToCheck()) return checkKey()
       const model = cloudModels ? $('#su-cmodel').value : ''
+      // A monthly limit, asked here with the provider (PLAN COST-3): the inbox and a batch can otherwise spend unasked.
+      const maxMonthUsd = Math.max(0, Number($('#su-month').value) || 0)
       if (model) {
-        await markDone('cloud', { llm: { provider: id, model }, pipeline: { useLlm: true } })
+        await markDone('cloud', { llm: { provider: id, model, maxMonthUsd }, pipeline: { useLlm: true } })
         return finish(t('Ready: {model} through {provider}. Change it any time in Settings → AI model.', { model, provider: app.providers[id].label }))
       }
-      await markDone('cloud', { llm: { provider: id }, pipeline: { useLlm: true } })
+      await markDone('cloud', { llm: { provider: id, maxMonthUsd }, pipeline: { useLlm: true } })
       return finish(t('Done. Add your provider’s key and pick a model in Scan2CAD Local: Settings → AI model.'))
     }
     if (c === 'none' || !picked) {

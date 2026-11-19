@@ -508,7 +508,6 @@
   "The model (solid) with the scan’s points over it: turn it round to check every side was modelled.": "モデル（ソリッド）にスキャンの点を重ねています：回して、すべての面がモデリングされたか確認してください。",
   "The model answered but did not call the tool: {text}": "モデルは回答しましたが、ツールを呼び出しませんでした：{text}",
   "The model downloaded, but could not be found afterwards. Choose it in Settings → AI model.": "モデルはダウンロードされましたが、その後見つかりませんでした。設定 → AI モデル で選んでください。",
-  "The model is told to wrap up at 80 %, and stopped at the limit; 0 for none. Applies where the provider says what a call costs (OpenRouter, Anthropic).": "モデルには 80 % で切り上げるよう伝え、上限で停止します。0 で上限なし。プロバイダーが呼び出しの費用を示す場合に適用されます（OpenRouter、Anthropic）。",
   "The model reads each scan's measurements and pictures and drives the rebuild. Everything here can be changed later in Settings → AI model.": "モデルは各スキャンの測定値と画像を読み、作り直しを進めます。ここでの設定はすべて、後で <b>設定 → AI モデル</b> で変更できます。",
   "The model reads measurements and pictures of each scan and drives the CAD rebuild.": "モデルは各スキャンの測定値と画像を読み、CADの作り直しを進めます。",
   "The model that drives the modelling: its settings": "モデリングを進めるモデル：その設定",
@@ -952,7 +951,6 @@
   "Volume extra": "余分な体積",
   "Volume missing": "不足している体積",
   "Warnings": "警告",
-  "What a part costs with {model} is not known: its provider does not list its price.": "{model} で 1 部品にかかる費用は不明です。提供元が価格を公開していません。",
   "Within ±T": "±T 以内",
   "built-in route": "内蔵ルート",
   "e.g. Aluminium 6061": "例：アルミニウム 6061",
@@ -1056,5 +1054,31 @@
   "The settings are back to their defaults.": "設定を既定値に戻しました。",
   "What happened, step by step": "何が起きたか、ステップごとに",
   "When the window closes while the inbox is on": "受信フォルダーが有効なときにウィンドウを閉じたら",
-  "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.": "通知領域があるシステムの場合。実行中または待機中のスキャンがある間は、終わるまで常にアプリは動き続けます。"
+  "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.": "通知領域があるシステムの場合。実行中または待機中のスキャンがある間は、終わるまで常にアプリは動き続けます。",
+  "Build it now": {
+    "other": "{n} 件すべてを今すぐ作成"
+  },
+  "Build them now, or only the scans saved there from now on?": "今すぐすべて作成しますか? それとも今後そこに保存されるスキャンだけにしますか?",
+  "Built now, each would be a paid run with {model}, its cost not known.": "今すぐ作成すると、それぞれ {model} での有料の実行になり、費用はわかりません。",
+  "Built now, they run one after another.": "今すぐ作成すると、1 件ずつ順に実行されます。",
+  "Built now, they would cost about {cost} with {model}.": "今すぐ作成すると、{model} で約 {cost} かかります。",
+  "From the provider's price page. With it, the spend limits apply to this model; the app does not check it.": "プロバイダーの料金ページから。これを入れると、このモデルにも支出上限が効きます。アプリは確認しません。",
+  "No new run starts once the month's AI model spend reaches it; 0 for none. Change it any time in Settings → AI model.": "月の AI モデルの支出が達すると、新しい実行は始まりません。0 で上限なし。設定 → AI モデルでいつでも変更できます。",
+  "Only new scans": "新しいスキャンだけ",
+  "Priced from Anthropic’s list prices of {date}: the spend limits apply. A price changed since is not known here.": "Anthropic の {date} 時点の価格表に基づく: 支出上限が効きます。その後の価格変更はここではわかりません。",
+  "Priced from the price you gave: the spend limits apply.": "入力された価格に基づく: 支出上限が効きます。",
+  "Read and written together, whatever they cost: the model is told to wrap up at 80 %, and stopped at the limit; 0 for none. A typical part reads 1 to 3 million.": "読み取りと書き込みの合計、費用にかかわらず: 80 % でまとめるよう伝え、上限で止めます。0 で上限なし。典型的な部品は 100 万～300 万を読み取ります。",
+  "The inbox folder already holds {n} scan.": {
+    "other": "受信フォルダーにはすでに {n} 件のスキャンがあります。"
+  },
+  "The model is told to wrap up at 80 %, and stopped at the limit; 0 for none.": "80 % でまとめるよう伝え、上限で止めます。0 で上限なし。",
+  "This model's price, $ per million tokens": "このモデルの価格 (100 万トークンあたり $)",
+  "Token limit per run, millions": "1 回の実行あたりのトークン上限 (100 万単位)",
+  "What a part costs with {model} is not known, so the spend limits cannot stop a run: give its price, or a token limit, in Settings → AI model.": "{model} での部品の費用はわからないため、支出上限では実行を止められません: 設定 → AI モデルで価格かトークン上限を設定してください。",
+  "What a part costs with {model} is not known, so the spend limits cannot stop a run; the token limit ({n} million) does.": "{model} での部品の費用はわからないため、支出上限では実行を止められません。トークン上限 ({n} 百万) は効きます。",
+  "read": "読み取り",
+  "written": "書き込み",
+  "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} はこのアプリの Claude 価格表にありません: 支出上限では実行を止められません。ここで価格を入力するか、トークン上限を設定してください。",
+  "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} は呼び出しの費用を示しません: 支出上限では実行を止められません。ここでモデルの価格を入力するか、トークン上限を設定してください。",
+  "{provider} says what each call costs: the spend limits apply.": "{provider} は各呼び出しの費用を示します: 支出上限が効きます。"
 }

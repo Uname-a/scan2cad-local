@@ -33,7 +33,8 @@ import { describePieces, mergePieces, piecesOf } from './pieces.js'
 import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
-import { runAgent } from './agent.js'
+import { languageNote, runAgent, systemPrompt } from './agent.js'
+import { runExternalAgent } from './external.js'
 import { createLlm, fallbackFor } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
@@ -209,6 +210,8 @@ export function keyProblem(settings, { provider, model, vision }) {
 export function requireModel(settings, log = () => {}) {
   const s = settings.get()
   if (!s.pipeline?.useLlm) return
+  // The person's own AI agent (external.js) needs no key of the app's.
+  if (s.llm.provider === 'external') return
   const problem = keyProblem(settings, { provider: s.llm.provider, model: s.llm.model, vision: s.llm.vision })
   if (!problem) return
   const message = `${problem} To build with the built-in route instead, switch the AI model off.`
@@ -634,10 +637,45 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
     job.pause.now()
     throw Object.assign(new Error('Paused'), { code: 'cancelled' })
   }
-  const chosen = await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
+  // The person's own AI agent (external.js), through the app's MCP server: no model of the app's own is called.
+  const external = s.llm?.provider === 'external' && s.pipeline?.useLlm !== false
+  const chosen = external ? null : await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
   const llm = chosen?.llm ?? null
   let route = 'profile'
-  if (llm) {
+  if (external) {
+    route = 'agent'
+    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps })
+    // The brief the app's own model gets, its system prompt then the opening message: one text for the agent to read first.
+    const brief = `${systemPrompt({ maxSteps: s.llm.maxSteps })}${languageNote(languageName(languageOf(s)))}
+
+---
+
+${resume ? `${opening}
+
+${resumeNote(resume)}` : opening}`
+    const before = resume?.usage ?? null
+    const ext = await runExternalAgent({
+      engine,
+      job,
+      brief,
+      signal,
+      log,
+      onEvent: (e) => event({ ...e, type: 'agent', subtype: e.type }),
+      // Asked to pause (jobs.js pause): the checkpoint saved before the agent's next call, then the run stopped.
+      onCall: async (n) => {
+        if (job.pause?.requested() !== true) return
+        const saved = await tryCall('project_save', { path: path.join(job.dir, 'checkpoint.bananascan') }, { quiet: true })
+        if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: (before?.turns ?? 0) + n, usage: before })
+        if (saved) job.pause.now()
+        throw Object.assign(new Error('Paused'), { code: 'cancelled' })
+      },
+    })
+    result.agent = { model: 'Your AI agent', external: true, usage: { turns: (before?.turns ?? 0) + ext.calls }, finish: ext.finish, error: ext.error ?? null, stoppedBy: null, fallback: null }
+    if (ext.error) {
+      result.warnings.push(`${ext.error}: the part is as it left it.`)
+      log(`Agent stopped: ${ext.error}`)
+    }
+  } else if (llm) {
     route = 'agent'
     log(`Modelling with ${llm.label}${chosen.contextTokens ? ` (${Math.round(chosen.contextTokens / 1024)}k context)` : ''}`)
     const reviewer = reviewerConfigured(settings, (w) => (result.warnings.push(w), log(w)))

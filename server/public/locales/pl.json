@@ -1212,5 +1212,6 @@
     "few": "{n} części ruszają o {time}",
     "many": "{n} części rusza o {time}",
     "other": "{n} części ruszają o {time}"
-  }
+  },
+  "your own AI agent": "Twój własny agent AI"
 }

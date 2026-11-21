@@ -193,6 +193,34 @@ scan came out as a part. When the app is not running it is started without a
 window and closed again after; start it once first to accept the engine's
 note. `scan2cad --help` lists the rest.
 
+**Your own AI agent (MCP):** Claude Code or Claude Desktop on your Claude
+subscription, Codex, or any MCP client can model a part in the app's place.
+The install folder has an MCP server, `scan2cad-mcp`, beside `scan2cad`.
+Add it once:
+
+```
+claude mcp add --scope user scan2cad -- "%LOCALAPPDATA%\Programs\Scan2CAD Local\scan2cad-mcp.cmd"
+```
+
+In Claude Desktop, Settings → Developer → Edit Config, under `mcpServers`:
+`"scan2cad": { "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\Scan2CAD Local\\scan2cad-mcp.cmd" }`.
+On Linux, the command is `scan2cad-mcp` beside the app.
+
+Then ask your agent to model a scan ("model D:\scans\bracket.stl with
+Scan2CAD Local"). It calls `scan2cad_start`, and the app prepares the scan as
+for any run (repair, alignment, tolerance), then hands it the brief the app's
+own model would get. The agent models the part with the same tools
+(`banana`, `banana_batch`, `banana_tools`) and calls `finish`. The app then
+checks the part, reviews it against the scan and exports it, as it does any
+part. The files are copied beside the scan ("<scan name> CAD") and the job
+appears in the app as built by "your own AI agent".
+
+The agent's thinking runs in its own client, on your account. The app calls
+no AI provider for it and never holds your login, so nothing is spent from
+the app's limits. A job waits up to 30 minutes for a call before going on
+without the agent. The app must be running, or it's started without a window.
+Start it once first to accept the engine's note.
+
 Results are in `Documents/Scan2CAD/jobs/<job>/out/`, or use the buttons in the
 app.
 

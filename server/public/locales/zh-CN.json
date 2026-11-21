@@ -1116,5 +1116,6 @@
   },
   "{n} part starts at {time}": {
     "other": "{n} 个零件将在 {time} 开始"
-  }
+  },
+  "your own AI agent": "您自己的 AI 智能体"
 }

@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Scan2CAD Local as an MCP server (bin/scan2cad-mcp.mjs), against a stand-in
+// for the app's service: a scan started for an agent, its brief once prepared,
+// the agent's calls passed through (pictures too), a long one collected with
+// scan2cad_wait, finish waited out and the part's files copied beside the scan.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { makeServer, toolList } from '../bin/scan2cad-mcp.mjs'
+
+/** The app's service as the MCP server sees it: get, post and putFile. */
+function fakeApp() {
+  const job = { id: 'J1', name: 'bracket.stl', status: 'draft' }
+  const seen = { posts: [], files: [], agentPolls: 0 }
+  let slow = null
+  const api = {
+    seen,
+    get: async (p) => {
+      if (p === '/api/state') return { settings: { engine: { consent: true } }, queue: { running: null, order: [] } }
+      if (p === '/api/agent') return { sessions: [{ job: 'J1', name: job.name, since: '2026-11-21T10:00:00Z', calls: 3 }] }
+      if (p === '/api/jobs/J1/agent') return ++seen.agentPolls < 2 ? { open: false, status: 'running', external: true } : { open: true, brief: 'THE BRIEF' }
+      if (p === '/api/jobs/J1') return { job, result: job.status === 'done' ? { review: { withinT: 96.3 }, tolerance: { T: 0.1 }, warnings: ['one warning'] } : null, files: job.status === 'done' ? [{ name: 'bracket.step' }, { name: 'bracket_REPORT.md' }] : [] }
+      if (p.startsWith('/api/jobs/J1/out/')) return Buffer.from(`contents of ${decodeURIComponent(p.split('/').pop())}`)
+      throw Object.assign(new Error(`No route ${p}`), { status: 404 })
+    },
+    post: async (p, b) => {
+      seen.posts.push([p, b])
+      if (p === '/api/jobs') return { ...job, name: b.name }
+      if (p === '/api/jobs/J1/start') return (job.status = 'running'), job
+      if (p === '/api/jobs/J1/agent') {
+        if (b.name === 'finish') {
+          setTimeout(() => (job.status = 'done'), 50)
+          return { content: 'Recorded.', finished: true }
+        }
+        if (b.args?.tool === 'slow') return new Promise((r) => (slow = () => r({ content: 'slow done' })))
+        return { content: `${b.name} ${b.args?.tool ?? ''} ok`, images: b.args?.tool === 'view_render' ? [{ mime: 'image/png', data: 'AAAA' }] : [] }
+      }
+      throw Object.assign(new Error(`No route ${p}`), { status: 404 })
+    },
+    putFile: async (p, f) => seen.files.push([p, f]),
+    release: () => slow?.(),
+  }
+  return api
+}
+
+test('the tools: the app model\'s four, and those that start, follow and collect a job', () => {
+  const names = toolList().map((t) => t.name)
+  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result'])
+  for (const t of toolList()) assert.equal(t.inputSchema.type, 'object', t.name)
+  assert.deepEqual(toolList().find((t) => t.name === 'finish').inputSchema.required, ['status', 'summary'])
+})
+
+test('a scan started for an agent: its brief, the calls passed through, a long one collected, finish waited out and the files copied', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-mcp-'))
+  const scan = path.join(dir, 'bracket.stl')
+  fs.writeFileSync(scan, 'solid x\nendsolid x\n')
+  const api = fakeApp()
+  const { call } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 2500 })
+  const txt = (r) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n')
+
+  // Calls before a job are told to start one.
+  assert.equal((await call('banana', { tool: 'guide_read' })).isError, true)
+
+  const started = await call('scan2cad_start', { files: [scan], description: 'A fridge bracket' })
+  assert.match(txt(started), /Job J1: the scan is prepared/)
+  assert.match(txt(started), /THE BRIEF/)
+  const create = api.seen.posts.find(([p]) => p === '/api/jobs')[1]
+  assert.equal(create.agent, 'external')
+  assert.equal(create.description, 'A fridge bracket')
+  assert.deepEqual(api.seen.files.map(([p]) => p), ['/api/jobs/J1/files/bracket.stl'])
+
+  const r = await call('banana', { tool: 'view_render', arguments: {} })
+  assert.equal(txt(r), 'banana view_render ok')
+  assert.deepEqual(r.content[1], { type: 'image', data: 'AAAA', mimeType: 'image/png' })
+  assert.deepEqual(api.seen.posts.at(-1), ['/api/jobs/J1/agent', { name: 'banana', args: { tool: 'view_render', arguments: {} } }])
+
+  // A call longer than the answer time: "still working", then collected.
+  const { call: quick } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 30 })
+  await quick('scan2cad_join', { job: 'J1' })
+  const late = await quick('banana', { tool: 'slow' })
+  assert.match(txt(late), /Still working on slow after 0 s\. Call scan2cad_wait/)
+  assert.equal((await quick('banana', { tool: 'guide_read' })).isError, true)
+  api.release()
+  assert.equal(txt(await quick('scan2cad_wait')), 'slow done')
+  assert.equal(txt(await quick('scan2cad_wait')), 'Nothing is being waited for.')
+
+  assert.match(txt(await call('scan2cad_jobs')), /J1 — bracket\.stl: waiting since/)
+
+  const fin = await call('finish', { status: 'met', summary: 'A bracket.' })
+  const said = txt(fin)
+  assert.match(said, /Job J1 \(bracket\.stl\): met\./)
+  assert.match(said, /96\.3 % of the scan within ±0\.1 mm/)
+  assert.match(said, /Warning: one warning/)
+  const out = path.join(dir, 'bracket CAD')
+  assert.equal(fs.readFileSync(path.join(out, 'bracket.step'), 'utf8'), 'contents of bracket.step')
+  assert.ok(said.includes(path.join(out, 'bracket_REPORT.md')))
+  assert.match(txt(await call('scan2cad_result')), /met/)
+})
+
+test('no consent yet, no scan in the files: said, and nothing sent', async () => {
+  const api = fakeApp()
+  const noConsent = { ...api, get: async (p) => (p === '/api/state' ? { settings: { engine: { consent: false } } } : api.get(p)) }
+  const { call } = makeServer({ getApp: async () => noConsent, log: () => {} })
+  assert.match((await call('scan2cad_start', { files: ['x.stl'] })).content[0].text, /accept the engine's note/)
+  const { call: call2 } = makeServer({ getApp: async () => api, log: () => {} })
+  const r = await call2('scan2cad_start', { files: [path.join(os.tmpdir(), 'no-such-scan-here.stl')] })
+  assert.equal(r.isError, true)
+  assert.equal(api.seen.posts.length, 0)
+})

@@ -66,6 +66,9 @@ win:
   extraFiles:
     - from: build/scan2cad.cmd
       to: scan2cad.cmd
+    # Scan2CAD Local as an MCP server for the person's own AI agent (Claude Code, Claude Desktop): server/bin/scan2cad-mcp.mjs.
+    - from: build/scan2cad-mcp.cmd
+      to: scan2cad-mcp.cmd
   # The bundled model runner: llama-server and the libraries it loads, nothing else of llama.cpp.
   extraResources:
     - from: ../vendor/llama/win-x64
@@ -99,6 +102,8 @@ linux:
   extraFiles:
     - from: build/scan2cad.sh
       to: scan2cad
+    - from: build/scan2cad-mcp.sh
+      to: scan2cad-mcp
   maintainer: Scan2CAD Local <noreply@scan2cad.invalid>
   executableName: scan2cad-local
   synopsis: Scan to STEP, locally

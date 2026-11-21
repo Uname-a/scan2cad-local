@@ -53,7 +53,9 @@ export function renderReport(r, { brand = null } = {}) {
     const threads = r.printable?.threads ? `; ${r.printable.threads} thread${r.printable.threads === 1 ? '' : 's'} ${n(r.printable.clearanceMm)} mm looser to print — the STEP keeps them nominal` : r.printable?.refused ? '; the threads would not build looser, so they print as built' : ''
     L.push(`| To print | ${files}${threads} |`)
   }
-  if (r.agent?.usage) {
+  // The person's own AI agent (external.js): its calls counted; what it spent is on its own account, not the app's.
+  if (r.agent?.external) L.push(`| Model use | ${r.agent.usage?.turns ?? 0} calls by your own AI agent, on its own account |`)
+  else if (r.agent?.usage) {
     const u = r.agent.usage
     const stopped = r.agent?.stoppedBy === 'spend' ? ' — stopped by the spend limit' : r.agent?.stoppedBy === 'turns' ? ' — stopped by the turn budget' : ''
     L.push(`| Model use | ${u.turns} turns, ${u.input} in / ${u.output} out tokens${u.costKnown && u.cost ? `, ${u.cost.toFixed(2)}` : ''}${stopped} |`)

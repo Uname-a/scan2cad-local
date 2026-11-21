@@ -1341,6 +1341,8 @@ let chosen = null // a Set of job ids while picking several, else null
 /** What built a part, short: the AI model's own name (gpt-6.1-sol, not its provider's), or the built-in route; '' before it ran. */
 function madeWith(j) {
   if (j.llm?.provider === 'none' || /^profile$/.test(j.result?.route ?? '')) return t('built-in route')
+  // Modelled by the person's own AI agent over the app's MCP server (external.js).
+  if (j.llm?.provider === 'external') return t('your own AI agent')
   const label = Object.keys(j.usage?.byModel ?? {}).pop() ?? (j.llm?.model || '')
   return label.split('·').pop().trim().split('/').pop()
 }

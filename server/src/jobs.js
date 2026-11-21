@@ -426,7 +426,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, source = 'upload' }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, source = 'upload' }) {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-')
     const id = `${stamp}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
@@ -450,6 +450,8 @@ export class JobStore {
       pieces: pieces === true,
       // A broken part (pipeline.js): rebuilt whole, or the missing piece alone with a fit clearance.
       broken: brokenOf(broken),
+      // Modelled by the person's own AI agent over the app's MCP server (external.js), in place of the settings' model.
+      ...(agent === 'external' ? { llm: { provider: 'external' } } : {}),
       orientation: null,
       // Hints placed on the scan (hints.js), in the file's coordinates; the frame the last run left the part in.
       hints: [],

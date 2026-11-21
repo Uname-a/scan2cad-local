@@ -46,6 +46,7 @@ import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
 import { storageReport } from './storage.js'
 import { SAMPLE, writeSample } from './sample.js'
+import { agentSession, agentSessions } from './external.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
@@ -635,7 +636,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       // A preset, and material and process over it (presets.js, AUDIT F4): the description and tolerance they make.
       const d = b.preset || b.material || b.process ? jobDetails(settings.get().presets, b) : null
       if (d) Object.assign(b, { description: d.description, tolerance: b.tolerance || d.tolerance })
-      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true }), d?.preset)))
+      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null }), d?.preset)))
     }
     // "Try it with a sample part" (sample.js): a job made from the synthetic plate, and started.
     if (p === '/api/sample' && m === 'POST') {
@@ -841,6 +842,27 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return send(res, 200, jobs.summary(jobs.resume(mm[1])))
       } catch (err) {
         return send(res, 400, { error: err.message })
+      }
+    }
+    // The person's own AI agent over the app's MCP server (external.js, bin/scan2cad-mcp.mjs): the jobs waiting for
+    // one; a job's session (its brief once the scan is prepared); and one of the agent's calls — banana, banana_batch,
+    // banana_tools or finish — run on the engine for the job, its files kept to the job's folder.
+    if (p === '/api/agent' && m === 'GET') return send(res, 200, { sessions: agentSessions() })
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/agent$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const ses = agentSession(j.id)
+      return send(res, 200, ses ? { open: true, brief: ses.brief, calls: ses.calls, since: new Date(ses.since).toISOString() } : { open: false, status: j.status, stage: j.stage ?? null, external: j.llm?.provider === 'external' })
+    }
+    if (mm && m === 'POST') {
+      const ses = agentSession(mm[1])
+      if (!ses) return send(res, 409, { error: jobs.get(mm[1]) ? 'This job is not waiting for an AI agent: it was not started for one, its scan is still being prepared, or it has finished.' : 'No such job' })
+      const b = await readJson(req, 8e6)
+      try {
+        return send(res, 200, await ses.call(String(b.name ?? ''), b.args && typeof b.args === 'object' ? b.args : {}))
+      } catch (err) {
+        return send(res, err.code === 'cancelled' ? 409 : 500, { error: err.code === 'cancelled' ? 'The run was cancelled or paused in the app.' : err.message })
       }
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/(start|cancel)$/)

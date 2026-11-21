@@ -146,7 +146,7 @@ export function controlFile(env = process.env, platform = process.platform) {
 }
 
 /** A wait of `ms` that Ctrl+C (`signal`) ends at once, rejecting. */
-function pause(ms, signal) {
+export function pause(ms, signal) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason)
     const done = () => {
@@ -237,7 +237,7 @@ async function reach(file, signal) {
  * Ctrl+C (`signal`) comes while a started app is coming up, it is waited for a
  * little longer and closed, or ended, so it is not left running hidden.
  */
-async function connect(say, signal) {
+export async function connect(say, signal) {
   const file = controlFile()
   const found = await reach(file, signal)
   if (found) return { api: found.api, started: false }

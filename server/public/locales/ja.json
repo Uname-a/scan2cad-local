@@ -1116,5 +1116,6 @@
   },
   "{n} part starts at {time}": {
     "other": "{n} 件の部品が {time} に始まります"
-  }
+  },
+  "your own AI agent": "ご自身のAIエージェント"
 }

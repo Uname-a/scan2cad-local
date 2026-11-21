@@ -132,7 +132,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   H.push(`<div class="tiles">${tiles.map((x) => `<div class="tile ${x.tone ?? ''}"><div class="k">${esc(x.k)}</div><div class="v">${esc(x.v)}</div><div class="s">${esc(x.s)}</div></div>`).join('')}</div>`)
   const u = r.agent?.usage
   const built = r.agent
-    ? `${r.agent.model}${r.agent.fallback ? ` → ${r.agent.fallback.to}` : ''}, ${u?.turns != null ? tn(u.turns, '{n} turn', '{n} turns') : '—'}${u?.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''}`
+    ? `${r.agent.external ? t('your own AI agent') : r.agent.model}${r.agent.fallback ? ` → ${r.agent.fallback.to}` : ''}, ${u?.turns != null ? tn(u.turns, '{n} turn', '{n} turns') : '—'}${u?.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''}`
     : t('the built-in route (no AI model)')
   H.push(
     `<p class="built">${esc(

@@ -1180,5 +1180,6 @@
     "one": "{n} pièce démarre à {time}",
     "many": "{n} pièces démarrent à {time}",
     "other": "{n} pièces démarrent à {time}"
-  }
+  },
+  "your own AI agent": "votre propre agent IA"
 }

@@ -1148,5 +1148,6 @@
   "{n} part starts at {time}": {
     "one": "{n} Teil startet um {time}",
     "other": "{n} Teile starten um {time}"
-  }
+  },
+  "your own AI agent": "Ihr eigener KI-Agent"
 }

@@ -116,6 +116,8 @@ export function costSource(settings, provider, model) {
 export function paidModel(settings) {
   const s = settings.get()
   if (!s?.pipeline?.useLlm || !s.llm?.provider) return false
+  // The person's own AI agent over the app's MCP server (external.js): on their account, not the app's.
+  if (s.llm.provider === 'external') return false
   return !runsHere(settings, s.llm.provider)
 }
 

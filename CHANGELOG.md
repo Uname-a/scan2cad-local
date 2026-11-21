@@ -5,6 +5,22 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **Model a part with your own AI agent (MCP).** Claude Code or Claude
+  Desktop on your Claude subscription, Codex or any MCP client can model a
+  scan in the app's place, through `scan2cad-mcp`, an MCP server in the
+  install folder beside `scan2cad`. `scan2cad_start` sends a scan; the app
+  prepares it as for any run and hands the agent the brief its own model
+  gets. The agent models with the same tools (`banana`, `banana_batch`,
+  `banana_tools`) and calls `finish`; the app checks, reviews and exports the
+  part as it does any, and the files are copied beside the scan. The
+  agent's thinking runs in its own client, on your account: the app calls
+  no AI provider for it and never holds your login. A long call answers
+  "still working" and `scan2cad_wait` collects it, for clients that give a
+  call a minute. A job waits up to 30 minutes for a call before going on
+  without the agent.
+
 ## 0.8.1 — 2026-11-18
 
 - **The M12 is one solid again** (a fix). Since 0.7.0 a stacked part's slab

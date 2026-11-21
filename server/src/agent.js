@@ -177,7 +177,8 @@ How to work
 9. finish exactly once: status "met" when the change asked for is made and the part is one valid solid, otherwise "not_done" with why; changes lists each change in the person's terms with the numbers ("Ø6.0 → Ø8.0 mm bore through the base"), summary says how the part now compares with the scan.`
 }
 
-function agentTools() {
+/** The four tools the model works with: banana, banana_batch, banana_tools and finish (also what an outside agent gets over MCP, bin/scan2cad-mcp.mjs). */
+export function agentTools() {
   return [
     {
       name: 'banana',
@@ -400,6 +401,66 @@ The person reads Scan2CAD Local in ${language}. Write the words they read in ${l
 }
 
 /**
+ * One of the model's engine tools — banana (one Banana Scan call), banana_batch
+ * (several, each checked) or banana_tools (the catalogue) — run on the engine
+ * for the job, its files kept to the job's folder (guardArgs). The answer whole,
+ * as { content, isError?, images?, clipAs? }: the caller cuts it to the room it
+ * has. The app's own model (runAgent) and an outside agent (external.js) alike.
+ */
+export async function engineTool({ engine, job, signal, name, args }) {
+  if (name === 'banana_tools') {
+    const names = Array.isArray(args?.names) ? args.names : null
+    if (!names?.length) {
+      const lines = [...engine.tools.values()].filter((t) => !BLOCKED_TOOLS.has(t.name)).map((t) => `${t.name} — ${firstLine(t.description)}`)
+      return { content: lines.join('\n'), clipAs: 'tools' }
+    }
+    const out = names.map((n) => {
+      const t = engine.tools.get(n)
+      return t ? { name: t.name, description: t.description, inputSchema: t.inputSchema } : { name: n, unknown: true }
+    })
+    return { content: JSON.stringify(out), clipAs: 'tools' }
+  }
+  if (name === 'banana') {
+    const tool = String(args?.tool || '').trim()
+    const targs = args?.arguments && typeof args.arguments === 'object' ? args.arguments : {}
+    // Smaller models often call one of their own tools through banana: run it as meant.
+    if (tool === 'banana_tools' || tool === 'banana_batch') return engineTool({ engine, job, signal, name: tool, args: targs })
+    if (tool === 'finish') return { content: 'finish is a tool of its own: call finish { status, summary, … } directly.', isError: true }
+    // The engine's batch, named through banana, is run as banana_batch: each of its calls checked.
+    if (tool === 'bananascan_batch') return engineTool({ engine, job, signal, name: 'banana_batch', args: targs })
+    if (!tool) return { content: 'Name the Banana Scan tool: banana { "tool": "guide_read", "arguments": { "topic": "model" } }. banana_tools lists the tools.', isError: true }
+    const blocked = guardArgs(tool, targs, job.dir)
+    if (blocked) return { content: blocked, isError: true }
+    if (!engine.hasTool(tool)) return { content: `No Banana Scan tool "${tool}". banana_tools lists them.`, isError: true }
+    try {
+      const r = await engine.call(tool, targs, { signal })
+      return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images }
+    } catch (err) {
+      if (err.code === 'cancelled') throw err
+      return { content: `Refused (${err.code}): ${err.message}`, isError: true }
+    }
+  }
+  if (name === 'banana_batch') {
+    const calls = Array.isArray(args?.calls) ? args.calls : []
+    for (const c of calls) {
+      if (!c || typeof c !== 'object') return { content: 'Each call in banana_batch is { "tool": "…", "arguments": { … } }.', isError: true }
+      const blocked = guardArgs(String(c.tool || ''), c.arguments ?? {}, job.dir)
+      if (blocked) return { content: `Call to ${c.tool}: ${blocked}`, isError: true }
+    }
+    const bargs = { calls: calls.map((c) => ({ tool: c.tool, arguments: c.arguments ?? {} })) }
+    for (const k of ['stopOnError', 'rollback', 'build']) if (args?.[k] !== undefined) bargs[k] = args[k]
+    try {
+      const r = await engine.call('bananascan_batch', bargs, { signal })
+      return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images }
+    } catch (err) {
+      if (err.code === 'cancelled') throw err
+      return { content: `Refused (${err.code}): ${err.message}`, isError: true }
+    }
+  }
+return { content: `Unknown tool ${name}.`, isError: true }
+}
+
+/**
  * Run the agent. Returns { finish, steps, usage, error? }.
  * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
  *   instruction?, onTurnEnd?(usage), language?, fallback?, fallbackRefused? } — language: the app's, its English name (languageNote). onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
@@ -543,53 +604,10 @@ export async function runAgent(opts) {
   async function execTool(call) {
     const { name, args } = call
     if (args?.__unparsed !== undefined) return { content: `Your arguments were not valid JSON: ${String(args.__unparsed).slice(0, 300)}`, isError: true }
-    if (name === 'banana_tools') {
-      const names = Array.isArray(args?.names) ? args.names : null
-      if (!names?.length) {
-        const lines = [...engine.tools.values()].filter((t) => !BLOCKED_TOOLS.has(t.name)).map((t) => `${t.name} — ${firstLine(t.description)}`)
-        return { content: lines.join('\n'), clipAs: 'tools' }
-      }
-      const out = names.map((n) => {
-        const t = engine.tools.get(n)
-        return t ? { name: t.name, description: t.description, inputSchema: t.inputSchema } : { name: n, unknown: true }
-      })
-      return { content: JSON.stringify(out), clipAs: 'tools' }
-    }
-    if (name === 'banana') {
-      const tool = String(args?.tool || '').trim()
-      const targs = args?.arguments && typeof args.arguments === 'object' ? args.arguments : {}
+    if (name === 'banana_tools' || name === 'banana' || name === 'banana_batch') {
       // Smaller models often call one of their own tools through banana: run it as meant.
-      if (tool === 'banana_tools' || tool === 'banana_batch' || tool === 'finish') return execTool({ name: tool, args: targs })
-      // The engine's batch, named through banana, is run as banana_batch: each of its calls checked.
-      if (tool === 'bananascan_batch') return execTool({ name: 'banana_batch', args: targs })
-      if (!tool) return { content: 'Name the Banana Scan tool: banana { "tool": "guide_read", "arguments": { "topic": "model" } }. banana_tools lists the tools.', isError: true }
-      const blocked = guardArgs(tool, targs, job.dir)
-      if (blocked) return { content: blocked, isError: true }
-      if (!engine.hasTool(tool)) return { content: `No Banana Scan tool "${tool}". banana_tools lists them.`, isError: true }
-      try {
-        const r = await engine.call(tool, targs, { signal })
-        return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images }
-      } catch (err) {
-        if (err.code === 'cancelled') throw err
-        return { content: `Refused (${err.code}): ${err.message}`, isError: true }
-      }
-    }
-    if (name === 'banana_batch') {
-      const calls = Array.isArray(args?.calls) ? args.calls : []
-      for (const c of calls) {
-        if (!c || typeof c !== 'object') return { content: 'Each call in banana_batch is { "tool": "…", "arguments": { … } }.', isError: true }
-        const blocked = guardArgs(String(c.tool || ''), c.arguments ?? {}, job.dir)
-        if (blocked) return { content: `Call to ${c.tool}: ${blocked}`, isError: true }
-      }
-      const bargs = { calls: calls.map((c) => ({ tool: c.tool, arguments: c.arguments ?? {} })) }
-      for (const k of ['stopOnError', 'rollback', 'build']) if (args?.[k] !== undefined) bargs[k] = args[k]
-      try {
-        const r = await engine.call('bananascan_batch', bargs, { signal })
-        return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images }
-      } catch (err) {
-        if (err.code === 'cancelled') throw err
-        return { content: `Refused (${err.code}): ${err.message}`, isError: true }
-      }
+      if (name === 'banana' && ['finish'].includes(String(args?.tool || '').trim())) return execTool({ name: 'finish', args: args?.arguments ?? {} })
+      return engineTool({ engine, job, signal, name, args })
     }
     if (name === 'finish') return { content: 'Recorded.', finish: args }
     return { content: `Unknown tool ${name}.`, isError: true }

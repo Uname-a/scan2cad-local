@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// A part modelled by the person's own AI agent — Claude Code, Claude
+// Desktop, Codex or any MCP client, on their own subscription or key — in
+// place of the app's model. The agent connects through the app's MCP server
+// (bin/scan2cad-mcp.mjs), which starts the job and calls the service; the
+// pipeline prepares the scan as for any run, then holds at the modelling step
+// with a session here: the same brief the app's model gets (agent.js
+// systemPrompt and the opening message), and the same four tools — banana,
+// banana_batch, banana_tools, finish — run on the engine for the job, its
+// files kept to the job's folder. finish hands the part back to the pipeline,
+// which checks, reviews and exports it as it does the app's model's.
+//
+// Nothing here talks to an AI provider: the agent's own client does, on the
+// person's account. The app never holds their Claude login — Anthropic does
+// not allow a product to offer claude.ai login or its rate limits (its Agent
+// SDK terms) — it only answers the calls of the client they run.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { engineTool } from './agent.js'
+
+/** Sessions open, by job id: a job waiting for, or worked on by, an outside agent. */
+const sessions = new Map()
+
+/** A job's open session, or null. */
+export function agentSession(jobId) {
+  return sessions.get(jobId) ?? null
+}
+
+/** The sessions open, as the MCP server lists them. */
+export function agentSessions() {
+  return [...sessions.values()].map((s) => ({ job: s.jobId, name: s.name, since: new Date(s.since).toISOString(), calls: s.calls, lastCall: s.calls ? new Date(s.last).toISOString() : null }))
+}
+
+/** An answer longer than this goes to a file the agent reads on from: an MCP client takes some 25,000 tokens a call. */
+export const ANSWER_CHARS = 40000
+
+/** No call for this long and the agent has gone: the run carries on without it. */
+export const IDLE_MS = 30 * 60 * 1000
+
+/**
+ * The job modelled by an outside agent. Resolves { finish, calls, error? }
+ * when the agent calls finish, or when it has made no call for idleMs (error
+ * says so); rejects (code cancelled) when the run is cancelled. onCall(n) is
+ * awaited before each engine call (the pipeline's pause point); onEvent sees
+ * each tool called.
+ */
+export function runExternalAgent({ engine, job, brief, signal, log = () => {}, onEvent = () => {}, onCall = async () => {}, idleMs = IDLE_MS }) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
+    const overflowDir = path.join(job.dir, 'input', 'banana-scan-work', 'answers')
+    const s = { jobId: job.id, name: job.name, brief, since: Date.now(), last: Date.now(), calls: 0, busy: 0, cut: 0 }
+    let timer = null
+    let over = false
+    const close = () => {
+      over = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      if (sessions.get(job.id) === s) sessions.delete(job.id)
+    }
+    const end = (out) => {
+      if (over) return
+      close()
+      resolve(out)
+    }
+    const arm = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        // A call still being answered is the agent at work, not gone.
+        if (s.busy) return arm()
+        const minutes = Math.round(idleMs / 60000)
+        log(`Your AI agent made no call for ${minutes} minutes: carrying on without it`)
+        end({ finish: null, calls: s.calls, error: `Your AI agent made no call for ${minutes} minutes and was left` })
+      }, idleMs)
+      timer.unref?.()
+    }
+    function onAbort() {
+      if (over) return
+      close()
+      reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    /** An answer cut at ANSWER_CHARS, the whole of it saved to a file read on with bananascan_read. */
+    const clip = (text, tool) => {
+      text = String(text ?? '')
+      if (text.length <= ANSWER_CHARS) return text
+      fs.mkdirSync(overflowDir, { recursive: true })
+      const name = `agent-${String(++s.cut).padStart(4, '0')}-${String(tool).replace(/[^\w-]/g, '_')}.json`
+      fs.writeFileSync(path.join(overflowDir, name), text)
+      const rel = `banana-scan-work/answers/${name}`
+      return `${text.slice(0, ANSWER_CHARS)}\n…[cut at ${ANSWER_CHARS} of ${text.length} characters; the full answer is in ${rel} — read on with banana { tool: "bananascan_read", arguments: { path: "${rel}", offset: ${ANSWER_CHARS} } }]`
+    }
+    /** One of the agent's calls: { content, isError?, images?, finished? }. */
+    s.call = async (name, args = {}) => {
+      if (over) return { content: 'This job is no longer waiting for an agent.', isError: true }
+      s.calls++
+      s.last = Date.now()
+      s.busy++
+      arm()
+      try {
+        if (name === 'finish') {
+          if (!['met', 'not_done'].includes(args?.status) || typeof args?.summary !== 'string' || !args.summary.trim()) return { content: 'finish takes status ("met" or "not_done") and summary, at least.', isError: true }
+          log(`Your AI agent finished: ${args.status}`)
+          onEvent({ type: 'finish', status: args.status })
+          end({ finish: args, calls: s.calls })
+          return { content: 'Recorded. The app now checks the part, reviews it against the scan and exports it.', finished: true }
+        }
+        if (!['banana', 'banana_batch', 'banana_tools'].includes(name)) return { content: `Unknown tool ${name}: banana, banana_batch, banana_tools or finish.`, isError: true }
+        await onCall(s.calls)
+        const label = name === 'banana' ? args?.tool : name === 'banana_batch' ? `batch(${(args?.calls ?? []).map((c) => c?.tool).join(', ')})` : name
+        onEvent({ type: 'tool', name: label })
+        const r = await engineTool({ engine, job, signal, name, args })
+        return { ...r, content: clip(r.content, r.clipAs ?? name) }
+      } finally {
+        s.busy--
+        s.last = Date.now()
+        if (!over) arm()
+      }
+    }
+    sessions.set(job.id, s)
+    arm()
+    log('Waiting for your AI agent: in Claude Code, Claude Desktop or another MCP client, Scan2CAD Local\'s tools (scan2cad_start, then banana, banana_batch, banana_tools and finish)')
+  })
+}

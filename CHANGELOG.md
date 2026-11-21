@@ -5,7 +5,7 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.9.0 — 2026-11-21
 
 - **Model a part with your own AI agent (MCP).** Claude Code or Claude
   Desktop on your Claude subscription, Codex or any MCP client can model a
@@ -20,6 +20,39 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   "still working" and `scan2cad_wait` collects it, for clients that give a
   call a minute. A job waits up to 30 minutes for a call before going on
   without the agent.
+
+- **The queue as a strip over the list.** Shown when something builds,
+  waits or the queue is held: Pause (the part under way finishes first),
+  Resume, or Start now with a countdown; its menu runs the queue tonight, at
+  the last time used or one you pick. Waiting parts show their place (Next,
+  #2 in line). The tray pauses and resumes the queue too, and a notification
+  says when a timed queue has started.
+- **Spend limits for every provider, and a token limit.** A price per
+  provider and model where nothing else says it, so the spend limits apply
+  to any model; a token limit per run that applies whatever a call costs
+  (warned at 80 %, stopped at it). The cost line and Settings say before a
+  run when the limits cannot stop it. Switching the inbox on over a folder
+  that already holds scans asks first, with the count and the cost.
+- **Claude through OpenRouter costs far less**: its requests ask for the
+  prompt cache. On 20 turns of a real run, $0.69 without and $0.11 with.
+- **The window at every size.** Under 860 px the side is one row, New scan
+  and Parts. The 3D view is sized to what the pane leaves, so its tabs stay
+  on screen. A part's picture shows while it loads; long names run to up to
+  three lines. Closing with the inbox on asks once, tray or quit. Browse…
+  for the inbox folder; Back to defaults in Settings; folders dropped whole.
+- **Safer on a shared computer.** A request that changes anything must come
+  from the app's own page: another local page is refused. Changing a
+  provider's address without a new key drops the saved key, and Settings
+  asks first; a key from the environment goes to the provider's own address
+  alone.
+- **Fixed:** a download whose name has letters outside Latin-1 failed; file
+  names keep letters of any script and never take a Windows device name.
+- **Uninstalling** removes the "Start with Windows" entry and asks once
+  whether to remove the downloaded models and the settings with the saved
+  keys; never during an update, never the parts in DocumentsScan2CAD.
+- **Installers** are built from main or a version tag only, each started
+  once and made to build the sample part before it ships, with SHA-256
+  sums and a list of what each contains (SBOMs) on the release.
 
 ## 0.8.1 — 2026-11-18
 

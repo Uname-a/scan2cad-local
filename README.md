@@ -196,11 +196,15 @@ note. `scan2cad --help` lists the rest.
 **Your own AI agent (MCP):** Claude Code or Claude Desktop on your Claude
 subscription, Codex, or any MCP client can model a part in the app's place.
 The install folder has an MCP server, `scan2cad-mcp`, beside `scan2cad`.
-Add it once:
+Add it once, with the launcher's full path (your own user name in it):
 
 ```
-claude mcp add --scope user scan2cad -- "%LOCALAPPDATA%\Programs\Scan2CAD Local\scan2cad-mcp.cmd"
+claude mcp add --scope user scan2cad -- "C:\Users\<you>\AppData\Local\Programs\Scan2CAD Local\scan2cad-mcp.cmd"
 ```
+
+Write the path out. `%LOCALAPPDATA%` is filled in only by the classic Command
+Prompt: from PowerShell or Git Bash it is saved as written, and the server
+then fails to connect.
 
 In Claude Desktop, Settings → Developer → Edit Config, under `mcpServers`:
 `"scan2cad": { "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\Scan2CAD Local\\scan2cad-mcp.cmd" }`.

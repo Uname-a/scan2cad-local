@@ -49,7 +49,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   names keep letters of any script and never take a Windows device name.
 - **Uninstalling** removes the "Start with Windows" entry and asks once
   whether to remove the downloaded models and the settings with the saved
-  keys; never during an update, never the parts in DocumentsScan2CAD.
+  keys; never during an update, never the parts in `Documents\Scan2CAD`.
 - **Installers** are built from main or a version tag only, each started
   once and made to build the sample part before it ships, with SHA-256
   sums and a list of what each contains (SBOMs) on the release.

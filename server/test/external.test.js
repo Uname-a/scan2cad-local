@@ -48,7 +48,7 @@ test('the agent works the job through the session: engine calls, the path guard,
   assert.deepEqual((await s.call('banana', { tool: 'view_render', arguments: {} })).images, [{ mime: 'image/png', data: 'AAAA' }])
   // The pipeline owns the scan, and files stay in the job's folder.
   assert.equal((await s.call('banana', { tool: 'scan_open', arguments: { path: 'x.stl' } })).isError, true)
-  const out = await s.call('banana', { tool: 'reverse_body_review', arguments: { saveTo: 'C:/elsewhere/r.json' } })
+  const out = await s.call('banana', { tool: 'reverse_body_review', arguments: { saveTo: path.join(path.parse(job.dir).root, 'elsewhere', 'r.json') } })
   assert.equal(out.isError, true)
   assert.match(out.content, /only inside the job folder/)
   await s.call('banana_batch', { calls: [{ tool: 'guide_read', arguments: {} }] })

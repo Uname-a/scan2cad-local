@@ -72,7 +72,6 @@ export function runExternalAgent({ engine, job, brief, signal, log = () => {}, o
         log(`Your AI agent made no call for ${minutes} minutes: carrying on without it`)
         end({ finish: null, calls: s.calls, error: `Your AI agent made no call for ${minutes} minutes and was left` })
       }, idleMs)
-      timer.unref?.()
     }
     function onAbort() {
       if (over) return

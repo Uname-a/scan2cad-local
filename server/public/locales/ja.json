@@ -299,7 +299,6 @@
   "Move down": "下へ移動",
   "Move up": "上へ移動",
   "Move {files} of {parts} to the trash ({size})? They wait there for a week.": "{parts}の{files}をごみ箱に移動しますか({size})?1週間そこに保管されます。",
-  "Name": "名前",
   "Needs a look": "要確認",
   "Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.": "要確認：スキャンの {pct} % が ±{T} mm 以内。赤と青の所が違う箇所です。",
   "New scan": "新しいスキャン",
@@ -355,7 +354,6 @@
   "Parts finished more than": "完了してから",
   "Parts use {size} in {folder}.": "パーツは {folder} で {size} を使用しています。",
   "Pause": "一時停止",
-  "Pause the queue": "キューを一時停止",
   "Paused": "一時停止中",
   "Paused: its checkpoint is kept. Resume it when you are ready.": "一時停止中：チェックポイントは保持されています。準備ができたら再開してください。",
   "Pick up where it stopped": "中断したところから再開",
@@ -370,7 +368,6 @@
   "Private and free per part: nothing you scan leaves it. A one-time model download.": "プライベートで部品ごとの費用なし：スキャンしたものはコンピューターの外に出ません。モデルのダウンロードは一度だけです。",
   "Project": "プロジェクト",
   "Provider": "プロバイダー",
-  "Queue held until {time}": "{time} までキューを保留",
   "Quit Scan2CAD Local": "Scan2CAD Local を終了",
   "Quit now": "今すぐ終了",
   "RMS / 95th percentile": "RMS / 95 パーセンタイル",
@@ -1080,5 +1077,44 @@
   "written": "書き込み",
   "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} はこのアプリの Claude 価格表にありません: 支出上限では実行を止められません。ここで価格を入力するか、トークン上限を設定してください。",
   "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} は呼び出しの費用を示しません: 支出上限では実行を止められません。ここでモデルの価格を入力するか、トークン上限を設定してください。",
-  "{provider} says what each call costs: the spend limits apply.": "{provider} は各呼び出しの費用を示します: 支出上限が効きます。"
+  "{provider} says what each call costs: the spend limits apply.": "{provider} は各呼び出しの費用を示します: 支出上限が効きます。",
+  "#{n} in line": "{n} 番目",
+  "Change the time…": "時刻を変える…",
+  "Hold until then": "その時刻まで止める",
+  "Hold without a time": "時刻なしで止める",
+  "In the queue: {n}, from {time}": "キュー: {n} 件、{time} から",
+  "In the queue: {n}, paused": "キュー: {n} 件、一時停止中",
+  "It started at the time you set: {n} scan to build.": {
+    "other": "設定した時刻に始まりました: 作成するスキャンは {n} 件です。"
+  },
+  "More ways to hold the queue": "キューを止めるほかの方法",
+  "Next": "次",
+  "Nothing else waiting": "ほかに待っているものはありません",
+  "Nothing new starts until you resume.": "再開するまで新しい作成は始まりません。",
+  "Pause after this part": "この部品の後で一時停止",
+  "Pause the queue after this scan": "このスキャンの後でキューを一時停止",
+  "Paused · {n} waiting": {
+    "other": "一時停止中 · {n} 件待機"
+  },
+  "Resume the queue now": "今すぐキューを再開",
+  "Run at {time}": "{time} に実行",
+  "Run tonight at {time}": "今夜 {time} に実行",
+  "Start at a time…": "時刻を指定して開始…",
+  "Start now": "今すぐ開始",
+  "Start the queue at (today, or tomorrow if that time has passed):": "キューを開始する時刻 (今日、過ぎていれば明日):",
+  "The part being built finishes; nothing new starts until you resume": "作成中の部品は最後まで作られます。再開するまで新しい作成は始まりません",
+  "The queue has started": "キューが始まりました",
+  "The queue starts at {time}": "キューは {time} に始まります",
+  "in under a minute": "1 分以内",
+  "in {h} h {m} min": "あと {h} 時間 {m} 分",
+  "in {m} min": "あと {m} 分",
+  "the computer is kept awake": "コンピューターはスリープしません",
+  "{name} finishes first": "{name} が先に終わります",
+  "{name} finishes first; nothing new starts until you resume.": "{name} が先に終わります。再開するまで新しい作成は始まりません。",
+  "{n} more waiting": {
+    "other": "あと {n} 件待機"
+  },
+  "{n} part starts at {time}": {
+    "other": "{n} 件の部品が {time} に始まります"
+  }
 }

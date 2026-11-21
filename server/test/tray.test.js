@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('../../desktop/tray.cjs')
+const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('../../desktop/tray.cjs')
 
 test('closing the window: to the tray while scans run or the inbox is on; asked without a tray; closed otherwise', () => {
   assert.equal(windowCloseAction({ hasTray: true, active: 1 }), 'hide')
@@ -31,10 +31,11 @@ test('the queue as the tray says it: the scan building, its stage, and how many 
     { id: 'd', name: 'clip', status: 'waiting', stage: 'axes' },
     { id: 'e', name: 'old', status: 'done' },
   ]
-  assert.deepEqual(queueSummary(list), { running: { id: 'a', name: 'bracket', stage: 'model' }, queued: 2, waiting: 1 })
-  assert.deepEqual(queueSummary([]), { running: null, queued: 0, waiting: 0 })
-  assert.deepEqual(queueSummary(undefined), { running: null, queued: 0, waiting: 0 })
+  assert.deepEqual(queueSummary(list), { running: { id: 'a', name: 'bracket', stage: 'model' }, queued: 2, waiting: 1, paused: false, runAt: null })
+  assert.deepEqual(queueSummary([]), { running: null, queued: 0, waiting: 0, paused: false, runAt: null })
+  assert.deepEqual(queueSummary(undefined), { running: null, queued: 0, waiting: 0, paused: false, runAt: null })
   assert.deepEqual(queueSummary([{ id: 'x', status: 'running' }]).running, { id: 'x', name: 'x', stage: null }, 'no name or stage yet')
+  assert.deepEqual(queueSummary([], { paused: true, runAt: '2026-11-21T22:00:00.000Z' }), { running: null, queued: 0, waiting: 0, paused: true, runAt: '2026-11-21T22:00:00.000Z' }, 'the hold, when the service gives it')
 })
 
 test('the tray menu is built again only when what it says changes, not for each bit of progress', () => {
@@ -91,4 +92,18 @@ test('the tray is explained once, the first time the window hides to it', () => 
   assert.equal(shouldTellTray({}), true)
   assert.equal(shouldTellTray(null), true)
   assert.equal(shouldTellTray({ trayNoticeShown: true }), false)
+})
+
+test('the tray pauses a queue at work, resumes a held one, and says when a set time started it', () => {
+  const run = { id: 'a', status: 'running', name: 'a.stl' }
+  const wait = { id: 'b', status: 'queued', name: 'b.stl' }
+  assert.equal(trayQueueAction(queueSummary([run, wait])), 'pause')
+  assert.equal(trayQueueAction(queueSummary([wait], { paused: true })), 'resume')
+  assert.equal(trayQueueAction(queueSummary([wait], { paused: true, runAt: '2026-11-21T22:00:00.000Z' })), 'resume')
+  assert.equal(trayQueueAction(queueSummary([{ id: 'c', status: 'done' }])), null, 'nothing to act on')
+  const held = { paused: true, runAt: '2026-11-21T22:00:00.000Z', running: null, order: ['b'] }
+  assert.equal(queueStartedAtTime(held, { paused: false, runAt: null, running: 'b', order: [] }), true)
+  assert.equal(queueStartedAtTime(held, { paused: true, runAt: null, running: null, order: ['b'] }), false, 'changed to a plain pause')
+  assert.equal(queueStartedAtTime({ paused: true, runAt: null, order: ['b'] }, { paused: false, runAt: null, running: 'b', order: [] }), false, 'resumed by hand')
+  assert.equal(queueStartedAtTime(held, { paused: false, runAt: null, running: null, order: [] }), false, 'nothing in it')
 })

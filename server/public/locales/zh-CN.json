@@ -299,7 +299,6 @@
   "Move down": "下移",
   "Move up": "上移",
   "Move {files} of {parts} to the trash ({size})? They wait there for a week.": "将 {parts}的{files}移到回收站({size})?它们会在那里保留一周。",
-  "Name": "名称",
   "Needs a look": "需要检查",
   "Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.": "需要检查：扫描的 {pct} % 在 ±{T} mm 以内。红色和蓝色区域显示差异所在。",
   "New scan": "新扫描",
@@ -355,7 +354,6 @@
   "Parts finished more than": "完成超过",
   "Parts use {size} in {folder}.": "零件在 {folder} 中占用 {size}。",
   "Pause": "暂停",
-  "Pause the queue": "暂停队列",
   "Paused": "已暂停",
   "Paused: its checkpoint is kept. Resume it when you are ready.": "已暂停：检查点已保留。准备好后再继续。",
   "Pick up where it stopped": "从中断处继续",
@@ -370,7 +368,6 @@
   "Private and free per part: nothing you scan leaves it. A one-time model download.": "私密且每个零件免费：你扫描的任何内容都不会离开电脑。模型只需下载一次。",
   "Project": "项目",
   "Provider": "服务商",
-  "Queue held until {time}": "队列保留至 {time}",
   "Quit Scan2CAD Local": "退出 Scan2CAD Local",
   "Quit now": "立即退出",
   "RMS / 95th percentile": "RMS / 第 95 百分位",
@@ -1080,5 +1077,44 @@
   "written": "写入",
   "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} 不在本应用的 Claude 价格表中：支出上限无法停止运行。请在此填写其价格，或设置 token 上限。",
   "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} 不提供每次调用的费用：支出上限无法停止运行。请在此填写模型价格，或设置 token 上限。",
-  "{provider} says what each call costs: the spend limits apply.": "{provider} 会说明每次调用的费用：支出上限有效。"
+  "{provider} says what each call costs: the spend limits apply.": "{provider} 会说明每次调用的费用：支出上限有效。",
+  "#{n} in line": "第 {n} 位",
+  "Change the time…": "更改时间…",
+  "Hold until then": "等到那时",
+  "Hold without a time": "不设时间地暂停",
+  "In the queue: {n}, from {time}": "队列中: {n} 个，从 {time} 开始",
+  "In the queue: {n}, paused": "队列中: {n} 个，已暂停",
+  "It started at the time you set: {n} scan to build.": {
+    "other": "已在你设定的时间开始: 有 {n} 个扫描要构建。"
+  },
+  "More ways to hold the queue": "暂停队列的更多方式",
+  "Next": "下一个",
+  "Nothing else waiting": "没有其他在等待",
+  "Nothing new starts until you resume.": "在你恢复之前不会开始新的构建。",
+  "Pause after this part": "这个零件之后暂停",
+  "Pause the queue after this scan": "这个扫描之后暂停队列",
+  "Paused · {n} waiting": {
+    "other": "已暂停 · {n} 个在等待"
+  },
+  "Resume the queue now": "立即恢复队列",
+  "Run at {time}": "在 {time} 运行",
+  "Run tonight at {time}": "今晚 {time} 运行",
+  "Start at a time…": "在某个时间开始…",
+  "Start now": "立即开始",
+  "Start the queue at (today, or tomorrow if that time has passed):": "队列开始的时间（今天，若已过则明天）:",
+  "The part being built finishes; nothing new starts until you resume": "正在构建的零件会完成；在你恢复之前不会开始新的构建",
+  "The queue has started": "队列已开始",
+  "The queue starts at {time}": "队列将在 {time} 开始",
+  "in under a minute": "不到一分钟后",
+  "in {h} h {m} min": "{h} 小时 {m} 分钟后",
+  "in {m} min": "{m} 分钟后",
+  "the computer is kept awake": "电脑保持唤醒",
+  "{name} finishes first": "{name} 先完成",
+  "{name} finishes first; nothing new starts until you resume.": "{name} 先完成；在你恢复之前不会开始新的构建。",
+  "{n} more waiting": {
+    "other": "还有 {n} 个在等待"
+  },
+  "{n} part starts at {time}": {
+    "other": "{n} 个零件将在 {time} 开始"
+  }
 }

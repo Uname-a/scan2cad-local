@@ -50,6 +50,8 @@ function makePart(jobsDir, i, name) {
   const base = name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')
   fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  // A scan, so the part can be put in the queue (the queue test holds it; nothing is built).
+  fs.writeFileSync(path.join(dir, 'input', 'scan.stl'), cubeStl())
   fs.writeFileSync(path.join(dir, 'out', `${base}.stl`), cubeStl())
   fs.writeFileSync(path.join(dir, 'out', `${base}.step`), 'ISO-10303-21;\nEND-ISO-10303-21;\n')
   fs.writeFileSync(path.join(dir, 'out', `${base}_model.png`), PNG_1PX)
@@ -238,6 +240,40 @@ test('Settings: opened, saved, closed', { skip }, async () => {
   await until("document.querySelector('#settings').open", 'Settings')
   await js("document.querySelector('#s-save').click()")
   await until("!document.querySelector('#settings').open", 'Settings to close')
+})
+
+test('the queue strip: held with parts waiting, then set for a time; waiting parts show their place, not an old run', { skip }, async () => {
+  await size(1280, 800)
+  assert.equal(await js("document.querySelector('#q-strip').hidden"), true, 'no queue: no strip')
+  // Held first, so nothing is built (no engine here); two parts put in line.
+  svc.jobs.setQueue({ paused: true })
+  svc.jobs.start(ids[0])
+  svc.jobs.start(ids[1])
+  await open(`#job=${ids[1]}`)
+  await until("!document.querySelector('#q-strip').hidden", 'the queue strip')
+  const held = await js("({ cls: document.querySelector('#q-strip').className, title: document.querySelector('#q-title').textContent, main: document.querySelector('#q-main').textContent })")
+  assert.match(held.cls, /\bpaused\b/)
+  assert.match(held.title, /Paused · 2 waiting/)
+  assert.equal(held.main, 'Resume')
+  const badges = await js("[...document.querySelectorAll('#jobs .job')].map((b) => b.querySelector('.badge').textContent)")
+  assert.ok(badges.includes('Next') && badges.includes('#2 in line'), `places in line shown (${badges.join(', ')})`)
+  // A waiting part shows no earlier run's steps or time, only that it waits.
+  await until("!document.querySelector('#detail.loading')", 'the waiting part')
+  const steps = await js("({ done: document.querySelectorAll('#d-steps li.done').length, time: document.querySelector('#d-steps .run-time')?.textContent ?? '' })")
+  assert.equal(steps.done, 0, 'no step ticked from an earlier run')
+  assert.doesNotMatch(steps.time, /so far/)
+  assert.match(steps.time, /paused/i)
+  // Set for a time: the count, the time and how long until it.
+  svc.jobs.setQueue({ runAt: '23:59' })
+  await until("/\\bscheduled\\b/.test(document.querySelector('#q-strip').className)", 'the strip set for a time')
+  const set = await js("({ title: document.querySelector('#q-title').textContent, sub: document.querySelector('#q-sub').textContent, main: document.querySelector('#q-main').textContent })")
+  assert.match(set.title, /2 parts start at/)
+  assert.match(set.sub, /^in /)
+  assert.equal(set.main, 'Start now')
+  // Back as it was: the two taken out of line, the queue released with nothing in it.
+  for (const id of ids.slice(0, 2)) svc.jobs.cancel(id)
+  svc.jobs.setQueue({ paused: false })
+  await until("document.querySelector('#q-strip').hidden", 'the strip to go')
 })
 
 test('no script error and nothing refused by the page’s policy, all along; no id used twice', { skip }, async () => {

@@ -86,9 +86,25 @@
     <p class="cost-line small" id="cost-line" role="status" hidden></p>
     <div class="inbox dim small eng" id="inbox-line"></div>
     <p class="damaged" id="settings-damaged" role="alert" hidden></p>
+    <!-- The queue, when there is one: what builds, what waits, and holding it (app.js renderQueue). -->
+    <div id="q-strip" class="q-strip" role="status" hidden>
+      <span class="q-icon" id="q-icon" aria-hidden="true"></span>
+      <span class="q-text"><b id="q-title"></b><span id="q-sub" class="q-sub"></span></span>
+      <div class="q-acts">
+        <button type="button" id="q-main" class="small"></button>
+        <div class="menu" id="q-menu">
+          <button type="button" class="small q-more" aria-haspopup="true" aria-expanded="false" aria-label="More ways to hold the queue" title="More ways to hold the queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="menu-list" hidden>
+            <button type="button" id="q-pause">Pause after this part</button>
+            <button type="button" id="q-tonight"></button>
+            <button type="button" id="q-at">Start at a time…</button>
+            <button type="button" id="q-resume">Start now</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <div class="list-head">
       <h2 class="list-h">Parts</h2>
-      <label id="q-hold-l" class="row small" hidden><input type="checkbox" id="q-hold"> <span id="q-hold-t">Pause the queue</span></label>
       <button type="button" id="j-select" class="link" hidden>Select</button>
     </div>
     <div class="jobs-tools" id="jobs-tools" hidden>
@@ -617,7 +633,7 @@
 <dialog id="ask-dlg" class="ask-dlg">
   <form method="dialog">
     <p id="ask-text"></p>
-    <input id="ask-input" maxlength="120" spellcheck="false" aria-label="Name" hidden>
+    <input id="ask-input" maxlength="120" spellcheck="false" aria-labelledby="ask-text" hidden>
     <div class="acts">
       <button value="no" id="ask-no" class="ghost">Cancel</button>
       <button value="yes" id="ask-yes" class="primary">OK</button>

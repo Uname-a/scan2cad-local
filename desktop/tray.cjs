@@ -24,17 +24,35 @@ function windowCloseAction({ hasTray, active = 0, inboxOn = false, confirmed = f
 
 /**
  * The queue as the tray says it: the scan building now (its name and stage),
- * how many wait behind it, and how many wait for the person.
+ * how many wait behind it, how many wait for the person, and whether the queue
+ * is held (hold: the service's queueState(), paused and runAt).
  */
-function queueSummary(list) {
+function queueSummary(list, hold = null) {
   const jobs = (list ?? []).filter(Boolean)
   const running = jobs.find((j) => j.status === 'running') ?? null
   return {
     running: running ? { id: running.id, name: running.name ?? running.id, stage: running.stage ?? null } : null,
     queued: jobs.filter((j) => j.status === 'queued').length,
     waiting: jobs.filter((j) => j.status === 'waiting').length,
+    paused: Boolean(hold?.paused),
+    runAt: hold?.runAt ?? null,
   }
 }
+
+/**
+ * The tray's queue item (PLAN, the queue strip): 'pause' while a scan builds or waits in a running queue, 'resume'
+ * while it is held (for a time or not), or null with no queue to act on.
+ */
+function trayQueueAction(q) {
+  if (q.paused || q.runAt) return 'resume'
+  return q.running || q.queued ? 'pause' : null
+}
+
+/**
+ * Whether the queue just started by itself at its set time (before held until a time, now running with parts in
+ * it): worth a notification, as the person set it and went away.
+ */
+const queueStartedAtTime = (before, now) => Boolean(before?.runAt && !now?.runAt && !now?.paused && (now?.running || now?.order?.length))
 
 /** Two summaries the same, so the menu is not built again for every bit of progress. */
 const sameSummary = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -98,4 +116,4 @@ function loginItemOn(settings, item) {
  */
 const shouldTellTray = (prefs) => !prefs?.trayNoticeShown
 
-module.exports = { windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray, LINUX_TRAY_DESKTOPS }
+module.exports = { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray, LINUX_TRAY_DESKTOPS }

@@ -311,7 +311,6 @@
   "Move down": "Descendre",
   "Move up": "Monter",
   "Move {files} of {parts} to the trash ({size})? They wait there for a week.": "Mettre à la corbeille {files} de {parts} ({size}) ? Ils y restent une semaine.",
-  "Name": "Nom",
   "Needs a look": "À vérifier",
   "Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.": "À vérifier : {pct} % du scan à ±{T} mm. Les zones rouges et bleues montrent où il diffère.",
   "New scan": "Nouveau scan",
@@ -367,7 +366,6 @@
   "Parts finished more than": "Pièces terminées il y a plus de",
   "Parts use {size} in {folder}.": "Les pièces occupent {size} dans {folder}.",
   "Pause": "Mettre en pause",
-  "Pause the queue": "Mettre la file en pause",
   "Paused": "En pause",
   "Paused: its checkpoint is kept. Resume it when you are ready.": "En pause : son point de reprise est conservé. Reprenez-la quand vous voulez.",
   "Pick up where it stopped": "Reprendre là où cela s’est arrêté",
@@ -382,7 +380,6 @@
   "Private and free per part: nothing you scan leaves it. A one-time model download.": "Privé et gratuit par pièce : rien de ce que vous scannez ne quitte l’ordinateur. Un téléchargement unique du modèle.",
   "Project": "Projet",
   "Provider": "Fournisseur",
-  "Queue held until {time}": "File d’attente retenue jusqu’à {time}",
   "Quit Scan2CAD Local": "Quitter Scan2CAD Local",
   "Quit now": "Quitter maintenant",
   "RMS / 95th percentile": "RMS / 95e centile",
@@ -1136,5 +1133,52 @@
   "written": "écrits",
   "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} ne figure pas dans la liste des prix Claude de l’application : les limites de dépense ne peuvent pas arrêter un passage. Donnez son prix ici, ou fixez une limite de tokens.",
   "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} ne dit pas ce que coûte un appel : les limites de dépense ne peuvent pas arrêter un passage. Donnez ici le prix du modèle, ou fixez une limite de tokens.",
-  "{provider} says what each call costs: the spend limits apply.": "{provider} dit ce que coûte chaque appel : les limites de dépense s’appliquent."
+  "{provider} says what each call costs: the spend limits apply.": "{provider} dit ce que coûte chaque appel : les limites de dépense s’appliquent.",
+  "#{n} in line": "N° {n} dans la file",
+  "Change the time…": "Changer l’heure…",
+  "Hold until then": "Retenir jusque-là",
+  "Hold without a time": "Retenir sans heure",
+  "In the queue: {n}, from {time}": "Dans la file : {n}, à partir de {time}",
+  "In the queue: {n}, paused": "Dans la file : {n}, en pause",
+  "It started at the time you set: {n} scan to build.": {
+    "one": "Elle a démarré à l’heure prévue : {n} scan à construire.",
+    "many": "Elle a démarré à l’heure prévue : {n} scans à construire.",
+    "other": "Elle a démarré à l’heure prévue : {n} scans à construire."
+  },
+  "More ways to hold the queue": "Autres façons de retenir la file",
+  "Next": "Suivant",
+  "Nothing else waiting": "Rien d’autre en attente",
+  "Nothing new starts until you resume.": "Rien de nouveau ne démarre tant que vous ne reprenez pas.",
+  "Pause after this part": "Mettre en pause après cette pièce",
+  "Pause the queue after this scan": "Mettre la file en pause après ce scan",
+  "Paused · {n} waiting": {
+    "one": "En pause · {n} en attente",
+    "many": "En pause · {n} en attente",
+    "other": "En pause · {n} en attente"
+  },
+  "Resume the queue now": "Reprendre la file maintenant",
+  "Run at {time}": "Lancer à {time}",
+  "Run tonight at {time}": "Lancer cette nuit à {time}",
+  "Start at a time…": "Démarrer à une heure…",
+  "Start now": "Démarrer maintenant",
+  "Start the queue at (today, or tomorrow if that time has passed):": "Démarrer la file à (aujourd’hui, ou demain si l’heure est passée) :",
+  "The part being built finishes; nothing new starts until you resume": "La pièce en cours se termine ; rien de nouveau ne démarre tant que vous ne reprenez pas",
+  "The queue has started": "La file a démarré",
+  "The queue starts at {time}": "La file démarre à {time}",
+  "in under a minute": "dans moins d’une minute",
+  "in {h} h {m} min": "dans {h} h {m} min",
+  "in {m} min": "dans {m} min",
+  "the computer is kept awake": "l’ordinateur reste éveillé",
+  "{name} finishes first": "{name} se termine d’abord",
+  "{name} finishes first; nothing new starts until you resume.": "{name} se termine d’abord ; rien de nouveau ne démarre tant que vous ne reprenez pas.",
+  "{n} more waiting": {
+    "one": "{n} autre en attente",
+    "many": "{n} autres en attente",
+    "other": "{n} autres en attente"
+  },
+  "{n} part starts at {time}": {
+    "one": "{n} pièce démarre à {time}",
+    "many": "{n} pièces démarrent à {time}",
+    "other": "{n} pièces démarrent à {time}"
+  }
 }

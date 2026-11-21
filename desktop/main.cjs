@@ -21,7 +21,7 @@ const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
 const { linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, taskbarProgress, sameProgress } = require('./runstate.cjs')
-const { windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
+const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
 const updates = require('./updates.cjs')
 
@@ -317,7 +317,7 @@ const stageWord = (s) =>
 function queueLines(q) {
   const lines = []
   if (q.running) lines.push(q.running.stage ? t('Building {name}: {stage}', { name: q.running.name, stage: stageWord(q.running.stage) }) : t('Building {name}', { name: q.running.name }))
-  if (q.queued) lines.push(t('In the queue: {n}', { n: q.queued }))
+  if (q.queued) lines.push(q.runAt ? t('In the queue: {n}, from {time}', { n: q.queued, time: new Date(q.runAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : q.paused ? t('In the queue: {n}, paused', { n: q.queued }) : t('In the queue: {n}', { n: q.queued }))
   if (q.waiting) lines.push(t('Waiting for you: {n}', { n: q.waiting }))
   if (!lines.length) lines.push(t('No scan running'))
   return lines
@@ -348,7 +348,7 @@ function setStartAtLogin(on) {
 let traySaid = null
 function updateTray(force = false) {
   if (!tray || tray.isDestroyed()) return
-  const q = queueSummary(svc?.jobs.list())
+  const q = queueSummary(svc?.jobs.list(), svc?.jobs.queueState())
   if (!force && sameSummary(q, traySaid)) return
   traySaid = q
   const lines = queueLines(q)
@@ -358,6 +358,12 @@ function updateTray(force = false) {
       { label: t('Open Scan2CAD Local'), click: () => showMainWindow() },
       { type: 'separator' },
       ...lines.map((label) => ({ label, enabled: false })),
+      // Hold or release the queue from the tray, as the strip over the list does (server jobs.js setQueue).
+      ...(trayQueueAction(q) === 'pause'
+        ? [{ label: t('Pause the queue after this scan'), click: () => svc?.jobs.setQueue({ paused: true }) }]
+        : trayQueueAction(q) === 'resume'
+          ? [{ label: t('Resume the queue now'), click: () => svc?.jobs.setQueue({ paused: false }) }]
+          : []),
       { type: 'separator' },
       { label: t('Open inbox folder'), click: () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR) },
       ...(loginItemSupported(process.platform)
@@ -582,6 +588,8 @@ function updateTaskbar(force = false) {
 // computer's. A language changed in Settings shows here from the next start.
 let tr = null
 const t = (text, vars) => (tr ? tr.t(text, vars) : text.replace(/\{(\w+)\}/g, (m, k) => (vars?.[k] === undefined ? m : String(vars[k]))))
+/** A text with a count, in the singular or the plural the language has (server/public/i18n.js tn). */
+const tn = (n, one, other, vars = {}) => (tr ? tr.tn(n, one, other, vars) : t(n === 1 ? one : other, { n, ...vars }))
 
 const fig = (j) => ({ name: j.name, pct: j.result?.withinT ?? '?', T: j.result?.T ?? '?' })
 const NOTICE = {
@@ -958,8 +966,20 @@ app.whenReady().then(async () => {
     if (!hiddenMode && !(trayStart && tray)) createMainWindow(opened.length ? `${svc.url}#job=${opened[opened.length - 1]}` : svc.url)
     notifyJobs(svc.jobs)
     startUpdates()
+    let queueWas = svc.jobs.queueState()
     svc.jobs.on((msg) => {
       if (msg.type === 'job' || msg.type === 'removed') onQueue()
+      if (msg.type !== 'queue') return
+      // The queue set for a time started by itself: said, as the person set it and went away.
+      if (queueStartedAtTime(queueWas, msg.queue) && Notification.isSupported()) {
+        const n = msg.queue.order.length + (msg.queue.running ? 1 : 0)
+        const note = new Notification({ title: t('The queue has started'), body: tn(n, 'It started at the time you set: {n} scan to build.', 'It started at the time you set: {n} scans to build.'), icon })
+        note.on('click', () => showMainWindow())
+        note.show()
+        log(`The queue started at its set time: ${n} scan(s)`)
+      }
+      queueWas = msg.queue
+      updateTray()
     })
     onQueue()
     if (mainWin && !setUp(svc.settings)) {

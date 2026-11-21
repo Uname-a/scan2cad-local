@@ -311,7 +311,6 @@
   "Move down": "Bajar",
   "Move up": "Subir",
   "Move {files} of {parts} to the trash ({size})? They wait there for a week.": "¿Mover a la papelera {files} de {parts} ({size})? Quedan allí una semana.",
-  "Name": "Nombre",
   "Needs a look": "Hay que revisarla",
   "Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.": "Hay que revisarla: el {pct} % del escaneo dentro de ±{T} mm. Las zonas rojas y azules muestran dónde difiere.",
   "New scan": "Nuevo escaneo",
@@ -367,7 +366,6 @@
   "Parts finished more than": "Piezas terminadas hace más de",
   "Parts use {size} in {folder}.": "Las piezas ocupan {size} en {folder}.",
   "Pause": "Pausar",
-  "Pause the queue": "Pausar la cola",
   "Paused": "En pausa",
   "Paused: its checkpoint is kept. Resume it when you are ready.": "En pausa: se conserva su punto de control. Reanúdalo cuando quieras.",
   "Pick up where it stopped": "Seguir donde se quedó",
@@ -382,7 +380,6 @@
   "Private and free per part: nothing you scan leaves it. A one-time model download.": "Privado y gratis por pieza: nada de lo que escanea sale del equipo. Una única descarga del modelo.",
   "Project": "Proyecto",
   "Provider": "Proveedor",
-  "Queue held until {time}": "Cola en espera hasta las {time}",
   "Quit Scan2CAD Local": "Salir de Scan2CAD Local",
   "Quit now": "Salir ahora",
   "RMS / 95th percentile": "RMS / percentil 95",
@@ -1136,5 +1133,52 @@
   "written": "escritos",
   "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} no está en la lista de precios de Claude de la app: los límites de gasto no pueden detener una ejecución. Indica aquí su precio, o fija un límite de tokens.",
   "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} no dice cuánto cuesta una llamada: los límites de gasto no pueden detener una ejecución. Indica aquí el precio del modelo, o fija un límite de tokens.",
-  "{provider} says what each call costs: the spend limits apply.": "{provider} dice cuánto cuesta cada llamada: los límites de gasto se aplican."
+  "{provider} says what each call costs: the spend limits apply.": "{provider} dice cuánto cuesta cada llamada: los límites de gasto se aplican.",
+  "#{n} in line": "N.º {n} en la cola",
+  "Change the time…": "Cambiar la hora…",
+  "Hold until then": "Retener hasta entonces",
+  "Hold without a time": "Retener sin hora",
+  "In the queue: {n}, from {time}": "En la cola: {n}, desde las {time}",
+  "In the queue: {n}, paused": "En la cola: {n}, en pausa",
+  "It started at the time you set: {n} scan to build.": {
+    "one": "Empezó a la hora que pusiste: {n} escaneo por construir.",
+    "many": "Empezó a la hora que pusiste: {n} escaneos por construir.",
+    "other": "Empezó a la hora que pusiste: {n} escaneos por construir."
+  },
+  "More ways to hold the queue": "Más formas de retener la cola",
+  "Next": "Siguiente",
+  "Nothing else waiting": "Nada más en espera",
+  "Nothing new starts until you resume.": "No empieza nada nuevo hasta que la reanudes.",
+  "Pause after this part": "Pausar tras esta pieza",
+  "Pause the queue after this scan": "Pausar la cola tras este escaneo",
+  "Paused · {n} waiting": {
+    "one": "En pausa · {n} en espera",
+    "many": "En pausa · {n} en espera",
+    "other": "En pausa · {n} en espera"
+  },
+  "Resume the queue now": "Reanudar la cola ahora",
+  "Run at {time}": "Ejecutar a las {time}",
+  "Run tonight at {time}": "Ejecutar esta noche a las {time}",
+  "Start at a time…": "Empezar a una hora…",
+  "Start now": "Empezar ahora",
+  "Start the queue at (today, or tomorrow if that time has passed):": "Empezar la cola a las (hoy, o mañana si esa hora ya pasó):",
+  "The part being built finishes; nothing new starts until you resume": "La pieza en curso termina; no empieza nada nuevo hasta que la reanudes",
+  "The queue has started": "La cola ha empezado",
+  "The queue starts at {time}": "La cola empieza a las {time}",
+  "in under a minute": "en menos de un minuto",
+  "in {h} h {m} min": "en {h} h {m} min",
+  "in {m} min": "en {m} min",
+  "the computer is kept awake": "el ordenador se mantiene despierto",
+  "{name} finishes first": "{name} termina primero",
+  "{name} finishes first; nothing new starts until you resume.": "{name} termina primero; no empieza nada nuevo hasta que la reanudes.",
+  "{n} more waiting": {
+    "one": "{n} más en espera",
+    "many": "{n} más en espera",
+    "other": "{n} más en espera"
+  },
+  "{n} part starts at {time}": {
+    "one": "{n} pieza empieza a las {time}",
+    "many": "{n} piezas empiezan a las {time}",
+    "other": "{n} piezas empiezan a las {time}"
+  }
 }

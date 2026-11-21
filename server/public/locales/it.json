@@ -311,7 +311,6 @@
   "Move down": "Sposta giù",
   "Move up": "Sposta su",
   "Move {files} of {parts} to the trash ({size})? They wait there for a week.": "Spostare nel cestino {files} di {parts} ({size})? Restano lì per una settimana.",
-  "Name": "Nome",
   "Needs a look": "Da controllare",
   "Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.": "Da controllare: il {pct} % della scansione entro ±{T} mm. Le zone rosse e blu mostrano dove differisce.",
   "New scan": "Nuova scansione",
@@ -367,7 +366,6 @@
   "Parts finished more than": "Pezzi finiti più di",
   "Parts use {size} in {folder}.": "I pezzi occupano {size} in {folder}.",
   "Pause": "Metti in pausa",
-  "Pause the queue": "Metti in pausa la coda",
   "Paused": "In pausa",
   "Paused: its checkpoint is kept. Resume it when you are ready.": "In pausa: il punto di ripristino è conservato. Riprendilo quando vuoi.",
   "Pick up where it stopped": "Riprendi da dove si è fermato",
@@ -382,7 +380,6 @@
   "Private and free per part: nothing you scan leaves it. A one-time model download.": "Privato e gratuito per pezzo: niente di ciò che scansioni lascia il computer. Un download del modello una tantum.",
   "Project": "Progetto",
   "Provider": "Fornitore",
-  "Queue held until {time}": "Coda in attesa fino alle {time}",
   "Quit Scan2CAD Local": "Esci da Scan2CAD Local",
   "Quit now": "Esci ora",
   "RMS / 95th percentile": "RMS / 95° percentile",
@@ -1136,5 +1133,52 @@
   "written": "scritti",
   "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} non è nel listino dei prezzi Claude dell’app: i limiti di spesa non possono fermare un’esecuzione. Indica qui il suo prezzo, o imposta un limite di token.",
   "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} non dice quanto costa una chiamata: i limiti di spesa non possono fermare un’esecuzione. Indica qui il prezzo del modello, o imposta un limite di token.",
-  "{provider} says what each call costs: the spend limits apply.": "{provider} dice quanto costa ogni chiamata: i limiti di spesa valgono."
+  "{provider} says what each call costs: the spend limits apply.": "{provider} dice quanto costa ogni chiamata: i limiti di spesa valgono.",
+  "#{n} in line": "N. {n} in coda",
+  "Change the time…": "Cambia l’ora…",
+  "Hold until then": "Trattieni fino ad allora",
+  "Hold without a time": "Trattieni senza un’ora",
+  "In the queue: {n}, from {time}": "In coda: {n}, dalle {time}",
+  "In the queue: {n}, paused": "In coda: {n}, in pausa",
+  "It started at the time you set: {n} scan to build.": {
+    "one": "È partita all’ora che hai impostato: {n} scansione da costruire.",
+    "many": "È partita all’ora che hai impostato: {n} scansioni da costruire.",
+    "other": "È partita all’ora che hai impostato: {n} scansioni da costruire."
+  },
+  "More ways to hold the queue": "Altri modi per trattenere la coda",
+  "Next": "Prossimo",
+  "Nothing else waiting": "Nient’altro in attesa",
+  "Nothing new starts until you resume.": "Non parte niente di nuovo finché non riprendi.",
+  "Pause after this part": "Pausa dopo questo pezzo",
+  "Pause the queue after this scan": "Metti in pausa la coda dopo questa scansione",
+  "Paused · {n} waiting": {
+    "one": "In pausa · {n} in attesa",
+    "many": "In pausa · {n} in attesa",
+    "other": "In pausa · {n} in attesa"
+  },
+  "Resume the queue now": "Riprendi la coda ora",
+  "Run at {time}": "Avvia alle {time}",
+  "Run tonight at {time}": "Avvia stanotte alle {time}",
+  "Start at a time…": "Avvia a un’ora…",
+  "Start now": "Avvia ora",
+  "Start the queue at (today, or tomorrow if that time has passed):": "Avvia la coda alle (oggi, o domani se l’ora è passata):",
+  "The part being built finishes; nothing new starts until you resume": "Il pezzo in lavorazione finisce; non parte niente di nuovo finché non riprendi",
+  "The queue has started": "La coda è partita",
+  "The queue starts at {time}": "La coda parte alle {time}",
+  "in under a minute": "tra meno di un minuto",
+  "in {h} h {m} min": "tra {h} h {m} min",
+  "in {m} min": "tra {m} min",
+  "the computer is kept awake": "il computer resta acceso",
+  "{name} finishes first": "{name} finisce prima",
+  "{name} finishes first; nothing new starts until you resume.": "{name} finisce prima; non parte niente di nuovo finché non riprendi.",
+  "{n} more waiting": {
+    "one": "Ancora {n} in attesa",
+    "many": "Ancora {n} in attesa",
+    "other": "Ancora {n} in attesa"
+  },
+  "{n} part starts at {time}": {
+    "one": "{n} pezzo parte alle {time}",
+    "many": "{n} pezzi partono alle {time}",
+    "other": "{n} pezzi partono alle {time}"
+  }
 }

@@ -12,7 +12,7 @@ const $ = (s) => document.querySelector(s)
  * asked for: resolves to what was typed, or null when cancelled. safe: the
  * no button has the focus, so Enter, like Esc, takes the safer answer.
  */
-export function ask(text, { ok, cancel, danger = false, input, safe = false } = {}) {
+export function ask(text, { ok, cancel, danger = false, input, inputType = 'text', safe = false } = {}) {
   const dlg = $('#ask-dlg')
   $('#ask-text').textContent = text
   const yes = $('#ask-yes')
@@ -24,6 +24,7 @@ export function ask(text, { ok, cancel, danger = false, input, safe = false } = 
   no.textContent = cancel ?? no.dataset.cancel
   yes.classList.toggle('danger', danger)
   box.hidden = input === undefined
+  box.type = inputType
   box.value = input ?? ''
   dlg.returnValue = ''
   dlg.showModal()

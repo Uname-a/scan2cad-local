@@ -305,7 +305,6 @@
   "Move down": "Nach unten",
   "Move up": "Nach oben",
   "Move {files} of {parts} to the trash ({size})? They wait there for a week.": "{files} von {parts} in den Papierkorb verschieben ({size})? Sie bleiben dort eine Woche.",
-  "Name": "Name",
   "Needs a look": "Bitte prüfen",
   "Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.": "Bitte prüfen: {pct} % des Scans innerhalb ±{T} mm. Die roten und blauen Bereiche zeigen, wo es abweicht.",
   "New scan": "Neuer Scan",
@@ -361,7 +360,6 @@
   "Parts finished more than": "Teile, fertig vor mehr als",
   "Parts use {size} in {folder}.": "Teile belegen {size} in {folder}.",
   "Pause": "Pausieren",
-  "Pause the queue": "Warteschlange pausieren",
   "Paused": "Pausiert",
   "Paused: its checkpoint is kept. Resume it when you are ready.": "Pausiert: Sein Prüfpunkt bleibt erhalten. Setzen Sie ihn fort, wann Sie möchten.",
   "Pick up where it stopped": "Dort weitermachen, wo es aufhörte",
@@ -376,7 +374,6 @@
   "Private and free per part: nothing you scan leaves it. A one-time model download.": "Privat und ohne Kosten pro Teil: nichts, was Sie scannen, verlässt den Computer. Ein einmaliger Modell-Download.",
   "Project": "Projekt",
   "Provider": "Anbieter",
-  "Queue held until {time}": "Warteschlange angehalten bis {time}",
   "Quit Scan2CAD Local": "Scan2CAD Local beenden",
   "Quit now": "Jetzt beenden",
   "RMS / 95th percentile": "RMS / 95. Perzentil",
@@ -1108,5 +1105,48 @@
   "written": "geschrieben",
   "{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.": "{model} steht nicht in der Liste der Claude-Preise dieser App: Die Ausgabengrenzen können einen Lauf nicht stoppen. Geben Sie hier seinen Preis an oder legen Sie eine Token-Grenze fest.",
   "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} sagt nicht, was ein Aufruf kostet: Die Ausgabengrenzen können einen Lauf nicht stoppen. Geben Sie hier den Preis des Modells an oder legen Sie eine Token-Grenze fest.",
-  "{provider} says what each call costs: the spend limits apply.": "{provider} sagt, was jeder Aufruf kostet: Die Ausgabengrenzen gelten."
+  "{provider} says what each call costs: the spend limits apply.": "{provider} sagt, was jeder Aufruf kostet: Die Ausgabengrenzen gelten.",
+  "#{n} in line": "Nr. {n} in der Warteschlange",
+  "Change the time…": "Zeit ändern…",
+  "Hold until then": "Bis dann anhalten",
+  "Hold without a time": "Ohne Zeit anhalten",
+  "In the queue: {n}, from {time}": "In der Warteschlange: {n}, ab {time}",
+  "In the queue: {n}, paused": "In der Warteschlange: {n}, angehalten",
+  "It started at the time you set: {n} scan to build.": {
+    "one": "Sie startete zur eingestellten Zeit: {n} Scan wird gebaut.",
+    "other": "Sie startete zur eingestellten Zeit: {n} Scans werden gebaut."
+  },
+  "More ways to hold the queue": "Weitere Möglichkeiten, die Warteschlange anzuhalten",
+  "Next": "Als Nächstes",
+  "Nothing else waiting": "Sonst wartet nichts",
+  "Nothing new starts until you resume.": "Nichts Neues startet, bis Sie fortsetzen.",
+  "Pause after this part": "Nach diesem Teil anhalten",
+  "Pause the queue after this scan": "Warteschlange nach diesem Scan anhalten",
+  "Paused · {n} waiting": {
+    "one": "Angehalten · {n} wartet",
+    "other": "Angehalten · {n} warten"
+  },
+  "Resume the queue now": "Warteschlange jetzt fortsetzen",
+  "Run at {time}": "Um {time} starten",
+  "Run tonight at {time}": "Heute Nacht um {time} starten",
+  "Start at a time…": "Zu einer Uhrzeit starten…",
+  "Start now": "Jetzt starten",
+  "Start the queue at (today, or tomorrow if that time has passed):": "Die Warteschlange starten um (heute, oder morgen, wenn die Zeit vorbei ist):",
+  "The part being built finishes; nothing new starts until you resume": "Das Teil in Arbeit wird fertig; nichts Neues startet, bis Sie fortsetzen",
+  "The queue has started": "Die Warteschlange hat begonnen",
+  "The queue starts at {time}": "Die Warteschlange startet um {time}",
+  "in under a minute": "in weniger als einer Minute",
+  "in {h} h {m} min": "in {h} Std. {m} Min.",
+  "in {m} min": "in {m} Min.",
+  "the computer is kept awake": "der Computer bleibt wach",
+  "{name} finishes first": "{name} wird zuerst fertig",
+  "{name} finishes first; nothing new starts until you resume.": "{name} wird zuerst fertig; nichts Neues startet, bis Sie fortsetzen.",
+  "{n} more waiting": {
+    "one": "{n} weiterer wartet",
+    "other": "{n} weitere warten"
+  },
+  "{n} part starts at {time}": {
+    "one": "{n} Teil startet um {time}",
+    "other": "{n} Teile starten um {time}"
+  }
 }

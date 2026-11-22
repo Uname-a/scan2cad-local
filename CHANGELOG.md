@@ -5,7 +5,7 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.10.0 — 2026-11-22
 
 - **Banana Scan's licence named where you install.** The licence page of
   the installer (the app's `LICENSE`) now says where the full text of
@@ -37,7 +37,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   a turned axis, a stacked part's levels, the round holes with their axes,
   sizes and depths, and holes in a pattern. Settings › AI model can also have
   it start from the built-in route's part (off by default) rather than an
-  empty tree. A part the built-in route made has "Improve with an AI model":
+  empty tree: on the M12 with GPT-6.1 Sol, the same fit (98.0 % within
+  ±0.1 mm against 98.1 %) in 52 turns for $0.70 against 58 for $0.80, but
+  six minutes longer, as the built-in route runs first. A part the built-in route made has "Improve with an AI model":
   the model starts from that part and adds what it lacks.
 - **Your part in your CAD program, editable.** Each part comes with a
   FreeCAD macro (`<part>_freecad.FCMacro`) and a Fusion script

@@ -88,27 +88,3 @@ test('one thread per axis and size: faces along one shank read once, the face fo
   assert.deepEqual(made.map((m) => [m.size, m.face]), [['M10', 1]])
 })
 
-test('a sheet part flat: every way a skin may face tried, the largest pattern that stretches little exported, the workspace put back', async () => {
-  const { flatPattern, FLAT_FACINGS } = await import('../src/details.js')
-  assert.equal(FLAT_FACINGS.length, 18)
-  const calls = []
-  const tryCall = async (name, args) => {
-    calls.push([name, args])
-    if (name === 'mesh_flatten') {
-      const f = args.region.facing
-      // The outer skin of an L: halfway between +X and −Z; straight down, a smaller leg; one stretches too much.
-      if (f[0] > 0.7 && f[2] < -0.7) return { json: { pattern: { width: 80, height: 30, area: 2400, holes: [{}, {}] }, distortion: { lengthPercent: 0.4, flipped: 0 } } }
-      if (f[2] === -1) return { json: { pattern: { width: 50, height: 30, area: 1500, holes: [] }, distortion: { lengthPercent: 0.1, flipped: 0 } } }
-      if (f[0] === 1) return { json: { pattern: { width: 90, height: 40, area: 3600, holes: [] }, distortion: { lengthPercent: 7, flipped: 0 } } }
-      return null
-    }
-    return { json: {} }
-  }
-  const out = await flatPattern({ tryCall, bounds: { min: [0, 0, 0], max: [50, 30, 30] }, file: 'x_flat.dxf' })
-  assert.deepEqual(out, { width: 80, height: 30, area: 2400, holes: 2, stretch: 0.4 })
-  const last = calls.filter(([n]) => n === 'mesh_flatten').at(-1)[1].region.facing
-  assert.ok(last[0] > 0.7 && last[2] < -0.7)
-  assert.deepEqual(calls.at(-2), ['mesh_export_pattern', { format: 'dxf', path: 'x_flat.dxf' }])
-  assert.deepEqual(calls.at(-1), ['workspace_set', { workspace: 'reverse' }])
-  assert.equal(await flatPattern({ tryCall: async () => null, bounds: { min: [0, 0, 0], max: [1, 1, 1] }, file: 'y' }), null)
-})

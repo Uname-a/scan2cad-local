@@ -46,8 +46,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   with them. What they cannot build (a thread, a draft …) is named, and the
   STEP holds it. The bench's chamfered block, built by the macro in FreeCAD
   1.1, came out as the STEP's solid exactly.
-- **A sheet part's flat pattern** (`<part>_flat.dxf`): one skin of the scan
-  laid out flat, kept where its lengths stretch under 2 %.
+- **A sheet part is told again.** Banana Scan now reports a scan's wall
+  thickness in another form, and the app had stopped reading sheet metal
+  from it; a bent 3 mm bracket reads as sheet again, said in the report.
 - **Point at the part.** Under Ask for a change, "Point at the part" writes
   where you click into the request ("make the hole at (12.0, 4.5, 3.0) mm
   Ø8"), and the AI model finds what is there.

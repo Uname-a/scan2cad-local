@@ -226,7 +226,6 @@ the work is in Banana Scan (its own repository), "app" means it is here.
 - **Point at the part** (Ask for a change): a click writes the place into the request, and the AI model finds what is there.
 - **Add a feature by hand** (Engineer, Features): a round, chamfer or hole picked on the part, built, measured and exported with no AI model. **Edit in Banana Scan…**: the part opened in Banana Scan's own window, the queue held, the changes brought back as a change.
 - **Into your CAD program, editable:** a FreeCAD macro and a Fusion script beside each STEP build the part again from its feature tree (sketches, extrusions, revolves, booleans, rounds, chamfers, holes, parameters); what they cannot build is named (`server/src/cadscript.js`).
-- **A sheet part's flat pattern** as DXF, from one skin of the scan laid out flat (`details.js flatPattern`).
 - **The built-in route's details** (`server/src/details.js`): chamfers read off the edges left sharp, threads on round faces at the standard size they match, holes in a pattern named, and a part beyond the profiles laid out in surfaces where they close into a better solid.
 
 ### AI models

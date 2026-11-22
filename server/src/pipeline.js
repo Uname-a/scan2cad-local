@@ -16,7 +16,7 @@ import { snapLog, snapPart, snapSketch } from './snap.js'
 import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
-import { chamferEdges, cutThreads, flatPattern, holePatterns, patternWords, surfaceBody } from './details.js'
+import { chamferEdges, cutThreads, holePatterns, patternWords, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
@@ -824,8 +824,6 @@ ${resumeNote(resume)}` : opening}`
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     lang: languageOf(s),
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
-    // A sheet part (an even wall throughout, scancheck): its flat pattern laid out from the scan (details.js).
-    flatFrom: result.qa?.sheet ? bounds : null,
   })
 }
 
@@ -1150,7 +1148,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, cad = base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', flatFrom = null }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en' }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -1230,13 +1228,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
     if (err.code === 'cancelled') throw err
     log(`The feature tree could not be written for FreeCAD and Fusion: ${err.message}`)
   }
-  // A sheet part's flat pattern, from one skin of the scan laid out flat (details.js): a DXF to cut the blank from.
-  result.flat = null
-  if (flatFrom) {
-    const flat = await flatPattern({ tryCall, bounds: flatFrom, file: path.join(outDir, `${cad}_flat.dxf`), log })
-    if (flat) result.flat = { file: `${cad}_flat.dxf`, ...flat }
-  }
-  dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl, result.cadScripts?.freecad, result.cadScripts?.fusion, result.flat?.file])
+  dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl, result.cadScripts?.freecad, result.cadScripts?.fusion])
   if (exportStl) {
     // ---- verify, independently of the engine
     stage('verify', 95)

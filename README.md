@@ -208,10 +208,6 @@ folder. What a script cannot build (a thread, a draft, surfaces) is named at
 its top and when it runs; the STEP holds the whole part. Fusion sketches
 square to an axis only.
 
-**A sheet part's flat pattern:** a part the scan check reads as sheet (one
-even wall throughout) comes with `<part>_flat.dxf`, one skin of the scan laid
-out flat, kept where its lengths stretch under 2 %.
-
 **After each part:** Settings → Inbox → "Copy each finished part to" copies
 each part the inbox makes to a folder of its own there. In the desktop app,
 File → Run a program when a part finishes… picks a program or script of

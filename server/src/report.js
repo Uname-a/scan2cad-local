@@ -125,9 +125,8 @@ export function renderReport(r, { brand = null } = {}) {
     }
     L.push('')
   }
-  // The feature tree as scripts for FreeCAD and Fusion (cadscript.js), and a sheet part's flat pattern (details.js).
+  // The feature tree as scripts for FreeCAD and Fusion (cadscript.js).
   if (r.cadScripts) L.push(`To edit it in your CAD program: \`${r.cadScripts.freecad}\` (FreeCAD: Macro → Macros… → Execute) and \`${r.cadScripts.fusion}\` (Fusion: Utilities → Scripts and Add-Ins) build the part again from its feature tree — ${r.cadScripts.steps} steps, its parameters with them${r.cadScripts.missed?.length ? `; not in them, the STEP has it: ${r.cadScripts.missed.join('; ')}` : ''}.`, '')
-  if (r.flat) L.push(`Flat pattern: \`${r.flat.file}\`, ${r.flat.width} × ${r.flat.height} mm, ${r.flat.holes} hole${r.flat.holes === 1 ? '' : 's'}, laid out from one skin of the scan, its lengths within ${r.flat.stretch} % of the scan's.`, '')
   // Faces snapped to the part's axes and to each other within ±0.5° (snap.js, AUDIT Q1).
   const sn = r.snapped
   if (sn && (sn.snaps?.length || sn.refused?.length || sn.untried || sn.undone)) {

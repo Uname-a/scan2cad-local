@@ -124,64 +124,6 @@ export async function surfaceBody({ tryCall, scoreOf, log = () => {}, name = 'Su
   return { body: body.name, feature: name, withinT, rms, cells }
 }
 
-/**
- * The ways one skin of a sheet part may face: the six axis directions and the
- * twelve halfway between two of them — a bent sheet's outer skin faces, round
- * a bend, between the faces of its two legs.
- */
-export const FLAT_FACINGS = (() => {
-  const out = []
-  const axes = [
-    [1, 0, 0],
-    [-1, 0, 0],
-    [0, 1, 0],
-    [0, -1, 0],
-    [0, 0, 1],
-    [0, 0, -1],
-  ]
-  out.push(...axes)
-  // Two axes square to each other (not one and its opposite): the way halfway between them.
-  for (let i = 0; i < axes.length; i++) for (let j = i + 1; j < axes.length; j++) if (axes[i].every((v, k) => v * axes[j][k] === 0)) out.push(axes[i].map((v, k) => Math.round(((v + axes[j][k]) / Math.SQRT2) * 1e4) / 1e4))
-  return out
-})()
-
-/**
- * A sheet part's flat pattern, from the scan (Banana Scan's mesh.flatten: one
- * skin of the sheet laid out flat as rigidly as it goes): one skin tried per
- * way it may face, the largest pattern whose lengths stretch under maxStretch
- * % kept, exported as a DXF in mm. Returns { file, width, height, area,
- * holes, stretch } or null, the workspace back on the reverse tools.
- */
-export async function flatPattern({ tryCall, bounds, file, log = () => {}, maxStretch = 2, facings = FLAT_FACINGS }) {
-  if (!bounds?.min || !bounds?.max) return null
-  const box = { min: bounds.min.map((v) => v - 1), max: bounds.max.map((v) => v + 1) }
-  const flatten = async (facing) => (await tryCall('mesh_flatten', { region: { box, facing, angleDeg: 60 } }, { quiet: true }))?.json ?? null
-  let best = null
-  // The workspace the run was in, put back after: flatten turns the page to its mesh tools.
-  const was = (await tryCall('session_state', {}, { quiet: true }))?.json?.workspace
-  try {
-    for (const facing of facings) {
-      const r = await flatten(facing)
-      const stretch = Math.abs(Number(r?.distortion?.lengthPercent ?? Infinity))
-      if (!(r?.pattern?.area > 0) || stretch > maxStretch || Number(r.distortion?.flipped) > 0) continue
-      if (!best || r.pattern.area > best.r.pattern.area) best = { facing, r, stretch }
-    }
-    if (!best) {
-      log('Flat pattern: no skin of the sheet laid out flat without stretching it')
-      return null
-    }
-    // The best made again, the last made being the one exported.
-    if (best.facing !== facings.at(-1) && !(await flatten(best.facing))) return null
-    if (!(await tryCall('mesh_export_pattern', { format: 'dxf', path: file }, { quiet: true }))) return null
-    const p = best.r.pattern
-    const out = { width: Math.round(p.width * 100) / 100, height: Math.round(p.height * 100) / 100, area: Math.round(p.area), holes: p.holes?.length ?? 0, stretch: Math.round(best.stretch * 100) / 100 }
-    log(`Flat pattern: ${out.width} × ${out.height} mm, ${out.holes} hole${out.holes === 1 ? '' : 's'}, lengths within ${out.stretch} % of the scan's`)
-    return out
-  } finally {
-    await tryCall('workspace_set', { workspace: was && was !== 'mesh' ? was : 'reverse' }, { quiet: true })
-  }
-}
-
 /** Two round faces on one axis and of one radius (within 2 %, 0.05 mm at least): one thread's faces. */
 export function sameAxis(a, b) {
   const ca = a.center ?? a.centroid

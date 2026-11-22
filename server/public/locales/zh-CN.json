@@ -25,7 +25,7 @@
   "A feature: say what it is": "一个特征：说明它是什么",
   "A key saved here before cannot be opened by this computer’s secure store: paste it again.": "此前保存在这里的密钥无法被这台电脑的安全存储打开：请重新粘贴。",
   "A machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.": "一块为此专门构造的机加工板，按任何扫描的方式构建：几分钟，使用云端 AI 模型需几美分。",
-  "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX), from Revo Scan or any scanner; or click to pick": "网格（STL、PLY、带 MTL 和纹理的 OBJ、3MF、STEP）或点云（PLY、ASC、XYZ、PTS、PTX），来自 Revo Scan 或任何扫描仪；也可点击选择",
+  "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick": "网格（STL、PLY、带 MTL 和纹理的 OBJ、3MF、STEP）或点云（PLY、ASC、XYZ、PTS、PTX、LAS、E57），来自 Revo Scan 或任何扫描仪；也可点击选择",
   "A new name for this part:": "此零件的新名称：",
   "A picture the model saw": "模型看到的图片",
   "A scan is finished": "一次扫描已完成",

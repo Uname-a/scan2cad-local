@@ -56,7 +56,7 @@ Each takes job (an id from scan2cad_jobs or a start), the last part you worked o
 
 /** A scan sent to the app: scan2cad_start (for you to model) and scan2cad_build (the app's own way). */
 const BUILD_FIELDS = {
-  files: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The scan: a file path (STL, PLY, OBJ, 3MF, ASC, XYZ, PTS), or a folder holding it.' },
+  files: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The scan: a file path (STL, PLY, OBJ, 3MF, STEP, or a point cloud: ASC, XYZ, PTS, PCD, PTX, LAS, E57), or a folder holding it.' },
   name: { type: 'string', description: 'The part\'s name; the file\'s by default.' },
   description: { type: 'string', description: 'What the part is, in the person\'s words: material, process, what it fits.' },
   tolerance: { type: 'number', description: 'Hold the part to ± this many mm, instead of what the app decides.' },

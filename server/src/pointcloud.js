@@ -11,6 +11,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { isLasHead, readLas } from './las.js'
+import { isE57Head, readE57 } from './e57.js'
 
 // ---------------------------------------------------------------- reading
 //
@@ -484,7 +486,7 @@ function usableNormals(normals, n) {
 
 /**
  * A point-cloud file's points (and normals, where it has them): PLY, PCD, PTX,
- * or text (ASC, XYZ, PTS, TXT). Read a chunk at a time, so its size is bound
+ * LAS and E57 (las.js, e57.js), or text (ASC, XYZ, PTS, TXT). Read a chunk at a time, so its size is bound
  * by the memory its points take, not by the longest Buffer or string.
  */
 export function readPointCloud(file) {
@@ -494,6 +496,8 @@ export function readPointCloud(file) {
     const head = headOf(src)
     const ext = path.extname(file).toLowerCase()
     if (head.subarray(0, 3).toString('latin1') === 'ply') cloud = readPly(src, head)
+    else if (isLasHead(head) || ext === '.las' || ext === '.laz') cloud = readLas(src, head)
+    else if (isE57Head(head) || ext === '.e57') cloud = readE57(src, head)
     else if (ext === '.ptx') cloud = readPtx(src, head)
     else if (ext === '.pcd' || isPcdHead(head)) cloud = readPcd(src, head)
     else cloud = readText(src, head)
@@ -740,6 +744,72 @@ export function estimateNormals(positions, n, { k = 16 } = {}) {
   return normals
 }
 
+/**
+ * Estimated normals turned to face one way, outward (Hoppe et al., "Surface reconstruction from unorganized points",
+ * 1992): a plane's normal has no side of its own, so each is turned to agree with its neighbours, spreading from the
+ * topmost point (whose outward normal faces up) along the neighbours whose planes agree best first — a tree across the
+ * points' k nearest that crosses a sharp edge last. Each piece of the cloud the neighbours do not join starts again
+ * from its own topmost point. In place; returns the normals.
+ */
+export function orientNormals(positions, normals, n, { k = 12 } = {}) {
+  const nb = nearest(positions, n, k)
+  const seen = new Uint8Array(n)
+  // A binary heap of [cost, point, from], least cost first: cost 1 − |n_from · n_point|.
+  const heap = []
+  const pushH = (c, i, f) => {
+    heap.push([c, i, f])
+    let j = heap.length - 1
+    while (j > 0) {
+      const p = (j - 1) >> 1
+      if (heap[p][0] <= heap[j][0]) break
+      ;[heap[p], heap[j]] = [heap[j], heap[p]]
+      j = p
+    }
+  }
+  const popH = () => {
+    const top = heap[0]
+    const last = heap.pop()
+    if (heap.length) {
+      heap[0] = last
+      let j = 0
+      for (;;) {
+        const l = 2 * j + 1
+        const r = l + 1
+        let m = j
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r
+        if (m === j) break
+        ;[heap[m], heap[j]] = [heap[j], heap[m]]
+        j = m
+      }
+    }
+    return top
+  }
+  const dot = (i, j) => normals[3 * i] * normals[3 * j] + normals[3 * i + 1] * normals[3 * j + 1] + normals[3 * i + 2] * normals[3 * j + 2]
+  // The points by height, highest first: each new piece starts from its topmost point not yet reached.
+  const order = Int32Array.from({ length: n }, (_, i) => i).sort((a, b) => positions[3 * b + 2] - positions[3 * a + 2])
+  for (const seed of order) {
+    if (seen[seed]) continue
+    if (normals[3 * seed + 2] < 0) for (let c = 0; c < 3; c++) normals[3 * seed + c] *= -1
+    seen[seed] = 1
+    for (let a = 0; a < k; a++) {
+      const j = nb[seed * k + a]
+      if (j >= 0 && !seen[j]) pushH(1 - Math.abs(dot(seed, j)), j, seed)
+    }
+    while (heap.length) {
+      const [, i, from] = popH()
+      if (seen[i]) continue
+      seen[i] = 1
+      if (dot(i, from) < 0) for (let c = 0; c < 3; c++) normals[3 * i + c] *= -1
+      for (let a = 0; a < k; a++) {
+        const j = nb[i * k + a]
+        if (j >= 0 && !seen[j]) pushH(1 - Math.abs(dot(i, j)), j, i)
+      }
+    }
+  }
+  return normals
+}
+
 /** The median distance from a point to its nearest neighbour (a sample of points). */
 export function medianSpacing(positions, n) {
   const nb = nearest(positions, n, 1)
@@ -812,7 +882,8 @@ export function cloudToSplats(input, outFile, { maxPoints = 1_500_000, log = () 
   let normalsFrom = 'file'
   if (!cloud.normals) {
     log('Estimating normals')
-    cloud = { ...cloud, normals: estimateNormals(cloud.positions, cloud.count) }
+    // Turned to face out (orientNormals): the splats then face one way, and a cloud left open where it stood can be closed by them.
+    cloud = { ...cloud, normals: orientNormals(cloud.positions, estimateNormals(cloud.positions, cloud.count), cloud.count) }
     normalsFrom = 'estimated'
   }
   const spacing = medianSpacing(cloud.positions, cloud.count)

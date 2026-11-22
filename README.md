@@ -390,9 +390,16 @@ model cannot make leaves the part as it was and says why. It takes up to
 
 ### Point clouds
 
-A point cloud — a PLY without faces, ASC, XYZ or PTS text, or a long-range
-laser scanner's PTX (each scan through its transform, read in metres) — works as it is,
-with nothing to install. Each point becomes a small triangle lying on the
+A point cloud — a PLY without faces, ASC, XYZ or PTS text, a long-range
+laser scanner's PTX (each scan through its transform, read in metres), an
+E57 (every scan through its pose, the points the scanner marked invalid left
+out) or a LAS (1.0 to 1.4, in metres, or feet its coordinate system names
+turned to metres) — works as it is, with nothing to install. A survey's
+cloud far from the origin is moved near it first, said in the report, so
+its millimetres survive. LAZ (compressed LAS) is refused with the way round:
+save it as LAS, PLY or E57 in CloudCompare first. A cloud with no normals
+gets estimated ones, turned to face outward, so an open side can still be
+closed. Each point becomes a small triangle lying on the
 surface (normals from the file, or estimated from each point's neighbours),
 and Banana Scan wraps one closed skin round them. The wrap's gap widens until
 the skin stops changing, so it never falls into the part through a hole in the

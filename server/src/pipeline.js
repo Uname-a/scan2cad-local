@@ -412,7 +412,8 @@ async function runJob(job, ctx) {
     } catch (err) {
       // A side never scanned (the end it stood on) lets the wrap's ball inside. With the
       // file's normals the cloud is closed here instead (closecloud.js), across that side.
-      if (cloud.normals !== 'file' || signal?.aborted) throw err
+      // By the file's normals, or the estimated ones turned to face out (pointcloud.js orientNormals).
+      if (!['file', 'estimated'].includes(cloud.normals) || signal?.aborted) throw err
       log(`${err.message.split(':')[0]}. Closing it by its normals instead`)
       const closed = await closeCloudApart(cloud.data, closedFile, { signal })
       const reopened = await call('scan_open', { path: closedFile, discard: true, units: units.units })
@@ -433,7 +434,7 @@ async function runJob(job, ctx) {
     result.prep.push(
       w.closed
         ? {
-            step: `meshed the point cloud (${cloud.points.toLocaleString('en')} points, normals from the file) by closing it round its normals, on a ${w.cell} mm grid`,
+            step: `meshed the point cloud (${cloud.points.toLocaleString('en')} points, normals ${cloud.normals === 'file' ? 'from the file' : 'estimated, turned to face out'}) by closing it round its normals, on a ${w.cell} mm grid`,
             note: w.inferred > 0 ? `${w.inferred} mm² closed over where the scan had no points — a side never scanned, such as the end it stood on: inferred surface` : undefined,
           }
         : {

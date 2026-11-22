@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { readPointCloud, estimateNormals, thin, cloudToSplats, writeSplatStl } from '../src/pointcloud.js'
+import { readPointCloud, estimateNormals, thin, cloudToSplats, writeSplatStl, orientNormals } from '../src/pointcloud.js'
 import { readStl } from '../src/verify.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-pc-'))
@@ -140,4 +140,63 @@ test('PTX: a file cut off, or not a PTX, is said so', () => {
   const not = path.join(tmp, 'not.ptx')
   fs.writeFileSync(not, '1 2 3\n4 5 6\n')
   assert.throws(() => readPointCloud(not), /Not a PTX file this reads: a scan does not start with its columns and rows \(line 1\)/)
+})
+
+// ---- Estimated normals turned to face out (orientNormals)
+
+/** The share of points whose normal faces as want(i) says (a vector it should run with). */
+function facingShare(positions, normals, n, want) {
+  let ok = 0
+  for (let i = 0; i < n; i++) {
+    const w = want(i)
+    if (normals[3 * i] * w[0] + normals[3 * i + 1] * w[1] + normals[3 * i + 2] * w[2] > 0) ok++
+  }
+  return ok / n
+}
+
+test('estimated normals turned to face out: a sphere all over', () => {
+  const pts = []
+  let s = 3
+  const rnd = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648)
+  for (let i = 0; i < 6000; i++) {
+    const z = 2 * rnd() - 1
+    const t = 2 * Math.PI * rnd()
+    const r = Math.sqrt(1 - z * z)
+    pts.push(20 * r * Math.cos(t), 20 * r * Math.sin(t), 20 * z + 5)
+  }
+  const P = Float32Array.from(pts)
+  const n = pts.length / 3
+  const N = orientNormals(P, estimateNormals(P, n), n)
+  assert.ok(facingShare(P, N, n, (i) => [P[3 * i], P[3 * i + 1], P[3 * i + 2] - 5]) > 0.995)
+})
+
+test('estimated normals turned to face out: a thick tube, its bore facing in toward the axis', () => {
+  // Outer Ø40, bore Ø20, 30 long, its ends annuli: the material between the walls.
+  const pts = []
+  const add = (x, y, z) => pts.push(x, y, z)
+  for (let a = 0; a < 240; a++) {
+    const t = (a / 240) * 2 * Math.PI
+    for (let h = 0; h <= 30; h += 0.5) {
+      add(20 * Math.cos(t), 20 * Math.sin(t), h)
+      if (a % 2 === 0) add(10 * Math.cos(t), 10 * Math.sin(t), h)
+    }
+    for (let r = 10.5; r < 20; r += 0.5) {
+      add(r * Math.cos(t), r * Math.sin(t), 0)
+      add(r * Math.cos(t), r * Math.sin(t), 30)
+    }
+  }
+  const P = Float32Array.from(pts)
+  const n = pts.length / 3
+  const N = orientNormals(P, estimateNormals(P, n), n)
+  // Out of the material: on the outer wall away from the axis, in the bore toward it, on the ends along ±Z.
+  const want = (i) => {
+    const x = P[3 * i]
+    const y = P[3 * i + 1]
+    const z = P[3 * i + 2]
+    const r = Math.hypot(x, y)
+    if (z < 0.01) return [0, 0, -1]
+    if (z > 29.99) return [0, 0, 1]
+    return r > 15 ? [x, y, 0] : [-x, -y, 0]
+  }
+  assert.ok(facingShare(P, N, n, want) > 0.99)
 })

@@ -25,7 +25,7 @@
   "A feature: say what it is": "Cecha: powiedz, co to jest",
   "A key saved here before cannot be opened by this computer’s secure store: paste it again.": "Klucza zapisanego tu wcześniej nie da się otworzyć bezpiecznym magazynem tego komputera: wklej go ponownie.",
   "A machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.": "Wymyślona na ten cel frezowana płytka, budowana jak każdy skan: kilka minut, a z modelem AI w chmurze kilka centów.",
-  "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX), from Revo Scan or any scanner; or click to pick": "Siatka (STL, PLY, OBJ z MTL i teksturami, 3MF, STEP) lub chmura punktów (PLY, ASC, XYZ, PTS, PTX) z Revo Scan lub dowolnego skanera; albo kliknij, aby wybrać",
+  "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick": "Siatka (STL, PLY, OBJ z MTL i teksturami, 3MF, STEP) lub chmura punktów (PLY, ASC, XYZ, PTS, PTX, LAS, E57) z Revo Scan lub dowolnego skanera; albo kliknij, aby wybrać",
   "A new name for this part:": "Nowa nazwa tej części:",
   "A picture the model saw": "Obraz, który widział model",
   "A scan is finished": "Skan jest gotowy",

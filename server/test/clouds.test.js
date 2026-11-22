@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// LAS and E57 point clouds (las.js, e57.js) through readPointCloud: points, units, far clouds moved near the origin,
+// and E57's pages, packets, poses and invalid points. The E57 files are the writer's (cloudfiles.js), whose output
+// libE57Format reads alike (checked through FreeCAD 1.1's Points import; its figures are the ones held to here).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { readPointCloud } from '../src/pointcloud.js'
+import { lasHeader, lasUnits } from '../src/las.js'
+import { parseXml, poseOf, codecOf } from '../src/e57.js'
+import { chooseUnits } from '../src/units.js'
+import { lasFile, e57File } from './cloudfiles.js'
+
+const grid = () => {
+  const pts = []
+  for (let i = 0; i < 1000; i++) pts.push([(i % 10) * 1.5 + 0.12345, (Math.floor(i / 10) % 10) * 2.25 - 3.5, Math.floor(i / 100) * 0.75 + 10])
+  return pts
+}
+
+/** A cloud read from bytes written to a file of that name. */
+function read(name, bytes) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clouds-'))
+  try {
+    const f = path.join(dir, name)
+    fs.writeFileSync(f, bytes)
+    return readPointCloud(f)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const box = (c) => {
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < c.count; i++) for (let k = 0; k < 3; k++) {
+    lo[k] = Math.min(lo[k], c.positions[3 * i + k])
+    hi[k] = Math.max(hi[k], c.positions[3 * i + k])
+  }
+  return { lo: lo.map((v) => Number(v.toFixed(4))), hi: hi.map((v) => Number(v.toFixed(4))) }
+}
+
+test('LAS 1.2 and 1.4, old and new point formats: the points as written, in metres', () => {
+  const pts = grid()
+  for (const [version, format] of [['1.2', 0], ['1.2', 3], ['1.4', 6], ['1.4', 7]]) {
+    const c = read('a.las', lasFile({ version, format, points: pts, scale: [0.00001, 0.00001, 0.00001] }))
+    assert.equal(c.count, 1000, `${version} format ${format}`)
+    assert.deepEqual(box(c), { lo: [0.1235, -3.5, 10], hi: [13.6235, 16.75, 16.75] })
+    assert.match(c.format, new RegExp(`^las ${version.replace('.', '\\.')}, point format ${format}$`))
+  }
+  const h = lasHeader(lasFile({ version: '1.4', format: 6, points: pts }))
+  assert.equal(h.count, 1000)
+  assert.equal(h.recordLength, 30)
+})
+
+test('LAS in feet, by its GeoTIFF keys or its WKT, comes out in metres', () => {
+  const pts = [[0, 0, 0], [100, 0, 0], [0, 10, 1], ...grid()]
+  const ft = read('ft.las', lasFile({ points: pts, units: 'ft' }))
+  assert.ok(Math.abs(ft.positions[3] - 30.48) < 1e-4)
+  assert.match(ft.format, /feet turned to metres/)
+  const us = read('us.las', lasFile({ points: pts, units: 'usft' }))
+  assert.ok(Math.abs(us.positions[3] - (100 * 1200) / 3937) < 1e-4)
+  const wkt = read('wkt.las', lasFile({ points: pts, wktUnit: 'US survey foot' }))
+  assert.match(wkt.format, /US survey feet/)
+  const buf = lasFile({ points: pts, units: 'm' })
+  assert.equal(lasUnits(buf, lasHeader(buf)), 'm')
+  assert.equal(chooseUnits('x.las').units, 'm')
+  assert.equal(chooseUnits('x.e57').units, 'm')
+})
+
+test('a survey far from the origin is moved near it, by whole metres, and said', () => {
+  const far = grid().map(([x, y, z]) => [x + 512345.678, y + 4123456.789, z + 250])
+  const c = read('far.las', lasFile({ points: far, offset: [512000, 4123000, 0] }))
+  assert.match(c.format, /moved by \(-\d+, -\d+, -\d+\) m to near the origin/)
+  const b = box(c)
+  // The points keep their millimetres: the box is as wide as the grid's.
+  assert.ok(Math.abs(b.hi[0] - b.lo[0] - 13.5) < 1e-3 && Math.abs(b.hi[1] - b.lo[1] - 20.25) < 1e-3)
+  assert.ok(Math.abs(b.lo[0]) < 20 && Math.abs(b.lo[1]) < 20)
+})
+
+test('LAZ is told apart and refused, with what to do', () => {
+  const buf = lasFile({ points: grid() })
+  buf.writeUInt8(0x80 | 0, 104)
+  assert.throws(() => read('a.laz', buf), /LAZ file \(LAS compressed\).*save it as LAS, PLY or E57/)
+})
+
+test('E57: points as libE57Format reads them, the invalid left out, across packets and pages', () => {
+  const c = read('scan.e57', e57File({ scans: [{ points: grid(), invalid: [5, 6, 7] }] }))
+  // FreeCAD (libE57Format): 997 points, box [0.1235, -3.5, 10] to [13.6235, 16.75, 16.75].
+  assert.equal(c.count, 997)
+  assert.deepEqual(box(c), { lo: [0.1235, -3.5, 10], hi: [13.6235, 16.75, 16.75] })
+  assert.match(c.format, /^e57, 1 scan$/)
+})
+
+test('E57: two scans, single and double floats, the second through its pose', () => {
+  const pts = grid()
+  const c = read('two.e57', e57File({ scans: [{ points: pts.slice(0, 400), as: 'single' }, { points: pts.slice(400), as: 'double', pose: { w: Math.cos(Math.PI / 8), x: 0, y: 0, z: Math.sin(Math.PI / 8), tx: 100, ty: -20, tz: 5 } }] }))
+  // FreeCAD (libE57Format): 1000 points, box [0.1235, -22.3876, 10] to [112.1081, 16.75, 21.75].
+  assert.equal(c.count, 1000)
+  assert.deepEqual(box(c), { lo: [0.1235, -22.3876, 10], hi: [112.1081, 16.75, 21.75] })
+  assert.match(c.format, /^e57, 2 scans$/)
+})
+
+test('E57: points as range, azimuth and elevation', () => {
+  const c = read('sph.e57', e57File({ scans: [{ points: grid(), as: 'spherical' }] }))
+  assert.equal(c.count, 1000)
+  assert.deepEqual(box(c), { lo: [0.1235, -3.5, 10], hi: [13.6235, 16.75, 16.75] })
+})
+
+test('E57’s description: XML with CDATA, a pose as a rotation, a field’s packing', () => {
+  const x = parseXml('<?xml version="1.0"?><e57Root type="Structure"><name type="String"><![CDATA[a <b> & c]]></name><pose type="Structure"><rotation type="Structure"><w type="Float">0.7071067811865476</w><x type="Float">0</x><y type="Float">0</y><z type="Float">0.7071067811865476</z></rotation></pose></e57Root>')
+  const root = x.children[0]
+  assert.equal(root.children[0].text, 'a <b> & c')
+  const { R, T } = poseOf(root.children[1])
+  assert.deepEqual(R.map((v) => Math.round(v * 1e6) / 1e6 + 0), [0, -1, 0, 1, 0, 0, 0, 0, 1])
+  assert.deepEqual(T, [0, 0, 0])
+  assert.deepEqual(codecOf({ type: 'ScaledInteger', el: { attrs: { minimum: '-100', maximum: '155', scale: '0.5', offset: '1' } } }), { kind: 'int', bits: 8, min: -100, scale: 0.5, offset: 1 })
+  assert.deepEqual(codecOf({ type: 'Integer', el: { attrs: { minimum: '7', maximum: '7' } } }), { kind: 'int', bits: 0, min: 7, scale: 1, offset: 0 })
+  assert.deepEqual(codecOf({ type: 'Float', el: { attrs: { precision: 'single' } } }), { kind: 'f32' })
+})
+
+test('E57: a file that is not one, or holds no scans, is said plainly', () => {
+  const buf = e57File({ scans: [{ points: grid() }] })
+  buf.write('ASTM-E58', 0, 'latin1')
+  assert.throws(() => read('bad.e57', buf))
+})

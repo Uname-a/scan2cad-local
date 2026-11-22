@@ -7,6 +7,30 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **E57 and LAS point clouds.** Drop an E57 or a LAS from a long-range or
+  survey scanner: it is read as any point cloud is, meshed, and modelled or
+  checked. The readers are written into the app, with no dependency.
+  - E57 (ASTM E2807): its pages, its XML and its compressed vectors. Every
+    scan goes through its pose, points the scanner marked invalid are left
+    out, and points may be x/y/z or range/azimuth/elevation.
+  - LAS 1.0 to 1.4, every point format, in metres. Feet named by the file's
+    coordinate system are turned to metres.
+  - A survey's cloud hundreds of kilometres from the origin is moved near it
+    first, by whole metres, and the report says so; otherwise it would lose
+    its millimetres.
+  - Checked: test E57 files are read alike by libE57Format, the reference
+    library (through FreeCAD), including their checksums and poses.
+  - LAZ (compressed LAS) is not read yet: the app says to save it as LAS,
+    PLY or E57 first.
+- **A point cloud without normals is modelled.** Most E57 and LAS files,
+  and many XYZ files, carry no normals. Until now such a cloud could not be
+  closed where the scanner left it open (the end it stood on), and the run
+  failed. The normals the app estimates are now turned to face outward,
+  agreeing with their neighbours across the cloud, bores facing in toward
+  their axis. The close-by-normals step then takes them as it takes a
+  file's. The bench shaft, given as points alone, now models: 95 % within
+  ±0.1 mm from XYZ, 96.6 % from E57, 98.1 % from LAS; before, all three
+  failed.
 - **The scan's faces, coloured.** Each run reads the scan's flat faces and
   its round ones: a bore or a boss, with its axis and size. The run looks
   for the round ones itself, from the strips the engine finds. In the 3D

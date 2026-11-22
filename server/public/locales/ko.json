@@ -25,7 +25,7 @@
   "A feature: say what it is": "피처: 무엇인지 적기",
   "A key saved here before cannot be opened by this computer’s secure store: paste it again.": "이전에 여기 저장한 키를 이 컴퓨터의 보안 저장소로 열 수 없습니다. 다시 붙여 넣으세요.",
   "A machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.": "이를 위해 만든 가공 플레이트를 다른 스캔처럼 만듭니다. 몇 분이면 되고, 클라우드 AI 모델이면 몇 센트입니다.",
-  "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX), from Revo Scan or any scanner; or click to pick": "메시(STL, PLY, MTL과 텍스처가 있는 OBJ, 3MF, STEP) 또는 점 구름(PLY, ASC, XYZ, PTS, PTX), Revo Scan이나 어떤 스캐너에서든; 클릭해서 고를 수도 있습니다",
+  "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick": "메시(STL, PLY, MTL과 텍스처가 있는 OBJ, 3MF, STEP) 또는 점 구름(PLY, ASC, XYZ, PTS, PTX, LAS, E57), Revo Scan이나 어떤 스캐너에서든; 클릭해서 고를 수도 있습니다",
   "A new name for this part:": "이 부품의 새 이름:",
   "A picture the model saw": "모델이 본 그림",
   "A scan is finished": "스캔이 완료되었습니다",

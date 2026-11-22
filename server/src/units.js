@@ -68,6 +68,9 @@ export function unitsFromHeader(file) {
 export function chooseUnits(file, chosen) {
   if (path.extname(file).toLowerCase() === '.3mf') return { units: 'mm', from: 'the 3MF file declares its own unit' }
   if (path.extname(file).toLowerCase() === '.ptx') return { units: 'm', from: 'a PTX file is in metres' }
+  // Read into metres by their readers (las.js turns feet to metres; E57 is metres by its standard).
+  if (/^\.(las|laz)$/i.test(path.extname(file))) return { units: 'm', from: 'a LAS file is in metres, or feet its coordinate system names (turned to metres)' }
+  if (path.extname(file).toLowerCase() === '.e57') return { units: 'm', from: 'an E57 file is in metres' }
   if (UNITS.includes(chosen)) return { units: chosen, from: 'as chosen' }
   const said = unitsFromHeader(file)
   if (said) return { units: said, from: "the file's header" }

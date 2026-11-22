@@ -95,7 +95,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   missing or noisy ("this face reads noisy: shiny? a light coat of spray helps")
   with the spray setting one click away.
 - **B6 · More point cloud formats · Simple · M · P3.** E57 and LAS from
-  long-range scanners. Needs a reader: ask before adding a dependency.
+  long-range scanners. Done (22 November), readers written in, no dependency;
+  LAZ still refused.
 
 ## C. The page, from simple to deep
 

@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 export const MESH_EXT = new Set(['stl', 'ply', 'obj', '3mf', 'step', 'stp'])
-export const CLOUD_EXT = new Set(['asc', 'xyz', 'pts', 'pcd', 'ptx', 'txt'])
+export const CLOUD_EXT = new Set(['asc', 'xyz', 'pts', 'pcd', 'ptx', 'txt', 'las', 'laz', 'e57'])
 export const SIDECAR_EXT = new Set(['mtl', 'png', 'jpg', 'jpeg', 'bmp', 'webp'])
 export const ACCEPTED_EXT = new Set([...MESH_EXT, ...CLOUD_EXT, ...SIDECAR_EXT])
 

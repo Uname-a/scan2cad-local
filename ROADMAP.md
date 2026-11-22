@@ -1,0 +1,233 @@
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+# Scan2CAD Local: the road after 0.10.0
+
+Written 22 November 2026, after 0.10.0. What to build next so the app makes
+more of the part by itself, stays easy for someone who only wants a STEP, and
+goes as deep as an engineer wants: against the scan-to-CAD programs people buy,
+against your own scan2stl, and against what users of these programs keep asking
+for. Nothing here is built yet; it is the list and the order.
+
+**What it rests on.** The app as of 0.10.0 (`FEATURES.md`), `PLAN.md`'s open
+items, Banana Scan's tools as pinned (`engine.json`), scan2stl's README and TODO
+(read, not changed), and published feature pages for Geomagic Design X,
+QuickSurface and Revo Design (sources at the end). The search for forum
+threads on what users want (Reddit and the like) found almost none, so section
+E leans on vendor and reseller pages and on what reviews say about them, not
+on a survey of users: read it as likely, not measured.
+
+**How each item is marked.**
+- Level: **Simple** (shown to everyone, no setup), **Engineer** (Engineer
+  level or a menu), **Both**, or **Agent** (the MCP tools and the command line).
+- Size: **S** a day or less, **M** a few days, **L** a week or more, **Engine**
+  needs a Banana Scan pull request first (you merge those).
+- Priority: **P1** next, **P2** soon, **P3** when convenient.
+
+The rule for every item: Simple gets the result with no new question, or one
+question with a sensible default; the controls behind it are in Engineer, the
+agent tools and the command line. Nothing is taken out of Engineer.
+
+---
+
+## A. The app making the part by itself
+
+- **A1 · Regions · Both · M · P1.** Segment the scan into planes, cylinders,
+  cones, spheres and freeform, as Design X's automatic regions and QuickSurface's
+  primitive extraction do. Show them coloured in the 3D view (Engineer: a Regions
+  tool; Simple: nothing new). The built-in route and the AI model's brief use
+  them: a cylinder region is a hole or a boss with its axis and size, a plane
+  region a face to sketch on or to drill into. Banana Scan's `scan_segment`
+  already finds curved runs; it needs the planes and the classes. Click a
+  region in Engineer → "Make a feature here" (hole, boss, plane cut).
+- **A2 · Patterns and mirror as features · Both · M · P1.** 0.10.0 names hole
+  patterns in the report; build them as one hole and a pattern feature, its
+  count and pitch as parameters (Revo Design Pro, Design X). The same for a
+  mirror: find the part's symmetry plane (the engine has `align_symmetry`),
+  build half, mirror it, and say so. Fewer features, numbers that mean
+  something ("6 holes on a Ø80 circle").
+- **A3 · Draft on walls · Both · M · P2.** The built-in route drafts pocket
+  walls (0.8.1); do the same for outer walls of cast and moulded parts with
+  Banana Scan's `draft` feature, its angle read off the scan.
+- **A4 · Sheet metal, flat pattern · Both · Engine + M · P1.** The 0.10.0
+  attempt showed flatten needs one whole skin of the sheet. Engine: a
+  "flatten the skin of a sheet" that grows the region from a seed across bends
+  and stops at the thickness edges. App: the flat pattern as DXF, its bend
+  lines and the K-factor said, for any part the scan check calls sheet.
+  Revo Design Pro's flatten; scan2stl's cutter-ready DXF (below, D4).
+- **A5 · Gears · Both · M · P2.** An involute gear read off the scan: tooth
+  count, module, pressure angle, helix (scan2stl's gear fit, here in 3D), built
+  as a gear feature with those numbers as parameters, broken teeth rebuilt from
+  the rest. The bench gear sits at 12 % now.
+- **A6 · Freeform where profiles stop · Both · Engine · P2.** 0.10.0 tries
+  Banana Scan's automatic surfaces on parts beyond the profiles; on the gear
+  they did not close. Continue the engine work (the bracket is at 72 %), then
+  mix: profiles where they fit, surfaces for the regions they miss, joined.
+- **A7 · Variable rounds and chamfers · Engineer · M · P3.** A round whose
+  radius changes along an edge, read off the scan (Revo Design Pro).
+- **A8 · Seed the model when it pays · Both · S · P2.** Starting the AI model
+  from the built-in part cost six minutes for 10 % fewer turns on the M12.
+  Seed only where the built-in part fits well (over 90 %) and the part is
+  large, and measure on the bench's eight parts before making it the default
+  (about $8 to run).
+
+## B. Getting a good scan in
+
+- **B1 · Scale from one caliper reading · Simple · S · P1.** From scan2stl:
+  pick two points or two hole centres on the scan, type what calipers read,
+  and the scan is rescaled before modelling. One question, asked only when the
+  person wants it; the report says the scale came from them.
+- **B2 · Scanner calibration · Engineer · M · P2.** scan2stl's printed
+  calibration part, for a 3D scanner: print it, measure it, scan it; the app
+  works out the scanner's scale error and corrects later scans from it, per
+  scanner. A known artifact is the one way to catch a scanner that reads 0.3 %
+  long.
+- **B3 · Inspect against a drawing or a CAD part · Both · M · P1.** Drop a
+  STEP beside the scan (or after): the scan is aligned to it and coloured by
+  deviation, with a pass or fail per tolerance (QuickSurface alignment, Design X
+  accuracy analyzer, Revo Measure). Banana Scan has the reference deviation
+  tools (`deviation_open_reference`, `deviation_align`) and GD&T dimensions;
+  the app has the report. For a shop checking parts, this may matter as much as
+  modelling.
+- **B4 · Brush away what is not the part · Engineer · M · P2.** Prepare has a
+  box; add a brush and a lasso to mark putty, clamps or a second part to leave
+  out (Banana Scan marks regions).
+- **B5 · Shiny, dark and thin · Simple · S · P2.** The scan check already finds
+  doubled skins and warps; add the common causes in plain words when a region is
+  missing or noisy ("this face reads noisy: shiny? a light coat of spray helps")
+  with the spray setting one click away.
+- **B6 · More point cloud formats · Simple · M · P3.** E57 and LAS from
+  long-range scanners. Needs a reader: ask before adding a dependency.
+
+## C. The page, from simple to deep
+
+- **C1 · "What is this part for?" · Simple · S · P1.** One optional question
+  on dropping a scan: print a copy, edit it in CAD, check it against a drawing,
+  cut it from sheet. Each sets the outputs and the checks (3MF and threads
+  loosened; the scripts and the tree; B3's inspection; A4's flat pattern),
+  remembered as the default. It is how a first-time user gets the right files
+  without learning the settings.
+- **C2 · See a change before it is made · Both · M · P1.** From scan2stl's
+  assistant: a change asked for (a number, a feature added, a choice
+  switched) shows what it does to the fit before the part is rebuilt and
+  exported, "92.5 % → 93.1 % within ±0.1 mm", with Accept or Undo.
+- **C3 · Live deviation while editing numbers · Engineer · M · P2.** Design X's
+  accuracy analyzer: change a dimension, see the colours move, no rebuild of
+  the exports until Accept.
+- **C4 · A sketch editor · Engineer · L · P2.** The section and its fitted
+  lines over the scan's cut, draggable, with constraints (scan2stl's Edit
+  lines, Design X's mesh sketch); today a sketch's numbers can be changed but
+  not its pieces.
+- **C5 · Versions of a part · Both · M · P2.** Every change kept as a version:
+  a list, back to any, two side by side (the compare view exists for runs).
+- **C6 · The guide in the app · Simple · M · P1.** PLAN UX-7: how to scan
+  for a good result, what "Good match" means, asking for a change, hints,
+  units, the CAD scripts; What's new after an update.
+- **C7 · Keyboard and several parts at once · Engineer · M · P2.** PLAN PRO-1,
+  PRO-2: shortcuts; save the STEPs of several parts to a folder, build them
+  again, a CSV of the results.
+
+## D. Into other programs
+
+- **D1 · SolidWorks and Onshape · Engineer · M · P1.** 0.10.0 writes FreeCAD
+  and Fusion scripts. Add a SolidWorks macro (VBA, the same steps) and an
+  Onshape FeatureScript or API import, for parity with Design X's LiveTransfer
+  and QuickSurface's native SolidWorks files. Run the Fusion script in Fusion
+  once (not yet done) before adding more.
+- **D2 · A Fusion add-in · Engineer · M · P3.** In place of running a script:
+  a Fusion panel that lists your finished parts from the app and builds one,
+  updating it when it changes.
+- **D3 · IGES · Both · Engine · on hold** by your decision (17 Nov).
+- **D4 · Cutter-ready DXF · Both · S · P2.** From scan2stl: a flat part's
+  profile as a DXF with true lines and arcs and layers (outline, openings,
+  counterbores), for laser and waterjet. The built-in route's kept sketch is
+  that profile already.
+- **D5 · scan2stl beside it · Both · L · P3.** scan2stl reads photos and
+  flatbed scans of flat parts; Scan2CAD Local reads 3D scans. Either a "flat
+  part from photos" route here that calls scan2stl's pipeline, or the two
+  apps sharing a part (scan2stl's STEP and DXF opened here for checking).
+  Decide whether they stay apart first.
+- **D6 · One-click setup for your AI agent · Simple · S · P1.** Claude
+  Desktop takes extensions as one file to open; ship Scan2CAD Local's MCP server
+  as one, so Settings says "Open in Claude Desktop" in place of a config entry.
+  Also: the hint and axes tools over MCP.
+- **D7 · Printers and the shop · Simple · S · P3.** Send the 3MF to a printer
+  on the network (OctoPrint, Bambu LAN), beside Open in slicer.
+
+## E. What users of these programs ask for
+
+Read off the vendor pages and the reviews they quote; most of it Scan2CAD Local
+already answers, and what it does not is in the list above.
+
+| Asked for | Where it stands |
+|---|---|
+| Lower price, no subscription | Local, your own model or the built-in route at no cost. Keep it so. |
+| Less to learn than Design X | Simple, the built-in route, Ask for a change; C1 and C6 next. |
+| Editable CAD with history, not dead solids | Feature tree, parameters, FreeCAD and Fusion scripts; D1, D2. |
+| Proof the model matches the scan | Deviation map, bands, inspection PDF; C2, C3 make it live. |
+| Check a part against its CAD | Not yet: B3. |
+| Scans that are hard (shiny, dark, partial) | Scan check, inferred regions, hints; B4, B5. |
+| Organic and cast shapes | AI model; A6 for the rest. |
+| Sheet metal and flat patterns | A4. |
+| Works with any scanner's files | Meshes and point clouds; B6 for E57 and LAS. |
+| Keeps parts private | Everything local; your own agent over MCP. |
+
+## Parity at a glance
+
+| | Design X | QuickSurface | Revo Design | scan2stl | Scan2CAD Local 0.10.0 |
+|---|---|---|---|---|---|
+| Regions / primitives from the scan | yes | yes | yes | — | engine, not shown (A1) |
+| Sketch from a section, auto-fitted | yes | yes | Pro | flat parts | yes, automatic; editing numbers only (C4) |
+| Mesh sketch in 3D | higher tiers | yes | Pro | — | no |
+| Auto surfacing of organic shapes | yes | yes | yes | — | engine, partial (A6) |
+| Patterns, mirror | yes | yes | Pro | repeats for repair | named, not built (A2) |
+| Variable round, chamfer | yes | yes | Pro | rounds, chamfers | constant (A7) |
+| Flatten, sheet metal | yes | — | Pro | — | no (A4) |
+| Live deviation while modelling | yes | yes | yes | against the photo | after each build (C3) |
+| History into another CAD | LiveTransfer | native files | Parasolid | — | FreeCAD, Fusion scripts (D1) |
+| Check against a CAD part | yes | yes | Revo Measure | — | no (B3) |
+| Scale from calipers, calibration | — | — | — | yes | no (B1, B2) |
+| AI modelling, your own agent | — | AI surfacing | announced | assistant | yes |
+| Local, no subscription | perpetual, costly | licence | licence | self-hosted | yes |
+| IGES | yes | yes | yes | — | on hold |
+
+The table is from published pages, not from using the programs; check a row
+against the program itself before relying on it.
+
+## The order
+
+1. **Phase 1 (P1, about two weeks):** B1 scale from calipers, C1 what is this
+   part for, A1 regions, A2 patterns and mirror, B3 inspect against CAD, C2
+   see a change first, D1 SolidWorks macro (after the Fusion script is run once),
+   D6 one-click agent setup, C6 the guide.
+2. **Phase 2 (P2):** A4 flat pattern (engine first), A3 draft, A5 gears, B2
+   calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
+   sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
+   A8 measured on the bench.
+3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
+   D2 Fusion add-in, D5 scan2stl, D7 printers.
+4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
+   PRO-3, PRO-4, QA-2, QA-3) and REL-1, which still waits on where updates come
+   from.
+
+## Decisions for you
+
+1. **scan2stl and Scan2CAD Local:** kept apart, ideas only (as with
+   PartWeaver), or joined (D5)?
+2. **Which CAD after FreeCAD and Fusion:** SolidWorks, Onshape, Inventor?
+3. **Inspection (B3) as a first-class use** beside modelling: yes or later?
+4. **The bench run for A8** (about $8 with GPT-6.1 Sol): go ahead or not.
+5. **Adding a reader for E57 and LAS** (B6): a dependency, so your call.
+
+## Sources
+
+- [GoEngineer: Geomagic Design X features](https://www.goengineer.com/en-us/blog/geomagic-design-x-features-and-tutorials)
+- [Hexagon: Geomagic Design X](https://hexagon.com/fi/products/geomagic-design-x)
+- [MatterHackers: Design X plans compared](https://www.matterhackers.com/store/l/geomagic-design-x-software/sk/MPEWMVLJ)
+- [3D Wonders: Design X, from entry level to pro](https://3dwonders.com/blogs/guides/a-complete-guide-to-geomagic-design-x-reverse-engineering-software-from-entry-level-to-pro)
+- [3D Wonders: QuickSurface in 2026](https://3dwonders.com/blogs/case-studies/how-reverse-engineering-with-3d-scanning-quicksurface-works-in-2026)
+- [Siemens: QuickSurface integrates Parasolid](https://blogs.sw.siemens.com/plm-components/quicksurface-integrates-siemens-parasolid-3d-scan-to-cad-and-beyond/)
+- [Revopoint: Revo Design](https://www.revopoint3d.com/pages/revodesign)
+- [MatterHackers: Revo Design Pro](https://www.matterhackers.com/store/l/revo-design-advanced-cad-software-for-reverse-engineering/sk/MPMSRKER)
+- [80.lv: MIRACO 2 and automated scan-to-CAD](https://80.lv/articles/revopoint-s-miraco-2-combines-portable-3d-scanning-with-automated-scan-to-cad)
+- [GoMeasure3D: affordable scan-to-CAD tools](https://gomeasure3d.com/blog/3-affordable-scan-to-cad-tools-not-just-for-cad-specialist/)
+- [AlternativeTo: Geomagic Design X](https://alternativeto.net/software/geomagic-design-x)
+- scan2stl's README and TODO, at github.com/Uname-a/scan2stl (private).

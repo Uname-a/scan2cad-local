@@ -36,6 +36,7 @@ files:
   - update-keys.json
   - package.json
   - build/icon.png
+  - build/tray.ico
 extraResources:
   - from: ../server
     to: server

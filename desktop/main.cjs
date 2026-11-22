@@ -384,14 +384,27 @@ function updateTray(force = false) {
   )
 }
 
+/**
+ * The tray's picture. On Windows, build/tray.ico (build/make-tray-icon.cjs):
+ * the app's icon at every size the notification area asks for at each display
+ * scale, given by its path so Windows picks the size it needs — as it does
+ * for the app's icon on the taskbar — rather than stretching a 16 or 32 px
+ * picture at 125 or 150 %. Elsewhere, the PNG scaled to 16 and 32 px.
+ */
+const trayIco = path.join(__dirname, 'build', 'tray.ico')
+function trayImage() {
+  if (process.platform === 'win32' && fs.existsSync(trayIco)) return trayIco
+  const big = nativeImage.createFromPath(icon)
+  const img = big.resize({ width: 16, height: 16, quality: 'best' })
+  img.addRepresentation({ scaleFactor: 2, width: 32, height: 32, buffer: big.resize({ width: 32, height: 32, quality: 'best' }).toPNG() })
+  return img
+}
+
 /** The icon in the tray, where this desktop has one (tray.cjs trayWanted). */
 function createTray() {
   if (tray || setupMode || !trayWanted(process.platform, process.env)) return
   try {
-    const big = nativeImage.createFromPath(icon)
-    const img = big.resize({ width: 16, height: 16, quality: 'best' })
-    img.addRepresentation({ scaleFactor: 2, width: 32, height: 32, buffer: big.resize({ width: 32, height: 32, quality: 'best' }).toPNG() })
-    tray = new Tray(img)
+    tray = new Tray(trayImage())
     // A click on the icon brings the window up; the menu is on a right-click (on Linux, on any click).
     tray.on('click', () => showMainWindow())
     tray.on('double-click', () => showMainWindow())

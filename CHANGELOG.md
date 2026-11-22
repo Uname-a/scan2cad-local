@@ -65,6 +65,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   `scan2cad_report` reads its report.
 - **Command line:** `--preset <name>`, `--route builtin` (no AI model,
   nothing spent) and `--json` (a line of JSON per scan, for scripts).
+- **The tray icon looks like the app's** on Windows: it comes at every size
+  the notification area asks for at each display scale, as the taskbar's
+  does, instead of a 16 or 32 px picture Windows stretched at 125 or 150 %.
 - **The inbox's parts copied out** to a folder of your choice as each
   finishes (Settings › Inbox), and **a program of your own run when a part
   finishes** (File › Run a program when a part finishes…, the desktop app

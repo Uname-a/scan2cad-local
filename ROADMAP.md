@@ -67,7 +67,27 @@ agent tools and the command line. Nothing is taken out of Engineer.
   from the built-in part cost six minutes for 10 % fewer turns on the M12.
   Seed only where the built-in part fits well (over 90 %) and the part is
   large, and measure on the bench's eight parts before making it the default
-  (about $8 to run).
+  (about $8 to run). **Measured 22 November: it does not pay, so it stays
+  off.** GPT-6.1 Sol, ±0.1 mm, each part plain and seeded ($8.67 in all):
+
+  | Part | Built-in fit | Plain fit | Seeded fit | Plain $ / min | Seeded $ / min |
+  | --- | --- | --- | --- | --- | --- |
+  | block | 92.5 % | 92.3 % | 92.5 % | 0.58 / 5.3 | 0.56 / 7.7 |
+  | bolt | 58.1 % | 99.8 % | 99.8 % | 0.57 / 10.0 | 0.82 / 13.9 |
+  | bracket | 98 % | 99.7 % | 99.7 % | 0.41 / 5.1 | 0.50 / 7.3 |
+  | flange | 99.4 % | 99.6 % | 99.2 % | 0.52 / 5.7 | 0.64 / 12.8 |
+  | housing | 51 % | 100 % | 100 % | 0.49 / 6.7 | 0.68 / 13.2 |
+  | link | 95.7 % | 98.2 % | 98.3 % | 0.38 / 3.7 | 0.54 / 6.8 |
+  | plate | 99.4 % | 99.5 % | 99.5 % | 0.49 / 6.1 | 0.46 / 7.8 |
+  | shaft | 93.5 % | 98.3 % | 97.2 % | 0.49 / 4.4 | 0.53 / 9.2 |
+  | **all** | | | | **3.93 / 47** | **4.73 / 79** |
+
+  Seeded, the model never fitted better by more than 0.2 %, took 28 more
+  turns in all (372 against 344), cost 20 % more and ran two thirds longer.
+  The rule above does no better: on the six parts
+  whose built-in fit is over 90 %, seeding cost 12 % more and took 70 %
+  longer, the large ones (block, flange, plate) included. The setting stays,
+  off, for an engineer who wants a model to improve on the built-in part.
 
 ## B. Getting a good scan in
 
@@ -205,7 +225,8 @@ against the program itself before relying on it.
 2. **Phase 2 (P2):** A4 flat pattern (engine first), A3 draft, A5 gears, B2
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
-   A8 measured on the bench.
+   A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
+   off), and B6 from phase 3.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,

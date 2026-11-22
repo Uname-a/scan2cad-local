@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Starting the AI model from the built-in part, measured: it stays off.**
+  On the bench's eight parts with GPT-6.1 Sol, a model started from the
+  built-in route's part fitted no better (never more than 0.2 % better, the
+  shaft 1.1 % worse), cost 20 % more and took two thirds longer than one
+  started empty: $4.73 and 79 minutes against $3.93 and 47. Limiting it to
+  parts the built-in route already fits over 90 % did not help. Settings ›
+  "Start the AI model from the built-in route's part" stays, off by default;
+  ROADMAP.md (A8) has each part's numbers.
 - **E57 and LAS point clouds.** Drop an E57 or a LAS from a long-range or
   survey scanner: it is read as any point cloud is, meshed, and modelled or
   checked. The readers are written into the app, with no dependency.

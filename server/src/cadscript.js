@@ -555,8 +555,365 @@ def run(context):
         ui.messageBox('Failed:\n' + traceback.format_exc())
 `
 
-/** Both scripts for a part, from its tree as read off the engine: { freecad, fusion, missed, steps }. */
+// ---- SolidWorks (ROADMAP D1): a VBA module, <part>_solidworks.bas, imported into a new macro and run. Each step is
+// a Sub of its own with its error caught there, numbers in mm (the runner turns them to SolidWorks' metres), so a step
+// SolidWorks refuses stops at its first refusal, is named at the end, and the rest are built.
+
+/** A number as VBA reads it, whatever the locale: a plain decimal. */
+const vb = (v) => {
+  const n = num(v)
+  return Object.is(n, -0) ? '0' : String(n).includes('e') ? n.toFixed(12) : String(n)
+}
+/** A string as VBA writes one. */
+const vbs = (t) => `"${String(t).replace(/"/g, '""').replace(/[\r\n]+/g, ' ')}"`
+/** A parameter's expression as a SolidWorks equation: names quoted, a bare number in mm. */
+const swExpr = (e, names) => {
+  const t = String(e).trim()
+  if (/^-?\d+(\.\d+)?$/.test(t)) return `${t}mm`
+  return t.replace(/[A-Za-z_]\w*/g, (w) => (names.has(w) ? `"${w}"` : w))
+}
+
+/** The SolidWorks macro: main, a Sub per step, then the runner. */
+export function solidworksMacro({ name, steps, missed, parameters }) {
+  const names = new Set(parameters.map((p) => p.name).filter((n) => IDENT.test(n)))
+  // The axis a revolve turns about, drawn into its sketch as a centreline: SolidWorks takes a sketch's one centreline as the axis.
+  const axisOf = new Map(steps.filter((s) => s.kind === 'revolve').map((s) => [s.sketch, s]))
+  const L = []
+  L.push(`' ${String(name).replace(/[\r\n]+/g, ' ')}: the part's feature tree, written by Scan2CAD Local for SOLIDWORKS.`)
+  L.push("' In SOLIDWORKS: Tools > Macro > New, save the macro anywhere, then in the editor File > Import File... this")
+  L.push("' file, and run main (F5). A new part is made with the sketches, extrusions, cuts, revolves, combines, fillets")
+  L.push("' and chamfers in its FeatureManager tree, and the parameters as global variables. The STEP beside this file")
+  L.push("' holds the part whole. Not yet run in SOLIDWORKS by Scan2CAD Local's own checks: what it refuses is listed when it ends.")
+  if (missed.length) L.push(`' Not rebuilt here (the STEP has them): ${missed.join('; ').replace(/[\r\n]+/g, ' ')}.`)
+  L.push('Option Explicit', ...SW_DECLS, '')
+  const subs = []
+  const main = ['Sub main()', '    If Not StartPart() Then Exit Sub']
+  for (const m of missed) main.push(`    Note ${vbs(m)}`)
+  for (const p of parameters) {
+    if (!IDENT.test(p.name)) main.push(`    Note ${vbs(`parameter ${p.name}: not a name SOLIDWORKS takes`)}`)
+    else main.push(`    AddGlobal ${vbs(p.name)}, ${vbs(swExpr(p.expression, names))}`)
+  }
+  steps.forEach((s, i) => {
+    const lines = swLines(s, axisOf.get(s.name))
+    if (!lines) {
+      main.push(`    Note ${vbs(`${s.name}: ${s.kind === 'hole' ? 'a hole (the STEP has it)' : `a ${s.kind} step`}`)}`)
+      return
+    }
+    main.push(`    StepErr = "": Step${i + 1}: Check ${vbs(s.name)}`)
+    subs.push(`Sub Step${i + 1}()`, '    On Error GoTo Refused', ...lines.map((l) => `    ${l}`), '    Exit Sub', 'Refused:', '    StepErr = Err.Description', 'End Sub', '')
+  })
+  main.push(`    Finish ${vbs(name)}`, 'End Sub', '')
+  // CRLF throughout, as the VBA editor writes a module.
+  L.push(...main, ...subs, SW_RUNNER.trimEnd().replace(/\r?\n/g, '\r\n'))
+  return `${L.join('\r\n')}\r\n`
+}
+
+/** One step as the runner's statements, one a line. A sketch's pieces in the part's frame, mm. Null: not built here. */
+function swLines(s, revolve) {
+  if (s.kind === 'sketch') {
+    const n = s.frame.normal.map(Number)
+    const axis = n.findIndex((v) => Math.abs(Math.abs(v) - 1) < 1e-6)
+    const out = [`BeginSketch ${vbs(s.name)}, ${axis}, ${axis >= 0 ? vb(s.frame.origin[axis]) : 0}`]
+    for (const q of s.pieces) {
+      if (q.kind === 'line') out.push(`Ln ${[...q.a, ...q.b].map(vb).join(', ')}`)
+      else if (q.kind === 'circle') out.push(`Ci ${[...q.c, q.r].map(vb).join(', ')}`)
+      else out.push(`Ar ${[...q.a, ...q.b, ...q.m].map(vb).join(', ')}`)
+    }
+    if (revolve) out.push(`Axis ${[...revolve.at.map((v, i) => v - 50 * revolve.dir[i]), ...revolve.at.map((v, i) => v + 50 * revolve.dir[i])].map(vb).join(', ')}`)
+    out.push(`EndSketch ${vbs(s.name)}`)
+    return out
+  }
+  if (s.kind === 'extrude') {
+    if (!['new', 'join', 'cut'].includes(s.op)) return null
+    return [`Extrude ${vbs(s.name)}, ${vbs(s.sketch)}, ${vbs(s.op)}, ${s.symmetric ? 'True' : 'False'}, ${vb(s.total ?? 0)}, ${vb(s.from ?? 0)}, ${vb(s.to ?? 0)}, ${vbs(s.key)}`]
+  }
+  if (s.kind === 'revolve') {
+    if (!['new', 'join', 'cut'].includes(s.op)) return null
+    return [`Revolve ${vbs(s.name)}, ${vbs(s.sketch)}, ${vbs(s.op)}, ${vb(s.angle)}, ${vbs(s.key)}`]
+  }
+  if (s.kind === 'boolean') {
+    if (!['join', 'cut', 'intersect'].includes(s.op)) return null
+    return [`Combine ${vbs(s.name)}, ${vbs(s.op)}, ${vbs(s.body)}, ${vbs(s.tools.join('|'))}`]
+  }
+  if (s.kind === 'fillet' || s.kind === 'chamfer') {
+    return [`${s.kind === 'fillet' ? 'RoundEdges' : 'BevelEdges'} ${vbs(s.name)}, ${vb(s.size)}, ${vbs(s.points.map((p) => p.map(vb).join(' ')).join('|'))}`]
+  }
+  return null
+}
+
+// The module's declarations: VBA takes them only at its top, before any Sub.
+const SW_DECLS = [
+  "' SOLIDWORKS' API works in metres; every number below is in mm, turned to metres by the runner at the end.",
+  'Const MM As Double = 0.001',
+  'Dim swApp As Object',
+  'Dim Part As Object',
+  'Dim MathU As Object',
+  'Dim Planes(2) As Object',
+  'Dim Bodies As Object',
+  'Dim Missed As String',
+  'Dim Sk As Object',
+  'Dim StepErr As String',
+]
+
+const SW_RUNNER = String.raw`' ---- The runner.
+Function StartPart() As Boolean
+    Set swApp = Application.SldWorks
+    Dim tpl As String
+    tpl = swApp.GetUserPreferenceStringValue(8) ' swDefaultTemplatePart
+    Set Part = swApp.NewDocument(tpl, 0, 0, 0)
+    If Part Is Nothing Then
+        MsgBox "No new part could be made: set a default part template in Tools > Options > Default Templates."
+        Exit Function
+    End If
+    Set MathU = swApp.GetMathUtility
+    Set Bodies = CreateObject("Scripting.Dictionary")
+    ' The three default planes, Front (XY), Top (XZ) and Right (YZ), in the tree's order, whatever their names in this language.
+    Dim f As Object, k As Integer
+    Set f = Part.FirstFeature
+    Do While Not f Is Nothing
+        If k > 2 Then Exit Do
+        If f.GetTypeName2 = "RefPlane" Then
+            Set Planes(k) = f
+            k = k + 1
+        End If
+        Set f = f.GetNextFeature
+    Loop
+    StartPart = True
+End Function
+
+Sub Note(t As String)
+    Missed = Missed & vbLf & "- " & t
+End Sub
+
+' After a step: what it was refused, said at the end; a sketch it left open closed.
+Sub Check(what As String)
+    If Len(StepErr) = 0 Then Exit Sub
+    Note what & ": " & StepErr
+    On Error Resume Next
+    Part.SketchManager.AddToDB = False
+    Part.SketchManager.DisplayWhenAdded = True
+    If Not Part.SketchManager.ActiveSketch Is Nothing Then Part.SketchManager.InsertSketch True
+    Set Sk = Nothing
+End Sub
+
+Sub Fail(t As String)
+    Err.Raise vbObjectError + 513, , t
+End Sub
+
+Sub AddGlobal(nm As String, expr As String)
+    On Error GoTo Refused
+    If Part.GetEquationMgr.Add2(-1, """" & nm & """ = " & expr, True) >= 0 Then Exit Sub
+Refused:
+    Note "parameter " & nm & ": SOLIDWORKS refused " & expr
+End Sub
+
+' A sketch on the plane square to an axis (0 X, 1 Y, 2 Z), off it by offset mm.
+Sub BeginSketch(nm As String, axis As Integer, offset As Double)
+    If axis < 0 Then Fail "its plane is not square to an axis"
+    Dim base As Object, plane As Object
+    Set base = Planes(Array(2, 1, 0)(axis))
+    If base Is Nothing Then Fail "the default planes were not found"
+    Part.ClearSelection2 True
+    base.Select2 False, 0
+    If Abs(offset) > 0.000000001 Then
+        ' swRefPlaneReferenceConstraint_Distance (8), flipped (256) for the far side.
+        Set plane = Part.FeatureManager.InsertRefPlane(IIf(offset < 0, 8 Or 256, 8), Abs(offset) * MM, 0, 0, 0, 0)
+        If plane Is Nothing Then Fail "the plane could not be made"
+        Part.ClearSelection2 True
+        plane.Select2 False, 0
+    End If
+    Part.SketchManager.InsertSketch True
+    Set Sk = Part.SketchManager.ActiveSketch
+    If Sk Is Nothing Then Fail "the sketch could not be opened"
+    Part.SketchManager.AddToDB = True
+    Part.SketchManager.DisplayWhenAdded = False
+End Sub
+
+' A point of the part's frame (mm) on the open sketch, metres.
+Function At(x As Double, y As Double, z As Double) As Variant
+    Dim d(2) As Double, p As Object
+    d(0) = x * MM: d(1) = y * MM: d(2) = z * MM
+    Set p = MathU.CreatePoint(d)
+    Set p = p.MultiplyTransform(Sk.ModelToSketchTransform)
+    At = p.ArrayData
+End Function
+
+Sub Ln(x1 As Double, y1 As Double, z1 As Double, x2 As Double, y2 As Double, z2 As Double)
+    Dim a As Variant, b As Variant
+    a = At(x1, y1, z1): b = At(x2, y2, z2)
+    If Part.SketchManager.CreateLine(a(0), a(1), 0, b(0), b(1), 0) Is Nothing Then Fail "a line could not be drawn"
+End Sub
+
+Sub Ci(x As Double, y As Double, z As Double, r As Double)
+    Dim c As Variant
+    c = At(x, y, z)
+    If Part.SketchManager.CreateCircleByRadius(c(0), c(1), 0, r * MM) Is Nothing Then Fail "a circle could not be drawn"
+End Sub
+
+' An arc from a to b through m.
+Sub Ar(ax As Double, ay As Double, az As Double, bx As Double, by As Double, bz As Double, mx As Double, my As Double, mz As Double)
+    Dim a As Variant, b As Variant, m As Variant
+    a = At(ax, ay, az): b = At(bx, by, bz): m = At(mx, my, mz)
+    If Part.SketchManager.Create3PointArc(a(0), a(1), 0, b(0), b(1), 0, m(0), m(1), 0) Is Nothing Then Fail "an arc could not be drawn"
+End Sub
+
+' A revolve's axis, as the sketch's one centreline.
+Sub Axis(x1 As Double, y1 As Double, z1 As Double, x2 As Double, y2 As Double, z2 As Double)
+    Dim a As Variant, b As Variant
+    a = At(x1, y1, z1): b = At(x2, y2, z2)
+    If Part.SketchManager.CreateCenterLine(a(0), a(1), 0, b(0), b(1), 0) Is Nothing Then Fail "the axis could not be drawn"
+End Sub
+
+Sub EndSketch(nm As String)
+    Part.SketchManager.AddToDB = False
+    Part.SketchManager.DisplayWhenAdded = True
+    Part.SketchManager.InsertSketch True
+    Set Sk = Nothing
+    Part.FeatureByPositionReverse(0).Name = nm
+End Sub
+
+Sub SelectSketch(nm As String)
+    Part.ClearSelection2 True
+    If Not Part.Extension.SelectByID2(nm, "SKETCH", 0, 0, 0, False, 0, Nothing, 0) Then Fail "its sketch " & nm & " is not there"
+End Sub
+
+' The body a feature made, named, for the steps after it.
+Sub Keep(f As Object, nm As String, key As String)
+    Dim faces As Variant, b As Object
+    faces = f.GetFaces
+    If IsEmpty(faces) Then Exit Sub
+    Set b = faces(0).GetBody
+    If b Is Nothing Then Exit Sub
+    b.Name = nm
+    If Bodies.Exists(key) Then Bodies.Remove key
+    Bodies.Add key, nm
+End Sub
+
+Function BodyNamed(key As String) As Object
+    If Not Bodies.Exists(key) Then Fail "its body is not there"
+    Dim all As Variant, i As Integer
+    all = Part.GetBodies2(0, False)
+    For i = 0 To UBound(all)
+        If all(i).Name = Bodies(key) Then
+            Set BodyNamed = all(i)
+            Exit Function
+        End If
+    Next
+    Fail "its body is not there"
+End Function
+
+' An extrusion of a sketch along its normal, from..upto mm off its plane (or total, both ways); op new, join or cut.
+Sub Extrude(nm As String, sketch As String, op As String, symmetric As Boolean, total As Double, from As Double, upto As Double, key As String)
+    SelectSketch sketch
+    Dim t1 As Long, d1 As Double, t0 As Long, off As Double, f As Object
+    If symmetric Then
+        t1 = 6: d1 = total * MM ' swEndCondMidPlane
+    Else
+        t1 = 0: d1 = (upto - from) * MM ' swEndCondBlind
+        If Abs(from) > 0.000000001 Then t0 = 3: off = Abs(from) * MM ' swStartOffset
+    End If
+    If d1 <= 0 Then Fail "its depth is not above 0"
+    If op = "cut" Then
+        Set f = Part.FeatureManager.FeatureCut4(True, False, False, t1, 0, d1, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, False, False, False, t0, off, from < 0, False)
+    Else
+        Set f = Part.FeatureManager.FeatureExtrusion3(True, False, False, t1, 0, d1, 0, False, False, False, False, 0, 0, False, False, False, False, op = "join", True, True, t0, off, from < 0)
+    End If
+    If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+    If op = "new" Then Keep f, nm, key
+End Sub
+
+Sub Revolve(nm As String, sketch As String, op As String, angleDeg As Double, key As String)
+    SelectSketch sketch
+    Dim f As Object
+    Set f = Part.FeatureManager.FeatureRevolve2(True, True, False, op = "cut", False, False, 0, 0, angleDeg * 3.14159265358979 / 180, 0, False, False, 0, 0, 0, 0, 0, op = "join", True, True)
+    If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+    If op = "new" Then Keep f, nm, key
+End Sub
+
+' Bodies combined: the first kept, the tools taken into it (swBodyOperationType: add 15903, cut 15902, common 15901).
+Sub Combine(nm As String, op As String, body As String, tools As String)
+    Dim target As Object, parts() As String, list() As Object, i As Integer, f As Object
+    Set target = BodyNamed(body)
+    parts = Split(tools, "|")
+    ReDim list(UBound(parts))
+    For i = 0 To UBound(parts)
+        Set list(i) = BodyNamed(parts(i))
+    Next
+    Set f = Part.FeatureManager.InsertCombineFeature(IIf(op = "join", 15903, IIf(op = "cut", 15902, 15901)), target, list)
+    If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+    For i = 0 To UBound(parts)
+        If Bodies.Exists(parts(i)) Then Bodies.Remove parts(i)
+    Next
+End Sub
+
+' The edges of the part nearest each point (mm), within 0.1 mm, selected for a fillet or chamfer.
+Sub PickEdges(points As String)
+    Part.ClearSelection2 True
+    Dim pts() As String, xyz() As String, i As Integer, j As Integer, b As Integer, n As Integer
+    Dim all As Variant, edges As Variant, best As Object, bestD As Double, c As Variant, d As Double, p(2) As Double
+    Dim sel As Object
+    Set sel = Part.SelectionManager.CreateSelectData
+    all = Part.GetBodies2(0, False)
+    pts = Split(points, "|")
+    For i = 0 To UBound(pts)
+        xyz = Split(pts(i), " ")
+        For j = 0 To 2
+            p(j) = Val(xyz(j)) * MM
+        Next
+        Set best = Nothing: bestD = 1E+30
+        For b = 0 To UBound(all)
+            edges = all(b).GetEdges
+            If Not IsEmpty(edges) Then
+                For j = 0 To UBound(edges)
+                    c = edges(j).GetClosestPointOn(p(0), p(1), p(2))
+                    d = Sqr((c(0) - p(0)) ^ 2 + (c(1) - p(1)) ^ 2 + (c(2) - p(2)) ^ 2)
+                    If d < bestD Then bestD = d: Set best = edges(j)
+                Next
+            End If
+        Next
+        If Not best Is Nothing Then
+            If bestD <= 0.0001 Then
+                If best.Select4(True, sel) Then n = n + 1
+            End If
+        End If
+    Next
+    If n = 0 Then Fail "no edge of the part where it was"
+End Sub
+
+Sub RoundEdges(nm As String, r As Double, points As String)
+    PickEdges points
+    Dim f As Object, radii As Variant, dist2 As Variant, rho As Variant, setBack As Variant, pts As Variant, ptDist2 As Variant, ptRho As Variant
+    ' A constant radius, tangent edges taken with them (195), as SOLIDWORKS records a fillet.
+    Set f = Part.FeatureManager.FeatureFillet3(195, r * MM, 0, 0, 0, 0, 0, radii, dist2, rho, setBack, pts, ptDist2, ptRho)
+    If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+End Sub
+
+Sub BevelEdges(nm As String, d As Double, points As String)
+    PickEdges points
+    Dim f As Object
+    ' This distance at 45° (swChamferAngleDistance), tangent edges taken with it, as SOLIDWORKS records a chamfer.
+    Set f = Part.FeatureManager.InsertFeatureChamfer(4, 1, d * MM, 3.14159265358979 / 4, 0, 0, 0, 0)
+    If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+End Sub
+
+Sub Finish(nm As String)
+    Part.ClearSelection2 True
+    Part.ForceRebuild3 False
+    Part.ViewZoomtofit2
+    Dim said As String
+    said = nm & ": built from its feature tree."
+    If Len(Missed) > 0 Then said = said & vbLf & vbLf & "Not rebuilt here (the STEP has them):" & Missed
+    MsgBox said
+End Sub
+`
+
+/** The scripts for a part, from its tree as read off the engine: { freecad, fusion, solidworks, missed, steps }. */
 export function cadScripts(name, tree) {
   const plan = scriptPlan(tree)
-  return { freecad: freecadMacro({ name, ...plan }), fusion: fusionScript({ name, ...plan }), missed: plan.missed, steps: plan.steps.length }
+  return { freecad: freecadMacro({ name, ...plan }), fusion: fusionScript({ name, ...plan }), solidworks: solidworksMacro({ name, ...plan }), missed: plan.missed, steps: plan.steps.length }
 }

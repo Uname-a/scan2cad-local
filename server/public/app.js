@@ -1759,10 +1759,12 @@ const FILE_RANK = (f) =>
                 ? 6
                 : /_cut\.dxf$/i.test(f.name)
                   ? 7
-                  : WORKING
+                  : /_solidworks\.bas$/i.test(f.name)
+                    ? 8
+                    : WORKING
 /** The rank of the app's own working files, shown in Engineer only. */
-const WORKING = 8
-const FILE_KIND = [mark('CAD model'), mark('for 3D printing'), mark('for slicers, in millimetres'), mark('inspection report'), mark('report, as text'), mark('editable in FreeCAD: run as a macro'), mark('editable in Fusion: run as a script'), mark('outline to cut, for laser or waterjet'), mark('working file')]
+const WORKING = 9
+const FILE_KIND = [mark('CAD model'), mark('for 3D printing'), mark('for slicers, in millimetres'), mark('inspection report'), mark('report, as text'), mark('editable in FreeCAD: run as a macro'), mark('editable in Fusion: run as a script'), mark('outline to cut, for laser or waterjet'), mark('editable in SOLIDWORKS: import as a macro'), mark('working file')]
 /** What the part is for (server settings pipeline.purpose) puts its file first, on the Save button: the 3MF to print, the DXF to cut, the report of a check. */
 const LEAD = { print: 2, sheet: 7, inspect: 3 }
 const SAVE_WORDS = { 0: mark('Save STEP'), 2: mark('Save 3MF'), 3: mark('Save the report'), 7: mark('Save DXF') }
@@ -1784,7 +1786,7 @@ function renderFiles(job, files) {
   // Two files of a kind (a broken part's piece and whole): named, not described.
   const same = (f) => rest.filter((g) => FILE_RANK(g) === FILE_RANK(f)).length > 1
   // The type, short: the engine's project file (.bananascan) is a "Project", whose full name shows beside it (AUDIT U16).
-  const ext = (n) => (/\.bananascan$/i.test(n) ? t('Project') : /\.FCMacro$/i.test(n) ? 'FreeCAD' : /_fusion\.py$/i.test(n) ? 'Fusion' : (n.match(/\.(\w+)$/)?.[1] ?? '').toUpperCase())
+  const ext = (n) => (/\.bananascan$/i.test(n) ? t('Project') : /\.FCMacro$/i.test(n) ? 'FreeCAD' : /_fusion\.py$/i.test(n) ? 'Fusion' : /_solidworks\.bas$/i.test(n) ? 'SOLIDWORKS' : (n.match(/\.(\w+)$/)?.[1] ?? '').toUpperCase())
   const items = rest.map(
     (f) =>
       `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" class="${FILE_RANK(f) === WORKING ? 'eng' : ''}" title="${esc(f.name)}" data-file="${esc(f.name)}"><span class="ext">${esc(ext(f.name))}</span><span>${esc(same(f) || FILE_RANK(f) === WORKING ? f.name : t(FILE_KIND[FILE_RANK(f)]))}</span><span class="size">${fmtSize(f.size)}</span></a>`,

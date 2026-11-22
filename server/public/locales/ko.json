@@ -1214,5 +1214,6 @@
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "부품의 STEP을 함께 넣으면 스캔을 CAD 부품과 대조합니다",
   "outline to cut, for laser or waterjet": "절단 윤곽(레이저·워터젯용)",
   "pass at {pct} % of the scan within ±{T} mm": "스캔의 {pct} %가 ±{T} mm 이내면 합격",
-  "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "{n}개 점 대응. 스캔을 그 좌표로 옮겼으므로 여기의 위치는 도면상의 위치입니다"
+  "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "{n}개 점 대응. 스캔을 그 좌표로 옮겼으므로 여기의 위치는 도면상의 위치입니다",
+  "editable in SOLIDWORKS: import as a macro": "SOLIDWORKS에서 편집 가능: 매크로로 가져오기"
 }

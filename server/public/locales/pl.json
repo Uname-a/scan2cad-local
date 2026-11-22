@@ -1310,5 +1310,6 @@
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "Ze STEP części obok skan zostanie zamiast tego sprawdzony względem części CAD",
   "outline to cut, for laser or waterjet": "kontur do wycięcia, do lasera lub strumienia wody",
   "pass at {pct} % of the scan within ±{T} mm": "zgodny od {pct} % skanu w granicach ±{T} mm",
-  "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "{n} dopasowanych punktów; skan przeniesiono do jej współrzędnych, więc miejsca tutaj są tam, gdzie ma je rysunek"
+  "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "{n} dopasowanych punktów; skan przeniesiono do jej współrzędnych, więc miejsca tutaj są tam, gdzie ma je rysunek",
+  "editable in SOLIDWORKS: import as a macro": "do edycji w SOLIDWORKS: zaimportuj jako makro"
 }

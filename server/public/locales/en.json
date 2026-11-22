@@ -998,6 +998,7 @@
   "e.g. machined, cast, printed": "e.g. machined, cast, printed",
   "editable in FreeCAD: run as a macro": "editable in FreeCAD: run as a macro",
   "editable in Fusion: run as a script": "editable in Fusion: run as a script",
+  "editable in SOLIDWORKS: import as a macro": "editable in SOLIDWORKS: import as a macro",
   "encrypted by the system": "encrypted by the system",
   "encrypted by {vault}": "encrypted by {vault}",
   "every file, in one zip": "every file, in one zip",

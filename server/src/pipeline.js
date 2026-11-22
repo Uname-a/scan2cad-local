@@ -1280,14 +1280,15 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
       if (s.steps) {
         fs.writeFileSync(path.join(outDir, `${cad}_freecad.FCMacro`), s.freecad)
         fs.writeFileSync(path.join(outDir, `${cad}_fusion.py`), s.fusion)
-        result.cadScripts = { freecad: `${cad}_freecad.FCMacro`, fusion: `${cad}_fusion.py`, steps: s.steps, missed: s.missed }
-        log(`Scripts for FreeCAD and Fusion: ${s.steps} steps of the feature tree${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
+        fs.writeFileSync(path.join(outDir, `${cad}_solidworks.bas`), s.solidworks)
+        result.cadScripts = { freecad: `${cad}_freecad.FCMacro`, fusion: `${cad}_fusion.py`, solidworks: `${cad}_solidworks.bas`, steps: s.steps, missed: s.missed }
+        log(`Scripts for FreeCAD, Fusion and SOLIDWORKS: ${s.steps} steps of the feature tree${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
       }
     } catch (err) {
       if (err.code === 'cancelled') throw err
       log(`The feature tree could not be written for FreeCAD and Fusion: ${err.message}`)
     }
-    dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl, result.cadScripts?.freecad, result.cadScripts?.fusion])
+    dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl, result.cadScripts?.freecad, result.cadScripts?.fusion, result.cadScripts?.solidworks])
     if (exportStl) {
       // ---- verify, independently of the engine
       stage('verify', 95)

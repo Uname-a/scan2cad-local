@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **SOLIDWORKS too.** Each part now comes with `<part>_solidworks.bas`
+  beside its FreeCAD macro and Fusion script. Import it into a new macro in
+  SOLIDWORKS and run it: a new part is built from the same feature tree, with
+  its sketches, extrusions and cuts, revolves, combines, fillets and
+  chamfers, and its parameters as global variables. Each step is its own
+  Sub: a step SOLIDWORKS refuses is listed when it ends, and the rest are
+  built. Holes along a measured axis are left to the STEP, as in Fusion.
+  **Not yet run in SOLIDWORKS:** there is no SOLIDWORKS here to try it. The
+  macro is written to the calls SOLIDWORKS records, and its shape is checked
+  (every block closed, declarations first, CRLF), but the first run in
+  SOLIDWORKS is the real test. The Fusion script has not been run in Fusion
+  yet either.
 - **Holes that repeat are made an exact pattern.** In the built-in route, the
   circles of a kept sketch that repeat (on a bolt circle, in a row, or now in
   a grid) are moved onto the exact pattern their mean describes, all one

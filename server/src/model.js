@@ -191,6 +191,36 @@ export async function readModel(call) {
  * are made — parameters, then features, then sketch dimensions, one update
  * per sketch — or throws with every problem.
  */
+/** The features a person can add by hand, and what their size is. */
+export const ADD_KINDS = { fillet: { label: 'A round', word: 'Round', size: 'radius' }, chamfer: { label: 'A chamfer', word: 'Chamfer', size: 'distance' }, hole: { label: 'A hole', word: 'Hole', size: 'diameter' } }
+
+/** A free name for a feature added by hand: "Round R1 (by hand)", "Hole Ø6 (by hand 2)". */
+export function addName(tree, kind, size, also = []) {
+  const n = Number(size.toFixed(3))
+  const base = `${ADD_KINDS[kind].word} ${kind === 'fillet' ? 'R' : kind === 'chamfer' ? 'C' : 'Ø'}${n}`
+  const taken = new Set([...(tree?.features ?? []).map((f) => f.name), ...also.map((a) => a.name)])
+  for (let k = 1; ; k++) {
+    const name = `${base} (by hand${k > 1 ? ` ${k}` : ''})`
+    if (!taken.has(name)) return name
+  }
+}
+
+/** The flat face of a body a point lies on (within 0.05 mm of its plane), the nearest by centroid: its index, or null. */
+export function planeFaceAt(faces, at) {
+  let best = null
+  for (const f of faces ?? []) {
+    if (f.kind !== 'plane' || !Array.isArray(f.normal) || !Array.isArray(f.centroid ?? f.center)) continue
+    const c = f.centroid ?? f.center
+    const d = [0, 1, 2].map((k) => at[k] - c[k])
+    const len = Math.hypot(...f.normal) || 1
+    const off = Math.abs((d[0] * f.normal[0] + d[1] * f.normal[1] + d[2] * f.normal[2]) / len)
+    if (off > 0.05) continue
+    const far = Math.hypot(...d)
+    if (!best || far < best.far) best = { index: f.index ?? f.face, far }
+  }
+  return best && Number.isInteger(best.index) ? best.index : null
+}
+
 export function planEdits(tree, edits) {
   if (!Array.isArray(edits) || edits.length === 0) throw new Error('No changes to make.')
   if (edits.length > 200) throw new Error('Too many changes at once.')
@@ -198,6 +228,7 @@ export function planEdits(tree, edits) {
   const params = []
   const features = []
   const sketches = new Map()
+  const adds = []
   for (const e of edits) {
     if (e?.type === 'parameter') {
       const p = tree.parameters.find((x) => x.id === e.id)
@@ -223,10 +254,20 @@ export function planEdits(tree, edits) {
         if (!sketches.has(f.id)) sketches.set(f.id, { id: f.id, name: f.name, dimensions: [] })
         sketches.get(f.id).dimensions.push({ id: d.id, label: d.label, value })
       }
+    } else if (e?.type === 'add') {
+      // A feature added by hand (the results page's Add a feature): a round or chamfer on the edge through a point, a hole into the face at it.
+      const at = Array.isArray(e.at) && e.at.length === 3 && e.at.every(Number.isFinite) ? e.at.map(Number) : null
+      const size = Number(e.size)
+      const depth = e.depth == null ? null : Number(e.depth)
+      if (!ADD_KINDS[e.kind]) problems.push('Add a round, a chamfer or a hole.')
+      else if (!at) problems.push('Pick where it goes on the part.')
+      else if (!(size > 0) || size > 500) problems.push(`${ADD_KINDS[e.kind].label}: a size above 0 mm.`)
+      else if (depth !== null && !(depth > 0)) problems.push('A hole: a depth above 0 mm, or none to drill through.')
+      else adds.push({ kind: e.kind, at, size, depth, name: addName(tree, e.kind, size, adds) })
     } else problems.push('An unknown kind of change.')
   }
   if (problems.length) throw new Error(problems.join(' '))
-  return { params, features, sketches: [...sketches.values()] }
+  return { params, features, sketches: [...sketches.values()], adds }
 }
 
 /**
@@ -254,6 +295,30 @@ export async function applyEdits(call, plan) {
       done.push(`${f.name}: ${d.label} ${d.value}`)
     }
     await call('reverse_feature_update', { feature: s.id, set: { sketch } })
+  }
+  // Features added by hand, on the part's one closed body: a round or chamfer on the edge passing within 1 mm of the
+  // point, a hole square into the flat face the point is on. One the kernel will not build is taken off and said.
+  if (plan.adds?.length) {
+    const bodies = (await call('reverse_body_check', {})).json?.bodies ?? []
+    const body = bodies.find((b) => b.closed && (Number(b.solids) || 1) >= 1)?.name
+    if (!body) throw new Error('The part has no closed body to add a feature to.')
+    for (const a of plan.adds) {
+      let feature
+      if (a.kind === 'hole') {
+        const faces = (await call('reverse_body_describe', { body, edges: false, where: { kind: 'plane' } })).json?.bodies?.flatMap((b) => b.faceList ?? [])
+        const face = planeFaceAt(faces, a.at)
+        if (face === null) throw new Error(`${a.name}: the point picked is not on a flat face of the part — pick the face to drill into.`)
+        feature = { kind: 'hole', name: a.name, body, axis: { kind: 'point', face, at: a.at }, radius: a.size / 2, ...(a.depth ? { depth: a.depth } : {}) }
+      } else {
+        feature = { kind: a.kind, name: a.name, body, edges: [{ through: { at: a.at, within: 1 } }], [ADD_KINDS[a.kind].size]: a.size }
+      }
+      const r = await call('reverse_feature_add', { feature, detail: 'none' })
+      if ((r.json?.status ?? 'ok') !== 'ok') {
+        await call('reverse_feature_remove', { feature: a.name, detail: 'none' }).catch(() => {})
+        throw new Error(`${a.name} could not be built there${r.json?.error ? `: ${r.json.error}` : ''} — ${a.kind === 'hole' ? 'pick a flat face' : 'pick nearer the edge'}, or a smaller size.`)
+      }
+      done.push(`added ${a.name}${a.kind === 'hole' ? (a.depth ? `, ${a.depth} mm deep` : ', through') : ''}`)
+    }
   }
   return done
 }

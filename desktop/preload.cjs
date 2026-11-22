@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('scan2cad', {
   openJobFolder: (id) => ipcRenderer.invoke('open-job-folder', String(id)),
   openInbox: () => ipcRenderer.invoke('open-inbox'),
   showEngine: () => ipcRenderer.invoke('show-engine'),
+  hideEngine: () => ipcRenderer.invoke('hide-engine'),
   slicers: () => ipcRenderer.invoke('slicers'),
   openInSlicer: (id, file, slicer) => ipcRenderer.invoke('open-in-slicer', String(id), String(file), String(slicer)),
   cadApps: () => ipcRenderer.invoke('cad-apps'),

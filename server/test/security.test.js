@@ -147,7 +147,7 @@ test('Back to defaults (PLAN UX-9): every setting as the app came, but what the 
   assert.equal(d.llm.provider, 'openai')
   assert.equal(d.llm.model, 'gpt-x')
   assert.equal(d.pipeline.useLlm, true)
-  assert.deepEqual(d.inbox, { enabled: false, folder: '/scans' })
+  assert.deepEqual(d.inbox, { enabled: false, folder: '/scans', results: '' })
   assert.equal(d.presets[0].name, 'Cast')
   assert.equal(d.report.company, 'Northfield')
   assert.equal(d.ui.language, 'de')

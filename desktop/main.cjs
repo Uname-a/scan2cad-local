@@ -19,6 +19,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
+const { commandFor, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
 const { linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
 const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
@@ -631,6 +632,45 @@ function notifyJobs(jobs) {
   })
 }
 
+/** Where the program run when a part finishes is kept: beside the app's own settings, out of the service's reach. */
+const onFinishFile = () => path.join(app.getPath('userData'), 'on-finish.json')
+
+async function pickOnFinish() {
+  const was = readOnFinish(onFinishFile())
+  const r = await dialog.showOpenDialog(mainWin ?? undefined, {
+    title: t('Run a program when a part finishes'),
+    message: t('It is run with the part\'s folder, its job id, how it came out and its name.'),
+    defaultPath: was?.program,
+    properties: ['openFile'],
+  })
+  if (r.canceled || !r.filePaths[0]) return
+  writeOnFinish(onFinishFile(), r.filePaths[0])
+  log(`When a part finishes, ${r.filePaths[0]} is run`)
+  buildMenu()
+}
+
+/** Each part finished, the person's program run (finishcmd.cjs), not waited for; what it writes goes to the log. */
+function runOnFinish(jobs) {
+  const told = new Map()
+  jobs.on((msg) => {
+    if (msg.type !== 'job') return
+    const run = runFor(msg.job, told, process.env.SCANLOCAL_JOBS_DIR)
+    const kept = run && readOnFinish(onFinishFile())
+    if (!kept) return
+    const c = commandFor(kept.program, run.args)
+    try {
+      const child = require('node:child_process').spawn(c.file, c.args, { ...c.options, env: { ...process.env, ...run.env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+      const said = (b) => log(`${path.basename(kept.program)}: ${String(b).trim().slice(0, 500)}`)
+      child.stdout.on('data', said)
+      child.stderr.on('data', said)
+      child.on('error', (err) => log(`${kept.program} could not be run: ${err.message}`))
+      child.on('exit', (code) => log(`${path.basename(kept.program)} ran for ${msg.job.name}: exit ${code}`))
+    } catch (err) {
+      log(`${kept.program} could not be run: ${err.message}`)
+    }
+  })
+}
+
 function buildMenu() {
   const jobsDir = process.env.SCANLOCAL_JOBS_DIR
   const template = [
@@ -639,6 +679,10 @@ function buildMenu() {
       submenu: [
         { label: t('Open inbox folder'), click: () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR) },
         { label: t('Open jobs folder'), click: () => shell.openPath(jobsDir) },
+        { type: 'separator' },
+        // A program of the person's own run when a part finishes (finishcmd.cjs): picked here only, never from a page.
+        { label: t('Run a program when a part finishes…'), click: () => pickOnFinish() },
+        { label: t('Stop running that program'), enabled: Boolean(readOnFinish(onFinishFile())), click: () => (writeOnFinish(onFinishFile(), null), log('No program is run when a part finishes'), buildMenu()) },
         { type: 'separator' },
         { role: 'quit' },
       ],
@@ -873,6 +917,7 @@ handle('updates-cancel-restart', () => {
   return updateView()
 })
 handle('show-engine', () => engineWin?.show())
+handle('hide-engine', () => engineWin?.hide())
 
 // No window of the app asks for a camera, a microphone, the location or the
 // like: every such request is refused (AUDIT S5), all but the few a page uses
@@ -965,6 +1010,7 @@ app.whenReady().then(async () => {
     if (trayStart) log(`Started at login${tray ? ', in the tray' : ''}`)
     if (!hiddenMode && !(trayStart && tray)) createMainWindow(opened.length ? `${svc.url}#job=${opened[opened.length - 1]}` : svc.url)
     notifyJobs(svc.jobs)
+    runOnFinish(svc.jobs)
     startUpdates()
     let queueWas = svc.jobs.queueState()
     svc.jobs.on((msg) => {

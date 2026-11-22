@@ -7,6 +7,7 @@ import { describeHint } from './hints.js'
 import { nameOf } from './standards.js'
 import { reportBrand } from './settings.js'
 import { snapSummary } from './profile.js'
+import { patternWords } from './details.js'
 import { elementWords, pairWords } from './angles.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
@@ -21,6 +22,8 @@ export function renderReport(r, { brand = null } = {}) {
   const words = (s) => (s === 'done' ? 'met' : s === 'target_reached' ? 'target reached, verdict open' : 'not done')
   const verdict = r.status === 'changed' ? 'changed after the build' : words(r.status)
   L.push(`**Verdict: ${verdict}** · route: ${r.route}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
+  // The AI model started from the built-in route's part (pipeline.js seedFromRoute).
+  if (r.seeded) L.push(`The AI model started from the built-in route's part: ${r.seeded.kept}, ${r.seeded.withinT} % of the scan within ±${r.tolerance?.T} mm before it began.`, '')
   if (r.status === 'changed') {
     const s = r.review ?? {}
     L.push(`The part was changed after it was built (see "Changed by hand"): the changes outrank the scan, so it is not judged by it. Against the scan it now reads ${n(s.withinT, 1)} % within ±${n(r.tolerance?.T)} mm — ${words(r.scanVerdict)} by the plan's measure. "Back to the part as built" returns to the build and its own verdict.`, '')
@@ -107,6 +110,12 @@ export function renderReport(r, { brand = null } = {}) {
     const ho = r.profile.holes
     if (ho?.drilled) L.push(ho.kept ? `Holes read off the scan and drilled as deep as it shows them: ${ho.holes.map((h) => `Ø${n(h.diameter, 2)}`).join(', ')} — ${n(ho.withinT, 1)} % within ±T after.` : `Holes read off the scan (${ho.holes.map((h) => `Ø${n(h.diameter, 2)}`).join(', ')}) left off: the part fitted the scan less well with them.`)
     if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map((x) => `R${x.radius} ×${x.edges}`).join(', ')}.`)
+    // Chamfers, threads and repeated holes (details.js).
+    if (r.profile.chamfers?.length) L.push(`Chamfers read off the scan: ${r.profile.chamfers.map((x) => `C${x.distance} ×${x.edges}`).join(', ')}.`)
+    if (r.profile.threads?.length) L.push(`Threads read off the scan, at the standard size each matches: ${r.profile.threads.map((x) => `${x.size}${x.internal ? ' (tapped)' : ''}`).join(', ')}.`)
+    if (r.profile.patterns?.length) L.push(`Holes in a pattern: ${r.profile.patterns.map(patternWords).join('; ')}.`)
+    // A freeform part laid out in surfaces over the whole scan (details.js surfaceBody).
+    if (r.profile.surfaces) L.push(`Beyond the profiles: the part was laid out in surfaces over the whole scan${r.profile.surfaces.cells ? `, ${r.profile.surfaces.cells} cells` : ''}, sewn into a solid — ${n(r.profile.surfaces.withinT, 1)} % within ±T. It has no sketches or dimensions to change.`)
     const dm = r.profile.dimensions
     if (dm) {
       const count = (dm.sketches ?? []).reduce((n, s) => n + (s.dimensions ?? 0), 0)
@@ -116,6 +125,9 @@ export function renderReport(r, { brand = null } = {}) {
     }
     L.push('')
   }
+  // The feature tree as scripts for FreeCAD and Fusion (cadscript.js), and a sheet part's flat pattern (details.js).
+  if (r.cadScripts) L.push(`To edit it in your CAD program: \`${r.cadScripts.freecad}\` (FreeCAD: Macro → Macros… → Execute) and \`${r.cadScripts.fusion}\` (Fusion: Utilities → Scripts and Add-Ins) build the part again from its feature tree — ${r.cadScripts.steps} steps, its parameters with them${r.cadScripts.missed?.length ? `; not in them, the STEP has it: ${r.cadScripts.missed.join('; ')}` : ''}.`, '')
+  if (r.flat) L.push(`Flat pattern: \`${r.flat.file}\`, ${r.flat.width} × ${r.flat.height} mm, ${r.flat.holes} hole${r.flat.holes === 1 ? '' : 's'}, laid out from one skin of the scan, its lengths within ${r.flat.stretch} % of the scan's.`, '')
   // Faces snapped to the part's axes and to each other within ±0.5° (snap.js, AUDIT Q1).
   const sn = r.snapped
   if (sn && (sn.snaps?.length || sn.refused?.length || sn.untried || sn.undone)) {

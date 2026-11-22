@@ -30,6 +30,7 @@ files:
   - origin.cjs
   - runstate.cjs
   - tray.cjs
+  - finishcmd.cjs
   - logfile.cjs
   - updates.cjs
   - update-keys.json

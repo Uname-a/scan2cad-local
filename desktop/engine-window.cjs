@@ -120,6 +120,12 @@ class EngineWindow {
     else if (this.lastUrl) this.open(this.lastUrl).catch((e) => this.log(`Engine window: ${e.message}`))
   }
 
+  /** Take the engine off screen again after a part was edited in it by hand, unless Settings keeps it shown. */
+  hide() {
+    this.forceVisible = false
+    if (this.win && !this.win.isDestroyed() && this.visible && !this.#wantVisible() && this.lastUrl) this.open(this.lastUrl).catch((e) => this.log(`Engine window: ${e.message}`))
+  }
+
   async stop() {
     if (this.win && !this.win.isDestroyed()) {
       this.quitting = true

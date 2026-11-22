@@ -223,7 +223,15 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   - A change the model cannot make leaves the part as it was, saying why.
   - The history and the report record the words, the change, the model and its turns. **Back to the part as built** undoes it.
 
+- **Point at the part** (Ask for a change): a click writes the place into the request, and the AI model finds what is there.
+- **Add a feature by hand** (Engineer, Features): a round, chamfer or hole picked on the part, built, measured and exported with no AI model. **Edit in Banana Scan…**: the part opened in Banana Scan's own window, the queue held, the changes brought back as a change.
+- **Into your CAD program, editable:** a FreeCAD macro and a Fusion script beside each STEP build the part again from its feature tree (sketches, extrusions, revolves, booleans, rounds, chamfers, holes, parameters); what they cannot build is named (`server/src/cadscript.js`).
+- **A sheet part's flat pattern** as DXF, from one skin of the scan laid out flat (`details.js flatPattern`).
+- **The built-in route's details** (`server/src/details.js`): chamfers read off the edges left sharp, threads on round faces at the standard size they match, holes in a pattern named, and a part beyond the profiles laid out in surfaces where they close into a better solid.
+
 ### AI models
+- **What the app read off the scan** goes to the AI model with its brief (extent, turned axis, levels, round holes, patterns); it can start from the built-in route's part (Settings, off by default), and a built-in part has **Improve with an AI model**.
+- **Your own AI agent over MCP** models in the app's place, or uses the app as it is: build, change in words, read and set numbers, read the report (`server/bin/scan2cad-mcp.mjs`).
 - Cloud: OpenRouter, Anthropic, OpenAI, Google Gemini, DeepSeek, xAI,
   Mistral, Groq, or any OpenAI-compatible URL. Frontier models are marked in
   the list.

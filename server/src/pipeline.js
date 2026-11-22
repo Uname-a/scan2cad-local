@@ -16,6 +16,8 @@ import { snapLog, snapPart, snapSketch } from './snap.js'
 import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
+import { chamferEdges, cutThreads, flatPattern, holePatterns, patternWords, surfaceBody } from './details.js'
+import { cadScripts, readTree } from './cadscript.js'
 import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
@@ -87,12 +89,21 @@ export const TOLERABLE_T = 0.25
  * gauge (p50, mm) or null.
  */
 export function sheetMetal(qa) {
-  const g = qa?.sheet?.gauge
-  if (!g || !(g.p50 > 0)) return null
   if (qa?.tessellation?.cad) return null
   const noise = Number(qa?.noise?.median) || 0
-  const even = g.p95 <= 1.5 * g.p5 + 2 * noise && g.p50 <= 3
-  return even ? g.p50 : null
+  const g = qa?.sheet?.gauge
+  if (g?.p50 > 0) {
+    const even = g.p95 <= 1.5 * g.p5 + 2 * noise && g.p50 <= 3
+    return even ? g.p50 : null
+  }
+  // Banana Scan's scan_qa now reads the wall's thickness along the way most of the surface faces
+  // (thickness: p5, p50, and over, the share of the part off the most common thickness): a bent
+  // sheet is the same thickness over most of its faces — its other leg reads as the part's height,
+  // so p95 says nothing — and no more than 3 mm thick.
+  const t = qa?.thickness
+  if (!(t?.p50 > 0) || !(t.p5 > 0)) return null
+  const even = Math.abs(t.p50 - t.p5) <= 0.05 * t.p50 + 2 * noise && t.p50 <= 3 + 2 * noise && (t.over ?? 100) <= 50
+  return even ? t.p50 : null
 }
 
 /**
@@ -642,9 +653,13 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   const chosen = external ? null : await configureLlm(settings, { log, warn: (w) => (result.warnings.push(w), log(w)) })
   const llm = chosen?.llm ?? null
   let route = 'profile'
+  // The built-in route's part as the model's start (settings pipeline.seedFromRoute): not for a run picked up, nor a broken part.
+  // What the app reads off the scan by itself, for the model to check rather than find (scanFacts); a reading that fails is left out.
+  const factsNote = (external || llm) && !resume ? scanFactsNote(await scanFacts({ dir: job.dir, bounds, signal }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null)))) : ''
+  const seedNote = (external || llm) && !resume && !job.broken && s.pipeline?.seedFromRoute === true ? await seedFromRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir }) : ''
   if (external) {
     route = 'agent'
-    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps })
+    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote })
     // The brief the app's own model gets, its system prompt then the opening message: one text for the agent to read first.
     const brief = `${systemPrompt({ maxSteps: s.llm.maxSteps })}${languageNote(languageName(languageOf(s)))}
 
@@ -654,13 +669,18 @@ ${resume ? `${opening}
 
 ${resumeNote(resume)}` : opening}`
     const before = resume?.usage ?? null
+    let agentCalls = 0
     const ext = await runExternalAgent({
       engine,
       job,
       brief,
       signal,
       log,
-      onEvent: (e) => event({ ...e, type: 'agent', subtype: e.type }),
+      onEvent: (e) => {
+        event({ ...e, type: 'agent', subtype: e.type })
+        // The bar moves with the agent's calls, as it does with the app's model's turns (about two calls a turn).
+        if (e.type === 'tool') stage('model', Math.min(85, 25 + Math.round((60 * ++agentCalls) / (2 * s.llm.maxSteps))))
+      },
       // Asked to pause (jobs.js pause): the checkpoint saved before the agent's next call, then the run stopped.
       onCall: async (n) => {
         if (job.pause?.requested() !== true) return
@@ -685,7 +705,7 @@ ${resumeNote(resume)}` : opening}`
     const before = resume?.usage ?? null
     const maxSteps = Math.max(15, s.llm.maxSteps - (before?.turns ?? 0))
     const maxCost = s.llm.maxCostUsd > 0 && before?.costKnown ? Math.max(0.2 * s.llm.maxCostUsd, s.llm.maxCostUsd - (before.cost ?? 0)) : s.llm.maxCostUsd
-    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps })
+    const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote })
     const agent = await runAgent({
       engine,
       llm,
@@ -804,6 +824,8 @@ ${resumeNote(resume)}` : opening}`
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     lang: languageOf(s),
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
+    // A sheet part (an even wall throughout, scancheck): its flat pattern laid out from the scan (details.js).
+    flatFrom: result.qa?.sheet ? bounds : null,
   })
 }
 
@@ -955,6 +977,10 @@ export function instructionMessage({ job, result, tree, instruction, maxSteps })
   const params = (tree?.parameters ?? []).map((p) => `- ${p.name} = ${p.expression} (${p.value} ${p.unit ?? ''})`).join('\n')
   return [
     `The person asks: "${instruction}"`,
+    // "Point at the part" on the results page writes "at (x, y, z) mm" (in the person's language): a place they clicked.
+    /\(\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*\)/.test(instruction)
+      ? 'A point written (x, y, z) is a place the person clicked on the part in the 3D view, in mm, in the part\'s own axes as the project holds them: find the face, edge or feature there (reverse_body_describe, reverse_body_probe) before changing it.'
+      : '',
     '',
     `Part: ${job.name}${job.description ? ` — the person's description: ${job.description}` : ''}`,
     `Tolerance T: ±${result.tolerance?.T ?? '?'} mm. Last review: ${r.withinT ?? '?'} % of the scan within ±T, rms ${r.rms ?? '?'} mm${r.target ? `; plan target ${r.target.target} %, got ${r.target.got} %` : ''}.`,
@@ -981,14 +1007,18 @@ export function instructionMessage({ job, result, tree, instruction, maxSteps })
  * or { revert: true }, back to the part as first built. The first change
  * keeps the project as built beside it, which revert opens.
  */
+/** The part as edited by hand in Banana Scan's own window, saved in the job's folder until it is measured and exported. */
+export const ENGINE_EDIT_FILE = 'engine-edit.bananascan'
+
 export async function runEdit(job, request, ctx) {
   const { engine, settings, log, stage, signal } = ctx
   const event = ctx.event ?? (() => {})
   const outDir = path.join(job.dir, 'out')
   const { base, project, asBuilt } = projectFiles(job.dir, job.name)
   const result = JSON.parse(fs.readFileSync(path.join(job.dir, 'result.json'), 'utf8'))
-  const from = request.revert ? asBuilt : project
-  if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : 'This job has no Banana Scan project to change.')
+  // Edited by hand in Banana Scan's own window (service.js /banana): the project as the person left it there.
+  const from = request.revert ? asBuilt : request.fromEngine ? path.join(job.dir, ENGINE_EDIT_FILE) : project
+  if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : request.fromEngine ? 'The part as edited in Banana Scan was not saved: open it there again.' : 'This job has no Banana Scan project to change.')
   // Warnings of the export are made again; the run's own stay.
   result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w) && !/off by more than ±[\d.]+°: the part is not met/.test(w))
   const call = (tool, args) => engine.call(tool, args, { signal })
@@ -1064,6 +1094,10 @@ export async function runEdit(job, request, ctx) {
     instructionRecord = { instruction: request.instruction, status: fin.status, summary: String(fin.summary ?? '').slice(0, 1500), model: chosen.llm.label, ...(agent.fallback ? { fallback: agent.fallback } : {}), usage: agent.usage, assumptions: fin.assumptions ?? [], ...(request.choice ? { choice: request.choice } : {}) }
     for (const c of changes) log(`Changed: ${c}`)
     if (fin.status !== 'met') log(`The model could not fully make the change: ${String(fin.summary ?? '').slice(0, 400)}`)
+  } else if (request.fromEngine) {
+    if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
+    changes = ['edited by hand in Banana Scan']
+    log('Opened the part as edited in Banana Scan')
   } else {
     stage('edit', 30)
     // Planned against the tree as it stands now, not as last saved.
@@ -1116,7 +1150,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, cad = base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en' }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', flatFrom = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -1178,7 +1212,31 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   // An STL in inches beside it, when asked (exportnames.js): every vertex / 25.4.
   result.stlInches = exportStl && printOptions.stlInches && fs.existsSync(stlFile) ? stlInches(stlFile, path.join(outDir, `${cad}_inches.stl`)) : null
   if (result.stlInches) log(`An STL in inches beside it: ${result.stlInches.file}`)
-  dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl])
+  // The feature tree as scripts that build the part again, editable, in FreeCAD and in Fusion (cadscript.js):
+  // in the axes the part was squared to. A tree that cannot be read leaves them out, never the part.
+  result.cadScripts = null
+  try {
+    const tree = await readTree(call)
+    // Kept with the job: the scripts can be written again from it.
+    writeFileAtomic(path.join(dir, 'cad-tree.json'), JSON.stringify(tree))
+    const s = cadScripts(cad, tree)
+    if (s.steps) {
+      fs.writeFileSync(path.join(outDir, `${cad}_freecad.FCMacro`), s.freecad)
+      fs.writeFileSync(path.join(outDir, `${cad}_fusion.py`), s.fusion)
+      result.cadScripts = { freecad: `${cad}_freecad.FCMacro`, fusion: `${cad}_fusion.py`, steps: s.steps, missed: s.missed }
+      log(`Scripts for FreeCAD and Fusion: ${s.steps} steps of the feature tree${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
+    }
+  } catch (err) {
+    if (err.code === 'cancelled') throw err
+    log(`The feature tree could not be written for FreeCAD and Fusion: ${err.message}`)
+  }
+  // A sheet part's flat pattern, from one skin of the scan laid out flat (details.js): a DXF to cut the blank from.
+  result.flat = null
+  if (flatFrom) {
+    const flat = await flatPattern({ tryCall, bounds: flatFrom, file: path.join(outDir, `${cad}_flat.dxf`), log })
+    if (flat) result.flat = { file: `${cad}_flat.dxf`, ...flat }
+  }
+  dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl, result.cadScripts?.freecad, result.cadScripts?.fusion, result.flat?.file])
   if (exportStl) {
     // ---- verify, independently of the engine
     stage('verify', 95)
@@ -1420,7 +1478,115 @@ export function cloudInMm(cloud, units) {
   return cloud
 }
 
-function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps }) {
+/**
+ * The instruction that has the AI model improve a part the built-in route made
+ * (the results page's "Improve with an AI model"): from the part as it stands,
+ * its numbers kept, what the scan shows and it lacks added.
+ */
+export function improveInstruction(r) {
+  const T = r?.tolerance?.T
+  const within = r?.review?.withinT
+  const p = r?.profile ?? {}
+  const made = [p.kept ? `profiles (${p.kept})` : 'profiles', p.holes?.kept && p.holes.drilled ? `${p.holes.drilled} hole${p.holes.drilled === 1 ? '' : 's'} read off the scan` : '', p.fillets?.length ? `${p.fillets.length} round${p.fillets.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')
+  return [
+    `Improve how well this part fits the scan. The app's built-in route made it, with no AI model: ${made}${Number.isFinite(within) && T ? `, ${within} % of the scan within ±${T} mm` : ''}.`,
+    'Review it against the scan first (reverse_body_review and the deviation hotspots). Then model what the scan shows and the part lacks or has wrong: chamfers, threads, pockets, ribs, bosses, draft, holes the sections missed, rounds left sharp.',
+    'Keep what already fits, and its dimensions and parameters: change or add features, never start the part over unless what is there cannot be mended.',
+  ].join(' ')
+}
+
+/**
+ * The built-in route's part as the AI model's start (settings
+ * pipeline.seedFromRoute): built in the model's own session before its first
+ * turn, its warnings kept apart (they speak of a run with no model), and taken
+ * off again where it fits too little of the scan to help. Returns the note the
+ * model's opening message carries, '' when there is no part to start from.
+ */
+export async function seedFromRoute({ tryCall, log, result, T, signal, ...rest }) {
+  const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+  const scratch = { warnings: [] }
+  let profile = null
+  try {
+    profile = await profileRoute({ ...rest, tryCall, log, T, signal, result: scratch })
+  } catch (err) {
+    if (err.code === 'cancelled') throw err
+    log(`The built-in route made no part to start the model from: ${err.message}`)
+  }
+  const score = profile ? compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json) : null
+  const within = score?.withinT ?? -1
+  if (!profile || profile.beyond || within < SEED_MIN) {
+    if (profile && mark) await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    if (profile) log(`The built-in route's part fits ${within} % of the scan within ±${T} mm: the model starts from the scan alone`)
+    return ''
+  }
+  const holes = profile.holes?.kept ? (profile.holes.drilled ?? 0) : 0
+  const rounds = profile.fillets?.length ?? 0
+  result.seeded = { kept: profile.kept, withinT: within, holes, rounds, parameters: profile.dimensions?.parameters?.length ?? 0 }
+  log(`The model starts from the built-in route's part: ${profile.kept}, ${within} % of the scan within ±${T} mm`)
+  return [
+    `The part's tree already holds the app's built-in route's part (no AI model): ${profile.kept}${holes ? `, ${holes} hole${holes === 1 ? '' : 's'} drilled` : ''}${rounds ? `, ${rounds} round${rounds === 1 ? '' : 's'}` : ''}, its sketches dimensioned and its lengths as parameters — ${within} % of the scan within ±${T} mm.`,
+    'Start from it: review it against the scan (reverse_body_review), keep what fits, and change or add what it lacks — chamfers, threads, pockets, ribs, draft, features off its sections. Take it off (reverse_feature_clear) only if a fresh start is clearly better.',
+  ].join(' ')
+}
+
+/**
+ * What the app reads off the scan by itself, in a few seconds and at no cost
+ * (the built-in route's readings, scanwork.js): the part's extent between the
+ * end faces the scanner saw, whether it is turned and about which axis, the
+ * levels of a stacked part, and the round holes with their axes, sizes and
+ * depths. Given to the AI model in its opening message (and to the person's
+ * own agent in its brief) as measurements to check, not facts. null when the
+ * scan's points are not to hand.
+ */
+export async function scanFacts({ dir, bounds, signal }) {
+  const file = dir && path.join(dir, 'scan-points.ply')
+  if (!bounds || !file || !fs.existsSync(file)) return null
+  const scan = await openScanApart(file, { signal })
+  try {
+    const ends = await scan.faceExtents(bounds)
+    const turn = await scan.turnedAxis()
+    const levels = []
+    for (const a of AXES) {
+      const { levels: at, slabs } = await scan.axisLevels(a.i, ends[a.i].lo, ends[a.i].hi)
+      if (slabs.length >= 2) levels.push({ axis: a.axis, at: at.slice(1, -1) })
+    }
+    const holes = (await scan.scanHoles()).slice(0, 24)
+    return { ends, turn, levels, holes }
+  } finally {
+    scan.close()
+  }
+}
+
+/** scanFacts as the lines the AI model reads. */
+export function scanFactsNote(f) {
+  if (!f) return ''
+  const r = (v) => Math.round(v * 100) / 100
+  const p = (v) => `[${v.map(r).join(', ')}]`
+  const names = ['X', 'Y', 'Z']
+  const lines = ['What the app read off the scan by itself (measurements to check, not facts; the guides say how to confirm each):']
+  lines.push(`- Extent between the end faces the scanner saw: ${f.ends.map((e, i) => `${names[i]} ${r(e.lo)} to ${r(e.hi)}`).join(', ')} mm.`)
+  if (f.turn) {
+    const others = [(f.turn.axis + 1) % 3, (f.turn.axis + 2) % 3]
+    lines.push(`- Turned: its sides' normals run ${Math.round(100 * f.turn.share)} % through one axis along ${names[f.turn.axis]}, at ${names[others[0]]} ${r(f.turn.center[0])}, ${names[others[1]]} ${r(f.turn.center[1])} — a revolve may model it.`)
+  }
+  for (const l of f.levels) lines.push(`- Stacked across ${l.axis.toUpperCase()}: flat faces at ${l.at.map(r).join(', ')} mm, each slab between two of them an outline of its own.`)
+  if (f.holes.length) {
+    lines.push(`- Round holes (wall seen at least two-thirds of the way round), largest wall first:`)
+    for (const h of f.holes) {
+      const depth = Math.hypot(h.end[0] - h.start[0], h.end[1] - h.start[1], h.end[2] - h.start[2])
+      lines.push(`  - Ø${r(2 * h.radius)} mm, axis ${p(h.dir)}, wall from ${p(h.start)} to ${p(h.end)} (${r(depth)} mm), rms ${r(h.rms)}`)
+    }
+  }
+  const pats = holePatterns(f.holes)
+  if (pats.length) lines.push(`- Holes in a pattern: ${pats.map(patternWords).join('; ')} — one hole and a pattern feature model them, its count and spacing as numbers.`)
+  if (lines.length === 2 && !f.holes.length && !f.turn && !f.levels.length) lines.push('- No turned axis, levels or round holes found.')
+  return lines.join('\n')
+}
+
+/** Under this share within ±T the built-in route's part is no start for the model: it would mislead more than help. */
+export const SEED_MIN = 50
+
+function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps, seedNote = '', factsNote = '' }) {
   const lines = [
     `Part: ${job.name}`,
     `Scan file: ${result.scanFile} (opened; ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size ?? '?'} mm)`,
@@ -1442,6 +1608,8 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     '',
     `mesh_inspect: ${JSON.stringify(inspect).slice(0, 2500)}`,
     '',
+    ...(factsNote ? [factsNote, ''] : []),
+    ...(seedNote ? [seedNote, ''] : []),
     'Start by reading the guides.',
   ]
   return lines.join('\n')
@@ -1713,6 +1881,33 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
   // Ties go to the simpler body (fewer profiles), then to the one nearer the scan.
   options.sort((p, q) => q.withinT - p.withinT || p.axes.length - q.axes.length || p.rms - q.rms)
+  // A part beyond the profiles — cast, moulded, freeform — laid out in surfaces over the whole scan (details.js): kept
+  // where the cells close into a solid that fits the scan better than every profile; else taken off.
+  if (beyond && !signal?.aborted) {
+    const surf = await surfaceBody({ tryCall, scoreOf, log })
+    if (surf.body && surf.withinT > options[0].withinT) {
+      for (const t of tried) {
+        if (madeOf.has(t.axis)) await takeOff(madeOf.get(t.axis))
+        else {
+          await tryCall('reverse_feature_remove', { feature: `Body ${t.axis}`, detail: 'none' })
+          await tryCall('reverse_feature_remove', { feature: `Sketch ${t.axis}`, detail: 'none' })
+        }
+        if (t.axis === 'turned') for (const element of ['Turned axis start', 'Turned axis end']) await tryCall('element_remove', { element }, { quiet: true })
+      }
+      log(`Kept the surfaces: ${surf.withinT}% within ±${T} mm, against ${options[0].withinT}% for the best profile`)
+      result.profile = {
+        tried: tried.map(({ slabs, ...t }) => t),
+        options: [{ label: 'Surfaces', withinT: surf.withinT, kind: 'surface' }, ...options.map(({ label, withinT, kind }) => ({ label, withinT, kind }))],
+        kept: 'Surfaces',
+        combined: null,
+        surfaces: { cells: surf.cells, withinT: surf.withinT },
+        beyond: true,
+      }
+      return result.profile
+    }
+    if (surf.body) await tryCall('reverse_feature_remove', { feature: surf.feature, detail: 'none' }, { quiet: true })
+    result.surfacesTried = surf.body ? { withinT: surf.withinT, cells: surf.cells } : { why: surf.why }
+  }
   const pick = options[0]
   let bodyName = `Body ${pick.axes[0]}`
   if (pick.kind !== 'single') {
@@ -1761,7 +1956,14 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (unsnapped.length) result.warnings?.push(`${unsnapped.length} face${unsnapped.length === 1 ? ' was' : 's were'} left as fitted, within ±${SNAP_DEG}° of square, parallel or a standard angle: snapping ${unsnapped.length === 1 ? 'it' : 'them'} would have moved the part more than ±${T} mm off the scan.`)
 
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
-  if (scan.read && !beyond && !signal?.aborted) result.profile.holes = await drillScanHoles({ holes: await scan.scanHoles(), body: bodyName, T, withinT: pick.withinT, tryCall, log })
+  const holesSeen = scan.read && !beyond && !signal?.aborted ? await scan.scanHoles() : []
+  if (holesSeen.length) result.profile.holes = await drillScanHoles({ holes: holesSeen, body: bodyName, T, withinT: pick.withinT, tryCall, log })
+  // Holes that repeat — a bolt circle, a row — named in the report (details.js).
+  const patterns = holePatterns(holesSeen)
+  if (patterns.length) {
+    result.profile.patterns = patterns
+    log(`Holes in a pattern: ${patterns.map(patternWords).join('; ')}`)
+  }
 
   // Rounds on the edges the profile left sharp, where the scan shows one round along the edge.
   const read = await tryCall('reverse_body_fillet_read', { body: bodyName, edges: [{ sharp: true }] })
@@ -1790,6 +1992,21 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
   result.profile.fillets = fillets.map(({ radius, edges }) => ({ radius, edges }))
   if (fillets.length) log(`Added ${fillets.length} round(s) read off the scan`)
+
+  // Chamfers on the edges left sharp, and threads on the round faces, read off the scan (details.js): each run taken back where the part fits the scan worse.
+  if (!beyond && !signal?.aborted) {
+    const was = (await scoreOf(bodyName, { quiet: true })).withinT
+    let chamfers = []
+    const c = await guarded('The chamfers', was, async () => {
+      chamfers = await chamferEdges({ tryCall, body: bodyName, log })
+    })
+    if (c.kept && chamfers.length) result.profile.chamfers = chamfers.map(({ distance, edges }) => ({ distance, edges }))
+    let threads = []
+    const th = await guarded('The threads', c.withinT ?? was, async () => {
+      threads = await cutThreads({ tryCall, body: bodyName, log })
+    })
+    if (th.kept && threads.length) result.profile.threads = threads.map(({ size, standard, internal }) => ({ size, standard, internal }))
+  }
 
   // Numbers to change on the results page: the kept sketches dimensioned, the extrudes' lengths and the rounds' radii parameters.
   const dimsWas = (await scoreOf(bodyName, { quiet: true })).withinT

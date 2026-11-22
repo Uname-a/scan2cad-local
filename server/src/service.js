@@ -37,7 +37,7 @@ import { ACCEPTED_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
 import { planEdits } from './model.js'
-import { projectFiles, safeName } from './pipeline.js'
+import { ENGINE_EDIT_FILE, improveInstruction, projectFiles, safeName } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { zipFiles } from './zip.js'
@@ -286,6 +286,26 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     for (const c of clients) c.write(data)
   }
   jobs.on(broadcast)
+  // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
+  // made again after a change. A copy that fails is logged, never the part.
+  const copied = new Map()
+  jobs.on((msg) => {
+    const j = msg.type === 'job' ? msg.job : null
+    const to = settings.get().inbox?.results
+    if (!j || !to || j.source !== 'inbox' || !['done', 'target_reached', 'not_done', 'changed'].includes(j.status)) return
+    const key = `${j.status}/${j.finished}`
+    if (copied.get(j.id) === key) return
+    copied.set(j.id, key)
+    try {
+      const dest = path.join(path.resolve(to), safeName(j.name.replace(/\.[^.]+$/, '')) || j.id)
+      fs.mkdirSync(dest, { recursive: true })
+      const out = path.join(jobs.dirOf(j.id), 'out')
+      for (const f of fs.readdirSync(out)) if (fs.statSync(path.join(out, f)).isFile()) fs.copyFileSync(path.join(out, f), path.join(dest, f))
+      syslog(`${j.name}: its files copied to ${dest}`)
+    } catch (err) {
+      syslog(`${j.name}: its files could not be copied to the results folder: ${err.message}`)
+    }
+  })
   const engineLog = []
   const origLog = engine.log
   engine.log = (m) => {
@@ -306,6 +326,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
   let engineAsked = 0
   let engineAsking = null
   let engineKnown = false
+  /** A finished part open in Banana Scan's own window to be edited by hand (/api/jobs/:id/banana): { job, held, since }, or null. */
+  let engineEdit = null
   const askEngine = () => {
     engineAsked = Date.now()
     engineAsking ??= engine
@@ -364,6 +386,10 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       engineDir: ENGINE_DIR,
       // How to add the app's MCP server to the person's own AI agent (external.js), for Settings.
       mcp: mcpSetup(),
+      // A part open in Banana Scan's own window, being edited by hand.
+      engineEdit,
+      // The person's own AI agents at work (external.js): each job's calls so far and the last one's time, for the part's note.
+      agents: agentSessions(),
       jobs: jobs.list(),
     }
   }
@@ -638,7 +664,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       // A preset, and material and process over it (presets.js, AUDIT F4): the description and tolerance they make.
       const d = b.preset || b.material || b.process ? jobDetails(settings.get().presets, b) : null
       if (d) Object.assign(b, { description: d.description, tolerance: b.tolerance || d.tolerance })
-      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null }), d?.preset)))
+      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null }), d?.preset)))
     }
     // "Try it with a sample part" (sample.js): a job made from the synthetic plate, and started.
     if (p === '/api/sample' && m === 'POST') {
@@ -959,6 +985,17 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
             choice = { index: b.choice, back: b.back === true }
             b.instruction = choice.back ? `Change it back to how it was built first: ${c.built}.` : c.instruction
           }
+          // A part the built-in route made, improved by the AI model from where it stands (pipeline.js improveInstruction).
+          if (b.improve === true) {
+            let r = null
+            try {
+              r = JSON.parse(fs.readFileSync(path.join(jobs.dirOf(j.id), 'result.json'), 'utf8'))
+            } catch {
+              /* no result */
+            }
+            if (r?.route !== 'profile') throw new Error('Only a part the built-in route made is improved this way: ask for a change instead.')
+            b.instruction = improveInstruction(r)
+          }
           if (typeof b.instruction === 'string') {
             // A change in words, made by the AI model (pipeline.js runEdit).
             const instruction = b.instruction.replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim()
@@ -976,6 +1013,54 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         } catch (err) {
           return send(res, 400, { error: err.message })
         }
+      }
+    }
+    // A finished part edited by hand in Banana Scan's own window: { action: open | take | discard }. Open holds the
+    // queue (nothing else may use the engine meanwhile) and loads the part's project there; take saves the engine's
+    // project at once, lets the queue go, and queues it to be measured and exported as a change (pipeline.js
+    // runEdit fromEngine); discard lets the queue go, the part as it was.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/banana$/)
+    if (mm && m === 'POST') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const b = await readJson(req)
+      const release = () => {
+        const was = engineEdit
+        engineEdit = null
+        if (was && !was.held) jobs.setQueue({ paused: false })
+      }
+      try {
+        if (b.action === 'open') {
+          if (!['done', 'target_reached', 'not_done', 'changed'].includes(j.status)) throw new Error('Only a finished part can be opened in Banana Scan.')
+          if (engineEdit && engineEdit.job !== j.id) throw new Error(`${jobs.get(engineEdit.job)?.name ?? 'Another part'} is open in Banana Scan: bring its changes back or discard them first.`)
+          if (jobs.running) return send(res, 409, { error: 'A part is being built: open this one in Banana Scan when it has finished.' })
+          const { project } = projectFiles(jobs.dirOf(j.id), j.name)
+          if (!fs.existsSync(project)) throw new Error('This part has no Banana Scan project to open.')
+          engineEdit = { job: j.id, held: jobs.queueState().paused === true, since: new Date().toISOString() }
+          if (!engineEdit.held) jobs.setQueue({ paused: true })
+          try {
+            await engine.ensurePage()
+            await engine.call('session_reset', { discard: true })
+            await engine.call('project_load', { path: project, discard: true })
+          } catch (err) {
+            release()
+            throw err
+          }
+          return send(res, 200, { ok: true, engineEdit })
+        }
+        if (engineEdit?.job !== j.id) throw new Error('This part is not open in Banana Scan.')
+        if (b.action === 'take') {
+          await engine.call('project_save', { path: path.join(jobs.dirOf(j.id), ENGINE_EDIT_FILE) })
+          release()
+          return send(res, 200, jobs.summary(jobs.edit(j.id, { fromEngine: true })))
+        }
+        if (b.action === 'discard') {
+          release()
+          return send(res, 200, { ok: true })
+        }
+        throw new Error('Say open, take or discard.')
+      } catch (err) {
+        return send(res, 400, { error: err.message })
       }
     }
     // The scan's points as the model was built on them, thinned for the 3D view: float32 x, y, z.

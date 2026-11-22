@@ -22,7 +22,53 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   it for every new scan). The scan is prepared and waits at the modelling
   step, with a note on the part saying what to ask your agent;
   `scan2cad_jobs` now lists such jobs while they are still queued or being
-  prepared, and `scan2cad_join` takes one up.
+  prepared, and `scan2cad_join` takes one up. While it models, the note
+  says how many calls it has made and when the last was, and the bar moves
+  with them.
+- **The built-in route does more.** It reads the chamfers on the edges its
+  profiles leave sharp, as it reads rounds (the bench's chamfered block:
+  84.7 % → 92.5 % of the scan within ±0.1 mm), and the threads on its round
+  faces at the standard size each matches (the bench's bolt: M10). Holes that
+  repeat are named in the report ("4 × Ø6.6 on a Ø40 bolt circle"). A part
+  beyond its profiles is laid out in surfaces over the whole scan, kept where
+  they close into a solid that fits better.
+- **The AI model starts better informed.** Its brief now has what the app
+  read off the scan itself: the extent between the faces the scanner saw,
+  a turned axis, a stacked part's levels, the round holes with their axes,
+  sizes and depths, and holes in a pattern. Settings › AI model can also have
+  it start from the built-in route's part (off by default) rather than an
+  empty tree. A part the built-in route made has "Improve with an AI model":
+  the model starts from that part and adds what it lacks.
+- **Your part in your CAD program, editable.** Each part comes with a
+  FreeCAD macro (`<part>_freecad.FCMacro`) and a Fusion script
+  (`<part>_fusion.py`) that build it again from its feature tree: sketches,
+  extrusions, revolves, booleans, rounds, chamfers and holes, its parameters
+  with them. What they cannot build (a thread, a draft …) is named, and the
+  STEP holds it. The bench's chamfered block, built by the macro in FreeCAD
+  1.1, came out as the STEP's solid exactly.
+- **A sheet part's flat pattern** (`<part>_flat.dxf`): one skin of the scan
+  laid out flat, kept where its lengths stretch under 2 %.
+- **Point at the part.** Under Ask for a change, "Point at the part" writes
+  where you click into the request ("make the hole at (12.0, 4.5, 3.0) mm
+  Ø8"), and the AI model finds what is there.
+- **Add a feature by hand** (Engineer, Features): a round, a chamfer or a
+  hole, picked on the part, sized, built, measured and exported, no AI
+  model needed. Or **Edit in Banana Scan…** (⋯): the part opens in Banana
+  Scan's own window, the queue held; Bring the changes back measures and
+  exports it as a change.
+- **One tool at a time in Simple.** More tools opens the deviation colours,
+  axes, hints or the scan's preparation alone, without switching the window
+  to Engineer.
+- **Your AI agent can use the app as it is**: `scan2cad_build` builds a part
+  the app's own way, `scan2cad_change` asks for a change in words,
+  `scan2cad_tree` and `scan2cad_set` read and change its numbers,
+  `scan2cad_report` reads its report.
+- **Command line:** `--preset <name>`, `--route builtin` (no AI model,
+  nothing spent) and `--json` (a line of JSON per scan, for scripts).
+- **The inbox's parts copied out** to a folder of your choice as each
+  finishes (Settings › Inbox), and **a program of your own run when a part
+  finishes** (File › Run a program when a part finishes…, the desktop app
+  only), given the part's folder, its job id, how it came out and its name.
 
 ## 0.9.0 — 2026-11-21
 

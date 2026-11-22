@@ -237,6 +237,15 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s3); border: 1px solid var(--warn); border-radius: var(--radius-s); background: var(--warn-soft); padding: var(--s2) var(--s3); font-size: var(--fs-s); }
 .banner > span { flex: 1 1 320px; }
 .banner.turn { border-color: var(--accent); background: var(--soft); }
+/* The part's note while the person's own AI agent models it: what it is doing, on a line of its own. */
+.banner > .agent-now { flex-basis: 100%; font-weight: 600; }
+/* Features → Add a feature: one row, wrapping on a narrow window. */
+.add-feature { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); margin-bottom: var(--s2); }
+.add-feature select { width: auto; }
+/* Simple: an engineer's tool opened from "More tools" shows its button until it is closed (app.js borrowTool). */
+body[data-level="simple"] .vtools [data-tool].borrowed:not([hidden]) { display: inline-flex !important; }
+/* A part the built-in route made that fits well: said, with "Improve with an AI model", without a warning's colour. */
+.banner.quiet { border-color: var(--line); background: var(--panel); }
 .banner.bad { border-color: var(--bad); background: var(--bad-soft); display: grid; gap: var(--s1); }
 .banner.bad .fail-acts { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s1); }
 .banner details { font-size: var(--fs-xs); color: var(--dim); }

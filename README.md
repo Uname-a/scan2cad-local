@@ -185,13 +185,40 @@ scan2cad bracket.stl --tolerance 0.05 --units in
 scan2cad D:\assembly --scanner-coordinates --out D:\cad
 scan2cad top.ply underside.ply --pieces
 scan2cad D:\scans --no-wait
+scan2cad D:\scans --preset "PLA bracket" --route builtin --json
 ```
 
 Each part's files land in `<out>/<scan name>/` (by default a folder beside the
 scan, "<scan name> CAD"), with one line per scan and an exit code: 0 when every
-scan came out as a part. When the app is not running it is started without a
-window and closed again after; start it once first to accept the engine's
-note. `scan2cad --help` lists the rest.
+scan came out as a part. `--preset` takes a preset's details as saved in the
+app, `--route builtin` builds with the built-in route alone (no AI model,
+nothing spent), and `--json` writes one line of JSON per scan for a script to
+read. When the app is not running it is started without a window and closed
+again after; start it once first to accept the engine's note.
+`scan2cad --help` lists the rest.
+
+**Into your CAD program, editable:** beside each part's STEP are
+`<part>_freecad.FCMacro` and `<part>_fusion.py`. They build the part again
+from its feature tree, as features you can change: sketches, extrusions,
+revolves, booleans, rounds, chamfers and holes, with its parameters (a
+spreadsheet in FreeCAD, user parameters in Fusion). In FreeCAD: Macro →
+Macros… → Execute (or open the file and run it). In Fusion: Utilities →
+Add-Ins → Scripts and Add-Ins, the + beside My Scripts, then this file's
+folder. What a script cannot build (a thread, a draft, surfaces) is named at
+its top and when it runs; the STEP holds the whole part. Fusion sketches
+square to an axis only.
+
+**A sheet part's flat pattern:** a part the scan check reads as sheet (one
+even wall throughout) comes with `<part>_flat.dxf`, one skin of the scan laid
+out flat, kept where its lengths stretch under 2 %.
+
+**After each part:** Settings → Inbox → "Copy each finished part to" copies
+each part the inbox makes to a folder of its own there. In the desktop app,
+File → Run a program when a part finishes… picks a program or script of
+yours (a `.cmd`, `.ps1`, an executable): it is run with the part's folder,
+its job id, how it came out and its name (also as `SCAN2CAD_OUT`,
+`SCAN2CAD_JOB`, `SCAN2CAD_STATUS`, `SCAN2CAD_NAME`), and what it prints goes
+to the app's log. Only that menu sets it: no page or request can.
 
 **Your own AI agent (MCP):** Claude Code or Claude Desktop on your Claude
 subscription, Codex, or any MCP client can model a part in the app's place.
@@ -226,6 +253,13 @@ with your own AI agent" under "Details for the next scan" and drop the scan
 at the modelling step; ask your agent to "take up the job waiting in Scan2CAD
 Local": it calls `scan2cad_jobs` and `scan2cad_join`. Its files stay in the
 app.
+
+Your agent can also use the app as it is, without modelling: ask it to
+"build D:\scans\bracket.stl with Scan2CAD Local the app's own way"
+(`scan2cad_build`: the app's AI model as set up, or its built-in route), to
+change a finished part in words (`scan2cad_change`), to read or set its
+numbers (`scan2cad_tree`, `scan2cad_set`, which can add a round, chamfer or
+hole), or to read its report (`scan2cad_report`).
 
 The agent's thinking runs in its own client, on your account. The app calls
 no AI provider for it and never holds your login, so nothing is spent from

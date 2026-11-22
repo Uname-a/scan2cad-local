@@ -99,7 +99,7 @@ Nothing here is taken away from Engineer. These add speed and reach.
 - [ ] **PRO-2 · P2 · Several parts at once.** "Select" offers Delete only. Add: save the STEPs to a folder, build again, and a CSV of the results (name, score, rms, cost, time, model) for a shop's records.
 - [ ] **PRO-3 · P3 · Settings and presets that move.** Export and import, keys left out: a shop sets up one computer and copies it to the rest.
 - [ ] **PRO-4 · P3 · Updates.** "Check for updates…" in the Help menu, and a beta channel (`updates.cjs` already orders pre-release versions).
-- [ ] **PRO-5 · P3 · A command when a part finishes.** A program of the person's choice run with the part's folder, for their own post-processing. Off by default; set in the desktop app only, never from the page.
+- [x] **PRO-5 · P3 · A command when a part finishes.** A program of the person's choice run with the part's folder, for their own post-processing. Off by default; set in the desktop app only, never from the page. **Done 22 Nov:** File → Run a program when a part finishes… (a native file dialog), kept in `on-finish.json` beside the desktop's own settings, out of the service's reach; run once per finish with the part's folder, job id, status and name, as arguments and `SCAN2CAD_*` variables, a batch file through cmd and a PowerShell script through PowerShell (`desktop/finishcmd.cjs`, `finishcmd.test.js`). The inbox can also copy each part to a results folder (Settings → Inbox).
 - [ ] **PRO-6 · P3 · Carried over.** STEP as AP242 or in inches (AUDIT F14, the engine's side); bars bent in more than one plane (Q5).
 
 ## F. Release and build

@@ -84,16 +84,21 @@ function setAvail(tool, on) {
   toolAvail[tool] = on
   syncTools()
 }
+/** One of the engineer's tools opened in Simple from "More tools": shown there until closed, the level left as it is. */
+let borrowed = ''
 function toolShown(tool) {
   const b = document.querySelector(`[data-tool="${tool}"]`)
-  return toolAvail[tool] && !(level() === 'simple' && b?.classList.contains('eng'))
+  return toolAvail[tool] && !(level() === 'simple' && b?.classList.contains('eng') && borrowed !== tool)
 }
 function syncTools() {
   if (openTool && !toolShown(openTool)) closeTool()
   for (const b of document.querySelectorAll('[data-tool]')) {
     b.hidden = !toolAvail[b.dataset.tool]
     b.setAttribute('aria-pressed', String(openTool === b.dataset.tool))
+    b.classList.toggle('borrowed', borrowed === b.dataset.tool)
   }
+  // "More tools" offers the tools that apply to the part shown.
+  for (const b of document.querySelectorAll('[data-borrow]')) b.hidden = !toolAvail[b.dataset.borrow]
   for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = openTool !== p.dataset.toolPanel
 }
 function openToolNamed(tool) {
@@ -107,6 +112,8 @@ function openToolNamed(tool) {
 function closeTool() {
   const was = openTool
   openTool = ''
+  if (borrowed === was) borrowed = ''
+  for (const b of document.querySelectorAll('[data-tool].borrowed')) b.classList.remove('borrowed')
   if (was === 'measure') {
     pendingPts = []
     showMeasures()
@@ -116,6 +123,13 @@ function closeTool() {
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', 'false')
 }
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => (openTool === b.dataset.tool ? closeTool() : openToolNamed(b.dataset.tool))
+/** Simple: an engineer's tool opened on its own from "More tools", its button shown beside Measure until it is closed. */
+function borrowTool(tool) {
+  closeTool()
+  borrowed = tool
+  openToolNamed(tool)
+}
+for (const b of document.querySelectorAll('[data-borrow]')) b.onclick = () => borrowTool(b.dataset.borrow)
 
 /** The deviation's legend, shares and controls, as the viewer has them now. */
 function showDeviation(d) {
@@ -207,8 +221,61 @@ function hintWords(h) {
 
 function setPlacing(on) {
   placing = on
-  $('#d-viewer').classList.toggle('placing', on || measuring())
+  $('#d-viewer').classList.toggle('placing', on || measuring() || askPointing)
   $('#h-place').textContent = on ? t('Click the scan… (Esc to stop)') : t('Place on the scan')
+}
+
+// "Ask for a change" → Point at the part: a click on the part writes where it is into the request, in the
+// part's own axes, so a change can be said of "this edge" or "the hole here" (the AI model reads the point).
+// The same click picks where a feature added by hand goes (Features → Add a feature): pointing is 'ask', 'add' or ''.
+let pointing = ''
+let askPointing = false
+function setAskPointing(on, what = 'ask') {
+  pointing = on ? what : ''
+  askPointing = on
+  if (on && placing) setPlacing(false)
+  $('#d-viewer').classList.toggle('placing', on || placing || measuring())
+  $('#t-ask-point').textContent = pointing === 'ask' ? t('Click the part… (Esc to stop)') : t('Point at the part')
+  $('#t-ask-point').setAttribute('aria-pressed', String(pointing === 'ask'))
+  $('#ta-pick').textContent = pointing === 'add' ? t('Click the part… (Esc to stop)') : t('Pick on the part')
+}
+/** Features → Add a feature: the kind's size field, the depth for a hole, and the point picked. */
+let addAt = null
+function showAddFeature() {
+  const kind = $('#ta-kind').value
+  $('#ta-size-label').textContent = kind === 'fillet' ? t('Radius') : kind === 'chamfer' ? t('Distance') : t('Diameter')
+  $('#ta-depth-wrap').hidden = kind !== 'hole'
+  $('#ta-at').textContent = addAt ? t('At ({at}) mm', { at: addAt.map((v) => v.toFixed(1)).join(', ') }) : kind === 'hole' ? t('Pick the flat face to drill into, where the hole goes.') : t('Pick the edge to round or chamfer.')
+  $('#ta-go').disabled = !addAt || !(Number($('#ta-size').value) > 0) || Boolean(tree?.busy)
+}
+$('#ta-kind').onchange = showAddFeature
+$('#ta-size').oninput = showAddFeature
+$('#ta-pick').onclick = () => {
+  setAskPointing(pointing !== 'add', 'add')
+  if (pointing === 'add') $('#d-viewer-wrap').scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+$('#ta-go').onclick = async () => {
+  const kind = $('#ta-kind').value
+  const depth = $('#ta-depth').value.trim()
+  await sendTree({ edits: [{ type: 'add', kind, at: addAt, size: Number($('#ta-size').value), ...(kind === 'hole' && depth ? { depth: Number(depth) } : {}) }] })
+  addAt = null
+  showAddFeature()
+}
+function writePoint(point) {
+  const box = $('#t-ask')
+  const at = t('at ({at}) mm', { at: point.map((v) => v.toFixed(1)).join(', ') })
+  const i = box.selectionStart ?? box.value.length
+  const before = box.value.slice(0, i)
+  const after = box.value.slice(box.selectionEnd ?? i)
+  const text = `${before && !/\s$/.test(before) ? ' ' : ''}${at}${after && !/^\s/.test(after) ? ' ' : ''}`
+  box.value = before + text + after
+  const end = before.length + text.length
+  box.focus()
+  box.setSelectionRange(end, end)
+}
+$('#t-ask-point').onclick = () => {
+  setAskPointing(!askPointing)
+  if (askPointing) $('#d-viewer-wrap').scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 }
 
 function showHintFields() {
@@ -263,7 +330,8 @@ $('#h-place').onclick = () => {
 // Esc: a hint being placed stopped, else a measurement under way started again, else the open tool closed.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
-  if (placing) setPlacing(false)
+  if (askPointing) setAskPointing(false)
+  else if (placing) setPlacing(false)
   else if (pendingPts.length) {
     pendingPts = []
     showMeasures()
@@ -533,6 +601,15 @@ async function ensureViewer() {
   $('#v-dev-t').onchange = recolour
   $('#v-dev-r').onchange = recolour
   viewer.onPick(({ point, d }) => {
+    if (askPointing) {
+      const was = pointing
+      setAskPointing(false)
+      if (was === 'add') {
+        addAt = point
+        return showAddFeature()
+      }
+      return writePoint(point)
+    }
     if (!placing && measuring()) return addMeasurePoint(point)
     if (placing && detail) {
       setPlacing(false)
@@ -904,6 +981,7 @@ function trackChanges() {
   $('#t-discard').hidden = busy || n === 0
   $('#t-revert').disabled = busy
   for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy
+  showAddFeature()
   // Asking for a change in words: only with an AI model set up; without one, the way to set one up.
   const llm = state?.settings?.llm
   const hasModel = Boolean(state?.settings?.pipeline?.useLlm && llm?.model)
@@ -1562,8 +1640,28 @@ function verdictOf(job, result) {
 }
 
 /** The files: the STEP as the one button, the rest in a menu with what each is for; the app's working files only in Engineer. */
-const FILE_RANK = (f) => (/\.(step|stp)$/i.test(f.name) ? 0 : /\.stl$/i.test(f.name) ? 1 : /\.3mf$/i.test(f.name) ? 2 : /_inspection\.(pdf|html)$/i.test(f.name) ? 3 : /REPORT/.test(f.name) ? 4 : 5)
-const FILE_KIND = [mark('CAD model'), mark('for 3D printing'), mark('for slicers, in millimetres'), mark('inspection report'), mark('report, as text'), mark('working file')]
+const FILE_RANK = (f) =>
+  /\.(step|stp)$/i.test(f.name)
+    ? 0
+    : /\.stl$/i.test(f.name)
+      ? 1
+      : /\.3mf$/i.test(f.name)
+        ? 2
+        : /_inspection\.(pdf|html)$/i.test(f.name)
+          ? 3
+          : /REPORT/.test(f.name)
+            ? 4
+            : // The feature tree as scripts for FreeCAD and Fusion (cadscript.js), a sheet part's flat pattern (details.js).
+              /_freecad\.FCMacro$/i.test(f.name)
+              ? 5
+              : /_fusion\.py$/i.test(f.name)
+                ? 6
+                : /_flat\.dxf$/i.test(f.name)
+                  ? 7
+                  : WORKING
+/** The rank of the app's own working files, shown in Engineer only. */
+const WORKING = 8
+const FILE_KIND = [mark('CAD model'), mark('for 3D printing'), mark('for slicers, in millimetres'), mark('inspection report'), mark('report, as text'), mark('editable in FreeCAD: run as a macro'), mark('editable in Fusion: run as a script'), mark('flat pattern, to cut the blank'), mark('working file')]
 function renderFiles(job, files) {
   const fl = [...files].filter((f) => !/\.png$/i.test(f.name)).sort((a, b) => FILE_RANK(a) - FILE_RANK(b))
   const main = fl.find((f) => FILE_RANK(f) === 0) ?? null
@@ -1578,10 +1676,10 @@ function renderFiles(job, files) {
   // Two files of a kind (a broken part's piece and whole): named, not described.
   const same = (f) => rest.filter((g) => FILE_RANK(g) === FILE_RANK(f)).length > 1
   // The type, short: the engine's project file (.bananascan) is a "Project", whose full name shows beside it (AUDIT U16).
-  const ext = (n) => (/\.bananascan$/i.test(n) ? t('Project') : (n.match(/\.(\w+)$/)?.[1] ?? '').toUpperCase())
+  const ext = (n) => (/\.bananascan$/i.test(n) ? t('Project') : /\.FCMacro$/i.test(n) ? 'FreeCAD' : /_fusion\.py$/i.test(n) ? 'Fusion' : (n.match(/\.(\w+)$/)?.[1] ?? '').toUpperCase())
   const items = rest.map(
     (f) =>
-      `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" class="${FILE_RANK(f) === 5 ? 'eng' : ''}" title="${esc(f.name)}" data-file="${esc(f.name)}"><span class="ext">${esc(ext(f.name))}</span><span>${esc(same(f) || FILE_RANK(f) === 5 ? f.name : t(FILE_KIND[FILE_RANK(f)]))}</span><span class="size">${fmtSize(f.size)}</span></a>`,
+      `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" class="${FILE_RANK(f) === WORKING ? 'eng' : ''}" title="${esc(f.name)}" data-file="${esc(f.name)}"><span class="ext">${esc(ext(f.name))}</span><span>${esc(same(f) || FILE_RANK(f) === WORKING ? f.name : t(FILE_KIND[FILE_RANK(f)]))}</span><span class="size">${fmtSize(f.size)}</span></a>`,
   )
   // Every file the part has, in one zip, first.
   const zip = fl.length ? `<a href="/api/jobs/${job.id}/zip" title="${esc(t('Every file of this part, in one zip'))}"><span class="ext">ZIP</span><span>${esc(t('every file, in one zip'))}</span></a>${rest.length ? '<hr>' : ''}` : ''
@@ -1648,8 +1746,37 @@ function diagLinks(job) {
 }
 $('#d-folder').hidden = !desktop
 menu($('#d-more'))
+menu($('#v-more'))
 menu($('#d-dots'))
 $('#d-folder').onclick = () => detail && window.scan2cad?.openJobFolder(detail.job.id)
+// Edit in Banana Scan (desktop): the engine's window shown with the part's project; the queue held until the changes
+// are brought back (measured and exported again as a change) or discarded (service.js /banana).
+$('#d-banana').onclick = async () => {
+  if (!detail) return
+  const id = detail.job.id
+  try {
+    await window.scan2cad?.showEngine?.()
+    await api(`/api/jobs/${id}/banana`, { method: 'POST', body: JSON.stringify({ action: 'open' }) })
+    await refresh()
+    select(id)
+  } catch (err) {
+    fail(err)
+  }
+}
+async function bananaDone(action) {
+  if (!detail) return
+  const id = detail.job.id
+  try {
+    await api(`/api/jobs/${id}/banana`, { method: 'POST', body: JSON.stringify({ action }) })
+    await window.scan2cad?.hideEngine?.()
+    await refresh()
+    select(id)
+  } catch (err) {
+    fail(err)
+  }
+}
+$('#d-banana-take').onclick = () => bananaDone('take')
+$('#d-banana-discard').onclick = () => bananaDone('discard')
 
 // ---- A run under way: its steps, each ticked when done, with the time it took.
 const RUN_ORDER = ['ingest', 'merge', 'open', 'wrap', 'inspect', 'repair', 'align', 'model', 'review', 'export', 'verify', 'report']
@@ -1739,8 +1866,21 @@ function renderDetailHead() {
   $('#d-dots').hidden = [...document.querySelectorAll('#d-dots .menu-list > button')].every((b) => b.hidden)
   diagLinks(job)
   $('#d-wait').hidden = job.status !== 'waiting'
+  // A finished part can be edited by hand in Banana Scan's window (desktop); while it is open there, said, with the way back.
+  $('#d-banana').hidden = !(window.scan2cad?.showEngine && FINISHED.includes(job.status) && !state.engineEdit)
+  $('#d-banana-open').hidden = state.engineEdit?.job !== job.id
   // A part for the person's own AI agent (external.js), queued or not yet past modelling: how to hand it over.
   $('#d-agent').hidden = !(job.llm?.provider === 'external' && ['queued', 'running'].includes(job.status) && !AGENT_PAST.has(job.stage))
+  // What the agent is doing (service state.agents, external.js): its calls so far and the last one's time; until its first, how to hand the part over.
+  const ag = (state.agents ?? []).find((a) => a.job === job.id)
+  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  $('#d-agent-now').hidden = !ag
+  $('#d-agent-now').textContent = !ag
+    ? ''
+    : ag.calls
+      ? tn(ag.calls, 'Your AI agent is modelling this part: {n} call so far, the last at {time}.', 'Your AI agent is modelling this part: {n} calls so far, the last at {time}.', { time: clock(ag.lastCall) })
+      : t('Ready for your AI agent since {time}: it has made no call yet.', { time: clock(ag.since) })
+  $('#d-agent-ask').hidden = Boolean(ag?.calls)
   renderFailure(job)
   renderSteps()
   // While a run is under way, its activity is the thing to read, at either level.
@@ -2561,6 +2701,7 @@ function openSettings(tab = 'model') {
   $('#s-spend').value = s.llm.maxCostUsd ?? 5
   $('#s-effort').value = s.llm.effort
   $('#s-vision').checked = s.llm.vision
+  $('#s-seed').checked = s.pipeline.seedFromRoute === true
   $('#s-hide-names').checked = s.privacy?.hideNames === true
   $('#s-datadir').textContent = state.configDir
   $('#r-enabled').checked = s.reviewer.enabled
@@ -2589,6 +2730,8 @@ function openSettings(tab = 'model') {
   $('#i-folder').value = s.inbox.folder
   $('#i-folder').placeholder = state.inbox.folder
   $('#i-browse').hidden = !window.scan2cad?.pickFolder
+  $('#i-results').value = s.inbox.results ?? ''
+  $('#i-results-browse').hidden = !window.scan2cad?.pickFolder
   $('#i-close').value = s.ui?.onClose ?? 'ask'
   $('#i-close-wrap').hidden = !desktop
   $('#s-mouse').innerHTML = Object.entries(MOUSE_STYLES).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join('')
@@ -2611,11 +2754,18 @@ function openSettings(tab = 'model') {
 /** "Use an AI model" off: the provider, key, model and the like stay as set, quiet, until it is on again (PLAN UX-9). */
 function syncUseLlm() {
   const on = $('#s-usellm').checked
-  for (const el of [$('#s-provider').closest('label'), $('#s-local'), $('#s-cloud'), $('#s-vision').closest('label'), $('#s-steps').closest('.two'), $('#f-wrap'), $('#s-test').closest('.row')]) if (el) el.inert = !on
+  for (const el of [$('#s-provider').closest('label'), $('#s-local'), $('#s-cloud'), $('#s-vision').closest('label'), $('#s-seed').closest('label'), $('#s-steps').closest('.two'), $('#f-wrap'), $('#s-test').closest('.row')]) if (el) el.inert = !on
 }
 $('#s-usellm').addEventListener('change', syncUseLlm)
 
 // Settings → Inbox → Browse… (desktop, PLAN UX-6): the system's folder picker.
+// Settings → Inbox → the results folder's Browse… (desktop).
+$('#i-results-browse').onclick = async () => {
+  const f = await window.scan2cad?.pickFolder?.($('#i-results').value.trim() || $('#i-folder').value.trim() || state.inbox.folder)
+  if (!f) return
+  $('#i-results').value = f
+  $('#i-results').dispatchEvent(new Event('input', { bubbles: true }))
+}
 $('#i-browse').onclick = async () => {
   const f = await window.scan2cad?.pickFolder?.($('#i-folder').value.trim() || state.inbox.folder)
   if (!f) return
@@ -2900,10 +3050,11 @@ function collectSettings() {
       export3mf: $('#p-3mf').checked,
       keepScanFrame: $('#p-frame').checked,
       ownAgent: $('#s-agent-default').checked,
+      seedFromRoute: $('#s-seed').checked,
       printClearanceMm: $('#p-clear').value === '' ? 0.15 : Number($('#p-clear').value),
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
-    inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim() },
+    inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim(), results: $('#i-results').value.trim() },
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },

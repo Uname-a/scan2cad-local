@@ -45,7 +45,25 @@ You model the part, in the app's own model's place:
 
 A call still running after ${Math.round(ANSWER_MS / 1000)} s answers "still working": call scan2cad_wait to collect it. One job at a time; scan2cad_jobs lists the jobs waiting for an agent, scan2cad_join takes one up.
 
-A scan can also be dropped in the app with "Model it with your own AI agent" ticked: when the person asks you to take up the job waiting in Scan2CAD Local, call scan2cad_jobs, then scan2cad_join with its id, and go on from step 2.`
+A scan can also be dropped in the app with "Model it with your own AI agent" ticked: when the person asks you to take up the job waiting in Scan2CAD Local, call scan2cad_jobs, then scan2cad_join with its id, and go on from step 2.
+
+Or use the app as it is, without modelling yourself:
+- scan2cad_build { files } builds the part the app's own way (its AI model as set up in the app, or its built-in route) and answers with the result, the files copied beside the scan.
+- scan2cad_change { instruction } has the app's AI model change a finished part in words ("make the two holes Ø8").
+- scan2cad_tree reads a finished part's parameters, features and sketch dimensions; scan2cad_set changes them, and the app rebuilds, measures and exports it.
+- scan2cad_report reads a finished part's report.
+Each takes job (an id from scan2cad_jobs or a start), the last part you worked on by default.`
+
+/** A scan sent to the app: scan2cad_start (for you to model) and scan2cad_build (the app's own way). */
+const BUILD_FIELDS = {
+  files: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The scan: a file path (STL, PLY, OBJ, 3MF, ASC, XYZ, PTS), or a folder holding it.' },
+  name: { type: 'string', description: 'The part\'s name; the file\'s by default.' },
+  description: { type: 'string', description: 'What the part is, in the person\'s words: material, process, what it fits.' },
+  tolerance: { type: 'number', description: 'Hold the part to ± this many mm, instead of what the app decides.' },
+  units: { type: 'string', enum: ['mm', 'cm', 'in'], description: 'The file\'s units, where its header does not say.' },
+  pieces: { type: 'boolean', description: 'The files are pieces of one part, merged before modelling.' },
+  out: { type: 'string', description: 'Where the part\'s files go; a folder beside the scan, "<scan name> CAD", by default.' },
+}
 
 /** The tools: the app's own model's four, and the ones that start, follow and collect a job. */
 export function toolList() {
@@ -57,15 +75,7 @@ export function toolList() {
       description: 'Send a scan to Scan2CAD Local for you to model. The app prepares it (repair, alignment, tolerance) and answers with the brief to follow: read it whole before modelling. Give several files only for the pieces of one part (pieces: true).',
       inputSchema: {
         type: 'object',
-        properties: {
-          files: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The scan: a file path (STL, PLY, OBJ, 3MF, ASC, XYZ, PTS), or a folder holding it.' },
-          name: { type: 'string', description: 'The part\'s name; the file\'s by default.' },
-          description: { type: 'string', description: 'What the part is, in the person\'s words: material, process, what it fits.' },
-          tolerance: { type: 'number', description: 'Hold the part to ± this many mm, instead of what the app decides.' },
-          units: { type: 'string', enum: ['mm', 'cm', 'in'], description: 'The file\'s units, where its header does not say.' },
-          pieces: { type: 'boolean', description: 'The files are pieces of one part, merged before modelling.' },
-          out: { type: 'string', description: 'Where the part\'s files go; a folder beside the scan, "<scan name> CAD", by default.' },
-        },
+        properties: { ...BUILD_FIELDS },
         required: ['files'],
       },
     },
@@ -77,10 +87,37 @@ export function toolList() {
     { name: 'scan2cad_jobs', description: 'The jobs waiting for an AI agent in Scan2CAD Local — a scan dropped in the app for your agent, or one whose agent went — and the one you are on.', inputSchema: { type: 'object', properties: {} } },
     { name: 'scan2cad_join', description: 'Take up a job waiting for an AI agent (scan2cad_jobs lists them): answers with its brief once its scan is prepared.', inputSchema: { type: 'object', properties: { job: { type: 'string' }, out: { type: 'string', description: 'Where its files go when it is finished.' } }, required: ['job'] } },
     { name: 'scan2cad_result', description: 'A job\'s state and result: status, score, warnings and its files. The current job by default.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
+    // Using the app as it is, without modelling: its own route, a change in words, numbers changed, the report.
+    {
+      name: 'scan2cad_build',
+      description: 'Build a part from a scan the app\'s own way — its AI model as set up in the app, or its built-in route when none is — and answer with the result once it is finished; the files are copied beside the scan. For when you are not to model it yourself.',
+      inputSchema: { type: 'object', properties: { ...BUILD_FIELDS }, required: ['files'] },
+    },
+    { name: 'scan2cad_change', description: 'Have the app\'s AI model change a finished part, in words ("make the two mounting holes Ø8, through"); a place on the part as "at (x, y, z)" in mm. Answers when it is rebuilt, measured and exported.', inputSchema: { type: 'object', properties: { job: { type: 'string' }, instruction: { type: 'string' } }, required: ['instruction'] } },
+    { name: 'scan2cad_tree', description: 'A finished part\'s parameters, features and sketch dimensions, each with its id, for scan2cad_set.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
+    {
+      name: 'scan2cad_set',
+      description: 'Change a finished part\'s numbers and rebuild it: { type: "parameter", id, expression }, { type: "feature", id, value }, { type: "dimension", sketch, id, value }, or a feature added: { type: "add", kind: "fillet" | "chamfer" | "hole", at: [x, y, z] (on the edge, or on the flat face drilled), size (radius, distance or diameter, mm), depth? (a hole; none drills through) }. Answers when it is measured and exported.',
+      inputSchema: { type: 'object', properties: { job: { type: 'string' }, edits: { type: 'array', items: { type: 'object' }, minItems: 1 } }, required: ['edits'] },
+    },
+    { name: 'scan2cad_report', description: 'A finished part\'s report, as Markdown: the verdict and its numbers, how it was built, what was inferred, the warnings.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
   ]
 }
 
 const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) })
+
+/** A part's feature tree (GET /api/jobs/:id/model) as lines with the ids scan2cad_set takes. */
+export function treeWords({ tree, edits = [] } = {}) {
+  const lines = []
+  for (const p of tree?.parameters ?? []) lines.push(`parameter ${p.id}: ${p.name} = ${p.expression}${p.value !== undefined ? ` (${p.value}${p.unit ? ` ${p.unit}` : ''})` : ''}`)
+  for (const f of tree?.features ?? []) {
+    lines.push(`feature ${f.id}: ${f.name} (${f.kind}${f.status && f.status !== 'ok' ? `, ${f.status}` : ''})${f.value !== undefined ? ` ${f.label} ${f.value}${f.unit ? ` ${f.unit}` : ''}${f.editable === false ? ' (follows an expression)' : ''}` : ''}`)
+    for (const d of f.dimensions ?? []) lines.push(`  dimension ${d.id} of sketch ${f.id}: ${d.label} ${d.value}${d.unit ? ` ${d.unit}` : ''}${d.editable === false ? ` = ${d.expr}` : ''}`)
+  }
+  if (!lines.length) lines.push('Nothing in this part has a number to change.')
+  if (edits.length) lines.push(`Changed so far: ${edits.length}.`)
+  return lines.join('\n')
+}
 
 /** The MCP server, over a client to the app ({ get, post, putFile } as scan2cad.mjs makes one). */
 export function makeServer({ getApp, log = (m) => console.error(m), answerMs = ANSWER_MS }) {
@@ -135,6 +172,8 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     const r = s.result ?? {}
     const st = s.job?.status
     const lines = [`Job ${s.job?.id} (${s.job?.name}): ${WORDS[st] ?? st}${st === 'failed' && s.job?.error ? ` — ${s.job.error}` : ''}.`]
+    // A change that could not be made leaves the part as it stood, and says why.
+    if (st !== 'failed' && s.job?.error) lines.push(s.job.error)
     if (r.review?.withinT != null) lines.push(`The part: ${r.review.withinT} % of the scan within ±${r.tolerance?.T} mm.`)
     if (r.bands) lines.push(`Bands: ${JSON.stringify(r.bands)}`)
     for (const w of (r.warnings ?? []).slice(0, 8)) lines.push(`Warning: ${w}`)
@@ -180,7 +219,7 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       current = { id: args.job, name: s.job?.name, out: args.out ? path.resolve(args.out) : null }
       return settle('waiting for the scan to be prepared', briefOf(api, args.job))
     }
-    if (name === 'scan2cad_start') {
+    if (name === 'scan2cad_start' || name === 'scan2cad_build') {
       const state = await api.get('/api/state')
       if (!state.settings?.engine?.consent) return text('Open Scan2CAD Local once and accept the engine\'s note, then try again.', true)
       let scans
@@ -193,12 +232,32 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       const pieces = args.pieces === true && scans.length > 1
       const scan = scans[0]
       const base = path.basename(scan, path.extname(scan))
-      const job = await api.post('/api/jobs', { name: args.name || path.basename(scan), description: args.description, tolerance: args.tolerance, units: args.units, pieces, agent: 'external' })
+      // For you to model (scan2cad_start), or built the app's own way (scan2cad_build).
+      const agent = name === 'scan2cad_start' ? 'external' : null
+      const job = await api.post('/api/jobs', { name: args.name || path.basename(scan), description: args.description, tolerance: args.tolerance, units: args.units, pieces, ...(agent ? { agent } : {}) })
       for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
       await api.post(`/api/jobs/${job.id}/start`)
       current = { id: job.id, name: job.name, out: path.resolve(args.out || path.join(path.dirname(scan), `${base} CAD`)) }
-      log(`Job ${job.id} started for ${scan}`)
+      log(`Job ${job.id} started for ${scan}${agent ? '' : ', built the app\'s own way'}`)
+      if (!agent) return settle('building the part (it may be queued behind other parts)', finished(api, current))
       return settle('waiting for the scan to be prepared (it may be queued behind other parts)', briefOf(api, job.id))
+    }
+    // A finished part used as it is: its tree read, its numbers or its words changed, its report read.
+    if (['scan2cad_change', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_report'].includes(name)) {
+      const id = args.job || current?.id
+      if (!id) return text('No job: give job (scan2cad_jobs lists what is waiting; the app\'s parts have their ids in scan2cad_result), or start one.', true)
+      const job = current?.id === id ? current : { id, name: (await api.get(`/api/jobs/${id}`)).job?.name, out: null }
+      if (name === 'scan2cad_tree') return text(treeWords(await api.get(`/api/jobs/${id}/model`)))
+      if (name === 'scan2cad_report') {
+        const { files = [] } = await api.get(`/api/jobs/${id}`)
+        const f = files.find((x) => /_REPORT\.md$/.test(x.name))
+        if (!f) return text('This part has no report yet: it has not finished.', true)
+        return text(String(await api.get(`/api/jobs/${id}/out/${encodeURIComponent(f.name)}`)))
+      }
+      const body = name === 'scan2cad_change' ? { instruction: String(args.instruction ?? '') } : { edits: args.edits }
+      await api.post(`/api/jobs/${id}/model`, body)
+      current = job
+      return settle(name === 'scan2cad_change' ? 'making the change' : 'rebuilding the part', finished(api, job))
     }
     if (['banana', 'banana_batch', 'banana_tools', 'finish'].includes(name)) {
       if (!current) return text('No job yet: call scan2cad_start with the scan first.', true)

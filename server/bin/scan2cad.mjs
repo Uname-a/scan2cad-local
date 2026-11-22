@@ -47,6 +47,13 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   --pieces              the scans are pieces of one part (its top and its
                         underside, say): one job, each placed on the largest
                         where they share surface and merged before modelling
+  --preset <name>       a preset's details (material, process, tolerance, its
+                        description), as saved in the app
+  --route app|builtin   how the part is built: the app's AI model as set up
+                        (app, the default), or the built-in route alone, no AI
+                        model and nothing spent (builtin)
+  --json                one line of JSON per scan, for scripts: its status,
+                        score, tolerance, time, folder and files
   --no-wait             queue the scans in the app and return at once
   --quiet               only each scan's outcome
   -h, --help            this
@@ -81,7 +88,7 @@ note first. When it is not running it is started without a window, and closed
 again when the scans are done.`
 
 export function parseArgs(argv) {
-  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', scanFrame: null, pieces: false, wait: true, quiet: false, help: false }
+  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', scanFrame: null, pieces: false, preset: null, route: 'app', json: false, wait: true, quiet: false, help: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const val = () => {
@@ -105,6 +112,11 @@ export function parseArgs(argv) {
     else if (a === '--scanner-coordinates') o.scanFrame = true
     else if (a === '--squared') o.scanFrame = false
     else if (a === '--pieces') o.pieces = true
+    else if (a === '--preset') o.preset = val()
+    else if (a === '--route') {
+      o.route = val()
+      if (!['app', 'builtin'].includes(o.route)) throw new Error('--route takes app or builtin')
+    } else if (a === '--json') o.json = true
     else if (a === '--no-wait') o.wait = false
     else if (a === '--quiet' || a === '-q') o.quiet = true
     else if (a.startsWith('-')) throw new Error(`Unknown option ${a}`)
@@ -496,7 +508,8 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
     console.error(`scan2cad: ${err.message}\n\n${HELP}`)
     return 2
   }
-  const say = o.quiet ? () => {} : (m) => console.log(m)
+  // --json: only the JSON lines go to the output; the rest is left out, as with --quiet.
+  const say = o.quiet || o.json ? () => {} : (m) => console.log(m)
   let scans
   try {
     scans = expandInputs(o.inputs)
@@ -524,13 +537,17 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       console.error('scan2cad: open Scan2CAD Local once and accept the engine\'s note (what the AI model reads goes to the model you chose), then run this again.')
       return 2
     }
+    if (o.preset && !(state.settings?.presets ?? []).some((p) => p.name.toLowerCase() === o.preset.trim().toLowerCase())) {
+      console.error(`scan2cad: no preset named "${o.preset}" in the app${state.settings?.presets?.length ? `: it has ${state.settings.presets.map((p) => p.name).join(', ')}` : ''}.`)
+      return 2
+    }
     // Every scan queued first: the app runs them one after another while this waits.
     const jobs = []
     // Pieces of one part: one job holding every scan given, merged in the app (server pieces.js).
     const pieces = o.pieces && scans.length > 1
     for (const scan of pieces ? scans.slice(0, 1) : scans) {
       const name = pieces ? `${path.basename(scan)} and ${scans.length - 1} more piece${scans.length === 2 ? '' : 's'}` : path.basename(scan)
-      const job = await api.post('/api/jobs', { name, description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame, pieces })
+      const job = await api.post('/api/jobs', { name, description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame, pieces, ...(o.preset ? { preset: o.preset } : {}), ...(o.route === 'builtin' ? { route: 'builtin' } : {}) })
       queued.push(job.id)
       for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
       await api.post(`/api/jobs/${job.id}/start`)
@@ -566,7 +583,9 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       }
       const score = r.review?.withinT != null ? ` — ${r.review.withinT} % within ±${r.tolerance?.T} mm` : ''
       const why = st === 'failed' ? `: ${s.job.error ?? 'see its log in the app'}` : ''
-      console.log(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${WORDS[st] ?? st}${score}${why} (${clock(r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000)})${s.files?.length ? ` → ${dest}` : ''}`)
+      const seconds = r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000
+      if (o.json) console.log(JSON.stringify({ scan: j.scan, job: j.id, status: st, withinT: r.review?.withinT ?? null, tolerance: r.tolerance?.T ?? null, route: r.route ?? null, seconds: Math.round(seconds), error: st === 'failed' ? (s.job.error ?? null) : null, folder: s.files?.length ? dest : null, files: (s.files ?? []).map((f) => f.name) }))
+      else console.log(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${WORDS[st] ?? st}${score}${why} (${clock(r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000)})${s.files?.length ? ` → ${dest}` : ''}`)
       if (!ok) failed++
     }
     say(failed ? `${jobs.length - failed} of ${jobs.length} came out as parts.` : `All ${jobs.length} came out as parts.`)

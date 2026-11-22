@@ -62,6 +62,8 @@ export const DEFAULTS = {
     exportStlInches: false,
     /** New scans ticked for the person's own AI agent (external.js) under "Details for the next scan"; each scan can say otherwise. */
     ownAgent: false,
+    /** The AI model starts from the built-in route's part, built first at no cost, rather than from an empty tree (pipeline.js seedFromRoute). */
+    seedFromRoute: false,
   },
   engine: {
     showWindow: false,
@@ -69,7 +71,8 @@ export const DEFAULTS = {
     consent: false, // the person accepted that the agent's reads go to the chosen model
     token: '',
   },
-  inbox: { enabled: true, folder: '' },
+  /** results: a folder each part the inbox made is copied to as it finishes, <results>/<scan name>/; '' for none (service.js). */
+  inbox: { enabled: true, folder: '', results: '' },
   /** Details saved under a name (AUDIT F4), picked for the next scan, or by the inbox (a subfolder of the preset's
    *  name, or a details file naming it): [{ name, material, process, tolerance, description }] (presets.js). */
   presets: [],

@@ -47,7 +47,7 @@ function fakeApp() {
 
 test('the tools: the app model\'s four, and those that start, follow and collect a job', () => {
   const names = toolList().map((t) => t.name)
-  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result'])
+  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result', 'scan2cad_build', 'scan2cad_change', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_report'])
   for (const t of toolList()) assert.equal(t.inputSchema.type, 'object', t.name)
   assert.deepEqual(toolList().find((t) => t.name === 'finish').inputSchema.required, ['status', 'summary'])
 })
@@ -119,4 +119,46 @@ test('no consent yet, no scan in the files: said, and nothing sent', async () =>
   const r = await call2('scan2cad_start', { files: [path.join(os.tmpdir(), 'no-such-scan-here.stl')] })
   assert.equal(r.isError, true)
   assert.equal(api.seen.posts.length, 0)
+})
+
+test('the app used as it is: built its own way, changed in words and numbers, its tree and report read', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-mcp-'))
+  const scan = path.join(dir, 'plate.stl')
+  fs.writeFileSync(scan, 'solid x\nendsolid x\n')
+  const job = { id: 'J2', name: 'plate.stl', status: 'draft' }
+  const posts = []
+  const api = {
+    get: async (p) => {
+      if (p === '/api/state') return { settings: { engine: { consent: true } } }
+      if (p === '/api/jobs/J2') return { job, result: job.status === 'done' ? { review: { withinT: 99.1 }, tolerance: { T: 0.1 } } : null, files: job.status === 'done' ? [{ name: 'plate.step' }, { name: 'plate_REPORT.md' }] : [] }
+      if (p === '/api/jobs/J2/model') return { tree: { parameters: [{ id: 1, name: 'len_x', expression: '40', value: 40, unit: 'mm' }], features: [{ id: 3, name: 'Sketch X', kind: 'sketch', dimensions: [{ id: 7, label: 'width', value: 12.5, unit: 'mm' }] }] }, edits: [] }
+      if (p.startsWith('/api/jobs/J2/out/')) return Buffer.from(p.endsWith('REPORT.md') ? '# plate\n**Verdict: met**' : 'step')
+      throw new Error(`No route ${p}`)
+    },
+    post: async (p, b) => {
+      posts.push([p, b])
+      if (p === '/api/jobs') return { ...job, name: b.name }
+      if (p === '/api/jobs/J2/start' || p === '/api/jobs/J2/model') {
+        job.status = 'queued'
+        setTimeout(() => (job.status = 'done'), 30)
+        return job
+      }
+      throw new Error(`No route ${p}`)
+    },
+    putFile: async () => {},
+  }
+  const { call } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 20000 })
+  const txt = (r) => r.content.map((c) => c.text).join('\n')
+  const built = txt(await call('scan2cad_build', { files: [scan] }))
+  assert.equal(posts[0][1].agent, undefined)
+  assert.match(built, /Job J2 \(plate\.stl\): met\./)
+  assert.ok(fs.existsSync(path.join(dir, 'plate CAD', 'plate.step')))
+  const tree = txt(await call('scan2cad_tree'))
+  assert.match(tree, /parameter 1: len_x = 40 \(40 mm\)/)
+  assert.match(tree, /dimension 7 of sketch 3: width 12\.5 mm/)
+  await call('scan2cad_set', { edits: [{ type: 'parameter', id: 1, expression: '42' }] })
+  assert.deepEqual(posts.at(-1), ['/api/jobs/J2/model', { edits: [{ type: 'parameter', id: 1, expression: '42' }] }])
+  await call('scan2cad_change', { instruction: 'make the holes Ø8' })
+  assert.deepEqual(posts.at(-1), ['/api/jobs/J2/model', { instruction: 'make the holes Ø8' }])
+  assert.match(txt(await call('scan2cad_report')), /Verdict: met/)
 })

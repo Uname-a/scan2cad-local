@@ -191,6 +191,7 @@
               <button type="button" id="d-again" hidden>Build again with another model…</button>
               <button type="button" id="d-compare" hidden>Compare with another run…</button>
               <button type="button" id="d-folder" hidden>Open folder</button>
+              <button type="button" id="d-banana" class="eng" hidden title="Edit the part by hand in Banana Scan's own window, then bring the changes back: the app measures it against the scan and exports it again">Edit in Banana Scan…</button>
               <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
               <hr>
@@ -211,7 +212,13 @@
         <div class="progress"><div id="d-upload-bar"></div></div>
       </div>
       <div id="d-agent" class="banner turn" hidden>
-        <span><b>For your own AI agent.</b> If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.</span>
+        <span id="d-agent-now" class="agent-now" hidden></span>
+        <span id="d-agent-ask"><b>For your own AI agent.</b> If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.</span>
+      </div>
+      <div id="d-banana-open" class="banner turn" hidden>
+        <span><b>Open in Banana Scan.</b> Edit the part in its window: the feature tree, sketches, new features. Then bring the changes back: the app measures the part against the scan and exports it again. Nothing else is built meanwhile.</span>
+        <button type="button" id="d-banana-take" class="primary">Bring the changes back</button>
+        <button type="button" id="d-banana-discard" class="ghost">Discard</button>
       </div>
       <div id="d-fail" class="banner bad" hidden></div>
       <div id="d-units" class="banner" hidden></div>
@@ -227,7 +234,18 @@
             <button type="button" data-tool="axes" class="eng" aria-pressed="false" hidden>Axes</button>
             <button type="button" data-tool="hints" class="eng" aria-pressed="false" hidden>Hints</button>
             <button type="button" data-tool="prepare" class="eng" aria-pressed="false" hidden>Prepare</button>
-            <button type="button" class="link simple-only" data-show-engineer>More tools</button>
+            <!-- Simple: one of the engineer's tools opened on its own, the rest of the window left as it is (app.js borrowTool). -->
+            <div class="menu simple-only" id="v-more">
+              <button type="button" class="link" aria-haspopup="true" aria-expanded="false">More tools</button>
+              <div class="menu-list" hidden>
+                <button type="button" data-borrow="deviation">Deviation colours</button>
+                <button type="button" data-borrow="axes">Axes</button>
+                <button type="button" data-borrow="hints">Hints on the scan</button>
+                <button type="button" data-borrow="prepare">Prepare the scan</button>
+                <hr>
+                <button type="button" data-show-engineer>Every tool (Engineer)</button>
+              </div>
+            </div>
           </div>
           <div class="vview">
             <label class="row"><input type="checkbox" id="v-model" checked> Model</label>
@@ -335,7 +353,7 @@
         <div class="ask">
           <label for="t-ask">Say what to change, in your own words</label>
           <textarea id="t-ask" rows="3" maxlength="2000" placeholder="Make the two mounting holes Ø8 mm, through. Add a 1 mm fillet on the top edges."></textarea>
-          <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-go" class="primary">Update the part</button></div>
+          <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-point" class="ghost" title="Click the part in the 3D view: where you clicked is written into the request">Point at the part</button><button type="button" id="t-ask-go" class="primary">Update the part</button></div>
           <div id="t-ask-setup" class="ask-row" hidden><span class="small">Asking for a change needs an AI model.</span><button type="button" id="t-ask-choose">Choose a model</button></div>
         </div>
         <p class="small bad-text" id="t-ask-error" hidden></p>
@@ -355,6 +373,16 @@
             </div>
           </div>
           <p class="small bad-text" id="t-error" hidden></p>
+          <!-- A feature added by hand (model.js planEdits, type add): a round or chamfer on the edge picked, a hole into the face picked. -->
+          <div class="add-feature" id="t-add">
+            <b class="small">Add a feature</b>
+            <select id="ta-kind" aria-label="Kind of feature"><option value="fillet">Round</option><option value="chamfer">Chamfer</option><option value="hole">Hole</option></select>
+            <label class="row small"><span id="ta-size-label">Radius</span> <input id="ta-size" type="number" class="num" min="0.05" step="0.1" value="1"> mm</label>
+            <label class="row small" id="ta-depth-wrap" hidden>Depth <input id="ta-depth" type="number" class="num" min="0.1" step="0.5" placeholder="through"> mm</label>
+            <button type="button" id="ta-pick" class="ghost">Pick on the part</button>
+            <span class="small dim" id="ta-at">Pick the edge to round or chamfer.</span>
+            <button type="button" id="ta-go" disabled>Add and rebuild</button>
+          </div>
           <div id="t-params"></div>
           <ol id="t-features" class="features"></ol>
         </section>
@@ -457,6 +485,7 @@
         <label>Turn budget (5–70) <input id="s-steps" type="number" min="5" max="70"></label>
         <label id="s-effort-wrap">Effort (Claude, OpenAI) <select id="s-effort" data-i18n-skip><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
       </div>
+      <label class="row check eng"><input type="checkbox" id="s-seed"> <span>Start the AI model from the built-in route's part <small class="dim">(the profiles, holes and rounds built first, at no cost: the model adds what they lack rather than starting empty. Not used where that part fits under half the scan.)</small></span></label>
       <label class="row check eng"><input type="checkbox" id="s-vision"> <span>Send pictures of the part (models that read images)</span></label>
       <label class="row check"><input type="checkbox" id="s-hide-names"> <span>Keep file names out of what the model reads <small class="dim">(the part is called "part" and its scans "part.stl"; each scan can say otherwise under "Details for the next scan". A part's ⋯ menu shows what was sent.)</small></span></label>
       <div class="eng" id="f-wrap">
@@ -519,6 +548,7 @@
     <section data-pane="inbox" role="tabpanel" hidden>
       <label class="row check"><input type="checkbox" id="i-enabled"> <span>Watch an inbox folder</span></label>
       <label>Inbox folder <span class="inline"><input id="i-folder" placeholder="default"><button type="button" id="i-browse" class="ghost nowrap" hidden>Browse…</button></span></label>
+      <label>Copy each finished part to <span class="inline"><input id="i-results" placeholder="nowhere: the parts stay in the app"><button type="button" id="i-results-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Each part the inbox makes, its STEP, STL, report and the rest, copied to a folder of its own there as it finishes, and again after a change.</small></label>
       <p class="dim small">Point Revo Scan's export folder here. Each scan saved into it is processed automatically.</p>
       <label id="i-close-wrap" hidden>When the window closes while the inbox is on <select id="i-close">
         <option value="ask">Ask</option>

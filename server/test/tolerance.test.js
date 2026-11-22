@@ -89,3 +89,10 @@ test('the inspection report: the tolerable band and the angles as tiles, the ang
   const de = renderInspection(r, { outDir: '.', base: 'part', lang: 'de' })
   assert.match(de, /Ebene P1 \(Extrude 1\) unter 45° zu der X-Achse/)
 })
+
+test('a sheet read from the wall thickness scan_qa now gives: a bent 3 mm bracket is sheet, a block is not', () => {
+  const noise = { median: 0.014 }
+  assert.equal(sheetMetal({ noise, thickness: { p5: 2.971, p50: 3.002, p95: 39.997, over: 30.3 } }), 3.002)
+  assert.equal(sheetMetal({ noise, thickness: { p5: 8, p50: 14, p95: 20, over: 60 } }), null)
+  assert.equal(sheetMetal({ noise, thickness: { p5: 2.2, p50: 3, p95: 3.1, over: 20 } }), null)
+})

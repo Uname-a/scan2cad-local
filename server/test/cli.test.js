@@ -138,3 +138,13 @@ test('Ctrl+C closes an app the command line started', { timeout: 30000 }, async 
   assert.equal(fs.readFileSync(path.join(dir, 'quit'), 'utf8'), '--hidden')
   assert.ok(out.some((l) => /Closing the Scan2CAD Local it started/.test(l)), out.join('\n'))
 })
+
+test('a preset, the built-in route alone, and JSON lines for scripts', async () => {
+  const { parseArgs } = await import('../bin/scan2cad.mjs')
+  const o = parseArgs(['a.stl', '--preset', 'PLA bracket', '--route', 'builtin', '--json'])
+  assert.equal(o.preset, 'PLA bracket')
+  assert.equal(o.route, 'builtin')
+  assert.equal(o.json, true)
+  assert.equal(parseArgs(['a.stl']).route, 'app')
+  assert.throws(() => parseArgs(['a.stl', '--route', 'cloud']), /--route takes app or builtin/)
+})

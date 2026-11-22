@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The person's program run when a part finishes (desktop/finishcmd.cjs): kept
+// apart from the service's settings, started the right way for its kind, and
+// run once per finish.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const { commandFor, readOnFinish, runFor, writeOnFinish } = require('../../desktop/finishcmd.cjs')
+
+test('kept, read back, and dropped', () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 's2c-fin-')), 'on-finish.json')
+  assert.equal(readOnFinish(f), null)
+  writeOnFinish(f, 'C:\\tools\\post.cmd')
+  assert.deepEqual(readOnFinish(f), { program: 'C:\\tools\\post.cmd' })
+  writeOnFinish(f, null)
+  assert.equal(readOnFinish(f), null)
+})
+
+test('a batch file through cmd, its arguments quoted; a PowerShell script through PowerShell; the rest as it is', () => {
+  const c = commandFor('C:\\My Tools\\post.cmd', ['C:\\jobs\\J1\\out', 'J1', 'done', 'bracket "v2".stl'], { platform: 'win32', comspec: 'C:\\Windows\\system32\\cmd.exe' })
+  assert.equal(c.file, 'C:\\Windows\\system32\\cmd.exe')
+  assert.deepEqual(c.args.slice(0, 3), ['/d', '/s', '/c'])
+  assert.equal(c.args[3], '""C:\\My Tools\\post.cmd" "C:\\jobs\\J1\\out" "J1" "done" "bracket ""v2"".stl""')
+  assert.equal(c.options.windowsVerbatimArguments, true)
+  assert.deepEqual(commandFor('C:\\t\\p.ps1', ['x'], { platform: 'win32' }).args, ['-NoProfile', '-File', 'C:\\t\\p.ps1', 'x'])
+  assert.deepEqual(commandFor('/usr/local/bin/post', ['x'], { platform: 'linux' }), { file: '/usr/local/bin/post', args: ['x'], options: {} })
+})
+
+test('once per finish: a part finished, then changed, runs twice; running or failed, never', () => {
+  const told = new Map()
+  const j = { id: 'J1', name: 'bracket.stl', status: 'done', finished: 't1' }
+  const run = runFor(j, told, '/jobs')
+  assert.deepEqual(run.args, [path.join('/jobs', 'J1', 'out'), 'J1', 'done', 'bracket.stl'])
+  assert.equal(run.env.SCAN2CAD_STATUS, 'done')
+  assert.equal(runFor(j, told, '/jobs'), null)
+  assert.ok(runFor({ ...j, status: 'changed', finished: 't2' }, told, '/jobs'))
+  assert.equal(runFor({ ...j, id: 'J2', status: 'running' }, told, '/jobs'), null)
+  assert.equal(runFor({ ...j, id: 'J3', status: 'failed' }, told, '/jobs'), null)
+})

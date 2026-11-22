@@ -168,11 +168,26 @@ export function renderJob(job, result) {
   const box = $('#d-route')
   const T = result?.tolerance?.T
   const within = result?.review?.withinT
-  const beyond = DONE.includes(job.status) && result?.route === 'profile' && Number.isFinite(within) && within < ROUTE_REACH
-  box.hidden = !beyond
-  if (!beyond) return
-  box.innerHTML = `<span>${esc(t('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: within, T }))}</span> <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
-  $('#d-route-ai').onclick = () => openAgain({ ai: true }).catch(fail)
+  const builtIn = DONE.includes(job.status) && result?.route === 'profile' && Number.isFinite(within)
+  const beyond = builtIn && within < ROUTE_REACH
+  box.hidden = !builtIn
+  if (!builtIn) return
+  // A part the built-in route made: the AI model can start from it (server pipeline.js improveInstruction), or from the scan again.
+  const improve = `<button type="button" id="d-route-improve">${esc(t('Improve with an AI model'))}</button>`
+  box.classList.toggle('quiet', !beyond)
+  box.innerHTML = beyond
+    ? `<span>${esc(t('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: within, T }))}</span> ${improve} <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
+    : `<span>${esc(t('Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.', { pct: within, T }))}</span> ${improve}`
+  $('#d-route-ai')?.addEventListener('click', () => openAgain({ ai: true }).catch(fail))
+  $('#d-route-improve').onclick = async () => {
+    try {
+      await app.api(`/api/jobs/${job.id}/model`, { method: 'POST', body: JSON.stringify({ improve: true }) })
+      await app.refresh()
+      app.select(job.id)
+    } catch (err) {
+      fail(err)
+    }
+  }
 }
 
 // ------------------------------------------------------------ build again with another model (F5)

@@ -783,6 +783,23 @@ handle('open-in-cad', (_e, id, file, appId) => {
   log(`Opened ${file} in ${c.name}`)
   return true
 })
+// Settings › AI model, "Add to Claude Desktop" (ROADMAP D6): the app as a Claude Desktop extension (server mcpb.js),
+// made for this install, written to the temp folder and opened, which shows Claude Desktop's install dialog.
+// Answers { ok, file } or { error } — no program to open it (Claude Desktop not installed), say.
+handle('add-to-claude', async () => {
+  try {
+    const { makeBundle } = await import(pathToFileURL(path.join(serverDir, 'src', 'mcpb.js')).href)
+    const { mcpSetup } = await import(pathToFileURL(path.join(serverDir, 'src', 'external.js')).href)
+    const file = path.join(app.getPath('temp'), 'Scan2CAD-Local.mcpb')
+    fs.writeFileSync(file, makeBundle({ ...mcpSetup(), version: app.getVersion() }))
+    const err = await shell.openPath(file)
+    if (err) return { error: err, file }
+    log('Opened the Claude Desktop extension')
+    return { ok: true, file }
+  } catch (err) {
+    return { error: err.message }
+  }
+})
 // A part's file dragged out of the window, into a CAD program, a folder or an e-mail (AUDIT U14): the system's own drag,
 // carrying the file itself. Sent, not invoked, so the drag starts while the mouse is still down.
 ipcMain.on('start-drag', (event, id, file) => {

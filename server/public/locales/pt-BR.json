@@ -1186,7 +1186,6 @@
   "Add Scan2CAD Local to Claude Code once, in a terminal:": "Adicione o Scan2CAD Local ao Claude Code uma vez, em um terminal:",
   "Claude Code or Claude Desktop on your Claude subscription, Codex or any MCP client can model a part in place of the model above. Its thinking runs in its own app, on your account: Scan2CAD Local calls no AI provider for it and never holds your login.": "Claude Code ou Claude Desktop na sua assinatura do Claude, Codex ou qualquer cliente MCP pode modelar uma peça no lugar do modelo acima. O raciocínio dele roda no próprio app, na sua conta: o Scan2CAD Local não chama nenhum provedor de IA para isso e nunca guarda seu login.",
   "Copied.": "Copiado.",
-  "For Claude Desktop, put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "No Claude Desktop, coloque isto no claude_desktop_config.json dele (Settings › Developer › Edit Config) e reinicie-o:",
   "For your own AI agent.": "Para seu próprio agente de IA.",
   "If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.": "Se ele ainda não assumiu esta peça, peça a ele no Claude Code, Claude Desktop ou outro cliente MCP conectado ao Scan2CAD Local: “Assuma o trabalho que está esperando no Scan2CAD Local.” A modelagem espera por ele até 30 minutos e depois continua sem ele.",
   "Model it with your own AI agent": "Modelar com seu próprio agente de IA",
@@ -1279,5 +1278,10 @@
   "outline to cut, for laser or waterjet": "contorno a cortar, para laser ou jato d'água",
   "pass at {pct} % of the scan within ±{T} mm": "aprovado a partir de {pct} % do scan dentro de ±{T} mm",
   "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "{n} pontos correspondidos; o scan foi movido para as coordenadas dela, então os locais aqui são onde o desenho os tem",
-  "editable in SOLIDWORKS: import as a macro": "editável no SOLIDWORKS: importar como macro"
+  "editable in SOLIDWORKS: import as a macro": "editável no SOLIDWORKS: importar como macro",
+  "Add to Claude Desktop": "Adicionar ao Claude Desktop",
+  "Claude Desktop did not open it ({error}). Is Claude Desktop installed? The extension is saved at {file}: open it from there, or add it by hand below.": "O Claude Desktop não a abriu ({error}). O Claude Desktop está instalado? A extensão está salva em {file}: abra-a de lá ou adicione-a à mão abaixo.",
+  "Claude Desktop is asking to install it: say yes there.": "O Claude Desktop está pedindo para instalá-la: confirme lá.",
+  "For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.": "Para o Claude Desktop, adicione-a como extensão em um passo: o Claude Desktop pede para você instalá-la.",
+  "Or by hand: put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "Ou à mão: coloque isto no claude_desktop_config.json dele (Configurações › Desenvolvedor › Editar configuração) e reinicie-o:"
 }

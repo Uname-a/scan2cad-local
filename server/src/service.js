@@ -47,6 +47,7 @@ import { compareRuns, runFacts } from './compare.js'
 import { storageReport } from './storage.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentSession, agentSessions, mcpSetup } from './external.js'
+import { makeBundle } from './mcpb.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
@@ -700,6 +701,17 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return send(res, err.code === 'busy' ? 409 : 500, { error: err.message })
       }
       return send(res, 200, { ok: true })
+    }
+    // Scan2CAD Local as a Claude Desktop extension (mcpb.js): one file to open there, made for this install.
+    if (p === '/api/mcp/bundle' && m === 'GET') {
+      let body
+      try {
+        body = makeBundle({ ...mcpSetup(), version: APP_VERSION })
+      } catch (err) {
+        return send(res, 500, { error: err.message })
+      }
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-Local.mcpb'), 'Cache-Control': 'no-store' })
+      return res.end(body)
     }
     // A new name for the part: { name }. A deleted job brought back from the trash (jobs.restore).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/(name|restore)$/)

@@ -527,7 +527,9 @@
         <p class="small">Claude Code or Claude Desktop on your Claude subscription, Codex or any MCP client can model a part in place of the model above. Its thinking runs in its own app, on your account: Scan2CAD Local calls no AI provider for it and never holds your login.</p>
         <p class="small">Add Scan2CAD Local to Claude Code once, in a terminal:</p>
         <div class="agent-cmd"><code id="s-agent-cmd" data-i18n-skip></code><button type="button" id="s-agent-copy" class="ghost nowrap" data-copy="s-agent-cmd">Copy</button></div>
-        <p class="small">For Claude Desktop, put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:</p>
+        <p class="small">For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.</p>
+        <div class="row"><a id="s-agent-claude" class="btn" href="/api/mcp/bundle" download="Scan2CAD-Local.mcpb">Add to Claude Desktop</a> <span id="s-agent-claude-out" class="dim small"></span></div>
+        <p class="small">Or by hand: put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:</p>
         <div class="agent-cmd"><pre id="s-agent-json" data-i18n-skip></pre><button type="button" id="s-agent-copy-json" class="ghost nowrap" data-copy="s-agent-json">Copy</button></div>
         <p class="small">Then ask your agent, say, “Model the scan D:\scans\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.</p>
         <label class="row check"><input type="checkbox" id="s-agent-default"> <span>Tick “Model it with your own AI agent” for every new scan</span></label>

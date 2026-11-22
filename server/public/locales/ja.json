@@ -1122,7 +1122,6 @@
   "Add Scan2CAD Local to Claude Code once, in a terminal:": "ターミナルで一度だけ、Scan2CAD Local を Claude Code に追加します:",
   "Claude Code or Claude Desktop on your Claude subscription, Codex or any MCP client can model a part in place of the model above. Its thinking runs in its own app, on your account: Scan2CAD Local calls no AI provider for it and never holds your login.": "Claude サブスクリプションの Claude Code や Claude Desktop、Codex、その他の MCP クライアントが、上のモデルの代わりに部品をモデリングできます。その思考はそのアプリ内で、ご自身のアカウントで動きます。Scan2CAD Local はそのために AI プロバイダーを呼び出さず、ログイン情報を持つこともありません。",
   "Copied.": "コピーしました。",
-  "For Claude Desktop, put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "Claude Desktop では、これを claude_desktop_config.json (Settings › Developer › Edit Config) に書き込み、再起動します:",
   "For your own AI agent.": "ご自身のAIエージェント用です。",
   "If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.": "まだこの部品を引き受けていなければ、Scan2CAD Local に接続した Claude Code、Claude Desktop などの MCP クライアントで「Scan2CAD Local で待っているジョブを引き受けて」と頼んでください。モデリングは最大 30 分待ち、その後はエージェントなしで進みます。",
   "Model it with your own AI agent": "ご自身のAIエージェントでモデリングする",
@@ -1215,5 +1214,10 @@
   "outline to cut, for laser or waterjet": "切り出す輪郭（レーザー・ウォータージェット用）",
   "pass at {pct} % of the scan within ±{T} mm": "スキャンの {pct} % が ±{T} mm 以内で合格",
   "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "{n} 点が対応。スキャンをその座標に移したので、ここでの位置は図面上の位置です",
-  "editable in SOLIDWORKS: import as a macro": "SOLIDWORKS で編集可能: マクロとしてインポート"
+  "editable in SOLIDWORKS: import as a macro": "SOLIDWORKS で編集可能: マクロとしてインポート",
+  "Add to Claude Desktop": "Claude Desktop に追加",
+  "Claude Desktop did not open it ({error}). Is Claude Desktop installed? The extension is saved at {file}: open it from there, or add it by hand below.": "Claude Desktop で開けませんでした（{error}）。Claude Desktop はインストールされていますか？拡張機能は {file} に保存されています。そこから開くか、下の手順で手動で追加してください。",
+  "Claude Desktop is asking to install it: say yes there.": "Claude Desktop がインストールを確認しています。そちらで承認してください。",
+  "For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.": "Claude Desktop には拡張機能としてワンステップで追加できます。Claude Desktop がインストールを確認します。",
+  "Or by hand: put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "または手動で: これを claude_desktop_config.json（設定 › 開発者 › 構成を編集）に入れて、再起動してください:"
 }

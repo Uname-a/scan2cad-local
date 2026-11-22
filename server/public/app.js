@@ -2494,6 +2494,17 @@ async function submitFiles(fileList) {
   if (selected) select(selected)
 }
 
+// Settings › AI model, "Add to Claude Desktop" (server mcpb.js): in the desktop app the extension is made and opened in
+// Claude Desktop, which asks to install it; in a browser the link downloads it, to open there.
+$('#s-agent-claude').onclick = async (e) => {
+  if (!window.scan2cad?.addToClaude) return
+  e.preventDefault()
+  const out = $('#s-agent-claude-out')
+  out.textContent = ''
+  const r = await window.scan2cad.addToClaude().catch((err) => ({ error: err.message }))
+  out.textContent = r?.ok ? t('Claude Desktop is asking to install it: say yes there.') : t('Claude Desktop did not open it ({error}). Is Claude Desktop installed? The extension is saved at {file}: open it from there, or add it by hand below.', { error: r?.error ?? '?', file: r?.file ?? '—' })
+}
+
 // ---- What the scans are for (ROADMAP C1; server settings pipeline.purpose): one question by the drop, remembered.
 const PURPOSE_NOTES = {
   cad: mark('A STEP to open in your CAD program, and scripts that build it again with its history in FreeCAD and Fusion.'),

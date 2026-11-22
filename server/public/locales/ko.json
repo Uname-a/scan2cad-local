@@ -1122,7 +1122,6 @@
   "Add Scan2CAD Local to Claude Code once, in a terminal:": "터미널에서 한 번만 Scan2CAD Local을 Claude Code에 추가하세요:",
   "Claude Code or Claude Desktop on your Claude subscription, Codex or any MCP client can model a part in place of the model above. Its thinking runs in its own app, on your account: Scan2CAD Local calls no AI provider for it and never holds your login.": "Claude 구독의 Claude Code나 Claude Desktop, Codex 또는 어떤 MCP 클라이언트든 위 모델 대신 부품을 모델링할 수 있습니다. 그 사고는 사용자의 계정으로 그 앱 안에서 실행됩니다. Scan2CAD Local은 이를 위해 AI 공급자를 호출하지 않으며 로그인 정보를 보관하지도 않습니다.",
   "Copied.": "복사했습니다.",
-  "For Claude Desktop, put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "Claude Desktop에서는 이것을 claude_desktop_config.json(Settings › Developer › Edit Config)에 넣고 다시 시작하세요:",
   "For your own AI agent.": "사용자의 AI 에이전트용입니다.",
   "If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.": "아직 이 부품을 맡지 않았다면 Scan2CAD Local에 연결된 Claude Code, Claude Desktop 또는 다른 MCP 클라이언트에서 “Scan2CAD Local에서 기다리는 작업을 맡아 줘.”라고 요청하세요. 모델링은 최대 30분 기다린 뒤 에이전트 없이 진행됩니다.",
   "Model it with your own AI agent": "사용자의 AI 에이전트로 모델링",
@@ -1215,5 +1214,10 @@
   "outline to cut, for laser or waterjet": "절단 윤곽(레이저·워터젯용)",
   "pass at {pct} % of the scan within ±{T} mm": "스캔의 {pct} %가 ±{T} mm 이내면 합격",
   "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "{n}개 점 대응. 스캔을 그 좌표로 옮겼으므로 여기의 위치는 도면상의 위치입니다",
-  "editable in SOLIDWORKS: import as a macro": "SOLIDWORKS에서 편집 가능: 매크로로 가져오기"
+  "editable in SOLIDWORKS: import as a macro": "SOLIDWORKS에서 편집 가능: 매크로로 가져오기",
+  "Add to Claude Desktop": "Claude Desktop에 추가",
+  "Claude Desktop did not open it ({error}). Is Claude Desktop installed? The extension is saved at {file}: open it from there, or add it by hand below.": "Claude Desktop이 열지 못했습니다({error}). Claude Desktop이 설치되어 있나요? 확장은 {file}에 저장되어 있습니다. 거기서 열거나 아래 방법으로 직접 추가하세요.",
+  "Claude Desktop is asking to install it: say yes there.": "Claude Desktop이 설치를 묻고 있습니다. 그곳에서 승인하세요.",
+  "For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.": "Claude Desktop에는 확장으로 한 번에 추가할 수 있습니다. Claude Desktop이 설치를 묻습니다.",
+  "Or by hand: put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "또는 직접: 이것을 claude_desktop_config.json(설정 › 개발자 › 구성 편집)에 넣고 다시 시작하세요:"
 }

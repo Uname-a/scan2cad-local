@@ -1122,7 +1122,6 @@
   "Add Scan2CAD Local to Claude Code once, in a terminal:": "在终端中将 Scan2CAD Local 添加到 Claude Code（只需一次）：",
   "Claude Code or Claude Desktop on your Claude subscription, Codex or any MCP client can model a part in place of the model above. Its thinking runs in its own app, on your account: Scan2CAD Local calls no AI provider for it and never holds your login.": "使用您 Claude 订阅的 Claude Code 或 Claude Desktop、Codex 或任何 MCP 客户端，都可以代替上面的模型来建模零件。它的思考在它自己的应用中、用您的账户进行：Scan2CAD Local 不会为此调用任何 AI 服务商，也从不保存您的登录信息。",
   "Copied.": "已复制。",
-  "For Claude Desktop, put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "对于 Claude Desktop，把这段内容放进它的 claude_desktop_config.json（Settings › Developer › Edit Config），然后重启它：",
   "For your own AI agent.": "供您自己的 AI 智能体使用。",
   "If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.": "如果它还没有接手这个零件，请在已连接 Scan2CAD Local 的 Claude Code、Claude Desktop 或其他 MCP 客户端中对它说：“接手 Scan2CAD Local 中等待的任务。”建模最多等待它 30 分钟，之后不等它继续进行。",
   "Model it with your own AI agent": "用您自己的 AI 智能体建模",
@@ -1215,5 +1214,10 @@
   "outline to cut, for laser or waterjet": "切割轮廓，用于激光或水刀",
   "pass at {pct} % of the scan within ±{T} mm": "扫描的 {pct} % 在 ±{T} mm 以内即合格",
   "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "匹配 {n} 个点；扫描已移入其坐标，因此这里的位置就是图纸上的位置",
-  "editable in SOLIDWORKS: import as a macro": "可在 SOLIDWORKS 中编辑：作为宏导入"
+  "editable in SOLIDWORKS: import as a macro": "可在 SOLIDWORKS 中编辑：作为宏导入",
+  "Add to Claude Desktop": "添加到 Claude Desktop",
+  "Claude Desktop did not open it ({error}). Is Claude Desktop installed? The extension is saved at {file}: open it from there, or add it by hand below.": "Claude Desktop 未能打开它（{error}）。Claude Desktop 是否已安装？扩展已保存在 {file}：请从那里打开，或按下方手动添加。",
+  "Claude Desktop is asking to install it: say yes there.": "Claude Desktop 正在询问是否安装：请在那里确认。",
+  "For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.": "对于 Claude Desktop，一步即可作为扩展添加：Claude Desktop 会请你确认安装。",
+  "Or by hand: put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "或手动：将以下内容放入其 claude_desktop_config.json（设置 › 开发者 › 编辑配置），然后重启它："
 }

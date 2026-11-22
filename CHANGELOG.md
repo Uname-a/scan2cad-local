@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Add to Claude Desktop in one step.** Settings › AI model, "Add to
+  Claude Desktop": the app writes itself as a Claude Desktop extension
+  (`Scan2CAD-Local.mcpb`) made for this install and opens it, and Claude
+  Desktop asks to install it. No config file to edit. In a browser the
+  button downloads the file to open there. The extension holds no copy of
+  the app: a few lines of Node, run by the Node Claude Desktop ships, start
+  this install's own MCP server. Checked: through it the server answers MCP
+  and lists its 14 tools, and a `.cmd` launcher under a path with spaces
+  starts. Not checked: the install dialog in Claude Desktop itself. The
+  config entry stays below the button, for doing it by hand.
 - **SOLIDWORKS too.** Each part now comes with `<part>_solidworks.bas`
   beside its FreeCAD macro and Fusion script. Import it into a new macro in
   SOLIDWORKS and run it: a new part is built from the same feature tree, with

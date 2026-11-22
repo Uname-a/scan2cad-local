@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('scan2cad', {
   openInbox: () => ipcRenderer.invoke('open-inbox'),
   showEngine: () => ipcRenderer.invoke('show-engine'),
   hideEngine: () => ipcRenderer.invoke('hide-engine'),
+  addToClaude: () => ipcRenderer.invoke('add-to-claude'),
   slicers: () => ipcRenderer.invoke('slicers'),
   openInSlicer: (id, file, slicer) => ipcRenderer.invoke('open-in-slicer', String(id), String(file), String(slicer)),
   cadApps: () => ipcRenderer.invoke('cad-apps'),

@@ -197,12 +197,18 @@ Banana Scan is AGPL-3.0, a fork of ScanRuler by another author. It can't be reli
 
 ### What to add
 
-1. **The installer's licence page.** Today it shows the app's `LICENSE` (`nsis.license`), which mentions the AGPL but doesn't contain it. Add one line with the path of the full AGPL text in the installed app and its web address. Or show the EULA and the AGPL as two pages: ask the lawyer which.
+1. **The installer's licence page.** It shows the app's `LICENSE` (`nsis.license`). *Done 21 Nov:* that file now names the path of the full AGPL text in the installed app (`resources/engine/LICENSE`) and its web address. Whether to show the EULA and the AGPL as two pages instead is a question for the lawyer.
 2. **Never cover the engine with a check.** Keep `resources/engine` out of asar integrity, out of the licence check and out of any hash check. A client may change or replace Banana Scan and the app keeps working with it. At most, the diagnostics bundle notes "engine differs from the pinned commit" for support. It never refuses.
 3. **Never lose a shipped commit.** The GitHub repository stays public, and every commit that shipped stays reachable (no force-push or deleting of a shipped branch). Tag each one (`app-v0.4.0`), so the address in `ENGINE-SOURCE.txt` keeps working for at least three years after the last release that used it. The zip in the installer already covers it, and this is the second route.
 4. **Keep the engine's own notices.** Its copyright lines, its in-app imprint and its licence stay unchanged in the fork.
 5. **If you ever run Banana Scan for clients over a network** (a hosted service, a shared server), AGPL section 13 requires offering its source to those users too. The app as it is runs only on `127.0.0.1`, so this doesn't apply today.
 6. **The EULA** must not forbid what the AGPL allows for the engine: studying, changing and sharing it. The current `LICENSE` already carves it out. Keep that wording in the EULA.
+7. **Keep the boundary.** The "separate program" position holds only while all of these stay true. Checked on 21 Nov against `dev` at 6342069, and true then:
+   - **No engine code in the app.** Nothing under `server/` or `desktop/` imports, bundles or copies Banana Scan's code. Every file there carries the proprietary header, except vendored three.js (MIT). Code that would help in both belongs in Banana Scan, under the AGPL, reached as a tool.
+   - **Public tools only.** The service and the AI model reach the engine only through tools the engine publishes to any MCP client, every one of them in the public repository. Neither reaches into the engine's internals.
+   - **Nothing run in the engine's page but the consent click.** `EngineWindow.evaluate` (and `BrowserHost` in `server/src/browser.js`, when the page runs in Chrome) runs one script, which clicks the engine's own "allow agent data" button after the person has consented in the app. The engine window keeps no preload and no bridge into the app.
+   - **Separate processes.** When the agent server moves to Electron's `utilityProcess` (L5), it must still run only Banana Scan's own code, started the same way.
+   - **Pinned to a public commit.** `engine.json` names a commit on the public repository's history; the engine-source zip and the pin come from it. The pin on that date was afbe23a, the merge of Banana Scan PR 35 into `dev`. Tagging it is Banana Scan's owner's call (item 3).
 
 ---
 

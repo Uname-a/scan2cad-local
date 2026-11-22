@@ -5,6 +5,16 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **Banana Scan's licence named where you install.** The licence page of
+  the installer (the app's `LICENSE`) now says where the full text of
+  Banana Scan's licence, the GNU AGPL v3, is in the installed app and on the
+  web. The third-party notices (Help → Third-party notices) say the one thing
+  the app does in Banana Scan's page besides its public protocol: it clicks
+  Banana Scan's "allow agent data" button once you have agreed in the app's
+  setup.
+
 ## 0.9.0 — 2026-11-21
 
 - **Model a part with your own AI agent (MCP).** Claude Code or Claude

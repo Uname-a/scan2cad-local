@@ -8,10 +8,12 @@ each under its own licence.
 
 Scan2CAD Local runs Banana Scan as a separate program: its built app and its
 agent server, in `resources/engine` of the installed app, started as their own
-process and reached only through the agent server's public protocol (MCP) and
-the page's WebSocket. Banana Scan is a fork of ScanRuler by Stefan Hermann
+process and reached through the agent server's public protocol (MCP) and the
+page's WebSocket. The one other thing the app does in Banana Scan's page is
+click its "allow agent data" button for you, once you have agreed to the same
+in the app's own setup. Banana Scan is a fork of ScanRuler by Stefan Hermann
 (CNC Kitchen), under the GNU Affero General Public License v3; its licence is
-in `resources/engine/LICENSE`.
+in `resources/engine/LICENSE`, and at https://www.gnu.org/licenses/agpl-3.0.html.
 
 **Source code.** The complete corresponding source of the Banana Scan version
 in this app comes with it, as `resources/engine-source.zip`, and is published

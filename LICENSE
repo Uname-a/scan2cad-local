@@ -15,8 +15,10 @@ licences, listed in NOTICE.md:
   the installed app), is free software under the GNU Affero General Public
   License v3. Its complete source code comes with the app
   (resources/engine-source.zip) and is published at
-  https://github.com/Uname-a/banana-scan. Nothing in this notice limits the
-  rights that licence gives you in Banana Scan.
+  https://github.com/Uname-a/banana-scan. The full text of its licence is in
+  resources/engine/LICENSE in the installed app and at
+  https://www.gnu.org/licenses/agpl-3.0.html. Nothing in this notice limits
+  the rights that licence gives you in Banana Scan.
 - Electron, Chromium and the npm packages the app includes are under their own
   licences (MIT, ISC, Apache-2.0, BSD and others). Where one of them requires
   that you may modify it, or reverse engineer the app to debug such changes

@@ -452,6 +452,9 @@ Layout:
 | `scripts/` | Setup and installer builds |
 | `server/bench/` | The reference bench: parts of known shape made into scans, each model scored against their true sizes ([README](server/bench/README.md)) |
 
+How the app and Banana Scan connect, with diagrams of the processes, the
+pairing, a job's path and the engine's pin: [docs/architecture.md](docs/architecture.md).
+
 How a job runs (`server/src/pipeline.js`):
 ingest → engine → open → inspect (`scan_qa`, `mesh_inspect`) → repair (specks, small holes — a bore's open end left open) → align (`align_auto`, reduce)
 → model (the agent, or the profile route) → review (`reverse_body_review`) → export STEP + STL → verify the STL independently → report.

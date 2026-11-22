@@ -1117,5 +1117,16 @@
   "{n} part starts at {time}": {
     "other": "{n} 件の部品が {time} に始まります"
   },
-  "your own AI agent": "ご自身のAIエージェント"
+  "your own AI agent": "ご自身のAIエージェント",
+  "(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings › AI model says how to connect it.)": "(Claude Code、Claude Desktop などの MCP クライアントで、ご自身のアカウントを使います。スキャンは準備されたあと、エージェントが引き受けるまで待ちます。接続方法は 設定 › AI モデル にあります。)",
+  "Add Scan2CAD Local to Claude Code once, in a terminal:": "ターミナルで一度だけ、Scan2CAD Local を Claude Code に追加します:",
+  "Claude Code or Claude Desktop on your Claude subscription, Codex or any MCP client can model a part in place of the model above. Its thinking runs in its own app, on your account: Scan2CAD Local calls no AI provider for it and never holds your login.": "Claude サブスクリプションの Claude Code や Claude Desktop、Codex、その他の MCP クライアントが、上のモデルの代わりに部品をモデリングできます。その思考はそのアプリ内で、ご自身のアカウントで動きます。Scan2CAD Local はそのために AI プロバイダーを呼び出さず、ログイン情報を持つこともありません。",
+  "Copied.": "コピーしました。",
+  "For Claude Desktop, put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "Claude Desktop では、これを claude_desktop_config.json (Settings › Developer › Edit Config) に書き込み、再起動します:",
+  "For your own AI agent.": "ご自身のAIエージェント用です。",
+  "If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.": "まだこの部品を引き受けていなければ、Scan2CAD Local に接続した Claude Code、Claude Desktop などの MCP クライアントで「Scan2CAD Local で待っているジョブを引き受けて」と頼んでください。モデリングは最大 30 分待ち、その後はエージェントなしで進みます。",
+  "Model it with your own AI agent": "ご自身のAIエージェントでモデリングする",
+  "Then ask your agent, say, “Model the scan D:\\scans\\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.": "あとはエージェントに、たとえば「D:\\scans\\bracket.stl のスキャンを Scan2CAD Local でモデリングして」と頼みます。または「ご自身のAIエージェントでモデリングする」にチェックを入れてここにスキャンをドロップし、Scan2CAD Local で待っているジョブを引き受けるよう頼みます。ジョブは最大 30 分待ち、その後はエージェントなしで進みます。",
+  "Tick “Model it with your own AI agent” for every new scan": "新しいスキャンごとに「ご自身のAIエージェントでモデリングする」にチェックを入れる",
+  "Your own AI agent (MCP)": "ご自身のAIエージェント (MCP)"
 }

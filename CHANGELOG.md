@@ -14,6 +14,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the app does in Banana Scan's page besides its public protocol: it clicks
   Banana Scan's "allow agent data" button once you have agreed in the app's
   setup.
+- **Your own AI agent, from the app.** Settings › AI model has a section
+  for it: the command that adds Scan2CAD Local to Claude Code and the entry
+  for Claude Desktop, worked out for this install and ready to copy. "Model
+  it with your own AI agent", under "Details for the next scan", sends a
+  dropped scan to your agent instead of the model set up (Settings can tick
+  it for every new scan). The scan is prepared and waits at the modelling
+  step, with a note on the part saying what to ask your agent;
+  `scan2cad_jobs` now lists such jobs while they are still queued or being
+  prepared, and `scan2cad_join` takes one up.
 
 ## 0.9.0 — 2026-11-21
 

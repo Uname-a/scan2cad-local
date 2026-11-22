@@ -1181,5 +1181,16 @@
     "many": "{n} pièces démarrent à {time}",
     "other": "{n} pièces démarrent à {time}"
   },
-  "your own AI agent": "votre propre agent IA"
+  "your own AI agent": "votre propre agent IA",
+  "(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings › AI model says how to connect it.)": "(Claude Code, Claude Desktop ou un autre client MCP, sur votre propre compte : le scan est préparé, puis attend que votre agent le prenne en charge. Paramètres › Modèle d’IA explique comment le connecter.)",
+  "Add Scan2CAD Local to Claude Code once, in a terminal:": "Ajoutez Scan2CAD Local à Claude Code une seule fois, dans un terminal :",
+  "Claude Code or Claude Desktop on your Claude subscription, Codex or any MCP client can model a part in place of the model above. Its thinking runs in its own app, on your account: Scan2CAD Local calls no AI provider for it and never holds your login.": "Claude Code ou Claude Desktop avec votre abonnement Claude, Codex ou tout client MCP peut modéliser une pièce à la place du modèle ci-dessus. Son raisonnement s’exécute dans sa propre application, sur votre compte : Scan2CAD Local n’appelle aucun fournisseur d’IA pour lui et ne détient jamais votre identifiant.",
+  "Copied.": "Copié.",
+  "For Claude Desktop, put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:": "Pour Claude Desktop, mettez ceci dans son claude_desktop_config.json (Settings › Developer › Edit Config), puis redémarrez-le :",
+  "For your own AI agent.": "Pour votre propre agent IA.",
+  "If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.": "S’il n’a pas encore pris cette pièce en charge, demandez-lui dans Claude Code, Claude Desktop ou un autre client MCP connecté à Scan2CAD Local : « Prends en charge le travail en attente dans Scan2CAD Local. » La modélisation l’attend jusqu’à 30 minutes, puis continue sans lui.",
+  "Model it with your own AI agent": "Modéliser avec votre propre agent IA",
+  "Then ask your agent, say, “Model the scan D:\\scans\\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.": "Demandez ensuite à votre agent, par exemple : « Modélise le scan D:\\scans\\bracket.stl avec Scan2CAD Local ». Ou déposez ici un scan avec « Modéliser avec votre propre agent IA » coché et demandez-lui de prendre en charge le travail en attente dans Scan2CAD Local : le travail l’attend jusqu’à 30 minutes, puis continue sans lui.",
+  "Tick “Model it with your own AI agent” for every new scan": "Cocher « Modéliser avec votre propre agent IA » pour chaque nouveau scan",
+  "Your own AI agent (MCP)": "Votre propre agent IA (MCP)"
 }

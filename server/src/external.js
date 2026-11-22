@@ -32,6 +32,26 @@ export function agentSessions() {
   return [...sessions.values()].map((s) => ({ job: s.jobId, name: s.name, since: new Date(s.since).toISOString(), calls: s.calls, lastCall: s.calls ? new Date(s.last).toISOString() : null }))
 }
 
+/**
+ * How to add the app's MCP server to an agent, as Settings shows it: the
+ * launcher beside the installed app (scan2cad-mcp.cmd on Windows,
+ * scan2cad-mcp on Linux), else, run from source, Node and bin/scan2cad-mcp.mjs.
+ * Paths are written out whole: %LOCALAPPDATA% is filled in only by the classic
+ * Command Prompt. Returns { command, args, claudeCode, desktop }.
+ */
+export function mcpSetup({ execPath = process.execPath, electron = Boolean(process.versions.electron), platform = process.platform, exists = fs.existsSync, binFile = path.resolve(import.meta.dirname, '..', 'bin', 'scan2cad-mcp.mjs') } = {}) {
+  const p = platform === 'win32' ? path.win32 : path.posix
+  const launcher = electron ? p.join(p.dirname(execPath), platform === 'win32' ? 'scan2cad-mcp.cmd' : 'scan2cad-mcp') : null
+  const [command, args] = launcher && exists(launcher) ? [launcher, []] : ['node', [binFile]]
+  const q = (s) => (/[\s"]/.test(s) ? `"${s}"` : s)
+  return {
+    command,
+    args,
+    claudeCode: `claude mcp add --scope user scan2cad -- ${[command, ...args].map(q).join(' ')}`,
+    desktop: JSON.stringify({ mcpServers: { scan2cad: { command, ...(args.length ? { args } : {}) } } }, null, 2),
+  }
+}
+
 /** An answer longer than this goes to a file the agent reads on from: an MCP client takes some 25,000 tokens a call. */
 export const ANSWER_CHARS = 40000
 

@@ -73,6 +73,7 @@
       </select> <small class="dim">The AI model finds the break and rebuilds the part across it, from its symmetry, repeats and the walls round the gap.</small></label>
       <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece's broken face is set back by this from the break, so it fits against the part.</small></label>
       <label class="row check"><input type="checkbox" id="next-hide"> <span>Keep this scan's file names out of what the AI model reads <small class="dim">(it reads "part" and "part.stl" instead)</small></span></label>
+      <label class="row check"><input type="checkbox" id="next-agent"> <span>Model it with your own AI agent <small class="dim">(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings › AI model says how to connect it.)</small></span></label>
       <div class="eng">
         <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan's own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
         <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
@@ -208,6 +209,9 @@
       <div id="d-upload" class="banner turn upload" hidden>
         <span id="d-upload-text"></span>
         <div class="progress"><div id="d-upload-bar"></div></div>
+      </div>
+      <div id="d-agent" class="banner turn" hidden>
+        <span><b>For your own AI agent.</b> If it has not taken this part up, ask it in Claude Code, Claude Desktop or another MCP client connected to Scan2CAD Local: “Take up the job waiting in Scan2CAD Local.” Modelling waits up to 30 minutes for it, then goes on without it.</span>
       </div>
       <div id="d-fail" class="banner bad" hidden></div>
       <div id="d-units" class="banner" hidden></div>
@@ -468,6 +472,16 @@
       </div>
       <div class="row"><button type="button" id="s-test" class="ghost">Save and test the model</button> <span id="s-test-out" class="dim"></span></div>
       <p class="dim small" data-i18n-html>Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
+      <div id="s-agent" class="agent-setup">
+        <h3>Your own AI agent (MCP)</h3>
+        <p class="small">Claude Code or Claude Desktop on your Claude subscription, Codex or any MCP client can model a part in place of the model above. Its thinking runs in its own app, on your account: Scan2CAD Local calls no AI provider for it and never holds your login.</p>
+        <p class="small">Add Scan2CAD Local to Claude Code once, in a terminal:</p>
+        <div class="agent-cmd"><code id="s-agent-cmd" data-i18n-skip></code><button type="button" id="s-agent-copy" class="ghost nowrap" data-copy="s-agent-cmd">Copy</button></div>
+        <p class="small">For Claude Desktop, put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:</p>
+        <div class="agent-cmd"><pre id="s-agent-json" data-i18n-skip></pre><button type="button" id="s-agent-copy-json" class="ghost nowrap" data-copy="s-agent-json">Copy</button></div>
+        <p class="small">Then ask your agent, say, “Model the scan D:\scans\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.</p>
+        <label class="row check"><input type="checkbox" id="s-agent-default"> <span>Tick “Model it with your own AI agent” for every new scan</span></label>
+      </div>
     </section>
 
     <section data-pane="reviewer" role="tabpanel" hidden>

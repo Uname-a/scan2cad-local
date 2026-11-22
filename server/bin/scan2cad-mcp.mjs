@@ -43,7 +43,9 @@ You model the part, in the app's own model's place:
 2. Read the brief whole and follow it: it is what the app's own model is told. Model with banana (one Banana Scan tool), banana_batch (several) and banana_tools (the catalogue and schemas).
 3. Call finish once, honestly. The app then checks the part, reviews it against the scan, exports it and copies the files beside the scan.
 
-A call still running after ${Math.round(ANSWER_MS / 1000)} s answers "still working": call scan2cad_wait to collect it. One job at a time; scan2cad_jobs lists the jobs waiting for an agent, scan2cad_join takes one up.`
+A call still running after ${Math.round(ANSWER_MS / 1000)} s answers "still working": call scan2cad_wait to collect it. One job at a time; scan2cad_jobs lists the jobs waiting for an agent, scan2cad_join takes one up.
+
+A scan can also be dropped in the app with "Model it with your own AI agent" ticked: when the person asks you to take up the job waiting in Scan2CAD Local, call scan2cad_jobs, then scan2cad_join with its id, and go on from step 2.`
 
 /** The tools: the app's own model's four, and the ones that start, follow and collect a job. */
 export function toolList() {
@@ -72,8 +74,8 @@ export function toolList() {
     as(own.banana_tools),
     as(own.finish, 'End the modelling. Call exactly once, after a final reverse_body_review, with status "met" only when its plan verdict says met. The app then checks, reviews and exports the part, and the files are copied beside the scan.'),
     { name: 'scan2cad_wait', description: 'Go on waiting for a call that answered "still working": the scan being prepared, a long Banana Scan call, or the part being exported.', inputSchema: { type: 'object', properties: {} } },
-    { name: 'scan2cad_jobs', description: 'The jobs waiting for an AI agent in Scan2CAD Local, and the one you are on.', inputSchema: { type: 'object', properties: {} } },
-    { name: 'scan2cad_join', description: 'Take up a job waiting for an AI agent (scan2cad_jobs lists them), as after a restart: answers with its brief.', inputSchema: { type: 'object', properties: { job: { type: 'string' }, out: { type: 'string', description: 'Where its files go when it is finished.' } }, required: ['job'] } },
+    { name: 'scan2cad_jobs', description: 'The jobs waiting for an AI agent in Scan2CAD Local — a scan dropped in the app for your agent, or one whose agent went — and the one you are on.', inputSchema: { type: 'object', properties: {} } },
+    { name: 'scan2cad_join', description: 'Take up a job waiting for an AI agent (scan2cad_jobs lists them): answers with its brief once its scan is prepared.', inputSchema: { type: 'object', properties: { job: { type: 'string' }, out: { type: 'string', description: 'Where its files go when it is finished.' } }, required: ['job'] } },
     { name: 'scan2cad_result', description: 'A job\'s state and result: status, score, warnings and its files. The current job by default.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
   ]
 }
@@ -160,8 +162,11 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     }
     if (pending) return text(`Still ${pending.what}: call scan2cad_wait first.`, true)
     if (name === 'scan2cad_jobs') {
-      const { sessions } = await api.get('/api/agent')
-      const lines = sessions.length ? sessions.map((x) => `${x.job} — ${x.name}: waiting since ${x.since}, ${x.calls} calls`) : ['No job is waiting for an AI agent.']
+      const { sessions, coming = [] } = await api.get('/api/agent')
+      const lines = sessions.map((x) => `${x.job} — ${x.name}: waiting since ${x.since}, ${x.calls} calls`)
+      // Started in the app for an agent, the scan still queued or being prepared: scan2cad_join waits for its brief.
+      for (const x of coming) lines.push(`${x.job} — ${x.name}: ${x.status === 'queued' ? 'queued in the app' : x.status === 'waiting' ? 'waiting for its axes to be checked in the app' : `its scan being prepared (${x.stage ?? 'starting'})`}; scan2cad_join waits for it`)
+      if (!lines.length) lines.push('No job is waiting for an AI agent.')
       if (current) lines.push(`You are on job ${current.id} (${current.name}).`)
       return text(lines.join('\n'))
     }

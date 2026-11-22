@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { ANSWER_CHARS, agentSession, agentSessions, runExternalAgent } from '../src/external.js'
+import { ANSWER_CHARS, agentSession, agentSessions, mcpSetup, runExternalAgent } from '../src/external.js'
 
 function fakeEngine(answers = {}) {
   const calls = []
@@ -96,6 +96,21 @@ test('an agent that makes no call is left, the run carrying on; a cancel ends th
   stop.abort()
   await assert.rejects(p, (e) => e.code === 'cancelled')
   assert.equal(agentSession(job2.id), null)
+})
+
+test('Settings\' setup command: the launcher beside the installed app, its path written out; else Node and the script', () => {
+  const win = mcpSetup({ execPath: 'C:\\Users\\me\\AppData\\Local\\Programs\\Scan2CAD Local\\Scan2CAD Local.exe', electron: true, platform: 'win32', exists: () => true })
+  assert.equal(win.command, 'C:\\Users\\me\\AppData\\Local\\Programs\\Scan2CAD Local\\scan2cad-mcp.cmd')
+  assert.equal(win.claudeCode, 'claude mcp add --scope user scan2cad -- "C:\\Users\\me\\AppData\\Local\\Programs\\Scan2CAD Local\\scan2cad-mcp.cmd"')
+  assert.doesNotMatch(win.claudeCode, /%LOCALAPPDATA%/)
+  assert.deepEqual(JSON.parse(win.desktop), { mcpServers: { scan2cad: { command: win.command } } })
+  const linux = mcpSetup({ execPath: '/opt/Scan2CAD Local/scan2cad-local', electron: true, platform: 'linux', exists: () => true })
+  assert.equal(linux.command, '/opt/Scan2CAD Local/scan2cad-mcp')
+  // Run from source (or a launcher missing): Node and bin/scan2cad-mcp.mjs.
+  const src = mcpSetup({ execPath: 'C:\\node\\node.exe', electron: false, platform: 'win32', binFile: 'C:\\code\\scan2cad local\\server\\bin\\scan2cad-mcp.mjs' })
+  assert.equal(src.claudeCode, 'claude mcp add --scope user scan2cad -- node "C:\\code\\scan2cad local\\server\\bin\\scan2cad-mcp.mjs"')
+  assert.deepEqual(JSON.parse(src.desktop).mcpServers.scan2cad, { command: 'node', args: ['C:\\code\\scan2cad local\\server\\bin\\scan2cad-mcp.mjs'] })
+  assert.equal(mcpSetup({ execPath: 'C:\\dev\\electron.exe', electron: true, platform: 'win32', exists: () => false, binFile: 'b.mjs' }).command, 'node')
 })
 
 test('the pause point runs before each engine call, and a pause there stops the call', async () => {

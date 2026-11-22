@@ -99,6 +99,17 @@ test('a scan started for an agent: its brief, the calls passed through, a long o
   assert.match(txt(await call('scan2cad_result')), /met/)
 })
 
+test('a scan dropped in the app for an agent, still queued or being prepared, listed by scan2cad_jobs', async () => {
+  const api = fakeApp()
+  const lists = { ...api, get: async (p) => (p === '/api/agent' ? { sessions: [], coming: [{ job: 'J2', name: 'hook.stl', status: 'queued', stage: null }, { job: 'J3', name: 'plate.stl', status: 'running', stage: 'align' }] } : api.get(p)) }
+  const { call } = makeServer({ getApp: async () => lists, log: () => {} })
+  const said = (await call('scan2cad_jobs')).content[0].text
+  assert.match(said, /J2 — hook\.stl: queued in the app; scan2cad_join waits for it/)
+  assert.match(said, /J3 — plate\.stl: its scan being prepared \(align\)/)
+  const none = { ...api, get: async (p) => (p === '/api/agent' ? { sessions: [] } : api.get(p)) }
+  assert.match((await makeServer({ getApp: async () => none, log: () => {} }).call('scan2cad_jobs')).content[0].text, /No job is waiting/)
+})
+
 test('no consent yet, no scan in the files: said, and nothing sent', async () => {
   const api = fakeApp()
   const noConsent = { ...api, get: async (p) => (p === '/api/state' ? { settings: { engine: { consent: false } } } : api.get(p)) }

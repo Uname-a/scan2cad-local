@@ -1346,6 +1346,8 @@ function madeWith(j) {
   const label = Object.keys(j.usage?.byModel ?? {}).pop() ?? (j.llm?.model || '')
   return label.split('·').pop().trim().split('/').pop()
 }
+/** Stages past the modelling step's start: a part for the person's own agent no longer waits for it there. */
+const AGENT_PAST = new Set(['edit', 'instruction', 'revert', 'review', 'export', 'verify', 'report'])
 /** A job's part as a picture: its sheet of views (the iso one shown alone, style.css .thumb). */
 const thumbOf = (j) => {
   const png = (j.outputs ?? []).find((f) => /_model\.png$/i.test(f))
@@ -1737,6 +1739,8 @@ function renderDetailHead() {
   $('#d-dots').hidden = [...document.querySelectorAll('#d-dots .menu-list > button')].every((b) => b.hidden)
   diagLinks(job)
   $('#d-wait').hidden = job.status !== 'waiting'
+  // A part for the person's own AI agent (external.js), queued or not yet past modelling: how to hand it over.
+  $('#d-agent').hidden = !(job.llm?.provider === 'external' && ['queued', 'running'].includes(job.status) && !AGENT_PAST.has(job.stage))
   renderFailure(job)
   renderSteps()
   // While a run is under way, its activity is the thing to read, at either level.
@@ -2172,12 +2176,14 @@ async function submitFiles(fileList) {
   const broken = mode ? { mode, clearanceMm: Number($('#next-clearance').value) } : null
   // Pieces of one part (its top and its underside, say): one job with every file, merged before modelling (server pieces.js).
   const pieces = $('#next-pieces').checked && scans.length > 1
+  // Modelled by the person's own AI agent over the app's MCP server (external.js), in place of Settings' model.
+  const agent = $('#next-agent').checked ? 'external' : null
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
     // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
     const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp)$/i.test(f.name)
     const group = pieces ? files.filter((f) => scans.includes(f) || sidecar(f)) : [scan, ...files.filter((f) => !scans.includes(f) && sidecar(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent }) })
     const u = { name: scan.name, loaded: 0, total: group.reduce((s, f) => s + f.size, 0) }
     uploads.set(job.id, u)
     await refresh()
@@ -2217,6 +2223,7 @@ async function submitFiles(fileList) {
   $('#next-pieces').checked = false
   $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
   $('#next-hide').checked = state.settings?.privacy?.hideNames === true
+  $('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
   $('#next-details').open = false
   await refresh()
   if (selected) select(selected)
@@ -2569,6 +2576,10 @@ function openSettings(tab = 'model') {
   $('#p-stl').checked = s.pipeline.exportStl
   $('#p-3mf').checked = s.pipeline.export3mf !== false
   $('#p-frame').checked = s.pipeline.keepScanFrame === true
+  // The person's own AI agent over the app's MCP server: how to add it, worked out by the service for this install.
+  $('#s-agent-cmd').textContent = state.mcp?.claudeCode ?? ''
+  $('#s-agent-json').textContent = state.mcp?.desktop ?? ''
+  $('#s-agent-default').checked = s.pipeline.ownAgent === true
   $('#p-clear').value = s.pipeline.printClearanceMm ?? 0.15
   fillChoices(s)
   $('#e-show').checked = s.engine.showWindow
@@ -2888,6 +2899,7 @@ function collectSettings() {
       exportStl: $('#p-stl').checked,
       export3mf: $('#p-3mf').checked,
       keepScanFrame: $('#p-frame').checked,
+      ownAgent: $('#s-agent-default').checked,
       printClearanceMm: $('#p-clear').value === '' ? 0.15 : Number($('#p-clear').value),
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
@@ -2902,6 +2914,17 @@ function collectSettings() {
   if (!state.providers[prov]?.local) patch.llm.model = $('#s-model').value.trim()
   else if (prov !== state.settings.llm.provider) patch.llm.model = ''
   return settingsPatch(patch)
+}
+// Settings › AI model: the command and the Claude Desktop entry for the person's own AI agent, copied.
+for (const b of document.querySelectorAll('#s-agent [data-copy]')) {
+  b.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($(`#${b.dataset.copy}`).textContent)
+      notify(t('Copied.'))
+    } catch (err) {
+      fail(err)
+    }
+  })
 }
 /**
  * A keyed provider's address changed with no key typed beside it: the service sends a key only to the address it
@@ -2966,6 +2989,8 @@ async function confirmInboxScans(patch) {
 async function saveSettings() {
   const patch = collectSettings()
   const relang = patch.ui.language !== (state.settings.ui?.language ?? 'auto')
+  // The own-agent default changed: the next scan's box follows it now, not on the next start.
+  if (patch.pipeline.ownAgent !== (state.settings.pipeline?.ownAgent === true)) $('#next-agent').checked = patch.pipeline.ownAgent
   await confirmKeyAddress(patch)
   await confirmInboxScans(patch)
   const view = await api('/api/settings', { method: 'POST', body: JSON.stringify(patch) })
@@ -3204,6 +3229,7 @@ try {
 applyMouseStyle()
 $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
 $('#next-hide').checked = state.settings?.privacy?.hideNames === true
+$('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
 connect()
 setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)
 // A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.

@@ -46,7 +46,7 @@ import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
 import { storageReport } from './storage.js'
 import { SAMPLE, writeSample } from './sample.js'
-import { agentSession, agentSessions } from './external.js'
+import { agentSession, agentSessions, mcpSetup } from './external.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
@@ -362,6 +362,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       jobsDir: JOBS_DIR,
       configDir: CONFIG_DIR,
       engineDir: ENGINE_DIR,
+      // How to add the app's MCP server to the person's own AI agent (external.js), for Settings.
+      mcp: mcpSetup(),
       jobs: jobs.list(),
     }
   }
@@ -847,7 +849,18 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     // The person's own AI agent over the app's MCP server (external.js, bin/scan2cad-mcp.mjs): the jobs waiting for
     // one; a job's session (its brief once the scan is prepared); and one of the agent's calls — banana, banana_batch,
     // banana_tools or finish — run on the engine for the job, its files kept to the job's folder.
-    if (p === '/api/agent' && m === 'GET') return send(res, 200, { sessions: agentSessions() })
+    if (p === '/api/agent' && m === 'GET') {
+      // And the jobs started for an agent whose scan is still queued or being prepared: scan2cad_join waits for them.
+      // (Past modelling — checked, reviewed, exported — a job no longer wants one.)
+      const open = agentSessions()
+      const held = new Set(open.map((x) => x.job))
+      const past = new Set(['model', 'edit', 'instruction', 'revert', 'review', 'export', 'verify', 'report'])
+      const coming = jobs
+        .list()
+        .filter((j) => j.llm?.provider === 'external' && ['queued', 'running', 'waiting'].includes(j.status) && !held.has(j.id) && !past.has(j.stage))
+        .map((j) => ({ job: j.id, name: j.name, status: j.status, stage: j.stage ?? null, created: j.created }))
+      return send(res, 200, { sessions: open, coming })
+    }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/agent$/)
     if (mm && m === 'GET') {
       const j = jobs.get(mm[1])

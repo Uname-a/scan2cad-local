@@ -219,6 +219,14 @@ checks the part, reviews it against the scan and exports it, as it does any
 part. The files are copied beside the scan ("<scan name> CAD") and the job
 appears in the app as built by "your own AI agent".
 
+Settings → AI model shows the setup command and the Claude Desktop entry for
+this install, ready to copy. To start from the app instead, tick "Model it
+with your own AI agent" under "Details for the next scan" and drop the scan
+(Settings can tick it for every new scan). The scan is prepared, then waits
+at the modelling step; ask your agent to "take up the job waiting in Scan2CAD
+Local": it calls `scan2cad_jobs` and `scan2cad_join`. Its files stay in the
+app.
+
 The agent's thinking runs in its own client, on your account. The app calls
 no AI provider for it and never holds your login, so nothing is spent from
 the app's limits. A job waits up to 30 minutes for a call before going on

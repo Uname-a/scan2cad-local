@@ -60,6 +60,8 @@ export const DEFAULTS = {
     fileNames: '{name}',
     /** An STL in inches beside the one in millimetres (pipeline.js stlInches), for a program that reads an STL as inches. */
     exportStlInches: false,
+    /** New scans ticked for the person's own AI agent (external.js) under "Details for the next scan"; each scan can say otherwise. */
+    ownAgent: false,
   },
   engine: {
     showWindow: false,

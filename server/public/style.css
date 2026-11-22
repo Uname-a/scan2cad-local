@@ -401,6 +401,11 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .settings header .lang { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; font-size: var(--fs-s); }
 .settings header .lang select { width: auto; }
 .tabs { display: flex; gap: 2px; padding: var(--s1) var(--s3) 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+/* Settings › AI model: how to add the app's MCP server to the person's own AI agent. */
+.agent-setup { border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s2); }
+.agent-setup p { margin: var(--s2) 0 var(--s1); }
+.agent-cmd { display: flex; align-items: flex-start; gap: var(--s2); }
+.agent-cmd code, .agent-cmd pre { flex: 1; min-width: 0; margin: 0; padding: 6px var(--s2); background: var(--soft); border: 1px solid var(--line); border-radius: var(--radius-s); font-family: var(--mono); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .picker { display: grid; gap: 6px; margin: -2px 0 6px; }
 .picker select { height: auto; min-height: 180px; padding: 4px; overflow-y: auto; font-size: var(--fs-s); }
 .picker select option { padding: 3px 6px; border-radius: 4px; }

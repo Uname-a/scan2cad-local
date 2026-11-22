@@ -7,6 +7,25 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The scan's faces, coloured.** Each run reads the scan's flat faces and
+  its round ones: a bore or a boss, with its axis and size. The run looks
+  for the round ones itself, from the strips the engine finds. In the 3D
+  view, Faces (Engineer, or More tools › Faces of the scan) colours each scan
+  point by the face it lies on, with the faces listed beside it. On the
+  bench plate: 96 % of the scan's points on a face, the Ø20 bore and the
+  Ø6.6 holes named where the drawing has them. The AI model's brief lists
+  them too, as checks.
+- **Try a change before making it.** Under Features, "Try it first" makes
+  the change on the saved part, measures it against the scan, and keeps
+  nothing: "Tried: 99.4 % → 99 % of the scan within ±0.1 mm". Then Make it
+  or Leave it. On the plate, the thickness set to the drawing's 6 mm read
+  99 %, and made, it came out at 99 %. For numbers and features added by
+  hand; a change asked of the AI model is made as before.
+- **A guide in the app.** Help › Guide covers scanning for a good result,
+  what "Good match" means, changing the part, hints, units and calipers,
+  the CAD scripts, your own agent, and what stays on this computer, in all
+  nine languages. Help › What's new shows this version's changes, and is
+  offered once after an update (the changelog now ships with the app).
 - **Add to Claude Desktop in one step.** Settings › AI model, "Add to
   Claude Desktop": the app writes itself as a Claude Desktop extension
   (`Scan2CAD-Local.mcpb`) made for this install and opens it, and Claude

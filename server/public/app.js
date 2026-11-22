@@ -76,7 +76,7 @@ const mmText = (v) => {
 // under it, one at a time. A tool is offered when it applies to the job shown
 // (setAvail); the engineer's are .eng, hidden in Simple.
 
-const toolAvail = { measure: true, deviation: false, axes: false, hints: false, prepare: false }
+const toolAvail = { measure: true, deviation: false, axes: false, hints: false, prepare: false, regions: false }
 let openTool = ''
 const measuring = () => openTool === 'measure'
 
@@ -110,6 +110,7 @@ function openToolNamed(tool) {
     showMeasures()
     showCalipers(detail?.job)
   }
+  if (tool === 'regions') showRegions().catch((err) => ($('#r-note').textContent = err.message))
 }
 /** Close the open tool: a measurement under way dropped, a hint being placed stopped. */
 function closeTool() {
@@ -124,6 +125,7 @@ function closeTool() {
     showMeasures()
   }
   if (was === 'hints') setPlacing(false)
+  if (was === 'regions') viewer?.setRegionColours(null)
   for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = true
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', 'false')
 }
@@ -358,6 +360,7 @@ function showPrepare(job) {
   const busy = job.status === 'running' || job.status === 'queued'
   const can = job.canHint && !busy && $('#d-viewer-wrap').hidden === false
   setAvail('prepare', Boolean(can))
+  setAvail('regions', Boolean(job.canHint) && $('#d-viewer-wrap').hidden === false)
   if (!can) return viewer?.setClipBox(null)
   // Filled from the job when it changes; kept as typed while it is the same job.
   if (prepareJob !== `${job.id}/${job.finished}`) {
@@ -398,6 +401,58 @@ $('#pp-apply').onclick = async () => {
   } catch (err) {
     $('#pp-note').textContent = err.message
   }
+}
+
+// ---- The scan's faces (server regions.js, public regions.js; ROADMAP A1): the points coloured by the face each lies on,
+// flat and round, as the run read them, with the faces listed beside the view.
+const FACING = ['X', 'Y', 'Z']
+function faceWords(f) {
+  const axis = (v) => {
+    const i = v.findIndex((x) => Math.abs(Math.abs(x) - 1) < 0.01)
+    return i >= 0 ? `${v[i] < 0 ? '−' : '+'}${FACING[i]}` : `[${v.map((x) => x.toFixed(2)).join(', ')}]`
+  }
+  if (f.kind === 'plane') return t('Flat face, {area} mm², facing {dir}', { area: Math.round(f.area), dir: axis(f.normal) })
+  const along = axis(f.axis).replace(/^[+−]/, '')
+  return f.side === 'bore' ? t('Bore Ø{d} along {dir}', { d: (2 * f.radius).toFixed(2), dir: along }) : t('Boss Ø{d} along {dir}', { d: (2 * f.radius).toFixed(2), dir: along })
+}
+async function showRegions() {
+  const job = detail?.job
+  if (!job) return
+  const note = $('#r-note')
+  const { regionList, regionLabels, labelCounts, NONE } = await import('./regions.js')
+  let r
+  try {
+    r = await api(`/api/jobs/${job.id}/regions`)
+  } catch {
+    $('#r-list').innerHTML = ''
+    note.textContent = t('No faces were read for this part: it was built before this version. Run it again to see them.')
+    return
+  }
+  if (openTool !== 'regions' || detail?.job?.id !== job.id) return
+  // The faces are painted on the scan's points: shown, if they were hidden.
+  if (!$('#v-scan').checked) {
+    $('#v-scan').checked = true
+    $('#v-scan').onchange()
+  }
+  const xyz = viewer?.scanPositions()
+  const list = regionList(r)
+  if (!xyz || !list.length) {
+    note.textContent = !list.length ? t('No flat or round faces were found on this scan: it is freeform.') : t('The scan’s points are not shown for this part.')
+    $('#r-list').innerHTML = ''
+    return
+  }
+  const labels = regionLabels(xyz, list)
+  const rgb = new Float32Array(labels.length * 3)
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+  const colours = list.map((f) => hex(f.colour))
+  const grey = hex(NONE)
+  labels.forEach((l, i) => rgb.set(l < 0 ? grey : colours[l], 3 * i))
+  viewer.setRegionColours(rgb)
+  const { counts, sharePct } = labelCounts(labels, list.length)
+  note.textContent = t("{pct} % of the scan's points lie on one of these faces; grey on none (rounds, freeform, edges and scatter).", { pct: sharePct })
+  $('#r-list').innerHTML = list
+    .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))}</li>` : ''))
+    .join('')
 }
 
 // ---- Measuring in the 3D view (measure.js): distance, angle, radius and Ø,
@@ -889,6 +944,7 @@ async function showViewer(job, files, result) {
     showHints(job)
     showPrepare(job)
     showCalipers(job)
+    showTried(job)
     if (!got) return // already shown
     // Another part: its own measurements.
     measures = []
@@ -1072,6 +1128,7 @@ function trackChanges() {
   const n = treeEdits().length
   const busy = tree?.busy
   $('#t-apply').disabled = busy || n === 0
+  $('#t-try').disabled = busy || n === 0
   $('#t-discard').hidden = busy || n === 0
   $('#t-revert').disabled = busy
   for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy
@@ -1091,7 +1148,9 @@ function trackChanges() {
   $('#t-note').textContent = busy
     ? tree?.asking
       ? t('The AI model is making your change…')
-      : t('Rebuilding the part with your changes…')
+      : tree?.trying
+        ? t('Trying your change against the scan: nothing is kept…')
+        : t('Rebuilding the part with your changes…')
     : n
       ? tn(n, '{n} change: rebuilding exports the STEP and STL again and measures the part against the scan.', '{n} changes: rebuilding exports the STEP and STL again and measures the part against the scan.')
       : tree?.fields
@@ -1100,7 +1159,7 @@ function trackChanges() {
 }
 
 async function showTree(job) {
-  const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'revert', 'instruction', 'model', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
+  const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'try', 'revert', 'instruction', 'model', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
   if (busy) {
     tree.busy = true
     if (['instruction', 'model'].includes(job.stage)) tree.asking = true
@@ -1151,6 +1210,7 @@ async function sendTree(body, errorBox = '#t-error') {
   try {
     await api(`/api/jobs/${jobId}/model`, { method: 'POST', body: JSON.stringify(body) })
     tree.busy = true
+    tree.trying = body.preview === true
     trackChanges()
   } catch (err) {
     $(errorBox).textContent = err.message
@@ -1158,6 +1218,36 @@ async function sendTree(body, errorBox = '#t-error') {
   }
 }
 $('#t-apply').onclick = () => sendTree({ edits: treeEdits() })
+// Tried first (ROADMAP C2; server pipeline.js runEdit preview): the change made on the saved part, measured against the
+// scan, and nothing kept — its effect said, then made or left.
+$('#t-try').onclick = () => sendTree({ edits: treeEdits(), preview: true })
+let triedLeft = null
+function showTried(job) {
+  const p = job?.preview
+  const running = ['running', 'queued'].includes(job?.status)
+  // A try ends with the part as it was: the tree, busy while it ran, is free again.
+  if (p && !running && tree?.busy && tree.jobId === job.id) {
+    tree.busy = false
+    tree.trying = false
+    trackChanges()
+  }
+  const show = Boolean(p) && !running && triedLeft !== p.at
+  $('#t-tried').hidden = !show
+  if (!show) return
+  const pct = (x) => (x == null ? '?' : x)
+  $('#t-tried-text').textContent = !p.solid
+    ? t('Tried: after this change the part is no closed solid. Nothing was kept.')
+    : t('Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.', { before: pct(p.before?.withinT), after: pct(p.after?.withinT), T: p.T, changes: (p.changes ?? []).join('; ') })
+  $('#t-tried-make').hidden = !p.solid
+}
+$('#t-tried-make').onclick = () => {
+  const p = detail?.job?.preview
+  if (p?.edits) sendTree({ edits: p.edits })
+}
+$('#t-tried-leave').onclick = () => {
+  triedLeft = detail?.job?.preview?.at ?? null
+  $('#t-tried').hidden = true
+}
 $('#t-ask').addEventListener('input', () => trackChanges())
 $('#t-ask-go').onclick = async () => {
   const instruction = $('#t-ask').value.trim()
@@ -1462,7 +1552,7 @@ document.addEventListener('click', async (e) => {
 const STATUS = { draft: mark('draft'), queued: mark('queued'), running: mark('running'), waiting: mark('check the axes'), interrupted: mark('cut short'), paused: mark('paused'), done: mark('met'), target_reached: mark('target reached'), changed: mark('changed'), not_done: mark('not done'), failed: mark('failed'), cancelled: mark('cancelled') }
 const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
 // The steps of a run (pipeline.js stage()), as the job's line says them.
-const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), revert: mark('going back'), instruction: mark('making the change') }
+const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), try: mark('trying the change'), revert: mark('going back'), instruction: mark('making the change') }
 const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))
 
 /** How well a finished part matches its scan, in one of three plain grades: the plan's own verdict first, else its share within tolerance. */
@@ -1999,6 +2089,7 @@ function renderDetailHead() {
   showHints(job)
   showPrepare(job)
   showCalipers(job)
+  showTried(job)
 }
 
 function renderFailure(job) {
@@ -3082,6 +3173,58 @@ $('#c-now').onclick = async () => {
 menu($('#help-menu'))
 $('#h-storage').onclick = () => openSettings('storage')
 
+// ---- Help › Guide and What's new (ROADMAP C6, PLAN UX-7): the app explained in a few short topics, and after an
+// update the changelog's section for this version (server whatsnew.js), offered once.
+const GUIDE = [
+  [mark('Scanning for a good result'), mark('Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick "These scans are one part, scanned in pieces". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.')],
+  [mark('Drop a scan, say what it is for'), mark('Drop an STL, PLY, OBJ, 3MF or a point cloud. "What is it for?" sets the file each part leads with: a STEP to edit in CAD, a 3MF to print, a check against its CAD part, or the outline to cut from sheet. Drop a STEP of the part with the scan, and the scan is checked against it instead of modelled.')],
+  [mark('Good match, Close, Needs a look'), mark('The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred.')],
+  [mark('Changing the part'), mark('Under Features every number can be changed: "Try it first" measures what it does to the fit and keeps nothing, "Update the part" makes it. Add a round, a chamfer or a hole there by picking on the part. With an AI model set up, "Ask for a change" takes it in your words. "Back to the part as built" undoes every change.')],
+  [mark('Telling the app what the scan cannot'), mark('Hints, in the 3D view: a feature said in words ("a Ø8 bore, through"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box and smooths it. Both are used by the next build.')],
+  [mark('Size and units'), mark('A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.')],
+  [mark('Into your CAD program'), mark('The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Faces (Engineer) shows the flat and round faces the app read off the scan.')],
+  [mark('Your own AI agent'), mark('Claude Code, Claude Desktop or another MCP client can model parts on your own subscription. Settings › AI model has the command for Claude Code and "Add to Claude Desktop". Tick "Model it with your own AI agent" for a scan, and ask your agent to take it up.')],
+  [mark('What stays on this computer'), mark('The scans, the parts and the engine stay here. An AI model in the cloud reads measurements, pictures of the part and the file names (Settings can hide the names). The built-in route sends nothing anywhere; your own agent reads what it asks for, in its own app, on your account.')],
+]
+
+async function openGuide() {
+  $('#guide-title').textContent = t('Guide')
+  $('#guide-body').innerHTML = GUIDE.map(([h, p]) => `<h3>${esc(t(h))}</h3><p>${esc(t(p))}</p>`).join('')
+  $('#guide-about').textContent = t('Scan2CAD Local {version}. Its engine is {engine}, under the GNU AGPL v3; the third-party notices are in the app.', { version: state?.version ?? '?', engine: state?.engine?.version ? `Banana Scan ${state.engine.version}` : 'Banana Scan' })
+  $('#guide-dlg').showModal()
+}
+
+/** A changelog item as the page shows it: **bold** and `code` kept, the rest as text. */
+function itemHtml(md) {
+  return esc(md)
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+}
+
+async function openWhatsNew() {
+  const w = await api('/api/whatsnew').catch(() => null)
+  $('#guide-title').textContent = t("What's new in {version}", { version: w?.version ?? state?.version ?? '' })
+  $('#guide-body').innerHTML = w?.items?.length ? `<ul>${w.items.map((i) => `<li>${itemHtml(i)}</li>`).join('')}</ul>` : `<p>${esc(t('Nothing is listed for this version.'))}</p>`
+  $('#guide-about').textContent = w?.date ? t('Released {date}. The changes are listed as written, in English.', { date: w.date }) : t('The changes are listed as written, in English.')
+  $('#guide-dlg').showModal()
+}
+$('#h-guide').onclick = () => openGuide()
+$('#h-new').onclick = () => openWhatsNew().catch(fail)
+
+/** After an update: What's new offered once, in a quiet note; the first start only remembers the version. */
+function offerWhatsNew() {
+  const v = state?.version
+  if (!v) return
+  let seen = null
+  try {
+    seen = localStorage.getItem('scan2cad.seenVersion')
+    localStorage.setItem('scan2cad.seenVersion', v)
+  } catch {
+    return
+  }
+  if (seen && seen !== v) notify(t('Updated to {version}. Help › What\'s new says what changed.', { version: v }))
+}
+
 // Settings → Updates (AUDIT F1): what the desktop app's update check found, the switch that turns it off, and the
 // feed's address. The app itself checks, downloads and installs (desktop/updates.cjs); in a browser on the service
 // alone there is no such tab.
@@ -3540,6 +3683,7 @@ $('#next-hide').checked = state.settings?.privacy?.hideNames === true
 $('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
 $('#next-purpose').value = state.settings?.pipeline?.purpose ?? 'cad'
 showPurpose()
+offerWhatsNew()
 connect()
 setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)
 // A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.

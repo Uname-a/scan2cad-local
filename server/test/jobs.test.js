@@ -224,3 +224,25 @@ test('a change the app\'s stopping cut short is kept in its words, and made agai
   assert.equal(reopened.get(job.id).interrupted, null)
   await settle(s)
 })
+
+test('a change tried first leaves the part as it stood, its effect kept beside it until a change is made', async () => {
+  const preview = { edits: [{ type: 'feature', id: 1, value: 5 }], changes: ['Extrude 1 to 5 mm'], T: 0.2, before: { withinT: 80 }, after: { withinT: 83.5 }, solid: true, at: '2026-11-22T00:00:00Z' }
+  const { s, calls } = store({ edit: async (spec, request) => (request.preview ? { status: 'preview', preview } : finished({ review: { withinT: 83.5 } })) })
+  const job = await startedJob(s)
+  const finishedAt = job.finished
+  s.edit(job.id, { edits: preview.edits, preview: true })
+  assert.equal(s.get(job.id).stage, 'try')
+  await settle(s)
+  const tried = s.get(job.id)
+  assert.equal(tried.status, 'not_done', 'as it stood')
+  assert.equal(tried.result.withinT, 80, 'its result kept')
+  assert.equal(tried.finished, finishedAt, 'not finished again: nothing was made')
+  assert.equal(tried.pending, undefined)
+  assert.deepEqual(s.summary(tried).preview, preview)
+  // Made: the change runs as any other, and what was tried goes.
+  s.edit(job.id, { edits: preview.edits })
+  assert.equal(s.summary(s.get(job.id)).preview, null)
+  await settle(s)
+  assert.equal(s.get(job.id).result.withinT, 83.5)
+  assert.deepEqual(calls.map((c) => [c.kind, c.request?.preview === true]), [['run', false], ['edit', true], ['edit', false]])
+})

@@ -25,6 +25,7 @@ import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { referenceOf, placeOnReference, inspectVerdict } from './inspect.js'
+import { readRegions, regionsNote } from './regions.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
 import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
@@ -129,6 +130,15 @@ export function chooseTolerance({ jobTolerance, defaultTolerance, qa }) {
     return { T: three, widened: true, why: `wider than the ideal ±${IDEAL_T} mm: the scan's own scatter is ${Number(noise.toFixed(4))} mm (3 σ = ${three} mm), more than ±${IDEAL_T} mm can hold${sheet ? `; ${sheet}` : ''}` }
   }
   return { T: IDEAL_T, why: `the ideal ±${IDEAL_T} mm; the scan's scatter (3 σ = ${three} mm) needs no more${sheet ? `; ${sheet}` : ''}` }
+}
+
+/** A JSON file the run wrote, or null. */
+function readJsonIf(dir, name) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
+  } catch {
+    return null
+  }
 }
 
 function writeJson(dir, name, data) {
@@ -597,6 +607,12 @@ async function runJob(job, ctx) {
   // Scan check warnings (scancheck.js), before anything is modelled: a doubled
   // skin from the scan's points and normals, faces out of parallel, a bowed face.
   result.scanChecks = await checkScan({ dir: job.dir, qa, T: tol.T, tryCall, log })
+  // The scan's faces (regions.js): flat and round, for the 3D view's Regions tool and the model's brief.
+  const regions = await readRegions({ tryCall, log })
+  if (regions) {
+    writeJson(job.dir, 'regions.json', regions)
+    result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length }
+  }
   // A piece of the part left out, or merged doubtfully, is said before modelling too.
   result.scanChecks.push(...pieceWarnings.map((text) => ({ kind: 'pieces', text })))
   for (const c of result.scanChecks) result.warnings.push(c.text)
@@ -712,7 +728,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   let route = 'profile'
   // The built-in route's part as the model's start (settings pipeline.seedFromRoute): not for a run picked up, nor a broken part.
   // What the app reads off the scan by itself, for the model to check rather than find (scanFacts); a reading that fails is left out.
-  const factsNote = (external || llm) && !resume ? scanFactsNote(await scanFacts({ dir: job.dir, bounds, signal }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null)))) : ''
+  const regionsText = (external || llm) && !resume ? regionsNote(readJsonIf(job.dir, 'regions.json')) : ''
+  const factsNote = [(external || llm) && !resume ? scanFactsNote(await scanFacts({ dir: job.dir, bounds, signal }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null)))) : '', regionsText].filter(Boolean).join('\n\n')
   const seedNote = (external || llm) && !resume && !job.broken && s.pipeline?.seedFromRoute === true ? await seedFromRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir }) : ''
   if (external) {
     route = 'agent'
@@ -1066,6 +1083,9 @@ export function instructionMessage({ job, result, tree, instruction, maxSteps })
 /** The part as edited by hand in Banana Scan's own window, saved in the job's folder until it is measured and exported. */
 export const ENGINE_EDIT_FILE = 'engine-edit.bananascan'
 
+/** A change tried first (runEdit with request.preview): only numbers and features added by hand, which cost nothing. */
+export const previewable = (request) => Boolean(request?.edits?.length) && !request.instruction && !request.revert && !request.fromEngine
+
 export async function runEdit(job, request, ctx) {
   const { engine, settings, log, stage, signal } = ctx
   const event = ctx.event ?? (() => {})
@@ -1158,9 +1178,24 @@ export async function runEdit(job, request, ctx) {
     stage('edit', 30)
     // Planned against the tree as it stands now, not as last saved.
     const plan = planEdits(await readModel(call), request.edits)
-    if (!fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
+    // Tried first (ROADMAP C2): the part measured against the scan before and after, and nothing kept.
+    const T = result.tolerance?.T
+    const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)
+    const was = request.preview ? await score() : null
+    if (!request.preview && !fs.existsSync(asBuilt)) fs.copyFileSync(project, asBuilt)
     changes = await applyEdits(call, plan)
-    for (const c of changes) log(`Changed: ${c}`)
+    for (const c of changes) log(`${request.preview ? 'Tried' : 'Changed'}: ${c}`)
+    if (request.preview) {
+      let built = null
+      try {
+        built = await waitForBodies(call, { log, signal, solidMs: 5000 })
+      } catch (err) {
+        if (err.code !== 'no_solid') throw err
+      }
+      const now = built && closedSolid(built) ? await score() : null
+      log(now ? `Tried: ${was?.withinT ?? '?'} % → ${now.withinT} % of the scan within ±${T} mm; nothing kept` : 'Tried: no closed solid after the change; nothing kept')
+      return { status: 'preview', preview: { edits: request.edits, changes, T, before: was ? { withinT: was.withinT, rms: was.rms } : null, after: now ? { withinT: now.withinT, rms: now.rms } : null, solid: Boolean(now), at: new Date().toISOString() } }
+    }
   }
   // The change rebuilds the part, and may still be at it.
   let check

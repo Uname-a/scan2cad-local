@@ -48,6 +48,7 @@ import { storageReport } from './storage.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentSession, agentSessions, mcpSetup } from './external.js'
 import { makeBundle } from './mcpb.js'
+import { whatsNew } from './whatsnew.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
@@ -702,6 +703,18 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       }
       return send(res, 200, { ok: true })
     }
+    // The scan's faces (regions.js), for the 3D view's Regions tool: { faces, rounds, freeform }, or 404 before a run read them.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/regions$/)
+    if (mm && m === 'GET') {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      try {
+        return send(res, 200, JSON.parse(fs.readFileSync(path.join(jobs.dirOf(mm[1]), 'regions.json'), 'utf8')))
+      } catch {
+        return send(res, 404, { error: 'No faces read for this part yet: run it again.' })
+      }
+    }
+    // Help › What's new (whatsnew.js): this version's section of the changelog.
+    if (p === '/api/whatsnew' && m === 'GET') return send(res, 200, whatsNew(APP_VERSION) ?? { version: APP_VERSION, date: null, items: [] })
     // Scan2CAD Local as a Claude Desktop extension (mcpb.js): one file to open there, made for this install.
     if (p === '/api/mcp/bundle' && m === 'GET') {
       let body
@@ -1032,7 +1045,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
           }
           if (!fs.existsSync(treeFile)) throw new Error('This part has no feature tree saved: run it again to get one.')
           planEdits(JSON.parse(fs.readFileSync(treeFile, 'utf8')), b.edits)
-          return send(res, 200, jobs.summary(jobs.edit(j.id, { edits: b.edits })))
+          // preview: tried first (ROADMAP C2), measured against the scan, nothing kept.
+          return send(res, 200, jobs.summary(jobs.edit(j.id, b.preview === true ? { edits: b.edits, preview: true } : { edits: b.edits })))
         } catch (err) {
           return send(res, 400, { error: err.message })
         }

@@ -414,7 +414,7 @@ export class JobStore {
     const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null }
   }
 
   list() {
@@ -553,7 +553,9 @@ export class JobStore {
     // Kept with the job until it is made, so a change the app's stopping cut short can be offered again.
     job.pending = request
     job.interrupted = null
-    Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : request.instruction ? 'instruction' : 'edit', progress: 0, error: null })
+    Object.assign(job, { status: 'queued', stage: request.revert ? 'revert' : request.instruction ? 'instruction' : request.preview ? 'try' : 'edit', progress: 0, error: null })
+    // A change made, or another tried, replaces what was tried before.
+    job.preview = undefined
     this.#save(job)
     this.queue.push({ id, request })
     this.#saveQueue()
@@ -860,6 +862,8 @@ export class JobStore {
             },
           },
     }
+    // A change tried first finishes nothing: the part keeps the time it was last made.
+    let tried = false
     try {
       // The monthly limit (cost.js): a run that would pay a model does not start once the month's spend reaches it.
       if (!request || request.instruction) {
@@ -883,10 +887,18 @@ export class JobStore {
       // A run takes the hints as they are now; a change made later keeps the part's run as it was.
       if (!request) job.hintsChanged = job.prepareChanged = job.calipersChanged = false
       const result = request ? await this.runners.edit(spec, request, ctx) : await this.runners.run(spec, ctx)
+      const stood = job.before
       job.before = undefined
       job.pending = undefined
       job.resume = false
       if (result.frame) job.frame = result.frame
+      if (result.status === 'preview') {
+        // A change tried first (pipeline.js runEdit): the part as it was, the change's effect kept beside it.
+        Object.assign(job, stood, { preview: result.preview })
+        tried = true
+        this.log(id, result.preview.after ? `Tried: ${result.preview.before?.withinT ?? '?'} % → ${result.preview.after.withinT} % within ±${result.preview.T} mm` : 'Tried: the change leaves no closed solid')
+        return
+      }
       if (result.status === 'waiting') {
         // Stopped before modelling: the queue goes on while the person looks.
         Object.assign(job, { status: 'waiting', stage: 'axes', progress: 25, result: null })
@@ -946,7 +958,7 @@ export class JobStore {
       } catch (err) {
         this.syslog(`The spend of job ${id} could not be added to the month's: ${err.message}`)
       }
-      job.finished = new Date().toISOString()
+      if (!tried) job.finished = new Date().toISOString()
       job.pausing = undefined
       this.running = null
       try {

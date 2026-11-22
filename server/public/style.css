@@ -555,3 +555,12 @@ table.cmp tr:first-child th { color: var(--dim); font-weight: 600; font-size: va
 table.cmp th[scope], table.cmp tr > th:first-child { color: var(--dim); font-weight: 400; width: 38%; }
 table.cmp td.win { color: var(--ok); font-weight: 600; background: var(--ok-soft); }
 table.cmp td { word-break: break-word; }
+.regions-list { flex-basis: 100%; margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 2px var(--s3); max-height: 7.5em; overflow: auto; }
+.regions-list li { display: inline-flex; align-items: center; gap: 6px; }
+.regions-list .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.guide-dlg { width: min(640px, 94vw); }
+.guide-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); max-height: 82vh; overflow: auto; }
+.guide-dlg header h2 { margin: 0; }
+.guide-body h3 { margin: var(--s3) 0 var(--s1); font-size: var(--fs-m, 1rem); }
+.guide-body p, .guide-body li { margin: 0 0 var(--s1); line-height: 1.45; }
+.guide-body ul { padding-left: 1.2em; margin: 0; }

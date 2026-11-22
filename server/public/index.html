@@ -28,6 +28,9 @@
     <div class="menu" id="help-menu">
       <button type="button" class="ghost icon" aria-haspopup="true" aria-expanded="false" aria-label="Help" title="Help">?</button>
       <div class="menu-list" hidden>
+        <button type="button" id="h-guide">Guide</button>
+        <button type="button" id="h-new">What's new</button>
+        <hr>
         <a id="h-diag" href="/api/diagnostics" title="A zip for support: the app's versions, settings and logs, keys and tokens taken out. Nothing is sent: you choose whom to give it.">Save diagnostics</a>
         <button type="button" id="h-storage">Storage and clean-up…</button>
       </div>
@@ -243,6 +246,7 @@
             <button type="button" data-tool="axes" class="eng" aria-pressed="false" hidden>Axes</button>
             <button type="button" data-tool="hints" class="eng" aria-pressed="false" hidden>Hints</button>
             <button type="button" data-tool="prepare" class="eng" aria-pressed="false" hidden>Prepare</button>
+            <button type="button" data-tool="regions" class="eng" aria-pressed="false" hidden>Faces</button>
             <!-- Simple: one of the engineer's tools opened on its own, the rest of the window left as it is (app.js borrowTool). -->
             <div class="menu simple-only" id="v-more">
               <button type="button" class="link" aria-haspopup="true" aria-expanded="false">More tools</button>
@@ -251,6 +255,7 @@
                 <button type="button" data-borrow="axes">Axes</button>
                 <button type="button" data-borrow="hints">Hints on the scan</button>
                 <button type="button" data-borrow="prepare">Prepare the scan</button>
+                <button type="button" data-borrow="regions">Faces of the scan</button>
                 <hr>
                 <button type="button" data-show-engineer>Every tool (Engineer)</button>
               </div>
@@ -301,6 +306,10 @@
           <label class="row">Fill holes under <input type="number" class="num" id="pp-fill" min="0" max="100" step="1" placeholder="as set"> mm</label>
           <button type="button" id="pp-apply">Apply and show</button>
           <span class="dim small note" id="pp-note"></span>
+        </div>
+        <div class="vpanel" data-tool-panel="regions" id="v-regions" hidden>
+          <span class="dim small note" id="r-note">The scan's points coloured by the face each lies on: flat faces and round ones, as the app reads them.</span>
+          <ol id="r-list" class="regions-list small"></ol>
         </div>
         <div class="vpanel" data-tool-panel="measure" id="v-measure" hidden>
           <select id="m-kind" aria-label="What to measure">
@@ -390,9 +399,12 @@
             <span class="dim small" id="t-note"></span>
             <div class="tree-acts">
               <button type="button" id="t-discard" class="ghost" hidden>Discard changes</button>
+              <button type="button" id="t-try" class="ghost" disabled title="Measure what the change does to the fit first: nothing is kept or exported">Try it first</button>
               <button type="button" id="t-apply" class="primary" disabled>Update the part</button>
             </div>
           </div>
+          <!-- A change tried first (ROADMAP C2): its effect on the fit, then made or left. -->
+          <div class="tried banner quiet" id="t-tried" hidden><span id="t-tried-text"></span> <button type="button" id="t-tried-make" class="primary">Make it</button> <button type="button" id="t-tried-leave" class="ghost">Leave it</button></div>
           <p class="small bad-text" id="t-error" hidden></p>
           <!-- A feature added by hand (model.js planEdits, type add): a round or chamfer on the edge picked, a hole into the face picked. -->
           <div class="add-feature" id="t-add">
@@ -685,6 +697,15 @@
       <button value="no" class="ghost">Cancel</button>
       <button value="yes" id="again-go" class="primary">Build</button>
     </div>
+  </form>
+</dialog>
+
+<!-- Help › Guide and What's new (ROADMAP C6; app.js GUIDE). -->
+<dialog id="guide-dlg" class="guide-dlg">
+  <form method="dialog">
+    <header class="row"><h2 id="guide-title">Guide</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
+    <div id="guide-body" class="guide-body"></div>
+    <p id="guide-about" class="dim small"></p>
   </form>
 </dialog>
 

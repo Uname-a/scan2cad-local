@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The scan's faces in the 3D view (ROADMAP A1; server regions.js): each scan
+// point given the face it lies on — within the face's tolerance of its plane
+// or cylinder, inside its box — the larger faces first, and a colour a face.
+// Plain maths, no three.js, so the server's tests check it.
+
+const PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#2f8fce', '#8cd17d', '#d37295', '#86bcb6', '#f1ce63', '#a0cbe8', '#ffbe7d']
+/** Points on no face: grey. */
+export const NONE = '#9aa1ab'
+
+/** The faces in the order points are given to them, largest first, each with its colour. */
+export function regionList(r) {
+  const all = [...(r?.faces ?? []), ...(r?.rounds ?? [])].sort((a, b) => b.area - a.area)
+  return all.map((f, i) => ({ ...f, colour: PALETTE[i % PALETTE.length] }))
+}
+
+/** Within a box made larger by pad. */
+const inBox = (b, x, y, z, pad) => x >= b.min[0] - pad && x <= b.max[0] + pad && y >= b.min[1] - pad && y <= b.max[1] + pad && z >= b.min[2] - pad && z <= b.max[2] + pad
+
+/**
+ * The face of each point (xyz, x y z after one another): its index in list, or -1 on none. A point on two is the larger's.
+ */
+export function regionLabels(xyz, list, pad = 0.5) {
+  const n = Math.floor(xyz.length / 3)
+  const out = new Int16Array(n).fill(-1)
+  for (let i = 0; i < n; i++) {
+    const x = xyz[3 * i]
+    const y = xyz[3 * i + 1]
+    const z = xyz[3 * i + 2]
+    for (let k = 0; k < list.length; k++) {
+      const f = list[k]
+      if (!inBox(f.box, x, y, z, Math.max(pad, f.tol))) continue
+      if (f.kind === 'plane') {
+        const d = (x - f.point[0]) * f.normal[0] + (y - f.point[1]) * f.normal[1] + (z - f.point[2]) * f.normal[2]
+        if (Math.abs(d) > f.tol) continue
+      } else {
+        const dx = x - f.centre[0]
+        const dy = y - f.centre[1]
+        const dz = z - f.centre[2]
+        const t = dx * f.axis[0] + dy * f.axis[1] + dz * f.axis[2]
+        const radial = Math.hypot(dx - t * f.axis[0], dy - t * f.axis[1], dz - t * f.axis[2])
+        if (Math.abs(radial - f.radius) > f.tol) continue
+      }
+      out[i] = k
+      break
+    }
+  }
+  return out
+}
+
+/** How many points each face took, and the share of the scan on a face at all. */
+export function labelCounts(labels, size) {
+  const counts = new Array(size).fill(0)
+  let on = 0
+  for (const l of labels) {
+    if (l < 0) continue
+    counts[l]++
+    on++
+  }
+  return { counts, sharePct: labels.length ? Math.round((1000 * on) / labels.length) / 10 : 0 }
+}

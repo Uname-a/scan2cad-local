@@ -48,6 +48,8 @@ export function createViewer(el) {
   let dev = null
   const plain = { model: null, points: null }
   const coloured = { model: null, points: null }
+  // The scan's points painted by the face each lies on (setRegionColours), over the deviation's colours while on.
+  let regionsOn = false
   let onPick = () => {}
   // The person's hints on the scan (hints.js), drawn in the part's axes: a dot
   // for a feature, a red ball for an area to ignore, a plane for a symmetry.
@@ -376,6 +378,7 @@ export function createViewer(el) {
     for (const m of [plain.model, plain.points, coloured.model, coloured.points, marker?.material]) m?.dispose()
     model = points = marker = dev = null
     plain.model = plain.points = coloured.model = coloured.points = null
+    regionsOn = false
   }
 
   /**
@@ -388,7 +391,7 @@ export function createViewer(el) {
     const { T, R } = dev
     const base = new THREE.Color(css('--accent', '#1f6feb'))
     for (const [obj, values, isModel] of [[model, dev.modelD, true], [points, dev.scanD, false]]) {
-      if (!obj || !values) continue
+      if (!obj || !values || (!isModel && regionsOn)) continue
       const col = obj.geometry.getAttribute('color')
       for (let i = 0; i < values.length; i++) {
         const v = values[i]
@@ -403,7 +406,7 @@ export function createViewer(el) {
   function applyMaterials() {
     const on = Boolean(dev?.on)
     if (model) model.material = (on || inferredOn) && dev?.modelD ? coloured.model : plain.model
-    if (points) points.material = on && dev?.scanD ? coloured.points : plain.points
+    if (points) points.material = regionsOn || (on && dev?.scanD) ? coloured.points : plain.points
     draw()
   }
 
@@ -543,6 +546,26 @@ export function createViewer(el) {
         part: dev.partD ? shares(dev.partD, dev.T) : null,
         scan: dev.scanD ? shares(dev.scanD, dev.T) : null,
       }
+    },
+    /** The scan's points as loaded, x y z after one another (the part's axes, mm), or null. */
+    scanPositions() {
+      return points ? points.geometry.getAttribute('position').array : null
+    },
+    /** The scan's points painted point by point (r g b, 0–1, after one another), or null for their own colours again. */
+    setRegionColours(rgb) {
+      if (!points) return
+      if (rgb) {
+        let col = points.geometry.getAttribute('color')
+        if (!col || col.array.length !== rgb.length) {
+          col = new THREE.BufferAttribute(new Float32Array(rgb.length), 3)
+          points.geometry.setAttribute('color', col)
+        }
+        col.array.set(rgb)
+        col.needsUpdate = true
+        regionsOn = true
+      } else regionsOn = false
+      if (dev) paint()
+      else applyMaterials()
     },
     /** Change the colours: on or off, tolerance T and range R (± mm). */
     setDeviation({ on, T, R }) {

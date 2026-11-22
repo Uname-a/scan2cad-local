@@ -62,6 +62,9 @@ extraResources:
     to: LICENSE
   - from: ../NOTICE.md
     to: NOTICE.md
+  # Help › What's new reads this version's section (server service.js /api/whatsnew).
+  - from: ../CHANGELOG.md
+    to: CHANGELOG.md
 icon: build/icon.png
 win:
   # The command line beside the app: scan2cad.cmd runs the app's own executable as Node.

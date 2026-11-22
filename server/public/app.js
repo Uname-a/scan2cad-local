@@ -3215,7 +3215,7 @@ $('#h-new').onclick = () => openWhatsNew().catch(fail)
 function offerWhatsNew() {
   const v = state?.version
   if (!v) return
-  let seen = null
+  let seen
   try {
     seen = localStorage.getItem('scan2cad.seenVersion')
     localStorage.setItem('scan2cad.seenVersion', v)

@@ -198,7 +198,8 @@ against the program itself before relying on it.
    part for, A1 regions, A2 patterns and mirror, B3 inspect against CAD, C2
    see a change first, D1 SolidWorks macro (after the Fusion script is run once),
    D6 one-click agent setup, C6 the guide. Done on dev: B1, B3, C1, and D4
-   with it (22 November).
+   with it (22 November); A2 in part: patterns of holes made exact, not
+   yet a pattern feature with its count, nor mirroring.
 2. **Phase 2 (P2):** A4 flat pattern (engine first), A3 draft, A5 gears, B2
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,

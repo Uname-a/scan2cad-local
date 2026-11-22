@@ -3,7 +3,7 @@
 // edges, threads on round faces, and holes that repeat in a pattern.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chamferEdges, chamferSize, cutThreads, holePatterns, patternWords } from '../src/details.js'
+import { chamferEdges, chamferSize, cutThreads, holePatterns, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns } from '../src/details.js'
 
 const hole = (x, y, r = 3) => ({ dir: [0, 0, 1], start: [x, y, 0], end: [x, y, 10], radius: r })
 
@@ -88,3 +88,78 @@ test('one thread per axis and size: faces along one shank read once, the face fo
   assert.deepEqual(made.map((m) => [m.size, m.face]), [['M10', 1]])
 })
 
+
+// ---- Patterns made exact (A2)
+const near2 = (a, b, e = 1e-3) => a.forEach((p, i) => assert.ok(Math.hypot(p[0] - b[i][0], p[1] - b[i][1]) < e, `${p} ≉ ${b[i]}`))
+
+test('a 2 × 2 grid of holes (the bench plate’s 64 × 34) is named, as a bolt circle and a row are', () => {
+  const grid = [hole(0, 0, 3.3), hole(64, 0, 3.3), hole(0, 34, 3.3), hole(64, 34, 3.3)]
+  const [g] = holePatterns(grid)
+  assert.equal(g.kind, 'grid')
+  assert.equal(patternWords(g), '4 × Ø6.6 in a 2 × 2 grid, 64 × 34 mm')
+})
+
+test('points scattered a little about a pattern give its exact places, in their own order', () => {
+  // A bolt circle of 6 about (10, 5), Ø50, each a few hundredths off.
+  const jit = [0.03, -0.02, 0.01, -0.04, 0.02, 0]
+  const circ = [0, 1, 2, 3, 4, 5].map((k) => [10 + 25 * Math.cos(0.3 + (k * Math.PI) / 3) + jit[k], 5 + 25 * Math.sin(0.3 + (k * Math.PI) / 3) - jit[k]])
+  const shuffled = [circ[3], circ[0], circ[5], circ[1], circ[4], circ[2]]
+  const c = pattern2d(shuffled, 0.2)
+  assert.equal(c.kind, 'circular')
+  assert.ok(Math.abs(c.radius - 25) < 0.02 && Math.hypot(c.center[0] - 10, c.center[1] - 5) < 0.02)
+  near2(c.ideal, [3, 0, 5, 1, 4, 2].map((k) => [10 + 25 * Math.cos(0.3 + (k * Math.PI) / 3), 5 + 25 * Math.sin(0.3 + (k * Math.PI) / 3)]), 0.03)
+  // A row and a grid, turned 20°.
+  const t = (20 * Math.PI) / 180
+  const turn = ([u, v]) => [u * Math.cos(t) - v * Math.sin(t), u * Math.sin(t) + v * Math.cos(t)]
+  const row = pattern2d([[0, 0.02], [12.03, 0], [24, -0.01], [35.98, 0]].map(turn), 0.2)
+  assert.equal(row.kind, 'linear')
+  assert.ok(Math.abs(row.pitch - 12) < 0.02)
+  const grid = pattern2d([[0, 0], [64.04, 0], [0, 33.97], [64, 34.02]].map(turn), 0.2)
+  assert.equal(grid.kind, 'grid')
+  assert.deepEqual([grid.cols, grid.rows], [2, 2])
+  assert.ok(Math.abs(grid.pitch - 64) < 0.05 && Math.abs(grid.pitch2 - 34) < 0.05)
+  // Not a pattern: uneven, an L, or too far off.
+  assert.equal(pattern2d([[0, 0], [10, 0], [25, 0]], 0.2), null)
+  assert.equal(pattern2d([[0, 0], [10, 0], [0, 10]], 0.2), null)
+  assert.equal(pattern2d([[0, 0], [12, 0.5], [24, 0]], 0.2), null)
+})
+
+test('a sketch’s equal circles in a pattern; other circles and lines left alone', () => {
+  const entities = [
+    { id: 1, kind: 'line', a: [0, 0], b: [80, 0] },
+    { id: 10, kind: 'circle', c: [8.02, 8], r: 3.29 },
+    { id: 11, kind: 'circle', c: [72, 7.97], r: 3.31 },
+    { id: 12, kind: 'circle', c: [7.98, 42.03], r: 3.3 },
+    { id: 13, kind: 'circle', c: [72.01, 42], r: 3.3 },
+    { id: 14, kind: 'circle', c: [40, 25], r: 10 },
+  ]
+  const [p] = sketchPatterns(entities, 0.2)
+  assert.deepEqual(p.ids, [10, 11, 12, 13])
+  assert.equal(p.kind, 'grid')
+  assert.ok(Math.abs(p.r - 3.3) < 1e-9)
+  // The measured mean, to the hundredth.
+  assert.match(sketchPatternWords(p), /^4 × Ø6\.6 in a 2 × 2 grid, 64(\.0\d)? × 34(\.0\d)? mm$/)
+})
+
+test('made exact where the part fits as well, else set back as fitted', async () => {
+  const entities = [0, 1, 2].map((k) => ({ id: 20 + k, kind: 'circle', c: [k * 12 + (k === 1 ? 0.04 : 0), 0.01 * k], r: 2.5 }))
+  const sets = []
+  const run = async (scores) => {
+    sets.length = 0
+    const tryCall = async (name, args) => {
+      if (name === 'reverse_feature_list') return { json: { features: [{ kind: 'sketch', name: 'Sketch z', sketch: { entities } }] } }
+      if (name === 'reverse_sketch_edit') return sets.push(args.set), { json: {} }
+      return null
+    }
+    let i = 0
+    return exactPatterns({ tryCall, sketches: ['Sketch z'], body: 'B', T: 0.1, withinT: 90, score: async () => scores[i++] })
+  }
+  const kept = await run([90.4])
+  assert.equal(kept.length, 1)
+  assert.equal(kept[0].words, '3 × Ø5 in a row, 12 mm apart')
+  assert.deepEqual(Object.keys(sets[0]), ['20', '21', '22'])
+  const back = await run([88])
+  assert.equal(back.length, 0)
+  assert.equal(sets.length, 2, 'set, then set back')
+  assert.deepEqual(sets[1]['21'], { c: [12.04, 0.01], r: 2.5 })
+})

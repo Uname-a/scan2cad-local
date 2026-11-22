@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Holes that repeat are made an exact pattern.** In the built-in route, the
+  circles of a kept sketch that repeat (on a bolt circle, in a row, or now in
+  a grid) are moved onto the exact pattern their mean describes, all one
+  size. This is kept only where the part fits the scan as well after. The
+  bench plate's four holes came out as a 2 × 2 grid, 64 × 34 mm, the
+  drawing's spacing, at 99.4 % within ±0.1 mm, and its FreeCAD macro builds
+  the STEP's solid exactly. The report names grids of holes too. Not yet:
+  a pattern kept as one feature with its count as a parameter (the
+  engine's sketch patterns place copies rather than keep a count), and
+  building half a symmetric part and mirroring it.
 - **Check a scan against its CAD part.** Drop a STEP of the part with its
   scan (or pick "Checking against its CAD part"): the scan is prepared as
   for modelling, best-fitted onto the STEP as the CAD kernel reads it, and

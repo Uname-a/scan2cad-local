@@ -144,6 +144,7 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 .purpose select { flex: 1; min-width: 0; }
 .purpose-note { flex: none; margin: calc(-1 * var(--s1)) var(--s1) 0; }
 .purpose-note:empty { display: none; }
+@media (max-width: 860px), (max-height: 640px) { .purpose-note { display: none; } }
 .inbox { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .damaged { margin: 0; padding: var(--s2) 10px; font-size: var(--fs-xs); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: var(--radius); word-break: break-word; flex: none; }
 /* The queue strip (app.js renderQueue): building in blue, paused in amber, set for a time in plain. */

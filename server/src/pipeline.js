@@ -16,7 +16,7 @@ import { snapLog, snapPart, snapSketch } from './snap.js'
 import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
-import { chamferEdges, cutThreads, holePatterns, patternWords, surfaceBody } from './details.js'
+import { chamferEdges, cutThreads, exactPatterns, holePatterns, patternWords, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
@@ -2028,6 +2028,12 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
   const holesSeen = scan.read && !beyond && !signal?.aborted ? await scan.scanHoles() : []
   if (holesSeen.length) result.profile.holes = await drillScanHoles({ holes: holesSeen, body: bodyName, T, withinT: pick.withinT, tryCall, log })
+  // Circles of the kept sketches that repeat — a bolt circle, a row, a grid — made an exact pattern where the part fits as well (details.js).
+  if (!beyond && !signal?.aborted) {
+    const withinNow = result.profile.holes?.withinT ?? pick.withinT
+    const exact = await exactPatterns({ tryCall, sketches: keptSketches, body: bodyName, T, withinT: withinNow, score: async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1, log })
+    if (exact.length) result.profile.exact = exact.map(({ sketch, words, kind, count, withinT }) => ({ sketch, words, kind, count, withinT }))
+  }
   // Holes that repeat — a bolt circle, a row — named in the report (details.js).
   const patterns = holePatterns(holesSeen)
   if (patterns.length) {

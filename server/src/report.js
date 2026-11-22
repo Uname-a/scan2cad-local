@@ -18,10 +18,17 @@ export function renderReport(r, { brand = null } = {}) {
   const L = []
   if (brand?.logo && /^image\/(png|jpeg|webp)$/.test(brand.logo.mime) && /^[A-Za-z0-9+/=]+$/.test(brand.logo.data)) L.push(`![${String(brand.company || 'Logo').replace(/[[\]\\]/g, '')}](data:${brand.logo.mime};base64,${brand.logo.data})`, '')
   if (brand?.company) L.push(`**${brand.company.replace(/\*/g, '')}**`, '')
-  L.push(`# ${r.name} — scan to CAD report`, '')
+  const iv = r.inspect?.verdict ?? null
+  L.push(`# ${r.name} — ${r.inspect ? 'scan checked against its CAD part' : 'scan to CAD report'}`, '')
   const words = (s) => (s === 'done' ? 'met' : s === 'target_reached' ? 'target reached, verdict open' : 'not done')
-  const verdict = r.status === 'changed' ? 'changed after the build' : words(r.status)
+  const verdict = iv ? (iv.pass ? 'pass' : 'fail') : r.status === 'changed' ? 'changed after the build' : words(r.status)
   L.push(`**Verdict: ${verdict}** · route: ${r.route}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
+  // Checked against a CAD part (inspect.js): the verdict in words, the STEP, and how the scan sat on it.
+  if (r.inspect) {
+    if (iv) L.push(iv.words, '')
+    const fit = r.inspect.fit
+    L.push(`Against ${r.inspect.reference}, the CAD part dropped with the scan${fit ? `: the scan best-fitted onto it (RMS ${n(fit.rms)} mm over ${fit.matched ?? '—'} points) and moved into its coordinates, so every place below is where the drawing has it` : ''}. "Missing" below is material the scan has beyond the CAD part; "excess" is material the CAD part has that the scan lacks.`, '')
+  }
   // The AI model started from the built-in route's part (pipeline.js seedFromRoute).
   if (r.seeded) L.push(`The AI model started from the built-in route's part: ${r.seeded.kept}, ${r.seeded.withinT} % of the scan within ±${r.tolerance?.T} mm before it began.`, '')
   if (r.status === 'changed') {
@@ -37,6 +44,8 @@ export function renderReport(r, { brand = null } = {}) {
   if (r.axes && r.axes.words !== 'as auto-aligned') L.push(`| Axes | ${r.axes.words} |`)
   if (r.exportFrame === 'scan') L.push("| Coordinates | the STEP, STL and 3MF in the scanner's own coordinates (where the part sat in the scan); places in this report are in the run's axes |")
   if (r.units) L.push(`| Units | ${r.units.units}${r.units.units !== 'mm' ? ', scaled to mm on opening' : ''} (${r.units.from}) |`)
+  if (r.cutDxf) L.push(`| To cut | ${r.cutDxf.file}: the outline and ${r.cutDxf.openings} opening${r.cutDxf.openings === 1 ? '' : 's'}, cut halfway through its ${n(r.cutDxf.thickness, 2)} mm${r.cutDxf.flat ? '' : ' (the outline changes through it)'} |`)
+  if (r.scaled) L.push(`| Scale | ×${Number(r.scaled.factor).toFixed(5)} (${r.scaled.pct >= 0 ? '+' : ''}${n(r.scaled.pct, 2)} %) from ${r.scaled.readings?.length ?? 0} caliper reading${r.scaled.readings?.length === 1 ? '' : 's'}: ${(r.scaled.readings ?? []).map((x) => `${n(x.measured, 2)} → ${n(x.true, 2)} mm`).join(', ')} |`)
   L.push(`| Tolerance T | ±${n(r.tolerance?.T)} mm (${r.tolerance?.why ?? ''}) |`)
   L.push(`| Within T | ${n(r.review?.withinT, 1)} % of the scan${f?.withinT !== undefined ? ` (model reported ${n(f.withinT, 1)} %${f.tolerance && Number(f.tolerance) !== Number(r.tolerance?.T) ? ` within its own ±${n(f.tolerance)} mm` : ''})` : ''} |`)
   // The engineer's two bands (AUDIT Q3), on the deviation readings: the ideal where T was widened past it, and the tolerable.

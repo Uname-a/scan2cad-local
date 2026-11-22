@@ -48,12 +48,21 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <b>Drop a scan here</b>
         <span class="dim small">A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX), from Revo Scan or any scanner; or click to pick</span>
+        <span class="dim small">With a STEP of the part beside it, the scan is checked against the CAD part instead</span>
       </span>
       <span class="drop-compact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>New scan</span>
     </label>
     <!-- A narrow window (under 860 px): the side is one row, New scan and Parts; Parts opens the rest over the page. -->
     <button type="button" id="side-toggle" class="side-toggle" aria-expanded="false" aria-controls="side-body"><span>Parts</span> <span id="side-count" class="dim"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="side-body" id="side-body">
+    <!-- What the scans are for (ROADMAP C1): one question, remembered; it sets the files each part leads with. -->
+    <label class="purpose row" id="purpose-row">What is it for? <select id="next-purpose">
+      <option value="cad">Editing in CAD</option>
+      <option value="print">Printing a copy</option>
+      <option value="inspect">Checking against its CAD part</option>
+      <option value="sheet">Cutting from sheet</option>
+    </select></label>
+    <p class="dim small purpose-note" id="purpose-note"></p>
     <details class="next" id="next-details">
       <summary>Details for the next scan <span class="dim">(optional, helps the model)</span></summary>
       <div class="preset-row">
@@ -301,6 +310,17 @@
           </select>
           <button type="button" id="m-clear" class="ghost">Clear</button>
           <span class="dim small note" id="m-note">On the part or on the scan's points, in the part's axes.</span>
+          <span id="m-cal" class="row wrap" hidden>
+            <label class="row">Calipers read <input type="number" id="m-cal-true" class="num" min="0.5" step="0.01"> mm</label>
+            <select id="m-cal-what" aria-label="What the calipers measured">
+              <option value="distance">between the two points</option>
+              <option value="x">across X</option>
+              <option value="y">across Y</option>
+              <option value="z">across Z</option>
+            </select>
+            <button type="button" id="m-cal-go">Scale the scan to it</button>
+          </span>
+          <button type="button" id="m-cal-run" class="primary" hidden>Build again at this size</button>
         </div>
         <div class="viewer-box">
           <div id="d-viewer" class="viewer"></div>
@@ -312,6 +332,7 @@
         </div>
         <ol id="h-list" class="hints-list small" hidden></ol>
         <ol id="m-list" class="measure-list small" hidden></ol>
+        <ol id="m-cal-list" class="measure-list small" hidden></ol>
         <div id="v-legend" class="legend" hidden>
           <div class="legend-scale">
             <div id="v-legend-bar" class="legend-bar"></div>

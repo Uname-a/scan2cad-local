@@ -5,6 +5,36 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
+## Unreleased
+
+- **Check a scan against its CAD part.** Drop a STEP of the part with its
+  scan (or pick "Checking against its CAD part"): the scan is prepared as
+  for modelling, best-fitted onto the STEP as the CAD kernel reads it, and
+  moved into the STEP's own coordinates, so every place in the report is
+  where the drawing has it. Nothing is modelled or spent. The deviation
+  colours, bands, angles, sections and the inspection PDF measure the scan
+  against the CAD part, and the part reads **Pass** (99 % of the scan within
+  ±T) or **Fail**, with the places over tolerance numbered. One STEP dropped
+  with several scans checks each of them. On the M12 charger against its
+  engineer's STEP: fitted to 0.001 mm, 98.2 % within ±0.1 mm, a Fail. The
+  same result came back with the scan turned 30° and the STEP moved 200 mm.
+- **Scale the scan from calipers.** In Measure, measure a length on the scan
+  (two points, or a rim's Ø), type what calipers read on the real part, and
+  the next build scales the scan to it before anything is read off it. Across
+  X, Y or Z the reading is taken square across, as calipers read it. Several
+  readings are averaged, and one that disagrees with the rest is named. The
+  report says the scale and where it came from. The bench block scanned 2 %
+  long came back ×0.98040, its fit unchanged at 92.5 %.
+- **"What is it for?"** beside the drop, remembered: editing in CAD (the
+  STEP and the scripts, as before), printing a copy (the 3MF leads, made
+  even when switched off in Settings), checking against its CAD part, or
+  cutting from sheet. The Save button saves the file the part is for.
+- **The outline to cut, for a laser or waterjet** (cutting from sheet):
+  `<part>_cut.dxf`, the part's outline and openings on their own layers as
+  true lines, arcs and circles, from the section halfway through its
+  thinnest way. A part whose outline changes through it is said; a bent
+  sheet still needs a flat pattern, which the app does not make yet.
+
 ## 0.10.0 — 2026-11-22
 
 - **Banana Scan's licence named where you install.** The licence page of

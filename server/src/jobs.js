@@ -11,6 +11,9 @@ import { runEdit, runPipeline } from './pipeline.js'
 import { UNITS } from './units.js'
 import { compose, isIdentity } from './axes.js'
 import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
+import { MAX_CALIPERS, calipersInRun, makeCaliper } from './caliper.js'
+/** What a part may be for (settings pipeline.purpose). */
+export const PURPOSES = ['cad', 'print', 'inspect', 'sheet']
 import { brokenOf } from './broken.js'
 import { makePrepare, prepareInRun } from './prepare.js'
 import { writeFileAtomic } from './atomic.js'
@@ -408,10 +411,10 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, preset, llm, againOf } = job
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null }
   }
 
   list() {
@@ -426,7 +429,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, source = 'upload' }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, source = 'upload' }) {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-')
     const id = `${stamp}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
@@ -448,6 +451,8 @@ export class JobStore {
       hideNames: typeof hideNames === 'boolean' ? hideNames : null,
       // Its scans are pieces of one part, merged into one before modelling (pieces.js).
       pieces: pieces === true,
+      // What it is for (settings pipeline.purpose): the files it leads with, and a cut outline for sheet.
+      purpose: PURPOSES.includes(purpose) ? purpose : null,
       // A broken part (pipeline.js): rebuilt whole, or the missing piece alone with a fit clearance.
       broken: brokenOf(broken),
       // Modelled by the person's own AI agent over the app's MCP server (external.js), in place of the settings' model.
@@ -457,6 +462,8 @@ export class JobStore {
       orientation: null,
       // Hints placed on the scan (hints.js), in the file's coordinates; the frame the last run left the part in.
       hints: [],
+      // Caliper readings (caliper.js): lengths on the scan, in the file's coordinates, with what the calipers read.
+      calipers: [],
       frame: null,
       status: 'draft',
       stage: null,
@@ -621,6 +628,35 @@ export class JobStore {
     this.#save(job)
   }
 
+  /**
+   * A caliper reading (caliper.js): two points in the axes the last run left the part in, with what the
+   * calipers read there. The next run scales the scan to it before anything is measured.
+   */
+  addCaliper(id, input) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    if (!job.frame) throw new Error('A length is measured on the scan in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
+    job.calipers = job.calipers ?? []
+    if (job.calipers.length >= MAX_CALIPERS) throw new Error(`At most ${MAX_CALIPERS} caliper readings on a part.`)
+    const c = makeCaliper(input, job.frame)
+    job.calipers.push(c)
+    job.calipersChanged = true
+    this.#save(job)
+    return c
+  }
+
+  removeCaliper(id, caliperId) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    const before = job.calipers?.length ?? 0
+    job.calipers = (job.calipers ?? []).filter((c) => c.id !== caliperId)
+    if (job.calipers.length === before) throw new Error('No such caliper reading')
+    job.calipersChanged = true
+    this.#save(job)
+  }
+
   /** Run a job again with its file read in other units (the results' "Run again in inches"). */
   rerunInUnits(id, units) {
     const job = this.jobs.get(id)
@@ -653,8 +689,8 @@ export class JobStore {
     const files = fs.existsSync(from) ? fs.readdirSync(from).filter((f) => fs.statSync(path.join(from, f)).isFile()) : []
     if (!files.length) throw new Error('Its scans are no longer kept (cleaned up): drop the scan again to build it with another model.')
     checkRoom(this.dir, 2 * folderBytes(from), { what: 'a copy of its scans', free: this.free })
-    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, source: job.source })
-    Object.assign(again, { preset: job.preset ?? null, hideNames: job.hideNames ?? null, orientation: job.orientation, hints: structuredClone(job.hints ?? []), llm: provider === 'none' ? { provider: 'none' } : { provider, model: String(model ?? '').trim().slice(0, 200) }, againOf: id })
+    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, source: job.source })
+    Object.assign(again, { preset: job.preset ?? null, hideNames: job.hideNames ?? null, orientation: job.orientation, hints: structuredClone(job.hints ?? []), calipers: structuredClone(job.calipers ?? []), llm: provider === 'none' ? { provider: 'none' } : { provider, model: String(model ?? '').trim().slice(0, 200) }, againOf: id })
     try {
       for (const f of files) fs.copyFileSync(path.join(from, f), path.join(this.dir, again.id, 'input', f))
     } catch (err) {
@@ -841,11 +877,11 @@ export class JobStore {
       // Room on the disk first: a run writes its outputs and a checkpoint holding the scan, about twice its inputs —
       // refused plainly now rather than failing part way with a full disk.
       checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, resume: job.resume === true }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, purpose: job.purpose ?? null, resume: job.resume === true }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run takes the hints as they are now; a change made later keeps the part's run as it was.
-      if (!request) job.hintsChanged = job.prepareChanged = false
+      if (!request) job.hintsChanged = job.prepareChanged = job.calipersChanged = false
       const result = request ? await this.runners.edit(spec, request, ctx) : await this.runners.run(spec, ctx)
       job.before = undefined
       job.pending = undefined
@@ -866,6 +902,10 @@ export class JobStore {
         manifold: result.stl?.manifold ?? null,
         warnings: result.warnings.length,
         inferred: result.agent?.finish?.inferred?.length ?? 0,
+        // The scale the calipers set (caliper.js), for the Measure tool to say.
+        scaled: result.scaled ? { factor: result.scaled.factor, pct: result.scaled.pct } : null,
+        // Checked against a CAD part (inspect.js): the STEP's name and the verdict.
+        inspect: result.inspect ? { reference: result.inspect.reference, pass: result.inspect.verdict?.pass ?? null, rms: result.inspect.fit?.rms ?? null } : null,
       }
       job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
       job.progress = 100

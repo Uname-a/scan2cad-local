@@ -140,6 +140,10 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 .next { flex: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: var(--s2) var(--s3); max-height: 50vh; overflow: auto; }
 .next summary { cursor: pointer; font-size: var(--fs-s); }
 .next small { display: block; margin-top: 2px; }
+.purpose { flex: none; display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-s); padding: 0 var(--s1); }
+.purpose select { flex: 1; min-width: 0; }
+.purpose-note { flex: none; margin: calc(-1 * var(--s1)) var(--s1) 0; }
+.purpose-note:empty { display: none; }
 .inbox { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .damaged { margin: 0; padding: var(--s2) 10px; font-size: var(--fs-xs); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: var(--radius); word-break: break-word; flex: none; }
 /* The queue strip (app.js renderQueue): building in blue, paused in amber, set for a time in plain. */

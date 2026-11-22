@@ -239,3 +239,66 @@ export function sectionDxf(s, { T = s.stats.T } = {}) {
   g(0, 'ENDSEC'); g(0, 'EOF')
   return L.join('\r\n') + '\r\n'
 }
+
+/** A closed chain's area on its sheet, mm² (the shoelace over its pieces' points; sign dropped). */
+export function chainArea(c) {
+  const pts = c.pieces.flatMap((p) => piecePoints(p))
+  let a = 0
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1])
+  return Math.abs(a) / 2
+}
+
+/**
+ * The section to cut a flat part from (ROADMAP D4): the cut square to the part's
+ * thinnest way through, at half of it. flat: the outlines at a quarter and three
+ * quarters through hold the same area within 2 % — a profile cut straight
+ * through, as a laser or waterjet cuts it. Null when there is none.
+ */
+export function cutterSection(sections, bounds) {
+  if (!sections?.length || !bounds) return null
+  const extent = (axis) => bounds.max[axis] - bounds.min[axis]
+  const plane = Object.entries(PLANES).sort((a, b) => extent(a[1].axis) - extent(b[1].axis))[0][0]
+  const at = (level) => sections.find((s) => s.plane === plane && s.level === level)
+  const mid = at(50)
+  if (!mid) return null
+  const outer = (s) => (s ? Math.max(0, ...s.part.filter((c) => c.closed).map(chainArea)) : 0)
+  const [a, b] = [outer(at(25)), outer(at(75))]
+  const flat = a > 0 && b > 0 && Math.abs(a - b) <= 0.02 * Math.max(a, b)
+  return { section: mid, plane, thickness: Number(extent(PLANES[plane].axis).toFixed(3)), flat }
+}
+
+/**
+ * The cutter-ready DXF (R12, millimetres, the section's axes): the part's outline on
+ * layer OUTLINE, each opening on layer OPENINGS, as true lines, arcs and circles —
+ * no scan points, nothing else to clean up before cutting.
+ */
+export function cutterDxf(s) {
+  const loops = s.part.filter((c) => c.closed)
+  const areas = loops.map(chainArea)
+  const outline = areas.indexOf(Math.max(...areas))
+  const L = []
+  const g = (code, value) => L.push(String(code), String(value))
+  const n = (x) => Number(x).toFixed(6)
+  const deg = (r) => ((((r * 180) / Math.PI) % 360) + 360) % 360
+  g(0, 'SECTION'), g(2, 'HEADER'), g(9, '$ACADVER'), g(1, 'AC1009'), g(9, '$INSUNITS'), g(70, 4), g(0, 'ENDSEC')
+  g(0, 'SECTION'), g(2, 'TABLES'), g(0, 'TABLE'), g(2, 'LAYER'), g(70, 2)
+  for (const [name, colour] of [['OUTLINE', 7], ['OPENINGS', 1]]) g(0, 'LAYER'), g(2, name), g(70, 0), g(62, colour), g(6, 'CONTINUOUS')
+  g(0, 'ENDTAB'), g(0, 'ENDSEC')
+  g(0, 'SECTION'), g(2, 'ENTITIES')
+  loops.forEach((c, k) => {
+    const layer = k === outline ? 'OUTLINE' : 'OPENINGS'
+    for (const p of c.pieces) {
+      if (p.kind === 'line') g(0, 'LINE'), g(8, layer), g(10, n(p.a[0])), g(20, n(p.a[1])), g(30, 0), g(11, n(p.b[0])), g(21, n(p.b[1])), g(31, 0)
+      else if (p.kind === 'circle') g(0, 'CIRCLE'), g(8, layer), g(10, n(p.center[0])), g(20, n(p.center[1])), g(30, 0), g(40, n(p.radius))
+      else if (p.kind === 'arc') {
+        const [a0, a1] = p.sweep >= 0 ? [p.start, p.start + p.sweep] : [p.start + p.sweep, p.start]
+        g(0, 'ARC'), g(8, layer), g(10, n(p.center[0])), g(20, n(p.center[1])), g(30, 0), g(40, n(p.radius)), g(50, n(deg(a0))), g(51, n(deg(a1)))
+      } else {
+        const pts = piecePoints(p)
+        for (let i = 1; i < pts.length; i++) g(0, 'LINE'), g(8, layer), g(10, n(pts[i - 1][0])), g(20, n(pts[i - 1][1])), g(30, 0), g(11, n(pts[i][0])), g(21, n(pts[i][1])), g(31, 0)
+      }
+    }
+  })
+  g(0, 'ENDSEC'), g(0, 'EOF')
+  return { dxf: L.join('\r\n') + '\r\n', openings: loops.length - 1, outlineArea: Number((areas[outline] ?? 0).toFixed(2)) }
+}

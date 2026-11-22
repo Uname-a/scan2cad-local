@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { piecePoints, chainPolygons, signedDistances, sectionSvg, sectionDxf, deviationColour, cutSections } from '../src/sections.js'
+import { piecePoints, chainPolygons, signedDistances, sectionSvg, sectionDxf, deviationColour, cutSections, cutterSection, cutterDxf, chainArea } from '../src/sections.js'
 
 // A plate's section: a 40 × 20 rectangle with a Ø6 hole.
 const part = [
@@ -92,4 +92,32 @@ test('a piece moved from the engine\'s sheet to the view\'s axes: a mirrored she
   const ends = piecePoints(arc)
   assert.deepEqual(ends[0].map((x) => Number(x.toFixed(9))), [0, 1]) // +z in the view
   assert.deepEqual(ends.at(-1).map((x) => Number(x.toFixed(9))), [1, 0]) // +x in the view
+})
+
+// A 40 × 20 plate with a Ø6 hole, cut across Z: the outline to cut from sheet (ROADMAP D4).
+const plate = (level, w = 40) => ({
+  plane: 'XY',
+  level,
+  part: [
+    { closed: true, pieces: [{ kind: 'line', a: [0, 0], b: [w, 0] }, { kind: 'line', a: [w, 0], b: [w, 20] }, { kind: 'line', a: [w, 20], b: [0, 20] }, { kind: 'line', a: [0, 20], b: [0, 0] }] },
+    { closed: true, pieces: [{ kind: 'circle', center: [10, 10], radius: 3 }] },
+  ],
+})
+
+test('the outline to cut: the section across the thinnest way, outline and openings on their layers', () => {
+  const bounds = { min: [0, 0, 0], max: [40, 20, 3] }
+  const cs = cutterSection([plate(25), plate(50), plate(75), { plane: 'XZ', level: 50, part: [] }], bounds)
+  assert.equal(cs.plane, 'XY')
+  assert.equal(cs.thickness, 3)
+  assert.equal(cs.flat, true)
+  const made = cutterDxf(cs.section)
+  assert.equal(made.openings, 1)
+  assert.equal(made.outlineArea, 800)
+  assert.match(made.dxf, /LINE\r\n8\r\nOUTLINE/)
+  assert.match(made.dxf, /CIRCLE\r\n8\r\nOPENINGS/)
+  assert.doesNotMatch(made.dxf, /POINT/)
+  // An outline that changes through the part is said: not a profile cut straight through.
+  assert.equal(cutterSection([plate(25, 40), plate(50), plate(75, 30)], bounds).flat, false)
+  assert.equal(cutterSection([], bounds), null)
+  assert.ok(Math.abs(chainArea(plate(50).part[1]) - Math.PI * 9) < 0.2) // a 38-sided polygon round the circle
 })

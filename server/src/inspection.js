@@ -89,7 +89,9 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   const { t, tn } = translatorFor(lang)
   const T = r.tolerance?.T
   const rv = r.review ?? {}
-  const [verdictKey, tone] = VERDICT[r.status] ?? [null, 'warn']
+  // Checked against the person's CAD part (inspect.js): pass or fail, and the part's material read the other way round.
+  const iv = r.inspect?.verdict ?? null
+  const [verdictKey, tone] = iv ? (iv.pass ? [mark('Pass'), 'ok'] : [mark('Fail'), 'bad']) : (VERDICT[r.status] ?? [null, 'warn'])
   const verdict = verdictKey ? t(verdictKey) : (r.status ?? '—')
   const target = rv.target
   const prov = r.provenance
@@ -111,18 +113,20 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     const logo = brand.logo && /^image\/(png|jpeg|webp)$/.test(brand.logo.mime) && /^[A-Za-z0-9+/=]+$/.test(brand.logo.data) ? `<img src="data:${brand.logo.mime};base64,${brand.logo.data}" alt="${esc(brand.company || t('Logo'))}">` : ''
     H.push(`<div class="brand">${logo}${brand.company ? `<span class="co">${esc(brand.company)}</span>` : ''}</div>`)
   }
-  H.push(`<div class="head"><div><div class="kind">${esc(t('Inspection report'))}</div><h1>${esc(r.name)}</h1></div><div class="meta">${esc(when)}<br>${esc(t('Scan: {file}', { file: r.scanFile }))}<br>Scan2CAD Local ${esc(VERSION)}</div></div>`)
+  H.push(`<div class="head"><div><div class="kind">${esc(r.inspect ? t('Inspection against the CAD part') : t('Inspection report'))}</div><h1>${esc(r.name)}</h1></div><div class="meta">${esc(when)}<br>${esc(t('Scan: {file}', { file: r.scanFile }))}<br>${r.inspect ? `${esc(t('CAD part: {file}', { file: r.inspect.reference }))}<br>` : ''}Scan2CAD Local ${esc(VERSION)}</div></div>`)
 
   // The numbers that say whether the part holds to the scan.
   const verdictNote = [
-    r.status === 'changed' ? t('against the scan: {pct} %', { pct: num(rv.withinT, 1) }) : target?.target != null ? t('target {pct} % within ±{T} mm', { pct: num(target.target, 0), T: num(target.tolerance ?? T) }) : '',
+    iv ? t('pass at {pct} % of the scan within ±{T} mm', { pct: num(iv.passPct, 0), T: num(T) }) : '',
+    iv ? '' : r.status === 'changed' ? t('against the scan: {pct} %', { pct: num(rv.withinT, 1) }) : target?.target != null ? t('target {pct} % within ±{T} mm', { pct: num(target.target, 0), T: num(target.tolerance ?? T) }) : '',
     r.status === 'target_reached' ? t("the plan's verdict still open") : '',
   ]
   const tiles = [
     { k: t('Verdict'), v: verdict, s: verdictNote.filter(Boolean).join(' · '), tone },
     { k: t('Within ±{T} mm', { T: num(T) }), v: `${num(rv.withinT, 1)} %`, s: `${t('of the scan')} · ${r.tolerance?.why ?? ''}` },
     { k: t('RMS / 95th percentile'), v: `${num(rv.rms)} / ${num(rv.p95)} mm`, s: t('distance from the scan to the part') },
-    { k: t('Material missing / extra'), v: `${num(rv.missing?.volume, 1)} / ${num(rv.excess?.volume, 1)} mm³`, s: t('{missing} % / {extra} % of the volume', { missing: num(rv.missing?.share, 2), extra: num(rv.excess?.share, 2) }) },
+    r.inspect?.fit ? { k: t('Fit to the CAD part'), v: `RMS ${num(r.inspect.fit.rms)} mm`, s: t('{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them', { n: r.inspect.fit.matched ?? '—' }) } : null,
+    { k: r.inspect ? t('Material beyond / short of the CAD part') : t('Material missing / extra'), v: `${num(rv.missing?.volume, 1)} / ${num(rv.excess?.volume, 1)} mm³`, s: t('{missing} % / {extra} % of the volume', { missing: num(rv.missing?.share, 2), extra: num(rv.excess?.share, 2) }) },
     // The tolerable band beside T (AUDIT Q3), and the angle check (Q2).
     r.bands?.tolerable ? { k: t('Within ±{T} mm, tolerable', { T: num(r.bands.tolerable.mm) }), v: `${num(r.bands.tolerable.pct, 1)} %`, s: Number(T) !== r.bands.ideal.mm ? t('±{T} mm, the ideal: {pct} %', { T: num(r.bands.ideal.mm), pct: num(r.bands.ideal.pct, 1) }) : t('of the scan') } : null,
     r.angles ? { k: t('Angles, ±{deg}°', { deg: num(r.angles.limitDeg, 1) }), v: r.angles.off ? tn(r.angles.off, '{n} off', '{n} off') : t('All within'), s: t('{read} planes and axes read, {pairs} pairs', { read: r.angles.faces.read, pairs: r.angles.pairs.checked }), tone: r.angles.off ? 'bad' : 'ok' } : null,
@@ -155,7 +159,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   if (places.length) {
     H.push(`<table><thead><tr><th>#</th><th>${esc(t('On the part'))}</th><th class="n">${esc(t('Deepest, mm'))}</th><th class="n">${esc(t('Volume, mm³'))}</th><th class="n">${esc(t('Area, mm²'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th><th>${esc(t('Face made by'))}</th></tr></thead><tbody>`)
     for (const p of places) {
-      H.push(`<tr><td><span class="pin ${p.kind === 'excess' ? 'excess' : 'missing'}">${esc(p.n)}</span></td><td>${esc(p.kind === 'excess' ? t('Material extra') : t('Material missing'))}${p.region ? ` — ${esc(p.region)}` : ''}</td><td class="n">${num(p.maxDepth, 2)}</td><td class="n">${num(p.mm3, 1)}</td><td class="n">${num(p.area, 1)}</td><td>${at(p.at)}</td><td>${esc(p.face?.madeBy ?? '—')}</td></tr>`)
+      H.push(`<tr><td><span class="pin ${p.kind === 'excess' ? 'excess' : 'missing'}">${esc(p.n)}</span></td><td>${esc(r.inspect ? (p.kind === 'excess' ? t('Short of the CAD part') : t('Beyond the CAD part')) : p.kind === 'excess' ? t('Material extra') : t('Material missing'))}${p.region ? ` — ${esc(p.region)}` : ''}</td><td class="n">${num(p.maxDepth, 2)}</td><td class="n">${num(p.mm3, 1)}</td><td class="n">${num(p.area, 1)}</td><td>${at(p.at)}</td><td>${esc(p.face?.madeBy ?? '—')}</td></tr>`)
     }
     H.push('</tbody></table>')
   }

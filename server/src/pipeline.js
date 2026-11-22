@@ -23,6 +23,8 @@ import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
+import { caliperReferences, describeScale } from './caliper.js'
+import { referenceOf, placeOnReference, inspectVerdict } from './inspect.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
 import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
@@ -41,7 +43,7 @@ import { createLlm, fallbackFor } from './llm.js'
 import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
 import { withScanFrame } from './scanframe.js'
-import { cutSections } from './sections.js'
+import { cutSections, cutterSection, cutterDxf } from './sections.js'
 import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
@@ -336,7 +338,14 @@ async function runJob(job, ctx) {
   // stopped partway): the cloud is meshed again, and they are not taken for a mesh the user dropped.
   removeCloudMade(inputDir)
   const files = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
-  const picked = classifyInputs(files)
+  // A STEP beside the scan is the part as drawn: the scan is checked against it, not modelled (inspect.js).
+  const ref = job.inspect === false ? null : referenceOf(files, (f) => fs.statSync(f).size)
+  const picked = classifyInputs(ref ? ref.rest : files)
+  if (ref) {
+    result.inspect = { reference: path.basename(ref.reference) }
+    log(`Checking the scan against ${result.inspect.reference}, the CAD part dropped with it`)
+    if (ref.others.length) result.warnings.push(`More than one STEP came with the scan: checked against ${result.inspect.reference}, the largest; ${ref.others.join(', ')} left out.`)
+  }
   let scanFile = picked.mesh
   // A part scanned in pieces: the largest opened, the others merged into it (pieces.js).
   const pieces = job.pieces && picked.meshes.length > 1 ? piecesOf(picked.meshes) : []
@@ -424,6 +433,22 @@ async function runJob(job, ctx) {
     )
   }
 
+  // The scan at the size the calipers read (caliper.js), before anything is read off it. From here
+  // the file's units stand for mmPer millimetres: the cut areas and the run's frame follow the scale.
+  let mmPer = MM_PER[units.units] ?? 1
+  if (job.calipers?.length) {
+    const r = await tryCall('scan_scale', { references: caliperReferences(job.calipers, mmPer) })
+    const told = r ? describeScale(r.json, job.calipers) : null
+    if (told) {
+      mmPer *= told.factor
+      result.scaled = { factor: told.factor, pct: told.pct, readings: told.readings, spreadPct: told.spreadPct, size: told.size }
+      result.prep.push(told.step)
+      if (told.warning) result.warnings.push(told.warning)
+      log(`Calipers: ${told.step.step}`)
+      if (result.scan && told.size?.after) result.scan = { ...result.scan, size: told.size.after }
+    } else result.warnings.push('The scan could not be scaled from the caliper readings: it is at the size the file says. Check the readings in Measure.')
+  }
+
   // ---- inspect
   stage('inspect', 12)
   const qa = (await call('scan_qa', {})).json
@@ -438,7 +463,7 @@ async function runJob(job, ctx) {
   // The areas the person said to ignore (hints.js): cut out first, so nothing
   // after reads them as part. The scan is in its file's frame until aligned.
   const ignored = []
-  for (const g of ignoreRegions(job.hints, MM_PER[units.units] ?? 1)) {
+  for (const g of ignoreRegions(job.hints, mmPer)) {
     const cut = await tryCall('mesh_delete_marked', { region: { sphere: g.sphere } }, { quiet: true })
     if (cut) ignored.push(g.id)
   }
@@ -540,7 +565,7 @@ async function runJob(job, ctx) {
   }
   // Where the file's coordinates now lie (hints.js): the hints, placed in any
   // earlier run's axes, follow the part into these.
-  result.frame = frameOf(pose, MM_PER[units.units] ?? 1)
+  result.frame = frameOf(pose, mmPer)
   result.hints = hintsInRun(job.hints, result.frame).map((h) => ({ ...h, used: h.kind === 'ignore' ? ignored.includes(h.id) : null }))
   // Keep only the scan inside the box (Prepare the scan), in these axes: a turntable, putty or the table cut away.
   const box = boxInRun(job.prepare, result.frame)
@@ -587,6 +612,7 @@ async function runJob(job, ctx) {
   }
 
   result.tolerance = tol
+  if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile: ref.reference })
   // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
   writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
   let kept = false
@@ -599,6 +625,37 @@ async function runJob(job, ctx) {
     // Cancelled, or stopped by a refused key: the checkpoint stays, so the turns paid for can be picked up (jobs.js offers it).
     if (!signal?.aborted && !kept) dropCheckpoint(job.dir)
   }
+}
+
+/**
+ * The scan checked against the CAD part dropped with it (inspect.js): fitted onto it and moved into its
+ * coordinates, the part brought in as the body, then the run's own review and reports, without exports
+ * of the part (it is the person's own). Pass or fail at the tolerance.
+ */
+async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile }) {
+  stage('model', 40)
+  const placed = await placeOnReference({ refFile, T: tol.T, call, tryCall, log })
+  result.inspect = { ...result.inspect, fit: placed.fit }
+  result.route = 'inspect'
+  const check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
+  result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
+  if (!result.bodyCheck.length) throw new Error(`${result.inspect.reference} holds no solid to check the scan against.`)
+  if (placed.fit.ambiguous) result.warnings.push('More than one way round fits the scan onto the CAD part nearly as well (a symmetric part): check the deviation map is not of the part turned.')
+  return finishPart({
+    dir: job.dir,
+    outDir,
+    base,
+    T: tol.T,
+    result,
+    call,
+    printPdf: (file) => engine.printPdf(file),
+    tryCall,
+    log,
+    stage,
+    lang: languageOf(s),
+    inspectOnly: true,
+    isMet: () => false,
+  })
 }
 
 /** A run stopped by a refused key (AUDIT Q4) keeps its checkpoint: Run again picks up once a new key is set. */
@@ -819,8 +876,9 @@ ${resumeNote(resume)}` : opening}`
     log,
     stage,
     exportStl: s.pipeline.exportStl,
-    printOptions: { export3mf: s.pipeline.export3mf !== false, clearanceMm: s.pipeline.printClearanceMm ?? 0.15, stlInches: s.pipeline.exportStlInches === true },
+    printOptions: { export3mf: s.pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: s.pipeline.printClearanceMm ?? 0.15, stlInches: s.pipeline.exportStlInches === true },
     cad: outputBase(s.pipeline.fileNames, job, base),
+    purpose: job.purpose,
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     lang: languageOf(s),
     isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
@@ -1117,7 +1175,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false, clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true }, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
 }
 
 /**
@@ -1148,7 +1206,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, cad = base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en' }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -1171,77 +1229,79 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
     }
   }
 
-  // ---- export
-  stage('export', 92)
-  // The STEP, STL and 3MF named by the settings' pattern (exportnames.js); the pictures, report and project by the part.
-  const stepFile = path.join(outDir, `${cad}.step`)
-  const stlFile = path.join(outDir, `${cad}.stl`)
-  const madeBefore = [result.step?.file, result.stl?.file, result.threeMf?.file, result.stlInches?.file, result.broken?.files?.step, result.broken?.files?.stl]
-  const only = (body) => (pc ? { bodies: [body] } : {})
-  // The files in the scan's own coordinates when asked (scanframe.js): the bodies moved there for the exports alone.
-  const bodies = [...new Set((result.bodyCheck ?? []).map((b) => b.name).filter(Boolean))]
-  const writeFiles = async () => {
-    const step = await call('reverse_export_step', { path: stepFile, verify: true, ...only(pc?.piece) })
-    result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
-    let ws = null
-    if (pc) {
-      // The whole part beside the piece, as built before it was cut.
-      ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${cad}_whole.step`), ...only(pc.whole) })
-    }
-    // The printable files: threads loosened by the print clearance for them alone (printable.js).
-    const printing = { export3mf: true, clearanceMm: 0.15, ...printOptions }
-    result.printable = await withPrintClearance({ tryCall, clearanceMm: printing.clearanceMm, log }, async () => {
+  // ---- export (a check against the person's CAD part exports nothing of it: the part is theirs)
+  if (!inspectOnly) {
+    stage('export', 92)
+    // The STEP, STL and 3MF named by the settings' pattern (exportnames.js); the pictures, report and project by the part.
+    const stepFile = path.join(outDir, `${cad}.step`)
+    const stlFile = path.join(outDir, `${cad}.stl`)
+    const madeBefore = [result.step?.file, result.stl?.file, result.threeMf?.file, result.stlInches?.file, result.broken?.files?.step, result.broken?.files?.stl]
+    const only = (body) => (pc ? { bodies: [body] } : {})
+    // The files in the scan's own coordinates when asked (scanframe.js): the bodies moved there for the exports alone.
+    const bodies = [...new Set((result.bodyCheck ?? []).map((b) => b.name).filter(Boolean))]
+    const writeFiles = async () => {
+      const step = await call('reverse_export_step', { path: stepFile, verify: true, ...only(pc?.piece) })
+      result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
+      let ws = null
       if (pc) {
-        const wholeStl = path.join(outDir, `${cad}_whole.stl`)
-        const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
-        pc.files = { step: ws ? `${cad}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
+        // The whole part beside the piece, as built before it was cut.
+        ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${cad}_whole.step`), ...only(pc.whole) })
       }
-      if (printing.export3mf) {
-        const f3 = path.join(outDir, `${cad}.3mf`)
-        const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution: 'normal', ...only(pc?.piece) })
-        result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null
-      }
-      if (exportStl) await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
-    })
-  }
-  result.exportFrame = inScanFrame ? await withScanFrame({ tryCall, frame: result.frame, bodies, log }, writeFiles) : (await writeFiles(), 'run')
-  if (inScanFrame && result.exportFrame === 'scan') log("Exported in the scanner's coordinates: the files line up with the scan as Revo Scan wrote it")
-  else if (inScanFrame) result.warnings.push("The part could not be moved to the scanner's coordinates: its files are in the run's axes.")
-  // An STL in inches beside it, when asked (exportnames.js): every vertex / 25.4.
-  result.stlInches = exportStl && printOptions.stlInches && fs.existsSync(stlFile) ? stlInches(stlFile, path.join(outDir, `${cad}_inches.stl`)) : null
-  if (result.stlInches) log(`An STL in inches beside it: ${result.stlInches.file}`)
-  // The feature tree as scripts that build the part again, editable, in FreeCAD and in Fusion (cadscript.js):
-  // in the axes the part was squared to. A tree that cannot be read leaves them out, never the part.
-  result.cadScripts = null
-  try {
-    const tree = await readTree(call)
-    // Kept with the job: the scripts can be written again from it.
-    writeFileAtomic(path.join(dir, 'cad-tree.json'), JSON.stringify(tree))
-    const s = cadScripts(cad, tree)
-    if (s.steps) {
-      fs.writeFileSync(path.join(outDir, `${cad}_freecad.FCMacro`), s.freecad)
-      fs.writeFileSync(path.join(outDir, `${cad}_fusion.py`), s.fusion)
-      result.cadScripts = { freecad: `${cad}_freecad.FCMacro`, fusion: `${cad}_fusion.py`, steps: s.steps, missed: s.missed }
-      log(`Scripts for FreeCAD and Fusion: ${s.steps} steps of the feature tree${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
+      // The printable files: threads loosened by the print clearance for them alone (printable.js).
+      const printing = { export3mf: true, clearanceMm: 0.15, ...printOptions }
+      result.printable = await withPrintClearance({ tryCall, clearanceMm: printing.clearanceMm, log }, async () => {
+        if (pc) {
+          const wholeStl = path.join(outDir, `${cad}_whole.stl`)
+          const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
+          pc.files = { step: ws ? `${cad}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
+        }
+        if (printing.export3mf) {
+          const f3 = path.join(outDir, `${cad}.3mf`)
+          const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution: 'normal', ...only(pc?.piece) })
+          result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null
+        }
+        if (exportStl) await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
+      })
     }
-  } catch (err) {
-    if (err.code === 'cancelled') throw err
-    log(`The feature tree could not be written for FreeCAD and Fusion: ${err.message}`)
-  }
-  dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl, result.cadScripts?.freecad, result.cadScripts?.fusion])
-  if (exportStl) {
-    // ---- verify, independently of the engine
-    stage('verify', 95)
-    const v = await checkStlApart(stlFile)
-    // The bodies' volume to hold the STL against: all of them — not the piece's
-    // alone, nor with threads loosened to print, which the bodies are not.
-    const bodyVolume = pc || result.printable?.threads ? 0 : (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)
-    if (pc) pc.volume = Number(v.volume.toFixed(1))
-    v.volumeDelta = bodyVolume ? Math.abs(v.volume - bodyVolume) / bodyVolume : null
-    v.bodyVolume = bodyVolume
-    result.stl = { file: path.basename(stlFile), ...v }
-    if (!v.manifold) result.warnings.push(`The STL is not watertight (${v.boundaryEdges} open, ${v.nonManifoldEdges} non-manifold edges).`)
-    else if (v.volumeDelta !== null && v.volumeDelta > 0.005) result.warnings.push(`The STL's volume is ${(v.volumeDelta * 100).toFixed(2)} % off the solid's.`)
+    result.exportFrame = inScanFrame ? await withScanFrame({ tryCall, frame: result.frame, bodies, log }, writeFiles) : (await writeFiles(), 'run')
+    if (inScanFrame && result.exportFrame === 'scan') log("Exported in the scanner's coordinates: the files line up with the scan as Revo Scan wrote it")
+    else if (inScanFrame) result.warnings.push("The part could not be moved to the scanner's coordinates: its files are in the run's axes.")
+    // An STL in inches beside it, when asked (exportnames.js): every vertex / 25.4.
+    result.stlInches = exportStl && printOptions.stlInches && fs.existsSync(stlFile) ? stlInches(stlFile, path.join(outDir, `${cad}_inches.stl`)) : null
+    if (result.stlInches) log(`An STL in inches beside it: ${result.stlInches.file}`)
+    // The feature tree as scripts that build the part again, editable, in FreeCAD and in Fusion (cadscript.js):
+    // in the axes the part was squared to. A tree that cannot be read leaves them out, never the part.
+    result.cadScripts = null
+    try {
+      const tree = await readTree(call)
+      // Kept with the job: the scripts can be written again from it.
+      writeFileAtomic(path.join(dir, 'cad-tree.json'), JSON.stringify(tree))
+      const s = cadScripts(cad, tree)
+      if (s.steps) {
+        fs.writeFileSync(path.join(outDir, `${cad}_freecad.FCMacro`), s.freecad)
+        fs.writeFileSync(path.join(outDir, `${cad}_fusion.py`), s.fusion)
+        result.cadScripts = { freecad: `${cad}_freecad.FCMacro`, fusion: `${cad}_fusion.py`, steps: s.steps, missed: s.missed }
+        log(`Scripts for FreeCAD and Fusion: ${s.steps} steps of the feature tree${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
+      }
+    } catch (err) {
+      if (err.code === 'cancelled') throw err
+      log(`The feature tree could not be written for FreeCAD and Fusion: ${err.message}`)
+    }
+    dropRenamed(outDir, madeBefore, [path.basename(stepFile), exportStl && path.basename(stlFile), result.threeMf?.file, result.stlInches?.file, pc?.files?.step, pc?.files?.stl, result.cadScripts?.freecad, result.cadScripts?.fusion])
+    if (exportStl) {
+      // ---- verify, independently of the engine
+      stage('verify', 95)
+      const v = await checkStlApart(stlFile)
+      // The bodies' volume to hold the STL against: all of them — not the piece's
+      // alone, nor with threads loosened to print, which the bodies are not.
+      const bodyVolume = pc || result.printable?.threads ? 0 : (result.bodyCheck ?? []).filter((b) => b.closed).reduce((n, b) => n + (b.volume || 0), 0)
+      if (pc) pc.volume = Number(v.volume.toFixed(1))
+      v.volumeDelta = bodyVolume ? Math.abs(v.volume - bodyVolume) / bodyVolume : null
+      v.bodyVolume = bodyVolume
+      result.stl = { file: path.basename(stlFile), ...v }
+      if (!v.manifold) result.warnings.push(`The STL is not watertight (${v.boundaryEdges} open, ${v.nonManifoldEdges} non-manifold edges).`)
+      else if (v.volumeDelta !== null && v.volumeDelta > 0.005) result.warnings.push(`The STL's volume is ${(v.volumeDelta * 100).toFixed(2)} % off the solid's.`)
+    }
   }
   // The model alone from every side — front and back, top and bottom — so it is
   // plain whether the whole part was modelled, not one side of it; then the
@@ -1279,6 +1339,19 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   const sections = await cutSections({ tryCall, bounds: scanBounds, T, log })
   if (sections.length) fs.writeFileSync(path.join(dir, 'sections.json'), JSON.stringify(sections))
   result.sections = sections.map((x) => ({ plane: x.plane, level: x.level, offset: x.offset, ...x.stats }))
+  // To cut from sheet (ROADMAP C1, D4): the outline halfway through the part's thinnest way, ready for a laser or waterjet.
+  result.cutDxf = null
+  if (purpose === 'sheet' && !inspectOnly) {
+    const cs = cutterSection(sections, scanBounds)
+    if (cs) {
+      const made = cutterDxf(cs.section)
+      const file = `${cad}_cut.dxf`
+      fs.writeFileSync(path.join(outDir, file), made.dxf)
+      result.cutDxf = { file, plane: cs.plane, thickness: cs.thickness, flat: cs.flat, openings: made.openings, area: made.outlineArea }
+      log(`The outline to cut: ${file}, ${made.openings} opening${made.openings === 1 ? '' : 's'}, the part ${cs.thickness} mm thick${cs.flat ? '' : ' — not the same all the way through'}`)
+      if (!cs.flat) result.warnings.push(`The part's outline changes through its ${cs.thickness} mm: the DXF to cut is the section halfway through. A bent sheet needs its flat pattern, which the app does not make yet.`)
+    } else result.warnings.push('No outline to cut could be read off the part.')
+  }
 
   await show(pc?.piece, true)
 
@@ -1291,7 +1364,12 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   const reached = Boolean(target && Number(target.got) >= Number(target.target))
   const anglesOff = result.angles?.off > 0
   result.status = isMet(target) && !anglesOff ? 'done' : reached ? 'target_reached' : 'not_done'
-  if (anglesOff) result.warnings.push(`${anglesWords(result.angles)}: the part is not met until they are within ±${result.angles.limitDeg}°.`)
+  // A check against a CAD part: pass or fail at the tolerance (inspect.js), said as done or not done.
+  if (inspectOnly) {
+    result.inspect = { ...result.inspect, verdict: inspectVerdict({ review: result.review, T }) }
+    result.status = result.inspect.verdict?.pass ? 'done' : 'not_done'
+  }
+  if (anglesOff && !inspectOnly) result.warnings.push(`${anglesWords(result.angles)}: the part is not met until they are within ±${result.angles.limitDeg}°.`)
   // Changed after the build, by hand or in words: the person's changes outrank
   // the scan, so the part is "changed", not judged by a scan its changes leave
   // on purpose. What the scan check reads now is kept beside it.

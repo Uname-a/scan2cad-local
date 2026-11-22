@@ -64,6 +64,9 @@ export const DEFAULTS = {
     ownAgent: false,
     /** The AI model starts from the built-in route's part, built first at no cost, rather than from an empty tree (pipeline.js seedFromRoute). */
     seedFromRoute: false,
+    /** What the parts are for (ROADMAP C1), asked by the drop and remembered: cad (a STEP and the scripts to edit it), print (a 3MF first),
+     *  inspect (checked against the CAD part dropped with the scan, inspect.js), sheet (the outline to cut, sections.js cutterDxf). */
+    purpose: 'cad',
   },
   engine: {
     showWindow: false,
@@ -131,6 +134,7 @@ const CHOICES = {
   'fallback.provider': Object.keys(PROVIDERS).filter((p) => p !== 'local'),
   // Closing the desktop app's window while the inbox is on (PLAN UX-8): ask, keep running in the tray, or quit.
   'ui.onClose': ['ask', 'tray', 'quit'],
+  'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet'],
 }
 /** The settings that are text of a set form, or a set length at most. */
 const PATTERNS = {

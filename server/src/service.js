@@ -664,7 +664,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       // A preset, and material and process over it (presets.js, AUDIT F4): the description and tolerance they make.
       const d = b.preset || b.material || b.process ? jobDetails(settings.get().presets, b) : null
       if (d) Object.assign(b, { description: d.description, tolerance: b.tolerance || d.tolerance })
-      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null }), d?.preset)))
+      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, purpose: typeof b.purpose === 'string' ? b.purpose : null }), d?.preset)))
     }
     // "Try it with a sample part" (sample.js): a job made from the synthetic plate, and started.
     if (p === '/api/sample' && m === 'POST') {
@@ -767,6 +767,17 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       try {
         if (m === 'POST') jobs.addHint(mm[1], await readJson(req))
         else jobs.removeHint(mm[1], mm[2])
+        return send(res, 200, jobs.summary(jobs.get(mm[1])))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    // Caliper readings (caliper.js): POST one measured in the 3D view with what the calipers read, DELETE one by its id.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/calipers(?:\/([\w-]+))?$/)
+    if (mm && ((m === 'POST' && !mm[2]) || (m === 'DELETE' && mm[2]))) {
+      try {
+        if (m === 'POST') jobs.addCaliper(mm[1], await readJson(req))
+        else jobs.removeCaliper(mm[1], mm[2])
         return send(res, 200, jobs.summary(jobs.get(mm[1])))
       } catch (err) {
         return send(res, 400, { error: err.message })

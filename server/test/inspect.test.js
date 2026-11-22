@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, PASS_PCT } from '../src/inspect.js'
+import { renderReport } from '../src/report.js'
+
+test('a STEP beside a scan is the CAD part to check against; a STEP alone is the scan', () => {
+  const r = referenceOf(['/j/part.stl', '/j/part.step'])
+  assert.equal(r.reference, '/j/part.step')
+  assert.deepEqual(r.rest, ['/j/part.stl'])
+  assert.equal(referenceOf(['/j/part.step']), null)
+  assert.equal(referenceOf(['/j/a.stl', '/j/b.ply']), null)
+  assert.ok(referenceOf(['/j/cloud.xyz', '/j/part.STP']))
+  const sizes = { '/j/small.step': 10, '/j/big.stp': 900 }
+  const two = referenceOf(['/j/scan.ply', '/j/small.step', '/j/big.stp'], (f) => sizes[f])
+  assert.equal(two.reference, '/j/big.stp')
+  assert.deepEqual(two.others, ['small.step'])
+})
+
+const apply = (R, t, p) => [0, 1, 2].map((i) => R[3 * i] * p[0] + R[3 * i + 1] * p[1] + R[3 * i + 2] * p[2] + t[i])
+const applyR = (R, v) => apply(R, [0, 0, 0], v)
+const near = (a, b, e = 1e-5) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < e, `${a} ≉ ${b}`))
+
+test('the datums put the fit’s origin at zero, its −Z down and its +X along', () => {
+  // A turn of 30° about Z and 10° about X, and a move.
+  const c = Math.cos(Math.PI / 6)
+  const s = Math.sin(Math.PI / 6)
+  const Rz = [c, -s, 0, s, c, 0, 0, 0, 1]
+  const a = Math.PI / 18
+  const Rx = [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)]
+  const R = [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => Rz[3 * i] * Rx[j] + Rz[3 * i + 1] * Rx[3 + j] + Rz[3 * i + 2] * Rx[6 + j]))
+  const t = [12, -40, 7.5]
+  const d = datumsFor({ rotation: R, translation: t })
+  near(apply(R, t, d.origin.point), [0, 0, 0])
+  near(applyR(R, d.primary.plane.normal), [0, 0, -1])
+  const [p, q] = d.secondary.points
+  near(applyR(R, q.map((v, i) => (v - p[i]) / 50)), [1, 0, 0])
+  assert.equal(d.primaryAxis, 'z-')
+  assert.equal(d.secondaryAxis, 'x+')
+  assert.equal(d.keepFree, true)
+  assert.equal(datumsFor({ rotation: [1, 0, 0], translation: [0, 0, 0] }), null)
+})
+
+test('how far a fit is from none', () => {
+  assert.deepEqual(offIdentity({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] }), { deg: 0, mm: 0 })
+  const r = offIdentity({ rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [3, 4, 0] })
+  assert.equal(r.deg, 90)
+  assert.equal(r.mm, 5)
+  assert.equal(offIdentity(null), null)
+})
+
+test('pass or fail at the mark, the places over tolerance named', () => {
+  const pass = inspectVerdict({ review: { withinT: 99.4, places: [] }, T: 0.1 })
+  assert.equal(pass.pass, true)
+  assert.match(pass.words, /^Pass: 99\.4 % of the scan within ±0\.1 mm/)
+  const fail = inspectVerdict({ review: { withinT: 91.2, places: [{ kind: 'missing' }, { kind: 'excess' }] }, T: 0.1 })
+  assert.equal(fail.pass, false)
+  assert.match(fail.words, /under the mark of 99 %; 2 places over tolerance/)
+  assert.equal(PASS_PCT, 99)
+  assert.equal(inspectVerdict({ review: null, T: 0.1 }), null)
+})
+
+test('the report of a check says pass or fail, the CAD part, and how the scan sat on it', () => {
+  const md = renderReport({
+    name: 'bracket',
+    status: 'not_done',
+    route: 'inspect',
+    scanFile: 'bracket.stl',
+    tolerance: { T: 0.1, why: 'as asked' },
+    review: { withinT: 91.2 },
+    prep: [],
+    warnings: [],
+    inspect: { reference: 'bracket.step', fit: { rms: 0.042, matched: 50211 }, verdict: inspectVerdict({ review: { withinT: 91.2, places: [] }, T: 0.1 }) },
+  })
+  assert.match(md, /# bracket — scan checked against its CAD part/)
+  assert.match(md, /\*\*Verdict: fail\*\*/)
+  assert.match(md, /Against bracket\.step, the CAD part dropped with the scan: the scan best-fitted onto it \(RMS 0\.042 mm over 50211 points\)/)
+})
+
+test('the box round the CAD part’s bodies, to start the fit near it', () => {
+  assert.deepEqual(boundsOf([{ bounds: { min: [0, 0, 0], max: [10, 5, 2] } }, { bounds: { min: [-3, 1, 1], max: [4, 9, 3] } }]), { min: [-3, 0, 0], max: [10, 9, 3] })
+  assert.equal(boundsOf([{ name: 'no box' }]), null)
+})

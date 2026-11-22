@@ -106,7 +106,10 @@ function openToolNamed(tool) {
   closeTool()
   openTool = tool
   syncTools()
-  if (tool === 'measure') showMeasures()
+  if (tool === 'measure') {
+    showMeasures()
+    showCalipers(detail?.job)
+  }
 }
 /** Close the open tool: a measurement under way dropped, a hint being placed stopped. */
 function closeTool() {
@@ -116,6 +119,8 @@ function closeTool() {
   for (const b of document.querySelectorAll('[data-tool].borrowed')) b.classList.remove('borrowed')
   if (was === 'measure') {
     pendingPts = []
+    caliperOf = null
+    $('#m-cal').hidden = true
     showMeasures()
   }
   if (was === 'hints') setPlacing(false)
@@ -426,7 +431,95 @@ function addMeasurePoint(point) {
   pendingPts = []
   if (m) measures.push(m)
   showMeasures(m ? undefined : t('Those points lie in a line (or two are the same): pick three apart.'))
+  if (m) offerCaliper(m)
 }
+
+// ---- The scan scaled from calipers (server caliper.js): a distance or a rim's Ø just measured, held
+// against what the calipers read on the real part. The next run scales the scan to it before anything
+// is measured, so a scanner that reads a little long (or a photo scan with no size) comes out true.
+let caliperOf = null
+const CAL_WORDS = { distance: mark('Between two points'), x: mark('Across X'), y: mark('Across Y'), z: mark('Across Z'), diameter: mark('Diameter') }
+
+/** The ends of a measurement as a caliper reading takes them: a distance's two points, a circle's diameter across its first point. */
+function caliperEnds(m) {
+  if (m.kind === 'distance') return { a: m.pts[0], b: m.pts[1] }
+  if (m.kind !== 'circle') return null
+  const { centre, r } = m.circle
+  const u = m.pts[0].map((v, i) => v - centre[i])
+  const n = Math.hypot(...u) || 1
+  return { a: centre.map((c, i) => c + (r * u[i]) / n), b: centre.map((c, i) => c - (r * u[i]) / n) }
+}
+
+function offerCaliper(m) {
+  const job = detail?.job
+  const ends = job?.canHint ? caliperEnds(m) : null
+  caliperOf = ends ? { ...ends, kind: m.kind, value: m.value } : null
+  $('#m-cal').hidden = !caliperOf
+  if (!caliperOf) return
+  $('#m-cal-what').hidden = m.kind === 'circle'
+  if (m.kind === 'distance') {
+    // Calipers read across two faces, square to them: an axis the points lie almost along is taken as meant.
+    const d = m.pts[1].map((v, i) => Math.abs(v - m.pts[0][i]))
+    const i = d.indexOf(Math.max(...d))
+    $('#m-cal-what').value = d[i] >= 0.97 * m.value ? 'xyz'[i] : 'distance'
+  }
+  $('#m-cal-true').value = ''
+  $('#m-cal-true').placeholder = m.value.toFixed(2)
+}
+
+function showCalipers(job) {
+  const list = job?.calipers ?? []
+  const can = Boolean(job?.canHint) && !['running', 'queued'].includes(job?.status)
+  if (!can) $('#m-cal').hidden = true
+  $('#m-cal-list').hidden = !list.length
+  $('#m-cal-list').innerHTML = list
+    .map((c) => `<li>${esc(t(CAL_WORDS[c.what] ?? CAL_WORDS.distance))}: ${esc(t('{scan} mm on the scan, calipers {true} mm', { scan: c.measured.toFixed(2), true: c.true }))}<button type="button" class="ghost" data-caliper="${esc(c.id)}" aria-label="${esc(t('Remove this caliper reading'))}">×</button></li>`)
+    .join('')
+  $('#m-cal-run').hidden = !can || !job.calipersChanged
+  const s = job?.result?.scaled
+  if (can && measuring() && !pendingPts.length && $('#m-cal').hidden) {
+    $('#m-note').textContent = job.calipersChanged
+      ? t('Changed since this part was built: build again to use the readings.')
+      : s
+        ? t('This part was scaled ×{k} from the calipers.', { k: Number(s.factor).toFixed(5) })
+        : t('Measure a length on the scan, then type what calipers read on the real part: the scan is scaled to it.')
+  }
+}
+
+$('#m-cal-go').onclick = async () => {
+  if (!caliperOf || !detail) return
+  const reading = Number($('#m-cal-true').value)
+  if (!(reading > 0)) {
+    $('#m-cal-true').focus()
+    return
+  }
+  const what = caliperOf.kind === 'circle' ? 'diameter' : $('#m-cal-what').value
+  try {
+    const j = await api(`/api/jobs/${detail.job.id}/calipers`, { method: 'POST', body: JSON.stringify({ a: caliperOf.a, b: caliperOf.b, true: reading, what }) })
+    detail.job = j
+    caliperOf = null
+    $('#m-cal').hidden = true
+    showCalipers(j)
+    $('#m-note').textContent = t('Kept: the next build scales the scan to it. Add another length for a better average, or build again now.')
+  } catch (err) {
+    $('#m-note').textContent = err.message
+  }
+}
+$('#m-cal-list').onclick = async (e) => {
+  const id = e.target.closest('button[data-caliper]')?.dataset.caliper
+  if (!id || !detail) return
+  try {
+    const j = await api(`/api/jobs/${detail.job.id}/calipers/${id}`, { method: 'DELETE' })
+    detail.job = j
+    showCalipers(j)
+  } catch (err) {
+    fail(err)
+  }
+}
+$('#m-cal-run').onclick = () =>
+  api(`/api/jobs/${detail.job.id}/start`, { method: 'POST' })
+    .then(() => select(detail.job.id))
+    .catch(fail)
 
 $('#m-kind').onchange = () => {
   pendingPts = []
@@ -795,6 +888,7 @@ async function showViewer(job, files, result) {
     showHintFields()
     showHints(job)
     showPrepare(job)
+    showCalipers(job)
     if (!got) return // already shown
     // Another part: its own measurements.
     measures = []
@@ -956,7 +1050,7 @@ function renderTree(job, data) {
   $('#t-revert').hidden = !data.canRevert
   const fields = tr.parameters.length + tr.features.filter((f) => f.editable).length + tr.features.reduce((n, f) => n + (f.dimensions?.filter((d) => d.editable).length ?? 0), 0)
   tree.fields = fields
-  tabAvail.features = tr.features.length > 0 || tr.parameters.length > 0
+  tabAvail.features = (tr.features.length > 0 || tr.parameters.length > 0) && !detail?.job?.result?.inspect
   syncTabs()
   trackChanges()
 }
@@ -1391,6 +1485,8 @@ function badgeOf(j) {
     if (at === 0) return { cls: css, text: t('Next') }
     if (at > 0) return { cls: css, text: t('#{n} in line', { n: at + 1 }) }
   }
+  // Checked against a CAD part (server inspect.js): pass or fail, in both levels.
+  if (FINISHED.includes(s) && typeof j.result?.inspect?.pass === 'boolean') return j.result.inspect.pass ? { cls: 'good', text: t('Pass') } : { cls: 'look', text: t('Fail') }
   return { cls: css, text: level() === 'engineer' ? statusWord(s) : t(PLAIN[cls]) }
 }
 
@@ -1619,6 +1715,11 @@ function verdictOf(job, result) {
     if (w === undefined || T === undefined) return { cls: 'good', text: t('Finished.') }
     const g = grade(s, w)
     const vars = { pct: w, T }
+    const iv = result?.inspect?.verdict
+    if (iv) {
+      const ref = { ...vars, file: result.inspect.reference, mark: iv.passPct }
+      return iv.pass ? { cls: 'good', text: t('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: t('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
+    }
     return {
       cls: g,
       text: g === 'good' ? t('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? t('Close: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : t('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
@@ -1651,28 +1752,35 @@ const FILE_RANK = (f) =>
           ? 3
           : /REPORT/.test(f.name)
             ? 4
-            : // The feature tree as scripts for FreeCAD and Fusion (cadscript.js), a sheet part's flat pattern (details.js).
+            : // The feature tree as scripts for FreeCAD and Fusion (cadscript.js), a flat part's outline to cut (sections.js cutterDxf).
               /_freecad\.FCMacro$/i.test(f.name)
               ? 5
               : /_fusion\.py$/i.test(f.name)
                 ? 6
-                : /_flat\.dxf$/i.test(f.name)
+                : /_cut\.dxf$/i.test(f.name)
                   ? 7
                   : WORKING
 /** The rank of the app's own working files, shown in Engineer only. */
 const WORKING = 8
-const FILE_KIND = [mark('CAD model'), mark('for 3D printing'), mark('for slicers, in millimetres'), mark('inspection report'), mark('report, as text'), mark('editable in FreeCAD: run as a macro'), mark('editable in Fusion: run as a script'), mark('flat pattern, to cut the blank'), mark('working file')]
+const FILE_KIND = [mark('CAD model'), mark('for 3D printing'), mark('for slicers, in millimetres'), mark('inspection report'), mark('report, as text'), mark('editable in FreeCAD: run as a macro'), mark('editable in Fusion: run as a script'), mark('outline to cut, for laser or waterjet'), mark('working file')]
+/** What the part is for (server settings pipeline.purpose) puts its file first, on the Save button: the 3MF to print, the DXF to cut, the report of a check. */
+const LEAD = { print: 2, sheet: 7, inspect: 3 }
+const SAVE_WORDS = { 0: mark('Save STEP'), 2: mark('Save 3MF'), 3: mark('Save the report'), 7: mark('Save DXF') }
+const purposeOf = (job) => (job.result?.inspect ? 'inspect' : job.purpose)
 function renderFiles(job, files) {
   const fl = [...files].filter((f) => !/\.png$/i.test(f.name)).sort((a, b) => FILE_RANK(a) - FILE_RANK(b))
   const main = fl.find((f) => FILE_RANK(f) === 0) ?? null
+  // The file the part is for leads (LEAD), the STEP when there is none of it.
+  const want = LEAD[purposeOf(job)]
+  const lead = (want !== undefined && fl.find((f) => FILE_RANK(f) === want && !/_whole\./i.test(f.name))) || main
   const save = $('#d-save')
-  save.hidden = !main
-  if (main) {
-    save.href = `/api/jobs/${job.id}/out/${encodeURIComponent(main.name)}?download`
-    save.textContent = t('Save STEP')
-    save.title = `${main.name} · ${fmtSize(main.size)}`
+  save.hidden = !lead
+  if (lead) {
+    save.href = `/api/jobs/${job.id}/out/${encodeURIComponent(lead.name)}?download`
+    save.textContent = t(SAVE_WORDS[FILE_RANK(lead)] ?? SAVE_WORDS[0])
+    save.title = `${lead.name} · ${fmtSize(lead.size)}`
   }
-  const rest = fl.filter((f) => f !== main)
+  const rest = fl.filter((f) => f !== lead)
   // Two files of a kind (a broken part's piece and whole): named, not described.
   const same = (f) => rest.filter((g) => FILE_RANK(g) === FILE_RANK(f)).length > 1
   // The type, short: the engine's project file (.bananascan) is a "Project", whose full name shows beside it (AUDIT U16).
@@ -1888,6 +1996,7 @@ function renderDetailHead() {
   syncTabs()
   showHints(job)
   showPrepare(job)
+  showCalipers(job)
 }
 
 function renderFailure(job) {
@@ -1998,7 +2107,8 @@ function renderDetail() {
   showViewer(job, files, result)
   showSections(job, result)
   showAssumptions(job, result)
-  tabAvail.ask = FINISHED.includes(job.status)
+  // A scan checked against the person's CAD part (server inspect.js): the part is theirs, not the app's to change.
+  tabAvail.ask = FINISHED.includes(job.status) && !job.result?.inspect
   showTree(job)
   // The model from every side first, then the model on the scan, then the deviation map.
   const picRank = (n) => (/_model\.png$/i.test(n) ? 0 : /_views\.png$/i.test(n) ? 1 : 2)
@@ -2298,13 +2408,24 @@ async function submitFiles(fileList) {
     notify(t('Start the engine first: your scan is kept, and goes in as soon as the engine starts.'))
     return
   }
-  const scans = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx)$/i.test(f.name))
-  if (!scans.length) {
+  const all = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx)$/i.test(f.name))
+  if (!all.length) {
     notify(t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.'), { bad: true })
     return
   }
   // One job per scan; sidecars (MTL, textures) go with the scan that shares their base name, else the first.
   const base = (n) => n.replace(/\.[^.]+$/, '').toLowerCase()
+  // A STEP beside scans is the CAD part to check them against (server inspect.js): it goes with the scan of its
+  // name, or with every scan when it is the only one. A STEP alone is a scan, as before.
+  const isCad = (f) => /\.(step|stp)$/i.test(f.name)
+  const cads = all.some((f) => !isCad(f)) ? all.filter(isCad) : []
+  const scans = cads.length ? all.filter((f) => !isCad(f)) : all
+  const cadFor = (scan) => cads.find((c) => base(c.name) === base(scan.name)) ?? (cads.length === 1 ? cads[0] : null)
+  const purpose = $('#next-purpose').value
+  if (purpose === 'inspect' && !scans.some(cadFor)) {
+    notify(t('To check a scan against its CAD part, drop the STEP of the part with the scan.'), { bad: true })
+    return
+  }
   const desc = $('#next-desc').value.trim()
   const tol = $('#next-tol').value
   const spray = Number($('#next-spray').value) || 0
@@ -2322,8 +2443,10 @@ async function submitFiles(fileList) {
     // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
     const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp)$/i.test(f.name)
     const group = pieces ? files.filter((f) => scans.includes(f) || sidecar(f)) : [scan, ...files.filter((f) => !scans.includes(f) && sidecar(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
+    const cad = cadFor(scan)
+    if (cad) group.push(cad)
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent }) })
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose }) })
     const u = { name: scan.name, loaded: 0, total: group.reduce((s, f) => s + f.size, 0) }
     uploads.set(job.id, u)
     await refresh()
@@ -2367,6 +2490,27 @@ async function submitFiles(fileList) {
   $('#next-details').open = false
   await refresh()
   if (selected) select(selected)
+}
+
+// ---- What the scans are for (ROADMAP C1; server settings pipeline.purpose): one question by the drop, remembered.
+const PURPOSE_NOTES = {
+  cad: mark('A STEP to open in your CAD program, and scripts that build it again with its history in FreeCAD and Fusion.'),
+  print: mark('A 3MF to open in your slicer first, threads loosened to print, with the STEP beside it.'),
+  inspect: mark('Drop the STEP of the part with its scan: the scan is checked against it, pass or fail, with a deviation map and a report.'),
+  sheet: mark('The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness.'),
+}
+function showPurpose() {
+  const p = $('#next-purpose').value
+  $('#purpose-note').textContent = PURPOSE_NOTES[p] ? t(PURPOSE_NOTES[p]) : ''
+}
+$('#next-purpose').onchange = () => {
+  showPurpose()
+  api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { purpose: $('#next-purpose').value } }) })
+    .then((v) => {
+      if (state.settings) state.settings.pipeline = { ...state.settings.pipeline, purpose: $('#next-purpose').value }
+      return v
+    })
+    .catch(fail)
 }
 
 const drop = $('#drop')
@@ -3381,6 +3525,8 @@ applyMouseStyle()
 $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
 $('#next-hide').checked = state.settings?.privacy?.hideNames === true
 $('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
+$('#next-purpose').value = state.settings?.pipeline?.purpose ?? 'cad'
+showPurpose()
 connect()
 setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)
 // A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.

@@ -208,14 +208,17 @@ against the program itself before relying on it.
    PRO-3, PRO-4, QA-2, QA-3) and REL-1, which still waits on where updates come
    from.
 
-## Decisions for you
+## Decisions (22 November 2026)
 
-1. **scan2stl and Scan2CAD Local:** kept apart, ideas only (as with
-   PartWeaver), or joined (D5)?
-2. **Which CAD after FreeCAD and Fusion:** SolidWorks, Onshape, Inventor?
-3. **Inspection (B3) as a first-class use** beside modelling: yes or later?
-4. **The bench run for A8** (about $8 with GPT-6.1 Sol): go ahead or not.
-5. **Adding a reader for E57 and LAS** (B6): a dependency, so your call.
+1. **scan2stl stays separate:** ideas only, as with PartWeaver; scan2stl is
+   read, never changed. D5 is dropped; B1, B2 and D4 port its ideas here.
+2. **SolidWorks is the next CAD:** D1 is a SolidWorks macro; Onshape and
+   Inventor wait.
+3. **Inspection (B3) is a first-class use** beside modelling: C1 offers it,
+   and it has its own report.
+4. **The A8 bench run goes ahead** (about $8 with GPT-6.1 Sol).
+5. **A reader for E57 and LAS may be added** (B6): one with a permissive
+   licence, named in the commit and the third-party notices.
 
 ## Sources
 

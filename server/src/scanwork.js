@@ -118,6 +118,9 @@ export async function openScanApart(file, { signal } = {}) {
 /** doubledSkins(readCloudPly(file), opts) (scancheck.js), off the service's thread; refused when the file cannot be read. */
 export const doubledSkinsApart = (file, opts, { signal } = {}) => once('doubledSkins', { file, opts }, { signal })
 
+/** The scan's own scatter inside each box (scanadvice.js localScatter), the points read once off the service's thread: [mm | null]. */
+export const localScatterApart = (file, boxes, opts, { signal } = {}) => (boxes.length ? once('localScatter', { file, boxes, opts }, { signal }) : Promise.resolve([]))
+
 /**
  * Each section's scan points against the part's outline (sections.js
  * signedDistances on chainPolygons), off the service's thread, in one
@@ -203,6 +206,12 @@ const WORK = {
   async doubledSkins(st, { file, opts }) {
     const { doubledSkins, readCloudPly } = await import('./scancheck.js')
     return doubledSkins(readCloudPly(file), opts)
+  },
+  async localScatter(st, { file, boxes, opts }) {
+    const { readCloudPly } = await import('./scancheck.js')
+    const { localScatter } = await import('./scanadvice.js')
+    const cloud = readCloudPly(file)
+    return boxes.map((b) => localScatter(cloud, b, opts))
   },
   async signedDistances(st, { cuts }) {
     const { chainPolygons, signedDistances } = await import('./sections.js')

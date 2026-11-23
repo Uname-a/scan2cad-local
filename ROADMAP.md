@@ -129,7 +129,11 @@ agent tools and the command line. Nothing is taken out of Engineer.
 - **B5 · Shiny, dark and thin · Simple · S · P2.** The scan check already finds
   doubled skins and warps; add the common causes in plain words when a region is
   missing or noisy ("this face reads noisy: shiny? a light coat of spray helps")
-  with the spray setting one click away.
+  with the spray setting one click away. **Done (23 November):** noisy faces
+  (segment scatter, checked on the points by local plane fits so a curve
+  does not count) and the share with no scan near, with the sides not seen,
+  worded on the results page in nine languages (scanadvice.js); the spray
+  field for the next scan one click from the advice.
 - **B6 · More point cloud formats · Simple · M · P3.** E57 and LAS from
   long-range scanners. Done (22 November), readers written in, no dependency;
   LAZ still refused.

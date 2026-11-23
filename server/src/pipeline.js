@@ -18,9 +18,10 @@ import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { mirrorPart } from './mirror.js'
 import { draftWalls } from './walldraft.js'
+import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
-import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, localScatterApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
@@ -616,6 +617,16 @@ async function runJob(job, ctx) {
     writeJson(job.dir, 'regions.json', regions)
     result.regions = { faces: regions.faces.length, rounds: regions.rounds.length, freeform: regions.freeform.length }
   }
+  // Faces that read noisy, said with their likely cause on the results page (scanadvice.js): each candidate's
+  // scatter read on the scan's points, where a shallow curve does not count, against the largest other faces' read so.
+  let noisy = null
+  if (regions?.noisy?.faces?.length) {
+    const boxes = [...regions.noisy.faces, ...(regions.noisy.others ?? [])].map((f) => f.box)
+    const scatters = await localScatterApart(path.join(job.dir, 'scan-points.ply'), boxes).catch(() => [])
+    noisy = noisySummary(regions.noisy, scatters, qa?.noise?.median)
+  }
+  result.scanAdvice = scanAdvice({ noisy, sprayMm: job.sprayMm })
+  if (noisy) log(`Scan advice: ${noisy.faces} face${noisy.faces === 1 ? ' reads' : 's read'} noisy, scattered ${noisy.sigma} mm against ${noisy.rest} mm on the rest — shiny, dark or clear surfaces; a light coat of spray helps`)
   // A piece of the part left out, or merged doubtfully, is said before modelling too.
   result.scanChecks.push(...pieceWarnings.map((text) => ({ kind: 'pieces', text })))
   for (const c of result.scanChecks) result.warnings.push(c.text)
@@ -1367,6 +1378,10 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   result.deviationMap = await deviationReadings({ dir, T, tryCall, log })
   // Each face: measured, partial or inferred, from those readings (provenance.js).
   result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
+  // Much of the part with no scan near it: said with the likely cause, the sides not scanned among them (scanadvice.js).
+  const missing = scanAdvice({ inferredPct: result.provenance?.inferredPct, unseen: result.unseen })
+  result.scanAdvice = [...(result.scanAdvice ?? []).filter((a) => a.kind !== 'missing'), ...missing]
+  for (const a of missing) log(`Scan advice: ${a.pct} % of the part has no scan near it${a.unseen.length ? ` (not scanned: ${a.unseen.join(', ')})` : ''}`)
   // The engineer's two bands (AUDIT Q3) on the same readings: ±0.1 mm ideal, ±0.25 mm tolerable.
   result.bands = await toleranceBands({ dir, T, log })
   // Each flat face and axis against the scan, and the pairs meant parallel, square or coaxial (angles.js, AUDIT Q2).
@@ -1752,6 +1767,8 @@ export async function profileRoute(args) {
 async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal }) {
   // How far the part runs along each axis: from the end faces the scanner saw (profile.js), not the extremes of its noise.
   const ends = await scan.faceExtents(bounds)
+  // The sides no scan shows as a face, for the scan advice (scanadvice.js).
+  result.unseen = unseenSides(ends)
   // A side the scanner did not see leaves a section open, and an open chain
   // makes no region: its ends bridged across a gap and closed along the
   // scan's extent, on the side the scan's normals put the part (profile.js).

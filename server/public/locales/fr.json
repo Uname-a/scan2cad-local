@@ -1326,5 +1326,14 @@
   "What stays on this computer": "Ce qui reste sur cet ordinateur",
   "What's new": "Nouveautés",
   "What's new in {version}": "Nouveautés de la {version}",
-  "Your own AI agent": "Votre propre agent IA"
+  "Your own AI agent": "Votre propre agent IA",
+  "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "Les trous et poches profonds demandent d'incliner le scanner vers l'intérieur ; les bords minces et les angles rentrants, de scanner de plus près.",
+  "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.": "Non scanné : {sides}. La face sur laquelle repose une pièce n'est jamais vue : scannez-la de nouveau retournée, puis déposez les deux scans ensemble comme une seule pièce, scannée en morceaux.",
+  "Scanning advice": "Conseils de scan",
+  "Set the spray for the next scan": "Indiquer le spray pour le prochain scan",
+  "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "Les surfaces brillantes, sombres ou transparentes dispersent la lumière du scanner. Une fine couche de spray de scan aide ; indiquez son épaisseur pour le prochain scan et elle sera retirée.",
+  "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "La pièce a été pulvérisée : une deuxième couche fine, ou scanner plus près et plus lentement, peut aider.",
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} face est bruitée : ses points s'écartent de {sigma} mm, contre {rest} mm sur le reste du scan.","many":"{n} faces sont bruitées : leurs points s'écartent de {sigma} mm, contre {rest} mm sur le reste du scan.","other":"{n} faces sont bruitées : leurs points s'écartent de {sigma} mm, contre {rest} mm sur le reste du scan."},
+  "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % de la pièce n'a aucun scan à proximité : le modèle l'a complété.",
+  "the {axis} side": "le côté {axis}"
 }

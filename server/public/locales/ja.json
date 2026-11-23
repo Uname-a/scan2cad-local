@@ -1262,5 +1262,14 @@
   "What stays on this computer": "このコンピューターに残るもの",
   "What's new": "新機能",
   "What's new in {version}": "{version} の新機能",
-  "Your own AI agent": "ご自身の AI エージェント"
+  "Your own AI agent": "ご自身の AI エージェント",
+  "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "深い穴やポケットはスキャナーを傾けて中に向けてください。薄いエッジや内側の角は、より近くからスキャンしてください。",
+  "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.": "スキャンされていない面: {sides}。部品が置かれている面は見えません。裏返してもう一度スキャンし、両方のスキャンを一緒に、分けてスキャンした一つの部品としてドロップしてください。",
+  "Scanning advice": "スキャンのアドバイス",
+  "Set the spray for the next scan": "次のスキャンのスプレーを設定",
+  "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "光沢のある面、暗い面、透明な面はスキャナーの光を散乱させます。スキャン用スプレーを薄く塗ると改善します。次のスキャンでその厚さを入力すると差し引かれます。",
+  "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "部品にはスプレーが塗られています。もう一度薄く塗るか、より近くでゆっくりスキャンすると改善することがあります。",
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"other":"{n} 面にノイズがあります。点のばらつきは {sigma} mm で、スキャンの他の部分は {rest} mm です。"},
+  "{pct} % of the part has no scan near it: the model filled it in.": "部品の {pct} % は近くにスキャンがありません。モデルが補いました。",
+  "the {axis} side": "{axis} 側"
 }

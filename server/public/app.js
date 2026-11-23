@@ -2131,6 +2131,38 @@ $('#d-fail').addEventListener('click', async (e) => {
     .catch(fail)
 })
 
+/** A side of the part as the scan advice names it (scanadvice.js SIDES): "the −Z side". */
+function sideName(side) {
+  return /^[-+][xyz]$/.test(side) ? t('the {axis} side', { axis: `${side[0] === '-' ? '−' : '+'}${side[1].toUpperCase()}` }) : side
+}
+
+/** One piece of scanning advice (scanadvice.js) in words: what the scan shows, its likely cause, what helps. */
+function adviceHtml(a) {
+  if (a.kind === 'noisy') {
+    const what = tn(a.faces, '{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.', '{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan.', { sigma: a.sigma, rest: a.rest })
+    const help = a.sprayed ? t('The part was sprayed: a second light coat, or scanning closer and slower, may help.') : t("Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.")
+    return `<li>${esc(what)} ${esc(help)}${a.sprayed ? '' : ` <button type="button" class="link" id="d-advice-spray">${esc(t('Set the spray for the next scan'))}</button>`}</li>`
+  }
+  if (a.kind === 'missing') {
+    const what = t('{pct} % of the part has no scan near it: the model filled it in.', { pct: a.pct })
+    const sides = a.unseen?.length ? t('Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.', { sides: a.unseen.map(sideName).join(', ') }) : ''
+    const more = t('Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.')
+    return `<li>${esc(what)}${sides ? ` ${esc(sides)}` : ''} ${esc(more)}</li>`
+  }
+  return ''
+}
+
+/** The spray's thickness for the next scan, one click from the advice: its field shown (Simple too) and focused. */
+function openSpray() {
+  const d = $('#next-details')
+  // A narrow window keeps the side folded away: opened over the page first.
+  if (!d.getClientRects().length) setSideOpen(true)
+  d.open = true
+  $('#next-spray-wrap').classList.remove('eng')
+  $('#next-spray').focus()
+  d.scrollIntoView({ block: 'nearest' })
+}
+
 function renderDetail() {
   if (!detail) return
   const { job, result, files, log } = detail
@@ -2159,8 +2191,11 @@ function renderDetail() {
   $('#d-stats').hidden = !st.length
   // Scan check warnings (scancheck.js): what in the scan itself may lead the model wrong, said before it models.
   const checks = result?.scanChecks ?? []
-  $('#d-checks').hidden = !checks.length || job.status === 'running' || job.status === 'queued'
-  $('#d-checks').innerHTML = checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : ''
+  // Scanning advice (scanadvice.js): faces that read noisy and the part's share with no scan near, with their likely causes.
+  const advice = result?.scanAdvice ?? []
+  $('#d-checks').hidden = (!checks.length && !advice.length) || job.status === 'running' || job.status === 'queued'
+  $('#d-checks').innerHTML = [checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
+  if ($('#d-advice-spray')) $('#d-advice-spray').onclick = openSpray
   // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
   const cut = job.interrupted
   $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'

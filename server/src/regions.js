@@ -12,6 +12,8 @@
 // strip's middle less (a boss) or plus (a bore) the radius along its normal
 // lies on the axis; the side whose points agree is the one.
 
+import { noisyCandidates } from './scanadvice.js'
+
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
@@ -114,7 +116,8 @@ export function regionsOf(seg) {
 export async function readRegions({ tryCall, log = () => {} }) {
   const seg = (await tryCall('scan_segment', { limit: 200 }, { quiet: true }))?.json
   if (!seg?.regions) return null
-  const r = regionsOf(seg)
+  // The faces that may read noisy, for the scan advice (scanadvice.js), from their scatter before it is dropped.
+  const r = { ...regionsOf(seg), noisy: noisyCandidates(seg) }
   log(`Faces read off the scan: ${r.faces.length} flat, ${r.rounds.length} round${r.freeform.length ? `, ${r.freeform.length} freeform` : ''}`)
   return r
 }

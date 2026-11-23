@@ -1358,5 +1358,14 @@
   "What stays on this computer": "Co zostaje na tym komputerze",
   "What's new": "Co nowego",
   "What's new in {version}": "Co nowego w {version}",
-  "Your own AI agent": "Twój własny agent AI"
+  "Your own AI agent": "Twój własny agent AI",
+  "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "Głębokie otwory i kieszenie wymagają skanera pochylonego do środka; cienkie krawędzie i narożniki wewnętrzne — skanowania z bliższej odległości.",
+  "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.": "Niezeskanowane: {sides}. Strona, na której stoi część, nigdy nie jest widoczna: zeskanuj ją ponownie odwróconą i upuść oba skany razem jako jedną część skanowaną w kawałkach.",
+  "Scanning advice": "Wskazówki dotyczące skanowania",
+  "Set the spray for the next scan": "Ustaw spray dla następnego skanu",
+  "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "Błyszczące, ciemne lub przezroczyste powierzchnie rozpraszają światło skanera. Pomaga cienka warstwa sprayu do skanowania; podaj jej grubość dla następnego skanu, a zostanie odjęta.",
+  "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "Część była spryskana: druga cienka warstwa albo skanowanie z bliższej odległości i wolniej może pomóc.",
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} ściana jest zaszumiona: jej punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.","few":"{n} ściany są zaszumione: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.","many":"{n} ścian jest zaszumionych: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.","other":"{n} ściany są zaszumione: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu."},
+  "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % części nie ma w pobliżu skanu: model ją uzupełnił.",
+  "the {axis} side": "strona {axis}"
 }

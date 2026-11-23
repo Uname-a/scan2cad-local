@@ -1326,5 +1326,14 @@
   "What stays on this computer": "O que fica neste computador",
   "What's new": "Novidades",
   "What's new in {version}": "Novidades da {version}",
-  "Your own AI agent": "Seu próprio agente de IA"
+  "Your own AI agent": "Seu próprio agente de IA",
+  "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "Furos e bolsões profundos precisam do scanner inclinado para dentro; bordas finas e cantos internos, escanear mais perto.",
+  "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.": "Não escaneado: {sides}. O lado em que a peça se apoia nunca é visto: escaneie-a de novo virada e solte os dois escaneamentos juntos como uma só peça, escaneada em partes.",
+  "Scanning advice": "Dicas de escaneamento",
+  "Set the spray for the next scan": "Definir o spray para o próximo escaneamento",
+  "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "Superfícies brilhantes, escuras ou transparentes espalham a luz do scanner. Uma camada fina de spray de escaneamento ajuda; informe a espessura para o próximo escaneamento e ela será descontada.",
+  "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "A peça foi pulverizada: uma segunda camada fina, ou escanear mais perto e mais devagar, pode ajudar.",
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} face está ruidosa: seus pontos se espalham {sigma} mm, contra {rest} mm no resto do escaneamento.","many":"{n} faces estão ruidosas: seus pontos se espalham {sigma} mm, contra {rest} mm no resto do escaneamento.","other":"{n} faces estão ruidosas: seus pontos se espalham {sigma} mm, contra {rest} mm no resto do escaneamento."},
+  "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % da peça não tem escaneamento por perto: o modelo a completou.",
+  "the {axis} side": "o lado {axis}"
 }

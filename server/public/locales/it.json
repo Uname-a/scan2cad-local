@@ -1326,5 +1326,14 @@
   "What stays on this computer": "Cosa resta su questo computer",
   "What's new": "Novità",
   "What's new in {version}": "Novità della {version}",
-  "Your own AI agent": "Il tuo agente IA"
+  "Your own AI agent": "Il tuo agente IA",
+  "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "Fori e tasche profondi richiedono lo scanner inclinato verso l'interno; bordi sottili e angoli interni, una scansione più ravvicinata.",
+  "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.": "Non scansionato: {sides}. Il lato su cui poggia un pezzo non si vede mai: scansionalo di nuovo capovolto e trascina insieme entrambe le scansioni come un unico pezzo, scansionato a parti.",
+  "Scanning advice": "Consigli di scansione",
+  "Set the spray for the next scan": "Imposta lo spray per la prossima scansione",
+  "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "Le superfici lucide, scure o trasparenti disperdono la luce dello scanner. Uno strato sottile di spray per scansione aiuta; indicane lo spessore per la prossima scansione e verrà sottratto.",
+  "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "Il pezzo è stato spruzzato: un secondo strato sottile, o una scansione più vicina e più lenta, può aiutare.",
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} faccia risulta rumorosa: i suoi punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione.","many":"{n} facce risultano rumorose: i loro punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione.","other":"{n} facce risultano rumorose: i loro punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione."},
+  "{pct} % of the part has no scan near it: the model filled it in.": "Il {pct} % del pezzo non ha scansione vicina: il modello l'ha completato.",
+  "the {axis} side": "il lato {axis}"
 }

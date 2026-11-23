@@ -1294,5 +1294,14 @@
   "What stays on this computer": "Was auf diesem Computer bleibt",
   "What's new": "Neuigkeiten",
   "What's new in {version}": "Neu in {version}",
-  "Your own AI agent": "Ihr eigener KI-Agent"
+  "Your own AI agent": "Ihr eigener KI-Agent",
+  "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "Tiefe Bohrungen und Taschen brauchen den Scanner schräg hineingehalten; dünne Kanten und Innenecken einen geringeren Abstand.",
+  "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.": "Nicht gescannt: {sides}. Die Seite, auf der ein Teil steht, wird nie erfasst: Scannen Sie es umgedreht noch einmal und legen Sie beide Scans zusammen als ein Teil ab, in Stücken gescannt.",
+  "Scanning advice": "Hinweise zum Scannen",
+  "Set the spray for the next scan": "Spray für den nächsten Scan angeben",
+  "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "Glänzende, dunkle oder durchsichtige Flächen streuen das Licht des Scanners. Eine dünne Schicht Scanspray hilft; geben Sie ihre Dicke für den nächsten Scan an, dann wird sie abgezogen.",
+  "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "Das Teil wurde besprüht: Eine zweite dünne Schicht oder näher und langsamer zu scannen kann helfen.",
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} Fläche ist verrauscht: Ihre Punkte streuen {sigma} mm, gegenüber {rest} mm im übrigen Scan.","other":"{n} Flächen sind verrauscht: Ihre Punkte streuen {sigma} mm, gegenüber {rest} mm im übrigen Scan."},
+  "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % des Teils haben keinen Scan in der Nähe: Das Modell hat sie ergänzt.",
+  "the {axis} side": "die {axis}-Seite"
 }

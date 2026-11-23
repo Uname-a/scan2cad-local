@@ -241,6 +241,7 @@
   "Ctrl + 1–7": "Ctrl + 1–7",
   "Ctrl + ← → ↑ ↓": "Ctrl + ← → ↑ ↓",
   "Cutting from sheet": "Cutting from sheet",
+  "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.",
   "Deepest, mm": "Deepest, mm",
   "Default tolerance ± mm": "Default tolerance ± mm",
   "Delete": "Delete",
@@ -508,6 +509,7 @@
   "Not checked yet.": "Not checked yet.",
   "Not met": "Not met",
   "Not now": "Not now",
+  "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.": "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.",
   "Not started": "Not started",
   "Not started.": "Not started.",
   "Not watertight": "Not watertight",
@@ -688,6 +690,7 @@
   "Scan2CAD Local {version}. Its engine is {engine}, under the GNU AGPL v3; the third-party notices are in the app.": "Scan2CAD Local {version}. Its engine is {engine}, under the GNU AGPL v3; the third-party notices are in the app.",
   "Scan: <b>{within}</b> of its points within ±{T} mm of the part.": "Scan: <b>{within}</b> of its points within ±{T} mm of the part.",
   "Scan: {file}": "Scan: {file}",
+  "Scanning advice": "Scanning advice",
   "Scanning for a good result": "Scanning for a good result",
   "Scanning spray, mm thick": "Scanning spray, mm thick",
   "Scans and the inbox carry on with the window closed. Click the icon in the tray to open it again, or right-click it to quit.": "Scans and the inbox carry on with the window closed. Click the icon in the tray to open it again, or right-click it to quit.",
@@ -701,6 +704,7 @@
   "Send pictures of the part (models that read images)": "Send pictures of the part (models that read images)",
   "Sent": "Sent",
   "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.": "Set one in Settings → AI model, or switch the AI model off to build with the built-in route.",
+  "Set the spray for the next scan": "Set the spray for the next scan",
   "Set up": "Set up",
   "Set up the AI model": "Set up the AI model",
   "Set up the AI model · Scan2CAD Local": "Set up the AI model · Scan2CAD Local",
@@ -709,6 +713,7 @@
   "Shift + ← →": "Shift + ← →",
   "Shift + ← → ↑ ↓": "Shift + ← → ↑ ↓",
   "Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick \"These scans are one part, scanned in pieces\". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.": "Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick \"These scans are one part, scanned in pieces\". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.",
+  "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.",
   "Short of the CAD part": "Short of the CAD part",
   "Show": "Show",
   "Show advanced settings": "Show advanced settings",
@@ -815,6 +820,7 @@
   "The part from six sides, the scan hidden.": "The part from six sides, the scan hidden.",
   "The part on the scan": "The part on the scan",
   "The part on the scan.": "The part on the scan.",
+  "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "The part was sprayed: a second light coat, or scanning closer and slower, may help.",
   "The part's details: the opening message": "The part's details: the opening message",
   "The part's files (STEP, STL, 3MF, the report), its record and its log always stay. What goes waits in the trash for a week. A part waiting, paused or running is never touched.": "The part's files (STEP, STL, 3MF, the report), its record and its log always stay. What goes waits in the trash for a week. A part waiting, paused or running is never touched.",
   "The part's outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part's own x, y and z as the run left it).": "The part's outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part's own x, y and z as the run left it).",
@@ -1153,6 +1159,7 @@
   "the model set up then": "the model set up then",
   "the plan's verdict still open": "the plan's verdict still open",
   "the {axis} axis": "the {axis} axis",
+  "the {axis} side": "the {axis} side",
   "three quarters": "three quarters",
   "through": "through",
   "to": "to",
@@ -1218,6 +1225,10 @@
     "one": "{n} character",
     "other": "{n} characters"
   },
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {
+    "one": "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.",
+    "other": "{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan."
+  },
   "{n} face: {measured} measured, {partial} partial, {inferred} inferred": {
     "one": "{n} face: {measured} measured, {partial} partial, {inferred} inferred",
     "other": "{n} faces: {measured} measured, {partial} partial, {inferred} inferred"
@@ -1272,6 +1283,7 @@
     "one": "{n} working file",
     "other": "{n} working files"
   },
+  "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % of the part has no scan near it: the model filled it in.",
   "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, freeform, edges and scatter).": "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, freeform, edges and scatter).",
   "{pct} % within ±{T} mm": "{pct} % within ±{T} mm",
   "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.": "{provider} does not say what a call costs: the spend limits cannot stop a run. Give the model’s price here, or set a token limit.",

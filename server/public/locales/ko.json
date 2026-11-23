@@ -1262,5 +1262,14 @@
   "What stays on this computer": "이 컴퓨터에 남는 것",
   "What's new": "새로운 기능",
   "What's new in {version}": "{version}의 새로운 기능",
-  "Your own AI agent": "나만의 AI 에이전트"
+  "Your own AI agent": "나만의 AI 에이전트",
+  "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "깊은 구멍과 포켓은 스캐너를 안쪽으로 기울여야 하고, 얇은 모서리와 안쪽 코너는 더 가까이에서 스캔해야 합니다.",
+  "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.": "스캔되지 않음: {sides}. 부품이 놓인 면은 보이지 않습니다. 뒤집어서 다시 스캔하고, 두 스캔을 나누어 스캔한 하나의 부품으로 함께 놓으세요.",
+  "Scanning advice": "스캔 조언",
+  "Set the spray for the next scan": "다음 스캔의 스프레이 설정",
+  "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "광택 있는 면, 어두운 면, 투명한 면은 스캐너의 빛을 흩어지게 합니다. 스캔 스프레이를 얇게 뿌리면 도움이 됩니다. 다음 스캔에 그 두께를 입력하면 빼서 계산합니다.",
+  "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "부품에 스프레이를 뿌렸습니다. 한 번 더 얇게 뿌리거나, 더 가까이에서 천천히 스캔하면 도움이 될 수 있습니다.",
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"other":"{n}개 면에 노이즈가 있습니다. 점의 흩어짐이 {sigma} mm로, 스캔의 나머지 부분은 {rest} mm입니다."},
+  "{pct} % of the part has no scan near it: the model filled it in.": "부품의 {pct} %는 근처에 스캔이 없습니다. 모델이 채웠습니다.",
+  "the {axis} side": "{axis} 쪽"
 }

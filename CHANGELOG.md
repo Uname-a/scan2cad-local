@@ -7,6 +7,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Scanning advice in plain words.** Under the scan check, the results
+  page now says where the scan let the model down and what usually causes
+  it, in the app's language.
+  - Faces that read noisy, their scatter against the rest of the scan:
+    shiny, dark or clear surfaces scatter the scanner's light, and a light
+    coat of spray helps. "Set the spray for the next scan" opens the spray
+    thickness for the next scan, in Simple mode too, so the coat is taken
+    off. A face is judged on its own points, small patch by small patch, so
+    a gently curved face cut into flat pieces is not taken for a noisy one.
+  - Much of the part with no scan near it, with the sides no scan showed:
+    the side a part stands on is never seen, so scan it again turned over
+    and drop both scans as one part, scanned in pieces; deep holes need the
+    scanner tilted into them.
 - **A moulded part's walls drafted as the scan leans them.** The built-in
   route extrudes each profile straight, so a wall drafted 1.5° came out
   upright. Now it reads the scan's walls along X, Y and Z. The part's walls

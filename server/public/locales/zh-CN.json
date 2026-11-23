@@ -1262,5 +1262,14 @@
   "What stays on this computer": "留在这台电脑上的内容",
   "What's new": "新功能",
   "What's new in {version}": "{version} 的新功能",
-  "Your own AI agent": "你自己的 AI 代理"
+  "Your own AI agent": "你自己的 AI 代理",
+  "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "深孔和型腔需要把扫描仪倾斜对准里面；薄边和内角需要靠得更近扫描。",
+  "Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.": "未扫描：{sides}。零件放置的那一面永远扫不到：把它翻过来再扫描一次，然后把两次扫描一起拖入，作为分块扫描的同一个零件。",
+  "Scanning advice": "扫描建议",
+  "Set the spray for the next scan": "为下一次扫描设置喷剂",
+  "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "光亮、深色或透明的表面会散射扫描仪的光。薄喷一层扫描喷剂会有帮助；在下一次扫描中填写其厚度，即可扣除。",
+  "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "零件已喷涂：再薄喷一层，或靠近一些、放慢速度扫描，可能会有帮助。",
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"other":"{n} 个面噪声较大：其点的离散为 {sigma} mm，而扫描其余部分为 {rest} mm。"},
+  "{pct} % of the part has no scan near it: the model filled it in.": "零件有 {pct} % 附近没有扫描数据：由模型补全。",
+  "the {axis} side": "{axis} 侧"
 }

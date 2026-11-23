@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The numbers under Features tried live (ROADMAP C3; server live.js): with
+// Live on, the part is kept open in the engine, and each change shows in the
+// 3D view as it is made, in its colours against the scan, with the fit before
+// and after said. Nothing is kept until "Update the part".
+//
+// A number is tried a moment after the last key, the latest always winning: an
+// answer to an earlier try is let go. Another part shown, or a change made,
+// ends the session; made, it comes back with the part as changed.
+
+import { t } from './i18n.js'
+
+const $ = (s) => document.querySelector(s)
+/** How long after the last key a change is tried, ms. */
+const SETTLE_MS = 450
+
+let app = null
+/** The part whose session is asked for or open, and whether it is open. */
+let jobId = null
+let ready = false
+/** The part the tree shows, and the one Live was switched on for. */
+let shown = null
+let livePart = null
+let seq = 0
+let timer = null
+let said = null
+
+export function initLive(given) {
+  app = given
+  $('#t-live').onchange = () => {
+    app.changed()
+    if ($('#t-live').checked) {
+      livePart = shown
+      start()
+    } else end()
+  }
+}
+
+const post = (id, body) => app.api(`/api/jobs/${id}/live`, { method: 'POST', body: JSON.stringify(body) })
+const bytes = async (id, n, what) => {
+  const r = await fetch(`/api/jobs/${id}/live/${n}/${what}`)
+  if (!r.ok) throw new Error(t('The live view has ended.'))
+  return r.arrayBuffer()
+}
+
+/** The view kept in sight over the numbers while they are tried. */
+const stay = (on) => document.body.classList.toggle('live-on', on)
+
+function say(text, { busy = false } = {}) {
+  $('#t-live-box').hidden = !text
+  // Beside the switch, and under the view while that is kept in sight.
+  for (const el of [$('#t-live-box'), $('#v-live')]) {
+    el.querySelector('span:last-child').textContent = text ?? ''
+    el.querySelector('.spin').hidden = !busy
+  }
+}
+
+const pct = (x) => (x?.withinT == null ? '?' : x.withinT)
+const now = () => t('Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.', { pct: pct(said?.before), T: said?.T })
+
+async function start() {
+  if (!shown) return
+  const id = shown
+  jobId = id
+  ready = false
+  say(t('Opening the part…'), { busy: true })
+  try {
+    const r = await post(id, { action: 'start' })
+    if (jobId !== id) return
+    said = r
+    ready = true
+    stay(true)
+    say(now())
+    liveChanged(0)
+  } catch (err) {
+    if (jobId === id) stopped(err.message)
+  }
+}
+
+/** The session is over, for a reason to say: the switch off, the kept part back. */
+function stopped(why) {
+  forget()
+  $('#t-live').checked = false
+  app.changed()
+  say(why)
+}
+
+function forget() {
+  clearTimeout(timer)
+  jobId = null
+  ready = false
+  seq++
+  stay(false)
+  if (app.viewer()?.showKept()) app.show(app.viewer().deviation())
+}
+
+/** Switched off, or another part picked: the server lets the part go. */
+function end() {
+  const id = jobId
+  forget()
+  say(null)
+  if (id) post(id, { action: 'stop' }).catch(() => {})
+}
+
+/** A number changed (or set back): tried a moment after the last one. */
+export function liveChanged(wait = SETTLE_MS) {
+  if (!ready) return
+  clearTimeout(timer)
+  timer = setTimeout(tryNow, wait)
+}
+
+async function tryNow() {
+  const id = jobId
+  const edits = app.edits()
+  const n = ++seq
+  const mine = () => jobId === id && seq === n
+  if (!edits.length) {
+    if (app.viewer()?.showKept()) app.show(app.viewer().deviation())
+    say(now())
+    return
+  }
+  say(t('Rebuilding…'), { busy: true })
+  try {
+    const r = await post(id, { action: 'try', edits, seq: n })
+    if (!mine() || r.superseded) return
+    if (r.error || !r.solid) {
+      if (app.viewer()?.showKept()) app.show(app.viewer().deviation())
+      return say(r.error ? t('This change cannot be made: {why}', { why: r.error }) : t('After this change the part is no closed solid.'))
+    }
+    const fit = t('{before} % → {after} % of the scan within ±{T} mm.', { before: pct(r.before), after: pct(r.after), T: said.T })
+    const [stl, reference, scan] = await Promise.all([bytes(id, n, 'stl'), r.colours ? bytes(id, n, 'reference') : null, r.colours ? bytes(id, n, 'scan') : null])
+    if (!mine()) return
+    const d = app.viewer()?.showTried(stl, r.colours ? { reference, scan } : null)
+    if (d) app.show(d)
+    say(`${fit} ${t('Nothing is kept until you update the part.')}`)
+  } catch (err) {
+    if (mine()) stopped(err.message)
+  }
+}
+
+/** The service's state: the session gone there (another part took the engine) is said, not found at the next change. */
+export function liveState(state) {
+  if (ready && state.live?.job !== jobId) stopped(t('Another part needed the engine: the live view has ended. Your numbers are still here.'))
+}
+
+/** A change being made takes the engine: the live view waits, the switch left on, for the part as changed. */
+export function liveEnded() {
+  if (!jobId) return
+  forget()
+  say(null)
+}
+
+/** The tree shows a part (or none: another one, or one being built): its session opened where Live is on. */
+export function liveShown(id) {
+  shown = id
+  if (jobId && jobId !== id) end()
+  if (!id) return say(null)
+  // Live is for the part it was switched on for: another one starts without.
+  if (livePart !== id) {
+    $('#t-live').checked = false
+    app.changed()
+    return say(null)
+  }
+  if ($('#t-live').checked && !jobId) start()
+}

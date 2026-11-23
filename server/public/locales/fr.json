@@ -1492,5 +1492,18 @@
   "Versions of this part": "Versions de cette pièce",
   "Versions…": "Versions…",
   "as built": "telle que construite",
-  "the same as now": "identique à maintenant"
+  "the same as now": "identique à maintenant",
+  "After this change the part is no closed solid.": "Après cette modification, la pièce n'est plus un solide fermé.",
+  "Another part needed the engine: the live view has ended. Your numbers are still here.": "Une autre pièce avait besoin du moteur : la vue en direct est terminée. Vos nombres sont toujours là.",
+  "Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part": "Garder la pièce ouverte et voir chaque modification dans la vue 3D par rapport au scan au fur et à mesure ; rien n’est gardé avant « Mettre à jour la pièce »",
+  "Live": "En direct",
+  "Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.": "En direct : {pct} % du scan est à ±{T} mm. Changez un nombre et la pièce suit ; rien n'est gardé tant que vous ne la mettez pas à jour.",
+  "Nothing is kept until you update the part.": "Rien n'est gardé tant que vous ne mettez pas la pièce à jour.",
+  "Opening the part…": "Ouverture de la pièce…",
+  "Rebuilding…": "Reconstruction…",
+  "The live view has ended.": "La vue en direct est terminée.",
+  "This change cannot be made: {why}": "Cette modification est impossible : {why}",
+  "Trying numbers live": "Essayer des nombres en direct",
+  "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "Sous Fonctions, activez En direct (Ingénieur) : la pièce reste ouverte et chaque nombre que vous changez se voit dans la vue 3D, dans ses couleurs par rapport au scan, avec l'ajustement avant et après. Rien n'est gardé ni exporté avant « Mettre à jour la pièce ». Une modification qui ferait perdre une fonction est refusée, avec la raison.",
+  "{before} % → {after} % of the scan within ±{T} mm.": "{before} % → {after} % du scan à ±{T} mm."
 }

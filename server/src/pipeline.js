@@ -56,7 +56,7 @@ import { flatPattern, flatWords } from './flatpattern.js'
 import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
-import { applyEdits, planEdits, readModel } from './model.js'
+import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model.js'
 import { languageOf, languageName } from './locale.js'
 import { dropRenamed, outputBase, stlInches } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
@@ -1092,7 +1092,7 @@ export function projectFiles(dir, name) {
 /** How long the page may stay busy building the part before a change gives up. */
 export const SETTLE_LIMIT_MS = 5 * 60 * 1000
 
-const closedSolid = (check) => (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
+export const closedSolid = (check) => (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
 
 /**
  * project_load and a change to the tree answer before the page has rebuilt
@@ -1229,6 +1229,8 @@ export async function runEdit(job, request, ctx) {
     throw err
   }
   let changes
+  // The tree before a change of numbers: what it must not break.
+  let edited = null
   let instructionRecord = null
   if (request.revert) {
     changes = ['back to the part as first built']
@@ -1285,7 +1287,8 @@ export async function runEdit(job, request, ctx) {
   } else {
     stage('edit', 30)
     // Planned against the tree as it stands now, not as last saved.
-    const plan = planEdits(await readModel(call), request.edits)
+    const tree = await readModel(call)
+    const plan = planEdits(tree, request.edits)
     // Tried first (ROADMAP C2): the part measured against the scan before and after, and nothing kept.
     const T = result.tolerance?.T
     const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)
@@ -1300,10 +1303,12 @@ export async function runEdit(job, request, ctx) {
       } catch (err) {
         if (err.code !== 'no_solid') throw err
       }
-      const now = built && closedSolid(built) ? await score() : null
-      log(now ? `Tried: ${was?.withinT ?? '?'} % → ${now.withinT} % of the scan within ±${T} mm; nothing kept` : 'Tried: no closed solid after the change; nothing kept')
-      return { status: 'preview', preview: { edits: request.edits, changes, T, before: was ? { withinT: was.withinT, rms: was.rms } : null, after: now ? { withinT: now.withinT, rms: now.rms } : null, solid: Boolean(now), at: new Date().toISOString() } }
+      const broken = built && closedSolid(built) ? await brokenBy(call, tree) : []
+      const now = built && closedSolid(built) && !broken.length ? await score() : null
+      log(broken.length ? `Tried: ${brokenWords(broken)} cannot be built after the change; nothing kept` : now ? `Tried: ${was?.withinT ?? '?'} % → ${now.withinT} % of the scan within ±${T} mm; nothing kept` : 'Tried: no closed solid after the change; nothing kept')
+      return { status: 'preview', preview: { edits: request.edits, changes, T, before: was ? { withinT: was.withinT, rms: was.rms } : null, after: now ? { withinT: now.withinT, rms: now.rms } : null, solid: Boolean(now), ...(broken.length ? { broken } : {}), at: new Date().toISOString() } }
     }
+    edited = tree
   }
   // The change rebuilds the part, and may still be at it.
   let check
@@ -1315,6 +1320,9 @@ export async function runEdit(job, request, ctx) {
   }
   result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
   if (!closedSolid(check)) throw new Error('After the change there is no closed solid: nothing was exported. Try another value.')
+  // Nor a solid without a feature it had: the change is refused, the reason said.
+  const broken = edited ? await brokenBy(call, edited) : []
+  if (broken.length) throw new Error(`After the change ${brokenWords(broken)} cannot be built: nothing was exported. Try another value.`)
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.

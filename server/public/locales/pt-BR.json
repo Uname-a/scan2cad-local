@@ -1492,5 +1492,18 @@
   "Versions of this part": "Versões desta peça",
   "Versions…": "Versões…",
   "as built": "como construída",
-  "the same as now": "igual a agora"
+  "the same as now": "igual a agora",
+  "After this change the part is no closed solid.": "Com esta alteração a peça não é um sólido fechado.",
+  "Another part needed the engine: the live view has ended. Your numbers are still here.": "Outra peça precisou do motor: a visão ao vivo terminou. Seus números continuam aqui.",
+  "Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part": "Manter a peça aberta e ver cada alteração na vista 3D em relação à digitalização enquanto você a faz; nada é mantido até “Atualizar a peça”",
+  "Live": "Ao vivo",
+  "Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.": "Ao vivo: {pct} % da digitalização está dentro de ±{T} mm. Mude um número e a peça acompanha; nada é mantido até você atualizá-la.",
+  "Nothing is kept until you update the part.": "Nada é mantido até você atualizar a peça.",
+  "Opening the part…": "Abrindo a peça…",
+  "Rebuilding…": "Reconstruindo…",
+  "The live view has ended.": "A visão ao vivo terminou.",
+  "This change cannot be made: {why}": "Esta alteração não pode ser feita: {why}",
+  "Trying numbers live": "Testar números ao vivo",
+  "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "Em Recursos, ative Ao vivo (Engenheiro): a peça fica aberta e cada número que você muda aparece na vista 3D, em suas cores em relação à digitalização, com o ajuste antes e depois. Nada é mantido nem exportado até “Atualizar a peça”. Uma alteração que deixaria um recurso de fora é recusada, com o motivo.",
+  "{before} % → {after} % of the scan within ±{T} mm.": "{before} % → {after} % da digitalização dentro de ±{T} mm."
 }

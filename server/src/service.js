@@ -29,6 +29,7 @@ import { Settings, LOGO_MAX_BYTES } from './settings.js'
 import { readTranscript } from './transcript.js'
 import { Engine } from './engine.js'
 import { JobStore } from './jobs.js'
+import { LiveTry } from './live.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
@@ -346,6 +347,14 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
   let engineKnown = false
   /** A finished part open in Banana Scan's own window to be edited by hand (/api/jobs/:id/banana): { job, held, since }, or null. */
   let engineEdit = null
+  /** A finished part whose numbers are tried live (live.js), a job that starts taking the engine from it. */
+  const live = new LiveTry({
+    engine,
+    jobs,
+    log: syslog,
+    busy: () => (jobs.running ? 'A part is being built: the live view needs the engine when it has finished.' : engineEdit ? `${jobs.get(engineEdit.job)?.name ?? 'A part'} is open in Banana Scan: bring its changes back or discard them first.` : null),
+  })
+  jobs.yieldEngine = () => live.stop()
   const askEngine = () => {
     engineAsked = Date.now()
     engineAsking ??= engine
@@ -406,6 +415,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       mcp: mcpSetup(),
       // A part open in Banana Scan's own window, being edited by hand.
       engineEdit,
+      // A part open for its numbers to be tried live.
+      live: live.state(),
       // The person's own AI agents at work (external.js): each job's calls so far and the last one's time, for the part's note.
       agents: agentSessions(),
       jobs: jobs.list(),
@@ -1233,6 +1244,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
           engineEdit = { job: j.id, held: jobs.queueState().paused === true, since: new Date().toISOString() }
           if (!engineEdit.held) jobs.setQueue({ paused: true })
           try {
+            await live.stop()
             await engine.ensurePage()
             await engine.call('session_reset', { discard: true })
             await engine.call('project_load', { path: project, discard: true })
@@ -1256,6 +1268,30 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    // A finished part's numbers tried live (live.js, ROADMAP C3): { action: start | try | stop, edits, seq }.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/live$/)
+    if (mm && m === 'POST') {
+      const b = await readJson(req)
+      const id = mm[1]
+      if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
+      try {
+        if (b.action === 'start') return send(res, 200, await live.start(id))
+        if (b.action === 'try') return send(res, 200, await live.try(id, b.edits, b.seq))
+        if (b.action === 'stop') return send(res, 200, { ok: await live.stop(id) })
+        throw new Error('Say start, try or stop.')
+      } catch (err) {
+        return send(res, ['ended', 'busy'].includes(err.code) ? 409 : 400, { error: err.message, code: err.code ?? null })
+      }
+    }
+    // A live try's files: its shape, and its readings, x, y, z, d as float32 each as the kept part's are given (below).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/live\/(\d{1,9})\/(stl|scan|reference)$/)
+    if (mm && m === 'GET') {
+      const f = jobs.get(mm[1]) ? live.file(mm[1], Number(mm[2]), mm[3]) : null
+      if (!f) return send(res, 404, 'Not found')
+      const body = fs.readFileSync(f)
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+      return res.end(body)
     }
     // The scan's points as the model was built on them, thinned for the 3D view: float32 x, y, z.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/scan-points$/)
@@ -1358,6 +1394,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     jobs,
     inbox,
     async close() {
+      await live.stop().catch(() => {})
       inbox.stop()
       for (const c of clients) c.end()
       await new Promise((r) => server.close(r))

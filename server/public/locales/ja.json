@@ -1412,5 +1412,18 @@
   "Versions of this part": "この部品の版",
   "Versions…": "版…",
   "as built": "作成時のまま",
-  "the same as now": "現在と同じ"
+  "the same as now": "現在と同じ",
+  "After this change the part is no closed solid.": "この変更では部品が閉じたソリッドになりません。",
+  "Another part needed the engine: the live view has ended. Your numbers are still here.": "別の部品がエンジンを必要としたため、ライブ表示は終了しました。入力した数値はそのまま残っています。",
+  "Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part": "部品を開いたままにし、変更のたびにスキャンとの差を3Dビューで確認できます。「部品を更新」するまで何も保存されません",
+  "Live": "ライブ",
+  "Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.": "ライブ：スキャンの {pct} % が ±{T} mm 以内です。数値を変えると部品が追従します。更新するまで何も保存されません。",
+  "Nothing is kept until you update the part.": "部品を更新するまで何も保存されません。",
+  "Opening the part…": "部品を開いています…",
+  "Rebuilding…": "再構築しています…",
+  "The live view has ended.": "ライブ表示は終了しました。",
+  "This change cannot be made: {why}": "この変更はできません：{why}",
+  "Trying numbers live": "数値をライブで試す",
+  "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "「フィーチャー」で「ライブ」をオンにします（エンジニア）。部品は開いたままになり、数値を変えるたびに、スキャンとの差の色と変更前後の一致度が3Dビューに表示されます。「部品を更新」するまで保存も出力もされません。フィーチャーが失われる変更は、理由を示して拒否されます。",
+  "{before} % → {after} % of the scan within ±{T} mm.": "±{T} mm 以内：スキャンの {before} % → {after} %。"
 }

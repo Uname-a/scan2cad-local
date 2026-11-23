@@ -1452,5 +1452,18 @@
   "Versions of this part": "Versionen dieses Teils",
   "Versions…": "Versionen…",
   "as built": "wie erstellt",
-  "the same as now": "wie jetzt"
+  "the same as now": "wie jetzt",
+  "After this change the part is no closed solid.": "Nach dieser Änderung ist das Teil kein geschlossener Körper.",
+  "Another part needed the engine: the live view has ended. Your numbers are still here.": "Ein anderes Teil brauchte die Engine: Die Live-Ansicht ist beendet. Ihre Zahlen stehen noch hier.",
+  "Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part": "Das Teil offen halten und jede Änderung sofort in der 3D-Ansicht am Scan sehen; nichts wird behalten, bis Sie das Teil aktualisieren",
+  "Live": "Live",
+  "Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.": "Live: {pct} % des Scans liegen innerhalb ±{T} mm. Ändern Sie eine Zahl, und das Teil folgt; nichts wird behalten, bis Sie es aktualisieren.",
+  "Nothing is kept until you update the part.": "Nichts wird behalten, bis Sie das Teil aktualisieren.",
+  "Opening the part…": "Das Teil wird geöffnet…",
+  "Rebuilding…": "Wird neu gebaut…",
+  "The live view has ended.": "Die Live-Ansicht ist beendet.",
+  "This change cannot be made: {why}": "Diese Änderung ist nicht möglich: {why}",
+  "Trying numbers live": "Zahlen live ausprobieren",
+  "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "Schalten Sie unter Features „Live“ ein (Ingenieur): Das Teil bleibt offen, und jede Zahl, die Sie ändern, zeigt sich in der 3D-Ansicht in ihren Farben am Scan, mit der Passung davor und danach. Nichts wird behalten oder exportiert, bis Sie „Teil aktualisieren“ wählen. Eine Änderung, durch die ein Feature wegfiele, wird abgelehnt, mit dem Grund.",
+  "{before} % → {after} % of the scan within ±{T} mm.": "{before} % → {after} % des Scans innerhalb ±{T} mm."
 }

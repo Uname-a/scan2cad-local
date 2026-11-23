@@ -149,6 +149,9 @@ export const angleCheckApart = (file, elements, opts, { signal } = {}) => once('
  */
 export const markPointsApart = (args, { signal } = {}) => once('markPoints', args, { signal })
 
+/** A part tried live measured against the scan (livemeasure.js measureLive), off the service's thread. */
+export const measureLiveApart = (args, { signal } = {}) => once('measureLive', args, { signal })
+
 /** What the page is given to mark (marks.js markView), off the service's thread: bytes, or null. */
 export const markViewApart = (dir, frame, { signal } = {}) => once('markView', { dir, frame }, { signal })
 
@@ -241,6 +244,9 @@ const WORK = {
     const [{ MARK_POINTS, makeMarkPoints, markView }, { readCloudPly }, fs, path] = await Promise.all([import('./marks.js'), import('./scancheck.js'), import('node:fs'), import('node:path')])
     if (!fs.existsSync(path.join(dir, MARK_POINTS))) makeMarkPoints(dir, readCloudPly)
     return markView(dir, frame)
+  },
+  async measureLive(st, args) {
+    return (await import('./livemeasure.js')).measureLive(args)
   },
   async bandShares(st, { file, bands }) {
     const { readDeviationPly } = await import('./deviation.js')

@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Numbers changed live against the scan.** Features → Live (Engineer) keeps
+  the part open in the engine: each number changed shows in the 3D view in its
+  colours against the scan, with the fit before and after, in a few seconds (a
+  gear's own numbers take the kernel longer, about 20 s). Nothing is kept or
+  exported until Update the part; a job that needs the engine ends it, the
+  numbers typed left as they are.
+  - A change that would leave out a feature the part has (30 teeth on a gear
+    that cannot hold them) is refused and says why, live, when tried and when
+    updated; it used to make a closed solid without the feature.
+  - The view's colours are split evenly over the part: past the drawing limit
+    later faces stayed coarse and blotchy.
+
 - **Gears read off the scan and built as gears.** The built-in route now
   finds an involute gear by its teeth and reads its numbers: the tooth count,
   module, pressure angle, helix and its hand, profile shift, the tip and root

@@ -1492,5 +1492,18 @@
   "Versions of this part": "Versioni di questo pezzo",
   "Versions…": "Versioni…",
   "as built": "come costruito",
-  "the same as now": "uguale a ora"
+  "the same as now": "uguale a ora",
+  "After this change the part is no closed solid.": "Con questa modifica il pezzo non è un solido chiuso.",
+  "Another part needed the engine: the live view has ended. Your numbers are still here.": "Un altro pezzo aveva bisogno del motore: la vista dal vivo è terminata. I suoi numeri sono ancora qui.",
+  "Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part": "Tenere aperto il pezzo e vedere ogni modifica nella vista 3D rispetto alla scansione mentre la si fa; nulla viene tenuto fino ad «Aggiorna il pezzo»",
+  "Live": "Dal vivo",
+  "Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.": "Dal vivo: il {pct} % della scansione è entro ±{T} mm. Cambi un numero e il pezzo lo segue; nulla viene tenuto finché non lo aggiorna.",
+  "Nothing is kept until you update the part.": "Nulla viene tenuto finché non aggiorna il pezzo.",
+  "Opening the part…": "Apertura del pezzo…",
+  "Rebuilding…": "Ricostruzione…",
+  "The live view has ended.": "La vista dal vivo è terminata.",
+  "This change cannot be made: {why}": "Questa modifica non si può fare: {why}",
+  "Trying numbers live": "Provare i numeri dal vivo",
+  "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "In Feature, attivi Dal vivo (Ingegnere): il pezzo resta aperto e ogni numero che cambia si vede nella vista 3D, nei suoi colori rispetto alla scansione, con l’accordo prima e dopo. Nulla viene tenuto o esportato fino ad «Aggiorna il pezzo». Una modifica che farebbe perdere una feature viene rifiutata, con il motivo.",
+  "{before} % → {after} % of the scan within ±{T} mm.": "{before} % → {after} % della scansione entro ±{T} mm."
 }

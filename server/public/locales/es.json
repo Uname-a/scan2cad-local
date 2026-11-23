@@ -1492,5 +1492,18 @@
   "Versions of this part": "Versiones de esta pieza",
   "Versions…": "Versiones…",
   "as built": "tal como se construyó",
-  "the same as now": "igual que ahora"
+  "the same as now": "igual que ahora",
+  "After this change the part is no closed solid.": "Con este cambio la pieza no es un sólido cerrado.",
+  "Another part needed the engine: the live view has ended. Your numbers are still here.": "Otra pieza necesitaba el motor: la vista en vivo ha terminado. Sus números siguen aquí.",
+  "Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part": "Mantener la pieza abierta y ver cada cambio en la vista 3D frente al escaneo según lo hace; nada se guarda hasta «Actualizar la pieza»",
+  "Live": "En vivo",
+  "Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.": "En vivo: el {pct} % del escaneo está dentro de ±{T} mm. Cambie un número y la pieza lo sigue; nada se guarda hasta que la actualice.",
+  "Nothing is kept until you update the part.": "Nada se guarda hasta que actualice la pieza.",
+  "Opening the part…": "Abriendo la pieza…",
+  "Rebuilding…": "Reconstruyendo…",
+  "The live view has ended.": "La vista en vivo ha terminado.",
+  "This change cannot be made: {why}": "Este cambio no se puede hacer: {why}",
+  "Trying numbers live": "Probar números en vivo",
+  "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "En Operaciones, active En vivo (Ingeniero): la pieza queda abierta y cada número que cambia se ve en la vista 3D, con sus colores frente al escaneo y el ajuste antes y después. Nada se guarda ni se exporta hasta «Actualizar la pieza». Un cambio que dejaría fuera una operación se rechaza y dice por qué.",
+  "{before} % → {after} % of the scan within ±{T} mm.": "{before} % → {after} % del escaneo dentro de ±{T} mm."
 }

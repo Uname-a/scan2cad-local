@@ -215,7 +215,12 @@ agent tools and the command line. Nothing is taken out of Engineer.
   The plate at the drawing's 6 mm: tried 99.4 → 99 %, made 99 %.
 - **C3 · Live deviation while editing numbers · Engineer · M · P2.** Design X's
   accuracy analyzer: change a dimension, see the colours move, no rebuild of
-  the exports until Accept.
+  the exports until Accept. **Done (23 November):** Features → Live (live.js):
+  the part stays open, each change is made on the part as kept, scored by the
+  engine and coloured by the app's own measure of the scan (livemeasure.js; its
+  share within ±T agrees with the engine's to 0.2 % on clean parts). About 3 s a
+  change on the bracket, 20 s for a gear's own number. A change that breaks a
+  feature is refused.
 - **C4 · A sketch editor · Engineer · L · P2.** The section and its fitted
   lines over the scan's cut, draggable, with constraints (scan2stl's Edit
   lines, Design X's mesh sketch); today a sketch's numbers can be changed but
@@ -316,7 +321,7 @@ already answers, and what it does not is in the list above.
 | Lower price, no subscription | Local, your own model or the built-in route at no cost. Keep it so. |
 | Less to learn than Design X | Simple, the built-in route, Ask for a change; C1 and C6 next. |
 | Editable CAD with history, not dead solids | Feature tree, parameters, FreeCAD and Fusion scripts; D1, D2. |
-| Proof the model matches the scan | Deviation map, bands, inspection PDF; C2, C3 make it live. |
+| Proof the model matches the scan | Deviation map, bands, inspection PDF; live while numbers change. |
 | Check a part against its CAD | Not yet: B3. |
 | Scans that are hard (shiny, dark, partial) | Scan check, inferred regions, hints; B4, B5. |
 | Organic and cast shapes | AI model; A6 for the rest. |
@@ -335,7 +340,7 @@ already answers, and what it does not is in the list above.
 | Patterns, mirror | yes | yes | Pro | repeats for repair | named, not built (A2) |
 | Variable round, chamfer | yes | yes | Pro | rounds, chamfers | constant (A7) |
 | Flatten, sheet metal | yes | — | Pro | — | blank DXF with bend lines (A4) |
-| Live deviation while modelling | yes | yes | yes | against the photo | after each build (C3) |
+| Live deviation while modelling | yes | yes | yes | against the photo | yes |
 | History into another CAD | LiveTransfer | native files | Parasolid | — | FreeCAD, Fusion scripts (D1) |
 | Check against a CAD part | yes | yes | Revo Measure | — | no (B3) |
 | Scale from calipers, calibration | — | — | — | yes | yes |
@@ -360,7 +365,7 @@ against the program itself before relying on it.
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
-   off), A3, B5, A4, A5, B2, B4, C7, C5, and B6 and D2 from phase 3.
+   off), A3, B5, A4, A5, B2, B4, C7, C5, C3, and B6 and D2 from phase 3.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,

@@ -188,6 +188,19 @@ export async function readModel(call) {
 }
 
 /**
+ * The features that built before a change and do not after it, with the engine's reason: [{ name, message }]. The part may
+ * be a closed solid all the same — without them. tree: readModel's, from before. call: (tool, args) → { json }.
+ */
+export async function brokenBy(call, tree) {
+  const was = new Map(tree.features.map((f) => [f.id, f.status]))
+  const now = wholeAnswer((await call('reverse_feature_list', { detail: 'brief' })).json)?.features ?? []
+  return now.filter((f) => was.get(f.id) === 'ok' && f.status !== 'ok').map((f) => ({ name: f.name, message: String(f.message ?? f.status).slice(0, 300) }))
+}
+
+/** Those features in words: "Gear (The teeth come to a point…)". */
+export const brokenWords = (broken) => broken.map((b) => `${b.name} (${b.message})`).join('; ')
+
+/**
  * Edits checked against the tree before anything is sent: each one names
  * something there, editable, with a number. Returns them in the order they
  * are made — parameters, then features, then sketch dimensions, one update

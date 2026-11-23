@@ -375,6 +375,7 @@
         </div>
         <p class="small" id="v-pick"></p>
         <p class="small eng" id="v-dev-stats"></p>
+        <p class="live" id="v-live" role="status"><span class="spin" hidden></span><span></span></p>
         <p class="dim small" id="v-note"></p>
       </section>
 
@@ -422,10 +423,13 @@
             <span class="dim small" id="t-note"></span>
             <div class="tree-acts">
               <button type="button" id="t-discard" class="ghost" hidden>Discard changes</button>
+              <label class="row small" id="t-live-wrap" title="Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part"><input type="checkbox" id="t-live"> Live</label>
               <button type="button" id="t-try" class="ghost" disabled title="Measure what the change does to the fit first: nothing is kept or exported">Try it first</button>
               <button type="button" id="t-apply" class="primary" disabled>Update the part</button>
             </div>
           </div>
+          <!-- The numbers tried live (ROADMAP C3; live.js): what the change does, as it is made. -->
+          <div class="live banner quiet" id="t-live-box" role="status" hidden><span class="spin" hidden></span><span id="t-live-text"></span></div>
           <!-- A change tried first (ROADMAP C2): its effect on the fit, then made or left. -->
           <div class="tried banner quiet" id="t-tried" hidden><span id="t-tried-text"></span> <button type="button" id="t-tried-make" class="primary">Make it</button> <button type="button" id="t-tried-leave" class="ghost">Leave it</button></div>
           <p class="small bad-text" id="t-error" hidden></p>

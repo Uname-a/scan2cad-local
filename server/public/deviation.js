@@ -97,41 +97,58 @@ export function surfaceArea(pos) {
 /**
  * The triangle soup split until no edge is longer than h, so colours read at
  * its corners follow the readings. Each triangle splits at the midpoint of
- * its longest edge; its normal is kept. Stops growing at maxTriangles.
+ * its longest edge; its normal is kept. Coarse first, every triangle to one
+ * size before any is split finer: at maxTriangles the whole surface is as fine
+ * as it got, not its first faces fine and the rest as they came.
  */
 export function refine(pos, nrm, h, maxTriangles = 400000) {
-  const outP = []
-  const outN = []
-  const h2 = h * h
-  const stack = []
-  for (let t = 0; t < pos.length; t += 9) {
-    stack.push(Array.from(pos.subarray(t, t + 9)))
-    const n = nrm.subarray(t, t + 3)
-    while (stack.length) {
-      const p = stack.pop()
-      const e = [0, 1, 2].map((k) => {
-        const a = 3 * k
-        const b = 3 * ((k + 1) % 3)
-        return (p[a] - p[b]) ** 2 + (p[a + 1] - p[b + 1]) ** 2 + (p[a + 2] - p[b + 2]) ** 2
-      })
-      const k = e.indexOf(Math.max(...e))
-      // A split turns this one into two: done when that would pass the cap.
-      if (e[k] <= h2 || outP.length / 9 + stack.length + 2 > maxTriangles) {
-        outP.push(...p)
-        outN.push(n[0], n[1], n[2], n[0], n[1], n[2], n[0], n[1], n[2])
-        continue
+  // Each triangle: its nine numbers, and which of the given ones it came from.
+  let P = Array.from(pos)
+  let from = Array.from({ length: pos.length / 9 }, (_, i) => i)
+  const longest = (p, o) => {
+    let k = 0
+    let l = -1
+    for (let e = 0; e < 3; e++) {
+      const a = o + 3 * e
+      const b = o + 3 * ((e + 1) % 3)
+      const d = (p[a] - p[b]) ** 2 + (p[a + 1] - p[b + 1]) ** 2 + (p[a + 2] - p[b + 2]) ** 2
+      if (d > l) {
+        l = d
+        k = e
       }
-      const a = 3 * k
-      const b = 3 * ((k + 1) % 3)
-      const c = 3 * ((k + 2) % 3)
-      const m = [(p[a] + p[b]) / 2, (p[a + 1] + p[b + 1]) / 2, (p[a + 2] + p[b + 2]) / 2]
-      const A = p.slice(a, a + 3)
-      const B = p.slice(b, b + 3)
-      const C = p.slice(c, c + 3)
-      stack.push([...A, ...m, ...C], [...m, ...B, ...C])
+    }
+    return [k, l]
+  }
+  let top = 0
+  for (let o = 0; o < P.length; o += 9) top = Math.max(top, longest(P, o)[1])
+  // Pass by pass, the length allowed halved (in squares: by a half) until it is h: the triangles split at their own place,
+  // the other half at the end, where this pass comes to it in its turn.
+  const h2 = h * h
+  let limit = top
+  while (limit > h2 && from.length < maxTriangles) {
+    limit = Math.max(h2, limit / 2)
+    for (let i = 0; i < from.length && from.length < maxTriangles; i++) {
+      const o = 9 * i
+      for (;;) {
+        const [k, l] = longest(P, o)
+        if (l <= limit || from.length >= maxTriangles) break
+        const a = o + 3 * k
+        const b = o + 3 * ((k + 1) % 3)
+        const c = o + 3 * ((k + 2) % 3)
+        const m = [(P[a] + P[b]) / 2, (P[a + 1] + P[b + 1]) / 2, (P[a + 2] + P[b + 2]) / 2]
+        const A = P.slice(a, a + 3)
+        const B = P.slice(b, b + 3)
+        const C = P.slice(c, c + 3)
+        P.push(...m, ...B, ...C)
+        from.push(from[i])
+        const keep = [...A, ...m, ...C]
+        for (let q = 0; q < 9; q++) P[o + q] = keep[q]
+      }
     }
   }
-  return { positions: new Float32Array(outP), normals: new Float32Array(outN) }
+  const normals = new Float32Array(P.length)
+  for (let i = 0; i < from.length; i++) for (let c = 0; c < 9; c++) normals[9 * i + c] = nrm[9 * from[i] + (c % 3)]
+  return { positions: new Float32Array(P), normals }
 }
 
 /** Share of readings within ±T, and of the readings at all, as percentages. */

@@ -1412,5 +1412,18 @@
   "Versions of this part": "이 부품의 버전",
   "Versions…": "버전…",
   "as built": "처음 만든 그대로",
-  "the same as now": "지금과 같음"
+  "the same as now": "지금과 같음",
+  "After this change the part is no closed solid.": "이 변경 후에는 부품이 닫힌 솔리드가 아닙니다.",
+  "Another part needed the engine: the live view has ended. Your numbers are still here.": "다른 부품에 엔진이 필요해 라이브 보기가 종료되었습니다. 입력한 수치는 그대로 남아 있습니다.",
+  "Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part": "부품을 열어 둔 채 변경할 때마다 3D 보기에서 스캔과 비교해 봅니다. “부품 업데이트” 전에는 아무것도 저장되지 않습니다",
+  "Live": "라이브",
+  "Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.": "라이브: 스캔의 {pct} %가 ±{T} mm 이내입니다. 수치를 바꾸면 부품이 따라 바뀝니다. 업데이트하기 전에는 아무것도 저장되지 않습니다.",
+  "Nothing is kept until you update the part.": "부품을 업데이트하기 전에는 아무것도 저장되지 않습니다.",
+  "Opening the part…": "부품을 여는 중…",
+  "Rebuilding…": "다시 만드는 중…",
+  "The live view has ended.": "라이브 보기가 종료되었습니다.",
+  "This change cannot be made: {why}": "이 변경은 할 수 없습니다: {why}",
+  "Trying numbers live": "수치를 라이브로 시험하기",
+  "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "피처에서 라이브를 켜세요(엔지니어). 부품이 열린 상태로 유지되고, 바꾼 수치마다 스캔과의 차이 색상과 변경 전후의 일치도가 3D 보기에 나타납니다. “부품 업데이트” 전에는 저장하거나 내보내지 않습니다. 피처가 빠지게 되는 변경은 이유와 함께 거부됩니다.",
+  "{before} % → {after} % of the scan within ±{T} mm.": "±{T} mm 이내: 스캔의 {before} % → {after} %."
 }

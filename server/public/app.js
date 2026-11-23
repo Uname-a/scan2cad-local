@@ -16,6 +16,7 @@ import { SHORTCUTS, shortcutOf, stepTo } from './keys.js'
 import { initChoices, refreshCost, renderPresets, nextDetails, resetDetails, renderJob as renderRunChoices, fillSettings as fillChoices, settingsPatch } from './choices.js'
 import { initCalibration, renderCalibrations } from './calibration.js'
 import { initVersions, renderVersions } from './versions.js'
+import { initLive, liveChanged, liveEnded, liveShown, liveState } from './live.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -1318,6 +1319,7 @@ function trackChanges() {
   const busy = tree?.busy
   $('#t-apply').disabled = busy || n === 0
   $('#t-try').disabled = busy || n === 0
+  $('#t-try').hidden = $('#t-live').checked
   $('#t-discard').hidden = busy || n === 0
   $('#t-revert').disabled = busy
   for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy
@@ -1359,10 +1361,12 @@ async function showTree(job) {
     tabAvail.features = false
     tree = null
     syncTabs()
+    liveShown(null)
     return
   }
   const key = `${job.id}/${job.finished}`
   if (tree?.key === key) return
+  if (tree?.jobId !== job.id) liveShown(null)
   tree = { key, jobId: job.id, busy: false }
   let data
   try {
@@ -1383,14 +1387,18 @@ async function showTree(job) {
   if (tree?.key !== key) return
   tree.data = data
   renderTree(job, data)
+  liveShown(job.id)
 }
 
 $('#d-tree').addEventListener('input', (e) => {
-  if (e.target.matches('input[data-type]')) trackChanges()
+  if (!e.target.matches('input[data-type]')) return
+  trackChanges()
+  liveChanged()
 })
 $('#t-discard').onclick = () => {
   for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
   trackChanges()
+  liveChanged()
 }
 async function sendTree(body, errorBox = '#t-error') {
   const jobId = tree?.jobId
@@ -1400,6 +1408,8 @@ async function sendTree(body, errorBox = '#t-error') {
     await api(`/api/jobs/${jobId}/model`, { method: 'POST', body: JSON.stringify(body) })
     tree.busy = true
     tree.trying = body.preview === true
+    // The change takes the engine: the live view ends with it, and comes back with the part as changed.
+    liveEnded()
     trackChanges()
   } catch (err) {
     $(errorBox).textContent = err.message
@@ -1424,7 +1434,9 @@ function showTried(job) {
   $('#t-tried').hidden = !show
   if (!show) return
   const pct = (x) => (x == null ? '?' : x)
-  $('#t-tried-text').textContent = !p.solid
+  $('#t-tried-text').textContent = p.broken
+    ? t('This change cannot be made: {why}', { why: p.broken.map((b) => `${b.name} (${b.message})`).join('; ') })
+    : !p.solid
     ? t('Tried: after this change the part is no closed solid. Nothing was kept.')
     : t('Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.', { before: pct(p.before?.withinT), after: pct(p.after?.withinT), T: p.T, changes: (p.changes ?? []).join('; ') })
   $('#t-tried-make').hidden = !p.solid
@@ -1458,6 +1470,7 @@ let detail = null
 initCalibration({ api, state: () => state, refresh: () => refresh() })
 initChoices({ api, state: () => state, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
 initVersions({ api, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
+initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })
@@ -1487,6 +1500,7 @@ function staleError() {
 
 async function refresh() {
   state = await api('/api/state')
+  liveState(state)
   renderHeader()
   renderSetup()
   renderJobs()
@@ -3522,6 +3536,7 @@ const GUIDE = [
   [mark('Scanning for a good result'), mark('Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick "These scans are one part, scanned in pieces". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.')],
   [mark('Drop a scan, say what it is for'), mark('Drop an STL, PLY, OBJ, 3MF or a point cloud. "What is it for?" sets the file each part leads with: a STEP to edit in CAD, a 3MF to print, a check against its CAD part, or the outline to cut from sheet. Drop a STEP of the part with the scan, and the scan is checked against it instead of modelled.')],
   [mark('Good match, Close, Needs a look'), mark('The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred.')],
+  [mark('Trying numbers live'), mark('Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.')],
   [mark('Changing the part'), mark('Under Features every number can be changed: "Try it first" measures what it does to the fit and keeps nothing, "Update the part" makes it. Add a round, a chamfer or a hole there by picking on the part. With an AI model set up, "Ask for a change" takes it in your words. "Back to the part as built" undoes every change.')],
   [mark('Telling the app what the scan cannot'), mark('Hints, in the 3D view: a feature said in words ("a Ø8 bore, through"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box, leaves out what you brush or lasso over (putty, a clamp), and smooths it. Both are used by the next build.')],
   [mark('Size and units'), mark('A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.')],
@@ -4041,7 +4056,7 @@ $('#next-purpose').value = state.settings?.pipeline?.purpose ?? 'cad'
 showPurpose()
 offerWhatsNew()
 connect()
-setInterval(() => api('/api/state').then((s) => ((state = s), renderHeader(), renderSetup())).catch(() => {}), 10000)
+setInterval(() => api('/api/state').then((s) => ((state = s), liveState(s), renderHeader(), renderSetup())).catch(() => {}), 10000)
 // A job named in the address (#job=<id>: a scan opened from the file manager), else the newest.
 const jobInHash = () => location.hash.match(/job=([\w-]+)/)?.[1] ?? null
 // Else a job the app's stopping cut short, to pick up.

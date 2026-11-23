@@ -47,6 +47,8 @@ export function createViewer(el) {
   // The deviation, when the job has it: d per model vertex and per point,
   // the grid the part's readings are looked up in, and the colours' settings.
   let dev = null
+  // The part as kept, put by while a tried one is shown in its place (showTried, live.js): { model, points, dev }.
+  let kept = null
   const plain = { model: null, points: null }
   const coloured = { model: null, points: null }
   // The scan's points painted by the face each lies on (setRegionColours), over the deviation's colours while on.
@@ -376,7 +378,7 @@ export function createViewer(el) {
     clearMeasures()
     clearClip()
     markLayer?.drop()
-    for (const o of [model, points, marker, piece]) {
+    for (const o of new Set([model, points, marker, piece, kept?.model, kept?.points])) {
       if (!o) continue
       group.remove(o)
       o.geometry.dispose()
@@ -384,9 +386,62 @@ export function createViewer(el) {
     piece?.material.dispose()
     piece = null
     for (const m of [plain.model, plain.points, coloured.model, coloured.points, marker?.material]) m?.dispose()
-    model = points = marker = dev = null
+    model = points = marker = dev = kept = null
     plain.model = plain.points = coloured.model = coloured.points = null
     regionsOn = false
+  }
+
+  /**
+   * The part's surface split fine enough to carry its readings' colours, each
+   * corner coloured by the readings round it: { geometry, partD, grid, radius,
+   * modelD }. readings: x, y, z, d each; without them (a part tried and not
+   * measured yet), as fine as `like`'s and every corner unread.
+   */
+  function readPart(soup, readings, like = null) {
+    const pos = soup.getAttribute('position').array
+    const area = surfaceArea(pos)
+    const spacing = readings ? Math.sqrt(area / Math.max(1, readings.length / 4)) : (like?.radius ?? 0) / 1.6
+    const h = Math.max(2 * spacing, Math.sqrt((2.5 * area) / 350000))
+    const fine = refine(pos, soup.getAttribute('normal').array, h)
+    soup.dispose()
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(fine.positions, 3))
+    geometry.setAttribute('normal', new THREE.BufferAttribute(fine.normals, 3))
+    const n = fine.positions.length / 3
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
+    if (!readings) return { geometry, partD: null, grid: null, radius: 1.6 * spacing, modelD: new Float32Array(n).fill(NaN) }
+    const radius = 1.6 * spacing
+    const partD = new Float32Array(readings.length / 4)
+    for (let i = 0; i < partD.length; i++) partD[i] = readings[4 * i + 3]
+    const grid = readingGrid(readings, radius)
+    const modelD = new Float32Array(n)
+    for (let i = 0; i < n; i++) modelD[i] = grid.at(fine.positions[3 * i], fine.positions[3 * i + 1], fine.positions[3 * i + 2], radius)
+    return { geometry, partD, grid, radius, modelD }
+  }
+
+  /** The scan's points with a reading each (x, y, z, d): { geometry, scanD }. */
+  function readScan(cloud) {
+    const n = cloud.length / 4
+    const xyz = new Float32Array(n * 3)
+    const scanD = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      xyz.set(cloud.subarray(4 * i, 4 * i + 3), 3 * i)
+      scanD[i] = cloud[4 * i + 3]
+    }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
+    return { geometry, scanD }
+  }
+
+  /** A tried part's own objects taken away, the kept ones left as they are. */
+  function dropTried() {
+    if (!kept) return
+    for (const [o, was] of [[model, kept.model], [points, kept.points]]) {
+      if (!o || o === was) continue
+      group.remove(o)
+      o.geometry.dispose()
+    }
   }
 
   /**
@@ -403,7 +458,7 @@ export function createViewer(el) {
       const col = obj.geometry.getAttribute('color')
       for (let i = 0; i < values.length; i++) {
         const v = values[i]
-        const c = isModel && inferredOn && Number.isNaN(v) ? INFERRED : dev.on ? colourOf(v, T, R) : [base.r, base.g, base.b]
+        const c = isModel && inferredOn && Number.isNaN(v) && !dev.measuring ? INFERRED : dev.on ? colourOf(v, T, R) : [base.r, base.g, base.b]
         col.setXYZ(i, c[0], c[1], c[2])
       }
       col.needsUpdate = true
@@ -483,26 +538,9 @@ export function createViewer(el) {
       if (stl) {
         let geometry = placed(new STLLoader().parse(stl))
         if (partD) {
-          // The part's surface split fine enough to carry its readings'
-          // colours, each corner coloured by the readings round it.
-          const readings = new Float32Array(partD)
-          const pos = geometry.getAttribute('position').array
-          const area = surfaceArea(pos)
-          const spacing = Math.sqrt(area / Math.max(1, readings.length / 4))
-          const h = Math.max(2 * spacing, Math.sqrt((2.5 * area) / 350000))
-          const fine = refine(pos, geometry.getAttribute('normal').array, h)
-          geometry.dispose()
-          geometry = new THREE.BufferGeometry()
-          geometry.setAttribute('position', new THREE.BufferAttribute(fine.positions, 3))
-          geometry.setAttribute('normal', new THREE.BufferAttribute(fine.normals, 3))
-          dev.radius = 1.6 * spacing
-          dev.partD = new Float32Array(readings.length / 4)
-          for (let i = 0; i < dev.partD.length; i++) dev.partD[i] = readings[4 * i + 3]
-          dev.grid = readingGrid(readings, dev.radius)
-          const n = fine.positions.length / 3
-          dev.modelD = new Float32Array(n)
-          for (let i = 0; i < n; i++) dev.modelD[i] = dev.grid.at(fine.positions[3 * i], fine.positions[3 * i + 1], fine.positions[3 * i + 2], dev.radius)
-          geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
+          const read = readPart(geometry, new Float32Array(partD))
+          geometry = read.geometry
+          Object.assign(dev, { partD: read.partD, grid: read.grid, radius: read.radius, modelD: read.modelD })
         } else {
           geometry.computeVertexNormals()
         }
@@ -518,18 +556,13 @@ export function createViewer(el) {
       }
       const cloud = scanD ? new Float32Array(scanD) : pts ? new Float32Array(pts) : null
       if (cloud) {
-        const geometry = new THREE.BufferGeometry()
+        let geometry
         if (scanD) {
-          const n = cloud.length / 4
-          const xyz = new Float32Array(n * 3)
-          dev.scanD = new Float32Array(n)
-          for (let i = 0; i < n; i++) {
-            xyz.set(cloud.subarray(4 * i, 4 * i + 3), 3 * i)
-            dev.scanD[i] = cloud[4 * i + 3]
-          }
-          geometry.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
-          geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
+          const read = readScan(cloud)
+          geometry = read.geometry
+          dev.scanD = read.scanD
         } else {
+          geometry = new THREE.BufferGeometry()
           geometry.setAttribute('position', new THREE.BufferAttribute(cloud, 3))
         }
         points = new THREE.Points(geometry, plain.points)
@@ -542,6 +575,46 @@ export function createViewer(el) {
       this.setVisible(this.visible ?? { model: true, scan: true })
       fit()
       return { model: Boolean(model), scan: Boolean(points), deviation: this.deviation() }
+    },
+    /**
+     * A part tried (live.js) in the place of the kept one, the camera where it is: its STL in the run's axes; with
+     * readings { reference, scan } (as the routes give them) in its colours, and before them grey — nothing it shows has
+     * been measured yet. Only over a part that has its own deviation. Returns deviation(), or null.
+     */
+    showTried(stl, readings = null) {
+      if (!dev || !model) return null
+      kept ??= { model, points, dev }
+      const { on, T, R } = dev
+      dropTried()
+      if (kept.model) kept.model.visible = false
+      dev = { ...kept.dev, on, T, R, measuring: !readings }
+      const read = readPart(new STLLoader().parse(stl), readings?.reference ? new Float32Array(readings.reference) : null, kept.dev)
+      Object.assign(dev, { partD: read.partD, grid: read.grid, radius: read.radius, modelD: read.modelD })
+      model = new THREE.Mesh(read.geometry, coloured.model)
+      group.add(model)
+      points = kept.points
+      if (readings?.scan && kept.points && kept.dev.scanD) {
+        const s = readScan(new Float32Array(readings.scan))
+        dev.scanD = s.scanD
+        kept.points.visible = false
+        points = new THREE.Points(s.geometry, coloured.points)
+        group.add(points)
+      } else if (kept.dev.scanD) dev.scanD = new Float32Array(kept.dev.scanD.length).fill(NaN)
+      paint()
+      this.setVisible(this.visible ?? { model: true, scan: true })
+      return this.deviation()
+    },
+    /** The kept part back in the tried one's place; true where one was shown. */
+    showKept() {
+      if (!kept) return false
+      const { on, T, R } = dev
+      dropTried()
+      ;({ model, points, dev } = kept)
+      kept = null
+      Object.assign(dev, { on, T, R })
+      paint()
+      this.setVisible(this.visible ?? { model: true, scan: true })
+      return true
     },
     /** The deviation's settings and shares, or null when the job has none. */
     deviation() {

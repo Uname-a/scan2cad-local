@@ -1412,5 +1412,18 @@
   "Versions of this part": "此零件的版本",
   "Versions…": "版本…",
   "as built": "最初构建",
-  "the same as now": "与现在相同"
+  "the same as now": "与现在相同",
+  "After this change the part is no closed solid.": "此更改后零件不再是封闭实体。",
+  "Another part needed the engine: the live view has ended. Your numbers are still here.": "另一个零件需要引擎：实时视图已结束。您输入的数值仍在这里。",
+  "Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part": "保持零件打开，每次更改都立即在 3D 视图中与扫描对照显示；在“更新零件”之前不保存任何内容",
+  "Live": "实时",
+  "Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.": "实时：扫描的 {pct} % 在 ±{T} mm 以内。更改数值，零件随之变化；更新之前不保存任何内容。",
+  "Nothing is kept until you update the part.": "在更新零件之前不保存任何内容。",
+  "Opening the part…": "正在打开零件…",
+  "Rebuilding…": "正在重建…",
+  "The live view has ended.": "实时视图已结束。",
+  "This change cannot be made: {why}": "无法进行此更改：{why}",
+  "Trying numbers live": "实时试改数值",
+  "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "在“特征”中打开“实时”（工程师）：零件保持打开，您更改的每个数值都会在 3D 视图中以与扫描对照的颜色显示，并给出更改前后的吻合度。在“更新零件”之前不会保存或导出任何内容。会丢失某个特征的更改将被拒绝并说明原因。",
+  "{before} % → {after} % of the scan within ±{T} mm.": "扫描在 ±{T} mm 以内：{before} % → {after} %。"
 }

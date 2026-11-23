@@ -1532,5 +1532,18 @@
   "Versions of this part": "Wersje tej części",
   "Versions…": "Wersje…",
   "as built": "jak zbudowano",
-  "the same as now": "taka jak teraz"
+  "the same as now": "taka jak teraz",
+  "After this change the part is no closed solid.": "Po tej zmianie część nie jest zamkniętą bryłą.",
+  "Another part needed the engine: the live view has ended. Your numbers are still here.": "Inna część potrzebowała silnika: podgląd na żywo się zakończył. Twoje liczby nadal tu są.",
+  "Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part": "Trzymaj część otwartą i oglądaj każdą zmianę w widoku 3D na tle skanu od razu; nic nie jest zachowywane aż do „Zaktualizuj część”",
+  "Live": "Na żywo",
+  "Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.": "Na żywo: {pct} % skanu mieści się w ±{T} mm. Zmień liczbę, a część się dostosuje; nic nie jest zachowywane, dopóki jej nie zaktualizujesz.",
+  "Nothing is kept until you update the part.": "Nic nie jest zachowywane, dopóki nie zaktualizujesz części.",
+  "Opening the part…": "Otwieranie części…",
+  "Rebuilding…": "Przebudowywanie…",
+  "The live view has ended.": "Podgląd na żywo się zakończył.",
+  "This change cannot be made: {why}": "Tej zmiany nie można wykonać: {why}",
+  "Trying numbers live": "Próbowanie liczb na żywo",
+  "Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.": "W zakładce Cechy włącz Na żywo (Inżynier): część pozostaje otwarta, a każda zmieniona liczba jest widoczna w widoku 3D w kolorach na tle skanu, z dopasowaniem przed i po. Nic nie jest zachowywane ani eksportowane aż do „Zaktualizuj część”. Zmiana, przez którą zniknęłaby cecha, jest odrzucana z podaniem powodu.",
+  "{before} % → {after} % of the scan within ±{T} mm.": "{before} % → {after} % skanu w ±{T} mm."
 }

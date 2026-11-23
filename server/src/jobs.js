@@ -217,6 +217,8 @@ export class JobStore {
      * next safe point; paused: stopped there (pipeline.js calls ctx.pause.now()).
      */
     this.running = null
+    /** Asked before a job takes the engine: whoever has it meanwhile (live.js) lets it go. */
+    this.yieldEngine = null
     /** The queue held: paused, nothing new starts; runAt: until then (ISO), when it starts by itself. */
     this.hold = { paused: false, runAt: null }
     this.holdTimer = null
@@ -932,6 +934,7 @@ export class JobStore {
     // A change tried first finishes nothing: the part keeps the time it was last made.
     let tried = false
     try {
+      if (this.yieldEngine) await this.yieldEngine(id)
       // The monthly limit (cost.js): a run that would pay a model does not start once the month's spend reaches it.
       if (!request || request.instruction) {
         const limit = Number(this.settings.get()?.llm?.maxMonthUsd) || 0
@@ -969,7 +972,7 @@ export class JobStore {
         // A change tried first (pipeline.js runEdit): the part as it was, the change's effect kept beside it.
         Object.assign(job, stood, { preview: result.preview })
         tried = true
-        this.log(id, result.preview.after ? `Tried: ${result.preview.before?.withinT ?? '?'} % → ${result.preview.after.withinT} % within ±${result.preview.T} mm` : 'Tried: the change leaves no closed solid')
+        this.log(id, result.preview.after ? `Tried: ${result.preview.before?.withinT ?? '?'} % → ${result.preview.after.withinT} % within ±${result.preview.T} mm` : result.preview.broken ? 'Tried: the change breaks a feature' : 'Tried: the change leaves no closed solid')
         return
       }
       if (result.status === 'waiting') {

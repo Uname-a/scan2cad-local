@@ -90,6 +90,18 @@ test('the part is split fine enough to carry the colours, its area kept', () => 
   }
   assert.deepEqual([...fine.normals.subarray(0, 3)], [0, 0, 1])
   assert.ok(refine(pos, nrm, 0.01, 500).positions.length / 9 <= 500)
+  // At the cap the whole surface is as fine as it got, not its first triangle fine and the rest as they came.
+  const two = Float32Array.from([0, 0, 0, 40, 0, 0, 0, 40, 0, 100, 0, 0, 140, 0, 0, 100, 40, 0])
+  const capped = refine(two, Float32Array.from({ length: 18 }, (_, i) => (i % 3 === 2 ? 1 : 0)), 0.1, 400)
+  const longest = [0, 0]
+  for (let o = 0; o < capped.positions.length; o += 9) {
+    const p = capped.positions.subarray(o, o + 9)
+    const l = Math.max(...[0, 1, 2].map((k) => Math.hypot(p[3 * k] - p[(3 * k + 3) % 9], p[3 * k + 1] - p[(3 * k + 4) % 9])))
+    const side = p[0] > 70 ? 1 : 0
+    longest[side] = Math.max(longest[side], l)
+  }
+  assert.ok(longest[1] <= 2.1 * longest[0] && longest[0] <= 2.1 * longest[1], `${longest}`)
+  assert.ok(Math.abs(surfaceArea(capped.positions) - 1600) < 0.01)
 })
 
 test('shares and the default range', () => {

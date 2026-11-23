@@ -15,12 +15,15 @@
 // each feature as reverse.feature.list stores it (detail full), the
 // parameters, and the measured elements a hole's or revolve's axis names.
 
+import { wholeAnswer } from './spilled.js'
+
 /** The feature kinds the scripts rebuild. */
 export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern'])
 
 /** What the scripts are built from, read off the engine: { features, parameters, elements }. */
 export async function readTree(call) {
-  const features = (await call('reverse_feature_list', { detail: 'full' })).json?.features ?? []
+  // A long tree is written to a file past the engine's answer limit (spilled.js).
+  const features = wholeAnswer((await call('reverse_feature_list', { detail: 'full' })).json)?.features ?? []
   const parameters = (await call('reverse_parameter_list', {}).catch(() => null))?.json?.parameters ?? []
   const elements = (await call('session_state', {}).catch(() => null))?.json?.elements ?? []
   return { features, parameters, elements }

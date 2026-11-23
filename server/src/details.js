@@ -11,6 +11,8 @@
 // feature for the standard size it matches. Each is a feature the person can
 // change in the tree; one the kernel will not build is taken off.
 
+import { wholeAnswer } from './spilled.js'
+
 /** Thread reads on at most this many round faces: each reads thousands of scan points. */
 export const THREAD_FACES = 12
 
@@ -334,7 +336,7 @@ export function sketchPatternWords(p) {
  */
 export async function exactPatterns({ tryCall, sketches, body, T, withinT, score, log = () => {} }) {
   if (!sketches?.length) return []
-  const list = (await tryCall('reverse_feature_list', { detail: 'full' }, { quiet: true }))?.json?.features ?? []
+  const list = wholeAnswer((await tryCall('reverse_feature_list', { detail: 'full' }, { quiet: true }))?.json)?.features ?? []
   const made = []
   for (const name of sketches) {
     const f = list.find((x) => x.kind === 'sketch' && x.name === name)
@@ -489,7 +491,7 @@ async function patternParameters({ tryCall, plan, log }) {
  * more than one feature, or to anything but a set length, is left as it is (said in skipped).
  */
 export async function sketchPatternItems({ tryCall, exact }) {
-  const list = (await tryCall('reverse_feature_list', { detail: 'full' }, { quiet: true }))?.json?.features ?? []
+  const list = wholeAnswer((await tryCall('reverse_feature_list', { detail: 'full' }, { quiet: true }))?.json)?.features ?? []
   const items = []
   const skipped = []
   for (const p of exact) {

@@ -56,7 +56,13 @@ agent tools and the command line. Nothing is taken out of Engineer.
   whole instead), and the half is not yet modelled as a half from the start.
 - **A3 · Draft on walls · Both · M · P2.** The built-in route drafts pocket
   walls (0.8.1); do the same for outer walls of cast and moulded parts with
-  Banana Scan's `draft` feature, its angle read off the scan.
+  Banana Scan's `draft` feature, its angle read off the scan. **Done (23
+  November):** walls matched to the scan's leaning patches (scan.draft),
+  grouped by their lean, drafted about the level the profile was cut at,
+  wall by wall where they won't all lean together (walldraft.js). The
+  housing goes from 51 % to 64 %. Still open: walls split where slabs meet
+  stay upright (15 of the housing's 24), and the CAD scripts leave the
+  draft out.
 - **A4 · Sheet metal, flat pattern · Both · Engine + M · P1.** The 0.10.0
   attempt showed flatten needs one whole skin of the sheet. Engine: a
   "flatten the skin of a sheet" that grows the region from a seed across bends

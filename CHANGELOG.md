@@ -7,6 +7,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A moulded part's walls drafted as the scan leans them.** The built-in
+  route extrudes each profile straight, so a wall drafted 1.5° came out
+  upright. Now it reads the scan's walls along X, Y and Z. The part's walls
+  that lie on a leaning patch get Banana Scan's draft at the angle the scan
+  shows: the walls leaning one way (a cover's outside) at one angle, those
+  leaning the other way (its inside) at their own. The neutral plane goes
+  where the profile was cut, where the upright walls already meet the scan.
+  A wall that can't lean with its neighbours (one split where two slabs
+  meet) is left upright and the report counts it. The draft is kept only
+  where the part fits the scan at least half a point better. On the bench
+  the moulded cover goes from 51 % to 64 % within ±0.1 mm (deviation
+  readings from 57.9 % to 72.5 %): nine walls at ±1.5°, fifteen left
+  upright. No other bench part changes. The CAD scripts leave the draft out
+  and say so; the STEP has it.
+- **The CAD scripts are no longer lost on a long feature tree.** Banana Scan
+  writes an answer over 40 000 characters to a file and answers with a
+  pointer to it. The scripts, the page's model, the hole patterns and the
+  draft read the feature list that way and took the pointer for an empty
+  tree, so a part with a long tree (the drafted cover) got no scripts. They
+  now read the file.
 - **A symmetric part is half and its mirror.** The built-in route tries
   cutting the finished part at its middle plane along X, Y and Z and
   mirroring one half back. It keeps the best of these only where the part

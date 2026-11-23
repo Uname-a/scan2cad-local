@@ -7,6 +7,8 @@
 // A number driven by an expression (a parameter by name) is shown with the
 // expression and edited through the parameter, never overwritten.
 
+import { wholeAnswer } from './spilled.js'
+
 /** The dimensions a sketch can carry, and their units. */
 const DIMENSION_KINDS = { length: 'mm', distance: 'mm', radius: 'mm', diameter: 'mm', angle: '°' }
 
@@ -180,7 +182,7 @@ export function summarizeModel(brief, full, parameters) {
 /** The tree as Banana Scan holds it now. call: (tool, args) → { json }. */
 export async function readModel(call) {
   const brief = (await call('reverse_feature_list', { detail: 'brief' })).json
-  const full = (await call('reverse_feature_list', { detail: 'full' })).json
+  const full = wholeAnswer((await call('reverse_feature_list', { detail: 'full' })).json)
   const parameters = (await call('reverse_parameter_list', {})).json
   return summarizeModel(brief, full, parameters)
 }

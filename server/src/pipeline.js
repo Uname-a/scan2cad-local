@@ -17,6 +17,7 @@ import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { mirrorPart } from './mirror.js'
+import { draftWalls } from './walldraft.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
@@ -2089,6 +2090,14 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (patterns.length) {
     result.profile.patterns = patterns
     log(`Holes in a pattern: ${patterns.map(patternWords).join('; ')}`)
+  }
+
+  // Walls drafted where the scan shows them leaned — a moulded or cast part's — before their edges are rounded (walldraft.js); not a turned part.
+  if (!beyond && !signal?.aborted && !pick.axes.includes('turned')) {
+    const was = (await scoreOf(bodyName, { quiet: true })).withinT
+    const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
+    const d = await draftWalls({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
+    if (d) result.profile.walls = d
   }
 
   // Rounds on the edges the profile left sharp, where the scan shows one round along the edge.

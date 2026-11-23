@@ -42,12 +42,13 @@ const RING_UNDER_ROOT = 0.6
  *  the teeth's ends hides them from the count a little before the face. */
 const FACE_NEAR = 0.6
 /** How far past a gear's ends the band is cleared, so no skin of the body is
- *  left across the tooth spaces — at an end where the scan has next to nothing
- *  outside the root circle between these distances beyond it, against as
- *  much of the teeth as far inside (a larger gear or a flange standing there
- *  is not cut into; a burr, or a tooth's rounded edge, is not one). */
+ *  left across the tooth spaces (one a micrometre thick stopped the gear from
+ *  joining) — at an end where a cut this far beyond it shows next to nothing
+ *  outside the root circle, against one as far inside (a larger gear or a
+ *  flange standing there is not cut into; a burr, or a tooth's rounded edge,
+ *  is not one). */
 const CLEAR_ENDS = 0.6
-const BEYOND = [0.7, 1.5]
+const BEYOND = 1
 const BEYOND_SHARE = 0.1
 
 const r4 = (x) => Number(Number(x).toFixed(4)) + 0
@@ -157,33 +158,17 @@ export function gearParameterPlan({ name, tag, gear }) {
  * (levels: their heights along the axis), and how far past each end its
  * band is to be cleared: { ...gear, clearFrom, clearTo }.
  */
-export async function gearFaces({ tryCall, gear, axis, levels = [] }) {
-  const i = 'xyz'.indexOf(axis)
+export async function gearFaces({ tryCall, gear, levels = [] }) {
   const near = (h) => levels.reduce((m, x) => (Math.abs(x - h) <= FACE_NEAR && (m === null || Math.abs(x - h) < Math.abs(m - h)) ? x : m), null) ?? h
   const from = r4(near(gear.from))
   const to = r4(near(gear.to))
   const g = to - from > 0.5 ? { ...gear, from, to } : { ...gear }
-  const out = g.tipDiameter / 2 + CLEAR_OUT
-  const root = g.rootDiameter / 2 + 0.3
-  const outside = async (a, b) => {
-    const min = g.axis.origin.map((v) => r4(v - out))
-    const max = g.axis.origin.map((v) => r4(v + out))
-    min[i] = r4(Math.min(a, b))
-    max[i] = r4(Math.max(a, b))
-    const q = (await tryCall('scan_query', { box: { min, max }, limit: 20000 }, { quiet: true }))?.json
-    if (!Array.isArray(q?.points)) return null
-    const n = q.points.filter((p) => {
-      const rel = sub(p, g.axis.origin)
-      const h = dot(rel, g.axis.dir)
-      return dot(rel, rel) - h * h > root * root
-    }).length
-    // The query thins to its limit: counted back by what it matched.
-    return n * Math.max(1, (q.matched ?? 0) / Math.max(1, q.points.length))
-  }
+  // How much outline a cut beyond the end has outside the root circle, against one as far inside.
+  // By cuts, not the scan's points: a reduced scan has none along a flat tooth between its ends.
   const open = async (end, out1) => {
-    const beyond = await outside(end + out1 * BEYOND[0], end + out1 * BEYOND[1])
-    const teeth = await outside(end - out1 * BEYOND[0], end - out1 * BEYOND[1])
-    return beyond !== null && teeth !== null && teeth > 0 && beyond < BEYOND_SHARE * teeth
+    const cuts = (await tryCall('scan_pattern', { axis: { origin: g.axis.origin, dir: g.axis.dir }, at: [r4(end - out1 * BEYOND), r4(end + out1 * BEYOND)], radius: { min: r4(g.rootDiameter / 2 + 0.3) }, instances: false }, { quiet: true }))?.json?.heights
+    const [teeth, beyond] = (cuts ?? []).map((c) => c.length)
+    return teeth > 0 && beyond < BEYOND_SHARE * teeth
   }
   return {
     ...g,
@@ -199,13 +184,20 @@ export async function gearFaces({ tryCall, gear, axis, levels = [] }) {
  * ends by clearFrom and clearTo — and cut), and
  * the gear joined there. Features are named after `name`: "<name> ring"
  * (the sketch), "<name> clear" (the ring stood up), "<name> cleared" (the
- * cut) and name (the gear). Returns { features } or null where the engine
- * refused a step — the caller takes the part back to its checkpoint.
+ * cut) and name (the gear). Returns { features }, or { refused } with
+ * what the engine said — the caller takes the part back to its checkpoint.
  */
 export async function gearOnto({ tryCall, body, axis, gear, name }) {
   const plane = { kind: 'world', axis, offset: r4(gear.from) }
   const frame = (await tryCall('reverse_plane_describe', { plane }, { quiet: true }))?.json
-  if (!frame?.basisU || !frame?.basisV || !Array.isArray(frame.origin)) return null
+  if (!frame?.basisU || !frame?.basisV || !Array.isArray(frame.origin)) return { refused: 'its plane could not be read' }
+  // A step that did not build, and why.
+  let refused = null
+  const step = async (feature) => {
+    const r = await tryCall('reverse_feature_add', { feature, detail: 'none' }, { quiet: true })
+    if (!built(r)) refused = `${feature.name}: ${r?.json?.failed?.[0]?.message ?? r?.json?.message ?? 'refused'}`
+    return !refused
+  }
   const rel = sub(gear.axis.origin, frame.origin)
   const c = [r4(dot(rel, frame.basisU)), r4(dot(rel, frame.basisV))]
   const inner = r4(gear.rootDiameter / 2 - CLEAR_IN)
@@ -215,11 +207,11 @@ export async function gearOnto({ tryCall, body, axis, gear, name }) {
   const along = Array.isArray(frame.normal) && dot(frame.normal, gear.axis.dir) < 0 ? -1 : 1
   const features = [`${name} ring`, `${name} clear`, `${name} cleared`, name]
   const ring = { entities: [{ kind: 'circle', c, r: inner }, { kind: 'circle', c, r: outer }], infer: false }
-  if (!built(await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: features[0], plane, sketch: ring }, detail: 'none' }, { quiet: true }))) return null
+  if (!(await step({ kind: 'sketch', name: features[0], plane, sketch: ring }))) return { refused }
   const mid = (inner + outer) / 2
   const clear = { kind: 'extrude', name: features[1], sketchId: features[0], regions: [{ at: [r4(c[0] + mid), c[1]] }], extent: { kind: 'distance', from: r4(-along * (gear.clearFrom ?? 0)), to: r4(along * (width + (gear.clearTo ?? 0))) }, op: 'new' }
-  if (!built(await tryCall('reverse_feature_add', { feature: clear, detail: 'none' }, { quiet: true }))) return null
-  if (!built(await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: features[2], op: 'cut', body, tool: features[1] }, detail: 'none' }, { quiet: true }))) return null
+  if (!(await step(clear))) return { refused }
+  if (!(await step({ kind: 'boolean', name: features[2], op: 'cut', body, tool: features[1] }))) return { refused }
   const feature = {
     kind: 'gear',
     name,
@@ -240,7 +232,7 @@ export async function gearOnto({ tryCall, body, axis, gear, name }) {
     op: 'join',
     target: body,
   }
-  if (!built(await tryCall('reverse_feature_add', { feature, detail: 'none' }, { quiet: true }))) return null
+  if (!(await step(feature))) return { refused }
   return { features }
 }
 
@@ -261,10 +253,10 @@ export async function gearsOnto({ tryCall, body, read, T, withinT, score, log = 
     const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
     if (!mark) break
     const put = await gearOnto({ tryCall, body, axis: read.axis, gear, name })
-    const after = put ? await score() : -1
-    if (!put || after < now - 0.5) {
+    const after = put.features ? await score() : -1
+    if (!put.features || after < now - 0.5) {
       await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
-      log(put ? `${name} taken back: the part would fit the scan less well, ${after}% within ±${T} mm against ${now}%` : `${name} would not build on the part: left to the profiles`)
+      log(put.features ? `${name} taken back: the part would fit the scan less well, ${after}% within ±${T} mm against ${now}%` : `${name} would not build on the part, left to the profiles: ${put.refused}`)
       continue
     }
     const plan = gearParameterPlan({ name, tag: `gear${n.trim()}`, gear })

@@ -2120,7 +2120,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const across = AXES.find((a) => a.axis === gearsRead.axis)
     const levels = scan.read ? (await scan.axisLevels(across.i, ends[across.i].lo, ends[across.i].hi)).levels : []
     const faced = []
-    for (const gear of gearsRead.gears) faced.push(await gearFaces({ tryCall, gear, axis: gearsRead.axis, levels }))
+    for (const gear of gearsRead.gears) faced.push(await gearFaces({ tryCall, gear, levels }))
     const put = await gearsOnBest({ tryCall, hosts, read: { ...gearsRead, gears: faced }, T, scoreOf: async (body) => (await scoreOf(body, { quiet: true })).withinT, log })
     if (put) {
       const host = put.host

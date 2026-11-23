@@ -22,10 +22,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
     tool; the STEP has it.
   - On a made scan of a spur gear with two damaged teeth: module 2 at 20° read
     back, tip Ø52.03 (52 true), root Ø42.97 (43), 98.6 % of the scan within
-    ±0.1 mm. On Artec's helical gear scan: 47 % within ±0.1 mm and 77 % within
+    ±0.1 mm. On Artec's helical gear scan: 48 % within ±0.1 mm and 77 % within
     ±0.25 mm, where the route reached 12 %.
-  - Needs Banana Scan's gear reading; with an engine that lacks it, parts are
-    built as before.
+  - Needs Banana Scan cd76501 (the gear reading and feature; also a freeform
+    body over a region of the scan, and a varying round's radii as parameters).
 
 - **Versions of a part.** Each time a finished part is changed or built again
   it is kept first, files and all. ⋯ → Versions lists them, with a picture, how

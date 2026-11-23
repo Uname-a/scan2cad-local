@@ -91,10 +91,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   as a gear feature with those numbers as parameters, broken teeth rebuilt from
   the rest. The bench gear sits at 12 % now. **Done (23 November):** the engine
   reads each band of teeth about an axis (scan.gear) and has a Gear feature,
-  spur or helical (its pull request waits to be merged, then pinned); the app
+  spur or helical (pinned at cd76501); the app
   turns the hub about the gear's axis, clears the band and joins the gear
   (gears.js). A made spur gear with two damaged teeth: 98.6 % within ±0.1 mm,
-  both named and whole. The Artec gear: 12.2 → 47 % within ±0.1 mm, 77 % within
+  both named and whole. The Artec gear: 12.2 → 48 % within ±0.1 mm, 77 % within
   ±0.25 mm. Still open: its pressure angle is not told apart on so short a
   flank (m 2.25 at 14.5°, 16° and 17.5° come equally close, so it is built as
   measured at 20°); the root's fillet is drawn as a sharp corner; spokes and

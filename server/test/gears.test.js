@@ -106,8 +106,8 @@ test('a gear put on the body: its band cleared outside the root circle, the gear
   await gearOnto({ tryCall: back.tryCall, body: 'B', axis: 'z', gear: GEAR, name: 'Gear' })
   assert.equal(back.calls.find((c) => c.args.feature?.kind === 'extrude').args.feature.extent.to, -13.1)
   // A step refused: nothing more is asked, and the caller takes the part back.
-  const refused = fake({ reverse_plane_describe: { origin: [0, 0, 0], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }, reverse_feature_add: (a) => (a.feature.kind === 'boolean' ? { status: 'error' } : { status: 'ok' }) })
-  assert.equal(await gearOnto({ tryCall: refused.tryCall, body: 'B', axis: 'z', gear: GEAR, name: 'Gear' }), null)
+  const refused = fake({ reverse_plane_describe: { origin: [0, 0, 0], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }, reverse_feature_add: (a) => (a.feature.kind === 'boolean' ? { status: 'failed', failed: [{ message: 'It meets nothing.' }] } : { status: 'ok' }) })
+  assert.deepEqual(await gearOnto({ tryCall: refused.tryCall, body: 'B', axis: 'z', gear: GEAR, name: 'Gear' }), { refused: 'Gear cleared: It meets nothing.' })
   assert.ok(!refused.calls.some((c) => c.args.feature?.kind === 'gear'))
 })
 
@@ -165,18 +165,20 @@ test('a gear’s axis as the turned axis, and what lies on its teeth', () => {
 })
 
 test('a gear’s ends on the scan’s faces, its band cleared past an end only where nothing larger stands beyond', async () => {
-    const hub = Array.from({ length: 50 }, (_, k) => [29 * Math.cos(k), 29 * Math.sin(k), 8.2])
-    const flange = Array.from({ length: 50 }, (_, k) => [46 * Math.cos(k), 46 * Math.sin(k), 23.4])
-    const burr = Array.from({ length: 3 }, () => [45, 0, 8.2])
-    const teeth = Array.from({ length: 50 }, (_, k) => [46 * Math.cos(k), 46 * Math.sin(k), 12])
-    const { tryCall, calls } = fake({ scan_query: (a) => ({ points: a.box.max[2] < 9 ? [...hub, ...burr] : a.box.min[2] > 22.7 ? flange : teeth }) })
-    const g = await gearFaces({ tryCall, gear: { ...GEAR, from: 9.31, to: 22.44 }, axis: 'z', levels: [0, 9.03, 14.7, 22.6, 36.89] })
+    // A cut 1 mm beyond the bottom has a burr's outline outside the root circle, one beyond the top a flange's.
+    const { tryCall, calls } = fake({ scan_pattern: (a) => ({ heights: a.at.map((h) => ({ at: h, length: h < 9 ? 4 : h > 22.7 ? 290 : 600 })) }) })
+    const g = await gearFaces({ tryCall, gear: { ...GEAR, from: 9.31, to: 22.44 }, levels: [0, 9.03, 14.7, 22.6, 36.89] })
     assert.deepEqual([g.from, g.to], [9.03, 22.6])
     assert.deepEqual([g.clearFrom, g.clearTo], [0.6, 0])
-    assert.deepEqual(calls.map((c) => [c.args.box.min[2], c.args.box.max[2]]), [[7.53, 8.33], [9.73, 10.53], [23.3, 24.1], [21.1, 21.9]])
+    assert.deepEqual(calls.map((c) => c.args.at), [[10.03, 8.03], [21.6, 23.6]])
+    assert.deepEqual(calls[0].args.radius, { min: 42.5041 })
+    // The part ends with its teeth: nothing beyond at all.
+    const ends = fake({ scan_pattern: (a) => ({ heights: a.at.map((h) => ({ at: h, length: h > 9.3 && h < 22.4 ? 600 : 0 })) }) })
+    const alone = await gearFaces({ tryCall: ends.tryCall, gear: GEAR, levels: [] })
+    assert.deepEqual([alone.clearFrom, alone.clearTo], [0.6, 0.6])
     // No face close by: where the teeth were counted. The scan not read: not cleared past.
-    const none = fake({ scan_query: null })
-    const far = await gearFaces({ tryCall: none.tryCall, gear: GEAR, axis: 'z', levels: [14.7] })
+    const none = fake({ scan_pattern: null })
+    const far = await gearFaces({ tryCall: none.tryCall, gear: GEAR, levels: [14.7] })
     assert.deepEqual([far.from, far.to, far.clearFrom, far.clearTo], [9.3, 22.4, 0, 0])
     const put = fake({ reverse_plane_describe: { origin: [0, 0, 9.03], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] } })
     await gearOnto({ tryCall: put.tryCall, body: 'B', axis: 'z', gear: g, name: 'Gear' })

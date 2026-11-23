@@ -74,7 +74,8 @@ def stamped(design):
     for a in design.findAttributes(GROUP, NAME):
         comp = adsk.fusion.Component.cast(a.parent)
         s = client.read_stamp(a.value) if comp else None
-        if s:
+        # One taken out of the design may still be found, standing nowhere in it.
+        if s and (comp == design.rootComponent or design.rootComponent.allOccurrencesByComponent(comp).count):
             out.append((comp, s))
     return out
 
@@ -124,8 +125,12 @@ def rebuild(design, comp, s, plan):
     new, missed = build_part(design, s['id'], plan)
     for t, _, _ in places[1:]:
         design.rootComponent.occurrences.addExistingComponent(new, t)
-    for o in occs:
-        o.deleteMe()
+    old = comp.attributes.itemByName(GROUP, NAME)
+    if old:
+        old.deleteMe()
+    for o in reversed(occs):  # The copies before the one they were made from.
+        if o.isValid:
+            o.deleteMe()
     # Placed once the old ones are gone: a place not captured is lost with the next change to the timeline.
     news = design.rootComponent.allOccurrencesByComponent(new)
     news = [news.item(i) for i in range(news.count)]

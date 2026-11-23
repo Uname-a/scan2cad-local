@@ -191,9 +191,9 @@ def build_steps(app, root, steps, known, occ=None):
                 sketches[s['name']] = (sk, s['normal'])
             elif k in ('extrude', 'revolve'):
                 sk, n = sketches[s['sketch']]
-                profs = solid_profiles(sk)
                 op = operation(s['op'])
                 if k == 'extrude':
+                    profs = solid_profiles(sk)
                     inp = root.features.extrudeFeatures.createInput(profs, op)
                     if s['symmetric']:
                         inp.setSymmetricExtent(length_input(s['total'], s['exprs'].get('total'), known), True)
@@ -213,8 +213,11 @@ def build_steps(app, root, steps, known, occ=None):
                     at = s['at']
                     line = sk.sketchCurves.sketchLines.addByTwoPoints(sk.modelToSketchSpace(P([at[i] - 50 * d[i] for i in range(3)])), sk.modelToSketchSpace(P([at[i] + 50 * d[i] for i in range(3)])))
                     line.isConstruction = True
+                    profs = solid_profiles(sk)  # Read after the line: a sketch changed since has others.
                     inp = root.features.revolveFeatures.createInput(profs, line, op)
                     inp.setAngleExtent(False, adsk.core.ValueInput.createByString(str(s['angle']) + ' deg'))
+                    if s.get('target') and s['op'] != 'new':
+                        inp.participantBodies = live(bodies, s['target'])
                     f = root.features.revolveFeatures.add(inp)
                 made = [f.bodies.item(i) for i in range(f.bodies.count)]
                 if s['op'] == 'new' or not s.get('target'):
@@ -274,6 +277,7 @@ def build_steps(app, root, steps, known, occ=None):
                 there = [b.faces.item(i) for b in live(bodies, s['body']) for i in range(b.faces.count)]
                 holes = root.features.holeFeatures
                 inp = holes.createSimpleInput(adsk.core.ValueInput.createByReal(2 * s['r'] * CM))
+                inp.tipAngle = adsk.core.ValueInput.createByString('180 deg')  # A flat bottom, as the part's own.
                 if s['from'] == 'face':
                     best = nearest(there, s['at'], measure, occ)
                     inp.setPositionByPoint(best[1], P(s['at']))

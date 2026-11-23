@@ -363,6 +363,27 @@ class Runner(unittest.TestCase):
         (x,) = c.combines
         self.assertEqual((len(x.tools), x.isKeepToolBodies, x.target.name), (4, False, 'cut'))
 
+    def test_a_revolve_reads_its_profiles_after_its_axis_is_drawn(self):
+        c = Component()
+        seen = []
+        orig = c._sketch
+
+        def sketch(plane):
+            s = orig(plane)
+            first = s.profiles
+            s.sketchCurves.sketchLines.addByTwoPoints = lambda a, b: setattr(s, 'profiles', Coll(list(first))) or mock.MagicMock()
+            seen.append(s)
+            return s
+        c.sketches = types.SimpleNamespace(add=sketch)
+        sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}
+        before = []
+        c.features.revolveFeatures.createInput = lambda profs, axis, op: before.append(profs) or mock.MagicMock()
+        c.features.revolveFeatures.add = lambda inp: types.SimpleNamespace(bodies=Coll([mock.MagicMock(isValid=True)]), name='')
+        real = runner.solid_profiles
+        with mock.patch.object(runner, 'solid_profiles', lambda s: (s.profiles, real(s))[0]):
+            self.assertEqual(self.build(c, [sk, {'kind': 'revolve', 'name': 'r', 'key': 'b1', 'sketch': 's', 'op': 'new', 'target': None, 'at': [0, 0, 0], 'dir': [0, 1, 0], 'angle': 360}]), [])
+        self.assertIs(before[0], seen[0].profiles)
+
     def test_edges_are_measured_in_the_occurrence_the_part_stands_in(self):
         occ, edge = mock.MagicMock(), mock.MagicMock()
         seen = []
@@ -405,6 +426,8 @@ class Runner(unittest.TestCase):
 # ---- The add-in itself, with the stand-in
 
 class Occurrence:
+    isValid = True
+
     @property
     def transform2(self):
         return self.at
@@ -464,7 +487,7 @@ class Design:
     def _new(self, at):
         c = Component()
         store = {}
-        c.attributes = types.SimpleNamespace(add=lambda g, n, v: store.__setitem__((g, n), v), itemByName=lambda g, n: types.SimpleNamespace(value=store[(g, n)]))
+        c.attributes = types.SimpleNamespace(add=lambda g, n, v: store.__setitem__((g, n), v), itemByName=lambda g, n: types.SimpleNamespace(value=store[(g, n)], deleteMe=lambda: store.pop((g, n))))
         c.store = store
         return self._existing(c, at)
 
@@ -518,6 +541,13 @@ class AddIn(unittest.TestCase):
         (_, s2), = self.m.stamped(self.design)
         self.assertEqual(s2['rev'], 'new')
         self.assertEqual(s2['parameters'], {n: n for n in names})
+
+    def test_a_component_that_stands_nowhere_is_not_a_part_of_the_design(self):
+        comp, _ = self.m.build_part(self.design, 'j1', self.plan)
+        gone = types.SimpleNamespace(parent=comp, value=client.stamp('j1', self.plan, {}))
+        self.design.occs.clear()
+        self.design.findAttributes = lambda g, n: [gone]
+        self.assertEqual(self.m.stamped(self.design), [])
 
     def test_a_second_of_the_same_part_beside_it(self):
         self.m.build_part(self.design, 'j1', self.plan)

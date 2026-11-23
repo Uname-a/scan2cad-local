@@ -269,11 +269,15 @@ agent tools and the command line. Nothing is taken out of Engineer.
   found five bugs the stand-in could not: rounds and chamfers refused inside
   a component, only the first body of a hole pattern cut, overlapping loops
   losing a piece, parameters that drove no extrude, an updated part put back
-  at the origin. All fixed; the last not yet tried on a moved part. Not
-  checked: added in Scripts and Add-Ins as a person would, an update with
-  joints, the Mac. Parameters drive extrudes, rounds and chamfers, not
-  sketches. Left out: updating by itself when a part changes (it is asked for), parts
-  inside another component, and a design that takes no component.
+  at the origin. A later trial: drilled-through holes and booleans exact by
+  volume; a revolve was refused (its profiles read before its axis line was
+  drawn), a blind hole had a drill's tip, and an updated part with two copies
+  left its old component behind. All fixed; the revolve, the blind hole and
+  the update of a moved part not yet tried again. Not checked: added in
+  Scripts and Add-Ins as a person would, an update with joints, the Mac.
+  Parameters drive extrudes, rounds and chamfers, not sketches. Left out:
+  updating by itself when a part changes (it is asked for), parts inside
+  another component, and a design that takes no component.
 - **D3 · IGES · Both · Engine · on hold** by your decision (17 Nov).
 - **D4 · Cutter-ready DXF · Both · S · P2.** From scan2stl: a flat part's
   profile as a DXF with true lines and arcs and layers (outline, openings,

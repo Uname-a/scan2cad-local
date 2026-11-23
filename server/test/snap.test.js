@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { shattered } from '../src/pipeline.js'
 import { SNAP_DEG, axisLevels, profileCombos, snapPicks, snapSummary } from '../src/profile.js'
 import { snapEdits, snapSketch, snapLog } from '../src/snap.js'
 
@@ -139,6 +140,29 @@ test('the levels of a stacked part: a plinth to 2.15, the plate to 10.25, pegs t
   assert.equal(axisLevels(null, 2, 0, 5).slabs.length, 1)
   // At most maxSlabs slabs, the strongest levels kept.
   assert.equal(axisLevels(cloudOf(pts), 2, 0, 15.35, { maxSlabs: 2 }).levels.length, 3)
+})
+
+test('a cut that falls into hundreds of outlines is not fitted; a plate with many holes is', () => {
+  assert.equal(shattered({ chains: 473 }), true)
+  for (const ok of [{ chains: 161 }, { chains: 1 }, {}, null, undefined]) assert.equal(shattered(ok), false)
+})
+
+test('the tail of a noisy end is no level: its slab would be a cut along the noise', () => {
+  // An underside closed across a cloud's unseen side: heights from −0.14 to 0.6 about 0.06, no gap between them.
+  const pts = []
+  let k = 0
+  for (let x = -40; x <= 40; x += 0.5) {
+    for (let y = -25; y <= 25; y += 0.5) {
+      const u = ((k++ * 0.618034) % 1) * 2 - 1
+      pts.push([x, y, 0.06 + 0.55 * u * Math.abs(u), 0, 0, -1], [x, y, 6.3, 0, 0, 1])
+    }
+  }
+  for (let x = -8; x <= 8; x += 0.5) pts.push([x, 0, 14.2, 0, 0, 1])
+  const of = (lo, hi) => axisLevels(cloudOf(pts), 2, lo, hi).levels.map((h) => Math.round(h * 10) / 10)
+  assert.deepEqual(of(-0.14, 14.2), [-0.1, 6.3, 14.2])
+  // Turned over, the same at the other end.
+  const over = pts.map(([x, y, z, a, b, n]) => [x, y, -z, a, b, -n])
+  assert.deepEqual(axisLevels(cloudOf(over), 2, -14.2, 0.14).levels.map((h) => Math.round(h * 10) / 10), [-14.2, -6.3, 0.1])
 })
 
 test('levels trimmed by the mid-section profiles across the other axes are among the combinations', () => {

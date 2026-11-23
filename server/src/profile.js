@@ -522,12 +522,12 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
     const N = cloud.normals
     for (let k = 0; k < cloud.count; k++) {
       if (Math.abs(N[3 * k + axis]) < facing) continue
-      const h = P[3 * k + axis]
-      if (h > lo + minSlab && h < hi - minSlab) heights.push(h)
+      heights.push(P[3 * k + axis])
     }
   }
   heights.sort((a, b) => a - b)
-  // Runs of heights with no gap over join: each a face (or faces at one height).
+  // Runs of heights with no gap over join: each a face (or faces at one height). An end's run is the end's face, whole:
+  // cut off at the margin, the tail of a noisy one would be a face of its own, and its slab a cut along the noise.
   const faces = []
   let run = []
   const flush = () => {
@@ -542,7 +542,7 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
   // Facing points counted over the whole part, the ends' too, for the share.
   let total = 0
   if (cloud?.count) for (let k = 0; k < cloud.count; k++) if (Math.abs(cloud.normals[3 * k + axis]) >= facing) total++
-  let kept = faces.filter((f) => f.n >= minPoints && f.n >= minShare * total).sort((a, b) => b.n - a.n)
+  let kept = faces.filter((f) => f.at > lo + minSlab && f.at < hi - minSlab && f.n >= minPoints && f.n >= minShare * total).sort((a, b) => b.n - a.n)
   const levels = []
   for (const f of kept) if (levels.every((l) => Math.abs(l.at - f.at) >= minSlab)) levels.push(f)
   kept = levels.slice(0, Math.max(0, maxSlabs - 1)).sort((a, b) => a.at - b.at)

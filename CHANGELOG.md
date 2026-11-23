@@ -27,6 +27,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   - Needs Banana Scan's gear reading; with an engine that lacks it, parts are
     built as before.
 
+- **Two faults in the built-in route and the brush** (fixes).
+  - A point cloud could hold the built-in route for as long as you let it: the
+    scatter of a part's own underside was cut in two and its tail read as a
+    level, and the cut there fell into 473 outlines. An end's scatter is the
+    end's, whole, and a cut of more than 300 outlines is left out and said.
+    The cloud that hung is built in 400 s; the levels of the M12, the fridge
+    bracket, the block and the bolt are as before.
+  - The brush cost every run an export of the scan's points (8 s at 1 million
+    triangles), marks or none. They are made when Prepare first asks for them,
+    of the points the run has written anyway (0.2 s at 364,000 triangles).
+
 - **Brush away what is not the part.** Prepare (Engineer) has a brush and a
   lasso beside its box: paint over putty, a clamp or a second part, or draw
   round it, and it is left out of the next run. Marking or taking back, the

@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Marks, countOf, insideLasso, nearLine, packBits, packPoints, pickPoint, project, seenPoints, thinOutline, toBase64, unpackBits, unpackPoints, MAX_MARK_POINTS } from '../public/marks.js'
-import { MARKS, MARK_POINTS, describeMarked, keepMarks, labelsOf, leaveOutMarked, markView, markedOf, nearestTree, readMarks, scanPrint, tooMuch, writeMarkPoints } from '../src/marks.js'
+import { MARKS, MARK_POINTS, describeMarked, forgetScanPoints, keepMarks, labelsOf, leaveOutMarked, makeMarkPoints, markView, markedOf, noteScanPoints, nearestTree, readMarks, scanPrint, tooMuch, writeMarkPoints } from '../src/marks.js'
 import { frameOf, toRun } from '../src/hints.js'
 import { boxInRun, prepareInRun } from '../src/prepare.js'
 import { markPointsApart, markViewApart } from '../src/scanwork.js'
@@ -221,6 +221,38 @@ test('shown in a run’s axes, with the marks made before; far from the origin t
   assert.equal(markView(folder(), frame), null)
 })
 
+test('the points to mark, made of a run’s own when they are asked for: back where the file lay, in its units', () => {
+  const c = plate()
+  const dir = folder()
+  const frame = { ...frameOf({ applied: { rotation: [0, -1, 0, 1, 0, 0, 0, 0, 1], translation: [10, -5, 2] } }, 10), stretch: [1, 2, 1] }
+  // The run's points: the plate as the file has it, in its axes.
+  const inRun = { ...c, positions: Float32Array.from(c.positions) }
+  for (let i = 0; i < c.count; i++) inRun.positions.set(toRun([...c.positions.subarray(3 * i, 3 * i + 3)], frame), 3 * i)
+  inRun.normals = Float32Array.from(c.normals)
+  const read = () => inRun
+  // Neither the points nor the note alone is enough.
+  assert.equal(makeMarkPoints(dir, read), false)
+  fs.writeFileSync(path.join(dir, 'scan-points.ply'), 'ply')
+  assert.equal(makeMarkPoints(dir, read), false)
+  noteScanPoints(dir, { frame, scan: SCAN })
+  assert.equal(makeMarkPoints(dir, read), true)
+  const kept = unpackPoints(fs.readFileSync(path.join(dir, MARK_POINTS)))
+  assert.deepEqual([kept.header.scan, kept.header.points, kept.header.total], [SCAN, c.count, c.count])
+  for (let i = 0; i < kept.positions.length; i++) assert.ok(Math.abs(kept.positions[i] + kept.header.origin[i % 3] - c.positions[i]) < 1e-4)
+  // Marked on them, the next run finds the lump on the scan it opens.
+  keepMarks(dir, sent(Uint8Array.from(c.lump, Number)))
+  const opened = { ...c, positions: c.positions.map((v, i) => v * [10, 20, 10][i % 3]) }
+  const left = new Set(markedOf(dir, opened, { mmPer: 10, stretch: [1, 2, 1] }))
+  assert.deepEqual(c.lump.map((l, i) => l === left.has(i)).filter((x) => !x), [])
+  // Written anew: the old ones, their note and what was made of them go; the points of a run with marks stay.
+  forgetScanPoints(dir, { marked: true })
+  assert.deepEqual(fs.readdirSync(dir).sort(), [MARK_POINTS, MARKS].sort())
+  forgetScanPoints(dir)
+  assert.deepEqual(fs.readdirSync(dir), [MARKS])
+  noteScanPoints(dir, { frame: null, scan: SCAN })
+  assert.deepEqual(fs.readdirSync(dir), [MARKS])
+})
+
 test('what the page sends is checked: another scan, another count, too large, too much, not bits', () => {
   const c = plate()
   const dir = folder()
@@ -292,12 +324,16 @@ test('a run: the points kept, the marked deleted by number, what went said', asy
   const file = path.join(dir, 'scan.stl')
   fs.writeFileSync(file, 'the scan')
   const run = (prepare, e = engineOf(c), logs = []) => leaveOutMarked({ dir, files: [file], prepare, mmPer: 1, stretch: null, call: e.call, tryCall: e.tryCall, log: (m) => logs.push(m), work: markPointsApart })
-  // Nothing marked: only the points kept for the page, nothing done to the scan.
+  // Nothing marked: the engine is not asked for anything, and what an earlier run kept is gone.
   const plain = engineOf(c)
+  fs.writeFileSync(path.join(dir, MARK_POINTS), 'of an earlier scan')
   assert.equal(await run(null, plain), null)
-  assert.deepEqual(plain.calls.map(([t]) => t), ['export_cloud'])
-  assert.deepEqual(fs.readdirSync(dir).sort(), [MARK_POINTS, 'scan.stl'], 'the points written for it are gone, and the scan is as it was')
+  assert.deepEqual(plain.calls, [])
+  assert.deepEqual(fs.readdirSync(dir), ['scan.stl'])
   assert.equal(fs.readFileSync(file, 'utf8'), 'the scan')
+  // The points to mark are made when the page asks, of the run's own.
+  plain.call('export_cloud', { path: path.join(dir, 'scan-points.ply') })
+  noteScanPoints(dir, { frame: frameOf(null), scan: scanPrint([file]) })
   // Marked: deleted, and the copy without them in use.
   const scan = scanPrint([file])
   const view = unpackPoints(await markViewApart(dir, frameOf(null)))

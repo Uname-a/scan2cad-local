@@ -22,7 +22,7 @@ const calibrationOf = (said, held) => {
 export const PURPOSES = ['cad', 'print', 'inspect', 'sheet']
 import { brokenOf } from './broken.js'
 import { makePrepare, prepareInRun } from './prepare.js'
-import { MARKS, MARK_POINTS, keepMarks } from './marks.js'
+import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
 import { checkRoom } from './disk.js'
 import { monthRefusal, monthSpend, recordSpend } from './cost.js'
@@ -79,7 +79,7 @@ export const CLEAN_DEFAULTS = { days: 30, transcripts: true, pictures: true, che
 const CLEANABLE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled'])
 const CHECKPOINT_FILES = ['checkpoint.json', 'checkpoint.bananascan']
 /** The readings the 3D view colours a part by (pipeline.js): without them the deviation view is empty. */
-const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', MARK_POINTS]
+const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', SCAN_POINTS_NOTE, MARK_POINTS]
 
 /** The files (paths in the job folder, with /) that the kinds asked for would take from one job. */
 export function cleanableFiles(jobDir, kinds) {

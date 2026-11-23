@@ -39,7 +39,7 @@ import { partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
 import { SMOOTH, boxCuts, boxInRun, describeBox } from './prepare.js'
-import { describeMarked, leaveOutMarked } from './marks.js'
+import { describeMarked, forgetScanPoints, leaveOutMarked, noteScanPoints, scanPrint } from './marks.js'
 import { checkScan } from './scancheck.js'
 import { describePieces, mergePieces, piecesOf } from './pieces.js'
 import { densifySparse } from './densify.js'
@@ -552,6 +552,9 @@ async function runJob(job, ctx) {
     if (result.scan && left.left) result.scan = { ...result.scan, triangles: left.left }
   }
 
+  // The scan's print, which marks made on the points it leaves are bound to (marks.js makeMarkPoints).
+  result.scanPrint = scanPrint(markFiles)
+
   // ---- inspect
   stage('inspect', 12)
   const qa = (await call('scan_qa', {})).json
@@ -699,7 +702,9 @@ async function runJob(job, ctx) {
   await tryCall('project_save', { path: path.join(outDir, `${base}_prep.bananascan`) })
   // Scan check warnings (scancheck.js), before anything is modelled: a doubled
   // skin from the scan's points and normals, faces out of parallel, a bowed face.
+  forgetScanPoints(job.dir, { marked: Boolean(result.marked) })
   result.scanChecks = await checkScan({ dir: job.dir, qa, T: tol.T, tryCall, log })
+  if (!result.marked && fs.existsSync(path.join(job.dir, 'scan-points.ply'))) noteScanPoints(job.dir, { frame: result.frame, scan: result.scanPrint })
   // The scan's faces (regions.js): flat and round, for the 3D view's Regions tool and the model's brief.
   const regions = await readRegions({ tryCall, log })
   if (regions) {
@@ -1339,7 +1344,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   if (!moved) return false
   result.frame = f
   result.realigned = true
-  fs.rmSync(path.join(dir, 'scan-points.ply'), { force: true })
+  forgetScanPoints(dir, { marked: Boolean(result.marked) })
   log('The part was re-aligned while it was modelled: its axes, and the scan shown with it, follow')
   return true
 }
@@ -1449,7 +1454,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   const model = await tryCall('view_render', { views: ['iso', 'iso-rear-left', 'front', 'rear', 'top', 'bottom'], width: 1800, height: 1200, show: { scan: false, elements: false, sections: false } })
   model?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_model.png`), Buffer.from(img.data, 'base64')))
   // The scan's points in the pose the model was built in, for the results page's 3D view.
-  if (!fs.existsSync(path.join(dir, 'scan-points.ply'))) await tryCall('export_cloud', { format: 'ply', path: path.join(dir, 'scan-points.ply') }, { quiet: true })
+  if (!fs.existsSync(path.join(dir, 'scan-points.ply')) && (await tryCall('export_cloud', { format: 'ply', path: path.join(dir, 'scan-points.ply') }, { quiet: true })) && !result.marked) noteScanPoints(dir, { frame: result.frame, scan: result.scanPrint })
   const views = await tryCall('view_render', { views: ['iso', 'top', 'front', 'right'], width: 1600, height: 1000, show: { elements: false, sections: false } })
   views?.images?.forEach((img) => fs.writeFileSync(path.join(outDir, `${base}_views.png`), Buffer.from(img.data, 'base64')))
   await show(pc?.whole, true)
@@ -1783,6 +1788,14 @@ export async function scanFacts({ dir, bounds, signal }) {
   }
 }
 
+/**
+ * Whether a cut is no outline of the part: along a face, through the scan's own scatter, it falls into hundreds of
+ * bits, and the fit of them holds the engine for as long as it likes (473 of them, over seven minutes; a plate with
+ * 160 real holes takes 22 s).
+ */
+export const MAX_CHAINS = 300
+export const shattered = (section) => (section?.chains ?? 0) > MAX_CHAINS
+
 /** scanFacts as the lines the AI model reads. */
 export function scanFactsNote(f) {
   if (!f) return ''
@@ -2005,6 +2018,10 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const sec = await tryCall('section_cut', { across: a.plane, offset: mid, name: `Profile ${a.axis}` })
     const secId = sec?.json?.section?.id
     if (!secId) continue
+    if (shattered(sec.json.section)) {
+      log(`Profile across ${a.axis.toUpperCase()}: left out, the cut runs along the scan's own scatter (${sec.json.section.chains} outlines)`)
+      continue
+    }
     // Every chain of the section: its outlines and the holes in them.
     const listed = await fitProfile(`Sketch ${a.axis}`, secId)
     if (!listed) continue
@@ -2047,8 +2064,12 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       // grazing a round or a step), a little off it, and only then fitted as it comes.
       let listed = null
       for (const [i, at] of [0.5, 0.3, 0.7, 0.5].entries()) {
-        const secId = (await tryCall('section_cut', { across: a.plane, offset: slab.lo + at * (slab.hi - slab.lo), name: `Level ${a.axis} ${k + 1}${i ? ` (${i + 1})` : ''}` }, { quiet: true }))?.json?.section?.id
-        listed = secId ? await fitProfile(sketch, secId, { quiet: true, strict: i < 3 }) : null
+        const sec = (await tryCall('section_cut', { across: a.plane, offset: slab.lo + at * (slab.hi - slab.lo), name: `Level ${a.axis} ${k + 1}${i ? ` (${i + 1})` : ''}` }, { quiet: true }))?.json?.section
+        if (shattered(sec)) {
+          if (i === 3) log(`Levels across ${a.axis.toUpperCase()}: slab ${k + 1} left out, the cut runs along the scan's own scatter (${sec.chains} outlines)`)
+          continue
+        }
+        listed = sec?.id ? await fitProfile(sketch, sec.id, { quiet: true, strict: i < 3 }) : null
         if (listed) break
       }
       if (!listed) continue

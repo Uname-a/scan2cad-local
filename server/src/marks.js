@@ -3,11 +3,13 @@
 // marked on the scan in the 3D view, left out before the scan is aligned,
 // measured and modelled.
 //
-// Each run keeps the scan's points as it opened them (mark-points.bin): whole,
-// before any repair, reduction or alignment, in the scan file's coordinates as
-// hints are, so they show in any run's axes whatever the units, the calipers
-// or the scanner's calibration made of the size. The page marks them, and they
-// are kept with their marks (marks.bin). A run then asks of every point of the
+// The page marks the scan's points (mark-points.bin), in the scan file's
+// coordinates as hints are, so they show in any run's axes whatever the units,
+// the calipers or the scanner's calibration made of the size. They are made
+// when the page first asks, of the points the run wrote for the 3D view
+// (makeMarkPoints); a run with marks keeps them itself, whole, as it opened
+// them, before what is marked is cut off. They are kept with their marks
+// (marks.bin). A run then asks of every point of the
 // scan it opened whether the nearest kept point is a marked one, and has
 // Banana Scan delete those. A scan of more than MAX_MARK_POINTS is thinned for
 // the page, and the marks reach all of it the same way.
@@ -23,6 +25,7 @@ import { MAX_MARKED_SHARE, MAX_MARK_POINTS, countOf, packBits, packPoints, unpac
 
 export const MARK_POINTS = 'mark-points.bin'
 export const MARKS = 'marks.bin'
+export const SCAN_POINTS_NOTE = 'scan-points.json'
 
 const pct = (share) => `${(100 * share).toFixed(1).replace(/\.0$/, '')} %`
 
@@ -80,6 +83,51 @@ export function writeMarkPoints(file, cloud, { scan, mmPer = 1, stretch = null, 
 }
 
 const readPoints = (file) => unpackPoints(fs.readFileSync(file))
+
+/** Beside scan-points.ply as a run writes it: the frame its points lie in and the scan's print. Written after them, so never of other points. A run with marks has none: its points lack what was left out. */
+export function noteScanPoints(dir, { frame, scan }) {
+  if (frame && scan) writeFileAtomic(path.join(dir, SCAN_POINTS_NOTE), JSON.stringify({ frame, scan }))
+}
+
+/** The points about to be written anew: the last ones go with their note, and what was made of them — but the points a run with marks has just kept (marked). */
+export function forgetScanPoints(dir, { marked = false } = {}) {
+  for (const f of [SCAN_POINTS_NOTE, 'scan-points.ply', ...(marked ? [] : [MARK_POINTS])]) fs.rmSync(path.join(dir, f), { force: true })
+}
+
+/**
+ * The points to mark, made when they are first asked for, of a run that left
+ * nothing out: its own points (scan-points.ply, written in its axes for the 3D
+ * view), turned and moved back to how the file lay. A run pays nothing for
+ * them. False where its points, or what they lie in (noteScanPoints), are not
+ * kept; a run with marks keeps its own, whole, before it cuts them off.
+ */
+export function makeMarkPoints(dir, read) {
+  const from = path.join(dir, 'scan-points.ply')
+  let note
+  try {
+    note = JSON.parse(fs.readFileSync(path.join(dir, SCAN_POINTS_NOTE), 'utf8'))
+  } catch {
+    return false
+  }
+  const { frame, scan } = note ?? {}
+  if (!frame?.rotation || !frame.translation || typeof scan !== 'string' || !fs.existsSync(from)) return false
+  const { rotation: r, translation: t } = frame
+  const cloud = read(from)
+  const back = (v, move) => {
+    if (!v) return null
+    const out = new Float64Array(v.length)
+    for (let i = 0; i < v.length; i += 3) {
+      const x = v[i] - move[0]
+      const y = v[i + 1] - move[1]
+      const z = v[i + 2] - move[2]
+      for (let k = 0; k < 3; k++) out[i + k] = r[k] * x + r[3 + k] * y + r[6 + k] * z
+    }
+    return out
+  }
+  if (!cloud?.count) return false
+  writeMarkPoints(path.join(dir, MARK_POINTS), { positions: back(cloud.positions, t), normals: back(cloud.normals, [0, 0, 0]), count: cloud.count }, { scan, mmPer: frame.mmPerUnit, stretch: frame.stretch ?? null })
+  return true
+}
 
 /** The marks kept with a job: { header, positions, flags } in the file's coordinates, or null for none (or a damaged file). */
 export function readMarks(dir) {
@@ -311,7 +359,8 @@ export function markedOf(dir, cloud, { mmPer = 1, stretch = null } = {}) {
 
 /**
  * A run's part of it, on the scan just opened and at its size, before anything
- * is read off it: the points kept for the page, and those marked deleted.
+ * is read off it: with marks, the points kept for the page, and those marked
+ * deleted. With none nothing is read (makeMarkPoints).
  * files: the scan's own files, as dropped. work: the points worked over
  * in a worker (scanwork.js markPointsApart). Returns what was left out, {
  * points, of, triangles, sharePct }, { dropped: why } for marks of another
@@ -319,15 +368,17 @@ export function markedOf(dir, cloud, { mmPer = 1, stretch = null } = {}) {
  * part is never modelled with what was marked still on it.
  */
 export async function leaveOutMarked({ dir, files, prepare, mmPer, stretch, triangles = null, call, tryCall, log = () => {}, signal, work }) {
-  const asked = Boolean(prepare?.marks)
+  // The points an earlier run or the page kept are of that run's scan: made again when asked for.
+  fs.rmSync(path.join(dir, MARK_POINTS), { force: true })
+  if (!prepare?.marks) return null
   const scan = scanPrint(files)
-  const drop = asked && prepare.marks.scan !== scan
+  if (prepare.marks.scan !== scan) return { dropped: 'The marks made with the brush or the lasso were on another scan: they were not used, and are cleared. Mark this scan in Prepare.' }
   const ply = path.join(dir, 'mark-scan.ply')
   const look = async () => {
     const got = await tryCall('export_cloud', { format: 'ply', path: ply }, { quiet: true })
     if (!got || !fs.existsSync(ply)) return null
     try {
-      return await work({ ply, dir, scan, mmPer, stretch, marked: asked && !drop }, { signal })
+      return await work({ ply, dir, scan, mmPer, stretch }, { signal })
     } finally {
       fs.rmSync(ply, { force: true })
     }
@@ -337,11 +388,8 @@ export async function leaveOutMarked({ dir, files, prepare, mmPer, stretch, tria
     found = await look()
   } catch (err) {
     if (err.code === 'cancelled' || signal?.aborted) throw err
-    if (asked && !drop) throw new Error(`What was marked as not the part could not be found on the scan (${err.message}). Clear the marks in Prepare, or mark them again.`, { cause: err })
-    log(`The scan’s points could not be kept for marking: ${err.message}`)
+    throw new Error(`What was marked as not the part could not be found on the scan (${err.message}). Clear the marks in Prepare, or mark them again.`, { cause: err })
   }
-  if (!asked) return null
-  if (drop) return { dropped: 'The marks made with the brush or the lasso were on another scan: they were not used, and are cleared. Mark this scan in Prepare.' }
   if (!found?.vertices) throw new Error('What was marked as not the part could not be found on the scan. Clear the marks in Prepare, or mark them again.')
   const { vertices, count } = found
   if (!vertices.length) return { points: 0, of: count, triangles: 0, sharePct: 0 }

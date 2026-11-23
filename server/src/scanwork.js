@@ -231,14 +231,16 @@ const WORK = {
     const readings = file ? (await import('./deviation.js')).readDeviationPly(file) : null
     return angleCheck(elements, readings, opts)
   },
-  async markPoints(st, { ply, dir, scan, mmPer, stretch, marked }) {
+  async markPoints(st, { ply, dir, scan, mmPer, stretch }) {
     const [{ readCloudPly }, { MARK_POINTS, markedOf, writeMarkPoints }, path] = await Promise.all([import('./scancheck.js'), import('./marks.js'), import('node:path')])
     const cloud = readCloudPly(ply)
     writeMarkPoints(path.join(dir, MARK_POINTS), cloud, { scan, mmPer, stretch })
-    return { count: cloud.count, vertices: marked ? markedOf(dir, cloud, { mmPer, stretch }) : null }
+    return { count: cloud.count, vertices: markedOf(dir, cloud, { mmPer, stretch }) }
   },
   async markView(st, { dir, frame }) {
-    return (await import('./marks.js')).markView(dir, frame)
+    const [{ MARK_POINTS, makeMarkPoints, markView }, { readCloudPly }, fs, path] = await Promise.all([import('./marks.js'), import('./scancheck.js'), import('node:fs'), import('node:path')])
+    if (!fs.existsSync(path.join(dir, MARK_POINTS))) makeMarkPoints(dir, readCloudPly)
+    return markView(dir, frame)
   },
   async bandShares(st, { file, bands }) {
     const { readDeviationPly } = await import('./deviation.js')

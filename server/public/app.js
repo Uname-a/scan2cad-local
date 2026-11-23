@@ -17,6 +17,8 @@ import { initChoices, refreshCost, renderPresets, nextDetails, resetDetails, ren
 import { initCalibration, renderCalibrations } from './calibration.js'
 import { initVersions, renderVersions } from './versions.js'
 import { initLive, liveChanged, liveEnded, liveShown, liveState } from './live.js'
+import { initSketcher, openSketch } from './sketcher.js'
+import { dimensionStep } from './sketchmath.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -1236,6 +1238,8 @@ $('#d-tabs').addEventListener('keydown', (e) => {
 let tree = null // { key, jobId, data }
 const KIND_WORDS = { boolean: mark('combine'), extract: mark('block'), cutPlane: mark('cut'), deleteFace: mark('delete face'), moveFace: mark('move face'), moveBody: mark('move body'), offsetBody: mark('offset') }
 const FINISHED = ['done', 'target_reached', 'not_done', 'changed']
+/** The sketches changed in the sketch editor and not yet made: their steps, by the sketch's id. */
+const sketchEdits = new Map()
 
 function fieldInput({ type, id, sketch, value, number }) {
   const attrs = `data-type="${type}" data-id="${id}"${sketch !== undefined ? ` data-sketch="${sketch}"` : ''} data-orig="${esc(value)}" value="${esc(value)}"`
@@ -1280,7 +1284,8 @@ function renderTree(job, data) {
             .map((d) => `<li><span>${esc(d.label)}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${d.label}`)}</span></li>`)
             .join('')}</ul>`
         : ''
-      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ? t(KIND_WORDS[f.kind]) : f.kind)}</span>${status}${prov}${value}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
+      const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${f.id}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${f.id}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${f.id}">${esc(t('Edit the sketch'))}</button></span>` : ''
+      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ? t(KIND_WORDS[f.kind]) : f.kind)}</span>${status}${prov}${value}${draw}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
     })
     .join('')
   const edits = data.edits ?? []
@@ -1303,14 +1308,16 @@ function renderTree(job, data) {
 
 /** The fields changed from what the part was built with, as edits. */
 function treeEdits() {
-  return [...document.querySelectorAll('#d-tree input[data-type]')]
-    .filter((i) => i.value.trim() !== i.dataset.orig)
+  const numbers = [...document.querySelectorAll('#d-tree input[data-type]')]
+    // A sketch changed in the editor has its dimensions there.
+    .filter((i) => i.value.trim() !== i.dataset.orig && !(i.dataset.type === 'dimension' && sketchEdits.has(Number(i.dataset.sketch))))
     .map((i) => {
       const id = Number(i.dataset.id)
       if (i.dataset.type === 'parameter') return { type: 'parameter', id, expression: i.value.trim() }
       if (i.dataset.type === 'feature') return { type: 'feature', id, value: Number(i.value) }
       return { type: 'dimension', sketch: Number(i.dataset.sketch), id, value: Number(i.value) }
     })
+  return [...numbers, ...[...sketchEdits].map(([sketch, ops]) => ({ type: 'sketch', sketch, ops }))]
 }
 
 function trackChanges() {
@@ -1322,7 +1329,14 @@ function trackChanges() {
   $('#t-try').hidden = $('#t-live').checked
   $('#t-discard').hidden = busy || n === 0
   $('#t-revert').disabled = busy
-  for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy
+  for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy || (i.dataset.type === 'dimension' && sketchEdits.has(Number(i.dataset.sketch)))
+  for (const row of document.querySelectorAll('[data-sk-row]')) {
+    const steps = sketchEdits.get(Number(row.dataset.skRow))?.length ?? 0
+    const [pill, back, open] = row.children
+    pill.hidden = back.hidden = !steps
+    pill.textContent = steps ? tn(steps, '{n} change in the sketch', '{n} changes in the sketch') : ''
+    back.disabled = open.disabled = Boolean(busy)
+  }
   showAddFeature()
   // Asking for a change in words: only with an AI model set up; without one, the way to set one up.
   const llm = state?.settings?.llm
@@ -1366,6 +1380,8 @@ async function showTree(job) {
   }
   const key = `${job.id}/${job.finished}`
   if (tree?.key === key) return
+  // Another part, or this one as changed: what was drawn on the last is made, or let go. A change refused keeps it, to be put right.
+  if (tree?.jobId !== job.id || !job.error) sketchEdits.clear()
   if (tree?.jobId !== job.id) liveShown(null)
   tree = { key, jobId: job.id, busy: false }
   let data
@@ -1397,9 +1413,27 @@ $('#d-tree').addEventListener('input', (e) => {
 })
 $('#t-discard').onclick = () => {
   for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
+  sketchEdits.clear()
   trackChanges()
   liveChanged()
 }
+// A sketch drawn on (ROADMAP C4; sketcher.js): its steps kept here with the numbers changed, until Update the part.
+$('#t-features').addEventListener('click', (e) => {
+  const open = e.target.closest('[data-sk-open]')
+  const back = e.target.closest('[data-sk-back]')
+  if (back) {
+    sketchEdits.delete(Number(back.dataset.skBack))
+    trackChanges()
+    liveChanged()
+  }
+  if (!open || !tree?.data) return
+  const id = Number(open.dataset.skOpen)
+  const f = tree.data.tree.features.find((x) => x.id === id)
+  const ops = sketchEdits.get(id) ?? []
+  // Dimensions typed in the list go in with it, as its first steps.
+  const typed = ops.length ? [] : [...document.querySelectorAll(`#d-tree input[data-type="dimension"][data-sketch="${id}"]`)].filter((i) => i.value.trim() !== i.dataset.orig && Number(i.value) > 0)
+  openSketch({ job: tree.jobId, sketch: id, name: f.name, T: detail?.result?.tolerance?.T ?? 0.1, ops, first: typed.flatMap((i) => (f.dimensions.find((d) => d.id === Number(i.dataset.id))?.relation ? [dimensionStep(f.dimensions.find((d) => d.id === Number(i.dataset.id)).relation, Number(i.value))] : [])) })
+})
 async function sendTree(body, errorBox = '#t-error') {
   const jobId = tree?.jobId
   if (!jobId) return
@@ -1471,6 +1505,19 @@ initCalibration({ api, state: () => state, refresh: () => refresh() })
 initChoices({ api, state: () => state, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
 initVersions({ api, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
 initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })
+initSketcher({
+  api,
+  ask,
+  editsWith: (sketch, ops) => [...treeEdits().filter((e) => e.sketch !== sketch), ...(ops.length ? [{ type: 'sketch', sketch, ops }] : [])],
+  keep: (sketch, ops) => {
+    if (ops.length) sketchEdits.set(sketch, ops)
+    else sketchEdits.delete(sketch)
+  },
+  closed: () => {
+    trackChanges()
+    liveChanged(0)
+  },
+})
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })
@@ -3536,6 +3583,7 @@ const GUIDE = [
   [mark('Scanning for a good result'), mark('Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick "These scans are one part, scanned in pieces". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.')],
   [mark('Drop a scan, say what it is for'), mark('Drop an STL, PLY, OBJ, 3MF or a point cloud. "What is it for?" sets the file each part leads with: a STEP to edit in CAD, a 3MF to print, a check against its CAD part, or the outline to cut from sheet. Drop a STEP of the part with the scan, and the scan is checked against it instead of modelled.')],
   [mark('Good match, Close, Needs a look'), mark('The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred.')],
+  [mark('Changing a sketch'), mark('Under Features, “Edit the sketch” beside a sketch (Engineer) opens its lines, arcs and circles over the scan’s cut, green where it lies within the tolerance. Drag them, draw new ones, trim, round corners, put a piece on the scan, give relations and dimensions. Done keeps it with the other changes until “Update the part”.')],
   [mark('Trying numbers live'), mark('Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.')],
   [mark('Changing the part'), mark('Under Features every number can be changed: "Try it first" measures what it does to the fit and keeps nothing, "Update the part" makes it. Add a round, a chamfer or a hole there by picking on the part. With an AI model set up, "Ask for a change" takes it in your words. "Back to the part as built" undoes every change.')],
   [mark('Telling the app what the scan cannot'), mark('Hints, in the 3D view: a feature said in words ("a Ø8 bore, through"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box, leaves out what you brush or lasso over (putty, a clamp), and smooths it. Both are used by the next build.')],

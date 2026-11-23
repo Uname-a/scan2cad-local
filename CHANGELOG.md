@@ -7,6 +7,25 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A sketch editor over the scan's cut.** Features → Edit the sketch
+  (Engineer) opens a sketch's lines, arcs, circles and curves on its sheet, the
+  scan cut there behind them: green within the tolerance, red off it. Drag
+  points and pieces, draw lines, rectangles, circles and arcs, trim, round a
+  corner, put a piece on the scan's cut, give and let go of relations and
+  dimensions, undo and redo. Each step is solved in well under a second, and
+  Check the part measures the whole part against the scan. Done keeps it with
+  the other changes until Update the part; Live shows it in 3D.
+  - Rounding a corner moves a side's length to the corner, as a drawing
+    dimensions it, so the outline keeps its size.
+  - A step that cannot be solved, or would leave a piece with no size, is
+    refused with the reason.
+  - The cut's height is the sketch's own, or a little off it where the scan
+    follows the sketch better there (a sketch lying on a face); it can be set.
+  - Needs Banana Scan 5ed1670: a piece moved by hand stays where it was put. It
+    also solves a sketch's separate pieces apart, so a plate with 160 holes is
+    sketched in seconds where its sketch was refused, and a drilled hole's cut
+    is one circle.
+
 - **Numbers changed live against the scan.** Features → Live (Engineer) keeps
   the part open in the engine: each number changed shows in the 3D view in its
   colours against the scan, with the fit before and after, in a few seconds (a

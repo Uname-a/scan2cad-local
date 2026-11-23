@@ -808,6 +808,41 @@
   </form>
 </dialog>
 
+<!-- A sketch of the part on its sheet, over the scan's cut (ROADMAP C4; sketcher.js). -->
+<dialog id="sk-dlg" class="sk-dlg" aria-labelledby="sk-name">
+  <header class="sk-head">
+    <h2 id="sk-name"></h2>
+    <span class="sk-tools" role="toolbar" aria-label="Drawing tools">
+      <button type="button" class="small" data-sk-tool="select" aria-pressed="true" title="Select (S)">Select</button>
+      <button type="button" class="small" data-sk-tool="line" aria-pressed="false" title="Line (L)">Line</button>
+      <button type="button" class="small" data-sk-tool="rectangle" aria-pressed="false" title="Rectangle (R)">Rectangle</button>
+      <button type="button" class="small" data-sk-tool="circle" aria-pressed="false" title="Circle (C)">Circle</button>
+      <button type="button" class="small" data-sk-tool="arc" aria-pressed="false" title="Arc through three points (A)">Arc</button>
+      <button type="button" class="small" data-sk-tool="trim" aria-pressed="false" title="Trim (T)">Trim</button>
+    </span>
+    <button type="button" id="sk-undo" class="small ghost" title="Undo (Ctrl + Z)">Undo</button>
+    <button type="button" id="sk-redo" class="small ghost" title="Redo (Ctrl + Y)">Redo</button>
+    <button type="button" id="sk-fit" class="small ghost" title="The whole sketch in view (F)">Fit</button>
+    <label class="row small" title="How far along the sheet's normal the scan is cut">Cut at <input type="number" id="sk-offset" class="num" step="0.5" value="0"> mm</label>
+    <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" class="num" min="0" step="0.5"> mm</label>
+  </header>
+  <div class="sk-body">
+    <svg id="sk-sheet" class="sk-sheet" role="img" aria-label="The sketch over the scan's cut" tabindex="0"></svg>
+    <aside id="sk-side" class="sk-side"></aside>
+  </div>
+  <footer class="sk-foot">
+    <span class="sk-key"><i class="sk-k-within"></i> within tolerance <i class="sk-k-off"></i> off <i class="sk-k-far"></i> not of this sketch</span>
+    <span id="sk-grid" class="dim small"></span>
+    <p class="dim small" id="sk-hint"></p>
+    <p class="live small" role="status"><span class="spin" id="sk-busy" hidden></span><span id="sk-say"></span></p>
+    <span class="acts">
+      <button type="button" id="sk-check" class="ghost" title="Build the part with the sketch as it stands and measure it against the scan; nothing is kept">Check the part</button>
+      <button type="button" id="sk-cancel" class="ghost">Cancel</button>
+      <button type="button" id="sk-done" class="primary" title="Keep these changes with the part's others, until Update the part">Done</button>
+    </span>
+  </footer>
+</dialog>
+
 <dialog id="ask-dlg" class="ask-dlg">
   <form method="dialog">
     <p id="ask-text"></p>

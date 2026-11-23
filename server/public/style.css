@@ -260,6 +260,35 @@ body.live-on .d-head { position: static; }
 body:not(.live-on) #v-live, body.live-on #t-live-box { display: none; }
 body.live-on #v-note, body.live-on #v-dev-stats, body.live-on .viewer-wrap > .vbar .vtools { display: none; }
 @media (max-height: 560px) { body.live-on .viewer-wrap { position: static; } }
+/* The sketch editor (sketcher.js): the sheet, what is picked beside it. */
+.sk-dlg { width: 96vw; max-width: none; height: 94vh; max-height: none; }
+.sk-dlg[open] { display: flex; flex-direction: column; }
+.sk-head, .sk-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) var(--s4); }
+.sk-head { border-bottom: 1px solid var(--line); } .sk-foot { border-top: 1px solid var(--line); }
+.sk-head h2 { margin: 0; } .sk-foot p { margin: 0; }
+/* What is said under the sheet keeps its room: the sheet must not move as it comes and goes. */
+.sk-foot #sk-hint { flex: 1 1 45%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sk-foot .live { flex: 1 1 50%; min-width: 0; height: 3em; overflow: auto; } .sk-foot .acts { margin-left: auto; display: flex; gap: var(--s2); }
+.sk-head .num { width: 5.5em; }
+.sk-tools { display: inline-flex; gap: 4px; flex-wrap: wrap; } .sk-tools [aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+.sk-body { flex: 1; min-height: 0; display: flex; }
+.sk-sheet { flex: 1; min-width: 0; min-height: 0; background: var(--bg); touch-action: none; cursor: default; }
+.sk-sheet.sk-drawing { cursor: crosshair; }
+.sk-sheet path { fill: none; vector-effect: non-scaling-stroke; }
+.sk-grid { stroke: var(--line); stroke-width: 1; opacity: .6; } .sk-axis { stroke: var(--dim); stroke-width: 1; }
+.sk-far { stroke: var(--dim); stroke-width: 1; opacity: .55; } .sk-within { stroke: var(--ok); stroke-width: 5; opacity: .4; } .sk-off { stroke: var(--bad); stroke-width: 5; opacity: .6; }
+.sk-piece { stroke: var(--ink); stroke-width: 1.6; } .sk-fitted { stroke: var(--accent); } .sk-loose { stroke: var(--measure); }
+.sk-proj { stroke: var(--hint-sym); } .sk-con { stroke-dasharray: 6 4; } .sk-piece.sk-picked { stroke: var(--piece); stroke-width: 3; }
+.sk-new { stroke: var(--piece); stroke-width: 1.6; stroke-dasharray: 4 3; }
+.sk-anchor { fill: var(--panel); stroke: var(--ink); stroke-width: 1.2; vector-effect: non-scaling-stroke; } .sk-anchor.sk-centre { opacity: .55; } .sk-anchor.sk-picked { fill: var(--piece); }
+.sk-dim { fill: var(--accent); text-anchor: middle; } .sk-driven { fill: var(--dim); } .sk-rel { fill: var(--dim); }
+.sk-side { width: 300px; flex: none; overflow: auto; padding: var(--s3) var(--s4); border-left: 1px solid var(--line); }
+.sk-sel, .sk-rels { list-style: none; margin: 0 0 var(--s2); padding: 0; } .sk-sel li { padding: 4px 0; }
+.sk-rels li { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: 3px 0; } .sk-rels .num { width: 6em; } .sk-rels .fval { display: inline-flex; align-items: center; gap: 6px; }
+.sk-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--s2); }
+.sk-key { font-size: var(--fs-xs); color: var(--dim); } .sk-key i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-left: 6px; }
+.sk-k-within { background: var(--ok); } .sk-k-off { background: var(--bad); } .sk-k-far { background: var(--dim); }
+.sk-row { margin-left: auto; display: inline-flex; gap: var(--s2); align-items: center; }
+@media (max-width: 700px) { .sk-body { flex-direction: column; } .sk-side { width: auto; max-height: 38%; border-left: 0; border-top: 1px solid var(--line); } }
 .live { display: flex; align-items: center; gap: 8px; }
 .live[hidden] { display: none; }
 .live .spin { flex: none; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }

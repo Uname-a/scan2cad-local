@@ -24,6 +24,9 @@ let livePart = null
 let seq = 0
 let timer = null
 let said = null
+/** The session being opened, for whoever waits for it, and why the last one ended. */
+let opening = null
+let why = null
 
 export function initLive(given) {
   app = given
@@ -58,7 +61,9 @@ function say(text, { busy = false } = {}) {
 const pct = (x) => (x?.withinT == null ? '?' : x.withinT)
 const now = () => t('Live: {pct} % of the scan is within ±{T} mm. Change a number and the part follows; nothing is kept until you update it.', { pct: pct(said?.before), T: said?.T })
 
-async function start() {
+const start = () => (opening = open())
+
+async function open() {
   if (!shown) return
   const id = shown
   jobId = id
@@ -78,11 +83,12 @@ async function start() {
 }
 
 /** The session is over, for a reason to say: the switch off, the kept part back. */
-function stopped(why) {
+function stopped(because) {
+  why = because
   forget()
   $('#t-live').checked = false
   app.changed()
-  say(why)
+  say(because)
 }
 
 function forget() {
@@ -107,6 +113,26 @@ export function liveChanged(wait = SETTLE_MS) {
   if (!ready) return
   clearTimeout(timer)
   timer = setTimeout(tryNow, wait)
+}
+
+/** The part open in the engine, Live switched on for it: for the sketch editor (sketcher.js). Throws with why it cannot be. */
+export async function liveOpen() {
+  if (ready) return
+  why = null
+  if (!jobId) {
+    $('#t-live').checked = true
+    livePart = shown
+    app.changed()
+    start()
+  }
+  await opening
+  if (!ready) throw new Error(why ?? t('The live view has ended.'))
+}
+
+/** Edits measured against the scan, nothing shown: the server's answer. */
+export function liveFit(edits) {
+  clearTimeout(timer)
+  return post(jobId, { action: 'try', edits, seq: ++seq })
 }
 
 async function tryNow() {

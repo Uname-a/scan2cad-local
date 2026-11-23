@@ -224,7 +224,12 @@ agent tools and the command line. Nothing is taken out of Engineer.
 - **C4 · A sketch editor · Engineer · L · P2.** The section and its fitted
   lines over the scan's cut, draggable, with constraints (scan2stl's Edit
   lines, Design X's mesh sketch); today a sketch's numbers can be changed but
-  not its pieces.
+  not its pieces. **Done (23 November):** Features → Edit the sketch
+  (sketcher.js, sketchmath.js; server sketchedit.js): the steps solved by
+  Banana Scan with the features above held back, 20–100 ms each, played again
+  in the same order when the part is updated. Pinned at Banana
+  Scan 5ed1670, where a moved piece stays where it was put. Not yet: splines
+  drawn by hand, construction lines, sketches on new planes.
 - **C5 · Versions of a part · Both · M · P2.** Every change kept as a version:
   a list, back to any, two side by side (the compare view exists for runs).
   **Done (23 November):** kept before each change and each build (versions.js),
@@ -334,7 +339,7 @@ already answers, and what it does not is in the list above.
 | | Design X | QuickSurface | Revo Design | scan2stl | Scan2CAD Local 0.10.0 |
 |---|---|---|---|---|---|
 | Regions / primitives from the scan | yes | yes | yes | — | engine, not shown (A1) |
-| Sketch from a section, auto-fitted | yes | yes | Pro | flat parts | yes, automatic; editing numbers only (C4) |
+| Sketch from a section, auto-fitted | yes | yes | Pro | flat parts | yes, automatic; its pieces edited over the cut |
 | Mesh sketch in 3D | higher tiers | yes | Pro | — | no |
 | Auto surfacing of organic shapes | yes | yes | yes | — | engine, partial (A6) |
 | Patterns, mirror | yes | yes | Pro | repeats for repair | named, not built (A2) |
@@ -365,7 +370,7 @@ against the program itself before relying on it.
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
-   off), A3, B5, A4, A5, B2, B4, C7, C5, C3, and B6 and D2 from phase 3.
+   off), A3, B5, A4, A5, B2, B4, C7, C5, C3, C4, and B6 and D2 from phase 3: phase 2 is done.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,

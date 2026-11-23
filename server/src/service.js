@@ -1269,7 +1269,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return send(res, 400, { error: err.message })
       }
     }
-    // A finished part's numbers tried live (live.js, ROADMAP C3): { action: start | try | stop, edits, seq }.
+    // A finished part's numbers tried live (live.js, ROADMAP C3): { action: start | try | stop, edits, seq };
+    // a sketch of it changed over the scan's cut (ROADMAP C4): { action: sketch, sketch, ops, seq, cut: { offset } }.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/live$/)
     if (mm && m === 'POST') {
       const b = await readJson(req)
@@ -1278,6 +1279,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       try {
         if (b.action === 'start') return send(res, 200, await live.start(id))
         if (b.action === 'try') return send(res, 200, await live.try(id, b.edits, b.seq))
+        if (b.action === 'sketch') return send(res, 200, await live.sketch(id, b))
         if (b.action === 'stop') return send(res, 200, { ok: await live.stop(id) })
         throw new Error('Say start, try or stop.')
       } catch (err) {

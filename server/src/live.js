@@ -24,6 +24,7 @@ import { applyEdits, brokenBy, brokenWords, planEdits, readModel } from './model
 import { closedSolid, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
 import { measureLiveApart } from './scanwork.js'
+import { checkOps, followed, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
 
 /** A finished part's statuses a session may be opened on. */
@@ -31,6 +32,8 @@ const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 /** How long a change is given to build a solid before it is said to leave none. */
 const SOLID_MS = 2000
 const LIVE_DIR = 'live'
+/** Where the scan's cut on a sketch's plane does not follow it — it lies on a face of the part — the cut is taken this far off it, mm: where it follows it most. */
+const CUT_AT = [0.3, -0.3, 1, -1]
 
 /** A refusal with a code the page reads: 'ended' (no session, or another part's), 'busy' (the engine is wanted elsewhere). */
 export class LiveError extends Error {
@@ -50,7 +53,7 @@ export class LiveTry {
     this.log = log
     this.busy = busy
     this.steps = { waitForBodies, measure: measureLiveApart, readModel, applyEdits, ...steps }
-    /** { id, dir, T, tree, mark, before, abort, latest } */
+    /** { id, dir, T, project, tree, mark, before, abort, latest, sheet: the sketch being changed or null, sheetLatest } */
     this.session = null
     /** The engine's work, one step after another. */
     this.work = Promise.resolve()
@@ -113,6 +116,7 @@ export class LiveTry {
       // A page opened again counts its tries from one.
       const s = this.session
       s.latest = 0
+      s.sheetLatest = 0
       return this.#then(s, () => ({ T: s.T, before: s.before }))
     }
     await this.stop()
@@ -128,20 +132,16 @@ export class LiveTry {
     if (result.broken?.files) throw new LiveError('gone', 'A replacement piece is not shown live: try the change first instead.')
     const T = result.tolerance?.T
     if (!(T > 0)) throw new LiveError('gone', 'This part has no tolerance to measure by.')
-    const s = { id, dir, T, project, tree: null, mark: null, before: null, abort: new AbortController(), latest: 0 }
+    const s = { id, dir, T, project, tree: null, mark: null, before: null, abort: new AbortController(), latest: 0, sheet: null, sheetLatest: 0 }
     this.session = s
     this.#clean(dir)
     return this.#then(s, async () => {
       const { call } = this.#calls(s)
       try {
         await this.engine.ensurePage()
-        await call('session_reset', { discard: true })
-        await call('project_load', { path: project, discard: true })
-        await this.steps.waitForBodies(call, { log: () => {}, signal: s.abort.signal })
+        await this.#load(s)
         s.tree = await this.steps.readModel(call)
         s.before = await this.#score(s)
-        s.mark = (await call('history_checkpoint', {}))?.json?.checkpoint
-        if (!s.mark) throw new Error('The engine keeps no checkpoint of the part.')
       } catch (err) {
         if (this.session === s) this.session = null
         this.#clean(dir)
@@ -150,6 +150,111 @@ export class LiveTry {
       this.log(`Live: ${job.name} is open`)
       return { T, before: s.before }
     })
+  }
+
+  /** The part as saved, opened in the engine, and a checkpoint of it. */
+  async #load(s) {
+    const { call } = this.#calls(s)
+    s.sheet = null
+    await call('session_reset', { discard: true })
+    await call('project_load', { path: s.project, discard: true })
+    await this.steps.waitForBodies(call, { log: () => {}, signal: s.abort.signal })
+    const mark = (await call('history_checkpoint', {}))?.json?.checkpoint
+    if (!mark) throw new Error('The engine keeps no checkpoint of the part.')
+    s.mark = mark
+  }
+
+  /** The part as saved again: back to its checkpoint, or opened afresh where the engine's history no longer reaches it. */
+  async #asSaved(s) {
+    const { tryCall } = this.#calls(s)
+    s.sheet = null
+    if (!(await tryCall('history_restore', { checkpoint: s.mark }))) await this.#load(s)
+  }
+
+  /**
+   * A sketch of the part as saved, changed by `ops` (sketchedit.js), the list whole each time: what it holds already is
+   * kept, a shorter list is an undo. The features above it are held back, so a step is a solve and no more. Returns
+   * { seq, sheet, applied: how many steps stand }, and refused { at, why } where a step could not be made;
+   * { seq, superseded: true } where a later one was asked for meanwhile. cut: the scan's too, at an offset.
+   */
+  async sketch(id, { sketch, ops = [], seq, cut }) {
+    const s = this.#of(id)
+    if (!Number.isInteger(seq) || seq < 1) throw new LiveError('bad', 'A try needs its number.')
+    checkOps(ops)
+    s.sheetLatest = seq
+    return this.#then(s, async () => {
+      if (seq !== s.sheetLatest) return { seq, superseded: true }
+      const { call } = this.#calls(s)
+      if (s.sheet?.id !== sketch) await this.#openSheet(s, sketch)
+      const same = (i) => JSON.stringify(s.sheet.done[i].op) === JSON.stringify(ops[i])
+      let keep = 0
+      while (keep < s.sheet.done.length && keep < ops.length && same(keep)) keep++
+      if (keep < s.sheet.done.length) await this.#backTo(s, keep)
+      let refused = null
+      for (let i = keep; i < ops.length; i++) {
+        try {
+          await this.#step(s, ops[i])
+        } catch (err) {
+          if (err.code === 'cancelled' || s.abort.signal.aborted) throw err
+          refused = { at: i, why: err.message.replace(/^[a-z_]+: /, '') }
+          break
+        }
+      }
+      const f = (await call('reverse_feature_list', { feature: sketch, detail: 'full' })).json
+      return { seq, sheet: sheetOf(f, s.sheet.done.at(-1)?.answer), applied: s.sheet.done.length, ...(refused ? { refused } : {}), ...(cut ? { cut: await this.#cut(s, cut.offset) } : {}) }
+    })
+  }
+
+  /** A step on the sketch open, and a checkpoint after it; one that leaves a piece no size is taken back and refused. */
+  async #step(s, op) {
+    const { call } = this.#calls(s)
+    const sheet = s.sheet
+    const answer = await playOp(call, sheet.id, op)
+    const gone = vanished((await call('reverse_feature_list', { feature: sheet.id, detail: 'full' })).json?.sketch).filter((id) => !sheet.none.includes(id))
+    if (gone.length) {
+      await this.#backTo(s, sheet.done.length)
+      throw new Error(`It would leave piece ${gone.join(', ')} without any size.`)
+    }
+    s.sheet.done.push({ op, answer, mark: (await call('history_checkpoint', {}))?.json?.checkpoint })
+  }
+
+  /** A sketch opened: the part as saved, the rollback bar just under it. */
+  async #openSheet(s, sketch) {
+    await this.#asSaved(s)
+    const { call } = this.#calls(s)
+    const f = (await call('reverse_feature_list', { feature: sketch, detail: 'full' })).json
+    if (f?.kind !== 'sketch' || !f.sketch) throw new LiveError('gone', 'There is no such sketch in this part.')
+    await call('reverse_feature_rollback', { after: sketch, detail: 'none' })
+    const mark = (await call('history_checkpoint', {}))?.json?.checkpoint
+    s.sheet = { id: sketch, plane: f.plane, pieces: f.sketch.entities ?? [], mark, done: [], none: vanished(f.sketch) }
+  }
+
+  /** The first `n` steps of the sketch only: back to the checkpoint after them, or played again where it is gone. */
+  async #backTo(s, n) {
+    const { tryCall } = this.#calls(s)
+    const kept = s.sheet.done.slice(0, n)
+    if (await tryCall('history_restore', { checkpoint: kept.at(-1)?.mark ?? s.sheet.mark })) {
+      s.sheet.done = kept
+      return
+    }
+    await this.#openSheet(s, s.sheet.id)
+    for (const { op } of kept) await this.#step(s, op)
+  }
+
+  /** The scan cut on the sketch's plane, or that far along its normal; null: on it, or a little off it where it follows the sketch better by a fifth. */
+  async #cut(s, offset) {
+    const { call } = this.#calls(s)
+    if (offset !== null && !Number.isFinite(offset)) throw new LiveError('bad', 'The cut needs its height.')
+    const cut = async (at) => ({ offset: at, chains: await scanCut(call, s.sheet.plane, at) })
+    const on = await cut(offset ?? 0)
+    if (offset !== null) return on
+    let best = { ...on, follows: followed(s.sheet.pieces, on.chains) }
+    for (const at of best.follows > 0.8 ? [] : CUT_AT) {
+      const c = await cut(at)
+      const follows = followed(s.sheet.pieces, c.chains)
+      if (follows > best.follows + (best.offset === 0 ? 0.2 : 0)) best = { ...c, follows }
+    }
+    return { offset: best.offset, chains: best.chains }
   }
 
   /**
@@ -163,8 +268,8 @@ export class LiveTry {
     s.latest = Math.max(s.latest, seq)
     return this.#then(s, async () => {
       if (seq < s.latest) return { seq, superseded: true }
-      const { call, tryCall } = this.#calls(s)
-      const back = () => tryCall('history_restore', { checkpoint: s.mark })
+      const { call } = this.#calls(s)
+      const back = () => this.#asSaved(s)
       let plan
       try {
         plan = planEdits(s.tree, edits)

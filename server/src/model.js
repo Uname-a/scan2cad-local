@@ -7,6 +7,7 @@
 // A number driven by an expression (a parameter by name) is shown with the
 // expression and edited through the parameter, never overwritten.
 
+import { checkOps, opsWords, playOps } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
 
 /** The dimensions a sketch can carry, and their units. */
@@ -157,7 +158,7 @@ export function summarizeModel(brief, full, parameters) {
       const entities = f.sketch.entities ?? []
       row.dimensions = (f.sketch.constraints ?? [])
         .filter((c) => DIMENSION_KINDS[c.kind])
-        .map((c) => ({ id: c.id, kind: c.kind, label: dimensionLabel(c, entities), value: round(c.value), unit: DIMENSION_KINDS[c.kind], ...(c.expr ? { expr: c.expr } : {}), editable: !c.expr }))
+        .map((c) => ({ id: c.id, kind: c.kind, label: dimensionLabel(c, entities), value: round(c.value), unit: DIMENSION_KINDS[c.kind], relation: c, ...(c.expr ? { expr: c.expr } : {}), editable: !c.expr }))
     }
     return row
   })
@@ -243,6 +244,7 @@ export function planEdits(tree, edits) {
   const params = []
   const features = []
   const sketches = new Map()
+  const sheets = []
   const adds = []
   for (const e of edits) {
     if (e?.type === 'parameter') {
@@ -269,6 +271,20 @@ export function planEdits(tree, edits) {
         if (!sketches.has(f.id)) sketches.set(f.id, { id: f.id, name: f.name, dimensions: [] })
         sketches.get(f.id).dimensions.push({ id: d.id, label: d.label, value })
       }
+    } else if (e?.type === 'sketch') {
+      // A sketch changed piece by piece (sketchedit.js): its steps, played in order.
+      const f = tree.features.find((x) => x.id === e.sketch && x.kind === 'sketch')
+      if (!f) problems.push(`No sketch ${e.sketch}.`)
+      else if (sheets.some((s) => s.id === f.id)) problems.push(`${f.name}: changed twice.`)
+      else if (f.status === 'rolled back') problems.push(`${f.name}: it is rolled back.`)
+      else {
+        try {
+          if (checkOps(e.ops).length) sheets.push({ id: f.id, name: f.name, ops: e.ops })
+          else problems.push(`${f.name}: nothing changed.`)
+        } catch (err) {
+          problems.push(`${f.name}: ${err.message}`)
+        }
+      }
     } else if (e?.type === 'add') {
       // A feature added by hand (the results page's Add a feature): a round or chamfer on the edge through a point, a hole into the face at it.
       const at = Array.isArray(e.at) && e.at.length === 3 && e.at.every(Number.isFinite) ? e.at.map(Number) : null
@@ -281,8 +297,9 @@ export function planEdits(tree, edits) {
       else adds.push({ kind: e.kind, at, size, depth, name: addName(tree, e.kind, size, adds) })
     } else problems.push('An unknown kind of change.')
   }
+  for (const s of sheets) if (sketches.has(s.id)) problems.push(`${s.name}: change its dimensions in the sketch or in the list, not in both.`)
   if (problems.length) throw new Error(problems.join(' '))
-  return { params, features, sketches: [...sketches.values()], adds }
+  return { params, features, sketches: [...sketches.values()], sheets, adds }
 }
 
 /**
@@ -310,6 +327,15 @@ export async function applyEdits(call, plan) {
       done.push(`${f.name}: ${d.label} ${d.value}`)
     }
     await call('reverse_feature_update', { feature: s.id, set: { sketch } })
+  }
+  for (const s of plan.sheets ?? []) {
+    try {
+      await playOps(call, s.id, s.ops)
+    } catch (err) {
+      if (err.code === 'cancelled') throw err
+      throw new Error(`${s.name}: ${err.message}`, { cause: err })
+    }
+    done.push(`${s.name}: ${opsWords(s.ops)}`)
   }
   // Features added by hand, on the part's one closed body: a round or chamfer on the edge passing within 1 mm of the
   // point, a hole square into the flat face the point is on. One the kernel will not build is taken off and said.

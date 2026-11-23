@@ -48,7 +48,9 @@ test('the tree: key numbers, what drives them, the sketches’ dimensions, the p
   assert.equal(byId[7].message, 'Edge 4 is gone.')
   assert.equal(byId[8].label, 'diameter')
   assert.equal(byId[15].value, undefined)
-  assert.deepEqual(byId[1].dimensions, [
+  // Each with its relation whole, for the sketch editor (a number typed goes in as a step).
+  assert.deepEqual(byId[1].dimensions.map((d) => d.relation.id), [35, 36])
+  assert.deepEqual(byId[1].dimensions.map(({ relation: _relation, ...d }) => d), [
     { id: 35, kind: 'length', label: 'length of line 3', value: 14.1965, unit: 'mm', editable: true },
     { id: 36, kind: 'radius', label: 'radius of arc 4', value: 2, unit: 'mm', expr: 'r1', editable: false },
   ])

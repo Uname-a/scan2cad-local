@@ -307,6 +307,20 @@ body[data-level="simple"] .vtools [data-tool].borrowed:not([hidden]) { display: 
 .viewer { height: max(340px, calc(100vh - 330px)); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); overflow: hidden; touch-action: none; }
 .viewer canvas { display: block; width: 100%; height: 100%; }
 .viewer.placing { cursor: crosshair; outline: 2px solid var(--accent); outline-offset: -2px; }
+.viewer { position: relative; }
+.viewer.marking { cursor: crosshair; outline: 2px solid var(--hint-ignore); outline-offset: -2px; }
+.viewer.marking:focus-visible { outline: 3px solid var(--accent); }
+.viewer .lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.viewer .lasso polygon { fill: rgb(255 45 85 / 0.12); stroke: #ff2d55; stroke-width: 2; stroke-dasharray: 5 3; }
+.viewer .lasso.back polygon { fill: rgb(43 138 62 / 0.14); stroke: #2b8a3e; }
+.marks { flex-basis: 100%; gap: var(--s2) var(--s3); }
+.marks button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.marks input[type="range"] { width: 9em; padding: 0; }
+.marks output { min-width: 4.5em; font-variant-numeric: tabular-nums; }
+/* A line of its own: a count that grew into a new line mid-stroke would move the view under the brush. */
+#mk-count { flex-basis: 100%; min-height: 1.4em; }
+#mk-count:empty { display: none; }
+#mk-count.bad-text { font-weight: 600; }
 .viewer-wrap > p { margin: 0; }
 #v-dev-stats:empty, #v-pick:empty, #v-note:empty { display: none; }
 .legend { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px var(--s4); }

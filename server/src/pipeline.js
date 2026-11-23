@@ -21,7 +21,7 @@ import { draftWalls } from './walldraft.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
-import { angleCheckApart, bandSharesApart, localScatterApart, openScanApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
@@ -38,6 +38,7 @@ import { partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
 import { SMOOTH, boxCuts, boxInRun, describeBox } from './prepare.js'
+import { describeMarked, leaveOutMarked } from './marks.js'
 import { checkScan } from './scancheck.js'
 import { describePieces, mergePieces, piecesOf } from './pieces.js'
 import { densifySparse } from './densify.js'
@@ -389,6 +390,8 @@ async function runJob(job, ctx) {
   if (!scanFile) throw new Error('No scan in the job: drop an STL, PLY, OBJ or 3MF exported from Revo Scan.')
   result.scanFile = path.basename(scanFile)
   log(`Scan: ${result.scanFile}`)
+  // The scan's own files, which marks made on it belong to (marks.js): before any copy of them is made.
+  const markFiles = picked.cloud && !picked.mesh ? [picked.cloud] : pieces.length > 1 ? [...pieces] : [scanFile]
 
   // The scanner's own scale error (calibration.js): a scale per axis goes into a copy of the files, before
   // anything opens them; one scale for every direction goes in with scan_scale, once the scan is whole.
@@ -535,6 +538,18 @@ async function runJob(job, ctx) {
     }
   }
   removeCalibrated(job.dir)
+
+  // What the person brushed away (marks.js): gone before anything is read off the scan, measured against or modelled.
+  const left = await leaveOutMarked({ dir: job.dir, files: markFiles, prepare: job.prepare, mmPer, stretch, triangles: result.scan?.triangles, call, tryCall, log, signal, work: markPointsApart })
+  if (left?.dropped) {
+    result.marksDropped = true
+    result.warnings.push(left.dropped)
+    log(left.dropped)
+  } else if (left?.points) {
+    result.marked = left
+    result.prep.push(describeMarked(left))
+    if (result.scan && left.left) result.scan = { ...result.scan, triangles: left.left }
+  }
 
   // ---- inspect
   stage('inspect', 12)

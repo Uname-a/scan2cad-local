@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { OrbitControls } from './vendor/three/OrbitControls.js'
 import { STLLoader } from './vendor/three/STLLoader.js'
 import { DEFAULT_STYLE, VIEWS, dragAction, styleName, styleOf } from './navstyles.js'
+import { createMarkLayer } from './marklayer.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 
 const css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
@@ -69,8 +70,12 @@ export function createViewer(el) {
   const MEASURE = '#d6336c'
   // The box Prepare the scan keeps: drawn while it is set.
   let clipBox = null
+  // The brush and the lasso (marklayer.js): made on first use; over the scan and the part while shown.
+  let markLayer = null
+  let marking = false
 
   const draw = () => {
+    markLayer?.beforeDraw()
     sun.position.copy(camera.position)
     renderer.render(scene, camera)
   }
@@ -266,6 +271,8 @@ export function createViewer(el) {
       o.geometry.computeBoundingBox()
       box.union(o.geometry.boundingBox)
     }
+    const marked = markLayer?.bounds()
+    if (marked) box.union(marked)
     return box
   }
 
@@ -368,6 +375,7 @@ export function createViewer(el) {
     clearInferred()
     clearMeasures()
     clearClip()
+    markLayer?.drop()
     for (const o of [model, points, marker, piece]) {
       if (!o) continue
       group.remove(o)
@@ -717,10 +725,21 @@ export function createViewer(el) {
     },
     setVisible(v) {
       this.visible = v
-      if (model) model.visible = v.model
-      if (piece) piece.visible = v.model
-      if (points) points.visible = v.scan
+      if (model) model.visible = v.model && !marking
+      if (piece) piece.visible = v.model && !marking
+      if (points) points.visible = v.scan && !marking
       draw()
+    },
+    /** The brush and the lasso's layer (marklayer.js), made on first use. */
+    marks() {
+      markLayer ??= createMarkLayer({ el, camera, renderer, group, draw, scanColour: () => css('--scan', '#d4a017') })
+      return markLayer
+    },
+    /** The scan's points to mark shown in place of the part and the scan, or put away. */
+    setMarking(on) {
+      marking = on
+      markLayer?.show(on)
+      this.setVisible(this.visible ?? { model: true, scan: true })
     },
     /** The view as it is now, drawn at once onto a canvas of its own (its background left clear, for the page's colour under it). */
     snapshot() {
@@ -737,6 +756,7 @@ export function createViewer(el) {
       cancelAnimationFrame(frame)
       sizer.disconnect()
       clear()
+      markLayer?.dispose()
       controls.dispose()
       renderer.dispose()
       renderer.domElement.remove()

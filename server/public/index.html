@@ -305,6 +305,21 @@
           </span>
           <label class="row">Smooth <select id="pp-smooth"><option value="none">no</option><option value="light">lightly</option><option value="medium">more</option></select></label>
           <label class="row">Fill holes under <input type="number" class="num" id="pp-fill" min="0" max="100" step="1" placeholder="as set"> mm</label>
+          <!-- What is not the part, brushed away (marks.js, marklayer.js): the scan's points marked, and left out of the next run. -->
+          <div class="marks row wrap" id="pp-marks" role="group" aria-label="Brush away what is not the part">
+            <span>Leave out</span>
+            <button type="button" id="mk-brush" aria-pressed="false" title="Paint over putty, a clamp or a second part">Brush</button>
+            <button type="button" id="mk-lasso" aria-pressed="false" title="Draw round putty, a clamp or a second part">Lasso</button>
+            <span class="row wrap" id="mk-tools" hidden>
+              <select id="mk-mode" aria-label="What the brush and the lasso do"><option value="add">Mark to leave out</option><option value="back">Take back</option></select>
+              <label class="row" id="mk-size-wrap">Brush size <input type="range" id="mk-size" min="0" max="100" step="1" value="60"> <output id="mk-size-mm" for="mk-size"></output></label>
+              <label class="row" title="Off: only what you see. On: also what lies behind it, to the far side of the part."><input type="checkbox" id="mk-through"> Through the part</label>
+              <button type="button" id="mk-undo" class="ghost">Undo</button>
+              <button type="button" id="mk-clear" class="ghost">Clear</button>
+            </span>
+            <span id="mk-count" role="status"></span>
+            <span class="dim small note" id="mk-note" hidden></span>
+          </div>
           <button type="button" id="pp-apply">Apply and show</button>
           <span class="dim small note" id="pp-note"></span>
         </div>

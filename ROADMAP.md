@@ -161,7 +161,19 @@ agent tools and the command line. Nothing is taken out of Engineer.
   98.2 %, the same with the scan turned and the STEP moved 200 mm.
 - **B4 · Brush away what is not the part · Engineer · M · P2.** Prepare has a
   box; add a brush and a lasso to mark putty, clamps or a second part to leave
-  out (Banana Scan marks regions).
+  out (Banana Scan marks regions). **Done (23 November):** Prepare → Brush and
+  Lasso (marks.js, marklayer.js): what is seen or through the part, marking
+  or taking back, undo, clear, the share marked; kept with the job in the scan
+  file's coordinates and matched to each run's points by the nearest
+  (src/marks.js), which Banana Scan deletes by number before anything is read
+  off the scan (`mesh_delete_marked`), so alignment, modelling and scoring
+  never see them. The sample plate scanned with two lumps of putty: 91.9 % of
+  the scan within ±0.1 mm left in (the part 94.8 % on the true plate, 5.2 %
+  over its volume) and 100 % left out (100 %, 0.8 % over), as from the clean
+  scan (100 %, 0.7 % over). On a scan of 1.04 M triangles
+  (520,526 points) the page keeps its frames while brushing (median 6.9 ms, worst
+  28 ms, on an RTX 5070 Ti), a lasso takes 24 ms; the run takes 26 s more to
+  cut it on four cores. Checked on synthetic scans, on one machine.
 - **B5 · Shiny, dark and thin · Simple · S · P2.** The scan check already finds
   doubled skins and warps; add the common causes in plain words when a region is
   missing or noisy ("this face reads noisy: shiny? a light coat of spray helps")
@@ -318,7 +330,7 @@ against the program itself before relying on it.
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
-   off), A3, B5, A4, B2, and B6 and D2 (not yet run in Fusion) from phase 3.
+   off), A3, B5, A4, B2, B4, and B6 and D2 (not yet run in Fusion) from phase 3.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,

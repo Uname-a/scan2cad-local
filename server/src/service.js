@@ -48,6 +48,7 @@ import { storageReport } from './storage.js'
 import { part3mfEntries, partStl } from './calpart.js'
 import { checkReadings, newCalibrationId } from './calibration.js'
 import { calibrateApart } from './cloudwork.js'
+import { markViewApart } from './scanwork.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentSession, agentSessions, mcpSetup } from './external.js'
@@ -858,15 +859,31 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return send(res, 400, { error: err.message })
       }
     }
-    // Prepare the scan (prepare.js): { box, smooth, fillHolesMm, preview }.
+    // Prepare the scan (prepare.js): { box, smooth, fillHolesMm, marks (marks.js; left out: as they are, null: none), preview }.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/prepare$/)
     if (mm && m === 'POST') {
       try {
         const b = await readJson(req)
         return send(res, 200, jobs.summary(jobs.setPrepare(mm[1], b, { preview: b.preview === true })))
       } catch (err) {
-        return send(res, 400, { error: err.message })
+        return send(res, err.status ?? 400, { error: err.message })
       }
+    }
+    // The scan's points to brush over (marks.js), with what is marked so far: bytes (public/marks.js unpackPoints).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/mark-points$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      let view = null
+      try {
+        if (j.frame) view = await markViewApart(jobs.dirOf(j.id), j.frame)
+      } catch (err) {
+        syslog(`Points to mark: ${err.message}`)
+        return send(res, 500, { error: 'The scan’s points could not be read.' })
+      }
+      if (!view) return send(res, 404, { error: 'The scan’s points are not kept for this part: run it again, then mark them.' })
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': view.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+      return res.end(view)
     }
     // Hints on the scan (hints.js): POST one placed in the 3D view, DELETE one by its id.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/hints(?:\/([\w-]+))?$/)

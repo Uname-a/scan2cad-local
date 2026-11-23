@@ -61,7 +61,7 @@ export function boxInRun(prep, frame) {
 /** The settings as the page shows them, in a run's axes. */
 export function prepareInRun(prep, frame) {
   if (!prep) return null
-  return { box: boxInRun(prep, frame), smooth: prep.smooth ?? 'none', fillHolesMm: prep.fillHolesMm ?? null }
+  return { box: boxInRun(prep, frame), smooth: prep.smooth ?? 'none', fillHolesMm: prep.fillHolesMm ?? null, marks: prep.marks ? { marked: prep.marks.marked, of: prep.marks.of } : null }
 }
 
 const PLANE = ['YZ', 'XZ', 'XY'] // the plane square to x, y, z

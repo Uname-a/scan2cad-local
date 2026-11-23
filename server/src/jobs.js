@@ -22,6 +22,7 @@ const calibrationOf = (said, held) => {
 export const PURPOSES = ['cad', 'print', 'inspect', 'sheet']
 import { brokenOf } from './broken.js'
 import { makePrepare, prepareInRun } from './prepare.js'
+import { MARKS, MARK_POINTS, keepMarks } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
 import { checkRoom } from './disk.js'
 import { monthRefusal, monthSpend, recordSpend } from './cost.js'
@@ -78,7 +79,7 @@ export const CLEAN_DEFAULTS = { days: 30, transcripts: true, pictures: true, che
 const CLEANABLE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled'])
 const CHECKPOINT_FILES = ['checkpoint.json', 'checkpoint.bananascan']
 /** The readings the 3D view colours a part by (pipeline.js): without them the deviation view is empty. */
-const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply']
+const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', MARK_POINTS]
 
 /** The files (paths in the job folder, with /) that the kinds asked for would take from one job. */
 export function cleanableFiles(jobDir, kinds) {
@@ -592,7 +593,7 @@ export class JobStore {
    * the part in. It is used by the next run.
    */
   /**
-   * Prepare the scan (prepare.js): a box to keep, smoothing, holes to fill —
+   * Prepare the scan (prepare.js): a box to keep, smoothing, holes to fill, what was brushed away —
    * set in the axes the last run left the part in. preview: run again to the
    * axes check at once, so the person sees the scan as prepared before
    * anything is modelled.
@@ -602,7 +603,10 @@ export class JobStore {
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
     if (!job.frame) throw new Error('The scan is prepared in the 3D view: run the job first. Tick "Check the axes first" to stop before modelling, with the scan shown.')
-    job.prepare = makePrepare(input, job.frame)
+    const prepare = makePrepare(input, job.frame)
+    // The brush's marks (marks.js): as they were when the page says nothing of them, none for null.
+    const marks = input?.marks === undefined ? (job.prepare?.marks ?? null) : keepMarks(path.join(this.dir, id), input.marks)
+    job.prepare = marks ? { ...prepare, marks } : prepare
     job.prepareChanged = true
     if (!preview) {
       this.#save(job)
@@ -701,9 +705,10 @@ export class JobStore {
     if (!files.length) throw new Error('Its scans are no longer kept (cleaned up): drop the scan again to build it with another model.')
     checkRoom(this.dir, 2 * folderBytes(from), { what: 'a copy of its scans', free: this.free })
     const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', source: job.source })
-    Object.assign(again, { preset: job.preset ?? null, hideNames: job.hideNames ?? null, orientation: job.orientation, hints: structuredClone(job.hints ?? []), calipers: structuredClone(job.calipers ?? []), llm: provider === 'none' ? { provider: 'none' } : { provider, model: String(model ?? '').trim().slice(0, 200) }, againOf: id })
+    Object.assign(again, { preset: job.preset ?? null, hideNames: job.hideNames ?? null, orientation: job.orientation, hints: structuredClone(job.hints ?? []), calipers: structuredClone(job.calipers ?? []), prepare: job.prepare?.marks ? { box: null, smooth: 'none', fillHolesMm: null, marks: structuredClone(job.prepare.marks) } : null, llm: provider === 'none' ? { provider: 'none' } : { provider, model: String(model ?? '').trim().slice(0, 200) }, againOf: id })
     try {
       for (const f of files) fs.copyFileSync(path.join(from, f), path.join(this.dir, again.id, 'input', f))
+      if (again.prepare?.marks) fs.copyFileSync(path.join(this.dir, id, MARKS), path.join(this.dir, again.id, MARKS))
     } catch (err) {
       this.remove(again.id, { forever: true })
       throw new Error(`Its scans could not be copied: ${err.message}`, { cause: err })
@@ -902,6 +907,11 @@ export class JobStore {
       job.pending = undefined
       job.resume = false
       if (result.frame) job.frame = result.frame
+      // Marks of another scan than this one (marks.js): not used, and gone.
+      if (result.marksDropped && job.prepare?.marks) {
+        delete job.prepare.marks
+        keepMarks(path.join(this.dir, id), null)
+      }
       if (result.status === 'preview') {
         // A change tried first (pipeline.js runEdit): the part as it was, the change's effect kept beside it.
         Object.assign(job, stood, { preview: result.preview })

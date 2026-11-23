@@ -9,7 +9,8 @@
 import { FRONTIER, frontierOf, frontierFirst } from './frontier.js'
 import { POINTS, measure } from './measure.js'
 import { keyAction, MOUSE_STYLES, styleName } from './navstyles.js'
-import { t, tn, mark, loadLanguage, translatePage, pickLanguage, LANGUAGES } from './i18n.js'
+import { MAX_MARKED_SHARE, packBits, toBase64, unpackPoints } from './marks.js'
+import { t, tn, mark, language, loadLanguage, translatePage, pickLanguage, LANGUAGES } from './i18n.js'
 import { ask, notify, fail, menu } from './ui.js'
 import { initChoices, refreshCost, renderPresets, nextDetails, resetDetails, renderJob as renderRunChoices, fillSettings as fillChoices, settingsPatch } from './choices.js'
 import { initCalibration, renderCalibrations } from './calibration.js'
@@ -127,6 +128,7 @@ function closeTool() {
   }
   if (was === 'hints') setPlacing(false)
   if (was === 'regions') viewer?.setRegionColours(null)
+  if (was === 'prepare') putMarksAway()
   for (const p of document.querySelectorAll('[data-tool-panel]')) p.hidden = true
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', 'false')
 }
@@ -340,6 +342,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
   if (askPointing) setAskPointing(false)
   else if (placing) setPlacing(false)
+  else if (markTool) setMarkTool('')
   else if (pendingPts.length) {
     pendingPts = []
     showMeasures()
@@ -362,10 +365,14 @@ function showPrepare(job) {
   const can = job.canHint && !busy && $('#d-viewer-wrap').hidden === false
   setAvail('prepare', Boolean(can))
   setAvail('regions', Boolean(job.canHint) && $('#d-viewer-wrap').hidden === false)
-  if (!can) return viewer?.setClipBox(null)
+  if (!can) {
+    forgetMarks()
+    return viewer?.setClipBox(null)
+  }
   // Filled from the job when it changes; kept as typed while it is the same job.
   if (prepareJob !== `${job.id}/${job.finished}`) {
     prepareJob = `${job.id}/${job.finished}`
+    forgetMarks()
     const p = job.prepare
     const box = p?.box ?? null
     $('#pp-box').checked = Boolean(box)
@@ -376,6 +383,7 @@ function showPrepare(job) {
   }
   $('#pp-box-fields').hidden = !$('#pp-box').checked
   viewer?.setClipBox($('#pp-box').checked ? boxFromFields() : null)
+  showMarks()
   const waiting = job.status === 'waiting'
   $('#pp-apply').textContent = waiting ? t('Apply and show') : t('Apply and show (back to the axes check)')
   $('#pp-note').textContent = job.prepareChanged && !waiting ? t('Changed since this part was built.') : waiting ? t('Runs to this check again with the scan prepared: seconds, no model.') : ''
@@ -392,9 +400,13 @@ $('#pp-box').onchange = () => {
 for (const id of BOX_FIELDS) $(`#${id}`).oninput = () => viewer?.setClipBox($('#pp-box').checked ? boxFromFields() : null)
 $('#pp-apply').onclick = async () => {
   if (!detail) return
+  // Refused here in the page's language; the service holds to it too (marks.js).
+  if (tooMuchMarked()) return showMarks()
   const finished = FINISHED.includes(detail.job.status)
   if (finished && !(await ask(t('Go back to the axes check with the scan prepared? The part is built again when you press "Build with these axes".')))) return
   const body = { box: $('#pp-box').checked ? boxFromFields() : null, smooth: $('#pp-smooth').value, fillHolesMm: $('#pp-fill').value === '' ? null : Number($('#pp-fill').value), preview: true }
+  const marks = marksToSend()
+  if (marks !== undefined) body.marks = marks
   try {
     await api(`/api/jobs/${detail.job.id}/prepare`, { method: 'POST', body: JSON.stringify(body) })
     prepareJob = null
@@ -403,6 +415,179 @@ $('#pp-apply').onclick = async () => {
     $('#pp-note').textContent = err.message
   }
 }
+
+// ---- What is not the part, brushed away (ROADMAP B4; marks.js, marklayer.js, server marks.js): the scan's points
+// marked with a brush or a lasso, sent with "Apply and show" and left out of the run. The marks stay in the view,
+// as made, while the same run's part is shown; applied, they are kept with the job.
+let markTool = ''
+let markOf = null // the job and run whose points are loaded
+let markScan = null // { scan, points } they belong to
+let markChanged = false
+let markBusy = false
+
+/** The marks as they stand, or as the job has them before its points are loaded: { count, of, share } or null. */
+function marksNow() {
+  const s = markOf ? viewer?.marks().state() : null
+  if (s) return s
+  const m = detail?.job?.prepare?.marks
+  return m ? { count: m.marked, of: m.of, share: m.marked / m.of, canUndo: false } : null
+}
+const tooMuchMarked = () => markChanged && (marksNow()?.share ?? 0) > MAX_MARKED_SHARE
+
+function showMarks() {
+  const s = marksNow()
+  const loaded = Boolean(markOf)
+  const much = tooMuchMarked()
+  for (const name of ['brush', 'lasso']) {
+    $(`#mk-${name}`).setAttribute('aria-pressed', String(markTool === name))
+    $(`#mk-${name}`).disabled = markBusy
+  }
+  $('#mk-tools').hidden = !loaded
+  $('#mk-size-wrap').hidden = markTool === 'lasso'
+  $('#mk-undo').disabled = !s?.canUndo
+  $('#mk-clear').disabled = !s?.count
+  const pct = s ? (s.count && s.share < 0.001 ? '< 0.1' : (100 * s.share).toFixed(1)) : ''
+  const waits = markChanged ? ` — ${t('not applied yet')}` : ''
+  $('#mk-count').classList.toggle('bad-text', much)
+  $('#mk-count').textContent = !s || (!s.count && !loaded)
+    ? ''
+    : much
+      ? t('{pct} % marked: at most {max} % can be left out. Take some of it back.', { pct, max: Math.round(100 * MAX_MARKED_SHARE) })
+      : s.count
+        ? t('{n} of {of} points marked ({pct} %)', { n: s.count.toLocaleString(language()), of: s.of.toLocaleString(language()), pct }) + waits
+        : t('Nothing marked') + waits
+  if (loaded) $('#mk-note').hidden = !markTool
+  if (markTool === 'brush') $('#mk-note').textContent = t('Paint with the left button; Ctrl turns it round for one stroke, [ and ] change its size. With the keys: the arrows aim it, Space paints.')
+  if (markTool === 'lasso') $('#mk-note').textContent = t('Draw round it with the left button; Ctrl turns it round for one stroke. The other buttons move the view.')
+}
+
+/** The brush's size: the slider runs evenly, in ratio, from a hair to half the part. */
+function markRadius() {
+  const b = viewer?.bounds()
+  const size = b ? Math.hypot(...b.max.map((v, i) => v - b.min[i])) : 100
+  return (size / 800) * 200 ** (Number($('#mk-size').value) / 100)
+}
+function showMarkSize() {
+  const r = markRadius()
+  const text = `${(2 * r).toFixed(2 * r < 10 ? 1 : 0)} mm`
+  $('#mk-size-mm').textContent = text
+  $('#mk-size').setAttribute('aria-valuetext', text)
+  viewer?.marks().setRadius(r)
+}
+
+/** The scan's points and the marks made so far, read for the brush; false when there are none to mark. */
+async function loadMarks() {
+  const job = detail?.job
+  if (!job || !viewer) return false
+  const key = `${job.id}/${job.finished}`
+  if (markOf === key) return true
+  const say = (text) => {
+    $('#mk-note').hidden = false
+    $('#mk-note').textContent = text
+  }
+  markBusy = true
+  showMarks()
+  say(t('Reading the scan’s points…'))
+  try {
+    const r = await fetch(`/api/jobs/${job.id}/mark-points`)
+    if (!r.ok) {
+      say(r.status === 404 ? t('The scan’s points are not kept for this part: it was built before this version. Run it again to mark them.') : t('The scan’s points could not be read.'))
+      return false
+    }
+    const got = unpackPoints(await r.arrayBuffer())
+    if (`${detail?.job?.id}/${detail?.job?.finished}` !== key || openTool !== 'prepare') return false
+    viewer.marks().load(got)
+    viewer.marks().onChange(() => {
+      markChanged = got.header.cleared || viewer.marks().state().changed
+      showMarks()
+    })
+    markOf = key
+    markScan = { scan: got.header.scan, points: got.header.points }
+    say('')
+    // Marks of another scan are not shown, and not kept once this is applied.
+    markChanged = got.header.cleared
+    return true
+  } catch (err) {
+    say(err.message)
+    return false
+  } finally {
+    markBusy = false
+    showMarks()
+  }
+}
+
+async function setMarkTool(name) {
+  if (name && (markBusy || !(await loadMarks()))) return
+  markTool = name
+  if (!viewer) return
+  viewer.setMarking(Boolean(markOf) && openTool === 'prepare')
+  const layer = viewer.marks()
+  layer.setTool(name)
+  layer.setMode($('#mk-mode').value)
+  layer.setThrough($('#mk-through').checked)
+  showMarkSize()
+  const view = $('#d-viewer')
+  if (name) {
+    view.tabIndex = 0
+    view.setAttribute('role', 'application')
+    view.setAttribute('aria-label', t('The scan: what is marked is left out'))
+  } else for (const a of ['tabindex', 'role', 'aria-label']) view.removeAttribute(a)
+  showMarks()
+}
+
+/** Prepare closed: the marks kept as they are, the part and the scan shown again. */
+function putMarksAway() {
+  if (!markOf && !markTool) return
+  setMarkTool('')
+  viewer?.setMarking(false)
+}
+/** Another part or another run of it: its own points, its own marks. */
+function forgetMarks() {
+  if (!markOf) return
+  markOf = null
+  markScan = null
+  markChanged = false
+  setMarkTool('')
+  viewer?.marks().drop()
+}
+
+/** The marks as the service takes them: nothing when they are as they were, null for none. */
+function marksToSend() {
+  if (!markOf || !markChanged) return undefined
+  if (!marksNow().count) return null
+  return { ...markScan, marks: toBase64(packBits(viewer.marks().flags())) }
+}
+
+for (const name of ['brush', 'lasso']) $(`#mk-${name}`).onclick = () => setMarkTool(markTool === name ? '' : name)
+$('#mk-mode').onchange = () => viewer?.marks().setMode($('#mk-mode').value)
+$('#mk-through').onchange = () => viewer?.marks().setThrough($('#mk-through').checked)
+$('#mk-size').oninput = showMarkSize
+$('#mk-undo').onclick = () => viewer?.marks().undo()
+$('#mk-clear').onclick = () => viewer?.marks().clear()
+const MARK_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+// The brush's keys, before the view's own: on the view itself the arrows aim and Space paints; [ ] and Ctrl + Z anywhere but a field.
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (!markTool || !viewer || document.querySelector('dialog[open]')) return
+    const el = e.target
+    if (el?.isContentEditable || /^(textarea|select)$/i.test(el?.tagName ?? '') || (el?.tagName === 'INPUT' && !/^(checkbox|range)$/.test(el.type))) return
+    const layer = viewer.marks()
+    const onView = el === $('#d-viewer') && markTool === 'brush'
+    const ctrl = e.ctrlKey || e.metaKey
+    const step = MARK_ARROWS[e.key]
+    if (ctrl && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') layer.undo()
+    else if (!ctrl && (e.key === '[' || e.key === ']')) {
+      $('#mk-size').value = String(Number($('#mk-size').value) + (e.key === ']' ? 4 : -4))
+      showMarkSize()
+    } else if (onView && step && !ctrl && !e.altKey) layer.nudgeAim(...step.map((d) => d * (e.shiftKey ? 40 : 8)))
+    else if (onView && (e.key === ' ' || e.key === 'Enter')) layer.dab(ctrl)
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  },
+  true,
+)
 
 // ---- The scan's faces (server regions.js, public regions.js; ROADMAP A1): the points coloured by the face each lies on,
 // flat and round, as the run read them, with the faces listed beside the view.
@@ -784,6 +969,7 @@ async function ensureViewer() {
 
 /** Start the 3D view again after its graphics context was lost: a new one, showing the job as it was. */
 $('#v-restart').onclick = () => {
+  forgetMarks()
   viewer?.dispose()
   viewer = null
   $('#v-lost').hidden = true
@@ -3222,7 +3408,7 @@ const GUIDE = [
   [mark('Drop a scan, say what it is for'), mark('Drop an STL, PLY, OBJ, 3MF or a point cloud. "What is it for?" sets the file each part leads with: a STEP to edit in CAD, a 3MF to print, a check against its CAD part, or the outline to cut from sheet. Drop a STEP of the part with the scan, and the scan is checked against it instead of modelled.')],
   [mark('Good match, Close, Needs a look'), mark('The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred.')],
   [mark('Changing the part'), mark('Under Features every number can be changed: "Try it first" measures what it does to the fit and keeps nothing, "Update the part" makes it. Add a round, a chamfer or a hole there by picking on the part. With an AI model set up, "Ask for a change" takes it in your words. "Back to the part as built" undoes every change.')],
-  [mark('Telling the app what the scan cannot'), mark('Hints, in the 3D view: a feature said in words ("a Ø8 bore, through"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box and smooths it. Both are used by the next build.')],
+  [mark('Telling the app what the scan cannot'), mark('Hints, in the 3D view: a feature said in words ("a Ø8 bore, through"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box, leaves out what you brush or lasso over (putty, a clamp), and smooths it. Both are used by the next build.')],
   [mark('Size and units'), mark('A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.')],
   [mark('Into your CAD program'), mark('The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Faces (Engineer) shows the flat and round faces the app read off the scan.')],
   [mark('In Fusion, without running scripts'), mark('Download the Fusion add-in below and unpack it. In Fusion, open Utilities › Add-Ins › Scripts and Add-Ins, choose + and the unpacked Scan2CAD folder, and run it. "Build a Scan2CAD part" then lists the finished parts of this app while it is open and builds one in the open design; "Update Scan2CAD parts" builds again those that have changed here.'), { href: '/api/fusion/addin', label: mark('Download the Fusion add-in') }],

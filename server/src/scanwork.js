@@ -144,6 +144,15 @@ export const deviationSampleApart = (file, max, { signal } = {}) => once('deviat
 export const angleCheckApart = (file, elements, opts, { signal } = {}) => once('angleCheck', { file, elements, opts }, { signal })
 
 /**
+ * The points of the scan just opened (ply, as the engine wrote it) worked over for marking (marks.js): kept for the
+ * page, and those the marks leave out found: { count, vertices (by number) or null for none }.
+ */
+export const markPointsApart = (args, { signal } = {}) => once('markPoints', args, { signal })
+
+/** What the page is given to mark (marks.js markView), off the service's thread: bytes, or null. */
+export const markViewApart = (dir, frame, { signal } = {}) => once('markView', { dir, frame }, { signal })
+
+/**
  * The share of the scan within each band, from the scan-side deviation
  * readings (deviation-scan.ply): { measured, within: { [band]: percent } }.
  */
@@ -221,6 +230,15 @@ const WORK = {
     const { angleCheck } = await import('./angles.js')
     const readings = file ? (await import('./deviation.js')).readDeviationPly(file) : null
     return angleCheck(elements, readings, opts)
+  },
+  async markPoints(st, { ply, dir, scan, mmPer, stretch, marked }) {
+    const [{ readCloudPly }, { MARK_POINTS, markedOf, writeMarkPoints }, path] = await Promise.all([import('./scancheck.js'), import('./marks.js'), import('node:path')])
+    const cloud = readCloudPly(ply)
+    writeMarkPoints(path.join(dir, MARK_POINTS), cloud, { scan, mmPer, stretch })
+    return { count: cloud.count, vertices: marked ? markedOf(dir, cloud, { mmPer, stretch }) : null }
+  },
+  async markView(st, { dir, frame }) {
+    return (await import('./marks.js')).markView(dir, frame)
   },
   async bandShares(st, { file, bands }) {
     const { readDeviationPly } = await import('./deviation.js')

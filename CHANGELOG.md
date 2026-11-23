@@ -7,6 +7,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Brush away what is not the part.** Prepare (Engineer) has a brush and a
+  lasso beside its box: paint over putty, a clamp or a second part, or draw
+  round it, and it is left out of the next run. Marking or taking back, the
+  brush's size on a slider, Undo, Clear, and the share marked beside them.
+  - Both take only what you see; "Through the part" takes what lies behind as
+    well. The marked points show in red on the scan as it was opened, so
+    marks can be taken back after a run too. Ctrl turns a stroke round, the
+    arrows aim the brush and Space paints.
+  - The marks are kept with the part through a restart, a retry and a run
+    with another model, whatever its axes, units, caliper readings or
+    calibration. What is marked is gone before the scan is aligned, modelled
+    and measured against; the log, the report and the inspection PDF say how
+    much. Your file is not changed.
+  - For meshes and point clouds (cut off the skin meshed from the cloud).
+    Marks made on another scan are dropped, and said; marking more than 95 %
+    of a scan is refused.
+  - A plate scanned with two lumps of putty on it: 91.9 % of the scan within
+    ±0.1 mm with them left in, 100 % with them brushed away, as from the
+    plate scanned clean.
+
 - **Small hardening and fixes.**
   - The engine's token is made at each launch and no longer kept on disk. An
     installed app no longer takes the service's token from its environment

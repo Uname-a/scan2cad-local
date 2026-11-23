@@ -310,6 +310,17 @@ lightly or more; fill its holes up to a size. **Apply and show** runs to the
 axes check again, in seconds and with no model, so you see the scan as it
 will be modelled. The report lists what was cut away as omitted.
 
+What a box cannot cut — putty on the part, a clamp, a second part beside it —
+is brushed away there: **Brush** paints over it (its size on the slider, or
+[ and ]), **Lasso** draws round it, each marking or taking back, with Undo
+and Clear and the share marked said beside them. Both take only what you see;
+**Through the part** takes what lies behind as well. The left button marks,
+the others move the view; from the keyboard the arrows aim the brush and
+Space paints. The marks are kept with the part, for meshes and point clouds
+alike (a point cloud's are cut off the skin meshed from it), and what is
+marked is gone before the scan is aligned, modelled and measured against.
+Your file is not changed. More than 95 % of a scan cannot be marked away.
+
 **Measure** under the 3D view: pick Distance, Angle or Radius and Ø, then
 click two or three points on the part or the scan. Each measurement is drawn
 in the view with its value and listed under it (a distance with its X, Y and

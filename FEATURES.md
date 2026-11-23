@@ -160,7 +160,10 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   more (sharp edges kept), fill holes up to a size. **Apply and show** runs
   to the axes check again in seconds, with no model, to show the result. The
   box stays on the same stretch of scan in other axes or units; what it cuts
-  away is listed as omitted.
+  away is listed as omitted. A brush and a lasso mark what is not the part
+  (putty, a clamp, a second part) to leave out, only what is seen or through
+  the part, with taking back, undo and the share marked; kept with the part,
+  and gone before it is aligned, modelled and measured.
 - **Measure in the 3D view:** a distance (two points, with its X, Y and Z
   parts), an angle (three points, at the middle one), or a radius and Ø
   (three points on a rim), clicked on the part or the scan's points, drawn

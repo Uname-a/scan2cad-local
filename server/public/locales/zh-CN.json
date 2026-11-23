@@ -1360,9 +1360,6 @@
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "已标记 {pct} %：最多可去掉 {max} %。请取消一部分标记。",
   "Reading the scan’s points…": "正在读取扫描点…",
   "Add a scan…": "添加扫描…",
-  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
-    "other": "用当前设置重新构建 {n} 个零件？其文件会被替换。"
-  },
   "Ctrl + ,": "Ctrl + ,",
   "Ctrl + O": "Ctrl + O",
   "Ctrl + S": "Ctrl + S",
@@ -1397,5 +1394,23 @@
   },
   "{n} part is in line to be built.": {
     "other": "{n} 个零件已排队等待构建。"
-  }
+  },
+  "(they can no longer be gone back to)": "（将无法再恢复）",
+  "A version is kept each time the part is changed or built again: the first, and the last ones up to {n}.": {
+    "other": "每次更改或重新构建零件时都会保留一个版本：第一个，以及最近的版本，最多 {n} 个。"
+  },
+  "Back to this version": "恢复到此版本",
+  "Build {n} part again, with the settings as they are now? It is kept as a version first.": {
+    "other": "用当前设置重新构建 {n} 个零件？会先保留为版本。"
+  },
+  "Compare": "比较",
+  "Earlier versions of the part": "零件的早期版本",
+  "Go back to version {n}? The part as it is now is kept as a version.": "恢复到版本 {n}？当前零件会保留为一个版本。",
+  "Now": "现在",
+  "The part is as it was in version {n}.": "零件已恢复为版本 {n}。",
+  "Version {n}": "版本 {n}",
+  "Versions of this part": "此零件的版本",
+  "Versions…": "版本…",
+  "as built": "最初构建",
+  "the same as now": "与现在相同"
 }

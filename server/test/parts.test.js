@@ -67,6 +67,7 @@ test('the results as a CSV: figures, cost and time, the model; text a spreadshee
     b: { name: '=HYPERLINK("http://x")', result: { withinT: 98.4, T: 0.1 }, file: built('agent', { agent: { model: 'openai/gpt-6.1-sol', usage: { cost: 1.23456, costKnown: true } } }) },
     c: { name: 'untold', result: { withinT: 98.4, T: 0.1 }, file: built('agent', { agent: { model: 'm', usage: { cost: 0, costKnown: false } } }) },
     d: { name: '部品', status: 'draft' },
+    e: { name: 'changed', result: { withinT: 98.4, T: 0.1 }, file: built('profile', { finished: '2027-01-01T00:00:00Z', edits: [{ changes: ['x'] }] }) },
   })
   const text = partsCsv(jobs, partsOf(jobs, ['a', 'b', 'c', 'd']))
   assert.ok(text.startsWith('\ufeffName,Status,'))
@@ -76,6 +77,7 @@ test('the results as a CSV: figures, cost and time, the model; text a spreadshee
   assert.equal(lines[3].split(',')[5], '', 'a cost that was not told is not zero')
   assert.equal(lines[4], '部品,draft,,,,,,,,d')
   assert.equal(lines[5], '')
+  assert.match(partsCsv(jobs, partsOf(jobs, ['e'])).split('\r\n')[1], /^changed,done,98.4,0.1,0.0346,0,,built-in route,/, 'a change made later is not the run’s time')
   for (const [v, want] of [['-1', "'-1"], [-1, '-1'], ['+x', "'+x"], ['@x', "'@x"], ['\tx', "'\tx"], ['a\nb', '"a\nb"'], [NaN, ''], [null, '']]) assert.equal(cell(v), want)
 })
 

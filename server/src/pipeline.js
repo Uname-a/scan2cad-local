@@ -1052,7 +1052,7 @@ export function spendWarnings(result, agent, maxCostUsd) {
 }
 
 /** What a run makes in the job folder, beside out/ — written again by every run. */
-const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json', 'angles.json']
+export const RUN_FILES = ['result.json', 'review.json', 'model.json', 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json', 'angles.json']
 
 /**
  * Clear what the last run made before a new one: every file in out/ (the

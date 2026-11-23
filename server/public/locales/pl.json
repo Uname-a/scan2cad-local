@@ -1462,12 +1462,6 @@
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "Zaznaczono {pct} %: pominąć można najwyżej {max} %. Cofnij część zaznaczenia.",
   "Reading the scan’s points…": "Odczytywanie punktów skanu…",
   "Add a scan…": "Dodaj skan…",
-  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
-    "one": "Zbudować ponownie {n} część z obecnymi ustawieniami? Jej pliki zostaną zastąpione.",
-    "few": "Zbudować ponownie {n} części z obecnymi ustawieniami? Ich pliki zostaną zastąpione.",
-    "many": "Zbudować ponownie {n} części z obecnymi ustawieniami? Ich pliki zostaną zastąpione.",
-    "other": "Zbudować ponownie {n} części z obecnymi ustawieniami? Ich pliki zostaną zastąpione."
-  },
   "Ctrl + ,": "Ctrl + ,",
   "Ctrl + O": "Ctrl + O",
   "Ctrl + S": "Ctrl + S",
@@ -1514,5 +1508,29 @@
     "few": "{n} części czekają w kolejce do budowy.",
     "many": "{n} części czeka w kolejce do budowy.",
     "other": "{n} części czeka w kolejce do budowy."
-  }
+  },
+  "(they can no longer be gone back to)": "(nie będzie można do nich wrócić)",
+  "A version is kept each time the part is changed or built again: the first, and the last ones up to {n}.": {
+    "one": "Wersja jest zachowywana za każdym razem, gdy część jest zmieniana lub budowana ponownie: pierwsza i ostatnie, do {n}.",
+    "few": "Wersja jest zachowywana za każdym razem, gdy część jest zmieniana lub budowana ponownie: pierwsza i ostatnie, do {n}.",
+    "many": "Wersja jest zachowywana za każdym razem, gdy część jest zmieniana lub budowana ponownie: pierwsza i ostatnie, do {n}.",
+    "other": "Wersja jest zachowywana za każdym razem, gdy część jest zmieniana lub budowana ponownie: pierwsza i ostatnie, do {n}."
+  },
+  "Back to this version": "Wróć do tej wersji",
+  "Build {n} part again, with the settings as they are now? It is kept as a version first.": {
+    "one": "Zbudować ponownie {n} część z obecnymi ustawieniami? Najpierw zostanie zachowana jako wersja.",
+    "few": "Zbudować ponownie {n} części z obecnymi ustawieniami? Najpierw zostaną zachowane jako wersje.",
+    "many": "Zbudować ponownie {n} części z obecnymi ustawieniami? Najpierw zostaną zachowane jako wersje.",
+    "other": "Zbudować ponownie {n} części z obecnymi ustawieniami? Najpierw zostaną zachowane jako wersje."
+  },
+  "Compare": "Porównaj",
+  "Earlier versions of the part": "Wcześniejsze wersje części",
+  "Go back to version {n}? The part as it is now is kept as a version.": "Wrócić do wersji {n}? Część w obecnym stanie zostanie zachowana jako wersja.",
+  "Now": "Teraz",
+  "The part is as it was in version {n}.": "Część jest taka jak w wersji {n}.",
+  "Version {n}": "Wersja {n}",
+  "Versions of this part": "Wersje tej części",
+  "Versions…": "Wersje…",
+  "as built": "jak zbudowano",
+  "the same as now": "taka jak teraz"
 }

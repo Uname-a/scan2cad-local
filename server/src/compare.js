@@ -25,7 +25,8 @@ export function runFacts(job, result) {
   const r = result ?? {}
   const usage = r.agent?.usage ?? null
   const t0 = Date.parse(r.started)
-  const t1 = Date.parse(r.finished)
+  // A change made later moves the finish, not the start: how long the run took is not told any more.
+  const t1 = r.edits?.length || r.reverted ? NaN : Date.parse(r.finished)
   return {
     id: job.id,
     name: job.name,

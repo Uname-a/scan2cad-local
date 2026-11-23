@@ -1360,9 +1360,6 @@
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "{pct} % に印があります。除外できるのは最大 {max} % です。一部の印を外してください。",
   "Reading the scan’s points…": "スキャンの点を読み込んでいます…",
   "Add a scan…": "スキャンを追加…",
-  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
-    "other": "{n} 個の部品を現在の設定でもう一度作成しますか？ファイルは置き換えられます。"
-  },
   "Ctrl + ,": "Ctrl + ,",
   "Ctrl + O": "Ctrl + O",
   "Ctrl + S": "Ctrl + S",
@@ -1397,5 +1394,23 @@
   },
   "{n} part is in line to be built.": {
     "other": "{n} 個の部品が作成待ちです。"
-  }
+  },
+  "(they can no longer be gone back to)": "（戻せなくなります）",
+  "A version is kept each time the part is changed or built again: the first, and the last ones up to {n}.": {
+    "other": "部品を変更または作り直すたびに版が残ります：最初のものと、最新のものを最大 {n} まで。"
+  },
+  "Back to this version": "この版に戻す",
+  "Build {n} part again, with the settings as they are now? It is kept as a version first.": {
+    "other": "{n} 個の部品を現在の設定でもう一度作成しますか？先に版として残します。"
+  },
+  "Compare": "比較",
+  "Earlier versions of the part": "部品の以前の版",
+  "Go back to version {n}? The part as it is now is kept as a version.": "版 {n} に戻しますか？現在の部品は版として残ります。",
+  "Now": "現在",
+  "The part is as it was in version {n}.": "部品を版 {n} の状態に戻しました。",
+  "Version {n}": "版 {n}",
+  "Versions of this part": "この部品の版",
+  "Versions…": "版…",
+  "as built": "作成時のまま",
+  "the same as now": "現在と同じ"
 }

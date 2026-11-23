@@ -574,6 +574,18 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .cmp-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); }
 .cmp-dlg header h2 { margin: 0; }
 .cmp-dlg label { margin: 0; }
+.ver-dlg { width: min(680px, 94vw); }
+.ver-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); }
+.ver-dlg header h2, .ver-dlg p { margin: 0; }
+.ver-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.ver-list li { display: grid; grid-template-columns: 96px 1fr; gap: var(--s3); padding: var(--s2); border: 1px solid var(--line); border-radius: var(--radius-s); align-items: start; }
+.ver-list img { width: 96px; height: 64px; object-fit: cover; object-position: 0 0; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); }
+.ver-list .row { flex-wrap: wrap; margin-top: 6px; gap: var(--s2); }
+.ver-list label { margin: 0; }
+.ver-list li div { min-width: 0; overflow-wrap: anywhere; }
+.ver-pics { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.ver-pics figure { margin: 0; min-width: 0; }
+.ver-pics img { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg); }
 table.cmp { width: 100%; border-collapse: collapse; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 table.cmp th, table.cmp td { text-align: left; padding: 6px var(--s2); border-bottom: 1px solid var(--line); vertical-align: top; }
 table.cmp tr:first-child th { color: var(--dim); font-weight: 600; font-size: var(--fs-xs); }

@@ -15,6 +15,7 @@ import { ask, notify, fail, menu } from './ui.js'
 import { SHORTCUTS, shortcutOf, stepTo } from './keys.js'
 import { initChoices, refreshCost, renderPresets, nextDetails, resetDetails, renderJob as renderRunChoices, fillSettings as fillChoices, settingsPatch } from './choices.js'
 import { initCalibration, renderCalibrations } from './calibration.js'
+import { initVersions, renderVersions } from './versions.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -1456,6 +1457,7 @@ let detail = null
 // Choices before and around a run (choices.js): the cost, presets, building again with another model, comparing runs.
 initCalibration({ api, state: () => state, refresh: () => refresh() })
 initChoices({ api, state: () => state, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
+initVersions({ api, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })
@@ -1956,7 +1958,7 @@ $('#j-sel-steps').onclick = async () => {
 $('#j-sel-again').onclick = async () => {
   const ids = [...(chosen ?? [])].filter((id) => !['running', 'queued'].includes(state.jobs.find((j) => j.id === id)?.status))
   if (!ids.length) return notify(t('These are building already.'))
-  if (!(await ask(tn(ids.length, 'Build {n} part again, with the settings as they are now? Its files are replaced.', 'Build {n} parts again, with the settings as they are now? Their files are replaced.'), { ok: t('Build again') }))) return
+  if (!(await ask(tn(ids.length, 'Build {n} part again, with the settings as they are now? It is kept as a version first.', 'Build {n} parts again, with the settings as they are now? They are kept as versions first.'), { ok: t('Build again') }))) return
   let started = 0
   let why = null
   for (const id of ids) {
@@ -2364,6 +2366,7 @@ function renderDetailHead() {
   $('#d-retry').hidden = busy || job.status === 'waiting'
   renderRunChoices(job, detail?.result)
   $('#d-delete').hidden = job.status === 'running'
+  renderVersions(job)
   // What was sent to the AI model (F9): for a part an AI model has worked on.
   $('#d-sent').hidden = !(job.usage || job.spent || /agent/.test(job.result?.route ?? ''))
   $('#d-dots').hidden = [...document.querySelectorAll('#d-dots .menu-list > button')].every((b) => b.hidden)
@@ -3402,7 +3405,7 @@ dlg.addEventListener('cancel', (e) => {
 
 // Settings → Storage (AUDIT F12): the parts and the local AI models by size, and the clean-up rules (jobs.js cleanJobs),
 // saved with the rest of the settings; "Clean up now" applies the rules as they stand in the form, after saying what goes.
-const CLEAN_KINDS = ['transcripts', 'pictures', 'checkpoints', 'readings', 'inputs']
+const CLEAN_KINDS = ['transcripts', 'pictures', 'checkpoints', 'readings', 'versions', 'inputs']
 let storage = null
 function fillCleanup() {
   const c = state.settings.cleanup ?? {}

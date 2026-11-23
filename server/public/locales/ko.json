@@ -1360,9 +1360,6 @@
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "{pct} % 표시됨: 최대 {max} %까지 제외할 수 있습니다. 일부 표시를 취소하세요.",
   "Reading the scan’s points…": "스캔 점을 읽는 중…",
   "Add a scan…": "스캔 추가…",
-  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
-    "other": "부품 {n}개를 지금 설정으로 다시 만들까요? 파일이 바뀝니다."
-  },
   "Ctrl + ,": "Ctrl + ,",
   "Ctrl + O": "Ctrl + O",
   "Ctrl + S": "Ctrl + S",
@@ -1397,5 +1394,23 @@
   },
   "{n} part is in line to be built.": {
     "other": "부품 {n}개가 만들기 대기열에 있습니다."
-  }
+  },
+  "(they can no longer be gone back to)": "(더 이상 되돌릴 수 없음)",
+  "A version is kept each time the part is changed or built again: the first, and the last ones up to {n}.": {
+    "other": "부품을 바꾸거나 다시 만들 때마다 버전이 남습니다: 첫 버전과 최근 버전, 최대 {n}개."
+  },
+  "Back to this version": "이 버전으로 되돌리기",
+  "Build {n} part again, with the settings as they are now? It is kept as a version first.": {
+    "other": "부품 {n}개를 지금 설정으로 다시 만들까요? 먼저 버전으로 남깁니다."
+  },
+  "Compare": "비교",
+  "Earlier versions of the part": "부품의 이전 버전",
+  "Go back to version {n}? The part as it is now is kept as a version.": "버전 {n}(으)로 되돌릴까요? 지금 부품은 버전으로 남습니다.",
+  "Now": "지금",
+  "The part is as it was in version {n}.": "부품이 버전 {n} 상태로 돌아갔습니다.",
+  "Version {n}": "버전 {n}",
+  "Versions of this part": "이 부품의 버전",
+  "Versions…": "버전…",
+  "as built": "처음 만든 그대로",
+  "the same as now": "지금과 같음"
 }

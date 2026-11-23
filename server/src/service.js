@@ -42,6 +42,7 @@ import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { zipFiles } from './zip.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
+import { versionFacts, versionFile } from './versions.js'
 import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
 import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
@@ -936,6 +937,43 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    // A part's versions (versions.js): the list, back to one, two side by side, a version's picture or STEP.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/versions(?:\/(now|\d{1,6}|compare)(?:\/(back|picture|step))?)?$/)
+    if (mm) {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const dir = jobs.dirOf(j.id)
+      const which = (x) => (x === 'now' ? 'now' : /^\d{1,6}$/.test(x ?? '') ? Number(x) : null)
+      if (!mm[2] && m === 'GET') return send(res, 200, jobs.versions(j.id))
+      if (mm[2] === 'compare' && !mm[3] && m === 'GET') {
+        const [a, b] = ['a', 'b'].map((k) => which(url.searchParams.get(k))).map((n) => (n === null ? null : versionFacts(dir, j, n)))
+        return a && b ? send(res, 200, compareRuns(a, b)) : send(res, 404, { error: 'This version is not kept any more.' })
+      }
+      const n = which(mm[2])
+      if (n !== null && mm[3] === 'back' && m === 'POST') {
+        try {
+          if (n === 'now') throw new Error('The part is as it is now.')
+          return send(res, 200, jobs.summary(jobs.toVersion(j.id, n)))
+        } catch (err) {
+          return send(res, 400, { error: err.message })
+        }
+      }
+      if (n !== null && (mm[3] === 'picture' || mm[3] === 'step') && m === 'GET') {
+        const file = versionFile(dir, n, mm[3])
+        if (!file) return send(res, 404, { error: 'Not there.' })
+        const body = fs.readFileSync(file)
+        const { name, ext } = path.parse(file)
+        res.writeHead(200, {
+          'Content-Type': mm[3] === 'picture' ? 'image/png' : 'application/octet-stream',
+          'Content-Length': body.length,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          ...(mm[3] === 'step' ? { 'Content-Disposition': attachment(n === 'now' ? `${name}${ext}` : `${name}_v${n}${ext}`) } : {}),
+        })
+        return res.end(body)
+      }
+      return send(res, 404, { error: 'Not there.' })
     }
     // Two runs side by side (compare.js): their score, deviation, cost and time.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/compare\/([\w-]+)$/)

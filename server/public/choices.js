@@ -276,6 +276,12 @@ async function showCompare() {
   const other = $('#cmp-other').value
   if (!job || !other) return
   const c = await app.api(`/api/jobs/${job.id}/compare/${other}`)
+  $('#cmp-table').innerHTML = compareTable(c, [t('This run'), t('The other')])
+  $('#cmp-note').textContent = c.sameT ? t('The better of the two is marked at each row.') : t('The two were held to different tolerances: their scores are not compared.')
+}
+
+/** Two runs' figures side by side (server compare.js), the better marked at each row: the table's inside. heads: what each is called. */
+export function compareTable(c, heads) {
   const [a, b] = c.runs
   const mm = (x, d = 3) => (x === null || x === undefined ? '—' : `${x.toFixed(d)} mm`)
   const cell = (row, side) => {
@@ -302,12 +308,11 @@ async function showCompare() {
   }
   const NAMES = { withinT: t('Within ±T'), rms: t('Deviation, RMS'), p95: t('Deviation, 95 % of points'), missing: t('Volume missing'), excess: t('Volume extra'), cost: t('Cost'), seconds: t('Time'), warnings: t('Warnings') }
   const how = (f) => (f.builtIn ? t('Built-in route (no AI model)') : f.model || '—')
-  const head = `<tr><th></th><th>${esc(t('This run'))}</th><th>${esc(t('The other'))}</th></tr>`
+  const head = `<tr><th></th><th>${esc(heads[0])}</th><th>${esc(heads[1])}</th></tr>`
   const model = `<tr><th>${esc(t('Model'))}</th><td>${esc(how(a))}</td><td>${esc(how(b))}</td></tr>`
   const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${a.T} mm`}</td><td>${b.T === null ? '—' : `±${b.T} mm`}</td></tr>`
   const rows = c.rows.map((r) => `<tr><th>${esc(NAMES[r.key] ?? r.key)}</th><td${r.better === 'a' ? ' class="win"' : ''}>${esc(cell(r, 'a'))}</td><td${r.better === 'b' ? ' class="win"' : ''}>${esc(cell(r, 'b'))}</td></tr>`).join('')
-  $('#cmp-table').innerHTML = head + model + tol + rows
-  $('#cmp-note').textContent = c.sameT ? t('The better of the two is marked at each row.') : t('The two were held to different tolerances: their scores are not compared.')
+  return head + model + tol + rows
 }
 
 // ------------------------------------------------------------ settings (F3, F14)

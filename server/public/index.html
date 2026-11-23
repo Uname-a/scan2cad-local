@@ -209,6 +209,7 @@
               <button type="button" id="d-retry">Build again</button>
               <button type="button" id="d-again" hidden>Build again with another model…</button>
               <button type="button" id="d-compare" hidden>Compare with another run…</button>
+              <button type="button" id="d-versions" hidden>Versions…</button>
               <button type="button" id="d-folder" hidden>Open folder</button>
               <button type="button" id="d-banana" class="eng" hidden title="Edit the part by hand in Banana Scan's own window, then bring the changes back: the app measures it against the scan and exports it again">Edit in Banana Scan…</button>
               <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
@@ -707,6 +708,7 @@
         <label class="row check"><input type="checkbox" id="c-pictures"> <span>The pictures it looked at as it worked</span></label>
         <label class="row check"><input type="checkbox" id="c-checkpoints"> <span>Checkpoints <small class="dim">(a cancelled run can no longer be picked up)</small></span></label>
         <label class="row check"><input type="checkbox" id="c-readings"> <span>The 3D view's colour readings <small class="dim">(the part's deviation view is then empty)</small></span></label>
+        <label class="row check"><input type="checkbox" id="c-versions"> <span>Earlier versions of the part <small class="dim">(they can no longer be gone back to)</small></span></label>
         <label class="row check"><input type="checkbox" id="c-inputs"> <span>The scans as given <small class="dim">(the part cannot be built again)</small></span></label>
       </fieldset>
       <p class="dim small">The part's files (STEP, STL, 3MF, the report), its record and its log always stay. What goes waits in the trash for a week. A part waiting, paused or running is never touched.</p>
@@ -787,6 +789,18 @@
     <label>Compare with <select id="cmp-other"></select></label>
     <table class="cmp" id="cmp-table"></table>
     <p id="cmp-note" class="dim small"></p>
+  </form>
+</dialog>
+
+<dialog id="ver-dlg" class="ver-dlg">
+  <form method="dialog">
+    <header class="row"><h2>Versions of this part</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
+    <p id="ver-about" class="dim small"></p>
+    <div id="ver-compare" hidden>
+      <div id="ver-pics" class="ver-pics"></div>
+      <table class="cmp" id="ver-table"></table>
+    </div>
+    <ol id="ver-list" class="ver-list"></ol>
   </form>
 </dialog>
 

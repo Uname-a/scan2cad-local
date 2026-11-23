@@ -1428,11 +1428,6 @@
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "{pct} % marcado: no máximo {max} % pode ficar de fora. Recupere uma parte.",
   "Reading the scan’s points…": "Lendo os pontos do escaneamento…",
   "Add a scan…": "Adicionar uma digitalização…",
-  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
-    "one": "Construir de novo {n} peça com as configurações atuais? Os arquivos dela são substituídos.",
-    "many": "Construir de novo {n} peças com as configurações atuais? Os arquivos delas são substituídos.",
-    "other": "Construir de novo {n} peças com as configurações atuais? Os arquivos delas são substituídos."
-  },
   "Ctrl + ,": "Ctrl + ,",
   "Ctrl + O": "Ctrl + O",
   "Ctrl + S": "Ctrl + S",
@@ -1475,5 +1470,27 @@
     "one": "{n} peça está na fila de construção.",
     "many": "{n} peças estão na fila de construção.",
     "other": "{n} peças estão na fila de construção."
-  }
+  },
+  "(they can no longer be gone back to)": "(não será mais possível voltar a elas)",
+  "A version is kept each time the part is changed or built again: the first, and the last ones up to {n}.": {
+    "one": "Uma versão é guardada cada vez que a peça é alterada ou construída de novo: a primeira e as últimas, até {n}.",
+    "many": "Uma versão é guardada cada vez que a peça é alterada ou construída de novo: a primeira e as últimas, até {n}.",
+    "other": "Uma versão é guardada cada vez que a peça é alterada ou construída de novo: a primeira e as últimas, até {n}."
+  },
+  "Back to this version": "Voltar a esta versão",
+  "Build {n} part again, with the settings as they are now? It is kept as a version first.": {
+    "one": "Construir de novo {n} peça com as configurações atuais? Antes ela é guardada como versão.",
+    "many": "Construir de novo {n} peças com as configurações atuais? Antes elas são guardadas como versões.",
+    "other": "Construir de novo {n} peças com as configurações atuais? Antes elas são guardadas como versões."
+  },
+  "Compare": "Comparar",
+  "Earlier versions of the part": "As versões anteriores da peça",
+  "Go back to version {n}? The part as it is now is kept as a version.": "Voltar à versão {n}? A peça como está agora é guardada como versão.",
+  "Now": "Agora",
+  "The part is as it was in version {n}.": "A peça está como na versão {n}.",
+  "Version {n}": "Versão {n}",
+  "Versions of this part": "Versões desta peça",
+  "Versions…": "Versões…",
+  "as built": "como construída",
+  "the same as now": "igual a agora"
 }

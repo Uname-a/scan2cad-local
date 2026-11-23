@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// A part's versions (ROADMAP C5; server versions.js): the list, newest first,
+// with a picture, how each came to be and how well it fits; back to any; any
+// two side by side, in pictures and figures.
+
+import { t, tn } from './i18n.js'
+import { ask, notify, fail } from './ui.js'
+import { compareTable } from './choices.js'
+
+const $ = (s) => document.querySelector(s)
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+let app = null
+let list = null
+let picked = []
+
+export function initVersions(given) {
+  app = given
+  $('#d-versions').onclick = () => open().catch(fail)
+  $('#ver-list').onclick = onList
+  $('#ver-list').onchange = onPick
+}
+
+/** The ⋯ menu's item, for a part with a version to go back to. */
+export function renderVersions(job) {
+  $('#d-versions').hidden = !job.versions || ['running', 'queued'].includes(job.status)
+  if ($('#ver-dlg').open && job.id !== list?.id) $('#ver-dlg').close()
+}
+
+const nameOf = (n) => (n === 'now' ? t('Now') : t('Version {n}', { n }))
+function howWords(how) {
+  if (how.kind === 'built') return t('as built')
+  const what = how.changes.join('; ')
+  return how.kind === 'asked' ? `${t('asked “{instruction}”', { instruction: how.instruction })}${what ? `: ${what}` : ''}` : what
+}
+
+async function open() {
+  const job = app.detail()?.job
+  if (!job) return
+  const r = await app.api(`/api/jobs/${job.id}/versions`)
+  list = { id: job.id, ...r }
+  picked = []
+  $('#ver-compare').hidden = true
+  $('#ver-about').textContent = tn(r.max, 'A version is kept each time the part is changed or built again: the first, and the last ones up to {n}.', 'A version is kept each time the part is changed or built again: the first, and the last ones up to {n}.')
+  render()
+  if (!$('#ver-dlg').open) $('#ver-dlg').showModal()
+}
+
+function render() {
+  const rows = [...(list.now ? [{ n: 'now', ...list.now }] : []), ...list.versions]
+  $('#ver-list').innerHTML = rows
+    .map((v) => {
+      const same = v.n !== 'now' && v.finished === list.now?.finished
+      const at = `/api/jobs/${list.id}/versions/${v.n}`
+      const score = Number.isFinite(v.withinT) ? t('{pct} % within ±{T} mm', { pct: v.withinT, T: v.T }) : ''
+      return `<li data-n="${v.n}">
+        <img src="${at}/picture?t=${encodeURIComponent(v.finished)}" alt="" loading="lazy">
+        <div><b>${esc(nameOf(v.n))}</b>${same ? ` <span class="pill">${esc(t('the same as now'))}</span>` : ''} <time class="dim small">${esc(new Date(v.finished).toLocaleString())}</time>
+          <div class="small">${esc(howWords(v.how))}</div>
+          <div class="dim small">${esc(score)}</div>
+          <div class="row small">
+            ${v.n === 'now' ? '' : `<button type="button" class="small" data-back="${v.n}">${esc(t('Back to this version'))}</button>`}
+            <a class="btn small ghost" href="${at}/step" download>${esc(t('Save STEP'))}</a>
+            <label class="row check small"><input type="checkbox" data-pick="${v.n}" ${picked.includes(String(v.n)) ? 'checked' : ''}> <span>${esc(t('Compare'))}</span></label>
+          </div>
+        </div></li>`
+    })
+    .join('')
+  for (const img of document.querySelectorAll('#ver-list img')) img.onerror = () => (img.style.visibility = 'hidden')
+}
+
+async function onList(e) {
+  const n = e.target.closest('button[data-back]')?.dataset.back
+  if (!n) return
+  if (!(await ask(t('Go back to version {n}? The part as it is now is kept as a version.', { n }), { ok: t('Back to this version') }))) return
+  try {
+    await app.api(`/api/jobs/${list.id}/versions/${n}/back`, { method: 'POST' })
+    $('#ver-dlg').close()
+    notify(t('The part is as it was in version {n}.', { n }))
+    await app.refresh()
+    app.select(list.id)
+  } catch (err) {
+    fail(err)
+  }
+}
+
+/** Two picked: side by side. A third picked takes the place of the first. */
+async function onPick(e) {
+  const n = e.target.dataset.pick
+  if (!n) return
+  picked = e.target.checked ? [...picked, n].slice(-2) : picked.filter((x) => x !== n)
+  for (const box of document.querySelectorAll('#ver-list [data-pick]')) box.checked = picked.includes(box.dataset.pick)
+  if (picked.length < 2) return ($('#ver-compare').hidden = true)
+  try {
+    // The older on the left, now on the right.
+    const age = (x) => (x === 'now' ? Infinity : Number(x))
+    const [a, b] = [...picked].sort((x, y) => age(x) - age(y))
+    const c = await app.api(`/api/jobs/${list.id}/versions/compare?a=${a}&b=${b}`)
+    const pic = (x) => `<figure><img src="/api/jobs/${list.id}/versions/${x}/picture" alt="${esc(nameOf(x))}"><figcaption class="small">${esc(nameOf(x))}</figcaption></figure>`
+    $('#ver-pics').innerHTML = pic(a) + pic(b)
+    $('#ver-table').innerHTML = compareTable(c, [nameOf(a), nameOf(b)])
+    $('#ver-compare').hidden = false
+    $('#ver-compare').scrollIntoView({ block: 'nearest' })
+  } catch (err) {
+    fail(err)
+  }
+}

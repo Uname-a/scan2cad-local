@@ -43,7 +43,7 @@ test('each part by size, its outputs and the working files of each kind; the tra
   assert.deepEqual(r.jobs.map((j) => j.id), ['big', 'small'], 'largest first')
   const b = r.jobs[0]
   assert.equal(b.outputs, 2000)
-  assert.deepEqual(b.kinds, { transcripts: 300, pictures: 400, checkpoints: 50, readings: 600, inputs: 5000 })
+  assert.deepEqual(b.kinds, { transcripts: 300, pictures: 400, checkpoints: 50, readings: 600, versions: 0, inputs: 5000 })
   assert.equal(b.bytes, 2000 + 300 + 400 + 50 + 600 + 5000 + fs.statSync(path.join(dir, 'big/job.json')).size)
   assert.equal(b.ended, '2026-09-01T00:00:00Z', 'never finished: when it was made')
   assert.equal(r.jobs[1].ended, '2026-10-01T00:00:00Z')

@@ -16,10 +16,13 @@ export function partsOf(jobs, ids) {
   return [...new Set(ids.filter((id) => typeof id === 'string' && /^[\w-]+$/.test(id)))].map((id) => jobs.get(id)).filter(Boolean)
 }
 
+/** A file's own name, no folder in it, on any system. */
+const isBare = (f) => ![...f].some((c) => c === '/' || c.charCodeAt(0) === 92)
+
 /** A part's STEP among its files: the part itself, not the whole beside a replacement piece. Null while it is being built, or with none. */
 export function stepOf(job) {
   if (job.status === 'running' || job.status === 'queued') return null
-  const steps = (job.outputs ?? []).filter((f) => /\.(step|stp)$/i.test(f) && path.basename(f) === f).sort()
+  const steps = (job.outputs ?? []).filter((f) => /\.(step|stp)$/i.test(f) && isBare(f)).sort()
   return steps.find((f) => !/_whole\./i.test(f)) ?? steps[0] ?? null
 }
 

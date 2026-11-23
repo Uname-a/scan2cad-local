@@ -27,6 +27,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   - Needs Banana Scan's gear reading; with an engine that lacks it, parts are
     built as before.
 
+- **Versions of a part.** Each time a finished part is changed or built again
+  it is kept first, files and all. ⋯ → Versions lists them, with a picture, how
+  each came to be and its fit; go back to any at once (no engine, no AI model;
+  the part as it stood is kept as a version), save any one's STEP, or pick two
+  and see them side by side.
+  - The first is kept and the last ones, 20 at most; a file that did not change
+    is kept once. Settings → Storage can clean them up (off unless you tick
+    it). A change only tried keeps none.
+  - Comparing runs, and the CSV, no longer give a changed part's time as the
+    time since it was first built.
+
 - **Keys, and several parts at once.** Ctrl+O adds a scan, Ctrl+S saves the
   part, Ctrl+, opens Settings, / searches the parts and F1 opens the guide. In
   the list of parts, up and down, Home and End go through it, and Delete asks

@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { runEdit, runPipeline } from './pipeline.js'
+import { RUN_FILES, runEdit, runPipeline } from './pipeline.js'
 import { UNITS } from './units.js'
 import { compose, isIdentity } from './axes.js'
 import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
@@ -24,6 +24,7 @@ import { brokenOf } from './broken.js'
 import { makePrepare, prepareInRun } from './prepare.js'
 import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
+import { MAX_VERSIONS, VERSIONS, keepVersion, listVersions, restoreVersion, stateOf } from './versions.js'
 import { checkRoom } from './disk.js'
 import { monthRefusal, monthSpend, recordSpend } from './cost.js'
 import { PROVIDERS } from './providers.js'
@@ -72,11 +73,13 @@ export function runTime(value, now = new Date()) {
 
 // ---- Clean-up of old parts' working files (AUDIT R5): the outputs (out/), job.json and log.jsonl always stay.
 /** What can go, by kind; each off unless the rules say so. */
-export const CLEAN_KINDS = ['transcripts', 'pictures', 'checkpoints', 'readings', 'inputs']
+export const CLEAN_KINDS = ['transcripts', 'pictures', 'checkpoints', 'readings', 'versions', 'inputs']
 /** The rules when nothing says otherwise: an old part's transcripts, pictures and checkpoints, after 30 days. */
-export const CLEAN_DEFAULTS = { days: 30, transcripts: true, pictures: true, checkpoints: true, readings: false, inputs: false }
+export const CLEAN_DEFAULTS = { days: 30, transcripts: true, pictures: true, checkpoints: true, readings: false, versions: false, inputs: false }
 /** A part cleaned only once it rests: finished, failed or cancelled — never one waiting, paused or cut short, whose files are still needed. */
 const CLEANABLE = new Set(['done', 'target_reached', 'not_done', 'changed', 'failed', 'cancelled'])
+/** A part with something to show for it: changed, kept and gone back to. */
+const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 const CHECKPOINT_FILES = ['checkpoint.json', 'checkpoint.bananascan']
 /** The readings the 3D view colours a part by (pipeline.js): without them the deviation view is empty. */
 const READING_FILES = ['scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', SCAN_POINTS_NOTE, MARK_POINTS]
@@ -98,6 +101,8 @@ export function cleanableFiles(jobDir, kinds) {
   if (kinds.pictures) list('agent').filter((f) => f !== 'transcript.jsonl').forEach((f) => add(`agent/${f}`))
   if (kinds.checkpoints) CHECKPOINT_FILES.forEach(add)
   if (kinds.readings) READING_FILES.forEach(add)
+  // The part as it was before each change (versions.js): the part as it stands stays.
+  if (kinds.versions) add(VERSIONS)
   // The scans as given: without them the part cannot be built again.
   if (kinds.inputs) list('input').forEach((f) => add(`input/${f}`))
   return [...out]
@@ -156,6 +161,7 @@ export function cleanJobs(dir, rules = {}, { now = Date.now(), dryRun = false, j
     if (fs.existsSync(bin)) fs.writeFileSync(path.join(bin, DELETED_AT), new Date(now).toISOString())
     // A cancelled run's checkpoint gone: nothing left to pick up from.
     if (kinds.includes('checkpoints') && job.interrupted?.kind === 'run') job.interrupted = null
+    if (kinds.includes('versions')) job.versions = 0
     job.cleaned = { at: new Date(now).toISOString(), kinds, files: files.length, bytes }
     write(job)
   }
@@ -418,10 +424,10 @@ export class JobStore {
   }
 
   summary(job) {
-    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose } = job
+    const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose, versions } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0 }
   }
 
   list() {
@@ -515,6 +521,7 @@ export class JobStore {
     if (job.status === 'queued' || job.status === 'running') return job
     const input = path.join(this.dir, id, 'input')
     if (!fs.readdirSync(input).length) throw new Error('The job has no files yet.')
+    if (!resume) this.#keep(job)
     Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null, interrupted: null, resume: resume === true })
     this.#save(job)
     this.queue.push({ id })
@@ -557,8 +564,10 @@ export class JobStore {
   edit(id, request) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
-    if (!['done', 'target_reached', 'not_done', 'changed'].includes(job.status)) throw new Error('Only a finished part can be changed.')
+    if (!FINISHED.has(job.status)) throw new Error('Only a finished part can be changed.')
     if (!fs.existsSync(path.join(this.dir, id, 'result.json'))) throw new Error('This job has no result to change.')
+    // Tried first, nothing is kept of the change, nor of the part.
+    if (!request.preview) this.#keep(job)
     job.before = { status: job.status, stage: job.stage, progress: job.progress, finished: job.finished }
     // Kept with the job until it is made, so a change the app's stopping cut short can be offered again.
     job.pending = request
@@ -570,6 +579,50 @@ export class JobStore {
     this.queue.push({ id, request })
     this.#saveQueue()
     this.#pump()
+    return job
+  }
+
+  /**
+   * The part as it stands kept as a version (versions.js), before it is changed or built again. Not kept (a full disk):
+   * said, and the change goes on — unless must, where the part as it stands would be gone.
+   */
+  #keep(job, { must = false } = {}) {
+    if (!FINISHED.has(job.status)) return null
+    const dir = path.join(this.dir, job.id)
+    try {
+      const v = keepVersion(dir, job, { runFiles: RUN_FILES, free: this.free })
+      if (v) this.#tryLog(job.id, `Kept as version ${v.n}`)
+      job.versions = listVersions(dir).length
+      return v
+    } catch (err) {
+      if (must) throw err
+      this.#tryLog(job.id, `The part as it stood could not be kept as a version: ${err.message}`, { kind: 'error' })
+      return null
+    }
+  }
+
+  /** The versions kept of a part, newest first, and the part as it stands (null with nothing finished). */
+  versions(id) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    const dir = path.join(this.dir, id)
+    const now = FINISHED.has(job.status) ? stateOf(dir, job) : null
+    return { now, max: MAX_VERSIONS, versions: listVersions(dir).reverse().map(({ files: _files, job: _job, ...v }) => v) }
+  }
+
+  /** The part as a version had it, files and all; the part as it stands is kept as a version first. */
+  toVersion(id, n) {
+    const job = this.jobs.get(id)
+    if (!job) throw new Error('No such job')
+    if (!CLEANABLE.has(job.status)) throw new Error('Wait for the job to finish first.')
+    this.#keep(job, { must: true })
+    const was = restoreVersion(path.join(this.dir, id), n, { runFiles: RUN_FILES })
+    Object.assign(job, { status: was.status, stage: 'report', progress: 100, error: null, interrupted: null, finished: new Date().toISOString(), result: was.result ?? null, outputs: fs.readdirSync(path.join(this.dir, id, 'out')) })
+    if (was.frame) job.frame = was.frame
+    for (const k of ['before', 'pending', 'preview']) job[k] = undefined
+    job.versions = listVersions(path.join(this.dir, id)).length
+    this.#save(job)
+    this.log(id, `Back to version ${n}`)
     return job
   }
 

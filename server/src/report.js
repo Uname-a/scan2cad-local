@@ -124,6 +124,8 @@ export function renderReport(r, { brand = null } = {}) {
     if (r.profile.threads?.length) L.push(`Threads read off the scan, at the standard size each matches: ${r.profile.threads.map((x) => `${x.size}${x.internal ? ' (tapped)' : ''}`).join(', ')}.`)
     if (r.profile.patterns?.length) L.push(`Holes in a pattern: ${r.profile.patterns.map(patternWords).join('; ')}.`)
     if (r.profile.exact?.length) L.push(`Made an exact pattern, as measured: ${r.profile.exact.map((p) => p.words).join('; ')} — each set of circles moved onto the circle, row or grid their mean describes, all one size, and kept because the part fits the scan as well (${r.profile.exact[r.profile.exact.length - 1].withinT} % within ±${n(r.tolerance?.T)} mm).`)
+    // Each built as one hole and a pattern feature (details.js holePatternFeatures).
+    if (r.profile.patternFeatures?.length) L.push(`Built as one hole and a pattern feature: ${r.profile.patternFeatures.map((p) => `${p.name}, ${p.words}`).join('; ')}. Change the count or the spacing in the tree${r.profile.patternParameters?.length ? ` or as the parameters ${r.profile.patternParameters.join(', ')}` : ''}, not each hole. The CAD scripts draw the copies as circles in the hole's sketch.`)
     // A freeform part laid out in surfaces over the whole scan (details.js surfaceBody).
     if (r.profile.surfaces) L.push(`Beyond the profiles: the part was laid out in surfaces over the whole scan${r.profile.surfaces.cells ? `, ${r.profile.surfaces.cells} cells` : ''}, sewn into a solid — ${n(r.profile.surfaces.withinT, 1)} % within ±T. It has no sketches or dimensions to change.`)
     const dm = r.profile.dimensions

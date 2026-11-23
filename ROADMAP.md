@@ -43,7 +43,12 @@ agent tools and the command line. Nothing is taken out of Engineer.
   count and pitch as parameters (Revo Design Pro, Design X). The same for a
   mirror: find the part's symmetry plane (the engine has `align_symmetry`),
   build half, mirror it, and say so. Fewer features, numbers that mean
-  something ("6 holes on a Ø80 circle").
+  something ("6 holes on a Ø80 circle"). **Patterns done (22 November):**
+  sketch circles and drilled holes in a pattern become one hole, a pattern
+  feature and a cut, the count and spacing parameters (details.js
+  holePatternFeatures); the CAD scripts draw the copies as circles. The
+  plate's grid and the flange's bolt circle are built so at the same fit.
+  Mirroring is still to do.
 - **A3 · Draft on walls · Both · M · P2.** The built-in route drafts pocket
   walls (0.8.1); do the same for outer walls of cast and moulded parts with
   Banana Scan's `draft` feature, its angle read off the scan.
@@ -221,7 +226,8 @@ against the program itself before relying on it.
    D6 one-click agent setup, C6 the guide. Done on dev: B1, B3, C1, and D4
    with it (22 November); A2 in part: patterns of holes made exact, not
    yet a pattern feature with its count, nor mirroring. Then D1, D6, A1, C2
-   and C6. Phase 1 is done but for A2's pattern feature and mirroring.
+   and C6. Then A2's pattern feature. Phase 1 is done but for A2's
+   mirroring.
 2. **Phase 2 (P2):** A4 flat pattern (engine first), A3 draft, A5 gears, B2
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,

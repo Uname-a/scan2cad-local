@@ -8,13 +8,15 @@
 //
 // What a script cannot build (a thread, a draft, a sweep, surfaces …) is
 // named at its top and when it runs; the STEP beside it holds the part whole.
+// A pattern of a body extruded from a sketch (details.js's hole patterns) is
+// drawn as its copies in that sketch: the same part, its count a number there.
 //
 // Read from Banana Scan once the part is finished (pipeline.js finishPart):
 // each feature as reverse.feature.list stores it (detail full), the
 // parameters, and the measured elements a hole's or revolve's axis names.
 
 /** The feature kinds the scripts rebuild. */
-export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole'])
+export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern'])
 
 /** What the scripts are built from, read off the engine: { features, parameters, elements }. */
 export async function readTree(call) {
@@ -78,7 +80,8 @@ export function bodyKeys(features) {
     if (typeof ref === 'number') return `b${ref}`
     const f = byName.get(ref)
     if (!f || seen > 20) return String(ref)
-    return f.kind === 'boolean' ? key(f.body, seen + 1) : `b${f.id}`
+    // A pattern drawn in its body's sketch (patternCopies) is that body.
+    return f.kind === 'boolean' || f.kind === 'pattern' ? key(f.body, seen + 1) : `b${f.id}`
   }
   return key
 }
@@ -122,6 +125,92 @@ export function loopsUsed(features) {
     if (keep.size) out.set(sk.id, keep)
   }
   return out
+}
+
+const sub3 = (a, b) => a.map((v, i) => v - b[i])
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const unit3 = (a) => {
+  const l = Math.hypot(...a)
+  return l > 0 ? mul(a, 1 / l) : null
+}
+
+/** p turned by t radians about the line through at along the unit dir (Rodrigues). */
+const turnAbout = (p, at, dir, t) => {
+  const v = sub3(p, at)
+  const c = Math.cos(t)
+  const s = Math.sin(t)
+  return add(at, add(add(mul(v, c), mul(cross3(dir, v), s)), mul(dir, dot3(dir, v) * (1 - c))))
+}
+
+/**
+ * A pattern's copies as moves of a point (the original left out): linear, along
+ * its axis by its step and along its second by step2; circular, turned about
+ * its axis — a full turn shared out among its count, an open span among one
+ * fewer. axis, axis2: { at, dir }. Returns [{ move(p), turn (radians) }].
+ */
+export function patternMoves(f, axis, axis2) {
+  const out = []
+  const d = unit3(axis.dir)
+  if (!d) return out
+  const n = Math.max(1, Math.round(f.count))
+  if (f.mode === 'circular') {
+    const full = Math.abs(Math.abs(f.step) - 360) < 1e-6
+    const pitch = ((f.step / (full ? n : n - 1)) * Math.PI) / 180
+    for (let k = 1; k < n; k++) out.push({ move: (p) => turnAbout(p, axis.at, d, k * pitch), turn: k * pitch, about: d })
+    return out
+  }
+  const d2 = axis2 ? unit3(axis2.dir) : null
+  const n2 = d2 ? Math.max(1, Math.round(f.count2 ?? 1)) : 1
+  for (let j = 0; j < n2; j++) {
+    for (let i = 0; i < n; i++) {
+      if (!i && !j) continue
+      const by = add(mul(d, i * f.step), d2 ? mul(d2, j * (f.step2 ?? 0)) : [0, 0, 0])
+      out.push({ move: (p) => add(p, by), turn: 0 })
+    }
+  }
+  return out
+}
+
+/**
+ * A pattern's copies drawn into the sketch step its body was extruded from:
+ * each piece moved, kept where it stays on the sketch's plane. Returns why
+ * not, or null once drawn.
+ */
+function patternCopies(f, { features, steps, elements }) {
+  const src = features.find((x) => x.id === f.body || x.name === f.body)
+  if (src?.kind !== 'extrude') return 'its body is not extruded from a sketch'
+  const sk = sketchOf(features, src.sketchId)
+  const step = steps.find((s) => s.kind === 'sketch' && s.name === sk?.name)
+  if (!step) return 'its sketch is not drawn'
+  const axisOf = (a) => (a?.kind === 'element' ? elementAxis(elements, a) : a?.kind === 'world' ? { at: [0, 0, 0], dir: { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[a.axis] } : null)
+  const axis = axisOf(f.axis)
+  const axis2 = f.axis2 ? axisOf(f.axis2) : null
+  if (!axis || (f.axis2 && !axis2)) return 'its axis is not a measured line'
+  const fr = step.frame
+  const n = unit3(fr.normal ?? cross3(fr.basisU, fr.basisV))
+  const uv = (p) => [dot3(sub3(p, fr.origin), fr.basisU), dot3(sub3(p, fr.origin), fr.basisV)]
+  const off = (p) => Math.abs(dot3(sub3(p, fr.origin), n))
+  const pieces = []
+  for (const m of patternMoves(f, axis, axis2)) {
+    // A turn about an axis square to the sketch moves arcs round with it; any other turn leaves the plane.
+    const spin = m.turn ? Math.sign(dot3(m.about, n)) * m.turn : 0
+    if (m.turn && Math.abs(Math.abs(dot3(m.about, n)) - 1) > 1e-6) return 'its copies leave the sketch’s plane'
+    for (const q of step.pieces) {
+      const w = (p) => m.move(p)
+      let c
+      if (q.kind === 'line') c = { kind: 'line', a: w(q.a), b: w(q.b) }
+      else if (q.kind === 'circle') c = { kind: 'circle', c: w(q.c), r: q.r }
+      else if (q.kind === 'arc') c = { kind: 'arc', c: w(q.c), r: q.r, start: q.start + spin, end: q.end + spin, a: w(q.a), m: w(q.m), b: w(q.b) }
+      else return `a ${q.kind} piece`
+      const pts = [c.a, c.b, c.c, c.m].filter(Boolean)
+      if (pts.some((p) => off(p) > 1e-6)) return 'its copies leave the sketch’s plane'
+      c.uv = c.kind === 'line' ? [uv(c.a), uv(c.b)] : [uv(c.c)]
+      pieces.push(c)
+    }
+  }
+  step.pieces.push(...pieces)
+  return null
 }
 
 /** The kinds left out, with how many of each: "a thread, 2 drafts". */
@@ -213,6 +302,9 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
         }
         steps.push({ kind: 'hole', name: f.name, body: bodyKey(f.body), from: 'axis', at: axis.at, dir: axis.dir, r, depth })
       }
+    } else if (f.kind === 'pattern') {
+      const why = patternCopies(f, { features, steps, elements })
+      if (why) missed.push(`${f.name}: a pattern — ${why}`)
     } else missed.push(`${f.name}: a ${f.kind}`)
   }
   return { steps, missed, parameters: parameters.map((p) => ({ name: p.name, expression: String(p.expression ?? p.value), value: p.value })) }

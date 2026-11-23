@@ -7,6 +7,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A hole pattern is one hole and a pattern feature.** A bolt circle, a row
+  or a grid of holes is now built as one hole, copied by a pattern feature,
+  and cut from the part, not as each hole on its own. The count and the
+  spacing are parameters (`n_holes`, `pitch_holes`, and for a grid
+  `rows_holes`, `pitch2_holes`), so "6 holes on a Ø46 circle" is one number
+  to change. This works for holes drawn in the part's sketch and for holes
+  drilled off the scan. It is kept only where the part fits the scan as well
+  after. On the bench, the plate's 2 × 2 grid stays at 99.4 % within
+  ±0.1 mm and the flange's six holes at 99.5 %. The FreeCAD macro draws the
+  copies as circles in the hole's sketch and gives the STEP's solid exactly;
+  the Fusion and SOLIDWORKS scripts draw them the same way.
 - **Starting the AI model from the built-in part, measured: it stays off.**
   On the bench's eight parts with GPT-6.1 Sol, a model started from the
   built-in route's part fitted no better (never more than 0.2 % better, the

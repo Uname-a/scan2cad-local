@@ -354,5 +354,6 @@ export async function drillScanHoles({ cloud, holes: found = null, body, T, with
     }
     log(`Holes read off the scan (${made.map((m) => said(m.hole)).join(', ')}) left off: the part came out further from the scan with them (${after}% against ${withinT}%)`)
   }
-  return { found: holes.length, drilled: made.length, kept, withinT: kept ? after : withinT, holes: made.map((m) => ({ diameter: Number((2 * m.hole.radius).toFixed(3)), dir: m.hole.dir.map(r4) })) }
+  // Each hole's place among those read, its feature and its elements: for a pattern of them to stand in their place (details.js drilledPatternItems).
+  return { found: holes.length, drilled: made.length, kept, withinT: kept ? after : withinT, holes: made.map((m) => ({ diameter: Number((2 * m.hole.radius).toFixed(3)), dir: m.hole.dir.map(r4), index: holes.indexOf(m.hole), feature: `Hole ${m.n}`, elements: m.elements })) }
 }

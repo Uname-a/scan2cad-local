@@ -3,7 +3,7 @@
 // edges, threads on round faces, and holes that repeat in a pattern.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chamferEdges, chamferSize, cutThreads, holePatterns, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns } from '../src/details.js'
+import { chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns } from '../src/details.js'
 
 const hole = (x, y, r = 3) => ({ dir: [0, 0, 1], start: [x, y, 0], end: [x, y, 10], radius: r })
 
@@ -13,7 +13,7 @@ test('a bolt circle and a row found; holes of other sizes or directions kept apa
   const odd = [hole(80, 80, 1), { ...hole(90, 0, 3.3), dir: [1, 0, 0] }]
   const p = holePatterns([...circle, ...row, ...odd])
   assert.equal(p.length, 2)
-  assert.deepEqual(p[0], { kind: 'circular', count: 4, diameter: 6.6, pcd: 40, center: [5, 0, 5], dir: [0, 0, 1] })
+  assert.deepEqual(p[0], { kind: 'circular', count: 4, diameter: 6.6, pcd: 40, center: [5, 0, 5], dir: [0, 0, 1], members: [0, 1, 2, 3] })
   assert.equal(patternWords(p[0]), '4 × Ø6.6 on a Ø40 bolt circle')
   assert.equal(p[1].kind, 'linear')
   assert.equal(patternWords(p[1]), '3 × Ø5 in a row, 12 mm apart')
@@ -162,4 +162,98 @@ test('made exact where the part fits as well, else set back as fitted', async ()
   assert.equal(back.length, 0)
   assert.equal(sets.length, 2, 'set, then set back')
   assert.deepEqual(sets[1]['21'], { c: [12.04, 0.01], r: 2.5 })
+})
+
+// ---- Hole patterns as features (ROADMAP A2).
+
+test('a pattern laid out from its first hole: a grid from its lowest corner, a circle from any hole', () => {
+  const grid = { kind: 'grid', count: 4, cols: 2, rows: 2, pitch: 64, pitch2: 34, ideal: [[72, 8], [8, 42], [8, 8], [72, 42]], dirs: [[1, 0], [0, 1]] }
+  assert.deepEqual(patternLayout(grid), { first: [8, 8], mode: 'linear', count: 2, step: 64, dir: [1, 0], count2: 2, step2: 34, dir2: [0, 1] })
+  // The directions the other way: the copies step from the other corner.
+  assert.deepEqual(patternLayout({ ...grid, dirs: [[-1, 0], [0, -1]] }).first, [72, 42])
+  const row = { kind: 'linear', count: 3, pitch: 12, ideal: [[24, 0], [0, 0], [12, 0]], dirs: [[1, 0]] }
+  assert.deepEqual(patternLayout(row), { first: [0, 0], mode: 'linear', count: 3, step: 12, dir: [1, 0] })
+  const circ = { kind: 'circular', count: 6, center: [0, 0], radius: 23, ideal: [[23, 0], [11.5, 19.92]] }
+  assert.deepEqual(patternLayout(circ), { first: [23, 0], mode: 'circular', count: 6, step: 360, center: [0, 0] })
+  assert.equal(patternLayout({ kind: 'linear', ideal: [[0, 0]] }), null, 'no directions, no layout')
+})
+
+test('a pattern’s count and spacing as parameters: a count a whole number, a circle’s spacing left even', () => {
+  const g = holePatternPlan({ name: 'Hole pattern', tag: 'holes', layout: { mode: 'linear', count: 2, step: 64.004, count2: 2, step2: 34 } })
+  assert.deepEqual(
+    g.parameters.map((p) => [p.name, p.expression, p.kind]),
+    [
+      ['n_holes', '2', 'integer'],
+      ['pitch_holes', '64', 'length'],
+      ['rows_holes', '2', 'integer'],
+      ['pitch2_holes', '34', 'length'],
+    ],
+  )
+  assert.deepEqual(g.updates, [{ feature: 'Hole pattern', set: { exprs: { count: 'n_holes', step: 'pitch_holes', count2: 'rows_holes', step2: 'pitch2_holes' } } }])
+  const c = holePatternPlan({ name: 'Hole pattern 2', tag: 'holes2', layout: { mode: 'circular', count: 6, step: 360 } })
+  assert.deepEqual(c.parameters.map((p) => p.name), ['n_holes2'])
+  assert.deepEqual(c.updates[0].set.exprs, { count: 'n_holes2' })
+})
+
+test('drilled holes in a pattern stand for one: all of them drilled, their features and elements taken off', async () => {
+  // The bench flange's six Ø6.6 on a Ø46 circle, 8 mm deep, about (0, 0); and one hole not in it.
+  const holes = [0, 1, 2, 3, 4, 5].map((k) => hole(23 * Math.cos(0.45 + (k * Math.PI) / 3), 23 * Math.sin(0.45 + (k * Math.PI) / 3), 3.3)).map((h) => ({ ...h, end: [h.end[0], h.end[1], 8] }))
+  holes.push(hole(0, 0, 10))
+  const drilled = [0, 1, 2, 3, 4, 5].map((k) => ({ index: k, feature: `Hole ${k + 1}`, elements: [10 * k + 1, 10 * k + 2, 10 * k + 3] }))
+  const calls = []
+  const tryCall = async (name, args) => (calls.push([name, args.feature ?? args.element]), { json: {} })
+  const [it] = drilledPatternItems({ tryCall, holes, drilled })
+  assert.equal(it.words, '6 × Ø6.6 on a Ø46 bolt circle')
+  assert.equal(it.pattern.kind, 'circular')
+  assert.equal(it.pattern.count, 6)
+  assert.deepEqual(it.frame.normal, [0, 0, 1])
+  assert.ok(Math.abs(it.r - 3.3) < 1e-9)
+  // As drillScanHoles drills them: half the hole and 0.6 mm each way of its middle.
+  assert.deepEqual(it.span.map((v) => Number(v.toFixed(6))), [-4.6, 4.6])
+  assert.equal(await it.remove(), true)
+  assert.deepEqual(calls.slice(0, 4), [['reverse_feature_remove', 'Hole 1'], ['element_remove', 3], ['element_remove', 2], ['element_remove', 1]], 'the hole, then its line before its points')
+  // One of them not drilled (on the part already): no pattern feature for them.
+  assert.deepEqual(drilledPatternItems({ tryCall, holes, drilled: drilled.slice(1) }), [])
+})
+
+test('a pattern built as one hole and a pattern feature: kept with its parameters, or taken back', async () => {
+  const frame = { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }
+  const item = () => ({
+    words: '4 × Ø6.6 in a 2 × 2 grid, 64 × 34 mm',
+    from: 'Sketch z',
+    pattern: { kind: 'grid', count: 4, cols: 2, rows: 2, pitch: 64, pitch2: 34, ideal: [[8, 8], [72, 8], [8, 42], [72, 42]], dirs: [[1, 0], [0, 1]] },
+    frame,
+    span: [0, 6],
+    r: 3.3,
+    remove: async () => true,
+  })
+  const run = async (score) => {
+    const calls = []
+    let id = 0
+    const tryCall = async (name, args) => {
+      calls.push([name, args])
+      if (name === 'history_checkpoint') return { json: { checkpoint: 'c1' } }
+      if (name === 'element_construct') return { json: { element: { id: ++id } } }
+      if (name === 'reverse_plane_describe') return { json: { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, -1] } }
+      if (name === 'reverse_feature_update') return { json: { updated: [{ status: 'ok' }] } }
+      return { json: {} }
+    }
+    const out = await holePatternFeatures({ tryCall, body: 'Body z', items: [item()], T: 0.1, withinT: 99.4, score: async () => score })
+    return { out, calls, adds: calls.filter(([n]) => n === 'reverse_feature_add').map(([, a]) => a.feature) }
+  }
+  const { out, calls, adds } = await run(99.4)
+  assert.deepEqual(out.made, [{ name: 'Hole pattern', from: 'Sketch z', words: '4 × Ø6.6 in a 2 × 2 grid, 64 × 34 mm', count: 4, withinT: 99.4 }])
+  assert.deepEqual(out.parameters, ['n_holes', 'pitch_holes', 'rows_holes', 'pitch2_holes'])
+  assert.deepEqual(adds.map((f) => [f.kind, f.name]), [['sketch', 'Hole pattern hole'], ['extrude', 'Hole pattern tool'], ['pattern', 'Hole pattern'], ['boolean', 'Hole pattern cut']])
+  // The first hole at the grid's corner; the plane's normal faces down, so the extent turns with it.
+  assert.deepEqual(adds[0].sketch.entities, [{ kind: 'circle', c: [8, 8], r: 3.3 }])
+  assert.deepEqual(adds[1].extent, { kind: 'distance', from: -6, to: 0 })
+  assert.deepEqual([adds[2].mode, adds[2].count, adds[2].step, adds[2].count2, adds[2].step2], ['linear', 2, 64, 2, 34])
+  assert.deepEqual(adds[3], { kind: 'boolean', name: 'Hole pattern cut', op: 'cut', body: 'Body z', tool: 'Hole pattern' })
+  assert.ok(!calls.some(([n]) => n === 'history_restore'))
+  // Further from the scan: taken back whole, no parameters.
+  const worse = await run(98)
+  assert.deepEqual(worse.out, { made: [], parameters: [] })
+  assert.deepEqual(worse.calls.filter(([n]) => n === 'history_restore').map(([, a]) => a), [{ checkpoint: 'c1' }])
+  assert.ok(!worse.calls.some(([n]) => n === 'reverse_parameter_add'))
 })

@@ -153,7 +153,8 @@ const mid = (h) => h.start.map((v, k) => (v + h.end[k]) / 2)
  * of one size along one direction, three or more, on a circle at even angles
  * (a bolt circle) or in a row at an even pitch, within tol mm. Returns
  * [{ kind: 'circular', count, diameter, pcd, center, dir } | { kind:
- * 'linear', count, diameter, pitch, dir, along }].
+ * 'linear', count, diameter, pitch, dir, along } | { kind: 'grid', … }], each
+ * with members: the holes' indices.
  */
 export function holePatterns(holes, { tol = 0.2 } = {}) {
   const out = []
@@ -190,7 +191,7 @@ export function holePatterns(holes, { tol = 0.2 } = {}) {
       const even = (2 * Math.PI) / ang.length
       if (steps.every((s) => Math.abs(s - even) * rMean <= tol)) {
         for (const k of group) used.add(k)
-        out.push({ kind: 'circular', count: group.length, diameter: dia, pcd: r2(2 * rMean), center: o.map(r2), dir: da.map(r2) })
+        out.push({ kind: 'circular', count: group.length, diameter: dia, pcd: r2(2 * rMean), center: o.map(r2), dir: da.map(r2), members: group })
         continue
       }
     }
@@ -201,7 +202,7 @@ export function holePatterns(holes, { tol = 0.2 } = {}) {
       const g = pattern2d(flat.map((p) => [dot(p, gu), dot(p, gv)]), tol)
       if (g?.kind === 'grid') {
         for (const k of group) used.add(k)
-        out.push({ kind: 'grid', count: group.length, diameter: dia, cols: g.cols, rows: g.rows, pitch: r2(g.pitch), pitch2: r2(g.pitch2), dir: da.map(r2) })
+        out.push({ kind: 'grid', count: group.length, diameter: dia, cols: g.cols, rows: g.rows, pitch: r2(g.pitch), pitch2: r2(g.pitch2), dir: da.map(r2), members: group })
         continue
       }
     }
@@ -215,7 +216,7 @@ export function holePatterns(holes, { tol = 0.2 } = {}) {
     const pitch = gaps.reduce((s, g) => s + g, 0) / gaps.length
     if (pitch > tol && gaps.every((g) => Math.abs(g - pitch) <= tol)) {
       for (const k of group) used.add(k)
-      out.push({ kind: 'linear', count: group.length, diameter: dia, pitch: r2(pitch), dir: da.map(r2), along: along.map(r2) })
+      out.push({ kind: 'linear', count: group.length, diameter: dia, pitch: r2(pitch), dir: da.map(r2), along: along.map(r2), members: group })
     }
   }
   return out
@@ -239,7 +240,7 @@ const r4 = (v) => Number(v.toFixed(4)) + 0
 /**
  * The pattern points on a sheet make, within tol mm, or null: { kind: circular | linear | grid, ideal: [[u, v]]
  * in the points' order, and its numbers — circular: centre, radius, count; linear: pitch, count; grid: pitch,
- * pitch2, cols, rows }. Three points at least; a grid two by two at least.
+ * pitch2, cols, rows; a row's and a grid's directions as dirs, unit [u, v], the pitch along the first }. Three points at least; a grid two by two at least.
  */
 export function pattern2d(pts, tol = 0.2) {
   const n = pts.length
@@ -296,9 +297,9 @@ export function pattern2d(pts, tol = 0.2) {
     const v = snap(t2[i], b)
     return [o[0] + u * e1[0] + v * e2[0], o[1] + u * e1[1] + v * e2[1]].map(r4)
   })
-  if (L2.length === 1) return n >= 3 ? { kind: 'linear', count: n, pitch: r4(a.pitch), ideal } : null
+  if (L2.length === 1) return n >= 3 ? { kind: 'linear', count: n, pitch: r4(a.pitch), ideal, dirs: [e1.map(r4)] } : null
   if (L1.length * L2.length !== n || L1.length < 2) return null
-  return { kind: 'grid', count: n, cols: L1.length, rows: L2.length, pitch: r4(a.pitch), pitch2: r4(b.pitch), ideal }
+  return { kind: 'grid', count: n, cols: L1.length, rows: L2.length, pitch: r4(a.pitch), pitch2: r4(b.pitch), ideal, dirs: [e1.map(r4), e2.map(r4)] }
 }
 
 /** A sketch's patterns of equal circles: [{ ids, r (their mean), ...pattern2d }]. */
@@ -354,4 +355,234 @@ export async function exactPatterns({ tryCall, sketches, body, T, withinT, score
     }
   }
   return made
+}
+
+// ---- Hole patterns as features (ROADMAP A2): a pattern made exact, drawn as one hole and a pattern feature —
+// one hole's cylinder, copied by the engine's pattern with its count and spacing, and cut from the part — in
+// place of each hole drawn on its own. The count and the spacing become parameters, so "6 holes on a Ø80
+// circle" is a number to change, not six circles to move.
+
+const add3 = (a, b) => a.map((v, i) => v + b[i])
+const mul3 = (a, k) => a.map((v) => v * k)
+const r4w = (a) => a.map((v) => Number(v.toFixed(4)) + 0)
+
+/** A point on a sketch's plane in the part's frame: frame { origin, basisU, basisV }, [u, v]. */
+const onFrame = (frame, [u, v]) => add3(add3(frame.origin, mul3(frame.basisU, u)), mul3(frame.basisV, v))
+
+/** An answer the engine took: made, and built. */
+const built = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
+
+/**
+ * Where the pattern's first hole is, and how its copies run, on a sketch's plane: pattern2d's answer. The
+ * first is the corner the copies step away from — the lowest along each direction — or, round a circle, any
+ * one. Returns { first: [u, v], mode, count, step, dir?: [u, v], count2?, step2?, dir2?, center?: [u, v] }.
+ */
+export function patternLayout(p) {
+  if (p.kind === 'circular') return { first: p.ideal[0], mode: 'circular', count: p.count, step: 360, center: p.center }
+  const [e1, e2] = p.dirs ?? []
+  if (!e1) return null
+  const t = (q, e) => q[0] * e[0] + q[1] * e[1]
+  const by = (q) => (e2 ? [t(q, e1), t(q, e2)] : [t(q, e1), 0])
+  const first = [...p.ideal].sort((a, b) => {
+    const [a1, a2] = by(a)
+    const [b1, b2] = by(b)
+    return Math.abs(a1 - b1) > 1e-6 ? a1 - b1 : a2 - b2
+  })[0]
+  if (p.kind === 'linear') return { first, mode: 'linear', count: p.count, step: p.pitch, dir: e1 }
+  return { first, mode: 'linear', count: p.cols, step: p.pitch, dir: e1, count2: p.rows, step2: p.pitch2, dir2: e2 }
+}
+
+/**
+ * The parameters a hole pattern's numbers follow: its count, and a row's or a grid's spacing (a circle's
+ * copies go evenly round). name: the pattern feature; tag: what the parameters are called after ("holes",
+ * "holes2"). Returns { parameters, updates }, for dimensions.js dimensionPart's also.
+ */
+export function holePatternPlan({ name, tag, layout }) {
+  const parameters = []
+  const exprs = {}
+  const add = (key, value, what, kind) => {
+    const n = `${key}_${tag}`
+    parameters.push({ name: n, expression: String(value), kind, comment: `${name}: ${what}` })
+    return n
+  }
+  exprs.count = add('n', layout.count, layout.count2 > 1 ? 'holes in a row' : 'how many holes', 'integer')
+  if (layout.mode === 'linear') exprs.step = add('pitch', r2(layout.step), 'the spacing, mm', 'length')
+  if (layout.count2 > 1) {
+    exprs.count2 = add('rows', layout.count2, 'rows', 'integer')
+    exprs.step2 = add('pitch2', r2(layout.step2), 'the spacing of the rows, mm', 'length')
+  }
+  return { parameters, updates: [{ feature: name, set: { exprs } }] }
+}
+
+/**
+ * One hole's cylinder, patterned and cut from the body: hole { at, dir (unit), from, to (mm along dir from
+ * at), r }; layout as patternLayout's, its directions and centre in the part's frame (dir, dir2, center:
+ * [x, y, z]). The features are called after name: "<name> hole" (its sketch), "<name> tool", name (the
+ * pattern) and "<name> cut". Returns { features, elements } or null where the engine refused a step — the
+ * caller takes back what was made.
+ */
+export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
+  const elements = []
+  const construct = async (args) => {
+    const id = (await tryCall('element_construct', args, { quiet: true }))?.json?.element?.id
+    if (id != null) elements.push(id)
+    return id
+  }
+  const line = async (at, dir, what) => {
+    const p0 = await construct({ kind: 'point', method: 'point-coords', params: r4w(at), name: `${name} ${what} start` })
+    const p1 = p0 != null ? await construct({ kind: 'point', method: 'point-coords', params: r4w(add3(at, mul3(dir, 10))), name: `${name} ${what} end` }) : null
+    return p1 != null ? construct({ kind: 'line', method: 'line-two-points', refs: [p0, p1], name: `${name} ${what}` }) : null
+  }
+  const [nx, ny, nz] = r4w(hole.dir)
+  const [px, py, pz] = r4w(hole.at)
+  const plane = await construct({ kind: 'plane', method: 'plane-coords', params: { nx, ny, nz, px, py, pz }, name: `${name} plane` })
+  if (plane == null) return null
+  const frame = (await tryCall('reverse_plane_describe', { plane: { kind: 'plane', id: plane } }, { quiet: true }))?.json
+  if (!frame?.basisU || !frame?.basisV) return null
+  const rel = sub(hole.at, frame.origin)
+  const c = [dot(rel, frame.basisU), dot(rel, frame.basisV)].map((v) => Number(v.toFixed(4)) + 0)
+  // The plane's normal may face against the hole's direction: the extent turned with it.
+  const along = Array.isArray(frame.normal) && dot(frame.normal, hole.dir) < 0 ? -1 : 1
+  const [from, to] = along > 0 ? [hole.from, hole.to] : [-hole.to, -hole.from]
+  const features = [`${name} hole`, `${name} tool`, name, `${name} cut`]
+  const sketch = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: features[0], plane: { kind: 'plane', id: plane }, sketch: { entities: [{ kind: 'circle', c, r: Number(hole.r.toFixed(4)) }], infer: false } }, detail: 'none' }, { quiet: true })
+  if (!built(sketch)) return null
+  const tool = await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name: features[1], sketchId: features[0], regions: 'largest', extent: { kind: 'distance', from: Number(from.toFixed(4)), to: Number(to.toFixed(4)) }, op: 'new' }, detail: 'none' }, { quiet: true })
+  if (!built(tool)) return null
+  const axis = layout.mode === 'circular' ? await line(layout.center, hole.dir, 'axis') : await line(hole.at, layout.dir, 'direction')
+  const axis2 = layout.count2 > 1 ? await line(hole.at, layout.dir2, 'second direction') : null
+  if (axis == null || (layout.count2 > 1 && axis2 == null)) return null
+  const pattern = {
+    kind: 'pattern',
+    name,
+    body: features[1],
+    mode: layout.mode,
+    axis: { kind: 'element', id: axis },
+    count: layout.count,
+    step: Number(layout.step.toFixed(4)),
+    ...(axis2 != null ? { axis2: { kind: 'element', id: axis2 }, count2: layout.count2, step2: Number(layout.step2.toFixed(4)) } : {}),
+  }
+  if (!built(await tryCall('reverse_feature_add', { feature: pattern, detail: 'none' }, { quiet: true }))) return null
+  if (!built(await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: features[3], op: 'cut', body, tool: name }, detail: 'none' }, { quiet: true }))) return null
+  for (const element of elements) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
+  return { features, elements }
+}
+
+/**
+ * A pattern's numbers given their parameters (holePatternPlan): added, and the pattern set to follow them;
+ * both taken back where the pattern would not build on them, the pattern left on its numbers. Returns the
+ * parameters' names kept.
+ */
+async function patternParameters({ tryCall, plan, log }) {
+  if (!(await tryCall('reverse_parameter_add', { parameters: plan.parameters }, { quiet: true }))) return []
+  const u = (await tryCall('reverse_feature_update', { features: plan.updates, detail: 'none' }, { quiet: true }))?.json
+  if (u && !u.stopped && (u.updated ?? []).every((x) => x.status === 'ok')) return plan.parameters.map((p) => p.name)
+  log(`${plan.updates[0].feature} left on its numbers: ${JSON.stringify(u ?? 'refused').slice(0, 400)}`)
+  if (u) await tryCall('history_undo', {}, { quiet: true })
+  await tryCall('history_undo', {}, { quiet: true })
+  return []
+}
+
+/**
+ * The patterns exactPatterns made exact, as holePatternFeatures takes them: each on its sketch's plane, as
+ * deep as the one profile its sketch is extruded by, its circles taken out of the sketch. A sketch extruded by
+ * more than one feature, or to anything but a set length, is left as it is (said in skipped).
+ */
+export async function sketchPatternItems({ tryCall, exact }) {
+  const list = (await tryCall('reverse_feature_list', { detail: 'full' }, { quiet: true }))?.json?.features ?? []
+  const items = []
+  const skipped = []
+  for (const p of exact) {
+    const sk = list.find((f) => f.kind === 'sketch' && f.name === p.sketch)
+    const users = list.filter((f) => f.kind === 'extrude' && (f.sketchId === sk?.id || f.sketchId === sk?.name))
+    const x = users.length === 1 ? users[0].extent : null
+    const span = x?.kind === 'distance' ? [x.from, x.to] : x?.kind === 'symmetric' ? [-x.total / 2, x.total / 2] : null
+    if (!sk?.frame?.basisU || !span) {
+      skipped.push(`${p.words}: left as circles in ${p.sketch} — its sketch is not one profile extruded a set length`)
+      continue
+    }
+    items.push({ words: p.words, from: p.sketch, pattern: p, frame: sk.frame, span, r: p.r, remove: async () => Boolean(await tryCall('reverse_sketch_edit', { sketch: p.sketch, remove: { pieces: p.ids }, detail: 'none' }, { quiet: true })) })
+  }
+  return { items, skipped }
+}
+
+/**
+ * The patterns among the holes drilled off the scan (scanholes.js drillScanHoles), as holePatternFeatures
+ * takes them: holes, the holes read off the scan ({ dir, start, end, radius }); drilled, drillScanHoles's
+ * holes made ({ index into holes, feature, elements }). A pattern is of drilled holes alone; it lies on the
+ * plane through their middles square to them, each as deep as their mean and margin mm past both ends — as
+ * drillScanHoles drills them — and its holes' features and their elements are taken off.
+ */
+export function drilledPatternItems({ tryCall, holes, drilled, margin = 0.6, tol = 0.2 }) {
+  const byIndex = new Map((drilled ?? []).map((d) => [d.index, d]))
+  const items = []
+  for (const hp of holePatterns(holes, { tol })) {
+    const ds = hp.members.map((i) => byIndex.get(i))
+    if (ds.some((d) => !d)) continue
+    const da = unit(hp.dir)
+    const mids = hp.members.map((i) => mid(holes[i]))
+    const o = mids.reduce((s, q) => s.map((v, k) => v + q[k] / mids.length), [0, 0, 0])
+    const gu = unit(cross(da, Math.abs(da[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]))
+    const gv = cross(da, gu)
+    const frame = { origin: o, basisU: gu, basisV: gv, normal: da }
+    const flat = mids.map((q) => [dot(sub(q, o), gu), dot(sub(q, o), gv)])
+    const p = pattern2d(flat, tol)
+    if (!p) continue
+    const L = hp.members.reduce((s, i) => s + len(sub(holes[i].end, holes[i].start)), 0) / hp.members.length
+    const r = hp.members.reduce((s, i) => s + holes[i].radius, 0) / hp.members.length
+    const words = patternWords(hp)
+    items.push({
+      words,
+      from: 'the holes drilled',
+      pattern: { ...p, words },
+      frame,
+      span: [-(L / 2 + margin), L / 2 + margin],
+      r,
+      remove: async () => {
+        for (const d of ds) {
+          if (!(await tryCall('reverse_feature_remove', { feature: d.feature, detail: 'none' }, { quiet: true }))) return false
+          for (const element of [...(d.elements ?? [])].reverse()) await tryCall('element_remove', { element }, { quiet: true })
+        }
+        return true
+      },
+    })
+  }
+  return items
+}
+
+/**
+ * Patterns of holes, each built as one hole and a pattern feature (buildHolePattern) in place of its holes —
+ * items as sketchPatternItems and drilledPatternItems give them: { words, from, pattern (pattern2d's answer),
+ * frame (the plane the layout is on: origin, basisU, basisV, normal), span ([from, to] mm along the normal),
+ * r, remove() }. Each kept where the part fits the scan as well after (score: its % within ±T; withinT: as it
+ * fits before), taken back to a checkpoint otherwise; its count and spacing given parameters
+ * (patternParameters). Returns { made: [{ name, from, words, count, withinT }], parameters: [names] }.
+ */
+export async function holePatternFeatures({ tryCall, body, items, T, withinT, score, log = () => {} }) {
+  const made = []
+  const parameters = []
+  for (const [k, it] of items.entries()) {
+    const name = `Hole pattern${items.length === 1 ? '' : ` ${k + 1}`}`
+    const tag = items.length === 1 ? 'holes' : `holes${k + 1}`
+    const layout = patternLayout(it.pattern)
+    if (!layout) continue
+    const world = (uv) => onFrame(it.frame, uv)
+    const dirOf = (e) => add3(mul3(it.frame.basisU, e[0]), mul3(it.frame.basisV, e[1]))
+    const placed = { ...layout, ...(layout.center ? { center: world(layout.center) } : {}), ...(layout.dir ? { dir: dirOf(layout.dir) } : {}), ...(layout.dir2 ? { dir2: dirOf(layout.dir2) } : {}) }
+    const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+    if (!mark) break
+    const b = (await it.remove()) ? await buildHolePattern({ tryCall, body, name, hole: { at: world(layout.first), dir: it.frame.normal, from: it.span[0], to: it.span[1], r: it.r }, layout: placed }) : null
+    const after = b ? await score() : -1
+    if (b && after >= withinT - 0.1) {
+      withinT = Math.max(withinT, after)
+      made.push({ name, from: it.from, words: it.words, count: it.pattern.count, withinT: after })
+      const params = await patternParameters({ tryCall, plan: holePatternPlan({ name, tag, layout }), log })
+      parameters.push(...params)
+      log(`${name}: ${it.words} — one hole and a pattern feature${params.length ? `, its numbers the parameters ${params.join(', ')}` : ''} (${after}% within ±${T} mm)`)
+    } else {
+      await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+      log(`${it.words}: left as ${it.from === 'the holes drilled' ? 'holes of their own' : `circles in ${it.from}`} — ${b ? `as a pattern feature the part came out further from the scan (${after}% against ${withinT}%)` : 'the engine would not build it as a pattern feature'}`)
+    }
+  }
+  return { made, parameters }
 }

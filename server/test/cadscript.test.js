@@ -117,3 +117,37 @@ test('the SOLIDWORKS macro names what it leaves out, and its parameters as equat
   assert.match(withHole, /^ {4}Note "parameter bad name: not a name SOLIDWORKS takes"$/m)
   assert.deepEqual(vbaProblems(withHole), [])
 })
+
+test('a pattern of a body extruded from a sketch: its copies drawn in that sketch, the cut by them all', () => {
+  const frame = { origin: [0, 0, 6], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }
+  const sq = [[0, 0], [80, 0], [80, 50], [0, 50]]
+  const features = (pattern) => [
+    { id: 1, kind: 'sketch', name: 'Sketch z', frame, sketch: { entities: sq.map((a, i) => ({ id: i + 1, kind: 'line', a, b: sq[(i + 1) % 4] })) } },
+    { id: 2, kind: 'extrude', name: 'Body z', sketchId: 1, regions: 'largest', extent: { kind: 'distance', from: -6, to: 0 }, op: 'new' },
+    { id: 3, kind: 'sketch', name: 'Hole pattern hole', frame, sketch: { entities: [{ id: 1, kind: 'circle', c: [8, 8], r: 3.3 }] } },
+    { id: 4, kind: 'extrude', name: 'Hole pattern tool', sketchId: 'Hole pattern hole', regions: 'largest', extent: { kind: 'distance', from: -6, to: 0 }, op: 'new' },
+    { id: 5, kind: 'pattern', name: 'Hole pattern', body: 'Hole pattern tool', ...pattern },
+    { id: 6, kind: 'boolean', name: 'Hole pattern cut', op: 'cut', body: 'Body z', tool: 'Hole pattern' },
+  ]
+  const elements = [
+    { id: 7, kind: 'line', fit: { kind: 'line', center: [8, 8, 6], dir: [1, 0, 0] } },
+    { id: 8, kind: 'line', fit: { kind: 'line', center: [8, 8, 6], dir: [0, 1, 0] } },
+    { id: 9, kind: 'line', fit: { kind: 'line', center: [40, 25, 6], dir: [0, 0, -1] } },
+  ]
+  const circles = (plan) => plan.steps.find((s) => s.name === 'Hole pattern hole').pieces.map((p) => p.uv[0].map((v) => Number(v.toFixed(6)) + 0))
+  // The bench plate's 2 × 2 grid, 64 × 34.
+  const grid = scriptPlan({ features: features({ mode: 'linear', axis: { kind: 'element', id: 7 }, count: 2, step: 64, axis2: { kind: 'element', id: 8 }, count2: 2, step2: 34 }), elements })
+  assert.deepEqual(grid.missed, [])
+  assert.deepEqual(circles(grid), [[8, 8], [72, 8], [8, 42], [72, 42]])
+  assert.deepEqual(grid.steps.find((s) => s.kind === 'boolean').tools, ['b4'], 'the cut by the tool body, now every hole')
+  // Round an axis square to the sketch, facing down: four even, the way the axis turns.
+  const round = scriptPlan({ features: features({ mode: 'circular', axis: { kind: 'element', id: 9 }, count: 4, step: 360 }), elements })
+  const c = circles(round)
+  assert.equal(c.length, 4)
+  assert.deepEqual(c.map(([u, v]) => Number(Math.hypot(u - 40, v - 25).toFixed(6))), [Math.hypot(32, 17), Math.hypot(32, 17), Math.hypot(32, 17), Math.hypot(32, 17)].map((v) => Number(v.toFixed(6))))
+  assert.deepEqual(c[2], [72, 42], 'half a turn: the opposite side')
+  // An axis that would take the copies off the sketch's plane: named, the rest kept.
+  const off = scriptPlan({ features: features({ mode: 'linear', axis: { kind: 'element', id: 9 }, count: 2, step: 5 }), elements })
+  assert.deepEqual(off.missed, ['Hole pattern: a pattern — its copies leave the sketch’s plane'])
+  assert.equal(circles(off).length, 1)
+})

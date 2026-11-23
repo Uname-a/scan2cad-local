@@ -16,7 +16,7 @@ import { snapLog, snapPart, snapSketch } from './snap.js'
 import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
-import { chamferEdges, cutThreads, exactPatterns, holePatterns, patternWords, surfaceBody } from './details.js'
+import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
@@ -2070,6 +2070,18 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const withinNow = result.profile.holes?.withinT ?? pick.withinT
     const exact = await exactPatterns({ tryCall, sketches: keptSketches, body: bodyName, T, withinT: withinNow, score: async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1, log })
     if (exact.length) result.profile.exact = exact.map(({ sketch, words, kind, count, withinT }) => ({ sketch, words, kind, count, withinT }))
+    // Each exact pattern, and each pattern of the holes drilled, drawn as one hole and a pattern feature, its count and spacing parameters (details.js).
+    const fromSketches = exact.length ? await sketchPatternItems({ tryCall, exact }) : { items: [], skipped: [] }
+    for (const s of fromSketches.skipped) log(s)
+    const items = [...fromSketches.items, ...drilledPatternItems({ tryCall, holes: holesSeen, drilled: result.profile.holes?.kept ? result.profile.holes.holes : [] })]
+    if (items.length && !signal?.aborted) {
+      const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
+      const pf = await holePatternFeatures({ tryCall, body: bodyName, items, T, withinT: exact.reduce((m, e) => Math.max(m, e.withinT), withinNow), score, log })
+      if (pf.made.length) {
+        result.profile.patternFeatures = pf.made.map(({ name, from, words, count, withinT }) => ({ name, from, words, count, withinT }))
+        if (pf.parameters.length) result.profile.patternParameters = pf.parameters
+      }
+    }
   }
   // Holes that repeat — a bolt circle, a row — named in the report (details.js).
   const patterns = holePatterns(holesSeen)

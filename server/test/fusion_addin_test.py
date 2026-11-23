@@ -24,6 +24,12 @@ class Pt:
     def __init__(self, x, y, z):
         self.x, self.y, self.z = x, y, z
 
+    def transformBy(self, m):
+        pass
+
+    def distanceTo(self, o):
+        return ((self.x - o.x) ** 2 + (self.y - o.y) ** 2 + (self.z - o.z) ** 2) ** 0.5
+
     def crossProduct(self, o):
         return Pt(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
 
@@ -77,6 +83,14 @@ class Plane:
         self.deleted = True
 
 
+def profile(box, *holes):
+    """A profile with its outer loop's box and its holes' boxes."""
+    def loop(b, outer):
+        curve = types.SimpleNamespace(boundingBox=types.SimpleNamespace(minPoint=Pt(b[0], b[1], 0), maxPoint=Pt(b[2], b[3], 0)))
+        return types.SimpleNamespace(isOuter=outer, profileCurves=Coll([curve]))
+    return types.SimpleNamespace(profileLoops=Coll([loop(box, True)] + [loop(h, False) for h in holes]), box=box)
+
+
 class Component:
     """A component whose sketches, features and planes keep what was asked of them."""
 
@@ -89,6 +103,10 @@ class Component:
         self.features.extrudeFeatures.createInput = lambda profs, op: mock.MagicMock(profs=profs, op=op)
         self.features.extrudeFeatures.add = self._extrude
         self.extrudes = []
+        self.regions = 1
+        self.combines = []
+        self.features.combineFeatures.createInput = lambda target, tools: types.SimpleNamespace(target=target, tools=list(tools))
+        self.features.combineFeatures.add = self._combine
         self.attributes = mock.MagicMock()
 
     def _plane_input(self):
@@ -110,17 +128,26 @@ class Component:
         sk.xDirection, sk.yDirection = [(y, z), (x, Pt(0, 0, -1)), (x, y)][plane.k]
         if plane.sign < 0:
             sk.xDirection, sk.yDirection = sk.yDirection, sk.xDirection
-        box = types.SimpleNamespace(minPoint=Pt(0, 0, 0), maxPoint=Pt(1, 1, 0))
-        sk.profiles = Coll([types.SimpleNamespace(boundingBox=box)])
+        sk.profiles = Coll([profile((0, 0, 1, 1)) for _ in range(self.regions)])
         self.made.append(('sketch', sk))
         return sk
 
     def _extrude(self, inp):
         self.extrudes.append(inp)
-        body = mock.MagicMock()
-        body.edges = Coll(['edge'])
-        body.faces = Coll(['face'])
-        return types.SimpleNamespace(bodies=Coll([body]), name='')
+        out = []
+        for _ in inp.profs:
+            body = mock.MagicMock(isValid=True)
+            body.edges = Coll([mock.MagicMock()])
+            body.faces = Coll([mock.MagicMock()])
+            out.append(body)
+        return types.SimpleNamespace(bodies=Coll(out), name='')
+
+    def _combine(self, inp):
+        self.combines.append(inp)
+        if not inp.isKeepToolBodies:
+            for b in inp.tools:
+                b.isValid = False
+        return types.SimpleNamespace(bodies=Coll([inp.target]), name='')
 
 
 class App:
@@ -275,7 +302,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(self.build(c), [])
         self.assertEqual(len([m for m in c.made if m[0] == 'sketch']), 3)
         self.assertEqual(len(c.extrudes), 3)
-        self.assertEqual(c.features.combineFeatures.add.call_count, 1)
+        self.assertEqual(len(c.combines), 1)
         self.assertEqual(c.features.chamferFeatures.add.call_count, 2)
 
     def test_a_plane_whose_normal_runs_the_other_way_still_ends_up_where_the_sketch_is(self):
@@ -297,11 +324,65 @@ class Runner(unittest.TestCase):
             self.assertAlmostEqual(x.startExtent.v, start)
             self.assertAlmostEqual(x.setOneSideExtent.call_args[0][0].v, length)
 
+    def test_the_extent_is_bound_to_the_parameters_that_drive_it(self):
+        def got(flip, **kw):
+            start, length = runner.offsets(dict({'from': 0, 'to': 5, 'exprs': {}}, **kw), flip, ['h', 'd'])
+            return (start and start.v, length.v)
+        self.assertEqual(got(False, exprs={'to': 'h'}), (None, 'h'))
+        self.assertEqual(got(True, exprs={'to': 'h'}), ('-(h)', 'h'))
+        self.assertEqual(got(False, **{'from': -4, 'to': 0, 'exprs': {'from': '-d'}}), ('-(d)', '(0 mm) - (-(d))'.replace('(0 mm)', '((0 mm))')))
+        self.assertEqual(got(False, **{'from': 1, 'to': 5}), (0.1, 0.4))
+        self.assertEqual(got(False, exprs={'to': 'sin(h)'}), (None, 0.5), 'what Fusion could not take: the number')
+        self.assertEqual(runner.plain(1e-7), '0.0000001')
+
+    def test_the_profiles_of_a_solid(self):
+        def kept(*profs):
+            return [p.box for p in runner.solid_profiles(types.SimpleNamespace(profiles=Coll(profs)))]
+        ring, disc, island = profile((0, 0, 10, 10), (2, 2, 8, 8)), profile((2, 2, 8, 8), (4, 4, 6, 6)), profile((4, 4, 6, 6))
+        self.assertEqual(kept(ring, disc, island), [ring.box, island.box])
+        # A plate and a round end drawn over each other: three pieces side by side, one within another's box, none in a hole.
+        a, b, c = profile((-24, -12, 11, 12)), profile((0, -12, 11, 12)), profile((11, -12, 23, 12))
+        self.assertEqual(kept(a, b, c), [a.box, b.box, c.box])
+
+    def test_a_tool_of_several_bodies_cuts_with_them_all(self):
+        c = Component()
+        c.regions = 4
+        sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}
+        ex = {'kind': 'extrude', 'op': 'new', 'target': None, 'symmetric': False, 'from': 0, 'to': 5, 'exprs': {}, 'sketch': 's'}
+        steps = [sk, dict(ex, name='plate', key='b1')]
+        orig = c._sketch
+
+        def sketch(plane):
+            s = orig(plane)
+            c.regions = 4
+            return s
+        c.regions = 1
+        c.sketches = types.SimpleNamespace(add=sketch)
+        steps += [dict(sk, name='t'), dict(ex, name='tools', key='b2', sketch='t'), {'kind': 'boolean', 'name': 'cut', 'op': 'cut', 'body': 'b1', 'tools': ['b2']}]
+        self.assertEqual(self.build(c, steps), [])
+        (x,) = c.combines
+        self.assertEqual((len(x.tools), x.isKeepToolBodies, x.target.name), (4, False, 'cut'))
+
+    def test_edges_are_measured_in_the_occurrence_the_part_stands_in(self):
+        occ, edge = mock.MagicMock(), mock.MagicMock()
+        seen = []
+        m = types.SimpleNamespace(measureMinimumDistance=lambda a, b: seen.append(a) or types.SimpleNamespace(value=0.5))
+        self.assertEqual(runner.distance(edge, [0, 0, 0], m, occ), 0.5)
+        self.assertIs(seen[0], edge.createForAssemblyContext(occ))
+
+        # Where Fusion will not measure it: by the edge's own curve.
+        def no(a, b):
+            raise RuntimeError('3 : invalid argument geometryOne')
+        edge.evaluator.getParameterAtPoint = lambda p: (True, 0.5)
+        edge.evaluator.getPointAtParameter = lambda u: (True, Pt(0, 0, 2))
+        self.assertEqual(runner.distance(edge, [0, 0, 0], types.SimpleNamespace(measureMinimumDistance=no), occ), 2)
+
     def test_what_cannot_be_built_is_named_and_the_rest_kept(self):
         p = plan()
         c = Component()
         missed = self.build(c, [{'kind': 'gear', 'name': 'Gear 1'}, {'kind': 'hole', 'name': 'H', 'body': 'nope', 'r': 1}] + p['steps'])
         self.assertEqual(len(missed), 2)
+        self.assertEqual(missed[1], 'H: the body it works on was not built')
         self.assertIn('Gear 1: a step this add-in does not know (gear)', missed[0])
         self.assertEqual(len(c.extrudes), 3)
 
@@ -324,8 +405,18 @@ class Runner(unittest.TestCase):
 # ---- The add-in itself, with the stand-in
 
 class Occurrence:
+    @property
+    def transform2(self):
+        return self.at
+
+    @transform2.setter
+    def transform2(self, at):
+        if not self.isGroundToParent and not self.isGrounded:  # As Fusion: a grounded one stays.
+            self.at = at
+
     def __init__(self, comp, at, home):
-        self.component, self.transform2, self.home, self.assemblyContext, self.isReferencedComponent = comp, at, home, None, False
+        self.component, self.at, self.home, self.assemblyContext, self.isReferencedComponent = comp, at, home, None, False
+        self.isGroundToParent, self.isGrounded = True, False
 
     def deleteMe(self):
         self.home.remove(self)
@@ -337,6 +428,7 @@ class Design:
     def __init__(self):
         self.designType = fusion.DesignTypes.ParametricDesignType
         self.occs, self.params = [], {}
+        self.snapshots = mock.MagicMock(hasPendingSnapshot=True)
         self.rootComponent = types.SimpleNamespace(
             occurrences=types.SimpleNamespace(addNewComponent=self._new, addExistingComponent=self._existing),
             allOccurrencesByComponent=lambda c: Coll([o for o in self.occs if o.component is c]),
@@ -400,7 +492,7 @@ class AddIn(unittest.TestCase):
         self.plan = client.check_plan(plan())
 
     def test_a_part_is_built_in_a_component_of_its_own_and_stamped(self):
-        comp, missed = self.m.build_part(self.design, 'j1', self.plan, 'here')
+        comp, missed = self.m.build_part(self.design, 'j1', self.plan)
         self.assertEqual(missed, [])
         self.assertEqual(comp.name, self.plan['name'])
         (c, s), = self.m.stamped(self.design)
@@ -409,13 +501,18 @@ class AddIn(unittest.TestCase):
         self.assertEqual(set(s['parameters']), set(self.design.params))
 
     def test_updated_where_it_stood_under_its_own_parameter_names(self):
-        old, _ = self.m.build_part(self.design, 'j1', self.plan, 'A')
+        old, _ = self.m.build_part(self.design, 'j1', self.plan)
+        self.design.occs[0].transform2 = 'nowhere'
+        self.design.occs[0].isGroundToParent = False
+        self.design.occs[0].transform2 = 'A'
         self.design._existing(old, 'B')
         names = set(self.design.params)
         (c, s), = self.m.stamped(self.design)
         missed = self.m.rebuild(self.design, c, s, dict(self.plan, rev='new'))
         self.assertEqual(missed, [])
         self.assertEqual([o.transform2 for o in self.design.occs], ['A', 'B'])
+        self.assertEqual([o.isGroundToParent for o in self.design.occs], [False, True])
+        self.design.snapshots.add.assert_called_once()
         self.assertTrue(all(o.component is not old for o in self.design.occs))
         self.assertEqual(set(self.design.params), names)
         (_, s2), = self.m.stamped(self.design)
@@ -423,13 +520,13 @@ class AddIn(unittest.TestCase):
         self.assertEqual(s2['parameters'], {n: n for n in names})
 
     def test_a_second_of_the_same_part_beside_it(self):
-        self.m.build_part(self.design, 'j1', self.plan, 'A')
-        self.m.build_part(self.design, 'j1', self.plan, 'B')
+        self.m.build_part(self.design, 'j1', self.plan)
+        self.m.build_part(self.design, 'j1', self.plan)
         self.assertEqual(len(self.design.occs), 2)
         self.assertEqual(len(self.design.params), 2 * len(self.plan['parameters']))
 
     def test_a_part_inside_another_component_is_left_alone(self):
-        comp, _ = self.m.build_part(self.design, 'j1', self.plan, 'A')
+        comp, _ = self.m.build_part(self.design, 'j1', self.plan)
         self.design.occs[0].assemblyContext = object()
         with self.assertRaisesRegex(client.ScanError, 'inside another component'):
             self.m.rebuild(self.design, comp, self.m.stamped(self.design)[0][1], self.plan)
@@ -440,11 +537,11 @@ class AddIn(unittest.TestCase):
             raise RuntimeError('part design')
         self.design.rootComponent.occurrences.addNewComponent = no
         with self.assertRaisesRegex(client.ScanError, 'takes no component'):
-            self.m.build_part(self.design, 'j1', self.plan, 'A')
+            self.m.build_part(self.design, 'j1', self.plan)
         self.assertEqual(self.design.params, {}, 'no parameters left behind')
 
     def test_a_part_linked_from_another_design_is_left_alone(self):
-        comp, _ = self.m.build_part(self.design, 'j1', self.plan, 'A')
+        comp, _ = self.m.build_part(self.design, 'j1', self.plan)
         self.design.occs[0].isReferencedComponent = True
         with self.assertRaisesRegex(client.ScanError, 'linked here'):
             self.m.rebuild(self.design, comp, self.m.stamped(self.design)[0][1], self.plan)
@@ -497,8 +594,8 @@ class AddIn(unittest.TestCase):
     def test_update_asks_then_builds_the_changed_ones_again(self):
         m = self.m
         fusion.Design.cast = lambda x: self.design
-        m.build_part(self.design, 'j1', self.plan, 'A')
-        m.build_part(self.design, 'j2', self.plan, 'B')
+        m.build_part(self.design, 'j1', self.plan)
+        m.build_part(self.design, 'j2', self.plan)
         args = types.SimpleNamespace(executeFailed=False)
         now = [{'id': 'j1', 'name': 'One', 'rev': 'new'}]
         with mock.patch.object(client, 'read_control', lambda f: {}), mock.patch.object(client, 'parts', lambda c: now), mock.patch.object(client, 'plan', lambda c, i: dict(self.plan, rev='new')):

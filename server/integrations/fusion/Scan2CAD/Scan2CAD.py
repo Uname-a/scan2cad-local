@@ -79,12 +79,12 @@ def stamped(design):
     return out
 
 
-def build_part(design, part_id, plan, transform):
-    """The plan built in a new component: (component, what could not be built)."""
+def build_part(design, part_id, plan):
+    """The plan built in a new component where the design's origin is: (component, what could not be built)."""
     used = [design.allParameters.item(i).name for i in range(design.allParameters.count)]
     p, own = client.with_free_names(plan, used)
     try:
-        occ = design.rootComponent.occurrences.addNewComponent(transform)
+        occ = design.rootComponent.occurrences.addNewComponent(adsk.core.Matrix3D.create())
     except Exception:
         occ = None
     if not occ:
@@ -95,7 +95,7 @@ def build_part(design, part_id, plan, transform):
     except Exception:
         pass  # A name the design has already: Fusion's own is kept.
     made, missed = runner.add_parameters(design, p['parameters'])
-    missed = list(p['missed']) + missed + runner.build_steps(app, comp, p['steps'], made)
+    missed = list(p['missed']) + missed + runner.build_steps(app, comp, p['steps'], made, occ)
     comp.attributes.add(GROUP, NAME, client.stamp(part_id, p, {n: own[n] for n in made}))
     return comp, missed
 
@@ -120,12 +120,22 @@ def rebuild(design, comp, s, plan):
         raise client.ScanError(s.get('name', 'A part') + ' stands inside another component: it is updated where it stands at the top of the design only.')
     if any(o.isReferencedComponent for o in occs):
         raise client.ScanError(s.get('name', 'A part') + ' is in a design of its own, linked here: open that one and update it there.')
-    places = [o.transform2 for o in occs]
-    new, missed = build_part(design, s['id'], plan, places[0])
-    for t in places[1:]:
+    places = [(o.transform2, o.isGroundToParent, o.isGrounded) for o in occs]
+    new, missed = build_part(design, s['id'], plan)
+    for t, _, _ in places[1:]:
         design.rootComponent.occurrences.addExistingComponent(new, t)
     for o in occs:
         o.deleteMe()
+    # Placed once the old ones are gone: a place not captured is lost with the next change to the timeline.
+    news = design.rootComponent.allOccurrencesByComponent(new)
+    news = [news.item(i) for i in range(news.count)]
+    for o, (t, _, _) in zip(news, places):
+        o.isGroundToParent = o.isGrounded = False  # Fusion grounds a new component, and a grounded one is not moved.
+        o.transform2 = t
+    if design.snapshots.hasPendingSnapshot:
+        design.snapshots.add()
+    for o, (_, to_parent, pinned) in zip(news, places):
+        o.isGroundToParent, o.isGrounded = to_parent, pinned
     drop_parameters(design, s['parameters'])
     # The new one's parameters under the part's own names, now they are free.
     st = client.read_stamp(new.attributes.itemByName(GROUP, NAME).value)
@@ -206,7 +216,7 @@ def build_execute(args):
     if here and inputs.itemById('replace').value:
         missed = rebuild(design, here[0][0], here[0][1], plan)
     else:
-        _, missed = build_part(design, part['id'], plan, adsk.core.Matrix3D.create())
+        _, missed = build_part(design, part['id'], plan)
     say(outcome(plan['name'] + ': built from its feature tree.', missed))
 
 

@@ -15,6 +15,11 @@ def P(p):
 class Unsure(Exception):
     pass
 
+def plain(v):
+    # A number as Fusion reads it in an expression: no exponent.
+    s = '%.10f' % v
+    return s.rstrip('0').rstrip('.')
+
 def with_units(expr, known):
     # A parameter expression with mm said on its bare lengths, or None where that cannot be told: Fusion reads a
     # bare number in the design's own unit, which may be inches. known: the parameters the design has.
@@ -22,7 +27,7 @@ def with_units(expr, known):
         return any(isinstance(x, ast.Name) for x in ast.walk(n))
     def go(n, length):
         if isinstance(n, ast.Constant) and type(n.value) in (int, float):
-            return repr(n.value) + (' mm' if length else '')
+            return plain(n.value) + (' mm' if length else '')
         if isinstance(n, ast.Name) and length and n.id in known:
             return n.id
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd)):
@@ -66,19 +71,27 @@ def plane_for(root, origin, normal):
             return None
     return None
 
+def span(boxes):
+    return (min(b.minPoint.x for b in boxes), min(b.minPoint.y for b in boxes), max(b.maxPoint.x for b in boxes), max(b.maxPoint.y for b in boxes))
+
 def solid_profiles(sketch):
-    # The profiles a solid is made of: those inside an even number of others (a ring, not its hole).
+    # The profiles a solid is made of: those inside an even number of others' holes (a ring, not its hole; an island in
+    # the hole). Loops that overlap are cut into profiles side by side, none in another's hole: all of them are taken.
     profs = [sketch.profiles.item(i) for i in range(sketch.profiles.count)]
-    def box(p):
-        b = p.boundingBox
-        return (b.minPoint.x, b.minPoint.y, b.maxPoint.x, b.maxPoint.y)
-    boxes = [box(p) for p in profs]
+    outer, holes = [], []
+    for p in profs:
+        mine = []
+        for i in range(p.profileLoops.count):
+            lp = p.profileLoops.item(i)
+            box = span([lp.profileCurves.item(j).boundingBox for j in range(lp.profileCurves.count)])
+            if lp.isOuter:
+                outer.append(box)
+            else:
+                mine.append(box)
+        holes.append(mine)
     col = adsk.core.ObjectCollection.create()
-    for i, b in enumerate(boxes):
-        depth = 0
-        for j, c in enumerate(boxes):
-            if i != j and c[0] <= b[0] + 1e-6 and c[1] <= b[1] + 1e-6 and c[2] >= b[2] - 1e-6 and c[3] >= b[3] - 1e-6 and c != b:
-                depth += 1
+    for i, b in enumerate(outer):
+        depth = sum(1 for j, mine in enumerate(holes) if i != j and any(c[0] <= b[0] + 1e-6 and c[1] <= b[1] + 1e-6 and c[2] >= b[2] - 1e-6 and c[3] >= b[3] - 1e-6 for c in mine))
         if depth % 2 == 0:
             col.add(profs[i])
     return col
@@ -87,13 +100,32 @@ def operation(op):
     ops = adsk.fusion.FeatureOperations
     return {'join': ops.JoinFeatureOperation, 'cut': ops.CutFeatureOperation, 'intersect': ops.IntersectFeatureOperation}.get(op, ops.NewBodyFeatureOperation)
 
-def nearest(items, p, measure):
+def distance(x, p, measure, occ):
+    # From an edge or a face to a point of the part, in cm. Fusion measures what stands in the open design: in a
+    # component that is its occurrence's, which is where the component is built.
+    try:
+        at = P(p)
+        if occ:
+            at.transformBy(occ.transform2)
+        return measure.measureMinimumDistance(x.createForAssemblyContext(occ) if occ else x, at).value
+    except Exception:
+        ok, u = x.evaluator.getParameterAtPoint(P(p))
+        got, q = x.evaluator.getPointAtParameter(u) if ok else (False, None)
+        return q.distanceTo(P(p)) if got else float('inf')
+
+def nearest(items, p, measure, occ):
     best = None
     for x in items:
-        d = measure.measureMinimumDistance(x, P(p)).value
+        d = distance(x, p, measure, occ)
         if best is None or d < best[0]:
             best = (d, x)
     return best
+
+def live(bodies, key):
+    # The bodies in Fusion of one of the part's, as they stand.
+    if key not in bodies:
+        raise RuntimeError('the body it works on was not built')
+    return [b for b in bodies[key] if b.isValid]
 
 def add_parameters(design, params):
     # The part's parameters as user parameters: the names made, and what could not be.
@@ -110,8 +142,29 @@ def add_parameters(design, params):
             missed.append('parameter ' + name + ': ' + str(err))
     return made, missed
 
-def build_steps(app, root, steps, known):
-    # The steps, built one after another in a component: what could not be built is named, the rest kept.
+def offsets(s, flip, known):
+    # Where a one-sided extrude starts and how far it goes: as Fusion inputs, bound to the parameters that drive it.
+    e = s.get('exprs') or {}
+    def side(which):
+        if e.get(which):
+            return with_units(e[which], known)
+        return '(' + plain(s[which]) + ' mm)'
+    start, length = (-s['to'] if flip else s['from']), s['to'] - s['from']
+    lo, hi = side('from'), side('to')
+    V = adsk.core.ValueInput
+    if not (e.get('from') or e.get('to')) or lo is None or hi is None:
+        return (V.createByReal(start * CM) if abs(start) > 1e-9 else None), V.createByReal(length * CM)
+    driven = e.get('to') if flip else e.get('from')
+    first = V.createByString('-(' + hi + ')' if flip else lo) if driven else V.createByReal(start * CM)
+    if not driven and abs(start) < 1e-9:
+        first = None
+    plainly = not e.get('from') and abs(s['from']) < 1e-9
+    return first, V.createByString(hi if plainly else '(' + hi + ') - (' + lo + ')')
+
+def build_steps(app, root, steps, known, occ=None):
+    # The steps, built one after another in a component (the occurrence it stands in, where it is not the design's
+    # own): what could not be built is named, the rest kept. A body here may be several in Fusion: the cylinders of a
+    # hole pattern, say, each cutter a body of its own.
     measure = app.measureManager
     missed = []
     sketches = {}
@@ -148,12 +201,12 @@ def build_steps(app, root, steps, known):
                         # The sketch's own normal may run against the frame's: the offsets turned round to match.
                         pn = sk.xDirection.crossProduct(sk.yDirection)
                         flip = pn.x * n[0] + pn.y * n[1] + pn.z * n[2] < 0
-                        a, b = (-s['to'], -s['from']) if flip else (s['from'], s['to'])
-                        if abs(a) > 1e-9:
-                            inp.startExtent = adsk.fusion.OffsetStartDefinition.create(adsk.core.ValueInput.createByReal(a * CM))
-                        inp.setOneSideExtent(adsk.fusion.DistanceExtentDefinition.create(adsk.core.ValueInput.createByReal((b - a) * CM)), adsk.fusion.ExtentDirections.PositiveExtentDirection)
+                        start, length = offsets(s, flip, known)
+                        if start:
+                            inp.startExtent = adsk.fusion.OffsetStartDefinition.create(start)
+                        inp.setOneSideExtent(adsk.fusion.DistanceExtentDefinition.create(length), adsk.fusion.ExtentDirections.PositiveExtentDirection)
                     if s.get('target') and s['op'] != 'new':
-                        inp.participantBodies = [bodies[s['target']]]
+                        inp.participantBodies = live(bodies, s['target'])
                     f = root.features.extrudeFeatures.add(inp)
                 else:
                     d = s['dir']
@@ -163,27 +216,46 @@ def build_steps(app, root, steps, known):
                     inp = root.features.revolveFeatures.createInput(profs, line, op)
                     inp.setAngleExtent(False, adsk.core.ValueInput.createByString(str(s['angle']) + ' deg'))
                     f = root.features.revolveFeatures.add(inp)
+                made = [f.bodies.item(i) for i in range(f.bodies.count)]
                 if s['op'] == 'new' or not s.get('target'):
-                    body = f.bodies.item(0)
-                    body.name = s['name']
-                    bodies[s['key']] = body
+                    for i, body in enumerate(made):
+                        body.name = s['name'] + (' ' + str(i + 1) if i else '')
+                    bodies[s['key']] = made
+                else:
+                    kept = live(bodies, s['target'])
+                    bodies[s['target']] = kept + [b for b in made if b not in kept]
                 f.name = s['name']
             elif k == 'boolean':
-                tools = adsk.core.ObjectCollection.create()
+                mine = live(bodies, s['body'])
+                with_them = [b for t in s['tools'] for b in live(bodies, t)]
+                if not mine or not with_them:
+                    raise RuntimeError('its bodies are not there')
+                if s['op'] == 'intersect' and any(len(live(bodies, t)) > 1 for t in s['tools']):
+                    raise RuntimeError('what is common with a body in several pieces')
+                targets = mine
+                if s['op'] == 'join':
+                    targets, with_them = mine[:1], mine[1:] + with_them
+                for i, target in enumerate(targets):
+                    tools = adsk.core.ObjectCollection.create()
+                    for x in with_them:
+                        tools.add(x)
+                    inp = root.features.combineFeatures.createInput(target, tools)
+                    inp.operation = operation(s['op'])
+                    inp.isKeepToolBodies = i < len(targets) - 1
+                    f = root.features.combineFeatures.add(inp)
+                    f.name = s['name'] + (' ' + str(i + 1) if i else '')
+                    made = [f.bodies.item(j) for j in range(f.bodies.count)]
+                    mine = [b for b in mine if b.isValid] + [b for b in made if b not in mine and b not in with_them]
                 for t in s['tools']:
-                    tools.add(bodies.pop(t))
-                target = bodies.pop(s['body'])
-                inp = root.features.combineFeatures.createInput(target, tools)
-                inp.operation = operation(s['op'])
-                f = root.features.combineFeatures.add(inp)
-                f.name = s['name']
-                target.name = s['name']
-                bodies[s['body']] = target
+                    bodies.pop(t)
+                bodies[s['body']] = [b for b in mine if b.isValid]
+                if bodies[s['body']]:
+                    bodies[s['body']][0].name = s['name']
             elif k in ('fillet', 'chamfer'):
-                body = bodies[s['body']]
+                there = [b.edges.item(i) for b in live(bodies, s['body']) for i in range(b.edges.count)]
                 edges = adsk.core.ObjectCollection.create()
                 for p in s['points']:
-                    best = nearest([body.edges.item(i) for i in range(body.edges.count)], p, measure)
+                    best = nearest(there, p, measure, occ)
                     if best and best[0] <= 0.1 and not edges.contains(best[1]):
                         edges.add(best[1])
                 if edges.count == 0:
@@ -199,11 +271,11 @@ def build_steps(app, root, steps, known):
                     f = root.features.chamferFeatures.add(inp)
                 f.name = s['name']
             elif k == 'hole':
-                body = bodies[s['body']]
+                there = [b.faces.item(i) for b in live(bodies, s['body']) for i in range(b.faces.count)]
                 holes = root.features.holeFeatures
                 inp = holes.createSimpleInput(adsk.core.ValueInput.createByReal(2 * s['r'] * CM))
                 if s['from'] == 'face':
-                    best = nearest([body.faces.item(i) for i in range(body.faces.count)], s['at'], measure)
+                    best = nearest(there, s['at'], measure, occ)
                     inp.setPositionByPoint(best[1], P(s['at']))
                     if s['depth']:
                         inp.setDistanceExtent(adsk.core.ValueInput.createByReal(s['depth'] * CM))

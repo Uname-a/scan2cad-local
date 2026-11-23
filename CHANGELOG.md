@@ -153,13 +153,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   their place, the ones that have changed in the app since. It runs the same
   steps as the part's Fusion script, sent to it as data and never as code,
   and finds the app and its token in the file the `scan2cad` command uses.
-  Not yet run in Fusion: see ROADMAP D2.
+  Tried in Fusion 2706.1.17: three bench parts came out exactly as their
+  STEPs; what the steps lack is named when a part is built (ROADMAP D2).
 - **The Fusion script runs.** `<part>_fusion.py` stopped at its first line
   of steps (`name 'null' is not defined`): they were written as JSON, whose
   `true`, `false` and `null` are no Python. Parts made before this need to be
   exported again for a script that runs; the add-in builds them as they are.
   Expressions now say mm on their bare lengths, which Fusion read in the
   design's own unit, and a sketch plane is checked to lie where its sketch is.
+  A hole pattern is cut with all its cylinders, not the first alone; outlines
+  drawn over each other keep every piece; and an extrude's height follows the
+  parameter that drives it.
 
 - **Scanning advice in plain words.** Under the scan check, the results
   page now says where the scan let the model down and what usually causes

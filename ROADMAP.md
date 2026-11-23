@@ -248,10 +248,11 @@ agent tools and the command line. Nothing is taken out of Engineer.
   what SOLIDWORKS refuses listed at the end. Still open: none of the macro,
   the Fusion script or an Onshape import has been run in its program here;
   Onshape waits (decision 2). The Fusion script as shipped could not run at
-  all (its steps were JSON, not Python); fixed with D2 (23 November).
+  all (its steps were JSON, not Python); fixed with D2 (23 November), and its
+  steps run in Fusion 2706.1.17 (the bracket, as its STEP).
 - **D2 · A Fusion add-in · Engineer · M · P3.** In place of running a script:
   a Fusion panel that lists your finished parts from the app and builds one,
-  updating it when it changes. **Done (23 November), not yet run in Fusion:**
+  updating it when it changes. **Done and tried in Fusion (23 November):**
   `server/integrations/fusion/Scan2CAD`, shipped in the installer and given
   out by Help → Guide as a zip. Two commands in Utilities → Add-Ins: one
   lists the finished parts and builds the chosen one as a component of the
@@ -259,12 +260,19 @@ agent tools and the command line. Nothing is taken out of Engineer.
   where they stand. One runner (runner.py) for it and for `<part>_fusion.py`;
   the steps come as data over `GET /api/fusion/parts`, never as code; the
   token is read from the launch's control.json, as the `scan2cad` command
-  does. Checked: the Python outside Fusion, against a stand-in for its API;
-  the client against the running service; most of the names it calls, by
-  hand, against the API definitions Fusion 2706.1.17 installs. Not checked:
-  that Fusion loads it, that its dialogs look right, that a part comes out
-  as its STEP, an update inside an assembly with joints, and the Mac.
-  Left out: updating by itself when a part changes (it is asked for), parts
+  does. Tried in Fusion 2706.1.17 (run from a script beside it): it loads,
+  reads the app, its dialog lists the parts and builds one. Of eight bench
+  parts, the block, the bracket and the plate came out as their STEPs to
+  0.0001 mm³, two of them in an inch design, and the bracket's own script
+  too; the other five have steps their plans name as missing (a thread,
+  surfaces, a turned profile whose axis was not measured). The first trial
+  found five bugs the stand-in could not: rounds and chamfers refused inside
+  a component, only the first body of a hole pattern cut, overlapping loops
+  losing a piece, parameters that drove no extrude, an updated part put back
+  at the origin. All fixed; the last not yet tried on a moved part. Not
+  checked: added in Scripts and Add-Ins as a person would, an update with
+  joints, the Mac. Parameters drive extrudes, rounds and chamfers, not
+  sketches. Left out: updating by itself when a part changes (it is asked for), parts
   inside another component, and a design that takes no component.
 - **D3 · IGES · Both · Engine · on hold** by your decision (17 Nov).
 - **D4 · Cutter-ready DXF · Both · S · P2.** From scan2stl: a flat part's
@@ -345,7 +353,7 @@ against the program itself before relying on it.
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
-   off), A3, B5, A4, A5, B2, B4, C7, C5, and B6 and D2 (not yet run in Fusion) from phase 3.
+   off), A3, B5, A4, A5, B2, B4, C7, C5, and B6 and D2 from phase 3.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,

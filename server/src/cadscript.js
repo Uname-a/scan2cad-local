@@ -15,7 +15,12 @@
 // each feature as reverse.feature.list stores it (detail full), the
 // parameters, and the measured elements a hole's or revolve's axis names.
 
+import fs from 'node:fs'
+import path from 'node:path'
 import { wholeAnswer } from './spilled.js'
+
+/** The Fusion add-in (ROADMAP D2), whose runner the Fusion script carries too. */
+export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations', 'fusion', 'Scan2CAD')
 
 /** The feature kinds the scripts rebuild. */
 export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern'])
@@ -454,78 +459,34 @@ export function fusionScript({ name, steps, missed, parameters }) {
   L.push('# with the sketches, extrusions, revolves, booleans, rounds, chamfers and holes in its timeline, and the')
   L.push('# parameters as user parameters. The STEP beside this file holds the part whole.')
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${missed.join('; ')}.`)
-  L.push('import adsk.core, adsk.fusion, traceback')
+  L.push('import json')
   L.push(`NAME = ${py(name)}`)
   L.push(`MISSED = ${py(missed)}`)
-  L.push(`PARAMS = ${py(parameters.map((p) => [p.name, p.expression]))}`)
-  L.push(`STEPS = ${JSON.stringify(steps.map(fusionStep))}`)
-  L.push(FUSION_RUNNER)
+  L.push(`PARAMS = json.loads(${py(JSON.stringify(parameters.map((p) => [p.name, p.expression, Number.isFinite(p.value) ? p.value : null])))})`)
+  // As JSON text in the script: its true, false and null are no Python.
+  L.push(`STEPS = json.loads(${py(JSON.stringify(fusionSteps(steps)))})`)
+  L.push(fusionRunner())
+  L.push(FUSION_MAIN)
   return `${L.join('\n')}\n`
 }
 
-/** A step as the Fusion runner reads it: lengths stay in mm, the runner turns them to Fusion's cm. */
+/** The steps as the Fusion runner reads them: lengths stay in mm, the runner turns them to Fusion's cm. */
+export const fusionSteps = (steps) => steps.map(fusionStep)
+
 function fusionStep(s) {
   if (s.kind === 'sketch') return { kind: 'sketch', name: s.name, origin: s.frame.origin, normal: s.frame.normal, pieces: s.pieces.map(({ uv: _uv, ...p }) => p) }
   return s
 }
 
-const FUSION_RUNNER = String.raw`
-CM = 0.1  # Fusion's API works in cm.
-
-def P(p):
-    return adsk.core.Point3D.create(p[0] * CM, p[1] * CM, p[2] * CM)
-
-def length_input(mm, expr=None):
-    if expr:
-        return adsk.core.ValueInput.createByString(expr if any(c.isalpha() for c in expr) else expr + ' mm')
-    return adsk.core.ValueInput.createByReal(mm * CM)
-
-def plane_for(root, origin, normal):
-    # A sketch plane square to an axis, offset from the origin plane: Fusion's parametric designs take no other.
-    axes = [(root.yZConstructionPlane, 0), (root.xZConstructionPlane, 1), (root.xYConstructionPlane, 2)]
-    for base, k in axes:
-        if abs(abs(normal[k]) - 1) < 1e-6:
-            off = origin[k]
-            if abs(off) < 1e-9:
-                return base
-            inp = root.constructionPlanes.createInput()
-            inp.setByOffset(base, adsk.core.ValueInput.createByReal(off * CM))
-            return root.constructionPlanes.add(inp)
-    return None
-
-def solid_profiles(sketch):
-    # The profiles a solid is made of: those inside an even number of others (a ring, not its hole).
-    profs = [sketch.profiles.item(i) for i in range(sketch.profiles.count)]
-    def box(p):
-        b = p.boundingBox
-        return (b.minPoint.x, b.minPoint.y, b.maxPoint.x, b.maxPoint.y)
-    boxes = [box(p) for p in profs]
-    col = adsk.core.ObjectCollection.create()
-    for i, b in enumerate(boxes):
-        depth = 0
-        for j, c in enumerate(boxes):
-            if i != j and c[0] <= b[0] + 1e-6 and c[1] <= b[1] + 1e-6 and c[2] >= b[2] - 1e-6 and c[3] >= b[3] - 1e-6 and c != b:
-                depth += 1
-        if depth % 2 == 0:
-            col.add(profs[i])
-    return col
-
-OPS = {
-    'new': adsk.fusion.FeatureOperations.NewBodyFeatureOperation,
-    'join': adsk.fusion.FeatureOperations.JoinFeatureOperation,
-    'cut': adsk.fusion.FeatureOperations.CutFeatureOperation,
-    'intersect': adsk.fusion.FeatureOperations.IntersectFeatureOperation,
+/** What builds the steps in Fusion: the add-in's runner.py, below its marker line. */
+function fusionRunner() {
+  const text = fs.readFileSync(path.join(FUSION_DIR, 'runner.py'), 'utf8').replace(/\r\n/g, '\n')
+  return text.slice(text.indexOf('# ---- runner\n') + '# ---- runner\n'.length)
 }
 
-def nearest(items, p, measure):
-    best = None
-    for x in items:
-        d = measure.measureMinimumDistance(x, P(p)).value
-        if best is None or d < best[0]:
-            best = (d, x)
-    return best
-
+const FUSION_MAIN = String.raw`
 def run(context):
+    import traceback
     app = adsk.core.Application.get()
     ui = app.userInterface
     try:
@@ -533,115 +494,8 @@ def run(context):
         design = adsk.fusion.Design.cast(app.activeProduct)
         design.designType = adsk.fusion.DesignTypes.ParametricDesignType
         design.fusionUnitsManager.distanceDisplayUnits = adsk.fusion.DistanceUnits.MillimeterDistanceUnits
-        root = design.rootComponent
-        measure = app.measureManager
-        missed = list(MISSED)
-        for name, expr in PARAMS:
-            try:
-                design.userParameters.add(name, adsk.core.ValueInput.createByString(expr if any(c.isalpha() for c in expr) else expr + ' mm'), 'mm', '')
-            except Exception as err:
-                missed.append('parameter ' + name + ': ' + str(err))
-        sketches = {}
-        bodies = {}
-        for s in STEPS:
-            try:
-                k = s['kind']
-                if k == 'sketch':
-                    plane = plane_for(root, s['origin'], s['normal'])
-                    if plane is None:
-                        raise RuntimeError('its plane is not square to an axis')
-                    sk = root.sketches.add(plane)
-                    sk.name = s['name']
-                    sk.isComputeDeferred = True
-                    to = lambda p: sk.modelToSketchSpace(P(p))
-                    for q in s['pieces']:
-                        if q['kind'] == 'line':
-                            sk.sketchCurves.sketchLines.addByTwoPoints(to(q['a']), to(q['b']))
-                        elif q['kind'] == 'circle':
-                            sk.sketchCurves.sketchCircles.addByCenterRadius(to(q['c']), q['r'] * CM)
-                        else:
-                            sk.sketchCurves.sketchArcs.addByThreePoints(to(q['a']), to(q['m']), to(q['b']))
-                    sk.isComputeDeferred = False
-                    sketches[s['name']] = (sk, s['normal'])
-                elif k in ('extrude', 'revolve'):
-                    sk, n = sketches[s['sketch']]
-                    profs = solid_profiles(sk)
-                    op = OPS.get(s['op'], OPS['new'])
-                    if k == 'extrude':
-                        inp = root.features.extrudeFeatures.createInput(profs, op)
-                        if s['symmetric']:
-                            inp.setSymmetricExtent(length_input(s['total'], s['exprs'].get('total')), True)
-                        else:
-                            # The sketch's own normal may run against the frame's: the offsets turned round to match.
-                            pn = sk.referencePlane.geometry.normal if hasattr(sk.referencePlane, 'geometry') else None
-                            flip = pn is not None and (pn.x * n[0] + pn.y * n[1] + pn.z * n[2]) < 0
-                            a, b = (-s['to'], -s['from']) if flip else (s['from'], s['to'])
-                            if abs(a) > 1e-9:
-                                inp.startExtent = adsk.fusion.OffsetStartDefinition.create(adsk.core.ValueInput.createByReal(a * CM))
-                            inp.setDistanceExtent(False, adsk.core.ValueInput.createByReal((b - a) * CM))
-                        if s.get('target') and op != OPS['new']:
-                            inp.participantBodies = [bodies[s['target']]]
-                        f = root.features.extrudeFeatures.add(inp)
-                    else:
-                        d = s['dir']
-                        at = s['at']
-                        line = sk.sketchCurves.sketchLines.addByTwoPoints(sk.modelToSketchSpace(P([at[i] - 50 * d[i] for i in range(3)])), sk.modelToSketchSpace(P([at[i] + 50 * d[i] for i in range(3)])))
-                        line.isConstruction = True
-                        inp = root.features.revolveFeatures.createInput(profs, line, op)
-                        inp.setAngleExtent(False, adsk.core.ValueInput.createByString(str(s['angle']) + ' deg'))
-                        f = root.features.revolveFeatures.add(inp)
-                    if s['op'] == 'new' or not s.get('target'):
-                        body = f.bodies.item(0)
-                        body.name = s['name']
-                        bodies[s['key']] = body
-                    f.name = s['name']
-                elif k == 'boolean':
-                    tools = adsk.core.ObjectCollection.create()
-                    for t in s['tools']:
-                        tools.add(bodies.pop(t))
-                    target = bodies.pop(s['body'])
-                    inp = root.features.combineFeatures.createInput(target, tools)
-                    inp.operation = {'join': adsk.fusion.FeatureOperations.JoinFeatureOperation, 'cut': adsk.fusion.FeatureOperations.CutFeatureOperation, 'intersect': adsk.fusion.FeatureOperations.IntersectFeatureOperation}[s['op']]
-                    f = root.features.combineFeatures.add(inp)
-                    f.name = s['name']
-                    target.name = s['name']
-                    bodies[s['body']] = target
-                elif k in ('fillet', 'chamfer'):
-                    body = bodies[s['body']]
-                    edges = adsk.core.ObjectCollection.create()
-                    for p in s['points']:
-                        best = nearest([body.edges.item(i) for i in range(body.edges.count)], p, measure)
-                        if best and best[0] <= 0.1 and not edges.contains(best[1]):
-                            edges.add(best[1])
-                    if edges.count == 0:
-                        raise RuntimeError('no edge of the part where it was')
-                    size = length_input(s['size'], s.get('expr'))
-                    if k == 'fillet':
-                        inp = root.features.filletFeatures.createInput()
-                        inp.edgeSetInputs.addConstantRadiusEdgeSet(edges, size, True)
-                        f = root.features.filletFeatures.add(inp)
-                    else:
-                        inp = root.features.chamferFeatures.createInput2()
-                        inp.chamferEdgeSets.addEqualDistanceChamferEdgeSet(edges, size, True)
-                        f = root.features.chamferFeatures.add(inp)
-                    f.name = s['name']
-                elif k == 'hole':
-                    body = bodies[s['body']]
-                    holes = root.features.holeFeatures
-                    inp = holes.createSimpleInput(adsk.core.ValueInput.createByReal(2 * s['r'] * CM))
-                    if s['from'] == 'face':
-                        best = nearest([body.faces.item(i) for i in range(body.faces.count)], s['at'], measure)
-                        inp.setPositionByPoint(best[1], P(s['at']))
-                        if s['depth']:
-                            inp.setDistanceExtent(adsk.core.ValueInput.createByReal(s['depth'] * CM))
-                        else:
-                            inp.setAllExtent(adsk.fusion.ExtentDirections.PositiveExtentDirection)
-                        f = holes.add(inp)
-                        f.name = s['name']
-                    else:
-                        raise RuntimeError('a hole along a measured axis: cut it with a cylinder from the STEP')
-            except Exception as err:
-                missed.append(s.get('name', '?') + ': ' + str(err))
+        known, refused = add_parameters(design, PARAMS)
+        missed = list(MISSED) + refused + build_steps(app, design.rootComponent, STEPS, known)
         said = NAME + ': built from its feature tree.'
         if missed:
             said += '\n\nNot rebuilt here (the STEP has them):\n- ' + '\n- '.join(missed)

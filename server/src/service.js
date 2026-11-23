@@ -48,6 +48,7 @@ import { storageReport } from './storage.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentSession, agentSessions, mcpSetup } from './external.js'
 import { makeBundle } from './mcpb.js'
+import { addinZip, fusionPart, fusionParts } from './fusionaddin.js'
 import { whatsNew } from './whatsnew.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
@@ -473,6 +474,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     },
   })
 
+  // What the Fusion add-in's list knows of each part, so a tree is read again only when it changed.
+  const fusionSeen = new Map()
   const routes = async (req, res, url) => {
     const p = url.pathname
     const m = req.method
@@ -725,6 +728,18 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       }
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-Local.mcpb'), 'Cache-Control': 'no-store' })
       return res.end(body)
+    }
+    // The Fusion add-in (fusionaddin.js, ROADMAP D2): the parts it can build, one part's steps, and the add-in itself.
+    if (p === '/api/fusion/parts' && m === 'GET') return send(res, 200, { version: APP_VERSION, parts: fusionParts(jobs, fusionSeen) })
+    if (p === '/api/fusion/addin' && m === 'GET') {
+      const body = addinZip()
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-for-Fusion.zip'), 'Cache-Control': 'no-store' })
+      return res.end(body)
+    }
+    mm = p.match(/^\/api\/fusion\/parts\/([\w-]+)$/)
+    if (mm && m === 'GET') {
+      const part = fusionPart(jobs, mm[1])
+      return part ? send(res, 200, part) : send(res, 404, { error: 'This part is not there any more, is being changed, or has no feature tree to build.' })
     }
     // A new name for the part: { name }. A deleted job brought back from the trash (jobs.restore).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/(name|restore)$/)

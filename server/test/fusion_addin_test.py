@@ -1,0 +1,532 @@
+# SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+# The Fusion add-in's Python, as far as it runs without Fusion: finding the
+# app and its token, the plan's checks, the parameters' names and units, and
+# the runner's calls against a stand-in for Fusion's API (it records; it makes
+# no geometry). Run by test/fusion.test.js:
+#   python fusion_addin_test.py <plan.json> <script.py> [unittest arguments]
+import json
+import os
+import stat
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+sys.dont_write_bytecode = True
+PLAN, SCRIPT = sys.argv[1], sys.argv[2]
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'integrations', 'fusion'))
+
+
+# ---- A stand-in for adsk: what the runner asks of it, with the numbers it compares.
+
+class Pt:
+    def __init__(self, x, y, z):
+        self.x, self.y, self.z = x, y, z
+
+    def crossProduct(self, o):
+        return Pt(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
+
+
+class Coll(list):
+    @property
+    def count(self):
+        return len(self)
+
+    def item(self, i):
+        return self[i]
+
+    def add(self, x):
+        self.append(x)
+
+    def contains(self, x):
+        return x in self
+
+
+class Value:
+    def __init__(self, kind, v):
+        self.kind, self.v = kind, v
+
+
+def fake_adsk():
+    core, fusion = mock.MagicMock(name='adsk.core'), mock.MagicMock(name='adsk.fusion')
+    core.Point3D.create = Pt
+    core.ObjectCollection.create = Coll
+    core.ValueInput.createByReal = lambda v: Value('real', v)
+    core.ValueInput.createByString = lambda v: Value('string', v)
+    core.CommandEventHandler = core.CommandCreatedEventHandler = core.InputChangedEventHandler = object
+    adsk = types.ModuleType('adsk')
+    adsk.core, adsk.fusion = core, fusion
+    sys.modules.update({'adsk': adsk, 'adsk.core': core, 'adsk.fusion': fusion})
+    return core, fusion
+
+
+class Plane:
+    """A construction plane: its normal's axis, the way that normal runs, and where it is."""
+
+    def __init__(self, k, sign, at=0.0):
+        self.k, self.sign, self.at, self.deleted = k, sign, at, False
+
+    @property
+    def geometry(self):
+        o = [0, 0, 0]
+        o[self.k] = self.at
+        return types.SimpleNamespace(origin=Pt(*o))
+
+    def deleteMe(self):
+        self.deleted = True
+
+
+class Component:
+    """A component whose sketches, features and planes keep what was asked of them."""
+
+    def __init__(self, xz_sign=1):
+        self.yZConstructionPlane, self.xZConstructionPlane, self.xYConstructionPlane = Plane(0, 1), Plane(1, xz_sign), Plane(2, 1)
+        self.planes, self.made, self.name = [], [], ''
+        self.constructionPlanes = types.SimpleNamespace(createInput=self._plane_input, add=self._plane_add)
+        self.sketches = types.SimpleNamespace(add=self._sketch)
+        self.features = mock.MagicMock()
+        self.features.extrudeFeatures.createInput = lambda profs, op: mock.MagicMock(profs=profs, op=op)
+        self.features.extrudeFeatures.add = self._extrude
+        self.extrudes = []
+        self.attributes = mock.MagicMock()
+
+    def _plane_input(self):
+        inp = types.SimpleNamespace()
+        inp.setByOffset = lambda base, v: inp.__dict__.update(base=base, off=v.v)
+        return inp
+
+    def _plane_add(self, inp):
+        p = Plane(inp.base.k, inp.base.sign, inp.base.sign * inp.off)
+        self.planes.append(p)
+        return p
+
+    def _sketch(self, plane):
+        sk = mock.MagicMock()
+        sk.plane = plane
+        sk.modelToSketchSpace = lambda p: p
+        x, y, z = Pt(1, 0, 0), Pt(0, 1, 0), Pt(0, 0, 1)
+        # x × y runs along the plane's normal.
+        sk.xDirection, sk.yDirection = [(y, z), (x, Pt(0, 0, -1)), (x, y)][plane.k]
+        if plane.sign < 0:
+            sk.xDirection, sk.yDirection = sk.yDirection, sk.xDirection
+        box = types.SimpleNamespace(minPoint=Pt(0, 0, 0), maxPoint=Pt(1, 1, 0))
+        sk.profiles = Coll([types.SimpleNamespace(boundingBox=box)])
+        self.made.append(('sketch', sk))
+        return sk
+
+    def _extrude(self, inp):
+        self.extrudes.append(inp)
+        body = mock.MagicMock()
+        body.edges = Coll(['edge'])
+        body.faces = Coll(['face'])
+        return types.SimpleNamespace(bodies=Coll([body]), name='')
+
+
+class App:
+    def __init__(self):
+        self.userInterface = mock.MagicMock()
+        self.documents = mock.MagicMock()
+        self.activeProduct = None
+        self.measureManager = types.SimpleNamespace(measureMinimumDistance=lambda a, b: types.SimpleNamespace(value=0.0))
+
+
+class Params:
+    def __init__(self, refuse=()):
+        self.given, self.refuse = [], refuse
+
+    def add(self, name, value, unit, comment):
+        if name in self.refuse:
+            raise RuntimeError('invalid name')
+        self.given.append((name, value.kind, value.v))
+        return object()
+
+
+core, fusion = fake_adsk()
+from Scan2CAD import client, runner  # noqa: E402
+
+
+def plan():
+    with open(PLAN, encoding='utf-8') as f:
+        return json.load(f)
+
+
+# ---- Finding the app
+
+class Control(unittest.TestCase):
+    def test_where_the_app_says_how_to_reach_it(self):
+        j = os.path.join
+        self.assertEqual(client.control_path({'SCANLOCAL_USER_DATA': 'X'}, 'win32', 'H'), j('X', 'control.json'))
+        self.assertEqual(client.control_path({'APPDATA': 'A'}, 'win32', 'H'), j('A', 'Scan2CAD Local', 'control.json'))
+        self.assertEqual(client.control_path({}, 'win32', 'H'), j('H', 'AppData', 'Roaming', 'Scan2CAD Local', 'control.json'))
+        self.assertEqual(client.control_path({}, 'darwin', 'H'), j('H', 'Library', 'Application Support', 'Scan2CAD Local', 'control.json'))
+        self.assertEqual(client.control_path({}, 'linux', 'H'), j('H', '.config', 'Scan2CAD Local', 'control.json'))
+
+    def read(self, text, mode=0o600):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, 'control.json')
+            with open(f, 'w', encoding='utf-8') as h:
+                h.write(text)
+            os.chmod(f, mode)
+            return client.read_control(f)
+
+    def test_the_token_is_read(self):
+        self.assertEqual(self.read('{"url":"http://127.0.0.1:8470/","token":"tok-1","pid":1}'), {'host': '127.0.0.1', 'port': 8470, 'token': 'tok-1'})
+
+    def test_no_file_means_not_running(self):
+        with self.assertRaisesRegex(client.ScanError, 'not running'):
+            client.read_control(os.path.join(tempfile.gettempdir(), 'no-such-dir-s2c', 'control.json'))
+
+    def test_never_off_this_computer_nor_with_a_token_that_breaks_a_header(self):
+        for text in (
+            '{"url":"http://example.com:8470/","token":"t"}',
+            '{"url":"https://127.0.0.1:8470/","token":"t"}',
+            '{"url":"http://127.0.0.1@example.com:80/","token":"t"}',
+            '{"url":"http://127.0.0.1/","token":"t"}',
+            '{"url":"http://127.0.0.1:99999/","token":"t"}',
+            '{"url":"http://127.0.0.1:8470/","token":"a\\r\\nb"}',
+            '{"url":"http://127.0.0.1:8470/","token":null}',
+            '{"url":5}', '[]', 'not json',
+        ):
+            with self.assertRaises(client.ScanError, msg=text):
+                self.read(text)
+
+    @unittest.skipUnless(os.name == 'posix', 'modes are POSIX')
+    def test_a_file_others_can_read_is_not_used(self):
+        with self.assertRaisesRegex(client.ScanError, 'read by others'):
+            self.read('{"url":"http://127.0.0.1:8470/","token":"t"}', stat.S_IRUSR | stat.S_IROTH)
+
+    def test_nothing_listening_says_so(self):
+        import socket
+        s = socket.socket()
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+        s.close()
+        with self.assertRaisesRegex(client.ScanError, 'not running'):
+            client.get({'host': '127.0.0.1', 'port': port, 'token': 't'}, '/api/fusion/parts')
+
+
+# ---- The plan
+
+class Plans(unittest.TestCase):
+    def test_the_apps_own_plan_is_taken(self):
+        p = client.check_plan(plan())
+        self.assertEqual([s['kind'] for s in p['steps']], ['sketch', 'extrude', 'sketch', 'extrude', 'sketch', 'extrude', 'boolean', 'chamfer', 'chamfer'])
+
+    def test_one_that_is_not_is_refused(self):
+        for change in ({'format': 2}, {'steps': None}, {'steps': [{'kind': 'exec', 'name': 'x'}]}, {'steps': [{'kind': 'hole', 'name': 'x', 'r': float('nan')}]}, {'parameters': [['a']]}, {'missed': [1]}):
+            with self.assertRaises(client.ScanError, msg=str(change)):
+                client.check_plan(dict(plan(), **change))
+
+    def test_names_the_design_has_are_not_taken_again(self):
+        p = dict(plan(), parameters=[['w', '10', 10], ['h', 'w * 2', 20], ['w_2', '3', 3]], steps=[{'kind': 'extrude', 'name': 'e', 'exprs': {'total': 'w + h'}}, {'kind': 'fillet', 'name': 'f', 'expr': 'w / 2'}, {'kind': 'hole', 'name': 'o'}])
+        q, own = client.with_free_names(p, {'w', 'd1'})
+        self.assertEqual(q['parameters'], [['w_3', '10', 10], ['h', 'w_3 * 2', 20], ['w_2', '3', 3]])
+        self.assertEqual(q['steps'][0]['exprs']['total'], 'w_3 + h')
+        self.assertEqual(q['steps'][1]['expr'], 'w_3 / 2')
+        self.assertEqual(own, {'w_3': 'w', 'h': 'h', 'w_2': 'w_2'})
+        self.assertEqual(p['steps'][0]['exprs']['total'], 'w + h', 'the plan given is left as it was')
+
+    def test_stamps_and_what_has_changed(self):
+        s = client.read_stamp(client.stamp('j1', {'rev': 'a', 'name': 'Plate'}, {'w_2': 'w'}))
+        self.assertEqual(s, {'id': 'j1', 'rev': 'a', 'name': 'Plate', 'parameters': {'w_2': 'w'}})
+        for bad in (None, '', '[]', '{"id":1,"rev":"a"}', '{'):
+            self.assertIsNone(client.read_stamp(bad))
+        listed = [{'id': 'j1', 'name': 'Plate', 'rev': 'b', 'finished': '2026-11-23T10:11:12Z', 'steps': 9, 'missed': 1, 'withinT': 98.5, 'T': 0.1}]
+        self.assertEqual(client.outdated([s], listed), ([s], []))
+        self.assertEqual(client.outdated([s], []), ([], [s]))
+        self.assertEqual(client.outdated([s], [dict(listed[0], rev='a')]), ([], []))
+        self.assertEqual(client.labels(listed * 2, [s]), ['Plate  ·  2026-11-23 10:11  ·  in this design, changed since', 'Plate  ·  2026-11-23 10:11  ·  in this design, changed since (2)'])
+        self.assertEqual(client.details(listed[0]), '9 steps of its feature tree.\n98.5 % of the scan within ±0.1 mm.\n1 feature is not in the steps: the STEP has the part whole.')
+
+
+# ---- The runner
+
+class Units(unittest.TestCase):
+    def test_mm_is_said_on_bare_lengths_alone(self):
+        known = ['w', 'h']
+        for expr, want in (
+            ('12', '12 mm'), ('w', 'w'), ('w - 4.18', '(w - 4.18 mm)'), ('w * 0.5', '(w * 0.5)'), ('0.5 * w', '(0.5 * w)'), ('w / 2 + h', '((w / 2) + h)'),
+            ('-w', '-(w)'), ('2 * (w + 3)', '(2 * (w + 3 mm))'), ('2 * 3', '(2 mm * 3)'), ('-5.5', '-(5.5 mm)'),
+        ):
+            self.assertEqual(runner.with_units(expr, known), want, expr)
+
+    def test_what_cannot_be_told_is_left_to_its_number(self):
+        for expr in ('w * h', '5 / w', 'sqrt(w)', 'gone + 1', 'w ^ 2', '', 'w +', '__import__("os")', 'w if 1 else h', 'True'):
+            self.assertIsNone(runner.with_units(expr, ['w', 'h']), expr)
+        v = runner.length_input(25, 'w * h', ['w', 'h'])
+        self.assertEqual((v.kind, v.v), ('real', 2.5))
+
+    def test_parameters_and_those_fusion_refuses(self):
+        design = types.SimpleNamespace(userParameters=Params(refuse=('in',)))
+        made, missed = runner.add_parameters(design, [['w', '10', 10], ['in', '2', 2], ['h', 'w + 1', 11], ['k', 'in * 2', 4], ['q', 'sin(w)', None]])
+        self.assertEqual(made, ['w', 'h', 'k'])
+        self.assertEqual(design.userParameters.given, [('w', 'string', '10 mm'), ('h', 'string', '(w + 1 mm)'), ('k', 'real', 0.4)])
+        self.assertEqual([m.split(':')[0] for m in missed], ['parameter in', 'parameter q'])
+
+
+class Runner(unittest.TestCase):
+    def build(self, comp, steps=None):
+        p = plan()
+        return runner.build_steps(App(), comp, p['steps'] if steps is None else steps, [q[0] for q in p['parameters']])
+
+    def test_the_block_is_built_step_by_step(self):
+        c = Component()
+        self.assertEqual(self.build(c), [])
+        self.assertEqual(len([m for m in c.made if m[0] == 'sketch']), 3)
+        self.assertEqual(len(c.extrudes), 3)
+        self.assertEqual(c.features.combineFeatures.add.call_count, 1)
+        self.assertEqual(c.features.chamferFeatures.add.call_count, 2)
+
+    def test_a_plane_whose_normal_runs_the_other_way_still_ends_up_where_the_sketch_is(self):
+        for sign in (1, -1):
+            c = Component(xz_sign=sign)
+            made = runner.plane_for(c, [0, 25, 0], [0, 1, 0])
+            self.assertAlmostEqual(made.at, 2.5)
+            self.assertEqual([p.deleted for p in c.planes], [False] if sign > 0 else [True, False])
+        self.assertIsNone(runner.plane_for(Component(), [0, 0, 0], [0, 0.7, 0.7]))
+
+    def test_an_extrude_along_the_frame_s_normal_whichever_way_the_sketch_faces(self):
+        step = {'kind': 'extrude', 'name': 'e', 'key': 'b1', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': 1, 'to': 5, 'exprs': {}}
+        for sign, start, length in ((1, 0.1, 0.4), (-1, -0.5, 0.4)):
+            c = Component(xz_sign=sign)
+            sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 1, 0], 'pieces': []}
+            fusion.OffsetStartDefinition.create = fusion.DistanceExtentDefinition.create = lambda v: v
+            self.assertEqual(self.build(c, [sk, step]), [])
+            x = c.extrudes[0]
+            self.assertAlmostEqual(x.startExtent.v, start)
+            self.assertAlmostEqual(x.setOneSideExtent.call_args[0][0].v, length)
+
+    def test_what_cannot_be_built_is_named_and_the_rest_kept(self):
+        p = plan()
+        c = Component()
+        missed = self.build(c, [{'kind': 'gear', 'name': 'Gear 1'}, {'kind': 'hole', 'name': 'H', 'body': 'nope', 'r': 1}] + p['steps'])
+        self.assertEqual(len(missed), 2)
+        self.assertIn('Gear 1: a step this add-in does not know (gear)', missed[0])
+        self.assertEqual(len(c.extrudes), 3)
+
+    def test_the_part_s_own_script_runs_the_same_steps(self):
+        with open(SCRIPT, encoding='utf-8') as f:
+            src = f.read()
+        app, c, params = App(), Component(), Params()
+        design = types.SimpleNamespace(rootComponent=c, userParameters=params, fusionUnitsManager=mock.MagicMock())
+        core.Application.get = lambda: app
+        fusion.Design.cast = lambda x: design
+        env = {'__name__': 'script'}
+        exec(compile(src, SCRIPT, 'exec'), env)
+        env['run'](None)
+        said = app.userInterface.messageBox.call_args[0][0]
+        self.assertTrue(said.endswith(': built from its feature tree.'), said)
+        self.assertEqual(len(c.extrudes), 3)
+        self.assertEqual(len(params.given), len(plan()['parameters']))
+
+
+# ---- The add-in itself, with the stand-in
+
+class Occurrence:
+    def __init__(self, comp, at, home):
+        self.component, self.transform2, self.home, self.assemblyContext, self.isReferencedComponent = comp, at, home, None, False
+
+    def deleteMe(self):
+        self.home.remove(self)
+
+
+class Design:
+    """A design holding components, their stamps and user parameters, as the add-in uses them."""
+
+    def __init__(self):
+        self.designType = fusion.DesignTypes.ParametricDesignType
+        self.occs, self.params = [], {}
+        self.rootComponent = types.SimpleNamespace(
+            occurrences=types.SimpleNamespace(addNewComponent=self._new, addExistingComponent=self._existing),
+            allOccurrencesByComponent=lambda c: Coll([o for o in self.occs if o.component is c]),
+        )
+        self.userParameters = types.SimpleNamespace(add=self._param, itemByName=self.params.get)
+
+    @property
+    def allParameters(self):
+        return Coll(self.params.values())
+
+    def _param(self, name, value, unit, comment):
+        design = self
+
+        class P:
+            def deleteMe(self):
+                del design.params[self._n]
+
+            @property
+            def name(self):
+                return self._n
+
+            @name.setter
+            def name(self, n):
+                del design.params[self._n]
+                self._n = n
+                design.params[n] = self
+
+        p = P()
+        p._n = name
+        self.params[name] = p
+        return p
+
+    def _new(self, at):
+        c = Component()
+        store = {}
+        c.attributes = types.SimpleNamespace(add=lambda g, n, v: store.__setitem__((g, n), v), itemByName=lambda g, n: types.SimpleNamespace(value=store[(g, n)]))
+        c.store = store
+        return self._existing(c, at)
+
+    def _existing(self, c, at):
+        o = Occurrence(c, at, self.occs)
+        self.occs.append(o)
+        return o
+
+    def findAttributes(self, group, name):
+        seen = []
+        for o in self.occs:
+            if o.component not in seen:
+                seen.append(o.component)
+        return [types.SimpleNamespace(parent=c, value=c.store[(group, name)]) for c in seen if (group, name) in c.store]
+
+
+class AddIn(unittest.TestCase):
+    def setUp(self):
+        core.Application.get = lambda: App()
+        fusion.Component.cast = lambda x: x
+        sys.modules.pop('Scan2CAD.Scan2CAD', None)
+        from importlib import import_module
+        self.m = import_module('Scan2CAD.Scan2CAD')
+        self.design = Design()
+        self.plan = client.check_plan(plan())
+
+    def test_a_part_is_built_in_a_component_of_its_own_and_stamped(self):
+        comp, missed = self.m.build_part(self.design, 'j1', self.plan, 'here')
+        self.assertEqual(missed, [])
+        self.assertEqual(comp.name, self.plan['name'])
+        (c, s), = self.m.stamped(self.design)
+        self.assertIs(c, comp)
+        self.assertEqual((s['id'], s['rev']), ('j1', self.plan['rev']))
+        self.assertEqual(set(s['parameters']), set(self.design.params))
+
+    def test_updated_where_it_stood_under_its_own_parameter_names(self):
+        old, _ = self.m.build_part(self.design, 'j1', self.plan, 'A')
+        self.design._existing(old, 'B')
+        names = set(self.design.params)
+        (c, s), = self.m.stamped(self.design)
+        missed = self.m.rebuild(self.design, c, s, dict(self.plan, rev='new'))
+        self.assertEqual(missed, [])
+        self.assertEqual([o.transform2 for o in self.design.occs], ['A', 'B'])
+        self.assertTrue(all(o.component is not old for o in self.design.occs))
+        self.assertEqual(set(self.design.params), names)
+        (_, s2), = self.m.stamped(self.design)
+        self.assertEqual(s2['rev'], 'new')
+        self.assertEqual(s2['parameters'], {n: n for n in names})
+
+    def test_a_second_of_the_same_part_beside_it(self):
+        self.m.build_part(self.design, 'j1', self.plan, 'A')
+        self.m.build_part(self.design, 'j1', self.plan, 'B')
+        self.assertEqual(len(self.design.occs), 2)
+        self.assertEqual(len(self.design.params), 2 * len(self.plan['parameters']))
+
+    def test_a_part_inside_another_component_is_left_alone(self):
+        comp, _ = self.m.build_part(self.design, 'j1', self.plan, 'A')
+        self.design.occs[0].assemblyContext = object()
+        with self.assertRaisesRegex(client.ScanError, 'inside another component'):
+            self.m.rebuild(self.design, comp, self.m.stamped(self.design)[0][1], self.plan)
+        self.assertEqual(len(self.design.occs), 1)
+
+    def test_a_design_that_takes_no_component_says_so(self):
+        def no(at):
+            raise RuntimeError('part design')
+        self.design.rootComponent.occurrences.addNewComponent = no
+        with self.assertRaisesRegex(client.ScanError, 'takes no component'):
+            self.m.build_part(self.design, 'j1', self.plan, 'A')
+        self.assertEqual(self.design.params, {}, 'no parameters left behind')
+
+    def test_a_part_linked_from_another_design_is_left_alone(self):
+        comp, _ = self.m.build_part(self.design, 'j1', self.plan, 'A')
+        self.design.occs[0].isReferencedComponent = True
+        with self.assertRaisesRegex(client.ScanError, 'linked here'):
+            self.m.rebuild(self.design, comp, self.m.stamped(self.design)[0][1], self.plan)
+
+    def test_the_build_dialog_lists_the_parts_and_builds_the_chosen_one(self):
+        m = self.m
+        parts = [{'id': 'j1', 'name': 'One', 'rev': 'a', 'finished': '2026-11-23T10:00'}, {'id': 'j2', 'name': 'Two', 'rev': 'b', 'finished': '2026-11-22T10:00', 'steps': 9}]
+        fusion.Design.cast = lambda x: self.design
+        asked = []
+        items = {}
+        lines = []
+
+        class Inputs:
+            def addTextBoxCommandInput(self, i, *a):
+                items[i] = types.SimpleNamespace(text='')
+                return items[i]
+
+            def addDropDownCommandInput(self, i, *a):
+                items[i] = types.SimpleNamespace(listItems=types.SimpleNamespace(add=lambda text, on: lines.append((text, on))), selectedItem=types.SimpleNamespace(index=1), id='part', commandInputs=self)
+                return items[i]
+
+            def addBoolValueInput(self, i, n, box, folder, v):
+                items[i] = types.SimpleNamespace(value=v)
+
+            def itemById(self, i):
+                return items[i]
+
+        cmd = types.SimpleNamespace(commandInputs=Inputs(), execute=mock.MagicMock(), inputChanged=mock.MagicMock())
+        args = types.SimpleNamespace(command=cmd, executeFailed=False)
+        with mock.patch.object(client, 'read_control', lambda f: {}), mock.patch.object(client, 'parts', lambda c: parts), mock.patch.object(client, 'plan', lambda c, i: asked.append(i) or self.plan):
+            m.build_created(args)
+            self.assertEqual([(t.split()[0], on) for t, on in lines], [('One', True), ('Two', False)])
+            m.build_changed(types.SimpleNamespace(input=items['part']))
+            self.assertEqual(items['about'].text, '9 steps of its feature tree.')
+            m.build_execute(args)
+            self.assertEqual((asked, len(self.design.occs)), (['j2'], 1))
+            m.build_execute(args)
+            self.assertEqual(len(self.design.occs), 1, 'in place of the one here')
+            items['replace'].value = False
+            m.build_execute(args)
+            self.assertEqual(len(self.design.occs), 2)
+
+        # The app not running: said in the dialog, nothing to build.
+        def down(f):
+            raise client.ScanError(client.NOT_RUNNING)
+        with mock.patch.object(client, 'read_control', down):
+            m.build_created(args)
+            self.assertEqual(items['why'].text, client.NOT_RUNNING)
+
+    def test_update_asks_then_builds_the_changed_ones_again(self):
+        m = self.m
+        fusion.Design.cast = lambda x: self.design
+        m.build_part(self.design, 'j1', self.plan, 'A')
+        m.build_part(self.design, 'j2', self.plan, 'B')
+        args = types.SimpleNamespace(executeFailed=False)
+        now = [{'id': 'j1', 'name': 'One', 'rev': 'new'}]
+        with mock.patch.object(client, 'read_control', lambda f: {}), mock.patch.object(client, 'parts', lambda c: now), mock.patch.object(client, 'plan', lambda c, i: dict(self.plan, rev='new')):
+            m.ui.messageBox.return_value = core.DialogResults.DialogNo
+            m.update_execute(args)
+            self.assertIn('No longer in Scan2CAD Local', m.ui.messageBox.call_args[0][0])
+            self.assertEqual([s['rev'] for _, s in m.stamped(self.design)], [self.plan['rev']] * 2)
+            m.ui.messageBox.return_value = core.DialogResults.DialogYes
+            m.update_execute(args)
+            self.assertEqual({s['id']: s['rev'] for _, s in m.stamped(self.design)}, {'j1': 'new', 'j2': self.plan['rev']})
+            m.update_execute(args)
+            self.assertTrue(m.ui.messageBox.call_args[0][0].startswith('Every part here is as Scan2CAD Local has it.'))
+
+    def test_a_command_that_fails_is_said_and_its_transaction_dropped(self):
+        def boom(a):
+            raise client.ScanError('in words')
+        args = types.SimpleNamespace(executeFailed=False)
+        self.m.guarded(boom)(None, args)
+        self.assertTrue(args.executeFailed)
+        self.assertEqual(self.m.ui.messageBox.call_args[0][0], 'in words')
+
+    def test_starts_and_stops(self):
+        self.m.run(None)
+        self.assertFalse(self.m.ui.messageBox.called, self.m.ui.messageBox.call_args)
+        self.assertEqual(len(self.m.handlers), 2)
+        self.m.stop(None)
+        self.assertEqual(self.m.handlers, [])
+
+
+if __name__ == '__main__':
+    unittest.main(argv=[sys.argv[0]] + sys.argv[3:])

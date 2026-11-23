@@ -31,6 +31,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   in the warnings. A part cut straight through still gets its outline to cut.
   Needs Banana Scan 92c2c64 (the skin of a bent sheet, points on its pattern).
 
+- **A Fusion add-in, in place of running scripts.** Help → Guide has it to
+  download ("In Fusion, without running scripts"): unpacked and added in
+  Fusion's Scripts and Add-Ins, it puts two commands under Utilities →
+  Add-Ins. *Build a Scan2CAD part* lists the finished parts of the running
+  app and builds the chosen one in the open design, as a component with its
+  sketches, features and parameters. *Update Scan2CAD parts* builds again, in
+  their place, the ones that have changed in the app since. It runs the same
+  steps as the part's Fusion script, sent to it as data and never as code,
+  and finds the app and its token in the file the `scan2cad` command uses.
+  Not yet run in Fusion: see ROADMAP D2.
+- **The Fusion script runs.** `<part>_fusion.py` stopped at its first line
+  of steps (`name 'null' is not defined`): they were written as JSON, whose
+  `true`, `false` and `null` are no Python. Parts made before this need to be
+  exported again for a script that runs; the add-in builds them as they are.
+  Expressions now say mm on their bare lengths, which Fusion read in the
+  design's own unit, and a sketch plane is checked to lie where its sketch is.
+
 - **Scanning advice in plain words.** Under the scan check, the results
   page now says where the scan let the model down and what usually causes
   it, in the app's language.

@@ -45,6 +45,9 @@ extraResources:
       - public/**
       - bin/**
       - package.json
+      # The Fusion add-in (src/fusionaddin.js gives it out as a zip; src/cadscript.js puts its runner in the Fusion scripts).
+      - integrations/**
+      - "!**/__pycache__/**"
       # The sample part's maker (server/src/sample.js): the bench's synthetic parts, not its runner.
       - bench/parts.js
       - bench/shapes.js

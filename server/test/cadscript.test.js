@@ -39,7 +39,7 @@ test('the block: every step scripted, the slabs\' lengths bound to their level p
   assert.match(freecad, /setExpression\("LengthFwd", "Parameters\.z_level_2 - 4\.18/)
   assert.match(freecad, /Part::Chamfer/)
   assert.doesNotMatch(freecad, /Not rebuilt here/)
-  assert.match(fusion, /^STEPS = \[/m)
+  assert.match(fusion, /^STEPS = json\.loads\(/m)
   assert.match(fusion, /def run\(context\):/)
 })
 

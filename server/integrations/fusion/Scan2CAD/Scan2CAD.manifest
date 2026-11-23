@@ -1,0 +1,13 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "addin",
+  "id": "6f0a4c6e-5d0b-4b1f-9c0e-2a7d1c3e8b54",
+  "author": "Scan2CAD Local",
+  "description": {
+    "": "Builds the parts Scan2CAD Local has finished on this computer in the open design, with their history, and updates them when they change there."
+  },
+  "version": "1.0.0",
+  "runOnStartup": true,
+  "supportedOS": "windows|mac",
+  "editEnabled": false
+}

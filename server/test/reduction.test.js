@@ -61,7 +61,7 @@ function preparingEngine(seen, reduced) {
     ensurePage: async () => {},
     call: async (tool, args) => {
       seen.push({ tool, args })
-      if (tool === 'session_reset' || tool === 'mesh_apply_reduced' || tool === 'mesh_use_edited') return json({})
+      if (tool === 'session_reset' || tool === 'export_cloud' || tool === 'mesh_apply_reduced' || tool === 'mesh_use_edited') return json({})
       if (tool === 'scan_open') return json({ scan: { triangles: 3_400_000, size: 317 } })
       if (tool === 'scan_qa') return json({ noise: { median: 0.007, p90: 0.02 } })
       if (tool === 'mesh_inspect') return json({ islands: { islands: 0 }, holes: { holes: 0 } })

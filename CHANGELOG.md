@@ -428,10 +428,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Stacked parts modelled level by level** (AUDIT Q5). The built-in route
   reads the heights of a part's flat faces and fits each slab between them
   its own outline, so rounded ends, pegs and steps come out as scanned
-  rather than squared off or left out. The M12 charger adapter: 84 → 95 %
+  rather than squared off or left out. The M12 charger adapter: 92 → 95 %
   of the scan within ±0.1 mm; against an engineer's corrected copy 92 → 94 %
   within ±0.1 mm and 93 → 96 % within ±0.25 mm. The fridge bracket 76 →
-  84 %, a machined block 48 → 85 %. The built-in route takes 1.5 to 4.5
+  84 %, a machined block 61 → 85 %. The built-in route takes 1.5 to 4.5
   times as long (the M12 71 → 312 s).
 - **Banana Scan moved on** to 0dc13e0: Auto layout closes an open crease
   graph into patches, and patches can meet curvature-continuous (G2) where

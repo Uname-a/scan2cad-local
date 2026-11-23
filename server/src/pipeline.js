@@ -16,6 +16,7 @@ import { snapLog, snapPart, snapSketch } from './snap.js'
 import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
+import { mirrorPart } from './mirror.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { angleCheckApart, bandSharesApart, openScanApart } from './scanwork.js'
@@ -2131,6 +2132,14 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       threads = await cutThreads({ tryCall, body: bodyName, log })
     })
     if (th.kept && threads.length) result.profile.threads = threads.map(({ size, standard, internal }) => ({ size, standard, internal }))
+  }
+
+  // A symmetric part as half and its mirror, where it fits the scan as well (mirror.js); not a turned part.
+  if (!beyond && !signal?.aborted && !pick.axes.includes('turned')) {
+    const was = (await scoreOf(bodyName, { quiet: true })).withinT
+    const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
+    const m = await mirrorPart({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
+    if (m) result.profile.mirror = { axis: m.axis, keep: m.keep, at: m.at, withinT: m.withinT, was }
   }
 
   // Numbers to change on the results page: the kept sketches dimensioned, the extrudes' lengths and the rounds' radii parameters.

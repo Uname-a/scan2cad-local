@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A symmetric part is half and its mirror.** The built-in route tries
+  cutting the finished part at its middle plane along X, Y and Z and
+  mirroring one half back. It keeps the best of these only where the part
+  fits the scan as well as it did whole, and the report says which half was
+  kept. The two sides are then one design: a change to one is made on both.
+  A plane is not tried where the scan does not show both ends of the part
+  (the underside it stood on), nor where it runs through the axis of a round
+  face (a shaft, a centred bore), since cutting a round face there gains
+  nothing. On the bench, the block and the housing are now mirrored at the
+  same fit; the plate, the shaft and the others are left whole. The CAD
+  scripts build the part whole and name the cut and the mirror they leave
+  out; the STEP has them.
 - **A hole pattern is one hole and a pattern feature.** A bolt circle, a row
   or a grid of holes is now built as one hole, copied by a pattern feature,
   and cut from the part, not as each hole on its own. The count and the

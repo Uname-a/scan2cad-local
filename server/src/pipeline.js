@@ -48,6 +48,7 @@ import { writeReport } from './report.js'
 import { writeInspection } from './inspection.js'
 import { withScanFrame } from './scanframe.js'
 import { cutSections, cutterSection, cutterDxf } from './sections.js'
+import { flatPattern, flatWords } from './flatpattern.js'
 import { PROVIDERS } from './providers.js'
 import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
@@ -1395,15 +1396,28 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   result.sections = sections.map((x) => ({ plane: x.plane, level: x.level, offset: x.offset, ...x.stats }))
   // To cut from sheet (ROADMAP C1, D4): the outline halfway through the part's thinnest way, ready for a laser or waterjet.
   result.cutDxf = null
+  result.flatPattern = null
   if (purpose === 'sheet' && !inspectOnly) {
     const cs = cutterSection(sections, scanBounds)
-    if (cs) {
+    // Bent from flat (ROADMAP A4): its skin laid out to the blank, bend lines drawn (flatpattern.js), where the scan shows bends.
+    const regions = readJsonIf(dir, 'regions.json')
+    const t = result.qa?.sheet ?? null
+    const flat = regions && t > 0 ? await flatPattern({ tryCall, dir, outDir, file: `${cad}_flat.dxf`, regions, t, noise: regions.noise, log }) : null
+    if (flat?.file) {
+      result.flatPattern = flat
+      log(`The flat pattern: ${flat.file}, ${flatWords(flat)}`)
+      if (!flat.blank && flat.bends.length > 1) result.warnings.push(`The bend lines are not parallel, so the flat pattern is the ${flat.bends[0].skin} skin as it lies: ${flat.bends.map((b) => `bend ${b.n} wants ${b.correction > 0 ? '+' : ''}${b.correction} mm for the blank`).join(', ')}.`)
+      if (flat.unplaced) result.warnings.push(`${flat.unplaced} bend${flat.unplaced === 1 ? ' is' : 's are'} not on the skin laid out: the flat pattern leaves ${flat.unplaced === 1 ? 'it' : 'them'} out.`)
+    } else if (flat?.refused) log(`No flat pattern: ${flat.refused}`)
+    if (flat?.file) {
+      // The section of a bent part is no blank: the flat pattern is the file to cut.
+    } else if (cs) {
       const made = cutterDxf(cs.section)
       const file = `${cad}_cut.dxf`
       fs.writeFileSync(path.join(outDir, file), made.dxf)
       result.cutDxf = { file, plane: cs.plane, thickness: cs.thickness, flat: cs.flat, openings: made.openings, area: made.outlineArea }
       log(`The outline to cut: ${file}, ${made.openings} opening${made.openings === 1 ? '' : 's'}, the part ${cs.thickness} mm thick${cs.flat ? '' : ' — not the same all the way through'}`)
-      if (!cs.flat) result.warnings.push(`The part's outline changes through its ${cs.thickness} mm: the DXF to cut is the section halfway through. A bent sheet needs its flat pattern, which the app does not make yet.`)
+      if (!cs.flat) result.warnings.push(`The part's outline changes through its ${cs.thickness} mm: the DXF to cut is the section halfway through. A bent sheet needs its flat pattern, which could not be made from this scan${flat?.refused ? ` (${flat.refused})` : ''}.`)
     } else result.warnings.push('No outline to cut could be read off the part.')
   }
 

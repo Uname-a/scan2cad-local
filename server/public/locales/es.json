@@ -1271,7 +1271,6 @@
   "Save DXF": "Guardar DXF",
   "Save the report": "Guardar el informe",
   "Short of the CAD part": "Por debajo de la pieza CAD",
-  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness.": "El contorno a cortar, como DXF de líneas y arcos para láser o chorro de agua, de una pieza de un solo espesor.",
   "To check a scan against its CAD part, drop the STEP of the part with the scan.": "Para comprobar un escaneo contra su pieza CAD, suelte el STEP de la pieza junto con el escaneo.",
   "What is it for?": "¿Para qué es?",
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "Con un STEP de la pieza al lado, el escaneo se comprueba contra la pieza CAD",
@@ -1335,5 +1334,7 @@
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "La pieza se roció: una segunda capa fina, o escanear más cerca y más despacio, puede ayudar.",
   "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} cara tiene ruido: sus puntos se dispersan {sigma} mm, frente a {rest} mm en el resto del escaneo.","many":"{n} caras tienen ruido: sus puntos se dispersan {sigma} mm, frente a {rest} mm en el resto del escaneo.","other":"{n} caras tienen ruido: sus puntos se dispersan {sigma} mm, frente a {rest} mm en el resto del escaneo."},
   "{pct} % of the part has no scan near it: the model filled it in.": "El {pct} % de la pieza no tiene escaneo cerca: el modelo lo completó.",
-  "the {axis} side": "el lado {axis}"
+  "the {axis} side": "el lado {axis}",
+  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "El contorno para cortar, como DXF de líneas y arcos para láser o chorro de agua, de una pieza de un solo espesor; de una chapa plegada, su desarrollo con las líneas de plegado.",
+  "blank to cut and fold, its bend lines marked": "desarrollo para cortar y plegar, con las líneas de plegado"
 }

@@ -1303,7 +1303,6 @@
   "Save DXF": "Zapisz DXF",
   "Save the report": "Zapisz raport",
   "Short of the CAD part": "Brak względem części CAD",
-  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness.": "Kontur do wycięcia jako DXF z linii i łuków do lasera lub strumienia wody, z części o jednej grubości.",
   "To check a scan against its CAD part, drop the STEP of the part with the scan.": "Aby sprawdzić skan względem części CAD, upuść STEP części razem ze skanem.",
   "What is it for?": "Do czego służy?",
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "Ze STEP części obok skan zostanie zamiast tego sprawdzony względem części CAD",
@@ -1367,5 +1366,7 @@
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "Część była spryskana: druga cienka warstwa albo skanowanie z bliższej odległości i wolniej może pomóc.",
   "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} ściana jest zaszumiona: jej punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.","few":"{n} ściany są zaszumione: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.","many":"{n} ścian jest zaszumionych: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.","other":"{n} ściany są zaszumione: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu."},
   "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % części nie ma w pobliżu skanu: model ją uzupełnił.",
-  "the {axis} side": "strona {axis}"
+  "the {axis} side": "strona {axis}",
+  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "Kontur do wycięcia, jako DXF z linii i łuków dla lasera lub strumienia wody, z części o jednej grubości; dla giętej blachy jej rozwinięcie z zaznaczonymi liniami gięcia.",
+  "blank to cut and fold, its bend lines marked": "rozwinięcie do wycięcia i gięcia, z liniami gięcia"
 }

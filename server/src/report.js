@@ -9,6 +9,7 @@ import { reportBrand } from './settings.js'
 import { snapSummary } from './profile.js'
 import { patternWords } from './details.js'
 import { elementWords, pairWords } from './angles.js'
+import { flatWords } from './flatpattern.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
@@ -44,6 +45,7 @@ export function renderReport(r, { brand = null } = {}) {
   if (r.axes && r.axes.words !== 'as auto-aligned') L.push(`| Axes | ${r.axes.words} |`)
   if (r.exportFrame === 'scan') L.push("| Coordinates | the STEP, STL and 3MF in the scanner's own coordinates (where the part sat in the scan); places in this report are in the run's axes |")
   if (r.units) L.push(`| Units | ${r.units.units}${r.units.units !== 'mm' ? ', scaled to mm on opening' : ''} (${r.units.from}) |`)
+  if (r.flatPattern) L.push(`| Flat pattern | ${r.flatPattern.file}: ${flatWords(r.flatPattern)}; bend lines on layer BEND, K from DIN 6935's rule of thumb |`)
   if (r.cutDxf) L.push(`| To cut | ${r.cutDxf.file}: the outline and ${r.cutDxf.openings} opening${r.cutDxf.openings === 1 ? '' : 's'}, cut halfway through its ${n(r.cutDxf.thickness, 2)} mm${r.cutDxf.flat ? '' : ' (the outline changes through it)'} |`)
   if (r.scaled) L.push(`| Scale | ×${Number(r.scaled.factor).toFixed(5)} (${r.scaled.pct >= 0 ? '+' : ''}${n(r.scaled.pct, 2)} %) from ${r.scaled.readings?.length ?? 0} caliper reading${r.scaled.readings?.length === 1 ? '' : 's'}: ${(r.scaled.readings ?? []).map((x) => `${n(x.measured, 2)} → ${n(x.true, 2)} mm`).join(', ')} |`)
   L.push(`| Tolerance T | ±${n(r.tolerance?.T)} mm (${r.tolerance?.why ?? ''}) |`)

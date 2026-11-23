@@ -1842,12 +1842,12 @@ const FILE_RANK = (f) =>
           ? 3
           : /REPORT/.test(f.name)
             ? 4
-            : // The feature tree as scripts for FreeCAD and Fusion (cadscript.js), a flat part's outline to cut (sections.js cutterDxf).
+            : // The feature tree as scripts for FreeCAD and Fusion (cadscript.js), a flat part's outline to cut (sections.js cutterDxf), a bent sheet's blank (flatpattern.js).
               /_freecad\.FCMacro$/i.test(f.name)
               ? 5
               : /_fusion\.py$/i.test(f.name)
                 ? 6
-                : /_cut\.dxf$/i.test(f.name)
+                : /_(cut|flat)\.dxf$/i.test(f.name)
                   ? 7
                   : /_solidworks\.bas$/i.test(f.name)
                     ? 8
@@ -1855,6 +1855,8 @@ const FILE_RANK = (f) =>
 /** The rank of the app's own working files, shown in Engineer only. */
 const WORKING = 9
 const FILE_KIND = [mark('CAD model'), mark('for 3D printing'), mark('for slicers, in millimetres'), mark('inspection report'), mark('report, as text'), mark('editable in FreeCAD: run as a macro'), mark('editable in Fusion: run as a script'), mark('outline to cut, for laser or waterjet'), mark('editable in SOLIDWORKS: import as a macro'), mark('working file')]
+/** A file's kind in words: a bent sheet's blank is a DXF to cut like the outline, and folded on its bend lines. */
+const kindOf = (f) => (/_flat\.dxf$/i.test(f.name) ? mark('blank to cut and fold, its bend lines marked') : FILE_KIND[FILE_RANK(f)])
 /** What the part is for (server settings pipeline.purpose) puts its file first, on the Save button: the 3MF to print, the DXF to cut, the report of a check. */
 const LEAD = { print: 2, sheet: 7, inspect: 3 }
 const SAVE_WORDS = { 0: mark('Save STEP'), 2: mark('Save 3MF'), 3: mark('Save the report'), 7: mark('Save DXF') }
@@ -1879,7 +1881,7 @@ function renderFiles(job, files) {
   const ext = (n) => (/\.bananascan$/i.test(n) ? t('Project') : /\.FCMacro$/i.test(n) ? 'FreeCAD' : /_fusion\.py$/i.test(n) ? 'Fusion' : /_solidworks\.bas$/i.test(n) ? 'SOLIDWORKS' : (n.match(/\.(\w+)$/)?.[1] ?? '').toUpperCase())
   const items = rest.map(
     (f) =>
-      `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" class="${FILE_RANK(f) === WORKING ? 'eng' : ''}" title="${esc(f.name)}" data-file="${esc(f.name)}"><span class="ext">${esc(ext(f.name))}</span><span>${esc(same(f) || FILE_RANK(f) === WORKING ? f.name : t(FILE_KIND[FILE_RANK(f)]))}</span><span class="size">${fmtSize(f.size)}</span></a>`,
+      `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?download" class="${FILE_RANK(f) === WORKING ? 'eng' : ''}" title="${esc(f.name)}" data-file="${esc(f.name)}"><span class="ext">${esc(ext(f.name))}</span><span>${esc(same(f) || FILE_RANK(f) === WORKING ? f.name : t(kindOf(f)))}</span><span class="size">${fmtSize(f.size)}</span></a>`,
   )
   // Every file the part has, in one zip, first.
   const zip = fl.length ? `<a href="/api/jobs/${job.id}/zip" title="${esc(t('Every file of this part, in one zip'))}"><span class="ext">ZIP</span><span>${esc(t('every file, in one zip'))}</span></a>${rest.length ? '<hr>' : ''}` : ''
@@ -2636,7 +2638,7 @@ const PURPOSE_NOTES = {
   cad: mark('A STEP to open in your CAD program, and scripts that build it again with its history in FreeCAD and Fusion.'),
   print: mark('A 3MF to open in your slicer first, threads loosened to print, with the STEP beside it.'),
   inspect: mark('Drop the STEP of the part with its scan: the scan is checked against it, pass or fail, with a deviation map and a report.'),
-  sheet: mark('The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness.'),
+  sheet: mark('The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.'),
 }
 function showPurpose() {
   const p = $('#next-purpose').value

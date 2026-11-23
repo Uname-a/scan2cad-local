@@ -1271,7 +1271,6 @@
   "Save DXF": "Enregistrer le DXF",
   "Save the report": "Enregistrer le rapport",
   "Short of the CAD part": "En deçà de la pièce CAO",
-  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness.": "Le contour à découper, en DXF de lignes et d'arcs pour laser ou jet d'eau, d'une pièce d'épaisseur constante.",
   "To check a scan against its CAD part, drop the STEP of the part with the scan.": "Pour contrôler un scan par rapport à sa pièce CAO, déposez le STEP de la pièce avec le scan.",
   "What is it for?": "À quoi sert-elle ?",
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "Avec un STEP de la pièce à côté, le scan est contrôlé par rapport à la pièce CAO",
@@ -1335,5 +1334,7 @@
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "La pièce a été pulvérisée : une deuxième couche fine, ou scanner plus près et plus lentement, peut aider.",
   "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} face est bruitée : ses points s'écartent de {sigma} mm, contre {rest} mm sur le reste du scan.","many":"{n} faces sont bruitées : leurs points s'écartent de {sigma} mm, contre {rest} mm sur le reste du scan.","other":"{n} faces sont bruitées : leurs points s'écartent de {sigma} mm, contre {rest} mm sur le reste du scan."},
   "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % de la pièce n'a aucun scan à proximité : le modèle l'a complété.",
-  "the {axis} side": "le côté {axis}"
+  "the {axis} side": "le côté {axis}",
+  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "Le contour à découper, en DXF de lignes et d’arcs pour un laser ou un jet d’eau, pour une pièce d’une seule épaisseur ; pour une tôle pliée, son flan avec les lignes de pliage tracées.",
+  "blank to cut and fold, its bend lines marked": "flan à découper et plier, lignes de pliage tracées"
 }

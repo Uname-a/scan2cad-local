@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A bent sheet's flat pattern.** For a part made from sheet, the run now
+  writes `<part>_flat.dxf`: the blank a press brake folds into the part, with
+  each bend line drawn edge to edge and marked up or down, its angle and its
+  inside radius. The bends are read off the scan, the sheet's skin laid out
+  flat from its largest flange, and the skin shortened (or lengthened) at
+  each bend to its neutral length with a K-factor by DIN 6935's rule of
+  thumb, which the report states. On a scanned L bracket, 2 mm thick, the
+  blank came out 68.26 × 50.1 mm against 68.17 × 50 true. Bends that are not
+  parallel are drawn on the skin as laid out, with the correction each wants
+  in the warnings. A part cut straight through still gets its outline to cut.
+  Needs Banana Scan 92c2c64 (the skin of a bent sheet, points on its pattern).
+
 - **Scanning advice in plain words.** Under the scan check, the results
   page now says where the scan let the model down and what usually causes
   it, in the app's language.

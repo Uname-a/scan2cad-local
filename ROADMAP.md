@@ -69,6 +69,17 @@ agent tools and the command line. Nothing is taken out of Engineer.
   and stops at the thickness edges. App: the flat pattern as DXF, its bend
   lines and the K-factor said, for any part the scan check calls sheet.
   Revo Design Pro's flatten; scan2stl's cutter-ready DXF (below, D4).
+  **Done (23 November):** the engine grows one skin from a point across the
+  bends (Banana Scan pull request 36) and places points on its pattern. A
+  sheet part's bends are read off its faces, a round with a flange tangent
+  either side; the skin is laid out from the largest flange, each bend's line
+  placed, and the pattern corrected to the blank by DIN 6935's K-factor where
+  the bend lines are parallel (flatpattern.js): `<part>_flat.dxf`, layers
+  OUTLINE, OPENINGS, BEND and BEND_NOTES (up or down, angle, inside radius).
+  On a scanned L, 2 mm thick, R2 inside: the blank 68.26 × 50.1 mm against
+  68.17 × 50 true, its bend line 0.12 mm off, the holes within 0.17 mm. Still
+  open: bends at angles to each other are drawn on the skin, not the blank;
+  K is not yet a setting.
 - **A5 · Gears · Both · M · P2.** An involute gear read off the scan: tooth
   count, module, pressure angle, helix (scan2stl's gear fit, here in 3D), built
   as a gear feature with those numbers as parameters, broken teeth rebuilt from
@@ -207,7 +218,7 @@ already answers, and what it does not is in the list above.
 | Check a part against its CAD | Not yet: B3. |
 | Scans that are hard (shiny, dark, partial) | Scan check, inferred regions, hints; B4, B5. |
 | Organic and cast shapes | AI model; A6 for the rest. |
-| Sheet metal and flat patterns | A4. |
+| Sheet metal and flat patterns | The blank as a DXF with its bend lines (A4). |
 | Works with any scanner's files | Meshes and point clouds; B6 for E57 and LAS. |
 | Keeps parts private | Everything local; your own agent over MCP. |
 
@@ -221,7 +232,7 @@ already answers, and what it does not is in the list above.
 | Auto surfacing of organic shapes | yes | yes | yes | — | engine, partial (A6) |
 | Patterns, mirror | yes | yes | Pro | repeats for repair | named, not built (A2) |
 | Variable round, chamfer | yes | yes | Pro | rounds, chamfers | constant (A7) |
-| Flatten, sheet metal | yes | — | Pro | — | no (A4) |
+| Flatten, sheet metal | yes | — | Pro | — | blank DXF with bend lines (A4) |
 | Live deviation while modelling | yes | yes | yes | against the photo | after each build (C3) |
 | History into another CAD | LiveTransfer | native files | Parasolid | — | FreeCAD, Fusion scripts (D1) |
 | Check against a CAD part | yes | yes | Revo Measure | — | no (B3) |
@@ -247,7 +258,7 @@ against the program itself before relying on it.
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
-   off), and B6 from phase 3.
+   off), A3, B5, A4, and B6 from phase 3.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,

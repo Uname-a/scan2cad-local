@@ -1271,7 +1271,6 @@
   "Save DXF": "Salva DXF",
   "Save the report": "Salva il report",
   "Short of the CAD part": "Mancante rispetto alla parte CAD",
-  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness.": "Il contorno da tagliare, come DXF di linee e archi per laser o getto d'acqua, da una parte di spessore unico.",
   "To check a scan against its CAD part, drop the STEP of the part with the scan.": "Per controllare una scansione rispetto alla sua parte CAD, trascina lo STEP della parte insieme alla scansione.",
   "What is it for?": "A cosa serve?",
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "Con uno STEP della parte accanto, la scansione viene invece controllata rispetto alla parte CAD",
@@ -1335,5 +1334,7 @@
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "Il pezzo è stato spruzzato: un secondo strato sottile, o una scansione più vicina e più lenta, può aiutare.",
   "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} faccia risulta rumorosa: i suoi punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione.","many":"{n} facce risultano rumorose: i loro punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione.","other":"{n} facce risultano rumorose: i loro punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione."},
   "{pct} % of the part has no scan near it: the model filled it in.": "Il {pct} % del pezzo non ha scansione vicina: il modello l'ha completato.",
-  "the {axis} side": "il lato {axis}"
+  "the {axis} side": "il lato {axis}",
+  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "Il contorno da tagliare, come DXF di linee e archi per laser o waterjet, da un pezzo di spessore unico; di una lamiera piegata, il suo sviluppo con le linee di piega.",
+  "blank to cut and fold, its bend lines marked": "sviluppo da tagliare e piegare, con le linee di piega"
 }

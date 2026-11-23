@@ -1207,7 +1207,6 @@
   "Save DXF": "保存 DXF",
   "Save the report": "保存报告",
   "Short of the CAD part": "不足 CAD 零件",
-  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness.": "要切割的轮廓，作为由直线和圆弧组成的 DXF，用于激光或水刀，适用于等厚零件。",
   "To check a scan against its CAD part, drop the STEP of the part with the scan.": "要将扫描与其 CAD 零件比对，请把零件的 STEP 与扫描一起拖入。",
   "What is it for?": "用途？",
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "如附带零件的 STEP，则改为将扫描与 CAD 零件比对",
@@ -1271,5 +1270,7 @@
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "零件已喷涂：再薄喷一层，或靠近一些、放慢速度扫描，可能会有帮助。",
   "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"other":"{n} 个面噪声较大：其点的离散为 {sigma} mm，而扫描其余部分为 {rest} mm。"},
   "{pct} % of the part has no scan near it: the model filled it in.": "零件有 {pct} % 附近没有扫描数据：由模型补全。",
-  "the {axis} side": "{axis} 侧"
+  "the {axis} side": "{axis} 侧",
+  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "要切割的轮廓，以直线和圆弧组成的 DXF 输出，供激光或水刀使用，适用于厚度一致的零件；折弯钣金则输出其展开图，并标出折弯线。",
+  "blank to cut and fold, its bend lines marked": "用于切割和折弯的展开图，标有折弯线"
 }

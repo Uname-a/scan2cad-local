@@ -1239,7 +1239,6 @@
   "Save DXF": "DXF speichern",
   "Save the report": "Bericht speichern",
   "Short of the CAD part": "Unter dem CAD-Teil",
-  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness.": "Die Schnittkontur als DXF aus Linien und Bögen für Laser oder Wasserstrahl, von einem Teil gleicher Dicke.",
   "To check a scan against its CAD part, drop the STEP of the part with the scan.": "Um einen Scan gegen sein CAD-Teil zu prüfen, legen Sie die STEP des Teils zusammen mit dem Scan ab.",
   "What is it for?": "Wofür ist es?",
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "Mit einer STEP des Teils daneben wird der Scan stattdessen gegen das CAD-Teil geprüft",
@@ -1303,5 +1302,7 @@
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "Das Teil wurde besprüht: Eine zweite dünne Schicht oder näher und langsamer zu scannen kann helfen.",
   "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} Fläche ist verrauscht: Ihre Punkte streuen {sigma} mm, gegenüber {rest} mm im übrigen Scan.","other":"{n} Flächen sind verrauscht: Ihre Punkte streuen {sigma} mm, gegenüber {rest} mm im übrigen Scan."},
   "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % des Teils haben keinen Scan in der Nähe: Das Modell hat sie ergänzt.",
-  "the {axis} side": "die {axis}-Seite"
+  "the {axis} side": "die {axis}-Seite",
+  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "Die Kontur zum Schneiden, als DXF aus Linien und Bögen für Laser oder Wasserstrahl, bei einem Teil gleicher Dicke; bei einem gekanteten Blech der Zuschnitt mit eingezeichneten Biegelinien.",
+  "blank to cut and fold, its bend lines marked": "Zuschnitt zum Schneiden und Kanten, Biegelinien eingezeichnet"
 }

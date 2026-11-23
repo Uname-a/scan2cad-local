@@ -1271,7 +1271,6 @@
   "Save DXF": "Salvar DXF",
   "Save the report": "Salvar o relatório",
   "Short of the CAD part": "Aquém da peça CAD",
-  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness.": "O contorno a cortar, como DXF de linhas e arcos para laser ou jato d'água, de uma peça de espessura única.",
   "To check a scan against its CAD part, drop the STEP of the part with the scan.": "Para verificar um scan contra sua peça CAD, solte o STEP da peça junto com o scan.",
   "What is it for?": "Para que serve?",
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "Com um STEP da peça ao lado, o scan é verificado contra a peça CAD",
@@ -1335,5 +1334,7 @@
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "A peça foi pulverizada: uma segunda camada fina, ou escanear mais perto e mais devagar, pode ajudar.",
   "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} face está ruidosa: seus pontos se espalham {sigma} mm, contra {rest} mm no resto do escaneamento.","many":"{n} faces estão ruidosas: seus pontos se espalham {sigma} mm, contra {rest} mm no resto do escaneamento.","other":"{n} faces estão ruidosas: seus pontos se espalham {sigma} mm, contra {rest} mm no resto do escaneamento."},
   "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % da peça não tem escaneamento por perto: o modelo a completou.",
-  "the {axis} side": "o lado {axis}"
+  "the {axis} side": "o lado {axis}",
+  "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "O contorno para cortar, como DXF de linhas e arcos para laser ou jato d’água, de uma peça de espessura única; de uma chapa dobrada, sua planificação com as linhas de dobra.",
+  "blank to cut and fold, its bend lines marked": "planificação para cortar e dobrar, com as linhas de dobra"
 }

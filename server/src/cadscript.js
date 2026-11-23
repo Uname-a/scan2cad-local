@@ -221,6 +221,17 @@ function patternCopies(f, { features, steps, elements }) {
   return null
 }
 
+/** A gear feature as a drawing names it, for the CAD program's own gear tool:
+ *  the scripts draw no involutes. "an involute gear, 34 teeth, module 2.25,
+ *  14.5°, helix 29.32° right hand, shift 1.364, tip Ø97.43, root Ø84.41, 13.13
+ *  mm wide along [0, 0, 1] from [0.03, 0, 9.31]". */
+export function gearLine(f) {
+  const r = (v, d = 4) => Number(Number(v).toFixed(d))
+  const helix = Math.abs(f.helixDeg) < 0.005 ? 'spur' : `helix ${r(Math.abs(f.helixDeg), 2)}° ${f.helixDeg > 0 ? 'right' : 'left'} hand`
+  const start = add(f.origin, mul(f.dir, f.from))
+  return `an involute gear, ${f.teeth} teeth, module ${r(f.module)}, ${r(f.pressureDeg, 2)}°, ${helix}, shift ${r(f.shift, 3)}, tip Ø${r(f.tipDiameter, 3)}, root Ø${r(f.rootDiameter, 3)}${f.bore ? `, a ring from Ø${r(f.bore, 3)} out` : ''}, ${r(f.to - f.from, 3)} mm wide along ${vec(f.dir)} from ${vec(start.map((v) => r(v, 3)))}`
+}
+
 /** The kinds left out, with how many of each: "a thread, 2 drafts". */
 export function leftOutWords(features) {
   const n = new Map()
@@ -313,7 +324,8 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
     } else if (f.kind === 'pattern') {
       const why = patternCopies(f, { features, steps, elements })
       if (why) missed.push(`${f.name}: a pattern — ${why}`)
-    } else missed.push(`${f.name}: a ${f.kind}`)
+    } else if (f.kind === 'gear') missed.push(`${f.name}: ${gearLine(f)} — make it with the CAD program's own gear tool and join it to the part`)
+    else missed.push(`${f.name}: a ${f.kind}`)
   }
   return { steps, missed, parameters: parameters.map((p) => ({ name: p.name, expression: String(p.expression ?? p.value), value: p.value })) }
 }

@@ -89,7 +89,17 @@ agent tools and the command line. Nothing is taken out of Engineer.
 - **A5 · Gears · Both · M · P2.** An involute gear read off the scan: tooth
   count, module, pressure angle, helix (scan2stl's gear fit, here in 3D), built
   as a gear feature with those numbers as parameters, broken teeth rebuilt from
-  the rest. The bench gear sits at 12 % now.
+  the rest. The bench gear sits at 12 % now. **Done (23 November):** the engine
+  reads each band of teeth about an axis (scan.gear) and has a Gear feature,
+  spur or helical (its pull request waits to be merged, then pinned); the app
+  turns the hub about the gear's axis, clears the band and joins the gear
+  (gears.js). A made spur gear with two damaged teeth: 98.6 % within ±0.1 mm,
+  both named and whole. The Artec gear: 12.2 → 47 % within ±0.1 mm, 77 % within
+  ±0.25 mm. Still open: its pressure angle is not told apart on so short a
+  flank (m 2.25 at 14.5°, 16° and 17.5° come equally close, so it is built as
+  measured at 20°); the root's fillet is drawn as a sharp corner; spokes and
+  keyways across a gear's axis are not tried; internal and bevel gears, worms
+  and splines are not read; a gear in the CAD scripts is named, not drawn.
 - **A6 · Freeform where profiles stop · Both · Engine · P2.** 0.10.0 tries
   Banana Scan's automatic surfaces on parts beyond the profiles; on the gear
   they did not close. Continue the engine work (the bracket is at 72 %), then
@@ -330,7 +340,7 @@ against the program itself before relying on it.
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
-   off), A3, B5, A4, B2, B4, and B6 and D2 (not yet run in Fusion) from phase 3.
+   off), A3, B5, A4, A5, B2, B4, and B6 and D2 (not yet run in Fusion) from phase 3.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,

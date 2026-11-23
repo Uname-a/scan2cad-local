@@ -17,6 +17,7 @@ import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { mirrorPart } from './mirror.js'
+import { gearFaces, gearFields, gearsOnBest, gearTurn, onTeeth, readGears } from './gears.js'
 import { draftWalls } from './walldraft.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, sketchPatternItems, surfaceBody } from './details.js'
@@ -1931,7 +1932,72 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     for (const feature of [...names].reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
   }
   const tried = []
+  // A gear is turned about its own axis: its hub and web, its teeth put on after (gears.js).
+  const gearsRead = signal?.aborted ? null : await readGears({ tryCall, T, spans: Object.fromEntries(AXES.map((a) => [a.axis, [ends[a.i].lo, ends[a.i].hi]])), log })
+  if (gearsRead?.notInvolute?.length) result.gearsLeft = gearsRead.notInvolute.map((g) => ({ teeth: g.teeth, from: g.from, to: g.to, flankRms: g.flankRms }))
+  // A turned part — its sides' normals all running through one axis — is a
+  // revolve: half its profile, on the side of the axis that shows it best
+  // (a cross hole or a flat on the other), closed along the axis, turned.
+  const buildTurned = async () => {
+    const turn = signal?.aborted ? null : gearsRead?.gears.length ? gearTurn(gearsRead) : await scan.turnedAxis()
+    if (!turn) return
+    const { lo, hi } = ends[turn.axis]
+    const at = (h) => {
+      const p = [0, 0, 0]
+      p[turn.axis] = h
+      p[(turn.axis + 1) % 3] = turn.center[0]
+      p[(turn.axis + 2) % 3] = turn.center[1]
+      return p.map((v) => Number(v.toFixed(4)))
+    }
+    const { angles, radius } = await scan.profileAngle(turn, lo, hi)
+    const p0 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(lo), name: 'Turned axis start' }, { quiet: true }))?.json?.element?.id
+    const p1 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(hi), name: 'Turned axis end' }, { quiet: true }))?.json?.element?.id
+    const axisId = p0 && p1 ? (await tryCall('element_construct', { kind: 'line', method: 'line-two-points', refs: [p0, p1], name: 'Turned axis' }, { quiet: true }))?.json?.element?.id : null
+    const sketch = 'Sketch turned'
+    let made = null
+    let body = null
+    // The best angle first; the next where its fit will not close into a region (the scan's noise along an unseen end can cross itself).
+    for (const angleDeg of axisId ? angles : []) {
+      const plane = { kind: 'radial', axis: { kind: 'element', id: axisId }, angleDeg: Number(angleDeg.toFixed(1)) }
+      const frame = (await tryCall('reverse_plane_describe', { plane }, { quiet: true }))?.json
+      if (!frame?.basisV) break
+      // On the sketch: u out from the axis, v along it; the half section on the u side only.
+      const v = (h) => dot([at(h)[0] - frame.origin[0], at(h)[1] - frame.origin[1], at(h)[2] - frame.origin[2]], frame.basisV)
+      const half = { min: [0, Math.min(v(lo), v(hi))], max: [radius, Math.max(v(lo), v(hi))] }
+      const pad = 0.02 * (half.max[1] - half.min[1])
+      if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
+      made = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane, sketch: { fit: { chains: 'all', closeGaps: 0.5, within: { min: [0, half.min[1] - pad], max: [radius + pad, half.max[1] + pad] }, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } } } }, detail: 'none' }, { quiet: true })
+      const listed = made ? await closeSketch(sketch, () => half, { only: 'longest' }) : null
+      if (listed?.regions?.length) {
+        await snap(sketch)
+        body = await tryCall('reverse_feature_add', { feature: { kind: 'revolve', name: 'Body turned', sketchId: sketch, regions: 'largest', axis: { kind: 'element', id: axisId }, op: 'new' }, detail: 'none' })
+      }
+      if (body) break
+    }
+    if (body) {
+      const { withinT: score, rms } = await scoreOf('Body turned')
+      log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? "its gear's axis" : `its sides' normals ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
+      tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms })
+      for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
+    } else {
+      if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
+      if (p0) await tryCall('element_remove', { element: p0 }, { quiet: true })
+      if (p1) await tryCall('element_remove', { element: p1 }, { quiet: true })
+      log(`Turned, by its ${turn.share === null ? 'gear' : 'sides'}, but its profile could not be revolved: left to the extruded profiles`)
+    }
+  }
+  // With its teeth a gear, a part is turned and its gear put on: the outline
+  // across the gear's axis and the levels of every axis, all through teeth,
+  // take minutes to fit and draw nothing the gear does not, so they are tried
+  // only where it did not come out turned.
+  let turnedBuilt = false
+  if (gearsRead?.gears.length) {
+    turnedBuilt = true
+    await buildTurned()
+  }
+  const gearTurned = () => Boolean(gearsRead?.gears.length) && tried.some((t) => t.axis === 'turned')
   for (const a of AXES) {
+    if (gearTurned() && a.axis === gearsRead.axis) continue
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
     const { lo, hi } = ends[a.i]
     const mid = (lo + hi) / 2
@@ -1965,7 +2031,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // middle misses: the levels read off the scan's flat faces across each
   // axis (profile.js axisLevels), each slab's outline fitted at its middle
   // and extruded between its levels, the slabs joined (AUDIT Q5).
-  for (const a of scan.read ? AXES : []) {
+  for (const a of scan.read && !gearTurned() ? AXES : []) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
     const { lo, hi } = ends[a.i]
     const { levels, slabs } = await scan.axisLevels(a.i, lo, hi)
@@ -2019,58 +2085,32 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     tried.push({ axis: key, withinT: score, span: hi - lo, rms, slabs: built, levels })
   }
 
-  // A turned part — its sides' normals all running through one axis — is a
-  // revolve: half its profile, on the side of the axis that shows it best
-  // (a cross hole or a flat on the other), closed along the axis, turned.
-  const turn = signal?.aborted ? null : await scan.turnedAxis()
-  if (turn) {
-    const { lo, hi } = ends[turn.axis]
-    const at = (h) => {
-      const p = [0, 0, 0]
-      p[turn.axis] = h
-      p[(turn.axis + 1) % 3] = turn.center[0]
-      p[(turn.axis + 2) % 3] = turn.center[1]
-      return p.map((v) => Number(v.toFixed(4)))
-    }
-    const { angles, radius } = await scan.profileAngle(turn, lo, hi)
-    const p0 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(lo), name: 'Turned axis start' }, { quiet: true }))?.json?.element?.id
-    const p1 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(hi), name: 'Turned axis end' }, { quiet: true }))?.json?.element?.id
-    const axisId = p0 && p1 ? (await tryCall('element_construct', { kind: 'line', method: 'line-two-points', refs: [p0, p1], name: 'Turned axis' }, { quiet: true }))?.json?.element?.id : null
-    const sketch = 'Sketch turned'
-    let made = null
-    let body = null
-    // The best angle first; the next where its fit will not close into a region (the scan's noise along an unseen end can cross itself).
-    for (const angleDeg of axisId ? angles : []) {
-      const plane = { kind: 'radial', axis: { kind: 'element', id: axisId }, angleDeg: Number(angleDeg.toFixed(1)) }
-      const frame = (await tryCall('reverse_plane_describe', { plane }, { quiet: true }))?.json
-      if (!frame?.basisV) break
-      // On the sketch: u out from the axis, v along it; the half section on the u side only.
-      const v = (h) => dot([at(h)[0] - frame.origin[0], at(h)[1] - frame.origin[1], at(h)[2] - frame.origin[2]], frame.basisV)
-      const half = { min: [0, Math.min(v(lo), v(hi))], max: [radius, Math.max(v(lo), v(hi))] }
-      const pad = 0.02 * (half.max[1] - half.min[1])
-      if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
-      made = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane, sketch: { fit: { chains: 'all', closeGaps: 0.5, within: { min: [0, half.min[1] - pad], max: [radius + pad, half.max[1] + pad] }, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } } } }, detail: 'none' }, { quiet: true })
-      const listed = made ? await closeSketch(sketch, () => half, { only: 'longest' }) : null
-      if (listed?.regions?.length) {
-        await snap(sketch)
-        body = await tryCall('reverse_feature_add', { feature: { kind: 'revolve', name: 'Body turned', sketchId: sketch, regions: 'largest', axis: { kind: 'element', id: axisId }, op: 'new' }, detail: 'none' })
-      }
-      if (body) break
-    }
-    if (body) {
-      const { withinT: score, rms } = await scoreOf('Body turned')
-      log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (its sides' normals ${Math.round(100 * turn.share)} % through one axis), half its profile revolved: ${score}% of the scan within ±${T} mm`)
-      tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms })
-      for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
-    } else {
-      if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
-      if (p0) await tryCall('element_remove', { element: p0 }, { quiet: true })
-      if (p1) await tryCall('element_remove', { element: p1 }, { quiet: true })
-      log('Turned, by its sides, but its profile could not be revolved: left to the extruded profiles')
-    }
-  }
+  if (!turnedBuilt) await buildTurned()
   if (!tried.length) throw new Error('The profile route found no closed profile on any axis.')
   tried.sort((p, q) => q.withinT - p.withinT)
+
+  // Gears (gears.js): the teeth built as the gear they are, before the
+  // profiles are weighed, so that teeth no profile draws do not make the part
+  // look beyond the route: on the turned body or the best of the profiles,
+  // whichever the part comes out better on.
+  let gearsMade = null
+  if (gearsRead?.gears.length && !signal?.aborted) {
+    const hosts = [...new Set([tried.find((t) => t.axis === 'turned'), tried[0]])].filter(Boolean)
+    const across = AXES.find((a) => a.axis === gearsRead.axis)
+    const levels = scan.read ? (await scan.axisLevels(across.i, ends[across.i].lo, ends[across.i].hi)).levels : []
+    const faced = []
+    for (const gear of gearsRead.gears) faced.push(await gearFaces({ tryCall, gear, axis: gearsRead.axis, levels }))
+    const put = await gearsOnBest({ tryCall, hosts, read: { ...gearsRead, gears: faced }, T, scoreOf: async (body) => (await scoreOf(body, { quiet: true })).withinT, log })
+    if (put) {
+      const host = put.host
+      host.withinT = put.withinT
+      madeOf.set(host.axis, [...(madeOf.get(host.axis) ?? [`Sketch ${host.axis}`, `Body ${host.axis}`]), ...put.made.flatMap((m) => m.features)])
+      tried.sort((p, q) => q.withinT - p.withinT)
+      gearsMade = { axis: gearsRead.axis, host: host.axis, made: put.made }
+    }
+  }
+  // Nothing after reads a round, a chamfer or a hole on the teeth: they are the gear's.
+  const teethAt = () => (gearsMade ? onTeeth(gearsMade.made.map((m) => m.gear)) : () => false)
 
   // One profile extruded models one view of the part: a channel's walls, or
   // its folded ends, not both. Profiles from different axes joined (one adds
@@ -2152,6 +2192,12 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (t.axis === 'turned') for (const element of ['Turned axis start', 'Turned axis end']) await tryCall('element_remove', { element }, { quiet: true })
   }
   log(`Kept ${pick.label}: ${pick.withinT}% within ±${T} mm`)
+  // Gears put on a body not kept went with it; their parameters go too.
+  if (gearsMade && !pick.axes.includes(gearsMade.host)) {
+    for (const m of gearsMade.made) for (const parameter of m.parameters) await tryCall('reverse_parameter_remove', { parameter }, { quiet: true })
+    log(`The gears went with ${labelOf(gearsMade.host)}, not kept`)
+    gearsMade = null
+  }
   // The sketches the part is built on: what was snapped on them, and what was left as fitted, said (AUDIT Q1).
   const keptSketches = pick.axes.flatMap((a) => (a === 'turned' ? ['Sketch turned'] : (madeOf.get(a) ?? [`Sketch ${a}`]).filter((n) => n.startsWith('Sketch '))))
   const snapped = keptSketches.flatMap((n) => snapsBy.get(n)?.snaps ?? [])
@@ -2177,13 +2223,14 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT },
     ...(beyond ? { beyond: true } : {}),
   }
+  if (gearsMade) result.profile.gears = gearsMade.made.map(({ name, words, gear, withinT, parameters }) => ({ name, words, withinT, parameters, axis: gearsMade.axis, ...gearFields(gear) }))
   const untried = keptSketches.reduce((n, s) => n + (snapsBy.get(s)?.untried ?? 0), 0)
   result.snapped = { snaps: snapped, refused: unsnapped, ...(untried ? { untried } : {}) }
   if (snapped.length) log(`Snapped on the part as kept: ${snapSummary(snapped)}`)
   if (unsnapped.length) result.warnings?.push(`${unsnapped.length} face${unsnapped.length === 1 ? ' was' : 's were'} left as fitted, within ±${SNAP_DEG}° of square, parallel or a standard angle: snapping ${unsnapped.length === 1 ? 'it' : 'them'} would have moved the part more than ±${T} mm off the scan.`)
 
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
-  const holesSeen = scan.read && !beyond && !signal?.aborted ? await scan.scanHoles() : []
+  const holesSeen = scan.read && !beyond && !signal?.aborted ? (await scan.scanHoles()).filter((h) => !Array.isArray(h.at) || !teethAt()(h.at)) : []
   if (holesSeen.length) result.profile.holes = await drillScanHoles({ holes: holesSeen, body: bodyName, T, withinT: pick.withinT, tryCall, log })
   // Circles of the kept sketches that repeat — a bolt circle, a row, a grid — made an exact pattern where the part fits as well (details.js).
   if (!beyond && !signal?.aborted) {
@@ -2210,8 +2257,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     log(`Holes in a pattern: ${patterns.map(patternWords).join('; ')}`)
   }
 
-  // Walls drafted where the scan shows them leaned — a moulded or cast part's — before their edges are rounded (walldraft.js); not a turned part.
-  if (!beyond && !signal?.aborted && !pick.axes.includes('turned')) {
+  // Walls drafted where the scan shows them leaned — a moulded or cast part's — before their edges are rounded (walldraft.js); not a turned part, nor a gear (a draft on a body with its teeth held the kernel for 300 s).
+  if (!beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade) {
     const was = (await scoreOf(bodyName, { quiet: true })).withinT
     const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
     const d = await draftWalls({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
@@ -2219,10 +2266,10 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
 
   // Rounds on the edges the profile left sharp, where the scan shows one round along the edge.
-  const read = await tryCall('reverse_body_fillet_read', { body: bodyName, edges: [{ sharp: true }] })
+  const read = await tryCall('reverse_body_fillet_read', { body: bodyName, edges: [{ sharp: true, ...(gearsMade ? { exclude: { madeBy: gearsMade.made[0].name } } : {}) }] })
   const groups = new Map()
   for (const e of read?.json?.edges ?? []) {
-    if (!e.round) continue
+    if (!e.round || (Array.isArray(e.mid) && teethAt()(e.mid))) continue
     const r = Number(e.nominal ?? e.radius)
     if (!(r > 0)) continue
     const key = r.toFixed(2)
@@ -2251,7 +2298,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const was = (await scoreOf(bodyName, { quiet: true })).withinT
     let chamfers = []
     const c = await guarded('The chamfers', was, async () => {
-      chamfers = await chamferEdges({ tryCall, body: bodyName, log })
+      chamfers = await chamferEdges({ tryCall, body: bodyName, skip: teethAt(), exclude: gearsMade ? { madeBy: gearsMade.made[0].name } : null, log })
     })
     if (c.kept && chamfers.length) result.profile.chamfers = chamfers.map(({ distance, edges }) => ({ distance, edges }))
     let threads = []
@@ -2261,8 +2308,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (th.kept && threads.length) result.profile.threads = threads.map(({ size, standard, internal }) => ({ size, standard, internal }))
   }
 
-  // A symmetric part as half and its mirror, where it fits the scan as well (mirror.js); not a turned part.
-  if (!beyond && !signal?.aborted && !pick.axes.includes('turned')) {
+  // A symmetric part as half and its mirror, where it fits the scan as well (mirror.js); not a turned part, nor a gear.
+  if (!beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade) {
     const was = (await scoreOf(bodyName, { quiet: true })).withinT
     const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
     const m = await mirrorPart({ tryCall, body: bodyName, ends, T, withinT: was, score, log })

@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, onTeeth, readGears } from '../src/gears.js'
+import { gearLine, scriptPlan } from '../src/cadscript.js'
+
+/** A gear as scan.gear answers it. */
+const GEAR = {
+  from: 9.3,
+  to: 22.4,
+  axis: { origin: [0.03, -0.01, 0], dir: [0, 0, 1], zeroDir: [1, 0, 0] },
+  teeth: 34,
+  module: 2.25,
+  pressureDeg: 14.5,
+  helixDeg: 29.3206,
+  shift: 1.3637,
+  tipDiameter: 97.4266,
+  rootDiameter: 84.4083,
+  phaseDeg: 4.6,
+  standard: { module: 2.25, pressureDeg: 14.5, name: 'm 2.25, 14.5°' },
+  flankRms: 0.0654,
+  broken: [{ index: 6, angleDeg: 68.1, rms: 0.4, tipShort: 1.2 }],
+}
+
+/** A tryCall answering from a table of tools, each call kept. */
+function fake(answers) {
+  const calls = []
+  const tryCall = async (tool, args) => {
+    calls.push({ tool, args })
+    const a = answers[tool]
+    const json = typeof a === 'function' ? a(args, calls) : a
+    return json === undefined ? { json: { status: 'ok' } } : json === null ? null : { json }
+  }
+  return { tryCall, calls }
+}
+
+test('a gear is looked for round the first axis whose cuts repeat six times or more, and kept where its flanks are involutes', async () => {
+  const { tryCall, calls } = fake({
+    scan_pattern: (a) => ({ heights: a.axis === 'Z' ? [{ count: 1, score: 0.2 }] : [{ count: 34, score: 0.93 }] }),
+    scan_gear: () => ({ gears: [GEAR, { ...GEAR, teeth: 30, flankRms: 0.45 }] }),
+  })
+  const said = []
+  const read = await readGears({ tryCall, T: 0.1, spans: { x: [-48, 48] }, log: (m) => said.push(m) })
+  assert.equal(read.axis, 'x')
+  assert.deepEqual(read.gears.map((g) => g.teeth), [34])
+  assert.deepEqual(read.notInvolute.map((g) => g.teeth), [30])
+  // Z first, then X; scan.gear only on X; X cut at twelve heights over its span.
+  assert.deepEqual(calls.map((c) => `${c.tool} ${c.args.axis}`), ['scan_pattern Z', 'scan_pattern X', 'scan_gear X'])
+  assert.equal(calls[1].args.at.length, 12)
+  assert.ok(calls[1].args.at[0] > -48 && calls[1].args.at[11] < 48)
+  assert.equal(calls[0].args.at, undefined)
+  assert.match(said.join('\n'), /30 of them .* 0\.45 mm from true involutes/)
+  assert.equal(gearRmsLimit(0.1), 0.2)
+  assert.equal(gearRmsLimit(0.05), 0.15)
+})
+
+test('no gear where nothing repeats, or where scan.gear finds no band', async () => {
+  const none = fake({ scan_pattern: { heights: [{ count: 4, score: 0.9 }] } })
+  assert.equal(await readGears({ tryCall: none.tryCall, T: 0.1 }), null)
+  assert.ok(!none.calls.some((c) => c.tool === 'scan_gear'))
+  const empty = fake({ scan_pattern: { heights: [{ count: 6, score: 0.8 }] }, scan_gear: { gears: [] } })
+  assert.equal(await readGears({ tryCall: empty.tryCall, T: 0.1 }), null)
+})
+
+test('a gear in words, and its numbers as parameters', () => {
+  assert.equal(gearWords(GEAR), '34 teeth, module 2.25, 14.5°, 29.32° right hand, shift 1.364')
+  assert.equal(gearWords({ ...GEAR, helixDeg: 0, shift: 0, standard: null, module: 2.3712 }), '34 teeth, module 2.3712 (as measured), 14.5°, spur')
+  assert.equal(gearWords({ ...GEAR, helixDeg: -12 }), '34 teeth, module 2.25, 14.5°, 12.00° left hand, shift 1.364')
+  const plan = gearParameterPlan({ name: 'Gear', tag: 'gear', gear: GEAR })
+  assert.deepEqual(plan.parameters.map((p) => [p.name, p.expression, p.kind]), [
+    ['teeth_gear', '34', 'integer'],
+    ['module_gear', '2.25', 'length'],
+    ['pressure_gear', '14.5', 'angle'],
+    ['helix_gear', '29.3206', 'angle'],
+    ['shift_gear', '1.3637', 'number'],
+  ])
+  assert.deepEqual(plan.updates, [{ feature: 'Gear', set: { exprs: { teeth: 'teeth_gear', module: 'module_gear', pressureDeg: 'pressure_gear', helixDeg: 'helix_gear', shift: 'shift_gear' } } }])
+  const f = gearFields(GEAR)
+  assert.equal(f.width, 13.1)
+  assert.equal(f.standard, 'm 2.25, 14.5°')
+  assert.deepEqual(f.broken, [{ index: 6, angleDeg: 68.1 }])
+})
+
+test('a gear put on the body: its band cleared outside the root circle, the gear joined there as a ring', async () => {
+  const { tryCall, calls } = fake({ reverse_plane_describe: { origin: [0, 0, 9.3], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] } })
+  const put = await gearOnto({ tryCall, body: 'Body turned', axis: 'z', gear: GEAR, name: 'Gear' })
+  assert.deepEqual(put.features, ['Gear ring', 'Gear clear', 'Gear cleared', 'Gear'])
+  const adds = calls.filter((c) => c.tool === 'reverse_feature_add').map((c) => c.args.feature)
+  assert.deepEqual(calls[0].args.plane, { kind: 'world', axis: 'z', offset: 9.3 })
+  const [ring, clear, cut, gear] = adds
+  assert.deepEqual(ring.sketch.entities, [
+    { kind: 'circle', c: [0.03, -0.01], r: 42.1542 },
+    { kind: 'circle', c: [0.03, -0.01], r: 49.7133 },
+  ])
+  // The ring picked by a point between the circles, stood up over the face.
+  assert.ok(Math.abs(Math.hypot(clear.regions[0].at[0] - 0.03, clear.regions[0].at[1] + 0.01) - (42.1542 + 49.7133) / 2) < 1e-3)
+  assert.deepEqual(clear.extent, { kind: 'distance', from: 0, to: 13.1 })
+  assert.deepEqual([cut.kind, cut.op, cut.body, cut.tool], ['boolean', 'cut', 'Body turned', 'Gear clear'])
+  assert.equal(gear.kind, 'gear')
+  assert.equal(gear.op, 'join')
+  assert.equal(gear.target, 'Body turned')
+  assert.equal(gear.bore, 83.2083)
+  assert.deepEqual([gear.teeth, gear.module, gear.helixDeg, gear.from, gear.to, gear.phaseDeg], [34, 2.25, 29.3206, 9.3, 22.4, 4.6])
+  // A plane facing against the axis: the face stood the other way.
+  const back = fake({ reverse_plane_describe: { origin: [0, 0, 9.3], normal: [0, 0, -1], basisU: [1, 0, 0], basisV: [0, -1, 0] } })
+  await gearOnto({ tryCall: back.tryCall, body: 'B', axis: 'z', gear: GEAR, name: 'Gear' })
+  assert.equal(back.calls.find((c) => c.args.feature?.kind === 'extrude').args.feature.extent.to, -13.1)
+  // A step refused: nothing more is asked, and the caller takes the part back.
+  const refused = fake({ reverse_plane_describe: { origin: [0, 0, 0], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }, reverse_feature_add: (a) => (a.feature.kind === 'boolean' ? { status: 'error' } : { status: 'ok' }) })
+  assert.equal(await gearOnto({ tryCall: refused.tryCall, body: 'B', axis: 'z', gear: GEAR, name: 'Gear' }), null)
+  assert.ok(!refused.calls.some((c) => c.args.feature?.kind === 'gear'))
+})
+
+test('gears kept where the part fits as well, their numbers parameters; one that fits worse taken back', async () => {
+  const frame = { origin: [0, 0, 0], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }
+  const read = { axis: 'z', gears: [GEAR, { ...GEAR, from: 25, to: 28, teeth: 20 }] }
+  let scores = [41.2, 30]
+  const { tryCall, calls } = fake({
+    history_checkpoint: { checkpoint: 'c' },
+    reverse_plane_describe: frame,
+    reverse_parameter_add: { added: 5 },
+    reverse_feature_update: { updated: [{ status: 'ok' }] },
+  })
+  const said = []
+  const g = await gearsOnto({ tryCall, body: 'Body turned', read, T: 0.1, withinT: 12.2, score: async () => scores.shift(), log: (m) => said.push(m) })
+  assert.deepEqual(g.made.map((m) => m.name), ['Gear 1'])
+  assert.equal(g.withinT, 41.2)
+  assert.deepEqual(g.made[0].parameters, ['teeth_gear1', 'module_gear1', 'pressure_gear1', 'helix_gear1', 'shift_gear1'])
+  assert.equal(calls.filter((c) => c.tool === 'history_restore').length, 1)
+  assert.match(said.join('\n'), /Gear 2 taken back: .* 30% within ±0\.1 mm against 41\.2%/)
+  assert.match(said.join('\n'), /Gear 1: 34 teeth, module 2\.25, 14\.5°, 29\.32° right hand, shift 1\.364; .* 12\.2% → 41\.2%/)
+})
+
+test('the gears go on the body the part comes out best on, put on it again where another was tried last', async () => {
+  const frame = { origin: [0, 0, 0], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }
+  const answers = { history_checkpoint: { checkpoint: 'c' }, reverse_plane_describe: frame, reverse_parameter_add: {}, reverse_feature_update: { updated: [] } }
+  const read = { axis: 'z', gears: [GEAR] }
+  const score = (turned, levels) => async (body) => (body === 'Body turned' ? turned : levels)
+  const hosts = [{ axis: 'turned', withinT: 5 }, { axis: 'z levels', withinT: 6.8 }]
+  const bodies = (calls) => calls.filter((c) => c.args.feature?.kind === 'gear').map((c) => c.args.feature.target)
+  const a = fake(answers)
+  const first = await gearsOnBest({ tryCall: a.tryCall, hosts, read, T: 0.1, scoreOf: score(60, 24) })
+  assert.equal(first.host.axis, 'turned')
+  assert.equal(first.withinT, 60)
+  assert.deepEqual(bodies(a.calls), ['Body turned', 'Body z levels', 'Body turned'])
+  assert.equal(a.calls.filter((c) => c.tool === 'history_restore').length, 2)
+  const b = fake(answers)
+  const last = await gearsOnBest({ tryCall: b.tryCall, hosts, read, T: 0.1, scoreOf: score(20, 24) })
+  assert.equal(last.host.axis, 'z levels')
+  assert.deepEqual(bodies(b.calls), ['Body turned', 'Body z levels'])
+  // One body only: nothing to choose between. Worse on both: none.
+  const c = fake(answers)
+  assert.equal((await gearsOnBest({ tryCall: c.tryCall, hosts: [hosts[1]], read, T: 0.1, scoreOf: score(0, 24) })).host.axis, 'z levels')
+  const d = fake(answers)
+  assert.equal(await gearsOnBest({ tryCall: d.tryCall, hosts, read, T: 0.1, scoreOf: score(1, 1) }), null)
+})
+
+test('a gear’s axis as the turned axis, and what lies on its teeth', () => {
+  assert.deepEqual(gearTurn({ axis: 'z', gears: [GEAR] }), { axis: 2, center: [0.03, -0.01], share: null })
+  assert.deepEqual(gearTurn({ axis: 'y', gears: [{ axis: { origin: [1, 2, 3] } }] }), { axis: 1, center: [3, 1], share: null })
+  const on = onTeeth([GEAR])
+  assert.equal(on([45, 0, 15]), true)
+  assert.equal(on([30, 0, 15]), false)
+  assert.equal(on([45, 0, 25]), false)
+})
+
+test('a gear’s ends on the scan’s faces, its band cleared past an end only where nothing larger stands beyond', async () => {
+    const hub = Array.from({ length: 50 }, (_, k) => [29 * Math.cos(k), 29 * Math.sin(k), 8.2])
+    const flange = Array.from({ length: 50 }, (_, k) => [46 * Math.cos(k), 46 * Math.sin(k), 23.4])
+    const burr = Array.from({ length: 3 }, () => [45, 0, 8.2])
+    const teeth = Array.from({ length: 50 }, (_, k) => [46 * Math.cos(k), 46 * Math.sin(k), 12])
+    const { tryCall, calls } = fake({ scan_query: (a) => ({ points: a.box.max[2] < 9 ? [...hub, ...burr] : a.box.min[2] > 22.7 ? flange : teeth }) })
+    const g = await gearFaces({ tryCall, gear: { ...GEAR, from: 9.31, to: 22.44 }, axis: 'z', levels: [0, 9.03, 14.7, 22.6, 36.89] })
+    assert.deepEqual([g.from, g.to], [9.03, 22.6])
+    assert.deepEqual([g.clearFrom, g.clearTo], [0.6, 0])
+    assert.deepEqual(calls.map((c) => [c.args.box.min[2], c.args.box.max[2]]), [[7.53, 8.33], [9.73, 10.53], [23.3, 24.1], [21.1, 21.9]])
+    // No face close by: where the teeth were counted. The scan not read: not cleared past.
+    const none = fake({ scan_query: null })
+    const far = await gearFaces({ tryCall: none.tryCall, gear: GEAR, axis: 'z', levels: [14.7] })
+    assert.deepEqual([far.from, far.to, far.clearFrom, far.clearTo], [9.3, 22.4, 0, 0])
+    const put = fake({ reverse_plane_describe: { origin: [0, 0, 9.03], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] } })
+    await gearOnto({ tryCall: put.tryCall, body: 'B', axis: 'z', gear: g, name: 'Gear' })
+    assert.deepEqual(put.calls.find((c) => c.args.feature?.kind === 'extrude').args.feature.extent, { kind: 'distance', from: -0.6, to: 13.57 })
+})
+
+test('the CAD scripts name a gear for the program’s own gear tool', () => {
+  const f = { id: 9, kind: 'gear', name: 'Gear', ...GEAR, origin: [0.03, -0.01, 0], dir: [0, 0, 1], zeroDir: [1, 0, 0], bore: 83.2083, op: 'join' }
+  assert.equal(gearLine(f), 'an involute gear, 34 teeth, module 2.25, 14.5°, helix 29.32° right hand, shift 1.364, tip Ø97.427, root Ø84.408, a ring from Ø83.208 out, 13.1 mm wide along [0, 0, 1] from [0.03, -0.01, 9.3]')
+  const plan = scriptPlan({ features: [f] })
+  assert.deepEqual(plan.steps, [])
+  assert.equal(plan.missed.length, 1)
+  assert.match(plan.missed[0], /^Gear: an involute gear, 34 teeth, .* — make it with the CAD program's own gear tool and join it to the part$/)
+})

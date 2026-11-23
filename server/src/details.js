@@ -36,11 +36,11 @@ export function chamferSize(e) {
 }
 
 /** Chamfers on the body's sharp edges where the scan shows a bevel: [{ distance, edges, feature }]. */
-export async function chamferEdges({ tryCall, body, log = () => {} }) {
-  const read = await tryCall('reverse_body_fillet_read', { body, edges: [{ sharp: true }], shape: 'chamfer' }, { quiet: true })
+export async function chamferEdges({ tryCall, body, skip = () => false, exclude = null, log = () => {} }) {
+  const read = await tryCall('reverse_body_fillet_read', { body, edges: [{ sharp: true, ...(exclude ? { exclude } : {}) }], shape: 'chamfer' }, { quiet: true })
   const groups = new Map()
   for (const e of read?.json?.edges ?? []) {
-    if (!e.chamfer || !Array.isArray(e.mid)) continue
+    if (!e.chamfer || !Array.isArray(e.mid) || skip(e.mid)) continue
     const d = chamferSize(e)
     if (!d) continue
     const key = d.toFixed(2)

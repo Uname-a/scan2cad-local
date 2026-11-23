@@ -7,6 +7,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Gears read off the scan and built as gears.** The built-in route now
+  finds an involute gear by its teeth and reads its numbers: the tooth count,
+  module, pressure angle, helix and its hand, profile shift, the tip and root
+  diameters and the face width. The hub is turned about the gear's own axis,
+  the teeth the profile drew are cleared, and a gear is built there, its
+  numbers parameters (`teeth_gear`, `module_gear` …). A broken tooth on the
+  scan is whole on the gear, and the report names it.
+  - A standard module is named only where the scan bears it out; otherwise
+    the report says "as measured", at 20°.
+  - Teeth that are not involutes (a sprocket, worn teeth) stay with the
+    profiles.
+  - The CAD scripts name the gear with its numbers for the program's own gear
+    tool; the STEP has it.
+  - On a made scan of a spur gear with two damaged teeth: module 2 at 20° read
+    back, tip Ø52.03 (52 true), root Ø42.97 (43), 98.6 % of the scan within
+    ±0.1 mm. On Artec's helical gear scan: 47 % within ±0.1 mm and 77 % within
+    ±0.25 mm, where the route reached 12 %.
+  - Needs Banana Scan's gear reading; with an engine that lacks it, parts are
+    built as before.
+
 - **Brush away what is not the part.** Prepare (Engineer) has a brush and a
   lasso beside its box: paint over putty, a clamp or a second part, or draw
   round it, and it is left out of the next run. Marking or taking back, the

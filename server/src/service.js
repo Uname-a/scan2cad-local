@@ -41,6 +41,7 @@ import { ENGINE_EDIT_FILE, improveInstruction, projectFiles, safeName } from './
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { zipFiles } from './zip.js'
+import { partsCsv, partsOf, stepsOf } from './partsout.js'
 import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
 import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
@@ -815,6 +816,25 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       try {
         if (mm[2] === 'restore') return send(res, 200, jobs.summary(jobs.restore(mm[1])))
         return send(res, 200, jobs.summary(jobs.rename(mm[1], (await readJson(req)).name)))
+      } catch (err) {
+        return send(res, 400, { error: err.message })
+      }
+    }
+    // Several parts at once (partsout.js): their results as a CSV, or their STEPs in one zip. { ids }.
+    mm = p.match(/^\/api\/parts\/(csv|steps)$/)
+    if (mm && m === 'POST') {
+      try {
+        const parts = partsOf(jobs, (await readJson(req)).ids)
+        if (mm[1] === 'csv') {
+          const body = Buffer.from(partsCsv(jobs, parts), 'utf8')
+          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-parts.csv'), 'Cache-Control': 'no-store' })
+          return res.end(body)
+        }
+        const { files, without } = stepsOf(jobs, parts)
+        if (!files.length) return send(res, 404, { error: 'None of these parts has a STEP.' })
+        const body = zipFiles(files.map((f) => ({ name: f.name, data: fs.readFileSync(f.file), mtime: fs.statSync(f.file).mtime })))
+        res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-steps.zip'), 'Cache-Control': 'no-store', 'X-Parts-Without': String(without.length) })
+        return res.end(body)
       } catch (err) {
         return send(res, 400, { error: err.message })
       }

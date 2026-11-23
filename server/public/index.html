@@ -29,6 +29,7 @@
       <button type="button" class="ghost icon" aria-haspopup="true" aria-expanded="false" aria-label="Help" title="Help">?</button>
       <div class="menu-list" hidden>
         <button type="button" id="h-guide">Guide</button>
+        <button type="button" id="h-keys">Keyboard</button>
         <button type="button" id="h-new">What's new</button>
         <hr>
         <a id="h-diag" href="/api/diagnostics" title="A zip for support: the app's versions, settings and logs, keys and tokens taken out. Nothing is sent: you choose whom to give it.">Save diagnostics</a>
@@ -141,8 +142,13 @@
     <div class="jobs-sel" id="jobs-sel" hidden>
       <span id="j-sel-n" class="small"></span>
       <button type="button" id="j-sel-all" class="link">Select all</button>
-      <button type="button" id="j-sel-delete" class="small danger" disabled>Delete</button>
       <button type="button" id="j-sel-done" class="ghost small">Done</button>
+      <span class="sel-acts">
+        <button type="button" id="j-sel-steps" class="small" disabled>Save STEPs</button>
+        <button type="button" id="j-sel-again" class="small" disabled>Build again</button>
+        <button type="button" id="j-sel-csv" class="small" disabled title="The results as a table (CSV): name, share within tolerance, rms, cost, time and model">Results as CSV</button>
+        <button type="button" id="j-sel-delete" class="small danger" disabled>Delete</button>
+      </span>
     </div>
     <ul id="jobs" class="jobs"></ul>
     <p id="jobs-none" class="dim small" hidden>No part matches.</p>

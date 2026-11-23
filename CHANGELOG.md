@@ -27,6 +27,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   - Needs Banana Scan's gear reading; with an engine that lacks it, parts are
     built as before.
 
+- **Keys, and several parts at once.** Ctrl+O adds a scan, Ctrl+S saves the
+  part, Ctrl+, opens Settings, / searches the parts and F1 opens the guide. In
+  the list of parts, up and down, Home and End go through it, and Delete asks
+  to delete. Help → Keyboard lists them with the 3D view's own; the desktop
+  app's menus show them.
+  - Select, in the list, now also saves the parts' STEPs into a folder you
+    pick (over nothing that is there; in a browser, as a zip), builds the
+    parts again, and gives their results as a CSV: name, share within
+    tolerance, rms, cost, time and model.
+
 - **Two faults in the built-in route and the brush** (fixes).
   - A point cloud could hold the built-in route for as long as you let it: the
     scatter of a part's own underside was cut in two and its tail read as a

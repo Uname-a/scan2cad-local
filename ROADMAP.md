@@ -229,7 +229,9 @@ agent tools and the command line. Nothing is taken out of Engineer.
   changelog shipped with the app (whatsnew.js), offered once after an update.
 - **C7 · Keyboard and several parts at once · Engineer · M · P2.** PLAN PRO-1,
   PRO-2: shortcuts; save the STEPs of several parts to a folder, build them
-  again, a CSV of the results.
+  again, a CSV of the results. **Done (23 November):** Help → Keyboard lists
+  the keys; Select saves STEPs, builds again and gives a CSV. The folder
+  dialog was not tried in an installed app, nor the Mac.
 
 ## D. Into other programs
 
@@ -340,7 +342,7 @@ against the program itself before relying on it.
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
-   off), A3, B5, A4, A5, B2, B4, and B6 and D2 (not yet run in Fusion) from phase 3.
+   off), A3, B5, A4, A5, B2, B4, C7, and B6 and D2 (not yet run in Fusion) from phase 3.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,

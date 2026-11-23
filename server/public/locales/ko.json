@@ -1163,7 +1163,9 @@
   "Run a program when a part finishes…": "부품이 완성되면 프로그램 실행…",
   "Start the AI model from the built-in route's part": "AI 모델이 내장 경로의 부품에서 시작하게 하기",
   "Stop running that program": "그 프로그램 실행 중지",
-  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {"other":"AI 에이전트가 이 부품을 모델링하는 중: 지금까지 {n}번 호출, 마지막은 {time}."},
+  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {
+    "other": "AI 에이전트가 이 부품을 모델링하는 중: 지금까지 {n}번 호출, 마지막은 {time}."
+  },
   "at ({at}) mm": "({at}) mm 위치",
   "nowhere: the parts stay in the app": "복사 안 함: 부품은 앱에 남습니다",
   "through": "관통",
@@ -1312,7 +1314,9 @@
   "Set the spray for the next scan": "다음 스캔의 스프레이 설정",
   "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "광택 있는 면, 어두운 면, 투명한 면은 스캐너의 빛을 흩어지게 합니다. 스캔 스프레이를 얇게 뿌리면 도움이 됩니다. 다음 스캔에 그 두께를 입력하면 빼서 계산합니다.",
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "부품에 스프레이를 뿌렸습니다. 한 번 더 얇게 뿌리거나, 더 가까이에서 천천히 스캔하면 도움이 될 수 있습니다.",
-  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"other":"{n}개 면에 노이즈가 있습니다. 점의 흩어짐이 {sigma} mm로, 스캔의 나머지 부분은 {rest} mm입니다."},
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {
+    "other": "{n}개 면에 노이즈가 있습니다. 점의 흩어짐이 {sigma} mm로, 스캔의 나머지 부분은 {rest} mm입니다."
+  },
   "{pct} % of the part has no scan near it: the model filled it in.": "부품의 {pct} %는 근처에 스캔이 없습니다. 모델이 채웠습니다.",
   "the {axis} side": "{axis} 쪽",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "레이저나 워터젯용 선과 호로 된 DXF로 자를 윤곽을 냅니다(두께가 일정한 부품). 절곡 판금이면 절곡선이 표시된 전개도입니다.",
@@ -1354,5 +1358,44 @@
   "not applied yet": "아직 적용되지 않음",
   "{n} of {of} points marked ({pct} %)": "{of}개 점 중 {n}개 표시됨 ({pct} %)",
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "{pct} % 표시됨: 최대 {max} %까지 제외할 수 있습니다. 일부 표시를 취소하세요.",
-  "Reading the scan’s points…": "스캔 점을 읽는 중…"
+  "Reading the scan’s points…": "스캔 점을 읽는 중…",
+  "Add a scan…": "스캔 추가…",
+  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
+    "other": "부품 {n}개를 지금 설정으로 다시 만들까요? 파일이 바뀝니다."
+  },
+  "Ctrl + ,": "Ctrl + ,",
+  "Ctrl + O": "Ctrl + O",
+  "Ctrl + S": "Ctrl + S",
+  "Delete “{name}”? It is kept in the trash for a week.": "“{name}”을(를) 삭제할까요? 휴지통에 일주일 동안 남습니다.",
+  "Home / End": "Home / End",
+  "In the 3D view, as in {program}": "3D 보기에서는 {program}과 같음",
+  "It could not be saved.": "저장하지 못했습니다.",
+  "Keyboard": "키보드",
+  "None of these parts has a STEP.": "이 부품들에는 STEP이 없습니다.",
+  "Results as CSV": "결과를 CSV로",
+  "Save STEPs": "STEP 모두 저장",
+  "Save the part": "부품 저장",
+  "Saved {n} STEP in {folder}.": {
+    "other": "STEP {n}개를 {folder}에 저장했습니다."
+  },
+  "Settings…": "설정…",
+  "The results as a table (CSV): name, share within tolerance, rms, cost, time and model": "결과 표(CSV): 이름, 공차 내 비율, rms, 비용, 시간, 모델",
+  "These are building already.": "이미 만들고 있습니다.",
+  "add a scan": "스캔 추가",
+  "in the list of parts: delete the part, or those picked": "부품 목록에서: 부품 또는 선택한 부품 삭제",
+  "in the list of parts: the first or the last": "부품 목록에서: 처음 또는 마지막",
+  "in the list of parts: the part above or below": "부품 목록에서: 위 또는 아래 부품",
+  "save the part: the file on its Save button": "부품 저장: 저장 단추의 파일",
+  "search the parts": "부품 검색",
+  "the guide": "안내서",
+  "the settings": "설정",
+  "{n} could not be started: {why}": {
+    "other": "{n}개를 시작하지 못했습니다: {why}"
+  },
+  "{n} has no STEP.": {
+    "other": "{n}개에는 STEP이 없습니다."
+  },
+  "{n} part is in line to be built.": {
+    "other": "부품 {n}개가 만들기 대기열에 있습니다."
+  }
 }

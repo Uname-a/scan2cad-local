@@ -1163,7 +1163,9 @@
   "Run a program when a part finishes…": "零件完成时运行程序…",
   "Start the AI model from the built-in route's part": "让 AI 模型从内置流程的零件开始",
   "Stop running that program": "停止运行该程序",
-  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {"other":"您的 AI 智能体正在为此零件建模：至今调用 {n} 次，最后一次在 {time}。"},
+  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {
+    "other": "您的 AI 智能体正在为此零件建模：至今调用 {n} 次，最后一次在 {time}。"
+  },
   "at ({at}) mm": "位于 ({at}) mm",
   "nowhere: the parts stay in the app": "不复制：零件保留在应用中",
   "through": "贯通",
@@ -1312,7 +1314,9 @@
   "Set the spray for the next scan": "为下一次扫描设置喷剂",
   "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "光亮、深色或透明的表面会散射扫描仪的光。薄喷一层扫描喷剂会有帮助；在下一次扫描中填写其厚度，即可扣除。",
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "零件已喷涂：再薄喷一层，或靠近一些、放慢速度扫描，可能会有帮助。",
-  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"other":"{n} 个面噪声较大：其点的离散为 {sigma} mm，而扫描其余部分为 {rest} mm。"},
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {
+    "other": "{n} 个面噪声较大：其点的离散为 {sigma} mm，而扫描其余部分为 {rest} mm。"
+  },
   "{pct} % of the part has no scan near it: the model filled it in.": "零件有 {pct} % 附近没有扫描数据：由模型补全。",
   "the {axis} side": "{axis} 侧",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "要切割的轮廓，以直线和圆弧组成的 DXF 输出，供激光或水刀使用，适用于厚度一致的零件；折弯钣金则输出其展开图，并标出折弯线。",
@@ -1354,5 +1358,44 @@
   "not applied yet": "尚未应用",
   "{n} of {of} points marked ({pct} %)": "已标记 {n} / {of} 个点（{pct} %）",
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "已标记 {pct} %：最多可去掉 {max} %。请取消一部分标记。",
-  "Reading the scan’s points…": "正在读取扫描点…"
+  "Reading the scan’s points…": "正在读取扫描点…",
+  "Add a scan…": "添加扫描…",
+  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
+    "other": "用当前设置重新构建 {n} 个零件？其文件会被替换。"
+  },
+  "Ctrl + ,": "Ctrl + ,",
+  "Ctrl + O": "Ctrl + O",
+  "Ctrl + S": "Ctrl + S",
+  "Delete “{name}”? It is kept in the trash for a week.": "删除“{name}”？它会在回收站保留一周。",
+  "Home / End": "Home / End",
+  "In the 3D view, as in {program}": "在 3D 视图中，与 {program} 相同",
+  "It could not be saved.": "无法保存。",
+  "Keyboard": "键盘",
+  "None of these parts has a STEP.": "这些零件都没有 STEP。",
+  "Results as CSV": "结果存为 CSV",
+  "Save STEPs": "保存各 STEP",
+  "Save the part": "保存零件",
+  "Saved {n} STEP in {folder}.": {
+    "other": "已将 {n} 个 STEP 保存到 {folder}。"
+  },
+  "Settings…": "设置…",
+  "The results as a table (CSV): name, share within tolerance, rms, cost, time and model": "结果表（CSV）：名称、公差内占比、rms、费用、时间和模型",
+  "These are building already.": "这些已在构建中。",
+  "add a scan": "添加扫描",
+  "in the list of parts: delete the part, or those picked": "在零件列表中：删除该零件或所选零件",
+  "in the list of parts: the first or the last": "在零件列表中：第一个或最后一个",
+  "in the list of parts: the part above or below": "在零件列表中：上一个或下一个零件",
+  "save the part: the file on its Save button": "保存零件：其保存按钮上的文件",
+  "search the parts": "搜索零件",
+  "the guide": "指南",
+  "the settings": "设置",
+  "{n} could not be started: {why}": {
+    "other": "{n} 个无法开始：{why}"
+  },
+  "{n} has no STEP.": {
+    "other": "{n} 个没有 STEP。"
+  },
+  "{n} part is in line to be built.": {
+    "other": "{n} 个零件已排队等待构建。"
+  }
 }

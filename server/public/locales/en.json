@@ -77,6 +77,7 @@
   "Add Scan2CAD Local to Claude Code once, in a terminal:": "Add Scan2CAD Local to Claude Code once, in a terminal:",
   "Add a feature": "Add a feature",
   "Add a scan": "Add a scan",
+  "Add a scan…": "Add a scan…",
   "Add and rebuild": "Add and rebuild",
   "Add to Claude Desktop": "Add to Claude Desktop",
   "Adding up…": "Adding up…",
@@ -158,6 +159,10 @@
   "Build this part again? Its STEP, STL and report are replaced, and the AI model is paid for again.": "Build this part again? Its STEP, STL and report are replaced, and the AI model is paid for again.",
   "Build this part again? Its STEP, STL and report are replaced.": "Build this part again? Its STEP, STL and report are replaced.",
   "Build with these axes": "Build with these axes",
+  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
+    "one": "Build {n} part again, with the settings as they are now? Its files are replaced.",
+    "other": "Build {n} parts again, with the settings as they are now? Their files are replaced."
+  },
   "Building": "Building",
   "Building it again beside the first. When it is done, compare the two from the ⋯ menu.": "Building it again beside the first. When it is done, compare the two from the ⋯ menu.",
   "Building {name}": "Building {name}",
@@ -257,7 +262,10 @@
   "Could not check for updates: {error}": "Could not check for updates: {error}",
   "Count": "Count",
   "Ctrl + + / Ctrl + −": "Ctrl + + / Ctrl + −",
+  "Ctrl + ,": "Ctrl + ,",
   "Ctrl + 1–7": "Ctrl + 1–7",
+  "Ctrl + O": "Ctrl + O",
+  "Ctrl + S": "Ctrl + S",
   "Ctrl + ← → ↑ ↓": "Ctrl + ← → ↑ ↓",
   "Cutting from sheet": "Cutting from sheet",
   "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.": "Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.",
@@ -270,6 +278,7 @@
     "one": "Delete {n} part? It is kept in the trash for a week.",
     "other": "Delete {n} parts? They are kept in the trash for a week."
   },
+  "Delete “{name}”? It is kept in the trash for a week.": "Delete “{name}”? It is kept in the trash for a week.",
   "Deleted {n} part.": {
     "one": "Deleted {n} part.",
     "other": "Deleted {n} parts."
@@ -394,6 +403,7 @@
   "Hold without a time": "Hold without a time",
   "Hole": "Hole",
   "Home": "Home",
+  "Home / End": "Home / End",
   "How the mouse and keys move the view: chosen in Settings, 3D view": "How the mouse and keys move the view: chosen in Settings, 3D view",
   "How the report's head looks": "How the report's head looks",
   "I understand — start the engine": "I understand — start the engine",
@@ -408,6 +418,7 @@
   "In line: the queue starts at {time}.": "In line: the queue starts at {time}.",
   "In millimetres, to 0.01; X and Y above the first layer. What the printer got wrong is in these readings, so it does not count against the scanner.": "In millimetres, to 0.01; X and Y above the first layer. What the printer got wrong is in these readings, so it does not count against the scanner.",
   "In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.": "In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.",
+  "In the 3D view, as in {program}": "In the 3D view, as in {program}",
   "In the queue: {n}": "In the queue: {n}",
   "In the queue: {n}, from {time}": "In the queue: {n}, from {time}",
   "In the queue: {n}, paused": "In the queue: {n}, paused",
@@ -422,6 +433,7 @@
   "Inspection report": "Inspection report",
   "Into your CAD program": "Into your CAD program",
   "Is it broken?": "Is it broken?",
+  "It could not be saved.": "It could not be saved.",
   "It installs when you restart the app, once no scan is running or waiting.": "It installs when you restart the app, once no scan is running or waiting.",
   "It installs when you restart the app.": "It installs when you restart the app.",
   "It is being downloaded. You will be told when it is ready; you can go on working.": "It is being downloaded. You will be told when it is ready; you can go on working.",
@@ -448,6 +460,7 @@
   "Kept out": "Kept out",
   "Kept out in some runs": "Kept out in some runs",
   "Kept: the next build scales the scan to it. Add another length for a better average, or build again now.": "Kept: the next build scales the scan to it. Add another length for a better average, or build again now.",
+  "Keyboard": "Keyboard",
   "Keys are stored only on this computer, in . A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.": "Keys are stored only on this computer, in <code id=\"s-datadir\"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.",
   "Kind of feature": "Kind of feature",
   "Kind of hint": "Kind of hint",
@@ -543,6 +556,7 @@
   "No update address: set one under Settings → Updates, or ask whoever gave you the app for it.": "No update address: set one under Settings → Updates, or ask whoever gave you the app for it.",
   "Noise: {median} mm median, {p90} mm at the 90th percentile.": "Noise: {median} mm median, {p90} mm at the 90th percentile.",
   "None": "None",
+  "None of these parts has a STEP.": "None of these parts has a STEP.",
   "Not broken": "Not broken",
   "Not checked yet.": "Not checked yet.",
   "Not met": "Not met",
@@ -693,6 +707,7 @@
   "Restart the engine, then try again.": "Restart the engine, then try again.",
   "Restart when the scans are done": "Restart when the scans are done",
   "Restarting…": "Restarting…",
+  "Results as CSV": "Results as CSV",
   "Resume": "Resume",
   "Resume the queue now": "Resume the queue now",
   "Round": "Round",
@@ -711,6 +726,7 @@
   "Save 3MF": "Save 3MF",
   "Save DXF": "Save DXF",
   "Save STEP": "Save STEP",
+  "Save STEPs": "Save STEPs",
   "Save a picture of the view as it is": "Save a picture of the view as it is",
   "Save and test it": "Save and test it",
   "Save and test the model": "Save and test the model",
@@ -721,11 +737,16 @@
   "Save the 3MF": "Save the 3MF",
   "Save the STL": "Save the STL",
   "Save the calibration": "Save the calibration",
+  "Save the part": "Save the part",
   "Save the report": "Save the report",
   "Save these details as a preset: its name": "Save these details as a preset: its name",
   "Saved": "Saved",
   "Saved key …{last4}, {where}. Paste another to replace it.": "Saved key …{last4}, {where}. Paste another to replace it.",
   "Saved the preset “{name}”. Scans dropped in a subfolder of the inbox named “{name}” get it too.": "Saved the preset “{name}”. Scans dropped in a subfolder of the inbox named “{name}” get it too.",
+  "Saved {n} STEP in {folder}.": {
+    "one": "Saved {n} STEP in {folder}.",
+    "other": "Saved {n} STEPs in {folder}."
+  },
   "Say what the feature is first: “a Ø8 bore, through”, say.": "Say what the feature is first: “a Ø8 bore, through”, say.",
   "Say what to change, in your own words": "Say what to change, in your own words",
   "Scale the scan to it": "Scale the scan to it",
@@ -765,6 +786,7 @@
   "Set up the AI model · Scan2CAD Local": "Set up the AI model · Scan2CAD Local",
   "Settings": "Settings",
   "Settings → Updates": "Settings → Updates",
+  "Settings…": "Settings…",
   "Shift + ← →": "Shift + ← →",
   "Shift + ← → ↑ ↓": "Shift + ← → ↑ ↓",
   "Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick \"These scans are one part, scanned in pieces\". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.": "Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick \"These scans are one part, scanned in pieces\". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.",
@@ -899,6 +921,7 @@
   "The record is long: only its last part is shown.": "The record is long: only its last part is shown.",
   "The record keeps the first {kept}; all {sent} were sent.": "The record keeps the first {kept}; all {sent} were sent.",
   "The record keeps the first {kept}; more may have been sent.": "The record keeps the first {kept}; more may have been sent.",
+  "The results as a table (CSV): name, share within tolerance, rms, cost, time and model": "The results as a table (CSV): name, share within tolerance, rms, cost, time and model",
   "The same zip without the pictures the AI model looked at: smaller, and none of the part's shape in pictures.": "The same zip without the pictures the AI model looked at: smaller, and none of the part's shape in pictures.",
   "The scan": "The scan",
   "The scan as aligned, before modelling.": "The scan as aligned, before modelling.",
@@ -929,6 +952,7 @@
   "The window is not responding.": "The window is not responding.",
   "The window keeps crashing": "The window keeps crashing",
   "Then ask your agent, say, “Model the scan D:\\scans\\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.": "Then ask your agent, say, “Model the scan D:\\scans\\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.",
+  "These are building already.": "These are building already.",
   "These scans are one part, scanned in pieces: merge them": "These scans are one part, scanned in pieces: merge them",
   "Third-party notices": "Third-party notices",
   "This computer": "This computer",
@@ -1079,6 +1103,7 @@
   "across X": "across X",
   "across Y": "across Y",
   "across Z": "across Z",
+  "add a scan": "add a scan",
   "against the scan: {pct} %": "against the scan: {pct} %",
   "aligning": "aligning",
   "all": "all",
@@ -1144,6 +1169,9 @@
   "hole": "hole",
   "home view (isometric)": "home view (isometric)",
   "images": "images",
+  "in the list of parts: delete the part, or those picked": "in the list of parts: delete the part, or those picked",
+  "in the list of parts: the first or the last": "in the list of parts: the first or the last",
+  "in the list of parts: the part above or below": "in the list of parts: the part above or below",
   "in under a minute": "in under a minute",
   "in use": "in use",
   "in {h} h {m} min": "in {h} h {m} min",
@@ -1218,11 +1246,13 @@
   "roll the part 90° on the screen": "roll the part 90° on the screen",
   "route": "route",
   "running": "running",
+  "save the part: the file on its Save button": "save the part: the file on its Save button",
   "saved": "saved",
   "saved key …{last4}, {where}": "saved key …{last4}, {where}",
   "scan inside the part: part too big": "scan inside the part: part too big",
   "scan outside the part: part too small": "scan outside the part: part too small",
   "scanner calibration": "scanner calibration",
+  "search the parts": "search the parts",
   "second opinion": "second opinion",
   "square to": "square to",
   "standard views: 0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left": "standard views: 0 iso, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left",
@@ -1233,11 +1263,13 @@
   "target {pct} % within ±{T} mm": "target {pct} % within ±{T} mm",
   "the built-in route (no AI model)": "the built-in route (no AI model)",
   "the computer is kept awake": "the computer is kept awake",
+  "the guide": "the guide",
   "the key works, but this provider lists no model that can use tools.": "the key works, but this provider lists no model that can use tools.",
   "the middle": "the middle",
   "the model": "the model",
   "the model set up then": "the model set up then",
   "the plan's verdict still open": "the plan's verdict still open",
+  "the settings": "the settings",
   "the {axis} axis": "the {axis} axis",
   "the {axis} side": "the {axis} side",
   "three quarters": "three quarters",
@@ -1305,6 +1337,10 @@
     "one": "{n} character",
     "other": "{n} characters"
   },
+  "{n} could not be started: {why}": {
+    "one": "{n} could not be started: {why}",
+    "other": "{n} could not be started: {why}"
+  },
   "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {
     "one": "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.",
     "other": "{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan."
@@ -1312,6 +1348,10 @@
   "{n} face: {measured} measured, {partial} partial, {inferred} inferred": {
     "one": "{n} face: {measured} measured, {partial} partial, {inferred} inferred",
     "other": "{n} faces: {measured} measured, {partial} partial, {inferred} inferred"
+  },
+  "{n} has no STEP.": {
+    "one": "{n} has no STEP.",
+    "other": "{n} have no STEP."
   },
   "{n} is running: cancel it first.": {
     "one": "{n} is running: cancel it first.",
@@ -1339,6 +1379,10 @@
   "{n} part": {
     "one": "{n} part",
     "other": "{n} parts"
+  },
+  "{n} part is in line to be built.": {
+    "one": "{n} part is in line to be built.",
+    "other": "{n} parts are in line to be built."
   },
   "{n} part starts at {time}": {
     "one": "{n} part starts at {time}",

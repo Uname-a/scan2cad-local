@@ -688,12 +688,31 @@ function runOnFinish(jobs) {
   })
 }
 
+/** A menu item the page carries out (app.js scan2cadDo), with the key that does the same there. */
+function pageItem(label, accelerator, what) {
+  return {
+    label,
+    enabled: !setupMode,
+    ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
+    click: () => {
+      showMainWindow()
+      // As from a click, so a file may be asked for.
+      mainWin?.webContents.executeJavaScript(`window.scan2cadDo?.(${JSON.stringify(what)})`, true).catch(() => {})
+    },
+  }
+}
+
 function buildMenu() {
   const jobsDir = process.env.SCANLOCAL_JOBS_DIR
   const template = [
     {
       label: t('File'),
       submenu: [
+        // The keys are the page's (public/keys.js): shown here, not taken here, so each is done once.
+        pageItem(t('Add a scan…'), 'CmdOrCtrl+O', 'open'),
+        pageItem(t('Save the part'), 'CmdOrCtrl+S', 'save'),
+        pageItem(t('Settings…'), 'CmdOrCtrl+,', 'settings'),
+        { type: 'separator' },
         { label: t('Open inbox folder'), click: () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR) },
         { label: t('Open jobs folder'), click: () => shell.openPath(jobsDir) },
         { type: 'separator' },
@@ -718,6 +737,9 @@ function buildMenu() {
     {
       label: t('Help'),
       submenu: [
+        pageItem(t('Guide'), 'F1', 'guide'),
+        pageItem(t('Keyboard'), null, 'keys'),
+        { type: 'separator' },
         { label: t('Open log file'), click: () => shell.openPath(logFile()) },
         { label: t('Save diagnostics…'), enabled: !setupMode, click: saveDiagnostics },
         { label: t('Open settings folder'), click: () => shell.openPath(process.env.SCANLOCAL_CONFIG_DIR) },
@@ -826,6 +848,24 @@ handle('pick-folder', async (event, start) => {
   const opts = { properties: ['openDirectory', 'createDirectory'], ...(typeof start === 'string' && path.isAbsolute(start) ? { defaultPath: start } : {}) }
   const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
   return r.canceled ? null : (r.filePaths[0] ?? null)
+})
+
+// Several parts' STEPs saved into a folder the person picks (ROADMAP C7; server partsout.js), over nothing that is
+// there. Answers { folder, saved, without }, null where no folder was picked, or { error }.
+handle('save-steps', async (event, ids) => {
+  if (!svc || !Array.isArray(ids) || !ids.every(isJobId)) return null
+  const win = BrowserWindow.fromWebContents(event.sender)
+  const r = await dialog.showOpenDialog(win, { title: t('Save STEPs'), properties: ['openDirectory', 'createDirectory'] })
+  const folder = r.canceled ? null : r.filePaths[0]
+  if (!folder) return null
+  try {
+    const { copySteps, partsOf } = await import(pathToFileURL(path.join(serverDir, 'src', 'partsout.js')).href)
+    const { saved, without } = copySteps(svc.jobs, partsOf(svc.jobs, ids), folder)
+    log(`Saved ${saved.length} STEPs to ${folder}`)
+    return { folder, saved, without }
+  } catch (err) {
+    return { error: err.message }
+  }
 })
 
 /**

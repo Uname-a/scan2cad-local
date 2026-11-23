@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('scan2cad', {
   openInSlicer: (id, file, slicer) => ipcRenderer.invoke('open-in-slicer', String(id), String(file), String(slicer)),
   cadApps: () => ipcRenderer.invoke('cad-apps'),
   openInCad: (id, file, app) => ipcRenderer.invoke('open-in-cad', String(id), String(file), String(app)),
+  saveSteps: (ids) => ipcRenderer.invoke('save-steps', Array.isArray(ids) ? ids.map(String) : []),
   startDrag: (id, file) => ipcRenderer.send('start-drag', String(id), String(file)),
   pickFolder: (start) => ipcRenderer.invoke('pick-folder', String(start ?? '')),
   updates: () => ipcRenderer.invoke('updates'),

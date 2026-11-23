@@ -1227,7 +1227,11 @@
   "Run a program when a part finishes…": "Avvia un programma quando un pezzo è finito…",
   "Start the AI model from the built-in route's part": "Fai partire il modello di IA dal pezzo del percorso integrato",
   "Stop running that program": "Smetti di avviare quel programma",
-  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {"one":"Il tuo agente IA sta modellando questo pezzo: {n} chiamata finora, l'ultima alle {time}.","other":"Il tuo agente IA sta modellando questo pezzo: {n} chiamate finora, l'ultima alle {time}.","many":"Il tuo agente IA sta modellando questo pezzo: {n} chiamate finora, l'ultima alle {time}."},
+  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {
+    "one": "Il tuo agente IA sta modellando questo pezzo: {n} chiamata finora, l'ultima alle {time}.",
+    "other": "Il tuo agente IA sta modellando questo pezzo: {n} chiamate finora, l'ultima alle {time}.",
+    "many": "Il tuo agente IA sta modellando questo pezzo: {n} chiamate finora, l'ultima alle {time}."
+  },
   "at ({at}) mm": "a ({at}) mm",
   "nowhere: the parts stay in the app": "da nessuna parte: i pezzi restano nell'app",
   "through": "passante",
@@ -1376,7 +1380,11 @@
   "Set the spray for the next scan": "Imposta lo spray per la prossima scansione",
   "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "Le superfici lucide, scure o trasparenti disperdono la luce dello scanner. Uno strato sottile di spray per scansione aiuta; indicane lo spessore per la prossima scansione e verrà sottratto.",
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "Il pezzo è stato spruzzato: un secondo strato sottile, o una scansione più vicina e più lenta, può aiutare.",
-  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} faccia risulta rumorosa: i suoi punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione.","many":"{n} facce risultano rumorose: i loro punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione.","other":"{n} facce risultano rumorose: i loro punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione."},
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {
+    "one": "{n} faccia risulta rumorosa: i suoi punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione.",
+    "many": "{n} facce risultano rumorose: i loro punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione.",
+    "other": "{n} facce risultano rumorose: i loro punti si disperdono di {sigma} mm, contro {rest} mm nel resto della scansione."
+  },
   "{pct} % of the part has no scan near it: the model filled it in.": "Il {pct} % del pezzo non ha scansione vicina: il modello l'ha completato.",
   "the {axis} side": "il lato {axis}",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "Il contorno da tagliare, come DXF di linee e archi per laser o waterjet, da un pezzo di spessore unico; di una lamiera piegata, il suo sviluppo con le linee di piega.",
@@ -1418,5 +1426,54 @@
   "not applied yet": "non ancora applicato",
   "{n} of {of} points marked ({pct} %)": "{n} punti segnati su {of} ({pct} %)",
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "{pct} % segnato: si può escludere al massimo il {max} %. Riprendine una parte.",
-  "Reading the scan’s points…": "Lettura dei punti della scansione…"
+  "Reading the scan’s points…": "Lettura dei punti della scansione…",
+  "Add a scan…": "Aggiungi una scansione…",
+  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
+    "one": "Ricostruire {n} pezzo con le impostazioni attuali? I suoi file vengono sostituiti.",
+    "many": "Ricostruire {n} pezzi con le impostazioni attuali? I loro file vengono sostituiti.",
+    "other": "Ricostruire {n} pezzi con le impostazioni attuali? I loro file vengono sostituiti."
+  },
+  "Ctrl + ,": "Ctrl + ,",
+  "Ctrl + O": "Ctrl + O",
+  "Ctrl + S": "Ctrl + S",
+  "Delete “{name}”? It is kept in the trash for a week.": "Eliminare “{name}”? Resta nel cestino per una settimana.",
+  "Home / End": "Home / Fine",
+  "In the 3D view, as in {program}": "Nella vista 3D, come in {program}",
+  "It could not be saved.": "Impossibile salvare.",
+  "Keyboard": "Tastiera",
+  "None of these parts has a STEP.": "Nessuno di questi pezzi ha uno STEP.",
+  "Results as CSV": "Risultati in CSV",
+  "Save STEPs": "Salva gli STEP",
+  "Save the part": "Salva il pezzo",
+  "Saved {n} STEP in {folder}.": {
+    "one": "{n} STEP salvato in {folder}.",
+    "many": "{n} STEP salvati in {folder}.",
+    "other": "{n} STEP salvati in {folder}."
+  },
+  "Settings…": "Impostazioni…",
+  "The results as a table (CSV): name, share within tolerance, rms, cost, time and model": "I risultati in una tabella (CSV): nome, quota in tolleranza, rms, costo, tempo e modello",
+  "These are building already.": "Questi sono già in costruzione.",
+  "add a scan": "aggiungere una scansione",
+  "in the list of parts: delete the part, or those picked": "nell'elenco dei pezzi: eliminare il pezzo, o quelli selezionati",
+  "in the list of parts: the first or the last": "nell'elenco dei pezzi: il primo o l'ultimo",
+  "in the list of parts: the part above or below": "nell'elenco dei pezzi: il pezzo sopra o sotto",
+  "save the part: the file on its Save button": "salvare il pezzo: il file del suo pulsante Salva",
+  "search the parts": "cercare tra i pezzi",
+  "the guide": "la guida",
+  "the settings": "le impostazioni",
+  "{n} could not be started: {why}": {
+    "one": "{n} non è stato avviato: {why}",
+    "many": "{n} non sono stati avviati: {why}",
+    "other": "{n} non sono stati avviati: {why}"
+  },
+  "{n} has no STEP.": {
+    "one": "{n} non ha uno STEP.",
+    "many": "{n} non hanno uno STEP.",
+    "other": "{n} non hanno uno STEP."
+  },
+  "{n} part is in line to be built.": {
+    "one": "{n} pezzo è in coda di costruzione.",
+    "many": "{n} pezzi sono in coda di costruzione.",
+    "other": "{n} pezzi sono in coda di costruzione."
+  }
 }

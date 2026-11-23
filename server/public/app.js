@@ -12,6 +12,7 @@ import { keyAction, MOUSE_STYLES, styleName } from './navstyles.js'
 import { MAX_MARKED_SHARE, packBits, toBase64, unpackPoints } from './marks.js'
 import { t, tn, mark, language, loadLanguage, translatePage, pickLanguage, LANGUAGES } from './i18n.js'
 import { ask, notify, fail, menu } from './ui.js'
+import { SHORTCUTS, shortcutOf, stepTo } from './keys.js'
 import { initChoices, refreshCost, renderPresets, nextDetails, resetDetails, renderJob as renderRunChoices, fillSettings as fillChoices, settingsPatch } from './choices.js'
 import { initCalibration, renderCalibrations } from './calibration.js'
 
@@ -1791,6 +1792,7 @@ function failureOf(job) {
 // order; each with a small picture of its part; several picked to delete.
 const listView = { q: '', filter: '', sort: 'new' }
 let chosen = null // a Set of job ids while picking several, else null
+let searchAsked = false // "/" pressed: the search shown however short the list
 /** What built a part, short: the AI model's own name (gpt-6.1-sol, not its provider's), or the built-in route; '' before it ran. */
 function madeWith(j) {
   if (j.llm?.provider === 'none' || /^profile$/.test(j.result?.route ?? '')) return t('built-in route')
@@ -1816,16 +1818,20 @@ function listed() {
 
 function renderJobs() {
   const ul = $('#jobs')
+  // The list is made anew: the part the keyboard was on keeps it.
+  const at = ul.contains(document.activeElement) ? document.activeElement : null
+  const held = at && { id: at.closest('li')?.dataset.id, pick: at.classList.contains('pick') }
   ul.innerHTML = ''
   $('#drop').classList.toggle('compact', state.jobs.length > 0)
   // The tools once the list is long enough to need them, or while they are in use.
-  $('#jobs-tools').hidden = state.jobs.length < 5 && !listView.q && !listView.filter
+  $('#jobs-tools').hidden = state.jobs.length < 5 && !listView.q && !listView.filter && !searchAsked
   $('#j-select').hidden = !state.jobs.length || Boolean(chosen)
   renderQueue()
   ul.classList.toggle('picking', Boolean(chosen))
   const list = listed()
   for (const j of list) {
     const li = document.createElement('li')
+    li.dataset.id = j.id
     const b = badgeOf(j)
     const up = uploads.get(j.id)
     const sub = up
@@ -1857,11 +1863,15 @@ function renderJobs() {
     if (chosen) li.querySelector('.pick').onchange = toggle
     ul.appendChild(li)
   }
+  if (held) {
+    const li = [...ul.children].find((x) => x.dataset.id === held.id)
+    ;(li?.querySelector(held.pick ? '.pick' : '.job') ?? ul.querySelector('.job.sel'))?.focus({ preventScroll: true })
+  }
   $('#jobs-none').hidden = list.length > 0 || !state.jobs.length
   $('#side-count').textContent = state.jobs.length ? String(state.jobs.length) : ''
   if (chosen) {
     $('#j-sel-n').textContent = tn(chosen.size, '{n} picked', '{n} picked')
-    $('#j-sel-delete').disabled = !chosen.size
+    for (const id of ['steps', 'again', 'csv', 'delete']) $(`#j-sel-${id}`).disabled = !chosen.size
   }
   $('#jobs-sel').hidden = !chosen
 }
@@ -1912,6 +1922,58 @@ $('#j-sel-delete').onclick = async () => {
   )
 }
 
+/** A file the service makes, saved as a download is. */
+async function saveMade(url, ids, name) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) })
+  if (r.status === 404) throw new Error(t('None of these parts has a STEP.'))
+  if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? t('It could not be saved.'))
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(await r.blob())
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+  return r
+}
+$('#j-sel-csv').onclick = () => saveMade('/api/parts/csv', [...(chosen ?? [])], 'Scan2CAD-parts.csv').catch(fail)
+$('#j-sel-steps').onclick = async () => {
+  const ids = [...(chosen ?? [])]
+  try {
+    if (desktop && window.scan2cad.saveSteps) {
+      const r = await window.scan2cad.saveSteps(ids)
+      if (!r) return
+      if (r.error) throw new Error(r.error)
+      const none = r.without.length ? ` ${tn(r.without.length, '{n} has no STEP.', '{n} have no STEP.')}` : ''
+      notify(`${tn(r.saved.length, 'Saved {n} STEP in {folder}.', 'Saved {n} STEPs in {folder}.', { folder: r.folder })}${none}`)
+    } else {
+      const r = await saveMade('/api/parts/steps', ids, 'Scan2CAD-steps.zip')
+      const without = Number(r.headers.get('X-Parts-Without')) || 0
+      if (without) notify(tn(without, '{n} has no STEP.', '{n} have no STEP.'))
+    }
+  } catch (err) {
+    fail(err)
+  }
+}
+$('#j-sel-again').onclick = async () => {
+  const ids = [...(chosen ?? [])].filter((id) => !['running', 'queued'].includes(state.jobs.find((j) => j.id === id)?.status))
+  if (!ids.length) return notify(t('These are building already.'))
+  if (!(await ask(tn(ids.length, 'Build {n} part again, with the settings as they are now? Its files are replaced.', 'Build {n} parts again, with the settings as they are now? Their files are replaced.'), { ok: t('Build again') }))) return
+  let started = 0
+  let why = null
+  for (const id of ids) {
+    try {
+      await api(`/api/jobs/${id}/start`, { method: 'POST' })
+      started++
+    } catch (err) {
+      why = err
+    }
+  }
+  chosen = null
+  await refresh()
+  if (detail && ids.includes(detail.job.id)) select(detail.job.id)
+  const failed = ids.length - started
+  notify(`${tn(started, '{n} part is in line to be built.', '{n} parts are in line to be built.')}${failed ? ` ${tn(failed, '{n} could not be started: {why}', '{n} could not be started: {why}', { why: why?.message ?? '' })}` : ''}`)
+}
+
 /** Deleted jobs brought back from the trash; the first one shown. */
 async function restoreJobs(ids) {
   for (const id of ids) await api(`/api/jobs/${id}/restore`, { method: 'POST' }).catch(fail)
@@ -1942,13 +2004,63 @@ document.addEventListener('keydown', (e) => {
   $('#side-toggle').focus()
 })
 
+// ---- The app's keys (keys.js, ROADMAP C7): the same from the desktop app's menu (scan2cadDo).
+const DO = {
+  open: () => $('#file').click(),
+  save: () => {
+    if (!$('#detail').hidden && !$('#d-save').hidden) $('#d-save').click()
+  },
+  settings: () => openSettings(),
+  guide: () => openGuide(),
+  keys: () => openKeys(),
+  search: () => {
+    searchAsked = true
+    if (matchMedia('(max-width: 859px)').matches && !sideOpen()) setSideOpen(true)
+    renderJobs()
+    $('#j-search').focus()
+    $('#j-search').select()
+  },
+  step: (way) => {
+    const to = stepTo(listed().map((j) => j.id), $('#jobs').contains(document.activeElement) ? document.activeElement.closest('li')?.dataset.id : selected, way)
+    if (!to) return
+    const row = () => [...$('#jobs').children].find((x) => x.dataset.id === to)
+    row()?.querySelector('.job').focus()
+    row()?.scrollIntoView({ block: 'nearest' })
+    if (!chosen) select(to, { keepSide: true })
+  },
+  delete: () => (chosen ? $('#j-sel-delete').click() : $('#d-delete').hidden ? null : askDelete()),
+}
+async function askDelete() {
+  const job = detail?.job
+  if (job && (await ask(t('Delete “{name}”? It is kept in the trash for a week.', { name: job.name }), { ok: t('Delete'), danger: true }))) $('#d-delete').click()
+}
+window.scan2cadDo = (what) => (document.querySelector('dialog[open]') ? null : DO[what]?.())
+document.addEventListener('keydown', (e) => {
+  const el = e.target
+  const typing = Boolean(el?.isContentEditable || /^(textarea|select)$/i.test(el?.tagName ?? '') || (el?.tagName === 'INPUT' && !/^(checkbox|radio|range|button)$/.test(el.type)))
+  const act = shortcutOf(e, { typing, list: Boolean(el?.closest?.('.jobs')), dialog: Boolean(document.querySelector('dialog[open]')) })
+  if (!act) return
+  e.preventDefault()
+  if (['up', 'down', 'first', 'last'].includes(act)) DO.step(act)
+  else DO[act]()
+})
+$('#j-search').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !listView.q) {
+    searchAsked = false
+    renderJobs()
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    $('#jobs .job')?.focus()
+  }
+})
+
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
 let picking = 0
-async function select(id) {
+async function select(id, { keepSide = false } = {}) {
   const ticket = ++picking
   const changed = selected !== id
   selected = id
-  if (sideOpen()) setSideOpen(false)
+  if (sideOpen() && !keepSide) setSideOpen(false)
   renderJobs()
   if (changed) {
     const j = state?.jobs.find((x) => x.id === id)
@@ -3437,7 +3549,17 @@ async function openWhatsNew() {
   $('#guide-about').textContent = w?.date ? t('Released {date}. The changes are listed as written, in English.', { date: w.date }) : t('The changes are listed as written, in English.')
   $('#guide-dlg').showModal()
 }
+/** Help › Keyboard: the app's keys, and the 3D view's as the chosen program has them. */
+function openKeys() {
+  const m = MOUSE_STYLES[mouseStyle()]
+  const table = (rows) => `<table class="keys"><tbody>${rows.map(([keys, what]) => `<tr><th><kbd>${esc(t(keys))}</kbd></th><td>${esc(t(what))}</td></tr>`).join('')}</tbody></table>`
+  $('#guide-title').textContent = t('Keyboard')
+  $('#guide-body').innerHTML = `${table(SHORTCUTS)}<h3>${esc(t('In the 3D view, as in {program}', { program: m.label }))}</h3>${table(m.keys)}`
+  $('#guide-about').textContent = ''
+  $('#guide-dlg').showModal()
+}
 $('#h-guide').onclick = () => openGuide()
+$('#h-keys').onclick = () => openKeys()
 $('#h-new').onclick = () => openWhatsNew().catch(fail)
 
 /** After an update: What's new offered once, in a quiet note; the first start only remembers the version. */

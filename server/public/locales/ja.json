@@ -1163,7 +1163,9 @@
   "Run a program when a part finishes…": "部品の完成時にプログラムを実行…",
   "Start the AI model from the built-in route's part": "AI モデルを内蔵ルートの部品から始める",
   "Stop running that program": "そのプログラムの実行をやめる",
-  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {"other":"AI エージェントがこの部品をモデリング中: これまでに {n} 回呼び出し、最後は {time}。"},
+  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {
+    "other": "AI エージェントがこの部品をモデリング中: これまでに {n} 回呼び出し、最後は {time}。"
+  },
   "at ({at}) mm": "({at}) mm の位置",
   "nowhere: the parts stay in the app": "どこにも: 部品はアプリに残ります",
   "through": "貫通",
@@ -1312,7 +1314,9 @@
   "Set the spray for the next scan": "次のスキャンのスプレーを設定",
   "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "光沢のある面、暗い面、透明な面はスキャナーの光を散乱させます。スキャン用スプレーを薄く塗ると改善します。次のスキャンでその厚さを入力すると差し引かれます。",
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "部品にはスプレーが塗られています。もう一度薄く塗るか、より近くでゆっくりスキャンすると改善することがあります。",
-  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"other":"{n} 面にノイズがあります。点のばらつきは {sigma} mm で、スキャンの他の部分は {rest} mm です。"},
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {
+    "other": "{n} 面にノイズがあります。点のばらつきは {sigma} mm で、スキャンの他の部分は {rest} mm です。"
+  },
   "{pct} % of the part has no scan near it: the model filled it in.": "部品の {pct} % は近くにスキャンがありません。モデルが補いました。",
   "the {axis} side": "{axis} 側",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "切断する輪郭を、レーザーやウォータージェット用の線と円弧の DXF で出力します（板厚が一定の部品）。曲げ板金なら、曲げ線を記した展開図です。",
@@ -1354,5 +1358,44 @@
   "not applied yet": "まだ適用していません",
   "{n} of {of} points marked ({pct} %)": "{of} 点中 {n} 点に印（{pct} %）",
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "{pct} % に印があります。除外できるのは最大 {max} % です。一部の印を外してください。",
-  "Reading the scan’s points…": "スキャンの点を読み込んでいます…"
+  "Reading the scan’s points…": "スキャンの点を読み込んでいます…",
+  "Add a scan…": "スキャンを追加…",
+  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
+    "other": "{n} 個の部品を現在の設定でもう一度作成しますか？ファイルは置き換えられます。"
+  },
+  "Ctrl + ,": "Ctrl + ,",
+  "Ctrl + O": "Ctrl + O",
+  "Ctrl + S": "Ctrl + S",
+  "Delete “{name}”? It is kept in the trash for a week.": "「{name}」を削除しますか？ごみ箱に1週間残ります。",
+  "Home / End": "Home / End",
+  "In the 3D view, as in {program}": "3Dビューでは{program}と同じ",
+  "It could not be saved.": "保存できませんでした。",
+  "Keyboard": "キーボード",
+  "None of these parts has a STEP.": "これらの部品にはSTEPがありません。",
+  "Results as CSV": "結果をCSVで",
+  "Save STEPs": "STEPをまとめて保存",
+  "Save the part": "部品を保存",
+  "Saved {n} STEP in {folder}.": {
+    "other": "{n} 個のSTEPを {folder} に保存しました。"
+  },
+  "Settings…": "設定…",
+  "The results as a table (CSV): name, share within tolerance, rms, cost, time and model": "結果の表（CSV）：名前、公差内の割合、rms、費用、時間、モデル",
+  "These are building already.": "これらはすでに作成中です。",
+  "add a scan": "スキャンを追加",
+  "in the list of parts: delete the part, or those picked": "部品リストで：その部品または選択した部品を削除",
+  "in the list of parts: the first or the last": "部品リストで：最初または最後",
+  "in the list of parts: the part above or below": "部品リストで：上または下の部品",
+  "save the part: the file on its Save button": "部品を保存：保存ボタンのファイル",
+  "search the parts": "部品を検索",
+  "the guide": "ガイド",
+  "the settings": "設定",
+  "{n} could not be started: {why}": {
+    "other": "{n} 個は開始できませんでした：{why}"
+  },
+  "{n} has no STEP.": {
+    "other": "{n} 個にはSTEPがありません。"
+  },
+  "{n} part is in line to be built.": {
+    "other": "{n} 個の部品が作成待ちです。"
+  }
 }

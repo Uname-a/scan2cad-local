@@ -1259,7 +1259,12 @@
   "Run a program when a part finishes…": "Uruchom program, gdy część jest gotowa…",
   "Start the AI model from the built-in route's part": "Niech model AI zaczyna od części z wbudowanej ścieżki",
   "Stop running that program": "Przestań uruchamiać ten program",
-  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {"one":"Twój agent AI modeluje tę część: dotąd {n} wywołanie, ostatnie o {time}.","few":"Twój agent AI modeluje tę część: dotąd {n} wywołania, ostatnie o {time}.","many":"Twój agent AI modeluje tę część: dotąd {n} wywołań, ostatnie o {time}.","other":"Twój agent AI modeluje tę część: dotąd {n} wywołania, ostatnie o {time}."},
+  "Your AI agent is modelling this part: {n} call so far, the last at {time}.": {
+    "one": "Twój agent AI modeluje tę część: dotąd {n} wywołanie, ostatnie o {time}.",
+    "few": "Twój agent AI modeluje tę część: dotąd {n} wywołania, ostatnie o {time}.",
+    "many": "Twój agent AI modeluje tę część: dotąd {n} wywołań, ostatnie o {time}.",
+    "other": "Twój agent AI modeluje tę część: dotąd {n} wywołania, ostatnie o {time}."
+  },
   "at ({at}) mm": "w ({at}) mm",
   "nowhere: the parts stay in the app": "nigdzie: części zostają w aplikacji",
   "through": "przelotowy",
@@ -1408,7 +1413,12 @@
   "Set the spray for the next scan": "Ustaw spray dla następnego skanu",
   "Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.": "Błyszczące, ciemne lub przezroczyste powierzchnie rozpraszają światło skanera. Pomaga cienka warstwa sprayu do skanowania; podaj jej grubość dla następnego skanu, a zostanie odjęta.",
   "The part was sprayed: a second light coat, or scanning closer and slower, may help.": "Część była spryskana: druga cienka warstwa albo skanowanie z bliższej odległości i wolniej może pomóc.",
-  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {"one":"{n} ściana jest zaszumiona: jej punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.","few":"{n} ściany są zaszumione: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.","many":"{n} ścian jest zaszumionych: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.","other":"{n} ściany są zaszumione: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu."},
+  "{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.": {
+    "one": "{n} ściana jest zaszumiona: jej punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.",
+    "few": "{n} ściany są zaszumione: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.",
+    "many": "{n} ścian jest zaszumionych: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu.",
+    "other": "{n} ściany są zaszumione: ich punkty rozrzucone są o {sigma} mm, wobec {rest} mm w reszcie skanu."
+  },
   "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % części nie ma w pobliżu skanu: model ją uzupełnił.",
   "the {axis} side": "strona {axis}",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "Kontur do wycięcia, jako DXF z linii i łuków dla lasera lub strumienia wody, z części o jednej grubości; dla giętej blachy jej rozwinięcie z zaznaczonymi liniami gięcia.",
@@ -1450,5 +1460,59 @@
   "not applied yet": "jeszcze nie zastosowano",
   "{n} of {of} points marked ({pct} %)": "Zaznaczono punktów: {n} z {of} ({pct} %)",
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "Zaznaczono {pct} %: pominąć można najwyżej {max} %. Cofnij część zaznaczenia.",
-  "Reading the scan’s points…": "Odczytywanie punktów skanu…"
+  "Reading the scan’s points…": "Odczytywanie punktów skanu…",
+  "Add a scan…": "Dodaj skan…",
+  "Build {n} part again, with the settings as they are now? Its files are replaced.": {
+    "one": "Zbudować ponownie {n} część z obecnymi ustawieniami? Jej pliki zostaną zastąpione.",
+    "few": "Zbudować ponownie {n} części z obecnymi ustawieniami? Ich pliki zostaną zastąpione.",
+    "many": "Zbudować ponownie {n} części z obecnymi ustawieniami? Ich pliki zostaną zastąpione.",
+    "other": "Zbudować ponownie {n} części z obecnymi ustawieniami? Ich pliki zostaną zastąpione."
+  },
+  "Ctrl + ,": "Ctrl + ,",
+  "Ctrl + O": "Ctrl + O",
+  "Ctrl + S": "Ctrl + S",
+  "Delete “{name}”? It is kept in the trash for a week.": "Usunąć „{name}”? Zostaje w koszu przez tydzień.",
+  "Home / End": "Home / End",
+  "In the 3D view, as in {program}": "W widoku 3D, jak w {program}",
+  "It could not be saved.": "Nie udało się zapisać.",
+  "Keyboard": "Klawiatura",
+  "None of these parts has a STEP.": "Żadna z tych części nie ma pliku STEP.",
+  "Results as CSV": "Wyniki jako CSV",
+  "Save STEPs": "Zapisz pliki STEP",
+  "Save the part": "Zapisz część",
+  "Saved {n} STEP in {folder}.": {
+    "one": "Zapisano {n} plik STEP w {folder}.",
+    "few": "Zapisano {n} pliki STEP w {folder}.",
+    "many": "Zapisano {n} plików STEP w {folder}.",
+    "other": "Zapisano {n} pliku STEP w {folder}."
+  },
+  "Settings…": "Ustawienia…",
+  "The results as a table (CSV): name, share within tolerance, rms, cost, time and model": "Wyniki jako tabela (CSV): nazwa, udział w tolerancji, rms, koszt, czas i model",
+  "These are building already.": "Te części są już budowane.",
+  "add a scan": "dodaj skan",
+  "in the list of parts: delete the part, or those picked": "na liście części: usuń część albo zaznaczone",
+  "in the list of parts: the first or the last": "na liście części: pierwsza lub ostatnia",
+  "in the list of parts: the part above or below": "na liście części: część wyżej lub niżej",
+  "save the part: the file on its Save button": "zapisz część: plik z przycisku Zapisz",
+  "search the parts": "szukaj wśród części",
+  "the guide": "przewodnik",
+  "the settings": "ustawienia",
+  "{n} could not be started: {why}": {
+    "one": "Nie uruchomiono {n}: {why}",
+    "few": "Nie uruchomiono {n}: {why}",
+    "many": "Nie uruchomiono {n}: {why}",
+    "other": "Nie uruchomiono {n}: {why}"
+  },
+  "{n} has no STEP.": {
+    "one": "{n} nie ma pliku STEP.",
+    "few": "{n} nie mają pliku STEP.",
+    "many": "{n} nie ma pliku STEP.",
+    "other": "{n} nie ma pliku STEP."
+  },
+  "{n} part is in line to be built.": {
+    "one": "{n} część czeka w kolejce do budowy.",
+    "few": "{n} części czekają w kolejce do budowy.",
+    "many": "{n} części czeka w kolejce do budowy.",
+    "other": "{n} części czeka w kolejce do budowy."
+  }
 }

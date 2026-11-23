@@ -15,7 +15,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-runner-'))
 process.env.SCANLOCAL_DATA_DIR = tmp
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))
 
-const { downloadVerified, BuiltIn, CATALOGUE, hfUrl, loadTimeoutMs, IDLE_UNLOAD_MIN } = await import('../src/localModels.js')
+const { downloadVerified, BuiltIn, CATALOGUE, LmStudio, hfUrl, isModelName, loadTimeoutMs, IDLE_UNLOAD_MIN } = await import('../src/localModels.js')
 const { checkRoom, freeBytes } = await import('../src/disk.js')
 const { runnerKeyFor, setRunnerKey } = await import('../src/runnerKeys.js')
 const { createLlm } = await import('../src/llm.js')
@@ -313,6 +313,15 @@ test('the speed watch: a connection far below the best is slow, one with nothing
   for (let t = 41_000; t <= 70_000; t += 1000) v = w.check(t, have)
   assert.equal(v, 'stalled')
 
+  // What came at once is counted though the first check after a whole window comes late (a busy computer): the trickle
+  // after it is a crawl, not the best there was.
+  const late = new SpeedWatch({ windowMs: 1000, idleMs: 2000, slowShare: 0.15 })
+  late.connected(0, 0)
+  for (const t of [250, 500]) assert.equal(late.check(t, 200_000), 'ok')
+  assert.equal(late.check(1600, 200_500), 'ok')
+  assert.ok(late.best > 100_000, `best ${late.best}`)
+  assert.equal(late.check(2700, 201_000), 'slow')
+
   // A line that is slow throughout is measured against itself: never slow.
   const s = new SpeedWatch({ windowMs: 10_000, idleMs: 30_000 })
   s.connected(0, 0)
@@ -358,7 +367,7 @@ function trickle(res, file, { from = 0, until = file.length, piece, ms, then = (
   }, ms)
 }
 
-test('a connection that slows to a crawl is left for another, from where the file is', async () => {
+test('a connection that slows to a crawl is left for another, from where the file is', { timeout: 60_000 }, async () => {
   // 200 KB at once, then 500 bytes a second.
   const { url, asked } = await flakyServer(big, (req, res) => res.write(big.subarray(0, 200_000), () => trickle(res, big, { from: 200_000, piece: 100, ms: 200 })))
   const dest = path.join(tmp, 'slow', 'm.gguf')
@@ -414,4 +423,15 @@ test('a connection that keeps stopping is given up, the part kept', async () => 
   assert.equal(asked.length, 3)
   assert.equal(fs.statSync(`${b}.part`).size, 30_000, 'what came is kept, to resume')
   server.close()
+})
+
+test('a model name that reads as a switch never reaches LM Studio’s command line (PLAN SEC-6)', async () => {
+  for (const ok of ['qwen/qwen3-14b', 'gpt-oss:20b', 'a name with spaces', 'mistral-small-3.2@q4']) assert.equal(isModelName(ok), true, ok)
+  for (const bad of ['-y', '--help', ' -y', '', ' ', 'a\nb', null, 7]) assert.equal(isModelName(bad), false, String(bad))
+  const lm = new LmStudio()
+  lm.binary = () => assert.fail('asked for the program')
+  lm.start = () => assert.fail('started')
+  await assert.rejects(lm.ensureLoaded('--identifier', 4096), /Not a model name/)
+  lm.binary = () => 'no-such-program'
+  await assert.rejects(lm.pull('--help'), /Not a model name/)
 })

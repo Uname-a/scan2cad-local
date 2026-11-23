@@ -109,4 +109,13 @@ function devToolsAllowed({ packaged, env = {}, argv = [] }) {
   return argv.includes('--devtools') || env.SCANLOCAL_DEVTOOLS === '1'
 }
 
-module.exports = { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, taskbarProgress, sameProgress }
+/**
+ * This launch's API token: a new one, or the environment's SCANLOCAL_API_TOKEN where the developer tools are allowed
+ * (the sources, or --devtools). An installed app does not take one from its environment: a short, fixed one would do
+ * for every launch (PLAN SEC-6).
+ */
+function launchToken({ devTools, env = {}, make }) {
+  return (devTools && env.SCANLOCAL_API_TOKEN) || make()
+}
+
+module.exports = { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, taskbarProgress, sameProgress }

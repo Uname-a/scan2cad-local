@@ -38,6 +38,34 @@ test('binary PLY: positions, normals and other properties skipped', () => {
   assert.equal(c.normals[2], 1)
 })
 
+test('a PLY whose header promises more than the file holds is refused before room is made for it (PLAN SEC-6)', () => {
+  const props = 'property float x\nproperty float y\nproperty float z\n'
+  const f = path.join(tmp, 'huge.ply')
+  const was = process.memoryUsage().arrayBuffers
+  for (const [head, body, say] of [
+    [`format binary_little_endian 1.0\nelement vertex 1000000000\n${props}`, Buffer.alloc(24), /shorter than its header says/],
+    [`format binary_little_endian 1.0\nelement camera 2\nproperty float a\nelement vertex 1000000000\n${props}`, Buffer.alloc(24), /shorter than its header says/],
+    [`format ascii 1.0\nelement vertex 1000000000\n${props}`, Buffer.from('1 2 3\n4 5 6\n'), /shorter than its header says/],
+    [`format ascii 1.0\nelement vertex -4\n${props}`, Buffer.from('1 2 3\n'), /count that is not one/],
+    [`format ascii 1.0\nelement vertex many\n${props}`, Buffer.from('1 2 3\n'), /count that is not one/],
+    // A list's count below 0 would walk backwards for ever.
+    [`format binary_little_endian 1.0\nelement face 9000000000000\nproperty list char int v\nelement vertex 1\n${props}`, Buffer.alloc(64, 0xff), /shorter than its header says/],
+  ]) {
+    fs.writeFileSync(f, Buffer.concat([Buffer.from(`ply\n${head}end_header\n`), body]))
+    assert.throws(() => readPointCloud(f), say, head)
+  }
+  assert.ok(process.memoryUsage().arrayBuffers - was < 100e6)
+  // One exactly as long as it says is read, in text with no end to its last line; so is one with an empty element before its points.
+  const pts = planePoints(12)
+  const text = pts.map((_, i) => `${i % 10} 2 3`).join('\n')
+  fs.writeFileSync(f, `ply\nformat ascii 1.0\nelement vertex 144\n${props}end_header\n${text}`)
+  assert.equal(readPointCloud(f).count, 144)
+  const body = Buffer.alloc(144 * 12)
+  pts.forEach((p, i) => p.forEach((v, k) => body.writeFloatLE(v, i * 12 + k * 4)))
+  fs.writeFileSync(f, Buffer.concat([Buffer.from(`ply\nformat binary_little_endian 1.0\nelement empty 9000000000000\nelement vertex 144\n${props}end_header\n`), body]))
+  assert.equal(readPointCloud(f).positions[3 * 143], 5.5)
+})
+
 test('ASCII PLY and text clouds; colour columns are not taken for normals', () => {
   const pts = planePoints(12)
   const ply = path.join(tmp, 'a.ply')

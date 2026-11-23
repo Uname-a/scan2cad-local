@@ -445,6 +445,9 @@ export async function downloadVerified(url, dest, { size, sha256, onBytes = () =
   return finish(have)
 }
 
+/** Whether a model's name may go on a command line: one that starts like a switch, or holds a control character, is none (PLAN SEC-6). */
+export const isModelName = (id) => typeof id === 'string' && id.trim() !== '' && !id.trim().startsWith('-') && !/[\u0000-\u001f]/.test(id)
+
 /**
  * When a download's connection is given up for another (downloadVerified): its rate over windowMs below slowShare
  * of the best this download has had (a connection to the CDN stuck at 1.5 MB/s where a new one gets 80), up to
@@ -465,7 +468,9 @@ export class SpeedWatch {
 
   connected(now, have) {
     this.since = now
-    this.samples = [{ t: now, have }]
+    this.start = { t: now, have }
+    this.judged = false
+    this.samples = [this.start]
   }
 
   check(now, have) {
@@ -477,7 +482,10 @@ export class SpeedWatch {
     const at = (ms) => this.samples.findLast((s) => s.t <= now - ms) ?? this.samples[0]
     if (now - this.since >= idleMs && have === at(idleMs).have) return 'stalled'
     if (now - this.since < windowMs) return 'ok'
-    const w = at(windowMs)
+    // The first time: all of this connection. A check that comes late would otherwise miss what came at once, take the
+    // trickle after it for the best this download has had, and never call it slow.
+    const w = this.judged ? at(windowMs) : this.start
+    this.judged = true
     const rate = (have - w.have) / Math.max(0.001, (now - w.t) / 1000)
     // Nothing over a whole window, where something came before: stopped, not merely slow.
     if (this.best > 0 && rate === 0) return 'stalled'
@@ -1056,6 +1064,7 @@ export class LmStudio {
   pull(catalogueId, onProgress = () => {}, signal) {
     const bin = this.binary()
     const key = CATALOGUE.find((c) => c.id === catalogueId)?.lmstudio ?? catalogueId
+    if (!isModelName(key)) return Promise.reject(new Error('Not a model name.'))
     if (!bin) return Promise.reject(new Error('LM Studio is not installed.'))
     return new Promise((resolve, reject) => {
       const p = spawn(bin, ['get', key, '-y'], { windowsHide: true, signal })
@@ -1075,6 +1084,7 @@ export class LmStudio {
 
   /** Load the model under its own key with at least this context. */
   async ensureLoaded(modelKey, contextTokens, { gpuShare = 1, device = 'gpu' } = {}) {
+    if (!isModelName(modelKey)) throw new Error('Not a model name.')
     await this.start()
     const bin = this.binary()
     // On the CPU alone, under an identifier of its own, so a GPU copy is not taken for it.

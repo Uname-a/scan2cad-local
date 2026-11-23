@@ -43,6 +43,10 @@
   !insertmacro scan2cadOpenWith asc
   !insertmacro scan2cadOpenWith xyz
   !insertmacro scan2cadOpenWith pts
+  !insertmacro scan2cadOpenWith pcd
+  !insertmacro scan2cadOpenWith ptx
+  !insertmacro scan2cadOpenWith las
+  !insertmacro scan2cadOpenWith e57
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${IfNot} ${Silent}
     DetailPrint "Setting up the AI model (in the window that opens)..."
@@ -59,6 +63,10 @@
   !insertmacro scan2cadNoOpenWith asc
   !insertmacro scan2cadNoOpenWith xyz
   !insertmacro scan2cadNoOpenWith pts
+  !insertmacro scan2cadNoOpenWith pcd
+  !insertmacro scan2cadNoOpenWith ptx
+  !insertmacro scan2cadNoOpenWith las
+  !insertmacro scan2cadNoOpenWith e57
   DeleteRegKey HKCU "Software\Classes\Scan2CADLocal.Scan"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${IfNot} ${isUpdated}

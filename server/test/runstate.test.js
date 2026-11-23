@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed } = require('../../desktop/runstate.cjs')
+const { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken } = require('../../desktop/runstate.cjs')
 
 test('the jobs that count as working: running and queued, not waiting, finished or drafts', () => {
   const list = ['running', 'queued', 'waiting', 'done', 'failed', 'draft', 'cancelled', 'interrupted', 'not_done'].map((status, i) => ({ id: String(i), status }))
@@ -100,4 +100,12 @@ test('reload and the developer tools: always from the sources, in an installed a
   assert.equal(devToolsAllowed({ packaged: true, env: {}, argv: ['Scan2CAD Local.exe', '--devtools'] }), true)
   assert.equal(devToolsAllowed({ packaged: true, env: { SCANLOCAL_DEVTOOLS: '1' }, argv: [] }), true)
   assert.equal(devToolsAllowed({ packaged: true, env: { SCANLOCAL_DEVTOOLS: '0' }, argv: [] }), false)
+})
+
+test('the API token: the environment’s from the sources or with the developer tools, else a new one (PLAN SEC-6)', () => {
+  const make = () => 'made-now'
+  const env = { SCANLOCAL_API_TOKEN: 'short' }
+  assert.equal(launchToken({ devTools: true, env, make }), 'short')
+  assert.equal(launchToken({ devTools: false, env, make }), 'made-now')
+  assert.equal(launchToken({ devTools: true, env: {}, make }), 'made-now')
 })

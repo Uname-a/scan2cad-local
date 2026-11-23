@@ -96,7 +96,6 @@ test('the engine moves off a held port, and its pairing link names the port take
  */
 function fakeClient({ stopMs = 0, queued = false } = {}) {
   const calls = []
-  const t0 = Date.now()
   const text = (o) => ({ content: [{ type: 'text', text: JSON.stringify(o) }] })
   const forever = (signal) =>
     new Promise((_, reject) => {
@@ -105,11 +104,12 @@ function fakeClient({ stopMs = 0, queued = false } = {}) {
   return {
     calls,
     async callTool({ name, arguments: args }, _schema, opts = {}) {
-      calls.push({ name, args, at: Date.now() - t0 })
+      calls.push({ name, args })
       if (name === 'reverse_build') return queued ? text({ queued: true, job: 'j7' }) : forever(opts.signal)
       if (name === 'bananascan_wait' && args.for === 'job') return forever(opts.signal)
       if (name === 'reverse_build_stop') {
         await new Promise((r) => setTimeout(r, stopMs))
+        calls.push({ name: 'stop answered' })
         return text({ stopped: { feature: 'Boss 2', step: 3, seconds: 41 }, message: 'stopped' })
       }
       if (name === 'bananascan_wait' && args.for === 'idle') return text({ connected: true, state: 'idle', finished: [] })
@@ -147,8 +147,9 @@ for (const queued of [false, true]) {
     assert.ok(stopAt > 0, names.join(' '))
     assert.ok(names.indexOf('wait:idle') > stopAt, names.join(' '))
     assert.equal(names.at(-1), 'scan_query', 'the next call went after the stop')
-    const stop = client.calls.find((c) => c.name === 'reverse_build_stop')
-    assert.ok(client.calls.at(-1).at >= stop.at + 300, 'the next call waited for the stop to answer')
+    // By order, not by the clock: a 300 ms timer and Date.now disagree by a millisecond.
+    const answered = names.indexOf('stop answered')
+    assert.ok(answered > stopAt && answered < names.indexOf('scan_query'), `the next call waited for the stop to answer: ${names.join(' ')}`)
     assert.ok(lines.some((l) => l.includes('the build was stopped at Boss 2')), lines.join('\n'))
     assert.equal(engine.settling, null)
   })

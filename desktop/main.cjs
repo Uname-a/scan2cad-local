@@ -21,7 +21,7 @@ const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
 const { commandFor, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
 const { linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
-const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, taskbarProgress, sameProgress } = require('./runstate.cjs')
+const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
 const updates = require('./updates.cjs')
@@ -132,6 +132,10 @@ function guardLinks(win, origin) {
       e.preventDefault()
       if (act === 'external') shell.openExternal(u)
     }
+  })
+  // The service never redirects off itself: one that would is stopped, and not opened elsewhere either.
+  win.webContents.on('will-redirect', (e, u) => {
+    if (linkAction(u, origin) !== 'allow') e.preventDefault()
   })
 }
 
@@ -1011,19 +1015,20 @@ app.on('web-contents-created', (_event, contents) => {
 
 /**
  * Scans handed to the app (double-clicked, "Open with", on its command
- * line): each a job, started; the window shows the last of them.
+ * line): each a job, started; the window shows the last of them. cwd: the
+ * folder they were named in, when that is another copy's.
  */
-function openScanArgs(argv) {
+function openScanArgs(argv, cwd) {
   if (!svc || !openFiles) return []
-  const scans = openFiles.scansIn(argv.slice(1))
+  const scans = openFiles.scansIn(argv.slice(1), cwd)
   if (!scans.length) return []
   const ids = openFiles.openScans(svc.jobs, scans, { log })
   if (mainWin) mainWin.webContents.executeJavaScript(`location.hash = 'job=${ids[ids.length - 1]}'`).catch(() => {})
   return ids
 }
 
-app.on('second-instance', (_event, argv) => {
-  const opened = openScanArgs(argv)
+app.on('second-instance', (_event, argv, workingDirectory) => {
+  const opened = openScanArgs(argv, workingDirectory)
   // A second start without the command line's or the login item's switch: the person wants the window (hidden in the tray, or none yet).
   if (!argv.includes('--hidden') && !argv.includes(TRAY_START_ARG)) showMainWindow(opened.length ? `#job=${opened[opened.length - 1]}` : '')
   else if (mainWin?.isVisible()) mainWin.focus()
@@ -1041,7 +1046,7 @@ app.whenReady().then(async () => {
     const holder = { get: () => ({ engine: { showWindow: false, consent: false } }) }
     engineWin = new EngineWindow({ settings: holder, log, icon })
     // A token for this launch: the windows carry it as a cookie, so nothing else on this computer can use the service.
-    const apiToken = process.env.SCANLOCAL_API_TOKEN || newApiToken()
+    const apiToken = launchToken({ devTools, env: process.env, make: newApiToken })
     const vault = systemVault()
     svc = await startService({
       pageHost: engineWin,

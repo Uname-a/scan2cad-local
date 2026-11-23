@@ -175,9 +175,14 @@ function readPly(src, head) {
   if (ix.some((i) => i < 0)) throw new Error('PLY vertices have no x, y, z')
   const nset = NORMAL_NAMES.map((names) => names.map(idx)).find((s) => s.every((i) => i >= 0)) ?? null
   const n = v.count
+  const short = () => new Error('PLY file is shorter than its header says')
+  if (!elements.slice(0, vi + 1).every((e) => Number.isSafeInteger(e.count) && e.count >= 0)) throw new Error('PLY header gives a count that is not one')
+  // Room is made for what the file can hold, not for what its header says (PLAN SEC-6): a point of text is three numbers
+  // at least, with a space or a line's end after each but the last; a binary one its properties.
+  const least = format === 'ascii' ? 6 * n - 1 : n * v.props.reduce((s, p) => s + (PLY_TYPES[p.list ? p.countType : p.type]?.[1] ?? 1), 0)
+  if (n > 0 && dataStart + least > src.size) throw short()
   const positions = new Float32Array(n * 3)
   const normals = nset ? new Float32Array(n * 3) : null
-  const short = () => new Error('PLY file is shorter than its header says')
 
   if (format === 'ascii') {
     // Elements before the vertices (rare) are skipped line by line.
@@ -201,6 +206,7 @@ function readPly(src, head) {
     const little = format === 'binary_little_endian'
     const s = byteStream(src, dataStart)
     for (let e = 0; e < vi; e++) {
+      if (!elements[e].props.length) continue // nothing of it in the file, whatever its count
       for (let k = 0; k < elements[e].count; k++) {
         for (const p of elements[e].props) {
           if (p.list) {
@@ -208,6 +214,7 @@ function readPly(src, head) {
             if (!s.need(cs)) throw short()
             const c = s.view[cg](s.at, little)
             s.at += cs
+            if (!(c >= 0)) throw short()
             const bytes = c * PLY_TYPES[p.type][1]
             if (!s.need(bytes)) throw short()
             s.at += bytes
@@ -226,7 +233,6 @@ function readPly(src, head) {
       offs.push(stride)
       stride += PLY_TYPES[p.type][1]
     }
-    if (vi === 0 && dataStart + stride * n > src.size) throw short()
     const getter = (i) => PLY_TYPES[v.props[i].type][0]
     const g = ix.map(getter)
     const gn = nset?.map(getter)

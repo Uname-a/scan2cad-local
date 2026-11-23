@@ -5,6 +5,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { newestFirst } = require('./cadapps.cjs')
 
 const WINDOWS = [
   { id: 'orca', name: 'OrcaSlicer', paths: ['OrcaSlicer\\orca-slicer.exe'] },
@@ -39,7 +40,7 @@ function findSlicers({ platform = process.platform, env = process.env, isFile = 
     for (const r of roots) {
       let dirs
       try {
-        dirs = listDir(r).filter((d) => /^UltiMaker Cura \d/i.test(d)).sort().reverse()
+        dirs = listDir(r).filter((d) => /^UltiMaker Cura \d/i.test(d)).sort(newestFirst)
       } catch {
         continue
       }

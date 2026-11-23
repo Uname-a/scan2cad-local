@@ -10,9 +10,12 @@ import { MESH_EXT, CLOUD_EXT, SIDECAR_EXT, ext } from './meshprep.js'
 /** Whether a file is a scan the app opens (a mesh or a point cloud). */
 export const isScan = (f) => MESH_EXT.has(ext(f)) || CLOUD_EXT.has(ext(f))
 
-/** The scans among a process's arguments: existing files, not switches. */
-export function scansIn(argv) {
-  return argv.filter((a) => typeof a === 'string' && !a.startsWith('-') && isScan(a) && fs.existsSync(a) && fs.statSync(a).isFile()).map((a) => path.resolve(a))
+/** The scans among a process's arguments: existing files, not switches; a relative one is in cwd, the folder it was named in. */
+export function scansIn(argv, cwd = process.cwd()) {
+  return argv
+    .filter((a) => typeof a === 'string' && !a.startsWith('-') && isScan(a))
+    .map((a) => path.resolve(cwd, a))
+    .filter((f) => fs.existsSync(f) && fs.statSync(f).isFile())
 }
 
 /** The scan and its sidecars: files of the same base name, and the images an MTL names. */

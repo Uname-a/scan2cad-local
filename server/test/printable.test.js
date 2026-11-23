@@ -69,6 +69,9 @@ test('slicers found where they install (Windows) and on the PATH (Linux)', () =>
   })
   assert.deepEqual(win.map((s) => s.id), ['orca', 'cura'])
   assert.equal(win[1].exe, 'C:\\Program Files\\UltiMaker Cura 5.9.0\\UltiMaker-Cura.exe')
+  // The newest by number, not as text: 5.10 after 5.9 (PLAN BUG-5).
+  const cura = findSlicers({ platform: 'win32', env: { ProgramFiles: 'C:\\Program Files' }, isFile: (f) => /Cura 5\./.test(f), listDir: () => ['UltiMaker Cura 5.10.0', 'UltiMaker Cura 5.9.0', 'UltiMaker Cura 5.10.1'] })
+  assert.deepEqual(cura.map((s) => s.exe), ['C:\\Program Files\\UltiMaker Cura 5.10.1\\UltiMaker-Cura.exe'])
   const linux = findSlicers({ platform: 'linux', env: { PATH: '/usr/bin:/opt/bin', HOME: '/home/u' }, isFile: (f) => ['/opt/bin/prusa-slicer', '/var/lib/flatpak/exports/bin/com.bambulab.BambuStudio'].includes(f) })
   assert.deepEqual(linux.map((s) => s.name), ['Bambu Studio', 'PrusaSlicer'])
   assert.deepEqual(findSlicers({ platform: 'darwin', env: {}, isFile: () => true }), [])

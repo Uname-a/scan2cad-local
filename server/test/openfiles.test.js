@@ -17,6 +17,9 @@ test('the scans among a launch\'s arguments: existing scan files, not switches o
   const d = folder()
   const argv = ['--hidden', path.join(d, 'part.obj'), path.join(d, 'part.mtl'), path.join(d, 'missing.stl'), path.join(d, 'cloud.xyz'), '.']
   assert.deepEqual(scansIn(argv), [path.join(d, 'part.obj'), path.join(d, 'cloud.xyz')])
+  // Named relative to the folder a second copy was started in (PLAN BUG-5).
+  assert.deepEqual(scansIn(['other.stl', 'missing.stl'], d), [path.join(d, 'other.stl')])
+  assert.deepEqual(scansIn(['other.stl']), [])
   fs.rmSync(d, { recursive: true, force: true })
 })
 

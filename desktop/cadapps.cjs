@@ -65,4 +65,4 @@ function findCadApps({ platform = process.platform, env = process.env, isFile = 
 /** The link that hands a file on this computer to Fusion: its full path, encoded. */
 const fusionLink = (file) => `fusion360://host/?command=open&file=${encodeURIComponent(file)}`
 
-module.exports = { findCadApps, fusionLink }
+module.exports = { findCadApps, fusionLink, newestFirst }

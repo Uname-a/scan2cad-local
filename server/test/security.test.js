@@ -158,3 +158,34 @@ test('Back to defaults (PLAN UX-9): every setting as the app came, but what the 
   // And on disk.
   assert.equal(new Settings(file).get().llm.maxCostUsd, DEFAULTS.llm.maxCostUsd)
 })
+
+test('the engine token is made at each launch and never written: one from an earlier version is taken off the disk (PLAN SEC-6)', () => {
+  const { file } = fresh()
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify({ engine: { token: 'kept-since-the-first-start', consent: true }, llm: { model: 'm' } }))
+  const a = new Settings(file)
+  const b = new Settings(file)
+  for (const s of [a, b]) assert.ok(s.get().engine.token.length >= 20)
+  assert.notEqual(a.get().engine.token, b.get().engine.token)
+  assert.ok(![a, b].some((s) => s.get().engine.token === 'kept-since-the-first-start'))
+  a.update({ llm: { maxSteps: 11 } })
+  const onDisk = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(onDisk.engine.token, undefined)
+  assert.equal(onDisk.engine.consent, true)
+  assert.equal(onDisk.llm.model, 'm')
+})
+
+test('a key entry that is not an object does not stop the start; the others are kept (PLAN SEC-6)', () => {
+  const { file } = fresh()
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  for (const keys of [{ x: null, y: 'word', z: [1], openai: { apiKey: 'sk-test-9999' }, gemini: { apiKey: 7, baseUrl: 'https://example.com/v1' } }, null, 'text', []]) {
+    fs.writeFileSync(file, JSON.stringify({ keys }))
+    const s = new Settings(file)
+    assert.equal(s.damaged, undefined)
+    assert.equal(s.keyFor('openai'), keys?.openai ? 'sk-test-9999' : '')
+    assert.deepEqual(Object.keys(s.get().keys), keys?.openai ? ['openai', 'gemini'] : [])
+    if (keys?.openai) assert.deepEqual(s.get().keys.gemini, { baseUrl: 'https://example.com/v1' })
+    s.publicView()
+    s.save()
+  }
+})

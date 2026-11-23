@@ -463,7 +463,8 @@ The service listens on 127.0.0.1 only and refuses requests with a foreign
 Host or Origin. Its API also needs a token made at each launch: the desktop
 app's windows carry it as a cookie, and `node server/src/main.js` prints an
 address with it (`?t=…`; the page swaps it for a cookie). Set
-`SCANLOCAL_API_TOKEN` to choose it, for scripts; scripts send it as the
+`SCANLOCAL_API_TOKEN` to choose it, for scripts (an installed app takes it only
+when started with `--devtools`); scripts send it as the
 `x-scan2cad-token` header. The engine's agent server runs on its own port (7417) and
 token, so it never clashes with a Banana Scan MCP server you run for another
 tool on 7317.

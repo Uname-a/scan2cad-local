@@ -19,6 +19,8 @@ electronFuses:
   enableCookieEncryption: true
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
+  # A page from a file is the PDF print's alone (engine-window.cjs printPdf), its scripts off: no privileges beyond a browser's.
+  grantFileProtocolExtraPrivileges: false
 # Copies the service's and the agent server's node_modules into resources/.
 afterPack: build/after-pack.cjs
 files:
@@ -107,6 +109,14 @@ linux:
   category: Graphics
   # Offered for these in "Open with" (the .desktop file's MimeType), never made their default here.
   mimeTypes: [model/stl, model/obj, model/3mf, model/x-ply, application/sla]
+  # Point clouds: types with their endings, installed by the .deb (.asc is a PGP key's elsewhere, and is left out).
+  fileAssociations:
+    - { ext: pcd, mimeType: application/x-pcd, description: Point cloud }
+    - { ext: ptx, mimeType: application/x-ptx, description: Laser scan }
+    - { ext: pts, mimeType: application/x-pts, description: Point cloud }
+    - { ext: xyz, mimeType: chemical/x-xyz, description: Point cloud }
+    - { ext: las, mimeType: application/vnd.las, description: Laser scan }
+    - { ext: e57, mimeType: model/e57, description: Laser scan }
   extraFiles:
     - from: build/scan2cad.sh
       to: scan2cad

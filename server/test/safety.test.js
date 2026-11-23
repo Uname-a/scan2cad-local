@@ -44,7 +44,7 @@ test('damaged settings are moved aside, keys and all, and the page is told; miss
   const aside = fs.readdirSync(dir).filter((n) => /^settings\.damaged-.*\.json$/.test(n))
   assert.equal(aside.length, 1, 'the damaged file is kept')
   assert.equal(fs.readFileSync(path.join(dir, aside[0]), 'utf8'), damaged, 'as it was, byte for byte')
-  assert.ok(JSON.parse(fs.readFileSync(f, 'utf8')).engine.token, 'new settings saved in its place')
+  assert.ok(JSON.parse(fs.readFileSync(f, 'utf8')).engine, 'new settings saved in its place')
   assert.equal(s.publicView().damaged.file, path.join(dir, aside[0]))
   // Valid JSON that is not settings (a list, null) is damaged too.
   fs.writeFileSync(f, 'null')

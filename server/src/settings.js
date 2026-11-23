@@ -118,6 +118,21 @@ function deepMerge(base, over) {
   return out
 }
 
+/**
+ * The keys as read from the file: an object of objects, their parts text. An entry that is anything else (`null`, a
+ * bare word) is left out rather than stopping the start (PLAN SEC-6).
+ */
+function keptKeys(keys) {
+  const out = {}
+  if (keys === null || typeof keys !== 'object' || Array.isArray(keys)) return out
+  for (const [id, k] of Object.entries(keys)) {
+    if (UNSAFE_KEYS.has(id) || k === null || typeof k !== 'object' || Array.isArray(k)) continue
+    out[id] = { ...k }
+    for (const part of ['apiKey', 'apiKeyEnc', 'baseUrl']) if (part in k && typeof k[part] !== 'string') delete out[id][part]
+  }
+  return out
+}
+
 /** The bounds of the settings that are counts or sizes; one outside them goes back to its default. */
 const RANGES = {
   'llm.maxOutputTokens': [256, 1_000_000],
@@ -318,10 +333,11 @@ export class Settings {
     this.data.llm.maxSteps = clampSteps(this.data.llm.maxSteps)
     // A mouse style not (or no longer) known: the default.
     this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
-    if (!this.data.engine.token) {
-      this.data.engine.token = crypto.randomBytes(18).toString('base64url')
-      this.save()
-    }
+    // The engine's token: one for this launch, in memory alone (PLAN SEC-6). One kept on disk by an earlier version is
+    // taken off it; a file not there yet is written.
+    const kept = Boolean(this.data.engine.token)
+    this.data.engine.token = crypto.randomBytes(18).toString('base64url')
+    if (kept || !fs.existsSync(this.file)) this.save()
   }
 
   /** The settings on disk merged over the defaults. None yet: the defaults. A file that cannot be read as settings is
@@ -337,7 +353,9 @@ export class Settings {
     try {
       const data = JSON.parse(text)
       if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error('not an object')
-      return checkValues(deepMerge(DEFAULTS, data))
+      const merged = checkValues(deepMerge(DEFAULTS, data))
+      merged.keys = keptKeys(data.keys)
+      return merged
     } catch (err) {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')
       const aside = path.join(path.dirname(this.file), `${path.basename(this.file, '.json')}.damaged-${stamp}.json`)
@@ -368,6 +386,7 @@ export class Settings {
   /** The settings as written: each key encrypted when there is a vault. */
   #onDisk() {
     const d = structuredClone(this.data)
+    delete d.engine.token
     for (const k of Object.values(d.keys ?? {})) {
       delete k.locked
       if (k.apiKey && this.vault) {
@@ -392,7 +411,7 @@ export class Settings {
     return own && this.baseUrlFor(provider) === own ? envKey(provider) : ''
   }
 
-  /** Written for this user alone, the folder too: keys may be in it as text, and the engine's token is (AUDIT S6). Windows keeps a profile's folders to its user already. */
+  /** Written for this user alone, the folder too: keys may be in it as text (AUDIT S6). Windows keeps a profile's folders to its user already. */
   save() {
     const dir = path.dirname(this.file)
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 })

@@ -56,9 +56,11 @@ class EngineWindow {
       if (/^https?:/.test(url)) shell.openExternal(url)
       return { action: 'deny' }
     })
-    wc.on('will-navigate', (e, url) => {
-      if (this.origin && !sameOrigin(url, this.origin)) e.preventDefault()
-    })
+    for (const ev of ['will-navigate', 'will-redirect']) {
+      wc.on(ev, (e, url) => {
+        if (this.origin && !sameOrigin(url, this.origin)) e.preventDefault()
+      })
+    }
     // Closing the engine window hides it; the app keeps its engine.
     this.win.on('close', (e) => {
       if (!this.quitting) {

@@ -70,8 +70,8 @@ flowchart TB
 
 | What | Default | Set by | Notes |
 |---|---|---|---|
-| Service | `127.0.0.1:8470` | `SCANLOCAL_PORT` | Refuses a foreign Host or Origin; token per launch (`SCANLOCAL_API_TOKEN` to choose it). |
-| Engine's agent server | `127.0.0.1:7417` | `SCANLOCAL_ENGINE_PORT` | Its own token and config folder (`<config>/mcp`), so it never meets a Banana Scan server an editor or Claude runs on 7317. A free port is taken if 7417 is held. |
+| Service | `127.0.0.1:8470` | `SCANLOCAL_PORT` | Refuses a foreign Host or Origin; token per launch (`SCANLOCAL_API_TOKEN` to choose it; in an installed app only with `--devtools`). |
+| Engine's agent server | `127.0.0.1:7417` | `SCANLOCAL_ENGINE_PORT` | Its own token, new at each launch, and config folder (`<config>/mcp`), so it never meets a Banana Scan server an editor or Claude runs on 7317. A free port is taken if 7417 is held. |
 | Chrome's DevTools | a pipe | — | Only when the service runs alone, to drive the Chrome it starts; never a debug port, which any program on the computer could use (`browser.js`, AUDIT S7). |
 | Engine's files | the jobs folder | `--out` | `banana-scan-mcp` writes exports into `jobs/`; the AI model's file paths are held to its own job's folder (`agent.js`). |
 | Engine's environment | path, temp, home, locale, display | `engineEnv` in `engine.js` | No API key from the service's environment reaches the engine (AUDIT S8). |

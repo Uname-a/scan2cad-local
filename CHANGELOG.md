@@ -7,6 +7,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Small hardening and fixes.**
+  - The engine's token is made at each launch and no longer kept on disk. An
+    installed app no longer takes the service's token from its environment
+    (`SCANLOCAL_API_TOKEN`), unless started with `--devtools`. Its windows do
+    not follow a redirect off the app, and a page opened from a file has no
+    more rights than in a browser.
+  - A damaged API key entry in the settings no longer stops the start. A PLY
+    whose header promises more points than the file holds is refused before
+    memory is set aside for them. A model name that reads as a switch is
+    never handed to LM Studio's command line.
+  - A scan named on the command line while the app already runs is looked for
+    in the folder it was named in. The newest Cura is found by its number
+    (5.10 after 5.9). "Open with" lists PCD, PTX, LAS and E57 files on Windows,
+    and point clouds on Linux (the .deb).
+  - A model download whose first check came late could miss that its
+    connection had slowed to a crawl, and wait on it.
+
 - **Scanner calibration.** Settings → Scanner (Engineer) saves a part to
   print, as a 3MF or STL: a frame of posts with seven balls at different
   heights and a flat-topped tower. Measure it with calipers (six readings),

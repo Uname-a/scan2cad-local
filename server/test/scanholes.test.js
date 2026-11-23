@@ -4,7 +4,7 @@
 // already has left alone; the holes kept only where the part fits better.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fitCircle, hasBore, scanHoles, drillScanHoles } from '../src/scanholes.js'
+import { closedRound, fitCircle, hasBore, scanHoles, drillScanHoles } from '../src/scanholes.js'
 
 const cloudOf = (pts) => ({ positions: Float32Array.from(pts.flatMap((p) => p.slice(0, 3))), normals: Float32Array.from(pts.flatMap((p) => p.slice(3))), count: pts.length })
 
@@ -63,6 +63,39 @@ test('holes found in any direction, once each, with the depth the scan shows; fl
   assert.ok(Math.abs(Math.abs(cross.dir[0]) - Math.sin((17 * Math.PI) / 180)) < 0.02, `${cross.dir}`)
   assert.ok(Math.abs(cross.start[2] - 20) < 0.05)
   assert.deepEqual(scanHoles(null), [])
+})
+
+test('a groove open on one side is no hole; a hole seen in part is, round or closed at some depth', () => {
+  // Two thirds of a wall, 12 deep: exactly round (a hole seen from one side).
+  const arc = (pts, from, to, r = () => 3.6, at = [0, 0]) => {
+    for (let z = from; z <= to; z += 0.25) for (let a = 0; a < 250; a += 4) {
+      const t = (a * Math.PI) / 180
+      pts.push([at[0] + r(t) * Math.cos(t), at[1] + r(t) * Math.sin(t), z, -Math.cos(t), -Math.sin(t), 0])
+    }
+  }
+  const seen = []
+  arc(seen, 0, 12)
+  assert.equal(scanHoles(cloudOf(seen)).length, 1)
+  // The same wall no circle: a groove between teeth.
+  const groove = []
+  arc(groove, 0, 12, (t) => 3.6 + 0.26 * Math.sin(3 * t))
+  assert.equal(scanHoles(cloudOf(groove)).length, 0)
+  // And with a ring all round at its mouth: a hole, however worn the rest.
+  const worn = []
+  arc(worn, 3, 12, (t) => 3.6 + 0.26 * Math.sin(3 * t))
+  wall(worn, [0, 0, 0], [0, 0, 1], 3.6, 0, 3)
+  assert.equal(scanHoles(cloudOf(worn)).length, 1)
+})
+
+test('how much of a slice of a wall is there', () => {
+  const ring = []
+  wall(ring, [0, 0, 1], [0, 0, 1], 2, 0, 0.5)
+  const hole = { start: [0, 0, 0], end: [0, 0, 10], radius: 2 }
+  assert.equal(closedRound(cloudOf(ring), hole), 1)
+  const half = closedRound(cloudOf(ring.filter(([x]) => x > 0)), hole)
+  assert.ok(half > 0.4 && half < 0.6, `${half}`)
+  // Points that face out of it are no wall of it.
+  assert.equal(closedRound(cloudOf(ring.map((p) => [...p.slice(0, 3), ...p.slice(3).map((v) => -v)])), hole), 0)
 })
 
 test('a bore the body has already is told by its face: radius, axis and place', () => {

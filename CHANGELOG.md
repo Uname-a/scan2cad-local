@@ -20,6 +20,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
     profiles.
   - The CAD scripts name the gear with its numbers for the program's own gear
     tool; the STEP has it.
+  - Grooves between teeth are no longer drilled as holes. On any part, a hole
+    read off the scan must be whole or nearly round, or close all the way
+    round at some depth: four false ones on the Artec gear are gone, and the
+    other parts and scans tried keep every hole they had.
   - On a made scan of a spur gear with two damaged teeth: module 2 at 20° read
     back, tip Ø52.03 (52 true), root Ø42.97 (43), 98.6 % of the scan within
     ±0.1 mm. On Artec's helical gear scan: 48 % within ±0.1 mm and 77 % within

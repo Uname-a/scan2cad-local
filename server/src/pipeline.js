@@ -17,7 +17,7 @@ import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { mirrorPart } from './mirror.js'
-import { gearFaces, gearFields, gearsOnBest, gearTurn, onTeeth, readGears } from './gears.js'
+import { gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
 import { draftWalls } from './walldraft.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, sketchPatternItems, surfaceBody } from './details.js'
@@ -2251,7 +2251,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (unsnapped.length) result.warnings?.push(`${unsnapped.length} face${unsnapped.length === 1 ? ' was' : 's were'} left as fitted, within ±${SNAP_DEG}° of square, parallel or a standard angle: snapping ${unsnapped.length === 1 ? 'it' : 'them'} would have moved the part more than ±${T} mm off the scan.`)
 
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
-  const holesSeen = scan.read && !beyond && !signal?.aborted ? (await scan.scanHoles()).filter((h) => !Array.isArray(h.at) || !teethAt()(h.at)) : []
+  const holesSeen = scan.read && !beyond && !signal?.aborted ? holesOffTeeth(await scan.scanHoles(), gearsMade ? gearsMade.made.map((m) => m.gear) : []) : []
   if (holesSeen.length) result.profile.holes = await drillScanHoles({ holes: holesSeen, body: bodyName, T, withinT: pick.withinT, tryCall, log })
   // Circles of the kept sketches that repeat — a bolt circle, a row, a grid — made an exact pattern where the part fits as well (details.js).
   if (!beyond && !signal?.aborted) {

@@ -105,6 +105,12 @@ export const onTeeth = (gears) => (p) =>
     return h >= g.from - 0.3 && h <= g.to + 0.3 && out >= g.rootDiameter / 2 - 1
   })
 
+/** The holes that do not lie on a gear's teeth (onTeeth): by the middle of each, its wall seen from `start` to `end`. */
+export function holesOffTeeth(holes, gears) {
+  const on = onTeeth(gears)
+  return holes.filter((h) => !on(h.start.map((v, k) => (v + h.end[k]) / 2)))
+}
+
 /** A gear's numbers in words: "34 teeth, module 2.25, 14.5°, 29.32° right hand, shift 1.364". */
 export function gearWords(g) {
   const hand = Math.abs(g.helixDeg) < 0.05 ? 'spur' : `${Math.abs(g.helixDeg).toFixed(2)}° ${g.helixDeg > 0 ? 'right' : 'left'} hand`

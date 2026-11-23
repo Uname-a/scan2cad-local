@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, onTeeth, readGears } from '../src/gears.js'
+import { gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, readGears } from '../src/gears.js'
 import { gearLine, scriptPlan } from '../src/cadscript.js'
 
 /** A gear as scan.gear answers it. */
@@ -162,6 +162,12 @@ test('a gear’s axis as the turned axis, and what lies on its teeth', () => {
   assert.equal(on([45, 0, 15]), true)
   assert.equal(on([30, 0, 15]), false)
   assert.equal(on([45, 0, 25]), false)
+  // Holes as scanholes.js gives them: one along a tooth space, one in the web, one through the hub's side.
+  const hole = (start, end) => ({ dir: [0, 0, 1], start, end, radius: 1 })
+  const web = hole([33, 0, 9], [33, 0, 22])
+  const side = hole([24, 0, 30], [31, 0, 30])
+  assert.deepEqual(holesOffTeeth([hole([3.8, 42.8, 9], [3.8, 42.8, 22]), web, side], [GEAR]), [web, side])
+  assert.deepEqual(holesOffTeeth([web], []), [web])
 })
 
 test('a gear’s ends on the scan’s faces, its band cleared past an end only where nothing larger stands beyond', async () => {

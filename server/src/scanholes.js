@@ -12,7 +12,9 @@
 // within a few degrees of one: the run's axes are the part's); along each,
 // where many pairs agree on a centre there is a hole. Each is fitted again
 // on every point of its wall, kept when the wall goes most of the way round,
-// and given the depth the scan shows it.
+// and given the depth the scan shows it. A wall that closes round at no depth
+// may be a hole seen from one side, or a groove open on one (between two of a
+// gear's teeth): it is kept only where what there is of it is round.
 
 import { compareScore } from './profile.js'
 
@@ -168,6 +170,44 @@ export function holeDirections(pts, { near = 3, seeds = 15000, pairs = 6, minR =
   return out
 }
 
+/** A wall closes round where this much of a slice of its depth is there. On
+ *  real scans every hole that had a ring at all had one all round at some
+ *  depth, however much of the rest was missing; the grooves between the Artec
+ *  gear's helical teeth reached 0.67. */
+const CLOSED = 0.9
+const SLICES = 5
+const SLICE_BINS = 18
+/** Else it must lie this near a circle (of its radius, or mm): those grooves
+ *  lay 0.046 to 0.119 of theirs off, a hole seen in part 0.024. */
+const ROUND = 0.03
+const ROUND_MM = 0.04
+
+/** The most of any one slice of a hole's depth whose wall is there, 0 to 1, by all the cloud's points: the thinned ones leave gaps in a small wall's ring. */
+export function closedRound(cloud, { start, end, radius }) {
+  const d = unit(end.map((v, k) => v - start[k]))
+  if (!d) return 0
+  const [e1, e2] = basisOf(d)
+  const span = Math.hypot(...end.map((v, k) => v - start[k]))
+  const band = Math.max(0.25, 0.12 * radius)
+  const slices = Array.from({ length: SLICES }, () => new Set())
+  for (let i = 0; i < cloud.count; i++) {
+    const p = [0, 1, 2].map((k) => cloud.positions[3 * i + k] - start[k])
+    const t = dot(p, d)
+    if (t < 0 || t > span) continue
+    const x = dot(p, e1)
+    const y = dot(p, e2)
+    const r = Math.hypot(x, y)
+    if (r < 1e-6 || Math.abs(r - radius) > band) continue
+    const n = [0, 1, 2].map((k) => cloud.normals[3 * i + k])
+    if (-(dot(n, e1) * x + dot(n, e2) * y) / r < 0.8) continue
+    slices[Math.min(SLICES - 1, Math.floor((t / span) * SLICES))].add(Math.floor(((Math.atan2(y, x) + Math.PI) / (2 * Math.PI)) * SLICE_BINS) % SLICE_BINS)
+  }
+  return Math.max(...slices.map((b) => b.size)) / SLICE_BINS
+}
+
+/** Whether a hole is one, by its wall: whole, round, or closed round at some depth; else it is a groove, open on one side. */
+const isHole = (cloud, h) => h.cover >= CLOSED || h.rms <= Math.max(ROUND_MM, ROUND * h.radius) || closedRound(cloud, h) >= CLOSED
+
 /**
  * The round holes square to one direction. Returns [{ dir, axisPoint (on
  * the axis, where it crosses the plane through the origin), radius, from,
@@ -290,7 +330,7 @@ export function scanHoles(cloud, { maxPoints = 60000, ...opts } = {}) {
     if (kept.some((k) => Math.abs(dot(k.dir, h.dir)) > Math.cos((15 * Math.PI) / 180) && off(k, mid(h)) < k.radius && off(h, mid(k)) < h.radius)) continue
     kept.push(h)
   }
-  return kept.sort((x, y) => y.points - x.points)
+  return kept.filter((h) => isHole(cloud, h)).sort((x, y) => y.points - x.points)
 }
 
 /** Whether the body already has a bore on the hole's axis: a cylinder face of its radius, square to the same axis, through its line. */

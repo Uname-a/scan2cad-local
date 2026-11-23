@@ -14,7 +14,7 @@
 // its millimetres per file unit.
 
 import crypto from 'node:crypto'
-import { toFile, toRun } from './hints.js'
+import { inMm, toFile, toRun } from './hints.js'
 
 export const MAX_CALIPERS = 6
 export const WHATS = ['distance', 'x', 'y', 'z', 'diameter']
@@ -58,8 +58,8 @@ export function calipersInRun(list, frame) {
 }
 
 /** The readings as scan_scale references: the points in the file's frame scaled to mm, as the scan lies after opening. */
-export function caliperReferences(list, mmPerUnit = 1) {
-  return (list ?? []).map((c) => ({ points: [c.a.map((x) => x * mmPerUnit), c.b.map((x) => x * mmPerUnit)], true: c.true }))
+export function caliperReferences(list, mmPerUnit = 1, stretch = null) {
+  return (list ?? []).map((c) => ({ points: [inMm(c.a, mmPerUnit, stretch), inMm(c.b, mmPerUnit, stretch)], true: c.true }))
 }
 
 const WORDS = { distance: 'a distance', x: 'across X', y: 'across Y', z: 'across Z', diameter: 'a diameter' }

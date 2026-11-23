@@ -91,6 +91,7 @@
         <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
         <label class="row check"><input type="checkbox" id="next-pieces"> <span>These scans are one part, scanned in pieces: merge them <small class="dim">(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)</small></span></label>
         <label class="row check"><input type="checkbox" id="next-frame"> <span>Keep the scanner's coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></span></label>
+        <label id="next-cal-wrap" hidden>Scanner calibration <select id="next-cal"><option value="none">None</option></select></label>
         <label>Units of the file <select id="next-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
       </div>
       <label id="next-spray-wrap" class="eng">Scanning spray, mm thick <input id="next-spray" type="number" step="0.005" min="0" max="0.2" placeholder="none"> <small class="dim">The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).</small></label>
@@ -467,6 +468,7 @@
       <button type="button" role="tab" data-tab="report" aria-selected="false">Report</button>
       <button type="button" role="tab" data-tab="engine" class="eng" aria-selected="false">Engine</button>
       <button type="button" role="tab" data-tab="view" class="eng" aria-selected="false">3D view</button>
+      <button type="button" role="tab" data-tab="scanner" class="eng" aria-selected="false">Scanner</button>
       <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
       <button type="button" role="tab" data-tab="updates" aria-selected="false" hidden>Updates</button>
     </div>
@@ -623,6 +625,54 @@
       <table class="keys small" id="s-mouse-keys"></table>
       <p class="dim small" id="s-mouse-note"></p>
       <p class="dim small">Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.</p>
+    </section>
+
+    <section data-pane="scanner" role="tabpanel" hidden>
+      <p class="dim">A scanner may read a little long or short, the same on every part. Print the calibration part, measure it with calipers and scan it: the app works out the scanner's error and takes it out of later scans.</p>
+      <div id="cal-kept" hidden>
+        <h3>Calibrations</h3>
+        <label>New scans are corrected by <select id="cal-use"><option value="">None</option></select></label>
+        <ul id="cal-list" class="cal-list small"></ul>
+      </div>
+      <h3>1 · Print the part</h3>
+      <p class="small">As it lies, at 100 %, without supports. It is 126 × 106 × 78 mm.</p>
+      <div class="row"><a class="btn" href="/api/calibration/part.3mf" download="scanner-calibration-part.3mf">Save the 3MF</a> <a class="btn" href="/api/calibration/part.stl" download="scanner-calibration-part.stl">Save the STL</a></div>
+      <h3>2 · Measure it with calipers</h3>
+      <svg class="cal-pic" viewBox="0 0 420 190" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="1.2">
+          <path d="M30 40h168v141.3H30zM51.3 61.3h125.4v98.7H51.3z"/>
+          <path d="M30 40h21.3v21.3H30zM176.7 40H198v21.3h-21.3zM30 160h21.3v21.3H30zM176.7 160H198v21.3h-21.3zM103.3 40h21.4v21.3h-21.4zM103.3 160h21.4v21.3h-21.4zM176.7 100H198v21.3h-21.3z"/>
+          <path fill="currentColor" fill-opacity=".18" d="M30 100h21.3v21.3H30z"/>
+          <circle cx="40.6" cy="50.6" r="9"/><circle cx="187.3" cy="50.6" r="9"/><circle cx="40.6" cy="170.6" r="9"/><circle cx="187.3" cy="170.6" r="9"/><circle cx="114" cy="50.6" r="9"/><circle cx="114" cy="170.6" r="9"/><circle cx="187.3" cy="110.6" r="9"/>
+          <path d="M262 170.6h140v10.7H262z"/><path fill="currentColor" fill-opacity=".18" d="M321 77.3h21.3v93.3H321z"/><path d="M262 133.3h21.3v37.3H262zM380.7 144h21.3v26.6h-21.3z"/><circle cx="272.6" cy="120" r="10.6"/><circle cx="391.3" cy="130.6" r="10.6"/>
+        </g>
+        <g class="cal-dims" fill="none" stroke="currentColor" stroke-width="1"><path d="M30 24h168M30 18v12M198 18v12M30 32h21.3M30 29v6M51.3 29v6M232 40v141.3M226 40h12M226 181.3h12M204 160v21.3M201 160h6M201 181.3h6M358 77.3v104M352 77.3h12M352 181.3h12M252 170.6v10.7M248 170.6h8M248 181.3h8"/></g>
+        <g class="cal-dims" fill="currentColor" font-size="12" data-i18n-skip><text x="110" y="18">X</text><text x="54" y="37">WX</text><text x="238" y="114">Y</text><text x="208" y="156">WY</text><text x="366" y="132">Z</text><text x="249" y="165">T</text></g>
+      </svg>
+      <div class="cal-readings">
+        <label><span><b data-i18n-skip>X</b> <span>Across the two posts at the ends of a long side</span></span><input id="cal-x" inputmode="decimal" placeholder="126" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>WX</b> <span>One of those posts, the same way</span></span><input id="cal-wx" inputmode="decimal" placeholder="16" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>Y</b> <span>Across the two posts at the ends of a short side</span></span><input id="cal-y" inputmode="decimal" placeholder="106" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>WY</b> <span>One of those posts, the same way</span></span><input id="cal-wy" inputmode="decimal" placeholder="16" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>Z</b> <span>From the underside to the flat top of the tower</span></span><input id="cal-z" inputmode="decimal" placeholder="78" data-i18n-skip></label>
+        <label><span><b data-i18n-skip>T</b> <span>The thickness of the frame</span></span><input id="cal-t" inputmode="decimal" placeholder="8" data-i18n-skip></label>
+      </div>
+      <p class="dim small">In millimetres, to 0.01; X and Y above the first layer. What the printer got wrong is in these readings, so it does not count against the scanner.</p>
+      <h3>3 · Scan it</h3>
+      <p class="small">From all sides, so every ball is seen. Lay it square to the scanner's axes if each axis is to have a scale of its own.</p>
+      <div class="row"><button type="button" id="cal-pick" class="ghost">Choose the scan…</button> <span id="cal-file-name" class="dim"></span></div>
+      <input type="file" id="cal-file" accept=".stl,.ply,.obj,.3mf,.asc,.xyz,.pts,.pcd,.ptx,.txt,.las,.laz,.e57" hidden>
+      <div class="row"><button type="button" id="cal-go" class="primary">Work out the calibration</button> <span id="cal-busy" class="dim" role="status" hidden>Reading the scan…</span></div>
+      <p class="small bad-text" id="cal-error" role="alert" hidden></p>
+      <div id="cal-result" role="status" hidden>
+        <p><b id="cal-factors"></b></p>
+        <ul id="cal-notes" class="small"></ul>
+        <div class="two">
+          <label>Apply <select id="cal-apply"></select></label>
+          <label>Scanner's name <input id="cal-name" maxlength="60" placeholder="e.g. MetroY, 0.1 mm mode"></label>
+        </div>
+        <button type="button" id="cal-save" class="primary">Save the calibration</button>
+      </div>
     </section>
 
     <section data-pane="storage" role="tabpanel" hidden>

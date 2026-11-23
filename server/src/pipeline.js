@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
-import { checkStlApart, closeCloudApart, cloudToSplatsApart } from './cloudwork.js'
+import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
 import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, profileCombos, regionPicks, slabExtent, snapSummary, solidRegions } from './profile.js'
 import { snapLog, snapPart, snapSketch } from './snap.js'
 import { sweepBars } from './bars.js'
@@ -27,6 +27,8 @@ import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
+import { appliedCalibration, calibrationStep } from './calibration.js'
+import { stretchCloud } from './scanfile.js'
 import { referenceOf, placeOnReference, inspectVerdict } from './inspect.js'
 import { readRegions, regionsNote } from './regions.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
@@ -296,6 +298,16 @@ function removeCloudMade(inputDir) {
   return made
 }
 
+/** What a scan corrected per axis (calibration.js) is called beside it, and the folder of its other pieces. */
+const CALIBRATED = 's2c-calibrated-'
+
+/** The corrected copies a run made of its scans, gone: the engine holds what it opened. */
+function removeCalibrated(dir) {
+  const input = path.join(dir, 'input')
+  for (const f of fs.existsSync(input) ? fs.readdirSync(input) : []) if (f.startsWith(CALIBRATED)) fs.rmSync(path.join(input, f), { force: true })
+  fs.rmSync(path.join(dir, CALIBRATED), { recursive: true, force: true })
+}
+
 async function runJob(job, ctx) {
   const { engine, settings, log, stage, signal } = ctx
   const event = ctx.event ?? (() => {})
@@ -351,6 +363,7 @@ async function runJob(job, ctx) {
   // Triangles an earlier run made from a point cloud and did not get to remove (the app was
   // stopped partway): the cloud is meshed again, and they are not taken for a mesh the user dropped.
   removeCloudMade(inputDir)
+  removeCalibrated(job.dir)
   const files = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
   // A STEP beside the scan is the part as drawn: the scan is checked against it, not modelled (inspect.js).
   const ref = job.inspect === false ? null : referenceOf(files, (f) => fs.statSync(f).size)
@@ -376,6 +389,43 @@ async function runJob(job, ctx) {
   if (!scanFile) throw new Error('No scan in the job: drop an STL, PLY, OBJ or 3MF exported from Revo Scan.')
   result.scanFile = path.basename(scanFile)
   log(`Scan: ${result.scanFile}`)
+
+  // The scanner's own scale error (calibration.js): a scale per axis goes into a copy of the files, before
+  // anything opens them; one scale for every direction goes in with scan_scale, once the scan is whole.
+  if (job.calibrationMissing) result.warnings.push('The scanner calibration chosen for this scan is no longer in Settings: the scan is at the size the file says.')
+  let calibration = job.calibration ?? null
+  if (calibration && /\.(step|stp)$/i.test(scanFile)) {
+    log('A STEP is a drawing, not a scan: no scanner calibration applied')
+    calibration = null
+  }
+  let stretch = null
+  if (calibration?.apply === 'axes') {
+    const k = calibration.axes.factors
+    const made = async (file, i) => {
+      // The scan's copy beside the scan: the engine keeps its work folder where the scan it opened lies. A piece's keeps its name.
+      const out = i ? path.join(job.dir, CALIBRATED, String(i), path.basename(file)) : path.join(inputDir, `${CALIBRATED}${path.basename(file)}`)
+      await stretchScanApart(file, out, k, { signal })
+      return out
+    }
+    try {
+      if (cloud) {
+        fs.renameSync(await made(cloud.file, 0), cloud.file)
+        stretchCloud(cloud.data, k)
+        const b = cloud.bounds
+        if (b) cloud.bounds = Object.fromEntries(Object.entries(b).map(([n, v]) => [n, v.map((x, i) => x * k[i])]))
+      } else if (pieces.length > 1) {
+        const all = []
+        for (const [i, f] of pieces.entries()) all.push(await made(f, i))
+        pieces.splice(0, pieces.length, ...all)
+        scanFile = pieces[0]
+      } else scanFile = await made(scanFile, 0)
+      stretch = k
+    } catch (err) {
+      if (err.code === 'cancelled' || signal?.aborted) throw err
+      result.warnings.push(`The scanner calibration "${calibration.name}" could not be applied (${err.message}): the scan is at the size the file says.`)
+      calibration = null
+    }
+  }
 
   // ---- engine
   stage('engine', 5)
@@ -452,7 +502,7 @@ async function runJob(job, ctx) {
   // the file's units stand for mmPer millimetres: the cut areas and the run's frame follow the scale.
   let mmPer = MM_PER[units.units] ?? 1
   if (job.calipers?.length) {
-    const r = await tryCall('scan_scale', { references: caliperReferences(job.calipers, mmPer) })
+    const r = await tryCall('scan_scale', { references: caliperReferences(job.calipers, mmPer, stretch) })
     const told = r ? describeScale(r.json, job.calipers) : null
     if (told) {
       mmPer *= told.factor
@@ -463,6 +513,28 @@ async function runJob(job, ctx) {
       if (result.scan && told.size?.after) result.scan = { ...result.scan, size: told.size.after }
     } else result.warnings.push('The scan could not be scaled from the caliper readings: it is at the size the file says. Check the readings in Measure.')
   }
+  // One scale from the scanner's calibration: the calipers' own, taken on this very part, goes before it.
+  if (calibration) {
+    let applied = Boolean(stretch)
+    if (!stretch && !result.scaled) {
+      const factor = calibration.uniform.factor
+      const r = await tryCall('scan_scale', { factor })
+      if (r) {
+        applied = true
+        mmPer *= factor
+        if (result.scan && r.json?.size?.after) result.scan = { ...result.scan, size: r.json.size.after }
+      } else result.warnings.push(`The scanner calibration "${calibration.name}" could not be applied: the scan is at the size the file says.`)
+    }
+    if (applied || result.scaled) {
+      result.calibration = appliedCalibration(calibration, { calipers: Boolean(result.scaled) })
+      if (applied) {
+        const told = calibrationStep(result.calibration)
+        result.prep.push(told)
+        log(`Calibration: ${told.step}`)
+      } else log(`Calibration: "${calibration.name}" left out, the caliper readings set the scale`)
+    }
+  }
+  removeCalibrated(job.dir)
 
   // ---- inspect
   stage('inspect', 12)
@@ -478,7 +550,7 @@ async function runJob(job, ctx) {
   // The areas the person said to ignore (hints.js): cut out first, so nothing
   // after reads them as part. The scan is in its file's frame until aligned.
   const ignored = []
-  for (const g of ignoreRegions(job.hints, mmPer)) {
+  for (const g of ignoreRegions(job.hints, mmPer, stretch)) {
     const cut = await tryCall('mesh_delete_marked', { region: { sphere: g.sphere } }, { quiet: true })
     if (cut) ignored.push(g.id)
   }
@@ -580,7 +652,7 @@ async function runJob(job, ctx) {
   }
   // Where the file's coordinates now lie (hints.js): the hints, placed in any
   // earlier run's axes, follow the part into these.
-  result.frame = frameOf(pose, mmPer)
+  result.frame = frameOf(pose, mmPer, stretch)
   result.hints = hintsInRun(job.hints, result.frame).map((h) => ({ ...h, used: h.kind === 'ignore' ? ignored.includes(h.id) : null }))
   // Keep only the scan inside the box (Prepare the scan), in these axes: a turntable, putty or the table cut away.
   const box = boxInRun(job.prepare, result.frame)
@@ -1246,7 +1318,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   if (!result.frame) return false
   const now = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan?.appliedAlignment
   if (!now) return false
-  const f = frameOf({ appliedAlignment: now }, result.frame.mmPerUnit)
+  const f = frameOf({ appliedAlignment: now }, result.frame.mmPerUnit, result.frame.stretch)
   const moved = f.rotation.some((r, i) => Math.abs(r - result.frame.rotation[i]) > 1e-5) || f.translation.some((t, i) => Math.abs(t - result.frame.translation[i]) > 1e-4)
   if (!moved) return false
   result.frame = f

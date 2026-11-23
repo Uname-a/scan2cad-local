@@ -12,6 +12,7 @@ import { keyAction, MOUSE_STYLES, styleName } from './navstyles.js'
 import { t, tn, mark, loadLanguage, translatePage, pickLanguage, LANGUAGES } from './i18n.js'
 import { ask, notify, fail, menu } from './ui.js'
 import { initChoices, refreshCost, renderPresets, nextDetails, resetDetails, renderJob as renderRunChoices, fillSettings as fillChoices, settingsPatch } from './choices.js'
+import { initCalibration, renderCalibrations } from './calibration.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -1266,6 +1267,7 @@ let state = null
 let selected = null
 let detail = null
 // Choices before and around a run (choices.js): the cost, presets, building again with another model, comparing runs.
+initCalibration({ api, state: () => state, refresh: () => refresh() })
 initChoices({ api, state: () => state, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
 
 async function api(path, opts = {}) {
@@ -1306,6 +1308,7 @@ async function refresh() {
   $('#settings-damaged').hidden = !dmg
   $('#settings-damaged').textContent = dmg ? t('Your settings file could not be read, so the defaults are in use and your API keys need entering again. The old file was kept as {file}.', { file: dmg.file }) : ''
   renderPresets()
+  renderCalibrations()
   refreshCost()
 }
 
@@ -2189,6 +2192,8 @@ function renderDetail() {
   // The part's whole spend, over every run and change.
   if (job.spent?.runs > 1) st.push(stat(t('model cost in all, {runs} runs and changes', { runs: job.spent.runs }), job.spent.costKnown ? `$${job.spent.cost.toFixed(2)}` : t('at least ${cost}', { cost: job.spent.cost.toFixed(2) })))
   if (job.status === 'changed') st.push(stat(t('changed after the build'), tn(result?.edits?.length ?? 0, '{n} change', '{n} changes')))
+  // The scanner's error taken out of the scan (server calibration.js); the calipers' own scale goes before it.
+  if (result?.calibration && !result.calibration.calipers) st.push(stat(t('scanner calibration'), result.calibration.name))
   $('#d-stats').innerHTML = st.join('')
   $('#d-stats').hidden = !st.length
   // Scan check warnings (scancheck.js): what in the scan itself may lead the model wrong, said before it models.

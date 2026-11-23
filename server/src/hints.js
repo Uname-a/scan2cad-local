@@ -7,7 +7,8 @@
 // file's own coordinates (its units, before any alignment), so it stays on
 // the same spot when the part is run again in other axes or units. A run's
 // frame is the alignment the engine applied (p ↦ R·p + t, R row-major, mm)
-// and the millimetres per file unit.
+// and the millimetres per file unit, with a factor per axis of the file where
+// a scanner calibration scales each on its own (calibration.js).
 
 import crypto from 'node:crypto'
 
@@ -16,16 +17,20 @@ export const MAX_HINTS = 40
 const AXIS = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }
 const IGNORE_RADIUS = { min: 0.5, max: 60, default: 4 }
 
-/** The frame a run leaves: from align_auto's or align_datum's answer (the whole alignment), and the units. */
-export function frameOf(alignAnswer, mmPerUnit = 1) {
+/** The frame a run leaves: from align_auto's or align_datum's answer (the whole alignment), the units, and the calibration's factor per axis (null for none). */
+export function frameOf(alignAnswer, mmPerUnit = 1, stretch = null) {
   const a = alignAnswer?.appliedAlignment ?? alignAnswer?.applied ?? null
   const ok = a && Array.isArray(a.rotation) && a.rotation.length === 9 && Array.isArray(a.translation) && a.translation.length === 3
   return {
     rotation: ok ? a.rotation.map(Number) : [1, 0, 0, 0, 1, 0, 0, 0, 1],
     translation: ok ? a.translation.map(Number) : [0, 0, 0],
     mmPerUnit: Number(mmPerUnit) > 0 ? Number(mmPerUnit) : 1,
+    ...(stretch ? { stretch: stretch.map(Number) } : {}),
   }
 }
+
+/** A point in the file's coordinates in mm, as the scan lies before it is aligned. */
+export const inMm = (q, mmPerUnit = 1, stretch = null) => [0, 1, 2].map((i) => q[i] * mmPerUnit * (stretch?.[i] ?? 1))
 
 const rot = (r, v) => [0, 1, 2].map((i) => r[3 * i] * v[0] + r[3 * i + 1] * v[1] + r[3 * i + 2] * v[2])
 const rotT = (r, v) => [0, 1, 2].map((i) => r[i] * v[0] + r[3 + i] * v[1] + r[6 + i] * v[2])
@@ -34,12 +39,12 @@ const round = (v, d = 4) => v.map((x) => Number(x.toFixed(d)))
 /** A point in the run's axes (mm) → the file's coordinates (its units). */
 export function toFile(p, frame) {
   const q = rotT(frame.rotation, [0, 1, 2].map((i) => p[i] - frame.translation[i]))
-  return q.map((x) => x / frame.mmPerUnit)
+  return q.map((x, i) => x / frame.mmPerUnit / (frame.stretch?.[i] ?? 1))
 }
 
 /** A point in the file's coordinates → the run's axes (mm). */
 export function toRun(q, frame) {
-  const m = rot(frame.rotation, q.map((x) => x * frame.mmPerUnit))
+  const m = rot(frame.rotation, inMm(q, frame.mmPerUnit, frame.stretch))
   return m.map((x, i) => x + frame.translation[i])
 }
 
@@ -100,8 +105,8 @@ export function hintFacts(inRun) {
 }
 
 /** Ignore areas as engine regions in the file's frame scaled to mm — the frame the scan is in before alignment. */
-export function ignoreRegions(hints, mmPerUnit = 1) {
-  return (hints ?? []).filter((h) => h.kind === 'ignore').map((h) => ({ id: h.id, sphere: { center: round(h.at.map((x) => x * mmPerUnit)), radius: h.radius } }))
+export function ignoreRegions(hints, mmPerUnit = 1, stretch = null) {
+  return (hints ?? []).filter((h) => h.kind === 'ignore').map((h) => ({ id: h.id, sphere: { center: round(inMm(h.at, mmPerUnit, stretch)), radius: h.radius } }))
 }
 
 /** A short line per hint, for the report. */

@@ -11,6 +11,8 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { cloudToSplats } from './pointcloud.js'
 import { closeCloud, writeMeshStl } from './closecloud.js'
 import { checkStl } from './verify.js'
+import { scanPoints, stretchScan } from './scanfile.js'
+import { measureCalibration } from './calibration.js'
 
 const TASKS = {
   splats: ({ input, outFile, maxPoints }, log) => {
@@ -23,6 +25,11 @@ const TASKS = {
     return { result: { triangles: closed.triangles.length / 3, cell: closed.cell, spacing: closed.spacing, inferredArea: closed.inferredArea } }
   },
   check: ({ file }) => ({ result: checkStl(file) }),
+  stretch: ({ src, dst, factors }) => {
+    stretchScan(src, dst, factors)
+    return { result: true }
+  },
+  calibrate: ({ file, mmPerUnit, readings }) => ({ result: measureCalibration(scanPoints(file).map((v) => v * mmPerUnit), readings) }),
 }
 
 /** One task in a worker of its own; its log lines passed on as they come. Cancelling stops the worker. */
@@ -44,7 +51,7 @@ function apart(task, args, { log = () => {}, signal, transfer = [] } = {}) {
     signal?.addEventListener('abort', onAbort, { once: true })
     w.on('message', (m) => {
       if (m.log !== undefined) log(m.log)
-      else if (m.error !== undefined) settle(reject, new Error(m.error))
+      else if (m.error !== undefined) settle(reject, Object.assign(new Error(m.error), m.code ? { code: m.code } : {}))
       else settle(resolve, m.result)
     })
     w.once('error', (err) => settle(reject, err))
@@ -65,12 +72,18 @@ export const closeCloudApart = (data, file, { signal } = {}) => apart('close', {
 /** checkStl (verify.js), off the service's thread. */
 export const checkStlApart = (file, { signal } = {}) => apart('check', { file }, { signal })
 
+/** stretchScan (scanfile.js), off the service's thread. */
+export const stretchScanApart = (src, dst, factors, { signal } = {}) => apart('stretch', { src, dst, factors }, { signal })
+
+/** The calibration part's scan read (calibration.js measureCalibration), off the service's thread. */
+export const calibrateApart = (file, mmPerUnit, readings, { signal } = {}) => apart('calibrate', { file, mmPerUnit, readings }, { signal })
+
 // Run as that worker.
 if (!isMainThread && workerData?.cloudTask) {
   try {
     const { result, transfer } = TASKS[workerData.cloudTask](workerData.args, (line) => parentPort.postMessage({ log: line }))
     parentPort.postMessage({ result }, [...new Set(transfer ?? [])])
   } catch (err) {
-    parentPort.postMessage({ error: err.message })
+    parentPort.postMessage({ error: err.message, code: err.code })
   }
 }

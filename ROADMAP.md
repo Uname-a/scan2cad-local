@@ -136,7 +136,18 @@ agent tools and the command line. Nothing is taken out of Engineer.
   calibration part, for a 3D scanner: print it, measure it, scan it; the app
   works out the scanner's scale error and corrects later scans from it, per
   scanner. A known artifact is the one way to catch a scanner that reads 0.3 %
-  long.
+  long. **Done (23 November):** Settings → Scanner: the part to print
+  (calpart.js), its scan read with six caliper readings into one scale, or a
+  scale per axis of the scan's file where the axes differ by more than their
+  uncertainty (calibration.js); kept per scanner with its date, and applied
+  by `scan_scale` or on a copy of the file (scanfile.js), the frame carrying
+  it. A synthetic scan of the part 0.3 % long along X read ×0.996998,
+  1.000005, 1.000002 (±0.05 to 0.08 %): corrected, X is 0.0003 % off and Y and
+  Z within 0.0005 %. The sample plate, scanned turned and stretched so,
+  came out 80.11 × 50.08 × 6.05 mm uncorrected and 80.00 × 50.00 × 6.04
+  corrected, as from the true scan, 99.4 % within ±0.1 mm in both; 0.3 % long
+  all round, 80.24 × 50.15 × 6.06 and 80.00 × 50.00 × 6.04. Checked on
+  synthetic scans only: not yet printed, measured and scanned.
 - **B3 · Inspect against a drawing or a CAD part · Both · M · P1.** Drop a
   STEP beside the scan (or after): the scan is aligned to it and coloured by
   deviation, with a pass or fail per tolerance (QuickSurface alignment, Design X
@@ -285,7 +296,7 @@ already answers, and what it does not is in the list above.
 | Live deviation while modelling | yes | yes | yes | against the photo | after each build (C3) |
 | History into another CAD | LiveTransfer | native files | Parasolid | — | FreeCAD, Fusion scripts (D1) |
 | Check against a CAD part | yes | yes | Revo Measure | — | no (B3) |
-| Scale from calipers, calibration | — | — | — | yes | no (B1, B2) |
+| Scale from calipers, calibration | — | — | — | yes | yes |
 | AI modelling, your own agent | — | AI surfacing | announced | assistant | yes |
 | Local, no subscription | perpetual, costly | licence | licence | self-hosted | yes |
 | IGES | yes | yes | yes | — | on hold |
@@ -307,7 +318,7 @@ against the program itself before relying on it.
    calibration, B4 brush, B5 plain-words scan advice, C3 live deviation, C4
    sketch editor, C5 versions, C7 keyboard and several parts, D4 cutter DXF,
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
-   off), A3, B5, A4, and B6 and D2 (not yet run in Fusion) from phase 3.
+   off), A3, B5, A4, B2, and B6 and D2 (not yet run in Fusion) from phase 3.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
    D2 Fusion add-in, D5 scan2stl, D7 printers.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,

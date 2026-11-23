@@ -9,6 +9,7 @@
 
 import { t, tn } from './i18n.js'
 import { ask, notify, fail } from './ui.js'
+import { nextCalibration, resetCalibration } from './calibration.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -141,6 +142,7 @@ async function deletePreset() {
 export function nextDetails() {
   const out = { material: $('#next-material').value.trim(), process: $('#next-process').value.trim() }
   if ($('#next-preset').value) out.preset = $('#next-preset').value
+  if (nextCalibration()) out.calibration = nextCalibration()
   return out
 }
 
@@ -149,6 +151,7 @@ export function resetDetails() {
   $('#next-process').value = ''
   $('#next-preset').value = ''
   $('#next-preset-del').hidden = true
+  resetCalibration()
 }
 
 // ------------------------------------------------------------ the job on screen (F5, O10)

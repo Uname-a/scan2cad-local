@@ -7,6 +7,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Scanner calibration.** Settings → Scanner (Engineer) saves a part to
+  print, as a 3MF or STL: a frame of posts with seven balls at different
+  heights and a flat-topped tower. Measure it with calipers (six readings),
+  scan it, and choose the scan: the app finds the balls, works out the
+  scanner's error with its uncertainty, and keeps it under the scanner's
+  name and date. The printer's own errors are in the readings, so they do
+  not count against the scanner.
+  - One scale in every direction, unless the axes of the scan's file differ
+    by more than their uncertainty and the part lay square to them: then a
+    scale for each axis, which holds for a scanner that keeps its axes from
+    scan to scan. The page says which and why, and either can be chosen.
+  - New scans take the calibration set there, or the one picked under
+    "Details for the next scan". It is applied before anything is read off
+    the scan, and hints, boxes and caliper readings stay on their spots.
+    Caliper readings taken on the part itself go before one scale.
+  - The report, the inspection PDF and the results page say which
+    calibration was applied, its factors and their uncertainty.
 - **Check for updates, and betas.** Help → "Check for updates…" checks at
   once and says what it found: the latest version, a new one that is ready
   (with what changed, and a button to restart into it), or why it could not

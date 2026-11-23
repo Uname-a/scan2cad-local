@@ -45,6 +45,10 @@ import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
 import { jobDetails } from './presets.js'
 import { compareRuns, runFacts } from './compare.js'
 import { storageReport } from './storage.js'
+import { part3mfEntries, partStl } from './calpart.js'
+import { checkReadings, newCalibrationId } from './calibration.js'
+import { calibrateApart } from './cloudwork.js'
+import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentSession, agentSessions, mcpSetup } from './external.js'
 import { makeBundle } from './mcpb.js'
@@ -176,6 +180,12 @@ export function attachment(name) {
   return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`
 }
 
+/** A file made here, to save. */
+function sendFile(res, name, type, body) {
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length, 'Content-Disposition': attachment(name), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+  res.end(body)
+}
+
 /**
  * A request's JSON body. One that is not sent as application/json is refused (415): a page elsewhere can post
  * text/plain to the service without asking first, but not JSON (PLAN SEC-1). An empty body is {}.
@@ -283,6 +293,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
   }
   if (openInbox && settings.get().inbox.enabled) startInbox()
 
+  /** Calibrations read and not yet saved, by id: the last ten. */
+  const measuredCalibrations = new Map()
   const clients = new Set()
   const broadcast = (msg) => {
     const data = `data: ${JSON.stringify(msg)}\n\n`
@@ -535,6 +547,60 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         return res.end(logo.data)
       }
     }
+    // Scanner calibration (calibration.js): the part to print; its scan PUT with the caliper readings, read and answered
+    // with the scanner's error, kept a while for the person to save under a name; a calibration changed or removed.
+    if (p === '/api/calibration/part.stl' && m === 'GET') return sendFile(res, 'scanner-calibration-part.stl', 'model/stl', partStl())
+    if (p === '/api/calibration/part.3mf' && m === 'GET') return sendFile(res, 'scanner-calibration-part.3mf', 'model/3mf', zipFiles(part3mfEntries()))
+    const calScan = p.match(/^\/api\/calibration\/scan\/([^/]+)$/)
+    if (calScan && m === 'PUT') {
+      const name = path.basename(decodePart(calScan[1]))
+      if (!ACCEPTED_EXT.has(ext(name))) return send(res, 415, { error: `Not a scan file: ${name}` })
+      let readings
+      try {
+        readings = checkReadings(Object.fromEntries(url.searchParams))
+      } catch (err) {
+        // Answered before the scan is taken: the rest of it read and dropped.
+        req.resume()
+        return send(res, 400, { error: err.message })
+      }
+      if (Number(req.headers['content-length'] || 0) > maxUpload) return send(res, 413, { error: 'File too large' })
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-calibration-'))
+      try {
+        // A name of its own: the one given may be no name for a file here.
+        const file = path.join(dir, `scan.${ext(name)}`)
+        if ((await receiveUpload(req, res, file, path.join(dir, 'scan.part'), maxUpload)) === null) return
+        const units = UNITS.includes(url.searchParams.get('units')) ? url.searchParams.get('units') : null
+        const r = await calibrateApart(file, MM_PER[chooseUnits(file, units).units] ?? 1, readings)
+        const id = newCalibrationId()
+        measuredCalibrations.set(id, { ...r, id, created: new Date().toISOString() })
+        while (measuredCalibrations.size > 10) measuredCalibrations.delete(measuredCalibrations.keys().next().value)
+        return send(res, 200, measuredCalibrations.get(id))
+      } catch (err) {
+        return send(res, err.code === 'calibration' ? 400 : 422, { error: err.code === 'calibration' ? err.message : `The scan could not be read: ${err.message}` })
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    if (p === '/api/calibration' && m === 'POST') {
+      const b = await readJson(req)
+      const measured = measuredCalibrations.get(b.id)
+      if (!measured) return send(res, 404, { error: 'That reading is no longer held: work out the calibration again.' })
+      const { list } = settings.get().calibration
+      const name = typeof b.name === 'string' ? b.name : ''
+      settings.update({ calibration: { use: b.id, list: [...list, { ...measured, name, apply: b.apply === 'axes' ? 'axes' : 'uniform' }] } })
+      const saved = settings.get().calibration.list.find((c) => c.id === b.id)
+      if (!saved) return send(res, 400, { error: 'Give the scanner a name.' })
+      measuredCalibrations.delete(b.id)
+      return send(res, 200, saved)
+    }
+    const calOne = p.match(/^\/api\/calibration\/([\w-]+)$/)
+    if (calOne && (m === 'POST' || m === 'DELETE')) {
+      const { list } = settings.get().calibration
+      if (!list.some((c) => c.id === calOne[1])) return send(res, 404, { error: 'No such calibration' })
+      const b = m === 'POST' ? await readJson(req) : null
+      settings.update({ calibration: { list: m === 'DELETE' ? list.filter((c) => c.id !== calOne[1]) : list.map((c) => (c.id === calOne[1] ? { ...c, apply: b.apply === 'axes' ? 'axes' : 'uniform' } : c)) } })
+      return send(res, 200, settings.get().calibration)
+    }
     // What a part costs with a model, about, and this month's spend against its limit (cost.js, AUDIT F3).
     // ?provider=&model= for another model than Settings' (Run again with…); provider none: the built-in route.
     if (p === '/api/cost' && m === 'GET') {
@@ -669,12 +735,13 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       // A preset, and material and process over it (presets.js, AUDIT F4): the description and tolerance they make.
       const d = b.preset || b.material || b.process ? jobDetails(settings.get().presets, b) : null
       if (d) Object.assign(b, { description: d.description, tolerance: b.tolerance || d.tolerance })
-      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, purpose: typeof b.purpose === 'string' ? b.purpose : null }), d?.preset)))
+      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null }), d?.preset)))
     }
     // "Try it with a sample part" (sample.js): a job made from the synthetic plate, and started.
     if (p === '/api/sample' && m === 'POST') {
       if (!settings.get().engine.consent) return send(res, 409, { error: 'Start the engine first.' })
-      const job = jobs.create({ name: SAMPLE.name, description: SAMPLE.description })
+      // Made up, not scanned: no scanner's error in it.
+      const job = jobs.create({ name: SAMPLE.name, description: SAMPLE.description, calibration: 'none' })
       try {
         await writeSample(jobs.inputPath(job.id, SAMPLE.file))
         return send(res, 200, jobs.summary(jobs.start(job.id)))

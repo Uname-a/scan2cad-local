@@ -514,6 +514,15 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .sent-list[data-filter="pictures"] li:not([data-pics]):not(.run) { display: none; }
 
 /* ---- Settings → Report: the client's name and logo on the reports (AUDIT F13) ---- */
+.cal-readings { display: grid; gap: var(--s1); margin: var(--s2) 0; }
+.cal-readings label { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin: 0; }
+.cal-readings input { width: 92px; flex: none; }
+.cal-readings b { display: inline-block; min-width: 30px; }
+.cal-pic { width: 100%; max-width: 440px; display: block; }
+.cal-dims { color: var(--accent); }
+.cal-list { padding-left: 1.2em; }
+.cal-list li { margin: var(--s1) 0; }
+.cal-list select { width: auto; display: inline-block; }
 .brand-logo { display: flex; gap: var(--s4); align-items: flex-start; flex-wrap: wrap; margin: var(--s2) 0; }
 .brand-box { flex: none; width: 180px; height: 84px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: var(--radius-s); background: #fff; padding: var(--s2); }
 .brand-box img { max-width: 100%; max-height: 100%; object-fit: contain; }

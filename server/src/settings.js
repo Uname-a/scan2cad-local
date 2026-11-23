@@ -15,6 +15,7 @@ import { PROVIDERS, isLocalUrl } from './providers.js'
 import { writeFileAtomic } from './atomic.js'
 import { LANGUAGES } from '../public/i18n.js'
 import { DEFAULT_STYLE, styleName } from '../public/navstyles.js'
+import { keptCalibrations } from './calibration.js'
 
 /** A job's model turns: at most 70, which bounds what one part can cost. */
 export const MAX_STEPS = 70
@@ -79,6 +80,9 @@ export const DEFAULTS = {
   /** Details saved under a name (AUDIT F4), picked for the next scan, or by the inbox (a subfolder of the preset's
    *  name, or a details file naming it): [{ name, material, process, tolerance, description }] (presets.js). */
   presets: [],
+  /** Scanner calibrations (calibration.js), each read off a scan of the printed calibration part, and the one new scans
+   *  take unless they say otherwise (its id, '' for none). */
+  calibration: { use: '', list: [] },
   /** Old parts' working files moved to the trash (jobs.js cleanJobs), once a day: off unless switched on. After `days` days,
    *  each kind switched on goes; the outputs, job.json and the log always stay. readings: the 3D view's deviation colours; inputs: the scans as given. */
   cleanup: { enabled: false, days: 30, transcripts: true, pictures: true, checkpoints: true, readings: false, inputs: false },
@@ -168,6 +172,7 @@ const LISTS = {
     }
     return [...out.values()].slice(-100)
   },
+  'calibration.list': keptCalibrations,
   presets: (v) => {
     const seen = new Set()
     const out = []
@@ -225,6 +230,8 @@ export function checkValues(data, defaults = DEFAULTS, at = '') {
     if (PATTERNS[key] && !PATTERNS[key].test(data[k])) data[k] = def
     if (LENGTHS[key] && typeof data[k] === 'string') data[k] = data[k].replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, LENGTHS[key])
   }
+  // The calibration new scans take is one there is.
+  if (at === 'calibration' && !data.list.some((c) => c.id === data.use)) data.use = ''
   return data
 }
 
@@ -490,7 +497,7 @@ export class Settings {
   /**
    * Settings back to how the app came (PLAN UX-9), but for what the person set up and would have to do again: the
    * keys and their addresses, the AI model chosen and where it runs, whether one is used, the engine's consent, the
-   * inbox, the presets, the report's name and logo, the language and level, and the setup. Returns the public view.
+   * inbox, the presets, the scanner calibrations, the report's name and logo, the language and level, and the setup. Returns the public view.
    */
   reset() {
     const d = this.data
@@ -501,6 +508,7 @@ export class Settings {
       engine: { consent: d.engine.consent, token: d.engine.token },
       inbox: d.inbox,
       presets: d.presets,
+      calibration: d.calibration,
       report: d.report,
       setup: d.setup,
       ui: { language: d.ui.language, level: d.ui.level },

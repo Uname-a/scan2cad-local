@@ -222,6 +222,13 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     ? t('{file}: {triangles} triangles, {size} mm across, in {units} scaled to mm.', { file: r.scanFile, triangles: r.scan?.triangles ?? '—', size: num(r.scan?.size, 1), units: r.units.units })
     : t('{file}: {triangles} triangles, {size} mm across.', { file: r.scanFile, triangles: r.scan?.triangles ?? '—', size: num(r.scan?.size, 1) })
   H.push(`<li>${esc(scanLine)}</li>`)
+  const cal = r.calibration
+  if (cal) {
+    const said = cal.calipers
+      ? t('Scanner calibration “{name}” of {date} left out: the caliper readings taken on this part set its scale.', { name: cal.name, date: cal.date })
+      : t('Scanner calibration “{name}” of {date} applied to the scan: {factors}, uncertainty ±{u} % (95 %).', { name: cal.name, date: cal.date, factors: cal.words, u: num(cal.uPct, 3) })
+    H.push(`<li>${esc(said)}</li>`)
+  }
   H.push(`<li>${esc(t('Noise: {median} mm median, {p90} mm at the 90th percentile.', { median: num(r.qa?.noise?.median, 4), p90: num(r.qa?.noise?.p90, 4) }))}</li>`)
   for (const c of r.scanChecks ?? []) H.push(`<li class="warning">${esc(c.text)}</li>`)
   for (const p of r.prep ?? []) H.push(`<li>${esc(p.step)}${p.note ? ` — <span class="note">${esc(p.note)}</span>` : ''}</li>`)

@@ -48,6 +48,8 @@ export function renderReport(r, { brand = null } = {}) {
   if (r.flatPattern) L.push(`| Flat pattern | ${r.flatPattern.file}: ${flatWords(r.flatPattern)}; bend lines on layer BEND, K from DIN 6935's rule of thumb |`)
   if (r.cutDxf) L.push(`| To cut | ${r.cutDxf.file}: the outline and ${r.cutDxf.openings} opening${r.cutDxf.openings === 1 ? '' : 's'}, cut halfway through its ${n(r.cutDxf.thickness, 2)} mm${r.cutDxf.flat ? '' : ' (the outline changes through it)'} |`)
   if (r.scaled) L.push(`| Scale | ×${Number(r.scaled.factor).toFixed(5)} (${r.scaled.pct >= 0 ? '+' : ''}${n(r.scaled.pct, 2)} %) from ${r.scaled.readings?.length ?? 0} caliper reading${r.scaled.readings?.length === 1 ? '' : 's'}: ${(r.scaled.readings ?? []).map((x) => `${n(x.measured, 2)} → ${n(x.true, 2)} mm`).join(', ')} |`)
+  const cal = r.calibration
+  if (cal) L.push(`| Scanner calibration | ${cal.calipers ? `"${cal.name}" of ${cal.date} left out: the caliper readings taken on this part set its scale` : `"${cal.name}" of ${cal.date} applied to the scan: ${cal.words}, uncertainty ±${cal.uPct} % (95 %)`} |`)
   L.push(`| Tolerance T | ±${n(r.tolerance?.T)} mm (${r.tolerance?.why ?? ''}) |`)
   L.push(`| Within T | ${n(r.review?.withinT, 1)} % of the scan${f?.withinT !== undefined ? ` (model reported ${n(f.withinT, 1)} %${f.tolerance && Number(f.tolerance) !== Number(r.tolerance?.T) ? ` within its own ±${n(f.tolerance)} mm` : ''})` : ''} |`)
   // The engineer's two bands (AUDIT Q3), on the deviation readings: the ideal where T was widened past it, and the tolerable.

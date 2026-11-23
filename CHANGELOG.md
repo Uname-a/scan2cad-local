@@ -162,8 +162,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   Expressions now say mm on their bare lengths, which Fusion read in the
   design's own unit, and a sketch plane is checked to lie where its sketch is.
   A hole pattern is cut with all its cylinders, not the first alone; outlines
-  drawn over each other keep every piece; and an extrude's height follows the
-  parameter that drives it.
+  drawn over each other keep every piece; a revolve is no longer refused; a
+  blind hole has a flat bottom; and an extrude's height follows the parameter
+  that drives it.
 
 - **Scanning advice in plain words.** Under the scan check, the results
   page now says where the scan let the model down and what usually causes

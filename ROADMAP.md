@@ -269,13 +269,16 @@ agent tools and the command line. Nothing is taken out of Engineer.
   found five bugs the stand-in could not: rounds and chamfers refused inside
   a component, only the first body of a hole pattern cut, overlapping loops
   losing a piece, parameters that drove no extrude, an updated part put back
-  at the origin. A later trial: drilled-through holes and booleans exact by
-  volume; a revolve was refused (its profiles read before its axis line was
-  drawn), a blind hole had a drill's tip, and an updated part with two copies
-  left its old component behind. All fixed; the revolve, the blind hole and
-  the update of a moved part not yet tried again. Not checked: added in
-  Scripts and Add-Ins as a person would, an update with joints, the Mac.
-  Parameters drive extrudes, rounds and chamfers, not sketches. Left out:
+  at the origin. Later trials found a revolve refused (its profiles read
+  before its axis line was drawn), a drill's tip in a blind hole and an
+  updated part with two copies leaving its old component behind. All fixed
+  and tried again: holes, revolves, booleans and a split part exact by
+  volume; a part moved and turned, with a second copy, updated where both
+  stood, under its own parameter names, in a design with no warnings. Not
+  checked: added in Scripts and Add-Ins as a person would, an update with
+  joints, which way a part turn (under 360°) goes round, the Mac. Parameters
+  drive extrudes, rounds and chamfers, not sketches nor the planes they are
+  on: a block made higher keeps its counterbores where they were. Left out:
   updating by itself when a part changes (it is asked for), parts inside
   another component, and a design that takes no component.
 - **D3 · IGES · Both · Engine · on hold** by your decision (17 Nov).

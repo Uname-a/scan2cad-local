@@ -12,8 +12,8 @@ import path from 'node:path'
 // Never the user's config: the engine's token and MCP folder go to a scratch folder.
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-engine-'))
 process.env.SCANLOCAL_CONFIG_DIR = path.join(scratch, 'config')
-const { Engine, freeEnginePort } = await import('../src/engine.js')
-const { ENGINE_DIST, MCP_BIN } = await import('../src/config.js')
+const { Engine, emptyOut, freeEnginePort } = await import('../src/engine.js')
+const { CONFIG_DIR, ENGINE_DIST, ENGINE_OUT_DIR, JOBS_DIR, MCP_BIN } = await import('../src/config.js')
 
 const settings = { get: () => ({ engine: { token: 'engine-test-token', consent: false } }) }
 
@@ -44,6 +44,27 @@ test('freeEnginePort: the port asked for when free, another free one when it is 
   } finally {
     await close(held)
   }
+})
+
+// PLAN BUG-4: a file with no path goes into a folder of the engine's own, never loose among the parts.
+test("the engine's output folder is its own, in the config folder, and what is old in it goes", () => {
+  const engine = new Engine({ settings, pageHost: {} })
+  assert.equal(engine.outDir, ENGINE_OUT_DIR)
+  assert.equal(path.dirname(engine.outDir), CONFIG_DIR)
+  assert.ok(path.relative(JOBS_DIR, engine.outDir).startsWith('..'), 'not in the jobs folder')
+  assert.equal(emptyOut(path.join(scratch, 'none')), 0, 'no folder yet')
+  const dir = path.join(scratch, 'out')
+  fs.mkdirSync(path.join(dir, 'old-folder'), { recursive: true })
+  for (const f of ['old.step', 'new.step']) fs.writeFileSync(path.join(dir, f), 'x')
+  const old = new Date(Date.now() - 25 * 3600 * 1000)
+  for (const f of ['old.step', 'old-folder']) fs.utimesSync(path.join(dir, f), old, old)
+  assert.equal(emptyOut(dir), 2)
+  assert.deepEqual(fs.readdirSync(dir), ['new.step'])
+  // A link in its place is not followed.
+  const link = path.join(scratch, 'link')
+  fs.symlinkSync(dir, link, 'junction')
+  assert.equal(emptyOut(link, { keptMs: -1 }), 0)
+  assert.deepEqual(fs.readdirSync(dir), ['new.step'])
 })
 
 test('the engine moves off a held port, and its pairing link names the port taken', { skip: !fs.existsSync(MCP_BIN) || !fs.existsSync(path.join(ENGINE_DIST, 'index.html')) ? 'engine not built here' : false, timeout: 60000 }, async () => {

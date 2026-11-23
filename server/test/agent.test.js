@@ -151,13 +151,14 @@ test('the engine batch named through banana is checked call by call: no reserved
   const llm2 = scriptedLlm([{ calls: [{ id: 'g', name: 'banana', args: { tool: 'bananascan_batch', arguments: { calls: [{ tool: 'scan_qa', arguments: { path: 'work/a.json' } }], file: evil } } }] }, { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] }])
   await runAgent({ engine: good, llm: llm2, job: j, context: 'Part', maxSteps: 5 })
   assert.deepEqual(sent(good), ['bananascan_batch'])
-  assert.deepEqual(good.calls[0].args, { calls: [{ tool: 'scan_qa', arguments: { path: 'work/a.json' } }] }, 'only the checked calls go on: the batch-level file is dropped')
+  assert.deepEqual(good.calls[0].args, { calls: [{ tool: 'scan_qa', arguments: { path: path.join(j.dir, 'input', 'work', 'a.json') } }] }, 'only the checked calls go on: the batch-level file is dropped')
 })
 
-test('guardArgs: an element named in `to` is no path outside; bananascan_read may read its long answers anywhere', () => {
+test('guardArgs: an element named in `to` is no path outside; bananascan_read is held to the job’s folder as the rest', () => {
   const dir = path.resolve(os.tmpdir(), 'scanlocal-guard-job')
   assert.equal(guardArgs('dimension_add', { from: 'Plane 1', to: 'Sphere 1' }, dir), null)
-  assert.equal(guardArgs('bananascan_read', { path: path.resolve(os.tmpdir(), 'answer.json') }, dir), null)
+  assert.match(guardArgs('bananascan_read', { path: path.resolve(os.tmpdir(), 'answer.json') }, dir), /outside/)
+  assert.equal(guardArgs('bananascan_read', { path: path.join(dir, 'input', 'banana-scan-work', 'answer.json') }, dir), null)
   assert.match(guardArgs('bananascan_read', { path: 'a.json', also: { $file: path.resolve(os.tmpdir(), 'x.json') } }, dir), /outside/)
   assert.match(guardArgs('project_save', { path: `${dir}x${path.sep}p.bananascan` }, dir), /outside/)
 })

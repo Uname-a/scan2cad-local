@@ -17,10 +17,13 @@ process.env.SCANLOCAL_CONFIG_DIR = path.join(tmp, 'config')
 const { ENGINE_DIST, MCP_BIN } = await import('../src/config.js')
 const { Engine } = await import('../src/engine.js')
 const { BrowserHost, findBrowser } = await import('../src/browser.js')
+const { engineTool } = await import('../src/agent.js')
+const { reviewTools } = await import('../src/enginetools.js')
 
 const built = fs.existsSync(MCP_BIN) && fs.existsSync(path.join(ENGINE_DIST, 'index.html'))
 const required = process.env.SCANLOCAL_REQUIRE_ENGINE === '1'
 const skip = !built && !required && 'engine/ is not built (scripts/setup.sh)'
+const skipPage = skip || (!findBrowser() && 'no Chrome or Edge here')
 
 /** A free port on loopback — never the installed app's 7417 or 8470. */
 async function freePort() {
@@ -46,14 +49,15 @@ let browser = null
 after(async () => {
   await browser?.stop().catch(() => {})
   await engine?.client?.close().catch(() => {})
-  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 })
+  // On Windows Chrome lets go of its profile a moment after it exits.
+  await fs.promises.rm(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
 })
 
 test('the engine server starts on its own port, serves the page and answers its status', { skip, timeout: 120000 }, async () => {
   assert.ok(built, `the engine is built: ${MCP_BIN} and ${path.join(ENGINE_DIST, 'index.html')}`)
   const port = await freePort()
   browser = new BrowserHost({ settings, log: () => {} })
-  engine = new Engine({ settings, port, outDir: path.join(tmp, 'jobs'), pageHost: browser })
+  engine = new Engine({ settings, port, outDir: path.join(tmp, 'engine-out'), pageHost: browser })
   await engine.start()
   assert.ok(engine.hasTool('bananascan_status'), 'the server lists its tools')
   assert.ok(engine.tools.size > 20, `the full tool list (${engine.tools.size})`)
@@ -65,11 +69,47 @@ test('the engine server starts on its own port, serves the page and answers its 
   assert.match(await page.text(), /<html/i, 'the built Banana Scan page is served')
 })
 
-test('a headless browser opens the page and it pairs with the server', { skip: skip || (!findBrowser() && 'no Chrome or Edge here'), timeout: 180000 }, async () => {
+test('a headless browser opens the page and it pairs with the server', { skip: skipPage, timeout: 180000 }, async () => {
   assert.ok(engine?.client, 'the server from the test before is up')
   const st = await engine.ensurePage({ timeoutMs: 120000 })
   assert.equal(st.connected, true)
   assert.ok(engine.tools.size > 20)
   const again = await engine.status()
   assert.equal(again.connected, true, 'and stays connected')
+})
+
+// PLAN SEC-4: a tool of a newer engine that takes a file, or opens the session, stops here until someone has looked at it.
+test('every tool the pinned engine lists is as reviewed in enginetools.js', { skip: skipPage }, () => {
+  assert.ok(engine.hasTool('reverse_export_step'), "the page's tools are listed, the plugins' too")
+  assert.deepEqual(reviewTools(engine.tools.values()), [], 'look at each in server/src/enginetools.js (REVIEWED): what it reads, writes or opens')
+})
+
+/** A 20 mm cube as an ASCII STL. */
+function cubeStl() {
+  const v = (i) => [i & 1, (i >> 1) & 1, (i >> 2) & 1].map((x) => x * 20).join(' ')
+  const tris = [[0, 2, 3], [0, 3, 1], [4, 5, 7], [4, 7, 6], [0, 1, 5], [0, 5, 4], [2, 6, 7], [2, 7, 3], [0, 4, 6], [0, 6, 2], [1, 3, 7], [1, 7, 5]]
+  return `solid c\n${tris.map((t) => `facet normal 0 0 0\nouter loop\n${t.map((i) => `vertex ${v(i)}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid c\n`
+}
+
+// PLAN SEC-3 and BUG-4, with the engine itself: it takes a relative path from the folder it last opened from, here another job's.
+test("the model's relative path stays in its job, wherever the engine takes one from; a file with no path goes into the engine's own folder", { skip: skipPage, timeout: 120000 }, async () => {
+  const jobs = path.join(tmp, 'jobs')
+  const [a, b] = ['a', 'b'].map((id) => path.join(jobs, id))
+  for (const d of [a, b]) fs.mkdirSync(path.join(d, 'input'), { recursive: true })
+  const scan = path.join(b, 'input', 'cube.stl')
+  fs.writeFileSync(scan, cubeStl())
+  await engine.call('scan_open', { path: scan, discard: true })
+  assert.equal(path.resolve((await engine.status()).server.relativeTo), path.join(b, 'input'), "the engine's own relative paths are job b's")
+  const banana = (tool, args) => engineTool({ engine, job: { dir: a }, name: 'banana', args: { tool, arguments: args } })
+  const saved = await banana('project_save', { path: 'model.bananascan' })
+  assert.ok(!saved.isError, saved.content)
+  assert.ok(fs.existsSync(path.join(a, 'input', 'model.bananascan')), "in job a's folder")
+  assert.ok((await banana('project_save', { path: '../out/model.bananascan' })).isError)
+  fs.writeFileSync(path.join(b, 'input', 'notes.md'), 'of job b')
+  assert.ok((await banana('bananascan_read', { path: path.join(b, 'input', 'notes.md') })).isError)
+  assert.deepEqual(fs.readdirSync(path.join(b, 'input')).sort(), ['cube.stl', 'notes.md'])
+  assert.deepEqual(fs.readdirSync(b), ['input'])
+  await engine.call('project_save', {})
+  assert.deepEqual(fs.readdirSync(jobs).sort(), ['a', 'b'], 'nothing loose in the jobs folder')
+  assert.equal(fs.readdirSync(engine.outDir).filter((f) => f.endsWith('.bananascan')).length, 1)
 })

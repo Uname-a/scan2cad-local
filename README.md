@@ -509,7 +509,10 @@ key are in [docs/updates.md](docs/updates.md).
 
 **Moving to a newer Banana Scan** is deliberate: set `commit` in
 `engine.json`, run the setup script (it checks that commit out and rebuilds),
-run a job or two, and rebuild the installer. The installer build refuses an
+run `server/test/engine.test.js` (it names each tool that is new or takes a
+file in a new way: look at it and add it to `REVIEWED` in
+`server/src/enginetools.js`), run a job or two, and rebuild the installer. The
+installer build refuses an
 `engine/` at any other commit, so the Banana Scan source it bundles is always
 the source of what ships.
 

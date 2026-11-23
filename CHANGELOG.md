@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The AI model's file guard, tighter.** A relative path the model gives is
+  now always the job's own: it goes to Banana Scan as the full path that was
+  checked, where Banana Scan took it from the folder it last opened, which
+  could be another part's. Paths that climb out with "..", and several ways
+  to slip one past the check, are refused, and the model reads files in the
+  job's folder only. Which tools take a file, or open another scan, is read
+  from Banana Scan's own tool list, so a newer engine's tools are covered as
+  they come; a test stops a newer engine until each new one was looked at.
+- **No more loose files in the jobs folder.** A file Banana Scan writes
+  without being told where goes into a folder of its own in the app's
+  config folder, cleared after a day. Files already there are left alone.
+
 - **A bent sheet's flat pattern.** For a part made from sheet, the run now
   writes `<part>_flat.dxf`: the blank a press brake folds into the part, with
   each bend line drawn edge to edge and marked up or down, its angle and its

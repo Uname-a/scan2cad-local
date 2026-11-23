@@ -10,7 +10,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import fs from 'node:fs'
 import net from 'node:net'
-import { ENGINE_DIST, ENGINE_PORT, HOST, JOBS_DIR, MCP_BIN, MCP_CONFIG_DIR } from './config.js'
+import path from 'node:path'
+import { ENGINE_DIST, ENGINE_OUT_DIR, ENGINE_PORT, HOST, MCP_BIN, MCP_CONFIG_DIR } from './config.js'
 import { BrowserHost } from './browser.js'
 
 export class EngineError extends Error {
@@ -104,8 +105,39 @@ export async function freeEnginePort(preferred, host = HOST) {
   return probe(0, host)
 }
 
+/** How long a file stays in the engine's output folder: nothing of a part's is kept there. */
+const OUT_KEPT_MS = 24 * 3600 * 1000
+
+/**
+ * The engine's output folder emptied of what is older than `keptMs` (PLAN BUG-4): the files no path was given for,
+ * which belong to no part. Only for a folder of the engine's own: never the jobs folder, or another the person keeps
+ * files in. How many went.
+ */
+export function emptyOut(dir, { now = Date.now(), keptMs = OUT_KEPT_MS } = {}) {
+  let names
+  try {
+    // A link in the folder's place would lead the emptying elsewhere.
+    if (!fs.lstatSync(dir).isDirectory()) return 0
+    names = fs.readdirSync(dir)
+  } catch {
+    return 0
+  }
+  let gone = 0
+  for (const name of names) {
+    const file = path.join(dir, name)
+    try {
+      if (now - fs.lstatSync(file).mtimeMs <= keptMs) continue
+      fs.rmSync(file, { recursive: true, force: true })
+      gone++
+    } catch {
+      /* held open: next time */
+    }
+  }
+  return gone
+}
+
 export class Engine {
-  constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = JOBS_DIR, pageHost = null }) {
+  constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = ENGINE_OUT_DIR, pageHost = null }) {
     this.settings = settings
     this.log = log
     /** The port asked for (SCANLOCAL_ENGINE_PORT, else 7417); this.port is the one taken, set by start(). */
@@ -146,6 +178,7 @@ export class Engine {
       if (!fs.existsSync(`${ENGINE_DIST}/index.html`)) throw new Error('Banana Scan is not built (engine/dist). Run setup.ps1.')
       fs.mkdirSync(MCP_CONFIG_DIR, { recursive: true })
       fs.mkdirSync(this.outDir, { recursive: true })
+      this.#emptyOut()
       // The port asked for, or a free one when another program holds it (AUDIT R3). The pairing
       // link, and so the page (the app's engine window, or Chrome), follows this.port.
       let port = await freeEnginePort(this.wantPort)
@@ -170,6 +203,13 @@ export class Engine {
     } finally {
       this.starting = null
     }
+  }
+
+  /** Its own output folder kept small; one given by the caller is the caller's. */
+  #emptyOut() {
+    if (this.outDir !== ENGINE_OUT_DIR) return
+    const n = emptyOut(this.outDir)
+    if (n) this.log(`Engine output folder: ${n} old file${n === 1 ? '' : 's'} with no part cleared`)
   }
 
   async #spawn(port) {
@@ -267,6 +307,7 @@ export class Engine {
    * (the app starts the engine at launch while a change may already wait).
    */
   ensurePage(opts) {
+    this.#emptyOut()
     this.pairing ??= this.#ensurePage(opts).finally(() => {
       this.pairing = null
     })

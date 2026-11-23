@@ -86,7 +86,7 @@ test('hidden names: no file name, folder or part name reaches the model, in the 
     assert.match(wire, /<job>/)
     // The neutral name the model sent came back to the engine as the real file.
     const read = engine.calls.find((c) => c.name === 'bananascan_read')
-    assert.equal(read.args.path, `${path.resolve(job.dir)}/input/AcmeTurbineBracket_v7.stl`)
+    assert.equal(read.args.path, path.join(path.resolve(job.dir), 'input', 'AcmeTurbineBracket_v7.stl'))
     // The record holds what was sent, so it too is free of the names, and says names were hidden.
     const raw = fs.readFileSync(path.join(job.dir, 'agent', 'transcript.jsonl'), 'utf8')
     for (const s of SECRETS) assert.ok(!raw.toLowerCase().includes(s.toLowerCase()), `"${s}" is in the record`)

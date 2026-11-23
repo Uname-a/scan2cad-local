@@ -19,6 +19,8 @@ export const INBOX_DIR = process.env.SCANLOCAL_INBOX_DIR || path.join(DATA_DIR, 
 export const CONFIG_DIR = process.env.SCANLOCAL_CONFIG_DIR || path.join(DATA_DIR, 'config')
 export const SETTINGS_FILE = path.join(CONFIG_DIR, 'settings.json')
 export const MCP_CONFIG_DIR = path.join(CONFIG_DIR, 'mcp')
+/** Where the engine puts a file no path was given for: a scratch folder of its own, emptied as it ages (engine.js). */
+export const ENGINE_OUT_DIR = path.join(CONFIG_DIR, 'engine-out')
 export const BROWSER_PROFILE = path.join(CONFIG_DIR, 'browser-profile')
 export const PUBLIC_DIR = path.resolve(here, '..', 'public')
 

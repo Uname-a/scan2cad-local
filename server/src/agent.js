@@ -17,8 +17,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { fallbackReason, isKeyRefused } from './llm.js'
+import { PATH_KEYS, confineCall, opensSession, pathKeys } from './enginetools.js'
 
-export const BLOCKED_TOOLS = new Set(['scan_open', 'session_reset', 'project_load', 'bananascan_open', 'deviation_open_reference', 'flat_open_image'])
 const IMAGE_CHAR_COST = 6000
 /** The least one tool answer is given when a turn's room is used up: enough for a refusal or a short answer, and the note saying where the rest is. */
 const MIN_RESULT_CHARS = 800
@@ -294,43 +294,31 @@ function firstLine(s) {
   return String(s || '').split(/(?<=\.)\s|\n/)[0].slice(0, 160)
 }
 
-/** Keys whose string value the engine takes as a file or folder on this computer (tools.js: path, saveTo; bananascan_batch: to, file; $file anywhere). */
-const PATH_KEYS = new Set(['path', 'saveTo', 'to', 'file', '$file'])
-
-/** Every [key, value] at any depth of args whose key names a file, its value a string. */
-function pathsIn(value, out = [], depth = 0) {
-  if (depth > 32 || value === null || typeof value !== 'object') return out
-  for (const [k, v] of Object.entries(value)) {
-    if (typeof v === 'string' && PATH_KEYS.has(k)) out.push([k, v, depth])
-    else pathsIn(v, out, depth + 1)
-  }
-  return out
+/** Why a call is refused, or null (enginetools.js confineCall). Exported for its tests. */
+export function guardArgs(tool, args, jobDir, def) {
+  return confineCall(tool, args, jobDir, def).refused ?? null
 }
 
-/** Why a call is refused, or null. Exported for its tests. */
-export function guardArgs(tool, args, jobDir) {
-  if (BLOCKED_TOOLS.has(tool)) return `${tool} is reserved for the pipeline: the scan is already open. Work on it as it is.`
-  // A batch goes through banana_batch, where each of its calls is checked: never straight to the engine's, nor one inside another.
-  if (tool === 'bananascan_batch') return 'Run several tools with banana_batch { calls: [{ tool, arguments }] }, not bananascan_batch.'
-  const inside = path.resolve(jobDir)
-  for (const [key, value, depth] of pathsIn(args)) {
-    // bananascan_read's own path may be an answer too long to carry, wherever the engine wrote it; the engine confines the rest.
-    if (tool === 'bananascan_read' && key === 'path' && depth === 0) continue
-    const p = path.resolve(path.isAbsolute(value) ? value : path.join(jobDir, 'input', value))
-    // Inside the folder itself: a sibling whose name starts with the job's (…-3c3596x) is outside.
-    if (p !== inside && !p.startsWith(inside + path.sep)) return `Read and write files only inside the job folder (${jobDir}): ${key} "${value}" is outside it.`
+/** A call's arguments: the object given, or the JSON of one, as smaller models (and the engine's batch) give it; {} for none. */
+function argumentsOf(given) {
+  if (given === undefined || given === null) return {}
+  if (typeof given !== 'string') return given
+  if (!given.trim()) return {}
+  try {
+    return JSON.parse(given)
+  } catch {
+    return given
   }
-  return null
 }
 
 /**
  * The part's and its files' names kept out of what the model reads (AUDIT F9, settings privacy.hideNames): in the
  * opening message, every tool answer and the second opinion's, the part is "part" and its files "part.stl",
  * "part-2.ply"… (each name's stem in turn, its extension kept), the job's folder "<job>" and the home folder "~".
- * A file or folder the model names in a call (pathsIn) has them put back, so its reads and writes still find their
+ * A file or folder the model names in a call (keys: enginetools.js) has them put back, so its reads and writes still find their
  * files. Names under 3 characters are left: they would replace parts of words. Exported for its tests.
  */
-export function nameHider(job, home = os.homedir()) {
+export function nameHider(job, home = os.homedir(), keys = PATH_KEYS) {
   const stemOf = (f) => String(f).replace(/\.[^.\s]{1,8}$/, '').trim()
   const stems = [stemOf(job.name)]
   try {
@@ -379,7 +367,7 @@ export function nameHider(job, home = os.homedir()) {
     const walk = (o, depth = 0) => {
       if (depth > 32 || o === null || typeof o !== 'object') return
       for (const [k, v] of Object.entries(o)) {
-        if (typeof v === 'string' && PATH_KEYS.has(k)) o[k] = back(v)
+        if (typeof v === 'string' && keys.has(k)) o[k] = back(v)
         else walk(v, depth + 1)
       }
     }
@@ -411,7 +399,7 @@ export async function engineTool({ engine, job, signal, name, args }) {
   if (name === 'banana_tools') {
     const names = Array.isArray(args?.names) ? args.names : null
     if (!names?.length) {
-      const lines = [...engine.tools.values()].filter((t) => !BLOCKED_TOOLS.has(t.name)).map((t) => `${t.name} — ${firstLine(t.description)}`)
+      const lines = [...engine.tools.values()].filter((t) => !opensSession(t.name, t)).map((t) => `${t.name} — ${firstLine(t.description)}`)
       return { content: lines.join('\n'), clipAs: 'tools' }
     }
     const out = names.map((n) => {
@@ -422,18 +410,18 @@ export async function engineTool({ engine, job, signal, name, args }) {
   }
   if (name === 'banana') {
     const tool = String(args?.tool || '').trim()
-    const targs = args?.arguments && typeof args.arguments === 'object' ? args.arguments : {}
+    const targs = argumentsOf(args?.arguments)
     // Smaller models often call one of their own tools through banana: run it as meant.
     if (tool === 'banana_tools' || tool === 'banana_batch') return engineTool({ engine, job, signal, name: tool, args: targs })
     if (tool === 'finish') return { content: 'finish is a tool of its own: call finish { status, summary, … } directly.', isError: true }
     // The engine's batch, named through banana, is run as banana_batch: each of its calls checked.
     if (tool === 'bananascan_batch') return engineTool({ engine, job, signal, name: 'banana_batch', args: targs })
     if (!tool) return { content: 'Name the Banana Scan tool: banana { "tool": "guide_read", "arguments": { "topic": "model" } }. banana_tools lists the tools.', isError: true }
-    const blocked = guardArgs(tool, targs, job.dir)
-    if (blocked) return { content: blocked, isError: true }
+    const call = confineCall(tool, targs, job.dir, engine.tools?.get(tool))
+    if (call.refused) return { content: call.refused, isError: true }
     if (!engine.hasTool(tool)) return { content: `No Banana Scan tool "${tool}". banana_tools lists them.`, isError: true }
     try {
-      const r = await engine.call(tool, targs, { signal })
+      const r = await engine.call(tool, call.args, { signal })
       return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images }
     } catch (err) {
       if (err.code === 'cancelled') throw err
@@ -442,12 +430,15 @@ export async function engineTool({ engine, job, signal, name, args }) {
   }
   if (name === 'banana_batch') {
     const calls = Array.isArray(args?.calls) ? args.calls : []
+    const checked = []
     for (const c of calls) {
       if (!c || typeof c !== 'object') return { content: 'Each call in banana_batch is { "tool": "…", "arguments": { … } }.', isError: true }
-      const blocked = guardArgs(String(c.tool || ''), c.arguments ?? {}, job.dir)
-      if (blocked) return { content: `Call to ${c.tool}: ${blocked}`, isError: true }
+      const tool = typeof c.tool === 'string' ? c.tool.trim() : c.tool
+      const call = confineCall(tool, argumentsOf(c.arguments), job.dir, engine.tools?.get(tool))
+      if (call.refused) return { content: `Call to ${c.tool}: ${call.refused}`, isError: true }
+      checked.push({ tool, arguments: call.args })
     }
-    const bargs = { calls: calls.map((c) => ({ tool: c.tool, arguments: c.arguments ?? {} })) }
+    const bargs = { calls: checked }
     for (const k of ['stopOnError', 'rollback', 'build']) if (args?.[k] !== undefined) bargs[k] = args[k]
     try {
       const r = await engine.call('bananascan_batch', bargs, { signal })
@@ -495,7 +486,7 @@ export async function runAgent(opts) {
   let switched = null
   let toldRefused = false
   // The part's and its files' names kept out of what is sent (F9): the opening, every answer and the second opinion's through hide.
-  const hider = opts.hideNames ? nameHider(job) : null
+  const hider = opts.hideNames ? nameHider(job, os.homedir(), pathKeys(engine.tools)) : null
   const hide = hider?.hide ?? ((text) => text)
   const opening = { role: 'user', content: [{ type: 'text', text: hide(opts.context) }] }
   let messages = [opening]

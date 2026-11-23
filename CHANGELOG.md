@@ -7,6 +7,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+## 0.11.0 — 2026-11-23
+
 - **An outline's fit has a time limit.** The built-in route gives each fit of
   a cut 120 seconds. One that runs out is tried once more without the relations
   between its pieces, and then that outline is left out and the log says so;

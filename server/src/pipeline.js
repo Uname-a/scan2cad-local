@@ -17,6 +17,7 @@ import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { mirrorPart } from './mirror.js'
+import { whole } from './spilled.js'
 import { gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
 import { draftWalls } from './walldraft.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
@@ -329,7 +330,7 @@ async function runJob(job, ctx) {
   }
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
-  const call = (tool, args) => engine.call(tool, args, { signal })
+  const call = async (tool, args) => whole(await engine.call(tool, args, { signal }))
   const tryCall = async (tool, args, { quiet = false } = {}) => {
     try {
       return await call(tool, args)
@@ -476,10 +477,10 @@ async function runJob(job, ctx) {
       const closed = await closeCloudApart(cloud.data, closedFile, { signal })
       const reopened = await call('scan_open', { path: closedFile, discard: true, units: units.units })
       const mm = MM_PER[units.units] ?? 1
-      w = { closed: true, triangles: closed.triangles, cell: Number((closed.cell * mm).toFixed(3)), inferred: Number((closed.inferredArea * mm * mm).toFixed(0)) }
+      w = { closed: true, triangles: closed.triangles, cell: Number((closed.cell * mm).toFixed(3)), inferred: Number((closed.inferredArea * mm * mm).toFixed(0)), open: Number((closed.openArea * mm * mm).toFixed(0)) }
       result.scan = reopened.json?.scan ?? result.scan
       result.scanFile = path.basename(closedFile)
-      log(`Closed the point cloud: ${w.triangles.toLocaleString('en')} triangles, ${w.inferred} mm² drawn where there were no points`)
+      log(`Meshed the point cloud by its normals: ${w.triangles.toLocaleString('en')} triangles${w.open > 0 ? `, left open over the ${w.open} mm² that were never scanned` : `, ${w.inferred} mm² drawn where there were no points`}`)
     } finally {
       // The engine holds the wrapped (or closed) skin now: the triangles made for it, twice the
       // cloud's size, go. The cloud stays, for a run again; the report names the file only.
@@ -492,8 +493,8 @@ async function runJob(job, ctx) {
     result.prep.push(
       w.closed
         ? {
-            step: `meshed the point cloud (${cloud.points.toLocaleString('en')} points, normals ${cloud.normals === 'file' ? 'from the file' : 'estimated, turned to face out'}) by closing it round its normals, on a ${w.cell} mm grid`,
-            note: w.inferred > 0 ? `${w.inferred} mm² closed over where the scan had no points — a side never scanned, such as the end it stood on: inferred surface` : undefined,
+            step: `meshed the point cloud (${cloud.points.toLocaleString('en')} points, normals ${cloud.normals === 'file' ? 'from the file' : 'estimated, turned to face out'}) by its normals, on a ${w.cell} mm grid`,
+            note: w.open > 0 ? `left open over ${w.open} mm² where the scan had no points — a side never scanned, such as the one it lay on: the part's surface there is inferred` : w.inferred > 0 ? `${w.inferred} mm² closed over where the scan had no points — a side never scanned, such as the end it stood on: inferred surface` : undefined,
           }
         : {
             step: `meshed the point cloud (${cloud.points.toLocaleString('en')} points, normals ${cloud.normals === 'file' ? 'from the file' : 'estimated'}) by wrapping it, gaps under ${w.gap} mm bridged`,
@@ -1205,7 +1206,7 @@ export async function runEdit(job, request, ctx) {
   if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : request.fromEngine ? 'The part as edited in Banana Scan was not saved: open it there again.' : 'This job has no Banana Scan project to change.')
   // Warnings of the export are made again; the run's own stay.
   result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w) && !/off by more than ±[\d.]+°: the part is not met/.test(w))
-  const call = (tool, args) => engine.call(tool, args, { signal })
+  const call = async (tool, args) => whole(await engine.call(tool, args, { signal }))
   const tryCall = async (tool, args, { quiet = false } = {}) => {
     try {
       return await call(tool, args)
@@ -1842,7 +1843,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     `Budget: about ${maxSteps} turns.`,
     'Faces within ±0.5° of square, parallel or 30, 45 or 60° to the part’s axes or to each other are meant so (an engineer’s bar): hold them so in the sketches (reverse.sketch.candidates; accept horizontal, vertical, parallel, perpendicular and angle). After you finish, the app snaps any left within ±0.5°, where the part still fits the scan.',
     '',
-    result.cloud ? (result.cloud.wrap?.closed ? `This scan came as a point cloud (${result.cloud.points} points) with a side never scanned; it was closed into one skin by its normals, ${result.cloud.wrap.inferred} mm² drawn across where there were no points (flat or gently curved): treat that side as inferred, and model it from the part's form.` : `This scan came as a point cloud (${result.cloud.points} points); it was wrapped into one closed skin, gaps under ${result.cloud.wrap?.gap} mm bridged — so narrow grooves and the insides of tight bends may be filled over: treat them as uncertain.`) : '',
+    result.cloud ? (result.cloud.wrap?.closed ? `This scan came as a point cloud (${result.cloud.points} points) ${result.cloud.wrap.open > 0 ? `with a side never scanned (about ${result.cloud.wrap.open} mm²); it was meshed by its normals and left open there: that side is inferred, modelled from the part's form.` : `and was meshed by its normals into one closed skin, ${result.cloud.wrap.inferred} mm² drawn across gaps between its points.`}` : `This scan came as a point cloud (${result.cloud.points} points); it was wrapped into one closed skin, gaps under ${result.cloud.wrap?.gap} mm bridged — so narrow grooves and the insides of tight bends may be filled over: treat them as uncertain.`) : '',
     'Repairs already done on the mesh:',
     result.prep.length ? result.prep.map((p) => `- ${p.step}${p.note ? ` (${p.note})` : ''}`).join('\n') : '- none',
     '',
@@ -2391,7 +2392,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Only a stacked part's slabs can be told apart from the bar: an extruded profile's one region is the whole part.
   const slabsKept = pick.axes.flatMap((a) => tried.find((t) => t.axis === a)?.slabs ?? []).map((x) => ({ feature: x.feature, sketch: x.sketch }))
   if (!beyond && slabsKept.length && !signal?.aborted) {
-    const bars = await sweepBars({ tryCall, body: bodyName, slabs: slabsKept, T, scoreOf, log })
+    const bars = await sweepBars({ tryCall, body: bodyName, slabs: slabsKept, rounds: fillets.map((f) => f.feature), T, scoreOf, log })
     if (bars.length) result.profile.bars = bars.map((b) => ({ diameter: Math.round(2000 * b.r) / 1000, bends: b.turns, bendRadius: b.bendRadius, points: b.points }))
   }
 

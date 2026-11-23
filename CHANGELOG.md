@@ -43,6 +43,20 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   - Needs Banana Scan cd76501 (the gear reading and feature; also a freeform
     body over a region of the scan, and a varying round's radii as parameters).
 
+- **Point clouds with a side never scanned** (a fix). A cloud the wrap could not
+  close was closed by its normals, and the surface guessed across the side it
+  lay on was then measured, fitted and scored as if it had been scanned. It is
+  left open there, as a mesh of it would be, and the report says how much; gaps
+  between passes are still closed, and bubbles inside the part go. The bench's
+  clouds at ±0.1 mm: the plate 74.7 → 97.7 %, without normals 74.9 → 97 %, the shaft 93.5 → 96.4 %.
+- **Plates with many holes** (a fix). A section with more than about a hundred
+  holes lists past the engine's answer limit, and the built-in route took the
+  stub for the answer and filled the holes in: long answers are read whole.
+  Rounds read off a large part are seen now too, and a bent bar swept through
+  one leaves it the edges it can keep (the M12: both hooks, 97.9 %).
+  With the engine's separate solving (Banana Scan, after this build's pin), a
+  plate of 160 holes goes from 65.5 to 100 %, its holes one 16 × 10 pattern.
+
 - **Versions of a part.** Each time a finished part is changed or built again
   it is kept first, files and all. ⋯ → Versions lists them, with a picture, how
   each came to be and its fit; go back to any at once (no engine, no AI model;

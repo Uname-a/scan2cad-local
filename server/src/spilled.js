@@ -22,3 +22,6 @@ export function wholeAnswer(json) {
     return null
   }
 }
+
+/** A tool's result, { json, … }, with its answer whole: what the pipeline's own calls give, so no reader takes the stub for the answer. */
+export const whole = (r) => (r?.json?.truncated && typeof r.json.file === 'string' ? { ...r, json: wholeAnswer(r.json) } : r)

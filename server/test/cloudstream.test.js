@@ -245,10 +245,11 @@ test('the worker gives what the service thread gave: splats, the closed skin and
 
   const data = { positions: c.P, normals: c.N, count: c.n }
   const closed = closeCloud(data)
-  writeMeshStl(path.join(tmp, 'here-closed.stl'), closed)
+  writeMeshStl(path.join(tmp, 'here-closed.stl'), { positions: closed.positions, triangles: closed.scanned })
   const shut = await closeCloudApart(data, path.join(tmp, 'apart-closed.stl'))
   assert.deepEqual(fs.readFileSync(path.join(tmp, 'apart-closed.stl')), fs.readFileSync(path.join(tmp, 'here-closed.stl')))
-  assert.deepEqual(shut, { triangles: closed.triangles.length / 3, cell: closed.cell, spacing: closed.spacing, inferredArea: closed.inferredArea })
+  assert.deepEqual(shut, { triangles: closed.scanned.length / 3, cell: closed.cell, spacing: closed.spacing, inferredArea: closed.inferredArea, openArea: closed.openArea })
+  assert.equal(closed.openArea, 0, 'points strewn at random all round: nothing is taken for a side never scanned')
   assert.equal(c.P.length, 18000, 'the caller keeps its points')
 
   assert.deepEqual(await checkStlApart(path.join(tmp, 'here-closed.stl')), checkStl(path.join(tmp, 'here-closed.stl')))

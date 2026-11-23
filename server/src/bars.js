@@ -373,10 +373,11 @@ async function whole(json) {
  * body: the part's body; scoreOf(body) its share of the scan within ±T;
  * slabs: the extrudes it was built of, [{ feature, sketch }] — a bar's
  * regions are taken out of them (the bar cut across, stepped) and the bar
- * swept in their place. Returns [{ r, points, bendRadius, turns }] for the
+ * swept in their place. rounds: the fillets on it, each kept on the edges a
+ * bar leaves it. Returns [{ r, points, bendRadius, turns }] for the
  * bars built.
  */
-export async function sweepBars({ tryCall, body, slabs = [], T, scoreOf, log = () => {}, maxBars = 6, maxSeeds = 12, minRadius = 0.75, maxRadius = 6 }) {
+export async function sweepBars({ tryCall, body, slabs = [], rounds = [], T, scoreOf, log = () => {}, maxBars = 6, maxSeeds = 12, minRadius = 0.75, maxRadius = 6 }) {
   if (!slabs.length) return []
   const seg = await whole((await tryCall('scan_segment', { minArea: 0.5, limit: 200 }, { quiet: true }))?.json)
   const seeds = barSeeds(seg, { minRadius, maxRadius }).slice(0, maxSeeds)
@@ -436,6 +437,8 @@ export async function sweepBars({ tryCall, body, slabs = [], T, scoreOf, log = (
   const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
   if (!mark) return []
   const built = []
+  // A bar takes away edges a round runs along: the round keeps the rest, rather than failing whole and refusing the bar.
+  if (rounds.length) await tryCall('reverse_feature_update', { features: rounds.map((feature) => ({ feature, set: { skipFailing: true } })), detail: 'none' }, { quiet: true })
   // The features failed before: a bar that leaves another failed (the slabs' join come apart) is refused.
   const before = new Set(((await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features ?? []).filter((f) => f.status && !['ok', 'suppressed', 'rolled back'].includes(f.status)).map((f) => f.name))
   const failed = (f) => {

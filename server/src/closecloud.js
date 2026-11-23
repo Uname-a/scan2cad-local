@@ -11,7 +11,10 @@
 // numbers for soups and clouds", 2018) — which closes an opening the
 // scanner left with the surface that spans its rim. The skin is drawn
 // through a grid (surface nets) and written as an STL for Banana Scan to
-// open like any scan.
+// open like any scan — without the surface drawn across a side never
+// scanned: it is a guess that bows and wanders, and left on it would be
+// measured, fitted and scored as if it had been scanned. The scan is open
+// there, as a mesh of it would be; small gaps stay closed.
 
 import fs from 'node:fs'
 import { localRadii, medianSpacing } from './pointcloud.js'
@@ -75,7 +78,9 @@ function windingTree(P, N, area, n) {
 /**
  * The cloud { positions, normals (outward), count } as a closed mesh:
  * { positions, triangles, cell, inferredArea (mm², file units²: surface
- * drawn where there were no points) }. maxCells bounds the grid.
+ * drawn where there were no points), scanned (the triangles but for what was
+ * drawn across a side never scanned), openArea (what those left out cover) }.
+ * maxCells bounds the grid.
  */
 export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 8e6 } = {}) {
   const spacing = medianSpacing(P, n)
@@ -160,7 +165,126 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
     const e2 = [Q[c] - Q[a], Q[c + 1] - Q[a + 1], Q[c + 2] - Q[a + 2]]
     inferredArea += Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]) / 2
   }
-  return { ...mesh, cell: h, spacing, inferredArea }
+  return { ...mesh, cell: h, spacing, inferredArea, ...scannedOf(mesh, { P, N, n, h, spacing }) }
+}
+
+/** How far past the last points, in their spacing, the skin goes on at an opening's rim. */
+const PAST = 1
+/** The most rings of triangles peeled off there: as far as the skin is drawn from the last points, two cells. */
+const PEEL = 3
+
+/**
+ * The skin without what was drawn across a side never scanned: triangles with
+ * no point near, or near only the rim's, facing another way than the points
+ * there do (the skin turning in across the opening). A drawn patch smaller
+ * than minShare of the skin, a gap between passes, stays; one that touches
+ * nothing scanned, a bubble inside the part, goes. Round an opening the skin
+ * is peeled back to the last points: carried on past them it would make the
+ * part's side longer than it was scanned. Returns { scanned, openArea }.
+ */
+function scannedOf({ positions: Q, triangles: T }, { P, N, n, h, spacing }, { minShare = 0.005 } = {}) {
+  // The points by cells of the reach looked in: a triangle's nearest point.
+  const reach = Math.max(2 * spacing, 1.2 * h)
+  const key = (x, y, z) => `${Math.floor(x / reach)},${Math.floor(y / reach)},${Math.floor(z / reach)}`
+  const cells = new Map()
+  for (let i = 0; i < n; i++) {
+    const k = key(P[3 * i], P[3 * i + 1], P[3 * i + 2])
+    const c = cells.get(k)
+    if (c) c.push(i)
+    else cells.set(k, [i])
+  }
+  const tn = T.length / 3
+  const drawn = new Uint8Array(tn)
+  const toPoint = new Float64Array(tn)
+  const area = new Float64Array(tn)
+  let total = 0
+  for (let t = 0; t < tn; t++) {
+    const [a, b, c] = [3 * T[3 * t], 3 * T[3 * t + 1], 3 * T[3 * t + 2]]
+    const e1 = [Q[b] - Q[a], Q[b + 1] - Q[a + 1], Q[b + 2] - Q[a + 2]]
+    const e2 = [Q[c] - Q[a], Q[c + 1] - Q[a + 1], Q[c + 2] - Q[a + 2]]
+    const m = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+    const l = Math.hypot(...m)
+    area[t] = l / 2
+    total += l / 2
+    const p = [0, 1, 2].map((k) => (Q[a + k] + Q[b + k] + Q[c + k]) / 3)
+    const at = p.map((v) => Math.floor(v / reach))
+    let best = reach
+    let near = -1
+    // The points facing as the triangle does, of those in reach: at an edge both faces' points are.
+    let facing = false
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+      for (const q of cells.get(`${at[0] + i},${at[1] + j},${at[2] + k}`) ?? []) {
+        const d = Math.hypot(P[3 * q] - p[0], P[3 * q + 1] - p[1], P[3 * q + 2] - p[2])
+        if (d >= reach) continue
+        if (l > 0 && (m[0] * N[3 * q] + m[1] * N[3 * q + 1] + m[2] * N[3 * q + 2]) / l > 0.5) facing = true
+        if (d < best) {
+          best = d
+          near = q
+        }
+      }
+    }
+    toPoint[t] = near < 0 ? Infinity : best
+    if (near < 0 || !facing) drawn[t] = 1
+  }
+  // The drawn patches: triangles sharing an edge, gathered.
+  const byEdge = new Map()
+  const parent = Int32Array.from({ length: tn }, (_, t) => t)
+  const root = (t) => {
+    while (parent[t] !== t) t = parent[t] = parent[parent[t]]
+    return t
+  }
+  for (let t = 0; t < tn; t++) {
+    if (!drawn[t]) continue
+    for (let k = 0; k < 3; k++) {
+      const [u, v] = [T[3 * t + k], T[3 * t + ((k + 1) % 3)]]
+      const e = u < v ? u * 4294967296 + v : v * 4294967296 + u
+      const o = byEdge.get(e)
+      if (o === undefined) byEdge.set(e, t)
+      else parent[root(t)] = root(o)
+    }
+  }
+  const onScanned = new Uint8Array(Q.length / 3)
+  for (let t = 0; t < tn; t++) if (!drawn[t]) for (let k = 0; k < 3; k++) onScanned[T[3 * t + k]] = 1
+  const patch = new Map()
+  const touches = new Set()
+  for (let t = 0; t < tn; t++) {
+    if (!drawn[t]) continue
+    const r = root(t)
+    patch.set(r, (patch.get(r) ?? 0) + area[t])
+    if (onScanned[T[3 * t]] || onScanned[T[3 * t + 1]] || onScanned[T[3 * t + 2]]) touches.add(r)
+  }
+  // 1: an opening's; 2: a bubble's.
+  const gone = new Uint8Array(tn)
+  let openArea = 0
+  for (let t = 0; t < tn; t++) {
+    if (!drawn[t]) continue
+    const r = root(t)
+    gone[t] = !touches.has(r) ? 2 : patch.get(r) > minShare * total ? 1 : 0
+    if (gone[t] === 1) openArea += area[t]
+  }
+  // Peeled back from the openings, a ring at a time, while the skin there lies past the last points.
+  const at = new Map()
+  for (let t = 0; t < tn; t++) if (!gone[t]) for (let k = 0; k < 3; k++) (at.get(T[3 * t + k]) ?? at.set(T[3 * t + k], []).get(T[3 * t + k])).push(t)
+  // No further than the skin could have run on: points strewn at random have sparse places all over, which join up.
+  let rim = []
+  for (let t = 0; t < tn; t++) if (gone[t] === 1) rim.push(t)
+  for (let ring = 0; ring < PEEL && rim.length; ring++) {
+    const next = []
+    for (const t of rim) {
+      for (let k = 0; k < 3; k++) {
+        for (const o of at.get(T[3 * t + k]) ?? []) {
+          if (gone[o] || toPoint[o] <= PAST * spacing) continue
+          gone[o] = 1
+          openArea += area[o]
+          next.push(o)
+        }
+      }
+    }
+    rim = next
+  }
+  const scanned = []
+  for (let t = 0; t < tn; t++) if (!gone[t]) scanned.push(T[3 * t], T[3 * t + 1], T[3 * t + 2])
+  return { scanned: Uint32Array.from(scanned), openArea }
 }
 
 /** Surface nets on a grid of signed values (negative inside): a vertex per cell the surface crosses, a quad per crossed grid edge. */
@@ -213,11 +337,11 @@ export function surfaceNets(f, [nx, ny, nz], o, h) {
   return { positions: Float64Array.from(pos), triangles: Uint32Array.from(tris) }
 }
 
-/** A closed mesh as a binary STL. */
+/** A mesh as a binary STL. */
 export function writeMeshStl(file, { positions: P, triangles: T }) {
   const n = T.length / 3
   const buf = Buffer.alloc(84 + n * 50)
-  buf.write('Scan2CAD Local: point cloud closed', 0, 'latin1')
+  buf.write('Scan2CAD Local: point cloud meshed', 0, 'latin1')
   buf.writeUInt32LE(n, 80)
   for (let t = 0; t < n; t++) {
     const o = 84 + t * 50

@@ -20,6 +20,37 @@ test('a part scanned standing on its end is closed across that end', () => {
   assert.ok(Math.abs(got - want) / want < 0.01, `${got} vs ${want}`)
   // About the unscanned Ø16 end's area was drawn where there were no points.
   assert.ok(m.inferredArea > 0.6 * Math.PI * 64 && m.inferredArea < 1.6 * Math.PI * 64, `inferred ${m.inferredArea}`)
+  // The scan is left open there: what is left is the scanned surface, on it, its wall down to the rim and a little of
+  // the end round it, which the rim's own points show.
+  assert.ok(m.openArea > 0.8 * Math.PI * 64 && m.openArea < 1.2 * Math.PI * 64, `open ${m.openArea}`)
+  const off = []
+  let low = Infinity
+  for (const v of m.scanned) {
+    const [x, y, z] = m.positions.subarray(3 * v, 3 * v + 3)
+    const r = Math.hypot(x, y)
+    low = Math.min(low, z)
+    off.push(Math.min(Math.abs(r - 8), Math.abs(z - 10), Math.abs(r - 5), Math.abs(z - 25), r > 6.5 ? Math.abs(z) : Infinity))
+  }
+  off.sort((a, b) => a - b)
+  assert.ok(off[Math.floor(0.999 * off.length)] < 0.3, `${off[Math.floor(0.999 * off.length)]} mm off the surface that was scanned`)
+  assert.ok(Math.abs(low) < 0.45, `the wall ends at z ${low}`)
+})
+
+test('an opening of two sides, a tilted rim, and gaps between passes', () => {
+  // A block lying on its underside, one end against a fixture: both never scanned, meeting at an edge.
+  const def = { part: box([-15, -10, 0], [15, 10, 12]), bounds: [[-15, -10, 0], [15, 10, 12]], cell: 0.3, hidden: [{ normal: [0, 0, -1], minDot: 0.9 }, { normal: [1, 0, 0], minDot: 0.9 }], markers: [], pose: { rotate: [20, -15, 40], move: [5, 6, 7] }, seed: 3 }
+  const c = cloudOf(def)
+  const m = closeCloud(c)
+  const want = 30 * 20 + 20 * 12
+  assert.ok(Math.abs(m.openArea - want) / want < 0.2, `open ${m.openArea} of ${want}`)
+  // A gap 1.5 mm wide across the top, nothing a side: drawn over, as before.
+  const gap = cloudOf({ ...def, hidden: [], pose: at })
+  const keep = []
+  for (let i = 0; i < gap.count; i++) if (!(gap.normals[3 * i + 2] > 0.9 && Math.abs(gap.positions[3 * i]) < 0.75)) keep.push(i)
+  const some = { positions: Float32Array.from(keep.flatMap((i) => [...gap.positions.subarray(3 * i, 3 * i + 3)])), normals: Float32Array.from(keep.flatMap((i) => [...gap.normals.subarray(3 * i, 3 * i + 3)])), count: keep.length }
+  const g = closeCloud(some, {})
+  assert.equal(g.openArea, 0, `open ${g.openArea}`)
+  assert.equal(g.scanned.length, g.triangles.length)
 })
 
 test('a part seen all round keeps its holes and draws nothing in', () => {
@@ -28,6 +59,42 @@ test('a part seen all round keeps its holes and draws nothing in', () => {
   const want = 30 * 20 * 6 - Math.PI * 16 * 6
   assert.ok(Math.abs(volumeOf(m) - want) / want < 0.01, `${volumeOf(m)} vs ${want}`)
   assert.ok(m.inferredArea < 5, `inferred ${m.inferredArea}`)
+  assert.equal(m.openArea, 0)
+  assert.equal(m.scanned.length, m.triangles.length)
+})
+
+test('points strewn at random: the scanned surface is kept whole, the side never scanned left open', () => {
+  let s = 7
+  const R = () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296
+  for (const n of [3000, 20000]) {
+    const P = []
+    const N = []
+    for (let i = 0; i < n; i++) {
+      const u = 2 * Math.PI * R()
+      const z = 2 * R() - 1
+      const q = Math.sqrt(1 - z * z)
+      if (20 * z < -14) continue // the ball's cap, never scanned
+      const d = [q * Math.cos(u), q * Math.sin(u), z]
+      P.push(...d.map((v) => 20 * v))
+      N.push(...d)
+    }
+    const m = closeCloud({ positions: Float32Array.from(P), normals: Float32Array.from(N), count: P.length / 3 })
+    const areaOf = (T) => {
+      let a = 0
+      for (let t = 0; t < T.length; t += 3) {
+        const [o, p, q] = [0, 1, 2].map((k) => m.positions.subarray(3 * T[t + k], 3 * T[t + k] + 3))
+        const e = p.map((v, i) => v - o[i])
+        const f = q.map((v, i) => v - o[i])
+        a += Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) / 2
+      }
+      return a
+    }
+    const seen = 4 * Math.PI * 400 - 2 * Math.PI * 20 * 6
+    assert.ok(Math.abs(areaOf(m.scanned) - seen) / seen < 0.06, `${n} points: ${areaOf(m.scanned).toFixed(0)} kept of ${seen.toFixed(0)} scanned`)
+    let low = 0
+    for (const v of m.scanned) low = Math.min(low, m.positions[3 * v + 2])
+    assert.ok(low > -16, `the skin runs on to z ${low}`)
+  }
 })
 
 test('surface nets close a grid of signed values outward', () => {

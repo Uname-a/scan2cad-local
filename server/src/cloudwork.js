@@ -21,8 +21,8 @@ const TASKS = {
   },
   close: ({ data, file }) => {
     const closed = closeCloud(data)
-    writeMeshStl(file, closed)
-    return { result: { triangles: closed.triangles.length / 3, cell: closed.cell, spacing: closed.spacing, inferredArea: closed.inferredArea } }
+    writeMeshStl(file, { positions: closed.positions, triangles: closed.scanned })
+    return { result: { triangles: closed.scanned.length / 3, cell: closed.cell, spacing: closed.spacing, inferredArea: closed.inferredArea, openArea: closed.openArea } }
   },
   check: ({ file }) => ({ result: checkStl(file) }),
   stretch: ({ src, dst, factors }) => {

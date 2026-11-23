@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { wholeAnswer } from '../src/spilled.js'
+import { whole, wholeAnswer } from '../src/spilled.js'
 import { readTree } from '../src/cadscript.js'
 
 test('a spilled answer read whole and its file removed; any other answer as it is', () => {
@@ -19,6 +19,18 @@ test('a spilled answer read whole and its file removed; any other answer as it i
   const small = { features: [] }
   assert.equal(wholeAnswer(small), small)
   assert.equal(wholeAnswer(null), null)
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('a tool’s result with its answer whole: a section of 160 holes lists past the limit, and its regions are all there', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spilled-'))
+  const file = path.join(dir, 'reverse_feature_list-2.json')
+  const regions = Array.from({ length: 161 }, (_, i) => ({ key: `${i}`, area: i ? 12.5 : 9000, holes: i ? 0 : 160 }))
+  fs.writeFileSync(file, JSON.stringify({ id: 1, regions }))
+  const r = whole({ json: { truncated: true, file, bytes: 90000 }, images: ['x'] })
+  assert.equal(r.json.regions.length, 161)
+  assert.deepEqual(r.images, ['x'])
+  for (const other of [null, undefined, { json: null }, { json: { truncated: true } }, { json: { regions } }]) assert.equal(whole(other), other)
   fs.rmSync(dir, { recursive: true, force: true })
 })
 

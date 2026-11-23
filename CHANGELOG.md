@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **An outline's fit has a time limit.** The built-in route gives each fit of
+  a cut 120 seconds. One that runs out is tried once more without the relations
+  between its pieces, and then that outline is left out and the log says so;
+  after two on one axis its levels are given up. Needs Banana Scan 4278c0a;
+  an older engine fits as before, with no limit.
+
 - **A sketch editor over the scan's cut.** Features → Edit the sketch
   (Engineer) opens a sketch's lines, arcs, circles and curves on its sheet, the
   scan cut there behind them: green within the tolerance, red off it. Drag

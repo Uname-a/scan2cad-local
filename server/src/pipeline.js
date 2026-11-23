@@ -23,6 +23,7 @@ import { draftWalls } from './walldraft.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
+import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart } from './scanwork.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
@@ -331,11 +332,12 @@ async function runJob(job, ctx) {
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
   const call = async (tool, args) => whole(await engine.call(tool, args, { signal }))
-  const tryCall = async (tool, args, { quiet = false } = {}) => {
+  const tryCall = async (tool, args, { quiet = false, refused = null } = {}) => {
     try {
       return await call(tool, args)
     } catch (err) {
       if (err.code === 'cancelled') throw err
+      refused?.(err)
       if (!quiet) result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)
       return null
@@ -1889,6 +1891,8 @@ export async function profileRoute(args) {
 }
 
 async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal }) {
+  // How long one outline's fit may take, on an engine that keeps the time (outlinefit.js).
+  const limitS = await fitLimitOf(tryCall)
   // How far the part runs along each axis: from the end faces the scanner saw (profile.js), not the extremes of its noise.
   const ends = await scan.faceExtents(bounds)
   // The sides no scan shows as a face, for the scan advice (scanadvice.js).
@@ -1939,11 +1943,10 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
   // A sketch fitted to every chain of a section, closed where a side was not scanned, snapped; its listing after.
   const fitProfile = async (name, secId, opts = {}) => {
-    const add = (fit) => tryCall('reverse_feature_add', { feature: { kind: 'sketch', name, plane: { kind: 'section', id: secId }, sketch: { fit } }, detail: 'none' }, { quiet: opts.quiet })
     // A fit whose chain crosses itself is refused accept: fitted again without it, as fitted, unless the caller tries another cut first.
-    const { accept: _accept, ...plain } = FIT
-    const sk = (await add(FIT)) ?? (opts.strict ? null : await add(plain))
-    if (!sk) return null
+    const { made, late } = await fitOutline({ tryCall, feature: { kind: 'sketch', name, plane: { kind: 'section', id: secId } }, fit: FIT, limitS, strict: opts.strict, quiet: opts.quiet })
+    if (late) opts.late?.()
+    if (!made) return null
     await closeSketch(name, extentOn)
     await snap(name)
     return (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json ?? null
@@ -1978,6 +1981,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const sketch = 'Sketch turned'
     let made = null
     let body = null
+    let late = false
     // The best angle first; the next where its fit will not close into a region (the scan's noise along an unseen end can cross itself).
     for (const angleDeg of axisId ? angles : []) {
       const plane = { kind: 'radial', axis: { kind: 'element', id: axisId }, angleDeg: Number(angleDeg.toFixed(1)) }
@@ -1988,13 +1992,14 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const half = { min: [0, Math.min(v(lo), v(hi))], max: [radius, Math.max(v(lo), v(hi))] }
       const pad = 0.02 * (half.max[1] - half.min[1])
       if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
-      made = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane, sketch: { fit: { chains: 'all', closeGaps: 0.5, within: { min: [0, half.min[1] - pad], max: [radius + pad, half.max[1] + pad] }, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } } } }, detail: 'none' }, { quiet: true })
+      made = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane, sketch: { fit: limited({ ...FIT, within: { min: [0, half.min[1] - pad], max: [radius + pad, half.max[1] + pad] } }, limitS) } }, detail: 'none' }, { quiet: true, refused: (e) => { late = isLate(e) } })
+      if (late) log(`Turned: half its profile was not fitted in time`)
       const listed = made ? await closeSketch(sketch, () => half, { only: 'longest' }) : null
       if (listed?.regions?.length) {
         await snap(sketch)
         body = await tryCall('reverse_feature_add', { feature: { kind: 'revolve', name: 'Body turned', sketchId: sketch, regions: 'largest', axis: { kind: 'element', id: axisId }, op: 'new' }, detail: 'none' })
       }
-      if (body) break
+      if (body || late) break
     }
     if (body) {
       const { withinT: score, rms } = await scoreOf('Body turned')
@@ -2032,7 +2037,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       continue
     }
     // Every chain of the section: its outlines and the holes in them.
-    const listed = await fitProfile(`Sketch ${a.axis}`, secId)
+    const listed = await fitProfile(`Sketch ${a.axis}`, secId, { late: () => log(`Profile across ${a.axis.toUpperCase()}: left out, its outline was not fitted in time (${sec.json.section.chains ?? '?'} outlines)`) })
     if (!listed) continue
     // The solid regions only: a hole's own region left unpicked stays a hole.
     const solid = solidRegions(listed?.regions)
@@ -2066,7 +2071,9 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const body = `Body ${key}`
     const made = []
     const built = []
+    let late = 0
     for (const [k, slab] of slabs.entries()) {
+      if (late >= LATE_MOST) break
       if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
       const sketch = `Sketch ${a.axis} level ${k + 1}`
       // Cut at the slab's middle; where the fit there crosses itself (a cut
@@ -2078,8 +2085,10 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
           if (i === 3) log(`Levels across ${a.axis.toUpperCase()}: slab ${k + 1} left out, the cut runs along the scan's own scatter (${sec.chains} outlines)`)
           continue
         }
-        listed = sec?.id ? await fitProfile(sketch, sec.id, { quiet: true, strict: i < 3 }) : null
-        if (listed) break
+        const was = late
+        listed = sec?.id ? await fitProfile(sketch, sec.id, { quiet: true, strict: i < 3, late: () => late++ }) : null
+        if (late > was) log(`Levels across ${a.axis.toUpperCase()}: slab ${k + 1} left out, its outline was not fitted in time (${sec.chains ?? '?'} outlines)`)
+        if (listed || late > was) break
       }
       if (!listed) continue
       // Slivers a fit leaves where it crosses itself, under 2 mm², are no part of the slab: fused, they wreck the join.
@@ -2101,6 +2110,11 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       }
       made.push(sketch, name)
       built.push({ feature: name, id: ex.json.id, sketch, level: k + 1, value: slab.hi - slab.lo, lo: slab.lo, hi: slab.hi, o, sg })
+    }
+    if (late >= LATE_MOST) {
+      log(`Levels across ${a.axis.toUpperCase()}: given up, ${late} outlines were not fitted in time`)
+      await takeOff(made)
+      continue
     }
     // By the extrudes' ids: each slab with all its solids.
     const joined = built.length >= 2 ? await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: body, op: 'join', body: built[0].id, tool: built.slice(1).map((x) => x.id) }, detail: 'none' }, { quiet: true }) : null

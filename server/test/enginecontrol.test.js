@@ -51,7 +51,7 @@ test("the engine's output folder is its own, in the config folder, and what is o
   const engine = new Engine({ settings, pageHost: {} })
   assert.equal(engine.outDir, ENGINE_OUT_DIR)
   assert.equal(path.dirname(engine.outDir), CONFIG_DIR)
-  assert.ok(path.relative(JOBS_DIR, engine.outDir).startsWith('..'), 'not in the jobs folder')
+  assert.ok(!(engine.outDir + path.sep).startsWith(JOBS_DIR + path.sep), 'not in the jobs folder')
   assert.equal(emptyOut(path.join(scratch, 'none')), 0, 'no folder yet')
   const dir = path.join(scratch, 'out')
   fs.mkdirSync(path.join(dir, 'old-folder'), { recursive: true })

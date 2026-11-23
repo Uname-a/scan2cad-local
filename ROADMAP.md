@@ -38,6 +38,12 @@ agent tools and the command line. Nothing is taken out of Engineer.
   region a face to sketch on or to drill into. Banana Scan's `scan_segment`
   already finds curved runs; it needs the planes and the classes. Click a
   region in Engineer → "Make a feature here" (hole, boss, plane cut).
+  **Done (22 November):** each run reads the scan's flat and round faces
+  (regions.js, `scan_segment`; a round run's axis worked out from its strips,
+  two runs of one hole merged), keeps them as regions.json and lists them in
+  the AI model's brief; the 3D view's Faces tool colours each scan point by
+  its face. The bench plate: 96 % of its points on a face. Still open: cones,
+  spheres and freeform as classes of their own, and "Make a feature here".
 - **A2 · Patterns and mirror as features · Both · M · P1.** 0.10.0 names hole
   patterns in the report; build them as one hole and a pattern feature, its
   count and pitch as parameters (Revo Design Pro, Design X). The same for a
@@ -121,7 +127,11 @@ agent tools and the command line. Nothing is taken out of Engineer.
 - **B1 · Scale from one caliper reading · Simple · S · P1.** From scan2stl:
   pick two points or two hole centres on the scan, type what calipers read,
   and the scan is rescaled before modelling. One question, asked only when the
-  person wants it; the report says the scale came from them.
+  person wants it; the report says the scale came from them. **Done (22
+  November):** caliper readings taken in Measure scale the scan before
+  anything is read off it (caliper.js, `scan_scale`); the frame carries the
+  scale, so hints, boxes and readings stay on their spots. The block scanned
+  2 % long scaled ×0.98040, its fit unchanged.
 - **B2 · Scanner calibration · Engineer · M · P2.** scan2stl's printed
   calibration part, for a 3D scanner: print it, measure it, scan it; the app
   works out the scanner's scale error and corrects later scans from it, per
@@ -133,7 +143,11 @@ agent tools and the command line. Nothing is taken out of Engineer.
   accuracy analyzer, Revo Measure). Banana Scan has the reference deviation
   tools (`deviation_open_reference`, `deviation_align`) and GD&T dimensions;
   the app has the report. For a shop checking parts, this may matter as much as
-  modelling.
+  modelling. **Done (22 November):** a STEP dropped with a scan is the CAD
+  part: the scan is fitted onto it, moved into its coordinates and measured
+  against it by the run's own review and reports, Pass or Fail at 99 %
+  within T (inspect.js); nothing is modelled. The M12 against its STEP:
+  98.2 %, the same with the scan turned and the STEP moved 200 mm.
 - **B4 · Brush away what is not the part · Engineer · M · P2.** Prepare has a
   box; add a brush and a lasso to mark putty, clamps or a second part to leave
   out (Banana Scan marks regions).
@@ -156,11 +170,16 @@ agent tools and the command line. Nothing is taken out of Engineer.
   cut it from sheet. Each sets the outputs and the checks (3MF and threads
   loosened; the scripts and the tree; B3's inspection; A4's flat pattern),
   remembered as the default. It is how a first-time user gets the right files
-  without learning the settings.
+  without learning the settings. **Done (22 November):** "What is it for?"
+  by the drop, remembered (settings `pipeline.purpose`), sets the file each
+  part leads with; "sheet" writes `<part>_cut.dxf` (D4).
 - **C2 · See a change before it is made · Both · M · P1.** From scan2stl's
   assistant: a change asked for (a number, a feature added, a choice
   switched) shows what it does to the fit before the part is rebuilt and
-  exported, "92.5 % → 93.1 % within ±0.1 mm", with Accept or Undo.
+  exported, "92.5 % → 93.1 % within ±0.1 mm", with Accept or Undo. **Done
+  (22 November):** "Try it first" makes the change on the saved part,
+  measures it against the scan and keeps nothing; then Make it or Leave it.
+  The plate at the drawing's 6 mm: tried 99.4 → 99 %, made 99 %.
 - **C3 · Live deviation while editing numbers · Engineer · M · P2.** Design X's
   accuracy analyzer: change a dimension, see the colours move, no rebuild of
   the exports until Accept.
@@ -172,7 +191,9 @@ agent tools and the command line. Nothing is taken out of Engineer.
   a list, back to any, two side by side (the compare view exists for runs).
 - **C6 · The guide in the app · Simple · M · P1.** PLAN UX-7: how to scan
   for a good result, what "Good match" means, asking for a change, hints,
-  units, the CAD scripts; What's new after an update.
+  units, the CAD scripts; What's new after an update. **Done (22 November):**
+  Help → Guide in nine topics and nine languages; Help → What's new from the
+  changelog shipped with the app (whatsnew.js), offered once after an update.
 - **C7 · Keyboard and several parts at once · Engineer · M · P2.** PLAN PRO-1,
   PRO-2: shortcuts; save the STEPs of several parts to a folder, build them
   again, a CSV of the results.
@@ -183,7 +204,12 @@ agent tools and the command line. Nothing is taken out of Engineer.
   and Fusion scripts. Add a SolidWorks macro (VBA, the same steps) and an
   Onshape FeatureScript or API import, for parity with Design X's LiveTransfer
   and QuickSurface's native SolidWorks files. Run the Fusion script in Fusion
-  once (not yet done) before adding more.
+  once (not yet done) before adding more. **SolidWorks done (22 November):**
+  `<part>_solidworks.bas`, a VBA macro from the same plan as the FreeCAD and
+  Fusion scripts (cadscript.js), each step a Sub with its error caught and
+  what SOLIDWORKS refuses listed at the end. Still open: none of the macro,
+  the Fusion script or an Onshape import has been run in its program here;
+  Onshape waits (decision 2).
 - **D2 · A Fusion add-in · Engineer · M · P3.** In place of running a script:
   a Fusion panel that lists your finished parts from the app and builds one,
   updating it when it changes.
@@ -191,16 +217,24 @@ agent tools and the command line. Nothing is taken out of Engineer.
 - **D4 · Cutter-ready DXF · Both · S · P2.** From scan2stl: a flat part's
   profile as a DXF with true lines and arcs and layers (outline, openings,
   counterbores), for laser and waterjet. The built-in route's kept sketch is
-  that profile already.
+  that profile already. **Done (22 November, with C1):** "cut it from sheet"
+  writes `<part>_cut.dxf`, the outline and the openings on their layers
+  (sections.js cutterDxf).
 - **D5 · scan2stl beside it · Both · L · P3.** scan2stl reads photos and
   flatbed scans of flat parts; Scan2CAD Local reads 3D scans. Either a "flat
   part from photos" route here that calls scan2stl's pipeline, or the two
   apps sharing a part (scan2stl's STEP and DXF opened here for checking).
-  Decide whether they stay apart first.
+  Decide whether they stay apart first. **Dropped (22 November, decision
+  1):** scan2stl stays separate; B1, B2 and D4 port its ideas here.
 - **D6 · One-click setup for your AI agent · Simple · S · P1.** Claude
   Desktop takes extensions as one file to open; ship Scan2CAD Local's MCP server
   as one, so Settings says "Open in Claude Desktop" in place of a config entry.
-  Also: the hint and axes tools over MCP.
+  Also: the hint and axes tools over MCP. **Done (22 November):** Settings →
+  AI model → "Add to Claude Desktop" writes Scan2CAD-Local.mcpb for this
+  install (mcpb.js) and opens it, so Claude Desktop shows its install
+  dialog; the bundle starts this install's own MCP server. Still open: the
+  hint and axes tools over MCP, and the install dialog itself has not been
+  checked here.
 - **D7 · Printers and the shop · Simple · S · P3.** Send the 3MF to a printer
   on the network (OctoPrint, Bambu LAN), beside Open in slicer.
 

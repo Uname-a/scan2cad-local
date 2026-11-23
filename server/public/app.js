@@ -3272,6 +3272,7 @@ if (updatesApi) document.querySelector('.tabs [data-tab="updates"]').hidden = fa
 function fillUpdates() {
   const u = state.settings.updates ?? { check: true, feed: '' }
   $('#u-check').checked = u.check !== false
+  $('#u-channel').value = u.channel === 'beta' ? 'beta' : 'stable'
   $('#u-feed').value = u.feed ?? ''
   $('#u-feed').placeholder = updateState?.builtInFeed || t('none built in')
 }
@@ -3397,7 +3398,7 @@ function collectSettings() {
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },
     cleanup: cleanupRules(),
-    updates: { check: $('#u-check').checked, feed: $('#u-feed').value.trim() },
+    updates: { check: $('#u-check').checked, feed: $('#u-feed').value.trim(), channel: $('#u-channel').value },
     keys: { [prov]: { apiKey: $('#s-key').value, baseUrl: $('#s-base').value.trim() } },
   }
   if (!state.providers[prov]?.local) patch.llm.model = $('#s-model').value.trim()
@@ -3496,6 +3497,7 @@ async function saveSettings() {
   $('#s-key').value = ''
   showProviderFields()
   snapshot = collectSettings()
+  loadUpdates().catch(() => {})
   if (detail) trackChanges()
   return view
 }

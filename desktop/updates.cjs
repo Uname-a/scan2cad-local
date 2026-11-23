@@ -5,7 +5,8 @@
 // The release feed is one file, the signed manifest (scripts/update-manifest.mjs makes it):
 //   { "format": "scan2cad-update/1", "payload": "<JSON text>", "signatures": [{ "keyId": "…", "sig": "<base64>" }] }
 // The payload names the version, its changelog section and, for each kind of installer, its file's name, size and
-// SHA-512. The signature is Ed25519 over SIGN_CONTEXT + the payload's exact text, by a private key the publisher holds;
+// SHA-512; its "beta" section, when there is one, names a pre-release the same way, for copies that ask for betas
+// (pickRelease). The signature is Ed25519 over SIGN_CONTEXT + the payload's exact text, by a private key the publisher holds;
 // the app carries the public keys (desktop/update-keys.json: the one in use and a spare, licensing plan decision 11).
 // A manifest no built-in key signed is refused before anything is downloaded; a file whose size or SHA-512 differs
 // from the signed one is deleted, never run. Code signing of the installer (L1) would be a second check on top:
@@ -56,6 +57,21 @@ function compareVersions(a, b) {
     if (p !== q) return p < q ? -1 : 1
   }
   return 0
+}
+
+/** The channel a manifest's release belongs to: 'beta' when marked so, and any pre-release version, marked or not. */
+const releaseChannel = (r) => (r?.channel === 'beta' || parseVersion(r?.version)?.pre.length ? 'beta' : 'stable')
+
+/**
+ * The release of a checked manifest this copy takes, with its channel (PLAN PRO-4). The manifest's own fields are the
+ * stable release; its "beta" section is a pre-release beside it, which copies made before there were channels do not
+ * read. 'stable' takes the stable one only; 'beta' the newer of the two, so a tester moves on to the release once it
+ * is out. null when the manifest has none for the channel.
+ */
+function pickRelease(payload, channel = 'stable') {
+  const all = [payload, payload.beta].filter(Boolean).map((r) => ({ ...r, channel: releaseChannel(r) }))
+  const mine = all.filter((r) => channel === 'beta' || r.channel === 'stable')
+  return mine.sort((a, b) => compareVersions(b.version, a.version))[0] ?? null
 }
 
 /** A public key's short name: the first 16 hex digits of the SHA-256 of its DER. */
@@ -124,10 +140,18 @@ function signManifest(payload, keys) {
 const SHA512_B64 = /^[A-Za-z0-9+/]{86}==$/
 const FILE_NAME = /^[\w][\w.+-]*$/
 
-/** The payload's fields, each checked; a list of what is wrong, empty when it is right. */
+/** The payload's fields, each checked (its beta section's too); a list of what is wrong, empty when it is right. */
 function payloadProblems(p) {
   const bad = []
   if (!p || typeof p !== 'object' || Array.isArray(p)) return ['not an object']
+  if (p.channel !== undefined && !['stable', 'beta'].includes(p.channel)) bad.push('channel')
+  // A release marked beta has a pre-release version, so the release that follows it is newer.
+  else if (p.channel === 'beta' && !parseVersion(p.version)?.pre.length) bad.push('version')
+  if (p.beta !== undefined) {
+    if (p.beta?.channel !== 'beta') bad.push('beta.channel')
+    if (p.beta?.beta !== undefined) bad.push('beta.beta')
+    else bad.push(...payloadProblems(p.beta).map((x) => `beta.${x}`))
+  }
   if (!parseVersion(p.version)) bad.push('version')
   if (p.notes !== undefined && typeof p.notes !== 'string') bad.push('notes')
   if (p.link !== undefined && !(typeof p.link === 'string' && /^https:\/\//.test(p.link))) bad.push('link')
@@ -202,10 +226,10 @@ function pickFile(payload, kind, manifestUrl) {
   return { ...f, kind, url: new URL(f.url ?? f.name, manifestUrl).href, install: KINDS[kind].install }
 }
 
-/** Whether a check is due: switched on, and none in the last day (or none yet). */
-function checkDue({ enabled, lastCheck, now = Date.now(), every = CHECK_EVERY_MS }) {
+/** Whether a check is due: switched on, and none in the last day (or none yet, or the channel changed since). */
+function checkDue({ enabled, lastCheck, changed = false, now = Date.now(), every = CHECK_EVERY_MS }) {
   if (!enabled) return false
-  return !Number.isFinite(lastCheck) || now - lastCheck >= every || now < lastCheck
+  return changed || !Number.isFinite(lastCheck) || now - lastCheck >= every || now < lastCheck
 }
 
 /**
@@ -272,7 +296,7 @@ async function verifyInstaller() {
  * Everything outside it is handed in (fetch, the folder for downloads, the clock), so a test runs it against a feed of
  * its own. Its state, for the page:
  *   status  'not-set-up' | 'off' | 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'refused' | 'error'
- *   version, notes, link       the newer version, when there is one
+ *   version, notes, link       the newer version, when there is one; channel, 'stable' or 'beta', the one it came from
  *   reason                     'signature' | 'hash' | 'size' | 'format' | 'app' | 'damaged' (refused); error: the network's words
  */
 class Updater {
@@ -287,14 +311,24 @@ class Updater {
     this.onChange = onChange
     this.app = app
     this.lastCheck = null
+    /** The channel of the last check. */
+    this.channel = null
     this.busy = null
     this.file = null
+    /** Told of every change too, beside onChange: "Check for updates…" while it waits (manualCheck). */
+    this.watchers = new Set()
     this.state = { status: config.setUp ? 'idle' : 'not-set-up' }
   }
 
   set(change) {
     this.state = { ...change, checkedAt: this.lastCheck }
-    this.onChange(this.view())
+    this.tell()
+  }
+
+  tell() {
+    const v = this.view()
+    this.onChange(v)
+    for (const w of this.watchers) w(v)
   }
 
   /** The state as the page shows it. */
@@ -306,20 +340,39 @@ class Updater {
     return this.state.status === 'ready' && Boolean(this.file)
   }
 
-  /** Check now (or join the check under way): the feed's address from Settings or built in. */
-  check(feed) {
-    this.busy ??= this.run(feed).finally(() => {
-      this.busy = null
+  /**
+   * Check now (or join the check under way): the feed's address from Settings or built in, the channel from Settings.
+   * A check of another address or channel under way is let finish first, then this one is made.
+   */
+  check(feed, channel = 'stable') {
+    const what = `${channel} ${feed}`
+    if (this.busy && this.busyWith === what) return this.busy
+    const work = this.busy ? this.busy.catch(() => {}).then(() => this.run(feed, channel)) : this.run(feed, channel)
+    const mine = work.finally(() => {
+      if (this.busy === mine) this.busy = null
     })
-    return this.busy
+    this.busy = mine
+    this.busyWith = what
+    return mine
   }
 
-  async run(feed) {
+  /** The channel as Settings has it now: a beta found or downloaded before it went back to stable is let go, never installed. */
+  keepChannel(channel) {
+    if (channel === 'beta' || this.state.channel !== 'beta' || !['ready', 'available'].includes(this.state.status)) return
+    this.log(`Update ${this.state.version} let go: the beta channel was switched off`)
+    if (this.file) fs.rmSync(this.file.path, { force: true })
+    this.file = null
+    this.set({ status: 'idle' })
+  }
+
+  async run(feed, channel = 'stable') {
+    this.keepChannel(channel)
     if (!this.config.setUp) return this.set({ status: 'not-set-up' })
     if (!feed) return this.set({ status: 'not-set-up', missing: 'feed' })
     // A downloaded update waits as it is: checked again only when it is no longer the newest.
     const was = this.ready ? this.state : null
     this.lastCheck = this.now()
+    this.channel = channel
     this.set({ status: 'checking' })
     let text
     try {
@@ -333,13 +386,13 @@ class Updater {
       this.log(`Update refused: the manifest at ${feed}: ${v.reason}${v.detail ? ` (${v.detail})` : ''}`)
       return this.set({ status: 'refused', reason: v.reason })
     }
-    const p = v.payload
-    if (compareVersions(p.version, this.current) <= 0) {
-      this.log(`Update check: ${p.version} at ${feed}, signed by the ${v.slot} key; this is ${this.current}: up to date`)
-      return this.set({ status: 'current', latest: p.version })
+    const p = pickRelease(v.payload, channel)
+    if (!p || compareVersions(p.version, this.current) <= 0) {
+      this.log(`Update check: ${p?.version ?? `no ${channel} version`} at ${feed}, signed by the ${v.slot} key; this is ${this.current}: up to date`)
+      return this.set({ status: 'current', latest: p?.version ?? null })
     }
     if (was && was.version === p.version) return this.set(was)
-    const about = { version: p.version, notes: p.notes ?? '', link: p.link ?? null, released: p.released ?? null }
+    const about = { version: p.version, channel: p.channel, notes: p.notes ?? '', link: p.link ?? null, released: p.released ?? null }
     const f = pickFile(p, this.kind, feed)
     if (!f || !f.install) {
       this.log(`Update check: ${p.version} is out (signed by the ${v.slot} key); this copy is told, not updated`)
@@ -359,7 +412,7 @@ class Updater {
     try {
       await this.save(f.url, part, f.size, (done) => {
         this.state = { ...this.state, done }
-        this.onChange(this.view())
+        this.tell()
       })
     } catch (err) {
       fs.rmSync(part, { force: true })
@@ -440,6 +493,116 @@ class Updater {
   }
 }
 
+/** The changelog section as a message box can hold it: its first lines, without the marks of its Markdown. */
+function notesBrief(notes, { chars = 1200, lines = 20 } = {}) {
+  const all = String(notes ?? '').replace(/\*\*|`/g, '').trim().split(/\r?\n/)
+  const out = []
+  let n = 0
+  for (const l of all) {
+    n += l.length + 1
+    if (out.length >= lines || n > chars) break
+    out.push(l)
+  }
+  // One line longer than the box: cut.
+  if (!out.length && all[0]) out.push(all[0].slice(0, chars))
+  const text = out.join('\n').trimEnd()
+  return { text, cut: text.length < all.join('\n').length }
+}
+
+const refusedFile = (s, t) => t('Version {version} refused: the downloaded file is not the one the signed list names (its size or SHA-512 differs). It was deleted, not installed.', { version: s.version ?? '?' })
+/** Why an update was refused, in words (the page's updateRefused says the same). */
+function refusedText(s, t) {
+  // A version named: its list was good and its file was not.
+  if (s.version) return refusedFile(s, t)
+  switch (s.reason) {
+    case 'signature':
+      return t("Refused: the update list is not signed by the app's maker, or it was changed after it was signed. Nothing was downloaded.")
+    case 'format':
+      return t('Refused: the update address did not give an update list.')
+    case 'app':
+      return t('Refused: the update list is for another app.')
+    case 'damaged':
+      return t('Refused: the signed update list is damaged.')
+    default:
+      return refusedFile(s, t)
+  }
+}
+
+/**
+ * What Help → "Check for updates…" says of the updater's state (PLAN PRO-4): { type, message, detail, action }, the
+ * action 'restart' (a ready update), 'link' (a copy that is only told) or null. t: the app's language. The state is
+ * the updater's own, so the answer is the same with the daily check switched off.
+ */
+function manualMessage(s, t, { active = 0 } = {}) {
+  const v = { version: s.version ?? '?' }
+  const news = (first) => {
+    const { text, cut } = notesBrief(s.notes)
+    return [first, text, cut ? t('Everything that changed is under Settings → Updates.') : ''].filter(Boolean).join('\n\n')
+  }
+  switch (s.status) {
+    case 'ready':
+      return {
+        type: 'info',
+        message: t('Version {version} is ready', v),
+        detail: news(active ? t('It installs when you restart the app, once no scan is running or waiting.') : t('It installs when you restart the app.')),
+        action: 'restart',
+      }
+    case 'available':
+      return {
+        type: 'info',
+        message: t('Version {version} is out', v),
+        detail: news(t('This copy of the app cannot update itself: download the new version and install it.')),
+        action: s.link ? 'link' : null,
+      }
+    case 'downloading':
+      return { type: 'info', message: t('Version {version} is out', v), detail: t('It is being downloaded. You will be told when it is ready; you can go on working.'), action: null }
+    case 'current':
+      return { type: 'info', message: t('You have the latest version ({version}).', { version: s.current }), detail: '', action: null }
+    case 'not-set-up':
+      return {
+        type: 'info',
+        message: t('This is version {version}.', { version: s.current }),
+        detail: s.missing === 'feed' ? t('No update address: set one under Settings → Updates, or ask whoever gave you the app for it.') : t('Updates are not set up in this copy of the app, so it checks nothing. Ask whoever gave you the app for new versions.'),
+        action: null,
+      }
+    case 'refused':
+      return { type: 'warning', message: t('The update was refused'), detail: refusedText(s, t), action: null }
+    default:
+      // The version is known when its list was read and the file itself could not be had.
+      return {
+        type: 'warning',
+        message: s.version ? t('Version {version} could not be downloaded', v) : t('The update address could not be reached'),
+        detail: [t('Check the internet connection, and try again later.'), s.error].filter(Boolean).join('\n\n'),
+        action: null,
+      }
+  }
+}
+
+/**
+ * Help → "Check for updates…": the check made at start, made now, and its answer said. show(message, signal) puts a
+ * message up and gives what was chosen ('restart', 'link' or null); a newer version that has to be downloaded first is
+ * said as the download starts (that message is taken down by the signal when the download ends), then as it is ready.
+ */
+async function manualCheck({ updater, feed, channel = 'stable', active = () => 0, show, t }) {
+  const gone = new AbortController()
+  let told = false
+  const watch = (s) => {
+    if (s.status !== 'downloading' || told) return
+    told = true
+    Promise.resolve(show(manualMessage(s, t), gone.signal)).catch(() => {})
+  }
+  updater.watchers.add(watch)
+  try {
+    // A check under way already downloads: said at once.
+    watch(updater.view())
+    await updater.check(feed, channel)
+  } finally {
+    updater.watchers.delete(watch)
+    gone.abort()
+  }
+  return show(manualMessage(updater.view(), t, { active: active() }))
+}
+
 module.exports = {
   FORMAT,
   APP_ID,
@@ -448,6 +611,8 @@ module.exports = {
   KINDS,
   parseVersion,
   compareVersions,
+  releaseChannel,
+  pickRelease,
   keyId,
   publicKeyFrom,
   publicKeyText,
@@ -466,5 +631,8 @@ module.exports = {
   sha512File,
   checkFile,
   verifyInstaller,
+  notesBrief,
+  manualMessage,
+  manualCheck,
   Updater,
 }

@@ -150,6 +150,9 @@ test('checked at start and once a day, only while switched on', () => {
   assert.equal(U.checkDue({ enabled: false, lastCheck: null, now: 5 }), false)
   assert.equal(U.checkDue({ enabled: true, lastCheck: 1000, now: 1000 + day - 1 }), false)
   assert.equal(U.checkDue({ enabled: true, lastCheck: 1000, now: 1000 + day }), true)
+  // Another channel chosen since: checked at once, unless checking is off.
+  assert.equal(U.checkDue({ enabled: true, lastCheck: 1000, now: 1001, changed: true }), true)
+  assert.equal(U.checkDue({ enabled: false, lastCheck: 1000, now: 1001, changed: true }), false)
   // The clock set back: checked rather than never again.
   assert.equal(U.checkDue({ enabled: true, lastCheck: 1000 + day, now: 1000 }), true)
 })
@@ -315,6 +318,207 @@ test('two checks at once are one', async () => {
   assert.equal(calls, 2, 'the manifest and the installer, once each')
 })
 
+// ---- The beta channel and Help → Check for updates… (PLAN PRO-4).
+
+const betaRelease = (version = '0.7.0-beta.1', over = {}) => ({
+  channel: 'beta',
+  version,
+  notes: '- A beta.',
+  files: { 'win-nsis': { name: `Scan2CAD-Local-Setup-${version}.exe`, size: installer.length, sha512: sha(installer) } },
+  ...over,
+})
+const withBeta = (over = {}, beta = betaRelease()) => payload({ beta, ...over })
+
+test('the channel: stable takes the stable release alone, beta the newer of the two', () => {
+  const p = withBeta()
+  assert.equal(U.verifyManifest(signed(p), config.keys).ok, true)
+  assert.equal(U.pickRelease(p).version, '0.6.0')
+  assert.deepEqual([U.pickRelease(p, 'stable').version, U.pickRelease(p, 'stable').channel], ['0.6.0', 'stable'])
+  assert.deepEqual([U.pickRelease(p, 'beta').version, U.pickRelease(p, 'beta').channel], ['0.7.0-beta.1', 'beta'])
+  // The release the beta led to is out: the tester moves on to it.
+  assert.deepEqual([U.pickRelease(withBeta({ version: '0.7.0' }), 'beta').version, U.pickRelease(withBeta({ version: '0.7.0' }), 'beta').channel], ['0.7.0', 'stable'])
+  // No beta: the same for both. A value the settings do not know is stable.
+  assert.equal(U.pickRelease(payload(), 'beta').version, '0.6.0')
+  assert.equal(U.pickRelease(p, 'nightly').version, '0.6.0')
+  // A pre-release in the stable place, marked or not, is never a stable copy's.
+  assert.equal(U.pickRelease(payload({ version: '0.7.0-rc.1' }), 'stable'), null)
+  assert.equal(U.pickRelease(payload({ version: '0.7.0-rc.1', channel: 'beta' }), 'stable'), null)
+  assert.equal(U.pickRelease(payload({ version: '0.7.0-rc.1' }), 'beta').version, '0.7.0-rc.1')
+})
+
+test('a beta is signed with the rest of the manifest, and its fields are checked the same', () => {
+  // Added or changed after signing: refused.
+  const m = JSON.parse(signed())
+  m.payload = JSON.stringify(withBeta())
+  assert.equal(U.verifyManifest(JSON.stringify(m), config.keys).reason, 'signature')
+  const bad = (p) => U.verifyManifest(signed(p), config.keys)
+  assert.match(bad(withBeta({}, betaRelease('0.7.0'))).detail, /beta\.version/)
+  assert.match(bad(withBeta({}, betaRelease(undefined, { channel: undefined }))).detail, /beta\.channel/)
+  assert.match(bad(withBeta({}, betaRelease(undefined, { files: { 'win-nsis': { name: '../x.exe', size: 1, sha512: 'x' } } }))).detail, /beta\.win-nsis\.name/)
+  assert.match(bad(withBeta({}, betaRelease(undefined, { beta: betaRelease() }))).detail, /beta\.beta/)
+  assert.match(bad(payload({ channel: 'nightly' })).detail, /channel/)
+  assert.equal(bad(payload({ beta: null })).reason, 'damaged')
+})
+
+test('a copy made before there were channels reads the stable release and not the beta', () => {
+  // What those copies read: the payload's own version, notes and files (0.10.0's updates.cjs).
+  const p = JSON.parse(JSON.parse(signed(withBeta())).payload)
+  assert.equal(p.version, '0.6.0')
+  assert.equal(U.pickFile(p, 'win-nsis', 'https://u.example/latest.json').name, 'Scan2CAD-Local-Setup-0.6.0.exe')
+})
+
+test('the updater downloads the beta on the beta channel, the stable release on the stable one', async () => {
+  serve(signed(withBeta()))
+  served['/Scan2CAD-Local-Setup-0.7.0-beta.1.exe'] = installer
+  const feed = `${base}/latest.json`
+  const stable = updater('ch-stable')
+  await stable.u.check(feed)
+  assert.deepEqual([stable.u.state.status, stable.u.state.version, stable.u.state.channel], ['ready', '0.6.0', 'stable'])
+  const beta = updater('ch-beta')
+  await beta.u.check(feed, 'beta')
+  assert.deepEqual([beta.u.state.status, beta.u.state.version, beta.u.state.channel], ['ready', '0.7.0-beta.1', 'beta'])
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'ch-beta')), ['Scan2CAD-Local-Setup-0.7.0-beta.1.exe'])
+  // A stable copy that has the stable release is not told of the beta.
+  const has = updater('ch-has', { current: '0.6.0' })
+  await has.u.check(feed, 'stable')
+  assert.equal(has.u.state.status, 'current')
+  // A beta newer than the stable release stays, back on stable, until a newer one is out.
+  const onBeta = updater('ch-onbeta', { current: '0.7.0-beta.1' })
+  await onBeta.u.check(feed, 'stable')
+  assert.equal(onBeta.u.state.status, 'current')
+  serve(signed(payload({ version: '0.7.0' })))
+  await onBeta.u.check(feed, 'stable')
+  assert.deepEqual([onBeta.u.state.status, onBeta.u.state.version], ['ready', '0.7.0'])
+})
+
+test('back on stable, a beta downloaded before is let go and never installed', async () => {
+  serve(signed(withBeta()))
+  served['/Scan2CAD-Local-Setup-0.7.0-beta.1.exe'] = installer
+  const { u } = updater('ch-back', { current: '0.6.0' })
+  await u.check(`${base}/latest.json`, 'beta')
+  u.keepChannel('beta')
+  assert.equal(u.ready, true)
+  u.keepChannel('stable')
+  assert.deepEqual([u.ready, u.state.status], [false, 'idle'])
+  assert.equal(await u.readyFile(), null)
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'ch-back')), [])
+  // A stable update that waits is not a beta's: kept whichever channel is chosen.
+  serve(signed())
+  const s = updater('ch-kept')
+  await s.u.check(`${base}/latest.json`, 'beta')
+  s.u.keepChannel('stable')
+  assert.equal(s.u.ready, true)
+  // The feed gone meanwhile: the beta is not brought back by a failed check either.
+  serve(signed(withBeta()))
+  const g = updater('ch-gone', { current: '0.6.0' })
+  await g.u.check(`${base}/latest.json`, 'beta')
+  await g.u.check(`${base}/nothing.json`, 'stable')
+  assert.deepEqual([g.u.ready, g.u.state.status], [false, 'error'])
+})
+
+test('a check of the other channel asked during one: made after it, not joined to it', async () => {
+  serve(signed(withBeta()))
+  served['/Scan2CAD-Local-Setup-0.7.0-beta.1.exe'] = installer
+  const { u } = updater('ch-both', { current: '0.6.0' })
+  const first = u.check(`${base}/latest.json`, 'beta')
+  const second = u.check(`${base}/latest.json`, 'stable')
+  assert.notEqual(first, second)
+  await Promise.all([first, second])
+  assert.deepEqual([u.state.status, u.ready, u.channel, u.busy], ['current', false, 'stable', null])
+})
+
+test('the setting: stable unless beta is chosen; anything else is stable', async () => {
+  const { DEFAULTS, checkValues } = await import('../src/settings.js')
+  assert.equal(DEFAULTS.updates.channel, 'stable')
+  const held = (channel) => checkValues({ ...structuredClone(DEFAULTS), updates: { check: true, feed: '', channel } }).updates.channel
+  assert.equal(held('beta'), 'beta')
+  for (const v of ['nightly', '', null, undefined, 3]) assert.equal(held(v), 'stable')
+})
+
+const en = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined ? m : String(vars[k])))
+/** The check asked from the menu, with what it showed; choose: the button taken on the last message. */
+async function byHand(u, feed, { channel, active = 0, choose = (m) => m.action } = {}) {
+  const shown = []
+  const chosen = await U.manualCheck({
+    updater: u,
+    feed,
+    channel,
+    active: () => active,
+    t: en,
+    show: (m, signal) => {
+      shown.push({ ...m, signal })
+      return Promise.resolve(choose(m))
+    },
+  })
+  return { shown, chosen }
+}
+
+test('Check for updates…: the latest version, a ready one with its notes, and not twice downloaded', async () => {
+  serve(signed(payload({ version: '0.5.0' })))
+  const feed = `${base}/latest.json`
+  const { u } = updater('hand')
+  const none = await byHand(u, feed)
+  assert.equal(none.shown.length, 1)
+  assert.equal(none.shown[0].message, 'You have the latest version (0.5.0).')
+  assert.equal(none.chosen, null)
+  serve(signed())
+  const got = await byHand(u, feed)
+  // Said as the download starts, taken down as it ends, then said as ready.
+  assert.deepEqual(got.shown.map((m) => m.message), ['Version 0.6.0 is out', 'Version 0.6.0 is ready'])
+  assert.equal(got.shown[0].signal.aborted, true)
+  assert.match(got.shown[1].detail, /It installs when you restart the app\.\n\n- Updates in the app: a new version is ready\./)
+  assert.equal(got.chosen, 'restart')
+  const again = await byHand(u, feed, { active: 2, choose: () => null })
+  assert.deepEqual(again.shown.map((m) => m.message), ['Version 0.6.0 is ready'])
+  assert.match(again.shown[0].detail, /once no scan is running or waiting/)
+  assert.equal(again.chosen, null)
+  assert.equal(u.watchers.size, 0)
+  // The beta channel, from the menu.
+  serve(signed(withBeta()))
+  served['/Scan2CAD-Local-Setup-0.7.0-beta.1.exe'] = installer
+  const b = await byHand(updater('hand-beta').u, feed, { channel: 'beta' })
+  assert.equal(b.shown.at(-1).message, 'Version 0.7.0-beta.1 is ready')
+})
+
+test('Check for updates…: the feed not reached, a refused list or file, a failed download, not set up, the .deb', async () => {
+  const feed = `${base}/latest.json`
+  const down = await byHand(updater('h-down').u, `${base}/nothing.json`)
+  assert.deepEqual([down.shown[0].type, down.shown[0].message], ['warning', 'The update address could not be reached'])
+  assert.match(down.shown[0].detail, /internet connection.*\n\nHTTP 404/s)
+  const m = JSON.parse(signed())
+  m.payload = m.payload.replace('"0.6.0"', '"0.7.0"')
+  serve(JSON.stringify(m))
+  const refused = await byHand(updater('h-sig').u, feed)
+  assert.equal(refused.shown[0].message, 'The update was refused')
+  assert.match(refused.shown[0].detail, /not signed by the app's maker/)
+  serve(signed(), Buffer.alloc(installer.length))
+  const file = await byHand(updater('h-file').u, feed)
+  assert.match(file.shown.at(-1).detail, /^Version 0\.6\.0 refused: the downloaded file/)
+  assert.equal(file.chosen, null)
+  serve(signed())
+  delete served['/Scan2CAD-Local-Setup-0.6.0.exe']
+  const cut = await byHand(updater('h-cut').u, feed)
+  assert.equal(cut.shown.at(-1).message, 'Version 0.6.0 could not be downloaded')
+  const unset = await byHand(updater('h-none', { config: U.readUpdateConfig({ keys: {} }) }).u, feed)
+  assert.match(unset.shown[0].detail, /not set up/)
+  assert.match((await byHand(updater('h-nofeed').u, '')).shown[0].detail, /Settings → Updates/)
+  const deb = await byHand(updater('h-deb', { kind: 'linux-deb' }).u, feed)
+  assert.deepEqual([deb.shown[0].message, deb.chosen], ['Version 0.6.0 is out', 'link'])
+})
+
+test('a long changelog section is cut to what a message box holds, and says where the rest is', () => {
+  const notes = Array.from({ length: 60 }, (_, i) => `- **Item ${i}** with \`code\`.`).join('\n')
+  const brief = U.notesBrief(notes)
+  assert.equal(brief.cut, true)
+  assert.equal(brief.text.split('\n').length, 20)
+  assert.ok(brief.text.startsWith('- Item 0 with code.'))
+  assert.deepEqual(U.notesBrief('- One.'), { text: '- One.', cut: false })
+  assert.deepEqual(U.notesBrief(undefined), { text: '', cut: false })
+  assert.equal(U.notesBrief('x'.repeat(5000)).text.length, 1200)
+  const m = U.manualMessage({ status: 'ready', version: '0.6.0', notes }, en)
+  assert.match(m.detail, /Everything that changed is under Settings → Updates\.$/)
+})
+
 test('the notes: the version\'s own section of the changelog, not a later one\'s', () => {
   const text = '# Changelog\n\n## Unreleased\n\n- next\n\n## 0.6.0-beta.1 — 2026-11-19\n\n- beta\n\n## 0.6.0 — 2026-11-20\n\n- **Updates** in the app.\n- More.\n\n## 0.5.0 — 2026-11-17\n\n- old\n'
   assert.equal(U.changelogSection(text, '0.6.0'), '- **Updates** in the app.\n- More.')
@@ -369,6 +573,32 @@ test('the release side: a key made outside the repository, the manifest built fr
     const signedOut = node('update-manifest.mjs', ['sign', '--in', unsigned, '--key', path.join(work, 'keys', 'scan2cad-update-current.pem'), '--out', latest, '--dir', dist])
     assert.equal(signedOut.status, 0, signedOut.stderr)
     assert.equal(U.verifyManifest(fs.readFileSync(latest, 'utf8'), keys.keys).ok, true)
+    // A beta: built marked so, signed only beside the published stable release, whose files stay as they were.
+    const betaDist = path.join(work, 'beta')
+    fs.mkdirSync(betaDist)
+    fs.writeFileSync(path.join(betaDist, 'Scan2CAD-Local-Setup-0.7.0-beta.1.exe'), installer)
+    const key = path.join(work, 'keys', 'scan2cad-update-current.pem')
+    const betaUnsigned = path.join(work, 'beta.unsigned.json')
+    assert.equal(node('update-manifest.mjs', ['build', '--dir', betaDist, '--version', '0.7.0-beta.1', '--changelog', log, '--out', betaUnsigned]).status, 0)
+    assert.equal(JSON.parse(fs.readFileSync(betaUnsigned, 'utf8')).channel, 'beta')
+    // The release of the same number does not take the beta's installer for its own.
+    assert.match(node('update-manifest.mjs', ['build', '--dir', betaDist, '--version', '0.7.0', '--changelog', log, '--out', path.join(work, 'x.json')]).stderr, /no installer for 0\.7\.0/)
+    assert.match(node('update-manifest.mjs', ['sign', '--in', betaUnsigned, '--key', key, '--out', path.join(work, 'x.json')]).stderr, /is a beta: --with/)
+    const both = path.join(work, 'both.json')
+    const betaSigned = node('update-manifest.mjs', ['sign', '--in', betaUnsigned, '--key', key, '--out', both, '--with', latest, '--dir', betaDist])
+    assert.equal(betaSigned.status, 0, betaSigned.stderr)
+    const bothRead = U.verifyManifest(fs.readFileSync(both, 'utf8'), keys.keys)
+    assert.equal(bothRead.ok, true)
+    assert.deepEqual([U.pickRelease(bothRead.payload).version, U.pickRelease(bothRead.payload, 'beta').version], ['0.6.0', '0.7.0-beta.1'])
+    assert.deepEqual(bothRead.payload.files, p.files)
+    // A stable release after it keeps the beta while it is the newer one.
+    const kept = path.join(work, 'kept.json')
+    assert.equal(node('update-manifest.mjs', ['sign', '--in', unsigned, '--key', key, '--out', kept, '--with', both]).status, 0)
+    assert.equal(U.verifyManifest(fs.readFileSync(kept, 'utf8'), keys.keys).payload.beta.version, '0.7.0-beta.1')
+    // Not beside a manifest changed since it was signed.
+    const forged = path.join(work, 'forged.json')
+    fs.writeFileSync(forged, fs.readFileSync(latest, 'utf8').replace('0.6.0', '0.6.9'))
+    assert.match(node('update-manifest.mjs', ['sign', '--in', betaUnsigned, '--key', key, '--out', path.join(work, 'x.json'), '--with', forged]).stderr, /refused \(signature\)/)
     // The wrong passphrase, and a key the app does not carry: refused.
     assert.match(node('update-manifest.mjs', ['sign', '--in', unsigned, '--key', path.join(work, 'keys', 'scan2cad-update-current.pem'), '--out', latest], { UPDATE_KEY_PASSPHRASE: 'wrong one here' }).stderr, /wrong passphrase/)
     const strangerPem = path.join(work, 'stranger.pem')

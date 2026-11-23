@@ -6,14 +6,18 @@
 //   node scripts/update-manifest.mjs build  --dir <installers> --out latest.unsigned.json [--version 0.6.0]
 //                                           [--changelog CHANGELOG.md] [--base-url <url>] [--link <url>]
 //   node scripts/update-manifest.mjs sign   --in latest.unsigned.json --key <private.pem> --out latest.json
+//                                           [--with <the published latest.json>]
 //   node scripts/update-manifest.mjs verify --in latest.json [--dir <installers>]
 //
 // build    each installer's name, size and SHA-512, the version (desktop/package.json's unless given), and that
 //          version's section of CHANGELOG.md as the notes. --base-url: where the installers will be downloaded from,
 //          when not beside the manifest (a GitHub release's .../releases/download/v0.6.0/, say). --link: the page a
 //          .deb install is sent to (and anyone else who wants to read more).
+//          A pre-release version (0.11.0-beta.1) is marked "channel": "beta", for copies that ask for betas.
 // sign     the payload signed with a private key (the passphrase asked for, or UPDATE_KEY_PASSPHRASE). Refused unless
-//          the key is one of desktop/update-keys.json's: an app would refuse what it signs.
+//          the key is one of desktop/update-keys.json's: an app would refuse what it signs. A beta needs --with: it goes
+//          in beside the stable release of that manifest (checked first), which stays what stable copies are offered.
+//          A stable release signed --with keeps that manifest's beta while it is still the newer one.
 // verify   the signature against desktop/update-keys.json's keys and, with --dir, each installer's size and SHA-512.
 
 import crypto from 'node:crypto'
@@ -53,7 +57,9 @@ function fail(msg) {
 
 /** Which kind of installer a file is, by its name, for this version; null for any other file. */
 function kindOf(name, version) {
-  if (!name.includes(version)) return null
+  const at = name.indexOf(version)
+  // Not a pre-release of the version, whose name starts the same.
+  if (at < 0 || /^-(alpha|beta|rc|pre|dev)\b/i.test(name.slice(at + version.length))) return null
   if (/\.exe$/i.test(name) && !/\.blockmap$/i.test(name)) return 'win-nsis'
   if (/\.AppImage$/.test(name)) return 'linux-appimage'
   if (/\.deb$/.test(name)) return 'linux-deb'
@@ -82,10 +88,27 @@ async function build(a) {
   const changelog = a.one('changelog') ?? path.join(repo, 'CHANGELOG.md')
   const notes = fs.existsSync(changelog) ? U.changelogSection(fs.readFileSync(changelog, 'utf8'), version) : ''
   if (!notes) console.warn(`build: no "## ${version}" section in ${changelog}; the app will show no notes`)
-  const payload = { app: U.APP_ID, version, released: new Date().toISOString().slice(0, 10), notes, ...(a.one('link') ? { link: a.one('link') } : {}), files }
+  const payload = { app: U.APP_ID, version, ...(U.releaseChannel({ version }) === 'beta' ? { channel: 'beta' } : {}), released: new Date().toISOString().slice(0, 10), notes, ...(a.one('link') ? { link: a.one('link') } : {}), files }
   const bad = U.payloadProblems(payload)
   if (bad.length) fail(`build: the manifest would be refused: ${bad.join(', ')}`)
   return payload
+}
+
+/** What is signed: the payload built, with the published manifest's other channel beside it (see sign, above). */
+function withPublished(p, file) {
+  const beta = U.releaseChannel(p) === 'beta'
+  if (!file) {
+    if (beta) fail(`sign: ${p.version} is a beta: --with <the published latest.json>, so stable copies are still offered the stable release`)
+    return p
+  }
+  const v = U.verifyManifest(fs.readFileSync(file, 'utf8'), builtIn().keys)
+  if (!v.ok) fail(`sign: --with ${file}: refused (${v.reason}${v.detail ? `: ${v.detail}` : ''})`)
+  const was = v.payload
+  if (!beta) return was.beta && U.compareVersions(was.beta.version, p.version) > 0 ? { ...p, beta: was.beta } : p
+  if (U.releaseChannel(was) !== 'stable') fail(`sign: --with ${file} holds no stable release`)
+  if (U.compareVersions(p.version, was.version) <= 0) fail(`sign: ${p.version} is not newer than the stable ${was.version}: nobody would be offered it`)
+  if (p.app !== was.app) fail(`sign: the payload is for ${p.app}`)
+  return { ...was, beta: { ...p, channel: 'beta' } }
 }
 
 async function privateKey(file) {
@@ -113,12 +136,15 @@ async function sign(payloadText, keyFiles) {
   return U.signManifest(payloadText, keys)
 }
 
-async function verify(text, dir) {
+async function verify(text, dir, only = null) {
   const v = U.verifyManifest(text, builtIn().keys)
   if (!v.ok) fail(`verify: refused (${v.reason}${v.detail ? `: ${v.detail}` : ''})`)
   console.log(`Signed by the ${v.slot} key (${v.keyId}): ${v.payload.app} ${v.payload.version}, ${Object.keys(v.payload.files).join(', ')}`)
+  if (v.payload.beta) console.log(`  beta: ${v.payload.beta.version}, ${Object.keys(v.payload.beta.files).join(', ')}`)
   if (dir) {
-    for (const [kind, f] of Object.entries(v.payload.files)) {
+    // Both releases' files; just after signing one release, only its own are in the folder.
+    const files = [v.payload, v.payload.beta].filter((r) => r && (!only || r.version === only)).flatMap((r) => Object.entries(r.files))
+    for (const [kind, f] of files) {
       const c = await U.checkFile(path.join(dir, f.name), f)
       if (!c.ok) fail(`verify: ${kind} ${f.name}: ${c.reason}`)
       console.log(`  ${f.name}: size and SHA-512 as signed`)
@@ -130,6 +156,7 @@ const a = args(process.argv.slice(2))
 if (a.cmd === 'build') {
   const payload = await build(a)
   const out = a.one('out') ?? fail('build: --out <file>')
+  if (a.all('key').length && payload.channel === 'beta') fail('build: a beta is signed on its own: sign --with <the published latest.json>')
   const text = JSON.stringify(payload, null, 2)
   if (a.all('key').length) fs.writeFileSync(out, `${JSON.stringify(await sign(text, a.all('key')), null, 2)}\n`)
   else fs.writeFileSync(out, `${text}\n`)
@@ -137,12 +164,12 @@ if (a.cmd === 'build') {
 } else if (a.cmd === 'sign') {
   const input = a.one('in') ?? fail('sign: --in <unsigned payload>')
   const out = a.one('out') ?? fail('sign: --out <file>')
-  const text = fs.readFileSync(input, 'utf8').trim()
-  const bad = U.payloadProblems(JSON.parse(text))
+  const built = JSON.parse(fs.readFileSync(input, 'utf8'))
+  const bad = U.payloadProblems(built)
   if (bad.length) fail(`sign: the payload would be refused: ${bad.join(', ')}`)
-  const m = await sign(text, a.all('key'))
+  const m = await sign(JSON.stringify(withPublished(built, a.one('with')), null, 2), a.all('key'))
   fs.writeFileSync(out, `${JSON.stringify(m, null, 2)}\n`)
-  await verify(JSON.stringify(m), a.one('dir'))
+  await verify(JSON.stringify(m), a.one('dir'), built.version)
   console.log(`Wrote ${out}`)
 } else if (a.cmd === 'verify') {
   await verify(fs.readFileSync(a.one('in') ?? fail('verify: --in <manifest>'), 'utf8'), a.one('dir'))

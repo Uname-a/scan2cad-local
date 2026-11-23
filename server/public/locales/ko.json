@@ -1275,5 +1275,21 @@
   "{pct} % of the part has no scan near it: the model filled it in.": "부품의 {pct} %는 근처에 스캔이 없습니다. 모델이 채웠습니다.",
   "the {axis} side": "{axis} 쪽",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "레이저나 워터젯용 선과 호로 된 DXF로 자를 윤곽을 냅니다(두께가 일정한 부품). 절곡 판금이면 절곡선이 표시된 전개도입니다.",
-  "blank to cut and fold, its bend lines marked": "절단 및 절곡용 전개도, 절곡선 표시"
+  "blank to cut and fold, its bend lines marked": "절단 및 절곡용 전개도, 절곡선 표시",
+  "A beta is signed and checked the same way, but less tested. Back on Stable, a beta you have stays until a newer stable version is out.": "베타도 똑같이 서명되고 확인되지만 시험을 덜 거쳤습니다. 안정 버전으로 되돌려도 더 새로운 안정 버전이 나올 때까지는 설치된 베타가 그대로 있습니다.",
+  "Beta: also versions still being tried out": "베타: 아직 시험 중인 버전도 받기",
+  "Check for updates…": "업데이트 확인…",
+  "Check the internet connection, and try again later.": "인터넷 연결을 확인하고 나중에 다시 시도하세요.",
+  "Everything that changed is under Settings → Updates.": "모든 변경 사항은 설정 → 업데이트에 있습니다.",
+  "It installs when you restart the app, once no scan is running or waiting.": "실행 중이거나 기다리는 스캔이 없을 때 앱을 다시 시작하면 설치됩니다.",
+  "It installs when you restart the app.": "앱을 다시 시작하면 설치됩니다.",
+  "It is being downloaded. You will be told when it is ready; you can go on working.": "다운로드하는 중입니다. 준비되면 알려 드리니 계속 작업하셔도 됩니다.",
+  "No update address: set one under Settings → Updates, or ask whoever gave you the app for it.": "업데이트 주소가 없습니다. 설정 → 업데이트에서 입력하거나 앱을 제공한 사람에게 문의하세요.",
+  "Stable": "안정 버전",
+  "The update address could not be reached": "업데이트 주소에 연결할 수 없습니다",
+  "The update was refused": "업데이트가 거부되었습니다",
+  "This copy of the app cannot update itself: download the new version and install it.": "이 앱은 스스로 업데이트할 수 없습니다. 새 버전을 다운로드해 설치하세요.",
+  "Version {version} could not be downloaded": "버전 {version}을(를) 다운로드할 수 없습니다",
+  "Versions to take": "받을 버전",
+  "You have the latest version ({version}).": "최신 버전입니다({version})."
 }

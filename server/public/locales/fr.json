@@ -1339,5 +1339,21 @@
   "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % de la pièce n'a aucun scan à proximité : le modèle l'a complété.",
   "the {axis} side": "le côté {axis}",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "Le contour à découper, en DXF de lignes et d’arcs pour un laser ou un jet d’eau, pour une pièce d’une seule épaisseur ; pour une tôle pliée, son flan avec les lignes de pliage tracées.",
-  "blank to cut and fold, its bend lines marked": "flan à découper et plier, lignes de pliage tracées"
+  "blank to cut and fold, its bend lines marked": "flan à découper et plier, lignes de pliage tracées",
+  "A beta is signed and checked the same way, but less tested. Back on Stable, a beta you have stays until a newer stable version is out.": "Une bêta est signée et vérifiée de la même façon, mais moins éprouvée. De retour sur Stable, la bêta installée reste jusqu'à la sortie d'une version stable plus récente.",
+  "Beta: also versions still being tried out": "Bêta : aussi les versions encore à l'essai",
+  "Check for updates…": "Rechercher les mises à jour…",
+  "Check the internet connection, and try again later.": "Vérifiez la connexion Internet et réessayez plus tard.",
+  "Everything that changed is under Settings → Updates.": "Tout ce qui a changé se trouve sous Réglages → Mises à jour.",
+  "It installs when you restart the app, once no scan is running or waiting.": "Elle s'installe au redémarrage de l'application, dès qu'aucun scan ne tourne ni n'attend.",
+  "It installs when you restart the app.": "Elle s'installe au redémarrage de l'application.",
+  "It is being downloaded. You will be told when it is ready; you can go on working.": "Elle est en cours de téléchargement. Vous serez averti quand elle sera prête ; vous pouvez continuer à travailler.",
+  "No update address: set one under Settings → Updates, or ask whoever gave you the app for it.": "Aucune adresse de mise à jour : indiquez-en une sous Réglages → Mises à jour, ou demandez-la à qui vous a fourni l'application.",
+  "Stable": "Stable",
+  "The update address could not be reached": "L'adresse des mises à jour est injoignable",
+  "The update was refused": "La mise à jour a été refusée",
+  "This copy of the app cannot update itself: download the new version and install it.": "Cette copie de l'application ne peut pas se mettre à jour elle-même : téléchargez la nouvelle version et installez-la.",
+  "Version {version} could not be downloaded": "La version {version} n'a pas pu être téléchargée",
+  "Versions to take": "Versions à recevoir",
+  "You have the latest version ({version}).": "Vous avez la dernière version ({version})."
 }

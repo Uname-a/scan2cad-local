@@ -156,7 +156,8 @@ jobs:
           if [ -n "$UPDATE_BASE_URL" ]; then args+=(--base-url "${UPDATE_BASE_URL//\{version\}/$v}"); fi
           if [ -n "$UPDATE_LINK" ]; then args+=(--link "${UPDATE_LINK//\{version\}/$v}"); fi
           node scripts/update-manifest.mjs "${args[@]}"
-          if [ -n "$UPDATE_SIGNING_KEY" ]; then
+          # A beta goes in beside the published stable release, which is not at hand here: signed on your own computer.
+          if [ -n "$UPDATE_SIGNING_KEY" ] && [[ "$v" != *-* ]]; then
             umask 077
             key="$RUNNER_TEMP/update-key.pem"
             printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key"

@@ -717,6 +717,7 @@ function buildMenu() {
         { label: t('Open log file'), click: () => shell.openPath(logFile()) },
         { label: t('Save diagnostics…'), enabled: !setupMode, click: saveDiagnostics },
         { label: t('Open settings folder'), click: () => shell.openPath(process.env.SCANLOCAL_CONFIG_DIR) },
+        { label: t('Check for updates…'), enabled: !setupMode, click: () => checkForUpdates() },
         { label: t('Third-party notices'), click: () => shell.openPath(path.join(resources, 'NOTICE.md')) },
         { type: 'separator' },
         {
@@ -844,7 +845,7 @@ function updateConfig() {
     return updates.readUpdateConfig(null)
   }
 }
-const updateSettings = () => svc?.settings.get().updates ?? { check: true, feed: '' }
+const updateSettings = () => svc?.settings.get().updates ?? { check: true, feed: '', channel: 'stable' }
 const updateFeed = () => updates.feedUrl(updateSettings().feed, updater?.config.feed)
 /** What the page shows: the updater's state, whether checking is on, and the queue it waits for. */
 function updateView() {
@@ -852,6 +853,11 @@ function updateView() {
   const v = updater.view()
   if (!updateSettings().check && ['idle', 'current', 'error'].includes(v.status)) v.status = 'off'
   return { ...v, active: activeCount(), restartWhenIdle, feed: updateFeed(), builtInFeed: updater.config.feed }
+}
+/** Whether an update is ready to install, on the channel Settings names now (a beta is let go once it names stable). */
+function updateReady() {
+  updater?.keepChannel(updateSettings().channel)
+  return Boolean(updater?.ready)
 }
 function tellUpdates() {
   const v = updateView()
@@ -874,12 +880,15 @@ function startUpdates() {
   })
   const where = updateSettings().check ? `checked at ${updateFeed() || '(no address set)'}` : 'checking is off'
   log(config.setUp ? `Updates: ${where}; this copy ${kind ? `installs ${kind}` : 'is told only'}` : 'Updates: not set up (no public key built in); nothing is checked')
-  const tick = () => {
-    if (updates.checkDue({ enabled: config.setUp && updateSettings().check !== false, lastCheck: updater.lastCheck })) updater.check(updateFeed())
-  }
   // A little after start, so the window and the engine come first; then every hour, checking once a day.
-  setTimeout(tick, 15_000)
-  setInterval(tick, 60 * 60_000)
+  setTimeout(checkIfDue, 15_000)
+  setInterval(checkIfDue, 60 * 60_000)
+}
+function checkIfDue() {
+  const { check, channel } = updateSettings()
+  updater.keepChannel(channel)
+  const changed = updater.channel !== null && updater.channel !== channel
+  if (updates.checkDue({ enabled: updater.config.setUp && check !== false, lastCheck: updater.lastCheck, changed })) updater.check(updateFeed(), channel)
 }
 /** The queue changed: "Restart now", asked while scans ran, happens once nothing runs or waits. */
 let updateToldActive = null
@@ -890,7 +899,7 @@ function updateQueueChanged(active) {
     updateToldActive = active
     tellUpdates()
   }
-  if (restartWhenIdle && updates.installAction({ ready: updater.ready, active }) === 'install') restartForUpdate()
+  if (restartWhenIdle && updates.installAction({ ready: updateReady(), active }) === 'install') restartForUpdate()
 }
 function restartForUpdate() {
   restartWhenIdle = false
@@ -904,7 +913,7 @@ function restartForUpdate() {
  * closed). The file is checked against the signed SHA-512 once more first; a changed one is deleted, not run.
  */
 async function installOnQuit(idle) {
-  if (!updater?.ready) return
+  if (!updateReady()) return
   if (!idle) return log(`Update ${updater.state.version} not installed: scans were in the queue; it waits for the next quit`)
   const f = await updater.readyFile()
   if (!f) return
@@ -928,11 +937,45 @@ async function installOnQuit(idle) {
     log(`Update ${updater.state.version} could not be installed: ${err.message}`)
   }
 }
-handle('updates', () => updateView())
-handle('updates-check', () => (updater ? updater.check(updateFeed()).then(updateView) : null))
+/**
+ * Help → Check for updates… (PLAN PRO-4; updates.cjs manualCheck): the check made at start, made now, and what it found
+ * said in a message box. Chosen again while one is under way, nothing more is done.
+ */
+let checkingByHand = false
+async function checkForUpdates() {
+  if (!updater || checkingByHand) return
+  checkingByHand = true
+  try {
+    const chosen = await updates.manualCheck({
+      updater,
+      feed: updateFeed(),
+      channel: updateSettings().channel,
+      active: activeCount,
+      t,
+      show: async (m, signal) => {
+        const act = m.action === 'restart' ? (activeCount() ? t('Restart when the scans are done') : t('Restart now and update')) : m.action === 'link' ? t('Download it') : null
+        const opts = { type: m.type, title: 'Scan2CAD Local', message: m.message, detail: m.detail, buttons: act ? [act, t('Not now')] : [t('OK')], defaultId: 0, cancelId: act ? 1 : 0, noLink: true, ...(signal ? { signal } : {}) }
+        const { response } = mainWin && !mainWin.isDestroyed() ? await dialog.showMessageBox(mainWin, opts) : await dialog.showMessageBox(opts)
+        return act && response === 0 ? m.action : null
+      },
+    })
+    if (chosen === 'restart') restartToUpdate()
+    if (chosen === 'link' && /^https:\/\//.test(updater.state.link ?? '')) shell.openExternal(updater.state.link)
+  } catch (err) {
+    log(`Check for updates: ${err.message}`)
+  } finally {
+    checkingByHand = false
+  }
+}
+// The page asks when it opens the Updates tab and after Settings are saved: another channel is checked at once.
+handle('updates', () => {
+  if (updater?.lastCheck) checkIfDue()
+  return updateView()
+})
+handle('updates-check', () => (updater ? updater.check(updateFeed(), updateSettings().channel).then(updateView) : null))
 /** "Restart now": at once with nothing running; else once the queue is idle (never mid-run). */
-handle('updates-restart', () => {
-  if (!updater?.ready) return updateView()
+function restartToUpdate() {
+  if (!updateReady()) return updateView()
   if (updates.installAction({ ready: true, active: activeCount() }) === 'install') restartForUpdate()
   else {
     restartWhenIdle = true
@@ -940,7 +983,8 @@ handle('updates-restart', () => {
     tellUpdates()
   }
   return updateView()
-})
+}
+handle('updates-restart', () => restartToUpdate())
 handle('updates-cancel-restart', () => {
   restartWhenIdle = false
   tellUpdates()

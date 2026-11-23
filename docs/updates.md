@@ -18,6 +18,10 @@ What each kind of install does:
 - **The .deb** only says that a new version is out, with a link. Its files
   belong to the system's package manager.
 
+**Help → Check for updates…** makes the same check at once. It says that
+this is the latest version, that version X is ready (with its changelog
+section, and "Restart now and update"), or what went wrong.
+
 The code is in `desktop/updates.cjs`, with its tests in
 `server/test/updates.test.js`. It is wired into the app in
 `desktop/main.cjs` ("Updates in the app"). There is no dependency: it uses
@@ -139,6 +143,42 @@ and clients can change it or turn the check off.
    ```bash
    node scripts/update-manifest.mjs verify --in latest.json --dir <the installers>
    ```
+
+## Betas
+
+Settings → Updates → "Versions to take" is **Stable** unless the person
+chooses **Beta**. Both read the same `latest.json`:
+- The manifest's own fields are the stable release. A **`beta`** section
+  beside them, marked `"channel": "beta"`, names a pre-release: its
+  version, notes and installers. The one signature covers both.
+- Stable takes the stable release alone. A pre-release version is never
+  offered to it, marked or not. Copies of 0.10.0 and older do not read the
+  `beta` section.
+- Beta takes the newer of the two, so a tester moves on to the release once
+  it is out.
+- Back on Stable, a beta that was downloaded but not installed is deleted.
+  One that is installed stays until a newer stable version is out: the app
+  never goes back a version.
+
+To publish a beta:
+1. **Build** it with a pre-release version, such as `0.11.0-beta.1`, in both
+   `package.json` files, with its own `## 0.11.0-beta.1` section in
+   `CHANGELOG.md`. The manifest is built marked `"channel": "beta"`.
+2. **Sign** it on your own computer beside the manifest published now. CI
+   does not sign betas, as it does not have that manifest:
+
+   ```bash
+   node scripts/update-manifest.mjs sign --in latest.unsigned.json --with <the published latest.json> --key ~/Scan2CAD-update-keys/scan2cad-update-current.pem --out latest.json --dir <the beta's installers>
+   ```
+
+3. **Publish** the beta's installers, then this `latest.json` over the old
+   one, at the same address. On GitHub, mark the beta's release as a
+   pre-release and put `latest.json` on the latest stable release, where
+   `releases/latest/download/` looks. Build with `--base-url`, as each
+   release's installers have their own address.
+
+While the beta is still the newer one, sign the next stable release with
+`--with` too, or the beta drops out of the manifest.
 
 ## Where to host it
 

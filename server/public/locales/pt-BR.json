@@ -1339,5 +1339,21 @@
   "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % da peça não tem escaneamento por perto: o modelo a completou.",
   "the {axis} side": "o lado {axis}",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "O contorno para cortar, como DXF de linhas e arcos para laser ou jato d’água, de uma peça de espessura única; de uma chapa dobrada, sua planificação com as linhas de dobra.",
-  "blank to cut and fold, its bend lines marked": "planificação para cortar e dobrar, com as linhas de dobra"
+  "blank to cut and fold, its bend lines marked": "planificação para cortar e dobrar, com as linhas de dobra",
+  "A beta is signed and checked the same way, but less tested. Back on Stable, a beta you have stays until a newer stable version is out.": "Uma beta é assinada e verificada da mesma forma, mas menos testada. De volta a Estável, a beta instalada permanece até sair uma versão estável mais nova.",
+  "Beta: also versions still being tried out": "Beta: também versões ainda em teste",
+  "Check for updates…": "Procurar atualizações…",
+  "Check the internet connection, and try again later.": "Verifique a conexão com a internet e tente de novo mais tarde.",
+  "Everything that changed is under Settings → Updates.": "Tudo o que mudou está em Configurações → Atualizações.",
+  "It installs when you restart the app, once no scan is running or waiting.": "Ela é instalada quando você reiniciar o app, assim que nenhum escaneamento estiver rodando ou esperando.",
+  "It installs when you restart the app.": "Ela é instalada quando você reiniciar o app.",
+  "It is being downloaded. You will be told when it is ready; you can go on working.": "Ela está sendo baixada. Você será avisado quando estiver pronta; pode continuar trabalhando.",
+  "No update address: set one under Settings → Updates, or ask whoever gave you the app for it.": "Nenhum endereço de atualização: defina um em Configurações → Atualizações ou peça a quem lhe deu o app.",
+  "Stable": "Estável",
+  "The update address could not be reached": "Não foi possível acessar o endereço de atualização",
+  "The update was refused": "A atualização foi recusada",
+  "This copy of the app cannot update itself: download the new version and install it.": "Esta cópia do app não consegue se atualizar sozinha: baixe a nova versão e instale-a.",
+  "Version {version} could not be downloaded": "Não foi possível baixar a versão {version}",
+  "Versions to take": "Versões a receber",
+  "You have the latest version ({version}).": "Você tem a versão mais recente ({version})."
 }

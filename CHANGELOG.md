@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Check for updates, and betas.** Help → "Check for updates…" checks at
+  once and says what it found: the latest version, a new one that is ready
+  (with what changed, and a button to restart into it), or why it could not
+  check. Settings → Updates → "Versions to take" is Stable, or Beta for
+  versions still being tried out, which are signed and checked the same way.
+  Back on Stable, a beta that was downloaded but not installed is deleted.
+
 - **The AI model's file guard, tighter.** A relative path the model gives is
   now always the job's own: it goes to Banana Scan as the full path that was
   checked, where Banana Scan took it from the folder it last opened, which

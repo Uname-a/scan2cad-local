@@ -1371,5 +1371,21 @@
   "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % części nie ma w pobliżu skanu: model ją uzupełnił.",
   "the {axis} side": "strona {axis}",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "Kontur do wycięcia, jako DXF z linii i łuków dla lasera lub strumienia wody, z części o jednej grubości; dla giętej blachy jej rozwinięcie z zaznaczonymi liniami gięcia.",
-  "blank to cut and fold, its bend lines marked": "rozwinięcie do wycięcia i gięcia, z liniami gięcia"
+  "blank to cut and fold, its bend lines marked": "rozwinięcie do wycięcia i gięcia, z liniami gięcia",
+  "A beta is signed and checked the same way, but less tested. Back on Stable, a beta you have stays until a newer stable version is out.": "Wersja beta jest tak samo podpisana i sprawdzana, ale mniej przetestowana. Po powrocie do stabilnych zainstalowana beta zostaje, dopóki nie wyjdzie nowsza wersja stabilna.",
+  "Beta: also versions still being tried out": "Beta: także wersje jeszcze testowane",
+  "Check for updates…": "Sprawdź aktualizacje…",
+  "Check the internet connection, and try again later.": "Sprawdź połączenie z internetem i spróbuj ponownie później.",
+  "Everything that changed is under Settings → Updates.": "Wszystkie zmiany są w Ustawienia → Aktualizacje.",
+  "It installs when you restart the app, once no scan is running or waiting.": "Zainstaluje się po ponownym uruchomieniu aplikacji, gdy żaden skan nie będzie trwał ani czekał.",
+  "It installs when you restart the app.": "Zainstaluje się po ponownym uruchomieniu aplikacji.",
+  "It is being downloaded. You will be told when it is ready; you can go on working.": "Trwa jej pobieranie. Dowiesz się, gdy będzie gotowa; możesz dalej pracować.",
+  "No update address: set one under Settings → Updates, or ask whoever gave you the app for it.": "Brak adresu aktualizacji: podaj go w Ustawienia → Aktualizacje albo poproś o niego tego, kto dał Ci aplikację.",
+  "Stable": "Stabilne",
+  "The update address could not be reached": "Nie udało się połączyć z adresem aktualizacji",
+  "The update was refused": "Aktualizacja została odrzucona",
+  "This copy of the app cannot update itself: download the new version and install it.": "Ta kopia aplikacji nie może zaktualizować się sama: pobierz nową wersję i zainstaluj ją.",
+  "Version {version} could not be downloaded": "Nie udało się pobrać wersji {version}",
+  "Versions to take": "Które wersje",
+  "You have the latest version ({version}).": "Masz najnowszą wersję ({version})."
 }

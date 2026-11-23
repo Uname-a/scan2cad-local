@@ -1275,5 +1275,21 @@
   "{pct} % of the part has no scan near it: the model filled it in.": "部品の {pct} % は近くにスキャンがありません。モデルが補いました。",
   "the {axis} side": "{axis} 側",
   "The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.": "切断する輪郭を、レーザーやウォータージェット用の線と円弧の DXF で出力します（板厚が一定の部品）。曲げ板金なら、曲げ線を記した展開図です。",
-  "blank to cut and fold, its bend lines marked": "切断・曲げ用の展開図（曲げ線付き）"
+  "blank to cut and fold, its bend lines marked": "切断・曲げ用の展開図（曲げ線付き）",
+  "A beta is signed and checked the same way, but less tested. Back on Stable, a beta you have stays until a newer stable version is out.": "ベータ版も同じように署名と検証が行われますが、テストは十分ではありません。安定版に戻しても、より新しい安定版が出るまでは、入っているベータ版のままです。",
+  "Beta: also versions still being tried out": "ベータ版：試用中のバージョンも受け取る",
+  "Check for updates…": "更新を確認…",
+  "Check the internet connection, and try again later.": "インターネット接続を確認し、後でもう一度お試しください。",
+  "Everything that changed is under Settings → Updates.": "変更点の全文は「設定 → 更新」にあります。",
+  "It installs when you restart the app, once no scan is running or waiting.": "実行中や待機中のスキャンがなくなった後、アプリを再起動するとインストールされます。",
+  "It installs when you restart the app.": "アプリを再起動するとインストールされます。",
+  "It is being downloaded. You will be told when it is ready; you can go on working.": "ダウンロード中です。準備ができたらお知らせします。そのまま作業を続けられます。",
+  "No update address: set one under Settings → Updates, or ask whoever gave you the app for it.": "更新アドレスがありません。「設定 → 更新」で設定するか、アプリの提供者に問い合わせてください。",
+  "Stable": "安定版",
+  "The update address could not be reached": "更新アドレスに接続できませんでした",
+  "The update was refused": "更新を拒否しました",
+  "This copy of the app cannot update itself: download the new version and install it.": "このアプリは自分で更新できません。新しいバージョンをダウンロードしてインストールしてください。",
+  "Version {version} could not be downloaded": "バージョン {version} をダウンロードできませんでした",
+  "Versions to take": "受け取るバージョン",
+  "You have the latest version ({version}).": "最新バージョン（{version}）です。"
 }

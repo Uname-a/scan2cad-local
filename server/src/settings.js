@@ -95,8 +95,9 @@ export const DEFAULTS = {
    *  a file in the config folder (Settings.setLogo) named here; only setLogo and clearLogo set it. */
   report: { company: '', logo: '' },
   /** Updates in the desktop app (AUDIT F1, desktop/updates.cjs): check the signed feed at start and once a day, or not
-   *  at all; feed: the manifest's address, '' for the one built into the app (desktop/update-keys.json). */
-  updates: { check: true, feed: '' },
+   *  at all; feed: the manifest's address, '' for the one built into the app (desktop/update-keys.json);
+   *  channel: stable, or beta to take pre-release versions too (PLAN PRO-4). */
+  updates: { check: true, feed: '', channel: 'stable' },
 }
 
 /** Names a patch may not set: they reach past the settings into the object's own make (AUDIT S12). */
@@ -135,6 +136,7 @@ const CHOICES = {
   // Closing the desktop app's window while the inbox is on (PLAN UX-8): ask, keep running in the tray, or quit.
   'ui.onClose': ['ask', 'tray', 'quit'],
   'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet'],
+  'updates.channel': ['stable', 'beta'],
 }
 /** The settings that are text of a set form, or a set length at most. */
 const PATTERNS = {

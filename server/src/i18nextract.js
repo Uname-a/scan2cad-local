@@ -21,7 +21,7 @@ export function sources() {
     .readdirSync(pub)
     .filter((f) => f.endsWith('.js') && f !== 'i18n.js')
     .map((f) => path.join(pub, f))
-  const more = [path.join(SERVER_DIR, 'src', 'inspection.js'), path.join(SERVER_DIR, '..', 'desktop', 'main.cjs')].filter((f) => fs.existsSync(f))
+  const more = [path.join(SERVER_DIR, 'src', 'inspection.js'), ...['main.cjs', 'updates.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
   return { html: ['index.html', 'setup.html'].map((f) => path.join(pub, f)), js: [...js, ...more] }
 }
 

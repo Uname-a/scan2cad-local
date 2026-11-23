@@ -217,7 +217,7 @@ export const REVIEWED = {
     'reverse_body_fillet_read', 'reverse_body_fillet_try', 'reverse_body_probe', 'reverse_body_section', 'reverse_body_set',
     'reverse_body_volume_compare', 'reverse_build', 'reverse_build_stop', 'reverse_feature_add', 'reverse_feature_clear', 'reverse_feature_list',
     'reverse_feature_move', 'reverse_feature_refit', 'reverse_feature_remove', 'reverse_feature_rollback', 'reverse_feature_schema',
-    'reverse_feature_suppress', 'reverse_feature_update', 'reverse_network_auto', 'reverse_network_create', 'reverse_network_edit',
+    'reverse_feature_suppress', 'reverse_feature_update', 'reverse_freeform_body', 'reverse_network_auto', 'reverse_network_create', 'reverse_network_edit',
     'reverse_network_read', 'reverse_network_suggest_creases', 'reverse_note_add', 'reverse_note_list', 'reverse_note_resolve',
     'reverse_parameter_add', 'reverse_parameter_list', 'reverse_parameter_remove', 'reverse_parameter_rename', 'reverse_parameter_set',
     'reverse_plan_replace', 'reverse_plan_set', 'reverse_plan_tick', 'reverse_plan_update', 'reverse_plane_along_path', 'reverse_plane_describe',

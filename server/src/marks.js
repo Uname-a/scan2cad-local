@@ -383,7 +383,7 @@ export async function leaveOutMarked({ dir, files, prepare, mmPer, stretch, tria
       fs.rmSync(ply, { force: true })
     }
   }
-  let found = null
+  let found
   try {
     found = await look()
   } catch (err) {

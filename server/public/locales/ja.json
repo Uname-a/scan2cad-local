@@ -1507,5 +1507,6 @@
   "{n} change in the sketch": {"other":"スケッチに {n} 件の変更"},
   "{n} closed region.": {"other":"閉じた領域 {n} 個。"},
   "{n} piece can still move.": {"other":"まだ動く要素 {n} 個。"},
-  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "ここのスキャン断面の {pct} % がスケッチから ±{T} mm 以内です。"
+  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "ここのスキャン断面の {pct} % がスケッチから ±{T} mm 以内です。",
+  "freeform": "自由曲面"
 }

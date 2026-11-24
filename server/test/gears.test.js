@@ -62,6 +62,23 @@ test('no gear where nothing repeats, or where scan.gear finds no band', async ()
   assert.equal(await readGears({ tryCall: empty.tryCall, T: 0.1 }), null)
 })
 
+test('flanks whose profile shift no gear is cut with are no gear: a hex head, a thread', async () => {
+  const said = []
+  const at = (...shifts) =>
+    fake({
+      scan_pattern: (a) => ({ heights: a.axis === 'Z' ? [{ count: 6, score: 0.9 }] : [] }),
+      scan_gear: { gears: shifts.map((shift) => ({ ...GEAR, teeth: 6, shift })) },
+    }).tryCall
+  // The bench's bolt: its hex head reads as six teeth.
+  assert.equal(await readGears({ tryCall: at(5.7), T: 0.1, log: (m) => said.push(m) }), null)
+  assert.match(said.join('\n'), /repeats 6 times round Z.* no gear \(its profile shift would be 5\.7\)/)
+  assert.equal(await readGears({ tryCall: at(NaN), T: 0.1 }), null)
+  // Either way, and the gear beside it stays.
+  const read = await readGears({ tryCall: at(-3, 1.3637, -0.4), T: 0.1 })
+  assert.deepEqual(read.gears.map((g) => g.shift), [1.3637, -0.4])
+  assert.deepEqual(read.notInvolute, [])
+})
+
 test('a gear in words, and its numbers as parameters', () => {
   assert.equal(gearWords(GEAR), '34 teeth, module 2.25, 14.5°, 29.32° right hand, shift 1.364')
   assert.equal(gearWords({ ...GEAR, helixDeg: 0, shift: 0, standard: null, module: 2.3712 }), '34 teeth, module 2.3712 (as measured), 14.5°, spur')

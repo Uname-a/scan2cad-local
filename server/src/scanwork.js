@@ -88,7 +88,7 @@ async function once(fn, args, { signal } = {}) {
  * built-in route's readings (profile.js, scanholes.js), each as there.
  * file: scan-points.ply, or null. Resolves to { read (whether the file was
  * read), count, faceExtents, turnedAxis, profileAngle, axisLevels, bandSlope, sketchSamples,
- * scanHoles, thread, close }; cancelling stops the worker and its calls.
+ * scanHoles, standing, thread, close }; cancelling stops the worker and its calls.
  * Close it when done.
  */
 export async function openScanApart(file, { signal } = {}) {
@@ -101,10 +101,11 @@ export async function openScanApart(file, { signal } = {}) {
       faceExtents: (bounds, opts) => w.call('faceExtents', { bounds, opts }),
       turnedAxis: (opts) => w.call('turnedAxis', { opts }),
       profileAngle: (turn, lo, hi, opts) => w.call('profileAngle', { turn, lo, hi, opts }),
-      axisLevels: (axis, lo, hi, opts) => w.call('axisLevels', { axis, lo, hi, opts }),
+      axisLevels: (axis, lo, hi, opts, stand) => w.call('axisLevels', { axis, lo, hi, opts, stand }),
       bandSlope: (axis, lo, hi, opts) => w.call('bandSlope', { axis, lo, hi, opts }),
       sketchSamples: (frame, opts) => w.call('sketchSamples', { frame, opts }),
       scanHoles: (opts) => w.call('scanHoles', { opts }),
+      standing: (args) => w.call('standing', args),
       /** The worker's thread id: not the service's. */
       thread: () => w.call('thread'),
       close: () => w.close(),
@@ -200,8 +201,9 @@ const WORK = {
   async profileAngle(st, { turn, lo, hi, opts }) {
     return (await import('./profile.js')).profileAngle(st.cloud, turn, lo, hi, opts)
   },
-  async axisLevels(st, { axis, lo, hi, opts }) {
-    return (await import('./profile.js')).axisLevels(st.cloud, axis, lo, hi, opts)
+  async axisLevels(st, { axis, lo, hi, opts, stand }) {
+    const cloud = stand ? (await import('./freeform.js')).withoutPieces(st.cloud, stand) : st.cloud
+    return (await import('./profile.js')).axisLevels(cloud, axis, lo, hi, opts)
   },
   async bandSlope(st, { axis, lo, hi, opts }) {
     return (await import('./profile.js')).bandSlope(st.cloud, axis, lo, hi, opts)
@@ -211,6 +213,13 @@ const WORK = {
   },
   async scanHoles(st, { opts }) {
     return (await import('./scanholes.js')).scanHoles(st.cloud, opts)
+  },
+  /** The pieces standing on a flat face that a part (its STL) misses (freeform.js). */
+  async standing(st, { stl, faces, T }) {
+    if (!st.cloud) return null
+    const [{ measureScan }, { stlCorners }, { standingPieces }, fs] = await Promise.all([import('./livemeasure.js'), import('./verify.js'), import('./freeform.js'), import('node:fs')])
+    const { values } = measureScan(st.cloud.positions, st.cloud.normals, stlCorners(fs.readFileSync(stl)))
+    return standingPieces(st.cloud, values, faces, { T })
   },
   async thread() {
     return (await import('node:worker_threads')).threadId

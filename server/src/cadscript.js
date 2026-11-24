@@ -245,6 +245,12 @@ export function gearLine(f) {
   return `an involute gear, ${f.teeth} teeth, module ${r(f.module)}, ${r(f.pressureDeg, 2)}°, ${helix}, shift ${r(f.shift, 3)}, tip Ø${r(f.tipDiameter, 3)}, root Ø${r(f.rootDiameter, 3)}${f.bore ? `, a ring from Ø${r(f.bore, 3)} out` : ''}, ${r(f.to - f.from, 3)} mm wide along ${vec(f.dir)} from ${vec(start.map((v) => r(v, 3)))}`
 }
 
+/** Whether a body is one no script makes: by the feature it is named by, or whose number it has. */
+function unmade(features, ref) {
+  const f = features.find((x) => x.name === ref) ?? features.find((x) => x.id === Math.floor(Number(ref)))
+  return Boolean(f) && !SCRIPTED.has(f.kind)
+}
+
 /** The kinds left out, with how many of each: "a thread, 2 drafts". */
 export function leftOutWords(features) {
   const n = new Map()
@@ -303,7 +309,15 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
       }
       steps.push({ kind: 'revolve', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), at: axis.at, dir: axis.dir, angle: f.angleDeg ?? 360 })
     } else if (f.kind === 'boolean') {
-      const tools = Array.isArray(f.tool) ? f.tool : [f.tool]
+      const asked = Array.isArray(f.tool) ? f.tool : [f.tool]
+      // A tool no script makes (a freeform body, a gear, a sweep): joined, the part stands without it and the steps after
+      // it too; cut or intersected, the step would be another.
+      const lost = asked.filter((t) => unmade(features, t))
+      if (lost.length && (f.op !== 'join' || lost.length === asked.length)) {
+        missed.push(`${f.name}: ${f.op === 'join' ? 'what it joins' : 'the body it works with'} is not here`)
+        continue
+      }
+      const tools = asked.filter((t) => !lost.includes(t))
       steps.push({ kind: 'boolean', name: f.name, op: f.op, body: bodyKey(f.body), tools: tools.map(bodyKey) })
     } else if (f.kind === 'fillet' || f.kind === 'chamfer') {
       // The edges a radius runs along: each with its radius at either end, and where that end is.

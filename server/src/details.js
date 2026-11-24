@@ -65,8 +65,8 @@ export async function chamferEdges({ tryCall, body, skip = () => false, exclude 
   return made
 }
 
-/** Threads on the body's round faces where the scan shows one at a standard size: [{ size, standard, face, internal, feature }]. */
-export async function cutThreads({ tryCall, body, log = () => {}, max = THREAD_FACES }) {
+/** Threads on the body's round faces where the scan shows one at a standard size: [{ size, standard, face, internal, feature, at }]. had: those it has already. */
+export async function cutThreads({ tryCall, body, had = [], log = () => {}, max = THREAD_FACES }) {
   const roundFaces = async () =>
     ((await tryCall('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }, { quiet: true }))?.json?.bodies ?? [])
       .flatMap((b) => b.faceList ?? [])
@@ -75,6 +75,8 @@ export async function cutThreads({ tryCall, body, log = () => {}, max = THREAD_F
   // however many faces the part has along it (a bolt's shank cut into several by its sections).
   const found = []
   for (const f of (await roundFaces()).slice(0, max)) {
+    // On a thread it has already, whatever its faces' own radius.
+    if (had.some((x) => sameAxis({ ...x.at, radius: f.radius }, f))) continue
     if (found.some((x) => sameAxis(x.at, f))) continue
     const read = (await tryCall('reverse_thread_read', { axis: { kind: 'face', body, face: f.index ?? f.face }, standard: 'any' }, { quiet: true }))?.json
     // The form for printing is a choice for a part to print, never what a scanned thread is.
@@ -96,7 +98,7 @@ export async function cutThreads({ tryCall, body, log = () => {}, max = THREAD_F
       log(`${name} would not build on the part: left off`)
       continue
     }
-    made.push({ size: feature.size, standard: feature.standard, face, internal: read.internal === true, feature: name })
+    made.push({ size: feature.size, standard: feature.standard, face, internal: read.internal === true, feature: name, at })
   }
   if (made.length) log(`Added ${made.length} thread${made.length === 1 ? '' : 's'} read off the scan: ${made.map((t) => `${t.size}${t.internal ? ' (bore)' : ''}`).join(', ')}`)
   return made
@@ -109,7 +111,17 @@ export async function cutThreads({ tryCall, body, log = () => {}, max = THREAD_F
  * Kept only where the cells close into a solid; else taken off. Returns {
  * body, feature, withinT, rms, cells } or { closed: false, why }.
  */
-export async function surfaceBody({ tryCall, scoreOf, log = () => {}, name = 'Surfaces' }) {
+export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, log = () => {}, name = 'Surfaces' }) {
+  // First by the shape of the whole scan (reverse.freeform.body): where that is closed and has no hole through it, it closes.
+  if (at) {
+    const made = (await tryCall('reverse_freeform_body', { at, tolerance: T, tries: 2, name }, { quiet: true }))?.json
+    if (made?.closed && made.valid !== false) {
+      const { withinT, rms } = await scoreOf(name, { quiet: true })
+      log(`Surfaces fitted over the whole scan in ${made.faces ?? '?'} faces, a closed solid: ${withinT}% of the scan within tolerance`)
+      return { body: name, feature: name, withinT, rms, cells: made.faces ?? null }
+    }
+    if (made) await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+  }
   const bodiesNow = async () => (await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []
   const before = new Set((await bodiesNow()).map((b) => b.name))
   const made = await tryCall('reverse_network_auto', { name, detail: 'none' }, { quiet: true })

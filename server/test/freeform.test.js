@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Profiles where they fit, surfaces where they stop (ROADMAP A6, freeform.js):
+// the pieces of a scan that stand on a flat face and the part misses, a
+// freeform body over each joined to the base, and the CAD scripts without it.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { scriptPlan } from '../src/cadscript.js'
+import { freeformOnto, inPiece, pastFace, pieceWords, standingPieces, turnedPiece, withoutPieces } from '../src/freeform.js'
+
+/** Points over the top of a 80 × 50 × 12 block and its underside, and lumps on the top: { at, r, h }, as { positions, count, lump }. */
+function cloud(lumps = [], step = 1) {
+  const pts = []
+  const of = []
+  const put = (x, y, z, k) => (pts.push(x, y, z), of.push(k))
+  for (let x = 0; x <= 80; x += step)
+    for (let y = 0; y <= 50; y += step) {
+      put(x, y, 0, -1)
+      if (!lumps.some((l) => Math.hypot(x - l.at[0], y - l.at[1]) < l.r)) put(x, y, 12, -1)
+    }
+  lumps.forEach((l, k) => {
+    for (let z = l.from ?? 12; z <= 12 + l.h; z += step) for (let t = 0; t < 2 * Math.PI; t += step / l.r) put(l.at[0] + l.r * Math.cos(t), l.at[1] + l.r * Math.sin(t), z, k)
+    for (let q = 0; q < l.r; q += step) for (let t = 0; t < 2 * Math.PI; t += step / Math.max(q, 0.5)) put(l.at[0] + q * Math.cos(t), l.at[1] + q * Math.sin(t), 12 + l.h, k)
+  })
+  return { positions: Float32Array.from(pts), count: of.length, of }
+}
+const TOP = { normal: [0, 0, 1], point: [40, 25, 12], area: 3500 }
+const UNDER = { normal: [0, 0, -1], point: [40, 25, 0], area: 4000 }
+/** Each point off the part where it is on a lump listed as missed. */
+const values = (c, missed) => Float32Array.from(c.of, (k) => (missed.includes(k) ? 2 : 0.01))
+
+test('a lump no profile makes, standing on a flat face: the face and the piece', () => {
+  const c = cloud([{ at: [30, 25], r: 8, h: 30 }])
+  const s = standingPieces(c, values(c, [0]), [UNDER, TOP], { T: 0.1 })
+  assert.deepEqual([s.axis, s.sign, s.at, s.normal, s.pieces.length], [2, 1, 12, [0, 0, 1], 1])
+  assert.equal(s.pieces[0].top[2], 42)
+  assert.ok(s.pieces[0].fits < 0.01 && s.pieces[0].share > 0.1)
+  // Readings past reach count as missed.
+  const nan = values(c, []).map((v, i) => (c.of[i] === 0 ? NaN : v))
+  assert.equal(standingPieces(c, nan, [TOP], { T: 0.1 }).pieces.length, 1)
+})
+
+test('nothing where the profiles make it, the face is small, or it is askew', () => {
+  const c = cloud([{ at: [30, 25], r: 8, h: 30 }])
+  assert.equal(standingPieces(c, values(c, []), [TOP], { T: 0.1 }), null)
+  assert.equal(standingPieces(c, values(c, [0]), [{ ...TOP, area: 100 }], { T: 0.1 }), null)
+  assert.equal(standingPieces(c, values(c, [0]), [{ ...TOP, normal: [0, 0.2, 0.98] }], { T: 0.1 }), null)
+  // Most of the part lies past it: the base is that, not this.
+  assert.equal(standingPieces(c, values(c, [0]), [{ normal: [0, 0, 1], point: [40, 25, -3], area: 3500 }], { T: 0.1 }), null)
+  assert.equal(standingPieces({ positions: new Float32Array(), count: 0 }, [], [TOP], { T: 0.1 }), null)
+})
+
+test('a boss the profiles make on the same face is the base’s; one they miss is a piece too', () => {
+  const c = cloud([{ at: [25, 25], r: 8, h: 30 }, { at: [62, 25], r: 9, h: 28 }])
+  const s = standingPieces(c, values(c, [0]), [TOP], { T: 0.1 })
+  assert.deepEqual([s.pieces.length, s.keeps], [1, true])
+  const both = standingPieces(c, values(c, [0, 1]), [TOP], { T: 0.1 })
+  assert.deepEqual([both.pieces.length, both.keeps], [2, false])
+  // The scan without the piece keeps the boss and the block.
+  const rest = withoutPieces({ ...c, normals: c.positions }, s)
+  const kept = new Set(c.of.filter((k, i) => c.positions[3 * i + 2] > 12.1 && !inPiece(s)(c.positions.subarray(3 * i, 3 * i + 3))))
+  assert.deepEqual([...kept], [1])
+  assert.equal(rest.count, rest.positions.length / 3)
+  assert.ok(rest.count < c.count && rest.normals.length === rest.positions.length)
+})
+
+/** A shank's points about (x, y) = c on z = 12 up: its radius at a height, and how its normals lean. */
+function shank(c, r, h, { pitch = 0, depth = 0, flat = 0 } = {}) {
+  const pos = []
+  const nor = []
+  for (let z = 0; z <= h; z += 0.1)
+    for (let t = 0; t < 2 * Math.PI; t += 0.1) {
+      const turn = pitch ? ((z / pitch - t / (2 * Math.PI)) % 1 + 1) % 1 : 0
+      const q = typeof r === 'function' ? r(z) : r - depth * Math.abs(2 * turn - 1)
+      // flat: a polygon's faces instead of a round.
+      const a = flat ? Math.round((t * flat) / (2 * Math.PI)) * ((2 * Math.PI) / flat) : t
+      const lean = pitch ? Math.sign(turn - 0.5) * 0.5 : 0
+      const k = Math.sqrt(1 - lean * lean)
+      pos.push(c[0] + (flat ? q / Math.cos(t - a) : q) * Math.cos(t), c[1] + (flat ? q / Math.cos(t - a) : q) * Math.sin(t), 12 + z)
+      nor.push(k * Math.cos(a), k * Math.sin(a), lean)
+    }
+  return { positions: Float32Array.from(pos), normals: Float32Array.from(nor), count: pos.length / 3 }
+}
+const all = (c) => Array.from({ length: c.count }, (_, i) => i)
+
+test('a turned piece is told, its steps and its thread’s major diameter read', () => {
+  const plain = shank([10, -4], 5, 20)
+  const p = turnedPiece(plain, all(plain), 2, 1, 12, 20)
+  assert.deepEqual([p.center, p.steps], [[10, -4], [{ from: 0, to: 20, r: 5 }]])
+  const thread = shank([10, -4], 5, 20, { pitch: 1.5, depth: 0.92 })
+  const t = turnedPiece(thread, all(thread), 2, 1, 12, 20)
+  assert.equal(t.steps.length, 1)
+  assert.ok(Math.abs(t.steps[0].r - 5) < 0.1, String(t.steps[0].r))
+  const stepped = shank([0, 0], (z) => (z < 12 ? 8 : 5), 20)
+  const s = turnedPiece(stepped, all(stepped), 2, 1, 12, 20)
+  assert.deepEqual(s.steps.map((x) => Math.round(x.r)), [8, 5])
+  assert.ok(Math.abs(s.steps[0].to - 12) < 2 && s.steps[0].to === s.steps[1].from && s.steps[1].to === 20)
+  // A hexagon faces its axis only along its flats' middles; no normals, nothing said.
+  const hex = shank([0, 0], 6, 10, { flat: 6 })
+  assert.equal(turnedPiece(hex, all(hex), 2, 1, 12, 10), null)
+  assert.equal(turnedPiece({ ...plain, normals: null }, all(plain), 2, 1, 12, 20), null)
+})
+
+test('a turned piece is cylinders joined to the base, not a surface; refused, taken off', async () => {
+  const stand = { ...STAND, pieces: [{ ...STAND.pieces[0], turned: { center: [30, 25], steps: [{ from: 0, to: 12, r: 8 }, { from: 12, to: 30, r: 5 }] } }] }
+  const e = engine()
+  const made = await freeformOnto({ tryCall: e.tryCall, body: 'Body z base', stand, T: 0.1 })
+  assert.deepEqual(made.map((m) => [m.name, m.turned]), [['Turned 1', [{ diameter: 16, length: 12 }, { diameter: 10, length: 18 }]]])
+  assert.deepEqual(made[0].features, ['Sketch Turned 1 1', 'Turned 1 1', 'Sketch Turned 1 2', 'Turned 1 2'])
+  assert.ok(!e.calls.some(([t]) => t === 'reverse_freeform_body'))
+  const [sk, ex] = e.calls.slice(2, 4).map(([, a]) => a.feature)
+  assert.deepEqual(sk.sketch.shapes, [{ kind: 'circle', center: [30, 25, 24], world: true, radius: 5 }])
+  assert.deepEqual([ex.extent, ex.op, ex.target], [{ kind: 'distance', from: -0.5, to: 18 }, 'join', 'Body z base'])
+  // Its edges are the part's own: rounds and chamfers are read there.
+  assert.equal(pastFace({ stand, made })([30, 25, 20]), false)
+  assert.equal(pieceWords(made[0]), 'turned, Ø16 × 12 and Ø10 × 18')
+  const no = engine({ joins: false })
+  assert.deepEqual(await freeformOnto({ tryCall: no.tryCall, body: 'B', stand, T: 0.1 }), [])
+})
+
+test('what hangs over the face without standing on it is none', () => {
+  const c = cloud([{ at: [30, 25], r: 8, h: 40, from: 34 }])
+  assert.equal(standingPieces(c, values(c, [0]), [TOP], { T: 0.1 }), null)
+})
+
+const STAND = { axis: 2, sign: 1, at: 12, point: [40, 25, 12], normal: [0, 0, 1], pieces: [{ top: [30, 25, 42], box: { min: [22, 17, 12.5], max: [38, 33, 42] } }] }
+/** The engine standing in: fits(n) the nth freeform try's answer, joins whether the boolean builds. */
+function engine({ fits = () => ({ id: 9, closed: true, valid: true, faces: 22, deviation: { within: [{ mm: 0.1, pct: 99.9 }] } }), joins = true, solids = 1 } = {}) {
+  const calls = []
+  let n = 0
+  return {
+    calls,
+    tryCall: async (tool, a) => {
+      calls.push([tool, a])
+      if (tool === 'reverse_freeform_body') {
+        const r = fits(n++)
+        return r && { json: r }
+      }
+      if (tool === 'reverse_feature_add') return { json: { status: joins ? 'ok' : 'failed' } }
+      if (tool === 'reverse_body_check') return { json: { bodies: [{ closed: true, solids }] } }
+      return { json: {} }
+    },
+    removed: () => calls.filter(([t]) => t === 'reverse_feature_remove').map(([, a]) => a.feature),
+  }
+}
+
+test('a freeform body over the piece, cut off a little past the face, joined to the base', async () => {
+  const e = engine()
+  const made = await freeformOnto({ tryCall: e.tryCall, body: 'Body z base', stand: STAND, T: 0.1 })
+  assert.deepEqual(made, [{ name: 'Freeform 1', features: ['Freeform 1', 'Freeform 1 joined'], faces: 22, withinT: 99.9, box: STAND.pieces[0].box }])
+  assert.deepEqual(e.calls[0][1], { at: [30, 25, 42], planes: [{ point: [40, 25, 12.3], normal: [0, 0, 1] }], sink: 1.3, tolerance: 0.1, name: 'Freeform 1' })
+  assert.deepEqual(e.calls[1][1].feature, { kind: 'boolean', name: 'Freeform 1 joined', op: 'join', body: 'Body z base', tool: 9 })
+  const on = pastFace({ stand: STAND, made })
+  assert.deepEqual([[30, 25, 20], [30, 25, 12], [70, 25, 12], [30, 25, 6]].map(on), [true, true, false, false])
+})
+
+test('one that does not close or follow its piece is cut further off, and left off after that', async () => {
+  const e = engine({ fits: (n) => (n === 0 ? { id: 1, closed: false } : n === 1 ? { id: 2, closed: true, deviation: { within: [{ mm: 0.1, pct: 40 }] } } : { id: 3, closed: true, faces: 10, deviation: { within: [{ mm: 0.1, pct: 98 }] } }) })
+  const made = await freeformOnto({ tryCall: e.tryCall, body: 'B', stand: STAND, T: 0.1 })
+  assert.equal(made.length, 1)
+  assert.deepEqual(e.removed(), ['Freeform 1', 'Freeform 1'])
+  assert.equal(e.calls.filter(([t]) => t === 'reverse_freeform_body')[2][1].planes[0].point[2], 13)
+  const said = []
+  const none = engine({ fits: () => null })
+  assert.deepEqual(await freeformOnto({ tryCall: none.tryCall, body: 'B', stand: STAND, T: 0.1, log: (m) => said.push(m) }), [])
+  assert.match(said[0], /1 piece standing on the base could not be made: the engine refused it/)
+})
+
+test('one that will not join into a single solid is taken off', async () => {
+  for (const o of [{ joins: false }, { solids: 2 }]) {
+    const e = engine(o)
+    assert.deepEqual(await freeformOnto({ tryCall: e.tryCall, body: 'B', stand: STAND, T: 0.1 }), [])
+    assert.deepEqual(e.removed(), ['Freeform 1 joined', 'Freeform 1'])
+  }
+})
+
+test('the scripts build the base without the piece, and what follows on it', () => {
+  const features = [
+    { id: 1, kind: 'network', name: 'Freeform 1' },
+    { id: 2, kind: 'boolean', name: 'Freeform 1 joined', op: 'join', body: 5, tool: 1 },
+    { id: 3, kind: 'boolean', name: 'Both', op: 'join', body: 5, tool: [1, 6] },
+    { id: 4, kind: 'boolean', name: 'Cut by it', op: 'cut', body: 5, tool: 'Freeform 1' },
+    { id: 5, kind: 'extrude', name: 'Body', sketchId: 99 },
+    { id: 6, kind: 'extrude', name: 'Boss', sketchId: 99 },
+  ]
+  const plan = scriptPlan({ features, parameters: [], elements: [] })
+  assert.deepEqual(plan.steps.filter((s) => s.kind === 'boolean').map((s) => [s.name, s.tools.length]), [['Both', 1]])
+  assert.ok(plan.missed.includes('Freeform 1 joined: what it joins is not here'))
+  assert.ok(plan.missed.includes('Cut by it: the body it works with is not here'))
+})

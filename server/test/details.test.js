@@ -42,7 +42,7 @@ test('chamfers grouped by size, one that will not build taken off; threads added
   assert.deepEqual(ch, [{ distance: 1, edges: 2, feature: 'Chamfer C1' }])
   assert.ok(calls.some(([n, a]) => n === 'reverse_feature_remove' && a.feature === 'Chamfer C0.5'))
   const th = await cutThreads({ tryCall, body: 'Body' })
-  assert.deepEqual(th, [{ size: 'M6', standard: 'metric', face: 4, internal: false, feature: 'Thread M6' }])
+  assert.deepEqual(th.map(({ at, ...t }) => (assert.ok(at), t)), [{ size: 'M6', standard: 'metric', face: 4, internal: false, feature: 'Thread M6' }])
   // The Ø80 face was not read.
   assert.ok(!calls.some(([n, a]) => n === 'reverse_thread_read' && a.axis.face === 9))
 })

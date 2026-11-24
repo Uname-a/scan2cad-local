@@ -27,6 +27,29 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   - The scripts made a chamfer of two distances one of one; they now name it
     as left out.
 
+- **Profiles where they fit, a freeform body where they stop.** Where the
+  built-in route's profiles fit under 90 % of the scan, it looks for what
+  stands on one of the part's flat faces and no profile makes. The base is
+  built by itself, with its parameters, holes and any boss beside the piece,
+  and the piece is joined to it: cylinders where it is turned, with the thread
+  read on them; else a freeform body fitted to the scan there. Kept only where
+  the part fits at least 3 points better.
+  - A made plate with a bent arm on it: 76.7 → 99.4 % of the scan within
+    ±0.1 mm; with a boss beside the arm, 81.4 → 99.4 %.
+  - The bench's hex bolt: 58.1 → 92.9 %, a hex head and a Ø9.94 × 25.05 mm
+    shank with its M10 thread.
+  - A freeform piece has no dimensions of its own, and the CAD scripts name it
+    as left out; they make the base and the steps after it, where they lost
+    both. Draft and mirroring are not tried on such a part.
+  - Not for a part moulded all over, an open scan, or a piece with a hole
+    through it: those come out as before.
+- **A part beyond the profiles is tried as one freeform body** over the whole
+  scan before the automatic surfaces, which seldom close.
+- **Fixed: a hex head taken for a gear.** 0.11.0 read the bench bolt's head as
+  six teeth and so passed over the profile that fits it: 58.1 → 42.3 %. Teeth
+  whose profile shift no gear is cut with are no gear now, and where teeth read
+  make no gear on the part, the profiles passed over are tried after all.
+
 ## 0.11.0 — 2026-11-23
 
 - **An outline's fit has a time limit.** The built-in route gives each fit of

@@ -1507,5 +1507,6 @@
   "{n} change in the sketch": {"other":"草图中有 {n} 处更改"},
   "{n} closed region.": {"other":"{n} 个封闭区域。"},
   "{n} piece can still move.": {"other":"{n} 个图元仍可移动。"},
-  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "此处扫描剖面的 {pct} % 在草图 ±{T} mm 以内。"
+  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "此处扫描剖面的 {pct} % 在草图 ±{T} mm 以内。",
+  "freeform": "自由曲面"
 }

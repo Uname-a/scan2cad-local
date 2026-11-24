@@ -7,6 +7,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+## 0.11.1 — 2026-11-24
+
 - **Slice and print.** A finished part is sliced by the slicer on this computer
   — OrcaSlicer, Bambu Studio or PrusaSlicer, with your own printer, process,
   filament and bed plate — and the window says how long it takes, how much

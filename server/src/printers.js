@@ -122,7 +122,7 @@ function unreachable(err, where) {
 }
 
 /**
- * One request: { status, headers, body (text, 256 KB at most) }. body: a Buffer, or pieces of text and { file } streamed
+ * One request: { status, headers, body (text, 8 MB at most: a printer's list of files) }. body: a Buffer, or pieces of text and { file } streamed
  * in turn. Redirects are answers like any other, never followed.
  */
 function request(url, { method = 'GET', headers = {}, body = null, ms = ASK_MS, signal } = {}) {
@@ -133,7 +133,7 @@ function request(url, { method = 'GET', headers = {}, body = null, ms = ASK_MS, 
     const req = (u.protocol === 'https:' ? https : http).request(u, { agent: false, method, headers: { ...headers, ...(body === null ? {} : { 'Content-Length': size }) }, signal }, (res) => {
       let text = ''
       res.setEncoding('utf8')
-      res.on('data', (d) => text.length < 262144 && (text += d))
+      res.on('data', (d) => text.length < 8e6 && (text += d))
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: text }))
       res.on('error', reject)
     })
@@ -335,19 +335,43 @@ export async function testPrinter(p, key, { signal } = {}) {
   return { says: [j.text, j.printer].filter((x) => typeof x === 'string' && x).join(', ') || 'PrusaLink' }
 }
 
-/** A name for the file on the printer: letters a printer's own storage takes, and no path. */
-export function printName(base, kind) {
+/** A name for the file on the printer: letters a printer's own storage takes, and no path; with its number from the second. */
+export function printName(base, kind, n = 1) {
   const b = String(base).normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._]+|[._]+$/g, '').slice(0, 60) || 'part'
-  return kind === 'bambu' ? `${b}.gcode.3mf` : `${b}.gcode`
+  return `${b}${n > 1 ? `-${n}` : ''}${kind === 'bambu' ? '.gcode.3mf' : '.gcode'}`
 }
+
+/** Names tried for one file before the printer's own answer to the last is taken. */
+const NAMES = 50
+/**
+ * A name the printer has no file of: a printer writes over a file of the same name without asking, and it may be another's.
+ * taken(name): whether it has one, true or false, or null where it does not say — that name is taken as free, as a slicer's is.
+ */
+export async function freeName(base, kind, taken) {
+  for (let n = 1; n <= NAMES; n++) {
+    const name = printName(base, kind, n)
+    if ((await taken(name)) !== true) return name
+  }
+  throw bad(`The printer has ${NAMES} files named ${printName(base, kind)} and the like: remove some there.`, 409)
+}
+/** The names of the files a Moonraker printer has, in lower case; null where it does not list them. */
+async function moonrakerFiles(p, key, signal) {
+  const r = await request(`${p.address}/server/files/list?root=gcodes`, { headers: keyOf(key), signal })
+  const j = r.status === 200 ? jsonOf(r) : null
+  const list = j?.result ?? j
+  return Array.isArray(list) ? new Set(list.map((f) => String(f?.path ?? '').toLowerCase())) : null
+}
+/** Whether a printer has a file, by the answer to a question about it. */
+const has = (r) => (r.status === 200 ? true : r.status === 404 ? false : null)
 
 /** A sliced job sent: { name, started, cert? }. start: start the print too, where the printer is one that can be. */
 export async function sendToPrinter(p, key, { file, base, start = false, signal }) {
-  const name = printName(base, p.kind)
   const begin = Boolean(start) && KINDS[p.kind].start
   if (p.kind === 'bambu') {
     const s = await ftps(p, key ?? '', { pin: p.cert, signal })
     try {
+      // FTP's SIZE: 213 with the size, 550 where there is none.
+      const name = await freeName(base, p.kind, async (x) => ({ 213: true, 550: false })[(await s.send(`SIZE ${x}`)).code] ?? null)
       await s.upload(name, file)
       return { name, started: false, cert: s.cert }
     } finally {
@@ -355,12 +379,16 @@ export async function sendToPrinter(p, key, { file, base, start = false, signal 
     }
   }
   if (p.kind === 'octoprint') {
+    const name = await freeName(base, p.kind, async (x) => has(await request(`${p.address}/api/files/local/${encodeURIComponent(x)}`, { headers: keyOf(key), signal })))
     const f = form({ select: 'false', print: String(begin) }, file, name)
     const r = await request(`${p.address}/api/files/local`, { method: 'POST', ...f, headers: { ...f.headers, ...keyOf(key) }, ms: SEND_MS, signal })
     if (r.status !== 200 && r.status !== 201) throw refused(p, r, 'take the file')
     return { name, started: begin && jsonOf(r)?.effectivePrint !== false }
   }
   if (p.kind === 'moonraker') {
+    // Its list of files: its metadata is missing too for a file not read yet.
+    const names = await moonrakerFiles(p, key, signal)
+    const name = await freeName(base, p.kind, async (x) => names?.has(x.toLowerCase()) ?? null)
     const f = form({ root: 'gcodes', print: String(begin) }, file, name)
     const r = await request(`${p.address}/server/files/upload`, { method: 'POST', ...f, headers: { ...f.headers, ...keyOf(key) }, ms: SEND_MS, signal })
     if (r.status !== 200 && r.status !== 201) throw refused(p, r, 'take the file')
@@ -373,7 +401,8 @@ export async function sendToPrinter(p, key, { file, base, start = false, signal 
   const stores = jsonOf(listed)?.storage_list ?? []
   const store = stores.find((s) => s?.available && !s.read_only) ?? { path: '/usb' }
   const at = `/${String(store.path).replace(/^\/+|\/+$/g, '')}`
-  const r = await prusa(p, key ?? '', `/api/v1/files${at}/${encodeURIComponent(name)}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'Print-After-Upload': begin ? '?1' : '?0', Overwrite: '?1' }, body: [{ file }], ms: SEND_MS, signal })
+  const name = await freeName(base, p.kind, async (x) => has(await prusa(p, key ?? '', `/api/v1/files${at}/${encodeURIComponent(x)}`, { signal })))
+  const r = await prusa(p, key ?? '', `/api/v1/files${at}/${encodeURIComponent(name)}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'Print-After-Upload': begin ? '?1' : '?0', Overwrite: '?0' }, body: [{ file }], ms: SEND_MS, signal })
   if (r.status !== 200 && r.status !== 201 && r.status !== 204) throw refused(p, r, 'take the file')
   return { name, started: begin }
 }

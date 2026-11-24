@@ -334,7 +334,9 @@ agent tools and the command line. Nothing is taken out of Engineer.
   installed OrcaSlicer, Bambu Studio or PrusaSlicer by its command line with
   the person's own presets, and printers.js sends the job to OctoPrint,
   Moonraker, PrusaLink or a Bambu's storage. Tried: slicing for real in all
-  three; sending against pretend printers only. Not done: starting a Bambu
+  three; sending to a real QIDI X-Plus 4 (Klipper; whole, not started), the
+  other kinds against pretend printers only. Not done: a picture in the job for
+  the printer's screen (the slicer's command line makes none), starting a Bambu
   (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers),
   several parts on one plate, the job's picture before it is sent.
 

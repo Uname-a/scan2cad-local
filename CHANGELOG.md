@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A file on a printer is never written over.** Sending a sliced job takes the
+  next number where the printer has a file of that name: printers replace one
+  without asking. Sending was tried on a real Klipper printer (a QIDI X-Plus
+  4): the file arrived whole and nothing started.
+
 - **Small windows.** In a window under 860 px wide the first run's setup was a
   strip 52 px high: it has the window now. The More files menu scrolls where
   it is longer than the window, the More tools menu no longer runs off its

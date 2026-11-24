@@ -10,7 +10,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import tls from 'node:tls'
-import { cleanAddress, digestAnswer, keptPrinters, newPrinterId, ownNetwork, printName, sendToPrinter, testPrinter } from '../src/printers.js'
+import { cleanAddress, digestAnswer, freeName, keptPrinters, newPrinterId, ownNetwork, printName, sendToPrinter, testPrinter } from '../src/printers.js'
 import { Settings } from '../src/settings.js'
 import { exportSettings, importSettings } from '../src/settingsio.js'
 
@@ -59,6 +59,44 @@ test('a file’s name on the printer: no path, nothing a printer’s storage ref
   assert.equal(printName('../../x', 'bambu'), 'x.gcode.3mf')
   assert.equal(printName('***', 'moonraker'), 'part.gcode')
   assert.ok(printName('a'.repeat(300), 'octoprint').length < 70)
+})
+
+test('a file there already is never written over: the next number is taken', async () => {
+  const asked = []
+  const on = (names, unknown = false) => async (x) => {
+    asked.push(x)
+    return unknown ? null : names.includes(x)
+  }
+  assert.equal(await freeName('plate', 'moonraker', on([])), 'plate.gcode')
+  assert.equal(await freeName('plate', 'moonraker', on(['plate.gcode', 'plate-2.gcode'])), 'plate-3.gcode')
+  assert.equal(await freeName('plate', 'bambu', on(['plate.gcode.3mf'])), 'plate-2.gcode.3mf')
+  // One that does not say: as a slicer would.
+  assert.equal(await freeName('plate', 'octoprint', on([], true)), 'plate.gcode')
+  await assert.rejects(freeName('plate', 'octoprint', async () => true), /remove some there/)
+})
+
+test('each kind of printer is asked first, and a file of that name is left as it is', async () => {
+  const mine = '/api/files/local/bracket.gcode'
+  const octo = await pretend((r) => (r.method === 'GET' ? (r.url === mine ? { json: {} } : { status: 404 }) : { status: 201, json: {} }))
+  const moon = await pretend((r) => (r.method === 'GET' ? (r.url === '/server/files/list?root=gcodes' ? { json: { result: [{ path: 'Bracket.gcode' }, { path: 'old/bracket-2.gcode' }] } } : { status: 404 }) : { status: 201, json: {} }))
+  const link = await pretend((r) => {
+    if (r.url === '/api/version') return { json: { api: '2' } }
+    if (r.url === '/api/v1/storage') return { json: { storage_list: [{ path: '/usb', available: true }] } }
+    return r.method === 'PUT' ? { status: 201 } : r.url.endsWith('/bracket.gcode') ? { json: {} } : { status: 404 }
+  })
+  const bambu = await pretendBambu({ have: ['bracket.gcode.3mf'] })
+  try {
+    assert.equal((await sendToPrinter({ name: 'O', kind: 'octoprint', address: octo.address }, 'K', job())).name, 'bracket-2.gcode')
+    assert.match(octo.got.at(-1).body.toString('latin1'), /filename="bracket-2\.gcode"/)
+    assert.equal((await sendToPrinter({ name: 'M', kind: 'moonraker', address: moon.address }, '', job())).name, 'bracket-2.gcode')
+    assert.equal((await sendToPrinter({ name: 'L', kind: 'prusalink', address: link.address }, 'K', job())).name, 'bracket-2.gcode')
+    const put = link.got.find((r) => r.method === 'PUT')
+    assert.deepEqual([put.url, put.headers.overwrite], ['/api/v1/files/usb/bracket-2.gcode', '?0'])
+    assert.equal((await sendToPrinter({ name: 'B', kind: 'bambu', address: bambu.address, cert: '' }, '12345678', job())).name, 'bracket-2.gcode.3mf')
+    assert.deepEqual(Object.keys(bambu.state.files), ['bracket-2.gcode.3mf'])
+  } finally {
+    for (const p of [octo, moon, link, bambu]) await p.close()
+  }
 })
 
 test('OctoPrint: tried with its key, the file put there, started only where said', async () => {
@@ -181,7 +219,7 @@ function selfSigned() {
   return { key: privateKey.export({ type: 'pkcs8', format: 'pem' }), cert: `-----BEGIN CERTIFICATE-----\n${cert.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n` }
 }
 
-async function pretendBambu({ code = '12345678', full = false } = {}) {
+async function pretendBambu({ code = '12345678', full = false, have = [] } = {}) {
   const pem = selfSigned()
   const state = { commands: [], files: {}, resumed: [] }
   const sockets = new Set()
@@ -214,6 +252,7 @@ async function pretendBambu({ code = '12345678', full = false } = {}) {
         const [cmd, arg] = [line.split(' ')[0], line.split(' ').slice(1).join(' ')]
         if (cmd === 'USER') s.write('331 password\r\n')
         else if (cmd === 'PASS') s.write(arg === code ? '230 in\r\n' : '530 no\r\n')
+        else if (cmd === 'SIZE') s.write(have.includes(arg) ? '213 100\r\n' : '550 no such file\r\n')
         else if (cmd === 'PASV') {
           // Its sessions are the control's: a resumed one is told by the ticket keys shared.
           const data = tls.createServer({ ...opts, ticketKeys: server.getTicketKeys() }, (x) => {

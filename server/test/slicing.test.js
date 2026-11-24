@@ -215,7 +215,7 @@ test('the service: a part sliced, saved and sent; not once the part has changed,
     req.on('end', () => {
       got.push({ url: req.url, body: Buffer.concat(parts).toString('latin1') })
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify(req.url === '/server/info' ? { result: { klippy_state: 'ready', moonraker_version: '1' } } : { print_started: true }))
+      res.end(JSON.stringify(req.url.startsWith('/server/files/list') ? { result: [{ path: 'other.gcode' }] } : req.url === '/server/info' ? { result: { klippy_state: 'ready', moonraker_version: '1' } } : { print_started: true }))
     })
   })
   await new Promise((r) => printer.listen(0, '127.0.0.1', r))

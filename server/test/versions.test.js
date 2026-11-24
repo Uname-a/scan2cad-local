@@ -30,6 +30,9 @@ function build(dir, k, { edits = [], extra = {} } = {}) {
   if (!fs.existsSync(path.join(dir, 'scan-points.ply'))) fs.writeFileSync(path.join(dir, 'scan-points.ply'), 'points')
   for (const f of ['p.step', 'p_model.png']) fs.writeFileSync(path.join(out, f), `${f} of state ${k}`)
   for (const [f, text] of Object.entries(extra)) fs.writeFileSync(path.join(dir, f), text)
+  // Runs are seconds apart, not within a millisecond: the same length and the same time would be the same file.
+  const at = new Date(Date.UTC(2026, 10, 23, 10, 10 + k, 30))
+  for (const f of ['out/p.step', 'out/p_model.png', ...Object.keys(extra)]) fs.utimesSync(path.join(dir, f), at, at)
   const result = { started: `2026-11-23T10:0${k % 10}:00Z`, finished: `2026-11-23T10:${String(10 + k)}:30Z`, route: 'profile', tolerance: { T: 0.1 }, review: { withinT: 90 + k / 10, rms: 0.1 }, warnings: [], edits, frame: { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [k, 0, 0], mmPerUnit: 1 } }
   fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result))
   return { id: 'j', status: 'done', result: { withinT: result.review.withinT, T: 0.1 }, outputs: fs.readdirSync(out), frame: result.frame }

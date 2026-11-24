@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Round bars bent in any planes.** A hook or a handle standing on a flat face
+  is swept along its centreline whichever ways it bends, both its feet in the
+  part where it has two. A made plate with a Ø6 bar bent in two planes: 90.7 →
+  100 % of the scan within ±0.1 mm; a handle of three bends: 100 %.
 - **Cones and spheres among the scan's faces** (Engineer → Faces, and the AI
   model's brief): a made dome of R12 and cone of 40° read to 0.01 mm and 0.01°.
 

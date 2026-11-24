@@ -4,7 +4,7 @@
 // radius the straights take.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { barCentreline, barPlanes, barSeeds, bendRadiusFor, isRoundAt, regionsOfBar, straightOf, toSheet, toWorld } from '../src/bars.js'
+import { barCentreline, barPlanes, barSeeds, bendRadiusFor, isRoundAt, regionsOfBar, straightOf, toSheet, toWorld, tracedBars, tubeOf } from '../src/bars.js'
 
 const line = (id, a, b) => ({ id, kind: 'line', a, b })
 // The M12 charger adapter's hook, the scan cut through its plane (y = −7.28;
@@ -96,6 +96,49 @@ test('seeds: the small round runs, each with a point on its axis', () => {
   assert.deepEqual(s[0].dir, [1, 0, 0])
   assert.equal(s[0].r, 2)
   assert.deepEqual(barSeeds(null), [])
+})
+
+/** A trace as the engine gives one of a bar Ø6 bent in two planes: up, along X, along Y. */
+const TUBE = {
+  runs: [
+    { kind: 'straight', from: [-15, -3, 10.3], to: [-15, -3, 29.5], major: 6.01, minor: 6 },
+    { kind: 'bend', corner: [-15, -3, 34], radius: 4.51, turnDeg: 90, major: 6.01, minor: 5.99 },
+    { kind: 'straight', from: [-10.5, -3, 34], to: [10.5, -3, 34], major: 6.01, minor: 6 },
+    { kind: 'bend', corner: [15, -3, 34], radius: 4.49, turnDeg: 90, major: 6.01, minor: 5.99 },
+    { kind: 'straight', from: [15, 1.5, 34], to: [15, 22.7, 34], major: 6.01, minor: 6 },
+  ],
+}
+
+test('a traced tube bent in any planes is a bar: its corners, turns, size and bend', () => {
+  const t = tubeOf(TUBE)
+  assert.ok(Math.abs(t.r - 3.0015) < 0.001)
+  assert.deepEqual([t.points, t.turns, t.bendRadius], [[[-15, -3, 10.3], [-15, -3, 34], [15, -3, 34], [15, 22.7, 34]], [90, 90], 4.5])
+  const runs = (f) => ({ runs: TUBE.runs.map((x, i) => f(x, i)) })
+  // No bend, an oval, bends of two radii, one tighter than the bar, a size that changes, a route that ends in a bend: none.
+  assert.equal(tubeOf({ runs: TUBE.runs.slice(0, 1) }), null)
+  assert.equal(tubeOf(runs((x, i) => (i === 2 ? { ...x, major: 8 } : x))), null)
+  assert.equal(tubeOf(runs((x, i) => (i === 3 ? { ...x, radius: 9 } : x))), null)
+  assert.equal(tubeOf(runs((x) => (x.kind === 'bend' ? { ...x, radius: 2.5 } : x))), null)
+  assert.equal(tubeOf(runs((x, i) => (i === 4 ? { ...x, major: 7, minor: 6.9 } : x))), null)
+  assert.equal(tubeOf({ runs: TUBE.runs.slice(0, 4) }), null)
+  assert.equal(tubeOf(null), null)
+})
+
+test('the bars of a scan: each once, however many of its straights are found', async () => {
+  const seg = {
+    regions: [
+      { id: 1, point: [-15, 0, 20], normal: [0, 1, 0] },
+      { id: 2, point: [18, 12, 34], normal: [1, 0, 0] },
+    ],
+    curvedRuns: [
+      { id: 1, regions: [1], area: 62, cylinder: { radius: 3, sigma: 0.01, axis: [0, 0, 1] } },
+      { id: 2, regions: [2], area: 39, cylinder: { radius: 3, sigma: 0.01, axis: [0, 1, 0] } },
+    ],
+  }
+  let traces = 0
+  const bars = await tracedBars({ tryCall: async (tool) => ({ json: tool === 'scan_segment' ? seg : (traces++, TUBE) }) })
+  assert.deepEqual([bars.length, traces], [1, 1])
+  assert.deepEqual(await tracedBars({ tryCall: async () => null }), [])
 })
 
 test('a traced straight: round, one run, two ends — else none', () => {

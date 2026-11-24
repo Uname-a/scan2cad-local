@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { scriptPlan } from '../src/cadscript.js'
-import { freeformOnto, inPiece, pastFace, pieceWords, standingPieces, turnedPiece, withoutPieces } from '../src/freeform.js'
+import { barPiece, freeformOnto, inPiece, pastFace, pieceWords, standingPieces, turnedPiece, withoutPieces } from '../src/freeform.js'
 
 /** Points over the top of a 80 × 50 × 12 block and its underside, and lumps on the top: { at, r, h }, as { positions, count, lump }. */
 function cloud(lumps = [], step = 1) {
@@ -186,4 +186,72 @@ test('the scripts build the base without the piece, and what follows on it', () 
   assert.deepEqual(plan.steps.filter((s) => s.kind === 'boolean').map((s) => [s.name, s.tools.length]), [['Both', 1]])
   assert.ok(plan.missed.includes('Freeform 1 joined: what it joins is not here'))
   assert.ok(plan.missed.includes('Cut by it: the body it works with is not here'))
+})
+
+/** A Ø6 bar up from the block's top (z = 12), along X, then along Y, as points on its skin and its free end's cap. */
+function bentBar(route = [[20, 10, 12], [20, 10, 36], [60, 10, 36], [60, 40, 36]], r = 3) {
+  const pts = []
+  for (let i = 1; i < route.length; i++) {
+    const d = route[i].map((v, k) => v - route[i - 1][k])
+    const L = Math.hypot(...d)
+    const a = d.findIndex((v) => v !== 0)
+    const [u, v] = [0, 1, 2].filter((k) => k !== a)
+    for (let s = i === 1 ? 0 : r; s <= L - (i === route.length - 1 ? 0 : r); s += 1)
+      for (let t = 0; t < 2 * Math.PI; t += 0.4) {
+        const p = route[i - 1].map((x, k) => x + (d[k] * s) / L)
+        p[u] += r * Math.cos(t)
+        p[v] += r * Math.sin(t)
+        pts.push(...p)
+      }
+  }
+  const e = route.at(-1)
+  for (let q = 0; q < r; q += 0.5) for (let t = 0; t < 2 * Math.PI; t += 0.5) pts.push(e[0] + q * Math.cos(t), e[1], e[2] + q * Math.sin(t))
+  return { positions: Float32Array.from(pts), count: pts.length / 3 }
+}
+const BAR = { r: 3, points: [[20, 10, 12.4], [20, 10, 36], [60, 10, 36], [60, 39.6, 36]], turns: [90, 90], bendRadius: 4.5 }
+const every = (c) => Array.from({ length: c.count }, (_, i) => i)
+
+test('a piece that is a bent bar: into the face it stands on, to the middle of its free end’s cap', () => {
+  const c = bentBar()
+  const b = barPiece(c, every(c), 2, 1, 12, BAR, 0.1)
+  assert.deepEqual([b.points[0], b.feet, b.r], [[20, 10, 11], 1, 3])
+  assert.ok(Math.abs(b.points.at(-1)[1] - 40) < 0.1, `to its cap: ${b.points.at(-1)}`)
+  // A handle: both ends in the face.
+  const route = [[20, 10, 12], [20, 10, 36], [60, 10, 36], [60, 10, 12]]
+  const h = bentBar(route)
+  const both = barPiece(h, every(h), 2, 1, 12, { ...BAR, points: [[20, 10, 12.5], route[1], route[2], [60, 10, 12.7]] }, 0.1)
+  assert.deepEqual([both.feet, both.points[0], both.points.at(-1)], [2, [20, 10, 11], [60, 10, 11]])
+  // Most of the piece something else, or nothing of it at the face.
+  const more = { positions: Float32Array.from([...c.positions, ...new Array(c.count * 3).fill(99)]), count: 2 * c.count }
+  assert.equal(barPiece(more, every(more), 2, 1, 12, BAR, 0.1), null)
+  assert.equal(barPiece(c, every(c), 2, 1, -40, BAR, 0.1), null)
+})
+
+test('a bent bar is swept from the face and joined; where it would not, its features come off and it is made as any piece', async () => {
+  const calls = []
+  const ok = async (tool, args) => {
+    calls.push([tool, args])
+    return { json: tool === 'reverse_body_check' ? { bodies: [{ closed: true, solids: 1 }] } : { status: 'ok' } }
+  }
+  const c = bentBar()
+  const bar = barPiece(c, every(c), 2, 1, 12, BAR, 0.1)
+  const stand = { axis: 2, sign: 1, at: 12, point: [40, 25, 12], normal: [0, 0, 1], pieces: [{ top: [60, 40, 39], box: { min: [17, 7, 12], max: [63, 40, 39] }, bar: { ...bar, points: [...bar.points].reverse() } }] }
+  const made = await freeformOnto({ tryCall: ok, body: 'Body z base', stand, T: 0.1 })
+  assert.deepEqual([made.length, made[0].bar.diameter, made[0].bar.turns, made[0].features], [1, 6, [90, 90], ['Sketch Bar 1', 'Bar 1']])
+  assert.match(pieceWords(made[0]), /a bent bar, Ø6, 2 bends at R4\.5/)
+  const sweep = calls.find(([t, a]) => t === 'reverse_feature_add' && a.feature.kind === 'sweep')[1].feature
+  // From the end in the face, though it was given the other way round.
+  assert.deepEqual([sweep.route.points[0], sweep.route.bendRadius, sweep.op, sweep.target], [[20, 10, 11], 4.5, 'join', 'Body z base'])
+  // Its edges are a solid's: rounds may be read there.
+  assert.equal(pastFace({ stand, made })([60, 40, 38]), false)
+  const log = []
+  const removed = []
+  const bad = async (tool, args) => {
+    if (tool === 'reverse_feature_remove') removed.push(args.feature)
+    if (tool === 'reverse_freeform_body') return null
+    return { json: tool === 'reverse_body_check' ? { bodies: [{ closed: true, solids: 2 }] } : { status: 'ok' } }
+  }
+  assert.deepEqual(await freeformOnto({ tryCall: bad, body: 'B', stand, T: 0.1, log: (m) => log.push(m) }), [])
+  assert.deepEqual(removed.slice(0, 2), ['Bar 1', 'Sketch Bar 1'])
+  assert.match(log.join(' '), /could not be swept/)
 })

@@ -68,6 +68,42 @@ export function straightOf(trace, { roundness = 0.06 } = {}) {
   return { a: pts[0], b: pts[1], r: round((run.major + run.minor) / 4, 4) }
 }
 
+/**
+ * A traced tube that is one round bar bent in any planes — the engine's trace follows a bend as wide as the bar or wider,
+ * whichever way it turns: { r, points: the straights' corners from end to end, turns: degrees per bend, bendRadius }, or
+ * null (no bend, an oval, a branch, bends of different radii, or of less than the bar's own).
+ */
+export function tubeOf(trace, { roundness = 0.06 } = {}) {
+  const runs = trace?.runs
+  if (!Array.isArray(runs) || runs.length < 3 || runs.length % 2 === 0) return null
+  if (!runs.every((x, i) => x?.kind === (i % 2 ? 'bend' : 'straight') && x.major > 0 && x.minor > 0 && (x.major - x.minor) / x.major <= roundness)) return null
+  const radii = runs.map((x) => (x.major + x.minor) / 4)
+  const r = radii.reduce((s, x) => s + x, 0) / radii.length
+  if (radii.some((x) => Math.abs(x - r) > 0.05 * r)) return null
+  const bends = runs.filter((x) => x.kind === 'bend')
+  if (bends.some((x) => !Array.isArray(x.corner) || !(x.radius > 0))) return null
+  const bendRadius = bends.reduce((s, x) => s + x.radius, 0) / bends.length
+  if (!(bendRadius > 1.001 * r) || bends.some((x) => Math.abs(x.radius - bendRadius) > 0.1 * bendRadius)) return null
+  const [first, last] = [runs[0].from, runs.at(-1).to]
+  if (!Array.isArray(first) || !Array.isArray(last)) return null
+  const points = [first, ...bends.map((x) => x.corner), last].map((p) => p.map((x) => round(x, 4)))
+  const turns = []
+  for (let i = 1; i < points.length - 1; i++) turns.push(round((Math.acos(Math.max(-1, Math.min(1, dot(unit(sub(points[i], points[i - 1])), unit(sub(points[i + 1], points[i])))))) * 180) / Math.PI, 2))
+  return { r: round(r, 4), points, turns, bendRadius: round(bendRadius, 3) }
+}
+
+/** The bent round bars the scan shows, as tubeOf has them: each round run of the scan traced, each bar once. */
+export async function tracedBars({ tryCall, minRadius = 0.75, maxRadius = 15, maxSeeds = 12 }) {
+  const seg = await whole((await tryCall('scan_segment', { minArea: 0.5, limit: 200 }, { quiet: true }))?.json)
+  const out = []
+  for (const seed of barSeeds(seg, { minRadius, maxRadius }).slice(0, maxSeeds)) {
+    if (out.some((b) => distToRoute(seed.point, b.points) < b.r)) continue
+    const tube = tubeOf(await whole((await tryCall('reverse_scan_tube_trace', { start: seed.point, dir: seed.dir, both: true }, { quiet: true }))?.json))
+    if (tube) out.push(tube)
+  }
+  return out
+}
+
 /** The world point of [u, v] on a sketch's plane. */
 export function toWorld(frame, uv) {
   return add(frame.origin, add(mul(frame.basisU, uv[0]), mul(frame.basisV, uv[1])))

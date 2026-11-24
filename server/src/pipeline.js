@@ -13,11 +13,11 @@ import { classifyInputs } from './meshprep.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
 import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
 import { snapLog, snapPart, snapSketch } from './snap.js'
-import { sweepBars } from './bars.js'
+import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { mirrorPart } from './mirror.js'
-import { FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
+import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole } from './spilled.js'
 import { gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
@@ -1897,6 +1897,9 @@ export async function profileRoute(args) {
   }
 }
 
+/** A bent bar is looked for where the profiles fit less of the scan than this, %: past it there is nothing of one to gain. */
+const BARS_BELOW = 98
+
 async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal, dir }) {
   // How long one outline's fit may take, on an engine that keeps the time (outlinefit.js).
   const limitS = await fitLimitOf(tryCall)
@@ -2240,7 +2243,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const [teeth, piece] = [teethAt(), freeform ? pastFace(freeform) : () => false]
     return (p) => teeth(p) || piece(p)
   }
-  const madeApart = () => (gearsMade ? { madeBy: gearsMade.made[0].name } : freeform?.made.some((m) => !m.turned) ? { madeBy: freeform.made.find((m) => !m.turned).name } : null)
+  const madeApart = () => (gearsMade ? { madeBy: gearsMade.made[0].name } : freeform?.made.some((m) => !m.turned && !m.bar) ? { madeBy: freeform.made.find((m) => !m.turned && !m.bar).name } : null)
 
   // One profile extruded models one view of the part: a channel's walls, or
   // its folded ends, not both. Profiles from different axes joined (one adds
@@ -2282,13 +2285,14 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Profiles where they fit, a freeform body over each piece of the scan standing on one of their flat faces that none of
   // them makes (freeform.js, ROADMAP A6): the base below that face built as a part of its own, the pieces joined to it.
   let freeform = null
-  if (scan.read && dir && !gearsRead?.gears.length && options[0].withinT < FREEFORM_BELOW && !signal?.aborted) {
+  const bentBars = scan.read && dir && !gearsRead?.gears.length && options[0].withinT < BARS_BELOW && !signal?.aborted ? await tracedBars({ tryCall }) : []
+  if (scan.read && dir && !gearsRead?.gears.length && (options[0].withinT < FREEFORM_BELOW || bentBars.length) && !signal?.aborted) {
     const stand = await (async () => {
       const probe = path.join(dir, 'freeform-probe.stl')
       try {
         const { faces } = JSON.parse(fs.readFileSync(path.join(dir, 'regions.json'), 'utf8'))
         if (!(await tryCall('reverse_export_stl', { path: probe, resolution: 'normal', bodies: [`Body ${tried[0].axis}`] }, { quiet: true }))) return null
-        return await scan.standing({ stl: probe, faces, T })
+        return await scan.standing({ stl: probe, faces, T, bars: bentBars })
       } catch (err) {
         if (err.code === 'cancelled') throw err
         return null
@@ -2314,11 +2318,12 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const threads = made.some((m) => m.turned) && !signal?.aborted ? await cutThreads({ tryCall, body: `Body ${base.axis}`, phaseOf: (t) => scan.threadPhase(t), log }) : []
       const now = made.length ? await scoreOf(`Body ${base.axis}`, { quiet: true }) : null
       if (made.length) log(`The base with ${made.length} piece${made.length === 1 ? '' : 's'} on it (${made.map(pieceWords).join('; ')}): ${now.withinT}% within ±${T} mm, against ${options[0].withinT}%`)
-      if (now && now.withinT >= options[0].withinT + FREEFORM_GAIN) {
+      const bars = made.filter((m) => m.bar)
+      if (now && now.withinT >= options[0].withinT + (bars.length ? BAR_GAIN : FREEFORM_GAIN)) {
         freeform = { stand, made, threads, axis: base.axis, withinT: now.withinT }
         madeOf.set(base.axis, [...madeOf.get(base.axis), ...made.flatMap((m) => m.features), ...threads.map((t) => t.feature)])
         tried.unshift({ ...base, withinT: now.withinT, rms: now.rms })
-        options.unshift({ kind: 'single', axes: [base.axis], withinT: now.withinT, rms: now.rms, label: `${labelOf(base.axis)} with ${made.length} ${made.every((m) => m.turned) ? 'turned ' : made.some((m) => m.turned) ? '' : 'freeform '}piece${made.length === 1 ? '' : 's'}` })
+        options.unshift({ kind: 'single', axes: [base.axis], withinT: now.withinT, rms: now.rms, label: `${labelOf(base.axis)} with ${made.length} ${made.every((m) => m.bar) ? 'bent-bar ' : made.every((m) => m.turned) ? 'turned ' : made.some((m) => m.turned || m.bar) ? '' : 'freeform '}piece${made.length === 1 ? '' : 's'}` })
         if (beyond) {
           beyond = false
           if (result.warnings) result.warnings = result.warnings.filter((w) => !/^This part is beyond the built-in route/.test(w))
@@ -2400,7 +2405,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     kept: pick.label,
     combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT },
     ...(beyond ? { beyond: true } : {}),
-    ...(freeform ? { freeform: { axis: 'xyz'[freeform.stand.axis], at: Math.round(freeform.stand.at * 100) / 100, pieces: freeform.made.map(({ name, faces, withinT, turned }) => ({ name, ...(turned ? { turned } : { faces, withinT }) })) } } : {}),
+    ...(freeform ? { freeform: { axis: 'xyz'[freeform.stand.axis], at: Math.round(freeform.stand.at * 100) / 100, pieces: freeform.made.filter((m) => !m.bar).map(({ name, faces, withinT, turned }) => ({ name, ...(turned ? { turned } : { faces, withinT }) })) } } : {}),
+    ...(freeform?.made.some((m) => m.bar) ? { bars: freeform.made.filter((m) => m.bar).map(({ bar }) => ({ diameter: bar.diameter, bends: bar.turns, bendRadius: bar.bendRadius, points: bar.points })) } : {}),
   }
   if (gearsMade) result.profile.gears = gearsMade.made.map(({ name, words, gear, withinT, parameters }) => ({ name, words, withinT, parameters, axis: gearsMade.axis, ...gearFields(gear) }))
   const untried = keptSketches.reduce((n, s) => n + (snapsBy.get(s)?.untried ?? 0), 0)
@@ -2538,7 +2544,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   const slabsKept = pick.axes.flatMap((a) => tried.find((t) => t.axis === a)?.slabs ?? []).map((x) => ({ feature: x.feature, sketch: x.sketch }))
   if (!beyond && slabsKept.length && !signal?.aborted) {
     const bars = await sweepBars({ tryCall, body: bodyName, slabs: slabsKept, rounds: fillets.map((f) => f.feature), T, scoreOf, log })
-    if (bars.length) result.profile.bars = bars.map((b) => ({ diameter: Math.round(2000 * b.r) / 1000, bends: b.turns, bendRadius: b.bendRadius, points: b.points }))
+    if (bars.length) result.profile.bars = [...(result.profile.bars ?? []), ...bars.map((b) => ({ diameter: Math.round(2000 * b.r) / 1000, bends: b.turns, bendRadius: b.bendRadius, points: b.points }))]
   }
 
   return result.profile

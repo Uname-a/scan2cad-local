@@ -6,7 +6,9 @@
 // fitted by Banana Scan (reverse.freeform.body) and joined to it.
 //
 // A piece that is turned — a bolt's shank on its head — is no surface: it is
-// cylinders, stepped as it is, for the threads to be read on after.
+// cylinders, stepped as it is, for the threads to be read on after. Nor is one
+// that is a bent round bar — a hook, a handle — bent in any planes: it is a
+// circle swept along its centreline (bars.js tracedBars).
 //
 // The pieces are found on the scan: its points past a flat face, in lumps that
 // stand on it, which the best of the profiles misses. The base is the profile
@@ -14,9 +16,13 @@
 // past it the pieces'. It is one more candidate among the route's, kept only
 // where it fits the scan clearly better than every profile (pipeline.js).
 
+import { distToRoute } from './bars.js'
+
 /** Tried where the profiles fit less of the scan than this, %, and kept where it fits this many points more. */
 export const FREEFORM_BELOW = 90
 export const FREEFORM_GAIN = 3
+/** Where the scan has a bent bar the stage is tried whatever the profiles fit, and kept where it fits this much more. */
+export const BAR_GAIN = 1
 /** Pieces at most, and the scan's share each is worth it from. */
 const MOST = 4
 const MIN_SHARE = 0.015
@@ -36,11 +42,11 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 /**
  * The pieces of a scan that stand on a flat face and the part misses: the face that explains the most, as
  * { axis (0–2), sign, at (its height along the axis), point, normal, pieces: [{ points, missed, share, fits, top, box,
- * turned? (turnedPiece's, of a round one) }], keeps: whether the profiles make something else past the face, a boss beside
+ * turned? (turnedPiece's, of a round one), bar? (barPiece's, of a bent round bar) }], keeps: whether the profiles make something else past the face, a boss beside
  * the piece }, or null. cloud: { positions, normals, count }; values: each point's signed distance to the best part so far
- * (NaN past reach); faces: the scan's flat ones (regions.js).
+ * (NaN past reach); faces: the scan's flat ones (regions.js); bars: the bent round bars traced on it (bars.js tracedBars).
  */
-export function standingPieces(cloud, values, faces, { T, most = MOST }) {
+export function standingPieces(cloud, values, faces, { T, most = MOST, bars = [] }) {
   const P = cloud.positions
   const N = cloud.count
   if (!N) return null
@@ -96,6 +102,8 @@ export function standingPieces(cloud, values, faces, { T, most = MOST }) {
   return {
     ...found,
     pieces: found.pieces.map(({ low: _low, high, of, ...p }) => {
+      const bar = bars.map((b) => barPiece(cloud, of, found.axis, found.sign, found.at, b, T)).find(Boolean)
+      if (bar) return { ...p, bar }
       const turned = turnedPiece(cloud, of, found.axis, found.sign, found.at, high)
       return turned ? { ...p, turned } : p
     }),
@@ -167,6 +175,73 @@ export function turnedPiece(cloud, idx, axis, sign, at, high) {
   for (let i = 1; i < kept.length; i++) kept[i].from = kept[i - 1].to
   kept.at(-1).to = Math.round(100 * high) / 100
   return { center: center.map((x) => Math.round(1000 * x) / 1000), share: Math.round((100 * round) / sides) / 100, steps: kept }
+}
+
+/** This much of a bar's piece lies on it. */
+const BAR_SHARE = 0.85
+/**
+ * A piece that is a bent bar: its route from the face — each end that meets it carried 1 mm into what it stands on — and to
+ * the middle of its cap where it is free; { r, points, turns, bendRadius, feet: how many ends meet the face }. Null where
+ * most of the piece is not the bar, or neither end meets the face.
+ */
+export function barPiece(cloud, idx, axis, sign, at, bar, T) {
+  const P = cloud.positions
+  const on = []
+  for (const i of idx) {
+    const d = distToRoute([P[3 * i], P[3 * i + 1], P[3 * i + 2]], bar.points)
+    // On its skin, or on a free end's cap within it; at a bend the corner lies outside the bar.
+    if (d <= bar.r + Math.max(0.3 * bar.r, 2 * T)) on.push(i)
+  }
+  if (on.length < BAR_SHARE * idx.length) return null
+  const up = (p) => sign * (p[axis] - at)
+  let feet = 0
+  const points = bar.points.map((p) => [...p])
+  for (const [end, next] of [[0, 1], [points.length - 1, points.length - 2]]) {
+    const way = points[end].map((v, k) => v - points[next][k])
+    const L = Math.hypot(...way)
+    if (!(L > 0)) return null
+    const d = way.map((v) => v / L)
+    const down = -sign * d[axis]
+    if (down > 0.3 && up(points[end]) <= 4 * bar.r) {
+      const go = (up(points[end]) + 1) / down
+      points[end] = points[end].map((v, k) => Math.round(1e4 * (v + go * d[k])) / 1e4)
+      feet++
+      continue
+    }
+    // Free: the points within its radius past the trace's end are its cap.
+    const cap = []
+    for (const i of on) {
+      const v = [0, 1, 2].map((k) => P[3 * i + k] - points[next][k])
+      const along = dot(v, d)
+      if (along > L - bar.r && Math.hypot(...v.map((x, k) => x - along * d[k])) < 0.8 * bar.r) cap.push(along)
+    }
+    if (cap.length < 5) continue
+    cap.sort((p, q) => p - q)
+    const to = cap[Math.floor(cap.length / 2)]
+    if (to > L - bar.r) points[end] = points[next].map((v, k) => Math.round(1e4 * (v + to * d[k])) / 1e4)
+  }
+  return feet ? { ...bar, points, feet } : null
+}
+
+/** A bent bar swept from the face it stands on, joined to a body: the features made, or null with them taken off. */
+async function barOnto({ tryCall, body, bar, name }) {
+  // From an end that meets the face.
+  const points = bar.points
+  const d = points[1].map((v, k) => v - points[0][k])
+  const L = Math.hypot(...d)
+  const n = d.map((v) => v / L)
+  const made = []
+  const plane = `${name} start`
+  const section = `Sketch ${name}`
+  await tryCall('element_construct', { kind: 'plane', method: 'plane-coords', params: { nx: n[0], ny: n[1], nz: n[2], px: points[0][0], py: points[0][1], pz: points[0][2] }, name: plane }, { quiet: true })
+  const sk = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: section, plane: { kind: 'plane', name: plane }, sketch: { shapes: [{ kind: 'circle', center: points[0], world: true, radius: bar.r }] } }, detail: 'none' }, { quiet: true })
+  if (sk) made.push(section)
+  const f = sk ? await tryCall('reverse_feature_add', { feature: { kind: 'sweep', name, profile: section, route: { points, bendRadius: bar.bendRadius }, op: 'join', target: body }, detail: 'none' }, { quiet: true }) : null
+  if (f) made.push(name)
+  const one = f && (f.json?.status ?? 'ok') === 'ok' ? ((await tryCall('reverse_body_check', { body }, { quiet: true }))?.json?.bodies ?? []).every((b) => b.closed !== false && (b.solids ?? 1) <= 1) : false
+  if (one) return made
+  for (const x of [...made].reverse()) await tryCall('reverse_feature_remove', { feature: x, detail: 'none' }, { quiet: true })
+  return null
 }
 
 /** How far into what it stands on a cylinder begins, mm. */
@@ -253,19 +328,33 @@ function lumps(P, idx, h) {
 /** How far past the face a piece is cut off the scan, mm: clear of its scatter, then of a wider foot. */
 const CUTS = [0.3, 0.6, 1]
 /** A piece made, in words. */
-export const pieceWords = (m) => (m.turned ? `turned, ${m.turned.map((s) => `Ø${s.diameter} × ${s.length}`).join(' and ')}` : `freeform, ${m.faces ?? '?'} faces, ${m.withinT} % of its piece`)
+export const pieceWords = (m) => (m.bar ? `a bent bar, Ø${m.bar.diameter}, ${m.bar.turns.length} bends at R${m.bar.bendRadius}` : m.turned ? `turned, ${m.turned.map((s) => `Ø${s.diameter} × ${s.length}`).join(' and ')}` : `freeform, ${m.faces ?? '?'} faces, ${m.withinT} % of its piece`)
 
 /** A freeform body follows its piece this well within T, %, or is not it. */
 const FOLLOWS = 60
 
 /**
  * A freeform body over each piece, joined to a body: [{ name, features, faces, withinT (of its piece), box }] — a turned one
- * as cylinders, { name, features, turned, box } — the pieces it could not be made of left off. stand: standingPieces'.
+ * as cylinders, { name, features, turned, box }; a bent bar swept, { name, features, bar, box } — the pieces it could not be made of left off. stand: standingPieces'.
  */
 export async function freeformOnto({ tryCall, body, stand, T, log = () => {} }) {
   const made = []
   const refused = []
   for (const [i, piece] of stand.pieces.entries()) {
+    if (piece.bar) {
+      const name = `Bar ${i + 1}`
+      // Swept from an end that meets the face.
+      const first = piece.bar.points[0]
+      const far = piece.bar.points.at(-1)
+      const bar = stand.sign * (first[stand.axis] - stand.at) <= 0 ? piece.bar : { ...piece.bar, points: [...piece.bar.points].reverse(), turns: [...piece.bar.turns].reverse() }
+      const features = Math.min(stand.sign * (first[stand.axis] - stand.at), stand.sign * (far[stand.axis] - stand.at)) <= 0 ? await barOnto({ tryCall, body, bar, name }) : null
+      if (features) {
+        made.push({ name, features, bar: { diameter: Math.round(2000 * bar.r) / 1000, turns: bar.turns, bendRadius: bar.bendRadius, points: bar.points }, box: piece.box })
+        continue
+      }
+      // Else as any piece.
+      log(`A bent bar (Ø${Math.round(200 * bar.r) / 100} mm) could not be swept onto the base`)
+    }
     if (piece.turned) {
       const name = `Turned ${i + 1}`
       const features = await cylindersOnto({ tryCall, body, stand, turned: piece.turned, name })
@@ -312,4 +401,4 @@ export async function freeformOnto({ tryCall, body, stand, T, log = () => {} }) 
 export const pastFace =
   ({ stand, made }) =>
   (p) =>
-    dot([0, 1, 2].map((k) => p[k] - stand.point[k]), stand.normal) > -0.1 && made.some((m) => !m.turned && [0, 1, 2].every((k) => p[k] >= m.box.min[k] - 1 && p[k] <= m.box.max[k] + 1))
+    dot([0, 1, 2].map((k) => p[k] - stand.point[k]), stand.normal) > -0.1 && made.some((m) => !m.turned && !m.bar && [0, 1, 2].every((k) => p[k] >= m.box.min[k] - 1 && p[k] <= m.box.max[k] + 1))

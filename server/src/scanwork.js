@@ -219,11 +219,11 @@ const WORK = {
     return (await import('./scanholes.js')).scanHoles(st.cloud, opts)
   },
   /** The pieces standing on a flat face that a part (its STL) misses (freeform.js). */
-  async standing(st, { stl, faces, T }) {
+  async standing(st, { stl, faces, T, bars = [] }) {
     if (!st.cloud) return null
     const [{ measureScan }, { stlCorners }, { standingPieces }, fs] = await Promise.all([import('./livemeasure.js'), import('./verify.js'), import('./freeform.js'), import('node:fs')])
     const { values } = measureScan(st.cloud.positions, st.cloud.normals, stlCorners(fs.readFileSync(stl)))
-    return standingPieces(st.cloud, values, faces, { T })
+    return standingPieces(st.cloud, values, faces, { T, bars })
   },
   async thread() {
     return (await import('node:worker_threads')).threadId

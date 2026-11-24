@@ -100,7 +100,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   stub for the answer and filled the holes in: long answers are read whole.
   Rounds read off a large part are seen now too, and a bent bar swept through
   one leaves it the edges it can keep (the M12: both hooks, 97.9 %).
-  With the engine's separate solving (Banana Scan, after this build's pin), a
+  With the engine's separate solving (Banana Scan 6f9a5d9, in this build), a
   plate of 160 holes goes from 65.5 to 100 %, its holes one 16 × 10 pattern.
 
 - **Versions of a part.** Each time a finished part is changed or built again

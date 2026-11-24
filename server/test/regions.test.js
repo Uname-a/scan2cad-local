@@ -3,7 +3,7 @@
 // round ones from scan_segment's answer, and each scan point given its face.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cylinderAxis, regionsOf, regionsNote, roundWords, MIN_ROUND_AREA } from '../src/regions.js'
+import { cylinderAxis, regionsOf, regionsNote, roundWords, MIN_ROUND_AREA, conesAndSpheres, fittedFace, readRegions } from '../src/regions.js'
 import { regionList, regionLabels, labelCounts } from '../public/regions.js'
 
 // A strip of a round surface: its middle on the cylinder at angle a, its normal out (a boss) or in (a bore).
@@ -79,4 +79,77 @@ test('each scan point given its face, the larger first; points on none left grey
   const labels = regionLabels(xyz, list)
   assert.deepEqual([...labels], [0, 0, 1, 2, -1, -1])
   assert.deepEqual(labelCounts(labels, list.length), { counts: [2, 1, 1], sharePct: 66.7 })
+})
+
+/** Fits as the engine gives them: a dome R12 at (60, 25, 14); a cone of 20° half angle narrowing upwards, given from its narrow end. */
+const DOME = { element: { fit: { kind: 'sphere', center: [60, 25, 14], radius: 12, sigma: 0.015 } }, region: { area: 870, box: { min: [48, 13, 14], max: [72, 37, 26] } } }
+const CONE = { element: { fit: { kind: 'cone', center: [20, 25, 22], axis: [0, 0, -1], halfAngle: 20, radius: 7.09, radius1: 4.3, radius2: 9.9, coverage: 358, sigma: 0.015 } }, region: { area: 725, box: { min: [10, 15, 14], max: [30, 35, 30] } } }
+
+test('a fit as a face: a sphere, a cone pointing the way it narrows; a speck, a rough one, a cylinder nearly, none', () => {
+  const c = fittedFace(CONE, 0.02)
+  assert.deepEqual([c.kind, c.axis.map((x) => x + 0), c.halfAngle, c.radius, c.tol], ['cone', [0, 0, 1], 20, 7.09, 0.05])
+  assert.deepEqual([fittedFace(DOME, 0.02).kind, fittedFace(DOME, 0.02).radius], ['sphere', 12])
+  const cone = (over, region = {}) => fittedFace({ element: { fit: { ...CONE.element.fit, ...over } }, region: { ...CONE.region, ...region } }, 0.02)
+  assert.equal(cone({ halfAngle: 0.5 }), null)
+  assert.equal(cone({ coverage: 20 }), null)
+  assert.equal(cone({ sigma: 0.2 }), null)
+  assert.equal(cone({}, { area: 5 }), null)
+  // A scrap of a great sphere is no sphere.
+  assert.equal(fittedFace({ element: { fit: { ...DOME.element.fit, radius: 300 } }, region: DOME.region }, 0.02), null)
+  assert.equal(fittedFace(null, 0.02), null)
+})
+
+/** A strip of the dome, or of the cone, facing out. */
+const onDome = (id, d, area = 10) => {
+  const n = d.map((x) => x / Math.hypot(...d))
+  return { id, area, curved: true, point: n.map((x, k) => [60, 25, 14][k] + 12 * x), normal: n, box: { min: [0, 0, 0], max: [1, 1, 1] } }
+}
+const onCone = (id, t, z, area = 10) => {
+  const a = Math.PI / 9
+  const r = 7.09 - (z - 22) * Math.tan(a)
+  return { id, area, curved: true, point: [20 + r * Math.cos(t), 25 + r * Math.sin(t), z], normal: [Math.cos(a) * Math.cos(t), Math.cos(a) * Math.sin(t), Math.sin(a)], box: { min: [0, 0, 0], max: [1, 1, 1] } }
+}
+const SEG = {
+  noise: 0.02,
+  regions: [onDome(1, [0, 0, 1], 20), onDome(2, [1, 0, 1]), onDome(3, [0, 1, 1]), onCone(4, 0, 20, 20), onCone(5, 1, 22), onCone(6, 2, 24), onCone(7, 3, 20), { id: 9, area: 500, normal: [0, 0, 1], point: [0, 0, 14], box: { min: [0, 0, 14], max: [80, 50, 14] } }],
+  curvedRuns: [
+    { id: 1, regions: [1, 2], area: 160 },
+    { id: 2, regions: [4, 5], area: 150 },
+    { id: 3, regions: [3], area: 100 },
+    // Read as a cylinder, though it is the cone.
+    { id: 4, regions: [6, 7], area: 90, cylinder: { radius: 8.8, sigma: 0.05, axis: [0.4, 0, 0.9] } },
+  ],
+}
+const asked = []
+const tryCall = async (tool, args) => {
+  if (tool === 'scan_segment') return { json: SEG }
+  asked.push([tool, args.kind ?? args.element])
+  if (tool !== 'element_fit') return { json: {} }
+  const dome = args.at.point[0] > 45
+  return (args.kind === 'sphere') === dome ? { json: dome ? DOME : CONE } : null
+}
+
+test('the cones and spheres of a segmented scan: each asked for once, its other runs its own, the elements removed', async () => {
+  const found = await conesAndSpheres({ tryCall, seg: SEG })
+  assert.deepEqual(found.map((f) => [f.face.kind, f.face.side, f.runs]), [['sphere', 'boss', [1, 3]], ['cone', 'boss', [2, 4]]])
+  assert.deepEqual(asked, [['element_fit', 'sphere'], ['element_remove', 'Face sphere 1'], ['element_fit', 'sphere'], ['element_fit', 'cone'], ['element_remove', 'Face cone 2']])
+  const said = []
+  const r = await readRegions({ tryCall, log: (m) => said.push(m) })
+  assert.deepEqual([r.faces.length, r.rounds.map((x) => x.id), r.freeform.length], [1, ['c1', 'c2'], 0])
+  assert.match(said[0], /1 flat, 2 round \(1 cone, 1 sphere\)/)
+  assert.match(roundWords(r.rounds[0]), /a sphere R12 centred at \[60, 25, 14\]/)
+  assert.match(roundWords(r.rounds[1]), /a cone, 40° across, narrowing along \[0, 0, 1\], Ø14\.18/)
+  // A true cylinder is asked for nothing; a hole facing in is one.
+  asked.length = 0
+  assert.deepEqual(await conesAndSpheres({ tryCall, seg: { ...SEG, curvedRuns: [{ ...SEG.curvedRuns[3], cylinder: { radius: 8, sigma: 0.02, axis: [0, 0, 1] } }] } }), [])
+  assert.equal(asked.length, 0)
+  const inward = { ...SEG, regions: SEG.regions.map((x) => ({ ...x, normal: x.normal.map((v) => -v) })), curvedRuns: [SEG.curvedRuns[0]] }
+  assert.equal((await conesAndSpheres({ tryCall, seg: inward }))[0].face.side, 'bore')
+})
+
+test('the points on a sphere and on a cone are theirs', async () => {
+  const r = await readRegions({ tryCall })
+  const list = regionList({ faces: [], rounds: r.rounds })
+  const p = [onDome(1, [1, 2, 2]).point, onCone(1, 0.7, 23).point, [60, 25, 20], [20, 25, 23]]
+  assert.deepEqual([...regionLabels(p.flat(), list)], [0, 1, -1, -1])
 })

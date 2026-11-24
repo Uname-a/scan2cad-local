@@ -11,8 +11,14 @@
 // point on the axis: that is worked out here from the run's strips — each
 // strip's middle less (a boss) or plus (a bore) the radius along its normal
 // lies on the axis; the side whose points agree is the one.
+//
+// A cone or a sphere it cuts into runs of strips with no one axis or cylinder,
+// several to the one surface: each such run's largest strip is asked for a
+// sphere and for a cone (element_fit, which refuses what is none), and the runs
+// that lie on the one found are its.
 
 import { noisyCandidates } from './scanadvice.js'
+import { wholeAnswer } from './spilled.js'
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -63,9 +69,9 @@ export function cylinderAxis(strips, cyl) {
 /**
  * scan_segment's answer as the faces kept: { noise, faces: [{ id, kind: 'plane', normal, point, tol, area, box }],
  * rounds: [{ id, kind: 'cylinder', side, axis, centre, radius, tol, area, box }], freeform: [{ id, area, note }] },
- * each list largest first. tol (mm): how far off its surface a point may lie and be the face's.
+ * each list largest first. taken: the runs that are cones or spheres, left out. tol (mm): how far off its surface a point may lie and be the face's.
  */
-export function regionsOf(seg) {
+export function regionsOf(seg, taken = new Set()) {
   const all = seg?.regions ?? []
   const byId = new Map(all.map((r) => [r.id, r]))
   const noise = Number(seg?.noise) || 0.02
@@ -75,6 +81,8 @@ export function regionsOf(seg) {
   for (const run of seg?.curvedRuns ?? []) {
     const strips = (run.regions ?? []).map((id) => byId.get(id)).filter(Boolean)
     for (const s of strips) inRun.add(s.id)
+    // Part of a cone or a sphere (conesAndSpheres).
+    if (taken.has(run.id)) continue
     const at = run.cylinder && strips.length >= 2 ? cylinderAxis(strips, run.cylinder) : null
     if (at) {
       rounds.push({
@@ -112,13 +120,92 @@ export function regionsOf(seg) {
   return { noise, faces, rounds: rounds.sort((a, b) => b.area - a.area), freeform: freeform.sort((a, b) => b.area - a.area) }
 }
 
+/** Cones and spheres asked for at most this often; each at least this large, mm². */
+const ASKED = 14
+const MIN_FITTED_AREA = 30
+/** A cone nearer a cylinder than this, or flatter than its complement, is none, degrees. */
+const CONE_DEG = [1.5, 85]
+
+/** How far a point lies off a fitted sphere or cone, and its surface's outward normal there. */
+function offSurface(f, p) {
+  const d = sub(p, f.centre)
+  if (f.kind === 'sphere') return { off: len(d) - f.radius, normal: unit(d) ?? [0, 0, 1] }
+  const t = dot(d, f.axis)
+  const out = sub(d, mul(f.axis, t))
+  const a = (f.halfAngle * Math.PI) / 180
+  // Its radius falls along the axis where halfAngle is positive.
+  return { off: (len(out) - (f.radius - t * Math.tan(a))) * Math.cos(a), normal: unit(add(mul(unit(out) ?? [1, 0, 0], Math.cos(a)), mul(f.axis, Math.sin(a)))) }
+}
+
+/** A fit of the engine's (element_fit) as a face: a sphere, or a cone whose axis points the way it narrows; null for one that is none. */
+export function fittedFace(json, noise) {
+  const f = json?.element?.fit
+  const region = json?.region
+  if (!f || !region?.box || !(region.area >= MIN_FITTED_AREA) || !(f.sigma <= Math.max(2.5 * noise, 0.05))) return null
+  const tol = r2(Math.max(3 * f.sigma, 0.05))
+  if (f.kind === 'sphere' && f.radius > 0 && region.area >= 0.04 * 4 * Math.PI * f.radius ** 2) return { kind: 'sphere', centre: r3(f.center), radius: r2(f.radius), tol, area: r2(region.area), box: region.box }
+  if (f.kind !== 'cone' || !(f.radius > 0) || !(f.halfAngle >= CONE_DEG[0] && f.halfAngle <= CONE_DEG[1]) || !(f.coverage >= 60)) return null
+  // The axis from its wide end to its narrow one; radius1 is at its start.
+  const axis = unit(f.axis)
+  return { kind: 'cone', centre: r3(f.center), axis: r3(f.radius2 > f.radius1 ? mul(axis, -1) : axis), radius: r2(f.radius), halfAngle: r2(f.halfAngle), tol, area: r2(region.area), box: region.box }
+}
+
+/** The cones and spheres among a segmented scan's round runs: [{ face, runs: the runs' ids it takes }]. */
+export async function conesAndSpheres({ tryCall, seg }) {
+  const byId = new Map((seg?.regions ?? []).map((r) => [r.id, r]))
+  const noise = Number(seg?.noise) || 0.02
+  const found = []
+  const onOne = (f, s) => {
+    const { off, normal } = offSurface(f, s.point)
+    // A strip is flat where the surface is round: its middle a little inside. Facing as the surface does, or straight back.
+    return Math.abs(off) <= Math.max(0.25, 0.05 * f.radius) && Math.abs(dot(normal, s.normal)) > 0.9
+  }
+  let asked = 0
+  for (const run of [...(seg?.curvedRuns ?? [])].sort((a, b) => (b.area ?? 0) - (a.area ?? 0))) {
+    const strips = (run.regions ?? []).map((id) => byId.get(id)).filter((r) => r && Array.isArray(r.point) && Array.isArray(r.normal))
+    if (!strips.length) continue
+    // Most of it on one found already.
+    const held = found.find((f) => strips.filter((s) => onOne(f.face, s)).length > strips.length / 2)
+    if (held) {
+      held.runs.push(run.id)
+      continue
+    }
+    // A cylinder as true as the scan's own noise is one.
+    if (run.cylinder && run.cylinder.sigma <= 1.5 * noise) continue
+    if (asked >= ASKED || (run.area ?? 0) < MIN_ROUND_AREA) continue
+    asked++
+    const mid = [...strips].sort((a, b) => (b.area ?? 0) - (a.area ?? 0))[0]
+    for (const kind of ['sphere', 'cone']) {
+      const name = `Face ${kind} ${run.id}`
+      const json = (await tryCall('element_fit', { kind, at: { point: mid.point }, name }, { quiet: true }))?.json
+      if (!json?.element) continue
+      await tryCall('element_remove', { element: name }, { quiet: true })
+      const face = fittedFace(json, noise)
+      if (!face || !onOne(face, mid)) continue
+      // As true as the cylinder the strips were read as, or truer.
+      if (run.cylinder && json.element.fit.sigma > 0.8 * run.cylinder.sigma) continue
+      face.side = dot(offSurface(face, mid.point).normal, mid.normal) >= 0 ? 'boss' : 'bore'
+      found.push({ face, runs: [run.id] })
+      break
+    }
+  }
+  return found
+}
+
 /** Read off the engine (scan_segment, every region it will give) and kept; null when it refuses. */
 export async function readRegions({ tryCall, log = () => {} }) {
-  const seg = (await tryCall('scan_segment', { limit: 200 }, { quiet: true }))?.json
+  // A finely cut scan's answer is written to a file instead.
+  const seg = wholeAnswer((await tryCall('scan_segment', { limit: 200 }, { quiet: true }))?.json)
   if (!seg?.regions) return null
+  const found = await conesAndSpheres({ tryCall, seg })
+  const taken = new Set(found.flatMap((f) => f.runs))
+  const base = regionsOf(seg, taken)
+  const round = found.map((f, i) => ({ id: `c${i + 1}`, ...f.face }))
   // The faces that may read noisy, for the scan advice (scanadvice.js), from their scatter before it is dropped.
-  const r = { ...regionsOf(seg), noisy: noisyCandidates(seg) }
-  log(`Faces read off the scan: ${r.faces.length} flat, ${r.rounds.length} round${r.freeform.length ? `, ${r.freeform.length} freeform` : ''}`)
+  const r = { ...base, rounds: [...base.rounds, ...round].sort((a, b) => b.area - a.area), noisy: noisyCandidates(seg) }
+  const count = (k) => r.rounds.filter((x) => x.kind === k).length
+  const also = ['cone', 'sphere'].filter((k) => count(k)).map((k) => `${count(k)} ${k}${count(k) === 1 ? '' : 's'}`).join(', ')
+  log(`Faces read off the scan: ${r.faces.length} flat, ${r.rounds.length} round${also ? ` (${also})` : ''}${r.freeform.length ? `, ${r.freeform.length} freeform` : ''}`)
   return r
 }
 
@@ -126,6 +213,8 @@ const v = (p) => `[${p.map((x) => r2(x)).join(', ')}]`
 
 /** A round face in words: "a bore Ø20 along [0, 0, 1] through [0, 0, 3]". */
 export function roundWords(c) {
+  if (c.kind === 'sphere') return `a ${c.side === 'bore' ? 'hollow ' : ''}sphere R${r2(c.radius)} centred at ${v(c.centre)}`
+  if (c.kind === 'cone') return `a ${c.side === 'bore' ? 'conical hole' : 'cone'}, ${r2(2 * c.halfAngle)}° across, narrowing along ${v(c.axis)}, Ø${r2(2 * c.radius)} at ${v(c.centre)}`
   return `a ${c.side} Ø${r2(2 * c.radius)} along ${v(c.axis)} through ${v(c.centre)}`
 }
 

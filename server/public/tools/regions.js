@@ -13,7 +13,9 @@ function faceWords(f) {
     return i >= 0 ? `${v[i] < 0 ? '−' : '+'}${FACING[i]}` : `[${v.map((x) => x.toFixed(2)).join(', ')}]`
   }
   if (f.kind === 'plane') return t('Flat face, {area} mm², facing {dir}', { area: Math.round(f.area), dir: axis(f.normal) })
+  if (f.kind === 'sphere') return f.side === 'bore' ? t('Hollow sphere R{r}', { r: f.radius.toFixed(2) }) : t('Sphere R{r}', { r: f.radius.toFixed(2) })
   const along = axis(f.axis).replace(/^[+−]/, '')
+  if (f.kind === 'cone') return f.side === 'bore' ? t('Conical hole, {deg}° across, along {dir}', { deg: (2 * f.halfAngle).toFixed(1), dir: along }) : t('Cone, {deg}° across, along {dir}', { deg: (2 * f.halfAngle).toFixed(1), dir: along })
   return f.side === 'bore' ? t('Bore Ø{d} along {dir}', { d: (2 * f.radius).toFixed(2), dir: along }) : t('Boss Ø{d} along {dir}', { d: (2 * f.radius).toFixed(2), dir: along })
 }
 export async function showRegions() {

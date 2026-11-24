@@ -7,6 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Cones and spheres among the scan's faces** (Engineer → Faces, and the AI
+  model's brief): a made dome of R12 and cone of 40° read to 0.01 mm and 0.01°.
+
 - **The report in the app's language.** The written report's headings, labels,
   verdicts, table heads and main statements, and the scan check's warnings on
   the page and in both reports, are in the app's language. How the part was

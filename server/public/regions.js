@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The scan's faces in the 3D view (ROADMAP A1; server regions.js): each scan
 // point given the face it lies on — within the face's tolerance of its plane
-// or cylinder, inside its box — the larger faces first, and a colour a face.
+// cylinder, cone or sphere, inside its box — the larger faces first, and a colour a face.
 // Plain maths, no three.js, so the server's tests check it.
 
 const PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#2f8fce', '#8cd17d', '#d37295', '#86bcb6', '#f1ce63', '#a0cbe8', '#ffbe7d']
@@ -33,6 +33,14 @@ export function regionLabels(xyz, list, pad = 0.5) {
       if (f.kind === 'plane') {
         const d = (x - f.point[0]) * f.normal[0] + (y - f.point[1]) * f.normal[1] + (z - f.point[2]) * f.normal[2]
         if (Math.abs(d) > f.tol) continue
+      } else if (f.kind === 'sphere') {
+        if (Math.abs(Math.hypot(x - f.centre[0], y - f.centre[1], z - f.centre[2]) - f.radius) > f.tol) continue
+      } else if (f.kind === 'cone') {
+        const d = [x - f.centre[0], y - f.centre[1], z - f.centre[2]]
+        const t = d[0] * f.axis[0] + d[1] * f.axis[1] + d[2] * f.axis[2]
+        const a = (f.halfAngle * Math.PI) / 180
+        const radial = Math.hypot(d[0] - t * f.axis[0], d[1] - t * f.axis[1], d[2] - t * f.axis[2])
+        if (Math.abs((radial - (f.radius - t * Math.tan(a))) * Math.cos(a)) > f.tol) continue
       } else {
         const dx = x - f.centre[0]
         const dy = y - f.centre[1]

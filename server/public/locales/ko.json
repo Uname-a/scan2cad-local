@@ -1694,5 +1694,9 @@
   "{pct} % of the scan": "스캔의 {pct} %",
   "{read} of {checked} planes and axes read against the scan; {pairs} pairs parallel, square, 45° or coaxial (see \"Angles\")": "평면과 축 {checked}개 중 {read}개를 스캔과 대조; 평행, 직각, 45° 또는 동축인 쌍 {pairs}개(“각도” 참고)",
   "{turns} turns, {input} in / {output} out tokens": "{turns}턴, 입력 {input} / 출력 {output} 토큰",
-  "{units}, scaled to mm on opening": "{units}, 열 때 mm로 환산"
+  "{units}, scaled to mm on opening": "{units}, 열 때 mm로 환산",
+  "Cone, {deg}° across, along {dir}": "원뿔, 각도 {deg}°, {dir} 방향",
+  "Conical hole, {deg}° across, along {dir}": "원뿔 구멍, 각도 {deg}°, {dir} 방향",
+  "Hollow sphere R{r}": "오목 구면 R{r}",
+  "Sphere R{r}": "구 R{r}"
 }

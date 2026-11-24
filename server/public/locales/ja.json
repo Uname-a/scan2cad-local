@@ -1694,5 +1694,9 @@
   "{pct} % of the scan": "スキャンの {pct} %",
   "{read} of {checked} planes and axes read against the scan; {pairs} pairs parallel, square, 45° or coaxial (see \"Angles\")": "平面と軸 {checked} のうち {read} をスキャンに対して読み取り。平行・直角・45°・同軸の組 {pairs}（「角度」を参照）",
   "{turns} turns, {input} in / {output} out tokens": "{turns} ターン、入力 {input}／出力 {output} トークン",
-  "{units}, scaled to mm on opening": "{units}（開くときに mm に換算）"
+  "{units}, scaled to mm on opening": "{units}（開くときに mm に換算）",
+  "Cone, {deg}° across, along {dir}": "円錐、頂角 {deg}°（{dir} 方向）",
+  "Conical hole, {deg}° across, along {dir}": "円錐穴、頂角 {deg}°（{dir} 方向）",
+  "Hollow sphere R{r}": "凹球面 R{r}",
+  "Sphere R{r}": "球 R{r}"
 }

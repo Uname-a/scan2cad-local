@@ -42,8 +42,9 @@ agent tools and the command line. Nothing is taken out of Engineer.
   (regions.js, `scan_segment`; a round run's axis worked out from its strips,
   two runs of one hole merged), keeps them as regions.json and lists them in
   the AI model's brief; the 3D view's Faces tool colours each scan point by
-  its face. The bench plate: 96 % of its points on a face. Still open: cones,
-  spheres and freeform as classes of their own, and "Make a feature here".
+  its face. The bench plate: 96 % of its points on a face. Cones and
+  spheres are classes of their own since 24 November. Still open: freeform as
+  one, and "Make a feature here".
 - **A2 · Patterns and mirror as features · Both · M · P1.** 0.10.0 names hole
   patterns in the report; build them as one hole and a pattern feature, its
   count and pitch as parameters (Revo Design Pro, Design X). The same for a

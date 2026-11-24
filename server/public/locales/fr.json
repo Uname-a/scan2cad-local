@@ -1774,5 +1774,9 @@
   "{pct} % of the scan": "{pct} % du scan",
   "{read} of {checked} planes and axes read against the scan; {pairs} pairs parallel, square, 45° or coaxial (see \"Angles\")": "{read} plans et axes sur {checked} lus par rapport au scan ; {pairs} paires parallèles, d’équerre, à 45° ou coaxiales (voir « Angles »)",
   "{turns} turns, {input} in / {output} out tokens": "{turns} tours, {input} jetons en entrée / {output} en sortie",
-  "{units}, scaled to mm on opening": "{units}, converties en mm à l’ouverture"
+  "{units}, scaled to mm on opening": "{units}, converties en mm à l’ouverture",
+  "Cone, {deg}° across, along {dir}": "Cône, {deg}° d’ouverture, selon {dir}",
+  "Conical hole, {deg}° across, along {dir}": "Trou conique, {deg}° d’ouverture, selon {dir}",
+  "Hollow sphere R{r}": "Sphère creuse R{r}",
+  "Sphere R{r}": "Sphère R{r}"
 }

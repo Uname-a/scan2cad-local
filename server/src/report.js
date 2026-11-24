@@ -123,6 +123,12 @@ export function renderReport(r, { brand = null } = {}) {
     L.push(`Profile route: a mid-section profile across each axis, extruded over the part (for a turned part, half its profile revolved), and their combinations, each read against the scan — ${(r.profile.options ?? []).map((o) => `${o.label} ${n(o.withinT, 1)} %`).join(', ')}. Kept **${r.profile.kept}**.`)
     const ho = r.profile.holes
     if (ho?.drilled) L.push(ho.kept ? `Holes read off the scan and drilled as deep as it shows them: ${ho.holes.map((h) => `Ø${n(h.diameter, 2)}`).join(', ')} — ${n(ho.withinT, 1)} % within ±T after.` : `Holes read off the scan (${ho.holes.map((h) => `Ø${n(h.diameter, 2)}`).join(', ')}) left off: the part fitted the scan less well with them.`)
+    if (r.profile.freeform) {
+      const f = { ...r.profile.freeform, pieces: r.profile.freeform.pieces.filter((p) => !p.turned) }
+      const round = r.profile.freeform.pieces.filter((p) => p.turned)
+      if (round.length) L.push(`Turned pieces standing on the face at ${f.axis.toUpperCase()} ${f.at} mm: ${round.map((p) => p.turned.map((s) => `Ø${s.diameter} × ${s.length} mm`).join(', then ')).join('; ')}.`)
+      if (f.pieces.length) L.push(`Freeform: ${f.pieces.length === 1 ? 'one piece' : `${f.pieces.length} pieces`} of the scan standing on the face at ${f.axis.toUpperCase()} ${f.at} mm, which no profile makes, ${f.pieces.length === 1 ? 'is a surface' : 'are surfaces'} fitted to it and joined to the base (${f.pieces.map((p) => `${p.name}: ${p.faces ?? '?'} faces, ${p.withinT} % of the piece within tolerance`).join('; ')}). ${f.pieces.length === 1 ? 'It has' : 'They have'} no dimensions to change: to have them, model it in your CAD program over the STEP.`)
+    }
     if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map(roundWords).join(', ')}.`)
     // Chamfers, threads and repeated holes (details.js).
     if (r.profile.chamfers?.length) L.push(`Chamfers read off the scan: ${r.profile.chamfers.map((x) => `C${x.distance} ×${x.edges}`).join(', ')}.`)

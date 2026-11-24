@@ -1555,5 +1555,6 @@
   "{n} change in the sketch": {"one":"{n} Änderung in der Skizze","other":"{n} Änderungen in der Skizze"},
   "{n} closed region.": {"one":"{n} geschlossener Bereich.","other":"{n} geschlossene Bereiche."},
   "{n} piece can still move.": {"one":"{n} Stück kann sich noch bewegen.","other":"{n} Stücke können sich noch bewegen."},
-  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "{pct} % des Scanschnitts liegen hier innerhalb ±{T} mm der Skizze."
+  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "{pct} % des Scanschnitts liegen hier innerhalb ±{T} mm der Skizze.",
+  "freeform": "Freiform"
 }

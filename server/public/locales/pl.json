@@ -1635,5 +1635,6 @@
   "{n} change in the sketch": {"one":"{n} zmiana w szkicu","few":"{n} zmiany w szkicu","many":"{n} zmian w szkicu","other":"{n} zmiany w szkicu"},
   "{n} closed region.": {"one":"{n} zamknięty obszar.","few":"{n} zamknięte obszary.","many":"{n} zamkniętych obszarów.","other":"{n} zamkniętego obszaru."},
   "{n} piece can still move.": {"one":"{n} element może się jeszcze ruszać.","few":"{n} elementy mogą się jeszcze ruszać.","many":"{n} elementów może się jeszcze ruszać.","other":"{n} elementu może się jeszcze ruszać."},
-  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "{pct} % przekroju skanu mieści się tu w ±{T} mm od szkicu."
+  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "{pct} % przekroju skanu mieści się tu w ±{T} mm od szkicu.",
+  "freeform": "powierzchnia swobodna"
 }

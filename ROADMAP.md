@@ -104,6 +104,16 @@ agent tools and the command line. Nothing is taken out of Engineer.
   Banana Scan's automatic surfaces on parts beyond the profiles; on the gear
   they did not close. Continue the engine work (the bracket is at 72 %), then
   mix: profiles where they fit, surfaces for the regions they miss, joined.
+  **Done 23 November** for pieces standing on a flat face of the base
+  (freeform.js): turned ones are cylinders with their threads, the rest the
+  engine's freeform body, joined to a base that keeps its parameters. A made
+  plate with a bent arm 76.7 → 99.4 %, the bench bolt 58.1 → 92.9 %. A part
+  beyond the profiles is first tried as one freeform body. Not done: the piece
+  must stand on a flat face square to the axes, closed where it is cut and with
+  no hole through it; it is not edited by numbers; a part moulded all over
+  stays with its profiles (the fridge bracket 84 %, where the whole as one
+  freeform body reaches 97 % and is not editable), and so do the housing (64 %)
+  and the open Artec scans.
 - **A7 · Variable rounds and chamfers · Engineer · M · P3.** A round whose
   radius changes along an edge, read off the scan (Revo Design Pro). **Rounds
   done (23 November):** rounds.js, with a profile's corners left sharp for
@@ -337,7 +347,7 @@ already answers, and what it does not is in the list above.
 | Proof the model matches the scan | Deviation map, bands, inspection PDF; live while numbers change. |
 | Check a part against its CAD | Not yet: B3. |
 | Scans that are hard (shiny, dark, partial) | Scan check, inferred regions, hints; B4, B5. |
-| Organic and cast shapes | AI model; A6 for the rest. |
+| Organic and cast shapes | Freeform pieces on a base of profiles (A6); AI model for the rest. |
 | Sheet metal and flat patterns | The blank as a DXF with its bend lines (A4). |
 | Works with any scanner's files | Meshes and point clouds; B6 for E57 and LAS. |
 | Keeps parts private | Everything local; your own agent over MCP. |
@@ -349,7 +359,7 @@ already answers, and what it does not is in the list above.
 | Regions / primitives from the scan | yes | yes | yes | — | engine, not shown (A1) |
 | Sketch from a section, auto-fitted | yes | yes | Pro | flat parts | yes, automatic; its pieces edited over the cut |
 | Mesh sketch in 3D | higher tiers | yes | Pro | — | no |
-| Auto surfacing of organic shapes | yes | yes | yes | — | engine, partial (A6) |
+| Auto surfacing of organic shapes | yes | yes | yes | — | pieces on a base; whole parts where they close (A6) |
 | Patterns, mirror | yes | yes | Pro | repeats for repair | named, not built (A2) |
 | Variable round, chamfer | yes | yes | Pro | rounds, chamfers | rounds read along the edge; chamfers even |
 | Flatten, sheet metal | yes | — | Pro | — | blank DXF with bend lines (A4) |
@@ -380,7 +390,8 @@ against the program itself before relying on it.
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
    off), A3, B5, A4, A5, B2, B4, C7, C5, C3, C4, and B6 and D2 from phase 3: phase 2 is done.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
-   D2 Fusion add-in, D5 scan2stl, D7 printers.
+   D2 Fusion add-in, D5 scan2stl, D7 printers. Done: B6, D2, A7 (rounds) and
+   A6 (pieces on a base); D5 is dropped. Left: D7.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
    PRO-3, PRO-4, QA-2, QA-3) and REL-1, which still waits on where updates come
    from.

@@ -1595,5 +1595,6 @@
   "{n} change in the sketch": {"one":"{n} cambio en el croquis","many":"{n} cambios en el croquis","other":"{n} cambios en el croquis"},
   "{n} closed region.": {"one":"{n} región cerrada.","many":"{n} regiones cerradas.","other":"{n} regiones cerradas."},
   "{n} piece can still move.": {"one":"{n} trazo aún puede moverse.","many":"{n} trazos aún pueden moverse.","other":"{n} trazos aún pueden moverse."},
-  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "El {pct} % del corte del escaneo está aquí dentro de ±{T} mm del croquis."
+  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "El {pct} % del corte del escaneo está aquí dentro de ±{T} mm del croquis.",
+  "freeform": "forma libre"
 }

@@ -1515,5 +1515,6 @@
   "{n} change in the sketch": {"other":"스케치 변경 {n}개"},
   "{n} closed region.": {"other":"닫힌 영역 {n}개."},
   "{n} piece can still move.": {"other":"아직 움직일 수 있는 요소 {n}개."},
-  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "여기 스캔 단면의 {pct} %가 스케치의 ±{T} mm 이내입니다."
+  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "여기 스캔 단면의 {pct} %가 스케치의 ±{T} mm 이내입니다.",
+  "freeform": "자유 곡면"
 }

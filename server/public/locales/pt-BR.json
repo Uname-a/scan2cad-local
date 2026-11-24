@@ -1595,5 +1595,6 @@
   "{n} change in the sketch": {"one":"{n} alteração no esboço","many":"{n} alterações no esboço","other":"{n} alterações no esboço"},
   "{n} closed region.": {"one":"{n} região fechada.","many":"{n} regiões fechadas.","other":"{n} regiões fechadas."},
   "{n} piece can still move.": {"one":"{n} traço ainda pode se mover.","many":"{n} traços ainda podem se mover.","other":"{n} traços ainda podem se mover."},
-  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "{pct} % do corte da digitalização está aqui dentro de ±{T} mm do esboço."
+  "{pct} % of the scan’s cut here is within ±{T} mm of the sketch.": "{pct} % do corte da digitalização está aqui dentro de ±{T} mm do esboço.",
+  "freeform": "forma livre"
 }

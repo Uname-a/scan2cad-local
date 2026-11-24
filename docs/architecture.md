@@ -198,7 +198,7 @@ programs:
 | Where the page runs | `desktop/engine-window.cjs` (desktop), `server/src/browser.js` (service alone) |
 | A stage of the pipeline, or which tools it calls | `server/src/pipeline.js` and the module named in the diagram |
 | What the AI model may call, its brief, budget and fence | `server/src/agent.js` |
-| The built-in route | `server/src/profile.js`, `scanholes.js`, `pockets.js` |
+| The built-in route | `server/src/profile.js`, `scanholes.js`, `pockets.js`, `freeform.js` |
 | Outside agents (Claude Code, Claude Desktop) | `server/bin/scan2cad-mcp.mjs`, `server/src/external.js`, `mcpb.js` |
 | The engine's version | `engine.json`, then `scripts/setup.ps1` |
 | What an engine tool does | Banana Scan's own repository, not this one |

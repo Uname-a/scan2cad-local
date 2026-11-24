@@ -75,13 +75,19 @@ export async function readGears({ tryCall, T, spans = {}, log = () => {} }) {
     const all = g?.gears ?? []
     if (!all.length) continue
     const limit = gearRmsLimit(T)
-    const gears = all.filter((x) => x.flankRms <= limit)
+    const gears = all.filter((x) => x.flankRms <= limit && Math.abs(x.shift) <= SHIFT_MOST)
+    // A thread's crests and a hex head can be fitted by flanks of some involute; no gear is cut with such a shift.
+    const none = all.filter((x) => x.flankRms <= limit && !(Math.abs(x.shift) <= SHIFT_MOST))
+    for (const x of none) log(`What repeats ${x.teeth} times round ${axis}, from ${r4(x.from)} to ${r4(x.to)} mm, is no gear (its profile shift would be ${r4(x.shift)}): left to the profiles`)
     const notInvolute = all.filter((x) => !(x.flankRms <= limit))
     for (const x of notInvolute) log(`Teeth round ${axis}, ${x.teeth} of them from ${r4(x.from)} to ${r4(x.to)} mm: their flanks lie ${x.flankRms} mm from true involutes (over ${limit} mm), left to the profiles`)
     if (gears.length || notInvolute.length) return { axis: axis.toLowerCase(), gears, notInvolute }
   }
   return null
 }
+
+/** A profile shift past this is no gear's: cut ones lie within about ±1, read at another pressure angle within 2. */
+const SHIFT_MOST = 2
 
 /**
  * A gear's axis as the route's turned axis (profile.js turnedAxis: { axis,

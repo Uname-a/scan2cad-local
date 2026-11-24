@@ -1237,7 +1237,7 @@ $('#d-tabs').addEventListener('keydown', (e) => {
 // ---- The feature tree: the part's numbers — parameters, each feature's
 // key number, the sketches' dimensions — changed here and rebuilt by the job.
 let tree = null // { key, jobId, data }
-const KIND_WORDS = { boolean: mark('combine'), extract: mark('block'), cutPlane: mark('cut'), deleteFace: mark('delete face'), moveFace: mark('move face'), moveBody: mark('move body'), offsetBody: mark('offset') }
+const KIND_WORDS = { boolean: mark('combine'), extract: mark('block'), cutPlane: mark('cut'), deleteFace: mark('delete face'), moveFace: mark('move face'), moveBody: mark('move body'), offsetBody: mark('offset'), network: mark('freeform') }
 const FINISHED = ['done', 'target_reached', 'not_done', 'changed']
 /** The sketches changed in the sketch editor and not yet made: their steps, by the sketch's id. */
 const sketchEdits = new Map()

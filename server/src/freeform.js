@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Profiles where they fit, surfaces where they stop (ROADMAP A6): a part whose
+// base is profiles and that carries what none makes — a bent arm, a moulded
+// lump on a machined plate — is its base, built as ever, and a freeform body
+// over each piece of the scan that stands on one of the base's flat faces,
+// fitted by Banana Scan (reverse.freeform.body) and joined to it.
+//
+// A piece that is turned — a bolt's shank on its head — is no surface: it is
+// cylinders, stepped as it is, for the threads to be read on after.
+//
+// The pieces are found on the scan: its points past a flat face, in lumps that
+// stand on it, which the best of the profiles misses. The base is the profile
+// and the levels of the scan on the near side of that face, and everything
+// past it the pieces'. It is one more candidate among the route's, kept only
+// where it fits the scan clearly better than every profile (pipeline.js).
+
+/** Tried where the profiles fit less of the scan than this, %, and kept where it fits this many points more. */
+export const FREEFORM_BELOW = 90
+export const FREEFORM_GAIN = 3
+/** Pieces at most, and the scan's share each is worth it from. */
+const MOST = 4
+const MIN_SHARE = 0.015
+/** A piece the profiles fit this much of is theirs. */
+const FITTED = 0.7
+/** What else lies past the face is worth keeping in the base from this share of the scan. */
+const KEPT_SHARE = 0.004
+/** A face a piece stands on is square to the part's axes within this, and this much of the part seen along it. */
+const COS_SQUARE = Math.cos((3 * Math.PI) / 180)
+const FACE_SHARE = 0.05
+/** Past a face by this, mm: clear of its scatter. More of the scan past it than this is not standing on it. */
+const CLEAR = 0.5
+const MOST_PAST = 0.75
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+/**
+ * The pieces of a scan that stand on a flat face and the part misses: the face that explains the most, as
+ * { axis (0–2), sign, at (its height along the axis), point, normal, pieces: [{ points, missed, share, fits, top, box,
+ * turned? (turnedPiece's, of a round one) }], keeps: whether the profiles make something else past the face, a boss beside
+ * the piece }, or null. cloud: { positions, normals, count }; values: each point's signed distance to the best part so far
+ * (NaN past reach); faces: the scan's flat ones (regions.js).
+ */
+export function standingPieces(cloud, values, faces, { T, most = MOST }) {
+  const P = cloud.positions
+  const N = cloud.count
+  if (!N) return null
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < N; i++)
+    for (let k = 0; k < 3; k++) {
+      const v = P[3 * i + k]
+      if (v < min[k]) min[k] = v
+      if (v > max[k]) max[k] = v
+    }
+  const size = max.map((v, k) => v - min[k])
+  const h = Math.max(1, Math.max(...size) / 80)
+  const off = (i) => !(Math.abs(values[i]) <= T)
+  let best = null
+  for (const f of faces ?? []) {
+    const axis = [0, 1, 2].reduce((a, k) => (Math.abs(f.normal[k]) > Math.abs(f.normal[a]) ? k : a), 0)
+    if (Math.abs(f.normal[axis]) < COS_SQUARE) continue
+    const [u, v] = [0, 1, 2].filter((k) => k !== axis)
+    if (f.area < FACE_SHARE * size[u] * size[v]) continue
+    const sign = Math.sign(f.normal[axis])
+    const at = f.point[axis]
+    const past = []
+    for (let i = 0; i < N; i++) if (sign * (P[3 * i + axis] - at) > CLEAR) past.push(i)
+    if (past.length < MIN_SHARE * N || past.length > MOST_PAST * N) continue
+    const standing = lumps(P, past, h).map((lump) => {
+      const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
+      let missed = 0
+      let low = Infinity
+      let high = -Infinity
+      let top = lump[0]
+      for (const i of lump) {
+        if (off(i)) missed++
+        const up = sign * (P[3 * i + axis] - at)
+        if (up < low) low = up
+        if (up > high) (high = up), (top = i)
+        for (let k = 0; k < 3; k++) {
+          box.min[k] = Math.min(box.min[k], P[3 * i + k])
+          box.max[k] = Math.max(box.max[k], P[3 * i + k])
+        }
+      }
+      return { of: lump, high, points: lump.length, missed, share: lump.length / N, fits: 1 - missed / lump.length, low, top: [P[3 * top], P[3 * top + 1], P[3 * top + 2]], box }
+    })
+    const on = standing.filter((s) => s.low <= CLEAR + 2 * h)
+    const pieces = on.filter((s) => s.fits < FITTED && s.missed >= MIN_SHARE * N).sort((p, q) => q.missed - p.missed)
+    if (!pieces.length || pieces.length > most) continue
+    const score = pieces.reduce((s, p) => s + p.missed, 0)
+    const keeps = standing.some((s) => !pieces.includes(s) && s.share >= KEPT_SHARE)
+    if (!best || score > best.score) best = { score, axis, sign, at, point: f.point, normal: [0, 1, 2].map((k) => (k === axis ? sign : 0)), pieces, keeps }
+  }
+  if (!best) return null
+  const { score: _score, ...found } = best
+  return {
+    ...found,
+    pieces: found.pieces.map(({ low: _low, high, of, ...p }) => {
+      const turned = turnedPiece(cloud, of, found.axis, found.sign, found.at, high)
+      return turned ? { ...p, turned } : p
+    }),
+  }
+}
+
+/** A piece is turned where this much of it faces its axis within TURN_DEG; a step is a run of one radius within STEP_MM, this long at least. */
+const TURNED_SHARE = 0.75
+const TURN_DEG = 12
+const STEP_MM = 0.25
+const STEP_LONG = 1
+/** A thread's crests are met over this height, mm. */
+const CREST = 2.5
+
+/**
+ * A piece round about a line along the axis it stands on: { center: [the two other axes], steps: [{ from, to, r }] },
+ * heights past the face, or null. Its radius at a height is the crests' about there, so a thread is its major diameter.
+ */
+export function turnedPiece(cloud, idx, axis, sign, at, high) {
+  const N = cloud.normals
+  if (!N) return null
+  const P = cloud.positions
+  const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
+  // Where the normals' lines meet, seen along the axis: n_u (v − c_v) = n_v (u − c_u) for each, weighed by how far it leans out.
+  let [a, b, c, d, e] = [0, 0, 0, 0, 0]
+  let sides = 0
+  for (const i of idx) {
+    const nu = N[3 * i + u]
+    const nv = N[3 * i + v]
+    if (Math.hypot(nu, nv) < 0.3) continue
+    sides++
+    const k = nu * P[3 * i + v] - nv * P[3 * i + u]
+    a += nv * nv
+    b -= nu * nv
+    c += nu * nu
+    d -= nv * k
+    e += nu * k
+  }
+  const det = a * c - b * b
+  if (sides < 50 || Math.abs(det) < 1e-6 * (a + c) ** 2) return null
+  const center = [(d * c - b * e) / det, (a * e - b * d) / det]
+  let round = 0
+  const rs = []
+  for (const i of idx) {
+    const ru = P[3 * i + u] - center[0]
+    const rv = P[3 * i + v] - center[1]
+    const r = Math.hypot(ru, rv)
+    const nu = N[3 * i + u]
+    const nv = N[3 * i + v]
+    const n = Math.hypot(nu, nv)
+    if (n < 0.3) continue
+    if (r > 1e-6 && Math.abs(nu * rv - nv * ru) <= Math.sin((TURN_DEG * Math.PI) / 180) * r * n) round++
+    rs.push([sign * (P[3 * i + axis] - at), r])
+  }
+  if (round < TURNED_SHARE * sides) return null
+  // The crests' radius along it, then runs of one radius.
+  const steps = []
+  for (let h = 0.25; h < high; h += 0.5) {
+    const near = rs.filter(([z]) => Math.abs(z - h) <= CREST / 2).map(([, r]) => r).sort((p, q) => p - q)
+    if (near.length < 10) continue
+    const r = near[Math.floor(0.97 * (near.length - 1))]
+    const last = steps.at(-1)
+    if (last && Math.abs(r - last.sum / last.n) <= STEP_MM) Object.assign(last, { to: h + 0.25, sum: last.sum + r, n: last.n + 1 })
+    else steps.push({ from: last ? last.to : 0, to: h + 0.25, sum: r, n: 1 })
+  }
+  const kept = steps.filter((s) => s.to - s.from >= STEP_LONG).map((s) => ({ from: s.from, to: s.to, r: Math.round((100 * s.sum) / s.n) / 100 }))
+  if (!kept.length) return null
+  kept[0].from = 0
+  for (let i = 1; i < kept.length; i++) kept[i].from = kept[i - 1].to
+  kept.at(-1).to = Math.round(100 * high) / 100
+  return { center: center.map((x) => Math.round(1000 * x) / 1000), share: Math.round((100 * round) / sides) / 100, steps: kept }
+}
+
+/** How far into what it stands on a cylinder begins, mm. */
+const SINK = 0.5
+
+/** A turned piece as cylinders on the face, joined to a body: the features made, or null with them taken off. */
+async function cylindersOnto({ tryCall, body, stand, turned, name }) {
+  const made = []
+  const [u, v] = [(stand.axis + 1) % 3, (stand.axis + 2) % 3]
+  for (const [i, s] of turned.steps.entries()) {
+    const at = stand.at + stand.sign * s.from
+    // From inside what it stands on, where that is as wide: the base's own length, rounded to a parameter, would part them.
+    const sink = i === 0 || s.r <= turned.steps[i - 1].r ? SINK : 0
+    const center = [0, 0, 0]
+    center[stand.axis] = at
+    center[u] = turned.center[0]
+    center[v] = turned.center[1]
+    const sketch = `Sketch ${name} ${i + 1}`
+    const feature = `${name} ${i + 1}`
+    const sk = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane: { kind: 'world', axis: 'xyz'[stand.axis], offset: at }, sketch: { shapes: [{ kind: 'circle', center, world: true, radius: s.r }] } }, detail: 'none' }, { quiet: true })
+    const f = sk ? await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name: feature, sketchId: sketch, regions: 'all', extent: { kind: 'distance', from: -stand.sign * sink || 0, to: stand.sign * (s.to - s.from) }, op: 'join', target: body }, detail: 'none' }, { quiet: true }) : null
+    if (sk) made.push(sketch)
+    if (f) made.push(feature)
+    if (!f || (f.json?.status ?? 'ok') !== 'ok') {
+      for (const x of [...made].reverse()) await tryCall('reverse_feature_remove', { feature: x, detail: 'none' }, { quiet: true })
+      return null
+    }
+  }
+  return made
+}
+
+/** Whether a point is a piece's: past the face it stands on, in its box. */
+export const inPiece = (stand) => (p) => stand.sign * (p[stand.axis] - stand.at) > 0.05 && stand.pieces.some((x) => [0, 1, 2].every((k) => p[k] >= x.box.min[k] - 0.5 && p[k] <= x.box.max[k] + 0.5))
+
+/** A scan's points without the pieces', for the levels of the base beside them. */
+export function withoutPieces(cloud, stand) {
+  const is = inPiece(stand)
+  const keep = []
+  for (let i = 0; i < cloud.count; i++) if (!is(cloud.positions.subarray(3 * i, 3 * i + 3))) keep.push(i)
+  const take = (a) => {
+    if (!a) return a
+    const out = new Float32Array(3 * keep.length)
+    keep.forEach((i, j) => out.set(a.subarray(3 * i, 3 * i + 3), 3 * j))
+    return out
+  }
+  return { ...cloud, count: keep.length, positions: take(cloud.positions), normals: take(cloud.normals) }
+}
+
+/** Points in lumps: those whose cells of h mm touch. */
+function lumps(P, idx, h) {
+  const cells = new Map()
+  for (const i of idx) {
+    const key = `${Math.floor(P[3 * i] / h)},${Math.floor(P[3 * i + 1] / h)},${Math.floor(P[3 * i + 2] / h)}`
+    const c = cells.get(key)
+    if (c) c.push(i)
+    else cells.set(key, [i])
+  }
+  const seen = new Set()
+  const out = []
+  for (const start of cells.keys()) {
+    if (seen.has(start)) continue
+    seen.add(start)
+    const stack = [start]
+    const lump = []
+    while (stack.length) {
+      const k = stack.pop()
+      for (const i of cells.get(k)) lump.push(i)
+      const [a, b, c] = k.split(',').map(Number)
+      for (let x = -1; x <= 1; x++)
+        for (let y = -1; y <= 1; y++)
+          for (let z = -1; z <= 1; z++) {
+            const n = `${a + x},${b + y},${c + z}`
+            if (cells.has(n) && !seen.has(n)) {
+              seen.add(n)
+              stack.push(n)
+            }
+          }
+    }
+    out.push(lump)
+  }
+  return out
+}
+
+/** How far past the face a piece is cut off the scan, mm: clear of its scatter, then of a wider foot. */
+const CUTS = [0.3, 0.6, 1]
+/** A piece made, in words. */
+export const pieceWords = (m) => (m.turned ? `turned, ${m.turned.map((s) => `Ø${s.diameter} × ${s.length}`).join(' and ')}` : `freeform, ${m.faces ?? '?'} faces, ${m.withinT} % of its piece`)
+
+/** A freeform body follows its piece this well within T, %, or is not it. */
+const FOLLOWS = 60
+
+/**
+ * A freeform body over each piece, joined to a body: [{ name, features, faces, withinT (of its piece), box }] — a turned one
+ * as cylinders, { name, features, turned, box } — the pieces it could not be made of left off. stand: standingPieces'.
+ */
+export async function freeformOnto({ tryCall, body, stand, T, log = () => {} }) {
+  const made = []
+  const refused = []
+  for (const [i, piece] of stand.pieces.entries()) {
+    if (piece.turned) {
+      const name = `Turned ${i + 1}`
+      const features = await cylindersOnto({ tryCall, body, stand, turned: piece.turned, name })
+      if (features) made.push({ name, features, turned: piece.turned.steps.map((s) => ({ diameter: Math.round(200 * s.r) / 100, length: Math.round(100 * (s.to - s.from)) / 100 })), box: piece.box })
+      else refused.push('its cylinders would not join the base')
+      continue
+    }
+    const name = `Freeform ${i + 1}`
+    let got = null
+    let why = 'the engine refused it'
+    for (const cut of CUTS) {
+      const point = stand.point.map((v, k) => v + cut * stand.normal[k])
+      const r = (await tryCall('reverse_freeform_body', { at: piece.top, planes: [{ point, normal: stand.normal }], sink: cut + 1, tolerance: T, name }, { quiet: true }))?.json
+      if (!r) continue
+      const within = r.deviation?.within?.find((w) => Math.abs(w.mm - T) < 1e-6)?.pct ?? r.deviation?.within?.[0]?.pct ?? 0
+      if (r.closed && r.valid !== false && within >= FOLLOWS) {
+        got = { id: r.id, faces: r.faces ?? null, withinT: within }
+        break
+      }
+      why = r.closed ? `it follows ${within} % of it` : 'it did not close'
+      await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+    }
+    if (!got) {
+      refused.push(why)
+      continue
+    }
+    const joined = `${name} joined`
+    const f = await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: joined, op: 'join', body, tool: got.id }, detail: 'none' }, { quiet: true })
+    const ok = f && (f.json?.status ?? 'ok') === 'ok'
+    const one = ok ? ((await tryCall('reverse_body_check', { body }, { quiet: true }))?.json?.bodies ?? []).every((b) => b.closed !== false && (b.solids ?? 1) <= 1) : false
+    if (!ok || !one) {
+      if (f) await tryCall('reverse_feature_remove', { feature: joined, detail: 'none' }, { quiet: true })
+      await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+      refused.push('it would not join the base')
+      continue
+    }
+    made.push({ name, features: [name, joined], faces: got.faces, withinT: got.withinT, box: piece.box })
+  }
+  if (refused.length) log(`${refused.length} piece${refused.length === 1 ? '' : 's'} standing on the base could not be made: ${[...new Set(refused)].join('; ')}`)
+  return made
+}
+
+/** Whether a point lies on a piece: past the face it stands on, or on it at the piece's foot. */
+export const pastFace =
+  ({ stand, made }) =>
+  (p) =>
+    dot([0, 1, 2].map((k) => p[k] - stand.point[k]), stand.normal) > -0.1 && made.some((m) => !m.turned && [0, 1, 2].every((k) => p[k] >= m.box.min[k] - 1 && p[k] <= m.box.max[k] + 1))

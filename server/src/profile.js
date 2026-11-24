@@ -500,6 +500,48 @@ export function compareScore(json) {
   return { withinT: all > 0 ? Math.round((1000 * json.within) / all) / 10 : 0, rms: Number.isFinite(json.rms) ? json.rms : Infinity }
 }
 
+/** The holes drilled across an axis: no wall of a steeper one faces along it. */
+const holesAcross = (holes, axis) => (holes ?? []).filter((h) => h?.radius > 0 && Math.abs(h.dir?.[axis]) < 0.35)
+
+/** Whether a point of the scan is a hole's wall: at its radius, along its length, facing its axis. */
+function onHoleWall({ dir, start, end, radius }, p, n, { margin = 1 } = {}) {
+  const d = p.map((v, i) => v - start[i])
+  const t = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2]
+  const long = (end[0] - start[0]) * dir[0] + (end[1] - start[1]) * dir[1] + (end[2] - start[2]) * dir[2]
+  if (t < Math.min(0, long) - margin || t > Math.max(0, long) + margin) return false
+  const out = d.map((v, i) => v - t * dir[i])
+  const r = Math.hypot(...out)
+  return Math.abs(r - radius) < Math.max(0.15, 0.05 * radius) && r > 1e-6 && out[0] * n[0] + out[1] * n[1] + out[2] * n[2] < -0.8 * r
+}
+
+/**
+ * Where across an axis to cut a slab, shares of the way from lo to hi, in the order to try: its middle, and a little
+ * off it. Where a hole drilled across runs through the middle, the cut would split the outline in two there, and the
+ * slab be a channel from end to end; then the middle of the slab's longest part clear of such holes comes first. A
+ * slab with no clear part is cut as any other.
+ */
+export function slabCuts({ lo, hi }, holes = [], axis, { edge = 0.1, clear = 0.2, least = 0.5 } = {}) {
+  const usual = [0.5, 0.3, 0.7, 0.5]
+  const span = hi - lo
+  if (!(span > 0)) return usual
+  const taken = holesAcross(holes, axis)
+    .map((h) => [Math.min(h.start[axis], h.end[axis]) - h.radius - clear, Math.max(h.start[axis], h.end[axis]) + h.radius + clear])
+    .sort((a, b) => a[0] - b[0])
+  const mid = (lo + hi) / 2
+  if (!taken.some(([a, b]) => mid > a && mid < b)) return usual
+  let best = null
+  let from = lo + edge * span
+  const to = hi - edge * span
+  for (const [a, b] of [...taken, [to, to]]) {
+    const end = Math.min(a, to)
+    if (end - from > (best ? best[1] - best[0] : 0)) best = [from, end]
+    from = Math.max(from, b)
+  }
+  if (!best || best[1] - best[0] < least) return usual
+  const at = (f) => (best[0] + f * (best[1] - best[0]) - lo) / span
+  return [at(0.5), at(0.3), at(0.7), at(0.5)]
+}
+
 /**
  * The levels of a part along an axis: the heights of its flat faces square
  * to the axis (a step, a boss's top, the floor of a pocket), read from the
@@ -510,18 +552,23 @@ export function compareScore(json) {
  * when it holds minShare of the facing points (and minPoints); faces nearer
  * than minSlab to one another or to the part's ends are one level, the
  * stronger kept. At most maxSlabs slabs: the strongest levels kept.
+ * holes: round holes read off the scan (scanholes.js), whose walls are no
+ * level: the top and bottom of one drilled across the axis face along it, as a
+ * flat face does, and a slab cut there is a square channel where the hole is.
  * cloud: { positions, normals, count } in the run's axes. Returns
  * { levels: [lo, …, hi], slabs: [{ lo, hi, mid }] }.
  */
-export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, join = 0.2, minShare = 0.003, minPoints = 20, minSlab = null, maxSlabs = 8 } = {}) {
+export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, join = 0.2, minShare = 0.003, minPoints = 20, minSlab = null, maxSlabs = 8, holes = [] } = {}) {
   const span = hi - lo
   minSlab ??= Math.max(0.5, 0.02 * span)
   const heights = []
+  const across = holesAcross(holes, axis)
   if (cloud?.count && span > 0) {
     const P = cloud.positions
     const N = cloud.normals
     for (let k = 0; k < cloud.count; k++) {
       if (Math.abs(N[3 * k + axis]) < facing) continue
+      if (across.some((h) => onHoleWall(h, [P[3 * k], P[3 * k + 1], P[3 * k + 2]], [N[3 * k], N[3 * k + 1], N[3 * k + 2]]))) continue
       heights.push(P[3 * k + axis])
     }
   }

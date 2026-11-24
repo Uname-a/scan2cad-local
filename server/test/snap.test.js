@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { shattered } from '../src/pipeline.js'
-import { SNAP_DEG, axisLevels, profileCombos, snapPicks, snapSummary } from '../src/profile.js'
+import { SNAP_DEG, axisLevels, profileCombos, slabCuts, snapPicks, snapSummary } from '../src/profile.js'
 import { snapEdits, snapSketch, snapLog } from '../src/snap.js'
 
 const cand = (kind, pieces, off, extra = {}) => ({ kind, pieces, off, unit: 'deg', sigma: null, sigmas: null, constraints: [{ kind, ...(pieces.length === 1 ? { entity: pieces[0] } : { a: pieces[0], b: pieces[1] }) }], ...extra })
@@ -140,6 +140,46 @@ test('the levels of a stacked part: a plinth to 2.15, the plate to 10.25, pegs t
   assert.equal(axisLevels(null, 2, 0, 5).slabs.length, 1)
   // At most maxSlabs slabs, the strongest levels kept.
   assert.equal(axisLevels(cloudOf(pts), 2, 0, 15.35, { maxSlabs: 2 }).levels.length, 3)
+})
+
+test('a hole drilled across makes no level of its top and bottom; a flat face beside it still does', () => {
+  // A block 40 high, a step at 15, and a Ø4 hole along y at z 30, its wall all round.
+  const pts = []
+  for (let x = -10; x <= 10; x += 0.5) for (let y = -10; y <= 10; y += 0.5) pts.push([x, y, 0, 0, 0, -1], [x, y, 40, 0, 0, 1], [x + 20, y, 15, 0, 0, 1])
+  for (let y = -10; y <= 10; y += 0.2) for (let t = 0; t < 360; t += 3) {
+    const a = (t * Math.PI) / 180
+    pts.push([2 * Math.cos(a), y, 30 + 2 * Math.sin(a), -Math.cos(a), 0, -Math.sin(a)])
+  }
+  const hole = { dir: [0, 1, 0], start: [0, -10, 30], end: [0, 10, 30], radius: 2 }
+  const of = (opts) => axisLevels(cloudOf(pts), 2, 0, 40, opts).levels.map((h) => Math.round(h))
+  assert.deepEqual(of({}), [0, 15, 28, 32, 40], 'taken for faces')
+  assert.deepEqual(of({ holes: [hole] }), [0, 15, 40])
+  // Told the other way round along its axis: the same.
+  assert.deepEqual(of({ holes: [{ ...hole, dir: [0, -1, 0] }] }), [0, 15, 40])
+  // A hole down the axis, or one somewhere else, takes no level off; nor does a boss of the hole's size.
+  assert.deepEqual(of({ holes: [{ ...hole, dir: [0, 0, 1], end: [0, -10, 40] }] }), [0, 15, 28, 32, 40])
+  assert.deepEqual(of({ holes: [{ ...hole, start: [0, -10, 20], end: [0, 10, 20] }] }), [0, 15, 28, 32, 40])
+  // A flat face level with the hole's top, as wide as it likes: a level.
+  for (let x = 4; x <= 10; x += 0.25) for (let y = -10; y <= 10; y += 0.25) pts.push([x, y, 32, 0, 0, 1])
+  assert.ok(of({ holes: [hole] }).includes(32))
+})
+
+test('a slab is cut clear of the holes drilled across it, and as ever where none is in the way', () => {
+  const hole = (z, r = 2) => ({ dir: [0.28, 0.96, 0], start: [0, -6, z], end: [0, 6, z], radius: r })
+  const at = (slab, holes) => slabCuts(slab, holes, 2).map((f) => Math.round((slab.lo + f * (slab.hi - slab.lo)) * 10) / 10)
+  const slab = { lo: 15, hi: 40 }
+  assert.deepEqual(slabCuts(slab, [], 2), [0.5, 0.3, 0.7, 0.5])
+  assert.deepEqual(slabCuts(slab, [hole(36)], 2), [0.5, 0.3, 0.7, 0.5], 'the middle is clear of it')
+  // Through the middle: the longer clear part's middle, then beside it.
+  const cuts = at(slab, [hole(27)])
+  assert.equal(cuts.length, 4)
+  for (const z of cuts) assert.ok(z > 29.2 && z < 37.5, `${z}`)
+  assert.equal(cuts[0], cuts[3])
+  // Two holes, and one wider than the slab.
+  for (const z of at(slab, [hole(28), hole(36)])) assert.ok(z > 17.5 && z < 25.8, `${z}`)
+  assert.deepEqual(slabCuts({ lo: 26, hi: 30 }, [hole(28, 4)], 2), [0.5, 0.3, 0.7, 0.5])
+  // One down the axis is cut through as ever.
+  assert.deepEqual(slabCuts(slab, [{ dir: [0, 0, 1], start: [0, 0, 15], end: [0, 0, 40], radius: 2 }], 2), [0.5, 0.3, 0.7, 0.5])
 })
 
 test('a cut that falls into hundreds of outlines is not fitted; a plate with many holes is', () => {

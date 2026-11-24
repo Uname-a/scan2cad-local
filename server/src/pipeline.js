@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
-import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, profileCombos, regionPicks, slabExtent, snapSummary, solidRegions } from './profile.js'
+import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
 import { snapLog, snapPart, snapSketch } from './snap.js'
 import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
@@ -1793,12 +1793,13 @@ export async function scanFacts({ dir, bounds, signal }) {
   try {
     const ends = await scan.faceExtents(bounds)
     const turn = await scan.turnedAxis()
+    const seen = await scan.scanHoles()
     const levels = []
     for (const a of AXES) {
-      const { levels: at, slabs } = await scan.axisLevels(a.i, ends[a.i].lo, ends[a.i].hi)
+      const { levels: at, slabs } = await scan.axisLevels(a.i, ends[a.i].lo, ends[a.i].hi, { holes: seen })
       if (slabs.length >= 2) levels.push({ axis: a.axis, at: at.slice(1, -1) })
     }
-    const holes = (await scan.scanHoles()).slice(0, 24)
+    const holes = seen.slice(0, 24)
     return { ends, turn, levels, holes }
   } finally {
     scan.close()
@@ -2075,8 +2076,13 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // axis (profile.js axisLevels), each slab's outline fitted at its middle
   // and extruded between its levels, the slabs joined (AUDIT Q5).
   // stand: pieces left out of every slab, made freeform after (freeform.js).
+  // The scan's round holes, read once: their walls are no level, and a slab is cut clear of them where it can be; they
+  // are drilled after (scanholes.js).
+  let holesRead = null
+  const scanHolesOnce = async () => (holesRead ??= await scan.scanHoles())
   const buildLevels = async (a, lo, hi, key = `${a.axis} levels`, stand = null) => {
-    const { levels, slabs } = await scan.axisLevels(a.i, lo, hi, undefined, stand)
+    const holes = await scanHolesOnce()
+    const { levels, slabs } = await scan.axisLevels(a.i, lo, hi, { holes }, stand)
     if (slabs.length < 2) return
     const pre = key.replace(/ levels$/, '')
     const body = `Body ${key}`
@@ -2090,7 +2096,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       // Cut at the slab's middle; where the fit there crosses itself (a cut
       // grazing a round or a step), a little off it, and only then fitted as it comes.
       let listed = null
-      for (const [i, at] of [0.5, 0.3, 0.7, 0.5].entries()) {
+      for (const [i, at] of slabCuts(slab, holes, a.i).entries()) {
         const sec = (await tryCall('section_cut', { across: a.plane, offset: slab.lo + at * (slab.hi - slab.lo), name: `Level ${pre} ${k + 1}${i ? ` (${i + 1})` : ''}` }, { quiet: true }))?.json?.section
         if (shattered(sec)) {
           if (i === 3) log(`Levels across ${a.axis.toUpperCase()}${pre === a.axis ? '' : ' of the base'}: slab ${k + 1} left out, the cut runs along the scan's own scatter (${sec.chains} outlines)`)
@@ -2403,7 +2409,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (unsnapped.length) result.warnings?.push(`${unsnapped.length} face${unsnapped.length === 1 ? ' was' : 's were'} left as fitted, within ±${SNAP_DEG}° of square, parallel or a standard angle: snapping ${unsnapped.length === 1 ? 'it' : 'them'} would have moved the part more than ±${T} mm off the scan.`)
 
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.
-  const holesSeen = scan.read && !beyond && !signal?.aborted ? holesOffTeeth(await scan.scanHoles(), gearsMade ? gearsMade.made.map((m) => m.gear) : []) : []
+  const holesSeen = scan.read && !beyond && !signal?.aborted ? holesOffTeeth(await scanHolesOnce(), gearsMade ? gearsMade.made.map((m) => m.gear) : []) : []
   if (holesSeen.length) result.profile.holes = await drillScanHoles({ holes: holesSeen, body: bodyName, T, withinT: pick.withinT, tryCall, log })
   // Circles of the kept sketches that repeat — a bolt circle, a row, a grid — made an exact pattern where the part fits as well (details.js).
   if (!beyond && !signal?.aborted) {

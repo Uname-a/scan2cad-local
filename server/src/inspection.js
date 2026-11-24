@@ -11,6 +11,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sectionSvg } from './sections.js'
 import { mark } from '../public/i18n.js'
+import { checkWords } from './scancheck.js'
 import { translatorFor } from './locale.js'
 import { reportBrand } from './settings.js'
 
@@ -230,7 +231,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     H.push(`<li>${esc(said)}</li>`)
   }
   H.push(`<li>${esc(t('Noise: {median} mm median, {p90} mm at the 90th percentile.', { median: num(r.qa?.noise?.median, 4), p90: num(r.qa?.noise?.p90, 4) }))}</li>`)
-  for (const c of r.scanChecks ?? []) H.push(`<li class="warning">${esc(c.text)}</li>`)
+  for (const c of r.scanChecks ?? []) H.push(`<li class="warning">${esc(checkWords(c, { t, lang }))}</li>`)
   for (const p of r.prep ?? []) H.push(`<li>${esc(p.step)}${p.note ? ` — <span class="note">${esc(p.note)}</span>` : ''}</li>`)
   H.push('</ul>')
 

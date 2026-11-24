@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The report in the app's language.** The written report's headings, labels,
+  verdicts, table heads and main statements, and the scan check's warnings on
+  the page and in both reports, are in the app's language. How the part was
+  built, the engine's readings and the activity log stay in English.
+
 - **A file on a printer is never written over.** Sending a sliced job takes the
   next number where the printer has a file of that name: printers replace one
   without asking. Sending was tried on a real Klipper printer (a QIDI X-Plus

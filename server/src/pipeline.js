@@ -1560,7 +1560,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
   result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang })
   writeJson(dir, 'result.json', result)
-  writeReport(path.join(outDir, `${base}_REPORT.md`), result)
+  writeReport(path.join(outDir, `${base}_REPORT.md`), result, { lang })
   return result
 }
 

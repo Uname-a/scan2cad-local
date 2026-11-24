@@ -4,7 +4,7 @@
 
 import { $, FINISHED, api, detail, esc, selected, setDetail, setSelected, state } from './core.js'
 import { renderJob as renderRunChoices } from '../choices.js'
-import { t, tn } from '../i18n.js'
+import { language, t, tn } from '../i18n.js'
 import { closeTool } from '../tools/bar.js'
 import { showHints } from '../tools/hints.js'
 import { showCalipers } from '../tools/measure.js'
@@ -260,7 +260,7 @@ function renderDetail() {
   // Scanning advice (scanadvice.js): faces that read noisy and the part's share with no scan near, with their likely causes.
   const advice = result?.scanAdvice ?? []
   $('#d-checks').hidden = (!checks.length && !advice.length) || job.status === 'running' || job.status === 'queued'
-  $('#d-checks').innerHTML = [checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
+  $('#d-checks').innerHTML = [checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(language() !== 'en' && c.say?.key ? t(c.say.key, c.say.vars) : c.text)}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
   if ($('#d-advice-spray')) $('#d-advice-spray').onclick = openSpray
   // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
   const cut = job.interrupted

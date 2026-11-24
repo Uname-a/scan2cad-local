@@ -12,6 +12,7 @@
 
 import fs from 'node:fs'
 import { doubledSkinsApart } from './scanwork.js'
+import { mark } from '../public/i18n.js'
 
 /** A point cloud PLY with normals (export_cloud): positions and normals, Float32Array each. */
 export function readCloudPly(file) {
@@ -161,8 +162,11 @@ export function doubledSkins({ count, positions, normals }, { noiseMm = 0.01, sa
 
 const SHARE_DOUBLED = 0.03
 
+/** A warning in a language: as it was worded in English, else by its text there (say). */
+export const checkWords = (c, { t, lang }) => (lang !== 'en' && c.say?.key ? t(c.say.key, c.say.vars) : c.text)
+
 /**
- * The warnings, in plain words: [{ kind, text }]. doubled from
+ * The warnings, in plain words: [{ kind, text, say: { key, vars } for other languages }]. doubled from
  * doubledSkins, qa from scan_qa, warp from scan_heightmap { levels }.warp,
  * T the tolerance.
  */
@@ -172,6 +176,7 @@ export function scanWarnings({ doubled, qa, warp, T = 0.1 }) {
     const where = doubled.box ? ` between (${doubled.box.min.join(', ')}) and (${doubled.box.max.join(', ')}) mm` : ''
     out.push({
       kind: 'doubled',
+      say: { key: mark('Two layers of scan facing the same way, about {mm} mm apart, over {pct} % of the surface{where}: two scans not aligned to each other, or the part moved while it was scanned. The model may read the wrong layer — align or rescan those passes in Revo Scan first.'), vars: { mm: doubled.offsetMm, pct: (100 * doubled.share).toFixed(0), where: doubled.box ? ` [(${doubled.box.min.join(', ')}) – (${doubled.box.max.join(', ')}) mm]` : '' } },
       text: `Two layers of scan facing the same way, about ${doubled.offsetMm} mm apart, over ${(100 * doubled.share).toFixed(0)} % of the surface${where}: two scans not aligned to each other, or the part moved while it was scanned. The model may read the wrong layer — align or rescan those passes in Revo Scan first.`,
     })
   }
@@ -182,6 +187,7 @@ export function scanWarnings({ doubled, qa, warp, T = 0.1 }) {
       const note = (qa.notes ?? []).find((s) => /should be parallel/.test(s))
       out.push({
         kind: 'tilt',
+        say: { key: mark("Faces that should be parallel are {deg}° apart: the scanner's tracking may have drifted along the part, or it is tapered."), vars: { deg: t.tiltDeg } },
         text: note ?? `Faces that should be parallel are ${t.tiltDeg}° apart: the scanner's tracking may have drifted along the part, or it is tapered.`,
       })
     }
@@ -189,6 +195,7 @@ export function scanWarnings({ doubled, qa, warp, T = 0.1 }) {
   if (warp && (Number(warp.bow) > Math.max(T, 0.1) || Number(warp.rise) > Math.max(T, 0.1))) {
     out.push({
       kind: 'warp',
+      say: { key: mark("The largest face is not flat: it bows {bow} mm. The scanner's tracking may have bent a long part, or the part itself is warped."), vars: { bow: warp.bow ?? '?' } },
       text: `The largest face is not flat: it bows ${warp.bow ?? '?'} mm${warp.rise !== undefined ? ` (rises ${warp.rise} mm)` : ''}. The scanner's tracking may have bent a long part, or the part itself is warped${warp.note ? ` — ${warp.note}` : ''}.`,
     })
   }

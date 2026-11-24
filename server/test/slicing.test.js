@@ -114,7 +114,7 @@ test('a part sliced: with the presets asked for, in a folder of its own, and wha
   const { seen, slicing } = pretendOrca()
   const dir = path.join(tmp, 'sliced')
   const r = await slicing.slice({ ...what, dir, orient: true })
-  assert.deepEqual({ ...r, files: null }, { files: null, minutes: 69.5, grams: 14, layers: 38, height: 6.12, bed: 55, warnings: ['a floating region'] })
+  assert.deepEqual({ ...r, files: null }, { files: null, minutes: 69.5, grams: 14, layers: 38, height: 6.12, bed: 55, warnings: ['a floating region'], pictures: [] })
   assert.deepEqual(fs.readdirSync(dir).sort(), ['part.gcode', 'part.gcode.3mf'])
   const [s] = seen
   assert.deepEqual([s.presets[0].name, s.presets[1].name, s.filament.name, s.part], ['Acme One 0.4', '0.20 Own', 'PLA @One', 'THE PART'])

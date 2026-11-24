@@ -12,6 +12,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the page and in both reports, are in the app's language. How the part was
   built, the engine's readings and the activity log stay in English.
 
+- **The part's picture on the printer's screen.** A sliced job has the part's
+  picture in it, at the sizes the printer's profile asks for; a Bambu's has
+  none yet.
 - **A file on a printer is never written over.** Sending a sliced job takes the
   next number where the printer has a file of that name: printers replace one
   without asking. Sending was tried on a real Klipper printer (a QIDI X-Plus

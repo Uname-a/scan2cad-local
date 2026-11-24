@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { putPicture, sheetOf, sizesOf } from './thumbnail.js'
 
 /** How each slicer is driven, and where its settings are. */
 const KINDS = {
@@ -280,6 +281,12 @@ async function askPrusa(exe, args, { folder, runner = run }) {
 }
 const lastLine = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? ''
 
+/** The picture's sizes where a printer's preset names none. */
+const SIZES = [
+  [300, 300],
+  [96, 96],
+]
+
 /** A slicer's answers kept this long. */
 const KEEP_MS = 5 * 60_000
 
@@ -347,7 +354,7 @@ export class Slicing {
    * A part sliced: input (3MF or STL) with a slicer's printer, process and filament, into dir. orient: turned onto its
    * best face first, where the slicer does that. → { files: { gcode, project? }, minutes, grams, layers, height, warnings }.
    */
-  async slice({ slicer, machine, process: proc, filament, plate = '', input, dir, orient = false, signal }) {
+  async slice({ slicer, machine, process: proc, filament, plate = '', input, dir, orient = false, signal, picture = sheetOf(path.dirname(input)) }) {
     const s = this.#slicer(slicer)
     const { process: processes, filament: filaments, beds } = await this.profiles(slicer, machine)
     if (!processes.includes(proc)) throw bad(`"${proc}" is not a process of ${machine} in ${s.name}.`)
@@ -362,9 +369,12 @@ export class Slicing {
       const from = path.join(work, `part${path.extname(input).toLowerCase()}`)
       fs.copyFileSync(input, from)
       let warnings = []
+      let sizes = []
       const files = {}
       if (s.how === 'bambu') {
         const presets = await this.#presets(s)
+        const own = presets.preset('machine', machine)
+        sizes = sizesOf(own?.thumbnails, own?.thumbnails_format)
         const f = Object.fromEntries(TYPES.map((t) => [t, path.join(work, `${t}.json`)]))
         presets.write('machine', machine, machine, f.machine)
         presets.write('process', proc, machine, f.process)
@@ -403,7 +413,10 @@ export class Slicing {
         warnings = r.text.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^(print )?warning|supports needed:|stability/i.test(l)).slice(0, 5)
         files.gcode = move(gcode, path.join(dir, 'part.gcode'))
       }
-      return { files, ...readGcode(files.gcode), bed, warnings }
+      // What it says of itself is read first: a picture before it would be read past. A picture that cannot be put in is none.
+      const says = readGcode(files.gcode)
+      const pictures = await putPicture(files.gcode, picture, sizes.length ? sizes : SIZES).catch(() => [])
+      return { files, ...says, bed, warnings, pictures }
     } finally {
       fs.rmSync(work, { recursive: true, force: true, maxRetries: 3 })
     }

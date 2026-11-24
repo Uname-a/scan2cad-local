@@ -15,7 +15,7 @@ export const VERSION = 1
 export const MAX_BYTES = 2 * LOGO_MAX_BYTES + 1_000_000
 
 /** What stays on its own computer, as paths into DEFAULTS. */
-const STAYS = new Set(['keys', 'engine', 'setup', 'inbox.folder', 'inbox.results', 'updates.feed', 'report.logo', 'fallback.cloudOk', 'calibration.use', 'ui.language'])
+const STAYS = new Set(['keys', 'engine', 'setup', 'inbox.folder', 'inbox.results', 'updates.feed', 'report.logo', 'fallback.cloudOk', 'calibration.use', 'ui.language', 'printers'])
 /** Lists put together by name, not replaced: this computer's own stay beside the ones read in, which win. */
 const KEYED = {
   presets: (p) => String(p?.name ?? '').toLowerCase(),

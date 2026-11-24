@@ -59,6 +59,8 @@ import { agentSession, agentSessions, mcpSetup } from './external.js'
 import { makeBundle } from './mcpb.js'
 import { addinZip, fusionPart, fusionParts } from './fusionaddin.js'
 import { whatsNew } from './whatsnew.js'
+import { Slicing, sliceId } from './slicing.js'
+import { KINDS as PRINTER_KINDS, printDir, printName, sendToPrinter, testPrinter } from './printers.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
@@ -305,7 +307,7 @@ function cookie(req, name) {
  * onQuit, given by the desktop app, lets the command line close an app it
  * started hidden (POST /api/app/quit).
  */
-export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD } = {}) {
+export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null } = {}) {
   const settings = new Settings(undefined, { vault })
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
@@ -322,6 +324,19 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     }
   }
   if (openInbox && settings.get().inbox.enabled) startInbox()
+
+  // The slicers on this computer (slicing.js): the desktop app's own list, else the same search where it is at hand. slicing: for tests.
+  let slicingMade = givenSlicing
+  const slicing = async () => {
+    if (!slicingMade) {
+      const find = slicers ?? (await import('../../desktop/slicers.cjs').then((x) => x.default.findSlicers, () => () => []))
+      slicingMade = new Slicing({ slicers: find() })
+    }
+    return slicingMade
+  }
+  /** Sliced parts this launch made, by job: { id, file, base, printer, ... } (POST /api/jobs/<id>/print). */
+  const sliced = new Map()
+  const slicingNow = new Set()
 
   /** Calibrations read and not yet saved, by id: the last ten. */
   const measuredCalibrations = new Map()
@@ -526,6 +541,23 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     },
   })
 
+  /** The file of a part to print — its 3MF, in millimetres and said so, else its STL — and a print of it, so a part changed since is told: { file, print }, or null. */
+  const partFile = (job) => {
+    if (['running', 'queued'].includes(job.status)) return null
+    const dir = path.join(jobs.dirOf(job.id), 'out')
+    let names
+    try {
+      names = fs.readdirSync(dir).filter((f) => /\.(3mf|stl)$/i.test(f) && !/_(whole|inches)\./i.test(f))
+    } catch {
+      return null
+    }
+    const name = names.find((f) => /\.3mf$/i.test(f)) ?? names[0]
+    if (!name) return null
+    const file = path.join(dir, name)
+    const st = fs.statSync(file)
+    return { file, print: `${name}|${st.size}|${st.mtimeMs}` }
+  }
+
   // What the Fusion add-in's list knows of each part, so a tree is read again only when it changed.
   const fusionSeen = new Map()
   const routes = async (req, res, url) => {
@@ -543,6 +575,37 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         clients.delete(res)
       })
       return
+    }
+    // Slicers on this computer, the printers set up in one, and the processes and filaments for one of those (slicing.js, ROADMAP D7).
+    if (p === '/api/slicers' && m === 'GET') return send(res, 200, { slicers: (await slicing()).list() })
+    let pm = p.match(/^\/api\/slicers\/(\w+)$/)
+    if (pm && m === 'GET') {
+      const sl = await slicing()
+      const machine = url.searchParams.get('machine')
+      return send(res, 200, machine ? await sl.profiles(pm[1], machine) : { machines: await sl.machines(pm[1]) })
+    }
+    // Printers on the person's network (printers.js): added or changed, tried, removed. A key is taken, never answered.
+    if (p === '/api/printers' && m === 'POST') {
+      const b = await readJson(req)
+      try {
+        const saved = settings.savePrinter(b)
+        return send(res, 200, { id: saved.id, printers: settings.publicView().printers, vault: settings.publicView().vault })
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message })
+      }
+    }
+    pm = p.match(/^\/api\/printers\/([a-z0-9]+)(\/test)?$/)
+    if (pm && ((m === 'DELETE' && !pm[2]) || (m === 'POST' && pm[2]))) {
+      const one = settings.printer(pm[1])
+      if (!one) return send(res, 404, { error: 'There is no such printer.' })
+      if (m === 'DELETE') {
+        settings.removePrinter(one.id)
+        return send(res, 200, { printers: settings.publicView().printers })
+      }
+      const r = await testPrinter(one, settings.keyFor(`printer-${one.id}`))
+      // Tried by the person: the certificate it has now is the one it must have.
+      if (r.cert) settings.keepPrinterCert(one.id, r.cert)
+      return send(res, 200, { says: r.says, state: r.state ?? null })
     }
     // The scans already in an inbox folder (PLAN COST-3): asked before the inbox is switched on or moved, as each would be a run.
     if (p === '/api/inbox/waiting' && m === 'GET') {
@@ -1297,6 +1360,54 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         throw new Error('Say open, take or discard.')
       } catch (err) {
         return send(res, 400, { error: err.message })
+      }
+    }
+    // A finished part sliced for a printer (ROADMAP D7): { slicer, machine, process, filament, plate, orient } → what the slicer
+    // made, kept in the part's folder; then sent: { slice, printer, start }; or saved: GET …/print/<slice>.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/print(?:\/(send|[0-9a-f]{8}))?$/)
+    if (mm && (m === 'POST' || (m === 'GET' && mm[2] && mm[2] !== 'send'))) {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const held = sliced.get(j.id)
+      const gone = { error: 'That sliced job is no longer held: slice the part again.', code: 'again' }
+      if (m === 'GET') {
+        if (held?.id !== mm[2]) return send(res, 404, gone)
+        const project = held.files.project && url.searchParams.get('kind') === 'project'
+        const f = project ? held.files.project : held.files.gcode
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Content-Disposition': attachment(printName(held.base, project ? 'bambu' : 'gcode')), 'X-Content-Type-Options': 'nosniff' })
+        return fs.createReadStream(f).pipe(res)
+      }
+      const b = await readJson(req)
+      if (mm[2] === 'send') {
+        const one = settings.printer(String(b.printer ?? ''))
+        if (!one) return send(res, 404, { error: 'There is no such printer.' })
+        if (!held || held.id !== b.slice || partFile(j)?.print !== held.of) return send(res, 409, gone)
+        const file = PRINTER_KINDS[one.kind].takes === 'project' ? held.files.project : held.files.gcode
+        if (!file) return send(res, 400, { error: `${one.name} takes a job sliced by Bambu Studio or OrcaSlicer.` })
+        if (one.machine && held.machine !== one.machine) return send(res, 400, { error: `This was sliced for ${held.machine}, and ${one.name} is ${one.machine}: slice it again.`, code: 'again' })
+        const ac = new AbortController()
+        res.on('close', () => !res.writableEnded && ac.abort())
+        const r = await sendToPrinter(one, settings.keyFor(`printer-${one.id}`), { file, base: held.base, start: b.start === true, signal: ac.signal })
+        if (r.cert && !one.cert) settings.keepPrinterCert(one.id, r.cert)
+        syslog(`${j.name}: sent to ${one.name} as ${r.name}${r.started ? ', and started' : ''}`)
+        return send(res, 200, { name: r.name, started: r.started })
+      }
+      if (mm[2]) return send(res, 404, { error: 'Unknown API' })
+      const part = partFile(j)
+      if (!part) return send(res, 409, { error: 'The part has no 3MF or STL to print: switch one on in Settings › Pipeline and build it again.' })
+      if (slicingNow.has(j.id)) return send(res, 409, { error: 'This part is being sliced now.' })
+      slicingNow.add(j.id)
+      const ac = new AbortController()
+      res.on('close', () => !res.writableEnded && ac.abort())
+      try {
+        const id = sliceId()
+        sliced.delete(j.id)
+        const made = await (await slicing()).slice({ slicer: String(b.slicer ?? ''), machine: String(b.machine ?? ''), process: String(b.process ?? ''), filament: String(b.filament ?? ''), plate: String(b.plate ?? ''), orient: b.orient === true, input: part.file, dir: printDir(jobs.dirOf(j.id)), signal: ac.signal })
+        sliced.set(j.id, { id, ...made, of: part.print, base: path.basename(part.file).replace(/\.[^.]+$/, ''), machine: String(b.machine) })
+        syslog(`${j.name}: sliced for ${b.machine} (${b.process}, ${b.filament})`)
+        return send(res, 200, { slice: id, minutes: made.minutes, grams: made.grams, layers: made.layers, height: made.height, bed: made.bed ?? null, warnings: made.warnings, project: Boolean(made.files.project) })
+      } finally {
+        slicingNow.delete(j.id)
       }
     }
     // A finished part's numbers tried live (live.js, ROADMAP C3): { action: start | try | stop, edits, seq };

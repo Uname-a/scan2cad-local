@@ -1094,6 +1094,7 @@ app.whenReady().then(async () => {
       openInbox: !setupMode,
       apiToken,
       vault,
+      slicers,
       onQuit: () => {
         quitConfirmed = true
         app.quit()

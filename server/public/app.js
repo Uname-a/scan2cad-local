@@ -16,6 +16,7 @@ import { SHORTCUTS, shortcutOf, stepTo } from './keys.js'
 import { initChoices, refreshCost, renderPresets, nextDetails, resetDetails, renderJob as renderRunChoices, fillSettings as fillChoices, settingsPatch } from './choices.js'
 import { initCalibration, renderCalibrations } from './calibration.js'
 import { initSettingsFile } from './settingsio.js'
+import { initPrinters, loadPrinters, offerPrint } from './printers.js'
 import { initVersions, renderVersions } from './versions.js'
 import { initLive, liveChanged, liveEnded, liveShown, liveState } from './live.js'
 import { initSketcher, openSketch } from './sketcher.js'
@@ -1511,6 +1512,7 @@ initSettingsFile({
   },
 })
 initChoices({ api, state: () => state, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
+initPrinters({ api, state: () => state, refresh: () => refresh(), detail: () => detail, openSettings: (tab) => openSettings(tab) })
 initVersions({ api, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
 initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })
 initSketcher({
@@ -1531,7 +1533,7 @@ async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })
   const body = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text()
   if (isStale(res.status, body)) throw staleError()
-  if (!res.ok) throw new Error(body?.error || body || res.statusText)
+  if (!res.ok) throw Object.assign(new Error(body?.error || body || res.statusText), body?.code ? { code: body.code } : {})
   return body
 }
 
@@ -2290,6 +2292,8 @@ function renderFiles(job, files) {
   $('#d-more').classList.remove('eng')
   // Open the part in a slicer on this computer: its 3MF (in mm, said in the file), else its STL.
   const printable = fl.find((f) => /\.3mf$/i.test(f.name) && !/_whole\./i.test(f.name)) || fl.find((f) => /\.stl$/i.test(f.name) && !/_whole\./i.test(f.name))
+  // Sliced here and sent to a printer on the network, or the sliced file saved (printers.js, ROADMAP D7).
+  if (!['running', 'queued'].includes(job.status)) offerPrint(job, $('#d-files'), printable)
   if (desktop && printable && window.scan2cad.slicers) {
     window.scan2cad.slicers().then((list) => {
       if (!list?.length || detail?.job?.id !== job.id) return
@@ -3479,6 +3483,7 @@ function setTab(tab) {
   })
   document.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab))
   if (tab === 'storage') loadStorage()
+  if (tab === 'printers') loadPrinters()
   if (tab === 'updates') loadUpdates()
 }
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)))

@@ -199,6 +199,7 @@ programs:
 | A stage of the pipeline, or which tools it calls | `server/src/pipeline.js` and the module named in the diagram |
 | What the AI model may call, its brief, budget and fence | `server/src/agent.js` |
 | The built-in route | `server/src/profile.js`, `scanholes.js`, `pockets.js`, `freeform.js` |
+| Slicing a part, the printers it is sent to | `server/src/slicing.js`, `printers.js`, `server/public/printers.js` |
 | Outside agents (Claude Code, Claude Desktop) | `server/bin/scan2cad-mcp.mjs`, `server/src/external.js`, `mcpb.js` |
 | The engine's version | `engine.json`, then `scripts/setup.ps1` |
 | What an engine tool does | Banana Scan's own repository, not this one |

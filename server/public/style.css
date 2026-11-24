@@ -622,6 +622,20 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .cmp-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); }
 .cmp-dlg header h2 { margin: 0; }
 .cmp-dlg label { margin: 0; }
+.pr-list { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: var(--s2); }
+.pr-list li { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; justify-content: space-between; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius-s); }
+.pr-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.pr-form { display: grid; gap: var(--s2); border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s3); }
+.print-dlg { width: min(560px, 94vw); }
+.print-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); }
+.print-dlg header { justify-content: space-between; }
+.print-dlg header h2, .print-dlg p { margin: 0; overflow-wrap: anywhere; }
+.print-dlg fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--s2); }
+.print-dlg select { max-width: 100%; }
+.print-dlg .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
+.pf-made { display: grid; gap: var(--s2); }
+.pf-made ul { margin: 0; padding-left: 1.2em; }
+.pf-made ul:empty { display: none; }
 .ver-dlg { width: min(680px, 94vw); }
 .ver-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); }
 .ver-dlg header h2, .ver-dlg p { margin: 0; }

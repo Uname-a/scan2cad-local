@@ -16,6 +16,7 @@ import { writeFileAtomic } from './atomic.js'
 import { LANGUAGES } from '../public/i18n.js'
 import { DEFAULT_STYLE, styleName } from '../public/navstyles.js'
 import { keptCalibrations } from './calibration.js'
+import { KINDS as PRINTER_KINDS, MAX_PRINTERS, cleanAddress, keptPrinters, newPrinterId } from './printers.js'
 
 /** A job's model turns: at most 70, which bounds what one part can cost. */
 export const MAX_STEPS = 70
@@ -83,6 +84,9 @@ export const DEFAULTS = {
   /** Scanner calibrations (calibration.js), each read off a scan of the printed calibration part, and the one new scans
    *  take unless they say otherwise (its id, '' for none). */
   calibration: { use: '', list: [] },
+  /** Printers on the person's network (printers.js): [{ id, kind, name, address, slicer, machine, process, filament, plate, cert }],
+   *  set by savePrinter alone; a printer's key is among the keys, as printer-<id>. */
+  printers: [],
   /** Old parts' working files moved to the trash (jobs.js cleanJobs), once a day: off unless switched on. After `days` days,
    *  each kind switched on goes; the outputs, job.json and the log always stay. readings: the 3D view's deviation colours; versions: a part's earlier versions; inputs: the scans as given. */
   cleanup: { enabled: false, days: 30, transcripts: true, pictures: true, checkpoints: true, readings: false, versions: false, inputs: false },
@@ -188,6 +192,7 @@ const LISTS = {
     return [...out.values()].slice(-100)
   },
   'calibration.list': keptCalibrations,
+  printers: keptPrinters,
   presets: (v) => {
     const seen = new Set()
     const out = []
@@ -492,6 +497,8 @@ export class Settings {
       delete p.keys
     }
     if (p.engine) delete p.engine.token
+    // A printer is saved by its own call (savePrinter), its address with its key.
+    delete p.printers
     // The logo is set by its own call (setLogo), checked; never by naming a file.
     if (p.report && typeof p.report === 'object') delete p.report.logo
     this.data = checkValues(deepMerge(this.data, p))
@@ -528,6 +535,7 @@ export class Settings {
       inbox: d.inbox,
       presets: d.presets,
       calibration: d.calibration,
+      printers: d.printers,
       report: d.report,
       setup: d.setup,
       ui: { language: d.ui.language, level: d.ui.level },
@@ -535,6 +543,50 @@ export class Settings {
     this.data = checkValues(deepMerge(DEFAULTS, structuredClone(kept)))
     this.save()
     return this.publicView()
+  }
+
+  /**
+   * A printer added, or changed (by its id): its address checked (printers.js), its key kept as the others are. A key left
+   * out stays; null removes it; one whose printer's address or kind changed goes, as a key is for one address alone.
+   */
+  savePrinter(given) {
+    const g = given ?? {}
+    const was = g.id ? this.data.printers.find((x) => x.id === g.id) : null
+    if (g.id && !was) throw Object.assign(new Error('There is no such printer.'), { status: 404 })
+    if (!was && this.data.printers.length >= MAX_PRINTERS) throw new Error(`At most ${MAX_PRINTERS} printers.`)
+    const kind = g.kind ?? was?.kind
+    if (!PRINTER_KINDS[kind]) throw new Error('Say what kind of printer it is.')
+    const address = cleanAddress(kind, g.address ?? was?.address)
+    const moved = !was || was.address !== address || was.kind !== kind
+    const id = was?.id ?? newPrinterId()
+    const [next] = keptPrinters([{ ...was, ...g, id, kind, address, cert: moved ? '' : was.cert }])
+    if (!next) throw new Error('Give the printer a name.')
+    const key = `printer-${id}`
+    const k = typeof g.key === 'string' ? g.key.trim() : ''
+    if (k) this.data.keys[key] = { apiKey: k }
+    else if (moved || g.key === null) delete this.data.keys[key]
+    this.data.printers = was ? this.data.printers.map((x) => (x.id === id ? next : x)) : [...this.data.printers, next]
+    this.save()
+    return next
+  }
+
+  /** The certificate a printer was last seen with: kept, so another is refused. */
+  keepPrinterCert(id, cert) {
+    const p = this.data.printers.find((x) => x.id === id)
+    if (!p || !cert || p.cert === cert) return
+    p.cert = cert
+    this.save()
+  }
+
+  removePrinter(id) {
+    this.data.printers = this.data.printers.filter((x) => x.id !== id)
+    delete this.data.keys[`printer-${id}`]
+    this.save()
+  }
+
+  /** A printer as kept, or null. */
+  printer(id) {
+    return this.data.printers.find((x) => x.id === id) ?? null
   }
 
   /** The reports' logo saved in the config folder, checked first (logoKind); the one before replaced. Returns the public view. */
@@ -589,6 +641,7 @@ export class Settings {
       }
     }
     d.keys = keys
+    d.printers = this.data.printers.map(({ cert, ...p }) => ({ ...p, tested: Boolean(cert), hasKey: Boolean(this.data.keys[`printer-${p.id}`]?.apiKey), keyLocked: Boolean(this.data.keys[`printer-${p.id}`]?.locked) }))
     d.vault = this.vault?.kind ?? null
     // Settings found damaged at this start: moved aside, the defaults in their place (#load).
     d.damaged = this.damaged ? { file: this.damaged.file, at: this.damaged.at } : null

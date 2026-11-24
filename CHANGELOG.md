@@ -7,6 +7,21 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Slice and print.** A finished part is sliced by the slicer on this computer
+  — OrcaSlicer, Bambu Studio or PrusaSlicer, with your own printer, process,
+  filament and bed plate — and the window says how long it takes, how much
+  filament, and the bed's temperature. Then it is sent to a printer on your
+  network, or the sliced file is saved.
+  - Settings → Printers: OctoPrint, Klipper (Moonraker), PrusaLink, and Bambu
+    Lab in LAN mode (its storage; started on its screen). Nothing is sent until
+    Send, and nothing starts unless you tick it and say yes.
+  - A printer's key goes to its own address alone and is kept as the AI keys
+    are; http:// only within your own network; a Bambu that shows another
+    certificate than before is given no access code. A job sliced for another
+    printer, or before the part changed, is not sent.
+  - The slicer's settings are only read. Sliced for real with all three
+    slicers; sent to pretend printers, not yet to a real one.
+
 - **Rounds whose radius runs along their edge.** The built-in route reads the
   radius along each edge and, where it runs evenly from one end to the other,
   builds it so, with a parameter for each end. It also tries a profile with

@@ -495,6 +495,7 @@
       <button type="button" role="tab" data-tab="engine" class="eng" aria-selected="false">Engine</button>
       <button type="button" role="tab" data-tab="view" class="eng" aria-selected="false">3D view</button>
       <button type="button" role="tab" data-tab="scanner" class="eng" aria-selected="false">Scanner</button>
+      <button type="button" role="tab" data-tab="printers" aria-selected="false">Printers</button>
       <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
       <button type="button" role="tab" data-tab="updates" aria-selected="false" hidden>Updates</button>
     </div>
@@ -701,6 +702,27 @@
       </div>
     </section>
 
+    <section data-pane="printers" role="tabpanel" hidden>
+      <p class="dim">Printers on your network that finished parts can be sent to. The part is sliced first, by the slicer on this computer with your own settings there; nothing is sent until you press Send, and nothing starts to print unless you tick it.</p>
+      <p id="pr-none-slicer" class="small bad-text" hidden>There is no slicer on this computer that the app can run: install OrcaSlicer, Bambu Studio or PrusaSlicer and set your printer up in it.</p>
+      <p id="pr-plain" class="small bad-text" hidden>The printers' keys are kept on this computer as plain text: it has no secure store the app can use.</p>
+      <p id="pr-empty" class="small">No printers yet.</p>
+      <ul id="pr-list" class="pr-list"></ul>
+      <button type="button" id="pr-add" class="ghost">Add a printer…</button>
+      <div id="pr-form" class="pr-form" hidden>
+        <div class="two">
+          <label>Name <input id="pr-name" maxlength="60" autocomplete="off"></label>
+          <label>Reached by <select id="pr-kind" data-i18n-skip></select></label>
+        </div>
+        <label>Address <input id="pr-address" maxlength="200" autocomplete="off" spellcheck="false" data-i18n-skip></label>
+        <label><span id="pr-key-label"></span> <input id="pr-key" type="password" maxlength="200" autocomplete="off" spellcheck="false" data-i18n-skip> <small id="pr-key-hint" class="dim"></small></label>
+        <label>Slicer <select id="pr-slicer"></select></label>
+        <label id="pr-machine-wrap">Its name in the slicer <select id="pr-machine" data-i18n-skip></select></label>
+        <p id="pr-msg" class="small bad-text" role="alert"></p>
+        <div class="row"><button type="button" id="pr-save" class="primary">Save and test</button><button type="button" id="pr-cancel" class="ghost">Cancel</button></div>
+      </div>
+    </section>
+
     <section data-pane="storage" role="tabpanel" hidden>
       <p id="st-sum" class="small"></p>
       <h3 class="st-h">Clean-up</h3>
@@ -806,6 +828,37 @@
       <table class="cmp" id="ver-table"></table>
     </div>
     <ol id="ver-list" class="ver-list"></ol>
+  </form>
+</dialog>
+
+<!-- A finished part sliced and sent to a printer (ROADMAP D7; printers.js). -->
+<dialog id="print-dlg" class="print-dlg" aria-labelledby="pf-title">
+  <form method="dialog">
+    <header class="row"><h2 id="pf-title"></h2><button type="button" id="pf-close" class="ghost icon" aria-label="Close">✕</button></header>
+    <fieldset id="pf-fields">
+      <label>Printer <select id="pf-printer"></select> <button type="button" id="pf-settings" class="link">Printers…</button></label>
+      <div class="two">
+        <label>Slicer <select id="pf-slicer" data-i18n-skip></select></label>
+        <label>Printer in the slicer <select id="pf-machine" data-i18n-skip></select></label>
+      </div>
+      <label>Process <select id="pf-process" data-i18n-skip></select></label>
+      <label>Filament <select id="pf-filament" data-i18n-skip></select></label>
+      <label id="pf-plate-wrap">Plate on the bed <select id="pf-plate" data-i18n-skip></select> <small class="dim">It sets the bed's temperature: choose the plate that is really on the printer.</small></label>
+      <label id="pf-orient-wrap" class="row check"><input type="checkbox" id="pf-orient"> <span>Turn the part onto its best side <small class="dim">(else it is printed as it lies in the app)</small></span></label>
+    </fieldset>
+    <p id="pf-msg" class="small" role="status"></p>
+    <div id="pf-made" class="pf-made" hidden>
+      <p><b id="pf-facts"></b></p>
+      <ul id="pf-warn" class="small bad-text"></ul>
+      <p class="dim small">Supports, the bed and the first layer are as the slicer's settings have them. To look the job over first, save it and open it in the slicer.</p>
+      <p id="pf-bambu" class="dim small" hidden>It is put in the printer's storage: start it on the printer's screen.</p>
+      <label id="pf-start-wrap" class="row check"><input type="checkbox" id="pf-start"> <span>Start printing at once <small class="dim">(the bed must be clear)</small></span></label>
+    </div>
+    <div class="acts">
+      <a id="pf-file" class="btn ghost" href="#" download hidden>Save the sliced file</a>
+      <button type="button" id="pf-slice" class="primary">Slice</button>
+      <button type="button" id="pf-send" class="primary" hidden>Send</button>
+    </div>
   </form>
 </dialog>
 

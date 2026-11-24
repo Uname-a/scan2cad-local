@@ -329,10 +329,14 @@ agent tools and the command line. Nothing is taken out of Engineer.
   hint and axes tools over MCP, and the install dialog itself has not been
   checked here.
 - **D7 · Printers and the shop · Simple · S · P3.** Send the 3MF to a printer
-  on the network (OctoPrint, Bambu LAN), beside Open in slicer. **Not built
-  (23 November):** the app's 3MF is the part, not sliced, and a printer takes
-  a sliced job (G-code, or Bambu's sliced 3MF). It needs a slicing step first,
-  with the person's own printer profile; Open in slicer does that today.
+  on the network (OctoPrint, Bambu LAN), beside Open in slicer. **Done 24
+  November,** with the slicing step a printer needs: slicing.js runs the
+  installed OrcaSlicer, Bambu Studio or PrusaSlicer by its command line with
+  the person's own presets, and printers.js sends the job to OctoPrint,
+  Moonraker, PrusaLink or a Bambu's storage. Tried: slicing for real in all
+  three; sending against pretend printers only. Not done: starting a Bambu
+  (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers),
+  several parts on one plate, the job's picture before it is sent.
 
 ## E. What users of these programs ask for
 
@@ -390,8 +394,8 @@ against the program itself before relying on it.
    A8 measured on the bench. Done: D4 (with C1), A8 (measured; seeding stays
    off), A3, B5, A4, A5, B2, B4, C7, C5, C3, C4, and B6 and D2 from phase 3: phase 2 is done.
 3. **Phase 3 (P3):** A6 mixed surfaces, A7 variable rounds, B6 E57 and LAS,
-   D2 Fusion add-in, D5 scan2stl, D7 printers. Done: B6, D2, A7 (rounds) and
-   A6 (pieces on a base); D5 is dropped. Left: D7.
+   D2 Fusion add-in, D5 scan2stl, D7 printers. Done: B6, D2, A7 (rounds), A6
+   (pieces on a base) and D7; D5 is dropped: phase 3 is done.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
    PRO-3, PRO-4, QA-2, QA-3) and REL-1, which still waits on where updates come
    from.

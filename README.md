@@ -113,7 +113,10 @@ only within ±T of the scan; a snap further off says "check it".
 print. Threads in the STL and 3MF are 0.15 mm looser than drawn, so they
 print and screw in (Settings → Pipeline; the STEP keeps them nominal). In
 the desktop app, **Open in OrcaSlicer** (or Bambu Studio, PrusaSlicer, Cura:
-whichever is installed) opens the 3MF in it.
+whichever is installed) opens the 3MF in it. **More files → Slice and
+print…** slices it here with OrcaSlicer, Bambu Studio or PrusaSlicer and your
+own settings there, and sends the job to a printer on your network (Settings →
+Printers: OctoPrint, Klipper, PrusaLink, Bambu Lab in LAN mode) or saves it.
 
 **Broken parts:** under "Is it broken?" in the details, choose **rebuild it
 whole** or **make only the missing piece**. The AI model finds the break and

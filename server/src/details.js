@@ -100,8 +100,108 @@ export async function chamferEdges({ tryCall, body, skip = () => false, exclude 
   return made
 }
 
+/**
+ * A thread's phase read off the scan: where along the axis, mm from origin and within one pitch, its crests (a bore's:
+ * the teeth that stand in from its wall) lie on the half plane the engine starts a thread's helix in, and how well the
+ * points agree on it, 0 to 1. The engine winds a thread from its start, so a thread that starts anywhere else is out of
+ * step with the scan's. cloud: { positions, count }; from, to: the threaded stretch along dir from origin; null with
+ * too few points.
+ */
+export function threadPhase(cloud, { origin, dir, radius, pitch, leftHanded = false, internal = false, from, to, band }) {
+  const size = Math.hypot(...(dir ?? []))
+  if (!cloud?.count || !(size > 0) || !(pitch > 0)) return null
+  const axis = dir.map((v) => v / size)
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  // The half plane, as the engine's kernel takes it (kernelThread.ts).
+  const r0 = cross(axis, Math.abs(axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])
+  const u = r0.map((v) => v / Math.hypot(...r0))
+  const v = cross(axis, u)
+  const dotp = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const pts = []
+  const P = cloud.positions
+  for (let i = 0; i < cloud.count; i++) {
+    const d = [P[3 * i] - origin[0], P[3 * i + 1] - origin[1], P[3 * i + 2] - origin[2]]
+    const z = dotp(d, axis)
+    if (z < from || z > to) continue
+    const [x, y] = [dotp(d, u), dotp(d, v)]
+    const r = Math.hypot(x, y)
+    if (Math.abs(r - radius) > (band ?? 0.2 * radius)) continue
+    pts.push({ r, turn: (z - ((leftHanded ? -1 : 1) * pitch * Math.atan2(y, x)) / (2 * Math.PI)) / pitch })
+  }
+  if (pts.length < 100) return null
+  const rs = pts.map((p) => p.r).sort((a, b) => a - b)
+  const [low, high] = [rs[Math.floor(0.15 * rs.length)], rs[Math.floor(0.85 * rs.length)]]
+  // The crests where the phase is, the roots half a pitch from it.
+  let [c, s, n] = [0, 0, 0]
+  for (const p of pts) {
+    const top = internal ? p.r <= low : p.r >= high
+    const bottom = internal ? p.r >= high : p.r <= low
+    if (!top && !bottom) continue
+    const a = 2 * Math.PI * (p.turn + (bottom ? 0.5 : 0))
+    c += Math.cos(a)
+    s += Math.sin(a)
+    n++
+  }
+  const turn = Math.atan2(s, c) / (2 * Math.PI)
+  return { z: pitch * (turn - Math.floor(turn)), agree: n ? Math.hypot(c, s) / n : 0 }
+}
+
+/** The scan's points must agree on a thread's phase by this for its start to be moved to it. */
+const PHASE_AGREE = 0.5
+
+/** A plain stretch at a thread's end is one this long, in pitches and in mm: shorter, it is the run-out. */
+const PLAIN_PITCHES = 1.5
+const PLAIN_MM = 1.5
+
+/**
+ * Where on a round face its thread runs, as the thread feature takes it ({ length, start }), or null for all of it: a
+ * bolt's shank is plain under its head, a set screw's hole plain past its thread. Read off the radius along the axis
+ * (reverse.thread.read's profile): at one height it runs through a whole tooth round the turn, so on the thread it is
+ * the teeth's middle, and on a plain stretch the wall's own — a bolt's crests', a bore's crests' or roots'. A stretch
+ * of neither — a chamfer, a taper — is left to the thread. One that starts part of the way up starts in step with the
+ * scan's: phase (threadPhase's, from the reading's origin), the nearest place its helix is; without it, or where the
+ * points do not agree on one, that end is left to the thread. Only where the face read is as long as
+ * the run it was read along (its end cap is in the run too, and adds nothing to it).
+ */
+export function threadPart(read, phase = null) {
+  const pts = (read?.profile ?? []).filter((p) => Number.isFinite(p?.z) && Number.isFinite(p?.r)).sort((a, b) => a.z - b.z)
+  const { pitch, depth, internal, threaded, radius } = read ?? {}
+  const L = Number(read?.axis?.length)
+  if (pts.length < 20 || !(pitch > 0) || !(depth > 0) || !Array.isArray(threaded) || !(L > 0) || (read.run && Math.abs(read.run.length - (read.face?.length ?? 0)) > 0.05)) return null
+  const middle = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1]
+  // The teeth's middle, read clear of the thread's ends.
+  const core = pts.filter((p) => p.z > threaded[0] + pitch && p.z < threaded[1] - pitch)
+  if (core.length < 8) return null
+  const teeth = middle(core.map((p) => p.r))
+  const walls = internal ? [radius?.low, radius?.high] : [radius?.high]
+  const plain = pts.map((_, i) => {
+    const r = middle(pts.slice(Math.max(0, i - 2), i + 3).map((p) => p.r))
+    return Math.abs(r - teeth) > 0.3 * depth && walls.some((w) => Math.abs(r - w) < 0.2 * depth)
+  })
+  let a = 0
+  while (a < plain.length && plain[a]) a++
+  let b = plain.length
+  while (b > a && plain[b - 1]) b--
+  // Half way to the first point of the thread; an end not plain for long enough is the face's own.
+  const least = Math.max(PLAIN_PITCHES * pitch, PLAIN_MM)
+  let from = a > 0 && a < plain.length ? (pts[a - 1].z + pts[a].z) / 2 : -L / 2
+  let to = b > 0 && b < plain.length ? (pts[b - 1].z + pts[b].z) / 2 : L / 2
+  if (from + L / 2 < least) from = -L / 2
+  if (L / 2 - to < least) to = L / 2
+  const P = Number(read.suggested?.pitch) || pitch
+  if (from > -L / 2) {
+    if (phase?.agree >= PHASE_AGREE) from = phase.z + P * Math.round((from - phase.z) / P)
+    if (!(phase?.agree >= PHASE_AGREE) || from <= -L / 2) from = -L / 2
+  }
+  if ((from === -L / 2 && to === L / 2) || to - from < 2 * P) return null
+  const r3d = (v) => Math.floor(v * 1000 + 1e-6) / 1000
+  // The feature counts from the face's far end along its axis.
+  const start = r3d(L / 2 - to)
+  return { length: r3d(Math.min(to - from, L - start)), start }
+}
+
 /** Threads on the body's round faces where the scan shows one at a standard size: [{ size, standard, face, internal, feature, at }]. had: those it has already. */
-export async function cutThreads({ tryCall, body, had = [], log = () => {}, max = THREAD_FACES }) {
+export async function cutThreads({ tryCall, body, had = [], phaseOf = async () => null, log = () => {}, max = THREAD_FACES }) {
   const roundFaces = async () =>
     ((await tryCall('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }, { quiet: true }))?.json?.bodies ?? [])
       .flatMap((b) => b.faceList ?? [])
@@ -113,7 +213,7 @@ export async function cutThreads({ tryCall, body, had = [], log = () => {}, max 
     // On a thread it has already, whatever its faces' own radius.
     if (had.some((x) => sameAxis({ ...x.at, radius: f.radius }, f))) continue
     if (found.some((x) => sameAxis(x.at, f))) continue
-    const read = (await tryCall('reverse_thread_read', { axis: { kind: 'face', body, face: f.index ?? f.face }, standard: 'any' }, { quiet: true }))?.json
+    const read = (await tryCall('reverse_thread_read', { axis: { kind: 'face', body, face: f.index ?? f.face }, standard: 'any', profile: true }, { quiet: true }))?.json
     // The form for printing is a choice for a part to print, never what a scanned thread is.
     if (!read?.feature || read.feature.standard === 'print45') continue
     found.push({ at: f, read })
@@ -126,16 +226,24 @@ export async function cutThreads({ tryCall, body, had = [], log = () => {}, max 
     const face = f.index ?? f.face
     const feature = { ...read.feature, face }
     const name = `Thread ${feature.size}${made.some((m) => m.size === feature.size) ? ` (${made.filter((m) => m.size === feature.size).length + 1})` : ''}`
-    const f2 = await tryCall('reverse_feature_add', { feature: { ...feature, name, body }, detail: 'none' }, { quiet: true })
-    if (!f2) continue
-    if ((f2.json?.status ?? 'ok') !== 'ok') {
+    // Along the part of the face the scan shows it on; where that would not build, along all of it.
+    const { axis, suggested, threaded, internal, leftHanded } = read
+    const phase = Array.isArray(threaded) && axis?.origin ? await phaseOf({ origin: axis.origin, dir: axis.dir, radius: axis.radius, pitch: suggested?.pitch ?? read.pitch, leftHanded: feature.leftHanded ?? leftHanded === true, internal: internal === true, from: threaded[0] + (read.pitch ?? 0), to: threaded[1] - (read.pitch ?? 0), band: read.band }) : null
+    let part = threadPart(read, phase)
+    let ok = false
+    for (const over of part ? [part, null] : [null]) {
+      part = over
+      const f2 = await tryCall('reverse_feature_add', { feature: { ...feature, ...over, name, body }, detail: 'none' }, { quiet: true })
+      if (!f2) continue
+      ok = (f2.json?.status ?? 'ok') === 'ok'
+      if (ok) break
       await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
-      log(`${name} would not build on the part: left off`)
-      continue
+      if (!over) log(`${name} would not build on the part: left off`)
     }
-    made.push({ size: feature.size, standard: feature.standard, face, internal: read.internal === true, feature: name, at })
+    if (!ok) continue
+    made.push({ size: feature.size, standard: feature.standard, face, internal: read.internal === true, feature: name, at, ...(part ? { length: part.length } : {}) })
   }
-  if (made.length) log(`Added ${made.length} thread${made.length === 1 ? '' : 's'} read off the scan: ${made.map((t) => `${t.size}${t.internal ? ' (bore)' : ''}`).join(', ')}`)
+  if (made.length) log(`Added ${made.length} thread${made.length === 1 ? '' : 's'} read off the scan: ${made.map((t) => `${t.size}${t.internal ? ' (bore)' : ''}${t.length ? `, ${t.length} mm of it` : ''}`).join(', ')}`)
   return made
 }
 

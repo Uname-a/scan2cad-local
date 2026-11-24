@@ -3,7 +3,7 @@
 // edges, threads on round faces, and holes that repeat in a pattern.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BEVEL_GAIN, chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns, readBevels, roundsOrBevels } from '../src/details.js'
+import { BEVEL_GAIN, chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns, readBevels, roundsOrBevels, threadPart, threadPhase } from '../src/details.js'
 
 const hole = (x, y, r = 3) => ({ dir: [0, 0, 1], start: [x, y, 0], end: [x, y, 10], radius: r })
 
@@ -87,6 +87,102 @@ test('the bevels read: outside edges with a size, those left out left out', asyn
   const got = await readBevels({ tryCall: async () => ({ json: { edges } }), body: 'B', skip: (m) => m[0] === 4 })
   assert.deepEqual(got, [{ mid: [1, 0, 0], distance: 1.5 }])
   assert.deepEqual(await readBevels({ tryCall: async () => null, body: 'B' }), [])
+})
+
+/** A thread's reading: a wall 25 long about its middle, plain where plain(z) gives a radius, its teeth's middle elsewhere. */
+const threadRead = (plain = () => null, over = {}) => {
+  const profile = []
+  let k = 0
+  for (let z = -12.4; z <= 12.4; z += 0.125) profile.push({ z, r: plain(z) ?? 4.57 + 0.12 * Math.sin(2.1 * k++) })
+  return { axis: { length: 25 }, pitch: 1.5, depth: 0.8, internal: false, threaded: [-8.5, 12.4], radius: { low: 4.15, high: 4.95 }, profile, ...over }
+}
+
+const inStep = { z: 0.04, agree: 0.9 }
+
+test('a thread along part of its face: the plain shank under a head left plain, the thread in step with the scan', () => {
+  // Plain Ø10 to 7.5 below the middle: the thread is the 20 above it, to the far end, from where its helix is.
+  const p = threadPart(threadRead((z) => (z < -7.5 ? 5 : null)), inStep)
+  assert.equal(p.start, 0)
+  assert.ok(Math.abs(p.length - (12.5 + 7.46)) < 0.005, `${p.length}`)
+  // Another phase: the nearest place to 7.5, within half a pitch.
+  const other = threadPart(threadRead((z) => (z < -7.5 ? 5 : null)), { z: 0.6, agree: 0.9 })
+  assert.ok(Math.abs(other.length - (12.5 + 6.9)) < 0.005, `${other.length}`)
+  // Plain at the far end: the thread winds from the face's own end, whatever its phase.
+  const q = threadPart(threadRead((z) => (z > 7.5 ? 5 : null), { threaded: [-12.4, 8.5] }))
+  assert.ok(Math.abs(q.start - 5) < 0.15 && Math.abs(q.length - 20) < 0.15 && q.start + q.length <= 25, JSON.stringify(q))
+  // At both.
+  const both = threadPart(threadRead((z) => (Math.abs(z) > 7.5 ? 5 : null), { threaded: [-8.5, 8.5] }), inStep)
+  assert.ok(Math.abs(both.start - 5) < 0.15 && Math.abs(both.length - 15) < 0.25, JSON.stringify(both))
+  // A bore's plain part, at its tap drill: the crests'.
+  assert.ok(Math.abs(threadPart(threadRead((z) => (z < -7.5 ? 4.15 : null), { internal: true }), inStep).length - 20) < 0.1)
+  // No phase, or one the points do not agree on: that end is the thread's, as ever.
+  for (const none of [null, { z: 0.04, agree: 0.2 }]) assert.equal(threadPart(threadRead((z) => (z < -7.5 ? 5 : null)), none), null)
+})
+
+test('a thread on all of its face, or an end that is no plain wall, is cut on all of it', () => {
+  const of = (...args) => threadPart(threadRead(...args), inStep)
+  assert.equal(of(), null)
+  // A run-out under a pitch and a half; a chamfer's slope; a step down to another size.
+  assert.equal(of((z) => (z < -11 ? 5 : null)), null)
+  assert.equal(of((z) => (z > 10 ? 4.9 - 0.4 * (z - 10) : null)), null)
+  assert.equal(of((z) => (z < -7.5 ? 4 : null)), null)
+  // Plain but for two turns, a wall in several faces, or no profile to read.
+  assert.equal(of((z) => (z < 10 ? 5 : null)), null)
+  assert.equal(of((z) => (z < -7.5 ? 5 : null), { face: { length: 12 }, run: { faces: [1, 2], length: 25 } }), null)
+  // Its own end cap in the run: still the whole wall.
+  assert.ok(of((z) => (z < -7.5 ? 5 : null), { face: { length: 25 }, run: { faces: [1, 2], length: 25 } }))
+  for (const none of [null, {}, threadRead(undefined, { profile: [] }), threadRead(undefined, { pitch: null })]) assert.equal(threadPart(none, inStep), null)
+})
+
+test("a thread's phase read off the scan, either hand, a bolt's and a nut's, along any axis", () => {
+  // Points on a helicoid: the tooth's middle at z = at on the half plane the engine starts in, rising a pitch a turn.
+  const helix = (dir, { at, hand = 1, internal = false, pitch = 1.5 }) => {
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    const r0 = cross(dir, Math.abs(dir[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])
+    const u = r0.map((x) => x / Math.hypot(...r0))
+    const v = cross(dir, u)
+    const pos = []
+    for (let z = -6; z <= 6; z += 0.1) for (let t = 0; t < 360; t += 7) {
+      const a = (t * Math.PI) / 180
+      const h = z - at - (hand * pitch * a) / (2 * Math.PI)
+      const r = 4.6 + (internal ? -1 : 1) * 0.4 * Math.cos((2 * Math.PI * h) / pitch)
+      for (let k = 0; k < 3; k++) pos.push(3 + dir[k] * z + r * (Math.cos(a) * u[k] + Math.sin(a) * v[k]))
+    }
+    return { positions: Float32Array.from(pos), count: pos.length / 3 }
+  }
+  for (const dir of [[0, 0, 1], [1, 0, 0], [0.6, 0, -0.8]]) {
+    for (const [hand, internal, at] of [[1, false, 0.3], [-1, false, 1.1], [1, true, 0.7]]) {
+      const got = threadPhase(helix(dir, { at, hand, internal }), { origin: [3, 3, 3], dir, radius: 4.6, pitch: 1.5, leftHanded: hand < 0, internal, from: -5, to: 5, band: 1 })
+      assert.ok(Math.abs(got.z - at) < 0.02 && got.agree > 0.8, `${dir} ${hand} ${internal}: ${JSON.stringify(got)}`)
+    }
+  }
+  // The other hand, or a plain wall: the points agree on none.
+  assert.ok(threadPhase(helix([0, 0, 1], { at: 0.3 }), { origin: [3, 3, 3], dir: [0, 0, 1], radius: 4.6, pitch: 1.5, leftHanded: true, from: -5, to: 5 }).agree < 0.2)
+  assert.equal(threadPhase(null, { dir: [0, 0, 1], pitch: 1.5 }), null)
+  assert.equal(threadPhase({ positions: new Float32Array(30), count: 10 }, { origin: [0, 0, 0], dir: [0, 0, 1], radius: 5, pitch: 1.5, from: -1, to: 1 }), null)
+})
+
+test('the part of the face goes to the thread feature; where it will not build, the whole face', async () => {
+  const go = async (bad, phaseOf = async () => inStep) => {
+    const added = []
+    const asked = []
+    const tryCall = async (name, args) => {
+      if (name === 'reverse_body_describe') return { json: { bodies: [{ faceList: [{ index: 4, kind: 'cylinder', radius: 5 }] }] } }
+      if (name === 'reverse_thread_read') return { json: { ...threadRead((z) => (z < -7.5 ? 5 : null)), axis: { origin: [0, 0, 19], dir: [0, 0, 1], radius: 5, length: 25 }, band: 1, suggested: { pitch: 1.5 }, feature: { kind: 'thread', standard: 'metric', size: 'M10', chamfer: true } } }
+      if (name === 'reverse_feature_add') return (added.push(args.feature), { json: { status: bad && args.feature.length ? 'failed' : 'ok' } })
+      return { json: {} }
+    }
+    const made = await cutThreads({ tryCall, body: 'B', phaseOf: async (t) => (asked.push(t), phaseOf(t)) })
+    return { made, added, asked }
+  }
+  const a = await go(false)
+  assert.deepEqual([a.added.length, a.added[0].start, a.made[0].length], [1, 0, a.added[0].length])
+  assert.deepEqual([a.asked[0].from, a.asked[0].to, a.asked[0].pitch, a.asked[0].internal], [-7, 10.9, 1.5, false])
+  const b = await go(true)
+  assert.equal(b.added.length, 2)
+  assert.ok(!('length' in b.added[1]) && !('length' in b.made[0]) && b.made[0].size === 'M10')
+  const c = await go(false, async () => null)
+  assert.ok(c.added.length === 1 && !('length' in c.added[0]))
 })
 
 test('surfaces laid out over the scan: kept when they close into a solid, taken off when not', async () => {

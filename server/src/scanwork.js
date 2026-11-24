@@ -88,7 +88,7 @@ async function once(fn, args, { signal } = {}) {
  * built-in route's readings (profile.js, scanholes.js), each as there.
  * file: scan-points.ply, or null. Resolves to { read (whether the file was
  * read), count, faceExtents, turnedAxis, profileAngle, axisLevels, bandSlope, sketchSamples,
- * scanHoles, standing, thread, close }; cancelling stops the worker and its calls.
+ * scanHoles, threadPhase, standing, thread, close }; cancelling stops the worker and its calls.
  * Close it when done.
  */
 export async function openScanApart(file, { signal } = {}) {
@@ -105,6 +105,7 @@ export async function openScanApart(file, { signal } = {}) {
       bandSlope: (axis, lo, hi, opts) => w.call('bandSlope', { axis, lo, hi, opts }),
       sketchSamples: (frame, opts) => w.call('sketchSamples', { frame, opts }),
       scanHoles: (opts) => w.call('scanHoles', { opts }),
+      threadPhase: (thread) => w.call('threadPhase', { thread }),
       standing: (args) => w.call('standing', args),
       /** The worker's thread id: not the service's. */
       thread: () => w.call('thread'),
@@ -210,6 +211,9 @@ const WORK = {
   },
   async sketchSamples(st, { frame, opts }) {
     return (await import('./profile.js')).sketchSamples(st.cloud, frame, opts)
+  },
+  async threadPhase(st, { thread }) {
+    return (await import('./details.js')).threadPhase(st.cloud, thread)
   },
   async scanHoles(st, { opts }) {
     return (await import('./scanholes.js')).scanHoles(st.cloud, opts)

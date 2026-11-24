@@ -54,7 +54,7 @@ test('read: the running ones apart, their ends of one radius where they meet, th
   ]
   const ends = { '0,0,0': [[-25, 0, 0], [25, 0, 0]], '50,0,0': [[25, 0, 0], [75, 0, 0]] }
   const r = roundsRead(first, more, { skip: (m) => m[0] === 7, endsOf: (m) => ends[m.join()] ?? null })
-  assert.deepEqual(r.running.map((x) => x.radius), [[1.5, 4], [4, 6]])
+  assert.deepEqual(r.running.map((x) => [x.radius, x.plain]), [[[1.5, 4], 3], [[4, 6], 4]])
   assert.deepEqual(r.one, [{ mid: [0, 9, 0], radius: 2 }])
 })
 
@@ -94,10 +94,12 @@ test('built: a feature a running round, then the rest by their radius, by a poin
 test('one the kernel will not build is taken off, its edge given the one radius; names the tree has are not used again', async () => {
   const said = []
   const e = engine({ bad: (f) => f.edges[0].radius !== undefined })
-  const made = await buildRounds({ tryCall: e.tryCall, body: 'B', running: [{ mid: [0, 0, 0], radius: [1, 5], median: 3.04 }], one: [{ mid: [0, 9, 0], radius: 3 }], taken: new Set(['Round R3.00']), log: (m) => said.push(m) })
+  const made = await buildRounds({ tryCall: e.tryCall, body: 'B', running: [{ mid: [0, 0, 0], radius: [1, 5], plain: 3 }, { mid: [0, 4, 0], radius: [1, 2], plain: null }], one: [{ mid: [0, 9, 0], radius: 3 }], taken: new Set(['Round R3.00']), log: (m) => said.push(m) })
   assert.deepEqual(made, [{ radius: 3, edges: 2, feature: 'Round R3.00 (2)' }])
   assert.ok(e.calls.some(([t, a]) => t === 'reverse_feature_remove' && a.feature === 'Round R1–R5'))
   assert.match(said[0], /one radius along that edge instead/)
+  // Read as no round along the edge at first: none in its place.
+  assert.equal(said[1], 'Round R1–R2 would not build on the part: left off')
 })
 
 test('a round the kernel refuses is left off whole, and its feature taken off', async () => {

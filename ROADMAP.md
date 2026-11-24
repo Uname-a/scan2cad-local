@@ -107,7 +107,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
 - **A7 · Variable rounds and chamfers · Engineer · M · P3.** A round whose
   radius changes along an edge, read off the scan (Revo Design Pro). **Rounds
   done (23 November):** rounds.js, with a profile's corners left sharp for
-  them; the engine reads inside corners too (pull request 45, to pin). A made L bracket: 95 → 99.7 %
+  them; the engine reads inside corners too (pinned at 5a15ea7). A made L bracket: 95 → 99.7 %
   within ±0.1 mm, 109 → 21 faces. Not done: a chamfer that changes along its
   edge (the kernel makes none), and one of two distances (the engine finds it
   only where it is nearly even); a radius that runs otherwise than evenly.

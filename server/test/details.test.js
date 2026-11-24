@@ -31,7 +31,7 @@ test('chamfers grouped by size, one that will not build taken off; threads added
   const calls = []
   const tryCall = async (name, args) => {
     calls.push([name, args])
-    if (name === 'reverse_body_fillet_read') return { json: { edges: [{ chamfer: true, distance: 0.98, nominal: 1, sigma: 0.02, mid: [1, 0, 0] }, { chamfer: true, distance: 1.02, nominal: 1, mid: [2, 0, 0] }, { chamfer: true, distance: 0.5, nominal: 0.5, mid: [3, 0, 0] }, { round: true, radius: 2, mid: [4, 0, 0] }] } }
+    if (name === 'reverse_body_fillet_read') return { json: { edges: [{ chamfer: true, distance: 0.98, nominal: 1, sigma: 0.02, mid: [1, 0, 0] }, { chamfer: true, distance: 1.02, nominal: 1, mid: [2, 0, 0] }, { chamfer: true, distance: 0.5, nominal: 0.5, mid: [3, 0, 0] }, { round: true, radius: 2, mid: [4, 0, 0] }, { chamfer: true, distance: 1, nominal: 1, inside: true, mid: [5, 0, 0] }] } }
     if (name === 'reverse_feature_add' && args.feature.kind === 'chamfer') return { json: { status: args.feature.distance === 0.5 ? 'failed' : 'ok' } }
     if (name === 'reverse_body_describe') return { json: { bodies: [{ faceList: [{ index: 4, kind: 'cylinder', radius: 3 }, { index: 7, kind: 'cylinder', radius: 2.5 }, { index: 9, kind: 'cylinder', radius: 40 }] }] } }
     if (name === 'reverse_thread_read') return { json: args.axis.face === 4 ? { internal: false, feature: { kind: 'thread', body: 'B', face: 4, standard: 'metric', size: 'M6', chamfer: true } } : { feature: { kind: 'thread', standard: 'print45', size: 'Ø5' } } }

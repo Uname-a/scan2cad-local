@@ -40,7 +40,8 @@ export async function chamferEdges({ tryCall, body, skip = () => false, exclude 
   const read = await tryCall('reverse_body_fillet_read', { body, edges: [{ sharp: true, ...(exclude ? { exclude } : {}) }], shape: 'chamfer' }, { quiet: true })
   const groups = new Map()
   for (const e of read?.json?.edges ?? []) {
-    if (!e.chamfer || !Array.isArray(e.mid) || skip(e.mid)) continue
+    // An inside corner's bevel is a leaning wall's foot — a pocket's, drafted later (pockets.js) — and a chamfer there keeps it from being cut.
+    if (!e.chamfer || e.inside || !Array.isArray(e.mid) || skip(e.mid)) continue
     const d = chamferSize(e)
     if (!d) continue
     const key = d.toFixed(2)

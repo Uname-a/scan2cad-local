@@ -20,9 +20,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
     The Fusion script and add-in write them too, not yet run in Fusion; the
     SOLIDWORKS macro names them as left out.
   - The rounds are taken back where the part fits the scan worse with them.
-  - Inside corners need Banana Scan's pull request 45, not yet pinned: until
-    then the fillet at a wall's foot reads as a sharp edge, and the L bracket
-    above stays as it was.
+  - Needs Banana Scan 5a15ea7: straight inside corners are read for their
+    rounds, where the fillet at a wall's foot read as a sharp edge. No chamfer
+    is added on one: the bevel read there is a leaning wall's foot (the M12's
+    recess, which stays 97.7 %).
   - The scripts made a chamfer of two distances one of one; they now name it
     as left out.
 

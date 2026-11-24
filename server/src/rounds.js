@@ -77,7 +77,7 @@ export function runsAlong(line) {
 }
 
 /**
- * What the readings come to: { running: [{ mid, radius: [first end, other], ends? }], one: [{ mid, radius }] }.
+ * What the readings come to: { running: [{ mid, radius: [first end, other], ends, plain }], one: [{ mid, radius }] }.
  * first: the edges as read at a few places; more: the same edges read at PLACES, by their middle. endsOf(mid): the
  * edge's ends, or null.
  */
@@ -90,7 +90,8 @@ export function roundsRead(first, more, { skip = () => false, endsOf = () => nul
     const again = at(e.mid)
     const run = again?.stations ? runsAlong(radiusLine(again.stations, again.radii)) : null
     if (run) {
-      running.push({ mid: e.mid, radius: run.map((r) => roundSize(r)), ends: endsOf(e.mid), median: Number(again.radius ?? e.radius) || null })
+      // plain: the one radius the edge has where the running round will not build, as it is read without it.
+      running.push({ mid: e.mid, radius: run.map((r) => roundSize(r)), ends: endsOf(e.mid), plain: e.round ? Number(e.nominal ?? e.radius) || null : null })
       continue
     }
     if (!e.round) continue
@@ -154,8 +155,8 @@ export async function buildRounds({ tryCall, body, running, one, taken = new Set
     const ok = await add(tryCall, { kind: 'fillet', name: feature, body, edges: [{ edge: { through: { at: e.mid } }, radius: e.radius }] })
     if (ok) made.push({ variable: e.radius, edges: 1, feature })
     else {
-      log(`${feature} would not build on the part: one radius along that edge instead`)
-      if (e.median > 0) fallen.push({ mid: e.mid, radius: roundSize(e.median) })
+      log(`${feature} would not build on the part: ${e.plain > 0 ? 'one radius along that edge instead' : 'left off'}`)
+      if (e.plain > 0) fallen.push({ mid: e.mid, radius: e.plain })
     }
   }
   const groups = new Map()

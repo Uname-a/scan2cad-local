@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Small windows.** In a window under 860 px wide the first run's setup was a
+  strip 52 px high: it has the window now. The More files menu scrolls where
+  it is longer than the window, the More tools menu no longer runs off its
+  left edge, and the list of parts keeps room for two parts in a low window
+  while something builds.
+- **Easier to read.** The examples in empty boxes, the warning and update
+  chips, the tool that is open and a finished setup step are dark enough to
+  read (4.5 : 1), in both themes. Every window has a name for screen readers.
+
 ## 0.11.1 — 2026-11-24
 
 - **Slice and print.** A finished part is sliced by the slicer on this computer

@@ -174,6 +174,11 @@ test('first run: the setup alone', { skip }, async () => {
   const setup = await where('#setup')
   assert.ok(setup.shown && setup.top >= 0 && setup.top < setup.vh / 2, `the setup is on screen (${Math.round(setup.top)}–${Math.round(setup.bottom)} of ${setup.vh})`)
   assert.equal(await js("getComputedStyle(document.querySelector('.side')).display"), 'none', 'nothing else beside it')
+  // The smallest window: the setup has it whole, not the row the side would have (PLAN UX-10).
+  await size(760, 560)
+  const pane = await where('#pane')
+  assert.ok(pane.height > 400, `the setup has the window (${Math.round(pane.height)} px)`)
+  await size(1280, 800)
 })
 
 test('a finished part at 1280 × 800: its sentence, Save STEP, the whole view and the tabs, nothing scrolled', { skip }, async () => {
@@ -220,6 +225,13 @@ test('at 760 × 560: the sentence, Save STEP and some of the view; another part 
     assert.ok(view.top < view.vh - 80, `${l}: the 3D view begins on screen (at ${Math.round(view.top)} of ${view.vh})`)
   }
   await level('simple')
+  // The menus are within the window, scrolled where they are longer (PLAN UX-10).
+  for (const menu of ['#d-more', '#v-more']) {
+    await js(`document.querySelector('${menu} > button').click()`)
+    const r = await where(`${menu} .menu-list`)
+    assert.ok(r?.shown && r.left >= 0 && r.right <= r.vw && r.bottom <= r.vh, `${menu} within the window (${Math.round(r?.left)}–${Math.round(r?.right)}, to ${Math.round(r?.bottom)})`)
+    await js('document.body.click()')
+  }
   const toggle = await where('#side-toggle')
   assert.ok(inView(toggle) && toggle.onTop, 'Parts is on screen')
   await js("document.querySelector('#side-toggle').click()")
@@ -255,6 +267,11 @@ test('the queue strip: held with parts waiting, then set for a time; waiting par
   assert.match(held.cls, /\bpaused\b/)
   assert.match(held.title, /Paused · 2 waiting/)
   assert.equal(held.main, 'Resume')
+  // A low window with the strip shown: the list keeps room for its parts (PLAN UX-10).
+  await size(900, 650)
+  const list = await where('#jobs')
+  assert.ok(list.height >= 140, `the parts' list is ${Math.round(list.height)} px`)
+  await size(1280, 800)
   // A part's own event may come before the queue's: its place follows.
   await until("[...document.querySelectorAll('#jobs .badge')].some((b) => b.textContent === '#2 in line')", 'the places in line')
   const badges = await js("[...document.querySelectorAll('#jobs .job')].map((b) => b.querySelector('.badge').textContent)")

@@ -74,6 +74,16 @@ export function notify(text, { bad = false, action = null, ms } = {}) {
 /** An error, as a message; none for one marked quiet (said another way already: a stale token, AUDIT R11). */
 export const fail = (err) => (err?.quiet ? undefined : notify(err?.message ?? err, { bad: true }))
 
+/** A list as it opens: within the window, scrolled where it is longer than the room under it, on its button's other side where it would pass the edge. */
+function fitMenu(list) {
+  Object.assign(list.style, { maxHeight: '', overflowY: '', left: '', right: '' })
+  const r = list.getBoundingClientRect()
+  if (r.left < 4) Object.assign(list.style, { left: '0', right: 'auto' })
+  Object.assign(list.style, { maxHeight: `${Math.max(120, innerHeight - r.top - 8)}px`, overflowY: 'auto' })
+}
+
+addEventListener('resize', () => document.querySelectorAll('.menu-list:not([hidden])').forEach(fitMenu))
+
 /** A button that opens the list after it; Esc, a click elsewhere or a pick closes it. */
 export function menu(wrap) {
   const btn = wrap.querySelector(':scope > button')
@@ -88,7 +98,9 @@ export function menu(wrap) {
     for (const other of document.querySelectorAll('.menu-list')) if (other !== list) other.hidden = true
     list.hidden = !open
     btn.setAttribute('aria-expanded', String(open))
-    if (open) list.querySelector('a, button:not([hidden])')?.focus()
+    if (!open) return
+    fitMenu(list)
+    list.querySelector('a, button:not([hidden])')?.focus()
   })
   list.addEventListener('click', (e) => {
     if (e.target.closest('a, button')) close()

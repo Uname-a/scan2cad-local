@@ -483,9 +483,9 @@
   </main>
 </div>
 
-<dialog id="settings">
+<dialog id="settings" aria-labelledby="s-title">
   <form method="dialog" class="settings">
-    <header><h2>Settings</h2><label class="lang">Language <select id="s-lang" data-i18n-skip></select></label><button type="button" id="s-close" class="ghost icon" aria-label="Close">✕</button></header>
+    <header><h2 id="s-title">Settings</h2><label class="lang">Language <select id="s-lang" data-i18n-skip></select></label><button type="button" id="s-close" class="ghost icon" aria-label="Close">✕</button></header>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="model" class="on" aria-selected="true">AI model</button>
       <button type="button" role="tab" data-tab="reviewer" class="eng" aria-selected="false">Second opinion</button>
@@ -787,9 +787,9 @@
   </div>
 </dialog>
 
-<dialog id="again-dlg" class="ask-dlg">
+<dialog id="again-dlg" class="ask-dlg" aria-labelledby="again-title">
   <form method="dialog">
-    <p><b>Build again with another model</b></p>
+    <p id="again-title"><b>Build again with another model</b></p>
     <p class="dim small">A new part beside this one, from the same scans and details, so the two can be compared. Settings stay as they are.</p>
     <label>Provider <select id="again-provider"></select></label>
     <label id="again-model-wrap">Model <input id="again-model" autocomplete="off" spellcheck="false" placeholder="type a model id"></label>
@@ -802,7 +802,7 @@
 </dialog>
 
 <!-- Help › Guide and What's new (ROADMAP C6; app/guide.js GUIDE). -->
-<dialog id="guide-dlg" class="guide-dlg">
+<dialog id="guide-dlg" class="guide-dlg" aria-labelledby="guide-title">
   <form method="dialog">
     <header class="row"><h2 id="guide-title">Guide</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
     <div id="guide-body" class="guide-body"></div>
@@ -810,18 +810,18 @@
   </form>
 </dialog>
 
-<dialog id="cmp-dlg" class="cmp-dlg">
+<dialog id="cmp-dlg" class="cmp-dlg" aria-labelledby="cmp-title">
   <form method="dialog">
-    <header class="row"><h2>Two runs side by side</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
+    <header class="row"><h2 id="cmp-title">Two runs side by side</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
     <label>Compare with <select id="cmp-other"></select></label>
     <table class="cmp" id="cmp-table"></table>
     <p id="cmp-note" class="dim small"></p>
   </form>
 </dialog>
 
-<dialog id="ver-dlg" class="ver-dlg">
+<dialog id="ver-dlg" class="ver-dlg" aria-labelledby="ver-title">
   <form method="dialog">
-    <header class="row"><h2>Versions of this part</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
+    <header class="row"><h2 id="ver-title">Versions of this part</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>
     <p id="ver-about" class="dim small"></p>
     <div id="ver-compare" hidden>
       <div id="ver-pics" class="ver-pics"></div>
@@ -897,7 +897,7 @@
   </footer>
 </dialog>
 
-<dialog id="ask-dlg" class="ask-dlg">
+<dialog id="ask-dlg" class="ask-dlg" aria-labelledby="ask-text">
   <form method="dialog">
     <p id="ask-text"></p>
     <input id="ask-input" maxlength="120" spellcheck="false" aria-labelledby="ask-text" hidden>

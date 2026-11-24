@@ -35,19 +35,54 @@ export function chamferSize(e) {
   return Math.max(0.05, Math.round(d * 20) / 20)
 }
 
+/** The bevels the scan shows on the body's sharp edges: [{ mid, distance }]. */
+export async function readBevels({ tryCall, body, skip = () => false, exclude = null }) {
+  const read = await tryCall('reverse_body_fillet_read', { body, edges: [{ sharp: true, ...(exclude ? { exclude } : {}) }], shape: 'chamfer' }, { quiet: true })
+  // An inside corner's bevel is a leaning wall's foot — a pocket's, drafted later (pockets.js) — and a chamfer there keeps it from being cut.
+  return (read?.json?.edges ?? [])
+    .filter((e) => e.chamfer && !e.inside && Array.isArray(e.mid) && !skip(e.mid))
+    .map((e) => ({ mid: e.mid, distance: chamferSize(e) }))
+    .filter((b) => b.distance)
+}
+
+/** A bevel must fit the scan better than the round read on its edge by this, points of the scan within ±T, to take its place. */
+export const BEVEL_GAIN = 0.5
+
+/**
+ * A part's rounds and bevels, where the scan reads some edges as both: a round fits a bevel nearly as well, and rounds
+ * go on first, so whether a bevelled edge came out a chamfer was down to the kernel refusing the round. Built rounds
+ * first; where an edge read as a bevel was read as a round too, built again with the bevels' edges left to them, and
+ * kept so where the part fits the scan better for it.
+ * bevels: readBevels, before anything is built; run(skip): puts the rounds (none on an edge skip(mid) says) and then the
+ * chamfers on, and resolves to { read: the rounds' edges' mids, rounds, chamfers, withinT }. Returns run's answer.
+ */
+export async function roundsOrBevels({ tryCall, bevels, run, log = () => {} }) {
+  const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-2
+  const mark = bevels.length ? (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint : null
+  const first = await run(() => false)
+  if (!mark || !first.rounds.length) return first
+  const both = bevels.filter((b) => first.read.some((m) => same(m, b.mid)))
+  if (!both.length) return first
+  const back = async () => Boolean(await tryCall('history_restore', { checkpoint: mark }, { quiet: true }))
+  if (!(await back())) return first
+  const second = await run((mid) => both.some((b) => same(b.mid, mid)))
+  if (second.withinT >= first.withinT + BEVEL_GAIN) {
+    log(`${both.length} edge${both.length === 1 ? '' : 's'} read as a round and as a bevel: bevelled, ${second.withinT}% of the scan within tolerance against ${first.withinT}%`)
+    return second
+  }
+  // Rounds after all: undone, and put on as they were.
+  if (!(await back())) return second
+  return run(() => false)
+}
+
 /** Chamfers on the body's sharp edges where the scan shows a bevel: [{ distance, edges, feature }]. */
 export async function chamferEdges({ tryCall, body, skip = () => false, exclude = null, log = () => {} }) {
-  const read = await tryCall('reverse_body_fillet_read', { body, edges: [{ sharp: true, ...(exclude ? { exclude } : {}) }], shape: 'chamfer' }, { quiet: true })
   const groups = new Map()
-  for (const e of read?.json?.edges ?? []) {
-    // An inside corner's bevel is a leaning wall's foot — a pocket's, drafted later (pockets.js) — and a chamfer there keeps it from being cut.
-    if (!e.chamfer || e.inside || !Array.isArray(e.mid) || skip(e.mid)) continue
-    const d = chamferSize(e)
-    if (!d) continue
-    const key = d.toFixed(2)
+  for (const { mid, distance } of await readBevels({ tryCall, body, skip, exclude })) {
+    const key = distance.toFixed(2)
     if (!groups.has(key)) groups.set(key, [])
     // By a point on the edge: each chamfer renumbers the edges.
-    groups.get(key).push({ through: { at: e.mid } })
+    groups.get(key).push({ through: { at: mid } })
   }
   const made = []
   for (const [d, edges] of groups) {

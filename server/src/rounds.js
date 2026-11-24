@@ -182,11 +182,6 @@ export async function buildRounds({ tryCall, body, running, one, taken = new Set
   return made
 }
 
-/** Read and built, on a body. */
-export async function addRounds({ tryCall, body, exclude, skip, taken, log }) {
-  return buildRounds({ tryCall, body, ...(await readRounds({ tryCall, body, exclude, skip })), taken, log })
-}
-
 // ---- A profile's corners left sharp -----------------------------------------
 
 const CORNER_DEG = [20, 160]

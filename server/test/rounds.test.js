@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { freecadMacro, readTree, scriptPlan } from '../src/cadscript.js'
 import { parameterPlan } from '../src/dimensions.js'
-import { addRounds, buildRounds, cornerArcs, radiusLine, readRounds, roundSize, roundWords, roundsRead, runsAlong, sharpen, unsure } from '../src/rounds.js'
+import { buildRounds, cornerArcs, radiusLine, readRounds, roundSize, roundWords, roundsRead, runsAlong, sharpen, unsure } from '../src/rounds.js'
 
 const TS = Array.from({ length: 9 }, (_, i) => 0.2 + (0.6 * i) / 8)
 const stations = TS.map((t) => ({ t, at: [0, 0, 0] }))
@@ -77,6 +77,9 @@ function engine({ first = [], more = [], bad = () => false } = {}) {
   }
   return { tryCall, calls, added: () => calls.filter(([t]) => t === 'reverse_feature_add').map(([, a]) => a.feature) }
 }
+
+/** Read and built, as the route does. */
+const addRounds = async ({ tryCall, body }) => buildRounds({ tryCall, body, ...(await readRounds({ tryCall, body })) })
 
 test('built: a feature a running round, then the rest by their radius, by a point on the edge', async () => {
   const first = [edge([0, 0, 0], 3, { radii: [2, 3, 4] }), edge([0, 9, 0], 2), edge([0, 12, 0], 2)]

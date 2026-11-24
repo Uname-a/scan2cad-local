@@ -228,3 +228,37 @@ test('end faces: the middle level of the faces seen, the bounds where none was',
   assert.equal(e[2].lo, -0.05)
   assert.equal(faceExtents(null, bounds)[0].hi, 10)
 })
+
+test('an end no face shows is where its walls stop, not where a stray second pass runs to', () => {
+  // A 50 × 30 block 14 high, its underside not scanned: the walls down to z 0.37, and a tongue of a second pass on one side down to 0.
+  const block = (rimAt, { tongue = 0, feet = 0 } = {}) => {
+    const pts = []
+    for (let z = rimAt; z <= 14; z += 0.2) {
+      for (let x = -25; x <= 25; x += 0.5) pts.push([x, -15, z, 0, -1, 0], [x, 15, z, 0, 1, 0])
+      for (let y = -15; y <= 15; y += 0.5) pts.push([-25, y, z, -1, 0, 0], [25, y, z, 1, 0, 0])
+    }
+    for (let x = -25; x <= 25; x += 0.5) for (let y = -15; y <= 15; y += 0.5) pts.push([x, y, 14, 0, 0, 1])
+    if (tongue) for (let x = 0; x <= 25; x += 0.3) pts.push([x, 15.2, rimAt - tongue, 0, 1, 0])
+    // Feet along both ends: the walls stop in two places.
+    if (feet) for (const x of [-25, 25]) for (let y = -15; y <= 15; y += 0.3) pts.push([x, y, rimAt - feet, Math.sign(x), 0, 0])
+    if (feet) for (let x = -25; x <= 25; x += 0.3) if (Math.abs(x) > 8) pts.push([x, -15, rimAt - feet, 0, -1, 0], [x, 15, rimAt - feet, 0, 1, 0])
+    return cloudOf(pts)
+  }
+  const ends = (cloud, lo) => faceExtents(cloud, { min: [-25, -15, lo], max: [25, 15, 14] })[2]
+  const e = ends(block(0.37, { tongue: 0.37 }), 0)
+  assert.ok(Math.abs(e.lo - 0.37) < 0.01, `${e.lo}`)
+  assert.deepEqual(e.from, ['rim', 'face'])
+  // The same the other way up.
+  const over = block(0.37, { tongue: 0.37 })
+  for (let i = 0; i < over.count; i++) for (const A of [over.positions, over.normals]) A[3 * i + 2] *= -1
+  const up = faceExtents(over, { min: [-25, -15, -14], max: [25, 15, 0] })[2]
+  assert.ok(Math.abs(up.hi + 0.37) < 0.01, `${up.hi}`)
+  // A rim at the bounds, or a hair off them: the bounds, as ever.
+  for (const t of [0, 0.15]) {
+    const r = ends(block(t, { tongue: t }), 0)
+    assert.deepEqual([r.lo, r.from[0]], [0, 'bounds'])
+  }
+  // Further than a stray edge runs, or walls that stop in two places: the bounds.
+  assert.deepEqual(ends(block(0.9, { tongue: 0.9 }), 0).from[0], 'bounds')
+  assert.deepEqual(ends(block(0.37, { feet: 0.37 }), 0).from[0], 'bounds')
+})

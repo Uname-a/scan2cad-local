@@ -3,7 +3,7 @@
 // edges, threads on round faces, and holes that repeat in a pattern.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns } from '../src/details.js'
+import { BEVEL_GAIN, chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns, readBevels, roundsOrBevels } from '../src/details.js'
 
 const hole = (x, y, r = 3) => ({ dir: [0, 0, 1], start: [x, y, 0], end: [x, y, 10], radius: r })
 
@@ -45,6 +45,48 @@ test('chamfers grouped by size, one that will not build taken off; threads added
   assert.deepEqual(th.map(({ at, ...t }) => (assert.ok(at), t)), [{ size: 'M6', standard: 'metric', face: 4, internal: false, feature: 'Thread M6' }])
   // The Ø80 face was not read.
   assert.ok(!calls.some(([n, a]) => n === 'reverse_thread_read' && a.axis.face === 9))
+})
+
+test('an edge read as a round and as a bevel: built both ways, the one that fits the scan better kept', async () => {
+  const bevels = [{ mid: [1, 0, 0], distance: 1.5 }, { mid: [2, 0, 0], distance: 1.5 }]
+  const go = async ({ as = 92.5, read = [[1, 0, 0], [9, 0, 0]], rounds = [{ radius: 2.5 }], checkpoint = 7, of = bevels } = {}) => {
+    const runs = []
+    const restored = []
+    const said = []
+    const tryCall = async (name, args) => {
+      if (name === 'history_checkpoint') return { json: { checkpoint } }
+      if (name === 'history_restore') return (restored.push(args.checkpoint), { json: {} })
+      return null
+    }
+    const run = async (skip) => {
+      const bevelled = read.filter((m) => skip(m)).length
+      runs.push(bevelled)
+      return bevelled ? { read: read.filter((m) => !skip(m)), rounds: [], chamfers: [{ distance: 1.5 }], withinT: as } : { read, rounds, chamfers: [], withinT: 88.3 }
+    }
+    const got = await roundsOrBevels({ tryCall, bevels: of, run, log: (m) => said.push(m) })
+    return { got, runs, restored, said }
+  }
+  // The bevels fit better: kept, the other edge still a round's to take.
+  const a = await go()
+  assert.equal(a.got.withinT, 92.5)
+  assert.deepEqual([a.runs, a.restored], [[0, 1], [7]])
+  assert.match(a.said[0], /^1 edge read as a round and as a bevel: bevelled, 92\.5% .* against 88\.3%/)
+  // Not by enough: the rounds again, as they were.
+  const b = await go({ as: 88.3 + BEVEL_GAIN / 2 })
+  assert.equal(b.got.withinT, 88.3)
+  assert.deepEqual([b.runs, b.restored, b.said], [[0, 1, 0], [7, 7], []])
+  // No edge is both, no round was built, no bevel is read, or the engine keeps no mark: once, as ever.
+  for (const opts of [{ read: [[9, 0, 0]] }, { rounds: [] }, { of: [] }, { checkpoint: null }]) {
+    const c = await go(opts)
+    assert.deepEqual([c.runs, c.restored], [[0], []], JSON.stringify(opts))
+  }
+})
+
+test('the bevels read: outside edges with a size, those left out left out', async () => {
+  const edges = [{ chamfer: true, distance: 1.52, nominal: 1.5, mid: [1, 0, 0] }, { chamfer: true, distance: 1, inside: true, mid: [2, 0, 0] }, { round: true, radius: 2, mid: [3, 0, 0] }, { chamfer: true, distance: 1, mid: [4, 0, 0] }, { chamfer: true, distance: 0, mid: [5, 0, 0] }]
+  const got = await readBevels({ tryCall: async () => ({ json: { edges } }), body: 'B', skip: (m) => m[0] === 4 })
+  assert.deepEqual(got, [{ mid: [1, 0, 0], distance: 1.5 }])
+  assert.deepEqual(await readBevels({ tryCall: async () => null, body: 'B' }), [])
 })
 
 test('surfaces laid out over the scan: kept when they close into a solid, taken off when not', async () => {

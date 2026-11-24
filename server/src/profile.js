@@ -28,9 +28,41 @@ const median = (xs) => {
 }
 
 /**
+ * Where the walls of an end the scanner did not see stop, where that is not the scan's own extreme: a second pass that
+ * is not on the first, or a tongue of the scan, runs past the rim on one side, and the bounds are its. The walls'
+ * lowest points are read all the way round the part, a sector each, and the rim is their middle where most of them
+ * agree: most sectors, within agree mm. null where they do not, where the walls are not seen all round, or where it is
+ * the bounds but for noise and the points' spacing (least) or further off than a stray edge is (most): a part on feet is no rim.
+ * axis, sign: the end, -1 low; at: the bounds there.
+ */
+export function rimLevel(cloud, bounds, axis, sign, { band = 1, upright = 0.3, sectors = 36, minSectors = 24, minPoints = 3, share = 0.6, agree = 0.1, least = 0.25, most = 0.6 } = {}) {
+  if (!cloud?.count) return null
+  const [u, v] = [0, 1, 2].filter((k) => k !== axis)
+  const [cu, cv] = [u, v].map((k) => (bounds.min[k] + bounds.max[k]) / 2)
+  const at = sign < 0 ? bounds.min[axis] : bounds.max[axis]
+  const depths = Array.from({ length: sectors }, () => [])
+  const P = cloud.positions
+  const N = cloud.normals
+  for (let i = 0; i < cloud.count; i++) {
+    const depth = sign < 0 ? P[3 * i + axis] - at : at - P[3 * i + axis]
+    if (depth > band || Math.abs(N[3 * i + axis]) > upright) continue
+    const turn = (Math.atan2(P[3 * i + v] - cv, P[3 * i + u] - cu) + Math.PI) / (2 * Math.PI)
+    depths[Math.min(sectors - 1, Math.floor(turn * sectors))].push(depth)
+  }
+  // The lowest of a sector: an odd point past the rim speaks for its own sector alone, and any other would read the
+  // rim as far in as the scan's points are apart.
+  const rims = depths.filter((d) => d.length >= minPoints).map((d) => Math.min(...d))
+  if (rims.length < minSectors) return null
+  const rim = median(rims)
+  if (rim <= least || rim > most || rims.filter((d) => Math.abs(d - rim) <= agree).length < share * rims.length) return null
+  return sign < 0 ? at + rim : at - rim
+}
+
+/**
  * Along each axis, where the part ends: the middle level of the points on a
  * flat face facing out at each end (within band mm of the scan's extreme),
- * else the scan's bounds there. cloud: { positions, normals, count } in the
+ * else where the walls there stop (rimLevel, from 'rim'), else the scan's
+ * bounds. cloud: { positions, normals, count } in the
  * run's axes. Returns [{ lo, hi, from: [lo, hi] }] for x, y, z.
  */
 export function faceExtents(cloud, bounds, { band = 1, facing = 0.95, minPoints = 30 } = {}) {
@@ -49,7 +81,10 @@ export function faceExtents(cloud, bounds, { band = 1, facing = 0.95, minPoints 
     }
     const l = lo.length >= minPoints ? median(lo) : null
     const h = hi.length >= minPoints ? median(hi) : null
-    return { lo: l ?? bounds.min[a], hi: h ?? bounds.max[a], from: [l === null ? 'bounds' : 'face', h === null ? 'bounds' : 'face'] }
+    const lr = l === null ? rimLevel(cloud, bounds, a, -1) : null
+    const hr = h === null ? rimLevel(cloud, bounds, a, 1) : null
+    const from = (face, rim) => (face !== null ? 'face' : rim !== null ? 'rim' : 'bounds')
+    return { lo: l ?? lr ?? bounds.min[a], hi: h ?? hr ?? bounds.max[a], from: [from(l, lr), from(h, hr)] }
   })
 }
 

@@ -18,12 +18,12 @@ import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { mirrorPart } from './mirror.js'
 import { FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
-import { addRounds, buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
+import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole } from './spilled.js'
 import { gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
 import { draftWalls } from './walldraft.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
-import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, sketchPatternItems, surfaceBody } from './details.js'
+import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart } from './scanwork.js'
@@ -2447,23 +2447,36 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Rounds on the edges the profile left sharp, where the scan shows one round along the edge, or one that runs (rounds.js).
   // Those a kept profile brought with its corners left sharp (above) are the part's already.
   const brought = pick.axes.flatMap((a) => tried.find((t) => t.axis === a)?.rounds ?? [])
-  let added = []
-  const roundsRun = await guarded('The rounds', (await scoreOf(bodyName, { quiet: true })).withinT, async () => {
-    added = await addRounds({ tryCall, body: bodyName, exclude: madeApart(), skip: notAt(), taken: new Set(brought.map((r) => r.feature)), log })
-  })
-  const fillets = [...brought, ...(roundsRun.kept ? added : [])]
-  result.profile.fillets = fillets.map(({ radius, variable, edges }) => ({ ...(variable ? { variable } : { radius }), edges }))
-
-  // Chamfers on the edges left sharp, and threads on the round faces, read off the scan (details.js): each run taken back where the part fits the scan worse.
-  if (!beyond && !signal?.aborted) {
+  const withChamfers = !beyond && !signal?.aborted
+  const roundsAndChamfers = async (bevelled) => {
+    let added = []
+    let read = []
+    const roundsRun = await guarded('The rounds', (await scoreOf(bodyName, { quiet: true })).withinT, async () => {
+      const off = notAt()
+      const found = await readRounds({ tryCall, body: bodyName, exclude: madeApart(), skip: (p) => off(p) || bevelled(p) })
+      read = [...found.running, ...found.one].map((e) => e.mid)
+      added = await buildRounds({ tryCall, body: bodyName, ...found, taken: new Set(brought.map((r) => r.feature)), log })
+    })
+    const rounds = roundsRun.kept ? added : []
+    if (!withChamfers) return { read, rounds, chamfers: [], withinT: roundsRun.withinT }
+    // Chamfers on the edges left sharp, read off the scan (details.js): taken back where the part fits the scan worse.
     const was = (await scoreOf(bodyName, { quiet: true })).withinT
     let chamfers = []
     const c = await guarded('The chamfers', was, async () => {
       chamfers = await chamferEdges({ tryCall, body: bodyName, skip: notAt(), exclude: madeApart(), log })
     })
-    if (c.kept && chamfers.length) result.profile.chamfers = chamfers.map(({ distance, edges }) => ({ distance, edges }))
+    return { read, rounds, chamfers: c.kept ? chamfers : [], withinT: c.kept ? (c.withinT ?? was) : was }
+  }
+  const bevels = withChamfers ? await readBevels({ tryCall, body: bodyName, skip: notAt(), exclude: madeApart() }) : []
+  const edged = await roundsOrBevels({ tryCall, bevels, run: roundsAndChamfers, log })
+  const fillets = [...brought, ...edged.rounds]
+  result.profile.fillets = fillets.map(({ radius, variable, edges }) => ({ ...(variable ? { variable } : { radius }), edges }))
+
+  // Threads on the round faces, read off the scan (details.js), taken back where the part fits the scan worse.
+  if (withChamfers) {
+    if (edged.chamfers.length) result.profile.chamfers = edged.chamfers.map(({ distance, edges }) => ({ distance, edges }))
     let threads = []
-    const th = await guarded('The threads', c.withinT ?? was, async () => {
+    const th = await guarded('The threads', edged.withinT, async () => {
       threads = await cutThreads({ tryCall, body: bodyName, had: freeform?.threads ?? [], log })
     })
     threads = [...(freeform?.threads ?? []), ...(th.kept ? threads : [])]

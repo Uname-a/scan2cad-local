@@ -1,0 +1,503 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Settings: the window itself, its tabs, the AI models, and saving.
+
+import { $, api, desktop, detail, esc, setState, state } from './core.js'
+import { fillSettings as fillChoices, settingsPatch } from '../choices.js'
+import { FRONTIER, frontierFirst, frontierOf } from '../frontier.js'
+import { LANGUAGES, pickLanguage, t, tn } from '../i18n.js'
+import { MOUSE_STYLES, styleName } from '../navstyles.js'
+import { loadPrinters } from '../printers.js'
+import { ask, fail, notify } from '../ui.js'
+import { fillBrand } from './brand.js'
+import { refresh } from './header.js'
+import { loadLocal, localData, renderLocal } from './localmodels.js'
+import { cleanupRules, fillCleanup, loadStorage } from './storage.js'
+import { trackChanges } from './tree.js'
+import { fillUpdates, loadUpdates } from './updates.js'
+import { applyMouseStyle, mouseStyle, showMouseStyle } from './view.js'
+
+// Settings › AI model, "Add to Claude Desktop" (server mcpb.js): in the desktop app the extension is made and opened in
+// Claude Desktop, which asks to install it; in a browser the link downloads it, to open there.
+$('#s-agent-claude').onclick = async (e) => {
+  if (!window.scan2cad?.addToClaude) return
+  e.preventDefault()
+  const out = $('#s-agent-claude-out')
+  out.textContent = ''
+  const r = await window.scan2cad.addToClaude().catch((err) => ({ error: err.message }))
+  out.textContent = r?.ok ? t('Claude Desktop is asking to install it: say yes there.') : t('Claude Desktop did not open it ({error}). Is Claude Desktop installed? The extension is saved at {file}: open it from there, or add it by hand below.', { error: r?.error ?? '?', file: r?.file ?? '—' })
+}
+
+// Every field applies on Save, which closes the dialog; Cancel, ✕ and Esc ask
+// before dropping changes. Load list keeps only the key it needs, Restart
+// engine only the engine's fields; the tests say they save.
+
+export const dlg = $('#settings')
+let snapshot = null
+function fillProviders(sel, value, { skip = [] } = {}) {
+  sel.innerHTML = Object.entries(state.providers)
+    .filter(([id]) => !skip.includes(id))
+    .map(([id, p]) => `<option value="${id}">${esc(p.label)}</option>`)
+    .join('')
+  sel.value = skip.includes(value) ? Object.keys(state.providers).find((id) => !skip.includes(id)) : value
+}
+/** Where a provider's key is kept, in words: the system's secure store, plain text, the environment, or locked. */
+function keyState(k, p) {
+  const where = {
+    system: state.settings.vault ? t('encrypted by {vault}', { vault: state.settings.vault }) : t('encrypted by the system'),
+    plain: t('written as plain text in settings.json: this system has no secure store'),
+    env: t('from the environment'),
+  }
+  if (k?.storage === 'locked') {
+    return k.hasKey
+      ? t("a saved key this computer's secure store cannot open (saved by another user or computer); using …{last4} from the environment meanwhile: paste it again", { last4: k.last4 })
+      : t("a saved key this computer's secure store cannot open (saved by another user or computer): paste it again")
+  }
+  if (k?.hasKey) {
+    const saved = t('saved key …{last4}, {where}', { last4: k.last4, where: where[k.storage] ?? t('saved') })
+    // The key goes wherever the address says: said when it is not the provider's own (AUDIT S9).
+    return k.addressNotOwn ? `${saved}. ${t('It is sent to {address}, not {provider}’s own address: check that is where you mean it to go.', { address: k.baseUrl, provider: p.label })}` : saved
+  }
+  return p.keyUrl ? t('get one from your provider') : ''
+}
+function showProviderFields() {
+  const id = $('#s-provider').value
+  const p = state.providers[id]
+  const k = state.settings.keys[id]
+  // On this computer: the local panel instead of keys and model lists.
+  $('#s-local').hidden = !p.local
+  $('#s-cloud').hidden = Boolean(p.local)
+  // Effort reaches Claude (output_config.effort) and OpenAI itself (reasoning_effort, llm.js), no other provider.
+  $('#s-effort-wrap').hidden = p.kind !== 'anthropic' && id !== 'openai'
+  if (p.local) {
+    if (localData) renderLocal()
+    else loadLocal()
+  }
+  $('#s-key-wrap').hidden = !p.needsKey && id !== 'custom'
+  $('#s-key').value = ''
+  $('#s-key-state').textContent = keyState(k, p)
+  $('#s-base').value = k?.baseUrl || p.baseUrl
+  $('#s-base-wrap').hidden = !['custom', 'ollama', 'lmstudio'].includes(id) && !$('#s-base').value.includes('localhost')
+  $('#s-model').placeholder = p.defaultModel ? t('default: {model}', { model: p.defaultModel }) : t('pick from the list or type a model id')
+  // Another provider's list no longer applies.
+  if (pickers.s) {
+    pickers.s.box.hidden = true
+    pickers.s.note.textContent = ''
+  }
+}
+export function openSettings(tab = 'model') {
+  const s = state.settings
+  fillProviders($('#s-provider'), s.llm.provider)
+  fillProviders($('#r-provider'), s.reviewer.provider, { skip: ['local'] })
+  fillProviders($('#f-provider'), s.fallback.provider, { skip: ['local'] })
+  $('#s-usellm').checked = s.pipeline.useLlm
+  $('#s-model').value = state.providers[s.llm.provider]?.local ? '' : s.llm.model
+  $('#s-steps').value = s.llm.maxSteps
+  $('#s-spend').value = s.llm.maxCostUsd ?? 5
+  $('#s-effort').value = s.llm.effort
+  $('#s-vision').checked = s.llm.vision
+  $('#s-seed').checked = s.pipeline.seedFromRoute === true
+  $('#s-hide-names').checked = s.privacy?.hideNames === true
+  $('#s-datadir').textContent = state.configDir
+  $('#r-enabled').checked = s.reviewer.enabled
+  $('#r-model').value = s.reviewer.model
+  $('#f-enabled').checked = s.fallback.enabled
+  $('#f-model').value = s.fallback.model
+  $('#f-cloud').checked = s.fallback.cloudOk === true
+  $('#p-tol').value = s.pipeline.defaultTolerance ?? ''
+  $('#p-maxtri').value = s.pipeline.maxTriangles
+  $('#p-holes').value = s.pipeline.fillHolesUnderMm
+  $('#p-islands').checked = s.pipeline.removeIslands
+  $('#p-markers').checked = s.pipeline.removeMarkers !== false
+  $('#p-stl').checked = s.pipeline.exportStl
+  $('#p-3mf').checked = s.pipeline.export3mf !== false
+  $('#p-frame').checked = s.pipeline.keepScanFrame === true
+  // The person's own AI agent over the app's MCP server: how to add it, worked out by the service for this install.
+  $('#s-agent-cmd').textContent = state.mcp?.claudeCode ?? ''
+  $('#s-agent-json').textContent = state.mcp?.desktop ?? ''
+  $('#s-agent-default').checked = s.pipeline.ownAgent === true
+  $('#p-clear').value = s.pipeline.printClearanceMm ?? 0.15
+  fillChoices(s)
+  $('#e-show').checked = s.engine.showWindow
+  $('#e-browser').value = s.engine.browserPath
+  $('#e-browser-wrap').hidden = desktop
+  $('#i-enabled').checked = s.inbox.enabled
+  $('#i-folder').value = s.inbox.folder
+  $('#i-folder').placeholder = state.inbox.folder
+  $('#i-browse').hidden = !window.scan2cad?.pickFolder
+  $('#i-results').value = s.inbox.results ?? ''
+  $('#i-results-browse').hidden = !window.scan2cad?.pickFolder
+  $('#i-close').value = s.ui?.onClose ?? 'ask'
+  $('#i-close-wrap').hidden = !desktop
+  $('#s-mouse').innerHTML = Object.entries(MOUSE_STYLES).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join('')
+  $('#s-mouse').value = mouseStyle()
+  showMouseStyle()
+  $('#s-test-out').textContent = ''
+  $('#r-test-out').textContent = ''
+  $('#e-msg').textContent = ''
+  $('#s-saved').textContent = ''
+  showProviderFields()
+  syncUseLlm()
+  fillLanguages()
+  fillBrand()
+  fillCleanup()
+  fillUpdates()
+  setTab(tab)
+  snapshot = collectSettings()
+  if (!dlg.open) dlg.showModal()
+}
+/** "Use an AI model" off: the provider, key, model and the like stay as set, quiet, until it is on again (PLAN UX-9). */
+function syncUseLlm() {
+  const on = $('#s-usellm').checked
+  for (const el of [$('#s-provider').closest('label'), $('#s-local'), $('#s-cloud'), $('#s-vision').closest('label'), $('#s-seed').closest('label'), $('#s-steps').closest('.two'), $('#f-wrap'), $('#s-test').closest('.row')]) if (el) el.inert = !on
+}
+$('#s-usellm').addEventListener('change', syncUseLlm)
+
+// Settings → Inbox → Browse… (desktop, PLAN UX-6): the system's folder picker.
+// Settings → Inbox → the results folder's Browse… (desktop).
+$('#i-results-browse').onclick = async () => {
+  const f = await window.scan2cad?.pickFolder?.($('#i-results').value.trim() || $('#i-folder').value.trim() || state.inbox.folder)
+  if (!f) return
+  $('#i-results').value = f
+  $('#i-results').dispatchEvent(new Event('input', { bubbles: true }))
+}
+$('#i-browse').onclick = async () => {
+  const f = await window.scan2cad?.pickFolder?.($('#i-folder').value.trim() || state.inbox.folder)
+  if (!f) return
+  $('#i-folder').value = f
+  $('#i-folder').dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+// Back to defaults (PLAN UX-9): every setting as the app came, but keys, the model chosen, the inbox, presets, the
+// report's name and logo, the language and the level. Asked first; applied at once.
+$('#s-defaults').onclick = async () => {
+  if (!(await ask(t('Put the settings back as the app came? Your keys, the AI model chosen, the inbox, your presets, the report’s name and logo and the language stay as they are.'), { ok: t('Back to defaults'), danger: true }))) return
+  try {
+    await api('/api/settings/reset', { method: 'POST' })
+    await refresh()
+    openSettings(document.querySelector('.tabs button.on')?.dataset.tab ?? 'model')
+    notify(t('The settings are back to their defaults.'))
+  } catch (err) {
+    fail(err)
+  }
+}
+
+export function setTab(tab) {
+  document.querySelectorAll('.tabs button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.tab === tab)
+    b.setAttribute('aria-selected', String(b.dataset.tab === tab))
+  })
+  document.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab))
+  if (tab === 'storage') loadStorage()
+  if (tab === 'printers') loadPrinters()
+  if (tab === 'updates') loadUpdates()
+}
+document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)))
+$('#s-provider').onchange = showProviderFields
+$('#btn-settings').onclick = () => openSettings()
+
+const dirty = () => snapshot && JSON.stringify(collectSettings()) !== JSON.stringify(snapshot)
+export async function closeSettings() {
+  if (dirty() && !(await ask(t('Close without saving your changes?'), { ok: t('Discard changes') }))) return
+  dlg.close()
+}
+$('#s-close').onclick = closeSettings
+$('#s-cancel').onclick = closeSettings
+dlg.addEventListener('cancel', (e) => {
+  e.preventDefault()
+  closeSettings()
+})
+
+// The language, beside Settings' title: each in its own words; Automatic follows
+// this computer. Saved with the rest, and the page shown again in it.
+function fillLanguages() {
+  const chosen = state.settings.ui?.language ?? 'auto'
+  const own = LANGUAGES.find((l) => l.code === pickLanguage('auto', navigator.languages))
+  $('#s-lang').innerHTML =
+    `<option value="auto">${esc(t('Automatic ({language})', { language: own.name }))}</option>` +
+    LANGUAGES.map((l) => `<option value="${l.code}" lang="${l.code}">${esc(l.name)}</option>`).join('')
+  $('#s-lang').value = chosen
+}
+
+export function collectSettings() {
+  const prov = $('#s-provider').value
+  const patch = {
+    llm: { provider: prov, maxSteps: Number($('#s-steps').value), maxCostUsd: $('#s-spend').value === '' ? 5 : Number($('#s-spend').value), effort: $('#s-effort').value, vision: $('#s-vision').checked },
+    reviewer: { enabled: $('#r-enabled').checked, provider: $('#r-provider').value, model: $('#r-model').value.trim() },
+    fallback: { enabled: $('#f-enabled').checked, provider: $('#f-provider').value, model: $('#f-model').value.trim(), cloudOk: $('#f-cloud').checked },
+    pipeline: {
+      useLlm: $('#s-usellm').checked,
+      defaultTolerance: Number($('#p-tol').value) > 0 ? Number($('#p-tol').value) : null,
+      maxTriangles: Number($('#p-maxtri').value) || 400000,
+      fillHolesUnderMm: Number($('#p-holes').value) || 0,
+      removeIslands: $('#p-islands').checked,
+      removeMarkers: $('#p-markers').checked,
+      exportStl: $('#p-stl').checked,
+      export3mf: $('#p-3mf').checked,
+      keepScanFrame: $('#p-frame').checked,
+      ownAgent: $('#s-agent-default').checked,
+      seedFromRoute: $('#s-seed').checked,
+      printClearanceMm: $('#p-clear').value === '' ? 0.15 : Number($('#p-clear').value),
+    },
+    engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
+    inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim(), results: $('#i-results').value.trim() },
+    ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
+    privacy: { hideNames: $('#s-hide-names').checked },
+    report: { company: $('#b-company').value.trim() },
+    cleanup: cleanupRules(),
+    updates: { check: $('#u-check').checked, feed: $('#u-feed').value.trim(), channel: $('#u-channel').value },
+    keys: { [prov]: { apiKey: $('#s-key').value, baseUrl: $('#s-base').value.trim() } },
+  }
+  if (!state.providers[prov]?.local) patch.llm.model = $('#s-model').value.trim()
+  else if (prov !== state.settings.llm.provider) patch.llm.model = ''
+  return settingsPatch(patch)
+}
+// Settings › AI model: the command and the Claude Desktop entry for the person's own AI agent, copied.
+for (const b of document.querySelectorAll('#s-agent [data-copy]')) {
+  b.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($(`#${b.dataset.copy}`).textContent)
+      notify(t('Copied.'))
+    } catch (err) {
+      fail(err)
+    }
+  })
+}
+/**
+ * A keyed provider's address changed with no key typed beside it: the service sends a key only to the address it
+ * was saved for, so the saved one would be dropped (PLAN SEC-2). Asked first: change the address, or keep the old one.
+ */
+async function confirmKeyAddress(patch) {
+  for (const [prov, v] of Object.entries(patch.keys ?? {})) {
+    const k = state.settings.keys?.[prov]
+    const p = state.providers[prov]
+    if (!k || !p || !v || !('baseUrl' in v) || (typeof v.apiKey === 'string' && v.apiKey.trim())) continue
+    if (!(k.hasKey && k.storage !== 'env') && k.storage !== 'locked') continue
+    const norm = (u) => String(u || p.baseUrl || '').trim().replace(/\/+$/, '')
+    if (norm(v.baseUrl) === norm(k.baseUrl)) continue
+    let host = norm(v.baseUrl)
+    try {
+      host = new URL(host).host
+    } catch {
+      /* not an address: the service says so */
+    }
+    const change = await ask(t('{provider} will be reached at {address}. A key is sent only to the address it was saved for, so the saved key is removed: paste the key for the new address.', { provider: p.label, address: host }), {
+      ok: t('Change the address'),
+      cancel: t('Keep the old address'),
+    })
+    if (!change) {
+      v.baseUrl = k.baseUrl
+      $('#s-base').value = k.baseUrl
+    }
+  }
+}
+/** Said after a save that dropped a key for a changed address (the service's keyDropped); null when none was. */
+const keyDroppedText = (view) => (view?.keyDropped ? t('The key for {provider} was removed with its old address: paste the key for the new one.', { provider: state.providers[view.keyDropped.provider]?.label ?? view.keyDropped.provider }) : null)
+
+/**
+ * The inbox switched on, or moved, to a folder that already holds scans (PLAN COST-3): each would be a run at once,
+ * a paid one with a cloud model. Asked first, with what it would cost: build them all now, or only the scans saved
+ * there from now on (the safe answer, and Esc's).
+ */
+async function confirmInboxScans(patch) {
+  const was = state.settings.inbox
+  const now = patch.inbox
+  if (!now?.enabled || (was.enabled && (now.folder || '') === (was.folder || ''))) return
+  let n
+  let c = null
+  try {
+    n = (await api(`/api/inbox/waiting?${now.folder ? `folder=${encodeURIComponent(now.folder)}` : 'default'}`)).scans
+    if (n) c = await api('/api/cost')
+  } catch {
+    return
+  }
+  if (!n) return
+  const model = c?.model || t('the model')
+  const paid = c && !['none', 'local'].includes(c.part.basis)
+  const cost = !paid ? t('Built now, they run one after another.') : c.part.usd != null ? t('Built now, they would cost about {cost} with {model}.', { cost: `$${(c.part.usd * n).toFixed(2)}`, model }) : t('Built now, each would be a paid run with {model}, its cost not known.', { model })
+  const all = await ask(`${tn(n, 'The inbox folder already holds {n} scan.', 'The inbox folder already holds {n} scans.')} ${cost} ${t('Build them now, or only the scans saved there from now on?')}`, {
+    ok: tn(n, 'Build it now', 'Build all {n} now'),
+    cancel: t('Only new scans'),
+    safe: true,
+  })
+  if (!all) patch.inboxFromNow = true
+}
+
+async function saveSettings() {
+  const patch = collectSettings()
+  const relang = patch.ui.language !== (state.settings.ui?.language ?? 'auto')
+  // The own-agent default changed: the next scan's box follows it now, not on the next start.
+  if (patch.pipeline.ownAgent !== (state.settings.pipeline?.ownAgent === true)) $('#next-agent').checked = patch.pipeline.ownAgent
+  await confirmKeyAddress(patch)
+  await confirmInboxScans(patch)
+  const view = await api('/api/settings', { method: 'POST', body: JSON.stringify(patch) })
+  if (patch.pipeline.useLlm) {
+    try {
+      localStorage.removeItem('skipModel')
+    } catch {
+      /* nothing kept */
+    }
+  }
+  if (relang) return location.reload()
+  await refresh()
+  applyMouseStyle()
+  $('#s-key').value = ''
+  showProviderFields()
+  snapshot = collectSettings()
+  loadUpdates().catch(() => {})
+  if (detail) trackChanges()
+  return view
+}
+$('#s-save').onclick = async () => {
+  try {
+    const view = await saveSettings()
+    dlg.close()
+    notify(keyDroppedText(view) ?? t('Saved'))
+  } catch (e) {
+    $('#s-saved').textContent = e.message
+  }
+}
+/** Save part of the settings: what one button needs, the rest left as typed. */
+export async function savePart(pick) {
+  const now = collectSettings()
+  const part = pick(now)
+  await confirmKeyAddress(part)
+  const view = await api('/api/settings', { method: 'POST', body: JSON.stringify(part) })
+  const dropped = keyDroppedText(view)
+  if (dropped) notify(dropped)
+  for (const k of Object.keys(part)) snapshot[k] = now[k]
+  if (part.keys) {
+    $('#s-key').value = ''
+    snapshot.keys = collectSettings().keys
+    setState(await api('/api/state'))
+    $('#s-key-state').textContent = keyState(state.settings.keys[$('#s-provider').value], state.providers[$('#s-provider').value])
+  }
+}
+
+// The model pickers: a search box over a scrollable list in the page. Picking a
+// model fills the model box; the box still takes any id typed by hand.
+const pickers = {}
+function makePicker(prefix) {
+  const p = { models: [], input: $(`#${prefix}-model`), box: $(`#${prefix}-picker`), filter: $(`#${prefix}-models-filter`), list: $(`#${prefix}-models`), note: $(`#${prefix}-models-note`) }
+  const option = (m) => {
+    const extra = [m.vision ? t('images') : '', m.context ? `${Math.round(m.context / 1000)}k` : '', m.price && Number.isFinite(m.price.input) ? t('${input}/${output} per M', { input: m.price.input.toFixed(2), output: m.price.output.toFixed(2) }) : ''].filter(Boolean).join(' · ')
+    return `<option value="${esc(m.id)}"${m.id === p.input.value.trim() ? ' selected' : ''}>${esc(m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id)}${extra ? ` (${esc(extra)})` : ''}</option>`
+  }
+  p.render = () => {
+    const q = p.filter.value.trim().toLowerCase()
+    const shown = q ? p.models.filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(q)) : p.models
+    const { suggested, rest } = frontierFirst(shown)
+    p.list.innerHTML = suggested.length
+      ? `<optgroup label="${esc(t('Suggested: frontier models'))}">${suggested.map(option).join('')}</optgroup><optgroup label="${esc(t('All models'))}">${rest.map(option).join('')}</optgroup>`
+      : rest.map(option).join('')
+    const found = [...new Set(p.models.filter(frontierOf).map((m) => frontierOf(m).label))]
+    const hint = found.length
+      ? ` · ${t('suggested: {models}', { models: found.join(', ') })}`
+      : ` · ${t('no frontier model in this list ({models} do this best)', { models: FRONTIER.map((f) => f.label).join(', ') })}`
+    p.note.textContent = (q ? tn(p.models.length, '{shown} of {n} model that can use tools', '{shown} of {n} models that can use tools', { shown: shown.length }) : tn(p.models.length, '{n} model that can use tools', '{n} models that can use tools')) + hint
+  }
+  p.filter.oninput = p.render
+  // Arrow down from the search box goes into the list.
+  p.filter.onkeydown = (e) => {
+    if (e.key === 'ArrowDown' && p.list.options.length) {
+      e.preventDefault()
+      p.list.focus()
+      if (p.list.selectedIndex < 0) p.list.selectedIndex = 0
+      p.input.value = p.list.value
+    }
+  }
+  p.list.onchange = () => (p.input.value = p.list.value)
+  p.list.ondblclick = () => {
+    p.input.value = p.list.value
+    p.box.hidden = true
+  }
+  p.load = async (provider) => {
+    p.note.textContent = t('Loading…')
+    try {
+      const { models } = await api(`/api/models?provider=${provider}`)
+      p.models = models.filter((m) => m.tools !== false)
+      p.filter.value = ''
+      p.box.hidden = !p.models.length
+      p.render()
+      if (p.models.length) p.filter.focus()
+    } catch (err) {
+      p.box.hidden = true
+      p.note.textContent = err.message
+    }
+  }
+  pickers[prefix] = p
+  return p
+}
+makePicker('s')
+makePicker('r')
+// Listing a provider's models needs its key: that, and nothing else, is saved first.
+$('#s-load-models').onclick = async () => {
+  try {
+    await savePart((s) => ({ keys: s.keys }))
+  } catch (err) {
+    pickers.s.note.textContent = err.message
+    return
+  }
+  pickers.s.load($('#s-provider').value)
+}
+$('#r-load-models').onclick = () => pickers.r.load($('#r-provider').value)
+$('#s-test').onclick = async () => {
+  try {
+    await saveSettings()
+  } catch (err) {
+    $('#s-test-out').textContent = err.message
+    return
+  }
+  $('#s-test-out').textContent = t('Testing…')
+  try {
+    const r = await api('/api/test-llm', { method: 'POST', body: JSON.stringify({ which: 'llm' }) })
+    $('#s-test-out').textContent = r.ok ? t('OK: {model} can call tools', { model: r.model }) : t('The model answered but did not call the tool: {text}', { text: r.text })
+  } catch (err) {
+    $('#s-test-out').textContent = err.message
+  }
+}
+$('#r-provider').onchange = () => {
+  pickers.r.box.hidden = true
+  pickers.r.note.textContent = ''
+}
+$('#r-test').onclick = async () => {
+  try {
+    await saveSettings()
+  } catch (err) {
+    $('#r-test-out').textContent = err.message
+    return
+  }
+  $('#r-test-out').textContent = t('Testing…')
+  try {
+    const r = await api('/api/test-llm', { method: 'POST', body: JSON.stringify({ which: 'reviewer' }) })
+    $('#r-test-out').textContent = r.ok ? t('OK: {model}', { model: r.model }) : t('Answered without the tool: {text}', { text: r.text })
+  } catch (err) {
+    $('#r-test-out').textContent = err.message
+  }
+}
+$('#f-test').onclick = async () => {
+  try {
+    await saveSettings()
+  } catch (err) {
+    $('#f-test-out').textContent = err.message
+    return
+  }
+  $('#f-test-out').textContent = t('Testing…')
+  try {
+    const r = await api('/api/test-llm', { method: 'POST', body: JSON.stringify({ which: 'fallback' }) })
+    $('#f-test-out').textContent = r.ok ? t('OK: {model}', { model: r.model }) : t('Answered without the tool: {text}', { text: r.text })
+  } catch (err) {
+    $('#f-test-out').textContent = err.message
+  }
+}
+$('#e-restart').onclick = async () => {
+  $('#e-msg').textContent = t('Restarting…')
+  try {
+    await savePart((s) => ({ engine: s.engine }))
+    await api('/api/engine/stop', { method: 'POST' })
+    await api('/api/engine/start', { method: 'POST', body: '{}' })
+    $('#e-msg').textContent = t('Running')
+  } catch (err) {
+    $('#e-msg').textContent = err.message
+  }
+  refresh()
+}

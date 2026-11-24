@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The feature tree: the part's numbers, changed here or asked for in words, and
+// built again from them.
+
+import { $, FINISHED, api, detail, esc, state } from './core.js'
+import { mark, t, tn } from '../i18n.js'
+import { liveChanged, liveEnded, liveShown } from '../live.js'
+import { openSketch } from '../sketcher.js'
+import { dimensionStep } from '../sketchmath.js'
+import { ask } from '../ui.js'
+import { showAddFeature } from './pointing.js'
+import { openSettings } from './settings.js'
+import { syncTabs, tabAvail } from './tabs.js'
+
+// The feature tree: the part's numbers — parameters, each feature's
+// key number, the sketches' dimensions — changed here and rebuilt by the job.
+export let tree = null // { key, jobId, data }
+const KIND_WORDS = { boolean: mark('combine'), extract: mark('block'), cutPlane: mark('cut'), deleteFace: mark('delete face'), moveFace: mark('move face'), moveBody: mark('move body'), offsetBody: mark('offset'), network: mark('freeform') }
+/** The sketches changed in the sketch editor and not yet made: their steps, by the sketch's id. */
+export const sketchEdits = new Map()
+
+function fieldInput({ type, id, sketch, value, number }) {
+  const attrs = `data-type="${type}" data-id="${id}"${sketch !== undefined ? ` data-sketch="${sketch}"` : ''} data-orig="${esc(value)}" value="${esc(value)}"`
+  return number
+    ? `<input type="number" step="any" class="num" ${attrs} aria-label="${esc(number)}">`
+    : `<input type="text" class="expr" spellcheck="false" ${attrs} aria-label="${esc(t('expression'))}">`
+}
+
+function renderTree(job, data) {
+  const tr = data.tree
+  const provenanceOf = new Map((detail?.result?.provenance?.byFeature ?? []).map((g) => [g.feature, g]))
+  $('#t-error').hidden = true
+  $('#t-params').innerHTML = tr.parameters.length
+    ? `<div class="params"><b class="small">${esc(t('Parameters'))}</b><ul class="params-list">${tr.parameters
+        .map(
+          (p) =>
+            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${esc(p.drives.length ? t('drives {what}', { what: p.drives.join(', ') }) : t('drives nothing'))}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression })}<span class="dim small">= ${p.value ?? '?'} ${esc(p.unit ?? '')}</span></span></li>`,
+        )
+        .join('')}</ul></div>`
+    : ''
+  const number = (f, label) =>
+    f.editable
+      ? `${fieldInput({ ...f, value: f.value, number: label })} ${esc(f.unit)}`
+      : `<span class="driven" title="${esc(t('Follows this expression: change its parameter'))}">= ${esc(f.expr ?? '')}</span> ${esc(f.value)} ${esc(f.unit)}`
+  $('#t-features').innerHTML = tr.features
+    .map((f) => {
+      const status = f.status === 'ok' ? '' : `<span class="pill ${f.status === 'failed' ? 'bad' : 'warn'}">${esc(f.status)}</span>`
+      // Where its faces come from (provenance.js): measured, partial, inferred.
+      const pv = provenanceOf.get(f.name)
+      const prov = pv
+        ? `<span class="prov ${pv.inferredPct >= 50 ? 'inf' : pv.backedPct >= 80 ? 'meas' : 'part'}" title="${esc(tn(pv.faces, '{n} face: {measured} measured, {partial} partial, {inferred} inferred', '{n} faces: {measured} measured, {partial} partial, {inferred} inferred', { measured: pv.measured, partial: pv.partial, inferred: pv.inferred }))}">${esc(
+            pv.backedPct >= 80 && pv.inferredPct < 20
+              ? t('measured {pct} %', { pct: Math.round(pv.backedPct) })
+              : pv.inferredPct >= 50
+                ? t('inferred {pct} %', { pct: Math.round(pv.inferredPct) })
+                : t('partly measured: {backed} % within ±T, {inferred} % no scan', { backed: Math.round(pv.backedPct), inferred: Math.round(pv.inferredPct) }),
+          )}</span>`
+        : ''
+      const value = f.value !== undefined ? `<span class="fval"><span class="dim small">${esc(f.label)}</span> ${number({ type: 'feature', id: f.id, ...f }, `${f.name} ${f.label}`)}</span>` : ''
+      const dims = f.dimensions?.length
+        ? `<ul class="dims">${f.dimensions
+            .map((d) => `<li><span>${esc(d.label)}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${d.label}`)}</span></li>`)
+            .join('')}</ul>`
+        : ''
+      const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}">${esc(t('Edit the sketch'))}</button></span>` : ''
+      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ? t(KIND_WORDS[f.kind]) : f.kind)}</span>${status}${prov}${value}${draw}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
+    })
+    .join('')
+  const edits = data.edits ?? []
+  $('#t-history-wrap').hidden = !edits.length && !data.canRevert
+  $('#t-history').innerHTML = edits
+    .map((e) => {
+      const when = `<time class="dim">${new Date(e.at).toLocaleString()}</time>`
+      if (!e.instruction) return `<li>${when} — ${esc(e.changes.join('; '))}</li>`
+      const turns = e.usage ? ` · ${tn(e.usage.turns, '{n} turn', '{n} turns')}${e.usage.costKnown && e.usage.cost ? ` · $${e.usage.cost.toFixed(2)}` : ''}` : ''
+      return `<li>${when} — ${esc(t('asked “{instruction}”', { instruction: e.instruction }))}: ${esc(e.changes.join('; '))}${e.status !== 'met' ? ` <span class="pill warn">${esc(t('not fully made'))}</span>` : ''} <span class="dim">(${esc(e.model ?? '')}${esc(turns)})</span></li>`
+    })
+    .join('')
+  $('#t-revert').hidden = !data.canRevert
+  const fields = tr.parameters.length + tr.features.filter((f) => f.editable).length + tr.features.reduce((n, f) => n + (f.dimensions?.filter((d) => d.editable).length ?? 0), 0)
+  tree.fields = fields
+  tabAvail.features = (tr.features.length > 0 || tr.parameters.length > 0) && !detail?.job?.result?.inspect
+  syncTabs()
+  trackChanges()
+}
+
+/** The fields changed from what the part was built with, as edits. */
+export function treeEdits() {
+  const numbers = [...document.querySelectorAll('#d-tree input[data-type]')]
+    // A sketch changed in the editor has its dimensions there.
+    .filter((i) => i.value.trim() !== i.dataset.orig && !(i.dataset.type === 'dimension' && sketchEdits.has(Number(i.dataset.sketch))))
+    .map((i) => {
+      const id = Number(i.dataset.id)
+      if (i.dataset.type === 'parameter') return { type: 'parameter', id, expression: i.value.trim() }
+      if (i.dataset.type === 'feature') return { type: 'feature', id, value: Number(i.value) }
+      return { type: 'dimension', sketch: Number(i.dataset.sketch), id, value: Number(i.value) }
+    })
+  return [...numbers, ...[...sketchEdits].map(([sketch, ops]) => ({ type: 'sketch', sketch, ops }))]
+}
+
+export function trackChanges() {
+  for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.classList.toggle('changed', i.value.trim() !== i.dataset.orig)
+  const n = treeEdits().length
+  const busy = tree?.busy
+  $('#t-apply').disabled = busy || n === 0
+  $('#t-try').disabled = busy || n === 0
+  $('#t-try').hidden = $('#t-live').checked
+  $('#t-discard').hidden = busy || n === 0
+  $('#t-revert').disabled = busy
+  for (const i of document.querySelectorAll('#d-tree input')) i.disabled = busy || (i.dataset.type === 'dimension' && sketchEdits.has(Number(i.dataset.sketch)))
+  for (const row of document.querySelectorAll('[data-sk-row]')) {
+    const steps = sketchEdits.get(Number(row.dataset.skRow))?.length ?? 0
+    const [pill, back, open] = row.children
+    pill.hidden = back.hidden = !steps
+    pill.textContent = steps ? tn(steps, '{n} change in the sketch', '{n} changes in the sketch') : ''
+    back.disabled = open.disabled = Boolean(busy)
+  }
+  showAddFeature()
+  // Asking for a change in words: only with an AI model set up; without one, the way to set one up.
+  const llm = state?.settings?.llm
+  const hasModel = Boolean(state?.settings?.pipeline?.useLlm && llm?.model)
+  $('#t-ask').disabled = busy || !hasModel
+  $('#t-ask-go').hidden = !hasModel
+  $('#t-ask-go').disabled = busy || !$('#t-ask').value.trim()
+  $('#t-ask-setup').hidden = hasModel
+  $('#t-ask-model').textContent = !hasModel
+    ? ''
+    : busy && tree?.asking
+      ? t('The AI model is making your change…')
+      : t('The AI model ({model}) makes it, checks it against the scan and exports the part again. Back to the part as built undoes it.', { model: llm.model })
+  $('#t-note').textContent = busy
+    ? tree?.asking
+      ? t('The AI model is making your change…')
+      : tree?.trying
+        ? t('Trying your change against the scan: nothing is kept…')
+        : t('Rebuilding the part with your changes…')
+    : n
+      ? tn(n, '{n} change: rebuilding exports the STEP and STL again and measures the part against the scan.', '{n} changes: rebuilding exports the STEP and STL again and measures the part against the scan.')
+      : tree?.fields
+        ? t('Change a number, then rebuild.')
+        : t('Nothing here has a number to change.')
+}
+
+export async function showTree(job) {
+  const busy = (job.status === 'running' || job.status === 'queued') && ['edit', 'try', 'revert', 'instruction', 'model', 'review', 'export', 'verify', 'report', 'engine', 'open'].includes(job.stage) && tree?.jobId === job.id
+  if (busy) {
+    tree.busy = true
+    if (['instruction', 'model'].includes(job.stage)) tree.asking = true
+    trackChanges()
+    return
+  }
+  if (!FINISHED.includes(job.status)) {
+    tabAvail.features = false
+    tree = null
+    syncTabs()
+    liveShown(null)
+    return
+  }
+  const key = `${job.id}/${job.finished}`
+  if (tree?.key === key) return
+  // Another part, or this one as changed: what was drawn on the last is made, or let go. A change refused keeps it, to be put right.
+  if (tree?.jobId !== job.id || !job.error) sketchEdits.clear()
+  if (tree?.jobId !== job.id) liveShown(null)
+  tree = { key, jobId: job.id, busy: false }
+  let data
+  try {
+    data = await api(`/api/jobs/${job.id}/model`)
+  } catch (err) {
+    if (tree?.key !== key) return
+    $('#t-params').innerHTML = ''
+    $('#t-features').innerHTML = ''
+    $('#t-history-wrap').hidden = true
+    $('#t-revert').hidden = true
+    tree.fields = 0
+    tabAvail.features = false
+    syncTabs()
+    trackChanges()
+    $('#t-note').textContent = err.message
+    return
+  }
+  if (tree?.key !== key) return
+  tree.data = data
+  renderTree(job, data)
+  liveShown(job.id)
+}
+
+$('#d-tree').addEventListener('input', (e) => {
+  if (!e.target.matches('input[data-type]')) return
+  trackChanges()
+  liveChanged()
+})
+$('#t-discard').onclick = () => {
+  for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
+  sketchEdits.clear()
+  trackChanges()
+  liveChanged()
+}
+// A sketch drawn on (ROADMAP C4; sketcher.js): its steps kept here with the numbers changed, until Update the part.
+$('#t-features').addEventListener('click', (e) => {
+  const open = e.target.closest('[data-sk-open]')
+  const back = e.target.closest('[data-sk-back]')
+  if (back) {
+    sketchEdits.delete(Number(back.dataset.skBack))
+    trackChanges()
+    liveChanged()
+  }
+  if (!open || !tree?.data) return
+  const id = Number(open.dataset.skOpen)
+  const f = tree.data.tree.features.find((x) => x.id === id)
+  const ops = sketchEdits.get(id) ?? []
+  // Dimensions typed in the list go in with it, as its first steps.
+  const typed = ops.length ? [] : [...document.querySelectorAll(`#d-tree input[data-type="dimension"][data-sketch="${id}"]`)].filter((i) => i.value.trim() !== i.dataset.orig && Number(i.value) > 0)
+  openSketch({ job: tree.jobId, sketch: id, name: f.name, T: detail?.result?.tolerance?.T ?? 0.1, ops, first: typed.flatMap((i) => (f.dimensions.find((d) => d.id === Number(i.dataset.id))?.relation ? [dimensionStep(f.dimensions.find((d) => d.id === Number(i.dataset.id)).relation, Number(i.value))] : [])) })
+})
+export async function sendTree(body, errorBox = '#t-error') {
+  const jobId = tree?.jobId
+  if (!jobId) return
+  $(errorBox).hidden = true
+  try {
+    await api(`/api/jobs/${jobId}/model`, { method: 'POST', body: JSON.stringify(body) })
+    tree.busy = true
+    tree.trying = body.preview === true
+    // The change takes the engine: the live view ends with it, and comes back with the part as changed.
+    liveEnded()
+    trackChanges()
+  } catch (err) {
+    $(errorBox).textContent = err.message
+    $(errorBox).hidden = false
+  }
+}
+$('#t-apply').onclick = () => sendTree({ edits: treeEdits() })
+// Tried first (ROADMAP C2; server pipeline.js runEdit preview): the change made on the saved part, measured against the
+// scan, and nothing kept — its effect said, then made or left.
+$('#t-try').onclick = () => sendTree({ edits: treeEdits(), preview: true })
+let triedLeft = null
+export function showTried(job) {
+  const p = job?.preview
+  const running = ['running', 'queued'].includes(job?.status)
+  // A try ends with the part as it was: the tree, busy while it ran, is free again.
+  if (p && !running && tree?.busy && tree.jobId === job.id) {
+    tree.busy = false
+    tree.trying = false
+    trackChanges()
+  }
+  const show = Boolean(p) && !running && triedLeft !== p.at
+  $('#t-tried').hidden = !show
+  if (!show) return
+  const pct = (x) => (x == null ? '?' : x)
+  $('#t-tried-text').textContent = p.broken
+    ? t('This change cannot be made: {why}', { why: p.broken.map((b) => `${b.name} (${b.message})`).join('; ') })
+    : !p.solid
+    ? t('Tried: after this change the part is no closed solid. Nothing was kept.')
+    : t('Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.', { before: pct(p.before?.withinT), after: pct(p.after?.withinT), T: p.T, changes: (p.changes ?? []).join('; ') })
+  $('#t-tried-make').hidden = !p.solid
+}
+$('#t-tried-make').onclick = () => {
+  const p = detail?.job?.preview
+  if (p?.edits) sendTree({ edits: p.edits })
+}
+$('#t-tried-leave').onclick = () => {
+  triedLeft = detail?.job?.preview?.at ?? null
+  $('#t-tried').hidden = true
+}
+$('#t-ask').addEventListener('input', () => trackChanges())
+$('#t-ask-go').onclick = async () => {
+  const instruction = $('#t-ask').value.trim()
+  if (!instruction) return
+  tree.asking = true
+  await sendTree({ instruction }, '#t-ask-error')
+  if (tree?.busy) $('#t-ask').value = ''
+  else tree.asking = false
+}
+$('#t-ask-choose').onclick = () => openSettings('model')
+$('#t-revert').onclick = async () => {
+  if (await ask(t('Go back to the part as it was first built? Your changes to it are undone, and the STEP and STL are exported again.'))) sendTree({ revert: true }, '#t-ask-error')
+}

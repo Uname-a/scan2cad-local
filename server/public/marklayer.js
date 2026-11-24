@@ -2,7 +2,7 @@
 // The brush and the lasso in the 3D view (ROADMAP B4): the scan's points drawn
 // as a shaded surface, the marked ones in red, and the pointer marking them or
 // taking marks back. Which points a stroke takes is worked out in marks.js;
-// the page's controls are in app.js. The left button (or one finger, or a pen)
+// the page's controls are in tools/brush.js. The left button (or one finger, or a pen)
 // marks; the other buttons move the view as they always do.
 
 import * as THREE from 'three'

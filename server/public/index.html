@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
-<!-- Two levels of detail (app.js setLevel): Simple shows the part, its files and
+<!-- Two levels of detail (app/level.js setLevel): Simple shows the part, its files and
      asking for a change; Engineer adds every tool. An element marked .eng is
      the engineer's alone, .simple-only the other way round. -->
 <html lang="en">
@@ -101,7 +101,7 @@
     <p class="cost-line small" id="cost-line" role="status" hidden></p>
     <div class="inbox dim small eng" id="inbox-line"></div>
     <p class="damaged" id="settings-damaged" role="alert" hidden></p>
-    <!-- The queue, when there is one: what builds, what waits, and holding it (app.js renderQueue). -->
+    <!-- The queue, when there is one: what builds, what waits, and holding it (app/queue.js renderQueue). -->
     <div id="q-strip" class="q-strip" role="status" hidden>
       <span class="q-icon" id="q-icon" aria-hidden="true"></span>
       <span class="q-text"><b id="q-title"></b><span id="q-sub" class="q-sub"></span></span>
@@ -255,7 +255,7 @@
             <button type="button" data-tool="hints" class="eng" aria-pressed="false" hidden>Hints</button>
             <button type="button" data-tool="prepare" class="eng" aria-pressed="false" hidden>Prepare</button>
             <button type="button" data-tool="regions" class="eng" aria-pressed="false" hidden>Faces</button>
-            <!-- Simple: one of the engineer's tools opened on its own, the rest of the window left as it is (app.js borrowTool). -->
+            <!-- Simple: one of the engineer's tools opened on its own, the rest of the window left as it is (tools/bar.js borrowTool). -->
             <div class="menu simple-only" id="v-more">
               <button type="button" class="link" aria-haspopup="true" aria-expanded="false">More tools</button>
               <div class="menu-list" hidden>
@@ -801,7 +801,7 @@
   </form>
 </dialog>
 
-<!-- Help › Guide and What's new (ROADMAP C6; app.js GUIDE). -->
+<!-- Help › Guide and What's new (ROADMAP C6; app/guide.js GUIDE). -->
 <dialog id="guide-dlg" class="guide-dlg">
   <form method="dialog">
     <header class="row"><h2 id="guide-title">Guide</h2><button value="close" class="ghost icon" aria-label="Close" style="margin-left: auto">✕</button></header>

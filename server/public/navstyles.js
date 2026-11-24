@@ -2,7 +2,7 @@
 // How the 3D view is moved: the mouse and the keys as in the CAD programs
 // people know, each with that program's own defaults. Plain functions of the
 // buttons and keys held, so they can be checked without a browser; viewer.js
-// and app.js carry them out. Chosen in Settings, 3D view (settings.js
+// and app/view.js carry them out. Chosen in Settings, 3D view (settings.js
 // ui.mouseStyle); Fusion unless chosen.
 //
 // - Fusion: the middle button pans, Shift + middle turns, Ctrl + Shift +

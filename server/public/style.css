@@ -150,7 +150,7 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 @media (max-width: 860px), (max-height: 640px) { .purpose-note { display: none; } }
 .inbox { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .damaged { margin: 0; padding: var(--s2) 10px; font-size: var(--fs-xs); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: var(--radius); word-break: break-word; flex: none; }
-/* The queue strip (app.js renderQueue): building in blue, paused in amber, set for a time in plain. */
+/* The queue strip (app/queue.js renderQueue): building in blue, paused in amber, set for a time in plain. */
 .q-strip { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s2) var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); }
 .q-strip.building { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--soft); }
 .q-strip.paused { border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-soft); }
@@ -252,7 +252,7 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 /* Features → Add a feature: one row, wrapping on a narrow window. */
 .add-feature { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); margin-bottom: var(--s2); }
 .add-feature select { width: auto; }
-/* Simple: an engineer's tool opened from "More tools" shows its button until it is closed (app.js borrowTool). */
+/* Simple: an engineer's tool opened from "More tools" shows its button until it is closed (tools/bar.js borrowTool). */
 body[data-level="simple"] .vtools [data-tool].borrowed:not([hidden]) { display: inline-flex !important; }
 /* A part the built-in route made that fits well: said, with "Improve with an AI model", without a warning's colour. */
 .banner.quiet { border-color: var(--line); background: var(--panel); }

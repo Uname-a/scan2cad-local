@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The part shown: selected, its head, its verdict, and all that is filled in
+// as it changes.
+
+import { $, FINISHED, api, detail, esc, selected, setDetail, setSelected, state } from './core.js'
+import { renderJob as renderRunChoices } from '../choices.js'
+import { t, tn } from '../i18n.js'
+import { closeTool } from '../tools/bar.js'
+import { showHints } from '../tools/hints.js'
+import { showCalipers } from '../tools/measure.js'
+import { showPrepare } from '../tools/prepare.js'
+import { fail, menu, notify } from '../ui.js'
+import { renderVersions } from '../versions.js'
+import { showAssumptions } from './assumptions.js'
+import { diagLinks, renderFiles } from './files.js'
+import { refresh } from './header.js'
+import { addLogLine, mdToHtml } from './log.js'
+import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
+import { renderSteps } from './run.js'
+import { openSettings } from './settings.js'
+import { syncTabs, tabAvail } from './tabs.js'
+import { showTree, showTried } from './tree.js'
+import { showUpload } from './upload.js'
+import { showSections, showViewer } from './view.js'
+import { failureOf, grade, stageWord, statusWord } from './words.js'
+
+// A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
+let picking = 0
+export async function select(id, { keepSide = false } = {}) {
+  const ticket = ++picking
+  const changed = selected !== id
+  setSelected(id)
+  if (sideOpen() && !keepSide) setSideOpen(false)
+  renderJobs()
+  if (changed) {
+    const j = state?.jobs.find((x) => x.id === id)
+    $('#empty').hidden = true
+    $('#detail').hidden = false
+    $('#detail').classList.add('loading')
+    $('#d-name').textContent = j?.name ?? ''
+    $('#d-verdict').className = 'verdict busy'
+    $('#d-verdict').textContent = t('Loading…')
+    $('#pane').scrollTop = 0
+    closeTool()
+  }
+  let d
+  try {
+    d = await api(`/api/jobs/${id}`)
+  } catch (err) {
+    if (ticket === picking) {
+      $('#detail').classList.remove('loading')
+      fail(err)
+    }
+    return
+  }
+  if (ticket !== picking) return
+  setDetail(d)
+  $('#detail').classList.remove('loading')
+  renderDetail()
+}
+
+export function stat(label, value) {
+  return `<div class="stat"><b>${esc(value)}</b><span>${esc(label)}</span></div>`
+}
+
+/** The sentence under the part's name: how it went, in words anyone can read. */
+export function verdictOf(job, result) {
+  const s = job.status
+  if (FINISHED.includes(s)) {
+    const w = result?.review?.withinT
+    const T = result?.tolerance?.T
+    if (w === undefined || T === undefined) return { cls: 'good', text: t('Finished.') }
+    const g = grade(s, w)
+    const vars = { pct: w, T }
+    const iv = result?.inspect?.verdict
+    if (iv) {
+      const ref = { ...vars, file: result.inspect.reference, mark: iv.passPct }
+      return iv.pass ? { cls: 'good', text: t('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: t('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
+    }
+    return {
+      cls: g,
+      text: g === 'good' ? t('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? t('Close: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : t('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),
+    }
+  }
+  if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage) }) }
+  if (s === 'queued') {
+    const q = state.queue
+    if (q?.runAt) return { cls: 'busy', text: t('In line: the queue starts at {time}.', { time: new Date(q.runAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) }
+    if (q?.paused) return { cls: 'busy', text: t('In line: the queue is paused.') }
+    return { cls: 'busy', text: t('In line: it starts when the job before it finishes.') }
+  }
+  if (s === 'paused') return { cls: 'turn', text: t('Paused: its checkpoint is kept. Resume it when you are ready.') }
+  if (s === 'waiting') return { cls: 'turn', text: t('Your turn: check the axes, then build.') }
+  if (s === 'failed') return { cls: 'failed', text: failureOf(job).title }
+  if (s === 'cancelled') return { cls: '', text: t('Cancelled.') }
+  if (s === 'interrupted') return { cls: 'turn', text: t('Stopped when the app closed.') }
+  return { cls: '', text: t('Not started.') }
+}
+menu($('#v-more'))
+menu($('#d-dots'))
+$('#d-folder').onclick = () => detail && window.scan2cad?.openJobFolder(detail.job.id)
+
+/** The head of a job: name, sentence, buttons, bar, banners and steps; drawn again on every live update. */
+export function renderDetailHead() {
+  const job = detail.job
+  const result = detail.result
+  $('#d-name').textContent = job.name
+  showUpload()
+  const v = verdictOf(job, result)
+  $('#d-verdict').className = `verdict ${v.cls}`
+  $('#d-verdict').textContent = v.text
+  $('#d-sub').textContent = `${statusWord(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+  const busy = ['running', 'queued'].includes(job.status)
+  $('#d-progress').hidden = !busy
+  $('#d-bar').style.width = `${job.progress || 2}%`
+  $('#d-cancel').hidden = !busy
+  // Pause a run at its next safe point; asked and not yet paused, Resume calls it off. A queued job moves up or down.
+  $('#d-pause').hidden = !(job.status === 'running' && job.canPause)
+  $('#d-pause').textContent = job.pausing ? t('Resume') : t('Pause')
+  const at = job.status === 'queued' ? (state.queue?.order ?? []).indexOf(job.id) : -1
+  $('#d-up').hidden = at < 1
+  $('#d-down').hidden = at < 0 || at >= state.queue.order.length - 1
+  // A job that starts under an open detail: no Build again, and no Delete while it runs; waiting, the banner builds.
+  $('#d-retry').hidden = busy || job.status === 'waiting'
+  renderRunChoices(job, detail?.result)
+  $('#d-delete').hidden = job.status === 'running'
+  renderVersions(job)
+  // What was sent to the AI model (F9): for a part an AI model has worked on.
+  $('#d-sent').hidden = !(job.usage || job.spent || /agent/.test(job.result?.route ?? ''))
+  $('#d-dots').hidden = [...document.querySelectorAll('#d-dots .menu-list > button')].every((b) => b.hidden)
+  diagLinks(job)
+  $('#d-wait').hidden = job.status !== 'waiting'
+  // A finished part can be edited by hand in Banana Scan's window (desktop); while it is open there, said, with the way back.
+  $('#d-banana').hidden = !(window.scan2cad?.showEngine && FINISHED.includes(job.status) && !state.engineEdit)
+  $('#d-banana-open').hidden = state.engineEdit?.job !== job.id
+  // A part for the person's own AI agent (external.js), queued or not yet past modelling: how to hand it over.
+  $('#d-agent').hidden = !(job.llm?.provider === 'external' && ['queued', 'running'].includes(job.status) && !AGENT_PAST.has(job.stage))
+  // What the agent is doing (service state.agents, external.js): its calls so far and the last one's time; until its first, how to hand the part over.
+  const ag = (state.agents ?? []).find((a) => a.job === job.id)
+  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  $('#d-agent-now').hidden = !ag
+  $('#d-agent-now').textContent = !ag
+    ? ''
+    : ag.calls
+      ? tn(ag.calls, 'Your AI agent is modelling this part: {n} call so far, the last at {time}.', 'Your AI agent is modelling this part: {n} calls so far, the last at {time}.', { time: clock(ag.lastCall) })
+      : t('Ready for your AI agent since {time}: it has made no call yet.', { time: clock(ag.since) })
+  $('#d-agent-ask').hidden = Boolean(ag?.calls)
+  renderFailure(job)
+  renderSteps()
+  // While a run is under way, its activity is the thing to read, at either level.
+  document.querySelector('[data-dtab="activity"]').classList.toggle('eng', FINISHED.includes(job.status))
+  syncTabs()
+  showHints(job)
+  showPrepare(job)
+  showCalipers(job)
+  showTried(job)
+}
+
+function renderFailure(job) {
+  const box = $('#d-fail')
+  box.hidden = job.status !== 'failed'
+  if (box.hidden) return
+  const f = failureOf(job)
+  box.innerHTML = `<b>${esc(f.title)}</b><span>${esc(f.next)}</span>
+    <span class="fail-acts"><button type="button" class="${f.file ? '' : 'primary'}" data-fail="again">${esc(t('Try again'))}</button>${f.engine ? `<button type="button" data-fail="engine">${esc(t('Restart engine'))}</button>` : ''}${f.settings ? `<button type="button" data-fail="settings">${esc(t('Settings'))}</button>` : ''}</span>
+    <details><summary>${esc(t('Details'))}</summary><pre>${esc(job.error ?? '')}</pre></details>`
+}
+$('#d-fail').addEventListener('click', async (e) => {
+  const what = e.target.closest('button[data-fail]')?.dataset.fail
+  if (!what || !detail) return
+  if (what === 'settings') return openSettings('model')
+  // A run the provider refused the key of kept its checkpoint (AUDIT Q4): trying again picks up there.
+  if (what === 'again' && (detail.job.interrupted?.keyRefused || detail.job.interrupted?.keyMissing)) {
+    return api(`/api/jobs/${detail.job.id}/resume`, { method: 'POST' })
+      .then(() => select(detail.job.id))
+      .catch(fail)
+  }
+  if (what === 'engine') {
+    const b = e.target.closest('button')
+    b.disabled = true
+    b.textContent = t('Restarting…')
+    try {
+      await api('/api/engine/stop', { method: 'POST' })
+      await api('/api/engine/start', { method: 'POST', body: '{}' })
+      notify(t('The engine is running again.'))
+    } catch (err) {
+      fail(err)
+    }
+    b.disabled = false
+    b.textContent = t('Restart engine')
+    return refresh()
+  }
+  api(`/api/jobs/${detail.job.id}/start`, { method: 'POST' })
+    .then(() => select(detail.job.id))
+    .catch(fail)
+})
+
+/** A side of the part as the scan advice names it (scanadvice.js SIDES): "the −Z side". */
+function sideName(side) {
+  return /^[-+][xyz]$/.test(side) ? t('the {axis} side', { axis: `${side[0] === '-' ? '−' : '+'}${side[1].toUpperCase()}` }) : side
+}
+
+/** One piece of scanning advice (scanadvice.js) in words: what the scan shows, its likely cause, what helps. */
+function adviceHtml(a) {
+  if (a.kind === 'noisy') {
+    const what = tn(a.faces, '{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.', '{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan.', { sigma: a.sigma, rest: a.rest })
+    const help = a.sprayed ? t('The part was sprayed: a second light coat, or scanning closer and slower, may help.') : t("Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.")
+    return `<li>${esc(what)} ${esc(help)}${a.sprayed ? '' : ` <button type="button" class="link" id="d-advice-spray">${esc(t('Set the spray for the next scan'))}</button>`}</li>`
+  }
+  if (a.kind === 'missing') {
+    const what = t('{pct} % of the part has no scan near it: the model filled it in.', { pct: a.pct })
+    const sides = a.unseen?.length ? t('Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.', { sides: a.unseen.map(sideName).join(', ') }) : ''
+    const more = t('Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.')
+    return `<li>${esc(what)}${sides ? ` ${esc(sides)}` : ''} ${esc(more)}</li>`
+  }
+  return ''
+}
+
+/** The spray's thickness for the next scan, one click from the advice: its field shown (Simple too) and focused. */
+function openSpray() {
+  const d = $('#next-details')
+  // A narrow window keeps the side folded away: opened over the page first.
+  if (!d.getClientRects().length) setSideOpen(true)
+  d.open = true
+  $('#next-spray-wrap').classList.remove('eng')
+  $('#next-spray').focus()
+  d.scrollIntoView({ block: 'nearest' })
+}
+
+function renderDetail() {
+  if (!detail) return
+  const { job, result, files, log } = detail
+  $('#empty').hidden = true
+  $('#detail').hidden = false
+  renderDetailHead()
+
+  const st = []
+  if (result?.review) st.push(stat(t('within ±{T} mm', { T: result.tolerance?.T }), `${result.review.withinT ?? '?'} %`))
+  // The tolerable band beside T (AUDIT Q3), and the ideal band where T was widened past it.
+  const bands = result?.bands
+  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) st.push(stat(t('within ±{T} mm, the ideal', { T: bands.ideal.mm }), `${bands.ideal.pct ?? '?'} %`))
+  if (bands?.tolerable) st.push(stat(t('within ±{T} mm, tolerable', { T: bands.tolerable.mm }), `${bands.tolerable.pct ?? '?'} %`))
+  const ang = result?.angles
+  if (ang) st.push(stat(t('angles within ±{deg}°', { deg: ang.limitDeg }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all')))
+  if (result?.review?.rms !== undefined) st.push(stat(t('rms deviation'), `${result.review.rms} mm`))
+  if (result?.route) st.push(stat(t('route'), result.route))
+  if (result?.stl) st.push(stat('STL', result.stl.manifold ? t('watertight') : t('open edges')))
+  if (result?.agent?.finish?.inferred?.length) st.push(stat(t('inferred regions'), String(result.agent.finish.inferred.length)))
+  const u = job.usage || result?.agent?.usage
+  if (u) st.push(stat(job.spent?.runs > 1 ? t('model turns, last run') : t('model turns'), `${u.turns}${u.costKnown && u.cost ? ` · $${u.cost.toFixed(2)}` : ''}`))
+  // The part's whole spend, over every run and change.
+  if (job.spent?.runs > 1) st.push(stat(t('model cost in all, {runs} runs and changes', { runs: job.spent.runs }), job.spent.costKnown ? `$${job.spent.cost.toFixed(2)}` : t('at least ${cost}', { cost: job.spent.cost.toFixed(2) })))
+  if (job.status === 'changed') st.push(stat(t('changed after the build'), tn(result?.edits?.length ?? 0, '{n} change', '{n} changes')))
+  // The scanner's error taken out of the scan (server calibration.js); the calipers' own scale goes before it.
+  if (result?.calibration && !result.calibration.calipers) st.push(stat(t('scanner calibration'), result.calibration.name))
+  $('#d-stats').innerHTML = st.join('')
+  $('#d-stats').hidden = !st.length
+  // Scan check warnings (scancheck.js): what in the scan itself may lead the model wrong, said before it models.
+  const checks = result?.scanChecks ?? []
+  // Scanning advice (scanadvice.js): faces that read noisy and the part's share with no scan near, with their likely causes.
+  const advice = result?.scanAdvice ?? []
+  $('#d-checks').hidden = (!checks.length && !advice.length) || job.status === 'running' || job.status === 'queued'
+  $('#d-checks').innerHTML = [checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(c.text)}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
+  if ($('#d-advice-spray')) $('#d-advice-spray').onclick = openSpray
+  // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
+  const cut = job.interrupted
+  $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
+  if (cut && !$('#d-resume').hidden) {
+    $('#d-resume').innerHTML = cut.keyRefused || cut.keyMissing
+      ? `<span>${cut.keyMissing ? t('<b>No key is set</b> for the AI model. Set one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.') : t('The AI provider <b>refused the key</b>. Set a new one in Settings → AI model: the run picks up where it stopped, its checkpoint kept.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+      : cut.paused
+      ? `<span>${t('This run is <b>paused</b>. Its checkpoint is kept: resume it to carry on from there.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Resume'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+      : cut.cancelled
+      ? `<span>${t('This run was <b>cancelled</b>. Its last checkpoint is kept, so the turns paid for are not lost.')}</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+      : cut.kind === 'edit'
+        ? `<span>${
+            cut.request?.instruction
+              ? t('The app stopped before this change was made: <b>{instruction}</b>. The part is as it stood.', { instruction: esc(cut.request.instruction) })
+              : t('The app stopped before this change was made. The part is as it stood.')
+          }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Make the change again'))}</button>`
+        : `<span>${
+            !cut.turns
+              ? t('This run was <b>cut short</b> when the app stopped, before modelling began. Its last checkpoint is kept.')
+              : cut.cost
+                ? tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling, ${cost} spent. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling, ${cost} spent. Its last checkpoint is kept.', { cost: cut.cost.toFixed(2) })
+                : tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling. Its last checkpoint is kept.')
+          }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
+    const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch(fail)
+    $('#d-resume-go').onclick = () => go(`/api/jobs/${job.id}/resume`)
+    if ($('#d-resume-again')) $('#d-resume-again').onclick = () => go(`/api/jobs/${job.id}/start`)
+  }
+  // A part so small it may be in inches, read as mm because the file did not say: offered, never done by itself.
+  const hint = result?.unitsHint
+  $('#d-units').hidden = !hint || job.status === 'running' || job.status === 'queued'
+  if (hint) {
+    $('#d-units').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
+    $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch(fail)
+  }
+
+  renderFiles(job, files)
+  showViewer(job, files, result)
+  showSections(job, result)
+  showAssumptions(job, result)
+  // A scan checked against the person's CAD part (server inspect.js): the part is theirs, not the app's to change.
+  tabAvail.ask = FINISHED.includes(job.status) && !job.result?.inspect
+  showTree(job)
+  // The model from every side first, then the model on the scan, then the deviation map.
+  const picRank = (n) => (/_model\.png$/i.test(n) ? 0 : /_views\.png$/i.test(n) ? 1 : 2)
+  $('#d-images').innerHTML = files
+    .filter((f) => /\.png$/i.test(f.name))
+    .sort((a, b) => picRank(a.name) - picRank(b.name))
+    .map((f) => `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}" target="_blank"><img loading="lazy" src="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?t=${Date.now()}" alt="${esc(f.name)}"></a>`)
+    .join('')
+  const summaryHas = !$('#d-checks').hidden || !$('#d-assume').hidden || $('#d-images').children.length > 0
+  $('#d-summary-empty').hidden = summaryHas
+  tabAvail.summary = summaryHas || FINISHED.includes(job.status)
+
+  const rep = files.find((f) => /_REPORT\.md$/.test(f.name))
+  tabAvail.report = Boolean(rep)
+  $('#d-report').innerHTML = ''
+  if (rep) fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(rep.name)}`).then((r) => r.text()).then((md) => detail?.job?.id === job.id && ($('#d-report').innerHTML = mdToHtml(md)))
+  syncTabs()
+
+  const ol = $('#d-log')
+  ol.innerHTML = ''
+  log.forEach((l, i) => addLogLine(l, false, i))
+  ol.scrollTop = ol.scrollHeight
+}

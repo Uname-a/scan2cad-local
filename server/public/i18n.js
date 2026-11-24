@@ -2,7 +2,7 @@
 // The app in the person's language. English is the source: a text is looked
 // up by its English words in locales/<code>.json, and shown in English where a
 // language has no entry. The page's own HTML is translated as it stands (its
-// text, and its placeholders, titles and labels); what app.js writes goes
+// text, and its placeholders, titles and labels); what the scripts write goes
 // through t() and tn(). src/i18nextract.js gathers every text into
 // locales/en.json, and a test holds the other languages to it.
 //

@@ -17,10 +17,13 @@ export const LOCALES_DIR = path.join(SERVER_DIR, 'public', 'locales')
 /** The files read: the pages, the page's scripts, and the server's and desktop's that show text. */
 export function sources() {
   const pub = path.join(SERVER_DIR, 'public')
-  const js = fs
-    .readdirSync(pub)
-    .filter((f) => f.endsWith('.js') && f !== 'i18n.js')
-    .map((f) => path.join(pub, f))
+  // The window's parts are in folders of their own (app.js).
+  const js = ['.', 'app', 'tools'].flatMap((dir) =>
+    fs
+      .readdirSync(path.join(pub, dir))
+      .filter((f) => f.endsWith('.js') && f !== 'i18n.js')
+      .map((f) => path.join(pub, dir, f)),
+  )
   const more = [path.join(SERVER_DIR, 'src', 'inspection.js'), ...['main.cjs', 'updates.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
   return { html: ['index.html', 'setup.html'].map((f) => path.join(pub, f)), js: [...js, ...more] }
 }

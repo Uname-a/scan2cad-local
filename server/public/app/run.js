@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// A run under way: its steps, each ticked when done, with the time it took.
+
+import { $, detail, esc, level, state } from './core.js'
+import { t } from '../i18n.js'
+import { verdictOf } from './detail.js'
+import { fmtDur, stageWord } from './words.js'
+
+const RUN_ORDER = ['ingest', 'merge', 'open', 'wrap', 'inspect', 'repair', 'align', 'model', 'review', 'export', 'verify', 'report']
+export const EDIT_STAGES = ['edit', 'instruction', 'revert']
+export const stageOf = (l) => (l.kind === 'stage' ? (l.msg.match(/^▸\s*(\w+)/)?.[1] ?? null) : null)
+/** The stage lines of the current run: from the last start of a run on. */
+function currentRun(log) {
+  const stages = []
+  for (const l of log) {
+    const s = stageOf(l)
+    if (!s) continue
+    if (s === 'ingest' || EDIT_STAGES.includes(s)) stages.length = 0
+    stages.push({ stage: s === 'engine' ? 'ingest' : s, at: new Date(l.t).getTime() })
+  }
+  // One entry per stage: the first time it was reached.
+  return stages.filter((x, i) => stages.findIndex((y) => y.stage === x.stage) === i)
+}
+export function renderSteps() {
+  const box = $('#d-steps')
+  const job = detail?.job
+  const busy = job && (job.status === 'running' || job.status === 'queued')
+  box.hidden = !busy
+  if (!busy) return
+  // A part waiting in line has not begun: its log is an earlier run's, not this one's (no steps, no time so far).
+  const run = job.status === 'queued' ? [] : currentRun(detail.log ?? [])
+  const seen = run.map((x) => x.stage)
+  const edit = seen.length && EDIT_STAGES.includes(seen[0])
+  let order = edit ? [seen[0], 'export', 'verify', 'report'] : RUN_ORDER.filter((s) => !['merge', 'wrap', 'review'].includes(s) || seen.includes(s) || (s === 'merge' && job.pieces))
+  for (const s of seen) if (!order.includes(s)) order = [...order, s]
+  const now = job.status === 'running' ? (job.stage === 'engine' ? 'ingest' : job.stage) : null
+  const at = Object.fromEntries(run.map((x) => [x.stage, x.at]))
+  const nowIdx = order.indexOf(now)
+  box.innerHTML =
+    order
+      .map((s, i) => {
+        const done = nowIdx > i || (nowIdx < 0 && seen.includes(s) && s !== now)
+        const cls = s === now ? 'now' : done ? 'done' : ''
+        const next = order.slice(i + 1).map((x) => at[x]).find(Boolean)
+        const took = s === now && at[s] ? fmtDur(Date.now() - at[s]) : done && at[s] && next ? fmtDur(next - at[s]) : ''
+        return `<li class="${cls}"><span>${esc(stageWord(s))}</span>${took ? `<span class="took">${esc(took)}</span>` : ''}</li>`
+      })
+      .join('') + (run.length ? `<li class="run-time">${esc(runSoFar(job, run[0].at))}</li>` : `<li class="run-time">${esc(verdictOf(job, detail.result).text)}</li>`)
+}
+/** A run's time so far, and, live, what the AI model has spent of its limit and (for the engineer) its turns of the budget. */
+function runSoFar(job, since) {
+  const bits = [t('{time} so far', { time: fmtDur(Date.now() - since) })]
+  const u = job.usage
+  const llm = state?.settings?.llm ?? {}
+  if (u?.turns && level() === 'engineer') bits.push(t('turn {n} of {max}', { n: u.turns, max: llm.maxSteps ?? '?' }))
+  if (u?.costKnown && u.cost > 0) bits.push(llm.maxCostUsd > 0 ? t('${cost} of ${limit} spent', { cost: u.cost.toFixed(2), limit: Number(llm.maxCostUsd).toFixed(2) }) : t('${cost} spent', { cost: u.cost.toFixed(2) }))
+  return bits.join(' · ')
+}
+setInterval(() => {
+  if (detail?.job?.status === 'running' && !document.hidden) renderSteps()
+}, 1000)

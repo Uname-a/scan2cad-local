@@ -397,7 +397,7 @@ against the program itself before relying on it.
    D2 Fusion add-in, D5 scan2stl, D7 printers. Done: B6, D2, A7 (rounds), A6
    (pieces on a base) and D7; D5 is dropped: phase 3 is done.
 4. Throughout: PLAN.md's open items (SEC-3 to SEC-6, BUG-4 to BUG-7, UX-10,
-   PRO-3, PRO-4, QA-2, QA-3) and REL-1, which still waits on where updates come
+   PRO-3, PRO-4, QA-3) and REL-1, which still waits on where updates come
    from.
 
 ## Decisions (22 November 2026)

@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// What the model assumed (agent finish): the regions it inferred, shown
+// amber in the 3D view and numbered where it said they are; the choices that
+// could fairly go the other way, each switched with one click (the change is
+// made by the AI model, as an instruction is); and its other decisions.
+
+import { $, FINISHED, api, detail, esc, level, viewer } from './core.js'
+import { t, tn } from '../i18n.js'
+import { ask } from '../ui.js'
+import { select } from './detail.js'
+
+const pointOk = (at) => Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)
+
+export function syncInferred(result) {
+  const on = $('#v-inferred').checked
+  viewer?.setInferred(on, result?.agent?.finish?.inferred ?? [])
+  if (on) $('#v-note').textContent = t('Amber: the part where no scan is near — inferred by the model, or not scanned. The numbers are the regions the model named, listed under the view.')
+}
+
+/** Each choice's state from the part's changes: switched (to the other reading) or as built. */
+function choiceStates(result) {
+  const states = new Map()
+  for (const e of result?.edits ?? []) if (e.choice) states.set(e.choice.index, !e.choice.back)
+  return states
+}
+
+export function showAssumptions(job, result) {
+  const f = result?.agent?.finish
+  const inferred = f?.inferred ?? []
+  const choices = f?.choices ?? []
+  const other = f?.assumptions ?? []
+  const box = $('#d-assume')
+  box.hidden = !f || (!inferred.length && !choices.length && !other.length)
+  $('#v-inferred-wrap').hidden = !inferred.length && !result?.deviationMap?.reference
+  if (box.hidden) return
+  $('#a-error').hidden = true
+  $('#a-inferred').innerHTML = inferred
+    .map((r) => `<li><b>${esc(r.region)}</b> — ${esc(r.evidence)}${pointOk(r.at) ? '' : ` <span class="dim">${esc(t('(no place given)'))}</span>`}</li>`)
+    .join('')
+  const states = choiceStates(result)
+  const idle = FINISHED.includes(job.status)
+  $('#a-choices').innerHTML = choices
+    .map((c, i) => {
+      const switched = states.get(i) === true
+      return `<li class="${switched ? 'switched' : ''}"><span class="what">${
+        switched
+          ? `<span>${t('Switched to: <b>{other}</b>', { other: esc(c.other) })}</span><span class="dim small">${esc(t('Built first: {built}', { built: c.built }))}</span>`
+          : `<span>${t('Built: <b>{built}</b>', { built: esc(c.built) })}</span><span class="dim small">${esc(t('Or: {other}', { other: c.other }))}</span>`
+      }</span><button type="button" data-choice="${i}" data-back="${switched}" data-other="${esc(c.other)}" ${idle ? '' : 'disabled'}>${esc(switched ? t('Switch back') : t('Make it: {other}', { other: c.other }))}</button></li>`
+    })
+    .join('')
+  // Its working notes folded (PLAN UX-5): the regions it inferred and the choices come first; an engineer sees them open.
+  $('#a-other').innerHTML = other.map((a) => `<li>${esc(a)}</li>`).join('')
+  $('#a-more').hidden = !other.length
+  $('#a-more').open = level() === 'engineer'
+  $('#a-more-sum').textContent = tn(other.length, 'One other decision', '{n} other decisions')
+  $('#a-note').textContent = choices.length
+    ? t('A switch asks the AI model to rebuild the part that way, as "Ask for a change" does (usually a few cents and a minute or two). Back to the part as built, under Ask for a change, undoes every change.')
+    : inferred.length && level() === 'engineer'
+      ? t('Tick Inferred in the 3D view to see where.')
+      : ''
+}
+
+$('#a-choices').onclick = async (e) => {
+  const b = e.target.closest('button[data-choice]')
+  if (!b || !detail) return
+  const back = b.dataset.back === 'true'
+  if (!(await ask(back ? t('Ask the AI model to change it back to how it was built first?') : t('Ask the AI model to rebuild the part with this: {other}?', { other: b.dataset.other })))) return
+  try {
+    await api(`/api/jobs/${detail.job.id}/model`, { method: 'POST', body: JSON.stringify({ choice: Number(b.dataset.choice), back }) })
+    select(detail.job.id)
+  } catch (err) {
+    $('#a-error').textContent = err.message
+    $('#a-error').hidden = false
+  }
+}
+$('#v-inferred').onchange = () => syncInferred(detail?.result)

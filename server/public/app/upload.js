@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Scans dropped or picked: what they are for, their details, the uploads.
+
+import { $, api, detail, isStale, selected, staleError, state } from './core.js'
+import { nextDetails, resetDetails } from '../choices.js'
+import { mark, t, tn } from '../i18n.js'
+import { fail, notify } from '../ui.js'
+import { select } from './detail.js'
+import { refresh } from './header.js'
+import { clearDetail, renderJobs } from './parts.js'
+
+$('#next-broken').onchange = () => ($('#next-clearance-wrap').hidden = $('#next-broken').value !== 'piece')
+
+// Uploads: each scan's progress in its line and over its detail; one
+// that breaks off leaves nothing behind (its draft deleted for good).
+export const uploads = new Map() // job id → { name, loaded, total }
+function upload(jobId, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest()
+    x.open('PUT', `/api/jobs/${jobId}/files/${encodeURIComponent(file.name)}`)
+    x.setRequestHeader('Content-Type', 'application/octet-stream')
+    x.upload.onprogress = (e) => onProgress(e.loaded)
+    x.onload = () => {
+      if (x.status < 300) return resolve()
+      let msg = x.statusText
+      let body = null
+      try {
+        body = JSON.parse(x.responseText)
+        msg = body.error || msg
+      } catch {
+        /* not JSON */
+      }
+      reject(isStale(x.status, body) ? staleError() : new Error(msg))
+    }
+    x.onerror = () => reject(new Error(t('The upload broke off.')))
+    x.send(file)
+  })
+}
+let uploadDrawn = 0
+export function showUpload() {
+  const u = detail && uploads.get(detail.job.id)
+  $('#d-upload').hidden = !u
+  if (!u) return
+  const pct = Math.floor((100 * u.loaded) / Math.max(1, u.total))
+  $('#d-upload-text').textContent = t('Uploading {name}: {pct} %', { name: u.name, pct })
+  $('#d-upload-bar').style.width = `${pct}%`
+}
+
+// A scan dropped before the engine was started: kept, and taken in once it is.
+export let heldFiles = null
+export const setHeldFiles = (v) => (heldFiles = v)
+
+export async function submitFiles(fileList) {
+  const files = [...fileList]
+  if (!files.length) return
+  if (!state.settings.engine.consent) {
+    heldFiles = files
+    const step = $('#setup-consent')
+    step.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    step.classList.remove('attention')
+    void step.offsetWidth
+    step.classList.add('attention')
+    notify(t('Start the engine first: your scan is kept, and goes in as soon as the engine starts.'))
+    return
+  }
+  const all = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx|las|laz|e57)$/i.test(f.name))
+  if (!all.length) {
+    notify(t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.'), { bad: true })
+    return
+  }
+  // One job per scan; sidecars (MTL, textures) go with the scan that shares their base name, else the first.
+  const base = (n) => n.replace(/\.[^.]+$/, '').toLowerCase()
+  // A STEP beside scans is the CAD part to check them against (server inspect.js): it goes with the scan of its
+  // name, or with every scan when it is the only one. A STEP alone is a scan, as before.
+  const isCad = (f) => /\.(step|stp)$/i.test(f.name)
+  const cads = all.some((f) => !isCad(f)) ? all.filter(isCad) : []
+  const scans = cads.length ? all.filter((f) => !isCad(f)) : all
+  const cadFor = (scan) => cads.find((c) => base(c.name) === base(scan.name)) ?? (cads.length === 1 ? cads[0] : null)
+  const purpose = $('#next-purpose').value
+  if (purpose === 'inspect' && !scans.some(cadFor)) {
+    notify(t('To check a scan against its CAD part, drop the STEP of the part with the scan.'), { bad: true })
+    return
+  }
+  const desc = $('#next-desc').value.trim()
+  const tol = $('#next-tol').value
+  const spray = Number($('#next-spray').value) || 0
+  const units = $('#next-units').value || null
+  const checkAxes = $('#next-axes').checked
+  const scanFrame = $('#next-frame').checked
+  const hideNames = $('#next-hide').checked
+  const mode = $('#next-broken').value
+  const broken = mode ? { mode, clearanceMm: Number($('#next-clearance').value) } : null
+  // Pieces of one part (its top and its underside, say): one job with every file, merged before modelling (server pieces.js).
+  const pieces = $('#next-pieces').checked && scans.length > 1
+  // Modelled by the person's own AI agent over the app's MCP server (external.js), in place of Settings' model.
+  const agent = $('#next-agent').checked ? 'external' : null
+  for (const scan of pieces ? scans.slice(0, 1) : scans) {
+    // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
+    const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp)$/i.test(f.name)
+    const group = pieces ? files.filter((f) => scans.includes(f) || sidecar(f)) : [scan, ...files.filter((f) => !scans.includes(f) && sidecar(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
+    const cad = cadFor(scan)
+    if (cad) group.push(cad)
+    const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
+    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose }) })
+    const u = { name: scan.name, loaded: 0, total: group.reduce((s, f) => s + f.size, 0) }
+    uploads.set(job.id, u)
+    await refresh()
+    select(job.id)
+    try {
+      let before = 0
+      for (const f of group) {
+        await upload(job.id, f, (loaded) => {
+          u.loaded = before + loaded
+          // Redrawn a few times a second, not on every chunk.
+          if (performance.now() - uploadDrawn > 250) {
+            uploadDrawn = performance.now()
+            showUpload()
+            renderJobs()
+          }
+        })
+        before += f.size
+      }
+      uploads.delete(job.id)
+      await api(`/api/jobs/${job.id}/start`, { method: 'POST' })
+    } catch (err) {
+      uploads.delete(job.id)
+      await api(`/api/jobs/${job.id}?forever`, { method: 'DELETE' }).catch(() => {})
+      if (selected === job.id) clearDetail()
+      await refresh()
+      throw new Error(t('{name} was not uploaded: {error}', { name: scan.name, error: err.message }), { cause: err })
+    }
+  }
+  $('#next-desc').value = ''
+  $('#next-tol').value = ''
+  resetDetails()
+  $('#next-spray').value = ''
+  $('#next-units').value = ''
+  $('#next-broken').value = ''
+  $('#next-clearance-wrap').hidden = true
+  $('#next-axes').checked = false
+  $('#next-pieces').checked = false
+  $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
+  $('#next-hide').checked = state.settings?.privacy?.hideNames === true
+  $('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
+  $('#next-details').open = false
+  await refresh()
+  if (selected) select(selected)
+}
+
+// What the scans are for (ROADMAP C1; server settings pipeline.purpose): one question by the drop, remembered.
+const PURPOSE_NOTES = {
+  cad: mark('A STEP to open in your CAD program, and scripts that build it again with its history in FreeCAD and Fusion.'),
+  print: mark('A 3MF to open in your slicer first, threads loosened to print, with the STEP beside it.'),
+  inspect: mark('Drop the STEP of the part with its scan: the scan is checked against it, pass or fail, with a deviation map and a report.'),
+  sheet: mark('The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.'),
+}
+export function showPurpose() {
+  const p = $('#next-purpose').value
+  $('#purpose-note').textContent = PURPOSE_NOTES[p] ? t(PURPOSE_NOTES[p]) : ''
+}
+$('#next-purpose').onchange = () => {
+  showPurpose()
+  api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { purpose: $('#next-purpose').value } }) })
+    .then((v) => {
+      if (state.settings) state.settings.pipeline = { ...state.settings.pipeline, purpose: $('#next-purpose').value }
+      return v
+    })
+    .catch(fail)
+}
+
+const drop = $('#drop')
+drop.addEventListener('dragover', (e) => {
+  e.preventDefault()
+  drop.classList.add('over')
+})
+drop.addEventListener('dragleave', () => drop.classList.remove('over'))
+drop.addEventListener('drop', (e) => {
+  e.preventDefault()
+  drop.classList.remove('over')
+  document.body.classList.remove('dragging')
+  droppedFiles(e.dataTransfer).then(submitFiles).catch(fail)
+})
+// Enter or Space on the drop area picks files, as a click does.
+drop.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    $('#file').click()
+  }
+})
+// Dropping anywhere on the window works too; the drop area shows it will.
+window.addEventListener('dragover', (e) => {
+  e.preventDefault()
+  if ([...(e.dataTransfer?.types ?? [])].includes('Files')) document.body.classList.add('dragging')
+})
+window.addEventListener('dragleave', (e) => {
+  if (!e.relatedTarget) document.body.classList.remove('dragging')
+})
+window.addEventListener('drop', (e) => {
+  document.body.classList.remove('dragging')
+  if (e.target.closest?.('#drop')) return
+  e.preventDefault()
+  droppedFiles(e.dataTransfer).then(submitFiles).catch(fail)
+})
+
+/**
+ * The files of a drop, a folder's own among them (PLAN UX-9): an OBJ dropped as the folder Revo Scan wrote, with
+ * its MTL and textures, comes in whole. A folder's files one level down only; anything else as dropped.
+ */
+async function droppedFiles(dt) {
+  const entries = [...(dt?.items ?? [])].map((i) => (i.kind === 'file' ? i.webkitGetAsEntry?.() : null))
+  if (!entries.some((e) => e?.isDirectory)) return [...(dt?.files ?? [])]
+  const fileOf = (entry) => new Promise((resolve) => entry.file(resolve, () => resolve(null)))
+  const out = []
+  for (const e of entries) {
+    if (!e) continue
+    if (e.isFile) out.push(await fileOf(e))
+    else if (e.isDirectory) {
+      const reader = e.createReader()
+      for (;;) {
+        const batch = await new Promise((resolve) => reader.readEntries(resolve, () => resolve([])))
+        if (!batch.length) break
+        for (const f of batch) if (f.isFile) out.push(await fileOf(f))
+      }
+    }
+  }
+  return out.filter(Boolean)
+}
+
+// A reload or a close while a scan uploads would break it off: asked first (the desktop app asks in its own box).
+window.addEventListener('beforeunload', (e) => {
+  if (!uploads.size) return
+  e.preventDefault()
+  e.returnValue = ''
+})
+$('#file').addEventListener('change', (e) => {
+  submitFiles(e.target.files)
+    .catch(fail)
+    .finally(() => (e.target.value = ''))
+})
+// "Try it with a sample part" (server sample.js): the made-up plate, built as any scan is.
+$('#try-sample').onclick = async (e) => {
+  const b = e.currentTarget
+  b.disabled = true
+  try {
+    const job = await api('/api/sample', { method: 'POST' })
+    await refresh()
+    select(job.id)
+  } catch (err) {
+    fail(err)
+  } finally {
+    b.disabled = false
+  }
+}

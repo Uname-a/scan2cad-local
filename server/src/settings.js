@@ -25,7 +25,7 @@ export function clampSteps(v) {
   return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), 5), MAX_STEPS) : MAX_STEPS
 }
 
-/** The window's levels of detail (public/app.js): simple, or engineer with every tool. */
+/** The window's levels of detail (public/app/level.js): simple, or engineer with every tool. */
 export const UI_LEVELS = ['simple', 'engineer']
 
 export const DEFAULTS = {

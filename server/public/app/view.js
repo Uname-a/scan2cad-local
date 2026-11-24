@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The 3D view of the part shown (viewer.js): made on first use, filled, fitted to
+// the window; its mouse, background and pictures; and the cuts through the part.
+
+import { $, detail, esc, mmText, setViewer, state, viewer } from './core.js'
+import { mark, t } from '../i18n.js'
+import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
+import { showAxes } from '../tools/axes.js'
+import { measuring, setAvail, showDeviation } from '../tools/bar.js'
+import { forgetMarks } from '../tools/brush.js'
+import { placeHint, placing, setPlacing, showHintFields, showHints } from '../tools/hints.js'
+import { addMeasurePoint, setMeasures, setPendingPts, showCalipers, showMeasures } from '../tools/measure.js'
+import { showPrepare } from '../tools/prepare.js'
+import { fail } from '../ui.js'
+import { syncInferred } from './assumptions.js'
+import { thumbOf } from './parts.js'
+import { askPointing, pointing, setAddAt, setAskPointing, showAddFeature, writePoint } from './pointing.js'
+import { openSettings } from './settings.js'
+import { tabAvail } from './tabs.js'
+import { showTried } from './tree.js'
+
+let scanTouched = false
+
+/** The 4×4 (row-major) taking the scanner's coordinates (mm) to the run's axes: p = R·q + t. */
+const toRunMatrix = (f) => [f.rotation[0], f.rotation[1], f.rotation[2], f.translation[0], f.rotation[3], f.rotation[4], f.rotation[5], f.translation[1], f.rotation[6], f.rotation[7], f.rotation[8], f.translation[2], 0, 0, 0, 1]
+
+/** The part's sections over the scan (sections.js): a plane and a level chosen, its picture and its DXF. */
+export function showSections(job, result) {
+  const list = result?.sections ?? []
+  tabAvail.sections = list.length > 0
+  if (!list.length) return
+  const draw = () => {
+    const plane = $('#s-plane').value
+    const lvl = $('#s-level').value
+    const has = list.some((s) => s.plane === plane && String(s.level) === lvl)
+    $('#s-img').hidden = !has
+    if (has) $('#s-img').src = `/api/jobs/${job.id}/sections/${plane}/${lvl}.svg?t=${encodeURIComponent(job.finished ?? '')}`
+    $('#s-dxf').href = `/api/jobs/${job.id}/sections/${plane}/${lvl}.dxf`
+  }
+  $('#s-plane').onchange = draw
+  $('#s-level').onchange = draw
+  draw()
+}
+
+// The 3D view's mouse and keys as a CAD program has them (navstyles.js),
+// chosen in Settings, 3D view: Fusion unless chosen.
+export const mouseStyle = () => styleName(state?.settings?.ui?.mouseStyle)
+export function applyMouseStyle() {
+  const name = mouseStyle()
+  viewer?.setMouseStyle(name)
+  $('#v-mouse').textContent = t('Mouse: {style}', { style: MOUSE_STYLES[name].label })
+}
+$('#v-mouse').onclick = () => openSettings('view')
+
+// The view keys, over the whole page unless something is being typed or a
+// dialog is open, as the chosen style's program has them (navstyles.js
+// keyAction). FreeCAD's V then F: the V waits a second and a half for the F.
+let keyChord = { key: '', at: 0 }
+document.addEventListener('keydown', (e) => {
+  if (!viewer || $('#d-viewer-wrap').hidden || document.querySelector('dialog[open]')) return
+  const tgt = e.target
+  // Typing, or moving within a tab list or a menu (their arrow keys are theirs).
+  if (tgt && (tgt.isContentEditable || /^(input|textarea|select)$/i.test(tgt.tagName) || tgt.closest?.('[role="tablist"], .menu, .jobs'))) return
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return
+  const chord = performance.now() - keyChord.at < 1500 ? keyChord.key : ''
+  const act = keyAction(mouseStyle(), e, chord)
+  keyChord = act?.chord ? { key: act.chord, at: performance.now() } : { key: '', at: 0 }
+  if (!act) return
+  e.preventDefault()
+  if (act.chord) return
+  if (act.view) viewer.view(act.view)
+  else if (act.fit) viewer.fit()
+  else viewer.nudge(act)
+})
+
+async function ensureViewer() {
+  if (viewer) return viewer
+  const { createViewer } = await import('../viewer.js')
+  setViewer(createViewer($('#d-viewer')))
+  const sync = () => viewer.setVisible({ model: $('#v-model').checked, scan: $('#v-scan').checked })
+  $('#v-model').onchange = sync
+  $('#v-scan').onchange = () => {
+    scanTouched = true
+    sync()
+  }
+  $('#v-fit').onclick = () => viewer.fit()
+  // The mouse as the CAD program the person knows, chosen in Settings (applyMouseStyle).
+  applyMouseStyle()
+  const recolour = () => showDeviation(viewer.setDeviation({ on: $('#v-dev-on').checked, T: Number($('#v-dev-t').value), R: Number($('#v-dev-r').value) }))
+  $('#v-dev-on').onchange = recolour
+  $('#v-dev-t').onchange = recolour
+  $('#v-dev-r').onchange = recolour
+  viewer.onPick(({ point, d }) => {
+    if (askPointing) {
+      const was = pointing
+      setAskPointing(false)
+      if (was === 'add') {
+        setAddAt(point)
+        return showAddFeature()
+      }
+      return writePoint(point)
+    }
+    if (!placing && measuring()) return addMeasurePoint(point)
+    if (placing && detail) {
+      setPlacing(false)
+      placeHint(detail.job, point).catch((e) => ($('#h-note').textContent = e.message))
+      return
+    }
+    if (d === undefined) return
+    $('#v-pick').textContent = Number.isNaN(d)
+      ? t('At the point clicked: no scan near it — this surface was inferred or not scanned.')
+      : Math.abs(d) <= viewer.deviation().T
+        ? t('At the point clicked: {d} — within tolerance.', { d: mmText(d) })
+        : d > 0
+          ? t('At the point clicked: {d} — the scan stands outside the part (the part is too small here).', { d: mmText(d) })
+          : t('At the point clicked: {d} — the scan lies inside the part (the part is too big here).', { d: mmText(d) })
+  })
+  // A graphics driver reset takes the view's context: said over it, with a way to start it again.
+  viewer.canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
+    $('#v-lost').hidden = false
+  })
+  return viewer
+}
+
+/** Start the 3D view again after its graphics context was lost: a new one, showing the job as it was. */
+$('#v-restart').onclick = () => {
+  forgetMarks()
+  viewer?.dispose()
+  setViewer(null)
+  $('#v-lost').hidden = true
+  if (detail) showViewer(detail.job, detail.files, detail.result)
+}
+
+/** A part's name as a file name: its extension off, anything but letters, digits, dots and dashes one underscore. */
+const fileBase = (name) => name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'part'
+
+// A picture of the view as it is, on the view's own background, saved as a PNG.
+$('#v-shot').onclick = () => {
+  if (!viewer || !detail) return
+  const shot = viewer.snapshot()
+  const out = document.createElement('canvas')
+  out.width = shot.width
+  out.height = shot.height
+  const g = out.getContext('2d')
+  g.fillStyle = getComputedStyle($('#d-viewer')).backgroundColor
+  g.fillRect(0, 0, out.width, out.height)
+  g.drawImage(shot, 0, 0)
+  out.toBlob((blob) => {
+    if (!blob) return fail(new Error(t('The picture could not be made.')))
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `${fileBase(detail.job.name)}_view.png`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+  }, 'image/png')
+}
+
+// The view's background: as the app (light or dark with the system), light, or dark; kept in this window.
+const VIEW_BGS = ['', 'light', 'dark']
+const VIEW_BG_WORDS = { '': mark('Background: as the app'), light: mark('Background: light'), dark: mark('Background: dark') }
+let viewBg = ''
+try {
+  viewBg = VIEW_BGS.includes(localStorage.getItem('viewBg')) ? localStorage.getItem('viewBg') : ''
+} catch {
+  /* as the app */
+}
+function applyViewBg() {
+  $('#d-viewer').classList.toggle('bg-light', viewBg === 'light')
+  $('#d-viewer').classList.toggle('bg-dark', viewBg === 'dark')
+  $('#v-bg').textContent = t(VIEW_BG_WORDS[viewBg])
+}
+$('#v-bg').onclick = () => {
+  viewBg = VIEW_BGS[(VIEW_BGS.indexOf(viewBg) + 1) % VIEW_BGS.length]
+  try {
+    localStorage.setItem('viewBg', viewBg)
+  } catch {
+    /* for this window only */
+  }
+  applyViewBg()
+}
+applyViewBg()
+
+/** The stages of a full run from aligning on: the scan's points are written by then, to show while it models. */
+const AFTER_ALIGN = ['model', 'review', 'export', 'verify', 'report']
+
+/**
+ * The 3D view as tall as the pane leaves it, so the tab row under it is on screen without scrolling (PLAN UX-2):
+ * what sits above the view (banners, the engineer's tiles, an open tool) and under it (the legend, its notes) taken
+ * off. Never under 280 px: in a small window the tab row then sticks to the pane's foot (style.css .dtabs).
+ */
+function fitViewer() {
+  const wrap = $('#d-viewer-wrap')
+  const box = $('#d-viewer')
+  const pane = $('#pane')
+  if (wrap.hidden || $('#detail').hidden) return
+  const paneBox = pane.getBoundingClientRect()
+  const viewBox = box.getBoundingClientRect()
+  const top = viewBox.top - paneBox.top + pane.scrollTop
+  const under = wrap.getBoundingClientRect().bottom - viewBox.bottom
+  const tabs = $('#d-tabs')
+  const gap = parseFloat(getComputedStyle($('#detail')).rowGap) || 0
+  const tabsH = tabs.hidden ? 0 : tabs.offsetHeight + gap + (parseFloat(getComputedStyle(tabs).marginTop) || 0)
+  const h = Math.max(280, Math.floor(pane.clientHeight - top - under - tabsH - (parseFloat(getComputedStyle(pane).paddingBottom) || 0)))
+  if (Math.abs(box.offsetHeight - h) > 2) box.style.height = `${h}px`
+}
+let fitQueued = false
+const fitSoon = () => {
+  if (fitQueued) return
+  fitQueued = true
+  requestAnimationFrame(() => {
+    fitQueued = false
+    fitViewer()
+  })
+}
+// The window resized, a banner or a tool opened, the legend came: fitted again.
+new ResizeObserver(fitSoon).observe($('#pane'))
+new ResizeObserver(fitSoon).observe($('#detail'))
+
+/**
+ * The part's picture and "Loading the part…" over the view while its model loads (PLAN UX-3); a model already
+ * shown, or loaded within a moment, shows nothing. Returns the call that takes it away.
+ */
+function coverWhileLoading(job) {
+  const shot = thumbOf(job)
+  const timer = setTimeout(() => {
+    const s = $('#v-load-shot')
+    if (shot) s.style.backgroundImage = `url("${shot}")`
+    else s.removeAttribute('style')
+    $('#v-loading').hidden = false
+  }, 150)
+  return () => {
+    clearTimeout(timer)
+    $('#v-loading').hidden = true
+  }
+}
+
+export async function showViewer(job, files, result) {
+  // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
+  const wholeName = result?.broken?.files?.stl
+  const pieceFile = wholeName ? files.find((f) => /\.stl$/i.test(f.name) && f.name !== wholeName) : null
+  const stl = (wholeName && files.find((f) => f.name === wholeName)) || files.find((f) => /\.stl$/i.test(f.name))
+  const wrap = $('#d-viewer-wrap')
+  const waiting = job.status === 'waiting'
+  const busy = job.status === 'running' || job.status === 'queued'
+  const offTools = () => ['axes', 'hints', 'prepare'].forEach((x) => setAvail(x, false))
+  // A full run past aligning: the scan as aligned, while the part is modelled.
+  if (busy) {
+    offTools()
+    showDeviation(null)
+    if (job.status !== 'running' || !AFTER_ALIGN.includes(job.stage)) {
+      wrap.hidden = true
+      return
+    }
+    wrap.hidden = false
+    const uncover = coverWhileLoading(job)
+    try {
+      await ensureViewer()
+      const got = await viewer.show(job.id, null, `running-${job.started ?? job.created}`, null, null, null).finally(uncover)
+      if (got && !got.scan) wrap.hidden = true
+      if (got) {
+        $('#v-scan').checked = true
+        viewer.setVisible({ model: true, scan: true })
+      }
+      $('#v-note').textContent = t('The scan, aligned: the part is being modelled on it.')
+    } catch {
+      wrap.hidden = true
+    }
+    return
+  }
+  if (!stl && !waiting) {
+    wrap.hidden = true
+    offTools()
+    showDeviation(null)
+    return
+  }
+  wrap.hidden = false
+  const uncover = coverWhileLoading(job)
+  try {
+    await ensureViewer()
+    // Files in the scanner's coordinates: turned back into the run's axes to sit on the scan here.
+    const toRun = result?.exportFrame === 'scan' && result?.frame ? toRunMatrix(result.frame) : null
+    const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun).finally(uncover)
+    if (got) viewer.setPreview(null)
+    await showAxes(job)
+    showHintFields()
+    showHints(job)
+    showPrepare(job)
+    showCalipers(job)
+    showTried(job)
+    if (!got) return // already shown
+    // Another part: its own measurements.
+    setMeasures([])
+    setPendingPts([])
+    showMeasures()
+    $('#v-pick').textContent = ''
+    if (got.deviation && !scanTouched && $('#v-scan').checked) {
+      // The colours on the part say where the scan was; its points would hide them.
+      $('#v-scan').checked = false
+      viewer.setVisible({ model: $('#v-model').checked, scan: false })
+    } else if (!got.model && got.scan && !$('#v-scan').checked) {
+      // Only the scan to see (a job waiting for its axes): its points shown, whatever the last part left the switch at.
+      $('#v-scan').checked = true
+      viewer.setVisible({ model: $('#v-model').checked, scan: true })
+    }
+    showDeviation(got.deviation)
+    $('#v-note').textContent = waiting
+      ? t('The scan as aligned, before modelling.')
+      : got.deviation
+        ? t('The part coloured by its distance from the scan. Click the part to read the deviation at a point; show the scan’s points to see them coloured the same way.')
+        : got.scan
+          ? t('The model (solid) with the scan’s points over it: turn it round to check every side was modelled.')
+          : t('The model. The scan’s points are not available for this job.')
+    if (pieceFile) $('#v-note').textContent = t('In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.', { piece: pieceFile.name, whole: wholeName })
+    syncInferred(result)
+  } catch (err) {
+    showDeviation(null)
+    $('#v-note').textContent = t('The 3D view could not start here ({error}); the pictures below show the model from every side.', { error: err.message })
+  }
+}
+
+// Settings, 3D view: the style picked, its mouse and its keys as that program
+// has them (navstyles.js MOUSE_STYLES); in use once saved.
+export function showMouseStyle() {
+  const m = MOUSE_STYLES[styleName($('#s-mouse').value)]
+  $('#s-mouse-help').textContent = t('Mouse: {how}', { how: t(m.help) })
+  $('#s-mouse-keys').innerHTML = m.keys.map(([keys, what]) => `<tr><th><kbd>${esc(t(keys))}</kbd></th><td>${esc(t(what))}</td></tr>`).join('')
+  $('#s-mouse-note').textContent = m.note ? t(m.note) : ''
+}
+$('#s-mouse').onchange = showMouseStyle

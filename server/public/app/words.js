@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// How a part's state is said: its status, stage, grade and badge, a failure in
+// plain words, sizes and times.
+
+import { FINISHED, level, state } from './core.js'
+import { mark, t } from '../i18n.js'
+
+const STATUS = { draft: mark('draft'), queued: mark('queued'), running: mark('running'), waiting: mark('check the axes'), interrupted: mark('cut short'), paused: mark('paused'), done: mark('met'), target_reached: mark('target reached'), changed: mark('changed'), not_done: mark('not done'), failed: mark('failed'), cancelled: mark('cancelled') }
+export const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
+// The steps of a run (pipeline.js stage()), as the job's line says them.
+const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), try: mark('trying the change'), revert: mark('going back'), instruction: mark('making the change') }
+export const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))
+
+/** How well a finished part matches its scan, in one of three plain grades: the plan's own verdict first, else its share within tolerance. */
+export function grade(status, withinT) {
+  if (status === 'done' || status === 'target_reached') return 'good'
+  const w = Number(withinT)
+  // As good as the scan can show, whatever else the plan left open (its exact status is the engineer's).
+  if (w >= 99 || (status === 'changed' && w >= 95)) return 'good'
+  return Number.isFinite(w) && w >= 85 ? 'close' : 'look'
+}
+const PLAIN = { good: mark('Good match'), close: mark('Close'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started') }
+/** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
+export function badgeOf(j) {
+  const s = j.status
+  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : 'draft'
+  const css = { queued: 'busy', stopped: 'turn', paused: 'turn', cancelled: '', draft: '' }[cls] ?? cls
+  // A part waiting: its place in line, "Next" for the first.
+  if (cls === 'queued') {
+    const at = state?.queue?.order?.indexOf(j.id) ?? -1
+    if (at === 0) return { cls: css, text: t('Next') }
+    if (at > 0) return { cls: css, text: t('#{n} in line', { n: at + 1 }) }
+  }
+  // Checked against a CAD part (server inspect.js): pass or fail, in both levels.
+  if (FINISHED.includes(s) && typeof j.result?.inspect?.pass === 'boolean') return j.result.inspect.pass ? { cls: 'good', text: t('Pass') } : { cls: 'look', text: t('Fail') }
+  return { cls: css, text: level() === 'engineer' ? statusWord(s) : t(PLAIN[cls]) }
+}
+
+// Failures in plain words: what happened and what to try, the raw message kept under Details.
+const FAILURES = [
+  { test: /did not answer within|timed? ?out/i, title: mark('The scan engine stopped answering.'), next: mark('Large scans can keep it busy for a long time. Try again; if it happens twice, restart the engine first.'), engine: true },
+  { test: /point cloud \(no triangles\)/i, title: mark('This file is a point cloud, not a mesh.'), next: mark('Export a mesh from Revo Scan (Mesh → Export as STL, PLY or OBJ) and drop that.'), file: true },
+  { test: /^no key is set for|key store could not open it/i, title: mark('No key is set for the AI model.'), next: mark('Set one in Settings → AI model, or switch the AI model off to build with the built-in route.'), settings: true },
+  { test: /\b40[13]\b|api key|unauthori[sz]ed|invalid.{0,20}key|no key/i, title: mark('The AI provider refused the key.'), next: mark('Check the key in Settings → AI model, then try again.'), settings: true },
+  { test: /ENOSPC|no space left/i, title: mark('The disk is full.'), next: mark('Make room on the disk the jobs are kept on, then try again.') },
+  { test: /fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET|network/i, title: mark('The AI provider could not be reached.'), next: mark('Check the internet connection, then try again.') },
+  { test: /engine|banana scan|browser|chrome|edge|page/i, title: mark('The scan engine could not do this step.'), next: mark('Restart the engine, then try again.'), engine: true },
+  { test: /not a scan|could not read|unsupported|parse|no scan/i, title: mark('The file could not be read as a scan.'), next: mark('Export it again from Revo Scan as STL, PLY, OBJ or 3MF and drop that.'), file: true },
+]
+export function failureOf(job) {
+  const f = FAILURES.find((x) => x.test.test(job.error ?? ''))
+  // file: the file itself is the trouble, so trying again is not the first thing to do.
+  if (f) return { title: t(f.title), next: t(f.next), engine: f.engine, settings: f.settings, file: f.file }
+  return { title: t('Something went wrong while {stage}.', { stage: stageWord(job.stage) || t('building') }), next: t('Try again. If it happens again, the details below say what went wrong.') }
+}
+
+export function fmtSize(n) {
+  return n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`
+}
+export const fmtDur = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000))
+  return s < 60 ? t('{s} s', { s }) : t('{m} min {s} s', { m: Math.floor(s / 60), s: s % 60 })
+}

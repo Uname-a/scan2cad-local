@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Help: the guide, the keys and What's new (ROADMAP C6, PLAN UX-7).
+
+import { $, api, esc, state } from './core.js'
+import { mark, t } from '../i18n.js'
+import { SHORTCUTS } from '../keys.js'
+import { MOUSE_STYLES } from '../navstyles.js'
+import { fail, menu, notify } from '../ui.js'
+import { mouseStyle } from './view.js'
+
+// Help on the page: the app's diagnostics bundle (AUDIT U15; the desktop has it in its Help menu too), and the storage view.
+menu($('#help-menu'))
+
+// Help › Guide and What's new (ROADMAP C6, PLAN UX-7): the app explained in a few short topics, and after an
+// update the changelog's section for this version (server whatsnew.js), offered once.
+const GUIDE = [
+  [mark('Scanning for a good result'), mark('Shiny, dark or clear parts scan badly: a light coat of scanning spray helps (give its thickness under Details, and it is taken off). Scan every side, or scan it in pieces and tick "These scans are one part, scanned in pieces". Overlap the passes, and keep the turntable and putty out of the scan, or cut them away under Prepare. MetroY marker dots are found and filled for you.')],
+  [mark('Drop a scan, say what it is for'), mark('Drop an STL, PLY, OBJ, 3MF or a point cloud. "What is it for?" sets the file each part leads with: a STEP to edit in CAD, a 3MF to print, a check against its CAD part, or the outline to cut from sheet. Drop a STEP of the part with the scan, and the scan is checked against it instead of modelled.')],
+  [mark('Good match, Close, Needs a look'), mark('The share of the scan within ±T of the part: T is the tolerance, from the process or as you set it. The deviation colours show where they differ: red where the scan stands outside the part (the part is too small there), blue where it lies inside. Amber is surface the scanner never saw, inferred.')],
+  [mark('Changing a sketch'), mark('Under Features, “Edit the sketch” beside a sketch (Engineer) opens its lines, arcs and circles over the scan’s cut, green where it lies within the tolerance. Drag them, draw new ones, trim, round corners, put a piece on the scan, give relations and dimensions. Done keeps it with the other changes until “Update the part”.')],
+  [mark('Trying numbers live'), mark('Under Features, switch on Live (Engineer): the part stays open, and each number you change shows in the 3D view in its colours against the scan, with the fit before and after. Nothing is kept or exported until “Update the part”. A change that would leave out a feature is refused, and says why.')],
+  [mark('Changing the part'), mark('Under Features every number can be changed: "Try it first" measures what it does to the fit and keeps nothing, "Update the part" makes it. Add a round, a chamfer or a hole there by picking on the part. With an AI model set up, "Ask for a change" takes it in your words. "Back to the part as built" undoes every change.')],
+  [mark('Telling the app what the scan cannot'), mark('Hints, in the 3D view: a feature said in words ("a Ø8 bore, through"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box, leaves out what you brush or lasso over (putty, a clamp), and smooths it. Both are used by the next build.')],
+  [mark('Size and units'), mark('A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.')],
+  [mark('Into your CAD program'), mark('The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Faces (Engineer) shows the flat and round faces the app read off the scan.')],
+  [mark('In Fusion, without running scripts'), mark('Download the Fusion add-in below and unpack it. In Fusion, open Utilities › Add-Ins › Scripts and Add-Ins, choose + and the unpacked Scan2CAD folder, and run it. "Build a Scan2CAD part" then lists the finished parts of this app while it is open and builds one in the open design; "Update Scan2CAD parts" builds again those that have changed here.'), { href: '/api/fusion/addin', label: mark('Download the Fusion add-in') }],
+  [mark('Your own AI agent'), mark('Claude Code, Claude Desktop or another MCP client can model parts on your own subscription. Settings › AI model has the command for Claude Code and "Add to Claude Desktop". Tick "Model it with your own AI agent" for a scan, and ask your agent to take it up.')],
+  [mark('What stays on this computer'), mark('The scans, the parts and the engine stay here. An AI model in the cloud reads measurements, pictures of the part and the file names (Settings can hide the names). The built-in route sends nothing anywhere; your own agent reads what it asks for, in its own app, on your account.')],
+]
+
+export async function openGuide() {
+  $('#guide-title').textContent = t('Guide')
+  $('#guide-body').innerHTML = GUIDE.map(([h, p, a]) => `<h3>${esc(t(h))}</h3><p>${esc(t(p))}</p>${a ? `<p><a href="${a.href}" download>${esc(t(a.label))}</a></p>` : ''}`).join('')
+  $('#guide-about').textContent = t('Scan2CAD Local {version}. Its engine is {engine}, under the GNU AGPL v3; the third-party notices are in the app.', { version: state?.version ?? '?', engine: state?.engine?.version ? `Banana Scan ${state.engine.version}` : 'Banana Scan' })
+  $('#guide-dlg').showModal()
+}
+
+/** A changelog item as the page shows it: **bold** and `code` kept, the rest as text. */
+function itemHtml(md) {
+  return esc(md)
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+}
+
+async function openWhatsNew() {
+  const w = await api('/api/whatsnew').catch(() => null)
+  $('#guide-title').textContent = t("What's new in {version}", { version: w?.version ?? state?.version ?? '' })
+  $('#guide-body').innerHTML = w?.items?.length ? `<ul>${w.items.map((i) => `<li>${itemHtml(i)}</li>`).join('')}</ul>` : `<p>${esc(t('Nothing is listed for this version.'))}</p>`
+  $('#guide-about').textContent = w?.date ? t('Released {date}. The changes are listed as written, in English.', { date: w.date }) : t('The changes are listed as written, in English.')
+  $('#guide-dlg').showModal()
+}
+/** Help › Keyboard: the app's keys, and the 3D view's as the chosen program has them. */
+export function openKeys() {
+  const m = MOUSE_STYLES[mouseStyle()]
+  const table = (rows) => `<table class="keys"><tbody>${rows.map(([keys, what]) => `<tr><th><kbd>${esc(t(keys))}</kbd></th><td>${esc(t(what))}</td></tr>`).join('')}</tbody></table>`
+  $('#guide-title').textContent = t('Keyboard')
+  $('#guide-body').innerHTML = `${table(SHORTCUTS)}<h3>${esc(t('In the 3D view, as in {program}', { program: m.label }))}</h3>${table(m.keys)}`
+  $('#guide-about').textContent = ''
+  $('#guide-dlg').showModal()
+}
+$('#h-guide').onclick = () => openGuide()
+$('#h-keys').onclick = () => openKeys()
+$('#h-new').onclick = () => openWhatsNew().catch(fail)
+
+/** After an update: What's new offered once, in a quiet note; the first start only remembers the version. */
+export function offerWhatsNew() {
+  const v = state?.version
+  if (!v) return
+  let seen
+  try {
+    seen = localStorage.getItem('scan2cad.seenVersion')
+    localStorage.setItem('scan2cad.seenVersion', v)
+  } catch {
+    return
+  }
+  if (seen && seen !== v) notify(t('Updated to {version}. Help › What\'s new says what changed.', { version: v }))
+}

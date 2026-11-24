@@ -688,7 +688,7 @@ function runOnFinish(jobs) {
   })
 }
 
-/** A menu item the page carries out (app.js scan2cadDo), with the key that does the same there. */
+/** A menu item the page carries out (app/commands.js scan2cadDo), with the key that does the same there. */
 function pageItem(label, accelerator, what) {
   return {
     label,

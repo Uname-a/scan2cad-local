@@ -7,8 +7,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
+import { PassThrough, Writable } from 'node:stream'
 import { JobStore, TRASH, TRASH_DAYS } from '../src/jobs.js'
-import { zipFiles } from '../src/zip.js'
+import { checkZipSize, streamZip, zipFiles } from '../src/zip.js'
 import { SAMPLE, writeSample } from '../src/sample.js'
 
 const store = (dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-jobfiles-'))) => ({ dir, s: new JobStore({ dir, engine: null, settings: { get: () => ({}) }, runners: { run: async () => ({}), edit: async () => ({}) } }) })
@@ -105,6 +106,57 @@ test("a part's files in one zip: each read back as written, compressed where it 
   assert.equal(back['Halterung_Ø8.step'].toString(), 'ISO-10303-21;')
   assert.equal(back['empty.txt'].length, 0)
   assert.ok(zip.length < stl.length / 10, 'the STL deflated')
+})
+
+test('a zip written as its files are read: the same files back, more of them than one block holds', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-zip-'))
+  try {
+    const files = {
+      'part.stl': Buffer.from('solid part\n'.repeat(200000)), // 2.2 MB: several blocks
+      'part_model.png': Buffer.from(Array.from({ length: 3000 }, (_, i) => (i * 7919) % 251)),
+      'Halterung_Ø8.step': Buffer.from('ISO-10303-21;'),
+      'empty.txt': Buffer.alloc(0),
+    }
+    const entries = Object.entries(files).map(([name, data], i) => {
+      const file = path.join(dir, `f${i}`)
+      fs.writeFileSync(file, data)
+      return { name, file, size: data.length, mtime: new Date() }
+    })
+    const chunks = []
+    // A reader slower than the disk: one write at a time, each waited for.
+    const out = new Writable({ highWaterMark: 1024, write: (c, _e, done) => (chunks.push(c), setImmediate(done)) })
+    await streamZip(entries, out)
+    await new Promise((done) => out.end(done))
+    const back = unzip(Buffer.concat(chunks))
+    assert.deepEqual(Object.keys(back), Object.keys(files))
+    for (const [name, data] of Object.entries(files)) assert.ok(back[name].equals(data), name)
+    // A file that is gone, and a reader that goes: refused, not hung.
+    await assert.rejects(streamZip([{ name: 'x', file: path.join(dir, 'none') }], new PassThrough().resume()), /ENOENT/)
+    const shut = new PassThrough({ highWaterMark: 16 })
+    const going = streamZip(entries, shut)
+    setImmediate(() => shut.destroy())
+    await assert.rejects(going)
+    assert.throws(() => checkZipSize([{ name: 'a', size: 3e9 }, { name: 'b', size: 2e9 }]), /Too large/)
+    checkZipSize(entries)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a half-written line in a log: left out, the rest of the log kept', () => {
+  const { s, dir } = store()
+  try {
+    const job = s.create({ name: 'part.stl' })
+    s.log(job.id, 'first')
+    fs.appendFileSync(path.join(dir, job.id, 'log.jsonl'), '{"t":"2026-11-23T10:00:00.000Z","msg":"ha\nnull\n\n')
+    s.log(job.id, 'second')
+    s.log(job.id, 'third')
+    assert.deepEqual(s.readLog(job.id).map((l) => l.msg), ['first', 'second', 'third'])
+    assert.deepEqual(s.readLog(job.id, 2).map((l) => l.msg), ['second', 'third'])
+    assert.deepEqual(s.readLog('none'), [])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('the sample part: a binary STL of the plate, made on demand', async () => {

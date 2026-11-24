@@ -310,7 +310,7 @@ export function compareTable(c, heads) {
   const how = (f) => (f.builtIn ? t('Built-in route (no AI model)') : f.model || '—')
   const head = `<tr><th></th><th>${esc(heads[0])}</th><th>${esc(heads[1])}</th></tr>`
   const model = `<tr><th>${esc(t('Model'))}</th><td>${esc(how(a))}</td><td>${esc(how(b))}</td></tr>`
-  const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${a.T} mm`}</td><td>${b.T === null ? '—' : `±${b.T} mm`}</td></tr>`
+  const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${Number(a.T)} mm`}</td><td>${b.T === null ? '—' : `±${Number(b.T)} mm`}</td></tr>`
   const rows = c.rows.map((r) => `<tr><th>${esc(NAMES[r.key] ?? r.key)}</th><td${r.better === 'a' ? ' class="win"' : ''}>${esc(cell(r, 'a'))}</td><td${r.better === 'b' ? ' class="win"' : ''}>${esc(cell(r, 'b'))}</td></tr>`).join('')
   return head + model + tol + rows
 }

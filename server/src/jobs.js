@@ -509,12 +509,24 @@ export class JobStore {
   }
 
   readLog(id, limit = 400) {
+    let lines
     try {
-      const lines = fs.readFileSync(path.join(this.dir, id, 'log.jsonl'), 'utf8').trim().split('\n')
-      return lines.slice(-limit).map((l) => JSON.parse(l))
+      lines = fs.readFileSync(path.join(this.dir, id, 'log.jsonl'), 'utf8').split('\n')
     } catch {
       return []
     }
+    // A line cut short (the app stopped, the disk full) is left out, the rest stay (PLAN BUG-5).
+    const out = []
+    for (let i = lines.length - 1; i >= 0 && out.length < limit; i--) {
+      if (!lines[i].trim()) continue
+      try {
+        const line = JSON.parse(lines[i])
+        if (line !== null && typeof line === 'object') out.push(line)
+      } catch {
+        // A half-written line.
+      }
+    }
+    return out.reverse()
   }
 
   start(id, { resume = false } = {}) {

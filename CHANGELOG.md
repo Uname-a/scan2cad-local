@@ -27,6 +27,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   - The scripts made a chamfer of two distances one of one; they now name it
     as left out.
 
+- **Settings and presets moved to another computer** (Engineer). Settings →
+  Save to a file… and Read from a file…: the settings, presets, prices,
+  scanner calibrations and the report's name and logo. Keys and their
+  addresses, folders, the language, the update address and what was agreed to
+  stay on their own computer; a file naming another AI model is asked about
+  before anything is sent to it.
+- **Long part lists stay quick:** 200 parts are drawn at once, with Show more
+  below. With 2,000 the list took half a second to draw at every event; now
+  0.05 s.
+- **Save all as a zip no longer holds the app up:** the zip is sent as it is
+  made, instead of being made whole in memory first.
+- **A half-written line no longer empties a part's activity log**; it alone is
+  left out.
+- **Settings fits a small window:** at 760 × 560 the buttons were cut off and
+  there were two scroll bars. Link text in the light theme is dark enough to
+  read on grey, and the page has a main heading for screen readers.
+
 ## 0.11.0 — 2026-11-23
 
 - **An outline's fit has a time limit.** The built-in route gives each fit of

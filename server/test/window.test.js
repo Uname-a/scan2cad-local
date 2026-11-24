@@ -255,6 +255,8 @@ test('the queue strip: held with parts waiting, then set for a time; waiting par
   assert.match(held.cls, /\bpaused\b/)
   assert.match(held.title, /Paused · 2 waiting/)
   assert.equal(held.main, 'Resume')
+  // A part's own event may come before the queue's: its place follows.
+  await until("[...document.querySelectorAll('#jobs .badge')].some((b) => b.textContent === '#2 in line')", 'the places in line')
   const badges = await js("[...document.querySelectorAll('#jobs .job')].map((b) => b.querySelector('.badge').textContent)")
   assert.ok(badges.includes('Next') && badges.includes('#2 in line'), `places in line shown (${badges.join(', ')})`)
   // A waiting part shows no earlier run's steps or time, only that it waits.

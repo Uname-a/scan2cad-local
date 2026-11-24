@@ -52,7 +52,7 @@ export function renderCalibrations() {
   const key = JSON.stringify([def, list])
   if (key === listKey) return
   listKey = key
-  const options = (none) => `<option value="${none}">${esc(t('None'))}</option>${list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} · ${c.created.slice(0, 10)}</option>`).join('')}`
+  const options = (none) => `<option value="${none}">${esc(t('None'))}</option>${list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} · ${esc(c.created.slice(0, 10))}</option>`).join('')}`
   $('#next-cal-wrap').hidden = !list.length
   $('#next-cal').innerHTML = options('none')
   $('#next-cal').value = def || 'none'
@@ -60,7 +60,7 @@ export function renderCalibrations() {
   $('#cal-use').innerHTML = options('')
   $('#cal-use').value = def
   $('#cal-list').innerHTML = list
-    .map((c) => `<li><b>${esc(c.name)}</b> · ${c.created.slice(0, 10)} <span class="dim">${esc(factors(c))}</span> ${c.canAxes ? `<select data-id="${esc(c.id)}" aria-label="${esc(t('Apply'))}">${applyOptions(c)}</select>` : ''} <button type="button" class="link danger" data-id="${esc(c.id)}">${esc(t('Remove'))}</button></li>`)
+    .map((c) => `<li><b>${esc(c.name)}</b> · ${esc(c.created.slice(0, 10))} <span class="dim">${esc(factors(c))}</span> ${c.canAxes ? `<select data-id="${esc(c.id)}" aria-label="${esc(t('Apply'))}">${applyOptions(c)}</select>` : ''} <button type="button" class="link danger" data-id="${esc(c.id)}">${esc(t('Remove'))}</button></li>`)
     .join('')
 }
 

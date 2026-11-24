@@ -15,6 +15,7 @@ import { ask, notify, fail, menu } from './ui.js'
 import { SHORTCUTS, shortcutOf, stepTo } from './keys.js'
 import { initChoices, refreshCost, renderPresets, nextDetails, resetDetails, renderJob as renderRunChoices, fillSettings as fillChoices, settingsPatch } from './choices.js'
 import { initCalibration, renderCalibrations } from './calibration.js'
+import { initSettingsFile } from './settingsio.js'
 import { initVersions, renderVersions } from './versions.js'
 import { initLive, liveChanged, liveEnded, liveShown, liveState } from './live.js'
 import { initSketcher, openSketch } from './sketcher.js'
@@ -308,7 +309,7 @@ function showHints(job) {
   const list = job.hints ?? []
   viewer?.setHints(can ? list : [])
   $('#h-list').hidden = !can || !list.length
-  $('#h-list').innerHTML = list.map((h) => `<li class="k-${h.kind}">${esc(hintWords(h))}<button type="button" class="ghost" data-hint="${esc(h.id)}" aria-label="${esc(t('Remove this hint'))}">×</button></li>`).join('')
+  $('#h-list').innerHTML = list.map((h) => `<li class="k-${esc(h.kind)}">${esc(hintWords(h))}<button type="button" class="ghost" data-hint="${esc(h.id)}" aria-label="${esc(t('Remove this hint'))}">×</button></li>`).join('')
   const waiting = job.status === 'waiting'
   $('#h-run').hidden = waiting || !job.hintsChanged
   $('#h-note').textContent = waiting
@@ -1263,7 +1264,7 @@ function renderTree(job, data) {
   const number = (f, label) =>
     f.editable
       ? `${fieldInput({ ...f, value: f.value, number: label })} ${esc(f.unit)}`
-      : `<span class="driven" title="${esc(t('Follows this expression: change its parameter'))}">= ${esc(f.expr ?? '')}</span> ${f.value} ${esc(f.unit)}`
+      : `<span class="driven" title="${esc(t('Follows this expression: change its parameter'))}">= ${esc(f.expr ?? '')}</span> ${esc(f.value)} ${esc(f.unit)}`
   $('#t-features').innerHTML = tr.features
     .map((f) => {
       const status = f.status === 'ok' ? '' : `<span class="pill ${f.status === 'failed' ? 'bad' : 'warn'}">${esc(f.status)}</span>`
@@ -1284,7 +1285,7 @@ function renderTree(job, data) {
             .map((d) => `<li><span>${esc(d.label)}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${d.label}`)}</span></li>`)
             .join('')}</ul>`
         : ''
-      const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${f.id}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${f.id}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${f.id}">${esc(t('Edit the sketch'))}</button></span>` : ''
+      const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}">${esc(t('Edit the sketch'))}</button></span>` : ''
       return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ? t(KIND_WORDS[f.kind]) : f.kind)}</span>${status}${prov}${value}${draw}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
     })
     .join('')
@@ -1502,6 +1503,13 @@ let selected = null
 let detail = null
 // Choices before and around a run (choices.js): the cost, presets, building again with another model, comparing runs.
 initCalibration({ api, state: () => state, refresh: () => refresh() })
+initSettingsFile({
+  api,
+  reopen: async () => {
+    await refresh()
+    openSettings(document.querySelector('.tabs button.on')?.dataset.tab ?? 'model')
+  },
+})
 initChoices({ api, state: () => state, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
 initVersions({ api, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
 initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })
@@ -1879,6 +1887,9 @@ function listed() {
   return list
 }
 
+/** Parts drawn at once: the list is made anew on every event, and 2,000 of them take half a second (PLAN BUG-7). */
+const LIST_PAGE = 200
+let listShown = LIST_PAGE
 function renderJobs() {
   const ul = $('#jobs')
   // The list is made anew: the part the keyboard was on keeps it.
@@ -1892,7 +1903,10 @@ function renderJobs() {
   renderQueue()
   ul.classList.toggle('picking', Boolean(chosen))
   const list = listed()
-  for (const j of list) {
+  // The part shown is always among those drawn, however far down the keys took it.
+  const down = list.findIndex((j) => j.id === selected)
+  while (down >= listShown) listShown += LIST_PAGE
+  for (const j of list.slice(0, listShown)) {
     const li = document.createElement('li')
     li.dataset.id = j.id
     const b = badgeOf(j)
@@ -1924,6 +1938,20 @@ function renderJobs() {
     }
     li.querySelector('.job').onclick = () => (chosen ? toggle() : select(j.id))
     if (chosen) li.querySelector('.pick').onchange = toggle
+    ul.appendChild(li)
+  }
+  if (list.length > listShown) {
+    const li = document.createElement('li')
+    const more = document.createElement('button')
+    more.type = 'button'
+    more.className = 'link'
+    more.textContent = t('Show more ({n})', { n: (list.length - listShown).toLocaleString(language()) })
+    more.onclick = () => {
+      listShown += LIST_PAGE
+      renderJobs()
+      ul.children[listShown - LIST_PAGE]?.querySelector('.job')?.focus({ preventScroll: true })
+    }
+    li.appendChild(more)
     ul.appendChild(li)
   }
   if (held) {
@@ -2087,6 +2115,11 @@ const DO = {
     const to = stepTo(listed().map((j) => j.id), $('#jobs').contains(document.activeElement) ? document.activeElement.closest('li')?.dataset.id : selected, way)
     if (!to) return
     const row = () => [...$('#jobs').children].find((x) => x.dataset.id === to)
+    // Past the parts drawn: the next ones are.
+    while (!row() && listShown < listed().length) {
+      listShown += LIST_PAGE
+      renderJobs()
+    }
     row()?.querySelector('.job').focus()
     row()?.scrollIntoView({ block: 'nearest' })
     if (!chosen) select(to, { keepSide: true })

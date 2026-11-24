@@ -6,6 +6,8 @@
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --dim: #5f6b7a; --line: #e2e6eb;
   --accent: #1f6feb; --accent-ink: #fff; --soft: #eef3fd;
+  /* The accent as small text: dark enough on the page's grey too (4.5 : 1); in the dark, the accent (below). */
+  --link: #1a62d6;
   --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e;
   --ok-soft: #e9f6ec; --warn-soft: #fbf3e2; --bad-soft: #fdeceb;
   /* Marks in the 3D view and the lists under it. */
@@ -25,6 +27,7 @@
   :root {
     --bg: #0f1216; --panel: #171b21; --ink: #e6e9ee; --dim: #8b96a5; --line: #2a313a;
     --accent: #4c8dff; --accent-ink: #0b1220; --soft: #1b2638;
+    --link: var(--accent);
     --ok: #3fb950; --warn: #d29922; --bad: #f85149;
     --ok-soft: #12261a; --warn-soft: #2a2312; --bad-soft: #2c1517;
     --scan: #f2c14e; --inferred: #f0a040; --hint-ignore: #ff6b6b; --hint-sym: #a98bff; --measure: #ff6f9c; --piece: #ff9f4a;
@@ -52,7 +55,7 @@ button.icon { padding: 4px 10px; font-size: var(--fs-l); line-height: 1; }
 button.danger:hover, .menu-list .danger { color: var(--bad); }
 button.danger:hover { border-color: var(--bad); }
 button:disabled { opacity: .5; cursor: default; }
-button.link { border: 0; background: none; padding: 0; color: var(--accent); font-size: var(--fs-xs); }
+button.link { border: 0; background: none; padding: 0; color: var(--link); font-size: var(--fs-xs); }
 button.link:hover { text-decoration: underline; }
 .nowrap { white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -76,7 +79,7 @@ body[data-level="engineer"] .simple-only { display: none !important; }
 
 /* ---- The frame: a fixed header, the jobs and the job each scrolling on their own ---- */
 .top { height: var(--header-h); display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4); background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 3; }
-.brand { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-l); white-space: nowrap; }
+.brand { margin: 0; font-weight: 400; display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-l); white-space: nowrap; }
 .brand img { width: 26px; height: 26px; }
 .top-right { margin-left: auto; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .pills { display: flex; gap: var(--s2); min-width: 0; }
@@ -465,6 +468,10 @@ body.live-on #v-note, body.live-on #v-dev-stats, body.live-on .viewer-wrap > .vb
 dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--panel); color: var(--ink); width: min(720px, 94vw); }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 .settings header, .settings footer { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+/* Never taller than the window: the open tab scrolls, the head and the buttons stay. */
+#settings > .settings { display: flex; flex-direction: column; max-height: calc(100vh - 2em - 8px); }
+#settings > .settings > * { flex: none; }
+#settings > .settings > section { flex: 0 1 auto; min-height: 0; }
 .settings header h2 { margin: 0; }
 .settings footer { border-bottom: 0; border-top: 1px solid var(--line); }
 .settings footer .grow { flex: 1; }

@@ -319,7 +319,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   hint and axes tools over MCP, and the install dialog itself has not been
   checked here.
 - **D7 · Printers and the shop · Simple · S · P3.** Send the 3MF to a printer
-  on the network (OctoPrint, Bambu LAN), beside Open in slicer.
+  on the network (OctoPrint, Bambu LAN), beside Open in slicer. **Not built
+  (23 November):** the app's 3MF is the part, not sliced, and a printer takes
+  a sliced job (G-code, or Bambu's sliced 3MF). It needs a slicing step first,
+  with the person's own printer profile; Open in slicer does that today.
 
 ## E. What users of these programs ask for
 

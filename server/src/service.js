@@ -41,7 +41,8 @@ import { planEdits } from './model.js'
 import { ENGINE_EDIT_FILE, improveInstruction, projectFiles, safeName } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
-import { zipFiles } from './zip.js'
+import { checkZipSize, streamZip, zipFiles } from './zip.js'
+import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
 import { versionFacts, versionFile } from './versions.js'
 import { costSource, estimatePart, monthSpend, priceOf } from './cost.js'
@@ -188,6 +189,31 @@ export function attachment(name) {
 function sendFile(res, name, type, body) {
   res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length, 'Content-Disposition': attachment(name), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
   res.end(body)
+}
+
+/**
+ * Files on disk as one zip, sent as it is made, off the service's own thread (zip.js streamZip): entries:
+ * [{ name, file }]. One that could not be a zip is refused before a byte is sent; a file that fails midway breaks the
+ * download off, so half a zip is never taken for a whole one.
+ */
+async function sendZip(res, name, entries, headers = {}) {
+  let listed
+  try {
+    listed = entries.map((e) => {
+      const st = fs.statSync(e.file)
+      return { ...e, size: st.size, mtime: st.mtime }
+    })
+    checkZipSize(listed)
+  } catch (err) {
+    return send(res, 500, { error: err.message })
+  }
+  res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': attachment(name), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers })
+  try {
+    await streamZip(listed, res)
+    res.end()
+  } catch {
+    res.destroy()
+  }
 }
 
 /**
@@ -541,6 +567,19 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     }
     // Settings back to the defaults, but for what the person set up (settings.js reset, PLAN UX-9).
     if (p === '/api/settings/reset' && m === 'POST') return send(res, 200, settings.reset())
+    // Settings and presets moved to another computer, keys left out (settingsio.js, PLAN PRO-3).
+    if (p === '/api/settings/export' && m === 'GET') return send(res, 200, exportSettings(settings, { version: APP_VERSION }))
+    if (p === '/api/settings/import' && m === 'POST') {
+      try {
+        const r = importSettings(settings, await readJson(req, SETTINGS_FILE_MAX))
+        if (settings.get().inbox.enabled) startInbox()
+        else inbox.stop()
+        return send(res, 200, r)
+      } catch (err) {
+        if (err.status) return send(res, err.status, { error: err.message })
+        throw err
+      }
+    }
     // The reports' logo (AUDIT F13): PUT the picture's bytes, checked (settings.js logoKind) and kept in the config
     // folder; GET it back for Settings to show; DELETE it.
     if (p === '/api/settings/logo') {
@@ -844,9 +883,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         }
         const { files, without } = stepsOf(jobs, parts)
         if (!files.length) return send(res, 404, { error: 'None of these parts has a STEP.' })
-        const body = zipFiles(files.map((f) => ({ name: f.name, data: fs.readFileSync(f.file), mtime: fs.statSync(f.file).mtime })))
-        res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': body.length, 'Content-Disposition': attachment('Scan2CAD-steps.zip'), 'Cache-Control': 'no-store', 'X-Parts-Without': String(without.length) })
-        return res.end(body)
+        return await sendZip(res, 'Scan2CAD-steps.zip', files, { 'X-Parts-Without': String(without.length) })
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
@@ -859,14 +896,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const out = path.join(jobs.dirOf(j.id), 'out')
       const names = fs.existsSync(out) ? fs.readdirSync(out).filter((f) => fs.statSync(path.join(out, f)).isFile()) : []
       if (!names.length) return send(res, 404, { error: 'This part has no files yet.' })
-      let body
-      try {
-        body = zipFiles(names.map((f) => ({ name: f, data: fs.readFileSync(path.join(out, f)), mtime: fs.statSync(path.join(out, f)).mtime })))
-      } catch (err) {
-        return send(res, 500, { error: err.message })
-      }
-      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': body.length, 'Content-Disposition': attachment(`${safeName(j.name)}.zip`), 'Cache-Control': 'no-store' })
-      return res.end(body)
+      return await sendZip(res, `${safeName(j.name)}.zip`, names.map((f) => ({ name: f, file: path.join(out, f) })))
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/files\/([^/]+)$/)
     if (mm && m === 'PUT') {

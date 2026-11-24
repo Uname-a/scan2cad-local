@@ -13,7 +13,7 @@
 </head>
 <body data-level="simple">
 <header class="top">
-  <div class="brand" data-i18n-skip><img src="icon.svg" alt=""><span>Scan2CAD <b>Local</b></span></div>
+  <h1 class="brand" data-i18n-skip><img src="icon.svg" alt=""><span>Scan2CAD <b>Local</b></span></h1>
   <div class="top-right">
     <button type="button" id="warn-chip" class="chip warn" hidden></button>
     <button type="button" id="update-chip" class="chip update" title="Settings → Updates" hidden></button>
@@ -739,6 +739,7 @@
       <span id="s-saved" class="dim small"></span>
       <button type="button" class="link simple-only" data-show-engineer>Show advanced settings</button>
       <button type="button" id="s-defaults" class="link">Back to defaults…</button>
+      <span class="eng settings-file"><button type="button" id="s-export" class="link">Save to a file…</button> <button type="button" id="s-import" class="link">Read from a file…</button><input type="file" id="s-import-file" accept=".json,application/json" hidden></span>
       <span class="grow"></span>
       <button type="button" id="s-cancel" class="ghost">Cancel</button>
       <button type="button" id="s-save" class="primary">Save</button>

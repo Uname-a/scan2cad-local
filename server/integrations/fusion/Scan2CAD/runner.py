@@ -254,6 +254,24 @@ def build_steps(app, root, steps, known, occ=None):
                 bodies[s['body']] = [b for b in mine if b.isValid]
                 if bodies[s['body']]:
                     bodies[s['body']][0].name = s['name']
+            elif k == 'fillet' and s.get('runs'):
+                inp = root.features.filletFeatures.createInput()
+                for run in s['runs']:
+                    there = [b.edges.item(i) for b in live(bodies, s['body']) for i in range(b.edges.count)]
+                    best = nearest(there, run['at'], measure, occ)
+                    if not best or best[0] > 0.1:
+                        raise RuntimeError('no edge of the part where it was')
+                    edge = best[1]
+                    exprs = run.get('exprs') or [None, None]
+                    r = [length_input(run['r'][j], exprs[j], known) for j in (0, 1)]
+                    # The radii go from the edge's own start: turned round where that is the part's other end.
+                    if edge.startVertex.geometry.distanceTo(P(run['from'])) > edge.endVertex.geometry.distanceTo(P(run['from'])):
+                        r.reverse()
+                    edges = adsk.core.ObjectCollection.create()
+                    edges.add(edge)
+                    inp.edgeSetInputs.addVariableRadiusEdgeSet(edges, r[0], r[1], [], [])
+                f = root.features.filletFeatures.add(inp)
+                f.name = s['name']
             elif k in ('fillet', 'chamfer'):
                 there = [b.edges.item(i) for b in live(bodies, s['body']) for i in range(b.edges.count)]
                 edges = adsk.core.ObjectCollection.create()

@@ -398,6 +398,24 @@ class Runner(unittest.TestCase):
         edge.evaluator.getPointAtParameter = lambda u: (True, Pt(0, 0, 2))
         self.assertEqual(runner.distance(edge, [0, 0, 0], types.SimpleNamespace(measureMinimumDistance=no), occ), 2)
 
+    def test_a_round_that_runs_has_its_radii_from_the_edge_s_own_start(self):
+        for turned in (False, True):
+            c = Component()
+            edge = mock.MagicMock()
+            ends = [Pt(-3.5, 0, 1), Pt(3.5, 0, 1)]
+            edge.startVertex.geometry, edge.endVertex.geometry = ends[::-1] if turned else ends
+            body = mock.MagicMock(isValid=True)
+            body.edges = Coll([edge])
+            c.features.extrudeFeatures.add = lambda inp: types.SimpleNamespace(bodies=Coll([body]), name='')
+            sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}
+            x = {'kind': 'extrude', 'name': 'e', 'key': 'b1', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': 0, 'to': 5, 'exprs': {}}
+            run = {'kind': 'fillet', 'name': 'Round R2–R6', 'body': 'b1', 'points': [], 'runs': [{'at': [0, 0, 10], 'from': [-35, 0, 10], 'to': [35, 0, 10], 'r': [2, 6], 'exprs': [None, None]}]}
+            self.assertEqual(self.build(c, [sk, x, run]), [])
+            edges, start, end, at, radii = c.features.filletFeatures.createInput().edgeSetInputs.addVariableRadiusEdgeSet.call_args[0]
+            self.assertIs(edges[0], edge)
+            self.assertEqual([round(start.v, 6), round(end.v, 6)], [0.6, 0.2] if turned else [0.2, 0.6])
+            self.assertEqual((at, radii), ([], []))
+
     def test_what_cannot_be_built_is_named_and_the_rest_kept(self):
         p = plan()
         c = Component()

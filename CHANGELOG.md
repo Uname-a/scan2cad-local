@@ -7,6 +7,25 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Rounds whose radius runs along their edge.** The built-in route reads the
+  radius along each edge and, where it runs evenly from one end to the other,
+  builds it so, with a parameter for each end. It also tries a profile with
+  its corners left sharp and their rounds read along the part: drawn as arcs,
+  a casting's running corner is right at one place only.
+  - On a made scan of an L bracket with corners running R2 to R6 and R1 to R4:
+    both read to the numbers they were made with, and 99.7 % of the scan
+    within ±0.1 mm in 21 faces, against 95 % in 109 (five stepped slabs). On a
+    block's rim, R1.5 to R5 read and built.
+  - The FreeCAD macro builds them: on that bracket exactly the STEP's solid.
+    The Fusion script and add-in write them too, not yet run in Fusion; the
+    SOLIDWORKS macro names them as left out.
+  - The rounds are taken back where the part fits the scan worse with them.
+  - Inside corners need Banana Scan's pull request 45, not yet pinned: until
+    then the fillet at a wall's foot reads as a sharp edge, and the L bracket
+    above stays as it was.
+  - The scripts made a chamfer of two distances one of one; they now name it
+    as left out.
+
 ## 0.11.0 — 2026-11-23
 
 - **An outline's fit has a time limit.** The built-in route gives each fit of

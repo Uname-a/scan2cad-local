@@ -141,6 +141,13 @@ export function parameterPlan({ extrudes = [], fillets = [] }) {
     parameters.push({ name, expression: String(round(x.value)), comment: `${x.feature}: its profile extruded ${round(x.value)} mm along ${x.axis.toUpperCase()}, the scan's span` })
     updates.push({ feature: x.feature, set: { exprs: { 'extent.total': name } } })
   }
+  // A round that runs along its edge: a radius for each end (rounds.js).
+  const runs = fillets.filter((f) => f.variable)
+  runs.forEach((f, i) => {
+    const name = runs.length === 1 ? 'r_run' : `r_run${i + 1}`
+    f.variable.forEach((r, k) => parameters.push({ name: `${name}_${k ? 'end' : 'start'}`, expression: String(round(r)), comment: `${f.feature}: its radius at the edge's ${k ? 'other' : 'first'} end, read off the scan` }))
+    updates.push({ feature: f.feature, set: { exprs: { 'variable.0.start': `${name}_start`, 'variable.0.end': `${name}_end` } } })
+  })
   const rounds = fillets.filter((f) => f.radius > 0).sort((a, b) => a.radius - b.radius)
   rounds.forEach((f, i) => {
     const name = rounds.length === 1 ? 'r_round' : `r_round${i + 1}`

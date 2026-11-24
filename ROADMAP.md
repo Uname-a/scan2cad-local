@@ -105,7 +105,12 @@ agent tools and the command line. Nothing is taken out of Engineer.
   they did not close. Continue the engine work (the bracket is at 72 %), then
   mix: profiles where they fit, surfaces for the regions they miss, joined.
 - **A7 · Variable rounds and chamfers · Engineer · M · P3.** A round whose
-  radius changes along an edge, read off the scan (Revo Design Pro).
+  radius changes along an edge, read off the scan (Revo Design Pro). **Rounds
+  done (23 November):** rounds.js, with a profile's corners left sharp for
+  them; the engine reads inside corners too (pull request 45, to pin). A made L bracket: 95 → 99.7 %
+  within ±0.1 mm, 109 → 21 faces. Not done: a chamfer that changes along its
+  edge (the kernel makes none), and one of two distances (the engine finds it
+  only where it is nearly even); a radius that runs otherwise than evenly.
 - **A8 · Seed the model when it pays · Both · S · P2.** Starting the AI model
   from the built-in part cost six minutes for 10 % fewer turns on the M12.
   Seed only where the built-in part fits well (over 90 %) and the part is
@@ -343,7 +348,7 @@ already answers, and what it does not is in the list above.
 | Mesh sketch in 3D | higher tiers | yes | Pro | — | no |
 | Auto surfacing of organic shapes | yes | yes | yes | — | engine, partial (A6) |
 | Patterns, mirror | yes | yes | Pro | repeats for repair | named, not built (A2) |
-| Variable round, chamfer | yes | yes | Pro | rounds, chamfers | constant (A7) |
+| Variable round, chamfer | yes | yes | Pro | rounds, chamfers | rounds read along the edge; chamfers even |
 | Flatten, sheet metal | yes | — | Pro | — | blank DXF with bend lines (A4) |
 | Live deviation while modelling | yes | yes | yes | against the photo | yes |
 | History into another CAD | LiveTransfer | native files | Parasolid | — | FreeCAD, Fusion scripts (D1) |

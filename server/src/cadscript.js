@@ -29,6 +29,19 @@ export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fil
 export async function readTree(call) {
   // A long tree is written to a file past the engine's answer limit (spilled.js).
   const features = wholeAnswer((await call('reverse_feature_list', { detail: 'full' })).json)?.features ?? []
+  // A round that runs along its edge has a radius for each end, and the tree not which end is which: read off the part as it stood before the round.
+  for (const f of features) {
+    if (f.kind !== 'fillet' || !f.variable?.length) continue
+    const was = wholeAnswer((await call('reverse_body_describe', { before: f.id }).catch(() => null))?.json)
+    const edges = (was?.bodies ?? []).flatMap((b) => b.edgeList ?? [])
+    // The nearest by its middle: a sketch changed since moved it by a hair, and the tree keeps the edge as it was picked.
+    const off = (e, v) => Math.hypot(...e.mid.map((x, i) => x - v.edge.mid[i]))
+    const given = edges.filter((e) => Array.isArray(e.ends) && e.ends.length === 2 && Array.isArray(e.mid))
+    for (const v of f.variable) {
+      const e = Array.isArray(v.edge?.mid) && given.length ? given.reduce((p, q) => (off(q, v) < off(p, v) ? q : p)) : null
+      v.ends = e && off(e, v) < 0.5 ? e.ends : null
+    }
+  }
   const parameters = (await call('reverse_parameter_list', {}).catch(() => null))?.json?.parameters ?? []
   const elements = (await call('session_state', {}).catch(() => null))?.json?.elements ?? []
   return { features, parameters, elements }
@@ -293,12 +306,21 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
       const tools = Array.isArray(f.tool) ? f.tool : [f.tool]
       steps.push({ kind: 'boolean', name: f.name, op: f.op, body: bodyKey(f.body), tools: tools.map(bodyKey) })
     } else if (f.kind === 'fillet' || f.kind === 'chamfer') {
+      // The edges a radius runs along: each with its radius at either end, and where that end is.
+      const runs = (f.variable ?? []).filter((v) => Array.isArray(v.ends) && Array.isArray(v.edge?.mid)).map((v, i) => ({ at: v.edge.mid, from: v.ends[0], to: v.ends[1], r: v.radius, exprs: [exprsOf(f)[`variable.${i}.start`], exprsOf(f)[`variable.${i}.end`]] }))
+      if (runs.length < (f.variable?.length ?? 0)) missed.push(`${f.name}: ${f.variable.length - runs.length} of the edges its radius runs along are not given by place`)
+      if (runs.length) steps.push({ kind: 'fillet', name: f.edges?.length || f.edgesWhere?.length ? `${f.name} (running)` : f.name, body: bodyKey(f.body), points: [], runs })
       const { points, unread } = edgePoints(f)
+      if (!points.length && f.variable?.length) continue
       if (!points.length) {
         missed.push(`${f.name}: its edges are not given by place`)
         continue
       }
       if (unread) missed.push(`${f.name}: ${unread} of its edges are not given by place`)
+      if (f.kind === 'chamfer' && f.mode && f.mode !== 'equal') {
+        missed.push(`${f.name}: a chamfer of two distances`)
+        continue
+      }
       const size = f.kind === 'fillet' ? f.radius : f.distance
       if (!(size > 0)) {
         missed.push(`${f.name}: its size is read off the scan as it builds`)
@@ -364,6 +386,15 @@ export function freecadMacro({ name, steps, missed, parameters }) {
   L.push('        if best and best[0] <= within and best[1] not in out:')
   L.push('            out.append(best[1])')
   L.push('    return out')
+  // An edge by a point on it and the radius at its end nearest another: (its number, the radius at its first vertex, at its last).
+  L.push('def run_edge(obj, p, start, r1, r2):')
+  L.push('    found = edges_near(obj, [p])')
+  L.push('    if not found:')
+  L.push('        return None')
+  L.push('    e = obj.Shape.Edges[found[0] - 1]')
+  L.push('    a, b = e.valueAt(e.FirstParameter), e.valueAt(e.LastParameter)')
+  L.push('    same = a.distanceToPoint(V(*start)) <= b.distanceToPoint(V(*start))')
+  L.push('    return (found[0], r1, r2) if same else (found[0], r2, r1)')
   L.push('def face_normal(obj, p):')
   L.push('    doc.recompute()')
   L.push('    best = None')
@@ -426,10 +457,16 @@ export function freecadMacro({ name, steps, missed, parameters }) {
       } else B.push(`${v}.Shapes = [bodies.pop(${py(s.body)})] + [bodies.pop(t) for t in ${py(s.tools)}]`)
       B.push(`bodies[${py(s.body)}] = ${v}`)
     } else if (s.kind === 'fillet' || s.kind === 'chamfer') {
+      if (s.runs) {
+        B.push(`base = bodies[${py(s.body)}]`, `found = [run_edge(base, *r) for r in ${py(s.runs.map((r) => [r.at.map(num), r.from.map(num), num(r.r[0]), num(r.r[1])]))}]`)
+        B.push(`if not all(found): raise RuntimeError('no edge of the part where it was')`)
+        B.push(`${v} = doc.addObject('Part::Fillet', 'Fillet${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = base`, `${v}.Edges = found`, `base.Visibility = False`, `bodies[${py(s.body)}] = ${v}`)
+      } else {
       B.push(`base = bodies[${py(s.body)}]`, `found = edges_near(base, ${py(s.points.map((p) => p.map(num)))})`)
       B.push(`if not found: raise RuntimeError('no edge of the part where it was')`)
       B.push(`${v} = doc.addObject(${py(s.kind === 'fillet' ? 'Part::Fillet' : 'Part::Chamfer')}, ${py(`${s.kind === 'fillet' ? 'Fillet' : 'Chamfer'}${i}`)})`, `${v}.Label = ${py(s.name)}`, `${v}.Base = base`)
       B.push(`${v}.Edges = [(k, ${num(s.size)}, ${num(s.size)}) for k in found]`, `base.Visibility = False`, `bodies[${py(s.body)}] = ${v}`)
+      }
     } else if (s.kind === 'hole') {
       B.push(`base = bodies[${py(s.body)}]`)
       if (s.from === 'face') {
@@ -597,6 +634,8 @@ function swLines(s, revolve) {
     return [`Combine ${vbs(s.name)}, ${vbs(s.op)}, ${vbs(s.body)}, ${vbs(s.tools.join('|'))}`]
   }
   if (s.kind === 'fillet' || s.kind === 'chamfer') {
+    // A radius that runs along its edge: no call recorded by SOLIDWORKS to write it to.
+    if (s.runs) return null
     return [`${s.kind === 'fillet' ? 'RoundEdges' : 'BevelEdges'} ${vbs(s.name)}, ${vb(s.size)}, ${vbs(s.points.map((p) => p.map(vb).join(' ')).join('|'))}`]
   }
   return null

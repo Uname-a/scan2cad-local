@@ -17,6 +17,7 @@ import { sweepBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { mirrorPart } from './mirror.js'
+import { addRounds, buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole } from './spilled.js'
 import { gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
 import { draftWalls } from './walldraft.js'
@@ -1092,6 +1093,10 @@ export function projectFiles(dir, name) {
   return { base, project: path.join(out, `${base}.bananascan`), asBuilt: path.join(out, `${base}_as-built.bananascan`) }
 }
 
+/** A profile is tried with its corners sharp, their rounds read along them, where it fits this much of the scan as it is, %. */
+const SHARP_FROM = 50
+const SHARP_MOST = 99.5
+
 /** How long the page may stay busy building the part before a change gives up. */
 export const SETTLE_LIMIT_MS = 5 * 60 * 1000
 
@@ -1957,6 +1962,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     for (const feature of [...names].reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
   }
   const tried = []
+  // Each profile's section, to fit it again with its corners left sharp (below).
+  const sectionOf = new Map()
   // A gear is turned about its own axis: its hub and web, its teeth put on after (gears.js).
   const gearsRead = signal?.aborted ? null : await readGears({ tryCall, T, spans: Object.fromEntries(AXES.map((a) => [a.axis, [ends[a.i].lo, ends[a.i].hi]])), log })
   if (gearsRead?.notInvolute?.length) result.gearsLeft = gearsRead.notInvolute.map((g) => ({ teeth: g.teeth, from: g.from, to: g.to, flankRms: g.flankRms }))
@@ -2052,6 +2059,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       continue
     }
     madeOf.set(a.axis, [`Sketch ${a.axis}`, `Body ${a.axis}`])
+    sectionOf.set(a.axis, secId)
     const { withinT: score, rms } = await scoreOf(`Body ${a.axis}`)
     log(`Profile across ${a.axis.toUpperCase()}: ${score}% of the scan within ±${T} mm`)
     tried.push({ axis: a.axis, withinT: score, span, rms })
@@ -2129,6 +2137,45 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     tried.push({ axis: key, withinT: score, span: hi - lo, rms, slabs: built, levels })
   }
 
+  // A profile whose corners' radii run along the part — a casting's, a rib's
+  // blended into a plate — is one outline with its corners sharp, and rounds
+  // read along the edges they leave (rounds.js, ROADMAP A7): drawn as arcs,
+  // they are right at one place only, and cut into levels they step. Tried
+  // where the profile fits well as it is, and only kept as one of the
+  // candidates where a corner's radius is read to run.
+  for (const t of gearsRead?.gears.length ? [] : tried.filter((x) => x.axis.length === 1 && x.withinT >= SHARP_FROM && x.withinT < SHARP_MOST)) {
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
+    const secId = sectionOf.get(t.axis)
+    const was = (await tryCall('reverse_feature_list', { feature: `Sketch ${t.axis}`, detail: 'full' }, { quiet: true }))?.json
+    if (!secId || !cornerArcs(was?.sketch).length) continue
+    const key = `${t.axis} rounds`
+    const [sketch, body] = [`Sketch ${key}`, `Body ${key}`]
+    const listed = await fitProfile(sketch, secId, { quiet: true })
+    const sharp = listed ? await sharpen(tryCall, sketch, cornerArcs(listed.sketch)) : 0
+    const regions = sharp ? (await tryCall('reverse_feature_list', { feature: sketch, detail: 'full' }, { quiet: true }))?.json?.regions : null
+    const solid = solidRegions(regions)
+    const ex = solid?.length ? await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name: body, sketchId: sketch, regions: solid, extent: { kind: 'symmetric', total: t.span }, op: 'new' }, detail: 'none' }, { quiet: true }) : null
+    if (!ex || (ex.json?.status ?? 'ok') !== 'ok') {
+      await takeOff([sketch, ...(ex ? [body] : [])])
+      continue
+    }
+    const read = await readRounds({ tryCall, body })
+    if (!read.running.length) {
+      await takeOff([sketch, body])
+      continue
+    }
+    const rounds = await buildRounds({ tryCall, body, ...read })
+    const made = [sketch, body, ...rounds.map((r) => r.feature)]
+    if (!rounds.some((r) => r.variable)) {
+      await takeOff(made)
+      continue
+    }
+    madeOf.set(key, made)
+    const { withinT: score, rms } = await scoreOf(body)
+    log(`Profile across ${t.axis.toUpperCase()}, its corners sharp and their rounds read along them (${rounds.map(roundWords).join(', ')}): ${score}% of the scan within ±${T} mm`)
+    tried.push({ axis: key, withinT: score, span: t.span, rms, rounds })
+  }
+
   if (!turnedBuilt) await buildTurned()
   if (!tried.length) throw new Error('The profile route found no closed profile on any axis.')
   tried.sort((p, q) => q.withinT - p.withinT)
@@ -2170,7 +2217,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (!one) return { withinT: -1, rms: Infinity, one }
     return { ...(await scoreOf(body, { quiet: true })), one }
   }
-  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x.endsWith(' levels') ? `${x[0].toUpperCase()} levels` : x.toUpperCase())
+  const labelOf = (x) => (x === 'turned' ? 'Revolved' : / (levels|rounds)$/.test(x) ? `${x[0].toUpperCase()}${x.slice(1)}` : x.toUpperCase())
   const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, rms: t.rms, label: labelOf(t.axis) }))
   // A part whose best profile fits little of the scan is beyond this route: no combination will save it (profile.js).
   const { combos, beyond } = profileCombos(tried)
@@ -2309,33 +2356,15 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (d) result.profile.walls = d
   }
 
-  // Rounds on the edges the profile left sharp, where the scan shows one round along the edge.
-  const read = await tryCall('reverse_body_fillet_read', { body: bodyName, edges: [{ sharp: true, ...(gearsMade ? { exclude: { madeBy: gearsMade.made[0].name } } : {}) }] })
-  const groups = new Map()
-  for (const e of read?.json?.edges ?? []) {
-    if (!e.round || (Array.isArray(e.mid) && teethAt()(e.mid))) continue
-    const r = Number(e.nominal ?? e.radius)
-    if (!(r > 0)) continue
-    const key = r.toFixed(2)
-    if (!groups.has(key)) groups.set(key, [])
-    // By a point on the edge, not its index: each fillet renumbers the edges.
-    if (Array.isArray(e.mid)) groups.get(key).push({ through: { at: e.mid } })
-  }
-  const fillets = []
-  for (const [r, edges] of groups) {
-    if (!edges.length) continue
-    const f = await tryCall('reverse_feature_add', { feature: { kind: 'fillet', name: `Round R${r}`, body: bodyName, edges, radius: Number(r) }, detail: 'none' })
-    if (!f) continue
-    // A round the kernel will not build (faces beside it too narrow, a corner it cannot close) is taken off, not left failed in the tree.
-    if ((f.json?.status ?? 'ok') !== 'ok') {
-      await tryCall('reverse_feature_remove', { feature: `Round R${r}`, detail: 'none' }, { quiet: true })
-      log(`Round R${r} would not build on the part: left off`)
-      continue
-    }
-    fillets.push({ radius: Number(r), edges: edges.length, feature: `Round R${r}` })
-  }
-  result.profile.fillets = fillets.map(({ radius, edges }) => ({ radius, edges }))
-  if (fillets.length) log(`Added ${fillets.length} round(s) read off the scan`)
+  // Rounds on the edges the profile left sharp, where the scan shows one round along the edge, or one that runs (rounds.js).
+  // Those a kept profile brought with its corners left sharp (above) are the part's already.
+  const brought = pick.axes.flatMap((a) => tried.find((t) => t.axis === a)?.rounds ?? [])
+  let added = []
+  const roundsRun = await guarded('The rounds', (await scoreOf(bodyName, { quiet: true })).withinT, async () => {
+    added = await addRounds({ tryCall, body: bodyName, exclude: gearsMade ? { madeBy: gearsMade.made[0].name } : null, skip: teethAt(), taken: new Set(brought.map((r) => r.feature)), log })
+  })
+  const fillets = [...brought, ...(roundsRun.kept ? added : [])]
+  result.profile.fillets = fillets.map(({ radius, variable, edges }) => ({ ...(variable ? { variable } : { radius }), edges }))
 
   // Chamfers on the edges left sharp, and threads on the round faces, read off the scan (details.js): each run taken back where the part fits the scan worse.
   if (!beyond && !signal?.aborted) {
@@ -2374,7 +2403,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
         const t = tried.find((x) => x.axis === a)
         // A stacked part's slabs follow its levels (below), not thicknesses of their own.
         if (t?.slabs) return []
-        return [{ feature: `Body ${a}`, axis: a, value: t?.span }]
+        return [{ feature: `Body ${a}`, axis: a[0], value: t?.span }]
       }),
       fillets,
       // A stacked part's levels as parameters, each slab between two of them: rounded to 0.01 mm, two slabs meeting at a level still meet (profile.js).

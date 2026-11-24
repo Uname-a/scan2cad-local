@@ -10,6 +10,7 @@ import { snapSummary } from './profile.js'
 import { patternWords } from './details.js'
 import { elementWords, pairWords } from './angles.js'
 import { flatWords } from './flatpattern.js'
+import { roundWords } from './rounds.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
@@ -122,7 +123,7 @@ export function renderReport(r, { brand = null } = {}) {
     L.push(`Profile route: a mid-section profile across each axis, extruded over the part (for a turned part, half its profile revolved), and their combinations, each read against the scan — ${(r.profile.options ?? []).map((o) => `${o.label} ${n(o.withinT, 1)} %`).join(', ')}. Kept **${r.profile.kept}**.`)
     const ho = r.profile.holes
     if (ho?.drilled) L.push(ho.kept ? `Holes read off the scan and drilled as deep as it shows them: ${ho.holes.map((h) => `Ø${n(h.diameter, 2)}`).join(', ')} — ${n(ho.withinT, 1)} % within ±T after.` : `Holes read off the scan (${ho.holes.map((h) => `Ø${n(h.diameter, 2)}`).join(', ')}) left off: the part fitted the scan less well with them.`)
-    if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map((x) => `R${x.radius} ×${x.edges}`).join(', ')}.`)
+    if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map(roundWords).join(', ')}.`)
     // Chamfers, threads and repeated holes (details.js).
     if (r.profile.chamfers?.length) L.push(`Chamfers read off the scan: ${r.profile.chamfers.map((x) => `C${x.distance} ×${x.edges}`).join(', ')}.`)
     if (r.profile.threads?.length) L.push(`Threads read off the scan, at the standard size each matches: ${r.profile.threads.map((x) => `${x.size}${x.internal ? ' (tapped)' : ''}`).join(', ')}.`)

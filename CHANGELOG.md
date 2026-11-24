@@ -21,6 +21,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   chips, the tool that is open and a finished setup step are dark enough to
   read (4.5 : 1), in both themes. Every window has a name for screen readers.
 
+- **Fixed: a part sliced at a hole drilled across it.** The built-in route took
+  the top and bottom of such a hole for flat faces and cut the part into slabs
+  there: the hole came out as a square channel, and the STL could be left open.
+  Its wall is no level now, nor in the measurements the AI model is told, and
+  the slab is cut clear of it and the hole drilled round after.
+  - The bench shaft: 96.4 → 99.9 % of the scan within ±0.1 mm, all 6 sizes,
+    and its STL, open at 306 edges, is closed. The bent bracket: 98 → 99.7 %,
+    all 7 sizes. The other six bench parts, the M12 and the fridge bracket come
+    out as before.
+
 ## 0.11.1 — 2026-11-24
 
 - **Slice and print.** A finished part is sliced by the slicer on this computer

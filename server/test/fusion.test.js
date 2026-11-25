@@ -139,6 +139,14 @@ test('the part\'s own script carries the add-in\'s runner, its steps as Python r
   assert.doesNotMatch(fusion, /^STEPS = \[/m, "JSON's true, false and null are no Python")
 })
 
+test('every step the scripts write is one the add-in takes', () => {
+  const written = fs.readFileSync(new URL('../src/cadscript.js', import.meta.url), 'utf8').matchAll(/steps\.push\(\{ kind: '(\w+)'/g)
+  const kinds = new Set([...written].map((m) => m[1]))
+  const taken = /^STEP_KINDS = \((.*)\)\r?$/m.exec(fs.readFileSync(path.join(FUSION_DIR, 'client.py'), 'utf8'))[1]
+  assert.ok(kinds.has('draft') && kinds.has('trim'), [...kinds].join())
+  for (const k of kinds) assert.ok(taken.includes(`'${k}'`), `${k} is refused by the add-in`)
+})
+
 test('the add-in\'s Python without Fusion', { skip: noPython }, async () => {
   const dir = fs.mkdtempSync(path.join(tmp, 'py-'))
   await withService(async (svc, get) => {

@@ -16,6 +16,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   wrong way, a shell's faces were marked wrongly, a join was given its bodies
   wrongly, and a sketch facing down was extruded up. Still not run in
   SOLIDWORKS.
+- **The Fusion add-in takes every step again.** It refused parts with drafts,
+  shells or copied bodies ("The part's steps could not be read") though it
+  could build them, and would have mirrors and fitted roofs. Get it again from
+  Help → Guide. A step it does not know is now named, and it says to do so.
 
 ## 0.11.3 — 2026-11-25
 

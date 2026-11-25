@@ -4,6 +4,7 @@
 # the runner's calls against a stand-in for Fusion's API (it records; it makes
 # no geometry). Run by test/fusion.test.js:
 #   python fusion_addin_test.py <plan.json> <script.py> [unittest arguments]
+import ast
 import json
 import os
 import stat
@@ -241,9 +242,27 @@ class Plans(unittest.TestCase):
         self.assertEqual([s['kind'] for s in p['steps']], ['sketch', 'extrude', 'sketch', 'extrude', 'sketch', 'extrude', 'boolean', 'chamfer', 'chamfer'])
 
     def test_one_that_is_not_is_refused(self):
-        for change in ({'format': 2}, {'steps': None}, {'steps': [{'kind': 'exec', 'name': 'x'}]}, {'steps': [{'kind': 'hole', 'name': 'x', 'r': float('nan')}]}, {'parameters': [['a']]}, {'missed': [1]}):
+        for change in ({'format': 2}, {'steps': None}, {'steps': [{'kind': 'exec', 'name': 'x'}]}, {'steps': [{'kind': ['hole'], 'name': 'x'}]},{'steps': [{'kind': 'hole', 'name': 'x', 'r': float('nan')}]}, {'parameters': [['a']]}, {'missed': [1]}):
             with self.assertRaises(client.ScanError, msg=str(change)):
                 client.check_plan(dict(plan(), **change))
+
+    def test_every_step_the_runner_builds_is_taken(self):
+        # Read off the runner's own comparisons of k, so that a step added there is not refused here.
+        with open(runner.__file__, encoding='utf-8') as f:
+            tree = ast.parse(f.read())
+        run = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'build_steps')
+        built = set()
+        for n in ast.walk(run):
+            if isinstance(n, ast.Compare) and isinstance(n.left, ast.Name) and n.left.id == 'k':
+                v = ast.literal_eval(n.comparators[0])
+                built.update([v] if isinstance(v, str) else v)
+        self.assertEqual(built, set(client.STEP_KINDS))
+        steps = [{'kind': k, 'name': k} for k in sorted(built)]
+        self.assertEqual(client.check_plan(dict(plan(), steps=steps))['steps'], steps)
+
+    def test_a_step_it_does_not_know_says_to_get_the_add_in_again(self):
+        with self.assertRaisesRegex(client.ScanError, r'does not know \(loft\): get the add-in again'):
+            client.check_plan(dict(plan(), steps=[{'kind': 'loft', 'name': 'x'}]))
 
     def test_names_the_design_has_are_not_taken_again(self):
         p = dict(plan(), parameters=[['w', '10', 10], ['h', 'w * 2', 20], ['w_2', '3', 3]], steps=[{'kind': 'extrude', 'name': 'e', 'exprs': {'total': 'w + h'}}, {'kind': 'fillet', 'name': 'f', 'expr': 'w / 2'}, {'kind': 'hole', 'name': 'o'}])

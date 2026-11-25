@@ -22,7 +22,8 @@ import urllib.parse
 FORMAT = 1  # The plan's format (server/src/fusionaddin.js PLAN_FORMAT).
 TIMEOUT_S = 6
 MAX_BYTES = 64 * 1024 * 1024
-STEP_KINDS = ('sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole')
+# What runner.py builds. Another is refused before anything is built: an update would put a part short of it in the place of a whole one.
+STEP_KINDS = ('sketch', 'extrude', 'revolve', 'boolean', 'mirror', 'trim', 'copy', 'draft', 'shell', 'fillet', 'chamfer', 'hole')
 
 
 class ScanError(Exception):
@@ -136,11 +137,14 @@ def check_plan(p):
         raise ScanError('This add-in and Scan2CAD Local are of different versions: get the add-in again from its Help › Guide.')
     name, rev, steps, missed, params = p.get('name'), p.get('rev'), p.get('steps'), p.get('missed'), p.get('parameters')
     ok = isinstance(name, str) and isinstance(rev, str) and isinstance(steps, list) and isinstance(missed, list) and isinstance(params, list)
-    ok = ok and all(isinstance(s, dict) and s.get('kind') in STEP_KINDS and isinstance(s.get('name'), str) for s in steps) and _numbers(steps)
+    ok = ok and all(isinstance(s, dict) and isinstance(s.get('kind'), str) and isinstance(s.get('name'), str) for s in steps) and _numbers(steps)
     ok = ok and all(isinstance(m, str) for m in missed)
     ok = ok and all(isinstance(q, list) and len(q) == 3 and isinstance(q[0], str) and isinstance(q[1], str) and (q[2] is None or (isinstance(q[2], (int, float)) and _numbers(q[2]))) for q in params)
     if not ok:
         raise ScanError('The part\'s steps could not be read.')
+    unknown = sorted({s['kind'] for s in steps} - set(STEP_KINDS))
+    if unknown:
+        raise ScanError('This part has steps this add-in does not know (' + ', '.join(unknown) + '): get the add-in again from Scan2CAD Local\'s Help › Guide.')
     return {'name': name, 'rev': rev, 'steps': steps, 'missed': list(missed), 'parameters': params}
 
 

@@ -7,13 +7,21 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The inside of moulded parts.** A cover whose walls the scan shows on both
+  sides is made as it was designed: its outside drafted as the walls lean, its
+  roof flat or a surface fitted to the scan, its edges rounded, hollowed to its
+  wall, its ribs put in. The wall is a parameter. The bench housing: 74.2 →
+  99.3 % of the scan within ±0.1 mm, 6 → 8 of 8 sizes; a made tray with round
+  edges, a flat roof and a rib that ends free: 100 % and 8 of 8 sizes. A cover
+  whose outline the scan leaves open stays with its profiles (the fridge
+  bracket), and the inside's own rounds are not read yet.
 - **No false angle on a face read with a stray.** A face's sides are told from
   the readings that agree; a reading of the face beside it no longer makes a
   straight face read as tilted (the bench bracket: one face 0.58° off, now
   none).
 - **A thread must be sure to be cut.** Its teeth as deep as a thread's, its hand
-  plain and its turn the same all round: the M12 adapter is no longer given a
-  "#6-40 UNF" its scan does not have.
+  plain and its turn the same all round: the M12 adapter is no longer read as
+  having a "#6-40 UNF" its scan does not show.
 - **A closed STL where one can be had.** A part whose STL comes out open is
   written again finer, then coarser, and the first that closes is kept (the 3MF
   at the same). One that closes at none is said so plainly.

@@ -68,8 +68,12 @@ agent tools and the command line. Nothing is taken out of Engineer.
   grouped by their lean, drafted about the level the profile was cut at,
   wall by wall where they won't all lean together (walldraft.js). The
   housing goes from 51 % to 64 %, and to 74 % drafted in one piece (24
-  November, pickDrafted). Still open: a slabbed part's split walls stay upright, and the CAD scripts leave the
-  draft out.
+  November, pickDrafted). **The inside done (25 November):** a cover with one
+  wall all round is its outside hollowed, with its ribs (moulded.js): the
+  housing 99.3 %. Still open: round walls, bosses and ribs that lean, rounds
+  at the ribs' feet, a cover whose outline the scan leaves open (the fridge
+  bracket); a slabbed part's split walls stay upright, and the CAD scripts
+  leave the draft, the shell and a fitted roof out.
 - **A4 · Sheet metal, flat pattern · Both · Engine + M · P1.** The 0.10.0
   attempt showed flatten needs one whole skin of the sheet. Engine: a
   "flatten the skin of a sheet" that grows the region from a seed across bends
@@ -115,8 +119,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   must stand on a flat face square to the axes, closed where it is cut and with
   no hole through it; it is not edited by numbers; a part moulded all over
   stays with its profiles (the fridge bracket 84 %, where the whole as one
-  freeform body reaches 97 % and is not editable), and so do the housing (64 %)
-  and the open Artec scans.
+  freeform body reaches 97 % and is not editable), and so do the open Artec
+  scans; the housing is a hollowed shell since 25 November (A3).
 - **A7 · Variable rounds and chamfers · Engineer · M · P3.** A round whose
   radius changes along an edge, read off the scan (Revo Design Pro). **Rounds
   done (23 November):** rounds.js, with a profile's corners left sharp for

@@ -28,6 +28,11 @@ const ON_CYLINDER = 0.05
 const MAJORITY = 0.6
 const MAJORITY_TRIES = 200
 const MAJORITY_LOOK = 600
+/** Readings this near a face's side, mm, are its edges', and this share of those that disagree must be. */
+const SIDE = 0.35
+const SIDE_SHARE = 0.8
+/** A face narrower than this has no angle a scan can tell, mm: half a degree across it is under a hundredth. */
+const MIN_WIDTH = 1
 const MIN_READINGS = 12
 /** The most a slope may be in doubt (one standard error, degrees) and still be read. */
 const MAX_SE_DEG = 0.2
@@ -158,6 +163,31 @@ export function robustFit(rows, ys) {
   return fit ? { ...fit, n: rows.length } : null
 }
 
+/** The readings on a face laid along its long way and its narrow one, each with where it starts and ends but for the odd stray. */
+function laidOut(rows) {
+  const n = rows.length
+  let [mx, my] = [0, 0]
+  for (const r of rows) {
+    mx += r[0] / n
+    my += r[1] / n
+  }
+  let [xx, xy, yy] = [0, 0, 0]
+  for (const r of rows) {
+    xx += (r[0] - mx) ** 2 / n
+    xy += ((r[0] - mx) * (r[1] - my)) / n
+    yy += (r[1] - my) ** 2 / n
+  }
+  const turn = Math.atan2(2 * xy, xx - yy) / 2
+  const [c, d] = [Math.cos(turn), Math.sin(turn)]
+  return [rows.map((r) => r[0] * c + r[1] * d), rows.map((r) => r[1] * c - r[0] * d)].map((at) => {
+    const sorted = [...at].sort((x, y) => x - y)
+    return { at, lo: sorted[Math.floor(0.03 * n)], hi: sorted[Math.min(n - 1, Math.floor(0.97 * n))] }
+  })
+}
+
+/** How wide the readings on a face lie, mm. */
+const widthOf = (rows) => Math.min(...laidOut(rows).map((w) => w.hi - w.lo))
+
 /**
  * Fitted to the readings most of them agree on, or null where no plane has MAJORITY of them. On an edge between two
  * faces the part's samples are both faces', and the scan, which rounds a corner off, reads a tenth of a millimetre from
@@ -191,6 +221,16 @@ export function majorityFit(rows, ys) {
   const keep = []
   for (let i = 0; i < n; i++) if (Math.abs(ys[i] - best.a * rows[i][0] - best.b * rows[i][1] - best.c) <= limit) keep.push(i)
   if (keep.length < MAJORITY * n || keep.length < MIN_READINGS) return null
+  // Those left out lie on the face's sides; else the scan under it bends, and what most agree on is a part of the bend.
+  const ways = laidOut(rows)
+  const kept = new Set(keep)
+  let [out, onSide] = [0, 0]
+  for (let i = 0; i < n; i++) {
+    if (kept.has(i)) continue
+    out++
+    if (ways.some((w) => w.at[i] < w.lo + SIDE || w.at[i] > w.hi - SIDE)) onSide++
+  }
+  if (onSide < SIDE_SHARE * out) return null
   return robustFit(keep.map((i) => rows[i]), keep.map((i) => ys[i]))
 }
 
@@ -227,7 +267,10 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
         rows.push([x * u[0] + y * u[1] + z * u[2], x * v[0] + y * v[1] + z * v[2], 1])
         ys.push(d)
       }
-      const fit = rows.length >= MIN_READINGS ? (majorityFit(rows, ys) ?? robustFit(rows, ys)) : null
+      // Where the scan is flat under the face, the readings most of them agree on; where it is not — a bend, a round the
+      // part squares off — most of them may agree on one flank of it, which is no angle of the face's.
+      const all = rows.length >= MIN_READINGS ? robustFit(rows, ys) : null
+      const fit = all && all.s <= flatLimit ? (majorityFit(rows, ys) ?? all) : all
       if (!fit) {
         e.unread = near ? 'too little scan under it' : 'no readings on it'
         continue
@@ -238,6 +281,10 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
       const se = Math.sqrt((fit.cov[0][0] + fit.cov[1][1]) / 2) * DEG
       if (!(se <= MAX_SE_DEG)) {
         e.unread = 'too small or too scattered to read its angle'
+        continue
+      }
+      if (widthOf(rows) < MIN_WIDTH) {
+        e.unread = 'too narrow to read its angle'
         continue
       }
       if (fit.s > flatLimit) {

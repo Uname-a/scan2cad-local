@@ -284,6 +284,16 @@ test("a narrow face the scan agrees with is not tilted by the readings on its ed
     const got = read([...leans, ...edges(n)]).tiltDeg
     assert.ok(Math.abs(got - 1.2) < 0.1, `${n}: ${got}`)
   }
+  // A bend under the face, two flanks of it: no angle to read, though most of the readings lie on one.
+  const bend = planeSamples({ o: [0, 0, 0], eu: [50, 0, 0], ev: [0, 3, 0], n: [0, 0, 1], nu: 100, nv: 30 }).map((s) => ({ ...s, value: s.p[1] > 1 ? (s.p[1] - 1) * 0.7 : 0 }))
+  assert.match(read(bend).unread ?? '', /not flat/)
+  // Under a millimetre wide: nor that.
+  const thin = planeSamples({ o: [0, 0, 0], eu: [50, 0, 0], ev: [0, 0.6, 0], n: [0, 0, 1], nu: 100, nv: 8, noise: 0.002 })
+  assert.match(read(thin).unread ?? '', /too narrow/)
+  assert.match(read([...thin, { p: [10, 2.4, 0], value: 0 }, { p: [30, 2.6, 0], value: 0 }]).unread ?? '', /too narrow/, 'a stray or two make it no wider')
+  // A shallow arch, flat to a tenth: read as a whole, not off the flank most of it agrees on.
+  const arch = planeSamples({ o: [0, 0, 0], eu: [50, 0, 0], ev: [0, 2.4, 0], n: [0, 0, 1], nu: 100, nv: 24 }).map((s) => ({ ...s, value: 0.1 * Math.min(1, Math.abs(s.p[1] - 1.2) / 1.2) ** 2 }))
+  assert.ok(read(arch).tiltDeg < 0.5, `${read(arch).tiltDeg}`)
   // The same answer every time.
   assert.equal(read([...face, ...edges(500)]).tiltDeg, read([...face, ...edges(500)]).tiltDeg)
 })

@@ -1080,6 +1080,8 @@
   "Read them": "Lesen",
   "Show more ({n})": "Mehr anzeigen ({n})",
   "STEP format": "STEP-Format",
+  "K-factor for bent sheet": "K-Faktor für gebogenes Blech",
+  "For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.": "Für die Abwicklung. Leer: nach dem Radius jeder Biegung, wie in DIN 6935.",
   "AP214: any CAD program": "AP214: jedes CAD-Programm",
   "AP242: newer CAD programs that ask for it": "AP242: neuere CAD-Programme, die es verlangen",
   "The same solids either way.": "Die Volumenkörper sind in beiden Fällen dieselben.",

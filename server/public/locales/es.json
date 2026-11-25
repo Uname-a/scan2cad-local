@@ -1106,6 +1106,8 @@
   "Read them": "Leerlos",
   "Show more ({n})": "Mostrar más ({n})",
   "STEP format": "Formato STEP",
+  "K-factor for bent sheet": "Factor K para chapa doblada",
+  "For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.": "Para el desarrollo plano. Vacío: según el radio de cada doblez, como en DIN 6935.",
   "AP214: any CAD program": "AP214: cualquier programa CAD",
   "AP242: newer CAD programs that ask for it": "AP242: programas CAD más recientes que lo piden",
   "The same solids either way.": "Los sólidos son los mismos en ambos casos.",

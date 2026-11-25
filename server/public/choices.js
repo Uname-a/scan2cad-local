@@ -325,6 +325,7 @@ export function fillSettings(s) {
   $('#p-names').value = s.pipeline.fileNames ?? '{name}'
   $('#p-inches').checked = s.pipeline.exportStlInches === true
   $('#p-step').value = s.pipeline.stepSchema ?? 'AP214'
+  $('#p-k').value = s.pipeline.kFactor ?? ''
   namesExample()
   refreshCost(true)
 }
@@ -339,6 +340,8 @@ export function settingsPatch(patch) {
   patch.pipeline.fileNames = $('#p-names').value.trim() || '{name}'
   patch.pipeline.exportStlInches = $('#p-inches').checked
   patch.pipeline.stepSchema = $('#p-step').value
+  const k = Number($('#p-k').value)
+  patch.pipeline.kFactor = k >= 0.1 && k <= 0.5 ? k : null
   costAt = 0 // asked again on the next refresh: the limits may have changed
   return patch
 }

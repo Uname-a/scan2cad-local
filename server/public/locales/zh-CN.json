@@ -1054,6 +1054,8 @@
   "Read them": "读取",
   "Show more ({n})": "显示更多 ({n})",
   "STEP format": "STEP 格式",
+  "K-factor for bent sheet": "折弯板材的 K 因子",
+  "For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.": "用于展开图。留空：按 DIN 6935 由每个折弯的半径确定。",
   "AP214: any CAD program": "AP214：任何 CAD 程序",
   "AP242: newer CAD programs that ask for it": "AP242：要求此格式的较新 CAD 程序",
   "The same solids either way.": "两种格式的实体相同。",

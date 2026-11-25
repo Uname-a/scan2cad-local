@@ -57,7 +57,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   if (r.axes && r.axes.words !== 'as auto-aligned') L.push(`| ${t('Axes')} | ${r.axes.words} |`)
   if (r.exportFrame === 'scan') L.push(`| ${t('Coordinates')} | ${t("the STEP, STL and 3MF in the scanner's own coordinates (where the part sat in the scan); places in this report are in the run's axes")} |`)
   if (r.units) L.push(`| ${t('Units')} | ${r.units.units !== 'mm' ? t('{units}, scaled to mm on opening', { units: r.units.units }) : r.units.units} (${r.units.from}) |`)
-  if (r.flatPattern) L.push(`| ${t('Flat pattern')} | ${r.flatPattern.file}: ${flatWords(r.flatPattern)}; bend lines on layer BEND, K from DIN 6935's rule of thumb |`)
+  if (r.flatPattern) L.push(`| ${t('Flat pattern')} | ${r.flatPattern.file}: ${flatWords(r.flatPattern)}; bend lines on layer BEND, K ${r.flatPattern.kFactor ? 'as set in Settings' : "from DIN 6935's rule of thumb"} |`)
   if (r.cutDxf) L.push(`| ${t('To cut')} | ${tn(r.cutDxf.openings, '{file}: the outline and {n} opening, cut halfway through its {mm} mm', '{file}: the outline and {n} openings, cut halfway through its {mm} mm', { file: r.cutDxf.file, mm: n(r.cutDxf.thickness, 2) })}${r.cutDxf.flat ? '' : ` (${t('the outline changes through it')})`} |`)
   if (r.scaled) L.push(`| ${t('Scale')} | ×${Number(r.scaled.factor).toFixed(5)} (${r.scaled.pct >= 0 ? '+' : ''}${n(r.scaled.pct, 2)} %) ${tn(r.scaled.readings?.length ?? 0, 'from {n} caliper reading', 'from {n} caliper readings')}: ${(r.scaled.readings ?? []).map((x) => `${n(x.measured, 2)} → ${n(x.true, 2)} mm`).join(', ')} |`)
   const cal = r.calibration

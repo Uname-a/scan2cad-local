@@ -1006,7 +1006,7 @@ ${resumeNote(resume)}` : opening}`
     log,
     stage,
     exportStl: s.pipeline.exportStl,
-    printOptions: { export3mf: s.pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: s.pipeline.printClearanceMm ?? 0.15, stlInches: s.pipeline.exportStlInches === true, stepSchema: s.pipeline.stepSchema },
+    printOptions: { export3mf: s.pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: s.pipeline.printClearanceMm ?? 0.15, stlInches: s.pipeline.exportStlInches === true, stepSchema: s.pipeline.stepSchema, kFactor: s.pipeline.kFactor },
     cad: outputBase(s.pipeline.fileNames, job, base),
     purpose: job.purpose,
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
@@ -1335,7 +1335,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
 }
 
 /**
@@ -1512,9 +1512,9 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
     // Bent from flat (ROADMAP A4): its skin laid out to the blank, bend lines drawn (flatpattern.js), where the scan shows bends.
     const regions = readJsonIf(dir, 'regions.json')
     const t = result.qa?.sheet ?? null
-    const flat = regions && t > 0 ? await flatPattern({ tryCall, dir, outDir, file: `${cad}_flat.dxf`, regions, t, noise: regions.noise, log }) : null
+    const flat = regions && t > 0 ? await flatPattern({ tryCall, dir, outDir, file: `${cad}_flat.dxf`, regions, t, noise: regions.noise, K: printOptions.kFactor ?? null, log }) : null
     if (flat?.file) {
-      result.flatPattern = flat
+      result.flatPattern = { ...flat, ...(printOptions.kFactor ? { kFactor: printOptions.kFactor } : {}) }
       log(`The flat pattern: ${flat.file}, ${flatWords(flat)}`)
       if (!flat.blank && flat.bends.length > 1) result.warnings.push(`The bend lines are not parallel, so the flat pattern is the ${flat.bends[0].skin} skin as it lies: ${flat.bends.map((b) => `bend ${b.n} wants ${b.correction > 0 ? '+' : ''}${b.correction} mm for the blank`).join(', ')}.`)
       if (flat.unplaced) result.warnings.push(`${flat.unplaced} bend${flat.unplaced === 1 ? ' is' : 's are'} not on the skin laid out: the flat pattern leaves ${flat.unplaced === 1 ? 'it' : 'them'} out.`)

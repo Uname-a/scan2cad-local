@@ -1106,6 +1106,8 @@
   "Read them": "Leggi",
   "Show more ({n})": "Mostra altri ({n})",
   "STEP format": "Formato STEP",
+  "K-factor for bent sheet": "Fattore K per lamiera piegata",
+  "For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.": "Per lo sviluppo piano. Vuoto: in base al raggio di ogni piega, come nella DIN 6935.",
   "AP214: any CAD program": "AP214: qualsiasi programma CAD",
   "AP242: newer CAD programs that ask for it": "AP242: programmi CAD più recenti che lo richiedono",
   "The same solids either way.": "I solidi sono gli stessi in entrambi i casi.",

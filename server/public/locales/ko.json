@@ -1054,6 +1054,8 @@
   "Read them": "읽기",
   "Show more ({n})": "더 보기 ({n})",
   "STEP format": "STEP 형식",
+  "K-factor for bent sheet": "절곡 판재의 K 계수",
+  "For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.": "전개도에 사용합니다. 비워 두면 DIN 6935에 따라 각 절곡의 반지름으로 정합니다.",
   "AP214: any CAD program": "AP214: 모든 CAD 프로그램",
   "AP242: newer CAD programs that ask for it": "AP242: 이 형식을 요구하는 최신 CAD 프로그램",
   "The same solids either way.": "어느 쪽이든 솔리드는 같습니다.",

@@ -1132,6 +1132,8 @@
   "Read them": "Wczytaj",
   "Show more ({n})": "Pokaż więcej ({n})",
   "STEP format": "Format STEP",
+  "K-factor for bent sheet": "Współczynnik K dla giętej blachy",
+  "For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.": "Do rozwinięcia. Puste: według promienia każdego gięcia, jak w DIN 6935.",
   "AP214: any CAD program": "AP214: dowolny program CAD",
   "AP242: newer CAD programs that ask for it": "AP242: nowsze programy CAD, które go wymagają",
   "The same solids either way.": "Bryły są takie same w obu przypadkach.",

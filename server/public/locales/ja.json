@@ -1054,6 +1054,8 @@
   "Read them": "読み込む",
   "Show more ({n})": "さらに表示 ({n})",
   "STEP format": "STEP 形式",
+  "K-factor for bent sheet": "曲げ板金の K ファクター",
+  "For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.": "展開図用です。空欄なら、DIN 6935 に従い各曲げの半径から求めます。",
   "AP214: any CAD program": "AP214：すべての CAD ソフト",
   "AP242: newer CAD programs that ask for it": "AP242：これを求める新しい CAD ソフト",
   "The same solids either way.": "ソリッドはどちらでも同じです。",

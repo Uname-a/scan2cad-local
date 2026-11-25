@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DEFAULTS, checkValues } from '../src/settings.js'
 import { bendLine, bendSamples, blankOf, dxfLoops, flatDxf, flatPattern, flatWords, kFactor, lineOn, loopArea, sheetBends, skinSeeds, toEdges } from '../src/flatpattern.js'
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`)
@@ -233,4 +234,9 @@ test('the flat pattern through the engine: laid out, its bend placed, the blank 
   assert.match(plate.refused, /no bend/)
   assert.deepEqual(calls, [])
   fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('a K-factor set in Settings: kept from 0.1 to 0.5, anything else by the bend', () => {
+  const kept = (v) => checkValues({ ...structuredClone(DEFAULTS), pipeline: { ...DEFAULTS.pipeline, kFactor: v } }).pipeline.kFactor
+  assert.deepEqual([0.42, null, 0.05, 2, 'x'].map(kept).map((k) => (typeof k === 'number' ? k : null)), [0.42, null, null, null, null])
 })

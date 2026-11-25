@@ -1106,6 +1106,8 @@
   "Read them": "Les lire",
   "Show more ({n})": "Afficher plus ({n})",
   "STEP format": "Format STEP",
+  "K-factor for bent sheet": "Facteur K pour tôle pliée",
+  "For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.": "Pour le développé. Vide : selon le rayon de chaque pli, comme dans la DIN 6935.",
   "AP214: any CAD program": "AP214 : tout logiciel de CAO",
   "AP242: newer CAD programs that ask for it": "AP242 : les logiciels de CAO récents qui le demandent",
   "The same solids either way.": "Les solides sont les mêmes dans les deux cas.",

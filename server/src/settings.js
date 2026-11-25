@@ -64,6 +64,8 @@ export const DEFAULTS = {
     exportStlInches: false,
     /** The STEP's application protocol: AP214, which everything reads, or AP242, which newer CAD systems ask for (exportnames.js stepSchema). */
     stepSchema: 'AP214',
+    /** The K-factor a bent sheet's flat pattern is laid out with (flatpattern.js); null: DIN 6935's, by each bend's radius. */
+    kFactor: null,
     /** New scans ticked for the person's own AI agent (external.js) under "Details for the next scan"; each scan can say otherwise. */
     ownAgent: false,
     /** The AI model starts from the built-in route's part, built first at no cost, rather than from an empty tree (pipeline.js seedFromRoute). */
@@ -146,6 +148,7 @@ const RANGES = {
   'pipeline.maxTriangles': [20_000, 50_000_000],
   'pipeline.fillHolesUnderMm': [0, 1000],
   'pipeline.defaultTolerance': [0.001, 100],
+  'pipeline.kFactor': [0.1, 0.5],
   'cleanup.days': [1, 3650],
   'llm.maxMonthUsd': [0, 100_000],
   // Millions of tokens a run may read and write together, whatever they cost; 0 for none (agent.js).

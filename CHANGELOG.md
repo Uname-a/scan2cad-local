@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A mirrored half and a fitted roof in the CAD scripts.** A part built as half
+  and its mirror is cut and mirrored there too, and a roof fitted to the scan is
+  the same surface, to 0.5 µm. A domed cover is rebuilt with nothing left out:
+  the bench housing within 0.0004 % of its volume in Fusion and 0.06 % in
+  FreeCAD; the mirrored block and bracket exactly in both.
+- **The SOLIDWORKS macro put right by the API's help:** a one-sided cut ran the
+  wrong way, a shell's faces were marked wrongly, a join was given its bodies
+  wrongly, and a sketch facing down was extruded up. Still not run in
+  SOLIDWORKS.
+
 ## 0.11.3 — 2026-11-25
 
 - **The inside of moulded parts.** A cover whose walls the scan shows on both

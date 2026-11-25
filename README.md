@@ -203,11 +203,11 @@ again after; start it once first to accept the engine's note.
 **Into your CAD program, editable:** beside each part's STEP are
 `<part>_freecad.FCMacro` and `<part>_fusion.py`. They build the part again
 from its feature tree, as features you can change: sketches, extrusions,
-revolves, booleans, rounds, chamfers, holes, drafts and shells, with its parameters (a
+revolves, booleans, rounds, chamfers, holes, drafts, shells and mirrors, with its parameters (a
 spreadsheet in FreeCAD, user parameters in Fusion). In FreeCAD: Macro →
 Macros… → Execute (or open the file and run it). In Fusion: Utilities →
 Add-Ins → Scripts and Add-Ins, the + beside My Scripts, then this file's
-folder. What a script cannot build (a thread, surfaces) is named at
+folder. What a script cannot build (a thread, a freeform body) is named at
 its top and when it runs; the STEP holds the whole part. Fusion sketches
 square to an axis only.
 

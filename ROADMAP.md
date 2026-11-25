@@ -59,8 +59,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   middle plane and one half mirrored back, kept where it fits as well
   (mirror.js); not about an axis whose end the scan did not see, nor through
   a round face's axis. The block and the housing mirror; the rest stay
-  whole. Still open: the CAD scripts leave the cut and mirror out (the part
-  whole instead), and the half is not yet modelled as a half from the start.
+  whole. The CAD scripts cut and mirror
+  it too since 25 November. Still open: the half is not yet modelled as a half from the start.
 - **A3 · Draft on walls · Both · M · P2.** The built-in route drafts pocket
   walls (0.8.1); do the same for outer walls of cast and moulded parts with
   Banana Scan's `draft` feature, its angle read off the scan. **Done (23
@@ -74,7 +74,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   at the ribs' feet, a cover whose outline the scan leaves open (the fridge
   bracket); a slabbed part's split walls stay upright. The CAD scripts lean
   and hollow the part since 25 November (exact in FreeCAD, within 0.013 % in
-  Fusion; not yet run in SOLIDWORKS), and leave a fitted roof out.
+  Fusion; not yet run in SOLIDWORKS), and cut it to a fitted roof
+  (heightgrid.js).
 - **A4 · Sheet metal, flat pattern · Both · Engine + M · P1.** The 0.10.0
   attempt showed flatten needs one whole skin of the sheet. Engine: a
   "flatten the skin of a sheet" that grows the region from a seed across bends

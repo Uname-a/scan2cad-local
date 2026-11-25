@@ -7,6 +7,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+## 0.11.3 — 2026-11-25
+
 - **The inside of moulded parts.** A cover whose walls the scan shows on both
   sides is made as it was designed: its outside drafted as the walls lean, its
   roof flat or a surface fitted to the scan, its edges rounded, hollowed to its

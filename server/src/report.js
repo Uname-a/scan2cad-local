@@ -158,6 +158,11 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
       L.push(`${g.name}: an involute gear read off the scan round ${g.axis.toUpperCase()} — ${g.words}; tip Ø${n(g.tipDiameter, 3)}, root Ø${n(g.rootDiameter, 3)}, ${n(g.width, 2)} mm wide. ${g.standard ? `The module and pressure angle are the standard ${g.standard}` : 'No standard module at a standard pressure angle fits its flanks as well as the scan does: the module is as measured, at 20°'}; its flanks lie ${n(g.flankRms, 3)} mm from the scan's (rms). Its band of teeth is cleared off the part outside the root circle and the gear joined there (${n(g.withinT, 1)} % within ±${n(r.tolerance?.T)} mm after).${broken}${g.openings ? ` Cut through it, as the scan shows: ${g.openings}.` : ''}${g.parameters?.length ? ` Its numbers are the parameters ${g.parameters.join(', ')}.` : ''}`)
     }
     if (r.gearsLeft?.length) L.push(`Teeth left to the profiles, their flanks too far from true involutes to be a gear: ${r.gearsLeft.map((g) => `${g.teeth} teeth from ${n(g.from, 2)} to ${n(g.to, 2)} mm (${n(g.flankRms, 2)} mm rms)`).join('; ')} — a sprocket, a spline or worn teeth.`)
+    // A moulded cover, made as its outside hollowed to its wall (moulded.js).
+    if (r.profile.moulded) {
+      const m = r.profile.moulded
+      L.push(`Moulded: made as its outside${m.draftDeg ? `, its walls drafted ${m.draftDeg}°` : ''}${m.roof === 'freeform' ? ', its roof a surface fitted to the scan' : ''}, hollowed to a ${n(m.wall, 2)} mm wall from its ${m.open < 0 ? 'low' : 'high'} end along ${m.axis.toUpperCase()}${m.ribs ? `, with ${m.ribs} rib${m.ribs === 1 ? '' : 's'} inside` : ''}. The wall is read between the inside and the outside where the scan shows both; where it shows one, the same wall is taken.`)
+    }
     // A freeform part laid out in surfaces over the whole scan (details.js surfaceBody).
     if (r.profile.surfaces) L.push(`Beyond the profiles: the part was laid out in surfaces over the whole scan${r.profile.surfaces.cells ? `, ${r.profile.surfaces.cells} cells` : ''}, sewn into a solid — ${n(r.profile.surfaces.withinT, 1)} % within ±T. It has no sketches or dimensions to change.`)
     const dm = r.profile.dimensions

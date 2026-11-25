@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Moulded covers and housings (ROADMAP A3): one wall all round, a roof over it,
+// open at one end, ribs inside. A profile gives such a part its walls and
+// leaves its roof flat and its inside out; a section through it draws the ribs
+// into the outline. Here it is made the way it was designed: its outside as a
+// solid — the outline drafted as the walls lean, its roof cut to the scan's
+// face where that is no plane, its edges rounded — hollowed to its wall by
+// Banana Scan's shell, its ribs put in, each cut off at the outside.
+//
+// What it is, is read off the scan's flat faces (regions.js): walls at the
+// part's outside with a face looking back at them one wall behind, all at one
+// thickness, the inner faces reaching one end of the part and not the other.
+// The roof's inside is often unseen (the cover scanned on its rim): its wall is
+// then the others'. It is one more candidate among the route's, kept only where
+// it fits the scan clearly better than every profile (pipeline.js).
+
+import { draftFeature, MAX_DEG, MIN_DEG } from './walldraft.js'
+import { buildRounds, readRounds } from './rounds.js'
+
+const AXES = ['x', 'y', 'z']
+const ACROSS = ['yz', 'xz', 'xy']
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const unit = (i, s = 1) => [0, 1, 2].map((k) => (k === i ? s : 0))
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b)
+  return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null
+}
+const round = (v, d = 1000) => Math.round(v * d) / d
+
+/** Fitting this much of the scan, %, no profile is tried beside it; under it, kept where it fits this many points more than them all. */
+export const MOULDED_FITS = 95
+export const MOULDED_GAIN = 1
+
+/** A wall is thicker than this, mm, and thinner than this share of the part across it. */
+const WALL_MIN = 0.4
+const WALL_SHARE = 0.2
+/** Walls within this of their median are one wall, mm, or this share of it. */
+const SAME_MM = 0.15
+const SAME_SHARE = 0.1
+/** Two faces look at each other within this. */
+const COS_OPPOSED = Math.cos((2 * Math.PI) / 180)
+/** A wall runs along the pull within this, degrees: the most draft there is. */
+const SIN_WALL = Math.sin((MAX_DEG * Math.PI) / 180)
+/** A rib's sides are upright within this. */
+const SIN_RIB = Math.sin((2.5 * Math.PI) / 180)
+/** A face overlaps another by this share of the smaller to be its other side. */
+const OVERLAP = 0.4
+/** The walls paired are this share of the outside walls' area, on this many sides of the part. */
+const PAIRED = 0.6
+const MIN_SIDES = 3
+
+const size = (b, k) => b.max[k] - b.min[k]
+const shared = (a, b, k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k])
+/** Whether two faces lie over each other, seen along axis m. */
+function over(a, b, m) {
+  return [0, 1, 2].every((k) => k === m || shared(a, b, k) >= OVERLAP * Math.min(size(a, k), size(b, k)))
+}
+/** How far face b lies behind face a, square to them. */
+const behind = (a, b) => dot(a.normal, [0, 1, 2].map((k) => a.point[k] - b.point[k])) * 0.5 + dot(b.normal, [0, 1, 2].map((k) => b.point[k] - a.point[k])) * 0.5
+const mainAxis = (n) => n.map(Math.abs).reduce((m, v, k, all) => (v > all[m] ? k : m), 0)
+
+/**
+ * A cover read off the scan's flat faces: { i (the pull's axis), open (−1 its low end is open, 1 its high), wall, outer,
+ * inner (its walls' faces), leanDeg (as draftFeature takes it, positive towards +axis), ribs: [{ n (the axis its sides
+ * face), at, t, from (the level its rim stands at), span: [lo, hi] along its length or null from wall to wall, roof:
+ * whether it runs up to the roof, to: its top where it does not }] }, or null. faces: regions.json's; ends: the part's
+ * extent along X, Y, Z (profile.js faceExtents).
+ */
+export function readShell(faces, ends) {
+  const planes = (faces ?? []).filter((f) => f.kind === 'plane' && Array.isArray(f.normal) && Array.isArray(f.point) && f.box)
+  let best = null
+  for (const i of [2, 0, 1]) {
+    const walls = planes.filter((f) => Math.abs(f.normal[i]) <= SIN_WALL)
+    // Outside: nothing of the part past the face, but for its lean.
+    const outside = walls.filter((f) => {
+      const m = mainAxis(f.normal)
+      const e = ends[m]
+      const past = f.normal[m] > 0 ? e.hi - f.box.max[m] : f.box.min[m] - e.lo
+      return Math.abs(f.normal[m]) > 0.9 && past < 0.02 * (e.hi - e.lo) + 0.3
+    })
+    const pairs = []
+    for (const o of outside) {
+      const m = mainAxis(o.normal)
+      const most = WALL_SHARE * (ends[m].hi - ends[m].lo)
+      const back = walls
+        .filter((f) => f !== o && dot(f.normal, o.normal) <= -COS_OPPOSED && over(o.box, f.box, m))
+        .map((f) => ({ o, f, m, t: behind(o, f) }))
+        .filter((p) => p.t >= WALL_MIN && p.t <= most)
+        .sort((p, q) => p.t - q.t)[0]
+      if (back) pairs.push(back)
+    }
+    if (!pairs.length) continue
+    const wall = median(pairs.map((p) => p.t))
+    const same = pairs.filter((p) => Math.abs(p.t - wall) <= Math.max(SAME_MM, SAME_SHARE * wall))
+    const area = (fs) => [...new Set(fs)].reduce((n, f) => n + f.area, 0)
+    if (area(same.map((p) => p.o)) < PAIRED * area(outside)) continue
+    const sides = new Set(same.map((p) => `${p.m}${p.o.normal[p.m] > 0}`))
+    if (sides.size < MIN_SIDES) continue
+    const inner = [...new Set(same.map((p) => p.f))]
+    const lo = median(inner.map((f) => f.box.min[i])) - ends[i].lo
+    const hi = ends[i].hi - median(inner.map((f) => f.box.max[i]))
+    // Open at the end its inside walls reach; a tube reaches both, and is a profile.
+    if (Math.min(lo, hi) > 0.5 * wall + 0.5 || Math.max(lo, hi) < 0.8 * wall) continue
+    const open = lo < hi ? -1 : 1
+    const outer = same.map((p) => p.o)
+    // Each leans in going away from its open end, or stands upright: a wall that leans out is no mould's.
+    const lean = median(outer.map((f) => (Math.asin(f.normal[i]) * 180) / Math.PI))
+    const leanDeg = Math.abs(lean) >= MIN_DEG ? round(lean, 10) : 0
+    const total = area(same.map((p) => p.o))
+    if (best && best.total >= total) continue
+    best = { i, open, wall: round(median(same.map((p) => p.t))), outer, inner, leanDeg, total }
+  }
+  if (!best) return null
+  const shell = { ...best }
+  delete shell.total
+  return { ...shell, ribs: readRibs(planes, shell, ends) }
+}
+
+/** The ribs inside a shell: upright faces looking away from each other, less than a wall or two apart, none of them the shell's. */
+function readRibs(planes, { i, open, wall, outer, inner }, ends) {
+  const taken = new Set([...outer, ...inner])
+  const sides = planes.filter((f) => !taken.has(f) && Math.abs(f.normal[i]) <= SIN_RIB && Math.max(...f.normal.map(Math.abs)) > 0.999)
+  const found = []
+  for (const a of sides) {
+    const m = mainAxis(a.normal)
+    if (a.normal[m] < 0) continue
+    for (const b of sides) {
+      if (dot(a.normal, b.normal) > -COS_OPPOSED || !over(a.box, b.box, m)) continue
+      const t = behind(a, b)
+      if (!(t >= WALL_MIN && t <= 1.5 * wall)) continue
+      found.push({ n: m, at: (a.point[m] + b.point[m]) / 2, t, faces: [a, b] })
+    }
+  }
+  // A rib other ribs cross is as many faces: one rib where they lie in line.
+  const ribs = []
+  for (const f of found.sort((p, q) => p.at - q.at)) {
+    const had = ribs.find((r) => r.n === f.n && Math.abs(r.at - f.at) < 0.2 && Math.abs(r.t - f.t) < 0.3)
+    if (had) had.all.push(f)
+    else ribs.push({ n: f.n, at: f.at, t: f.t, all: [f] })
+  }
+  const read = ribs.map((r) => {
+    const u = [0, 1, 2].find((k) => k !== i && k !== r.n)
+    const boxes = r.all.flatMap((f) => f.faces.map((x) => x.box))
+    const [ulo, uhi] = [Math.min(...boxes.map((b) => b.min[u])), Math.max(...boxes.map((b) => b.max[u]))]
+    const [ilo, ihi] = [Math.min(...boxes.map((b) => b.min[i])), Math.max(...boxes.map((b) => b.max[i]))]
+    const across = inner.filter((f) => mainAxis(f.normal) === u)
+    const near = (f) => (f.normal[u] > 0 ? ulo - f.box.max[u] : f.box.min[u] - uhi) < wall + 0.5
+    const reaches = (s) => across.some((f) => Math.sign(f.normal[u]) === s && near(f))
+    const [from, top] = open < 0 ? [ilo, ihi] : [ihi, ilo]
+    // Up to the roof: as far as the walls' inside, or nearly.
+    const roofAt = open < 0 ? Math.max(...inner.map((f) => f.box.max[i])) : Math.min(...inner.map((f) => f.box.min[i]))
+    const roof = open < 0 ? top > roofAt - wall - 1 : top < roofAt + wall + 1
+    return {
+      n: r.n,
+      u,
+      at: round(median(r.all.map((f) => f.at))),
+      t: round(median(r.all.map((f) => f.t))),
+      from: round(from),
+      span: [reaches(1) ? null : round(ulo), reaches(-1) ? null : round(uhi)],
+      ...(roof ? { roof: true } : { to: round(top) }),
+    }
+  })
+  // A face's readings stop short of its edge by a cell or so: ribs whose rims stand within half a millimetre of each
+  // other, or of the part's own rim, stand at the furthest of them.
+  const rim = open < 0 ? ends[i].lo : ends[i].hi
+  for (const r of read) r.level = [rim, ...read.map((x) => x.from)].filter((v) => Math.abs(v - r.from) < 0.5).reduce((m, v) => (open < 0 ? Math.min(m, v) : Math.max(m, v)))
+  return read.map(({ level, ...r }) => ({ ...r, from: round(level) }))
+}
+
+/** A shell in words: "a 2 mm wall, open at its low end along Z, drafted 1.5°, 3 ribs". */
+export function shellWords(s) {
+  return `a ${round(s.wall, 100)} mm wall, open at its ${s.open < 0 ? 'low' : 'high'} end along ${AXES[s.i].toUpperCase()}${s.leanDeg ? `, drafted ${Math.abs(s.leanDeg)}°` : ''}${s.ribs.length ? `, ${s.ribs.length} rib${s.ribs.length === 1 ? '' : 's'}` : ''}`
+}
+
+const ok = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
+
+/** The top surface is fitted this far in from the part's outside, mm, or this share of the part, where its edge is round. */
+const ROOF_IN = 0.12
+/** A roof faces the pull within this, degrees; its points' spread along the pull past this, mm, and it is no plane. */
+const ROOF_DEG = 40
+const ROOF_FLAT = 0.15
+/** A cover's outline fills this much of the box round it. */
+const FILLED = 0.4
+
+/**
+ * The shell built: its outside as a solid, its edges rounded, hollowed, its ribs put in. fitProfile(sketch, sectionId,
+ * { chains }): the route's own sketch off a section (pipeline.js). Returns { body, features (made, in order), roof:
+ * 'flat' | 'freeform', rounds, ribs } or null with nothing left behind.
+ */
+export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log = () => {}, name = 'Body shell' }) {
+  const { i, open, wall, outer, inner, leanDeg } = shell
+  const made = []
+  const add = async (feature, what = null) => {
+    const r = await tryCall('reverse_feature_add', { feature, detail: 'none' }, { quiet: true })
+    if (!ok(r)) {
+      if (Number.isFinite(r?.json?.id)) await tryCall('reverse_feature_remove', { feature: feature.name, detail: 'none' }, { quiet: true })
+      if (what) log(`The moulded part's ${what} would not build`)
+      return null
+    }
+    made.push(feature.name)
+    return r
+  }
+  const undo = async () => {
+    for (const feature of [...made].reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+    return null
+  }
+  const up = -open
+  const [m, n] = [0, 1, 2].filter((k) => k !== i)
+  const rim = open < 0 ? ends[i].lo : ends[i].hi
+  const roofFaces = faces.filter((f) => f.kind === 'plane' && f.normal[i] * up > Math.cos((ROOF_DEG * Math.PI) / 180) && (open < 0 ? f.box.min[i] > inner[0].box.min[i] + wall : f.box.max[i] < inner[0].box.max[i] - wall))
+  const level = median(outer.map((f) => (f.box.min[i] + f.box.max[i]) / 2))
+  const sec = (await tryCall('section_cut', { across: ACROSS[i], offset: round(level), name: 'Shell outline' }, { quiet: true }))?.json?.section
+  if (!sec?.id) return null
+  const sketch = 'Sketch shell'
+  const listed = await fitProfile(sketch, sec.id, { chains: 'largest', quiet: true })
+  if (!listed) return null
+  made.push(sketch)
+  if (!listed.regions?.length || !listed.frame) return undo()
+  const top = roofFaces.length ? (open < 0 ? Math.max(...roofFaces.map((f) => f.box.max[i]), ends[i].hi) : Math.min(...roofFaces.map((f) => f.box.min[i]), ends[i].lo)) : open < 0 ? ends[i].hi : ends[i].lo
+  // A roof all at one level is the end of the extrusion; else the scan's face cuts it off, from a little past it.
+  const ats = roofFaces.flatMap((f) => [f.box.min[i], f.box.max[i]])
+  const flat = ats.length > 0 && Math.max(...ats) - Math.min(...ats) < ROOF_FLAT
+  const end = flat ? median(ats) : top + 2 * up
+  const o = listed.frame.origin[i]
+  const sg = Math.sign(listed.frame.normal[i]) || 1
+  const extent = { kind: 'distance', from: round((rim - o) * sg), to: round((end - o) * sg) }
+  if (extent.from > extent.to) [extent.from, extent.to] = [extent.to, extent.from]
+  if (!(await add({ kind: 'extrude', name, sketchId: sketch, regions: 'all', extent, op: 'new' }, 'outside'))) return undo()
+  // The whole outline, not a run of it: a wall the scan leaves open closes round its own two skins.
+  const box = (await tryCall('reverse_body_describe', { body: name, edges: false, where: { minArea: 1e9 } }, { quiet: true }))?.json?.bodies?.[0]
+  const filled = box ? box.volume / (Math.abs(end - rim) * [m, n].reduce((a, k) => a * (ends[k].hi - ends[k].lo), 1)) : 0
+  if (!box || filled < FILLED || [m, n].some((k) => Math.abs(box.bounds.min[k] - ends[k].lo) > 1 || Math.abs(box.bounds.max[k] - ends[k].hi) > 1)) {
+    log(`Moulded: ${shellWords(shell)} — but its outline is open on the scan`)
+    return undo()
+  }
+  if (leanDeg) {
+    const fs = (await tryCall('reverse_body_describe', { body: name, edges: false, where: { kind: 'plane' } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? []
+    const walls = fs.filter((f) => Math.abs(f.normal?.[i]) < 0.02)
+    if (walls.length) await add({ ...draftFeature({ body: name, i, at: level, turn: 1, groups: [{ faces: walls, deg: leanDeg }] }), name: 'Shell draft' }, 'draft')
+  }
+  let roof = 'flat'
+  if (!flat) {
+    const inset = (k) => Math.min(6, ROOF_IN * (ends[k].hi - ends[k].lo))
+    const box = { min: [0, 0, 0], max: [0, 0, 0] }
+    for (const k of [m, n]) [box.min[k], box.max[k]] = [ends[k].lo + inset(k), ends[k].hi - inset(k)].map((v) => round(v))
+    const from = open < 0 ? Math.min(...inner.map((f) => f.box.max[i])) : Math.max(...inner.map((f) => f.box.min[i]))
+    ;[box.min[i], box.max[i]] = [round(from), round(top + 2 * up)].sort((a, b) => a - b)
+    const r = await add({ kind: 'surface', name: 'Shell roof', region: { box, normal: { dir: unit(i, up), withinDeg: ROOF_DEG } }, fit: { robust: true, normal: unit(i, up) }, shape: 'freeform' }, 'roof')
+    if (!r) return undo()
+    if (!(await add({ kind: 'split', name: 'Shell top', body: name, tools: ['Shell roof'], keep: 'largest' }, 'roof cut'))) return undo()
+    roof = 'freeform'
+  }
+  // Its edges rounded before it is hollowed: the shell gives the inside its own, a wall less. Not the rim's: the scan ends there.
+  const atRim = (p) => Math.abs(p[i] - rim) < 0.2
+  const found = await readRounds({ tryCall, body: name, skip: atRim })
+  const of = (list) => list.filter((e) => !atRim(e.mid))
+  const rounds = await buildRounds({ tryCall, body: name, running: of(found.running), one: of(found.one), taken: new Set(made), log })
+  made.push(...rounds.map((r) => r.feature))
+  // The ribs, drawn past the walls and cut off in the middle of them, and put in once it is hollow. (Cut off at the
+  // outside itself they would split its faces where they end.)
+  const ribs = []
+  for (const [k, rib] of shell.ribs.entries()) {
+    const [sk, body] = [`Sketch rib ${k + 1}`, `Rib ${k + 1}`]
+    const mark = made.length
+    const lo = [0, 0, 0]
+    const hi = [0, 0, 0]
+    lo[i] = hi[i] = rib.from
+    lo[rib.n] = round(rib.at - rib.t / 2)
+    hi[rib.n] = round(rib.at + rib.t / 2)
+    lo[rib.u] = rib.span[0] ?? round(ends[rib.u].lo - 1)
+    hi[rib.u] = rib.span[1] ?? round(ends[rib.u].hi + 1)
+    const to = round((rib.to ?? end) - rib.from)
+    const built =
+      (await add({ kind: 'sketch', name: sk, plane: { kind: 'world', axis: AXES[i], offset: rib.from }, sketch: { shapes: [{ kind: 'rectangle', from: lo, to: hi, world: true }] } })) &&
+      (await add({ kind: 'extrude', name: body, sketchId: sk, regions: 'all', extent: { kind: 'distance', from: Math.min(0, to), to: Math.max(0, to) }, op: 'new' }))
+    if (built) ribs.push(body)
+    else {
+      log(`A rib would not build: left out`)
+      for (const feature of made.splice(mark).reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+    }
+  }
+  if (ribs.length) {
+    // By its id: by its name an offset kept beside its body is the body.
+    const middle = (await add({ kind: 'offsetBody', name: 'Shell middle', body: name, distance: -round(wall / 2, 100), keep: true }))?.json?.id
+    const core = middle ?? name
+    if (ribs.length > 1 && !(await add({ kind: 'boolean', name: 'Ribs', op: 'join', body: ribs[0], tool: ribs.slice(1) }, 'ribs'))) return undo()
+    if (!(await add({ kind: 'boolean', name: 'Ribs cut off', op: 'intersect', body: ribs.length > 1 ? 'Ribs' : ribs[0], tool: core, keep: core === name }, 'ribs'))) return undo()
+  }
+  const under = (await tryCall('reverse_body_describe', { body: name, edges: false, where: { kind: 'plane', between: [unit(i, open)], withinDeg: 1 } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []).find((f) => Math.abs(f.centroid[i] - rim) < 0.05)
+  if (!under || !(await add({ kind: 'shell', name: 'Shell', body: name, faces: [under.fingerprint ?? under.index], thickness: round(wall, 100) }, 'inside'))) return undo()
+  // The roof's sheet has done its work: hidden, it is not exported with the part.
+  if (roof === 'freeform') await tryCall('reverse_body_set', { body: 'Shell roof', visible: false }, { quiet: true })
+  if (ribs.length && !(await add({ kind: 'boolean', name: 'Ribs joined', op: 'join', body: name, tool: 'Ribs cut off' }, 'ribs'))) return undo()
+  return { body: name, features: made, sketch, roof, rounds, ribs: ribs.length, wall: round(wall, 100) }
+}
+
+/** The numbers of a shell to change on the results page: its wall (dimensions.js). */
+export const shellParameters = (made) => ({
+  parameters: [{ name: 'wall', expression: String(made.wall), comment: 'The wall of the moulded part, read off the scan between its inside and its outside' }],
+  updates: [{ feature: 'Shell', set: { exprs: { thickness: 'wall' } } }],
+})

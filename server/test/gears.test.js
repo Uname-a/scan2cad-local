@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, readGears } from '../src/gears.js'
+import { cutOpenings, gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, openingsOf, readGears, sameOpening } from '../src/gears.js'
 import { gearLine, scriptPlan } from '../src/cadscript.js'
 
 /** A gear as scan.gear answers it. */
@@ -215,4 +215,83 @@ test('the CAD scripts name a gear for the program’s own gear tool', () => {
   assert.deepEqual(plan.steps, [])
   assert.equal(plan.missed.length, 1)
   assert.match(plan.missed[0], /^Gear: an involute gear, 34 teeth, .* — make it with the CAD program's own gear tool and join it to the part$/)
+})
+
+test('a gear whose windows or spokes repeat four times over the whole cut is read at its rim', async () => {
+  const wheel = (over = {}) =>
+    fake({
+      scan_pattern: (a) => ({ heights: [a.axis !== 'Z' ? { count: 1, score: 0.1 } : a.radius ? { count: 24, score: 0.98, ...over } : { count: 4, score: 0.9 }] }),
+      scan_gear: { gears: [{ ...GEAR, teeth: 24, shift: 0 }] },
+    })
+  const spans = { x: [-26, 26], y: [-26, 26], z: [0, 12] }
+  const w = wheel()
+  const read = await readGears({ tryCall: w.tryCall, T: 0.1, spans })
+  assert.deepEqual([read.gears.map((g) => g.teeth), read.rim], [[24], true])
+  assert.deepEqual(w.calls.at(-1), { tool: 'scan_gear', args: { axis: 'Z', radius: { min: 18.72 } } })
+  // A coarse gear's roots would be cut off so far out; with nothing known of its size, or four at the rim too, it is none.
+  assert.equal(await readGears({ tryCall: wheel({ count: 8 }).tryCall, T: 0.1, spans }), null)
+  assert.equal(await readGears({ tryCall: wheel().tryCall, T: 0.1 }), null)
+  assert.equal(await readGears({ tryCall: wheel({ count: 4 }).tryCall, T: 0.1, spans }), null)
+  // Not round, or not about the axis: its rim is not asked for.
+  for (const x of [[-26, 40], [-40, 12]]) {
+    const plate = wheel()
+    assert.equal(await readGears({ tryCall: plate.tryCall, T: 0.1, spans: { ...spans, x } }), null)
+    assert.ok(!plate.calls.some((c) => c.args.radius))
+  }
+})
+
+/** A section's chain round the points given. */
+const ring = (n, f) => Array.from({ length: n }, (_, i) => f((2 * Math.PI * i) / n))
+const rect = (x0, y0, x1, y1) => [[x0, y0], [(x0 + x1) / 2, y0], [x1, y0], [x1, (y0 + y1) / 2], [x1, y1], [(x0 + x1) / 2, y1], [x0, y1], [x0, (y0 + y1) / 2]]
+const round = (r, at = [0, 0]) => ring(96, (t) => [at[0] + r * Math.cos(t), at[1] + r * Math.sin(t)])
+/** A bore Ø12 with a keyway 4 wide to 8.2. */
+const KEYED = [...ring(96, (t) => [6 * Math.cos(t), 6 * Math.sin(t)]).filter(([x, y]) => x < 0 || Math.abs(y) > 2), ].sort((p, q) => ((Math.atan2(p[1], p[0]) + 2 * Math.PI) % (2 * Math.PI)) - ((Math.atan2(q[1], q[0]) + 2 * Math.PI) % (2 * Math.PI)))
+KEYED.push([8.2, -2], [8.2, 2])
+const chain = (index, sheet, closed = true) => ({ index, closed, sheet })
+/** A section of a gear with its axis at [0, 0]: its teeth, the bore, a window, a speck, and a hole past the root circle. */
+const CHAINS = [chain(0, round(26)), chain(1, KEYED), chain(2, rect(-9, 10, 9, 18)), chain(3, round(0.5, [-14, 0])), chain(4, round(1, [22, 0])), chain(5, rect(10, -5, 15, 5), false)]
+const AT = { center: [0, 0], rootR: 21.5 }
+
+test("a gear's openings: its windows and a bore with a keyway, not a plain bore, a speck or what lies in the teeth", () => {
+  const found = openingsOf(CHAINS, AT)
+  assert.deepEqual(found.map((o) => [o.index, o.kind]), [[1, 'keyway'], [2, 'window']])
+  assert.ok(Math.abs(found[1].area - 144) < 1e-9 && Math.abs(found[1].inside[0]) < 9 && Math.abs(found[1].inside[1] - 14) < 1)
+  assert.deepEqual(openingsOf([chain(0, round(6))], AT), [])
+  assert.deepEqual(openingsOf(null, AT), [])
+  // A boss standing in the window: not cut.
+  assert.deepEqual(openingsOf([CHAINS[2], chain(7, round(2, [0, 14]))], AT).map((o) => o.index), [7])
+  const w = found[1]
+  assert.ok(sameOpening(w, { ...w, min: [-9.1, 10.1], area: 146 }))
+  assert.ok(!sameOpening(w, { ...w, area: 100 }))
+  assert.ok(!sameOpening(w, found[0]))
+})
+
+test('the openings are cut where three cuts agree and the part fits better; else the sketch and the cut come off', async () => {
+  const gear = { ...GEAR, from: 0, to: 12, axis: { origin: [0, 0, 0], dir: [0, 0, 1] }, rootDiameter: 43 }
+  const plane = { origin: [0, 0, 6], basisU: [1, 0, 0], basisV: [0, 1, 0] }
+  const run = async ({ now, chains = () => CHAINS, hits = [{ z: 1 }], regions = [{ key: 'a' }, { key: 'b' }] }) => {
+    const f = fake({ section_cut: (a) => ({ section: { id: a.name } }), section_get: (a) => ({ plane, chains: chains(a.section) }), reverse_body_probe: { rays: [{ hits }] } })
+    const fitted = []
+    const out = await cutOpenings({
+      tryCall: f.tryCall, body: 'Body turned', gear, across: { i: 2, plane: 'XY' }, ends: { lo: 0, hi: 12 }, withinT: 90, scoreOf: async () => now,
+      fit: async (...a) => (fitted.push(a), { regions }), picks: (r) => r.map((x) => x.key),
+    })
+    return { out, fitted, calls: f.calls, removed: f.calls.filter((c) => c.tool === 'reverse_feature_remove').map((c) => c.args.feature) }
+  }
+  const good = await run({ now: 98 })
+  assert.deepEqual(good.out, { features: ['Gear openings sketch', 'Gear openings'], windows: 1, keyway: true, words: '1 window and a keyway', withinT: 98 })
+  // Fitted on the middle cut, those chains alone: none of the teeth.
+  assert.deepEqual(good.fitted, [['Gear openings sketch', 'Gear openings 1', [1, 2]]])
+  const cut = good.calls.find((c) => c.tool === 'reverse_feature_add').args.feature
+  assert.deepEqual([cut.op, cut.target, cut.regions, cut.extent], ['cut', 'Body turned', ['a', 'b'], { kind: 'symmetric', total: 14 }])
+  assert.deepEqual(good.removed, [])
+  const worse = await run({ now: 90.1 })
+  assert.deepEqual([worse.out, worse.removed], [null, ['Gear openings', 'Gear openings sketch']])
+  // It would not be fitted with any region.
+  assert.deepEqual([(await run({ now: 98, regions: [] })).out, (await run({ now: 98, regions: [] })).removed], [null, ['Gear openings sketch']])
+  // One cut shows no opening: a pocket, not cut through.
+  const pocket = await run({ now: 98, chains: (id) => (id.endsWith('3') ? CHAINS.slice(0, 1) : CHAINS) })
+  assert.deepEqual([pocket.out, pocket.fitted], [null, []])
+  // The body is open there already.
+  assert.equal((await run({ now: 98, hits: [], chains: () => [CHAINS[0], CHAINS[2]] })).out, null)
 })

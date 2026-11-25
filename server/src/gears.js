@@ -60,7 +60,8 @@ const built = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
  * The gears on the scan: the first coordinate axis whose cuts repeat six
  * times or more, read by scan.gear. Returns { axis: 'z' | 'x' | 'y', gears,
  * notInvolute } — gears the ones whose flanks lie within gearRmsLimit(T) of
- * the scan's, notInvolute the bands of teeth that do not — or null.
+ * the scan's, notInvolute the bands of teeth that do not; rim: true where
+ * the teeth repeat at its rim alone — or null.
  */
 export async function readGears({ tryCall, T, spans = {}, log = () => {} }) {
   for (const axis of GEAR_AXES) {
@@ -70,8 +71,14 @@ export async function readGears({ tryCall, T, spans = {}, log = () => {} }) {
     const at = span ? Array.from({ length: PATTERN_HEIGHTS }, (_, i) => r4(span[0] + ((i + 0.5) / PATTERN_HEIGHTS) * (span[1] - span[0]))) : undefined
     const p = (await tryCall('scan_pattern', { axis, maxCount: 120, instances: false, ...(at ? { at } : {}) }, { quiet: true }))?.json
     const heights = p?.heights ?? []
-    if (!heights.some((h) => h.count >= TEETH_MIN && h.score >= REPEAT_SCORE)) continue
-    const g = (await tryCall('scan_gear', { axis }, { quiet: true }))?.json
+    const toothed = (list) => list.find((h) => h.count >= TEETH_MIN && h.score >= REPEAT_SCORE)
+    let radius
+    if (!toothed(heights)) {
+      // A gear's few windows or spokes are what repeats over the whole of a cut: its teeth are looked for at its rim alone.
+      radius = heights.some((h) => h.count >= 2 && h.score >= REPEAT_SCORE) ? await rimOf({ tryCall, axis, at, spans, toothed }) : null
+      if (!radius) continue
+    }
+    const g = (await tryCall('scan_gear', { axis, ...(radius ? { radius } : {}) }, { quiet: true }))?.json
     const all = g?.gears ?? []
     if (!all.length) continue
     const limit = gearRmsLimit(T)
@@ -81,7 +88,25 @@ export async function readGears({ tryCall, T, spans = {}, log = () => {} }) {
     for (const x of none) log(`What repeats ${x.teeth} times round ${axis}, from ${r4(x.from)} to ${r4(x.to)} mm, is no gear (its profile shift would be ${r4(x.shift)}): left to the profiles`)
     const notInvolute = all.filter((x) => !(x.flankRms <= limit))
     for (const x of notInvolute) log(`Teeth round ${axis}, ${x.teeth} of them from ${r4(x.from)} to ${r4(x.to)} mm: their flanks lie ${x.flankRms} mm from true involutes (over ${limit} mm), left to the profiles`)
-    if (gears.length || notInvolute.length) return { axis: axis.toLowerCase(), gears, notInvolute }
+    if (gears.length || notInvolute.length) return { axis: axis.toLowerCase(), gears, notInvolute, ...(radius ? { rim: true } : {}) }
+  }
+  return null
+}
+
+/** The shares of a part's outer radius its rim is looked for outside of. */
+const RIM_SHARES = [0.72, 0.8]
+
+/** The rim of a part whose teeth repeat there and not over the whole cut: { min } for scan_gear's radius, or null. Never so far out that the teeth's roots are missed. */
+async function rimOf({ tryCall, axis, at, spans, toothed }) {
+  const out = ['x', 'y', 'z'].filter((a) => a !== axis.toLowerCase()).map((a) => spans[a])
+  if (!out.every(Array.isArray)) return null
+  const outer = Math.max(...out.flat().map(Math.abs))
+  // Round about the axis, as a gear's outline is: both its spans the same and centred.
+  if (out.flat().some((v) => Math.abs(Math.abs(v) - outer) > 0.04 * outer)) return null
+  for (const share of RIM_SHARES) {
+    const min = r4(share * outer)
+    const h = toothed((await tryCall('scan_pattern', { axis, maxCount: 120, instances: false, radius: { min }, ...(at ? { at } : {}) }, { quiet: true }))?.json?.heights ?? [])
+    if (h && (h.count - 2.5) / (h.count + 2) > share) return { min }
   }
   return null
 }
@@ -116,6 +141,131 @@ export function holesOffTeeth(holes, gears) {
   const on = onTeeth(gears)
   return holes.filter((h) => !on(h.start.map((v, k) => (v + h.end[k]) / 2)))
 }
+
+/** An opening within a gear smaller than this is scatter, mm². */
+const OPENING_MM2 = 4
+/** A bore this much larger than its circle has a keyway. */
+const KEYWAY_SHARE = 1.012
+/** How far inside the root circle an opening ends, mm. */
+const OPENING_IN = 0.3
+
+const areaOf = (p) => Math.abs(p.reduce((t, [x, y], i) => t + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0)) / 2
+
+/** Whether a point lies within a closed run of points. */
+function inLoop(p, [x, y]) {
+  let odd = false
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [xi, yi] = p[i]
+    const [xj, yj] = p[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) odd = !odd
+  }
+  return odd
+}
+
+/** A point within a closed run of points: half way through it across its middle. */
+function pointIn(p) {
+  const ys = p.map((q) => q[1])
+  const y = (Math.min(...ys) + Math.max(...ys)) / 2 + 1e-6
+  const xs = p
+    .flatMap((q, i) => {
+      const n = p[(i + 1) % p.length]
+      return q[1] > y !== n[1] > y ? [q[0] + ((n[0] - q[0]) * (y - q[1])) / (n[1] - q[1])] : []
+    })
+    .sort((m, n) => m - n)
+  return [(xs[0] + xs[1]) / 2, y]
+}
+
+/**
+ * The openings through a gear along its axis that a turned hub does not have: the windows between its spokes, and its bore
+ * where it has a keyway — of a section's chains (section.get: index, closed, sheet points) those closed within the root
+ * circle. center: the gear's on the sheet. Returns [{ index, kind: 'window' | 'keyway', inside, min, max, area }]; inside is a
+ * point of the opening. One with a chain within it (a boss standing in a window) is left out.
+ */
+export function openingsOf(chains, { center, rootR }) {
+  const within = []
+  for (const c of chains ?? []) {
+    const p = c.sheet
+    if (!c.closed || !Array.isArray(p) || p.length < 8) continue
+    const r = p.map(([x, y]) => Math.hypot(x - center[0], y - center[1]))
+    const area = areaOf(p)
+    if (Math.max(...r) > rootR - OPENING_IN || !(area >= OPENING_MM2)) continue
+    const [u, v] = [0, 1].map((k) => [Math.min(...p.map((q) => q[k])), Math.max(...p.map((q) => q[k]))])
+    within.push({ p, near: Math.min(...r), opening: { index: c.index, min: [u[0], v[0]], max: [u[1], v[1]], area } })
+  }
+  return within
+    .filter((o) => !within.some((q) => q !== o && inLoop(o.p, q.p[0])))
+    .flatMap(({ p, near, opening }) => {
+      if (!inLoop(p, center)) return [{ ...opening, kind: 'window', inside: pointIn(p) }]
+      // The bore's own circle: the nearest of it, which a keyway leaves alone.
+      const own = Math.PI * near * near
+      return opening.area > KEYWAY_SHARE * own && opening.area < 1.6 * own ? [{ ...opening, kind: 'keyway', inside: [...center] }] : []
+    })
+}
+
+/** Whether another cut shows the same opening: its box within a tenth of its size, its area within an eighth. */
+export const sameOpening = (a, b) => {
+  const s = 0.1 * Math.max(a.max[0] - a.min[0], a.max[1] - a.min[1]) + 0.2
+  return [0, 1].every((k) => Math.abs(a.min[k] - b.min[k]) <= s && Math.abs(a.max[k] - b.max[k]) <= s) && Math.abs(a.area - b.area) <= 0.125 * Math.max(a.area, b.area)
+}
+
+/**
+ * The gear's windows and keyway cut through the body, read off the scan at three heights across its axis and kept where the
+ * part fits the scan better: { features, windows, keyway, withinT } or null. fit(name, section, chains): those chains of a
+ * section fitted as a sketch and listed whole; picks(regions): them as an extrude takes them.
+ */
+export async function cutOpenings({ tryCall, body, gear, across, ends, withinT, scoreOf, fit, picks, log = () => {} }) {
+  const { lo, hi } = ends
+  // Within the gear's own band.
+  const cuts = []
+  for (const [i, k] of [0.5, 0.2, 0.8].entries()) {
+    const h = r4(gear.from + k * (gear.to - gear.from))
+    const id = (await tryCall('section_cut', { across: across.plane, offset: h, name: `Gear openings ${i + 1}` }, { quiet: true }))?.json?.section?.id
+    const got = id ? (await tryCall('section_get', { section: id, limit: 50000 }, { quiet: true }))?.json : null
+    if (!got?.plane || !got.chains) return null
+    const rel = sub(gear.axis.origin, got.plane.origin)
+    const center = [dot(rel, got.plane.basisU), dot(rel, got.plane.basisV)]
+    cuts.push({ id, plane: got.plane, found: openingsOf(got.chains, { center, rootR: gear.rootDiameter / 2 }) })
+  }
+  const through = cuts[0].found.filter((o) => cuts.slice(1).every((c) => c.found.some((x) => x.kind === o.kind && sameOpening(o, x))))
+  // Those the body has already (a round window drilled) need no cut.
+  const f = cuts[0].plane
+  const open = []
+  for (const o of through) {
+    if (o.kind === 'window') {
+      const from = [0, 1, 2].map((k) => r4(f.origin[k] + o.inside[0] * f.basisU[k] + o.inside[1] * f.basisV[k]))
+      from[across.i] = r4(lo - 1)
+      const dir = [0, 0, 0]
+      dir[across.i] = 1
+      const hits = (await tryCall('reverse_body_probe', { rays: [{ from, dir }] }, { quiet: true }))?.json?.rays?.[0]?.hits
+      if (Array.isArray(hits) && !hits.length) continue
+    }
+    open.push(o)
+  }
+  if (!open.length) return null
+  const name = 'Gear openings sketch'
+  const off = async (names) => {
+    for (const feature of names) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+  }
+  const listed = await fit(name, cuts[0].id, open.map((o) => o.index))
+  if (!listed?.regions?.length) {
+    if (listed) await off([name])
+    return null
+  }
+  const far = 2 * Math.max(Math.abs(hi - f.origin[across.i]), Math.abs(f.origin[across.i] - lo)) + 2
+  const cut = await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name: 'Gear openings', sketchId: name, regions: picks(listed.regions), extent: { kind: 'symmetric', total: r4(far) }, op: 'cut', target: body }, detail: 'none' }, { quiet: true })
+  const now = built(cut) ? await scoreOf(body) : -1
+  if (!(now >= withinT + OPENING_GAIN)) {
+    await off([...(cut ? ['Gear openings'] : []), name])
+    return null
+  }
+  const windows = open.filter((o) => o.kind === 'window').length
+  const keyway = open.some((o) => o.kind === 'keyway')
+  const words = [windows ? `${windows} window${windows === 1 ? '' : 's'}` : '', keyway ? 'a keyway' : ''].filter(Boolean).join(' and ')
+  log(`The gear's ${words} cut through it, read off the scan: ${now}% within tolerance, ${withinT}% before`)
+  return { features: [name, 'Gear openings'], windows, keyway, words, withinT: now }
+}
+/** Kept where the part fits the scan this many points better. */
+const OPENING_GAIN = 0.2
 
 /** A gear's numbers in words: "34 teeth, module 2.25, 14.5°, 29.32° right hand, shift 1.364". */
 export function gearWords(g) {

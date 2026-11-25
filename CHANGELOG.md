@@ -11,6 +11,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   is swept along its centreline whichever ways it bends, both its feet in the
   part where it has two. A made plate with a Ø6 bar bent in two planes: 90.7 →
   100 % of the scan within ±0.1 mm; a handle of three bends: 100 %.
+- **Gears with windows or a keyway.** A gear whose spokes or windows repeat
+  round it is read by its rim, its hub is turned through a spoke, and its
+  windows and its bore's keyway are cut through it. A made spur gear with four
+  windows and a keyway: 98.5 % of the scan within ±0.1 mm with its teeth drawn
+  as an outline → 100 %, its teeth a gear with its numbers as parameters.
 - **Cones and spheres among the scan's faces** (Engineer → Faces, and the AI
   model's brief): a made dome of R12 and cone of 40° read to 0.01 mm and 0.01°.
 

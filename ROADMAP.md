@@ -98,8 +98,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   both named and whole. The Artec gear: 12.2 → 48 % within ±0.1 mm, 77 % within
   ±0.25 mm. Still open: its pressure angle is not told apart on so short a
   flank (m 2.25 at 14.5°, 16° and 17.5° come equally close, so it is built as
-  measured at 20°); the root's fillet is drawn as a sharp corner; spokes and
-  keyways across a gear's axis are not tried; internal and bevel gears, worms
+  measured at 20°); the root's fillet is drawn as a sharp corner; openings
+  through a gear that its web's recess narrows are not told apart from it
+  (windows and keyways through it are cut since 24 November: a made gear of
+  four windows 100 %); internal and bevel gears, worms
   and splines are not read; a gear in the CAD scripts is named, not drawn.
 - **A6 · Freeform where profiles stop · Both · Engine · P2.** 0.10.0 tries
   Banana Scan's automatic surfaces on parts beyond the profiles; on the gear

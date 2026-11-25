@@ -262,3 +262,18 @@ test('an end no face shows is where its walls stop, not where a stray second pas
   assert.deepEqual(ends(block(0.9, { tongue: 0.9 }), 0).from[0], 'bounds')
   assert.deepEqual(ends(block(0.37, { feet: 0.37 }), 0).from[0], 'bounds')
 })
+
+test("a wheel's half section is taken through a spoke where the fullest is asked for", () => {
+  // A wheel Ø52 × 12, its bore Ø12, four windows from R10.5 to R18 of 60° each about 45°, 135° …
+  const pts = []
+  const rad = Math.PI / 180
+  const open = (r, t) => r > 10.5 && r < 18 && Math.abs((((t - 45 + 765) % 90) - 45)) < 30
+  for (let t = 0; t < 360; t += 1) {
+    const [c, s] = [Math.cos(t * rad), Math.sin(t * rad)]
+    for (let r = 6; r <= 26; r += 0.25) if (!open(r, t)) for (const z of [0, 12]) pts.push([r * c, r * s, z, 0, 0, z ? 1 : -1])
+    for (let z = 0.5; z < 12; z += 0.5) for (const [r, d] of [[26, 1], [6, -1]]) pts.push([r * c, r * s, z, d * c, d * s, 0])
+  }
+  const c = { count: pts.length, positions: Float32Array.from(pts.flatMap((p) => p.slice(0, 3))), normals: Float32Array.from(pts.flatMap((p) => p.slice(3))) }
+  const { angles } = profileAngle(c, { axis: 2, center: [0, 0] }, 0, 12, { fullest: true })
+  for (const a of angles) assert.ok(Math.min(a % 90, 90 - (a % 90)) <= 10, `${angles}`)
+})

@@ -20,7 +20,7 @@ import { mirrorPart } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole } from './spilled.js'
-import { gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
+import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
 import { draftWalls } from './walldraft.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
@@ -1899,6 +1899,8 @@ export async function profileRoute(args) {
 
 /** A bent bar is looked for where the profiles fit less of the scan than this, %: past it there is nothing of one to gain. */
 const BARS_BELOW = 98
+/** A gear read at its rim alone and fitting worse than this, the profile passed over for it is tried too, %. */
+const RIM_GEAR_BELOW = 95
 
 async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal, dir }) {
   // How long one outline's fit may take, on an engine that keeps the time (outlinefit.js).
@@ -1954,7 +1956,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // A sketch fitted to every chain of a section, closed where a side was not scanned, snapped; its listing after.
   const fitProfile = async (name, secId, opts = {}) => {
     // A fit whose chain crosses itself is refused accept: fitted again without it, as fitted, unless the caller tries another cut first.
-    const { made, late } = await fitOutline({ tryCall, feature: { kind: 'sketch', name, plane: { kind: 'section', id: secId } }, fit: FIT, limitS, strict: opts.strict, quiet: opts.quiet })
+    const { made, late } = await fitOutline({ tryCall, feature: { kind: 'sketch', name, plane: { kind: 'section', id: secId } }, fit: opts.chains ? { chains: opts.chains, accept: FIT.accept } : FIT, limitS, strict: opts.strict, quiet: opts.quiet })
     if (late) opts.late?.()
     if (!made) return null
     await closeSketch(name, extentOn)
@@ -1986,7 +1988,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       p[(turn.axis + 2) % 3] = turn.center[1]
       return p.map((v) => Number(v.toFixed(4)))
     }
-    const { angles, radius } = await scan.profileAngle(turn, lo, hi)
+    const { angles, radius } = await scan.profileAngle(turn, lo, hi, gearsRead?.rim ? { fullest: true } : {})
     const p0 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(lo), name: 'Turned axis start' }, { quiet: true }))?.json?.element?.id
     const p1 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: at(hi), name: 'Turned axis end' }, { quiet: true }))?.json?.element?.id
     const axisId = p0 && p1 ? (await tryCall('element_construct', { kind: 'line', method: 'line-two-points', refs: [p0, p1], name: 'Turned axis' }, { quiet: true }))?.json?.element?.id : null
@@ -2220,7 +2222,34 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       madeOf.set(host.axis, [...(madeOf.get(host.axis) ?? [`Sketch ${host.axis}`, `Body ${host.axis}`]), ...put.made.flatMap((m) => m.features)])
       tried.sort((p, q) => q.withinT - p.withinT)
       gearsMade = { axis: gearsRead.axis, host: host.axis, made: put.made }
+      // The windows between its spokes and its bore's keyway, which a turned hub does not have.
+      const openings = signal?.aborted
+        ? null
+        : await cutOpenings({
+            tryCall,
+            body: `Body ${host.axis}`,
+            gear: faced[0],
+            across,
+            ends: ends[across.i],
+            withinT: put.withinT,
+            scoreOf: async (body) => (await scoreOf(body, { quiet: true })).withinT,
+            fit: (name, sec, chains) => fitProfile(name, sec, { quiet: true, chains }),
+            picks: (regions) => regionPicks(regions, regions.map((r) => r.key)),
+            log,
+          })
+      if (openings) {
+        gearsMade.openings = { windows: openings.windows, keyway: openings.keyway, words: openings.words }
+        host.withinT = openings.withinT
+        madeOf.set(host.axis, [...madeOf.get(host.axis), ...openings.features])
+        tried.sort((p, q) => q.withinT - p.withinT)
+      }
     }
+  }
+  // A gear read at its rim alone, its openings not made out: the profile passed over for it draws them, and may be the better part.
+  if (gearsMade && gearsRead.rim && gearsMade.host === 'turned' && tried[0].withinT < RIM_GEAR_BELOW && !signal?.aborted) {
+    const a = AXES.find((x) => x.axis === gearsRead.axis)
+    await buildSingle(a, ends[a.i].lo, ends[a.i].hi)
+    tried.sort((x, y) => y.withinT - x.withinT)
   }
   // No gear came of the teeth read: the profiles passed over for it are tried, as on any part.
   if (gearsRead?.gears.length && !gearsMade && !signal?.aborted) {
@@ -2408,7 +2437,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     ...(freeform ? { freeform: { axis: 'xyz'[freeform.stand.axis], at: Math.round(freeform.stand.at * 100) / 100, pieces: freeform.made.filter((m) => !m.bar).map(({ name, faces, withinT, turned }) => ({ name, ...(turned ? { turned } : { faces, withinT }) })) } } : {}),
     ...(freeform?.made.some((m) => m.bar) ? { bars: freeform.made.filter((m) => m.bar).map(({ bar }) => ({ diameter: bar.diameter, bends: bar.turns, bendRadius: bar.bendRadius, points: bar.points })) } : {}),
   }
-  if (gearsMade) result.profile.gears = gearsMade.made.map(({ name, words, gear, withinT, parameters }) => ({ name, words, withinT, parameters, axis: gearsMade.axis, ...gearFields(gear) }))
+  if (gearsMade) result.profile.gears = gearsMade.made.map(({ name, words, gear, withinT, parameters }) => ({ name, words, withinT, parameters, axis: gearsMade.axis, ...(gearsMade.openings ? { openings: gearsMade.openings.words } : {}), ...gearFields(gear) }))
   const untried = keptSketches.reduce((n, s) => n + (snapsBy.get(s)?.untried ?? 0), 0)
   result.snapped = { snaps: snapped, refused: unsnapped, ...(untried ? { untried } : {}) }
   if (snapped.length) log(`Snapped on the part as kept: ${snapSummary(snapped)}`)

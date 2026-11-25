@@ -170,9 +170,11 @@ export function turnedAxis(cloud, { maxPoints = 40000, side = 0.3, minShare = 0.
  * scan on one side). Angles as the engine counts them: 0° on the next axis
  * round, toward the one after. Returns { angleDeg, radius, angles }: the
  * best angle, the furthest the part reaches from the axis, and the angles to
- * try in order, each at least spread° from those before it.
+ * try in order, each at least spread° from those before it. fullest: the half
+ * section with the most of the part in it first — a wheel's through a spoke,
+ * not through a window — told by the radii its points lie at.
  */
-export function profileAngle(cloud, turn, lo, hi, { bins = 100, radial = 200, stepDeg = 5, halfWidthDeg = 6, spread = 20, tries = 3 } = {}) {
+export function profileAngle(cloud, turn, lo, hi, { bins = 100, radial = 200, stepDeg = 5, halfWidthDeg = 6, spread = 20, tries = 3, fullest = false } = {}) {
   const a = turn.axis
   const i = (a + 1) % 3
   const j = (a + 2) % 3
@@ -200,31 +202,36 @@ export function profileAngle(cloud, turn, lo, hi, { bins = 100, radial = 200, st
     for (let s = 0; s < 36; s++) if (seen[at(b, r) + s] || (r >= cell && seen[at(b, r - cell) + s]) || seen[at(b, r + cell) + s]) n++
     return n < 18
   })
-  const envOf = (keep) => {
+  const envOf = (keep, third = () => 0) => {
     const mx = new Array(bins).fill(null)
     const mn = new Array(bins).fill(null)
     let n = 0
     let few = 0
+    const at = new Set()
     pts.forEach(([b, r, phi], k) => {
       if (!keep(phi)) return
       n++
       if (rare[k]) few++
+      at.add(3 * Math.floor((50 * r) / (rmax || 1)) + third(phi))
       if (mx[b] === null || r > mx[b]) mx[b] = r
       if (mn[b] === null || r < mn[b]) mn[b] = r
     })
-    return { mx, mn, share: n ? few / n : 1 }
+    return { mx, mn, share: n ? few / n : 1, radii: at.size / 150 }
   }
   const all = envOf(() => true)
   const scale = all.mx.reduce((s, r) => s + (r ?? 0), 0) || 1
   const scored = []
   for (let t = 0; t < 360; t += stepDeg) {
-    const w = envOf((phi) => Math.abs(((phi - t + 540) % 360) - 180) <= halfWidthDeg)
+    const from = (phi) => ((phi - t + 540) % 360) - 180
+    // Seen right across the wedge: each third of it on its own.
+    const w = envOf((phi) => Math.abs(from(phi)) <= halfWidthDeg, (phi) => Math.max(-1, Math.min(1, Math.round((1.5 * from(phi)) / halfWidthDeg))) + 1)
     let off = 0
     for (let b = 0; b < bins; b++) {
       if (all.mx[b] === null) continue
       off += w.mx[b] === null ? 2 * all.mx[b] - all.mn[b] : Math.abs(all.mx[b] - w.mx[b]) + Math.abs(all.mn[b] - w.mn[b])
     }
-    scored.push({ angleDeg: t, off: off / scale + w.share })
+    // A hundred and fiftieth of it not seen outweighs the rest.
+    scored.push({ angleDeg: t, off: off / scale + w.share - (fullest ? 100 * w.radii : 0) })
   }
   scored.sort((p, q) => p.off - q.off || p.angleDeg - q.angleDeg)
   const angles = []

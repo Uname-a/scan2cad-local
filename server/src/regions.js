@@ -15,7 +15,9 @@
 // A cone or a sphere it cuts into runs of strips with no one axis or cylinder,
 // several to the one surface: each such run's largest strip is asked for a
 // sphere and for a cone (element_fit, which refuses what is none), and the runs
-// that lie on the one found are its.
+// that lie on the one found are its. The engine takes up to minutes over a fit
+// that comes to nothing, so only what the strips themselves could be is asked
+// for (couldBeSphere, couldBeCone).
 
 import { noisyCandidates } from './scanadvice.js'
 import { wholeAnswer } from './spilled.js'
@@ -122,9 +124,21 @@ export function regionsOf(seg, taken = new Set()) {
 
 /** Cones and spheres asked for at most this often; each at least this large, mm². */
 const ASKED = 14
+/** And none once the fits have taken this long, ms: a fit that comes to nothing can take half a minute, and the rest are the smaller runs. */
+const ASK_MS = 30000
 const MIN_FITTED_AREA = 30
-/** A cone nearer a cylinder than this, or flatter than its complement, is none, degrees. */
+/** A cone nearer a cylinder than this, or flatter than its complement, is none, degrees … */
 const CONE_DEG = [1.5, 85]
+/** … but a moulding's drafted wall, from this: seen most of the way round, and narrowing by far more than its scatter. */
+const DRAFT_DEG = 0.3
+const DRAFT_COVER = 200
+const DRAFT_TIMES = 8
+const DRAFT_MM = 0.1
+/** A run's strips are a sphere's where they lie within this share of its radius of it, but never more nor less than these, mm … */
+const SPHERE_OFF = [0.08, 0.3, 0.5]
+/** … and reach no further from its middle than it does, and a cone's where their normals stand to one axis within this (a sine). */
+const SPHERE_PAST = [1, 1.25]
+const CONE_OFF = 0.08
 
 /** How far a point lies off a fitted sphere or cone, and its surface's outward normal there. */
 function offSurface(f, p) {
@@ -144,14 +158,57 @@ export function fittedFace(json, noise) {
   if (!f || !region?.box || !(region.area >= MIN_FITTED_AREA) || !(f.sigma <= Math.max(2.5 * noise, 0.05))) return null
   const tol = r2(Math.max(3 * f.sigma, 0.05))
   if (f.kind === 'sphere' && f.radius > 0 && region.area >= 0.04 * 4 * Math.PI * f.radius ** 2) return { kind: 'sphere', centre: r3(f.center), radius: r2(f.radius), tol, area: r2(region.area), box: region.box }
-  if (f.kind !== 'cone' || !(f.radius > 0) || !(f.halfAngle >= CONE_DEG[0] && f.halfAngle <= CONE_DEG[1]) || !(f.coverage >= 60)) return null
+  if (f.kind !== 'cone' || !(f.radius > 0) || !(f.halfAngle <= CONE_DEG[1]) || !(f.coverage >= 60)) return null
+  const narrows = Math.abs(f.radius1 - f.radius2)
+  if (!(f.halfAngle >= CONE_DEG[0]) && !(f.halfAngle >= DRAFT_DEG && f.coverage >= DRAFT_COVER && narrows >= Math.max(DRAFT_MM, DRAFT_TIMES * f.sigma))) return null
   // The axis from its wide end to its narrow one; radius1 is at its start.
   const axis = unit(f.axis)
   return { kind: 'cone', centre: r3(f.center), axis: r3(f.radius2 > f.radius1 ? mul(axis, -1) : axis), radius: r2(f.radius), halfAngle: r2(f.halfAngle), tol, area: r2(region.area), box: region.box }
 }
 
+/** The n unknowns of A x = b that leave least, by the normal equations, or null where they do not settle it. */
+function solved(rows, n) {
+  const M = Array.from({ length: n }, () => new Array(n + 1).fill(0))
+  for (const [a, b] of rows) for (let i = 0; i < n; i++) for (let j = 0; j <= n; j++) M[i][j] += a[i] * (j < n ? a[j] : b)
+  for (let c = 0; c < n; c++) {
+    let p = c
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r
+    if (Math.abs(M[p][c]) < 1e-9) return null
+    ;[M[c], M[p]] = [M[p], M[c]]
+    for (let r = 0; r < n; r++) if (r !== c) for (let f = M[r][c] / M[c][c], k = c; k <= n; k++) M[r][k] -= f * M[c][k]
+  }
+  return M.map((row, i) => row[n] / row[i])
+}
+
+/** Whether strips (regions with point, normal, box) could be a sphere's: each a radius along its normal from one point, and within it. */
+export function couldBeSphere(strips) {
+  const x = solved(strips.flatMap((s) => [0, 1, 2].map((k) => [[k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0, s.normal[k]], s.point[k]])), 4)
+  if (!x) return false
+  const [c, r] = [x.slice(0, 3), Math.abs(x[3])]
+  const off = strips.map((s) => len(sub(s.point, add(c, mul(s.normal, x[3])))))
+  if (Math.sqrt(off.reduce((a, o) => a + o * o, 0) / off.length) > Math.min(Math.max(SPHERE_OFF[0] * r, SPHERE_OFF[1]), SPHERE_OFF[2])) return false
+  // A long round is none: its strips run on past the sphere their middles are on.
+  return strips.every((s) => !s.box || len(sub(s.box.max, s.box.min)) / 2 <= SPHERE_PAST[1] * r + SPHERE_PAST[0])
+}
+
+/** Whether strips could be a cone's: their normals at one angle to some axis. Fewer than four always could. */
+export function couldBeCone(strips) {
+  if (strips.length < 4) return true
+  const mean = mul(strips.reduce((a, s) => add(a, s.normal), [0, 0, 0]), 1 / strips.length)
+  const d = strips.map((s) => sub(s.normal, mean))
+  const C = [0, 1, 2].map((i) => [0, 1, 2].map((j) => d.reduce((a, v) => a + v[i] * v[j], 0) / d.length))
+  // The least of the spread's three ways: the smallest root of its characteristic.
+  const t = C[0][0] + C[1][1] + C[2][2]
+  const p = Math.sqrt((([0, 1, 2].reduce((a, i) => a + (C[i][i] - t / 3) ** 2, 0) + 2 * (C[0][1] ** 2 + C[0][2] ** 2 + C[1][2] ** 2)) / 6))
+  if (p < 1e-9) return true
+  const B = C.map((row, i) => row.map((v, j) => (v - (i === j ? t / 3 : 0)) / p))
+  const det = B[0][0] * (B[1][1] * B[2][2] - B[1][2] * B[2][1]) - B[0][1] * (B[1][0] * B[2][2] - B[1][2] * B[2][0]) + B[0][2] * (B[1][0] * B[2][1] - B[1][1] * B[2][0])
+  const least = t / 3 + 2 * p * Math.cos(Math.acos(Math.max(-1, Math.min(1, det / 2))) / 3 + (2 * Math.PI) / 3)
+  return Math.sqrt(Math.max(0, least)) <= CONE_OFF
+}
+
 /** The cones and spheres among a segmented scan's round runs: [{ face, runs: the runs' ids it takes }]. */
-export async function conesAndSpheres({ tryCall, seg }) {
+export async function conesAndSpheres({ tryCall, seg, now = Date.now, log = () => {} }) {
   const byId = new Map((seg?.regions ?? []).map((r) => [r.id, r]))
   const noise = Number(seg?.noise) || 0.02
   const found = []
@@ -161,6 +218,8 @@ export async function conesAndSpheres({ tryCall, seg }) {
     return Math.abs(off) <= Math.max(0.25, 0.05 * f.radius) && Math.abs(dot(normal, s.normal)) > 0.9
   }
   let asked = 0
+  let late = 0
+  const from = now()
   for (const run of [...(seg?.curvedRuns ?? [])].sort((a, b) => (b.area ?? 0) - (a.area ?? 0))) {
     const strips = (run.regions ?? []).map((id) => byId.get(id)).filter((r) => r && Array.isArray(r.point) && Array.isArray(r.normal))
     if (!strips.length) continue
@@ -173,9 +232,15 @@ export async function conesAndSpheres({ tryCall, seg }) {
     // A cylinder as true as the scan's own noise is one.
     if (run.cylinder && run.cylinder.sigma <= 1.5 * noise) continue
     if (asked >= ASKED || (run.area ?? 0) < MIN_ROUND_AREA) continue
+    const kinds = [...(couldBeSphere(strips) ? ['sphere'] : []), ...(couldBeCone(strips) ? ['cone'] : [])]
+    if (!kinds.length) continue
+    if (now() - from > ASK_MS) {
+      late++
+      continue
+    }
     asked++
     const mid = [...strips].sort((a, b) => (b.area ?? 0) - (a.area ?? 0))[0]
-    for (const kind of ['sphere', 'cone']) {
+    for (const kind of kinds) {
       const name = `Face ${kind} ${run.id}`
       const json = (await tryCall('element_fit', { kind, at: { point: mid.point }, name }, { quiet: true }))?.json
       if (!json?.element) continue
@@ -189,6 +254,7 @@ export async function conesAndSpheres({ tryCall, seg }) {
       break
     }
   }
+  if (late) log(`Cones and spheres: ${late} small round run${late === 1 ? '' : 's'} not asked about, the fits having taken ${Math.round((now() - from) / 1000)} s`)
   return found
 }
 
@@ -197,7 +263,7 @@ export async function readRegions({ tryCall, log = () => {} }) {
   // A finely cut scan's answer is written to a file instead.
   const seg = wholeAnswer((await tryCall('scan_segment', { limit: 200 }, { quiet: true }))?.json)
   if (!seg?.regions) return null
-  const found = await conesAndSpheres({ tryCall, seg })
+  const found = await conesAndSpheres({ tryCall, seg, log })
   const taken = new Set(found.flatMap((f) => f.runs))
   const base = regionsOf(seg, taken)
   const round = found.map((f, i) => ({ id: `c${i + 1}`, ...f.face }))

@@ -3,7 +3,7 @@
 // round ones from scan_segment's answer, and each scan point given its face.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cylinderAxis, regionsOf, regionsNote, roundWords, MIN_ROUND_AREA, conesAndSpheres, fittedFace, readRegions } from '../src/regions.js'
+import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBeSphere, cylinderAxis, fittedFace, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
 import { regionList, regionLabels, labelCounts } from '../public/regions.js'
 
 // A strip of a round surface: its middle on the cylinder at angle a, its normal out (a boss) or in (a bore).
@@ -90,7 +90,12 @@ test('a fit as a face: a sphere, a cone pointing the way it narrows; a speck, a 
   assert.deepEqual([c.kind, c.axis.map((x) => x + 0), c.halfAngle, c.radius, c.tol], ['cone', [0, 0, 1], 20, 7.09, 0.05])
   assert.deepEqual([fittedFace(DOME, 0.02).kind, fittedFace(DOME, 0.02).radius], ['sphere', 12])
   const cone = (over, region = {}) => fittedFace({ element: { fit: { ...CONE.element.fit, ...over } }, region: { ...CONE.region, ...region } }, 0.02)
-  assert.equal(cone({ halfAngle: 0.5 }), null)
+  assert.equal(cone({ halfAngle: 0.5, radius1: 7, radius2: 7.05 }), null)
+  // A moulding's wall drafted 1°: seen all round, narrowing by far more than its scatter; a bore read a hair off its cylinder is none.
+  const draft = cone({ halfAngle: 1.008, radius: 29.84, radius1: 30, radius2: 29.69 }, { area: 3239 })
+  assert.deepEqual([draft.kind, draft.halfAngle, draft.axis.map((x) => x + 0)], ['cone', 1.01, [0, 0, -1]])
+  assert.equal(cone({ halfAngle: 1.008, radius1: 30, radius2: 29.69, coverage: 111 }), null, 'a corner’s round')
+  assert.equal(cone({ halfAngle: 0.1, radius1: 2.6, radius2: 2.8 }), null)
   assert.equal(cone({ coverage: 20 }), null)
   assert.equal(cone({ sigma: 0.2 }), null)
   assert.equal(cone({}, { area: 5 }), null)
@@ -132,7 +137,7 @@ const tryCall = async (tool, args) => {
 test('the cones and spheres of a segmented scan: each asked for once, its other runs its own, the elements removed', async () => {
   const found = await conesAndSpheres({ tryCall, seg: SEG })
   assert.deepEqual(found.map((f) => [f.face.kind, f.face.side, f.runs]), [['sphere', 'boss', [1, 3]], ['cone', 'boss', [2, 4]]])
-  assert.deepEqual(asked, [['element_fit', 'sphere'], ['element_remove', 'Face sphere 1'], ['element_fit', 'sphere'], ['element_fit', 'cone'], ['element_remove', 'Face cone 2']])
+  assert.deepEqual(asked, [['element_fit', 'sphere'], ['element_remove', 'Face sphere 1'], ['element_fit', 'cone'], ['element_remove', 'Face cone 2']])
   const said = []
   const r = await readRegions({ tryCall, log: (m) => said.push(m) })
   assert.deepEqual([r.faces.length, r.rounds.map((x) => x.id), r.freeform.length], [1, ['c1', 'c2'], 0])
@@ -145,6 +150,30 @@ test('the cones and spheres of a segmented scan: each asked for once, its other 
   assert.equal(asked.length, 0)
   const inward = { ...SEG, regions: SEG.regions.map((x) => ({ ...x, normal: x.normal.map((v) => -v) })), curvedRuns: [SEG.curvedRuns[0]] }
   assert.equal((await conesAndSpheres({ tryCall, seg: inward }))[0].face.side, 'bore')
+})
+
+test('only what the strips could be is asked for, and nothing more once it has taken long', async () => {
+  const dome = [[0, 0, 1], [1, 0, 1], [0, 1, 1], [-1, 0, 1]].map((d, k) => onDome(k, d))
+  const cone = [0, 1, 2, 3, 4].map((t, k) => onCone(k, t, 19 + k))
+  assert.deepEqual([couldBeSphere(dome), couldBeSphere(cone), couldBeCone(cone)], [true, false, true])
+  // A long round along an edge: its strips' middles are on a sphere, the strips run on past it.
+  const round = [0, 0.4, 0.8].map((t, k) => ({ id: k, point: [0, 2.5 * Math.cos(t), 2.5 * Math.sin(t)], normal: [0, Math.cos(t), Math.sin(t)], box: { min: [-40, 0, 0], max: [40, 2, 2] } }))
+  assert.equal(couldBeSphere(round), false)
+  // The round of a rim, all ways at once: neither.
+  const rim = [[0, 0], [0.8, 1], [1.6, 0], [2.4, 1.2], [3.2, 0.3], [4, 0.9]].map(([t, u], k) => ({ id: k, point: [(30 + 3 * Math.cos(u)) * Math.cos(t), (30 + 3 * Math.cos(u)) * Math.sin(t), 3 * Math.sin(u)], normal: [Math.cos(u) * Math.cos(t), Math.cos(u) * Math.sin(t), Math.sin(u)], box: { min: [0, 0, 0], max: [2, 2, 2] } }))
+  assert.deepEqual([couldBeSphere(rim), couldBeCone(rim)], [false, false])
+  const ask = async (seg, now) => {
+    asked.length = 0
+    const said = []
+    const found = await conesAndSpheres({ tryCall, seg, now, log: (m) => said.push(m) })
+    return { found: found.length, fits: asked.filter(([n]) => n === 'element_fit').length, said }
+  }
+  assert.deepEqual(await ask({ noise: 0.02, regions: rim, curvedRuns: [{ id: 1, regions: [0, 1, 2, 3, 4, 5], area: 90 }] }), { found: 0, fits: 0, said: [] })
+  // Each look at the clock a quarter of a minute on: the dome is asked for, the cone after it is not.
+  let t = 0
+  const slow = await ask(SEG, () => (t += 25000))
+  assert.deepEqual([slow.found, slow.fits, slow.said.length], [1, 1, 1])
+  assert.match(slow.said[0], /2 small round runs not asked about/)
 })
 
 test('the points on a sphere and on a cone are theirs', async () => {

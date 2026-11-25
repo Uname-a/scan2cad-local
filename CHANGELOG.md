@@ -41,6 +41,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   show the same picture. The open window's was one 512 px picture Windows
   shrank until its lines broke, the tray's a blur; up to 48 px it is now drawn
   at each size, its cube larger in the tile.
+- **Scan preparation no longer stops over round edges.** Cones and spheres are
+  looked for only where the scan's strips could be one, and no longer than half
+  a minute or so. A round moulded cover: 330 → 43 s; the fridge bracket 56 →
+  15 s; every other part's faces exactly as before.
+- **A wall drafted under 1.5° is read as a cone** where the scan shows it most of
+  the way round: the round cover's walls at 1.01° and 1.00° (drawn at 1°).
 
 ## 0.11.3 — 2026-11-25
 

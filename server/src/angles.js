@@ -165,25 +165,29 @@ export function robustFit(rows, ys) {
   return fit ? { ...fit, n: rows.length } : null
 }
 
-/** The readings on a face laid along its long way and its narrow one, each with where it starts and ends but for the odd stray. */
-function laidOut(rows) {
-  const n = rows.length
+/**
+ * The readings on a face laid along its long way and its narrow one, each with where it starts and ends but for the odd
+ * stray. by: the readings the ways and their ends are taken from, all of them unless given: a row along another face's
+ * edge, on the same plane, turns them.
+ */
+function laidOut(rows, by = rows) {
+  const n = by.length
   let [mx, my] = [0, 0]
-  for (const r of rows) {
+  for (const r of by) {
     mx += r[0] / n
     my += r[1] / n
   }
   let [xx, xy, yy] = [0, 0, 0]
-  for (const r of rows) {
+  for (const r of by) {
     xx += (r[0] - mx) ** 2 / n
     xy += ((r[0] - mx) * (r[1] - my)) / n
     yy += (r[1] - my) ** 2 / n
   }
   const turn = Math.atan2(2 * xy, xx - yy) / 2
   const [c, d] = [Math.cos(turn), Math.sin(turn)]
-  return [rows.map((r) => r[0] * c + r[1] * d), rows.map((r) => r[1] * c - r[0] * d)].map((at) => {
-    const sorted = [...at].sort((x, y) => x - y)
-    return { at, lo: sorted[Math.floor(0.03 * n)], hi: sorted[Math.min(n - 1, Math.floor(0.97 * n))] }
+  return [(r) => r[0] * c + r[1] * d, (r) => r[1] * c - r[0] * d].map((way) => {
+    const sorted = by.map(way).sort((x, y) => x - y)
+    return { at: rows.map(way), lo: sorted[Math.floor(0.03 * n)], hi: sorted[Math.min(n - 1, Math.floor(0.97 * n))] }
   })
 }
 
@@ -224,7 +228,7 @@ export function majorityFit(rows, ys) {
   for (let i = 0; i < n; i++) if (Math.abs(ys[i] - best.a * rows[i][0] - best.b * rows[i][1] - best.c) <= limit) keep.push(i)
   if (keep.length < MAJORITY * n || keep.length < MIN_READINGS) return null
   // Those left out lie on the face's sides; else the scan under it bends, and what most agree on is a part of the bend.
-  const ways = laidOut(rows)
+  const ways = laidOut(rows, keep.map((i) => rows[i]))
   const kept = new Set(keep)
   let [out, onSide] = [0, 0]
   for (let i = 0; i < n; i++) {

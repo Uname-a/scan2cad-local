@@ -3,7 +3,7 @@
 // edges, threads on round faces, and holes that repeat in a pattern.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BEVEL_GAIN, chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns, readBevels, roundsOrBevels, threadPart } from '../src/details.js'
+import { BEVEL_GAIN, chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns, readBevels, roundsOrBevels, threadPart, threadSure } from '../src/details.js'
 
 const hole = (x, y, r = 3) => ({ dir: [0, 0, 1], start: [x, y, 0], end: [x, y, 10], radius: r })
 
@@ -129,6 +129,16 @@ test('a thread on all of its face, or an end that is no plain wall, is cut on al
   // Its own end cap in the run: still the whole wall.
   assert.ok(of((z) => (z < -7.5 ? 5 : null), { face: { length: 25 }, run: { faces: [1, 2], length: 25 } }))
   for (const none of [null, {}, threadRead(undefined, { profile: [] }), threadRead(undefined, { pitch: null })]) assert.equal(threadPart(none), null)
+})
+
+test('a thread is one whose teeth stand up and whose turn is sure: a faceted wall that repeats is none', () => {
+  assert.equal(threadSure({ contrast: 0.776, basicDepth: 0.809, handConfidence: 0.979, phaseAgree: 0.944 }), true)
+  // The M12 charger's round slivers, which carry no thread.
+  for (const r of [{ contrast: 0.0499, basicDepth: 0.335, handConfidence: 0.247, phaseAgree: 0.472 }, { contrast: 0.06, basicDepth: 0.332, handConfidence: 0.137, phaseAgree: 0.387 }, { contrast: 0.0737, basicDepth: 0.681, handConfidence: 0.078 }]) assert.equal(threadSure(r), false)
+  // A worn thread, its hand not sure but its helix; teeth that stand with neither; a reading without the figures.
+  assert.equal(threadSure({ contrast: 0.3, basicDepth: 0.809, handConfidence: 0.2, phaseAgree: 0.6 }), true)
+  assert.equal(threadSure({ contrast: 0.6, basicDepth: 0.809, handConfidence: 0.1, phaseAgree: 0.2 }), false)
+  assert.equal(threadSure({}), true)
 })
 
 test('the part of the face and the phase go to the thread feature; where it will not build, the whole face', async () => {

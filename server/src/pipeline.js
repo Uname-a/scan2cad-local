@@ -16,6 +16,7 @@ import { snapLog, snapPart, snapSketch, squareShort } from './snap.js'
 import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
+import { exportClosed } from './meshout.js'
 import { mirrorPart } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
@@ -1415,12 +1416,14 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
           const wl = exportStl ? await tryCall('reverse_export_stl', { path: wholeStl, resolution: 'normal', ...only(pc.whole) }) : null
           pc.files = { step: ws ? `${cad}_whole.step` : null, stl: wl ? path.basename(wholeStl) : null }
         }
+        // The STL first: where its mesh is open, as fine as it closes at, and the 3MF as fine (meshout.js).
+        let resolution = 'normal'
+        if (exportStl) resolution = await exportClosed({ file: stlFile, write: (r) => call('reverse_export_stl', { path: stlFile, resolution: r, ...only(pc?.piece) }), check: checkStlApart, log })
         if (printing.export3mf) {
           const f3 = path.join(outDir, `${cad}.3mf`)
-          const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution: 'normal', ...only(pc?.piece) })
+          const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution, ...only(pc?.piece) })
           result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null
         }
-        if (exportStl) await call('reverse_export_stl', { path: stlFile, resolution: 'normal', ...only(pc?.piece) })
       })
     }
     result.exportFrame = inScanFrame ? await withScanFrame({ tryCall, frame: result.frame, bodies, log }, writeFiles) : (await writeFiles(), 'run')
@@ -1460,7 +1463,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
       v.volumeDelta = bodyVolume ? Math.abs(v.volume - bodyVolume) / bodyVolume : null
       v.bodyVolume = bodyVolume
       result.stl = { file: path.basename(stlFile), ...v }
-      if (!v.manifold) result.warnings.push(`The STL is not watertight (${v.boundaryEdges} open, ${v.nonManifoldEdges} non-manifold edges).`)
+      if (!v.manifold) result.warnings.push(`The STL is not watertight (${v.boundaryEdges} open, ${v.nonManifoldEdges} non-manifold edges) at any of the resolutions tried: look it over in your slicer before printing it. The STEP is the solid itself.`)
       else if (v.volumeDelta !== null && v.volumeDelta > 0.005) result.warnings.push(`The STL's volume is ${(v.volumeDelta * 100).toFixed(2)} % off the solid's.`)
     }
   }

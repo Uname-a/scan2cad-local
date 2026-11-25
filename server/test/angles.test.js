@@ -294,6 +294,9 @@ test("a narrow face the scan agrees with is not tilted by the readings on its ed
   // A shallow arch, flat to a tenth: read as a whole, not off the flank most of it agrees on.
   const arch = planeSamples({ o: [0, 0, 0], eu: [50, 0, 0], ev: [0, 2.4, 0], n: [0, 0, 1], nu: 100, nv: 24 }).map((s) => ({ ...s, value: 0.1 * Math.min(1, Math.abs(s.p[1] - 1.2) / 1.2) ** 2 }))
   assert.ok(read(arch).tiltDeg < 0.5, `${read(arch).tiltDeg}`)
+  // Another face's edge in the same plane, running off square to it: its readings turn nothing either.
+  const stray = Array.from({ length: 160 }, (_, i) => ({ p: [0, 3 + (30 * i) / 160, 0], value: 0.1 }))
+  assert.ok(read([...face, ...edges(300), ...stray]).tiltDeg < 0.1, `${read([...face, ...edges(300), ...stray]).tiltDeg}`)
   // The same answer every time.
   assert.equal(read([...face, ...edges(500)]).tiltDeg, read([...face, ...edges(500)]).tiltDeg)
 })

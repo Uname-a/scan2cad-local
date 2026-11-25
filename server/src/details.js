@@ -148,6 +148,23 @@ export function threadPart(read) {
   return { length: r3d(Math.min(to - from, L - start)), start }
 }
 
+/** How high a thread's teeth must stand, as a share of its form's depth, and how sure its hand or its helix must be. */
+const TEETH_SHARE = 0.3
+const HAND_SURE = 0.4
+const HELIX_SURE = 0.5
+
+/**
+ * Whether a reading (reverse.thread.read) is a thread and not a round wall whose points happen to repeat: facets on a
+ * scan with little noise repeat along any axis. A thread's teeth stand up (a bolt's read 96 % of its depth, the facets
+ * of a part with none 5 to 18 %), and its points agree which way it turns or where its helix lies. A figure the reading
+ * does not give is not held against it.
+ */
+export function threadSure({ contrast, basicDepth, handConfidence, phaseAgree }) {
+  if (contrast > 0 && basicDepth > 0 && contrast < TEETH_SHARE * basicDepth) return false
+  if (!Number.isFinite(handConfidence) && !Number.isFinite(phaseAgree)) return true
+  return handConfidence >= HAND_SURE || phaseAgree >= HELIX_SURE
+}
+
 /** Threads on the body's round faces where the scan shows one at a standard size: [{ size, standard, face, internal, feature, at }]. had: those it has already. */
 export async function cutThreads({ tryCall, body, had = [], log = () => {}, max = THREAD_FACES }) {
   const roundFaces = async () =>
@@ -163,7 +180,7 @@ export async function cutThreads({ tryCall, body, had = [], log = () => {}, max 
     if (found.some((x) => sameAxis(x.at, f))) continue
     const read = (await tryCall('reverse_thread_read', { axis: { kind: 'face', body, face: f.index ?? f.face }, standard: 'any', profile: true }, { quiet: true }))?.json
     // The form for printing is a choice for a part to print, never what a scanned thread is.
-    if (!read?.feature || read.feature.standard === 'print45') continue
+    if (!read?.feature || read.feature.standard === 'print45' || !threadSure(read)) continue
     found.push({ at: f, read })
   }
   const made = []

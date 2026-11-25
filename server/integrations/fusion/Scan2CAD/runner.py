@@ -161,6 +161,13 @@ def offsets(s, flip, known):
     plainly = not e.get('from') and abs(s['from']) < 1e-9
     return first, V.createByString(hi if plainly else '(' + hi + ') - (' + lo + ')')
 
+def leaning(face, n):
+    # How far a flat face looks along a direction, or None for one that is not flat.
+    if face.geometry.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType:
+        return None
+    ok, m = face.evaluator.getNormalAtPoint(face.pointOnFace)
+    return m.x * n[0] + m.y * n[1] + m.z * n[2] if ok else None
+
 def build_steps(app, root, steps, known, occ=None):
     # The steps, built one after another in a component (the occurrence it stands in, where it is not the design's
     # own): what could not be built is named, the rest kept. A body here may be several in Fusion: the cylinders of a
@@ -244,16 +251,64 @@ def build_steps(app, root, steps, known, occ=None):
                         tools.add(x)
                     inp = root.features.combineFeatures.createInput(target, tools)
                     inp.operation = operation(s['op'])
-                    inp.isKeepToolBodies = i < len(targets) - 1
+                    inp.isKeepToolBodies = bool(s.get('keep')) or i < len(targets) - 1
                     f = root.features.combineFeatures.add(inp)
                     f.name = s['name'] + (' ' + str(i + 1) if i else '')
                     made = [f.bodies.item(j) for j in range(f.bodies.count)]
                     mine = [b for b in mine if b.isValid] + [b for b in made if b not in mine and b not in with_them]
-                for t in s['tools']:
-                    bodies.pop(t)
+                if not s.get('keep'):
+                    for t in s['tools']:
+                        bodies.pop(t)
                 bodies[s['body']] = [b for b in mine if b.isValid]
                 if bodies[s['body']]:
                     bodies[s['body']][0].name = s['name']
+            elif k == 'copy':
+                made = []
+                for b in live(bodies, s['body']):
+                    f = root.features.copyPasteBodies.add(b)
+                    f.name = s['name']
+                    made += [f.bodies.item(i) for i in range(f.bodies.count)]
+                for b in made:
+                    b.name = s['name']
+                bodies[s['key']] = made
+            elif k == 'draft':
+                plane = plane_for(root, s['at'], s['normal'])
+                if plane is None:
+                    raise RuntimeError('its plane is not square to an axis')
+                for g in s['groups']:
+                    for way in (1, -1):
+                        there = [b.faces.item(i) for b in live(bodies, s['body']) for i in range(b.faces.count)]
+                        faces = []
+                        for p in g['points']:
+                            best = nearest(there, p, measure, occ)
+                            if not best or best[0] > 0.01:
+                                raise RuntimeError('no face of the part where it was')
+                            if best[1] not in faces:
+                                faces.append(best[1])
+                        inp = root.features.draftFeatures.createInput(faces, plane, True)
+                        inp.setSingleAngle(False, adsk.core.ValueInput.createByString(plain(way * g['deg']) + ' deg'))
+                        f = root.features.draftFeatures.add(inp)
+                        # Which way Fusion leaned them is read off what it made, and turned round where it is the other:
+                        # a face that leans in going along the plane's normal looks along it.
+                        leans = [x for x in (leaning(f.faces.item(i), s['normal']) for i in range(f.faces.count)) if x is not None and 1e-6 < abs(x) < 0.5]
+                        if not leans or (sum(leans) > 0) == (g['deg'] > 0):
+                            break
+                        if way > 0:
+                            f.deleteMe()
+                    f.name = s['name']
+            elif k == 'shell':
+                there = [b.faces.item(i) for b in live(bodies, s['body']) for i in range(b.faces.count)]
+                faces = adsk.core.ObjectCollection.create()
+                for p in s['points']:
+                    best = nearest(there, p, measure, occ)
+                    if not best or best[0] > 0.01:
+                        raise RuntimeError('no face of the part where it was')
+                    if not faces.contains(best[1]):
+                        faces.add(best[1])
+                inp = root.features.shellFeatures.createInput(faces, False)
+                inp.insideThickness = length_input(s['thickness'], s.get('expr'), known)
+                f = root.features.shellFeatures.add(inp)
+                f.name = s['name']
             elif k == 'fillet' and s.get('runs'):
                 inp = root.features.filletFeatures.createInput()
                 for run in s['runs']:

@@ -72,8 +72,9 @@ agent tools and the command line. Nothing is taken out of Engineer.
   wall all round is its outside hollowed, with its ribs (moulded.js): the
   housing 99.3 %. Still open: round walls, bosses and ribs that lean, rounds
   at the ribs' feet, a cover whose outline the scan leaves open (the fridge
-  bracket); a slabbed part's split walls stay upright, and the CAD scripts
-  leave the draft, the shell and a fitted roof out.
+  bracket); a slabbed part's split walls stay upright. The CAD scripts lean
+  and hollow the part since 25 November (exact in FreeCAD; not yet run in
+  Fusion or SOLIDWORKS), and leave a fitted roof out.
 - **A4 · Sheet metal, flat pattern · Both · Engine + M · P1.** The 0.10.0
   attempt showed flatten needs one whole skin of the sheet. Engine: a
   "flatten the skin of a sheet" that grows the region from a seed across bends

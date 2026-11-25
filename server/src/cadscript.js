@@ -3,10 +3,13 @@
 // again, editable there: a FreeCAD macro (<part>_freecad.FCMacro) and a
 // Fusion script (<part>_fusion.py). A STEP carries the solid alone; these
 // carry its history — the sketches, the extrusions and revolves made from
-// them, the booleans, rounds, chamfers and holes, and the parameters that
-// drive their numbers.
+// them, the booleans, rounds, chamfers, holes, drafts and shells, and the parameters
+// that drive their numbers.
 //
-// What a script cannot build (a thread, a draft, a sweep, surfaces …) is
+// A body kept beside its own a little smaller, to cut what goes inside its wall
+// off (moulded.js), is a copy of it (copyOf).
+//
+// What a script cannot build (a thread, a sweep, surfaces …) is
 // named at its top and when it runs; the STEP beside it holds the part whole.
 // A pattern of a body extruded from a sketch (details.js's hole patterns) is
 // drawn as its copies in that sketch: the same part, its count a number there.
@@ -23,7 +26,7 @@ import { wholeAnswer } from './spilled.js'
 export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations', 'fusion', 'Scan2CAD')
 
 /** The feature kinds the scripts rebuild. */
-export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern'])
+export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern', 'draft', 'shell'])
 
 /** What the scripts are built from, read off the engine: { features, parameters, elements }. */
 export async function readTree(call) {
@@ -245,10 +248,22 @@ export function gearLine(f) {
   return `an involute gear, ${f.teeth} teeth, module ${r(f.module)}, ${r(f.pressureDeg, 2)}°, ${helix}, shift ${r(f.shift, 3)}, tip Ø${r(f.tipDiameter, 3)}, root Ø${r(f.rootDiameter, 3)}${f.bore ? `, a ring from Ø${r(f.bore, 3)} out` : ''}, ${r(f.to - f.from, 3)} mm wide along ${vec(f.dir)} from ${vec(start.map((v) => r(v, 3)))}`
 }
 
-/** Whether a body is one no script makes: by the feature it is named by, or whose number it has. */
-function unmade(features, ref) {
+/** Whether a body is one no script makes: by the feature it is named by, or whose number it has. made: those made all the same (copyOf). */
+function unmade(features, ref, made = new Set()) {
   const f = features.find((x) => x.name === ref) ?? features.find((x) => x.id === Math.floor(Number(ref)))
-  return Boolean(f) && !SCRIPTED.has(f.kind)
+  return Boolean(f) && !SCRIPTED.has(f.kind) && !made.has(f.id)
+}
+
+/**
+ * Whether a body offset in and kept beside its own is there only to cut off what goes inside its wall (moulded.js): it is
+ * the tool of intersections alone, and its body is hollowed to a wall no thinner than the offset after. The body itself
+ * cuts them off as well: what is past the offset lies in the wall, and is joined to it.
+ */
+function copyOf(f, features) {
+  if (f.kind !== 'offsetBody' || f.keep === false || !(f.distance < 0)) return false
+  const names = (x) => (Array.isArray(x) ? x : [x])
+  const uses = features.filter((g) => g !== f && (names(g.tool).some((t) => t === f.id || t === f.name) || g.body === f.id || g.body === f.name))
+  return uses.length > 0 && uses.every((g) => g.kind === 'boolean' && g.op === 'intersect' && g.body !== f.id && g.body !== f.name) && features.some((g) => g.kind === 'shell' && g.body === f.body && g.thickness >= -f.distance)
 }
 
 /** The kinds left out, with how many of each: "a thread, 2 drafts". */
@@ -268,6 +283,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
   const missed = []
   const bodyKey = bodyKeys(features)
   const used = loopsUsed(features)
+  const made = new Set()
   for (const f of features) {
     if (f.suppressed) continue
     if (f.kind === 'sketch') {
@@ -312,13 +328,13 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
       const asked = Array.isArray(f.tool) ? f.tool : [f.tool]
       // A tool no script makes (a freeform body, a gear, a sweep): joined, the part stands without it and the steps after
       // it too; cut or intersected, the step would be another.
-      const lost = asked.filter((t) => unmade(features, t))
+      const lost = asked.filter((t) => unmade(features, t, made))
       if (lost.length && (f.op !== 'join' || lost.length === asked.length)) {
         missed.push(`${f.name}: ${f.op === 'join' ? 'what it joins' : 'the body it works with'} is not here`)
         continue
       }
       const tools = asked.filter((t) => !lost.includes(t))
-      steps.push({ kind: 'boolean', name: f.name, op: f.op, body: bodyKey(f.body), tools: tools.map(bodyKey) })
+      steps.push({ kind: 'boolean', name: f.name, op: f.op, body: bodyKey(f.body), tools: tools.map(bodyKey), ...(f.keep ? { keep: true } : {}) })
     } else if (f.kind === 'fillet' || f.kind === 'chamfer') {
       // The edges a radius runs along: each with its radius at either end, and where that end is.
       const runs = (f.variable ?? []).filter((v) => Array.isArray(v.ends) && Array.isArray(v.edge?.mid)).map((v, i) => ({ at: v.edge.mid, from: v.ends[0], to: v.ends[1], r: v.radius, exprs: [exprsOf(f)[`variable.${i}.start`], exprsOf(f)[`variable.${i}.end`]] }))
@@ -360,7 +376,21 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
     } else if (f.kind === 'pattern') {
       const why = patternCopies(f, { features, steps, elements })
       if (why) missed.push(`${f.name}: a pattern — ${why}`)
-    } else if (f.kind === 'gear') missed.push(`${f.name}: ${gearLine(f)} — make it with the CAD program's own gear tool and join it to the part`)
+    } else if (f.kind === 'draft') {
+      // Faces by a point on each, about a plane; an angle is positive where a face leans in going along its normal.
+      const frame = f.neutral?.frame
+      const groups = [{ faces: f.faces, angleDeg: f.angleDeg }, ...(f.groups ?? [])].map((g) => ({ points: (g.faces ?? []).map((q) => q?.centroid), deg: g.angleDeg }))
+      if (!frame?.normal || groups.some((g) => !Number.isFinite(g.deg) || !g.points.length || g.points.some((q) => !Array.isArray(q)))) missed.push(`${f.name}: its ${frame?.normal ? 'faces are not given by place' : 'neutral plane is not given'}`)
+      else steps.push({ kind: 'draft', name: f.name, body: bodyKey(f.body), at: frame.origin, normal: frame.normal, u: frame.basisU, v: frame.basisV, groups })
+    } else if (copyOf(f, features)) {
+      made.add(f.id)
+      steps.push({ kind: 'copy', name: f.name, key: `b${f.id}`, body: bodyKey(f.body) })
+    } else if (f.kind === 'shell') {
+      const faces = (f.faces ?? []).filter((q) => Array.isArray(q.centroid))
+      if (!(f.thickness > 0) || !faces.length || faces.length < (f.faces ?? []).length) missed.push(`${f.name}: ${f.thickness > 0 ? 'the faces it opens are not given by place' : 'its wall is not given'}`)
+      else steps.push({ kind: 'shell', name: f.name, body: bodyKey(f.body), points: faces.map((q) => q.centroid), thickness: f.thickness, expr: exprsOf(f).thickness })
+    } else if (f.kind === 'split') missed.push(`${f.name}: a split — the body is not cut there`)
+    else if (f.kind === 'gear') missed.push(`${f.name}: ${gearLine(f)} — make it with the CAD program's own gear tool and join it to the part`)
     else missed.push(`${f.name}: a ${f.kind}`)
   }
   return { steps, missed, parameters: parameters.map((p) => ({ name: p.name, expression: String(p.expression ?? p.value), value: p.value })) }
@@ -378,7 +408,7 @@ export function freecadMacro({ name, steps, missed, parameters }) {
   L.push('# -*- coding: utf-8 -*-')
   L.push(`# ${name}: the part's feature tree, written by Scan2CAD Local for FreeCAD 1.0 or later.`)
   L.push('# Run it (Macro > Macros... > Execute): a new document is made with the sketches, extrusions, revolves,')
-  L.push('# booleans, rounds, chamfers and holes as Part workbench objects you can edit, and the parameters in the')
+  L.push('# booleans, rounds, chamfers, holes, drafts and shells as objects you can edit, and the parameters in the')
   L.push('# "Parameters" spreadsheet. The STEP beside this file holds the part whole.')
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${missed.join('; ')}.`)
   L.push('import FreeCAD as App')
@@ -420,6 +450,24 @@ export function freecadMacro({ name, steps, missed, parameters }) {
   L.push('    u, v = f.Surface.parameter(V(*p))')
   L.push('    n = f.normalAt(u, v)')
   L.push('    return n if f.Orientation != "Reversed" else n')
+  // The flat face of a part lying at a point.
+  L.push('def face_at(obj, p, within=0.1):')
+  L.push('    doc.recompute()')
+  L.push('    best = None')
+  L.push('    for i, f in enumerate(obj.Shape.Faces):')
+  L.push('        d = f.distToShape(Part.Vertex(V(*p)))[0]')
+  L.push('        if best is None or d < best[0]:')
+  L.push('            best = (d, i + 1)')
+  L.push('    if best is None or best[0] > within:')
+  L.push("        raise RuntimeError('no face of the part where it was')")
+  L.push("    return 'Face%d' % best[1]")
+  // What a step made, or the step refused: a shape FreeCAD could not make is an object with none.
+  L.push('def made(obj):')
+  L.push('    doc.recompute()')
+  L.push('    if obj.Shape.isNull() or not obj.Shape.isValid():')
+  L.push('        doc.removeObject(obj.Name)')
+  L.push("        raise RuntimeError('FreeCAD did not make it')")
+  L.push('    return obj')
   L.push('bodies = {}')
   L.push('sketches = {}')
   if (parameters.length) {
@@ -464,11 +512,11 @@ export function freecadMacro({ name, steps, missed, parameters }) {
       const type = s.op === 'cut' ? 'Part::Cut' : s.op === 'intersect' ? 'Part::MultiCommon' : 'Part::MultiFuse'
       B.push(`${v} = doc.addObject(${py(type)}, 'Boolean${i}')`, `${v}.Label = ${py(s.name)}`)
       if (s.op === 'cut') {
-        B.push(`tools = [bodies.pop(t) for t in ${py(s.tools)}]`)
+        B.push(`tools = [bodies${s.keep ? '[t]' : '.pop(t)'} for t in ${py(s.tools)}]`)
         B.push(`tool = tools[0] if len(tools) == 1 else doc.addObject('Part::MultiFuse', 'Tools${i}')`)
         B.push(`if len(tools) > 1: tool.Shapes = tools`)
         B.push(`${v}.Base = bodies.pop(${py(s.body)})`, `${v}.Tool = tool`)
-      } else B.push(`${v}.Shapes = [bodies.pop(${py(s.body)})] + [bodies.pop(t) for t in ${py(s.tools)}]`)
+      } else B.push(`${v}.Shapes = [bodies.pop(${py(s.body)})] + [bodies${s.keep ? '[t]' : '.pop(t)'} for t in ${py(s.tools)}]`)
       B.push(`bodies[${py(s.body)}] = ${v}`)
     } else if (s.kind === 'fillet' || s.kind === 'chamfer') {
       if (s.runs) {
@@ -491,6 +539,20 @@ export function freecadMacro({ name, steps, missed, parameters }) {
       }
       B.push(`cyl = doc.addObject('Part::Cylinder', 'HoleTool${i}')`, `cyl.Radius = ${num(s.r)}`, `cyl.Height = length`, `cyl.Placement = App.Placement(start, App.Rotation(V(0, 0, 1), axis))`)
       B.push(`${v} = doc.addObject('Part::Cut', 'Hole${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = base`, `${v}.Tool = cyl`, `bodies[${py(s.body)}] = ${v}`)
+    }
+    // The same solid under another name: nothing in FreeCAD's tree is used up by what is made of it.
+    else if (s.kind === 'copy') B.push(`bodies[${py(s.key)}] = bodies[${py(s.body)}]`)
+    else if (s.kind === 'draft') {
+      B.push(`base = bodies[${py(s.body)}]`, `doc.recompute()`, `${v} = doc.addObject('PartDesign::Body', 'Draft${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.BaseFeature = base`)
+      B.push(`doc.recompute()`, `plane${i} = ${v}.newObject('PartDesign::Plane', 'Neutral${i}')`, `plane${i}.Placement = place(${vec(s.at)}, ${vec(s.normal)}, ${vec(s.u)}, ${vec(s.v)})`, `plane${i}.Visibility = False`, `tip = ${v}.Group[0]`)
+      for (const g of s.groups) {
+        B.push(`faces = [face_at(tip, p) for p in ${py(g.points.map((q) => q.map(num)))}]`, `d = ${v}.newObject('PartDesign::Draft', 'Lean')`, `d.Base = (tip, list(dict.fromkeys(faces)))`, `d.NeutralPlane = (plane${i}, [''])`, `d.Angle = ${num(Math.abs(g.deg))}`, `d.Reversed = ${g.deg < 0 ? 'True' : 'False'}`, `tip = made(d)`)
+      }
+      B.push(`${v}.Tip = tip`, `made(${v})`, `base.Visibility = False`, `bodies[${py(s.body)}] = ${v}`)
+    } else if (s.kind === 'shell') {
+      B.push(`base = bodies[${py(s.body)}]`, `faces = [face_at(base, p) for p in ${py(s.points.map((p) => p.map(num)))}]`)
+      B.push(`${v} = doc.addObject('Part::Thickness', 'Shell${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Faces = (base, faces)`, `${v}.Value = ${num(-s.thickness)}`, `${v}.Join = 0`)
+      B.push(...bind(v, 'Value', s.expr && `-(${s.expr})`), `made(${v})`, `base.Visibility = False`, `bodies[${py(s.body)}] = ${v}`)
     }
     for (const l of B) L.push(`    ${l}`)
     L.push('except Exception as err:')
@@ -519,7 +581,7 @@ export function fusionScript({ name, steps, missed, parameters }) {
   const L = []
   L.push(`# ${name}: the part's feature tree, written by Scan2CAD Local for Autodesk Fusion.`)
   L.push('# Run it from Utilities > Add-Ins > Scripts and Add-Ins (+, then this file\'s folder): a new design is made')
-  L.push('# with the sketches, extrusions, revolves, booleans, rounds, chamfers and holes in its timeline, and the')
+  L.push('# with the sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts and shells in its timeline, and the')
   L.push('# parameters as user parameters. The STEP beside this file holds the part whole.')
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${missed.join('; ')}.`)
   L.push('import json')
@@ -593,7 +655,7 @@ export function solidworksMacro({ name, steps, missed, parameters }) {
   const L = []
   L.push(`' ${String(name).replace(/[\r\n]+/g, ' ')}: the part's feature tree, written by Scan2CAD Local for SOLIDWORKS.`)
   L.push("' In SOLIDWORKS: Tools > Macro > New, save the macro anywhere, then in the editor File > Import File... this")
-  L.push("' file, and run main (F5). A new part is made with the sketches, extrusions, cuts, revolves, combines, fillets")
+  L.push("' file, and run main (F5). A new part is made with the sketches, extrusions, cuts, revolves, combines, fillets, drafts, shells")
   L.push("' and chamfers in its FeatureManager tree, and the parameters as global variables. The STEP beside this file")
   L.push("' holds the part whole. Not yet run in SOLIDWORKS by Scan2CAD Local's own checks: what it refuses is listed when it ends.")
   if (missed.length) L.push(`' Not rebuilt here (the STEP has them): ${missed.join('; ').replace(/[\r\n]+/g, ' ')}.`)
@@ -639,13 +701,19 @@ function swLines(s, revolve) {
     if (!['new', 'join', 'cut'].includes(s.op)) return null
     return [`Extrude ${vbs(s.name)}, ${vbs(s.sketch)}, ${vbs(s.op)}, ${s.symmetric ? 'True' : 'False'}, ${vb(s.total ?? 0)}, ${vb(s.from ?? 0)}, ${vb(s.to ?? 0)}, ${vbs(s.key)}`]
   }
+  if (s.kind === 'copy') return [`CopyBody ${vbs(s.name)}, ${vbs(s.body)}, ${vbs(s.key)}`]
+  if (s.kind === 'draft') {
+    const axis = s.normal.findIndex((v) => Math.abs(Math.abs(v) - 1) < 1e-6)
+    return s.groups.map((g, k) => `Lean ${vbs(k ? `${s.name} ${k + 1}` : s.name)}, ${axis}, ${axis >= 0 ? vb(s.at[axis]) : 0}, ${vb(g.deg * (axis >= 0 ? Math.sign(s.normal[axis]) : 1))}, ${vbs(s.body)}, ${vbs(g.points.map((p) => p.map(vb).join(' ')).join('|'))}`)
+  }
+  if (s.kind === 'shell') return [`HollowOut ${vbs(s.name)}, ${vb(s.thickness)}, ${vbs(s.body)}, ${vbs(s.points.map((p) => p.map(vb).join(' ')).join('|'))}`]
   if (s.kind === 'revolve') {
     if (!['new', 'join', 'cut'].includes(s.op)) return null
     return [`Revolve ${vbs(s.name)}, ${vbs(s.sketch)}, ${vbs(s.op)}, ${vb(s.angle)}, ${vbs(s.key)}`]
   }
   if (s.kind === 'boolean') {
     if (!['join', 'cut', 'intersect'].includes(s.op)) return null
-    return [`Combine ${vbs(s.name)}, ${vbs(s.op)}, ${vbs(s.body)}, ${vbs(s.tools.join('|'))}`]
+    return [`Combine ${vbs(s.name)}, ${vbs(s.op)}, ${vbs(s.body)}, ${vbs(s.tools.join('|'))}, ${s.keep ? 'True' : 'False'}`]
   }
   if (s.kind === 'fillet' || s.kind === 'chamfer') {
     // A radius that runs along its edge: no call recorded by SOLIDWORKS to write it to.
@@ -847,10 +915,17 @@ Sub Revolve(nm As String, sketch As String, op As String, angleDeg As Double, ke
 End Sub
 
 ' Bodies combined: the first kept, the tools taken into it (swBodyOperationType: add 15903, cut 15902, common 15901).
-Sub Combine(nm As String, op As String, body As String, tools As String)
+Sub Combine(nm As String, op As String, body As String, tools As String, keepTools As Boolean)
     Dim target As Object, parts() As String, list() As Object, i As Integer, f As Object
-    Set target = BodyNamed(body)
     parts = Split(tools, "|")
+    ' Tools kept: copies of them are taken into it.
+    If keepTools Then
+        For i = 0 To UBound(parts)
+            CopyBody nm & " tool " & (i + 1), parts(i), parts(i) & " copy"
+            parts(i) = parts(i) & " copy"
+        Next
+    End If
+    Set target = BodyNamed(body)
     ReDim list(UBound(parts))
     For i = 0 To UBound(parts)
         Set list(i) = BodyNamed(parts(i))
@@ -861,6 +936,98 @@ Sub Combine(nm As String, op As String, body As String, tools As String)
     For i = 0 To UBound(parts)
         If Bodies.Exists(parts(i)) Then Bodies.Remove parts(i)
     Next
+End Sub
+
+' A copy of a body where it stands, under a key of its own.
+Sub CopyBody(nm As String, body As String, key As String)
+    Dim b As Object, f As Object, sel As Object
+    Set b = BodyNamed(body)
+    Part.ClearSelection2 True
+    Set sel = Part.SelectionManager.CreateSelectData
+    sel.Mark = 1
+    If Not b.Select2(False, sel) Then Fail "its body could not be picked"
+    Set f = Part.FeatureManager.InsertMoveCopyBody2(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, True, 1)
+    If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+    Keep f, nm, key
+End Sub
+
+' The face of a body lying at a point (mm), within 0.1 mm.
+Function FaceAt(b As Object, x As Double, y As Double, z As Double) As Object
+    Dim faces As Variant, j As Integer, c As Variant, d As Double, bestD As Double
+    faces = b.GetFaces
+    bestD = 1E+30
+    For j = 0 To UBound(faces)
+        c = faces(j).GetClosestPointOn(x * MM, y * MM, z * MM)
+        d = Sqr((c(0) - x * MM) ^ 2 + (c(1) - y * MM) ^ 2 + (c(2) - z * MM) ^ 2)
+        If d < bestD Then bestD = d: Set FaceAt = faces(j)
+    Next
+    If bestD > 0.0001 Then Fail "no face of the part where it was"
+End Function
+
+' A body's faces at the points (mm) leaned about the plane square to an axis at offset mm: in going up the axis by deg, out
+' where it is below 0. Which way SOLIDWORKS leans them is read off the first, and turned round where it is the other.
+Sub Lean(nm As String, axis As Integer, offset As Double, deg As Double, body As String, points As String)
+    Dim pts() As String, xyz() As String, i As Integer, t As Integer, flip As Boolean, b As Object, f As Object, sel As Object
+    Dim base As Object, plane As Object, n As Variant, v As Variant, was As String, face As Object
+    If axis < 0 Then Fail "its plane is not square to an axis"
+    Part.ClearSelection2 True
+    Set base = Planes(Array(2, 1, 0)(axis))
+    Set plane = base
+    If Abs(offset) > 0.000000001 Then
+        base.Select2 False, 0
+        Set plane = Part.FeatureManager.InsertRefPlane(IIf(offset < 0, 8 Or 256, 8), Abs(offset) * MM, 0, 0, 0, 0)
+        If plane Is Nothing Then Fail "the plane could not be made"
+    End If
+    pts = Split(points, "|")
+    For t = 1 To 2
+        Set b = BodyNamed(body)
+        Part.ClearSelection2 True
+        plane.Select2 False, 1
+        Set sel = Part.SelectionManager.CreateSelectData
+        sel.Mark = 2
+        For i = 0 To UBound(pts)
+            xyz = Split(pts(i), " ")
+            FaceAt(b, Val(xyz(0)), Val(xyz(1)), Val(xyz(2))).Select4 True, sel
+        Next
+        Set f = Part.FeatureManager.InsertMultiFaceDraft(Abs(deg) * 3.14159265358979 / 180, flip, False, 1, False, False)
+        If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+        If t = 2 Then Exit For
+        n = Empty
+        For Each face In f.GetFaces
+            If face.GetSurface.IsPlane Then
+                v = face.Normal
+                If Abs(v(axis)) > 0.000001 And Abs(v(axis)) < 0.5 Then n = v(axis): Exit For
+            End If
+        Next
+        If IsEmpty(n) Then Exit For
+        If (n > 0) = (deg > 0) Then Exit For
+        Part.EditUndo2 1
+        flip = Not flip
+    Next
+    f.Name = nm
+    was = Bodies(body)
+    Keep f, was, body
+End Sub
+
+' A body hollowed to a wall (mm), open at its faces lying at the points (mm).
+Sub HollowOut(nm As String, wall As Double, body As String, points As String)
+    Dim b As Object, pts() As String, xyz() As String, i As Integer, sel As Object, f As Object, was As String
+    Set b = BodyNamed(body)
+    pts = Split(points, "|")
+    Part.ClearSelection2 True
+    Set sel = Part.SelectionManager.CreateSelectData
+    For i = 0 To UBound(pts)
+        xyz = Split(pts(i), " ")
+        If Not FaceAt(b, Val(xyz(0)), Val(xyz(1)), Val(xyz(2))).Select4(i > 0, sel) Then Fail "the face it opens could not be picked"
+    Next
+    Part.InsertFeatureShell wall * MM, False
+    Set f = Part.FeatureByPositionReverse(0)
+    If f.GetTypeName2 <> "Shell" Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+    ' The body is the same one, whatever it is called after.
+    was = Bodies(body)
+    Keep f, was, body
 End Sub
 
 ' The edges of the part nearest each point (mm), within 0.1 mm, selected for a fillet or chamfer.

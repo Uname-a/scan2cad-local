@@ -2,7 +2,8 @@
 // The part's feature tree as FreeCAD and Fusion scripts (cadscript.js), from
 // the bench's chamfered block as the built-in route left it (fixtures/
 // block-tree.json: three slabs joined, two chamfers, four level parameters).
-// Its FreeCAD macro was run in FreeCAD 1.1 and gave the STEP's solid exactly.
+// Its FreeCAD macro was run in FreeCAD 1.1 and gave the STEP's solid exactly. And from a moulded tray (fixtures/
+// tray-tree.json: drafted, rounded, hollowed, two ribs, a hole), whose macro gave its volume to 0.01 mm³ in 1.0 and 1.1.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -45,7 +46,7 @@ test('the block: every step scripted, the slabs\' lengths bound to their level p
 
 test('what a script cannot build is named, the rest kept', () => {
   const plan = scriptPlan({ features: [...tree.features, { id: 99, kind: 'thread', name: 'Thread M10', body: 34 }, { id: 98, kind: 'draft', name: 'Draft 1' }] })
-  assert.deepEqual(plan.missed, ['Thread M10: a thread', 'Draft 1: a draft'])
+  assert.deepEqual(plan.missed, ['Thread M10: a thread', 'Draft 1: its neutral plane is not given'])
   assert.match(cadScripts('block', { features: [...tree.features, { id: 99, kind: 'thread', name: 'Thread M10' }] }).freecad, /# Not rebuilt here \(the STEP has them\): Thread M10: a thread\./)
 })
 
@@ -98,7 +99,7 @@ test('the block as a SOLIDWORKS macro: a Sub a step, its sketches on offset plan
   assert.match(solidworks, /^Option Explicit\r\n' SOLIDWORKS' API works in metres[^\r]*\r\nConst MM As Double = 0\.001\r\n/m)
   assert.match(solidworks, /^ {4}Ci -14\.163955394, -0\.1717898346, 4\.1832528114, 3\.295$/m)
   assert.match(solidworks, /^ {4}Extrude "[^"]+", "Sketch z level 1", "new", (True|False), /m)
-  assert.match(solidworks, /^ {4}Combine "[^"]+", "(join|cut|intersect)", "b\d+", "b\d+(\|b\d+)*"$/m)
+  assert.match(solidworks, /^ {4}Combine "[^"]+", "(join|cut|intersect)", "b\d+", "b\d+(\|b\d+)*", False$/m)
   assert.match(solidworks, /^ {4}BevelEdges "[^"]+", [\d.]+, "[-\d. |]+"$/m)
   // The name's quote doubled, as VBA writes one.
   assert.match(solidworks, /Finish "block ""A"""/)
@@ -116,6 +117,54 @@ test('the SOLIDWORKS macro names what it leaves out, and its parameters as equat
   assert.match(withHole, /^ {4}AddGlobal "h", """t""\*2"$/m)
   assert.match(withHole, /^ {4}Note "parameter bad name: not a name SOLIDWORKS takes"$/m)
   assert.deepEqual(vbaProblems(withHole), [])
+})
+
+const tray = JSON.parse(fs.readFileSync(new URL('./fixtures/tray-tree.json', import.meta.url), 'utf8'))
+
+test('a moulded tray: its draft, its shell and its ribs, cut off by a copy of its outside', () => {
+  const plan = scriptPlan(tray)
+  assert.deepEqual(plan.missed, [])
+  const by = (kind) => plan.steps.find((s) => s.kind === kind)
+  const d = by('draft')
+  assert.deepEqual([d.body, d.groups.length, d.groups[0].deg, d.groups[0].points.length, d.normal], ['b2', 1, 1, 4, [0, 0, 1]])
+  assert.deepEqual([by('copy').body, by('copy').key], ['b2', 'b9'])
+  assert.deepEqual([by('shell').thickness, by('shell').expr, by('shell').points.length], [1.6, 'wall', 1])
+  // The middle is taken by both ribs: kept after the first.
+  assert.deepEqual(plan.steps.filter((s) => s.op === 'intersect').map((s) => [s.body, s.tools, s.keep ?? false]), [['b6', ['b9'], true], ['b8', ['b9'], false]])
+  const { freecad, fusion, solidworks } = cadScripts('tray', tray)
+  assert.match(freecad, /d = o\d+\.newObject\('PartDesign::Draft', 'Lean'\)/)
+  assert.match(freecad, /d\.Angle = 1\n {4}d\.Reversed = False/)
+  assert.match(freecad, /bodies\["b9"\] = bodies\["b2"\]/)
+  assert.match(freecad, /\.Shapes = \[bodies\.pop\("b6"\)\] \+ \[bodies\[t\] for t in \["b9"\]\]/)
+  assert.match(freecad, /\.Shapes = \[bodies\.pop\("b8"\)\] \+ \[bodies\.pop\(t\) for t in \["b9"\]\]/)
+  assert.match(freecad, /'Part::Thickness'/)
+  assert.match(freecad, /setExpression\("Value", "-\(Parameters\.wall\)"\)/)
+  assert.match(fusion, /\\"kind\\":\\"draft\\"/)
+  assert.deepEqual(vbaProblems(solidworks), [])
+  assert.match(solidworks, /^ {4}Lean "Shell draft", 2, [\d.]+, 1, "b2", "[-\d. |]+"$/m)
+  assert.match(solidworks, /^ {4}CopyBody "Shell middle", "b2", "b9"$/m)
+  assert.match(solidworks, /^ {4}Combine "Rib 1 cut off", "intersect", "b6", "b9", True$/m)
+  assert.match(solidworks, /^ {4}HollowOut "Shell", 1\.6, "b2", "[-\d. ]+"$/m)
+})
+
+test('a body offset for anything else is no copy; a shell or a draft without its faces is named', () => {
+  const change = (fn) => scriptPlan({ ...tray, features: tray.features.map((f) => fn(structuredClone(f)) ?? f) })
+  // Offset out, or past the wall, or joined: what it cuts off would be another.
+  for (const fn of [(f) => (f.kind === 'offsetBody' ? { ...f, distance: 1 } : f), (f) => (f.kind === 'offsetBody' ? { ...f, distance: -3 } : f), (f) => (f.name === 'Rib 1 cut off' ? { ...f, op: 'join' } : f)]) {
+    const plan = change(fn)
+    assert.ok(plan.missed.includes('Shell middle: a offsetBody'), plan.missed.join())
+    assert.ok(!plan.steps.some((s) => s.kind === 'copy'))
+  }
+  assert.ok(change((f) => (f.kind === 'shell' ? { ...f, faces: [] } : f)).missed.includes('Shell: the faces it opens are not given by place'))
+  assert.ok(change((f) => (f.kind === 'draft' ? { ...f, faces: [{ kind: 'plane' }] } : f)).missed.includes('Shell draft: its faces are not given by place'))
+  // Two angles, about a plane that faces down: both, as given.
+  const two = change((f) => (f.kind === 'draft' ? { ...f, groups: [{ faces: f.faces.splice(2), angleDeg: -0.5 }], neutral: { frame: { ...f.neutral.frame, normal: [0, 0, -1] } } } : f))
+  assert.deepEqual(two.steps.find((s) => s.kind === 'draft').groups.map((g) => [g.deg, g.points.length]), [[1, 2], [-0.5, 2]])
+  const sw = solidworksMacro({ name: 'x', ...two })
+  assert.match(sw, /^ {4}Lean "Shell draft", 2, [\d.]+, -1, "b2",/m)
+  assert.match(sw, /^ {4}Lean "Shell draft 2", 2, [\d.]+, 0\.5, "b2",/m)
+  // A roof cut to a fitted surface is left whole.
+  assert.match(change((f) => (f.kind === 'draft' ? { ...f, kind: 'split', tools: [3] } : f)).missed.join(), /Shell draft: a split — the body is not cut there/)
 })
 
 test('a pattern of a body extruded from a sketch: its copies drawn in that sketch, the cut by them all', () => {

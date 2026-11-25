@@ -128,6 +128,10 @@ test('a shell that will not build leaves nothing behind; an outline the scan lea
   // A draft that will not build: upright walls, the rest as ever.
   const d = engine({ fail: 'draft' })
   assert.ok(await buildShell({ shell, ends, faces, tryCall: d.tryCall, fitProfile: d.fitProfile }))
+  // A rib down to the rim is cut off by the outside, the middle standing half a wall above it.
+  const low = engine()
+  await buildShell({ shell: { ...shell, ribs: [{ ...shell.ribs[0], from: 0 }, shell.ribs[1]] }, ends, faces, tryCall: low.tryCall, fitProfile: low.fitProfile })
+  assert.deepEqual(low.added.filter((f) => f.op === 'intersect').map((f) => [f.body, f.tool, f.keep]), [['Rib 1', 'Body shell', true], ['Rib 2', 9, false]])
   // A middle that will not offset: the ribs cut off at the outside.
   const m = engine({ fail: 'offsetBody' })
   assert.ok(await buildShell({ shell, ends, faces, tryCall: m.tryCall, fitProfile: m.fitProfile }))

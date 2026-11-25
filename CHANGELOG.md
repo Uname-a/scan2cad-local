@@ -15,6 +15,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   edges, a flat roof and a rib that ends free: 100 % and 8 of 8 sizes. A cover
   whose outline the scan leaves open stays with its profiles (the fridge
   bracket), and the inside's own rounds are not read yet.
+- **Drafts and shells in the CAD scripts.** The FreeCAD, Fusion and SOLIDWORKS
+  scripts lean a part's faces and hollow it, so a moulded part with a flat roof
+  is rebuilt whole. Run in FreeCAD 1.1, the made trays come out at the engine's
+  volume to 0.01 mm³. Not yet run in Fusion or SOLIDWORKS. A roof fitted to the
+  scan is still left out, and named.
 - **No false angle on a face read with a stray.** A face's sides are told from
   the readings that agree; a reading of the face beside it no longer makes a
   straight face read as tilted (the bench bracket: one face 0.58° off, now

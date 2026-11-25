@@ -363,6 +363,44 @@ class Runner(unittest.TestCase):
         (x,) = c.combines
         self.assertEqual((len(x.tools), x.isKeepToolBodies, x.target.name), (4, False, 'cut'))
 
+    def test_a_tool_that_is_kept_is_there_for_the_next(self):
+        c = Component()
+        sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}
+        ex = {'kind': 'extrude', 'op': 'new', 'target': None, 'symmetric': False, 'from': 0, 'to': 5, 'exprs': {}, 'sketch': 's'}
+        copy = mock.MagicMock(isValid=True)
+        c.features.copyPasteBodies.add = lambda b: types.SimpleNamespace(bodies=Coll([copy]), name='')
+        steps = [sk, dict(ex, name='shell', key='b1'), dict(ex, name='r1', key='b2'), dict(ex, name='r2', key='b3'), {'kind': 'copy', 'name': 'middle', 'key': 'b4', 'body': 'b1'}]
+        steps += [{'kind': 'boolean', 'name': 'r1 cut', 'op': 'intersect', 'body': 'b2', 'tools': ['b4'], 'keep': True}, {'kind': 'boolean', 'name': 'r2 cut', 'op': 'intersect', 'body': 'b3', 'tools': ['b4']}]
+        self.assertEqual(self.build(c, steps), [])
+        self.assertEqual([(x.tools, x.isKeepToolBodies) for x in c.combines], [([copy], True), ([copy], False)])
+
+    def test_a_draft_that_leans_the_wrong_way_is_turned_round(self):
+        for leans, tried in ((1, ['1 deg']), (-1, ['1 deg', '-1 deg'])):
+            c = Component()
+            given = []
+            face = mock.MagicMock()
+            face.geometry.surfaceType = fusion_plane = object()
+            sys.modules['adsk.core'].SurfaceTypes.PlaneSurfaceType = fusion_plane
+            made = []
+
+            def add(inp, leans=leans):
+                # The stand-in leans a face the way its angle says, times leans.
+                way = leans * (1 if given[-1][0] != '-' else -1)
+                face.evaluator.getNormalAtPoint = lambda p: (True, Pt(0.9998, 0, 0.0175 * way))
+                made.append(mock.MagicMock(faces=Coll([face])))
+                return made[-1]
+            c.features.draftFeatures.createInput = lambda faces, plane, chain: types.SimpleNamespace(setSingleAngle=lambda sym, v: given.append(v.v))
+            c.features.draftFeatures.add = add
+            c.features.shellFeatures.createInput = lambda faces, chain: types.SimpleNamespace(faces=faces)
+            sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}
+            ex = {'kind': 'extrude', 'name': 'e', 'key': 'b1', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': 0, 'to': 5, 'exprs': {}}
+            draft = {'kind': 'draft', 'name': 'd', 'body': 'b1', 'at': [0, 0, 0], 'normal': [0, 0, 1], 'groups': [{'points': [[5, 0, 2]], 'deg': 1}]}
+            shell = {'kind': 'shell', 'name': 'h', 'body': 'b1', 'points': [[0, 0, 0]], 'thickness': 1.6, 'expr': None}
+            self.assertEqual(self.build(c, [sk, ex, draft, shell]), [])
+            self.assertEqual(given, tried)
+            self.assertEqual([m.deleteMe.called for m in made], [False] if leans > 0 else [True, False])
+            self.assertAlmostEqual(c.features.shellFeatures.add.call_args[0][0].insideThickness.v, 0.16)
+
     def test_a_revolve_reads_its_profiles_after_its_axis_is_drawn(self):
         c = Component()
         seen = []

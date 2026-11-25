@@ -303,27 +303,28 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
     const built =
       (await add({ kind: 'sketch', name: sk, plane: { kind: 'world', axis: AXES[i], offset: rib.from }, sketch: { shapes: [{ kind: 'rectangle', from: lo, to: hi, world: true }] } })) &&
       (await add({ kind: 'extrude', name: body, sketchId: sk, regions: 'all', extent: { kind: 'distance', from: Math.min(0, to), to: Math.max(0, to) }, op: 'new' }))
-    if (built) ribs.push(body)
+    if (built) ribs.push({ body, from: rib.from })
     else {
       log(`A rib would not build: left out`)
       for (const feature of made.splice(mark).reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
     }
   }
   if (ribs.length) {
+    // One that stands at the rim, or within the half wall the middle leaves there, by the outside itself.
+    const high = ribs.filter((r) => Math.abs(r.from - rim) > wall / 2 + 0.05)
     // By its id: by its name an offset kept beside its body is the body.
-    const middle = (await add({ kind: 'offsetBody', name: 'Shell middle', body: name, distance: -round(wall / 2, 100), keep: true }))?.json?.id
-    const core = middle ?? name
+    const middle = high.length ? (await add({ kind: 'offsetBody', name: 'Shell middle', body: name, distance: -round(wall / 2, 100), keep: true }))?.json?.id : null
     // Each by itself: ribs that do not meet join into several bodies, of which one would be cut off and the rest lost.
-    for (const [k, body] of ribs.entries()) {
-      const last = k === ribs.length - 1
-      if (!(await add({ kind: 'boolean', name: `${body} cut off`, op: 'intersect', body, tool: core, keep: core === name || !last }, 'ribs'))) return undo()
+    for (const r of ribs) {
+      const core = middle && high.includes(r) ? middle : name
+      if (!(await add({ kind: 'boolean', name: `${r.body} cut off`, op: 'intersect', body: r.body, tool: core, keep: core === name || r !== high.at(-1) }, 'ribs'))) return undo()
     }
   }
   const under = (await tryCall('reverse_body_describe', { body: name, edges: false, where: { kind: 'plane', between: [unit(i, open)], withinDeg: 1 } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []).find((f) => Math.abs(f.centroid[i] - rim) < 0.05)
   if (!under || !(await add({ kind: 'shell', name: 'Shell', body: name, faces: [under.fingerprint ?? under.index], thickness: round(wall, 100) }, 'inside'))) return undo()
   // The roof's sheet has done its work: hidden, it is not exported with the part.
   if (roof === 'freeform') await tryCall('reverse_body_set', { body: 'Shell roof', visible: false }, { quiet: true })
-  if (ribs.length && !(await add({ kind: 'boolean', name: 'Ribs joined', op: 'join', body: name, tool: ribs.length > 1 ? ribs : ribs[0] }, 'ribs'))) return undo()
+  if (ribs.length && !(await add({ kind: 'boolean', name: 'Ribs joined', op: 'join', body: name, tool: ribs.length > 1 ? ribs.map((r) => r.body) : ribs[0].body }, 'ribs'))) return undo()
   return { body: name, features: made, sketch, roof, rounds, ribs: ribs.length, wall: round(wall, 100) }
 }
 

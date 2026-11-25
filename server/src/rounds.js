@@ -124,8 +124,8 @@ export const unsure = (edges) =>
   })
 
 /** The rounds the scan shows on a body's sharp edges: { running, one } (roundsRead). */
-export async function readRounds({ tryCall, body, exclude = null, skip = () => false }) {
-  const pick = { sharp: true, ...(exclude ? { exclude } : {}) }
+export async function readRounds({ tryCall, body, exclude = null, where = null, skip = () => false }) {
+  const pick = { sharp: true, ...(where ?? {}), ...(exclude ? { exclude } : {}) }
   const read = (await tryCall('reverse_body_fillet_read', { body, edges: [pick] }))?.json?.edges ?? []
   const look = unsure(read).filter((e) => Array.isArray(e.mid) && !skip(e.mid))
   let more = []

@@ -41,8 +41,12 @@ const SAME_SHARE = 0.1
 const COS_OPPOSED = Math.cos((2 * Math.PI) / 180)
 /** A wall runs along the pull within this, degrees: the most draft there is. */
 const SIN_WALL = Math.sin((MAX_DEG * Math.PI) / 180)
-/** A rib's sides are upright within this. */
-const SIN_RIB = Math.sin((2.5 * Math.PI) / 180)
+/** A rib's sides lean this much at most, each way alike; less than the least is upright. */
+const SIN_RIB = Math.sin((4 * Math.PI) / 180)
+const RIB_LEAN = 0.4
+/** Round faces share an axis within this, mm and degrees. */
+const SAME_AXIS = 0.4
+const COS_AXIS = Math.cos((2 * Math.PI) / 180)
 /** A face overlaps another by this share of the smaller to be its other side. */
 const OVERLAP = 0.4
 /** The walls paired are this share of the outside walls' area, on this many sides of the part. */
@@ -66,7 +70,7 @@ const mainAxis = (n) => n.map(Math.abs).reduce((m, v, k, all) => (v > all[m] ? k
  * whether it runs up to the roof, to: its top where it does not }] }, or null. faces: regions.json's; ends: the part's
  * extent along X, Y, Z (profile.js faceExtents).
  */
-export function readShell(faces, ends) {
+export function readShell(faces, ends, round_ = []) {
   const planes = (faces ?? []).filter((f) => f.kind === 'plane' && Array.isArray(f.normal) && Array.isArray(f.point) && f.box)
   let best = null
   for (const i of [2, 0, 1]) {
@@ -89,13 +93,22 @@ export function readShell(faces, ends) {
         .sort((p, q) => p.t - q.t)[0]
       if (back) pairs.push(back)
     }
+    // A round wall: an outside and an inside on one axis along the pull, the outside at the part's own.
+    for (const o of round_.filter((c) => isWall(c, i, 'boss'))) {
+      const [m, n] = [0, 1, 2].filter((k) => k !== i)
+      if ([m, n].some((k) => Math.abs(2 * reachOf(o) - (ends[k].hi - ends[k].lo)) > 0.04 * (ends[k].hi - ends[k].lo) + 0.6)) continue
+      const level = (o.box.min[i] + o.box.max[i]) / 2
+      const back = round_.filter((c) => isWall(c, i, 'bore') && coaxial(o, c, i)).map((f) => ({ o: asWall(o, i), f: asWall(f, i), m: 'round', t: radiusAt(o, i, level) - radiusAt(f, i, level) })).filter((p) => p.t >= WALL_MIN && p.t <= WALL_SHARE * (ends[m].hi - ends[m].lo)).sort((p, q) => p.t - q.t)[0]
+      if (back) pairs.push(back)
+    }
     if (!pairs.length) continue
     const wall = median(pairs.map((p) => p.t))
     const same = pairs.filter((p) => Math.abs(p.t - wall) <= Math.max(SAME_MM, SAME_SHARE * wall))
     const area = (fs) => [...new Set(fs)].reduce((n, f) => n + f.area, 0)
-    if (area(same.map((p) => p.o)) < PAIRED * area(outside)) continue
-    const sides = new Set(same.map((p) => `${p.m}${p.o.normal[p.m] > 0}`))
-    if (sides.size < MIN_SIDES) continue
+    const whole = same.some((p) => p.m === 'round')
+    if (!whole && area(same.map((p) => p.o)) < PAIRED * area(outside)) continue
+    const sides = new Set(same.map((p) => (p.m === 'round' ? 'round' : `${p.m}${p.o.normal[p.m] > 0}`)))
+    if (!whole && sides.size < MIN_SIDES) continue
     const inner = [...new Set(same.map((p) => p.f))]
     const lo = median(inner.map((f) => f.box.min[i])) - ends[i].lo
     const hi = ends[i].hi - median(inner.map((f) => f.box.max[i]))
@@ -104,16 +117,52 @@ export function readShell(faces, ends) {
     const open = lo < hi ? -1 : 1
     const outer = same.map((p) => p.o)
     // Each leans in going away from its open end, or stands upright: a wall that leans out is no mould's.
-    const lean = median(outer.map((f) => (Math.asin(f.normal[i]) * 180) / Math.PI))
+    const lean = median(outer.map((f) => f.leanDeg ?? (Math.asin(f.normal[i]) * 180) / Math.PI))
     const leanDeg = Math.abs(lean) >= MIN_DEG ? round(lean, 10) : 0
     const total = area(same.map((p) => p.o))
     if (best && best.total >= total) continue
-    best = { i, open, wall: round(median(same.map((p) => p.t))), outer, inner, leanDeg, total }
+    best = { i, open, wall: round(median(same.map((p) => p.t))), outer, inner, leanDeg, total, ...(whole ? { round: true } : {}) }
   }
   if (!best) return null
   const shell = { ...best }
   delete shell.total
-  return { ...shell, ribs: readRibs(planes, shell, ends) }
+  return { ...shell, ribs: readRibs(planes, shell, ends), bosses: readBosses(round_, shell, ends) }
+}
+
+/** A round face's widest reach from its axis, its radius at a level along axis i, and whether two stand on one axis. */
+const along = (c, i) => Math.abs(c.axis?.[i] ?? 0) >= COS_AXIS
+function radiusAt(c, i, level) {
+  if (c.kind !== 'cone') return c.radius
+  // Narrowing along its axis by its half angle, from its centre.
+  return c.radius - (level - c.centre[i]) * Math.sign(c.axis[i]) * Math.tan((c.halfAngle * Math.PI) / 180)
+}
+const reachOf = (c) => Math.max(...[0, 1, 2].filter((k) => !along(c, k)).map((k) => (c.box.max[k] - c.box.min[k]) / 2))
+const coaxial = (a, b, i) => along(b, i) && [0, 1, 2].every((k) => k === i || Math.abs(a.centre[k] - b.centre[k]) < SAME_AXIS)
+const isWall = (c, i, side) => (c.kind === 'cylinder' || c.kind === 'cone') && c.side === side && along(c, i) && c.box && c.radius > 0 && (c.kind !== 'cone' || Math.abs(c.halfAngle) <= MAX_DEG)
+/** A round face as a wall's: its lean as draftFeature takes it — looking up the pull where it narrows upwards. */
+const asWall = (c, i) => ({ ...c, leanDeg: c.kind === 'cone' ? c.halfAngle * Math.sign(c.axis[i]) * (c.side === 'boss' ? 1 : -1) : 0, normal: [0, 0, 0], point: c.centre })
+
+/** The bosses inside a shell: round faces looking out, standing up along the pull, each with its pilot hole where it has one. */
+function readBosses(round_, { i, open, wall, inner, outer }, ends) {
+  const [m, n] = [0, 1, 2].filter((k) => k !== i)
+  const size_ = Math.min(ends[m].hi - ends[m].lo, ends[n].hi - ends[n].lo)
+  const rim = open < 0 ? ends[i].lo : ends[i].hi
+  const roofAt = open < 0 ? Math.max(...inner.map((f) => f.box.max[i])) : Math.min(...inner.map((f) => f.box.min[i]))
+  const mine = new Set([...outer, ...inner].map((f) => f.id))
+  return (round_ ?? [])
+    .filter((c) => isWall(c, i, 'boss') && !mine.has(c.id) && 2 * c.radius < 0.3 * size_)
+    // Inside it: no nearer the part's outside than its wall.
+    .filter((c) => [m, n].every((k) => c.centre[k] - c.radius > ends[k].lo + 0.5 * wall && c.centre[k] + c.radius < ends[k].hi - 0.5 * wall))
+    // Whole, not a corner's round: its faces all round it.
+    .filter((c) => [m, n].every((k) => c.box.max[k] - c.box.min[k] > 1.6 * c.radius))
+    .map((c) => {
+      const [from, top] = open < 0 ? [c.box.min[i], c.box.max[i]] : [c.box.max[i], c.box.min[i]]
+      const hole = round_.find((h) => h.side === 'bore' && h.kind === 'cylinder' && coaxial(c, h, i) && h.radius < c.radius - 0.2)
+      const level = (from + top) / 2
+      const deep = hole ? (open < 0 ? hole.box.max[i] : hole.box.min[i]) : null
+      const roof = open < 0 ? top > roofAt - wall - 1 : top < roofAt + wall + 1
+      return { at: c.centre.map((v) => round(v)), r: round(radiusAt(c, i, level)), leanDeg: c.kind === 'cone' && c.halfAngle >= RIB_LEAN ? round(c.halfAngle, 10) : 0, level: round(level), from: round(Math.abs(from - rim) < 0.5 ? rim : from), ...(roof ? { roof: true } : { to: round(top) }), ...(hole ? { hole: { r: round(hole.radius), to: round(deep) } } : {}) }
+    })
 }
 
 /** The ribs inside a shell: upright faces looking away from each other, less than a wall or two apart, none of them the shell's. */
@@ -125,10 +174,12 @@ function readRibs(planes, { i, open, wall, outer, inner }, ends) {
     const m = mainAxis(a.normal)
     if (a.normal[m] < 0) continue
     for (const b of sides) {
-      if (dot(a.normal, b.normal) > -COS_OPPOSED || !over(a.box, b.box, m)) continue
+      if (dot(a.normal, b.normal) > -Math.cos((8 * Math.PI) / 180) || !over(a.box, b.box, m)) continue
       const t = behind(a, b)
       if (!(t >= WALL_MIN && t <= 1.5 * wall)) continue
-      found.push({ n: m, at: (a.point[m] + b.point[m]) / 2, t, faces: [a, b] })
+      // Its sides' lean, each way alike: in going up from the rim, as a mould needs it.
+      const lean = ((Math.asin(a.normal[i]) + Math.asin(b.normal[i])) * 90) / Math.PI
+      found.push({ n: m, at: (a.point[m] + b.point[m]) / 2, t, lean, level: (a.point[i] + b.point[i]) / 2, faces: [a, b] })
     }
   }
   // A rib other ribs cross is as many faces: one rib where they lie in line.
@@ -155,6 +206,7 @@ function readRibs(planes, { i, open, wall, outer, inner }, ends) {
       u,
       at: round(median(r.all.map((f) => f.at))),
       t: round(median(r.all.map((f) => f.t))),
+      ...(Math.abs(median(r.all.map((f) => f.lean))) >= RIB_LEAN ? { leanDeg: round(median(r.all.map((f) => f.lean)), 10), level: round(median(r.all.map((f) => f.level))) } : {}),
       from: round(from),
       span: [reaches(1) ? null : round(ulo), reaches(-1) ? null : round(uhi)],
       ...(roof ? { roof: true } : { to: round(top) }),
@@ -198,7 +250,7 @@ export async function settleRibs(shell, samples) {
 
 /** A shell in words: "a 2 mm wall, open at its low end along Z, drafted 1.5°, 3 ribs". */
 export function shellWords(s) {
-  return `a ${round(s.wall, 100)} mm wall, open at its ${s.open < 0 ? 'low' : 'high'} end along ${AXES[s.i].toUpperCase()}${s.leanDeg ? `, drafted ${Math.abs(s.leanDeg)}°` : ''}${s.ribs.length ? `, ${s.ribs.length} rib${s.ribs.length === 1 ? '' : 's'}` : ''}`
+  return `a ${round(s.wall, 100)} mm wall, open at its ${s.open < 0 ? 'low' : 'high'} end along ${AXES[s.i].toUpperCase()}${s.leanDeg ? `, drafted ${Math.abs(s.leanDeg)}°` : ''}${s.ribs.length ? `, ${s.ribs.length} rib${s.ribs.length === 1 ? '' : 's'}` : ''}${s.bosses?.length ? `, ${s.bosses.length} boss${s.bosses.length === 1 ? '' : 'es'}` : ''}`
 }
 
 const ok = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
@@ -265,7 +317,10 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
   }
   if (leanDeg) {
     const fs = (await tryCall('reverse_body_describe', { body: name, edges: false, where: { kind: 'plane' } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? []
+    const round_ = (await tryCall('reverse_body_describe', { body: name, edges: false }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []).filter((f) => f.kind === 'cylinder') ?? []
     const walls = fs.filter((f) => Math.abs(f.normal?.[i]) < 0.02)
+    // A round outline has no flat wall: its round ones leaned.
+    if (!walls.length) walls.push(...round_)
     if (walls.length) await add({ ...draftFeature({ body: name, i, at: level, turn: 1, groups: [{ faces: walls, deg: leanDeg }] }), name: 'Shell draft' }, 'draft')
   }
   let roof = 'flat'
@@ -308,6 +363,27 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
       log(`A rib would not build: left out`)
       for (const feature of made.splice(mark).reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
     }
+    // Its sides leaned, about the level they were read at.
+    if (built && rib.leanDeg) {
+      const sides_ = ((await tryCall('reverse_body_describe', { body, edges: false, where: { kind: 'plane' } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? []).filter((f) => Math.abs(f.normal?.[rib.n]) > 0.99)
+      if (sides_.length) await add({ ...draftFeature({ body, i, at: rib.level, turn: 1, groups: [{ faces: sides_, deg: rib.leanDeg }] }), name: `${body} draft` })
+    }
+  }
+  // Bosses stand with the ribs: cut off with them, joined with them.
+  for (const [k, b] of (shell.bosses ?? []).entries()) {
+    const [sk, body] = [`Sketch boss ${k + 1}`, `Boss ${k + 1}`]
+    const mark = made.length
+    const center = [...b.at]
+    center[i] = b.from
+    const to = round((b.to ?? end) - b.from)
+    const built =
+      (await add({ kind: 'sketch', name: sk, plane: { kind: 'world', axis: AXES[i], offset: b.from }, sketch: { shapes: [{ kind: 'circle', center, world: true, radius: b.r }] } })) &&
+      (await add({ kind: 'extrude', name: body, sketchId: sk, regions: 'all', extent: { kind: 'distance', from: Math.min(0, to), to: Math.max(0, to) }, op: 'new' }))
+    if (built) ribs.push({ body, from: b.from })
+    else {
+      log(`A boss would not build: left out`)
+      for (const feature of made.splice(mark).reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+    }
   }
   if (ribs.length) {
     // One that stands at the rim, or within the half wall the middle leaves there, by the outside itself.
@@ -325,7 +401,22 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
   // The roof's sheet has done its work: hidden, it is not exported with the part.
   if (roof === 'freeform') await tryCall('reverse_body_set', { body: 'Shell roof', visible: false }, { quiet: true })
   if (ribs.length && !(await add({ kind: 'boolean', name: 'Ribs joined', op: 'join', body: name, tool: ribs.length > 1 ? ribs.map((r) => r.body) : ribs[0].body }, 'ribs'))) return undo()
-  return { body: name, features: made, sketch, roof, rounds, ribs: ribs.length, wall: round(wall, 100) }
+  // Its pilot holes, drilled from the rim as deep as the scan shows them.
+  for (const [k, b] of (shell.bosses ?? []).entries()) {
+    if (!b.hole || !made.includes(`Boss ${k + 1}`)) continue
+    const center = [...b.at]
+    center[i] = b.from
+    const to = round(b.hole.to - b.from)
+    if (await add({ kind: 'sketch', name: `Sketch pilot ${k + 1}`, plane: { kind: 'world', axis: AXES[i], offset: b.from }, sketch: { shapes: [{ kind: 'circle', center, world: true, radius: b.hole.r }] } })) await add({ kind: 'extrude', name: `Pilot ${k + 1}`, sketchId: `Sketch pilot ${k + 1}`, regions: 'all', extent: { kind: 'distance', from: Math.min(0, to) - 0.5, to: Math.max(0, to) + (to < 0 ? 0.5 : 0) }, op: 'cut', target: name })
+  }
+  // The rounds at the ribs' and the bosses' feet, read off the scan.
+  if (ribs.length) {
+    const feet = await readRounds({ tryCall, body: name, where: { madeBy: 'Ribs joined' }, skip: atRim })
+    const foot = await buildRounds({ tryCall, body: name, running: [], one: feet.one.filter((e) => e.radius < wall), taken: new Set([...made, ...rounds.map((r) => r.feature)]), log })
+    made.push(...foot.map((r) => r.feature))
+    rounds.push(...foot)
+  }
+  return { body: name, features: made, sketch, roof, rounds, ribs: shell.ribs.length, bosses: (shell.bosses ?? []).length, wall: round(wall, 100) }
 }
 
 /** The numbers of a shell to change on the results page: its wall (dimensions.js). */

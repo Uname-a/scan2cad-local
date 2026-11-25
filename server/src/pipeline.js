@@ -2079,12 +2079,15 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   let moulded = null
   if (scan.read && dir && !gearsRead?.gears.length && !signal?.aborted) {
     let faces = null
+    let roundFaces = []
     try {
-      faces = JSON.parse(fs.readFileSync(path.join(dir, 'regions.json'), 'utf8')).faces
+      const read = JSON.parse(fs.readFileSync(path.join(dir, 'regions.json'), 'utf8'))
+      faces = read.faces
+      roundFaces = read.rounds ?? []
     } catch {
       // No faces read: nothing to tell a moulded part by.
     }
-    let shell = faces ? readShell(faces, ends) : null
+    let shell = faces ? readShell(faces, ends, roundFaces) : null
     if (shell?.ribs.length) shell = await settleRibs(shell, scan.sketchSamples)
     const made = shell ? await buildShell({ shell, ends, faces, tryCall, fitProfile, log, name: 'Body shell' }) : null
     if (made) {
@@ -2494,7 +2497,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     kept: pick.label,
     combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT },
     ...(beyond ? { beyond: true } : {}),
-    ...(moulded?.boxes ? { moulded: { boxes: moulded.boxes.map((b) => ({ wall: b.wall, axis: 'xyz'[b.i], open: -b.up })), words: moulded.words } } : moulded ? { moulded: { wall: moulded.wall, axis: 'xyz'[moulded.shell.i], open: moulded.shell.open, draftDeg: Math.abs(moulded.shell.leanDeg), roof: moulded.roof, ribs: moulded.ribs, words: shellWords(moulded.shell) } } : {}),
+    ...(moulded?.boxes ? { moulded: { boxes: moulded.boxes.map((b) => ({ wall: b.wall, axis: 'xyz'[b.i], open: -b.up })), words: moulded.words } } : moulded ? { moulded: { wall: moulded.wall, axis: 'xyz'[moulded.shell.i], open: moulded.shell.open, draftDeg: Math.abs(moulded.shell.leanDeg), roof: moulded.roof, ribs: moulded.ribs, bosses: moulded.bosses ?? 0, words: shellWords(moulded.shell) } } : {}),
     ...(freeform ? { freeform: { axis: 'xyz'[freeform.stand.axis], at: Math.round(freeform.stand.at * 100) / 100, pieces: freeform.made.filter((m) => !m.bar).map(({ name, faces, withinT, turned }) => ({ name, ...(turned ? { turned } : { faces, withinT }) })) } } : {}),
     ...(freeform?.made.some((m) => m.bar) ? { bars: freeform.made.filter((m) => m.bar).map(({ bar }) => ({ diameter: bar.diameter, bends: bar.turns, bendRadius: bar.bendRadius, points: bar.points })) } : {}),
   }

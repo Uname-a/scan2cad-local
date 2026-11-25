@@ -21,7 +21,7 @@ import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFac
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
-import { draftWalls } from './walldraft.js'
+import { draftWalls, pickDrafted } from './walldraft.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
@@ -2387,12 +2387,27 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (surf.body) await tryCall('reverse_feature_remove', { feature: surf.feature, detail: 'none' }, { quiet: true })
     result.surfacesTried = surf.body ? { withinT: surf.withinT, cells: surf.cells } : { why: surf.why }
   }
-  const pick = options[0]
+  const combine = (o, name) => {
+    const [first, ...rest] = o.axes
+    return { feature: { kind: 'boolean', name, op: o.kind, body: `Body ${first}`, tool: rest.length === 1 ? `Body ${rest[0]}` : rest.map((x) => `Body ${x}`) }, detail: 'none' }
+  }
+  // Drafted to see, between checkpoints (walldraft.js pickDrafted).
+  const drafted = async (o) => {
+    if (signal?.aborted) return -1
+    const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+    if (!mark) return -1
+    const body = o.kind === 'single' ? `Body ${o.axes[0]}` : 'Profiles drafted'
+    const there = o.kind === 'single' || (await tryCall('reverse_feature_add', combine(o, body), { quiet: true }))
+    const score = async () => (await scoreOf(body, { quiet: true })).withinT
+    const d = there ? await draftWalls({ tryCall, body, ends, T, withinT: o.withinT, score }) : null
+    await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    return d?.withinT ?? o.withinT
+  }
+  const pick = beyond || freeform || gearsMade || options[0].axes.includes('turned') ? options[0] : await pickDrafted({ options, drafted, log })
   let bodyName = `Body ${pick.axes[0]}`
   if (pick.kind !== 'single') {
-    const [first, ...rest] = pick.axes
     bodyName = 'Profiles combined'
-    await call('reverse_feature_add', { feature: { kind: 'boolean', name: bodyName, op: pick.kind, body: `Body ${first}`, tool: rest.length === 1 ? `Body ${rest[0]}` : rest.map((x) => `Body ${x}`) }, detail: 'none' })
+    await call('reverse_feature_add', combine(pick, bodyName))
   }
   for (const t of tried) {
     if (pick.axes.includes(t.axis)) continue

@@ -30,11 +30,11 @@ test('a relation the snaps before it already say is left out: two lines each on 
 })
 
 test('a short side a degree off is snapped where its end hardly moves; a long one, a standard angle, or one further off is not', () => {
-  const lengths = new Map([[1, 3], [2, 50], [3, 2], [4, 3]])
+  const lengths = new Map([[1, 3], [2, 50], [3, 2], [4, 3], [5, 3]])
   const of = (c) => snapPicks([c], { lengths }).length
   assert.equal(of(cand('vertical', [1], 1.337)), 1, '3 mm at 1.337°: 0.07 mm')
   assert.equal(of(cand('vertical', [2], 1.337)), 0, '50 mm: 1.17 mm')
-  assert.equal(of(cand('vertical', [1], 1.8)), 0, '0.094 mm')
+  assert.equal(of(cand('vertical', [4], 1.95)), 0, '0.102 mm')
   assert.equal(of(cand('parallel', [1, 2], 1.2)), 1, 'the shorter of the two turns')
   assert.equal(of(cand('angle', [3, 4], 1, { nominal: 45 })), 0)
   assert.equal(of(cand('vertical', [3], 2.1)), 0)

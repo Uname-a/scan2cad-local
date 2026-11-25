@@ -116,6 +116,34 @@ export function neutralLevels(features, i, ends) {
   return out.filter((l, k) => out.findIndex((m) => Math.abs(m.at - l.at) < 0.05) === k)
 }
 
+/** A part that fits under this share of the scan is drafted in more than one of its makings before one is kept, % … */
+export const DRAFT_PICK_BELOW = 90
+/** … those within this many points of the best, at most so many of them. */
+const DRAFT_PICK_WITHIN = 8
+const DRAFT_PICK_MOST = 2
+
+/**
+ * Which of the part's makings to keep, where the scan leans its walls: upright, a moulded part's profile in one piece
+ * fits a little worse than slabs of it, and drafts whole where the slabs' split walls cannot follow. options, the best
+ * first: { kind, axes, withinT, label }; drafted(option): how it fits with its walls drafted, %, everything put back
+ * after. The best as it is, or the one whose draft fits better by GAIN.
+ */
+export async function pickDrafted({ options, drafted, log = () => {} }) {
+  const [first] = options
+  if (!first || first.withinT >= DRAFT_PICK_BELOW) return first
+  const others = options.slice(1).filter((o) => o.kind === 'single' && o.withinT >= first.withinT - DRAFT_PICK_WITHIN).slice(0, DRAFT_PICK_MOST)
+  let best = { option: first, at: null }
+  for (const option of others) {
+    const at = await drafted(option)
+    // The first's own is only worth its time where another gains by its draft.
+    if (at < option.withinT + GAIN || at < first.withinT + GAIN) continue
+    if (best.at === null) best = { option: first, at: await drafted(first) }
+    if (at >= best.at + GAIN) best = { option, at }
+  }
+  if (best.option !== first) log(`${best.option.label} over ${first.label}: with its walls drafted it fits ${best.at}% of the scan, ${first.label} no better`)
+  return best.option
+}
+
 /**
  * The part's walls drafted where the scan shows them leaned (above). ends:
  * the scan's face extents along X, Y, Z (profile.js faceExtents); score():

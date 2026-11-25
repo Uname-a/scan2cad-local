@@ -745,7 +745,7 @@ export const SNAP_ANGLES = [30, 45, 60, 120, 135, 150]
 export const SNAP_DEG = 0.5
 /** How far off a short side may be and still be snapped, and how far its end may move for it, mm (snapPicks). */
 export const SNAP_SHORT_DEG = 2
-export const SNAP_SHORT_MM = 0.08
+export const SNAP_SHORT_MM = 0.1
 
 const SNAP_ORDER = { horizontal: 0, vertical: 0, perpendicular: 1, parallel: 1, angle: 2 }
 
@@ -757,7 +757,7 @@ const SNAP_ORDER = { horizontal: 0, vertical: 0, perpendicular: 1, parallel: 1, 
  */
 export function snapPicks(candidates, { maxDeg = SNAP_DEG, angles = SNAP_ANGLES, held = [], lengths = null } = {}) {
   // A short side's direction is only as sure as its ends: 0.05 mm on a 3 mm side is a degree. One further off than
-  // maxDeg is snapped where its ends would move no further than the fit's own spread.
+  // maxDeg is snapped where its ends would move no further than the tolerance the outline is held to.
   const short = (c) => {
     if (!lengths || c.kind === 'angle' || Math.abs(c.off) > SNAP_SHORT_DEG) return false
     const of = c.pieces.map((p) => lengths.get(p)).filter((l) => l > 0)

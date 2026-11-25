@@ -4,7 +4,7 @@
 // profile was cut at, wall by wall where they will not all lean together.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { draftFeature, draftGroups, draftWalls, leaningWalls, neutralLevels } from '../src/walldraft.js'
+import { draftFeature, draftGroups, draftWalls, leaningWalls, neutralLevels, pickDrafted } from '../src/walldraft.js'
 
 // The bench housing's sides: an outer wall facing −Y leaning 1.5° along +Z, an inner one facing +Y leaning −1.5°, a rib upright.
 const wall = (index, normal, centroid, area = 900) => ({ index, kind: 'plane', normal, centroid, area, fingerprint: { kind: 'plane', centroid, n: index } })
@@ -91,4 +91,24 @@ test('no clear gain: the walls left as extruded', async () => {
   assert.equal(await draftWalls({ tryCall: e.tryCall, body: 'Body', ends, T: 0.1, withinT: 50.9, score: e.score, log: (s) => logs.push(s) }), null)
   assert.match(logs[0], /^Walls left as extruded: .*51\.2% at best, pulled along Z, against 50\.9%/)
   assert.equal(e.calls.filter(([n]) => n === 'history_restore').length, 4, 'every try taken back')
+})
+
+test('the making kept, where the walls lean: the one whose draft fits better, the best as it is where none does', async () => {
+  const slabs = { kind: 'intersect', axes: ['y levels', 'z'], withinT: 50.9, label: 'Y levels ∩ Z' }
+  const whole = { kind: 'single', axes: ['z'], withinT: 48.8, label: 'Z' }
+  const far = { kind: 'single', axes: ['x'], withinT: 20, label: 'X' }
+  const go = async (options, fits) => {
+    const asked = []
+    const got = await pickDrafted({ options, drafted: async (o) => (asked.push(o.label), fits[o.label]) })
+    return { got: got?.label, asked }
+  }
+  // Whole, it drafts to 75; in slabs to 64.
+  assert.deepEqual(await go([slabs, whole, far], { Z: 75, 'Y levels ∩ Z': 64 }), { got: 'Z', asked: ['Z', 'Y levels ∩ Z'] })
+  // The slabs draft better; or the whole gains nothing by it, and the slabs are not tried.
+  assert.equal((await go([slabs, whole], { Z: 60, 'Y levels ∩ Z': 64 })).got, 'Y levels ∩ Z')
+  assert.deepEqual(await go([slabs, whole], { Z: 48.8, 'Y levels ∩ Z': 64 }), { got: 'Y levels ∩ Z', asked: ['Z'] })
+  // A part that fits well is not drafted to choose, nor one with no other making near.
+  assert.deepEqual(await go([{ ...slabs, withinT: 95 }, { ...whole, withinT: 94 }], {}), { got: 'Y levels ∩ Z', asked: [] })
+  assert.deepEqual(await go([slabs, far], {}), { got: 'Y levels ∩ Z', asked: [] })
+  assert.equal((await go([], {})).got, undefined)
 })

@@ -36,6 +36,8 @@ const BOW = 0.01
 /** A face narrower than this has no angle a scan can tell, mm: half a degree across it is under a hundredth. */
 const MIN_WIDTH = 1
 const MIN_READINGS = 12
+/** Readings that scatter less than this about a plane, mm, all agree on it. */
+const AGREED = 0.015
 /** The most a slope may be in doubt (one standard error, degrees) and still be read. */
 const MAX_SE_DEG = 0.2
 const DEG = 180 / Math.PI
@@ -283,7 +285,8 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
       // Where the scan is flat under the face, the readings most of them agree on; where it is not — a bend, a round the
       // part squares off — most of them may agree on one flank of it, which is no angle of the face's.
       const all = rows.length >= MIN_READINGS ? robustFit(rows, ys) : null
-      const fit = all && all.s <= flatLimit ? (majorityFit(rows, ys) ?? all) : all
+      // Where they all agree, none is left out: a small face's bend of a few microns has a side most of them lie on.
+      const fit = all && all.s > AGREED && all.s <= flatLimit ? (majorityFit(rows, ys) ?? all) : all
       if (!fit) {
         e.unread = near ? 'too little scan under it' : 'no readings on it'
         continue

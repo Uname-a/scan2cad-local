@@ -7,6 +7,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **No false angle on a face read with a stray.** A face's sides are told from
+  the readings that agree; a reading of the face beside it no longer makes a
+  straight face read as tilted (the bench bracket: one face 0.58° off, now
+  none).
+- **A thread must be sure to be cut.** Its teeth as deep as a thread's, its hand
+  plain and its turn the same all round: the M12 adapter is no longer given a
+  "#6-40 UNF" its scan does not have.
+- **A closed STL where one can be had.** A part whose STL comes out open is
+  written again finer, then coarser, and the first that closes is kept (the 3MF
+  at the same). One that closes at none is said so plainly.
+
 ## 0.11.2 — 2026-11-24
 
 - **Round bars bent in any planes.** A hook or a handle standing on a flat face

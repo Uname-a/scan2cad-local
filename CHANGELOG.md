@@ -58,6 +58,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   scan; its plain stretch stays plain. The bench bolt: 92.9 → 98.7 % of the
   scan within ±0.1 mm, all 7 sizes.
 
+- **Banana Scan moved on** to 548567f: its CAD kernel is occt-wasm 5.18, and
+  its STEP export can write AP242. All eleven bench and real parts come out on
+  it as they did.
+
 ## 0.11.1 — 2026-11-24
 
 - **Slice and print.** A finished part is sliced by the slicer on this computer

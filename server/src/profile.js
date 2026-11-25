@@ -746,6 +746,8 @@ export const SNAP_DEG = 0.5
 /** How far off a short side may be and still be snapped, and how far its end may move for it, mm (snapPicks). */
 export const SNAP_SHORT_DEG = 2
 export const SNAP_SHORT_MM = 0.1
+/** A side shorter than this is left as fitted past maxDeg, mm: a thin sheet's edge, squared slab by slab, leaves slivers where the slabs meet. */
+export const SNAP_SHORTEST = 2
 
 const SNAP_ORDER = { horizontal: 0, vertical: 0, perpendicular: 1, parallel: 1, angle: 2 }
 
@@ -761,7 +763,7 @@ export function snapPicks(candidates, { maxDeg = SNAP_DEG, angles = SNAP_ANGLES,
   const short = (c) => {
     if (!lengths || c.kind === 'angle' || Math.abs(c.off) > SNAP_SHORT_DEG) return false
     const of = c.pieces.map((p) => lengths.get(p)).filter((l) => l > 0)
-    return of.length === c.pieces.length && Math.min(...of) * Math.sin((Math.abs(c.off) * Math.PI) / 180) <= SNAP_SHORT_MM
+    return of.length === c.pieces.length && Math.min(...of) >= SNAP_SHORTEST && Math.min(...of) * Math.sin((Math.abs(c.off) * Math.PI) / 180) <= SNAP_SHORT_MM
   }
   const sorted = (candidates ?? [])
     .filter((c) => c && c.kind in SNAP_ORDER && c.unit === 'deg' && Number.isFinite(c.off) && Array.isArray(c.constraints) && c.constraints.length && Array.isArray(c.pieces))

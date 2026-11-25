@@ -39,6 +39,7 @@ test('a short side a degree off is snapped where its end hardly moves; a long on
   assert.equal(of(cand('angle', [3, 4], 1, { nominal: 45 })), 0)
   assert.equal(of(cand('vertical', [3], 2.1)), 0)
   assert.equal(of(cand('vertical', [9], 1)), 0, 'a piece that is no line')
+  assert.equal(snapPicks([cand('vertical', [1], 1)], { lengths: new Map([[1, 1.3]]) }).length, 0, 'a thin sheet’s edge')
   assert.equal(snapPicks([cand('vertical', [1], 1.337)]).length, 0, 'no lengths given: ±0.5°')
 })
 

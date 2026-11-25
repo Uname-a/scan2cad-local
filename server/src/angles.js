@@ -24,10 +24,10 @@ export const MIN_AREA = 2
 const ON_PLANE = 0.005
 /** How near its cylinder: a round face is read off its tessellation, a chord's depth off the true surface. */
 const ON_CYLINDER = 0.05
-/** How near another face a reading must lie to be on the edge between the two, mm: read across the corner, not on the face. */
-const ON_EDGE = 0.05
-/** Two faces nearer in direction than this make no edge to speak of (a cosine). */
-const SAME_FACE = 0.999
+/** A flat face's tilt is read off the readings that agree on one plane, where they are this share of them: the rest are its edges'. */
+const MAJORITY = 0.6
+const MAJORITY_TRIES = 200
+const MAJORITY_LOOK = 600
 const MIN_READINGS = 12
 /** The most a slope may be in doubt (one standard error, degrees) and still be read. */
 const MAX_SE_DEG = 0.2
@@ -159,6 +159,42 @@ export function robustFit(rows, ys) {
 }
 
 /**
+ * Fitted to the readings most of them agree on, or null where no plane has MAJORITY of them. On an edge between two
+ * faces the part's samples are both faces', and the scan, which rounds a corner off, reads a tenth of a millimetre from
+ * them where it is a hair from either face: a third of the readings of a face three millimetres wide, all at its sides,
+ * where they turn a fit to every reading by a degree, and the readings far off that fit are then the face's own. The
+ * plane through three readings that lies nearest the middle half of the rest is turned by none of them.
+ */
+export function majorityFit(rows, ys) {
+  const n = rows.length
+  // The same three each time: a seeded draw.
+  let seed = 7
+  const draw = () => ((seed = (seed * 16807) % 2147483647), seed % n)
+  const step = Math.max(1, Math.floor(n / MAJORITY_LOOK))
+  let best = null
+  for (let t = 0; t < MAJORITY_TRIES; t++) {
+    const [p, q, r] = [draw(), draw(), draw()]
+    const [A, B, C] = [rows[p], rows[q], rows[r]]
+    const det = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])
+    if (Math.abs(det) < 1e-9) continue
+    const a = ((ys[q] - ys[p]) * (C[1] - A[1]) - (ys[r] - ys[p]) * (B[1] - A[1])) / det
+    const b = ((ys[r] - ys[p]) * (B[0] - A[0]) - (ys[q] - ys[p]) * (C[0] - A[0])) / det
+    const c = ys[p] - a * A[0] - b * A[1]
+    const off = []
+    for (let i = t % step; i < n; i += step) off.push(Math.abs(ys[i] - a * rows[i][0] - b * rows[i][1] - c))
+    off.sort((x, y) => x - y)
+    const middle = off[off.length >> 1]
+    if (!best || middle < best.middle) best = { a, b, c, middle }
+  }
+  if (!best) return null
+  const limit = Math.max(3 * 1.4826 * best.middle, 0.01)
+  const keep = []
+  for (let i = 0; i < n; i++) if (Math.abs(ys[i] - best.a * rows[i][0] - best.b * rows[i][1] - best.c) <= limit) keep.push(i)
+  if (keep.length < MAJORITY * n || keep.length < MIN_READINGS) return null
+  return robustFit(keep.map((i) => rows[i]), keep.map((i) => ys[i]))
+}
+
+/**
  * Each element against the scan under it, from the part-side readings
  * ({ positions, values, count }: values the scan's signed distance, positive
  * where the part stands outside it, NaN where no scan is near). Adds to
@@ -167,22 +203,6 @@ export function robustFit(rows, ys) {
  */
 export function measureElements(elements, readings, { T = 0.1 } = {}) {
   const { positions: P, values: V, count } = readings
-  // On an edge between two faces the part's samples are both faces', and the scan, which rounds a corner off, reads a
-  // tenth of a millimetre from them where it is a hair from either face: on a face three millimetres wide that is a tilt
-  // of a degree the face does not have. Such readings speak for neither.
-  const onEdge = (others, x, y, z) => {
-    for (const { point: q, dir: d, kind, radius } of others) {
-      const wx = x - q[0]
-      const wy = y - q[1]
-      const wz = z - q[2]
-      const t = wx * d[0] + wy * d[1] + wz * d[2]
-      if (kind === 'plane') {
-        if (t < ON_EDGE && t > -ON_EDGE) return true
-      } else if (Math.abs(Math.sqrt(Math.max(0, wx * wx + wy * wy + wz * wz - t * t)) - radius) < ON_EDGE) return true
-    }
-    return false
-  }
-  const meeting = (e) => elements.filter((o) => o !== e && !(o.kind === e.kind && Math.abs(dot(o.dir, e.dir)) > SAME_FACE && (e.kind === 'plane' || Math.abs(o.radius - e.radius) < ON_EDGE)))
   // Readings further off than this are another surface's scan, not this face's.
   const cap = Math.max(1, 5 * T)
   // The scan under a face further off its own best plane than this (rms) is another shape — a round the part squares
@@ -191,7 +211,6 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
   for (const e of elements) {
     const rows = []
     const ys = []
-    const others = meeting(e)
     let near = 0
     if (e.kind === 'plane') {
       const n = e.dir
@@ -205,11 +224,10 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
         near++
         const d = V[i]
         if (!Number.isFinite(d) || Math.abs(d) > cap) continue
-        if (onEdge(others, P[3 * i], P[3 * i + 1], P[3 * i + 2])) continue
         rows.push([x * u[0] + y * u[1] + z * u[2], x * v[0] + y * v[1] + z * v[2], 1])
         ys.push(d)
       }
-      const fit = rows.length >= MIN_READINGS ? robustFit(rows, ys) : null
+      const fit = rows.length >= MIN_READINGS ? (majorityFit(rows, ys) ?? robustFit(rows, ys)) : null
       if (!fit) {
         e.unread = near ? 'too little scan under it' : 'no readings on it'
         continue
@@ -243,7 +261,6 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
         near++
         const d = V[i]
         if (!Number.isFinite(d) || Math.abs(d) > cap) continue
-        if (onEdge(others, P[3 * i], P[3 * i + 1], P[3 * i + 2])) continue
         const c = dot(r, e1) / rl
         const s = dot(r, e2) / rl
         rows.push([1, c, s, t * c, t * s])

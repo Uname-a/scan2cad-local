@@ -17,7 +17,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   sizes.
 - **A moulded part of several hollow boxes:** the fridge bracket is an arm open
   underneath on a plate open behind, each outside and inside drafted as it
-  leans, 41 faces in place of 116: 84 → 84.7 % within ±0.1 mm. Its angle check
+  leans, 41 flat faces and axes in place of 116: 84 → 84.7 % within ±0.1 mm. Its angle check
   counts more off than the slabs did (17 of 40 faces against 11 of 80).
 - **Make a feature here.** The Faces list makes a bore a hole, a boss a boss and
   a flat face a cut, off the scan's own face.

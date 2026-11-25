@@ -88,7 +88,7 @@ async function once(fn, args, { signal } = {}) {
  * built-in route's readings (profile.js, scanholes.js), each as there.
  * file: scan-points.ply, or null. Resolves to { read (whether the file was
  * read), count, faceExtents, turnedAxis, profileAngle, axisLevels, bandSlope, sketchSamples,
- * scanHoles, standing, thread, close }; cancelling stops the worker and its calls.
+ * scanHoles, standing, roundWalls, thread, close }; cancelling stops the worker and its calls.
  * Close it when done.
  */
 export async function openScanApart(file, { signal } = {}) {
@@ -106,6 +106,7 @@ export async function openScanApart(file, { signal } = {}) {
       sketchSamples: (frame, opts) => w.call('sketchSamples', { frame, opts }),
       scanHoles: (opts) => w.call('scanHoles', { opts }),
       standing: (args) => w.call('standing', args),
+      roundWalls: (ends) => w.call('roundWalls', { ends }),
       /** The worker's thread id: not the service's. */
       thread: () => w.call('thread'),
       close: () => w.close(),
@@ -213,6 +214,11 @@ const WORK = {
   },
   async scanHoles(st, { opts }) {
     return (await import('./scanholes.js')).scanHoles(st.cloud, opts)
+  },
+  /** A round wall's outside and inside, along each axis (moulded.js). */
+  async roundWalls(st, { ends }) {
+    const { roundWalls } = await import('./moulded.js')
+    return [0, 1, 2].flatMap((i) => roundWalls(st.cloud, i, ends))
   },
   /** The pieces standing on a flat face that a part (its STL) misses (freeform.js). */
   async standing(st, { stl, faces, T, bars = [] }) {

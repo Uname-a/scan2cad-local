@@ -2087,8 +2087,9 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     } catch {
       // No faces read: nothing to tell a moulded part by.
     }
-    let shell = faces ? readShell(faces, ends, roundFaces) : null
-    if (shell?.ribs.length) shell = await settleRibs(shell, scan.sketchSamples)
+    const walls = faces ? await scan.roundWalls(ends) : []
+    let shell = faces ? readShell(faces, ends, [...roundFaces.filter((c) => !walls.some((w) => w.side === c.side && Math.abs(w.radius - c.radius) < 1)), ...walls]) : null
+    if (shell?.ribs.length || shell?.bosses?.length) shell = await settleRibs(shell, scan.sketchSamples)
     const made = shell ? await buildShell({ shell, ends, faces, tryCall, fitProfile, log, name: 'Body shell' }) : null
     if (made) {
       const { withinT: score, rms } = await scoreOf(made.body)

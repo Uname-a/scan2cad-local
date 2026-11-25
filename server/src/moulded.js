@@ -154,7 +154,7 @@ function readBosses(round_, { i, open, wall, inner, outer }, ends) {
     // Inside it: no nearer the part's outside than its wall.
     .filter((c) => [m, n].every((k) => c.centre[k] - c.radius > ends[k].lo + 0.5 * wall && c.centre[k] + c.radius < ends[k].hi - 0.5 * wall))
     // Whole, not a corner's round: its faces all round it.
-    .filter((c) => [m, n].every((k) => c.box.max[k] - c.box.min[k] > 1.6 * c.radius))
+    .filter((c) => Math.max(...[m, n].map((k) => c.box.max[k] - c.box.min[k])) > 1.6 * c.radius)
     .map((c) => {
       const [from, top] = open < 0 ? [c.box.min[i], c.box.max[i]] : [c.box.max[i], c.box.min[i]]
       const hole = round_.find((h) => h.side === 'bore' && h.kind === 'cylinder' && coaxial(c, h, i) && h.radius < c.radius - 0.2)
@@ -196,7 +196,10 @@ function readRibs(planes, { i, open, wall, outer, inner }, ends) {
     const [ilo, ihi] = [Math.min(...boxes.map((b) => b.min[i])), Math.max(...boxes.map((b) => b.max[i]))]
     const across = inner.filter((f) => mainAxis(f.normal) === u)
     const near = (f) => (f.normal[u] > 0 ? ulo - f.box.max[u] : f.box.min[u] - uhi) < wall + 0.5
-    const reaches = (s) => across.some((f) => Math.sign(f.normal[u]) === s && near(f))
+    // A round inside is reached where the rib's end is a wall's reach of it, at the rib's own place across.
+    const ring = inner.find((f) => f.radius > 0)
+    const onRing = (e) => ring && Math.hypot(e - ring.centre[u], r.at - ring.centre[r.n]) > ring.radius - wall - 0.5
+    const reaches = (s) => across.some((f) => Math.sign(f.normal[u]) === s && near(f)) || onRing(s > 0 ? ulo : uhi)
     const [from, top] = open < 0 ? [ilo, ihi] : [ihi, ilo]
     // Up to the roof: as far as the walls' inside, or nearly.
     const roofAt = open < 0 ? Math.max(...inner.map((f) => f.box.max[i])) : Math.min(...inner.map((f) => f.box.min[i]))
@@ -217,6 +220,88 @@ function readRibs(planes, { i, open, wall, outer, inner }, ends) {
   const rim = open < 0 ? ends[i].lo : ends[i].hi
   for (const r of read) r.level = [rim, ...read.map((x) => x.from)].filter((v) => Math.abs(v - r.from) < 0.5).reduce((m, v) => (open < 0 ? Math.min(m, v) : Math.max(m, v)))
   return read.map(({ level, ...r }) => ({ ...r, from: round(level) }))
+}
+
+/** A round wall's points lie within this of its cone, mm, face it within this, and go round at least so far (36 sectors). */
+const ROUND_NEAR = 0.25
+const ROUND_FACING = 0.9
+const ROUND_SECTORS = 30
+const ROUND_BAND = 5
+
+/**
+ * A round wall along axis i read off the scan's points — its outside, the part's own there, and the inside looking back at
+ * it — as regions.json would have them ({ kind: 'cone' | 'cylinder', side, axis, centre, radius, halfAngle, box, id }): a
+ * drafted one is cut into strips by the face reader, its ribs' feet and its draft in the way. [] where there is none.
+ * cloud: { positions, normals, count }; ends: the part's extent.
+ */
+export function roundWalls(cloud, i, ends) {
+  const [m, n] = [0, 1, 2].filter((k) => k !== i)
+  const [P, N] = [cloud.positions, cloud.normals]
+  const [wm, wn] = [ends[m].hi - ends[m].lo, ends[n].hi - ends[n].lo]
+  // Round seen along the pull: as wide as it is deep.
+  if (Math.abs(wm - wn) > 0.04 * Math.max(wm, wn) || !N) return []
+  const R = (wm + wn) / 4
+  const c0 = [(ends[m].lo + ends[m].hi) / 2, (ends[n].lo + ends[n].hi) / 2]
+  const fit = (side, near) => {
+    let c = [...c0]
+    let cone = near
+    let kept = []
+    for (let pass = 0; pass < 4; pass++) {
+      kept = []
+      for (let q = 0; q < cloud.count; q++) {
+        if (Math.abs(N[3 * q + i]) > 0.2) continue
+        const [x, y] = [P[3 * q + m] - c[0], P[3 * q + n] - c[1]]
+        const r = Math.hypot(x, y)
+        if (r < 1e-6) continue
+        const facing = (N[3 * q + m] * x + N[3 * q + n] * y) / r
+        if ((side === 'boss' ? facing : -facing) < ROUND_FACING) continue
+        const h = P[3 * q + i]
+        if (Math.abs(r - cone(h)) > (pass ? ROUND_NEAR : ROUND_BAND)) continue
+        kept.push([x, y, r, h])
+      }
+      if (kept.length < 200) return null
+      // The first pass takes the nearest skin only: the outermost of the outside's, the outermost of the inside's.
+      if (!pass) {
+        const top = kept.map((k) => k[2]).sort((p, q) => p - q)[Math.floor(0.9 * kept.length)]
+        kept = kept.filter((k) => Math.abs(k[2] - top) < 1)
+        if (kept.length < 200) return null
+      }
+      // r = r0 + k h, the centre moved by what is left once and twice round it.
+      const S = kept.reduce((a, [x, y, r, h]) => ((a.h += h), (a.hh += h * h), (a.r += r), (a.rh += r * h), (a.n++), a), { h: 0, hh: 0, r: 0, rh: 0, n: 0 })
+      const det = S.n * S.hh - S.h * S.h
+      const k = det ? (S.n * S.rh - S.h * S.r) / det : 0
+      const r0 = (S.r - k * S.h) / S.n
+      let [dx, dy] = [0, 0]
+      for (const [x, y, r, h] of kept) {
+        dx += (2 * (r - r0 - k * h) * x) / r / S.n
+        dy += (2 * (r - r0 - k * h) * y) / r / S.n
+      }
+      c = [c[0] + dx, c[1] + dy]
+      cone = (h) => r0 + k * h
+      cone.k = k
+    }
+    const sectors = new Set(kept.map(([x, y]) => Math.floor(((Math.atan2(y, x) + Math.PI) / (2 * Math.PI)) * 35.999)))
+    if (sectors.size < ROUND_SECTORS) return null
+    const hs = kept.map((k) => k[3]).sort((p, q) => p - q)
+    const [lo, hi] = [hs[Math.floor(0.005 * hs.length)], hs[Math.floor(0.995 * hs.length)]]
+    const mid = (lo + hi) / 2
+    const centre = [0, 0, 0]
+    centre[m] = c[0]
+    centre[n] = c[1]
+    centre[i] = mid
+    const most = Math.max(cone(lo), cone(hi))
+    const [min, max] = [[0, 0, 0], [0, 0, 0]]
+    for (const [a, v] of [[m, c[0]], [n, c[1]]]) [min[a], max[a]] = [v - most, v + most]
+    ;[min[i], max[i]] = [lo, hi]
+    // A cone's axis runs the way it narrows.
+    const deg = (Math.atan(cone.k) * 180) / Math.PI
+    const leans = Math.abs(deg) >= MIN_DEG
+    return { id: `round ${side}`, kind: leans ? 'cone' : 'cylinder', side, axis: unit(i, leans && deg > 0 ? -1 : 1), centre, radius: cone(mid), ...(leans ? { halfAngle: Math.abs(deg) } : {}), area: 2 * Math.PI * cone(mid) * (hi - lo), box: { min, max } }
+  }
+  const outer = fit('boss', () => R)
+  if (!outer) return []
+  const inner = fit('bore', (h) => radiusAt(outer, i, h) - ROUND_BAND + 0.3)
+  return inner ? [outer, inner] : []
 }
 
 /** A rib's end face is looked for this near where its sides' readings stop, mm, and read off this many points at least. */
@@ -245,7 +330,17 @@ export async function settleRibs(shell, samples) {
     for (const [e, way] of [[0, -1], [1, 1]]) if (r.span[e] !== null) rib.span[e] = endAt(0, r.span[e], way)
     ribs.push(rib)
   }
-  return { ...shell, ribs }
+  // A boss's rim: where its round wall ends, the furthest of its points but for a stray or two.
+  const bosses = []
+  for (const b of shell.bosses ?? []) {
+    const [m, n] = [0, 1, 2].filter((k) => k !== i)
+    const hs = (await samples({ origin: b.at.map((v, k) => (k === i ? 0 : v)), normal: unit(m), basisU: unit(n), basisV: unit(i) }, { band: 0.6 * b.r, max: 20000 }))
+      .filter((p) => Math.abs(p.n[1]) < 0.3 && Math.abs(Math.abs(p.p[0]) - b.r) < 0.3 * b.r && Math.sign(p.n[0]) === Math.sign(p.p[0]) && Math.abs(p.p[1] - b.from) < END_NEAR)
+      .map((p) => p.p[1])
+      .sort((p, q) => open * (q - p))
+    bosses.push(hs.length >= END_POINTS ? { ...b, from: round(open < 0 ? Math.min(b.from, hs[2]) : Math.max(b.from, hs[2])) } : b)
+  }
+  return { ...shell, ribs, ...(shell.bosses ? { bosses } : {}) }
 }
 
 /** A shell in words: "a 2 mm wall, open at its low end along Z, drafted 1.5°, 3 ribs". */

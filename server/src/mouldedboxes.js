@@ -109,12 +109,15 @@ export function readBoxes(faces, ends) {
         const area = like.reduce((a, q) => a + q.area, 0)
         const mean = (fn) => like.reduce((a, q) => a + q.area * fn(q), 0) / area
         const lean = mean((q) => leanOf(q, i))
-        return { at: mean((q) => at(q, k, i, level)), leanDeg: Math.abs(lean) >= MIN_DEG ? round(lean, 10) : 0 }
+        // And the way it leans along its own length, about where it was read.
+        const o2 = [m, n].find((x) => x !== k)
+        const across = mean((q) => (Math.asin(q.normal[o2]) * 180) / Math.PI)
+        return { at: mean((q) => at(q, k, i, level)), leanDeg: Math.abs(lean) >= MIN_DEG ? round(lean, 10) : 0, ...(Math.abs(across) >= MIN_DEG && Math.abs(across) < 6 ? { across: { k: o2, deg: round(across, 10), about: round(mean((q) => q.point[o2])) } } : {}) }
       }
       const [x, y] = [face(outer, s), face(inner, -s)]
       const o2 = x ?? (y ? { at: y.at + s * wall, leanDeg: 0 } : { at: s > 0 ? ends[k].hi : ends[k].lo, leanDeg: 0 })
       const i2 = y ?? { at: o2.at - s * wall, leanDeg: -o2.leanDeg }
-      return { m: k, s, out: { at: round(o2.at), leanDeg: o2.leanDeg }, in: { at: round(i2.at), leanDeg: i2.leanDeg } }
+      return { m: k, s, out: { ...o2, at: round(o2.at) }, in: { ...i2, at: round(i2.at) } }
     })
     // The roof's own lean, outside and in: about which axis, and how far.
     const roofLean = (g) => [m, n].map((k) => ({ k, deg: round((Math.asin(g.normal[k]) * 180) / Math.PI, 10), about: g.point[k] })).filter((x) => Math.abs(x.deg) >= MIN_DEG)
@@ -171,6 +174,11 @@ export async function buildBoxes({ boxes, tryCall, log = () => {}, name = 'Body 
       const draft = (gs, nm) => add({ ...draftFeature({ body, i: b.i, at: b.level, turn: 1, groups: gs }), name: nm })
       // All at once, else each side by itself: one that will not lean keeps no other from it.
       if (groups.length && !(await draft(groups, `${body} draft`))) for (const [j, g] of groups.entries()) await draft([g], `${body} draft ${j + 1}`)
+    }
+    for (const s of b.sides.filter((q) => q[which].across)) {
+      const { k, deg, about } = s[which].across
+      const side = (await planesOf(body)).filter((q) => q.normal?.[s.m] * s.s > 0.99)
+      if (side.length) await add({ ...draftFeature({ body, i: k, at: about, turn: 1, groups: [{ faces: side, deg: which === 'out' ? deg : -deg }] }), name: `${body} side ${AXES[s.m]}${s.s > 0 ? '+' : '-'} draft` })
     }
     for (const x of which === 'out' ? b.roof.outLean : b.roof.inLean) {
       const roof = (await planesOf(body)).filter((q) => q.normal?.[b.i] * b.up > 0.99)

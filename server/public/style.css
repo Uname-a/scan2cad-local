@@ -665,6 +665,8 @@ table.cmp th[scope], table.cmp tr > th:first-child { color: var(--dim); font-wei
 table.cmp td.win { color: var(--ok); font-weight: 600; background: var(--ok-soft); }
 table.cmp td { word-break: break-word; }
 .regions-list { flex-basis: 100%; margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 2px var(--s3); max-height: 7.5em; overflow: auto; }
+.sk-con-box { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; margin: 0; }
+.sk-con-box input { width: auto; margin: 0; }
 .regions-list li { display: inline-flex; align-items: center; gap: 6px; }
 .regions-list .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
 .guide-dlg { width: min(640px, 94vw); }

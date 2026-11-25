@@ -24,6 +24,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   shells or copied bodies ("The part's steps could not be read") though it
   could build them, and would have mirrors and fitted roofs. Get it again from
   Help → Guide. A step it does not know is now named, and it says to do so.
+- **One icon on Windows.** The title bar, the taskbar, the tray and the .exe
+  show the same picture. The open window's was one 512 px picture Windows
+  shrank until its lines broke, the tray's a blur; up to 48 px it is now drawn
+  at each size, its cube larger in the tile.
 
 ## 0.11.3 — 2026-11-25
 

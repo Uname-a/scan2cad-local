@@ -36,6 +36,10 @@ const serverDir = path.join(resources, 'server')
 const engineDir = path.join(resources, 'engine')
 const docs = path.join(app.getPath('documents'), 'Scan2CAD')
 const icon = path.join(__dirname, 'build', 'icon.png')
+// Windows' own (build/make-app-ico.cjs), for the windows and the tray: the size it needs is in it at each display
+// scale, where it would shrink the PNG's 512 px roughly. Given by its path, so that Windows picks.
+const appIco = path.join(__dirname, 'build', 'app.ico')
+const winIcon = process.platform === 'win32' && fs.existsSync(appIco) ? appIco : icon
 const setupMode = process.argv.includes('--setup')
 // --hidden (started by the scan2cad command line): no window until one is asked for.
 let hiddenMode = process.argv.includes('--hidden')
@@ -122,7 +126,7 @@ function writePrefs(change) {
 function guardLinks(win, origin) {
   win.webContents.setWindowOpenHandler(({ url: u }) => {
     const act = linkAction(u, origin)
-    if (act === 'allow') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon } }
+    if (act === 'allow') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: winIcon } }
     if (act === 'external') shell.openExternal(u)
     return { action: 'deny' }
   })
@@ -174,7 +178,7 @@ function createSetupWindow(url, { parent = null, onClosed = () => {} } = {}) {
     minWidth: 560,
     minHeight: 520,
     title: t('Set up the AI model · Scan2CAD Local'),
-    icon,
+    icon: winIcon,
     parent: parent ?? undefined,
     autoHideMenuBar: true,
     show: false,
@@ -200,7 +204,7 @@ function createMainWindow(url) {
     minWidth: 760,
     minHeight: 560,
     title: 'Scan2CAD Local',
-    icon,
+    icon: winIcon,
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools },
   })
@@ -389,15 +393,11 @@ function updateTray(force = false) {
 }
 
 /**
- * The tray's picture. On Windows, build/tray.ico (build/make-tray-icon.cjs):
- * the app's icon at every size the notification area asks for at each display
- * scale, given by its path so Windows picks the size it needs — as it does
- * for the app's icon on the taskbar — rather than stretching a 16 or 32 px
- * picture at 125 or 150 %. Elsewhere, the PNG scaled to 16 and 32 px.
+ * The tray's picture. On Windows, the windows' own (build/app.ico). Elsewhere,
+ * the PNG scaled to 16 and 32 px.
  */
-const trayIco = path.join(__dirname, 'build', 'tray.ico')
 function trayImage() {
-  if (process.platform === 'win32' && fs.existsSync(trayIco)) return trayIco
+  if (winIcon === appIco) return appIco
   const big = nativeImage.createFromPath(icon)
   const img = big.resize({ width: 16, height: 16, quality: 'best' })
   img.addRepresentation({ scaleFactor: 2, width: 32, height: 32, buffer: big.resize({ width: 32, height: 32, quality: 'best' }).toPNG() })

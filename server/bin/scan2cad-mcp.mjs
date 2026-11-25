@@ -100,6 +100,31 @@ export function toolList() {
       description: 'Change a finished part\'s numbers and rebuild it: { type: "parameter", id, expression }, { type: "feature", id, value }, { type: "dimension", sketch, id, value }, or a feature added: { type: "add", kind: "fillet" | "chamfer" | "hole", at: [x, y, z] (on the edge, or on the flat face drilled), size (radius, distance or diameter, mm), depth? (a hole; none drills through) }. Answers when it is measured and exported.',
       inputSchema: { type: 'object', properties: { job: { type: 'string' }, edits: { type: 'array', items: { type: 'object' }, minItems: 1 } }, required: ['edits'] },
     },
+    {
+      name: 'scan2cad_hint',
+      description: 'Place a hint on a part\'s scan for its next run, as a person does in the app\'s 3D view: kind "feature" (text says what is there: "a Ø8 bore, through"), "ignore" (an area that is not the part: a clamp, putty) or "symmetric" (the part mirrors about the plane square to axis through point). point is mm in the axes the last run left the part in. With remove, a hint taken off by its id; with neither, the hints there are. Not while the part is being built. Run it again with scan2cad_axes, or in the app.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          job: { type: 'string' },
+          kind: { type: 'string', enum: ['feature', 'ignore', 'symmetric'] },
+          text: { type: 'string', description: 'What is there, for a feature.' },
+          point: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'mm, in the part\'s axes.' },
+          radius: { type: 'number', description: 'For ignore: how far round the point, mm (0.5 to 60).' },
+          axis: { type: 'string', enum: ['x', 'y', 'z'], description: 'For symmetric: the plane is square to this axis.' },
+          remove: { type: 'string', description: 'A hint\'s id, to take it off.' },
+        },
+      },
+    },
+    {
+      name: 'scan2cad_axes',
+      description: 'Set which way a part sits and run it again with its hints: up, the direction on the part as it lies now that is to be +Z, and x, the one that is to be +X. Both as they are ("+z", "+x") runs it again as it lies, or confirms the axes of a part waiting for them.',
+      inputSchema: {
+        type: 'object',
+        properties: { job: { type: 'string' }, up: { type: 'string', enum: ['+x', '-x', '+y', '-y', '+z', '-z'] }, x: { type: 'string', enum: ['+x', '-x', '+y', '-y', '+z', '-z'] } },
+        required: ['up', 'x'],
+      },
+    },
     { name: 'scan2cad_report', description: 'A finished part\'s report, as Markdown: the verdict and its numbers, how it was built, what was inferred, the warnings.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
   ]
 }
@@ -118,6 +143,9 @@ export function treeWords({ tree, edits = [] } = {}) {
   if (edits.length) lines.push(`Changed so far: ${edits.length}.`)
   return lines.join('\n')
 }
+
+/** A hint as scan2cad_hint lists it. */
+const hintLine = (h) => `${h.id}: ${h.kind}${h.text ? ` "${h.text}"` : ''} at (${(h.point ?? []).map((v) => Math.round(v * 100) / 100).join(', ')})${h.kind === 'ignore' ? `, ${h.radius} mm round it` : ''}${h.kind === 'symmetric' ? `, square to ${h.axis}` : ''}`
 
 /** The MCP server, over a client to the app ({ get, post, putFile } as scan2cad.mjs makes one). */
 export function makeServer({ getApp, log = (m) => console.error(m), answerMs = ANSWER_MS }) {
@@ -241,6 +269,24 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       log(`Job ${job.id} started for ${scan}${agent ? '' : ', built the app\'s own way'}`)
       if (!agent) return settle('building the part (it may be queued behind other parts)', finished(api, current))
       return settle('waiting for the scan to be prepared (it may be queued behind other parts)', briefOf(api, job.id))
+    }
+    // The scan's hints, and the part's axes: what a person sets in the 3D view (hints.js, axes.js).
+    if (name === 'scan2cad_hint' || name === 'scan2cad_axes') {
+      const id = args.job || current?.id
+      if (!id) return text('No job: give job, or start one with scan2cad_start.', true)
+      if (name === 'scan2cad_hint') {
+        let job
+        if (args.remove) job = await api.delete(`/api/jobs/${id}/hints/${encodeURIComponent(String(args.remove))}`)
+        else if (args.kind) job = await api.post(`/api/jobs/${id}/hints`, { kind: args.kind, text: args.text, point: args.point, radius: args.radius, axis: args.axis })
+        else job = (await api.get(`/api/jobs/${id}`)).job
+        const hints = job?.hints ?? []
+        return text(hints.length ? `Hints on ${job.name}, used by its next run:\n${hints.map(hintLine).join('\n')}` : `No hints on ${job?.name ?? id}.`)
+      }
+      const was = current?.id === id ? current : { id, name: (await api.get(`/api/jobs/${id}`)).job?.name, out: null }
+      await api.post(`/api/jobs/${id}/axes`, { up: args.up, x: args.x })
+      current = was
+      const external = (await api.get(`/api/jobs/${id}/agent`)).external === true
+      return external ? settle('waiting for the scan to be prepared', briefOf(api, id)) : settle('building the part', finished(api, was))
     }
     // A finished part used as it is: its tree read, its numbers or its words changed, its report read.
     if (['scan2cad_change', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_report'].includes(name)) {

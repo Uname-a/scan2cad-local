@@ -227,6 +227,7 @@ function client(url, token, signal) {
   return {
     get: (p) => call(p),
     post: (p, b) => call(p, { method: 'POST', body: JSON.stringify(b ?? {}) }),
+    delete: (p) => call(p, { method: 'DELETE' }),
     putFile: (p, file) => putFile(new URL(p, url), token, file, { signal }),
     /** Close the app; after Ctrl+C too, so not tied to it, and given 10 s. */
     quit: () => fetch(new URL('/api/app/quit', url), { method: 'POST', signal: AbortSignal.timeout(10000), headers: { 'content-type': 'application/json', 'x-scan2cad-token': token }, body: '{}' }),

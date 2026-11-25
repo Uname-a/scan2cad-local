@@ -47,7 +47,7 @@ function fakeApp() {
 
 test('the tools: the app model\'s four, and those that start, follow and collect a job', () => {
   const names = toolList().map((t) => t.name)
-  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result', 'scan2cad_build', 'scan2cad_change', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_report'])
+  assert.deepEqual(names, ['scan2cad_start', 'banana', 'banana_batch', 'banana_tools', 'finish', 'scan2cad_wait', 'scan2cad_jobs', 'scan2cad_join', 'scan2cad_result', 'scan2cad_build', 'scan2cad_change', 'scan2cad_tree', 'scan2cad_set', 'scan2cad_hint', 'scan2cad_axes', 'scan2cad_report'])
   for (const t of toolList()) assert.equal(t.inputSchema.type, 'object', t.name)
   assert.deepEqual(toolList().find((t) => t.name === 'finish').inputSchema.required, ['status', 'summary'])
 })
@@ -161,4 +161,47 @@ test('the app used as it is: built its own way, changed in words and numbers, it
   await call('scan2cad_change', { instruction: 'make the holes Ø8' })
   assert.deepEqual(posts.at(-1), ['/api/jobs/J2/model', { instruction: 'make the holes Ø8' }])
   assert.match(txt(await call('scan2cad_report')), /Verdict: met/)
+})
+
+test('hints placed, listed and taken off, and the axes set: the part run again, for the agent to model or the app', async () => {
+  const job = { id: 'J3', name: 'hook.stl', status: 'done', hints: [] }
+  const sent = []
+  let external = false
+  const api = {
+    get: async (p) => {
+      if (p === '/api/jobs/J3') return { job, result: { review: { withinT: 98 }, tolerance: { T: 0.1 } }, files: [] }
+      if (p === '/api/jobs/J3/agent') return { open: external && job.status === 'running', external, status: job.status, brief: 'Read the guides.' }
+      throw new Error(`No route ${p}`)
+    },
+    post: async (p, b) => {
+      sent.push([p, b])
+      if (p.endsWith('/hints')) job.hints.push({ id: `h${job.hints.length + 1}`, ...b })
+      if (p.endsWith('/axes')) {
+        job.status = external ? 'running' : 'queued'
+        if (!external) setTimeout(() => (job.status = 'done'), 20)
+      }
+      return job
+    },
+    delete: async (p) => {
+      sent.push([p])
+      job.hints = job.hints.filter((h) => !p.endsWith(h.id))
+      return job
+    },
+  }
+  const { call } = makeServer({ getApp: async () => api, log: () => {}, answerMs: 20000 })
+  const txt = (r) => r.content.map((c) => c.text).join('\n')
+  assert.equal((await call('scan2cad_hint', { kind: 'feature' })).isError, true, 'no job yet')
+  assert.match(txt(await call('scan2cad_hint', { job: 'J3' })), /No hints on hook\.stl/)
+  const said = txt(await call('scan2cad_hint', { job: 'J3', kind: 'feature', text: 'a Ø8 bore, through', point: [1, 2.005, 3] }))
+  assert.deepEqual(sent.at(-1), ['/api/jobs/J3/hints', { kind: 'feature', text: 'a Ø8 bore, through', point: [1, 2.005, 3], radius: undefined, axis: undefined }])
+  assert.match(said, /h1: feature "a Ø8 bore, through" at \(1, 2/)
+  assert.match(txt(await call('scan2cad_hint', { job: 'J3', kind: 'ignore', point: [0, 0, 0], radius: 4 })), /h2: ignore at \(0, 0, 0\), 4 mm round it/)
+  assert.doesNotMatch(txt(await call('scan2cad_hint', { job: 'J3', remove: 'h1' })), /h1:/)
+  assert.deepEqual(sent.at(-1), ['/api/jobs/J3/hints/h1'])
+  // Run again in axes of its own: the app's own way, answered when it is done.
+  assert.match(txt(await call('scan2cad_axes', { job: 'J3', up: '+y', x: '+x' })), /Job J3 \(hook\.stl\): met\./)
+  assert.deepEqual(sent.at(-1), ['/api/jobs/J3/axes', { up: '+y', x: '+x' }])
+  // A part an agent models: its brief.
+  external = true
+  assert.match(txt(await call('scan2cad_axes', { job: 'J3', up: '+z', x: '+x' })), /Read the guides\./)
 })

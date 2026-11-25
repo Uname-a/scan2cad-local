@@ -159,7 +159,10 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     }
     if (r.gearsLeft?.length) L.push(`Teeth left to the profiles, their flanks too far from true involutes to be a gear: ${r.gearsLeft.map((g) => `${g.teeth} teeth from ${n(g.from, 2)} to ${n(g.to, 2)} mm (${n(g.flankRms, 2)} mm rms)`).join('; ')} — a sprocket, a spline or worn teeth.`)
     // A moulded cover, made as its outside hollowed to its wall (moulded.js).
-    if (r.profile.moulded) {
+    if (r.profile.moulded?.boxes) {
+      const b = r.profile.moulded.boxes
+      L.push(`Moulded: made as ${b.length} boxes joined, drafted as their walls lean and rounded, each hollowed from its open end (${b.map((x) => `a ${n(x.wall, 2)} mm wall, open along ${x.open > 0 ? '+' : '−'}${x.axis.toUpperCase()}`).join('; ')}), its inside drafted by itself. A wall the scan shows on one side is taken as thick as the others.`)
+    } else if (r.profile.moulded) {
       const m = r.profile.moulded
       L.push(`Moulded: made as its outside${m.draftDeg ? `, its walls drafted ${m.draftDeg}°` : ''}${m.roof === 'freeform' ? ', its roof a surface fitted to the scan' : ''}, hollowed to a ${n(m.wall, 2)} mm wall from its ${m.open < 0 ? 'low' : 'high'} end along ${m.axis.toUpperCase()}${m.ribs ? `, with ${m.ribs} rib${m.ribs === 1 ? '' : 's'} inside` : ''}. The wall is read between the inside and the outside where the scan shows both; where it shows one, the same wall is taken.`)
     }

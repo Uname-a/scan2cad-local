@@ -23,6 +23,7 @@ import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './roun
 import { whole } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
+import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
@@ -2089,9 +2090,20 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (made) {
       const { withinT: score, rms } = await scoreOf(made.body)
       log(`Moulded: ${shellWords(shell)}${made.roof === 'freeform' ? ', a freeform roof' : ''}: ${score}% of the scan within ±${T} mm`)
-      moulded = { ...made, shell }
+      moulded = { ...made, shell, key: 'shell', gain: MOULDED_GAIN, words: shellWords(shell) }
       madeOf.set('shell', made.features)
       tried.push({ axis: 'shell', withinT: score, rms, rounds: made.rounds })
+    }
+    // Or of several hollow boxes, none of them the part's outline (mouldedboxes.js).
+    const boxes = made || !faces || signal?.aborted ? null : readBoxes(faces, ends)
+    const hollow = boxes ? await buildBoxes({ boxes, tryCall, log, name: 'Body boxes' }) : null
+    if (hollow) {
+      const { withinT: score, rms } = await scoreOf(hollow.body)
+      log(`Moulded: ${boxesWords(boxes)}: ${score}% of the scan within ±${T} mm`)
+      // Kept where it fits as well: a few dozen faces, hollow, against a stack of slabs.
+      moulded = { ...hollow, boxes, key: 'boxes', gain: 0, words: boxesWords(boxes) }
+      madeOf.set('boxes', hollow.features)
+      tried.push({ axis: 'boxes', withinT: score, rms, rounds: hollow.rounds })
     }
   }
   const shellFits = () => tried.some((t) => t.axis === 'shell' && t.withinT >= MOULDED_FITS)
@@ -2315,7 +2327,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (!one) return { withinT: -1, rms: Infinity, one }
     return { ...(await scoreOf(body, { quiet: true })), one }
   }
-  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x === 'shell' ? 'Moulded shell' : / (levels|rounds|base)$/.test(x) ? `${x[0].toUpperCase()}${x.slice(1)}` : x.toUpperCase())
+  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x === 'shell' ? 'Moulded shell' : x === 'boxes' ? 'Moulded boxes' : / (levels|rounds|base)$/.test(x) ? `${x[0].toUpperCase()}${x.slice(1)}` : x.toUpperCase())
   const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, rms: t.rms, label: labelOf(t.axis) }))
   // A part whose best profile fits little of the scan is beyond this route: no combination will save it (profile.js).
   const { combos, beyond: short } = profileCombos(tried)
@@ -2341,9 +2353,9 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Profiles where they fit, a freeform body over each piece of the scan standing on one of their flat faces that none of
   // them makes (freeform.js, ROADMAP A6): the base below that face built as a part of its own, the pieces joined to it.
   // The moulded shell, where it fits the scan clearly better than every profile; else taken off.
-  if (moulded && (options[0].axes[0] !== 'shell' || options[0].withinT < (options[1]?.withinT ?? 0) + MOULDED_GAIN)) {
-    await takeOff(madeOf.get('shell'))
-    for (const list of [tried, options]) list.splice(list.findIndex((x) => x.axis === 'shell' || x.axes?.[0] === 'shell'), 1)
+  if (moulded && (options[0].axes[0] !== moulded.key || options[0].withinT < (options[1]?.withinT ?? 0) + moulded.gain)) {
+    await takeOff(madeOf.get(moulded.key))
+    for (const list of [tried, options]) list.splice(list.findIndex((x) => x.axis === moulded.key || x.axes?.[0] === moulded.key), 1)
     moulded = null
   }
   let freeform = null
@@ -2482,7 +2494,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     kept: pick.label,
     combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT },
     ...(beyond ? { beyond: true } : {}),
-    ...(moulded ? { moulded: { wall: moulded.wall, axis: 'xyz'[moulded.shell.i], open: moulded.shell.open, draftDeg: Math.abs(moulded.shell.leanDeg), roof: moulded.roof, ribs: moulded.ribs, words: shellWords(moulded.shell) } } : {}),
+    ...(moulded?.boxes ? { moulded: { boxes: moulded.boxes.map((b) => ({ wall: b.wall, axis: 'xyz'[b.i], open: -b.up })), words: moulded.words } } : moulded ? { moulded: { wall: moulded.wall, axis: 'xyz'[moulded.shell.i], open: moulded.shell.open, draftDeg: Math.abs(moulded.shell.leanDeg), roof: moulded.roof, ribs: moulded.ribs, words: shellWords(moulded.shell) } } : {}),
     ...(freeform ? { freeform: { axis: 'xyz'[freeform.stand.axis], at: Math.round(freeform.stand.at * 100) / 100, pieces: freeform.made.filter((m) => !m.bar).map(({ name, faces, withinT, turned }) => ({ name, ...(turned ? { turned } : { faces, withinT }) })) } } : {}),
     ...(freeform?.made.some((m) => m.bar) ? { bars: freeform.made.filter((m) => m.bar).map(({ bar }) => ({ diameter: bar.diameter, bends: bar.turns, bendRadius: bar.bendRadius, points: bar.points })) } : {}),
   }
@@ -2605,7 +2617,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
       // A level's sketch is dimensioned like any other: its slab picks its regions by a point inside each, and takes the same ones again.
       sketches: keptSketches.filter((n) => n !== 'Sketch turned'),
-      extrudes: pick.axes.filter((a) => a !== 'turned' && a !== 'shell').flatMap((a) => {
+      extrudes: pick.axes.filter((a) => a !== 'turned' && a !== 'shell' && a !== 'boxes').flatMap((a) => {
         const t = tried.find((x) => x.axis === a)
         // A stacked part's slabs follow its levels (below), not thicknesses of their own.
         if (t?.slabs) return []
@@ -2615,6 +2627,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       // A stacked part's levels as parameters, each slab between two of them: rounded to 0.01 mm, two slabs meeting at a level still meet (profile.js).
       also: pick.axes.flatMap((a) => {
         if (a === 'shell') return [shellParameters(moulded)]
+        if (a === 'boxes') return []
         const t = tried.find((x) => x.axis === a)
         return t?.slabs ? [levelParameterPlan({ axis: a[0], levels: t.levels, slabs: t.slabs })] : []
       }),

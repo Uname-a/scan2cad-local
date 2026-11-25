@@ -50,6 +50,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
     and its STL, open at 306 edges, is closed. The bent bracket: 98 → 99.7 %,
     all 7 sizes. The other six bench parts, the M12 and the fridge bracket come
     out as before.
+- **Fixed: an end the scanner did not see** is read where the walls stop all
+  round, not at a stray edge of a second pass; an edge the scan reads as both a
+  round and a bevel is built both ways and the better one kept. The bench
+  block: 8 → 11 of 11 sizes.
+- **Fixed: a thread on part of a shank** is cut on that part, in step with the
+  scan; its plain stretch stays plain. The bench bolt: 92.9 → 98.7 % of the
+  scan within ±0.1 mm, all 7 sizes.
 
 ## 0.11.1 — 2026-11-24
 

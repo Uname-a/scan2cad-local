@@ -2344,7 +2344,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const base = bases[0]
       const made = base && !signal?.aborted ? await freeformOnto({ tryCall, body: `Body ${base.axis}`, stand, T, log }) : []
       // A turned piece with its thread, where it has one: bare, it would be weighed as what it is not.
-      const threads = made.some((m) => m.turned) && !signal?.aborted ? await cutThreads({ tryCall, body: `Body ${base.axis}`, phaseOf: (t) => scan.threadPhase(t), log }) : []
+      const threads = made.some((m) => m.turned) && !signal?.aborted ? await cutThreads({ tryCall, body: `Body ${base.axis}`, log }) : []
       const now = made.length ? await scoreOf(`Body ${base.axis}`, { quiet: true }) : null
       if (made.length) log(`The base with ${made.length} piece${made.length === 1 ? '' : 's'} on it (${made.map(pieceWords).join('; ')}): ${now.withinT}% within ±${T} mm, against ${options[0].withinT}%`)
       const bars = made.filter((m) => m.bar)
@@ -2527,7 +2527,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (edged.chamfers.length) result.profile.chamfers = edged.chamfers.map(({ distance, edges }) => ({ distance, edges }))
     let threads = []
     const th = await guarded('The threads', edged.withinT, async () => {
-      threads = await cutThreads({ tryCall, body: bodyName, had: freeform?.threads ?? [], phaseOf: async (t) => (scan.read ? scan.threadPhase(t) : null), log })
+      threads = await cutThreads({ tryCall, body: bodyName, had: freeform?.threads ?? [], log })
     })
     threads = [...(freeform?.threads ?? []), ...(th.kept ? threads : [])]
     if (threads.length) result.profile.threads = threads.map(({ size, standard, internal }) => ({ size, standard, internal }))

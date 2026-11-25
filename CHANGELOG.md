@@ -7,13 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+## 0.11.4 — 2026-11-25
+
 - **A sketch on a new plane.** Features → New sketch draws on one of the part's
   planes at a height, and "Sketch here" in the Faces list on a face of the scan,
   with the scan's outline under it to draw by or to start from. What is drawn is
   added to the part or cut out of it when the part is updated.
-- **Make a feature here** takes cones and spheres too, turned about their own
-  axis.
-- **The sketch editor** makes a piece construction, or outline again.
 - **The Claude Desktop extension connects.** Claude Desktop said "Server
   disconnected" a second after starting it: the server was handed an input that
   carries nothing there. One already added keeps the fault: add it again from
@@ -24,11 +23,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   sizes.
 - **A moulded part of several hollow boxes:** the fridge bracket is an arm open
   underneath on a plate open behind, each outside and inside drafted as it
-  leans, 41 flat faces and axes in place of 116: 84 → 84.7 % within ±0.1 mm. Its angle check
-  counts more off than the slabs did (17 of 40 faces against 11 of 80).
-- **Make a feature here.** The Faces list makes a bore a hole, a boss a boss and
-  a flat face a cut, off the scan's own face.
-- **The sketch editor** draws curves through points, and construction pieces.
+  leans, 41 flat faces and axes in place of 116: 84 → 84.7 % within ±0.1 mm. Its
+  angle check counts more off than the slabs did (17 of 40 against 11 of 80).
+- **Make a feature here.** The Faces list makes a bore a hole, a boss a boss, a
+  flat face a cut, and turns a cone or a sphere about its own axis.
+- **The sketch editor** draws curves through points and construction pieces, and
+  makes a piece construction, or outline again.
 - **A slow machine's readings are waited for,** four minutes instead of 40
   seconds, and one that fails is a warning on the part.
 - **A mirrored half and a fitted roof in the CAD scripts.** A part built as half

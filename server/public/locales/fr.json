@@ -1783,6 +1783,10 @@
   "{units}, scaled to mm on opening": "{units}, converties en mm à l’ouverture",
   "Cone, {deg}° across, along {dir}": "Cône, {deg}° d’ouverture, selon {dir}",
   "Conical hole, {deg}° across, along {dir}": "Trou conique, {deg}° d’ouverture, selon {dir}",
+  "Cut the part here": "Couper la pièce ici",
+  "Make this hole": "Créer ce trou",
+  "Make this boss": "Créer ce bossage",
+  "Open the part’s features first, and wait for a change being made.": "Ouvrez d’abord les fonctions de la pièce et attendez la fin de la modification en cours.",
   "Hollow sphere R{r}": "Sphère creuse R{r}",
   "Sphere R{r}": "Sphère R{r}"
 }

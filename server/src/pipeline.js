@@ -342,7 +342,7 @@ async function runJob(job, ctx) {
     } catch (err) {
       if (err.code === 'cancelled') throw err
       refused?.(err)
-      if (!quiet) result.warnings.push(`${tool}: ${err.message}`)
+      if (!quiet || err.code === 'timeout') result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)
       return null
     }
@@ -1222,7 +1222,7 @@ export async function runEdit(job, request, ctx) {
       return await call(tool, args)
     } catch (err) {
       if (err.code === 'cancelled') throw err
-      if (!quiet) result.warnings.push(`${tool}: ${err.message}`)
+      if (!quiet || err.code === 'timeout') result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)
       return null
     }

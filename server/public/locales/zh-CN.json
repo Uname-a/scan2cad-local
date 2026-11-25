@@ -1703,6 +1703,10 @@
   "{units}, scaled to mm on opening": "{units}，打开时换算为 mm",
   "Cone, {deg}° across, along {dir}": "圆锥，锥角 {deg}°，沿 {dir}",
   "Conical hole, {deg}° across, along {dir}": "锥孔，锥角 {deg}°，沿 {dir}",
+  "Cut the part here": "在此处切割零件",
+  "Make this hole": "创建此孔",
+  "Make this boss": "创建此凸台",
+  "Open the part’s features first, and wait for a change being made.": "请先打开零件的特征，并等待正在进行的更改完成。",
   "Hollow sphere R{r}": "凹球面 R{r}",
   "Sphere R{r}": "球面 R{r}"
 }

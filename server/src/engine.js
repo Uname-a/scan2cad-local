@@ -136,6 +136,13 @@ export function emptyOut(dir, { now = Date.now(), keptMs = OUT_KEPT_MS } = {}) {
   return gone
 }
 
+/**
+ * The seconds a call is held before the engine answers that it is still at work: a change then goes on as a job (waited
+ * for), a read is given up. A read of a part's every edge takes minutes on a machine with other work, and one given up is
+ * rounds the part does not get (the bench M12 on a full processor, 25 November): held for longer than any has taken.
+ */
+export const ANSWER_S = 240
+
 export class Engine {
   constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = ENGINE_OUT_DIR, pageHost = null }) {
     this.settings = settings
@@ -216,7 +223,7 @@ export class Engine {
     this.port = port
     const transport = new StdioClientTransport({
       command: process.execPath,
-      args: [MCP_BIN, '--serve', ENGINE_DIST, '--port', String(port), '--out', this.outDir, '--answer-within', '40', '--no-update', '--tools', 'full'],
+      args: [MCP_BIN, '--serve', ENGINE_DIST, '--port', String(port), '--out', this.outDir, '--answer-within', String(ANSWER_S), '--no-update', '--tools', 'full'],
       env: {
         ...engineEnv(process.env),
         BANANA_SCAN_MCP_TOKEN: this.token,
@@ -391,7 +398,7 @@ export class Engine {
     for (;;) {
       if (signal?.aborted) throw new EngineError('cancelled', 'Cancelled')
       try {
-        let r = await this.#raw(name, args, 120000, signal)
+        let r = await this.#raw(name, args, (ANSWER_S + 60) * 1000, signal)
         if (r.isError) {
           const err = errorOf(r)
           if (!retried && (err.code === 'unavailable' || err.code === 'no_page') && PAGE_GONE.test(err.message)) {

@@ -3,6 +3,7 @@
 // flat and round, as the run read them, with the faces listed beside the view.
 
 import { $, api, detail, esc, viewer } from '../app/core.js'
+import { sendTree, tree } from '../app/tree.js'
 import { t } from '../i18n.js'
 import { openTool } from './bar.js'
 
@@ -18,6 +19,20 @@ function faceWords(f) {
   if (f.kind === 'cone') return f.side === 'bore' ? t('Conical hole, {deg}° across, along {dir}', { deg: (2 * f.halfAngle).toFixed(1), dir: along }) : t('Cone, {deg}° across, along {dir}', { deg: (2 * f.halfAngle).toFixed(1), dir: along })
   return f.side === 'bore' ? t('Bore Ø{d} along {dir}', { d: (2 * f.radius).toFixed(2), dir: along }) : t('Boss Ø{d} along {dir}', { d: (2 * f.radius).toFixed(2), dir: along })
 }
+/** The faces listed, and whose: a button on each makes it a feature of the part (ROADMAP A1). */
+let made = null
+const makeWords = (f) => (f.kind === 'plane' ? t('Cut the part here') : f.kind === 'cylinder' ? (f.side === 'bore' ? t('Make this hole') : t('Make this boss')) : '')
+$('#r-list').addEventListener('click', async (e) => {
+  const f = made?.list[Number(e.target.closest('[data-make]')?.dataset.make)]
+  if (!f || made.job !== detail?.job?.id) return
+  // The part's own features are shown, and changed, where its tree is read.
+  if (!tree?.data || tree.jobId !== made.job || tree.busy) {
+    $('#r-note').textContent = t('Open the part’s features first, and wait for a change being made.')
+    return
+  }
+  const { kind, side, axis, centre, radius, box, normal, point } = f
+  await sendTree({ edits: [{ type: 'add', kind: 'face', face: { kind, side, axis, centre, radius, box, normal, point } }] }, '#r-error')
+})
 export async function showRegions() {
   const job = detail?.job
   if (!job) return
@@ -54,6 +69,7 @@ export async function showRegions() {
   const { counts, sharePct } = labelCounts(labels, list.length)
   note.textContent = t("{pct} % of the scan's points lie on one of these faces; grey on none (rounds, freeform, edges and scatter).", { pct: sharePct })
   $('#r-list').innerHTML = list
-    .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))}</li>` : ''))
+    .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))}${makeWords(f) ? ` <button type="button" class="link" data-make="${i}">${esc(makeWords(f))}</button>` : ''}</li>` : ''))
     .join('')
+  made = { job: job.id, list }
 }

@@ -52,3 +52,43 @@ test('built on the part: a chamfer by the edge near the point, a hole into its f
   await assert.rejects(applyEdits(call, planEdits({ parameters: [], features: [] }, [{ type: 'add', kind: 'fillet', at: [0, 0, 0], size: 1 }])), /Round R1 \(by hand\) could not be built there/)
   assert.ok(calls.some(([n, a]) => n === 'reverse_feature_remove' && a.feature === 'Round R1 (by hand)'))
 })
+
+// "Make a feature here": off one of the scan's faces (facefeature.js, ROADMAP A1).
+const bore = { kind: 'cylinder', side: 'bore', axis: [0, 0, 1], centre: [10, 5, 3], radius: 3, box: { min: [7, 2, 0.2], max: [13, 8, 5.8] } }
+
+test('a face made a feature: a bore cut through the part, a boss joined at its foot, a flat face a cut', async () => {
+  const asked = []
+  const call = async (name, args) => {
+    asked.push([name, args])
+    if (name === 'reverse_body_check') return { json: { bodies: [{ name: 'Part', closed: true, solids: 1 }] } }
+    if (name === 'reverse_body_describe') return { json: { bodies: [{ bounds: { min: [-40, -25, 0], max: [40, 25, 6] } }] } }
+    if (name === 'reverse_body_probe') return { json: { points: args.points.map((p) => ({ side: p[2] < 6 ? 'inside' : 'outside' })) } }
+    return { json: { status: 'ok' } }
+  }
+  const boss = { ...bore, side: 'boss', box: { min: [7, 2, 6.1], max: [13, 8, 14] } }
+  const flat = { kind: 'plane', normal: [0, 0, 2], point: [0, 0, 5] }
+  const plan = planEdits({ parameters: [], features: [{ id: 1, name: 'Bore Ø6', kind: 'extrude' }] }, [bore, boss, flat].map((face) => ({ type: 'add', kind: 'face', face })))
+  assert.deepEqual(plan.adds.map((a) => a.name), ['Bore Ø6 (2)', 'Boss Ø6', 'Cut by a face'])
+  assert.deepEqual(await applyEdits(call, plan), ['added Bore Ø6 (2)', 'added Boss Ø6', 'added Cut by a face'])
+  const made = asked.filter(([n]) => n === 'reverse_feature_add').map(([, a]) => a.feature)
+  // Through: its wall stops 0.2 mm short of either face, and it is cut past both.
+  assert.deepEqual([made[1].op, made[1].target, made[1].extent.total], ['cut', 'Part', 8])
+  assert.deepEqual([made[0].plane.point, made[0].sketch.shapes[0].radius], [[10, 5, 3], 3])
+  // Its foot half a millimetre into the part, its top where the scan has it.
+  assert.deepEqual([made[3].op, made[3].extent.total, made[2].plane.point], ['join', 8.4, [10, 5, 9.8]])
+  assert.deepEqual([made[4].kind, made[4].keep, made[4].plane.normal], ['cutPlane', -1, [0, 0, 1]])
+})
+
+test('a face that will not build leaves nothing behind; one with no place is refused', async () => {
+  const removed = []
+  const call = async (name, args) => {
+    if (name === 'reverse_body_check') return { json: { bodies: [{ name: 'Part', closed: true, solids: 1 }] } }
+    if (name === 'reverse_feature_remove') return (removed.push(args.feature), { json: {} })
+    if (name === 'reverse_feature_add') return { json: { status: args.feature.kind === 'extrude' ? 'failed' : 'ok', error: 'no' } }
+    return { json: {} }
+  }
+  const one = (face) => planEdits({ parameters: [], features: [] }, [{ type: 'add', kind: 'face', face }])
+  await assert.rejects(applyEdits(call, one(bore)), /Bore Ø6 could not be built there: no/)
+  assert.deepEqual(removed, ['Bore Ø6', 'Bore Ø6 circle'])
+  for (const f of [null, { kind: 'cone' }, { ...bore, radius: 0 }, { ...bore, box: null }, { kind: 'plane', normal: [0, 0, 0], point: [0, 0, 0] }]) assert.throws(() => one(f), /flat face|round face/)
+})

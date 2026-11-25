@@ -7,6 +7,7 @@
 // A number driven by an expression (a parameter by name) is shown with the
 // expression and edited through the parameter, never overwritten.
 
+import { checkFace, faceFeatures, faceWord } from './facefeature.js'
 import { checkOps, opsWords, playOps } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
 
@@ -285,6 +286,16 @@ export function planEdits(tree, edits) {
           problems.push(`${f.name}: ${err.message}`)
         }
       }
+    } else if (e?.type === 'add' && e.kind === 'face') {
+      // A feature off one of the scan's faces (facefeature.js).
+      const face = checkFace(e.face)
+      if (typeof face === 'string') problems.push(face)
+      else {
+        const taken = new Set([...(tree.features ?? []).map((f) => f.name), ...adds.map((a) => a.name)])
+        let name = faceWord(face)
+        for (let k = 2; taken.has(name); k++) name = `${faceWord(face)} (${k})`
+        adds.push({ kind: 'face', face, name })
+      }
     } else if (e?.type === 'add') {
       // A feature added by hand (the results page's Add a feature): a round or chamfer on the edge through a point, a hole into the face at it.
       const at = Array.isArray(e.at) && e.at.length === 3 && e.at.every(Number.isFinite) ? e.at.map(Number) : null
@@ -344,6 +355,24 @@ export async function applyEdits(call, plan) {
     const body = bodies.find((b) => b.closed && (Number(b.solids) || 1) >= 1)?.name
     if (!body) throw new Error('The part has no closed body to add a feature to.')
     for (const a of plan.adds) {
+      if (a.kind === 'face') {
+        const bounds = (await call('reverse_body_describe', { body, edges: false })).json?.bodies?.[0]?.bounds
+        const inside = async (points) => (await call('reverse_body_probe', { points, bodies: [body] }).catch(() => null))?.json?.points?.map((p) => p.side === 'inside') ?? null
+        const made = []
+        try {
+          for (const feature of await faceFeatures(a.face, { body, bounds, name: a.name, inside })) {
+            const r = await call('reverse_feature_add', { feature, detail: 'none' })
+            made.push(feature.name)
+            if ((r.json?.status ?? 'ok') !== 'ok') throw new Error(r.json?.error ?? 'the kernel refused it')
+          }
+        } catch (err) {
+          if (err.code === 'cancelled') throw err
+          for (const feature of made.reverse()) await call('reverse_feature_remove', { feature, detail: 'none' }).catch(() => {})
+          throw new Error(`${a.name} could not be built there: ${err.message}`, { cause: err })
+        }
+        done.push(`added ${a.name}`)
+        continue
+      }
       let feature
       if (a.kind === 'hole') {
         const faces = (await call('reverse_body_describe', { body, edges: false, where: { kind: 'plane' } })).json?.bodies?.flatMap((b) => b.faceList ?? [])

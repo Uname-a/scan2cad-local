@@ -24,7 +24,7 @@ import { applyEdits, brokenBy, brokenWords, planEdits, readModel } from './model
 import { closedSolid, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
 import { measureLiveApart } from './scanwork.js'
-import { checkPlane, freeName, makeNewSketch } from './newsketch.js'
+import { checkPlane, enginePlane, freeName, makeNewSketch, UNDER } from './newsketch.js'
 import { checkOps, followed, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
 
@@ -252,6 +252,11 @@ export class LiveTry {
     const { call } = this.#calls(s)
     if (offset !== null && !Number.isFinite(offset)) throw new LiveError('bad', 'The cut needs its height.')
     const cut = async (at) => ({ offset: at, chains: await scanCut(call, s.sheet.plane, at) })
+    // A new sketch has nothing for the cut to follow: what lies just under its plane is what there is to draw by.
+    if (offset === null && s.sheet.ref.fresh) {
+      const under = await cut(-enginePlane(s.sheet.ref.fresh).way * UNDER)
+      return under.chains.length ? under : await cut(0)
+    }
     const on = await cut(offset ?? 0)
     if (offset !== null) return on
     let best = { ...on, follows: followed(s.sheet.pieces, on.chains) }

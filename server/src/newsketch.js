@@ -16,7 +16,7 @@ const r4 = (v) => Number(v.toFixed(4)) + 0
 /** A face this near square to an axis is on that axis' plane, degrees. */
 const SQUARE_DEG = 0.5
 /** The scan's outline under a face is read this far into the part, mm: on the face itself the cut runs along its scatter. */
-const UNDER = 0.4
+export const UNDER = 0.4
 /** A boss starts this far in the part, and a cut this far out of it, mm: a face read a hair off the part's would leave a gap or a skin. */
 const ROOT = 0.3
 export const MAX_NEW = 20

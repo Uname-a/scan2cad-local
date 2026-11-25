@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A sketch on a new plane.** Features → New sketch draws on one of the part's
+  planes at a height, and "Sketch here" in the Faces list on a face of the scan,
+  with the scan's outline under it to draw by or to start from. What is drawn is
+  added to the part or cut out of it when the part is updated.
+- **Make a feature here** takes cones and spheres too, turned about their own
+  axis.
+- **The sketch editor** makes a piece construction, or outline again.
 - **The Claude Desktop extension connects.** Claude Desktop said "Server
   disconnected" a second after starting it: the server was handed an input that
   carries nothing there. One already added keeps the fault: add it again from

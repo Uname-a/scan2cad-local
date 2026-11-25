@@ -44,7 +44,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   the AI model's brief; the 3D view's Faces tool colours each scan point by
   its face. The bench plate: 96 % of its points on a face. Cones and
   spheres are classes of their own since 24 November. "Make a feature here" since 25
-  November (facefeature.js). Still open: freeform as one.
+  November (facefeature.js): holes, bosses, cuts, cones, spheres and a sketch. Still
+  open: freeform as one.
 - **A2 · Patterns and mirror as features · Both · M · P1.** 0.10.0 names hole
   patterns in the report; build them as one hole and a pattern feature, its
   count and pitch as parameters (Revo Design Pro, Design X). The same for a
@@ -254,8 +255,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   Banana Scan with the features above held back, 20–100 ms each, played again
   in the same order when the part is updated. Pinned at Banana
   Scan 5ed1670, where a moved piece stays where it was put. Curves drawn
-  through points and construction pieces since 25 November. Not yet: sketches
-  on new planes.
+  through points, construction pieces and sketches on new planes or on a face
+  of the scan (newsketch.js) since 25 November.
 - **C5 · Versions of a part · Both · M · P2.** Every change kept as a version:
   a list, back to any, two side by side (the compare view exists for runs).
   **Done (23 November):** kept before each change and each build (versions.js),

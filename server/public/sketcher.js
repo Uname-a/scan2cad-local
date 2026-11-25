@@ -537,7 +537,7 @@ function show() {
   const only = new Set(s.picked.map((x) => x.piece))
   const { n, within } = cutShare(s.read, s.mine, s.T)
   const facts = [
-    n ? t('{pct} % of the scan’s cut here is within ±{T} mm of the sketch.', { pct: num(Math.round((1000 * within) / n) / 10), T: s.T }) : t('The scan is not cut here: change the height of the cut.'),
+    n ? t('{pct} % of the scan’s cut here is within ±{T} mm of the sketch.', { pct: num(Math.round((1000 * within) / n) / 10), T: s.T }) : s.about && s.cut?.chains?.length ? '' : t('The scan is not cut here: change the height of the cut.'),
     tn(sheet.regions, '{n} closed region.', '{n} closed regions.'),
     sheet.open ? tn(sheet.open, 'The outline is open at {n} place.', 'The outline is open at {n} places.') : '',
     sheet.loose?.length ? tn(sheet.loose.length, '{n} piece can still move.', '{n} pieces can still move.') : '',

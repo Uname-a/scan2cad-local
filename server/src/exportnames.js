@@ -2,14 +2,16 @@
 // Export choices (AUDIT F14): the STEP, STL and 3MF named by a pattern, and an
 // STL in inches beside the one in millimetres.
 //
-// Not here, and why: Banana Scan's STEP export (reverse_export_step) writes
-// millimetres as AP214 and takes no choice of either, though its CAD kernel
-// (occt-wasm 5.17, exportStepWithOptions) can write inches and AP203 or AP242.
-// A STEP file says its unit, so a CAD program set to inches opens the
-// millimetre STEP at its true size.
+// The STEP is AP214, or AP242 where Settings asks for it. Not in inches:
+// Banana Scan's export writes millimetres, its mending of the file works in
+// them, and a STEP file says its unit, so a CAD program set to inches opens
+// the millimetre STEP at its true size.
 
 import fs from 'node:fs'
 import path from 'node:path'
+
+/** What the STEP export is asked for: AP242 where Settings says so; AP214 is the engine's own, and not said. */
+export const stepSchema = (choice) => (choice === 'AP242' ? { schema: 'AP242' } : {})
 
 /** The words a naming pattern may hold. */
 export const NAME_TOKENS = ['name', 'date', 'id', 'preset']

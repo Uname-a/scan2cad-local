@@ -324,6 +324,7 @@ export function fillSettings(s) {
   costSource()
   $('#p-names').value = s.pipeline.fileNames ?? '{name}'
   $('#p-inches').checked = s.pipeline.exportStlInches === true
+  $('#p-step').value = s.pipeline.stepSchema ?? 'AP214'
   namesExample()
   refreshCost(true)
 }
@@ -337,6 +338,7 @@ export function settingsPatch(patch) {
   patch.prices = pricesWith(patch.llm.provider, $('#s-model').value.trim())
   patch.pipeline.fileNames = $('#p-names').value.trim() || '{name}'
   patch.pipeline.exportStlInches = $('#p-inches').checked
+  patch.pipeline.stepSchema = $('#p-step').value
   costAt = 0 // asked again on the next refresh: the limits may have changed
   return patch
 }

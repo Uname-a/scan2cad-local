@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { dropRenamed, outputBase, stlInches } from '../src/exportnames.js'
+import { dropRenamed, outputBase, stepSchema, stlInches } from '../src/exportnames.js'
+import { DEFAULTS, checkValues } from '../src/settings.js'
 
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-names-'))
 const job = { id: '20261117-101500-abc123', name: 'Bracket left.stl', preset: 'Alu 6061' }
@@ -52,4 +53,10 @@ test('files of an earlier name go when the pattern changed; the new ones and oth
   for (const f of ['old.step', 'old.stl', 'new.step', 'new.stl', 'part_REPORT.md']) fs.writeFileSync(path.join(dir, f), 'x')
   dropRenamed(dir, ['old.step', 'old.stl', 'new.stl', null, '../outside.txt'], ['new.step', 'new.stl', false])
   assert.deepEqual(fs.readdirSync(dir).sort(), ['new.step', 'new.stl', 'part_REPORT.md'])
+})
+
+test('the STEP is AP214 unless AP242 is asked for; a setting that is neither is AP214', () => {
+  assert.deepEqual([stepSchema('AP242'), stepSchema('AP214'), stepSchema(undefined)], [{ schema: 'AP242' }, {}, {}])
+  const kept = (v) => checkValues({ ...structuredClone(DEFAULTS), pipeline: { ...DEFAULTS.pipeline, stepSchema: v } }).pipeline.stepSchema
+  assert.deepEqual(['AP242', 'AP203', 5].map(kept), ['AP242', 'AP214', 'AP214'])
 })

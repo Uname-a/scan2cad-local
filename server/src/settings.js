@@ -62,6 +62,8 @@ export const DEFAULTS = {
     fileNames: '{name}',
     /** An STL in inches beside the one in millimetres (pipeline.js stlInches), for a program that reads an STL as inches. */
     exportStlInches: false,
+    /** The STEP's application protocol: AP214, which everything reads, or AP242, which newer CAD systems ask for (exportnames.js stepSchema). */
+    stepSchema: 'AP214',
     /** New scans ticked for the person's own AI agent (external.js) under "Details for the next scan"; each scan can say otherwise. */
     ownAgent: false,
     /** The AI model starts from the built-in route's part, built first at no cost, rather than from an empty tree (pipeline.js seedFromRoute). */
@@ -159,6 +161,7 @@ const CHOICES = {
   // Closing the desktop app's window while the inbox is on (PLAN UX-8): ask, keep running in the tray, or quit.
   'ui.onClose': ['ask', 'tray', 'quit'],
   'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet'],
+  'pipeline.stepSchema': ['AP214', 'AP242'],
   'updates.channel': ['stable', 'beta'],
 }
 /** The settings that are text of a set form, or a set length at most. */

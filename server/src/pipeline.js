@@ -62,7 +62,7 @@ import { detectHardware } from './hardware.js'
 import { prepareLocalModel } from './localModels.js'
 import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model.js'
 import { languageOf, languageName } from './locale.js'
-import { dropRenamed, outputBase, stlInches } from './exportnames.js'
+import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
 
 const AXES = [
@@ -1006,7 +1006,7 @@ ${resumeNote(resume)}` : opening}`
     log,
     stage,
     exportStl: s.pipeline.exportStl,
-    printOptions: { export3mf: s.pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: s.pipeline.printClearanceMm ?? 0.15, stlInches: s.pipeline.exportStlInches === true },
+    printOptions: { export3mf: s.pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: s.pipeline.printClearanceMm ?? 0.15, stlInches: s.pipeline.exportStlInches === true, stepSchema: s.pipeline.stepSchema },
     cad: outputBase(s.pipeline.fileNames, job, base),
     purpose: job.purpose,
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
@@ -1335,7 +1335,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
 }
 
 /**
@@ -1400,12 +1400,12 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
     // The files in the scan's own coordinates when asked (scanframe.js): the bodies moved there for the exports alone.
     const bodies = [...new Set((result.bodyCheck ?? []).map((b) => b.name).filter(Boolean))]
     const writeFiles = async () => {
-      const step = await call('reverse_export_step', { path: stepFile, verify: true, ...only(pc?.piece) })
+      const step = await call('reverse_export_step', { path: stepFile, verify: true, ...stepSchema(printOptions.stepSchema), ...only(pc?.piece) })
       result.step = { file: path.basename(stepFile), verify: step.json?.verify ?? step.json?.readBack ?? null }
       let ws = null
       if (pc) {
         // The whole part beside the piece, as built before it was cut.
-        ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${cad}_whole.step`), ...only(pc.whole) })
+        ws = await tryCall('reverse_export_step', { path: path.join(outDir, `${cad}_whole.step`), ...stepSchema(printOptions.stepSchema), ...only(pc.whole) })
       }
       // The printable files: threads loosened by the print clearance for them alone (printable.js).
       const printing = { export3mf: true, clearanceMm: 0.15, ...printOptions }

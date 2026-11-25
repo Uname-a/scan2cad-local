@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The Claude Desktop extension connects.** Claude Desktop said "Server
+  disconnected" a second after starting it: the server was handed an input that
+  carries nothing there. One already added keeps the fault: add it again from
+  Settings → AI model.
 - **A mirrored half and a fitted roof in the CAD scripts.** A part built as half
   and its mirror is cut and mirrored there too, and a roof fitted to the scan is
   the same surface, to 0.5 µm. A domed cover is rebuilt with nothing left out:

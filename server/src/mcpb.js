@@ -6,15 +6,20 @@
 // The bundle holds no copy of the app. Its entry is a few lines of Node, run
 // by the Node Claude Desktop carries, that start this install's own MCP
 // server (external.js mcpSetup: the launcher beside the desktop app, or Node
-// and bin/scan2cad-mcp.mjs) with stdio passed straight through. So it is
+// and bin/scan2cad-mcp.mjs) and carry stdio between the two. So it is
 // written for this install, and made again from Settings after a move.
+//
+// Claude Desktop runs the entry in an Electron utility process: process.stdin
+// and process.stdout there are its own streams over a message port, and the
+// real handles carry nothing. A server that inherits those reads an empty
+// stdin and stops at once, so it gets pipes and the entry copies.
 
 import { zipFiles } from './zip.js'
 
-/** The entry's source: start the command, stdio through, its exit ours. */
+/** The entry's source: start the command, stdio copied both ways, its exit ours. */
 export function proxySource({ command, args = [] }) {
   return [
-    '// Scan2CAD Local: starts the MCP server of the install this extension was made for, stdio passed through.',
+    '// Scan2CAD Local: starts the MCP server of the install this extension was made for, stdio copied both ways.',
     "'use strict'",
     "const { spawn } = require('node:child_process')",
     `const COMMAND = ${JSON.stringify(command)}`,
@@ -22,12 +27,22 @@ export function proxySource({ command, args = [] }) {
     // A .cmd or .bat runs only through the shell on Windows; its path quoted for the spaces in Program Files.
     "const viaShell = process.platform === 'win32' && /\\.(cmd|bat)$/i.test(COMMAND)",
     'const q = (s) => (/[\\s"&()^]/.test(s) ? `"${s.replace(/"/g, \'""\')}"` : s)',
-    'const child = viaShell ? spawn(q(COMMAND), ARGS.map(q), { stdio: \'inherit\', shell: true, windowsHide: true }) : spawn(COMMAND, ARGS, { stdio: \'inherit\', windowsHide: true })',
+    "const opts = { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }",
+    'const child = viaShell ? spawn(q(COMMAND), ARGS.map(q), { ...opts, shell: true }) : spawn(COMMAND, ARGS, opts)',
+    'let failed = false',
     "child.on('error', (err) => {",
-    "  process.stderr.write('Scan2CAD Local could not be started (' + COMMAND + '): ' + err.message + '. Make the extension again in Scan2CAD Local, Settings > AI model.\\n')",
-    '  process.exit(1)',
+    '  failed = true',
+    "  process.stderr.write('Scan2CAD Local could not be started (' + COMMAND + '): ' + err.message + '. Make the extension again in Scan2CAD Local, Settings > AI model.\\n', () => process.exit(1))",
     '})',
-    "child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))",
+    // The server gone with a message still on its way to it: its exit says so.
+    "child.stdin.on('error', () => {})",
+    'process.stdin.pipe(child.stdin)',
+    'child.stdout.pipe(process.stdout, { end: false })',
+    'child.stderr.pipe(process.stderr, { end: false })',
+    // 'close', not 'exit': all the server wrote has been read by then, and goes out before we do.
+    "child.on('close', (code, signal) => {",
+    "  if (!failed) process.stdout.write('', () => process.exit(code ?? (signal ? 1 : 0)))",
+    '})',
     "for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig))",
     '',
   ].join('\n')

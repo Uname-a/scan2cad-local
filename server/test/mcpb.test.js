@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Scan2CAD Local as a Claude Desktop extension (mcpb.js): the bundle's zip and
-// manifest, and its entry passing stdio straight through to the server it starts.
+// manifest, and its entry carrying stdio to and from the server it starts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -35,7 +35,7 @@ function runProxy(dir, input) {
     let err = ''
     child.stdout.on('data', (d) => (out += d))
     child.stderr.on('data', (d) => (err += d))
-    child.on('exit', (code) => resolve({ out, err, code }))
+    child.on('close', (code) => resolve({ out, err, code }))
     child.stdin.end(input)
   })
 }
@@ -54,7 +54,53 @@ test('the bundle: a zip with the manifest at its root and the entry it names', (
   assert.throws(() => makeBundle({ command: '' }), /No MCP server/)
 })
 
-test('the entry passes stdin and stdout straight through, and the exit code back', async () => {
+// Claude Desktop's nodeHost.js, in short: the real handles carry nothing;
+// stdin's methods and the writes are replaced by ones over a message port.
+const HOST = `
+const { Readable } = require('node:stream')
+const input = new Readable({ read() {} })
+for (const k of ['read', 'push', 'pause', 'resume', 'pipe', 'unpipe', 'on', 'once', 'removeListener', 'setEncoding', 'destroy']) process.stdin[k] = input[k].bind(input)
+const take = (type) => (chunk, enc, cb) => {
+  if (chunk.length) process.send({ type, content: String(chunk) })
+  const done = typeof enc === 'function' ? enc : cb
+  if (done) process.nextTick(done)
+  return true
+}
+process.stdout.write = take('stdout')
+process.stderr.write = take('stderr')
+process.on('message', (m) => input.push(m + String.fromCharCode(10)))
+import(require('node:url').pathToFileURL(process.argv[2]).href)
+`
+
+test('the entry works where stdio is only JavaScript streams, as in Claude Desktop', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcpb-'))
+  try {
+    fs.mkdirSync(path.join(dir, 'server'))
+    const entry = path.join(dir, 'server', 'index.cjs')
+    const answer = "process.stdin.on('data', (d) => { process.stderr.write('heard'); process.stdout.write('answer to ' + d) })"
+    fs.writeFileSync(entry, proxySource({ command: process.execPath, args: ['-e', answer] }))
+    fs.writeFileSync(path.join(dir, 'host.cjs'), HOST)
+    const got = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [path.join(dir, 'host.cjs'), entry], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+      const out = { stdout: '', stderr: '' }
+      const timer = setTimeout(() => child.kill(), 10000)
+      child.on('message', (m) => {
+        out[m.type] += m.content
+        if (out.stdout.endsWith('\n') && out.stderr) child.kill()
+      })
+      child.on('exit', () => {
+        clearTimeout(timer)
+        resolve(out)
+      })
+      child.send('{"id":0,"method":"initialize"}')
+    })
+    assert.deepEqual(got, { stdout: 'answer to {"id":0,"method":"initialize"}\n', stderr: 'heard' })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('the entry carries stdin and stdout through, and the exit code back', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcpb-'))
   try {
     fs.mkdirSync(path.join(dir, 'server'))

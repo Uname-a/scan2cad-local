@@ -24,6 +24,10 @@ export const MIN_AREA = 2
 const ON_PLANE = 0.005
 /** How near its cylinder: a round face is read off its tessellation, a chord's depth off the true surface. */
 const ON_CYLINDER = 0.05
+/** How near another face a reading must lie to be on the edge between the two, mm: read across the corner, not on the face. */
+const ON_EDGE = 0.05
+/** Two faces nearer in direction than this make no edge to speak of (a cosine). */
+const SAME_FACE = 0.999
 const MIN_READINGS = 12
 /** The most a slope may be in doubt (one standard error, degrees) and still be read. */
 const MAX_SE_DEG = 0.2
@@ -163,6 +167,22 @@ export function robustFit(rows, ys) {
  */
 export function measureElements(elements, readings, { T = 0.1 } = {}) {
   const { positions: P, values: V, count } = readings
+  // On an edge between two faces the part's samples are both faces', and the scan, which rounds a corner off, reads a
+  // tenth of a millimetre from them where it is a hair from either face: on a face three millimetres wide that is a tilt
+  // of a degree the face does not have. Such readings speak for neither.
+  const onEdge = (others, x, y, z) => {
+    for (const { point: q, dir: d, kind, radius } of others) {
+      const wx = x - q[0]
+      const wy = y - q[1]
+      const wz = z - q[2]
+      const t = wx * d[0] + wy * d[1] + wz * d[2]
+      if (kind === 'plane') {
+        if (t < ON_EDGE && t > -ON_EDGE) return true
+      } else if (Math.abs(Math.sqrt(Math.max(0, wx * wx + wy * wy + wz * wz - t * t)) - radius) < ON_EDGE) return true
+    }
+    return false
+  }
+  const meeting = (e) => elements.filter((o) => o !== e && !(o.kind === e.kind && Math.abs(dot(o.dir, e.dir)) > SAME_FACE && (e.kind === 'plane' || Math.abs(o.radius - e.radius) < ON_EDGE)))
   // Readings further off than this are another surface's scan, not this face's.
   const cap = Math.max(1, 5 * T)
   // The scan under a face further off its own best plane than this (rms) is another shape — a round the part squares
@@ -171,6 +191,7 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
   for (const e of elements) {
     const rows = []
     const ys = []
+    const others = meeting(e)
     let near = 0
     if (e.kind === 'plane') {
       const n = e.dir
@@ -184,6 +205,7 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
         near++
         const d = V[i]
         if (!Number.isFinite(d) || Math.abs(d) > cap) continue
+        if (onEdge(others, P[3 * i], P[3 * i + 1], P[3 * i + 2])) continue
         rows.push([x * u[0] + y * u[1] + z * u[2], x * v[0] + y * v[1] + z * v[2], 1])
         ys.push(d)
       }
@@ -221,6 +243,7 @@ export function measureElements(elements, readings, { T = 0.1 } = {}) {
         near++
         const d = V[i]
         if (!Number.isFinite(d) || Math.abs(d) > cap) continue
+        if (onEdge(others, P[3 * i], P[3 * i + 1], P[3 * i + 2])) continue
         const c = dot(r, e1) / rl
         const s = dot(r, e2) / rl
         rows.push([1, c, s, t * c, t * s])

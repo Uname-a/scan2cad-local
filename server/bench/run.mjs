@@ -61,6 +61,9 @@ function client(port, token) {
   const base = `http://127.0.0.1:${port}`
   const headers = token ? { 'x-scan2cad-token': token } : {}
   const call = async (p, opt = {}) => {
+    // A part's scoring holds this thread for longer than the app keeps an idle connection: the close it sent meanwhile is
+    // read first, or the next request goes out on a connection that is gone (ECONNRESET), and a POST is not sent twice.
+    await new Promise((res) => setTimeout(res, 50))
     // A request the app drops (a file read as a finishing job writes it) is tried again, a few times.
     let r
     for (let attempt = 1; ; attempt++) {

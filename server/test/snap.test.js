@@ -29,6 +29,19 @@ test('a relation the snaps before it already say is left out: two lines each on 
   assert.deepEqual(picks.map((c) => `${c.kind}:${c.pieces}`), ['horizontal:1', 'horizontal:2', 'parallel:3,4', 'parallel:4,5', 'perpendicular:5,1'])
 })
 
+test('a short side a degree off is snapped where its end hardly moves; a long one, a standard angle, or one further off is not', () => {
+  const lengths = new Map([[1, 3], [2, 50], [3, 2], [4, 3]])
+  const of = (c) => snapPicks([c], { lengths }).length
+  assert.equal(of(cand('vertical', [1], 1.337)), 1, '3 mm at 1.337°: 0.07 mm')
+  assert.equal(of(cand('vertical', [2], 1.337)), 0, '50 mm: 1.17 mm')
+  assert.equal(of(cand('vertical', [1], 1.8)), 0, '0.094 mm')
+  assert.equal(of(cand('parallel', [1, 2], 1.2)), 1, 'the shorter of the two turns')
+  assert.equal(of(cand('angle', [3, 4], 1, { nominal: 45 })), 0)
+  assert.equal(of(cand('vertical', [3], 2.1)), 0)
+  assert.equal(of(cand('vertical', [9], 1)), 0, 'a piece that is no line')
+  assert.equal(snapPicks([cand('vertical', [1], 1.337)]).length, 0, 'no lengths given: ±0.5°')
+})
+
 test('the snaps said: how many, of what, by how much', () => {
   const s = snapSummary([
     { words: 'on the part’s axes', offDeg: 0.098, movedMm: 0.012 },
@@ -92,7 +105,7 @@ test('a snap the sketch already implies is not added: a line held level by the f
 })
 
 test('nothing to snap: no edit at all', async () => {
-  const e = engine({ candidates: [cand('vertical', [2], 2)], moves: {} })
+  const e = engine({ candidates: [cand('vertical', [2], 2.5)], moves: {} })
   assert.deepEqual(await snapSketch({ sketch: 'Sketch x', T: 0.1, tryCall: e.tryCall }), { snaps: [], refused: [], untried: 0 })
   assert.equal(e.calls.length, 1)
 })

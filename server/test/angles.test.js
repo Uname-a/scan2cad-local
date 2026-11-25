@@ -271,3 +271,18 @@ test('the pairs within the limit: each plane or axis listed once a relation, wit
   assert.equal(new Set(ids).size, ids.length, JSON.stringify(a.pairList.map((p) => `${p.a.id}-${p.b.id} ${p.offDeg}`)))
   assert.equal(a.pairList[0].offDeg, 0.25, 'the two 45° faces, 0.15° and 0.1° off, are 0.25° off square')
 })
+
+test('readings on an edge between two faces speak for neither: a narrow face the scan agrees with is not tilted by its rounded corner', () => {
+  // A face 3 mm wide, the scan on it to a hair, and the samples on the edge it shares with the side below reading 0.1 off.
+  const face = planeSamples({ o: [0, 0, 0], eu: [50, 0, 0], ev: [0, 3, 0], n: [0, 0, 1], nu: 100, nv: 12, noise: 0.003 })
+  const edge = Array.from({ length: 200 }, (_, i) => ({ p: [i / 4, 0, 0], value: 0.1 }))
+  const top = { id: 'P1', kind: 'plane', dir: [0, 0, 1], point: [25, 1.5, 0], at: [25, 1.5, 0], area: 150, faces: [{ body: 'B', index: 1 }], features: [] }
+  const side = { id: 'P2', kind: 'plane', dir: [0, -1, 0], point: [25, 0, -5], at: [25, 0, -5], area: 500, faces: [{ body: 'B', index: 2 }], features: [] }
+  const tilt = (elements) => angleCheck(elements.map((e) => ({ ...e })), readingsOf([...face, ...edge])).elements.find((e) => e.id === 'P1')?.tiltDeg
+  assert.ok(tilt([top]) > 0.5, `${tilt([top])}: with the edge's, it would read off`)
+  assert.ok(tilt([top, side]) < 0.1, `${tilt([top, side])}`)
+  // A face truly tilted still reads so.
+  const leans = planeSamples({ o: [0, 0, 0], eu: [50, 0, 0], ev: [0, 3, 0], n: [0, 0, 1], nu: 100, nv: 12, ns: unit([0, Math.sin(1.2 * RAD), Math.cos(1.2 * RAD)]), q0: [25, 1.5, 0] })
+  const got = angleCheck([{ ...top }, { ...side }], readingsOf([...leans, ...edge])).elements.find((e) => e.id === 'P1').tiltDeg
+  assert.ok(Math.abs(got - 1.2) < 0.1, `${got}`)
+})

@@ -9,7 +9,7 @@
 // that would move the outline more than T off where the scan put it, or
 // leave its pieces further off their points than T, is taken back and said.
 
-import { SNAP_DEG, compareScore, snapPicks, snapWords } from './profile.js'
+import { SNAP_DEG, SNAP_SHORT_DEG, compareScore, snapPicks, snapWords } from './profile.js'
 
 const round = (x, d = 4) => Math.round(x * 10 ** d) / 10 ** d
 
@@ -30,11 +30,12 @@ function editOutcome(json) {
  * pieces, offDeg, nominal?, movedMm }], refused: [{ …, why }], untried }.
  */
 export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG }) {
-  const read = (await tryCall('reverse_sketch_candidates', { sketch, net: { angleDeg: maxDeg, mm: 0.001 }, limit: 400 }, { quiet: true }))?.json
+  const read = (await tryCall('reverse_sketch_candidates', { sketch, net: { angleDeg: Math.max(maxDeg, SNAP_SHORT_DEG), mm: 0.001 }, limit: 400 }, { quiet: true }))?.json
   // The relations it holds already: a snap they imply is not added again.
-  if (!snapPicks(read?.candidates, { maxDeg }).length) return { snaps: [], refused: [], untried: 0 }
+  if (!snapPicks(read?.candidates, { maxDeg: Math.max(maxDeg, SNAP_SHORT_DEG) }).length) return { snaps: [], refused: [], untried: 0 }
   const listed = (await tryCall('reverse_feature_list', { feature: sketch, detail: 'full' }, { quiet: true }))?.json?.sketch
-  const picks = snapPicks(read?.candidates, { maxDeg, held: listed?.constraints })
+  const lengths = new Map((listed?.entities ?? []).filter((e) => e.kind === 'line' && Array.isArray(e.a) && Array.isArray(e.b)).map((e) => [e.id, Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1])]))
+  const picks = snapPicks(read?.candidates, { maxDeg, held: listed?.constraints, lengths })
   if (!picks.length) return { snaps: [], refused: [], untried: 0 }
   let edits = snapEdits((listed?.entities ?? []).filter((e) => !e.construction).length)
   let untried = 0

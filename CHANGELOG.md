@@ -7,6 +7,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+## 0.11.2 — 2026-11-24
+
 - **Round bars bent in any planes.** A hook or a handle standing on a flat face
   is swept along its centreline whichever ways it bends, both its feet in the
   part where it has two. A made plate with a Ø6 bar bent in two planes: 90.7 →

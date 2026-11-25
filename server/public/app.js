@@ -14,7 +14,7 @@ import { offerWhatsNew } from './app/guide.js'
 import { refresh, renderHeader, renderSetup } from './app/header.js'
 import { setLevel } from './app/level.js'
 import { openSettings } from './app/settings.js'
-import { sketchEdits, trackChanges, treeEdits } from './app/tree.js'
+import { editsWithNew, keepNew, sketchEdits, trackChanges, treeEdits } from './app/tree.js'
 import { showPurpose } from './app/upload.js'
 import { applyMouseStyle } from './app/view.js'
 import { initCalibration } from './calibration.js'
@@ -66,9 +66,10 @@ initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, cha
 initSketcher({
   api,
   ask,
-  editsWith: (sketch, ops) => [...treeEdits().filter((e) => e.sketch !== sketch), ...(ops.length ? [{ type: 'sketch', sketch, ops }] : [])],
-  keep: (sketch, ops) => {
-    if (ops.length) sketchEdits.set(sketch, ops)
+  editsWith: (sketch, ops, about) => about ? editsWithNew(about, ops) : [...treeEdits().filter((e) => e.sketch !== sketch), ...(ops.length ? [{ type: 'sketch', sketch, ops }] : [])],
+  keep: (sketch, ops, about) => {
+    if (about) keepNew(about, ops)
+    else if (ops.length) sketchEdits.set(sketch, ops)
     else sketchEdits.delete(sketch)
   },
   closed: () => {

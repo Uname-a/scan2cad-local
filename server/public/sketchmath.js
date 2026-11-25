@@ -411,6 +411,22 @@ export function carried(e, d) {
 }
 
 /** What a piece's `set` is to be where it now lies. */
+/**
+ * Pieces as construction, or as outline again: each taken out and drawn again as the other, which is how the engine has it
+ * changed; what held them goes with them, their ends meet again where they met.
+ */
+export function constructionStep(pieces) {
+  const free = pieces.filter((e) => e && !e.projected && e.kind !== 'point')
+  if (!free.length) return null
+  const to = !free.every((e) => e.construction)
+  const drawn = (e) => {
+    const of = { line: ['a', 'b'], arc: ['c', 'r', 'start', 'sweep'], circle: ['c', 'r'], spline: ['pts', 'closed', 'startDir', 'endDir'] }[e.kind]
+    return { kind: e.kind, ...Object.fromEntries(of.filter((k) => e[k] !== undefined).map((k) => [k, e[k]])), ...(to ? { construction: true } : {}) }
+  }
+  const changed = free.filter((e) => Boolean(e.construction) !== to)
+  return { remove: { pieces: changed.map((e) => e.id) }, add: { entities: changed.map(drawn) } }
+}
+
 export function setOf(e) {
   if (e.kind === 'line') return { a: e.a, b: e.b }
   if (e.kind === 'point') return { p: e.p }

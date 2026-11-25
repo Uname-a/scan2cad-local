@@ -261,6 +261,9 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 /* Features → Add a feature: one row, wrapping on a narrow window. */
 .add-feature { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); margin-bottom: var(--s2); }
 .add-feature select { width: auto; }
+.new-sketches { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: 6px; }
+.new-sketches li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); }
+.new-sketches select { width: auto; }
 /* Simple: an engineer's tool opened from "More tools" shows its button until it is closed (tools/bar.js borrowTool). */
 body[data-level="simple"] .vtools [data-tool].borrowed:not([hidden]) { display: inline-flex !important; }
 /* A part the built-in route made that fits well: said, with "Improve with an AI model", without a warning's colour. */

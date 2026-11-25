@@ -18,6 +18,38 @@ export let tree = null // { key, jobId, data }
 const KIND_WORDS = { boolean: mark('combine'), extract: mark('block'), cutPlane: mark('cut'), deleteFace: mark('delete face'), moveFace: mark('move face'), moveBody: mark('move body'), offsetBody: mark('offset'), network: mark('freeform') }
 /** The sketches changed in the sketch editor and not yet made: their steps, by the sketch's id. */
 export const sketchEdits = new Map()
+/** Sketches on new planes, drawn and not yet made: [{ id, plane, ops, extrude: { op, depth }, words }] (newsketch.js). */
+export const newSketches = []
+let newId = 0
+const newSketchEdit = ({ plane, ops, extrude }) => ({ type: 'newsketch', plane, ops, extrude })
+/** A new sketch opened in the editor: one drawn already, or on a plane. */
+export function drawNew(of) {
+  if (!tree?.data || tree.busy) return
+  const n = of.id ? of : { id: ++newId, ops: [], extrude: { op: 'join', depth: 5 }, ...of }
+  openSketch({ job: tree.jobId, sketch: { new: n.plane, id: n.id }, name: n.words, T: detail?.result?.tolerance?.T ?? 0.1, ops: n.ops, about: n })
+}
+/** What the editor leaves with: kept with the part's other changes, or let go where nothing was drawn. */
+export function keepNew(n, ops) {
+  const at = newSketches.findIndex((x) => x.id === n.id)
+  if (!ops.length && !n.plane.scan) {
+    if (at >= 0) newSketches.splice(at, 1)
+    return
+  }
+  const kept = { ...n, ops }
+  if (at >= 0) newSketches[at] = kept
+  else newSketches.push(kept)
+}
+/** The edits with a new sketch as it stands in the editor. */
+export const editsWithNew = (n, ops) => [...treeEdits().filter((e) => !(e.type === 'newsketch' && e.plane === n.plane)), newSketchEdit({ ...n, ops })]
+function renderNew() {
+  const busy = Boolean(tree?.busy)
+  $('#tn-draw').disabled = busy
+  $('#tn-list').innerHTML = newSketches
+    .map(
+      (n) => `<li data-new="${n.id}"><span class="fname">${esc(n.words)}</span> <select data-new-op aria-label="${esc(t('What is made of it'))}"${busy ? ' disabled' : ''}><option value="join"${n.extrude.op === 'join' ? ' selected' : ''}>${esc(t('Add'))}</option><option value="cut"${n.extrude.op === 'cut' ? ' selected' : ''}>${esc(t('Cut'))}</option></select> <input type="number" class="num" min="0.05" step="0.5" data-new-depth value="${n.extrude.depth}" aria-label="${esc(t('Depth'))}"${busy ? ' disabled' : ''}> mm <span class="pill">${esc(tn(n.ops.length, '{n} change in the sketch', '{n} changes in the sketch'))}</span> <button type="button" class="small ghost" data-new-open${busy ? ' disabled' : ''}>${esc(t('Edit the sketch'))}</button><button type="button" class="link" data-new-gone${busy ? ' disabled' : ''}>${esc(t('Take out'))}</button></li>`,
+    )
+    .join('')
+}
 
 function fieldInput({ type, id, sketch, value, number }) {
   const attrs = `data-type="${type}" data-id="${id}"${sketch !== undefined ? ` data-sketch="${sketch}"` : ''} data-orig="${esc(value)}" value="${esc(value)}"`
@@ -95,7 +127,7 @@ export function treeEdits() {
       if (i.dataset.type === 'feature') return { type: 'feature', id, value: Number(i.value) }
       return { type: 'dimension', sketch: Number(i.dataset.sketch), id, value: Number(i.value) }
     })
-  return [...numbers, ...[...sketchEdits].map(([sketch, ops]) => ({ type: 'sketch', sketch, ops }))]
+  return [...numbers, ...[...sketchEdits].map(([sketch, ops]) => ({ type: 'sketch', sketch, ops })), ...newSketches.map(newSketchEdit)]
 }
 
 export function trackChanges() {
@@ -116,6 +148,7 @@ export function trackChanges() {
     back.disabled = open.disabled = Boolean(busy)
   }
   showAddFeature()
+  renderNew()
   // Asking for a change in words: only with an AI model set up; without one, the way to set one up.
   const llm = state?.settings?.llm
   const hasModel = Boolean(state?.settings?.pipeline?.useLlm && llm?.model)
@@ -159,7 +192,10 @@ export async function showTree(job) {
   const key = `${job.id}/${job.finished}`
   if (tree?.key === key) return
   // Another part, or this one as changed: what was drawn on the last is made, or let go. A change refused keeps it, to be put right.
-  if (tree?.jobId !== job.id || !job.error) sketchEdits.clear()
+  if (tree?.jobId !== job.id || !job.error) {
+    sketchEdits.clear()
+    newSketches.length = 0
+  }
   if (tree?.jobId !== job.id) liveShown(null)
   tree = { key, jobId: job.id, busy: false }
   let data
@@ -192,9 +228,36 @@ $('#d-tree').addEventListener('input', (e) => {
 $('#t-discard').onclick = () => {
   for (const i of document.querySelectorAll('#d-tree input[data-type]')) i.value = i.dataset.orig
   sketchEdits.clear()
+  newSketches.length = 0
   trackChanges()
   liveChanged()
 }
+// A sketch on a new plane (newsketch.js): on one of the part's own at a height, or on a face of the scan (tools/regions.js).
+$('#tn-draw').onclick = () => {
+  const axis = Number($('#tn-plane').value)
+  const at = Number($('#tn-at').value) || 0
+  const point = [0, 0, 0]
+  point[axis] = at
+  drawNew({ plane: { normal: [0, 1, 2].map((k) => (k === axis ? 1 : 0)), point, scan: $('#tn-scan').checked }, words: t('New sketch at {axis} {at} mm', { axis: 'XYZ'[axis], at }) })
+}
+$('#tn-list').addEventListener('click', (e) => {
+  const n = newSketches.find((x) => x.id === Number(e.target.closest('[data-new]')?.dataset.new))
+  if (!n) return
+  if (e.target.closest('[data-new-open]')) drawNew(n)
+  else if (e.target.closest('[data-new-gone]')) {
+    newSketches.splice(newSketches.indexOf(n), 1)
+    trackChanges()
+    liveChanged()
+  }
+})
+$('#tn-list').addEventListener('change', (e) => {
+  const n = newSketches.find((x) => x.id === Number(e.target.closest('[data-new]')?.dataset.new))
+  if (!n) return
+  if (e.target.matches('[data-new-op]')) n.extrude.op = e.target.value
+  else if (Number(e.target.value) > 0) n.extrude.depth = Number(e.target.value)
+  trackChanges()
+  liveChanged()
+})
 // A sketch drawn on (ROADMAP C4; sketcher.js): its steps kept here with the numbers changed, until Update the part.
 $('#t-features').addEventListener('click', (e) => {
   const open = e.target.closest('[data-sk-open]')

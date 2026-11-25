@@ -4,7 +4,7 @@
 // what is picked, and a corner's round that leaves the outline its size.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, fitCircle, fitLine, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
+import { constructionStep, anchorsOf, arcThrough, boundsOf, curvePoints, cutRuns, cutShare, densified, dimensionStep, dist, distanceTo, fitCircle, fitLine, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep } from '../public/sketchmath.js'
 
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b} within ${tol}`)
 const LINE = { id: 1, kind: 'line', a: [0, 0], b: [10, 0] }
@@ -154,4 +154,12 @@ test("a corner's round leaves the outline its size: a side's length is held to t
   // No radius given: the scan's. Nothing held: nothing moved.
   assert.deepEqual(roundStep(1, 2, { pieces: ALL, relations: [] }), { add: { rounds: [{ a: 1, b: 2 }], infer: false } })
   assert.equal(roundStep(1, 3, { pieces: ALL, relations }).remove, undefined)
+})
+
+test('pieces as construction, and as outline again: taken out and drawn again as the other', () => {
+  const line = { id: 3, kind: 'line', a: [0, 0], b: [5, 0], fitted: true }
+  const axis = { id: 4, kind: 'line', a: [0, -5], b: [0, 5], construction: true }
+  assert.deepEqual(constructionStep([line, axis]), { remove: { pieces: [3] }, add: { entities: [{ kind: 'line', a: [0, 0], b: [5, 0], construction: true }] } })
+  assert.deepEqual(constructionStep([axis]), { remove: { pieces: [4] }, add: { entities: [{ kind: 'line', a: [0, -5], b: [0, 5] }] } })
+  assert.equal(constructionStep([{ id: 5, kind: 'line', projected: true }, { id: 6, kind: 'point', p: [0, 0] }]), null)
 })

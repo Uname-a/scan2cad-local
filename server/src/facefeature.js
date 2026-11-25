@@ -2,7 +2,8 @@
 // "Make a feature here" (ROADMAP A1): a feature off one of the scan's own faces,
 // as the run read them (regions.js, regions.json). A bore is a hole cut along its
 // axis, as far as the scan shows its wall; a boss a cylinder joined to the part; a
-// flat face a cut of the part by its plane, what lies past it taken off. A change
+// flat face a cut of the part by its plane, what lies past it taken off; a cone or
+// a sphere turned about its axis, cut where the scan is hollow there. A change
 // like any other (model.js planEdits and applyEdits): checked before it is kept.
 
 const num3 = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
@@ -23,11 +24,16 @@ export function checkFace(f) {
     const ok = num3(f.axis) && num3(f.centre) && Math.hypot(...f.axis) > 0.5 && f.radius > 0 && f.radius < 500 && num3(f.box?.min) && num3(f.box?.max) && ['bore', 'boss'].includes(f.side)
     return ok ? { kind: 'cylinder', side: f.side, axis: unit(f.axis), centre: f.centre, radius: f.radius, box: { min: f.box.min, max: f.box.max } } : 'That round face has no place.'
   }
-  return 'Pick a flat face, a bore or a boss.'
+  if (f?.kind === 'cone') {
+    const ok = num3(f.axis) && num3(f.centre) && Math.hypot(...f.axis) > 0.5 && f.radius > 0 && f.radius < 500 && f.halfAngle > 0 && f.halfAngle < 89 && num3(f.box?.min) && num3(f.box?.max) && ['bore', 'boss'].includes(f.side)
+    return ok ? { kind: 'cone', side: f.side, axis: unit(f.axis), centre: f.centre, radius: f.radius, halfAngle: f.halfAngle, box: { min: f.box.min, max: f.box.max } } : 'That cone has no place.'
+  }
+  if (f?.kind === 'sphere') return num3(f.centre) && f.radius > 0 && f.radius < 500 && ['bore', 'boss'].includes(f.side) ? { kind: 'sphere', side: f.side, centre: f.centre, radius: f.radius, axis: [0, 0, 1] } : 'That sphere has no place.'
+  return 'Pick a flat or a round face.'
 }
 
 /** What the feature is called: "Bore Ø6", "Boss Ø12", "Cut by a face". */
-export const faceWord = (f) => (f.kind === 'plane' ? 'Cut by a face' : `${f.side === 'bore' ? 'Bore' : 'Boss'} Ø${Number((2 * f.radius).toFixed(3))}`)
+export const faceWord = (f) => (f.kind === 'plane' ? 'Cut by a face' : f.kind === 'cone' ? `${f.side === 'bore' ? 'Conical hole' : 'Cone'} ${Number((2 * f.halfAngle).toFixed(1))}°` : f.kind === 'sphere' ? `${f.side === 'bore' ? 'Hollow sphere' : 'Sphere'} R${Number(f.radius.toFixed(3))}` : `${f.side === 'bore' ? 'Bore' : 'Boss'} Ø${Number((2 * f.radius).toFixed(3))}`)
 
 /** How far a box runs along a direction through a point. */
 function reach({ min, max }, p, d) {
@@ -46,10 +52,11 @@ export function ends(f) {
  * The features a face is made into on a body, in order: [{ kind, … }]. body: { name, bounds }; inside(points): for each,
  * whether it is in the part (reverse.body.probe), or null where that is not known.
  */
-export async function faceFeatures(f, { body, bounds, name, inside }) {
+export async function faceFeatures(f, { body, bounds, name, inside, frameOf = null }) {
   if (f.kind === 'plane') {
     return [{ kind: 'cutPlane', name, body, plane: { kind: 'oriented', point: f.point.map(r4), normal: f.normal.map((v) => Number(v.toFixed(8)) + 0) }, keep: -1 }]
   }
+  if (f.kind === 'cone' || f.kind === 'sphere') return turned(f, { body, bounds, name, frameOf })
   let [lo, hi] = ends(f)
   const part = bounds ? reach(bounds, f.centre, f.axis) : null
   if (f.side === 'bore') {
@@ -67,5 +74,48 @@ export async function faceFeatures(f, { body, bounds, name, inside }) {
   return [
     { kind: 'sketch', name: sketch, plane: { kind: 'oriented', point: mid, normal: f.axis.map((v) => Number(v.toFixed(8)) + 0) }, sketch: { shapes: [{ kind: 'circle', center: mid, world: true, radius: r4(f.radius) }] } },
     { kind: 'extrude', name, sketchId: sketch, regions: 'all', extent: { kind: 'symmetric', total: r4(hi - lo) }, op: f.side === 'bore' ? 'cut' : 'join', target: body },
+  ]
+}
+
+/** A cone's or a sphere's half profile turned about its axis: cut, or joined. frameOf(plane): the plane's frame (reverse.plane.describe). */
+async function turned(f, { body, bounds, name, frameOf }) {
+  const n = Math.abs(f.axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
+  // A plane through the axis: square to it and to another way.
+  const c = [f.axis[1] * n[2] - f.axis[2] * n[1], f.axis[2] * n[0] - f.axis[0] * n[2], f.axis[0] * n[1] - f.axis[1] * n[0]]
+  const normal = unit(c).map((v) => Number(v.toFixed(8)) + 0)
+  const plane = { kind: 'oriented', point: f.centre.map(r4), normal }
+  const frame = await frameOf(plane)
+  const out = unit([normal[1] * f.axis[2] - normal[2] * f.axis[1], normal[2] * f.axis[0] - normal[0] * f.axis[2], normal[0] * f.axis[1] - normal[1] * f.axis[0]])
+  const uv = (h, r) => {
+    const p = along(along(f.centre, f.axis, h), out, r)
+    return [frame.basisU, frame.basisV].map((b) => r4(dot(b, p.map((v, k) => v - frame.origin[k]))))
+  }
+  const line = (a, b, more = {}) => ({ kind: 'line', a: uv(...a), b: uv(...b), ...more })
+  let entities
+  if (f.kind === 'sphere') {
+    const [top, side, bottom] = [uv(f.radius, 0), uv(0, f.radius), uv(-f.radius, 0)]
+    const mid = uv(0, 0)
+    const angle = (p) => Math.atan2(p[1] - mid[1], p[0] - mid[0])
+    let sweep = angle(top) - angle(bottom)
+    while (sweep <= 0) sweep += 2 * Math.PI
+    // Counter-clockwise from the bottom through the side, or from the top: the half the side is on.
+    const through = (angle(side) - angle(bottom) + 4 * Math.PI) % (2 * Math.PI) < sweep
+    entities = [line([-f.radius - 1, 0], [f.radius + 1, 0], { construction: true, id: 1 }), { kind: 'line', a: bottom, b: top, id: 2 }, { kind: 'arc', c: mid, r: r4(f.radius), start: angle(through ? bottom : top), sweep: through ? sweep : 2 * Math.PI - sweep, id: 3 }]
+  } else {
+    const over = reach(f.box, f.centre, f.axis)
+    let [lo, hi] = over
+    const tan = Math.tan((f.halfAngle * Math.PI) / 180)
+    // Its box is wider than its axis by its own slant: no further than its tip.
+    hi = Math.min(hi, f.radius / tan - 1e-3)
+    // Its wide mouth, on through the part's outside.
+    const part = bounds ? reach(bounds, f.centre, f.axis) : null
+    if (f.side === 'bore' && part && lo - part[0] < MOUTH) lo = part[0] - 1
+    const r = (h) => Math.max(0.01, f.radius - h * tan)
+    entities = [line([lo - 1, 0], [hi + 1, 0], { construction: true, id: 1 }), line([lo, 0], [lo, r(lo)], { id: 2 }), line([lo, r(lo)], [hi, r(hi)], { id: 3 }), line([hi, r(hi)], [hi, 0], { id: 4 }), line([hi, 0], [lo, 0], { id: 5 })]
+  }
+  const sketch = `${name} profile`
+  return [
+    { kind: 'sketch', name: sketch, plane, sketch: { entities } },
+    { kind: 'revolve', name, sketchId: sketch, regions: 'all', axis: { kind: 'sketchLine', entity: 1 }, op: f.side === 'bore' ? 'cut' : 'join', target: body },
   ]
 }

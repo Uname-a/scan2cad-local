@@ -444,6 +444,15 @@
             <span class="small dim" id="ta-at">Pick the edge to round or chamfer.</span>
             <button type="button" id="ta-go" disabled>Add and rebuild</button>
           </div>
+          <!-- A sketch on a new plane, drawn in the sketch editor (newsketch.js). -->
+          <div class="add-feature eng" id="t-new">
+            <b class="small">New sketch</b>
+            <select id="tn-plane" aria-label="Its plane"><option value="2">XY, from above</option><option value="1">XZ, from the front</option><option value="0">YZ, from the side</option></select>
+            <label class="row small">at <input id="tn-at" type="number" class="num" step="0.5" value="0"> mm</label>
+            <label class="small sk-con-box"><input type="checkbox" id="tn-scan"> <span>From the scan's outline there</span></label>
+            <button type="button" id="tn-draw">Draw it</button>
+          </div>
+          <ul id="tn-list" class="new-sketches"></ul>
           <div id="t-params"></div>
           <ol id="t-features" class="features"></ol>
         </section>

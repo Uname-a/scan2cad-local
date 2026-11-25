@@ -24,6 +24,7 @@ import { applyEdits, brokenBy, brokenWords, planEdits, readModel } from './model
 import { closedSolid, projectFiles, waitForBodies } from './pipeline.js'
 import { compareScore } from './profile.js'
 import { measureLiveApart } from './scanwork.js'
+import { checkPlane, freeName, makeNewSketch } from './newsketch.js'
 import { checkOps, followed, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
 
@@ -181,11 +182,15 @@ export class LiveTry {
     const s = this.#of(id)
     if (!Number.isInteger(seq) || seq < 1) throw new LiveError('bad', 'A try needs its number.')
     checkOps(ops)
+    // A sketch on a new plane: made in the session, the same each time (newsketch.js).
+    const fresh = sketch?.new ? checkPlane(sketch.new) : null
+    if (typeof fresh === 'string') throw new LiveError('bad', fresh)
+    const ref = fresh ? { key: JSON.stringify(fresh), fresh } : { key: sketch, id: sketch }
     s.sheetLatest = seq
     return this.#then(s, async () => {
       if (seq !== s.sheetLatest) return { seq, superseded: true }
       const { call } = this.#calls(s)
-      if (s.sheet?.id !== sketch) await this.#openSheet(s, sketch)
+      if (s.sheet?.ref.key !== ref.key) await this.#openSheet(s, ref)
       const same = (i) => JSON.stringify(s.sheet.done[i].op) === JSON.stringify(ops[i])
       let keep = 0
       while (keep < s.sheet.done.length && keep < ops.length && same(keep)) keep++
@@ -200,7 +205,7 @@ export class LiveTry {
           break
         }
       }
-      const f = (await call('reverse_feature_list', { feature: sketch, detail: 'full' })).json
+      const f = (await call('reverse_feature_list', { feature: s.sheet.id, detail: 'full' })).json
       return { seq, sheet: sheetOf(f, s.sheet.done.at(-1)?.answer), applied: s.sheet.done.length, ...(refused ? { refused } : {}), ...(cut ? { cut: await this.#cut(s, cut.offset) } : {}) }
     })
   }
@@ -219,14 +224,15 @@ export class LiveTry {
   }
 
   /** A sketch opened: the part as saved, the rollback bar just under it. */
-  async #openSheet(s, sketch) {
+  async #openSheet(s, ref) {
     await this.#asSaved(s)
     const { call } = this.#calls(s)
+    const sketch = ref.fresh ? (await makeNewSketch(call, ref.fresh, freeName('Sketch', new Set((s.tree?.features ?? []).map((x) => x.name))))).id : ref.id
     const f = (await call('reverse_feature_list', { feature: sketch, detail: 'full' })).json
     if (f?.kind !== 'sketch' || !f.sketch) throw new LiveError('gone', 'There is no such sketch in this part.')
     await call('reverse_feature_rollback', { after: sketch, detail: 'none' })
     const mark = (await call('history_checkpoint', {}))?.json?.checkpoint
-    s.sheet = { id: sketch, plane: f.plane, pieces: f.sketch.entities ?? [], mark, done: [], none: vanished(f.sketch) }
+    s.sheet = { id: sketch, ref, plane: f.plane, pieces: f.sketch.entities ?? [], mark, done: [], none: vanished(f.sketch) }
   }
 
   /** The first `n` steps of the sketch only: back to the checkpoint after them, or played again where it is gone. */
@@ -237,7 +243,7 @@ export class LiveTry {
       s.sheet.done = kept
       return
     }
-    await this.#openSheet(s, s.sheet.id)
+    await this.#openSheet(s, s.sheet.ref)
     for (const { op } of kept) await this.#step(s, op)
   }
 

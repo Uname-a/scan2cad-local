@@ -90,5 +90,31 @@ test('a face that will not build leaves nothing behind; one with no place is ref
   const one = (face) => planEdits({ parameters: [], features: [] }, [{ type: 'add', kind: 'face', face }])
   await assert.rejects(applyEdits(call, one(bore)), /Bore Ø6 could not be built there: no/)
   assert.deepEqual(removed, ['Bore Ø6', 'Bore Ø6 circle'])
-  for (const f of [null, { kind: 'cone' }, { ...bore, radius: 0 }, { ...bore, box: null }, { kind: 'plane', normal: [0, 0, 0], point: [0, 0, 0] }]) assert.throws(() => one(f), /flat face|round face/)
+  for (const f of [null, { kind: 'cone' }, { ...bore, radius: 0 }, { ...bore, box: null }, { kind: 'plane', normal: [0, 0, 0], point: [0, 0, 0] }]) assert.throws(() => one(f), /flat or a round face|flat face|round face|cone/)
+})
+
+const cone = { kind: 'cone', side: 'bore', axis: [0, 0, -1], centre: [20, 10, 5], radius: 2, halfAngle: 45, box: { min: [17, 7, 4], max: [23, 13, 5.9] } }
+
+test('a cone and a sphere turned about their own axis: cut where hollow, joined where not', async () => {
+  const made = []
+  const call = async (name, args) => {
+    if (name === 'reverse_body_check') return { json: { bodies: [{ name: 'Part', closed: true, solids: 1 }] } }
+    if (name === 'reverse_body_describe') return { json: { bodies: [{ bounds: { min: [-40, -25, 0], max: [40, 25, 6] } }] } }
+    if (name === 'reverse_plane_describe') return { json: { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 0, 1] } }
+    if (name === 'reverse_feature_add') return (made.push(args.feature), { json: { status: 'ok' } })
+    return { json: {} }
+  }
+  const faces = [cone, { kind: 'sphere', side: 'boss', centre: [1, 2, 3], radius: 4 }]
+  const plan = planEdits({ parameters: [], features: [] }, faces.map((face) => ({ type: 'add', kind: 'face', face })))
+  assert.deepEqual(plan.adds.map((a) => a.name), ['Conical hole 90°', 'Sphere R4'])
+  await applyEdits(call, plan)
+  assert.deepEqual(made.map((f) => [f.kind, f.op]), [['sketch', undefined], ['revolve', 'cut'], ['sketch', undefined], ['revolve', 'join']])
+  // The cone's wide mouth a millimetre past the part's top, its axis the sketch's own construction line.
+  const profile = made[0].sketch.entities
+  assert.deepEqual([profile[0].construction, made[1].axis], [true, { kind: 'sketchLine', entity: 1 }])
+  assert.equal(Math.max(...profile.slice(1).flatMap((e) => [e.a[1], e.b[1]])), 7)
+  // Half the sphere: a diameter and the arc from one end of it to the other.
+  const half = made[2].sketch.entities
+  assert.deepEqual([half[1].kind, half[2].kind, half[2].r], ['line', 'arc', 4])
+  assert.ok(Math.abs(half[2].sweep - Math.PI) < 1e-6)
 })

@@ -8,6 +8,7 @@
 // expression and edited through the parameter, never overwritten.
 
 import { checkFace, faceFeatures, faceWord } from './facefeature.js'
+import { addNewSketch, checkNewSketch, freeName, MAX_NEW } from './newsketch.js'
 import { checkOps, opsWords, playOps } from './sketchedit.js'
 import { wholeAnswer } from './spilled.js'
 
@@ -286,6 +287,15 @@ export function planEdits(tree, edits) {
           problems.push(`${f.name}: ${err.message}`)
         }
       }
+    } else if (e?.type === 'newsketch') {
+      // A sketch on a new plane, drawn by hand, and what is made of it (newsketch.js).
+      const n = checkNewSketch(e)
+      if (typeof n === 'string') problems.push(n)
+      else if (adds.filter((a) => a.kind === 'newsketch').length >= MAX_NEW) problems.push(`At most ${MAX_NEW} new sketches at once.`)
+      else {
+        const taken = new Set([...(tree.features ?? []).map((f) => f.name), ...adds.flatMap((a) => [a.name, a.sketch])])
+        adds.push({ kind: 'newsketch', ...n, sketch: freeName('Sketch', taken), name: freeName(n.extrude.op === 'join' ? 'Boss' : 'Cut', taken) })
+      }
     } else if (e?.type === 'add' && e.kind === 'face') {
       // A feature off one of the scan's faces (facefeature.js).
       const face = checkFace(e.face)
@@ -355,12 +365,16 @@ export async function applyEdits(call, plan) {
     const body = bodies.find((b) => b.closed && (Number(b.solids) || 1) >= 1)?.name
     if (!body) throw new Error('The part has no closed body to add a feature to.')
     for (const a of plan.adds) {
+      if (a.kind === 'newsketch') {
+        done.push(await addNewSketch(call, a, body))
+        continue
+      }
       if (a.kind === 'face') {
         const bounds = (await call('reverse_body_describe', { body, edges: false })).json?.bodies?.[0]?.bounds
         const inside = async (points) => (await call('reverse_body_probe', { points, bodies: [body] }).catch(() => null))?.json?.points?.map((p) => p.side === 'inside') ?? null
         const made = []
         try {
-          for (const feature of await faceFeatures(a.face, { body, bounds, name: a.name, inside })) {
+          for (const feature of await faceFeatures(a.face, { body, bounds, name: a.name, inside, frameOf: async (plane) => (await call('reverse_plane_describe', { plane })).json })) {
             const r = await call('reverse_feature_add', { feature, detail: 'none' })
             made.push(feature.name)
             if ((r.json?.status ?? 'ok') !== 'ok') throw new Error(r.json?.error ?? 'the kernel refused it')

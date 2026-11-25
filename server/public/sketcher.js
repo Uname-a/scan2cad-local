@@ -11,7 +11,7 @@
 
 import { mark, t, tn } from './i18n.js'
 import { liveFit, liveOpen } from './live.js'
-import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep, setOf } from './sketchmath.js'
+import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, fitToCut, joined, labelAt, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, relationsFor, roundStep, setOf } from './sketchmath.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -90,8 +90,8 @@ export function initSketcher(given) {
 }
 
 /** Open a sketch of the part, with the steps it has been changed by already. */
-export async function openSketch({ job, sketch, name, T, ops = [], first = [] }) {
-  s = { job, sketch, name, T, ops: [...ops, ...first], had: JSON.stringify(ops), redo: [], sheet: null, cut: null, pts: [], read: [], readings: new Map(), picked: [], tool: 'select', drawing: [], drag: null, at: null, view: null, busy: true, ended: false }
+export async function openSketch({ job, sketch, name, T, ops = [], first = [], about = null }) {
+  s = { job, sketch, name, T, about, ops: [...ops, ...first], had: JSON.stringify(ops), redo: [], sheet: null, cut: null, pts: [], read: [], readings: new Map(), picked: [], tool: 'select', drawing: [], drag: null, at: null, view: null, busy: true, ended: false }
   const mine = s
   $('#sk-name').textContent = name
   $('#sk-offset').value = '0'
@@ -124,7 +124,7 @@ async function askFor(cut = null) {
   buttons()
   let r
   try {
-    r = await app.api(`/api/jobs/${s.job}/live`, { method: 'POST', body: JSON.stringify({ action: 'sketch', sketch: s.sketch, ops: s.ops, seq: n, ...(s.wantCut ? { cut: s.wantCut } : {}) }) })
+    r = await app.api(`/api/jobs/${s.job}/live`, { method: 'POST', body: JSON.stringify({ action: 'sketch', sketch: s.about ? { new: s.sketch.new } : s.sketch, ops: s.ops, seq: n, ...(s.wantCut ? { cut: s.wantCut } : {}) }) })
   } catch (err) {
     if (s === mine && n === seq) fail(err.message)
     return
@@ -552,10 +552,12 @@ function show() {
   const can = relationsFor(s.picked, sheet.pieces, sheet.relations)
   const one = s.picked.length === 1 && !s.picked[0].at ? piece(s.picked[0].piece) : null
   const twoLines = s.picked.length === 2 && s.picked.every((x) => !x.at && ['line', 'arc'].includes(piece(x.piece)?.kind))
+  const free = [...only].map(piece).filter((x) => x && !x.projected && x.kind !== 'point')
   const acts = [
     ...can.map((c, i) => `<button type="button" class="small" data-sk-rel="${i}">${esc(t(RELATION_WORDS[c.kind]))}</button>`),
     ...(twoLines ? [`<button type="button" class="small" data-sk-act="round">${esc(t('Round the corner'))}</button>`] : []),
     ...(one && ['line', 'arc', 'circle'].includes(one.kind) && !one.projected ? [`<button type="button" class="small" data-sk-act="fit" title="${esc(t('Put it where the scan’s cut lies'))}">${esc(t('Fit to the scan'))}</button>`] : []),
+    ...(free.length ? [`<button type="button" class="small" data-sk-act="construction" title="${esc(t('A construction piece is part of no outline: an axis, a line to mirror about.'))}">${esc(free.every((x) => x.construction) ? t('Make it an outline') : t('Make it construction'))}</button>`] : []),
     ...(only.size ? [`<button type="button" class="small danger" data-sk-act="remove">${esc(t('Take out'))}</button>`] : []),
   ]
   // Joined ends are the outline: listed where a piece is picked only.
@@ -589,7 +591,11 @@ function sideClick(e) {
     if (c.constraints.length) step({ add: { constraints: c.constraints, infer: false } })
   } else if (b.dataset.skGone !== undefined) step({ remove: { constraints: [Number(b.dataset.skGone)] } })
   else if (b.dataset.skAct === 'remove') takeOut()
-  else if (b.dataset.skAct === 'fit') {
+  else if (b.dataset.skAct === 'construction') {
+    const op = constructionStep([...new Set(s.picked.map((x) => x.piece))].map(piece))
+    s.picked = []
+    if (op) step(op)
+  } else if (b.dataset.skAct === 'fit') {
     const e1 = piece(s.picked[0].piece)
     const set = fitToCut(e1, s.pts, readCut(s.pts, s.sheet.pieces, FIT_MM))
     if (set) step({ set: { [e1.id]: set } })
@@ -638,7 +644,7 @@ async function check() {
   buttons()
   say(t('Rebuilding…'), true)
   try {
-    const r = await liveFit(app.editsWith(s.sketch, s.ops))
+    const r = await liveFit(app.editsWith(s.sketch, s.ops, s.about))
     if (s !== mine) return
     s.busy = false
     const pct = (x) => (x?.withinT == null ? '?' : x.withinT)
@@ -656,7 +662,7 @@ async function check() {
 }
 
 function done() {
-  app.keep(s.sketch, s.ops)
+  app.keep(s.sketch, s.ops, s.about)
   close()
 }
 

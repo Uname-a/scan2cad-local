@@ -1747,6 +1747,11 @@
   "Make this hole": "Dieses Loch anlegen",
   "Make this boss": "Diesen Zapfen anlegen",
   "Open the part’s features first, and wait for a change being made.": "Öffnen Sie zuerst die Features des Teils und warten Sie eine laufende Änderung ab.",
+  "Curve through points (U)": "Kurve durch Punkte (U)",
+  "Click the points it runs through; Enter or a right click ends it, a click on its first point closes it.": "Klicken Sie die Punkte an, durch die sie läuft; Enter oder ein Rechtsklick beendet sie, ein Klick auf den ersten Punkt schließt sie.",
+  "A curve runs through three points or more.": "Eine Kurve läuft durch drei Punkte oder mehr.",
+  "A construction piece is part of no outline: an axis, a line to mirror about.": "Hilfsgeometrie gehört zu keiner Kontur: eine Achse, eine Spiegellinie.",
+  "Construction": "Hilfsgeometrie",
   "Hollow sphere R{r}": "Hohlkugel R{r}",
   "Sphere R{r}": "Kugel R{r}"
 }

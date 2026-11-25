@@ -1707,6 +1707,11 @@
   "Make this hole": "이 구멍 만들기",
   "Make this boss": "이 보스 만들기",
   "Open the part’s features first, and wait for a change being made.": "먼저 부품의 피처를 열고 진행 중인 변경이 끝날 때까지 기다리세요.",
+  "Curve through points (U)": "점을 지나는 곡선 (U)",
+  "Click the points it runs through; Enter or a right click ends it, a click on its first point closes it.": "지나갈 점을 클릭하세요. Enter 또는 오른쪽 클릭으로 끝내고, 첫 점을 클릭하면 닫힙니다.",
+  "A curve runs through three points or more.": "곡선은 세 점 이상을 지나야 합니다.",
+  "A construction piece is part of no outline: an axis, a line to mirror about.": "보조선은 어떤 윤곽에도 속하지 않습니다: 축, 대칭선 등.",
+  "Construction": "보조선",
   "Hollow sphere R{r}": "오목 구면 R{r}",
   "Sphere R{r}": "구 R{r}"
 }

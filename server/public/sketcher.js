@@ -26,6 +26,7 @@ const TOOLS = {
   rectangle: [mark('Rectangle'), mark('Click two opposite corners.')],
   circle: [mark('Circle'), mark('Click its centre, then its rim.')],
   arc: [mark('Arc'), mark('Click where it begins, where it ends, and a point on it.')],
+  spline: [mark('Curve'), mark('Click the points it runs through; Enter or a right click ends it, a click on its first point closes it.')],
   trim: [mark('Trim'), mark('Click the stretch of a piece to take away, up to where others cross it.')],
 }
 const RELATION_WORDS = {
@@ -64,7 +65,7 @@ export function initSketcher(given) {
   svg.addEventListener('pointerup', up)
   svg.addEventListener('pointercancel', () => s && ((s.drag = null), draw()))
   svg.addEventListener('wheel', wheel, { passive: false })
-  svg.addEventListener('contextmenu', (e) => (e.preventDefault(), stopDrawing()))
+  svg.addEventListener('contextmenu', (e) => (e.preventDefault(), s?.tool === 'spline' ? endCurve() : stopDrawing()))
   for (const b of document.querySelectorAll('[data-sk-tool]')) b.onclick = () => pickTool(b.dataset.skTool)
   $('#sk-undo').onclick = undo
   $('#sk-redo').onclick = redo
@@ -95,6 +96,7 @@ export async function openSketch({ job, sketch, name, T, ops = [], first = [] })
   $('#sk-name').textContent = name
   $('#sk-offset').value = '0'
   $('#sk-round').value = ''
+  $('#sk-con').checked = false
   $('#sk-side').innerHTML = ''
   say(t('Opening the part…'), true)
   pickTool('select')
@@ -341,6 +343,12 @@ function pickTool(tool) {
   draw()
 }
 
+/** What is drawn, as construction where that is ticked: part of no outline, an axis or a line to mirror about. */
+function asDrawn(a) {
+  if (!$('#sk-con').checked) return a
+  return Object.fromEntries(Object.entries(a).map(([k, list]) => [k, list.map((x) => ({ ...x, construction: true }))]))
+}
+
 /** A click with a drawing tool. */
 function place(p, e) {
   if (!s.sheet) return
@@ -352,7 +360,7 @@ function place(p, e) {
   const at = snapped(p, e)
   s.drawing.push(at)
   const d = s.drawing.map((x) => x.p)
-  const add = (a) => step({ add: a })
+  const add = (a) => step({ add: asDrawn(a) })
   // What an end was put on: joined to it, by name, whatever else the engine infers.
   if (s.tool === 'line' && d.length === 2) {
     if (dist(d[0], d[1]) > 1e-6) add({ entities: [{ kind: 'line', a: d[0], b: d[1] }] })
@@ -369,7 +377,18 @@ function place(p, e) {
     if (a) add({ entities: [{ kind: 'arc', ...a }] })
     else say(t('Those three points lie along a line.'))
     s.drawing = []
-  }
+  } else if (s.tool === 'spline' && d.length > 3 && dist(d[0], d.at(-1)) < GRAB / s.view.k) return endCurve(true)
+  draw()
+}
+
+/** A curve drawn point by point, ended: closed where its first point was clicked again. Points on each other are one. */
+function endCurve(closed = false) {
+  if (!s) return
+  const pts = s.drawing.map((x) => x.p).filter((p, i, all) => !i || dist(p, all[i - 1]) > 1e-6)
+  if (closed) pts.pop()
+  s.drawing = []
+  if (pts.length > 2) step({ add: asDrawn({ entities: [{ kind: 'spline', pts, ...(closed ? { closed: true } : {}) }] }) })
+  else if (pts.length) say(t('A curve runs through three points or more.'))
   draw()
 }
 
@@ -381,7 +400,8 @@ function keys(e) {
   else if (ctrl && k === 'y') redo()
   else if (ctrl || e.altKey) return
   else if (k === 'delete' || k === 'backspace') takeOut()
-  else if ('lrcat'.includes(k) && k.length === 1) pickTool({ l: 'line', r: 'rectangle', c: 'circle', a: 'arc', t: 'trim' }[k])
+  else if (k === 'enter' && s.tool === 'spline' && s.drawing.length) endCurve()
+  else if ('lrcaut'.includes(k) && k.length === 1) pickTool({ l: 'line', r: 'rectangle', c: 'circle', a: 'arc', u: 'spline', t: 'trim' }[k])
   else if (k === 's' || k === 'v') pickTool('select')
   else if (k === 'f') (fitView(), draw())
   else return
@@ -480,6 +500,7 @@ function drawingPath(px) {
   if (s.tool === 'line') return e({ kind: 'line', a: d[0], b: at }) + dots
   if (s.tool === 'circle') return e({ kind: 'circle', c: d[0], r: dist(d[0], at) }) + dots
   if (s.tool === 'rectangle') return `<path class="sk-new" d="M${d[0][0]} ${-d[0][1]}H${at[0]}V${-at[1]}H${d[0][0]}Z"/>${dots}`
+  if (s.tool === 'spline') return e({ kind: 'spline', pts: [...d, at] }) + dots
   if (s.tool === 'arc') {
     const a = d.length === 2 ? arcThrough(d[0], d[1], at) : null
     return (a ? e({ kind: 'arc', ...a }) : e({ kind: 'line', a: d[0], b: at })) + dots

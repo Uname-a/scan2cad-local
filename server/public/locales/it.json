@@ -1787,6 +1787,11 @@
   "Make this hole": "Crea questo foro",
   "Make this boss": "Crea questo risalto",
   "Open the part’s features first, and wait for a change being made.": "Aprire prima le funzioni del pezzo e attendere la modifica in corso.",
+  "Curve through points (U)": "Curva per punti (U)",
+  "Click the points it runs through; Enter or a right click ends it, a click on its first point closes it.": "Fare clic sui punti per cui passa; Invio o un clic destro la termina, un clic sul primo punto la chiude.",
+  "A curve runs through three points or more.": "Una curva passa per tre o più punti.",
+  "A construction piece is part of no outline: an axis, a line to mirror about.": "Un elemento di costruzione non fa parte di alcun contorno: un asse, una linea di simmetria.",
+  "Construction": "Costruzione",
   "Hollow sphere R{r}": "Sfera cava R{r}",
   "Sphere R{r}": "Sfera R{r}"
 }

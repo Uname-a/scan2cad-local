@@ -1707,6 +1707,11 @@
   "Make this hole": "この穴を作る",
   "Make this boss": "このボスを作る",
   "Open the part’s features first, and wait for a change being made.": "先に部品のフィーチャーを開き、実行中の変更が終わるまでお待ちください。",
+  "Curve through points (U)": "点を通る曲線 (U)",
+  "Click the points it runs through; Enter or a right click ends it, a click on its first point closes it.": "通る点をクリックします。Enter または右クリックで終わり、最初の点をクリックすると閉じます。",
+  "A curve runs through three points or more.": "曲線は 3 点以上を通ります。",
+  "A construction piece is part of no outline: an axis, a line to mirror about.": "補助線はどの輪郭にも含まれません。軸や対称線に使います。",
+  "Construction": "補助線",
   "Hollow sphere R{r}": "凹球面 R{r}",
   "Sphere R{r}": "球 R{r}"
 }

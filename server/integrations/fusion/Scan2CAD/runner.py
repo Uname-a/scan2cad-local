@@ -168,6 +168,45 @@ def leaning(face, n):
     ok, m = face.evaluator.getNormalAtPoint(face.pointOnFace)
     return m.x * n[0] + m.y * n[1] + m.z * n[2] if ok else None
 
+def sheet_body(root, s):
+    # A surface given as a cubic B-spline's poles, as a surface body in the timeline.
+    q = s['surface']
+    nu, nv, ku, kv = q['nu'], q['nv'], q['knotsU'], q['knotsV']
+    pts = [[P(p) for p in row] for row in q['poles']]
+    open_ = adsk.core.NurbsSurfaceProperties.OpenNurbsSurface
+    surface = None
+    for flat in ([pts[i][j] for j in range(nv) for i in range(nu)], [pts[i][j] for i in range(nu) for j in range(nv)]):
+        made = adsk.core.NurbsSurface.create(3, 3, nu, nv, flat, ku, kv, [], open_, open_)
+        if not made:
+            continue
+        # The order Fusion takes them in is read off what it made: its corner along u is the last row's first pole.
+        ok, at = made.evaluator.getPointAtParameter(adsk.core.Point2D.create(1.0, 0.0))
+        if ok and at.distanceTo(pts[nu - 1][0]) < 1e-4:
+            surface = made
+            break
+    if surface is None:
+        raise RuntimeError('Fusion did not make its surface')
+    d = adsk.fusion.BRepBodyDefinition.create()
+    corner = lambda i, j: d.createVertexDefinition(pts[i][j])
+    a, b, c, e = corner(0, 0), corner(nu - 1, 0), corner(nu - 1, nv - 1), corner(0, nv - 1)
+    curve = lambda poles, knots: adsk.core.NurbsCurve3D.createNonRational(poles, 3, knots, False)
+    along = lambda j: curve([pts[i][j] for i in range(nu)], ku)
+    across = lambda i: curve(pts[i], kv)
+    sides = [(d.createEdgeDefinitionByCurve(a, b, along(0)), False), (d.createEdgeDefinitionByCurve(b, c, across(nu - 1)), False),
+             (d.createEdgeDefinitionByCurve(e, c, along(nv - 1)), True), (d.createEdgeDefinitionByCurve(a, e, across(0)), True)]
+    loop = d.lumpDefinitions.add().shellDefinitions.add().faceDefinitions.add(surface, False).loopDefinitions.add()
+    for edge, opposed in sides:
+        loop.bRepCoEdgeDefinitions.add(edge, opposed)
+    body = d.createBody()
+    if body is None:
+        raise RuntimeError('Fusion did not make its surface: ' + '; '.join(d.outcomeInfo)[:300])
+    base = root.features.baseFeatures.add()
+    base.startEdit()
+    root.bRepBodies.add(body, base)
+    base.finishEdit()
+    base.name = s['name'] + ' surface'
+    return base.bodies.item(0)
+
 def build_steps(app, root, steps, known, occ=None):
     # The steps, built one after another in a component (the occurrence it stands in, where it is not the design's
     # own): what could not be built is named, the rest kept. A body here may be several in Fusion: the cylinders of a
@@ -262,6 +301,46 @@ def build_steps(app, root, steps, known, occ=None):
                 bodies[s['body']] = [b for b in mine if b.isValid]
                 if bodies[s['body']]:
                     bodies[s['body']][0].name = s['name']
+            elif k == 'mirror':
+                plane = plane_for(root, s['at'], s['normal'])
+                if plane is None:
+                    raise RuntimeError('its plane is not square to an axis')
+                mine = live(bodies, s['body'])
+                col = adsk.core.ObjectCollection.create()
+                for b in mine:
+                    col.add(b)
+                inp = root.features.mirrorFeatures.createInput(col, plane)
+                if not s.get('key'):
+                    inp.isCombine = True
+                f = root.features.mirrorFeatures.add(inp)
+                f.name = s['name']
+                made = [f.bodies.item(i) for i in range(f.bodies.count)]
+                if s.get('key'):
+                    bodies[s['key']] = made
+                else:
+                    kept = [b for b in mine if b.isValid]
+                    bodies[s['body']] = kept or [b for b in made if b.isValid]
+            elif k == 'trim':
+                sheet = sheet_body(root, s)
+                axis = s['surface']['axis']
+                kept = []
+                for b in live(bodies, s['body']):
+                    name = b.name
+                    inp = root.features.splitBodyFeatures.createInput(b, sheet, False)
+                    f = root.features.splitBodyFeatures.add(inp)
+                    f.name = s['name']
+                    pieces = [f.bodies.item(i) for i in range(f.bodies.count)]
+                    # The piece furthest out the way it is cut is taken away.
+                    far = lambda x: s['away'] * (x.boundingBox.maxPoint if s['away'] > 0 else x.boundingBox.minPoint).asArray()[axis]
+                    pieces.sort(key=far)
+                    if len(pieces) < 2:
+                        raise RuntimeError('its surface does not cut the body through')
+                    for x in pieces[1:]:
+                        root.features.removeFeatures.add(x)
+                    pieces[0].name = name
+                    kept.append(pieces[0])
+                bodies[s['body']] = kept
+                root.features.removeFeatures.add(sheet)
             elif k == 'copy':
                 made = []
                 for b in live(bodies, s['body']):

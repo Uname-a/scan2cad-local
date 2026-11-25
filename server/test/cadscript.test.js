@@ -152,6 +152,53 @@ test('a moulded tray: its draft, its shell and its ribs, cut off by a copy of it
   assert.match(solidworks, /^ {4}HollowOut "Shell", 1\.6, "b2", "[-\d. ]+"$/m)
 })
 
+test('a part’s half and its mirror, and a body cut by a fitted surface', () => {
+  const plane = (x) => ({ kind: 'fitted', frame: { origin: [x, 0, 0], normal: [1, 0, 0], basisU: [0, 1, 0], basisV: [0, 0, 1] } })
+  const span = (lo, hi, n) => Array.from({ length: n }, (_, k) => lo + ((hi - lo) * k) / (n - 1))
+  const [us, vs] = [span(-32, 32, 11), span(-22, 22, 9)]
+  const heights = { axis: 2, us, vs, h: us.map((u) => vs.map((v) => 20 - (u * u + v * v) / 2000)), away: 1 }
+  const features = [
+    ...tray.features,
+    { id: 60, kind: 'surface', name: 'Roof', fit: { normal: [0, 0, 1] } },
+    { id: 61, kind: 'split', name: 'Top', body: 2, tools: [60], keep: 'largest', heights },
+    { id: 62, kind: 'cutPlane', name: 'Half', body: 2, plane: plane(-0.2), keep: 1 },
+    { id: 63, kind: 'mirror', name: 'Mirror', body: 2, plane: plane(-0.2), join: true },
+  ]
+  const plan = scriptPlan({ ...tray, features })
+  assert.deepEqual(plan.missed, [])
+  assert.deepEqual(plan.steps.slice(-4).map((s) => s.kind), ['trim', 'sketch', 'extrude', 'mirror'])
+  const [trim, side, half, mirror] = plan.steps.slice(-4)
+  assert.deepEqual([trim.body, trim.away, trim.surface.nu, trim.surface.nv], ['b2', 1, 11, 9])
+  // The half below the plane taken away by a block well past the part.
+  assert.deepEqual([half.op, half.target, half.to], ['cut', 'b2', 0])
+  assert.ok(half.from < -60 && side.pieces.every((p) => Math.abs(p.a[1]) > 60 && p.a[0] === -0.2), JSON.stringify(half))
+  assert.deepEqual([mirror.at, mirror.normal, mirror.key], [[-0.2, 0, 0], [1, 0, 0], null])
+  const { freecad, solidworks } = cadScripts('tray', { ...tray, features })
+  assert.match(freecad, /sheet\.buildFromPolesMultsKnots\(poles, \[4,1,1,1,1,1,1,1,4\], \[4,1,1,1,1,1,4\], /)
+  assert.match(freecad, /'Part::Mirroring'/)
+  assert.deepEqual(vbaProblems(solidworks), [])
+  assert.match(solidworks, /^ {4}MirrorBody "Mirror", 0, -0\.2, "b2", ""$/m)
+  assert.equal((solidworks.match(/^ {4}BeginSketch "Top section \d+", 0, /gm) ?? []).length, 11)
+  assert.match(solidworks, /^ {4}TrimBy "Top", "b2", "Top" & " section ", 11, 2, 1$/m)
+  // The other half kept; a mirror of its own; a plane not given.
+  const other = scriptPlan({ ...tray, features: features.map((f) => (f.kind === 'cutPlane' ? { ...f, keep: -1 } : f.kind === 'mirror' ? { ...f, join: false } : f)) }).steps
+  assert.deepEqual([other.at(-2).from, other.at(-1).key], [0, 'b63'])
+  const none = scriptPlan({ ...tray, features: features.map((f) => (f.plane ? { ...f, plane: { kind: 'face' } } : f.kind === 'split' ? { ...f, heights: undefined } : f)) })
+  assert.deepEqual(none.missed, ['Roof: a surface', 'Top: a split — the body is not cut there', 'Half: its plane is not given', 'Mirror: its plane is not given'])
+})
+
+test('the SOLIDWORKS macro extrudes along the sketch’s own normal, a cut turned round to it', () => {
+  const frame = (n) => ({ origin: [0, 0, 5], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, n] })
+  const steps = (n) => [{ kind: 'sketch', name: 's', frame: frame(n), pieces: [] }, { kind: 'extrude', name: 'e', key: 'b1', sketch: 's', op: 'new', symmetric: false, from: 0, to: 4, exprs: {} }]
+  assert.match(solidworksMacro({ name: 'x', missed: [], parameters: [], steps: steps(1) }), /Extrude "e", "s", "new", False, 0, 0, 4, "b1"/)
+  const down = solidworksMacro({ name: 'x', missed: [], parameters: [], steps: steps(-1) })
+  assert.match(down, /Extrude "e", "s", "new", False, 0, -4, 0, "b1"/)
+  // As the API's help has it: a cut runs against the normal, a join's bodies are all in the list, a shell's faces are marked 1.
+  assert.match(down, /FeatureCut4\(d2 = 0, False, Not back, /)
+  assert.match(down, /Set list\(0\) = BodyNamed\(body\)/)
+  assert.match(down, /Sub HollowOut[^]*?sel\.Mark = 1[^]*?InsertFeatureShell/)
+})
+
 test('a hole along an axis across the part’s own stays a hole', () => {
   const across = scriptPlan({ ...tray, elements: tray.elements.map((e) => ({ ...e, fit: e.fit?.kind === 'cylinder' ? { ...e.fit, axis: [0.28, 0.96, 0] } : e.fit?.dir ? { ...e.fit, dir: [0.28, 0.96, 0] } : e.fit })) })
   assert.equal(across.steps.at(-1).kind, 'hole')

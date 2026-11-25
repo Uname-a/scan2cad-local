@@ -374,6 +374,36 @@ class Runner(unittest.TestCase):
         self.assertEqual(self.build(c, steps), [])
         self.assertEqual([(x.tools, x.isKeepToolBodies) for x in c.combines], [([copy], True), ([copy], False)])
 
+    def test_a_half_is_mirrored_into_one_body(self):
+        c = Component()
+        sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}
+        ex = {'kind': 'extrude', 'name': 'e', 'key': 'b1', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': 0, 'to': 5, 'exprs': {}}
+        given = []
+        c.features.mirrorFeatures.createInput = lambda col, plane: given.append((list(col), plane.k)) or types.SimpleNamespace(isCombine=False)
+        c.features.mirrorFeatures.add = lambda inp: given.append(inp.isCombine) or types.SimpleNamespace(bodies=Coll([given[0][0][0]]), name='')
+        mirror = {'kind': 'mirror', 'name': 'm', 'body': 'b1', 'key': None, 'at': [-0.2, 0, 0], 'normal': [1, 0, 0]}
+        self.assertEqual(self.build(c, [sk, ex, mirror]), [])
+        self.assertEqual((given[0][1], given[1]), (0, True))
+        self.assertAlmostEqual(c.planes[-1].at, -0.02)
+
+    def test_the_piece_past_the_surface_is_taken_away(self):
+        for away, lows, highs, gone in ((1, (0, 1.6), (1.6, 2.1), 1), (-1, (0, 1.6), (1.6, 2.1), 0)):
+            c = Component()
+            sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}
+            ex = {'kind': 'extrude', 'name': 'e', 'key': 'b1', 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': 0, 'to': 5, 'exprs': {}}
+
+            def piece(lo, hi):
+                b = mock.MagicMock(isValid=True)
+                b.boundingBox.minPoint.asArray = lambda: (0, 0, lo)
+                b.boundingBox.maxPoint.asArray = lambda: (0, 0, hi)
+                return b
+            pieces = [piece(lo, hi) for lo, hi in zip(lows, highs)]
+            c.features.splitBodyFeatures.add = lambda inp: types.SimpleNamespace(bodies=Coll(pieces), name='')
+            with mock.patch.object(runner, 'sheet_body', lambda root, s: 'sheet'):
+                trim = {'kind': 'trim', 'name': 't', 'body': 'b1', 'away': away, 'surface': {'axis': 2}}
+                self.assertEqual(self.build(c, [sk, ex, trim]), [])
+            self.assertEqual([x.args[0] for x in c.features.removeFeatures.add.call_args_list], [pieces[gone], 'sheet'])
+
     def test_a_draft_that_leans_the_wrong_way_is_turned_round(self):
         for leans, tried in ((1, ['1 deg']), (-1, ['1 deg', '-1 deg'])):
             c = Component()

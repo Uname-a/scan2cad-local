@@ -3,13 +3,16 @@
 // again, editable there: a FreeCAD macro (<part>_freecad.FCMacro) and a
 // Fusion script (<part>_fusion.py). A STEP carries the solid alone; these
 // carry its history — the sketches, the extrusions and revolves made from
-// them, the booleans, rounds, chamfers, holes, drafts and shells, and the parameters
-// that drive their numbers.
+// them, the booleans, rounds, chamfers, holes, drafts, shells, the cut by a
+// plane and the mirror, and the parameters that drive their numbers.
 //
 // A body kept beside its own a little smaller, to cut what goes inside its wall
 // off (moulded.js), is a copy of it (copyOf).
 //
-// What a script cannot build (a thread, a sweep, surfaces …) is
+// A part cut by a surface fitted to the scan (a moulded roof) is cut by the same
+// surface, read off the engine as heights (heightgrid.js).
+//
+// What a script cannot build (a thread, a sweep, other surfaces …) is
 // named at its top and when it runs; the STEP beside it holds the part whole.
 // A pattern of a body extruded from a sketch (details.js's hole patterns) is
 // drawn as its copies in that sketch: the same part, its count a number there.
@@ -21,12 +24,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { wholeAnswer } from './spilled.js'
+import { heightSurface, readHeights, surfaceAt } from './heightgrid.js'
 
 /** The Fusion add-in (ROADMAP D2), whose runner the Fusion script carries too. */
 export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations', 'fusion', 'Scan2CAD')
 
 /** The feature kinds the scripts rebuild. */
-export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern', 'draft', 'shell'])
+export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern', 'draft', 'shell', 'cutPlane', 'mirror'])
 
 /** What the scripts are built from, read off the engine: { features, parameters, elements }. */
 export async function readTree(call) {
@@ -44,6 +48,18 @@ export async function readTree(call) {
       const e = Array.isArray(v.edge?.mid) && given.length ? given.reduce((p, q) => (off(q, v) < off(p, v) ? q : p)) : null
       v.ends = e && off(e, v) < 0.5 ? e.ends : null
     }
+  }
+  // A body cut by a surface fitted over it: the surface's heights (heightgrid.js), and the side taken away.
+  for (const f of features) {
+    const t = f.kind === 'split' && !f.suppressed && f.tools?.length === 1 ? features.find((x) => x.id === f.tools[0] || x.name === f.tools[0]) : null
+    const n = t?.kind === 'surface' && !f.within && ['largest', 'scan'].includes(f.keep ?? 'scan') ? t.fit?.normal : null
+    const axis = Array.isArray(n) ? n.findIndex((v) => Math.abs(v) / Math.hypot(...n) > 0.9999) : -1
+    // The scan's points under it look out of the part: what is cut away lies that way.
+    const out = axis >= 0 ? (t.regionBox?.normal?.dir?.[axis] ?? 0) : 0
+    if (Math.abs(out) < 1e-6) continue
+    const was = wholeAnswer((await call('reverse_body_describe', { before: f.id, edges: false }).catch(() => null))?.json)?.bodies?.find((b) => b.id === f.body || b.name === f.body)
+    const heights = was?.bounds ? await readHeights(call, { sheet: t.id, axis, box: was.bounds }).catch(() => null) : null
+    if (heights) f.heights = { ...heights, away: Math.sign(out) }
   }
   const parameters = (await call('reverse_parameter_list', {}).catch(() => null))?.json?.parameters ?? []
   const elements = (await call('session_state', {}).catch(() => null))?.json?.elements ?? []
@@ -305,6 +321,17 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
   const bodyKey = bodyKeys(features)
   const used = loopsUsed(features)
   const made = new Set()
+  // The surfaces that only cut the part: nothing of it themselves.
+  const cutters = new Set(features.filter((f) => f.kind === 'split' && f.heights).map((f) => f.tools[0]))
+  // Past anything of the part, mm.
+  const reach = () => {
+    let far = 0
+    for (const s of steps) {
+      if (s.kind === 'sketch') for (const q of s.pieces) for (const p of [q.a, q.b, q.m, q.c].filter(Boolean)) far = Math.max(far, ...p.map((v) => Math.abs(v) + (q.r ?? 0)))
+      if (s.kind === 'extrude' && s.op !== 'cut') far = Math.max(far, Math.abs(s.total ?? 0), Math.abs(s.from ?? 0), Math.abs(s.to ?? 0))
+    }
+    return Math.ceil(2 * far + 20)
+  }
   for (const f of features) {
     if (f.suppressed) continue
     if (f.kind === 'sketch') {
@@ -410,7 +437,25 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
       const faces = (f.faces ?? []).filter((q) => Array.isArray(q.centroid))
       if (!(f.thickness > 0) || !faces.length || faces.length < (f.faces ?? []).length) missed.push(`${f.name}: ${f.thickness > 0 ? 'the faces it opens are not given by place' : 'its wall is not given'}`)
       else steps.push({ kind: 'shell', name: f.name, body: bodyKey(f.body), points: faces.map((q) => q.centroid), thickness: f.thickness, expr: exprsOf(f).thickness })
-    } else if (f.kind === 'split') missed.push(`${f.name}: a split — the body is not cut there`)
+    } else if (f.kind === 'cutPlane') {
+      // The half not kept, cut away by a block past the part.
+      const fr = f.plane?.frame
+      if (!fr?.basisU || ![1, -1].includes(f.keep)) {
+        missed.push(`${f.name}: its plane is not given`)
+        continue
+      }
+      const R = reach()
+      const c = [[-R, -R], [R, -R], [R, R], [-R, R]]
+      const sketch = `${f.name} side`
+      steps.push({ kind: 'sketch', name: sketch, frame: fr, pieces: c.map((p, k) => ({ kind: 'line', a: world(fr, p), b: world(fr, c[(k + 1) % 4]), uv: [p, c[(k + 1) % 4]] })) })
+      steps.push({ kind: 'extrude', name: f.name, key: null, sketch, op: 'cut', target: bodyKey(f.body), symmetric: false, from: f.keep > 0 ? -R : 0, to: f.keep > 0 ? 0 : R, exprs: {} })
+    } else if (f.kind === 'mirror') {
+      const fr = f.plane?.frame
+      if (!fr?.normal) missed.push(`${f.name}: its plane is not given`)
+      else steps.push({ kind: 'mirror', name: f.name, body: bodyKey(f.body), key: f.join === false ? `b${f.id}` : null, at: fr.origin, normal: fr.normal })
+    } else if (f.kind === 'surface' && (cutters.has(f.id) || cutters.has(f.name))) continue
+    else if (f.kind === 'split' && f.heights) steps.push({ kind: 'trim', name: f.name, body: bodyKey(f.body), away: f.heights.away, surface: heightSurface(f.heights) })
+    else if (f.kind === 'split') missed.push(`${f.name}: a split — the body is not cut there`)
     else if (f.kind === 'gear') missed.push(`${f.name}: ${gearLine(f)} — make it with the CAD program's own gear tool and join it to the part`)
     else missed.push(`${f.name}: a ${f.kind}`)
   }
@@ -429,7 +474,7 @@ export function freecadMacro({ name, steps, missed, parameters }) {
   L.push('# -*- coding: utf-8 -*-')
   L.push(`# ${name}: the part's feature tree, written by Scan2CAD Local for FreeCAD 1.0 or later.`)
   L.push('# Run it (Macro > Macros... > Execute): a new document is made with the sketches, extrusions, revolves,')
-  L.push('# booleans, rounds, chamfers, holes, drafts and shells as objects you can edit, and the parameters in the')
+  L.push('# booleans, rounds, chamfers, holes, drafts, shells and mirrors as objects you can edit, and the parameters in the')
   L.push('# "Parameters" spreadsheet. The STEP beside this file holds the part whole.')
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${missed.join('; ')}.`)
   L.push('import FreeCAD as App')
@@ -563,7 +608,20 @@ export function freecadMacro({ name, steps, missed, parameters }) {
     }
     // The same solid under another name: nothing in FreeCAD's tree is used up by what is made of it.
     else if (s.kind === 'copy') B.push(`bodies[${py(s.key)}] = bodies[${py(s.body)}]`)
-    else if (s.kind === 'draft') {
+    else if (s.kind === 'mirror') {
+      B.push(`base = bodies[${py(s.body)}]`, `m = doc.addObject('Part::Mirroring', 'Mirror${i}')`, `m.Source = base`, `m.Base = V(*${vec(s.at)})`, `m.Normal = V(*${vec(s.normal)})`)
+      if (s.key) B.push(`m.Label = ${py(s.name)}`, `bodies[${py(s.key)}] = m`)
+      else B.push(`${v} = doc.addObject('Part::MultiFuse', 'Mirrored${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Shapes = [base, m]`, `${v}.Refine = True`, `made(${v})`, `bodies[${py(s.body)}] = ${v}`)
+    } else if (s.kind === 'trim') {
+      const q = s.surface
+      const multi = (knots) => [...new Set(knots)].map((k) => [k, knots.filter((x) => x === k).length])
+      const [ku, kv] = [multi(q.knotsU), multi(q.knotsV)]
+      B.push(`poles = [[V(*p) for p in row] for row in ${py(q.poles)}]`, `sheet = Part.BSplineSurface()`)
+      B.push(`sheet.buildFromPolesMultsKnots(poles, ${py(ku.map((k) => k[1]))}, ${py(kv.map((k) => k[1]))}, ${py(ku.map((k) => k[0]))}, ${py(kv.map((k) => k[0]))}, False, False, 3, 3)`)
+      B.push(`base = bodies[${py(s.body)}]`, `doc.recompute()`, `far = 2 * base.Shape.BoundBox.DiagonalLength + 10`)
+      B.push(`tool = doc.addObject('Part::Feature', 'Away${i}')`, `tool.Label = ${py(`${s.name} away`)}`, `tool.Shape = sheet.toShape().extrude(V(${[0, 1, 2].map((k) => (k === q.axis ? `${s.away} * far` : '0')).join(', ')}))`, `tool.Visibility = False`)
+      B.push(`${v} = doc.addObject('Part::Cut', 'Trim${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = base`, `${v}.Tool = tool`, `made(${v})`, `bodies[${py(s.body)}] = ${v}`)
+    } else if (s.kind === 'draft') {
       B.push(`base = bodies[${py(s.body)}]`, `doc.recompute()`, `${v} = doc.addObject('PartDesign::Body', 'Draft${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.BaseFeature = base`)
       B.push(`doc.recompute()`, `plane${i} = ${v}.newObject('PartDesign::Plane', 'Neutral${i}')`, `plane${i}.Placement = place(${vec(s.at)}, ${vec(s.normal)}, ${vec(s.u)}, ${vec(s.v)})`, `plane${i}.Visibility = False`, `tip = ${v}.Group[0]`)
       for (const g of s.groups) {
@@ -602,7 +660,7 @@ export function fusionScript({ name, steps, missed, parameters }) {
   const L = []
   L.push(`# ${name}: the part's feature tree, written by Scan2CAD Local for Autodesk Fusion.`)
   L.push('# Run it from Utilities > Add-Ins > Scripts and Add-Ins (+, then this file\'s folder): a new design is made')
-  L.push('# with the sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts and shells in its timeline, and the')
+  L.push('# with the sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells and mirrors in its timeline, and the')
   L.push('# parameters as user parameters. The STEP beside this file holds the part whole.')
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${missed.join('; ')}.`)
   L.push('import json')
@@ -688,8 +746,9 @@ export function solidworksMacro({ name, steps, missed, parameters }) {
     if (!IDENT.test(p.name)) main.push(`    Note ${vbs(`parameter ${p.name}: not a name SOLIDWORKS takes`)}`)
     else main.push(`    AddGlobal ${vbs(p.name)}, ${vbs(swExpr(p.expression, names))}`)
   }
+  const frames = new Map(steps.filter((s) => s.kind === 'sketch').map((s) => [s.name, s.frame]))
   steps.forEach((s, i) => {
-    const lines = swLines(s, axisOf.get(s.name))
+    const lines = swLines(s, axisOf.get(s.name), frames.get(s.sketch))
     if (!lines) {
       main.push(`    Note ${vbs(`${s.name}: ${s.kind === 'hole' ? 'a hole (the STEP has it)' : `a ${s.kind} step`}`)}`)
       return
@@ -704,7 +763,7 @@ export function solidworksMacro({ name, steps, missed, parameters }) {
 }
 
 /** One step as the runner's statements, one a line. A sketch's pieces in the part's frame, mm. Null: not built here. */
-function swLines(s, revolve) {
+function swLines(s, revolve, frame) {
   if (s.kind === 'sketch') {
     const n = s.frame.normal.map(Number)
     const axis = n.findIndex((v) => Math.abs(Math.abs(v) - 1) < 1e-6)
@@ -720,9 +779,33 @@ function swLines(s, revolve) {
   }
   if (s.kind === 'extrude') {
     if (!['new', 'join', 'cut'].includes(s.op)) return null
-    return [`Extrude ${vbs(s.name)}, ${vbs(s.sketch)}, ${vbs(s.op)}, ${s.symmetric ? 'True' : 'False'}, ${vb(s.total ?? 0)}, ${vb(s.from ?? 0)}, ${vb(s.to ?? 0)}, ${vbs(s.key)}`]
+    // Along the sketch's own normal, which SOLIDWORKS has up its axis whichever way the frame's runs.
+    const down = frame?.normal.some((v) => v < -0.5)
+    const [from, to] = down ? [-(s.to ?? 0), -(s.from ?? 0)] : [s.from ?? 0, s.to ?? 0]
+    return [`Extrude ${vbs(s.name)}, ${vbs(s.sketch)}, ${vbs(s.op)}, ${s.symmetric ? 'True' : 'False'}, ${vb(s.total ?? 0)}, ${vb(from)}, ${vb(to)}, ${vbs(s.key)}`]
   }
   if (s.kind === 'copy') return [`CopyBody ${vbs(s.name)}, ${vbs(s.body)}, ${vbs(s.key)}`]
+  if (s.kind === 'mirror') {
+    const axis = s.normal.findIndex((v) => Math.abs(Math.abs(v) - 1) < 1e-6)
+    return [`MirrorBody ${vbs(s.name)}, ${axis}, ${axis >= 0 ? vb(s.at[axis]) : 0}, ${vbs(s.body)}, ${vbs(s.key ?? '')}`]
+  }
+  if (s.kind === 'trim') {
+    // Sections across the surface, a spline each, lofted.
+    const q = s.surface
+    const at = (n, k) => k / (n - 1)
+    const a = (q.axis + 1) % 3
+    const out = []
+    const names = []
+    const [nu, nv] = [Math.min(q.nu, SW_SECTIONS), Math.min(q.nv, SW_POINTS)]
+    for (let i = 0; i < nu; i++) {
+      const pts = Array.from({ length: nv }, (_, j) => surfaceAt(q, at(nu, i), at(nv, j)))
+      const name = `${s.name} section ${i + 1}`
+      names.push(name)
+      out.push(`BeginSketch ${vbs(name)}, ${a}, ${vb(pts[0][a])}`, `Spl ${vbs(pts.map((p) => p.map((v) => Number(v.toFixed(5))).join(' ')).join('|'))}`, `EndSketch ${vbs(name)}`)
+    }
+    out.push(`TrimBy ${vbs(s.name)}, ${vbs(s.body)}, ${vbs(s.name)} & " section ", ${names.length}, ${q.axis}, ${s.away}`)
+    return out
+  }
   if (s.kind === 'draft') {
     const axis = s.normal.findIndex((v) => Math.abs(Math.abs(v) - 1) < 1e-6)
     return s.groups.map((g, k) => `Lean ${vbs(k ? `${s.name} ${k + 1}` : s.name)}, ${axis}, ${axis >= 0 ? vb(s.at[axis]) : 0}, ${vb(g.deg * (axis >= 0 ? Math.sign(s.normal[axis]) : 1))}, ${vbs(s.body)}, ${vbs(g.points.map((p) => p.map(vb).join(' ')).join('|'))}`)
@@ -743,6 +826,10 @@ function swLines(s, revolve) {
   }
   return null
 }
+
+/** A surface in SOLIDWORKS is lofted through so many splines at most, so many points each at most (a line of VBA holds 1023 characters). */
+const SW_SECTIONS = 15
+const SW_POINTS = 25
 
 // The module's declarations: VBA takes them only at its top, before any Sub.
 const SW_DECLS = [
@@ -908,18 +995,27 @@ End Function
 ' An extrusion of a sketch along its normal, from..upto mm off its plane (or total, both ways); op new, join or cut.
 Sub Extrude(nm As String, sketch As String, op As String, symmetric As Boolean, total As Double, from As Double, upto As Double, key As String)
     SelectSketch sketch
-    Dim t1 As Long, d1 As Double, t0 As Long, off As Double, f As Object
+    Dim t1 As Long, d1 As Double, d2 As Double, t0 As Long, off As Double, back As Boolean, f As Object
     If symmetric Then
         t1 = 6: d1 = total * MM ' swEndCondMidPlane
     Else
         t1 = 0: d1 = (upto - from) * MM ' swEndCondBlind
-        If Abs(from) > 0.000000001 Then t0 = 3: off = Abs(from) * MM ' swStartOffset
+        If from < -0.000000001 And upto > -0.000000001 Then
+            ' Both ways from its sketch.
+            d1 = upto * MM: d2 = -from * MM
+            If d1 < 0.000000000001 Then ' Against the normal alone.
+                d1 = d2: d2 = 0: back = True
+            End If
+        ElseIf Abs(from) > 0.000000001 Then
+            t0 = 3: off = Abs(from) * MM ' swStartOffset
+        End If
     End If
     If d1 <= 0 Then Fail "its depth is not above 0"
     If op = "cut" Then
-        Set f = Part.FeatureManager.FeatureCut4(True, False, False, t1, 0, d1, 0, False, False, False, False, 0, 0, False, False, False, False, False, True, True, False, False, False, t0, off, from < 0, False)
+        ' A cut runs against the sketch's normal unless it is turned round, a boss along it.
+        Set f = Part.FeatureManager.FeatureCut4(d2 = 0, False, Not back, t1, 0, d1, d2, False, False, False, False, 0, 0, False, False, False, False, False, True, True, False, False, False, t0, off, from < 0, False)
     Else
-        Set f = Part.FeatureManager.FeatureExtrusion3(True, False, False, t1, 0, d1, 0, False, False, False, False, 0, 0, False, False, False, False, op = "join", True, True, t0, off, from < 0)
+        Set f = Part.FeatureManager.FeatureExtrusion3(d2 = 0, False, back, t1, 0, d1, d2, False, False, False, False, 0, 0, False, False, False, False, op = "join", True, True, t0, off, from < 0)
     End If
     If f Is Nothing Then Fail "SOLIDWORKS did not make it"
     f.Name = nm
@@ -946,17 +1042,105 @@ Sub Combine(nm As String, op As String, body As String, tools As String, keepToo
             parts(i) = parts(i) & " copy"
         Next
     End If
-    Set target = BodyNamed(body)
-    ReDim list(UBound(parts))
-    For i = 0 To UBound(parts)
-        Set list(i) = BodyNamed(parts(i))
-    Next
+    ' A cut has a main body; a join and what is common have all theirs in the list.
+    If op = "cut" Then
+        Set target = BodyNamed(body)
+        ReDim list(UBound(parts))
+        For i = 0 To UBound(parts)
+            Set list(i) = BodyNamed(parts(i))
+        Next
+    Else
+        ReDim list(UBound(parts) + 1)
+        Set list(0) = BodyNamed(body)
+        For i = 0 To UBound(parts)
+            Set list(i + 1) = BodyNamed(parts(i))
+        Next
+    End If
     Set f = Part.FeatureManager.InsertCombineFeature(IIf(op = "join", 15903, IIf(op = "cut", 15902, 15901)), target, list)
     If f Is Nothing Then Fail "SOLIDWORKS did not make it"
     f.Name = nm
+    ' The body it left, whatever SOLIDWORKS called it.
+    Keep f, Bodies(body), body
     For i = 0 To UBound(parts)
         If Bodies.Exists(parts(i)) Then Bodies.Remove parts(i)
     Next
+End Sub
+
+' A plane square to an axis (0 X, 1 Y, 2 Z), off it by offset mm.
+Function PlaneAt(axis As Integer, offset As Double) As Object
+    If axis < 0 Then Fail "its plane is not square to an axis"
+    Dim base As Object
+    Set base = Planes(Array(2, 1, 0)(axis))
+    If base Is Nothing Then Fail "the default planes were not found"
+    Set PlaneAt = base
+    If Abs(offset) <= 0.000000001 Then Exit Function
+    Part.ClearSelection2 True
+    base.Select2 False, 0
+    Set PlaneAt = Part.FeatureManager.InsertRefPlane(IIf(offset < 0, 8 Or 256, 8), Abs(offset) * MM, 0, 0, 0, 0)
+    If PlaneAt Is Nothing Then Fail "the plane could not be made"
+End Function
+
+' A body mirrored about a plane: with its mirror image one body, or where key is given a body of its own.
+Sub MirrorBody(nm As String, axis As Integer, offset As Double, body As String, key As String)
+    Dim plane As Object, b As Object, sel As Object, f As Object
+    Set plane = PlaneAt(axis, offset)
+    Set b = BodyNamed(body)
+    Part.ClearSelection2 True
+    plane.Select2 False, 2
+    Set sel = Part.SelectionManager.CreateSelectData
+    sel.Mark = 256
+    If Not b.Select2(True, sel) Then Fail "its body could not be picked"
+    Set f = Part.FeatureManager.InsertMirrorFeature2(True, False, Len(key) = 0, False, 0)
+    If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+    If Len(key) = 0 Then Keep f, Bodies(body), body Else Keep f, nm, key
+End Sub
+
+' A spline through points of the part's frame (mm) in the open sketch.
+Sub Spl(points As String)
+    Dim pts() As String, xyz() As String, i As Integer, a As Variant, d() As Double
+    pts = Split(points, "|")
+    ReDim d(3 * UBound(pts) + 2)
+    For i = 0 To UBound(pts)
+        xyz = Split(pts(i), " ")
+        a = At(Val(xyz(0)), Val(xyz(1)), Val(xyz(2)))
+        d(3 * i) = a(0): d(3 * i + 1) = a(1): d(3 * i + 2) = 0
+    Next
+    If Part.SketchManager.CreateSpline2(d, True) Is Nothing Then Fail "a spline could not be drawn"
+End Sub
+
+' A body cut by the surface lofted through the sections, what lies beyond it up the axis (away 1) or down it (-1) taken off.
+Sub TrimBy(nm As String, body As String, section As String, n As Integer, axis As Integer, away As Integer)
+    Dim i As Integer, t As Integer, sheets As Variant, sheet As Object, f As Object, er As Long, list(0) As Object
+    Dim was As Variant, after As Variant, name0 As String, far As Integer
+    Part.ClearSelection2 True
+    For i = 1 To n
+        If Not Part.Extension.SelectByID2(section & i, "SKETCH", 0, 0, 0, i > 1, 1, Nothing, 0) Then Fail "its section " & i & " is not there"
+    Next
+    Part.InsertLoftRefSurface2 False, True, False, 1, 0, 0
+    sheets = Part.GetBodies2(1, False) ' swSheetBody
+    If IsEmpty(sheets) Then Fail "its surface could not be made"
+    Set sheet = sheets(UBound(sheets))
+    was = BodyNamed(body).GetBodyBox
+    name0 = Bodies(body)
+    ' The end of the part that stays: its low end along the axis where the high one is cut off.
+    far = axis + IIf(away > 0, 0, 3)
+    For t = 0 To 1
+        Set list(0) = BodyNamed(body)
+        Part.ClearSelection2 True
+        sheet.Select2 False, Nothing
+        Set f = Part.FeatureManager.InsertCutSurface(t = 1, -1, True, False, list, er)
+        If Not f Is Nothing Then
+            Keep f, name0, body
+            after = BodyNamed(body).GetBodyBox
+            If Abs(after(far) - was(far)) < 0.00001 Then Exit For
+            Part.EditUndo2 1
+            Set f = Nothing
+        End If
+    Next
+    If f Is Nothing Then Fail "SOLIDWORKS did not make it"
+    f.Name = nm
+    sheet.HideBody True
 End Sub
 
 ' A copy of a body where it stands, under a key of its own.
@@ -990,16 +1174,8 @@ End Function
 ' where it is below 0. Which way SOLIDWORKS leans them is read off the first, and turned round where it is the other.
 Sub Lean(nm As String, axis As Integer, offset As Double, deg As Double, body As String, points As String)
     Dim pts() As String, xyz() As String, i As Integer, t As Integer, flip As Boolean, b As Object, f As Object, sel As Object
-    Dim base As Object, plane As Object, n As Variant, v As Variant, was As String, face As Object
-    If axis < 0 Then Fail "its plane is not square to an axis"
-    Part.ClearSelection2 True
-    Set base = Planes(Array(2, 1, 0)(axis))
-    Set plane = base
-    If Abs(offset) > 0.000000001 Then
-        base.Select2 False, 0
-        Set plane = Part.FeatureManager.InsertRefPlane(IIf(offset < 0, 8 Or 256, 8), Abs(offset) * MM, 0, 0, 0, 0)
-        If plane Is Nothing Then Fail "the plane could not be made"
-    End If
+    Dim plane As Object, n As Variant, v As Variant, was As String, face As Object
+    Set plane = PlaneAt(axis, offset)
     pts = Split(points, "|")
     For t = 1 To 2
         Set b = BodyNamed(body)
@@ -1038,6 +1214,7 @@ Sub HollowOut(nm As String, wall As Double, body As String, points As String)
     pts = Split(points, "|")
     Part.ClearSelection2 True
     Set sel = Part.SelectionManager.CreateSelectData
+    sel.Mark = 1
     For i = 0 To UBound(pts)
         xyz = Split(pts(i), " ")
         If Not FaceAt(b, Val(xyz(0)), Val(xyz(1)), Val(xyz(2))).Select4(i > 0, sel) Then Fail "the face it opens could not be picked"

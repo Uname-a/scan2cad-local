@@ -167,6 +167,35 @@ function readRibs(planes, { i, open, wall, outer, inner }, ends) {
   return read.map(({ level, ...r }) => ({ ...r, from: round(level) }))
 }
 
+/** A rib's end face is looked for this near where its sides' readings stop, mm, and read off this many points at least. */
+const END_NEAR = 0.8
+const END_POINTS = 8
+
+/**
+ * Where the scan shows a rib's free end or top itself, it stands there: its sides' readings stop a cell short. Not its
+ * rim, which looks the way a cover is laid down and is seldom seen but for its corners.
+ * samples(frame, opts): the scan's points in the rib, on a plane through it (profile.js sketchSamples).
+ */
+export async function settleRibs(shell, samples) {
+  const { i, open } = shell
+  const ribs = []
+  for (const r of shell.ribs) {
+    const rib = { ...r, span: [...r.span] }
+    const origin = [0, 0, 0]
+    origin[r.n] = r.at
+    const pts = await samples({ origin, normal: unit(r.n), basisU: unit(r.u), basisV: unit(i) }, { band: Math.max(0.1, r.t / 2 - 0.15), max: 20000 })
+    // The face at an end: its points near where the sides stop, looking on from there.
+    const endAt = (k, at, way) => {
+      const on = pts.filter((p) => p.n[k] * way > 0.8 && Math.abs(p.p[k] - at) < END_NEAR).map((p) => p.p[k])
+      return on.length >= END_POINTS ? round(median(on)) : at
+    }
+    if (Number.isFinite(r.to)) rib.to = endAt(1, r.to, -open)
+    for (const [e, way] of [[0, -1], [1, 1]]) if (r.span[e] !== null) rib.span[e] = endAt(0, r.span[e], way)
+    ribs.push(rib)
+  }
+  return { ...shell, ribs }
+}
+
 /** A shell in words: "a 2 mm wall, open at its low end along Z, drafted 1.5°, 3 ribs". */
 export function shellWords(s) {
   return `a ${round(s.wall, 100)} mm wall, open at its ${s.open < 0 ? 'low' : 'high'} end along ${AXES[s.i].toUpperCase()}${s.leanDeg ? `, drafted ${Math.abs(s.leanDeg)}°` : ''}${s.ribs.length ? `, ${s.ribs.length} rib${s.ribs.length === 1 ? '' : 's'}` : ''}`
@@ -176,9 +205,10 @@ const ok = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
 
 /** The top surface is fitted this far in from the part's outside, mm, or this share of the part, where its edge is round. */
 const ROOF_IN = 0.12
-/** A roof faces the pull within this, degrees; its points' spread along the pull past this, mm, and it is no plane. */
+/** A roof faces the pull within this, degrees; it is flat where one face square to the pull is this share of it. */
 const ROOF_DEG = 40
-const ROOF_FLAT = 0.15
+const ROOF_FLAT = 0.5
+const COS_FLAT = Math.cos((0.7 * Math.PI) / 180)
 /** A cover's outline fills this much of the box round it. */
 const FILLED = 0.4
 
@@ -218,9 +248,9 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
   if (!listed.regions?.length || !listed.frame) return undo()
   const top = roofFaces.length ? (open < 0 ? Math.max(...roofFaces.map((f) => f.box.max[i]), ends[i].hi) : Math.min(...roofFaces.map((f) => f.box.min[i]), ends[i].lo)) : open < 0 ? ends[i].hi : ends[i].lo
   // A roof all at one level is the end of the extrusion; else the scan's face cuts it off, from a little past it.
-  const ats = roofFaces.flatMap((f) => [f.box.min[i], f.box.max[i]])
-  const flat = ats.length > 0 && Math.max(...ats) - Math.min(...ats) < ROOF_FLAT
-  const end = flat ? median(ats) : top + 2 * up
+  const [largest] = [...roofFaces].sort((p, q) => q.area - p.area)
+  const flat = largest && largest.normal[i] * up > COS_FLAT && largest.area >= ROOF_FLAT * roofFaces.reduce((a, f) => a + f.area, 0)
+  const end = flat ? round(largest.point[i]) : top + 2 * up
   const o = listed.frame.origin[i]
   const sg = Math.sign(listed.frame.normal[i]) || 1
   const extent = { kind: 'distance', from: round((rim - o) * sg), to: round((end - o) * sg) }
@@ -283,14 +313,17 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
     // By its id: by its name an offset kept beside its body is the body.
     const middle = (await add({ kind: 'offsetBody', name: 'Shell middle', body: name, distance: -round(wall / 2, 100), keep: true }))?.json?.id
     const core = middle ?? name
-    if (ribs.length > 1 && !(await add({ kind: 'boolean', name: 'Ribs', op: 'join', body: ribs[0], tool: ribs.slice(1) }, 'ribs'))) return undo()
-    if (!(await add({ kind: 'boolean', name: 'Ribs cut off', op: 'intersect', body: ribs.length > 1 ? 'Ribs' : ribs[0], tool: core, keep: core === name }, 'ribs'))) return undo()
+    // Each by itself: ribs that do not meet join into several bodies, of which one would be cut off and the rest lost.
+    for (const [k, body] of ribs.entries()) {
+      const last = k === ribs.length - 1
+      if (!(await add({ kind: 'boolean', name: `${body} cut off`, op: 'intersect', body, tool: core, keep: core === name || !last }, 'ribs'))) return undo()
+    }
   }
   const under = (await tryCall('reverse_body_describe', { body: name, edges: false, where: { kind: 'plane', between: [unit(i, open)], withinDeg: 1 } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []).find((f) => Math.abs(f.centroid[i] - rim) < 0.05)
   if (!under || !(await add({ kind: 'shell', name: 'Shell', body: name, faces: [under.fingerprint ?? under.index], thickness: round(wall, 100) }, 'inside'))) return undo()
   // The roof's sheet has done its work: hidden, it is not exported with the part.
   if (roof === 'freeform') await tryCall('reverse_body_set', { body: 'Shell roof', visible: false }, { quiet: true })
-  if (ribs.length && !(await add({ kind: 'boolean', name: 'Ribs joined', op: 'join', body: name, tool: 'Ribs cut off' }, 'ribs'))) return undo()
+  if (ribs.length && !(await add({ kind: 'boolean', name: 'Ribs joined', op: 'join', body: name, tool: ribs.length > 1 ? ribs : ribs[0] }, 'ribs'))) return undo()
   return { body: name, features: made, sketch, roof, rounds, ribs: ribs.length, wall: round(wall, 100) }
 }
 

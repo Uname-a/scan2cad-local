@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildShell, readShell, shellParameters, shellWords } from '../src/moulded.js'
+import { buildShell, readShell, settleRibs, shellParameters, shellWords } from '../src/moulded.js'
 
 const face = (normal, point, min, max, area = 500) => ({ kind: 'plane', normal, point, area, box: { min, max } })
 /** The bench's cover: 70 × 45 × 19, a 2 mm wall drafted 1.5°, three 1.2 mm ribs, open underneath. */
@@ -54,6 +54,23 @@ test('no cover: a solid block, a tube open at both ends, walls of two thicknesse
   assert.equal(readShell(undefined, ends), null)
 })
 
+test('a rib’s free end stands where the scan shows it', async () => {
+  const faces = cover().map((f) => (f.normal[0] === 1 || f.normal[0] === -1 ? { ...f, box: { min: f.box.min, max: [f.box.max[0], Math.min(f.box.max[1], 4.8), f.box.max[2]] } } : f))
+  const shell = readShell(faces, ends)
+  assert.deepEqual(shell.ribs[0].span, [null, 4.8])
+  const asked = []
+  const samples = async (frame, opts) => {
+    asked.push([frame, opts.band])
+    return [...Array.from({ length: 20 }, (_, k) => ({ p: [5, 6 + k / 4], n: [1, 0] })), ...Array.from({ length: 20 }, (_, k) => ({ p: [k - 15, 5], n: [0, -1] })), { p: [4.4, 9], n: [1, 0] }]
+  }
+  const s = await settleRibs(shell, samples)
+  assert.deepEqual([s.ribs[0].from, s.ribs[0].span], [5.02, [null, 5]])
+  assert.deepEqual([asked[0][0].origin, Number(asked[0][1].toFixed(2))], [[-12, 0, 0], 0.45])
+  // No end face seen: as its sides are.
+  const none = await settleRibs(shell, async () => [])
+  assert.deepEqual(none.ribs, shell.ribs)
+})
+
 /** An engine that says yes; fail: a feature kind it refuses. */
 function engine({ fail = null, volume = 64000, half = [35, 22.5] } = {}) {
   const added = []
@@ -91,7 +108,8 @@ test('the shell built: drafted, its roof cut, its ribs cut off in the middle of 
   // The ribs: 1.2 mm at ±12, from 5 mm up past the roof.
   const rib = e.added.filter((f) => f.kind === 'sketch')[0]
   assert.deepEqual([rib.plane.offset, rib.sketch.shapes[0].from[0], rib.sketch.shapes[0].to[0]], [5.02, -12.6, -11.4])
-  assert.equal(e.added.find((f) => f.name === 'Ribs cut off').tool, 9)
+  assert.deepEqual(e.added.filter((f) => f.op === 'intersect').map((f) => [f.body, f.tool, f.keep]), [['Rib 1', 9, true], ['Rib 2', 9, false]])
+  assert.deepEqual(e.added.at(-1).tool, ['Rib 1', 'Rib 2'])
   assert.deepEqual([b.roof, b.ribs, b.wall], ['freeform', 2, 2])
   assert.deepEqual(e.removed, [])
   assert.deepEqual(shellParameters(b).updates, [{ feature: 'Shell', set: { exprs: { thickness: 'wall' } } }])
@@ -113,5 +131,5 @@ test('a shell that will not build leaves nothing behind; an outline the scan lea
   // A middle that will not offset: the ribs cut off at the outside.
   const m = engine({ fail: 'offsetBody' })
   assert.ok(await buildShell({ shell, ends, faces, tryCall: m.tryCall, fitProfile: m.fitProfile }))
-  assert.deepEqual([m.added.find((f) => f.name === 'Ribs cut off').tool, m.added.find((f) => f.name === 'Ribs cut off').keep], ['Body shell', true])
+  assert.deepEqual(m.added.filter((f) => f.op === 'intersect').map((f) => [f.tool, f.keep]), [['Body shell', true], ['Body shell', true]])
 })

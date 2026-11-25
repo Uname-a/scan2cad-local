@@ -23,7 +23,7 @@ import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './roun
 import { whole } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears } from './gears.js'
 import { draftWalls, pickDrafted } from './walldraft.js'
-import { buildShell, MOULDED_FITS, MOULDED_GAIN, readShell, shellParameters, shellWords } from './moulded.js'
+import { buildShell, MOULDED_FITS, MOULDED_GAIN, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
@@ -2083,7 +2083,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     } catch {
       // No faces read: nothing to tell a moulded part by.
     }
-    const shell = faces ? readShell(faces, ends) : null
+    let shell = faces ? readShell(faces, ends) : null
+    if (shell?.ribs.length) shell = await settleRibs(shell, scan.sketchSamples)
     const made = shell ? await buildShell({ shell, ends, faces, tryCall, fitProfile, log, name: 'Body shell' }) : null
     if (made) {
       const { withinT: score, rms } = await scoreOf(made.body)

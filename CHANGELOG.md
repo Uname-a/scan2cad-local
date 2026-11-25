@@ -18,8 +18,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Drafts and shells in the CAD scripts.** The FreeCAD, Fusion and SOLIDWORKS
   scripts lean a part's faces and hollow it, so a moulded part with a flat roof
   is rebuilt whole. Run in FreeCAD 1.1, the made trays come out at the engine's
-  volume to 0.01 mm³. Not yet run in Fusion or SOLIDWORKS. A roof fitted to the
-  scan is still left out, and named.
+  volume to 0.01 mm³; run in Fusion 2706, within 0.013 % (a rounded corner
+  leans there at one radius, not as a cone). Not yet run in SOLIDWORKS. A roof
+  fitted to the scan is still left out, and named.
+- **Holes along a measured axis in the CAD scripts.** One square to the part's
+  axes is drawn as a circle and a cut, its diameter there to change; Fusion and
+  SOLIDWORKS left it out. The bent bracket's holes and the trays' come out in
+  FreeCAD and Fusion.
 - **No false angle on a face read with a stray.** A face's sides are told from
   the readings that agree; a reading of the face beside it no longer makes a
   straight face read as tilted (the bench bracket: one face 0.58° off, now

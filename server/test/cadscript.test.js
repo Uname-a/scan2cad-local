@@ -129,6 +129,11 @@ test('a moulded tray: its draft, its shell and its ribs, cut off by a copy of it
   assert.deepEqual([d.body, d.groups.length, d.groups[0].deg, d.groups[0].points.length, d.normal], ['b2', 1, 1, 4, [0, 0, 1]])
   assert.deepEqual([by('copy').body, by('copy').key], ['b2', 'b9'])
   assert.deepEqual([by('shell').thickness, by('shell').expr, by('shell').points.length], [1.6, 'wall', 1])
+  // Its hole along a measured axis: a circle on it, cut both ways.
+  const cut = plan.steps.find((s) => s.op === 'cut')
+  assert.deepEqual([cut.name, cut.target, cut.symmetric, Number(cut.total.toFixed(3))], ['Hole 1', 'b2', true, 2.616])
+  const circle = plan.steps.find((s) => s.name === cut.sketch)
+  assert.deepEqual([circle.frame.normal, circle.pieces[0].r], [[0, 0, 1], 3.0035])
   // The middle is taken by both ribs: kept after the first.
   assert.deepEqual(plan.steps.filter((s) => s.op === 'intersect').map((s) => [s.body, s.tools, s.keep ?? false]), [['b6', ['b9'], true], ['b8', ['b9'], false]])
   const { freecad, fusion, solidworks } = cadScripts('tray', tray)
@@ -145,6 +150,12 @@ test('a moulded tray: its draft, its shell and its ribs, cut off by a copy of it
   assert.match(solidworks, /^ {4}CopyBody "Shell middle", "b2", "b9"$/m)
   assert.match(solidworks, /^ {4}Combine "Rib 1 cut off", "intersect", "b6", "b9", True$/m)
   assert.match(solidworks, /^ {4}HollowOut "Shell", 1\.6, "b2", "[-\d. ]+"$/m)
+})
+
+test('a hole along an axis across the part’s own stays a hole', () => {
+  const across = scriptPlan({ ...tray, elements: tray.elements.map((e) => ({ ...e, fit: e.fit?.kind === 'cylinder' ? { ...e.fit, axis: [0.28, 0.96, 0] } : e.fit?.dir ? { ...e.fit, dir: [0.28, 0.96, 0] } : e.fit })) })
+  assert.equal(across.steps.at(-1).kind, 'hole')
+  assert.match(solidworksMacro({ name: 'x', ...across }), /Note "Hole 1: a hole \(the STEP has it\)"/)
 })
 
 test('a body offset for anything else is no copy; a shell or a draft without its faces is named', () => {

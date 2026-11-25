@@ -254,6 +254,27 @@ function unmade(features, ref, made = new Set()) {
   return Boolean(f) && !SCRIPTED.has(f.kind) && !made.has(f.id)
 }
 
+/** A hole goes this far each way from its axis' middle where it goes through, mm; and an axis this near square to the part's is one of them. */
+const THROUGH = 1000
+const COS_SQUARE = Math.cos((0.02 * Math.PI) / 180)
+
+/**
+ * A hole along a measured axis as a circle and a cut both ways from the axis' middle: every program draws one, where
+ * Fusion has no hole without a face to start on. null: an axis of no sketch plane the scripts can make.
+ */
+function axisHole(name, body, { at, dir }, r, depth) {
+  const l = Math.hypot(...dir)
+  const k = dir.findIndex((v) => Math.abs(v) / l >= COS_SQUARE)
+  if (k < 0) return null
+  const unit = (i) => [0, 1, 2].map((j) => (j === i ? 1 : 0))
+  const frame = { origin: [...at], normal: unit(k), basisU: unit((k + 1) % 3), basisV: unit((k + 2) % 3) }
+  const sketch = `${name} circle`
+  return [
+    { kind: 'sketch', name: sketch, frame, pieces: [{ kind: 'circle', c: [...at], r, uv: [[0, 0]] }] },
+    { kind: 'extrude', name, key: null, sketch, op: 'cut', target: body, symmetric: true, total: 2 * (depth || THROUGH), exprs: {} },
+  ]
+}
+
 /**
  * Whether a body offset in and kept beside its own is there only to cut off what goes inside its wall (moulded.js): it is
  * the tool of intersections alone, and its body is hollowed to a wall no thinner than the offset after. The body itself
@@ -371,7 +392,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
           missed.push(`${f.name}: its axis is a face of the body`)
           continue
         }
-        steps.push({ kind: 'hole', name: f.name, body: bodyKey(f.body), from: 'axis', at: axis.at, dir: axis.dir, r, depth })
+        steps.push(...(axisHole(f.name, bodyKey(f.body), axis, r, depth) ?? [{ kind: 'hole', name: f.name, body: bodyKey(f.body), from: 'axis', at: axis.at, dir: axis.dir, r, depth }]))
       }
     } else if (f.kind === 'pattern') {
       const why = patternCopies(f, { features, steps, elements })

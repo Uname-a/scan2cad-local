@@ -11,6 +11,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   disconnected" a second after starting it: the server was handed an input that
   carries nothing there. One already added keeps the fault: add it again from
   Settings → AI model.
+- **More moulded parts.** Round covers, their walls fitted on the scan; bosses
+  with their pilot holes; ribs that lean; rounds at the ribs' feet. A made round
+  cover with two ribs and two bosses: 99.9 % of the scan within ±0.1 mm, 5 of 5
+  sizes.
+- **A moulded part of several hollow boxes:** the fridge bracket is an arm open
+  underneath on a plate open behind, each outside and inside drafted as it
+  leans, 41 faces in place of 116: 84 → 84.7 % within ±0.1 mm. Its angle check
+  counts more off than the slabs did (17 of 40 faces against 11 of 80).
+- **Make a feature here.** The Faces list makes a bore a hole, a boss a boss and
+  a flat face a cut, off the scan's own face.
+- **The sketch editor** draws curves through points, and construction pieces.
+- **A slow machine's readings are waited for,** four minutes instead of 40
+  seconds, and one that fails is a warning on the part.
 - **A mirrored half and a fitted roof in the CAD scripts.** A part built as half
   and its mirror is cut and mirrored there too, and a roof fitted to the scan is
   the same surface, to 0.5 µm. A domed cover is rebuilt with nothing left out:

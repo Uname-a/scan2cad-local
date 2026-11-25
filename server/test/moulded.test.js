@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildShell, readShell, settleRibs, shellParameters, shellWords } from '../src/moulded.js'
+import { buildShell, readShell, roundWalls, settleRibs, shellParameters, shellWords } from '../src/moulded.js'
 
 const face = (normal, point, min, max, area = 500) => ({ kind: 'plane', normal, point, area, box: { min, max } })
 /** The bench's cover: 70 × 45 × 19, a 2 mm wall drafted 1.5°, three 1.2 mm ribs, open underneath. */
@@ -136,4 +136,51 @@ test('a shell that will not build leaves nothing behind; an outline the scan lea
   const m = engine({ fail: 'offsetBody' })
   assert.ok(await buildShell({ shell, ends, faces, tryCall: m.tryCall, fitProfile: m.fitProfile }))
   assert.deepEqual(m.added.filter((f) => f.op === 'intersect').map((f) => [f.tool, f.keep]), [['Body shell', true], ['Body shell', true]])
+})
+
+/** A round cover's scan: 60 across, a 1.8 mm wall drafted 1°, 18 mm up, its points every mm or so; arc: how far round it goes. */
+function roundCloud(arc = 2 * Math.PI) {
+  const [pos, nor] = [[], []]
+  const tan = Math.tan(Math.PI / 180)
+  for (let a = 0; a < arc; a += 0.04) for (let h = 0.5; h < 17.5; h += 0.8)
+    for (const [r, way] of [[30 - h * tan, 1], [28.2 - h * tan, -1]]) {
+      pos.push(r * Math.cos(a) + 0.5, r * Math.sin(a) - 0.2, h)
+      nor.push(way * Math.cos(a), way * Math.sin(a), way * tan)
+    }
+  return { positions: Float32Array.from(pos), normals: Float32Array.from(nor), count: pos.length / 3 }
+}
+const roundEnds = [{ lo: -29.5, hi: 30.5 }, { lo: -30.2, hi: 29.8 }, { lo: 0, hi: 20 }]
+
+test('a round wall fitted on the scan’s points: its cones, and a cover of it with a boss and a rib', () => {
+  const [outer, inner] = roundWalls(roundCloud(), 2, roundEnds)
+  assert.deepEqual([outer.kind, outer.side, inner.side, outer.axis], ['cone', 'boss', 'bore', [0, 0, 1]])
+  assert.ok(Math.abs(outer.halfAngle - 1) < 0.05 && Math.abs(inner.halfAngle - 1) < 0.05, `${outer.halfAngle} ${inner.halfAngle}`)
+  assert.ok(Math.abs(outer.centre[0] - 0.5) < 0.02 && Math.abs(outer.centre[1] + 0.2) < 0.02, outer.centre.join())
+  const boss = { id: 'b', kind: 'cylinder', side: 'boss', axis: [0, 0, 1], centre: [10.5, 9.8, 0], radius: 3, box: { min: [7.5, 6.8, 4], max: [13.5, 12.8, 18] } }
+  const hole = { ...boss, id: 'h', side: 'bore', radius: 1.25, box: { min: [9.2, 8.5, 4], max: [11.8, 11.1, 14] } }
+  // A corner's round is no boss: it goes a quarter round.
+  const corner = { ...boss, id: 'c', centre: [-10, 0, 0], box: { min: [-10, 0, 4], max: [-7, 3, 18] } }
+  const faces = [face([0, 0, 1], [0.5, 0, 20], [-27, -27, 19.9], [28, 27, 20.1], 2300), face([1, 0, 0], [1.2, 0, 12], [1.15, -27.5, 6], [1.25, 27.3, 17.5], 300), face([-1, 0, 0], [-0.2, 0, 12], [-0.25, -27.5, 6], [-0.15, 27.3, 17.5], 300)]
+  const s = readShell(faces, roundEnds, [outer, inner, boss, hole, corner])
+  assert.equal(shellWords(s), 'a 1.8 mm wall, open at its low end along Z, drafted 1°, 1 rib, 1 boss')
+  assert.deepEqual(s.ribs[0].span, [null, null], 'from wall to wall of the round')
+  assert.deepEqual([s.bosses[0].r, s.bosses[0].from, s.bosses[0].hole, s.bosses[0].roof], [3, 4, { r: 1.25, to: 14 }, true])
+})
+
+test('no round wall: one that goes half round, a part not round, a cloud without normals', () => {
+  assert.deepEqual(roundWalls(roundCloud(Math.PI), 2, roundEnds), [])
+  assert.deepEqual(roundWalls(roundCloud(), 2, [{ lo: -40, hi: 40 }, roundEnds[1], roundEnds[2]]), [])
+  assert.deepEqual(roundWalls({ ...roundCloud(), normals: null }, 2, roundEnds), [])
+})
+
+test('a boss and a leaning rib built: cut off with the ribs, the pilot hole drilled, the rib drafted', async () => {
+  const faces = cover()
+  const shell = readShell(faces, ends)
+  const boss = { at: [5, 5, 0], r: 3, leanDeg: 0, level: 10, from: 4, roof: true, hole: { r: 1.25, to: 14 } }
+  const e = engine()
+  const b = await buildShell({ shell: { ...shell, ribs: [{ ...shell.ribs[0], leanDeg: 1, level: 10 }], bosses: [boss] }, ends, faces, tryCall: e.tryCall, fitProfile: e.fitProfile })
+  assert.deepEqual([b.ribs, b.bosses], [1, 1])
+  assert.deepEqual(e.added.filter((f) => f.op === 'intersect').map((f) => f.body), ['Rib 1', 'Boss 1'])
+  const pilot = e.added.find((f) => f.name === 'Pilot 1')
+  assert.deepEqual([pilot.op, pilot.target, pilot.extent], ['cut', 'Body shell', { kind: 'distance', from: -0.5, to: 10 }])
 })

@@ -43,8 +43,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   two runs of one hole merged), keeps them as regions.json and lists them in
   the AI model's brief; the 3D view's Faces tool colours each scan point by
   its face. The bench plate: 96 % of its points on a face. Cones and
-  spheres are classes of their own since 24 November. Still open: freeform as
-  one, and "Make a feature here".
+  spheres are classes of their own since 24 November. "Make a feature here" since 25
+  November (facefeature.js). Still open: freeform as one.
 - **A2 · Patterns and mirror as features · Both · M · P1.** 0.10.0 names hole
   patterns in the report; build them as one hole and a pattern feature, its
   count and pitch as parameters (Revo Design Pro, Design X). The same for a
@@ -70,9 +70,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   housing goes from 51 % to 64 %, and to 74 % drafted in one piece (24
   November, pickDrafted). **The inside done (25 November):** a cover with one
   wall all round is its outside hollowed, with its ribs (moulded.js): the
-  housing 99.3 %. Still open: round walls, bosses and ribs that lean, rounds
-  at the ribs' feet, a cover whose outline the scan leaves open (the fridge
-  bracket); a slabbed part's split walls stay upright. The CAD scripts lean
+  housing 99.3 %. Round walls, bosses, leaning ribs and rounds at their feet
+  since the same day, and parts of several hollow boxes (mouldedboxes.js: the
+  fridge bracket 84.7 %, its angles not yet better). Still open: a boss that
+  leans, rounds of the inside's own; a slabbed part's split walls stay upright. The CAD scripts lean
   and hollow the part since 25 November (exact in FreeCAD, within 0.013 % in
   Fusion; not yet run in SOLIDWORKS), and cut it to a fitted roof
   (heightgrid.js).
@@ -252,8 +253,9 @@ agent tools and the command line. Nothing is taken out of Engineer.
   (sketcher.js, sketchmath.js; server sketchedit.js): the steps solved by
   Banana Scan with the features above held back, 20–100 ms each, played again
   in the same order when the part is updated. Pinned at Banana
-  Scan 5ed1670, where a moved piece stays where it was put. Not yet: splines
-  drawn by hand, construction lines, sketches on new planes.
+  Scan 5ed1670, where a moved piece stays where it was put. Curves drawn
+  through points and construction pieces since 25 November. Not yet: sketches
+  on new planes.
 - **C5 · Versions of a part · Both · M · P2.** Every change kept as a version:
   a list, back to any, two side by side (the compare view exists for runs).
   **Done (23 November):** kept before each change and each build (versions.js),

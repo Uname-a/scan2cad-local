@@ -29,13 +29,13 @@ function editOutcome(json) {
  * are left as fitted and counted. Returns { snaps: [{ sketch, kind, words,
  * pieces, offDeg, nominal?, movedMm }], refused: [{ …, why }], untried }.
  */
-export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG }) {
-  const read = (await tryCall('reverse_sketch_candidates', { sketch, net: { angleDeg: Math.max(maxDeg, SNAP_SHORT_DEG), mm: 0.001 }, limit: 400 }, { quiet: true }))?.json
+export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG, short = false }) {
+  const read = (await tryCall('reverse_sketch_candidates', { sketch, net: { angleDeg: short ? Math.max(maxDeg, SNAP_SHORT_DEG) : maxDeg, mm: 0.001 }, limit: 400 }, { quiet: true }))?.json
   // The relations it holds already: a snap they imply is not added again.
-  if (!snapPicks(read?.candidates, { maxDeg: Math.max(maxDeg, SNAP_SHORT_DEG) }).length) return { snaps: [], refused: [], untried: 0 }
+  if (!snapPicks(read?.candidates, { maxDeg: short ? Math.max(maxDeg, SNAP_SHORT_DEG) : maxDeg }).length) return { snaps: [], refused: [], untried: 0 }
   const listed = (await tryCall('reverse_feature_list', { feature: sketch, detail: 'full' }, { quiet: true }))?.json?.sketch
   const lengths = new Map((listed?.entities ?? []).filter((e) => e.kind === 'line' && Array.isArray(e.a) && Array.isArray(e.b)).map((e) => [e.id, Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1])]))
-  const picks = snapPicks(read?.candidates, { maxDeg, held: listed?.constraints, lengths })
+  const picks = snapPicks(read?.candidates, { maxDeg, held: listed?.constraints, ...(short ? { lengths } : {}) })
   if (!picks.length) return { snaps: [], refused: [], untried: 0 }
   let edits = snapEdits((listed?.entities ?? []).filter((e) => !e.construction).length)
   let untried = 0
@@ -76,6 +76,30 @@ export async function snapSketch({ sketch, T, tryCall, maxDeg = SNAP_DEG }) {
   await tryGroup(picks)
   return { snaps, refused, untried }
 }
+
+/**
+ * The kept part's short sides squared (profile.js snapPicks, lengths): a 3 mm edge fitted a degree off is as likely the
+ * scan's rounded corner as the part's. Taken back where the part fits the scan less well for it, or its mesh, closed
+ * before, is not after: moved slab by slab, outlines that met leave slivers the mesher cannot close. score(): % within
+ * ±T; closed(): whether the part's STL is. Returns { snaps } or null with nothing to square or it taken back.
+ */
+export async function squareShort({ sketches, T, tryCall, score, closed, log = () => {} }) {
+  const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+  if (!mark) return null
+  const was = await score()
+  const snaps = []
+  for (const sketch of sketches) snaps.push(...(await snapSketch({ sketch, T, tryCall, short: true })).snaps)
+  if (!snaps.length) return null
+  const now = await score()
+  const why = now < was - SHORT_SLACK ? `the part would fit the scan less well (${now}% against ${was}%)` : (await closed()) ? null : 'the part’s mesh would not close'
+  if (!why) return { snaps, withinT: now }
+  await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+  log(`${snaps.length} short side${snaps.length === 1 ? '' : 's'} left as fitted: squared, ${why}`)
+  return null
+}
+
+/** What the short sides squared may cost the fit, points. */
+const SHORT_SLACK = 0.2
 
 /** Sketch pieces times edits a sketch's snaps may take: about two seconds' solving. */
 export const SNAP_EDIT_PIECES = 480

@@ -12,7 +12,7 @@ import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
 import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
-import { snapLog, snapPart, snapSketch } from './snap.js'
+import { snapLog, snapPart, snapSketch, squareShort } from './snap.js'
 import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
@@ -2456,6 +2456,25 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   const untried = keptSketches.reduce((n, s) => n + (snapsBy.get(s)?.untried ?? 0), 0)
   result.snapped = { snaps: snapped, refused: unsnapped, ...(untried ? { untried } : {}) }
   if (snapped.length) log(`Snapped on the part as kept: ${snapSummary(snapped)}`)
+  // Its short sides, squared where the part still fits and its mesh still closes (snap.js squareShort).
+  if (keptSketches.length && dir && !beyond && !gearsMade && !freeform && !signal?.aborted) {
+    const closed = async () => {
+      const probe = path.join(dir, 'short-probe.stl')
+      try {
+        if (!(await tryCall('reverse_export_stl', { path: probe, resolution: 'normal', bodies: [bodyName] }, { quiet: true }))) return false
+        return (await checkStlApart(probe)).manifold === true
+      } catch {
+        return false
+      } finally {
+        fs.rmSync(probe, { force: true })
+      }
+    }
+    const squared = await squareShort({ sketches: keptSketches, T, tryCall, score: async () => (await scoreOf(bodyName, { quiet: true })).withinT, closed, log })
+    if (squared) {
+      result.snapped.snaps = [...snapped, ...squared.snaps]
+      log(`Short sides: ${snapSummary(squared.snaps)}`)
+    }
+  }
   if (unsnapped.length) result.warnings?.push(`${unsnapped.length} face${unsnapped.length === 1 ? ' was' : 's were'} left as fitted, within ±${SNAP_DEG}° of square, parallel or a standard angle: snapping ${unsnapped.length === 1 ? 'it' : 'them'} would have moved the part more than ±${T} mm off the scan.`)
 
   // Holes the middle sections did not cross, read off the scan (scanholes.js) and drilled to the depth it shows them.

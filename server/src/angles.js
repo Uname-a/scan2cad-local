@@ -31,6 +31,8 @@ const MAJORITY_LOOK = 600
 /** Readings this near a face's side, mm, are its edges', and this share of those that disagree must be. */
 const SIDE = 0.35
 const SIDE_SHARE = 0.8
+/** A face that bows more than this from its middle to its side, mm, is no plane to read a tilt off. */
+const BOW = 0.01
 /** A face narrower than this has no angle a scan can tell, mm: half a degree across it is under a hundredth. */
 const MIN_WIDTH = 1
 const MIN_READINGS = 12
@@ -231,6 +233,13 @@ export function majorityFit(rows, ys) {
     if (ways.some((w) => w.at[i] < w.lo + SIDE || w.at[i] > w.hi - SIDE)) onSide++
   }
   if (onSide < SIDE_SHARE * out) return null
+  // And those kept do not bow across the face: an arch's flank is a plane to most of it.
+  for (const w of ways) {
+    const half = (w.hi - w.lo) / 2
+    const at = keep.map((i) => (w.at[i] - (w.lo + w.hi) / 2) / (half || 1))
+    const bow = leastSquares(at.map((t) => [t * t, t, 1]), keep.map((i) => ys[i]))
+    if (bow && Math.abs(bow.coef[0]) > BOW) return null
+  }
   return robustFit(keep.map((i) => rows[i]), keep.map((i) => ys[i]))
 }
 

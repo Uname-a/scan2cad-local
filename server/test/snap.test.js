@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { shattered } from '../src/pipeline.js'
 import { SNAP_DEG, axisLevels, profileCombos, slabCuts, snapPicks, snapSummary } from '../src/profile.js'
-import { snapEdits, snapSketch, snapLog } from '../src/snap.js'
+import { snapEdits, snapSketch, snapLog, squareShort } from '../src/snap.js'
 
 const cand = (kind, pieces, off, extra = {}) => ({ kind, pieces, off, unit: 'deg', sigma: null, sigmas: null, constraints: [{ kind, ...(pieces.length === 1 ? { entity: pieces[0] } : { a: pieces[0], b: pieces[1] }) }], ...extra })
 
@@ -107,7 +107,7 @@ test('a snap the sketch already implies is not added: a line held level by the f
 })
 
 test('nothing to snap: no edit at all', async () => {
-  const e = engine({ candidates: [cand('vertical', [2], 2.5)], moves: {} })
+  const e = engine({ candidates: [cand('vertical', [2], 2)], moves: {} })
   assert.deepEqual(await snapSketch({ sketch: 'Sketch x', T: 0.1, tryCall: e.tryCall }), { snaps: [], refused: [], untried: 0 })
   assert.equal(e.calls.length, 1)
 })
@@ -293,4 +293,30 @@ test('a slab’s slivers, under 2 mm², are left out of its solid regions', asyn
   const regions = [r('d', 61, [27, -5], [35, 5]), r('neck', 25, [-48, -3], [-41, 3]), r('sliver', 1, [-48, 2], [-47, 3]), r('speck', 0.01, [-47, 2], [-46.9, 2.1])]
   assert.deepEqual(solidRegions(regions), ['d', 'neck', 'sliver'])
   assert.deepEqual(solidRegions(regions, { minArea: 2 }), ['d', 'neck'])
+})
+
+test('short sides squared on the part as kept: taken back where it fits less well, or its mesh opens', async () => {
+  const go = async ({ fits = [99.7, 99.7], closes = true, len = 3 } = {}) => {
+    const e = engine({ candidates: [cand('vertical', [1], 1.3)], moves: { vertical: 0.07 }, entities: [{ id: 1, kind: 'line', a: [0, 0], b: [0, len] }] })
+    const calls = []
+    const tryCall = async (name, args, opts) => {
+      if (name === 'history_checkpoint') return { json: { checkpoint: 5 } }
+      if (name === 'history_restore') return (calls.push(args.checkpoint), { json: {} })
+      return e.tryCall(name, args, opts)
+    }
+    const said = []
+    let k = 0
+    const r = await squareShort({ sketches: ['Sketch z'], T: 0.1, tryCall, score: async () => fits[Math.min(k++, fits.length - 1)], closed: async () => closes, log: (m) => said.push(m) })
+    return { r, back: calls, said }
+  }
+  const a = await go()
+  assert.equal(a.r.snaps.length, 1)
+  assert.deepEqual(a.back, [])
+  const b = await go({ closes: false })
+  assert.deepEqual([b.r, b.back], [null, [5]])
+  assert.match(b.said[0], /1 short side left as fitted: squared, the part’s mesh would not close/)
+  const c = await go({ fits: [99.7, 99.2] })
+  assert.deepEqual([c.r, c.back], [null, [5]])
+  assert.match(c.said[0], /fit the scan less well \(99\.2% against 99\.7%\)/)
+  assert.deepEqual([(await go({ len: 30 })).r, (await go({ len: 30 })).back], [null, []])
 })

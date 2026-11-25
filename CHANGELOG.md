@@ -58,9 +58,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   scan; its plain stretch stays plain. The bench bolt: 92.9 → 98.7 % of the
   scan within ±0.1 mm, all 7 sizes.
 
-- **Banana Scan moved on** to 548567f: its CAD kernel is occt-wasm 5.18, and
-  its STEP export can write AP242. All eleven bench and real parts come out on
-  it as they did.
+- **A moulded part drafted in one piece.** Where the scan leans the walls, the
+  built-in route drafts the makings that fit nearly as well before it chooses
+  one: slabs fit better upright, and their split walls cannot lean. The bench
+  housing: 64 → 74.2 % of the scan within ±0.1 mm, 3 → 6 of 8 sizes.
+- **Angles read on the face, not on its edges.** Readings on a face's edges
+  tilted narrow ones by a degree they do not have, and a face under 1 mm wide is
+  said to be too narrow to read. A side of 2 to 4 mm is squared where the part
+  still fits and its mesh still closes. Off the ±0.5° on the bench: the housing
+  75 → 0, the bent bracket 12 → 1.
+- **A thread in step with the scan's** wherever it starts: the bench bolt
+  98.7 → 99.8 %, its 20 mm of thread 19.97 mm long.
+- **The repair of a scan with bores is quick** (D22): its other holes are filled
+  in a few calls, not one each. And bores past the 40 holes the engine lists are
+  no longer filled in.
+- **STEP as AP242** where Settings asks for it, and **a K-factor** for bent
+  sheet (Settings → Pipeline).
+- **Hints and axes for your own AI agent:** `scan2cad_hint`, `scan2cad_axes`.
+- **Banana Scan moved on** to 04502a8: its CAD kernel is occt-wasm 5.18, its
+  STEP export can write AP242, and a thread is wound at the phase read off the
+  scan.
 
 ## 0.11.1 — 2026-11-24
 

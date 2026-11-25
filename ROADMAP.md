@@ -67,8 +67,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   November):** walls matched to the scan's leaning patches (scan.draft),
   grouped by their lean, drafted about the level the profile was cut at,
   wall by wall where they won't all lean together (walldraft.js). The
-  housing goes from 51 % to 64 %. Still open: walls split where slabs meet
-  stay upright (15 of the housing's 24), and the CAD scripts leave the
+  housing goes from 51 % to 64 %, and to 74 % drafted in one piece (24
+  November, pickDrafted). Still open: a slabbed part's split walls stay upright, and the CAD scripts leave the
   draft out.
 - **A4 · Sheet metal, flat pattern · Both · Engine + M · P1.** The 0.10.0
   attempt showed flatten needs one whole skin of the sheet. Engine: a
@@ -86,7 +86,7 @@ agent tools and the command line. Nothing is taken out of Engineer.
   On a scanned L, 2 mm thick, R2 inside: the blank 68.26 × 50.1 mm against
   68.17 × 50 true, its bend line 0.12 mm off, the holes within 0.17 mm. Still
   open: bends at angles to each other are drawn on the skin, not the blank;
-  K is not yet a setting.
+  K is a setting since 24 November.
 - **A5 · Gears · Both · M · P2.** An involute gear read off the scan: tooth
   count, module, pressure angle, helix (scan2stl's gear fit, here in 3D), built
   as a gear feature with those numbers as parameters, broken teeth rebuilt from
@@ -328,9 +328,9 @@ agent tools and the command line. Nothing is taken out of Engineer.
   Also: the hint and axes tools over MCP. **Done (22 November):** Settings →
   AI model → "Add to Claude Desktop" writes Scan2CAD-Local.mcpb for this
   install (mcpb.js) and opens it, so Claude Desktop shows its install
-  dialog; the bundle starts this install's own MCP server. Still open: the
-  hint and axes tools over MCP, and the install dialog itself has not been
-  checked here.
+  dialog; the bundle starts this install's own MCP server. The hint
+  and axes tools since 24 November. Still open: the install dialog itself has
+  not been checked here.
 - **D7 · Printers and the shop · Simple · S · P3.** Send the 3MF to a printer
   on the network (OctoPrint, Bambu LAN), beside Open in slicer. **Done 24
   November,** with the slicing step a printer needs: slicing.js runs the

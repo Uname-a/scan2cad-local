@@ -1290,8 +1290,7 @@
   "Tried: after this change the part is no closed solid. Nothing was kept.": "試行: この変更の後、部品は閉じたソリッドになりません。何も保存していません。",
   "Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.": "試行: スキャンの ±{T} mm 以内が {before} % → {after} %（{changes}）。まだ何も保存していません。",
   "Try it first": "先に試す",
-  "trying the change": "変更を試行中",
-  "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, freeform, edges and scatter).": "スキャンの点の {pct} % がこれらの面のどれかに乗っています。灰色はどの面にもない点（丸み、自由曲面、エッジ、ばらつき）。",
+  "trying the change": "変更を試行中",
   "Trying your change against the scan: nothing is kept…": "変更をスキャンに対して試しています。何も保存しません…",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "単位が書かれていないファイルはミリメートルとして読みます。8 mm 未満の部品はインチでの読み直しを提案します。実物に合わせてサイズを直すには、「測定」で長さを測り、ノギスの値を入力して作り直してください。スキャンがその値に合わせて拡大縮小されます。",
   "Changing the part": "部品を変更する",
@@ -1728,6 +1727,8 @@
   "at": "位置",
   "Make it construction": "補助線にする",
   "Make it an outline": "輪郭線にする",
+  "Freeform surface, {area} mm²": "自由曲面、{area} mm²",
+  "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "スキャンの点の {pct} % がこれらの面のいずれかにあります。灰色はどの面にもない点です(丸み、エッジ、ばらつき)。",
   "Hollow sphere R{r}": "凹球面 R{r}",
   "Sphere R{r}": "球 R{r}"
 }

@@ -1389,8 +1389,7 @@
   "Tried: after this change the part is no closed solid. Nothing was kept.": "Wypróbowano: po tej zmianie część nie jest zamkniętą bryłą. Nic nie zapisano.",
   "Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.": "Wypróbowano: {before} % → {after} % skanu w granicach ±{T} mm ({changes}). Jeszcze nic nie zapisano.",
   "Try it first": "Najpierw wypróbuj",
-  "trying the change": "próba zmiany",
-  "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, freeform, edges and scatter).": "{pct} % punktów skanu leży na jednej z tych powierzchni; szare na żadnej (zaokrąglenia, forma swobodna, krawędzie i rozrzut).",
+  "trying the change": "próba zmiany",
   "Trying your change against the scan: nothing is kept…": "Próba zmiany względem skanu: nic nie zostaje zapisane…",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "Plik bez podanych jednostek jest czytany w milimetrach; część poniżej 8 mm jest proponowana w calach. Aby poprawić rozmiar według prawdziwej części, zmierz długość w Pomiar, wpisz odczyt suwmiarki i zbuduj ponownie: skan zostanie przeskalowany.",
   "Changing the part": "Zmiana części",
@@ -1848,6 +1847,8 @@
   "at": "na",
   "Make it construction": "Zmień na konstrukcyjną",
   "Make it an outline": "Zmień na obrys",
+  "Freeform surface, {area} mm²": "Powierzchnia swobodna, {area} mm²",
+  "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "{pct} % punktów skanu leży na jednej z tych ścian; szare na żadnej (zaokrąglenia, krawędzie i rozrzut).",
   "Hollow sphere R{r}": "Sfera wklęsła R{r}",
   "Sphere R{r}": "Sfera R{r}"
 }

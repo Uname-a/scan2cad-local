@@ -44,8 +44,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   the AI model's brief; the 3D view's Faces tool colours each scan point by
   its face. The bench plate: 96 % of its points on a face. Cones and
   spheres are classes of their own since 24 November. "Make a feature here" since 25
-  November (facefeature.js): holes, bosses, cuts, cones, spheres and a sketch. Still
-  open: freeform as one.
+  November (facefeature.js): holes, bosses, cuts, cones, spheres and a sketch.
+  A freeform surface is one face of its own since 26 November, told by its
+  strips: the domed cover's two take 8,400 points, and 96.5 % of that scan lies
+  on a face. Still open: Make a feature here for a freeform surface.
 - **A2 · Patterns and mirror as features · Both · M · P1.** 0.10.0 names hole
   patterns in the report; build them as one hole and a pattern feature, its
   count and pitch as parameters (Revo Design Pro, Design X). The same for a

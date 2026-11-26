@@ -47,7 +47,7 @@ test('scan_segment’s answer as faces: flat ones, round ones merged, slivers an
   assert.equal(r.rounds.length, 1, 'the two runs of one hole are one; the sliver is gone')
   assert.equal(r.rounds[0].area, 60)
   assert.equal(r.rounds[0].side, 'bore')
-  assert.deepEqual(r.freeform, [{ id: 'f4', area: 12, note: 'one curved surface cut into 6 strips' }])
+  assert.deepEqual(r.freeform, [{ id: 'f4', kind: 'freeform', area: 12, note: 'one curved surface cut into 6 strips' }])
   assert.equal(roundWords(r.rounds[0]), 'a bore Ø6.6 along [0, 0, 1] through [32, 17, 0]')
   const note = regionsNote(r)
   assert.match(note, /^The scan's faces as the app segmented them/)
@@ -181,4 +181,36 @@ test('the points on a sphere and on a cone are theirs', async () => {
   const list = regionList({ faces: [], rounds: r.rounds })
   const p = [onDome(1, [1, 2, 2]).point, onCone(1, 0.7, 23).point, [60, 25, 20], [20, 25, 23]]
   assert.deepEqual([...regionLabels(p.flat(), list)], [0, 1, -1, -1])
+})
+
+test('a freeform surface is one face: its strips tell its points, after the flat and round faces take theirs', () => {
+  // A roof bowed along x: two strips, each a flat piece of it tilted a little, bowing 0.03 mm from its plane.
+  const roof = (id, x0, tilt) => ({ id, curved: { sagitta: 0.03 }, normal: [Math.sin(tilt), 0, Math.cos(tilt)], point: [x0 + 5, 0, 10], sigma: 0.01, area: 100 + id, box: { min: [x0, -5, 9.5], max: [x0 + 10, 5, 10.5] } })
+  const seg = {
+    noise: 0.01,
+    regions: [{ id: 1, normal: [0, 0, -1], point: [0, 0, 0], sigma: 0.01, area: 400, box: { min: [0, -5, 0], max: [20, 5, 0] } }, roof(7, 0, -0.05), roof(8, 10, 0.05)],
+    curvedRuns: [{ id: 2, regions: [7, 8], area: 201, note: 'one curved surface cut into 2 strips — smooth joins 5°' }],
+  }
+  const r = regionsOf(seg)
+  assert.deepEqual(r.freeform, [
+    {
+      id: 'f2',
+      kind: 'freeform',
+      area: 201,
+      note: 'one curved surface cut into 2 strips — smooth joins 5°',
+      box: { min: [0, -5, 9.5], max: [20, 5, 10.5] },
+      tol: 0.06,
+      strips: [
+        { point: [15, 0, 10], normal: [0.05, 0, 0.999], box: { min: [10, -5, 9.5], max: [20, 5, 10.5] }, tol: 0.06 },
+        { point: [5, 0, 10], normal: [-0.05, 0, 0.999], box: { min: [0, -5, 9.5], max: [10, 5, 10.5] }, tol: 0.06 },
+      ],
+    },
+  ])
+  const list = regionList(r)
+  assert.deepEqual(list.map((f) => f.id), ['p1', 'f2'], 'the freeform surface after the flat face')
+  // On the roof's first strip, on its second, on the floor, and above the roof by a millimetre.
+  const labels = regionLabels([5, 0, 10, 15, 1, 10.02, 4, 2, 0, 5, 0, 11], list)
+  assert.deepEqual([...labels], [1, 1, 0, -1])
+  // A freeform run without strips to tell it by is listed, but colours nothing.
+  assert.deepEqual(regionList({ faces: [], rounds: [], freeform: [{ id: 'f3', kind: 'freeform', area: 9 }] }), [])
 })

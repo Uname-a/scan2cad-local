@@ -10,7 +10,8 @@ export const NONE = '#9aa1ab'
 
 /** The faces in the order points are given to them, largest first, each with its colour. */
 export function regionList(r) {
-  const all = [...(r?.faces ?? []), ...(r?.rounds ?? [])].sort((a, b) => b.area - a.area)
+  // A freeform surface after the flat and round ones: what they take is theirs.
+  const all = [...[...(r?.faces ?? []), ...(r?.rounds ?? [])].sort((a, b) => b.area - a.area), ...(r?.freeform ?? []).filter((f) => f.box && f.strips?.length).sort((a, b) => b.area - a.area)]
   return all.map((f, i) => ({ ...f, colour: PALETTE[i % PALETTE.length] }))
 }
 
@@ -30,7 +31,11 @@ export function regionLabels(xyz, list, pad = 0.5) {
     for (let k = 0; k < list.length; k++) {
       const f = list[k]
       if (!inBox(f.box, x, y, z, Math.max(pad, f.tol))) continue
-      if (f.kind === 'plane') {
+      if (f.kind === 'freeform') {
+        // On one of its strips: inside its box, near its plane.
+        const on = f.strips.some((s) => inBox(s.box, x, y, z, pad) && Math.abs((x - s.point[0]) * s.normal[0] + (y - s.point[1]) * s.normal[1] + (z - s.point[2]) * s.normal[2]) <= s.tol)
+        if (!on) continue
+      } else if (f.kind === 'plane') {
         const d = (x - f.point[0]) * f.normal[0] + (y - f.point[1]) * f.normal[1] + (z - f.point[2]) * f.normal[2]
         if (Math.abs(d) > f.tol) continue
       } else if (f.kind === 'sphere') {

@@ -40,6 +40,17 @@ export const MIN_AREA = 4
 export const MIN_ROUND_AREA = 8
 /** At most this many flat faces kept, largest first. */
 export const MAX_FACES = 40
+/** A freeform surface is told by this many of its strips at most. */
+const FREEFORM_STRIPS = 60
+
+/**
+ * A freeform surface's box and strips: each strip a flat piece of it, its points within its scatter and its bow (sagitta)
+ * of its plane. tol is the most any strip allows.
+ */
+function freeformFace(pieces, noise) {
+  const strips = pieces.map((s) => ({ point: r3(s.point), normal: r3(unit(s.normal)), box: s.box, tol: r2(Math.max(3 * (s.sigma ?? noise) + (s.curved?.sagitta ?? 0), 0.05)) }))
+  return { box: union(pieces.map((s) => s.box)), tol: Math.max(...strips.map((s) => s.tol)), strips }
+}
 
 /** The box round several boxes. */
 function union(boxes) {
@@ -70,7 +81,7 @@ export function cylinderAxis(strips, cyl) {
 
 /**
  * scan_segment's answer as the faces kept: { noise, faces: [{ id, kind: 'plane', normal, point, tol, area, box }],
- * rounds: [{ id, kind: 'cylinder', side, axis, centre, radius, tol, area, box }], freeform: [{ id, area, note }] },
+ * rounds: [{ id, kind: 'cylinder', side, axis, centre, radius, tol, area, box }], freeform: [{ id, kind: 'freeform', area, note, box, strips: [{ point, normal, box, tol }] }] },
  * each list largest first. taken: the runs that are cones or spheres, left out. tol (mm): how far off its surface a point may lie and be the face's.
  */
 export function regionsOf(seg, taken = new Set()) {
@@ -98,7 +109,11 @@ export function regionsOf(seg, taken = new Set()) {
         area: r2(run.area ?? 0),
         box: union(strips.map((s) => s.box)),
       })
-    } else freeform.push({ id: `f${run.id}`, area: r2(run.area ?? 0), note: String(run.note ?? '').split(':')[0] })
+    } else {
+      // A freeform surface as one face: its strips, each a small flat piece of it, the largest first, to tell its points by.
+      const pieces = strips.filter((s) => Array.isArray(s.point) && Array.isArray(s.normal) && s.box).sort((a, b) => (b.area ?? 0) - (a.area ?? 0)).slice(0, FREEFORM_STRIPS)
+      freeform.push({ id: `f${run.id}`, kind: 'freeform', area: r2(run.area ?? 0), note: String(run.note ?? '').split(':')[0], ...(pieces.length ? freeformFace(pieces, noise) : {}) })
+    }
   }
   // One round surface the segmenting split in two runs: coaxial, one size, taken as one. A sliver is left out.
   const merged = []

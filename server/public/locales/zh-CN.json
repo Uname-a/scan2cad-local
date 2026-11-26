@@ -1290,8 +1290,7 @@
   "Tried: after this change the part is no closed solid. Nothing was kept.": "已试：此更改后零件不是封闭实体。未保存任何内容。",
   "Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.": "已试：扫描在 ±{T} mm 以内 {before} % → {after} %（{changes}）。尚未保存任何内容。",
   "Try it first": "先试一下",
-  "trying the change": "正在试更改",
-  "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, freeform, edges and scatter).": "扫描点中有 {pct} % 位于这些面之一；灰色表示不在任何面上（圆角、自由曲面、边缘和散点）。",
+  "trying the change": "正在试更改",
   "Trying your change against the scan: nothing is kept…": "正在对照扫描试您的更改：不保存任何内容…",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "未注明单位的文件按毫米读取；小于 8 mm 的零件会提示改用英寸。要按实物校正尺寸，请在“测量”中测量一段长度，输入卡尺读数，然后重新构建：扫描会按此缩放。",
   "Changing the part": "修改零件",
@@ -1728,6 +1727,8 @@
   "at": "位于",
   "Make it construction": "设为构造线",
   "Make it an outline": "设为轮廓线",
+  "Freeform surface, {area} mm²": "自由曲面，{area} mm²",
+  "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "扫描点中有 {pct} % 位于这些面之一上；灰色表示不在任何面上（圆角、边缘和散点）。",
   "Hollow sphere R{r}": "凹球面 R{r}",
   "Sphere R{r}": "球面 R{r}"
 }

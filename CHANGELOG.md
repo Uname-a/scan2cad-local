@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Freeform surfaces in the Faces list.** A curved surface with no one axis is
+  one face, coloured in the 3D view and listed as "Freeform surface". On the
+  domed cover, 96.5 % of the scan's points now lie on a face.
+- **A boss made from a face keeps its holes.** Make a feature here no longer
+  fills a bore that lies inside the boss's circle; the bore is cut through it again.
+
 ## 0.11.4 — 2026-11-25
 
 - **A sketch on a new plane.** Features → New sketch draws on one of the part's

@@ -13,6 +13,7 @@ function faceWords(f) {
     const i = v.findIndex((x) => Math.abs(Math.abs(x) - 1) < 0.01)
     return i >= 0 ? `${v[i] < 0 ? '−' : '+'}${FACING[i]}` : `[${v.map((x) => x.toFixed(2)).join(', ')}]`
   }
+  if (f.kind === 'freeform') return t('Freeform surface, {area} mm²', { area: Math.round(f.area) })
   if (f.kind === 'plane') return t('Flat face, {area} mm², facing {dir}', { area: Math.round(f.area), dir: axis(f.normal) })
   if (f.kind === 'sphere') return f.side === 'bore' ? t('Hollow sphere R{r}', { r: f.radius.toFixed(2) }) : t('Sphere R{r}', { r: f.radius.toFixed(2) })
   const along = axis(f.axis).replace(/^[+−]/, '')
@@ -21,7 +22,7 @@ function faceWords(f) {
 }
 /** The faces listed, and whose: a button on each makes it a feature of the part (ROADMAP A1). */
 let made = null
-const makeWords = (f) => (f.kind === 'plane' ? t('Cut the part here') : f.side === 'bore' ? t('Make this hole') : t('Make this boss'))
+const makeWords = (f) => (f.kind === 'freeform' ? '' : f.kind === 'plane' ? t('Cut the part here') : f.side === 'bore' ? t('Make this hole') : t('Make this boss'))
 $('#r-list').addEventListener('click', async (e) => {
   const on = e.target.closest('[data-sketch]')
   const f = made?.list[Number(on?.dataset.sketch ?? e.target.closest('[data-make]')?.dataset.make)]
@@ -70,9 +71,9 @@ export async function showRegions() {
   labels.forEach((l, i) => rgb.set(l < 0 ? grey : colours[l], 3 * i))
   viewer.setRegionColours(rgb)
   const { counts, sharePct } = labelCounts(labels, list.length)
-  note.textContent = t("{pct} % of the scan's points lie on one of these faces; grey on none (rounds, freeform, edges and scatter).", { pct: sharePct })
+  note.textContent = t("{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).", { pct: sharePct })
   $('#r-list').innerHTML = list
-    .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))} <button type="button" class="link" data-make="${i}">${esc(makeWords(f))}</button>${f.kind === 'plane' ? ` <button type="button" class="link" data-sketch="${i}">${esc(t('Sketch here'))}</button>` : ''}</li>` : ''))
+    .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))}${makeWords(f) ? ` <button type="button" class="link" data-make="${i}">${esc(makeWords(f))}</button>` : ''}${f.kind === 'plane' ? ` <button type="button" class="link" data-sketch="${i}">${esc(t('Sketch here'))}</button>` : ''}</li>` : ''))
     .join('')
   made = { job: job.id, list }
 }

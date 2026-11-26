@@ -1356,8 +1356,7 @@
   "Tried: after this change the part is no closed solid. Nothing was kept.": "Essayé : après cette modification, la pièce n'est plus un solide fermé. Rien n'a été gardé.",
   "Tried: {before} % → {after} % of the scan within ±{T} mm ({changes}). Nothing was kept yet.": "Essayé : {before} % → {after} % du scan à ±{T} mm ({changes}). Rien n'est encore gardé.",
   "Try it first": "Essayer d'abord",
-  "trying the change": "essai de la modification",
-  "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, freeform, edges and scatter).": "{pct} % des points du scan sont sur l'une de ces faces ; en gris sur aucune (congés, formes libres, arêtes et dispersion).",
+  "trying the change": "essai de la modification",
   "Trying your change against the scan: nothing is kept…": "Essai de votre modification par rapport au scan : rien n'est gardé…",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "Un fichier sans unité est lu en millimètres ; une pièce de moins de 8 mm est proposée en pouces. Pour corriger la taille d'après la pièce réelle, mesurez une longueur dans Mesurer, saisissez la valeur du pied à coulisse et reconstruisez : le scan est mis à l'échelle.",
   "Changing the part": "Modifier la pièce",
@@ -1808,6 +1807,8 @@
   "at": "à",
   "Make it construction": "Passer en construction",
   "Make it an outline": "Passer en contour",
+  "Freeform surface, {area} mm²": "Surface libre, {area} mm²",
+  "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "{pct} % des points du scan sont sur l’une de ces faces ; en gris sur aucune (arrondis, arêtes et dispersion).",
   "Hollow sphere R{r}": "Sphère creuse R{r}",
   "Sphere R{r}": "Sphère R{r}"
 }

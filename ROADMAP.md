@@ -64,6 +64,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   a round face's axis. The block and the housing mirror; the rest stay
   whole. The CAD scripts cut and mirror
   it too since 25 November. Still open: the half is not yet modelled as a half from the start.
+  **A broken part made whole by its mirror (26 November)** on the built-in route
+  (mirror.js wholeByMirror): across a plane through a bore or boss, or the
+  scan's symmetry plane, kept where it matches the scan of the broken side up
+  to the break. The bench link: 6 of 6 sizes, its volume within 0.8 %.
 - **A3 · Draft on walls · Both · M · P2.** The built-in route drafts pocket
   walls (0.8.1); do the same for outer walls of cast and moulded parts with
   Banana Scan's `draft` feature, its angle read off the scan. **Done (23

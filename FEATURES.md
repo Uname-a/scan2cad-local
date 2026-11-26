@@ -184,7 +184,12 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   fit clearance (0.2 mm by default), to print and fit against the broken
   part. The piece is the STEP and STL; the whole part is beside it
   (`_whole`), and is what is scored against the scan. The 3D view shows the
-  piece in orange on the whole part.
+  piece in orange on the whole part. Without an AI model, the built-in
+  route rebuilds a broken part whole where it is the mirror of itself across
+  a plane through one of its bores or bosses, or the scan's own symmetry
+  plane: the side that did not break mirrored back, kept where the mirror
+  matches what the scan shows of the broken side. The replacement piece
+  still needs an AI model.
 - **Where each face comes from:** every face of the part measured (at least
   80 % of it within ±T of the scan), partial, or inferred (under 20 % with
   any scan near), read from the part-side deviation readings and the faces

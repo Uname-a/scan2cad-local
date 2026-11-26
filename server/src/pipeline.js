@@ -17,7 +17,7 @@ import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { exportClosed } from './meshout.js'
-import { mirrorPart } from './mirror.js'
+import { mirrorPart, wholeByMirror } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole } from './spilled.js'
@@ -956,10 +956,16 @@ ${resumeNote(resume)}` : opening}`
   if (!hasBody()) {
     if (route === 'agent') result.warnings.push('The model left no closed solid; the profile route built one instead.')
     route = route === 'agent' ? 'agent+profile' : 'profile'
-    if (job.broken) result.warnings.push('A broken part is rebuilt by an AI model only: the built-in route modelled it as scanned. Set up a model, then run again.')
     const told = (result.hints ?? []).filter((h) => h.kind !== 'ignore').length
     if (told) result.warnings.push(`${told} hint${told === 1 ? '' : 's'} on the scan ${told === 1 ? 'is' : 'are'} read by an AI model only: the built-in route used the areas to ignore alone. Set up a model, then run again.`)
-    await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir })
+    await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, broken: job.broken })
+    // A broken part the built-in route made whole by its mirror (mirror.js); else it is as scanned, break and all.
+    if (job.broken && !result.profile?.whole)
+      result.warnings.push(
+        job.broken.mode === 'piece'
+          ? 'A replacement piece is made by an AI model only: the built-in route modelled the part as scanned. Set up a model, then run again.'
+          : 'The built-in route found no plane the part is the mirror of itself across to make it whole by: it is modelled as scanned, break and all. An AI model rebuilds it otherwise: set one up, then run again.',
+      )
     check = (await tryCall('reverse_body_check', {}))?.json
   }
   // What the model built, its faces snapped to the part's axes and to each
@@ -1907,7 +1913,7 @@ const BARS_BELOW = 98
 /** A gear read at its rim alone and fitting worse than this, the profile passed over for it is tried too, %. */
 const RIM_GEAR_BELOW = 95
 
-async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal, dir }) {
+async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal, dir, broken = null }) {
   // How long one outline's fit may take, on an engine that keeps the time (outlinefit.js).
   const limitS = await fitLimitOf(tryCall)
   // How far the part runs along each axis: from the end faces the scanner saw (profile.js), not the extremes of its noise.
@@ -2604,11 +2610,17 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
 
   // A symmetric part as half and its mirror, where it fits the scan as well (mirror.js); not a turned part, nor a gear.
+  // A broken part made whole: the side that did not break mirrored across the plane the part is the mirror of itself across.
   if (!beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade && !freeform && !moulded) {
     const was = (await scoreOf(bodyName, { quiet: true })).withinT
-    const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
-    const m = await mirrorPart({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
-    if (m) result.profile.mirror = { axis: m.axis, keep: m.keep, at: m.at, withinT: m.withinT, was }
+    const score = async (within) => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score', ...(within ? { within } : {}) }, { quiet: true }))?.json)?.withinT ?? -1
+    if (broken?.mode === 'whole') {
+      const m = await wholeByMirror({ tryCall, body: bodyName, scan: bounds, T, withinT: was, score, log })
+      if (m) result.profile.whole = { axis: m.axis, keep: m.keep, at: m.at, gain: m.gain, matched: m.matched, withinT: m.withinT, was }
+    } else {
+      const m = await mirrorPart({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
+      if (m) result.profile.mirror = { axis: m.axis, keep: m.keep, at: m.at, withinT: m.withinT, was }
+    }
   }
 
   // Numbers to change on the results page: the kept sketches dimensioned, the extrudes' lengths and the rounds' radii parameters.

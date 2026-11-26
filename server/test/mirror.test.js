@@ -3,7 +3,7 @@
 // best side kept where it fits as well, and a side the scan never saw left out.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { middlePlane, mirrorPart, sideWords, throughRoundAxis } from '../src/mirror.js'
+import { brokenPlanes, brokenSlices, matchedReach, middlePlane, mirrorPart, sideWords, throughRoundAxis, wholeByMirror } from '../src/mirror.js'
 
 const seen = (lo, hi) => ({ lo, hi, from: ['face', 'face'] })
 
@@ -74,4 +74,76 @@ test('a plane through a round face’s axis is not tried: a shaft’s steps, a c
   const m = await mirrorPart({ tryCall: e.tryCall, body: 'B', ends: [seen(-6, 6), seen(-6, 6)], T: 0.1, withinT: 93, score: e.score })
   assert.equal(m, null)
   assert.deepEqual(e.calls.filter(([c]) => c === 'reverse_feature_add').map(([, a]) => a.feature.plane.normal.join()), ['0,1,0', '0,1,0', '0,1,0', '0,1,0'])
+})
+
+test('a broken part’s mirror planes: through each round face’s axis along X, Y or Z, and the scan’s symmetry plane square to one', () => {
+  const faces = [
+    { kind: 'cylinder', center: [-10.46, 0.01, 2.4], axis: [0, 0, 1], radius: 6 },
+    { kind: 'cylinder', center: [11.54, 0.0098, 2.5], axis: [0, 0, -1], radius: 12 },
+    { kind: 'cylinder', center: [11.54, 0.01, 2.5], axis: [0, 0, 1], radius: 2.75 },
+    { kind: 'cylinder', center: [0, 0, 0], axis: [1, 1, 0], radius: 3 },
+  ]
+  const planes = brokenPlanes(faces, { point: [1.9, 0.012, 1.35], normal: [-0.0006, 1, -0.0002] })
+  assert.deepEqual(planes.map((p) => [p.i, p.point[p.i]]), [[0, -10.46], [1, 0.01], [0, 11.54]], 'one plane per place; a slanted axis gives none')
+  assert.deepEqual(planes[0], { i: 0, kind: 'oriented', point: [-10.46, 0, 0], normal: [1, 0, 0] })
+  assert.deepEqual(brokenPlanes([], { point: [0, 0, 4], normal: [0, 0.2, 1] }), [], 'a symmetry plane 11° off an axis is no plane to cut at')
+})
+
+test('the broken side in slices from the plane out, and how far out the mirror matches the scan of it', () => {
+  const scan = { min: [-23.6, -12, 0], max: [23.6, 12, 5] }
+  const slices = brokenSlices(scan, 0, -10.4, -1)
+  assert.equal(slices.length, 12)
+  assert.deepEqual([slices[0].from, slices[0].max[0], slices[11].min[0]], [-10.4, -10.4, -23.6])
+  assert.deepEqual(slices[0].min.slice(1), [-12, 0])
+  assert.deepEqual(brokenSlices(scan, 0, -21, -1), [], 'under 3 mm of it: nothing to tell the mirror by')
+  assert.equal(brokenSlices(scan, 0, 18, 1).length, 5, 'a millimetre a slice at least')
+  // The mirror as good as the part as scanned out to the break, where neither fits the scan's rough face.
+  const before = [100, 100, 100, 99.5, 100, 100, 100, 100, 95, 67, 66, 60]
+  const after = [100, 100, 100, 99, 100, 100, 100, 100, 87, 47, 28, 21]
+  assert.equal(Math.round(matchedReach(slices, before, after) * 10) / 10, 8.8)
+  // An empty slice matches; the first that does not stops it.
+  assert.equal(Math.round(matchedReach(slices, [-1, 100, 100, ...before.slice(3)], [-1, 70, 100, ...after.slice(3)]) * 10) / 10, 1.1)
+})
+
+test('a broken link made whole: across its centre bore, not its eye nor its length', async () => {
+  // A fake engine: the planes come from the bores; the mirror across X = −10 matches the stub, across the eye it does not.
+  const calls = []
+  let state = null
+  let built = null
+  const bounds = { min: [-23.6, -12, 0], max: [23.6, 12, 5] }
+  const tryCall = async (tool, a) => {
+    calls.push(tool)
+    if (tool === 'reverse_body_describe' && a.where) return { json: { bodies: [{ faceList: [{ kind: 'cylinder', center: [-10, 0, 2.5], axis: [0, 0, 1], radius: 6 }, { kind: 'cylinder', center: [11.5, 0, 2.5], axis: [0, 0, 1], radius: 2.75 }] }] } }
+    if (tool === 'reverse_body_describe') return { json: { bodies: [{ bounds: built ? built.bounds : bounds }] } }
+    if (tool === 'element_construct') return { json: { element: { id: 7, fit: { center: [0, 0, 2.5], normal: [0, 1, 0] } } } }
+    if (tool === 'history_checkpoint') return { json: { checkpoint: 'c' } }
+    if (tool === 'history_restore') return (built = null), { json: {} }
+    if (tool === 'reverse_feature_add' && a.feature.kind === 'cutPlane') state = a.feature
+    if (tool === 'reverse_feature_add' && a.feature.kind === 'mirror') {
+      const at = state.plane.point[state.plane.normal.indexOf(1)]
+      const i = state.plane.normal.indexOf(1)
+      const min = [...bounds.min]
+      const max = [...bounds.max]
+      if (state.keep > 0) min[i] = 2 * at - bounds.max[i]
+      else max[i] = 2 * at - bounds.min[i]
+      built = { at, i, bounds: { min, max } }
+    }
+    return { json: { status: 'ok' } }
+  }
+  const score = async (within) => {
+    if (!built) return within ? 100 : 95.7
+    if (!within) return built.at === -10 ? 92.1 : 80
+    // Across the centre bore the stub matches up to 4 mm short of where the scan stops; across the eye nothing does.
+    return built.at === -10 && within.min[0] > -19.6 ? 100 : 40
+  }
+  const said = []
+  const m = await wholeByMirror({ tryCall, body: 'Body', scan: bounds, T: 0.1, withinT: 95.7, score, log: (s) => said.push(s) })
+  assert.deepEqual(m, { axis: 'x', keep: 1, at: -10, withinT: 92.1, gain: 20, matched: 9.1 })
+  assert.match(said[0], /^Made whole: the \+X side kept and mirrored across X = -10: 20 mm past the scan/)
+  assert.ok(calls.includes('element_set_visible'), 'the symmetry plane put out of sight')
+  // Where no plane matches the broken side, the part is left as it was.
+  built = null
+  const none = await wholeByMirror({ tryCall, body: 'Body', scan: bounds, T: 0.1, withinT: 95.7, score: async (w) => (built && w ? 30 : 95), log: (s) => said.push(s) })
+  assert.equal(none, null)
+  assert.match(said.at(-1), /^Not made whole: .*X = -10: 20 mm past the scan, the scan of that side matched 0 of 13\.6 mm out/)
 })

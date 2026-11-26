@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A broken part made whole without an AI model.** "Broken: rebuild it whole"
+  now works on the built-in route too, where the part is the mirror of itself
+  across a plane through a bore or boss, or the scan's symmetry plane: the side
+  that did not break is mirrored back. The bench link with one eye snapped off:
+  all 6 of its sizes within ±0.1 mm (3 before), its volume within 0.8 %
+  (34 % short before). The report says how much is made up, not measured.
+
 - **Freeform surfaces in the Faces list.** A curved surface with no one axis is
   one face, coloured in the 3D view and listed as "Freeform surface". On the
   domed cover, 96.5 % of the scan's points now lie on a face.

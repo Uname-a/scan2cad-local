@@ -2384,7 +2384,28 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
         fs.rmSync(probe, { force: true })
       }
     })()
-    if (stand) {
+    if (stand?.slanted) {
+      // A piece on a sloping face: the best profile cut off at the face, the piece's surface on it (freeform.js).
+      const base = tried[0]
+      const body = `Body ${base.axis}`
+      const r1 = (v) => Math.round(v * 100) / 100
+      log(`${stand.pieces.length} piece${stand.pieces.length === 1 ? '' : 's'} of the scan stand${stand.pieces.length === 1 ? 's' : ''} on the sloping face through (${stand.point.map(r1).join(', ')}) facing (${stand.normal.map(r1).join(', ')}) that no profile makes (${Math.round(100 * stand.pieces.reduce((n, p) => n + p.missed, 0) / scan.count)} % of it): the ${labelOf(base.axis)} profile cut off at the face, the piece${stand.pieces.length === 1 ? '' : 's'} on it`)
+      const cut = `${body} cut at the slope`
+      const c = await tryCall('reverse_feature_add', { feature: { kind: 'cutPlane', name: cut, body, plane: { kind: 'oriented', point: stand.point, normal: stand.normal }, keep: -1 }, detail: 'none' }, { quiet: true })
+      const made = c && (c.json?.status ?? 'ok') === 'ok' && !signal?.aborted ? await freeformOnto({ tryCall, body, stand, T, log }) : []
+      const now = made.length ? await scoreOf(body, { quiet: true }) : null
+      if (made.length) log(`The ${labelOf(base.axis)} profile with ${made.length} piece${made.length === 1 ? '' : 's'} on its sloping face (${made.map(pieceWords).join('; ')}): ${now.withinT}% within ±${T} mm, against ${options[0].withinT}%`)
+      if (now && now.withinT >= options[0].withinT + FREEFORM_GAIN) {
+        freeform = { stand, made, threads: [], axis: base.axis, withinT: now.withinT }
+        madeOf.set(base.axis, [...madeOf.get(base.axis), cut, ...made.flatMap((m) => m.features)])
+        tried[0] = { ...base, withinT: now.withinT, rms: now.rms }
+        options.unshift({ kind: 'single', axes: [base.axis], withinT: now.withinT, rms: now.rms, label: `${labelOf(base.axis)} with ${made.length} freeform piece${made.length === 1 ? '' : 's'}` })
+        if (beyond) {
+          beyond = false
+          if (result.warnings) result.warnings = result.warnings.filter((w) => !/^This part is beyond the built-in route/.test(w))
+        }
+      } else await takeOff([cut, ...made.flatMap((m) => m.features)])
+    } else if (stand) {
       const a = AXES.find((x) => x.i === stand.axis)
       const [lo, hi] = stand.sign > 0 ? [ends[a.i].lo, stand.at] : [stand.at, ends[a.i].hi]
       log(`${stand.pieces.length} piece${stand.pieces.length === 1 ? '' : 's'} of the scan stand${stand.pieces.length === 1 ? 's' : ''} on the face at ${a.axis.toUpperCase()} ${Math.round(stand.at * 100) / 100} mm that no profile makes (${Math.round(100 * stand.pieces.reduce((n, p) => n + p.missed, 0) / scan.count)} % of it): the base below built by itself, the piece${stand.pieces.length === 1 ? '' : 's'} on it`)
@@ -2505,7 +2526,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT },
     ...(beyond ? { beyond: true } : {}),
     ...(moulded?.boxes ? { moulded: { boxes: moulded.boxes.map((b) => ({ wall: b.wall, axis: 'xyz'[b.i], open: -b.up })), words: moulded.words } } : moulded ? { moulded: { wall: moulded.wall, axis: 'xyz'[moulded.shell.i], open: moulded.shell.open, draftDeg: Math.abs(moulded.shell.leanDeg), roof: moulded.roof, ribs: moulded.ribs, bosses: moulded.bosses ?? 0, words: shellWords(moulded.shell) } } : {}),
-    ...(freeform ? { freeform: { axis: 'xyz'[freeform.stand.axis], at: Math.round(freeform.stand.at * 100) / 100, pieces: freeform.made.filter((m) => !m.bar).map(({ name, faces, withinT, turned }) => ({ name, ...(turned ? { turned } : { faces, withinT }) })) } } : {}),
+    ...(freeform ? { freeform: { axis: 'xyz'[freeform.stand.axis], at: Math.round(freeform.stand.at * 100) / 100, ...(freeform.stand.slanted ? { slanted: { point: freeform.stand.point.map((v) => Math.round(v * 100) / 100), normal: freeform.stand.normal } } : {}), pieces: freeform.made.filter((m) => !m.bar).map(({ name, faces, withinT, turned }) => ({ name, ...(turned ? { turned } : { faces, withinT }) })) } } : {}),
     ...(freeform?.made.some((m) => m.bar) ? { bars: freeform.made.filter((m) => m.bar).map(({ bar }) => ({ diameter: bar.diameter, bends: bar.turns, bendRadius: bar.bendRadius, points: bar.points })) } : {}),
   }
   if (gearsMade) result.profile.gears = gearsMade.made.map(({ name, words, gear, withinT, parameters }) => ({ name, words, withinT, parameters, axis: gearsMade.axis, ...(gearsMade.openings ? { openings: gearsMade.openings.words } : {}), ...gearFields(gear) }))

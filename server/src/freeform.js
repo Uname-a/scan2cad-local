@@ -36,17 +36,20 @@ const FACE_SHARE = 0.05
 /** Past a face by this, mm: clear of its scatter. More of the scan past it than this is not standing on it. */
 const CLEAR = 0.5
 const MOST_PAST = 0.75
+/** A piece on a sloping face: its foot within this of the face's region, mm, and the profiles fit at most this much of it. */
+const SLOPE_PAD = 2
+const SLOPE_FITTED = 0.3
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 /**
  * The pieces of a scan that stand on a flat face and the part misses: the face that explains the most, as
  * { axis (0–2), sign, at (its height along the axis), point, normal, pieces: [{ points, missed, share, fits, top, box,
- * turned? (turnedPiece's, of a round one), bar? (barPiece's, of a bent round bar) }], keeps: whether the profiles make something else past the face, a boss beside
+ * turned? (turnedPiece's, of a round one), bar? (barPiece's, of a bent round bar) }], slanted: true where the face slopes (normal its own, at its point along axis, the pieces freeform), keeps: whether the profiles make something else past the face, a boss beside
  * the piece }, or null. cloud: { positions, normals, count }; values: each point's signed distance to the best part so far
  * (NaN past reach); faces: the scan's flat ones (regions.js); bars: the bent round bars traced on it (bars.js tracedBars).
  */
-export function standingPieces(cloud, values, faces, { T, most = MOST, bars = [] }) {
+export function standingPieces(cloud, values, faces, { T, most = MOST, bars = [], allowSlanted = true }) {
   const P = cloud.positions
   const N = cloud.count
   if (!N) return null
@@ -64,13 +67,19 @@ export function standingPieces(cloud, values, faces, { T, most = MOST, bars = []
   let best = null
   for (const f of faces ?? []) {
     const axis = [0, 1, 2].reduce((a, k) => (Math.abs(f.normal[k]) > Math.abs(f.normal[a]) ? k : a), 0)
-    if (Math.abs(f.normal[axis]) < COS_SQUARE) continue
+    // A face square to an axis, or one that slopes (a wedge's): a piece on a sloping one is freeform only, its base the
+    // profile cut off at the face.
+    const slanted = Math.abs(f.normal[axis]) < COS_SQUARE
+    const L = Math.hypot(...f.normal)
+    if (slanted && (!(L > 0) || !allowSlanted || !f.box)) continue
     const [u, v] = [0, 1, 2].filter((k) => k !== axis)
     if (f.area < FACE_SHARE * size[u] * size[v]) continue
     const sign = Math.sign(f.normal[axis])
     const at = f.point[axis]
+    const n = slanted ? f.normal.map((x) => x / L) : [0, 1, 2].map((k) => (k === axis ? sign : 0))
+    const upOf = (i) => (P[3 * i] - f.point[0]) * n[0] + (P[3 * i + 1] - f.point[1]) * n[1] + (P[3 * i + 2] - f.point[2]) * n[2]
     const past = []
-    for (let i = 0; i < N; i++) if (sign * (P[3 * i + axis] - at) > CLEAR) past.push(i)
+    for (let i = 0; i < N; i++) if (upOf(i) > CLEAR) past.push(i)
     if (past.length < MIN_SHARE * N || past.length > MOST_PAST * N) continue
     const standing = lumps(P, past, h).map((lump) => {
       const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
@@ -80,7 +89,7 @@ export function standingPieces(cloud, values, faces, { T, most = MOST, bars = []
       let top = lump[0]
       for (const i of lump) {
         if (off(i)) missed++
-        const up = sign * (P[3 * i + axis] - at)
+        const up = upOf(i)
         if (up < low) low = up
         if (up > high) (high = up), (top = i)
         for (let k = 0; k < 3; k++) {
@@ -90,18 +99,24 @@ export function standingPieces(cloud, values, faces, { T, most = MOST, bars = []
       }
       return { of: lump, high, points: lump.length, missed, share: lump.length / N, fits: 1 - missed / lump.length, low, top: [P[3 * top], P[3 * top + 1], P[3 * top + 2]], box }
     })
-    const on = standing.filter((s) => s.low <= CLEAR + 2 * h)
-    const pieces = on.filter((s) => s.fits < FITTED && s.missed >= MIN_SHARE * N).sort((p, q) => q.missed - p.missed)
+    // On a sloping face, a piece's foot lies on the face's own region (its plane runs on through the rest of the part),
+    // and the profiles miss most of it.
+    const onFace = (s) => !slanted || s.of.every((i) => upOf(i) > CLEAR + 2 * h || [0, 1, 2].every((k) => P[3 * i + k] >= f.box.min[k] - SLOPE_PAD && P[3 * i + k] <= f.box.max[k] + SLOPE_PAD))
+    const on = standing.filter((s) => s.low <= CLEAR + 2 * h && onFace(s))
+    const pieces = on.filter((s) => s.fits < (slanted ? SLOPE_FITTED : FITTED) && s.missed >= MIN_SHARE * N).sort((p, q) => q.missed - p.missed)
     if (!pieces.length || pieces.length > most) continue
     const score = pieces.reduce((s, p) => s + p.missed, 0)
     const keeps = standing.some((s) => !pieces.includes(s) && s.share >= KEPT_SHARE)
-    if (!best || score > best.score) best = { score, axis, sign, at, point: f.point, normal: [0, 1, 2].map((k) => (k === axis ? sign : 0)), pieces, keeps }
+    // A sloping face's pieces stand alone on it: the base is cut off at the whole face.
+    if (slanted && keeps) continue
+    if (!best || score > best.score) best = { score, axis, sign, at, point: f.point, normal: n.map((x) => Number(x.toFixed(6)) + 0), pieces, keeps, ...(slanted ? { slanted: true } : {}) }
   }
   if (!best) return null
   const { score: _score, ...found } = best
   return {
     ...found,
     pieces: found.pieces.map(({ low: _low, high, of, ...p }) => {
+      if (found.slanted) return p
       const bar = bars.map((b) => barPiece(cloud, of, found.axis, found.sign, found.at, b, T)).find(Boolean)
       if (bar) return { ...p, bar }
       const turned = turnedPiece(cloud, of, found.axis, found.sign, found.at, high)
@@ -274,7 +289,7 @@ async function cylindersOnto({ tryCall, body, stand, turned, name }) {
 }
 
 /** Whether a point is a piece's: past the face it stands on, in its box. */
-export const inPiece = (stand) => (p) => stand.sign * (p[stand.axis] - stand.at) > 0.05 && stand.pieces.some((x) => [0, 1, 2].every((k) => p[k] >= x.box.min[k] - 0.5 && p[k] <= x.box.max[k] + 0.5))
+export const inPiece = (stand) => (p) => dot([0, 1, 2].map((k) => p[k] - stand.point[k]), stand.normal) > 0.05 && stand.pieces.some((x) => [0, 1, 2].every((k) => p[k] >= x.box.min[k] - 0.5 && p[k] <= x.box.max[k] + 0.5))
 
 /** A scan's points without the pieces', for the levels of the base beside them. */
 export function withoutPieces(cloud, stand) {

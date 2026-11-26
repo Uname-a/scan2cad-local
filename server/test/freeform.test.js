@@ -255,3 +255,30 @@ test('a bent bar is swept from the face and joined; where it would not, its feat
   assert.deepEqual(removed.slice(0, 2), ['Bar 1', 'Sketch Bar 1'])
   assert.match(log.join(' '), /could not be swept/)
 })
+
+test('a lump on a sloping face: the face as it slopes, the piece freeform even where it is round', () => {
+  // A wedge, its top rising 1 in 4 along X, and a post square to the slope standing on it at x = 30.
+  const n = [-0.25, 0, 1].map((v) => v / Math.hypot(0.25, 1))
+  const pts = []
+  const of = []
+  const put = (p, k) => (pts.push(...p), of.push(k))
+  for (let x = 0; x <= 80; x += 1)
+    for (let y = 0; y <= 50; y += 1) {
+      put([x, y, 0], -1)
+      if (Math.hypot(x - 30, y - 25) > 8.5) put([x, y, 6 + 0.25 * x], -1)
+    }
+  const foot = [30, 25, 6 + 0.25 * 30]
+  const u = [n[2], 0, -n[0]]
+  for (let h = 0; h <= 15; h += 1) for (let t = 0; t < 2 * Math.PI; t += 1 / 8) put([0, 1, 2].map((k) => foot[k] + 8 * Math.cos(t) * u[k] + 8 * Math.sin(t) * (k === 1 ? 1 : 0) + h * n[k]), 0)
+  const c = { positions: Float32Array.from(pts), count: of.length, of }
+  const slope = { normal: n, point: [40, 25, 16], area: 4100, box: { min: [0, 0, 6], max: [80, 50, 26] } }
+  const s = standingPieces(c, values(c, [0]), [UNDER, slope], { T: 0.1 })
+  assert.equal(s.slanted, true)
+  assert.deepEqual(s.normal, n.map((v) => Number(v.toFixed(6))))
+  assert.equal(s.pieces.length, 1)
+  assert.equal(s.pieces[0].turned, undefined, 'a piece on a slope is freeform only')
+  // inPiece by the face's own plane: the post's top in it, the wedge's top beside it not.
+  assert.ok(inPiece(s)([foot[0] + 15 * n[0], 25, foot[2] + 15 * n[2]]))
+  assert.ok(!inPiece(s)([70, 25, 6 + 0.25 * 70]))
+  assert.equal(standingPieces(c, values(c, [0]), [UNDER, slope], { T: 0.1, allowSlanted: false }), null)
+})

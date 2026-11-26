@@ -125,9 +125,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   (freeform.js): turned ones are cylinders with their threads, the rest the
   engine's freeform body, joined to a base that keeps its parameters. A made
   plate with a bent arm 76.7 → 99.4 %, the bench bolt 58.1 → 92.9 %. A part
-  beyond the profiles is first tried as one freeform body. Not done: the piece
-  must stand on a flat face square to the axes, closed where it is cut and with
-  no hole through it; it is not edited by numbers; a part moulded all over
+  beyond the profiles is first tried as one freeform body. A piece on a
+  sloping face since 26 November: the profile cut off at the face, the piece
+  on it (the bench wedge 79.2 → 99.8 %). Not done: a turned piece or a bent bar
+  on a sloping face; the piece closed where it is cut and with no hole through it; it is not edited by numbers; a part moulded all over
   stays with its profiles (the fridge bracket 84 %, where the whole as one
   freeform body reaches 97 % and is not editable), and so do the open Artec
   scans; the housing is a hollowed shell since 25 November (A3).

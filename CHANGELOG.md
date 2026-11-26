@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A lump on a sloping face.** A piece of the scan that no profile makes,
+  standing on a face that slopes, is now a freeform surface on it, the profile
+  cut off at the face (before, only on faces square to X, Y or Z). A new bench
+  part, a wedge with a moulded lump on its slope: 79.2 → 99.8 % within ±0.1 mm.
+
 - **A broken part made whole without an AI model.** "Broken: rebuild it whole"
   now works on the built-in route too, where the part is the mirror of itself
   across a plane through a bore or boss, or the scan's symmetry plane: the side

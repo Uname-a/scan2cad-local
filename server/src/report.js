@@ -138,7 +138,8 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
       const f = { ...r.profile.freeform, pieces: r.profile.freeform.pieces.filter((p) => !p.turned) }
       const round = r.profile.freeform.pieces.filter((p) => p.turned)
       if (round.length) L.push(`Turned pieces standing on the face at ${f.axis.toUpperCase()} ${f.at} mm: ${round.map((p) => p.turned.map((s) => `Ø${s.diameter} × ${s.length} mm`).join(', then ')).join('; ')}.`)
-      if (f.pieces.length) L.push(`Freeform: ${f.pieces.length === 1 ? 'one piece' : `${f.pieces.length} pieces`} of the scan standing on the face at ${f.axis.toUpperCase()} ${f.at} mm, which no profile makes, ${f.pieces.length === 1 ? 'is a surface' : 'are surfaces'} fitted to it and joined to the base (${f.pieces.map((p) => `${p.name}: ${p.faces ?? '?'} faces, ${p.withinT} % of the piece within tolerance`).join('; ')}). ${f.pieces.length === 1 ? 'It has' : 'They have'} no dimensions to change: to have them, model it in your CAD program over the STEP.`)
+      const onFace = f.slanted ? `the sloping face through (${f.slanted.point.join(', ')}) facing (${f.slanted.normal.map((v) => n(v, 3)).join(', ')}), the profile cut off at it` : `the face at ${f.axis.toUpperCase()} ${f.at} mm`
+      if (f.pieces.length) L.push(`Freeform: ${f.pieces.length === 1 ? 'one piece' : `${f.pieces.length} pieces`} of the scan standing on ${onFace}, which no profile makes, ${f.pieces.length === 1 ? 'is a surface' : 'are surfaces'} fitted to it and joined to the base (${f.pieces.map((p) => `${p.name}: ${p.faces ?? '?'} faces, ${p.withinT} % of the piece within tolerance`).join('; ')}). ${f.pieces.length === 1 ? 'It has' : 'They have'} no dimensions to change: to have them, model it in your CAD program over the STEP.`)
     }
     if (r.profile.fillets?.length) L.push(`Rounds read off the scan: ${r.profile.fillets.map(roundWords).join(', ')}.`)
     // Chamfers, threads and repeated holes (details.js).

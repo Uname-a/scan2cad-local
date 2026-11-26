@@ -48,6 +48,20 @@ const hexSlab = (deg) => {
 
 const down = { normal: [0, 0, -1], minDot: 0.9 }
 const z = [0, 0, 1]
+// The wedge's slope (the plane's outward normal) and the lump on it: an ellipsoid 22 × 14 mm on the slope, 6 mm high, sunk 2 mm.
+const SLOPE = [-0.3, 0, 1]
+const lump = (() => {
+  const L = Math.hypot(...SLOPE)
+  const n = SLOPE.map((v) => v / L)
+  const u = [n[2], 0, -n[0]]
+  const c = [-8 - 2 * n[0], 0, 12 - 0.3 * 8 - 2 * n[2]]
+  const r = [11, 7, 8]
+  return (x, y, zz) => {
+    const d = [x - c[0], y - c[1], zz - c[2]]
+    const q = [d[0] * u[0] + d[2] * u[2], d[1], d[0] * n[0] + d[2] * n[2]].map((v, k) => v / r[k])
+    return (Math.hypot(...q) - 1) * Math.min(...r)
+  }
+})()
 
 export const PARTS = {
   plate: {
@@ -269,6 +283,23 @@ export const PARTS = {
       { name: 'Hole spacing', kind: 'spacing', a: { at: [14, 0, 4], axis: z }, b: { at: [-14, 0, 4], axis: z }, value: 28 },
       { name: 'Pocket floor', kind: 'thickness', at: [0, 0, 5], dir: z, value: 10 },
       { name: 'Pocket length', kind: 'gap', at: [0, 0, 12], dir: [1, 0, 0], value: 12 },
+    ],
+  },
+
+  wedge: {
+    title: 'Wedge with a moulded lump on its slope',
+    why: 'A block whose top slopes 1 in 3.3 along X, with a smooth lump standing on the slope that no profile makes: the base cut off at the slope, the lump a surface on it.',
+    part: union(inter(box([-30, -15, 0], [30, 15, 22]), plane([0, 0, 12], SLOPE)), custom(lump)),
+    bounds: [[-30, -15, 0], [30, 15, 22]],
+    cell: 0.3,
+    hidden: [down],
+    markers: [{ at: [20, 8, 18], normal: SLOPE, d: 4 }],
+    pose: { rotate: [12, -20, 70], move: [-30, 15, 220] },
+    seed: 79,
+    dims: [
+      { name: 'Length', kind: 'extent', at: [0, 10, 1.5], dir: [1, 0, 0], value: 60 },
+      { name: 'Width', kind: 'extent', at: [15, 0, 1.5], dir: [0, 1, 0], value: 30 },
+      { name: 'Height at the high end', kind: 'extent', at: [27, 10, 10], dir: z, value: 12 + 0.3 * 27 },
     ],
   },
 }

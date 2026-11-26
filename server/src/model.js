@@ -374,7 +374,7 @@ export async function applyEdits(call, plan) {
         const inside = async (points) => (await call('reverse_body_probe', { points, bodies: [body] }).catch(() => null))?.json?.points?.map((p) => p.side === 'inside') ?? null
         const made = []
         try {
-          for (const feature of await faceFeatures(a.face, { body, bounds, name: a.name, inside, frameOf: async (plane) => (await call('reverse_plane_describe', { plane })).json })) {
+          for (const feature of await faceFeatures(a.face, { body, bounds, name: a.name, inside, frameOf: async (plane) => (await call('reverse_plane_describe', { plane })).json, bores: async () => (await call('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }).catch(() => null))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? [] })) {
             const r = await call('reverse_feature_add', { feature, detail: 'none' })
             made.push(feature.name)
             if ((r.json?.status ?? 'ok') !== 'ok') throw new Error(r.json?.error ?? 'the kernel refused it')

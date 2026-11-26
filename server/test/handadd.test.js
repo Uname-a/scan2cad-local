@@ -118,3 +118,34 @@ test('a cone and a sphere turned about their own axis: cut where hollow, joined 
   assert.deepEqual([half[1].kind, half[2].kind, half[2].r], ['line', 'arc', 4])
   assert.ok(Math.abs(half[2].sweep - Math.PI) < 1e-6)
 })
+
+test('a boss joined over the part’s holes leaves them as they were: each drilled again where it filled it', async () => {
+  const made = []
+  const call = async (name, args) => {
+    if (name === 'reverse_body_check') return { json: { bodies: [{ name: 'Part', closed: true, solids: 1 }] } }
+    if (name === 'reverse_body_describe' && args.where?.kind === 'cylinder')
+      return {
+        json: {
+          bodies: [
+            {
+              faceList: [
+                { kind: 'cylinder', side: 'bore', axis: [0, 0, 1], center: [20, 0, 4], radius: 3.3, length: 8 },
+                { kind: 'cylinder', side: 'bore', axis: [0, 0, 1], center: [45, 0, 4], radius: 3.3, length: 8 },
+                { kind: 'cylinder', side: 'bore', axis: [1, 0, 0], center: [0, 0, 4], radius: 1, length: 8 },
+                { kind: 'cylinder', side: 'boss', axis: [0, 0, 1], center: [0, 0, 4], radius: 15, length: 8 },
+              ],
+            },
+          ],
+        },
+      }
+    if (name === 'reverse_body_describe') return { json: { bodies: [{ bounds: { min: [-40, -40, 0], max: [40, 40, 8] } }] } }
+    if (name === 'reverse_body_probe') return { json: { points: args.points.map((p) => ({ side: p[2] < 8 ? 'inside' : 'outside' })) } }
+    if (name === 'reverse_feature_add') return (made.push(args.feature), { json: { status: 'ok' } })
+    return { json: {} }
+  }
+  const boss = { kind: 'cylinder', side: 'boss', axis: [0, 0, 1], centre: [0, 0, 0], radius: 30, box: { min: [-30, -30, 2], max: [30, 30, 12] } }
+  await applyEdits(call, planEdits({ parameters: [], features: [] }, [{ type: 'add', kind: 'face', face: boss }]))
+  // The one hole inside its circle and along its axis, from where the boss starts to where the hole ends.
+  assert.deepEqual(made.map((f) => [f.kind, f.op]), [['sketch', undefined], ['extrude', 'join'], ['sketch', undefined], ['extrude', 'cut']])
+  assert.deepEqual([made[2].sketch.shapes[0].center, made[2].sketch.shapes[0].radius, made[3].extent.total], [[20, 0, 4.75], 3.3, 6.52])
+})

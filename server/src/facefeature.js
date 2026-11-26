@@ -52,7 +52,7 @@ export function ends(f) {
  * The features a face is made into on a body, in order: [{ kind, … }]. body: { name, bounds }; inside(points): for each,
  * whether it is in the part (reverse.body.probe), or null where that is not known.
  */
-export async function faceFeatures(f, { body, bounds, name, inside, frameOf = null }) {
+export async function faceFeatures(f, { body, bounds, name, inside, frameOf = null, bores = async () => [] }) {
   if (f.kind === 'plane') {
     return [{ kind: 'cutPlane', name, body, plane: { kind: 'oriented', point: f.point.map(r4), normal: f.normal.map((v) => Number(v.toFixed(8)) + 0) }, keep: -1 }]
   }
@@ -69,11 +69,28 @@ export async function faceFeatures(f, { body, bounds, name, inside, frameOf = nu
     if (at?.[0]) lo -= 0.5
     if (at?.[1]) hi += 0.5
   }
+  const made = [...cylinder(f.centre, f.axis, f.radius, lo, hi, name, f.side === 'bore' ? 'cut' : 'join', body)]
+  // A boss joined over the part's own holes fills them where it stands: each drilled again there, as far as it went.
+  if (f.side === 'boss')
+    for (const [k, b] of (await bores()).entries()) {
+      const [blo, bhi] = [dot(sub(b.center, f.centre), f.axis) - b.length / 2, dot(sub(b.center, f.centre), f.axis) + b.length / 2]
+      const off = sub(sub(b.center, f.centre), f.axis.map((v) => v * dot(sub(b.center, f.centre), f.axis)))
+      const [from, to] = [Math.max(lo, blo), Math.min(hi, bhi)]
+      if (b.side !== 'bore' || Math.abs(dot(b.axis, f.axis)) < 0.999 || Math.hypot(...off) + b.radius > f.radius + 1e-6 || to - from < 0.01) continue
+      made.push(...cylinder(along(f.centre, f.axis, dot(sub(b.center, f.centre), f.axis) * 0).map((v, j) => v + off[j]), f.axis, b.radius, from - 0.01, to + 0.01, `${name} hole ${k + 1}`, 'cut', body))
+    }
+  return made
+}
+
+const sub = (a, b) => a.map((v, k) => v - b[k])
+
+/** A cylinder along an axis from lo to hi along it, as a circle and an extrude both ways from its middle. */
+function cylinder(centre, axis, radius, lo, hi, name, op, body) {
   const sketch = `${name} circle`
-  const mid = along(f.centre, f.axis, (lo + hi) / 2).map(r4)
+  const mid = along(centre, axis, (lo + hi) / 2).map(r4)
   return [
-    { kind: 'sketch', name: sketch, plane: { kind: 'oriented', point: mid, normal: f.axis.map((v) => Number(v.toFixed(8)) + 0) }, sketch: { shapes: [{ kind: 'circle', center: mid, world: true, radius: r4(f.radius) }] } },
-    { kind: 'extrude', name, sketchId: sketch, regions: 'all', extent: { kind: 'symmetric', total: r4(hi - lo) }, op: f.side === 'bore' ? 'cut' : 'join', target: body },
+    { kind: 'sketch', name: sketch, plane: { kind: 'oriented', point: mid, normal: axis.map((v) => Number(v.toFixed(8)) + 0) }, sketch: { shapes: [{ kind: 'circle', center: mid, world: true, radius: r4(radius) }] } },
+    { kind: 'extrude', name, sketchId: sketch, regions: 'all', extent: { kind: 'symmetric', total: r4(hi - lo) }, op, target: body },
   ]
 }
 

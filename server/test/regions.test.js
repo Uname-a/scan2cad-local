@@ -3,7 +3,7 @@
 // round ones from scan_segment's answer, and each scan point given its face.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBeSphere, cylinderAxis, fittedFace, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
+import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBeSphere, cylinderAxis, facetedRounds, fittedFace, roundOnCone, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
 import { regionList, regionLabels, labelCounts } from '../public/regions.js'
 
 // A strip of a round surface: its middle on the cylinder at angle a, its normal out (a boss) or in (a bore).
@@ -55,6 +55,57 @@ test('scan_segment’s answer as faces: flat ones, round ones merged, slivers an
   assert.match(note, /Round: a bore Ø6\.6 along \[0, 0, 1\] through \[32, 17, 0\] mm \(60 mm² seen\)/)
   assert.match(note, /Freeform: 1 curved surface with no one axis, 12 mm² in all/)
   assert.equal(regionsNote({ faces: [], rounds: [], freeform: [] }), '')
+})
+
+test('a bend read as flat strips side by side is one round face, its outside and its inside each; flanges stay flat', () => {
+  // A 2 mm sheet bent up about the Y axis through (20, 4) (z), R2 inside: strips of 30° each, 33 mm long.
+  const chordStrips = (id0, r, side) =>
+    [0, 1, 2].map((k) => {
+      const mid = (-90 + 15 + 30 * k) * (Math.PI / 180)
+      const out = [Math.cos(mid), 0, Math.sin(mid)]
+      // Each strip's plane through the middle of its points on the arc, 30° across.
+      const d = (r * Math.sin(Math.PI / 12)) / (Math.PI / 12)
+      const point = [20 + d * out[0], 0, 4 + d * out[2]]
+      const w = 2 * r * Math.sin((15 * Math.PI) / 180)
+      return { id: id0 + k, normal: side === 'boss' ? out : out.map((x) => -x), point, sigma: 0.015, area: 33 * w, box: { min: [point[0] - 0.5 * w, -16.5, point[2] - 0.5 * w], max: [point[0] + 0.5 * w, 16.5, point[2] + 0.5 * w] } }
+    })
+  const seg = {
+    noise: 0.015,
+    regions: [
+      { id: 1, normal: [0, 0, -1], point: [0, 0, 0], sigma: 0.015, area: 1320, box: { min: [-20, -16.5, 0], max: [20, 16.5, 0] } },
+      { id: 2, normal: [0, 0, 1], point: [0, 0, 2], sigma: 0.015, area: 1320, box: { min: [-20, -16.5, 2], max: [20, 16.5, 2] } },
+      { id: 3, normal: [1, 0, 0], point: [24, 0, 10], sigma: 0.015, area: 396, box: { min: [24, -16.5, 4], max: [24, 16.5, 16] } },
+      { id: 4, normal: [-1, 0, 0], point: [22, 0, 10], sigma: 0.015, area: 396, box: { min: [22, -16.5, 4], max: [22, 16.5, 16] } },
+      ...chordStrips(10, 4, 'boss'),
+      ...chordStrips(20, 2, 'bore'),
+    ],
+    curvedRuns: [],
+  }
+  const r = regionsOf(seg)
+  assert.deepEqual(r.faces.map((f) => f.id).sort(), ['p1', 'p2', 'p3', 'p4'])
+  assert.equal(r.rounds.length, 2)
+  for (const [side, radius] of [['boss', 4], ['bore', 2]]) {
+    const c = r.rounds.find((x) => x.side === side)
+    assert.ok(Math.abs(c.radius - radius) < 0.01, `${side} R${c.radius}`)
+    assert.ok(Math.abs(Math.abs(c.axis[1]) - 1) < 1e-6)
+    assert.ok(Math.abs(c.centre[0] - 20) < 0.01 && Math.abs(c.centre[2] - 4) < 0.01)
+    assert.equal(c.strips, 3)
+  }
+  // Wide flat faces turned a little from each other are no round: each as flat as it is, a chord so wide would bow.
+  const tilted = (id, deg) => {
+    const a = (deg * Math.PI) / 180
+    return { id, normal: [Math.sin(a), 0, Math.cos(a)], point: [40 * Math.sin(a), 0, 40 * Math.cos(a)], sigma: 0.015, area: 600, box: { min: [-10, -10, 0], max: [10, 10, 1] } }
+  }
+  assert.deepEqual(facetedRounds([tilted(1, 0), tilted(2, 10), tilted(3, 20)]).rounds, [])
+})
+
+test('the strips of a drafted boss read as a round of their own are the cone’s', () => {
+  // A boss narrowing 1.5° downwards, R3.01 at z = 11.27; its strips read R3.2 a little higher and off its axis.
+  const cone = { kind: 'cone', side: 'boss', axis: [0, 0, -1], centre: [-10.009, 14.001, 11.271], radius: 3.01, halfAngle: 1.5 }
+  assert.equal(roundOnCone({ axis: [-0.006, 0.026, -1], centre: [-10.032, 14.183, 11.872], radius: 3.2 }, cone), true)
+  assert.equal(roundOnCone({ axis: [0, 0, 1], centre: [-10, 14, 11], radius: 4 }, cone), false, 'another size')
+  assert.equal(roundOnCone({ axis: [0, 0, 1], centre: [-6, 14, 11], radius: 3 }, cone), false, 'another axis')
+  assert.equal(roundOnCone({ axis: [1, 0, 0], centre: [-10, 14, 11], radius: 3 }, cone), false, 'across it')
 })
 
 test('each scan point given its face, the larger first; points on none left grey', () => {

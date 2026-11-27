@@ -7,6 +7,37 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Rounds read as flat strips.** A round face the scan's segmenting cut into
+  narrow flat strips side by side (a sheet's bend, a small round, a bolt
+  hole's wall) is now read as one round face: the strips square to one axis,
+  each as flat as a piece of that round so wide would be. The sheet corner's
+  second bend is found, so its blank is corrected both ways: 60.44 × 50.39 mm
+  against 60.16 × 50.16 true (62.57 across the unread bend before). The
+  bench knob's pilot holes are read too (R1.25), and its shell fits 99.9 %
+  within ±0.1 mm at the step that gave 98.6 %; the fridge bracket is
+  unchanged at 84.7 %.
+- **Halves through a bore.** A part is now mirrored through a plane that runs
+  through a bore's axis (not a boss's, nor a shaft's), the bore drawn as half
+  its circle: a circle or an arc across the mirror plane is cut to its arc on
+  the kept side, and an extrude picking its region by key is given the point
+  inside it. The bench plate: mirrored through its bore and drawn as half at
+  the same 99.4 %, 8 of 8 sizes.
+- **Cut to a surface, in seconds.** "Cut the part to this surface" no longer
+  splits the part by the surface: the surface is thickened outward into a
+  slab, trimmed to a prism round its region, and cut from the part. On the
+  moulded cover's finished model it takes 10 to 15 s where the split gave up
+  after five minutes, at the same fit (99.2 → 99.3 % for one surface).
+- **Bosses that lean.** A boss inside a moulded part read off the scan as a
+  cone is drafted as it leans, about the level its size was read at. A made
+  cover with two bosses drafted 1.5°: both diameters within 0.004 mm at two
+  heights, 99.9 % within ±0.1 mm.
+- **Turned pieces and bent bars on a sloping face.** A piece standing square
+  to a sloping face is now read as turned (or as a bent bar) about a line
+  square to the face and built as cylinders on planes square to it, not only
+  on faces square to X, Y or Z. A made wedge with a stepped pin on a slope
+  that leans two ways: Ø12.02 and Ø8.06 against Ø12 and Ø8, the part 47.3 →
+  76.1 % within ±0.1 mm.
+
 - **A symmetric part drawn as half.** Where a part is built as half and its
   mirror, each sketch the mirror plane runs through is now cut at the plane
   and closed along it, so its sizes are one side's and a change is made on

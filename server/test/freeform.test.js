@@ -256,29 +256,82 @@ test('a bent bar is swept from the face and joined; where it would not, its feat
   assert.match(log.join(' '), /could not be swept/)
 })
 
-test('a lump on a sloping face: the face as it slopes, the piece freeform even where it is round', () => {
+test('a post on a sloping face: the face as it slopes, the post turned square to it', () => {
   // A wedge, its top rising 1 in 4 along X, and a post square to the slope standing on it at x = 30.
   const n = [-0.25, 0, 1].map((v) => v / Math.hypot(0.25, 1))
   const pts = []
+  const nor = []
   const of = []
-  const put = (p, k) => (pts.push(...p), of.push(k))
+  const put = (p, k, q = [0, 0, 1]) => (pts.push(...p), nor.push(...q), of.push(k))
   for (let x = 0; x <= 80; x += 1)
     for (let y = 0; y <= 50; y += 1) {
-      put([x, y, 0], -1)
-      if (Math.hypot(x - 30, y - 25) > 8.5) put([x, y, 6 + 0.25 * x], -1)
+      put([x, y, 0], -1, [0, 0, -1])
+      if (Math.hypot(x - 30, y - 25) > 8.5) put([x, y, 6 + 0.25 * x], -1, n)
     }
   const foot = [30, 25, 6 + 0.25 * 30]
   const u = [n[2], 0, -n[0]]
-  for (let h = 0; h <= 15; h += 1) for (let t = 0; t < 2 * Math.PI; t += 1 / 8) put([0, 1, 2].map((k) => foot[k] + 8 * Math.cos(t) * u[k] + 8 * Math.sin(t) * (k === 1 ? 1 : 0) + h * n[k]), 0)
-  const c = { positions: Float32Array.from(pts), count: of.length, of }
+  const side = (t) => [0, 1, 2].map((k) => Math.cos(t) * u[k] + Math.sin(t) * (k === 1 ? 1 : 0))
+  for (let h = 0; h <= 15; h += 0.25) for (let t = 0; t < 2 * Math.PI; t += 1 / 16) put([0, 1, 2].map((k) => foot[k] + 8 * side(t)[k] + h * n[k]), 0, side(t))
+  const c = { positions: Float32Array.from(pts), normals: Float32Array.from(nor), count: of.length, of }
   const slope = { normal: n, point: [40, 25, 16], area: 4100, box: { min: [0, 0, 6], max: [80, 50, 26] } }
   const s = standingPieces(c, values(c, [0]), [UNDER, slope], { T: 0.1 })
   assert.equal(s.slanted, true)
   assert.deepEqual(s.normal, n.map((v) => Number(v.toFixed(6))))
   assert.equal(s.pieces.length, 1)
-  assert.equal(s.pieces[0].turned, undefined, 'a piece on a slope is freeform only')
+  // Turned about a line square to the slope through its foot, Ø16 all the way up.
+  const t = s.pieces[0].turned
+  assert.ok(t, 'turned')
+  assert.ok(t.axis.every((v, k) => Math.abs(v - n[k]) < 1e-6))
+  assert.ok(t.foot.every((v, k) => Math.abs(v - foot[k]) < 0.05), t.foot.join())
+  assert.equal(t.steps.length, 1)
+  assert.ok(Math.abs(t.steps[0].r - 8) < 0.05 && Math.abs(t.steps[0].to - 15) < 0.6, JSON.stringify(t.steps))
+  // Without normals it is no turned piece: freeform.
+  assert.equal(standingPieces({ ...c, normals: null }, values(c, [0]), [UNDER, slope], { T: 0.1 }).pieces[0].turned, undefined)
   // inPiece by the face's own plane: the post's top in it, the wedge's top beside it not.
   assert.ok(inPiece(s)([foot[0] + 15 * n[0], 25, foot[2] + 15 * n[2]]))
   assert.ok(!inPiece(s)([70, 25, 6 + 0.25 * 70]))
   assert.equal(standingPieces(c, values(c, [0]), [UNDER, slope], { T: 0.1, allowSlanted: false }), null)
+})
+
+test('a turned piece on a sloping face is cylinders on planes square to it, from its foot up', async () => {
+  const n = [-0.242536, 0, 0.970143]
+  const stand = { axis: 2, sign: 1, at: 16, point: [40, 25, 16], normal: n, slanted: true, pieces: [{ top: [26, 25, 28], box: { min: [20, 17, 10], max: [40, 33, 30] }, turned: { center: [0, 25], foot: [30, 25, 13.5], axis: n, steps: [{ from: 0, to: 6, r: 8 }, { from: 6, to: 15, r: 5 }] } }] }
+  const e = engine()
+  const made = await freeformOnto({ tryCall: e.tryCall, body: 'Body y', stand, T: 0.1 })
+  assert.deepEqual(made.map((m) => m.turned), [[{ diameter: 16, length: 6 }, { diameter: 10, length: 9 }]])
+  const added = e.calls.filter(([t]) => t === 'reverse_feature_add').map(([, a]) => a.feature)
+  const [sk1, ex1, sk2, ex2] = added
+  assert.deepEqual([sk1.plane, sk1.sketch.shapes[0].center, sk1.sketch.shapes[0].radius], [{ kind: 'oriented', point: [30, 25, 13.5], normal: n }, [30, 25, 13.5], 8])
+  assert.deepEqual(ex1.extent, { kind: 'distance', from: -0.5, to: 6 })
+  // The second step from 6 mm up the axis, sunk into the first only where it is no wider.
+  assert.deepEqual(sk2.plane.point, [30 + 6 * n[0], 25, 13.5 + 6 * n[2]].map((v) => Math.round(1e4 * v) / 1e4))
+  assert.deepEqual([ex2.extent, ex2.op, ex2.target], [{ kind: 'distance', from: -0.5, to: 9 }, 'join', 'Body y'])
+})
+
+test('a bent bar on a sloping face: its foot carried into the face square to it', () => {
+  // The bar's first run square to a slope rising 1 in 4 along X; its foot 0.4 mm short of the face.
+  const n = [-0.25, 0, 1].map((v) => v / Math.hypot(0.25, 1))
+  const foot = [30, 10, 6 + 0.25 * 30]
+  const up = (h) => foot.map((v, k) => v + h * n[k])
+  const route = [up(0), up(20), [up(20)[0] + 30, 10, up(20)[2]]]
+  const pts = []
+  for (let i = 1; i < route.length; i++) {
+    const d = route[i].map((v, k) => v - route[i - 1][k])
+    const L = Math.hypot(...d)
+    const w = d.map((v) => v / L)
+    const a = [w[1] * 0 - w[2] * 1, w[2] * 0 - w[0] * 0, w[0] * 1 - w[1] * 0]
+    const la = Math.hypot(...a)
+    const p1 = a.map((v) => v / la)
+    const p2 = [w[1] * p1[2] - w[2] * p1[1], w[2] * p1[0] - w[0] * p1[2], w[0] * p1[1] - w[1] * p1[0]]
+    for (let s = i === 1 ? 0 : 3; s <= L; s += 1) for (let t = 0; t < 2 * Math.PI; t += 0.4) pts.push(...route[i - 1].map((x, k) => x + w[k] * s + 3 * Math.cos(t) * p1[k] + 3 * Math.sin(t) * p2[k]))
+  }
+  const c = { positions: Float32Array.from(pts), count: pts.length / 3 }
+  const bar = { r: 3, points: [up(0.4), ...route.slice(1)], turns: [76], bendRadius: 4.5 }
+  const slope = { normal: n, point: [40, 25, 16] }
+  const b = barPiece(c, every(c), 2, 1, 16, bar, 0.1, slope)
+  assert.equal(b.feet, 1)
+  // 1 mm into the face along the bar's own run, which is square to it.
+  assert.ok(b.points[0].every((v, k) => Math.abs(v - up(-1)[k]) < 1e-3), b.points[0].join())
+  // Read as if the face were level at z = 16, the foot would be past it and free.
+  assert.equal(barPiece(c, every(c), 2, 1, 16, bar, 0.1)?.points[0].every((v, k) => Math.abs(v - up(-1)[k]) < 1e-3) ?? false, false)
 })

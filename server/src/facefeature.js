@@ -94,20 +94,40 @@ const sub = (a, b) => a.map((v, k) => v - b[k])
 const SURFACE_PAD = 0.5
 /** Its points face within this of its mean normal, °: a surface bent further round is no one height field. */
 const SURFACE_FACING = 70
-/** The part cut within this of the surface's outline, mm: what was fitted cuts, not its margin carried on to the part's sides. */
+/** The part cut within this of the surface's box, mm: what was fitted cuts, not its margin carried on to the part's sides. */
 const SURFACE_WITHIN = 1
+/** What stands past the surface is cut off this far past the box's depth along it, mm. */
+const SURFACE_PAST = 2
 
 /**
  * A freeform surface (regions.js freeform, its mean normal): a surface fitted through the scan's points in its box facing
- * its way, the points standing off it left out, and the part split by it within its outline, the largest piece kept: what stood past the surface is cut off.
+ * its way, the points standing off it left out, and what stands past it cut off within its box. Not a split of the part
+ * by the surface: on a part of many faces the kernel takes minutes over that. The surface is thickened outward into a
+ * slab, the slab trimmed to a prism round the box (the surface carries on past its points), and the part cut by what
+ * is left; the prism and the slab go into the cut, and the sheet is put out of view.
  */
 function surfaceCut(f, { body, name }) {
   const sheet = `${name} surface`
   const dir = f.normal.map((v) => Number(v.toFixed(8)) + 0)
   const box = { min: f.box.min.map((v) => r4(v - SURFACE_PAD)), max: f.box.max.map((v) => r4(v + SURFACE_PAD)) }
+  // The slab as deep as the box runs along the surface's normal, and a little more.
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [0, 1, 2].map((i) => ((k >> i) & 1 ? box.max[i] : box.min[i])))
+  const along = corners.map((p) => dot(p, dir))
+  const thickness = r4(Math.max(...along) - Math.min(...along) + SURFACE_PAST)
+  // The prism stands along the axis nearest the normal, over the box grown by SURFACE_WITHIN, through the slab's depth.
+  const ax = [0, 1, 2].reduce((a, k) => (Math.abs(dir[k]) > Math.abs(dir[a]) ? k : a), 0)
+  const lo = box.min.map((v) => r4(v - SURFACE_WITHIN))
+  const hi = box.max.map((v) => r4(v + SURFACE_WITHIN))
+  lo[ax] = hi[ax] = r4(box.min[ax] - thickness)
+  const depth = r4(box.max[ax] - box.min[ax] + 2 * thickness)
+  const [slab, outline, prism] = [`${name} slab`, `${name} outline`, `${name} prism`]
   return [
     { kind: 'surface', name: sheet, region: { box, normal: { dir, withinDeg: SURFACE_FACING } }, fit: { robust: true, normal: dir }, shape: 'freeform' },
-    { kind: 'split', name, body, tools: [sheet], keep: 'largest', within: SURFACE_WITHIN },
+    { kind: 'thicken', name: slab, sheet, thickness, side: 'out', op: 'new' },
+    { kind: 'sketch', name: outline, plane: { kind: 'world', axis: 'xyz'[ax], offset: lo[ax] }, sketch: { shapes: [{ kind: 'rectangle', from: lo, to: hi, world: true }] } },
+    { kind: 'extrude', name: prism, sketchId: outline, regions: 'all', extent: { kind: 'distance', from: 0, to: depth }, op: 'new' },
+    { kind: 'boolean', name: `${slab} trimmed`, op: 'intersect', body: slab, tool: prism },
+    { kind: 'boolean', name, op: 'cut', body, tool: slab },
   ]
 }
 

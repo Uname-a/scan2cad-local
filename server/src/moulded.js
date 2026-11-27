@@ -161,7 +161,7 @@ function readBosses(round_, { i, open, wall, inner, outer }, ends) {
       const level = (from + top) / 2
       const deep = hole ? (open < 0 ? hole.box.max[i] : hole.box.min[i]) : null
       const roof = open < 0 ? top > roofAt - wall - 1 : top < roofAt + wall + 1
-      return { at: c.centre.map((v) => round(v)), r: round(radiusAt(c, i, level)), leanDeg: c.kind === 'cone' && c.halfAngle >= RIB_LEAN ? round(c.halfAngle, 10) : 0, level: round(level), from: round(Math.abs(from - rim) < 0.5 ? rim : from), ...(roof ? { roof: true } : { to: round(top) }), ...(hole ? { hole: { r: round(hole.radius), to: round(deep) } } : {}) }
+      return { at: c.centre.map((v) => round(v)), r: round(radiusAt(c, i, level)), leanDeg: c.kind === 'cone' && c.halfAngle >= RIB_LEAN ? round(c.halfAngle * Math.sign(c.axis[i]), 10) : 0, level: round(level), from: round(Math.abs(from - rim) < 0.5 ? rim : from), ...(roof ? { roof: true } : { to: round(top) }), ...(hole ? { hole: { r: round(hole.radius), to: round(deep) } } : {}) }
     })
 }
 
@@ -478,6 +478,11 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
     else {
       log(`A boss would not build: left out`)
       for (const feature of made.splice(mark).reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+    }
+    // Its round side leaned as the scan's cone leans, about the level its radius was read at.
+    if (built && b.leanDeg) {
+      const side = ((await tryCall('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }, { quiet: true }))?.json?.bodies?.flatMap((x) => x.faceList ?? []) ?? []).filter((f) => f.kind === 'cylinder')
+      if (side.length) await add({ ...draftFeature({ body, i, at: b.level, turn: 1, groups: [{ faces: side, deg: b.leanDeg }] }), name: `${body} draft` })
     }
   }
   if (ribs.length) {

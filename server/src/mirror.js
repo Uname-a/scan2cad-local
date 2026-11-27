@@ -29,15 +29,18 @@ export function middlePlane(ends, i) {
 }
 
 /**
- * Whether a plane runs through the axis of one of the body's round faces
- * (reverse.body.describe faceList: { kind, axis, center | centroid, radius }):
- * the axis in the plane, within 0.1 mm or 2 % of the radius.
+ * Whether a plane runs through the axis of one of the body's round faces that look out
+ * (reverse.body.describe faceList: { kind, axis, center | centroid, radius, side }):
+ * the axis in the plane, within 0.1 mm or 2 % of the radius. A shaft's steps or a boss
+ * cut in two gain nothing; a bore centred on the plane is drawn as half its circle
+ * (halveSketch), so it does not stop the mirror. A round face that does not say its side
+ * is taken as looking out.
  */
 export function throughRoundAxis(faces, plane) {
   const n = plane.normal
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
   return (faces ?? []).some((f) => {
-    if (f.kind !== 'cylinder' || !Array.isArray(f.axis)) return false
+    if (f.kind !== 'cylinder' || !Array.isArray(f.axis) || f.side === 'bore') return false
     const c = f.center ?? f.centroid
     const l = Math.hypot(...f.axis)
     if (!Array.isArray(c) || !(l > 0)) return false
@@ -248,12 +251,46 @@ const arcPoints = (e, k = 16) =>
     return [e.c[0] + e.r * Math.cos(a), e.c[1] + e.r * Math.sin(a)]
   })
 
+const TAU = 2 * Math.PI
+
+/**
+ * The part of a circle or an arc { c, r[, start, sweep] } (radians, counter-clockwise) on the kept side, side(p) ≥ 0:
+ * 'all', 'none', { start, sweep } where one arc of it is kept, or null where two pieces of an arc are (it crosses the
+ * line twice, its middle past it).
+ */
+function keptArc(e, side) {
+  // side() is affine: its value at the centre and its gradient give where the circle meets the line.
+  const s0 = side(e.c)
+  const g = [side([e.c[0] + 1, e.c[1]]) - s0, side([e.c[0], e.c[1] + 1]) - s0]
+  const gl = Math.hypot(g[0], g[1])
+  const whole = e.kind === 'circle' ? { start: 0, sweep: TAU } : { start: e.start, sweep: Math.min(e.sweep, TAU) }
+  if (!(gl > 0)) return 'all'
+  // A point at angle θ: side = s0 + r·gl·cos(θ − mid), kept within mid ± half.
+  const cosHalf = -s0 / (e.r * gl)
+  if (cosHalf <= -1 + ON_LINE / e.r) return 'all'
+  if (cosHalf >= 1 - ON_LINE / e.r) return 'none'
+  const mid = Math.atan2(g[1], g[0])
+  const half = Math.acos(cosHalf)
+  if (e.kind === 'circle') return { start: mid - half, sweep: 2 * half }
+  // The kept span's start brought within one turn after the arc's, and the arc's span met with it and the turn before.
+  const k0 = whole.start + ((((mid - half - whole.start) % TAU) + TAU) % TAU)
+  const end = whole.start + whole.sweep
+  const pieces = [k0 - TAU, k0]
+    .map((k) => [Math.max(k, whole.start), Math.min(k + 2 * half, end)])
+    .filter(([a, b]) => b - a > ON_LINE / e.r)
+  if (!pieces.length) return 'none'
+  if (pieces.length > 1) return null
+  const [a, b] = pieces[0]
+  if (a - whole.start <= ON_LINE / e.r && end - b <= ON_LINE / e.r) return 'all'
+  return { start: a, sweep: b - a }
+}
+
 /**
  * A sketch (its entities and constraints) cut to one side of a line in its plane: side(p) = (n·p − c)·keep ≥ 0 is
  * kept. A line across it is cut where it crosses, one wholly past it dropped, a circle or an arc wholly past it
- * dropped; the open ends left on the line closed in pairs along it. Constraints naming a piece dropped or cut go with
- * it. Returns { sketch, cut, dropped, closed } — or null where something crosses it that is not a line (a circle, an
- * arc, a curve), or nothing changes.
+ * dropped, a circle across it the arc of it on the kept side, an arc across it cut so; the open ends left on the line
+ * closed in pairs along it. Constraints naming a piece dropped or cut go with it. Returns { sketch, cut, dropped, closed }
+ * — or null where a curve crosses it, an arc crosses it twice with its middle past it, or nothing changes.
  */
 export function halveSketch(sketch, { n, c, keep }) {
   const side = (p) => (dot2(n, p) - c) * keep
@@ -277,17 +314,19 @@ export function halveSketch(sketch, { n, c, keep }) {
       }
       continue
     }
-    if (e.kind === 'circle') {
-      const s = side(e.c)
-      if (s >= e.r - ON_LINE) ents.push(e)
-      else if (s <= -e.r + ON_LINE) dropped.add(e.id)
-      else return null
+    if (e.kind === 'circle' || (e.kind === 'arc' && Array.isArray(e.c) && e.r > 0 && Number.isFinite(e.start) && e.sweep > 0)) {
+      // A circle across the line is the arc of it on the kept side; an arc across it is cut to that arc.
+      const k = keptArc(e, side)
+      if (k === 'all') ents.push(e)
+      else if (k === 'none') dropped.add(e.id)
+      else if (!k) return null
+      else {
+        ents.push({ ...e, kind: 'arc', start: k.start, sweep: k.sweep })
+        cut.add(e.id)
+      }
       continue
     }
-    const pts =
-      e.kind === 'arc' && Array.isArray(e.c) && Number.isFinite(e.start) && Number.isFinite(e.sweep)
-        ? arcPoints(e)
-        : [e.a, e.b, e.c, ...(Array.isArray(e.points) ? e.points : [])].filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+    const pts = [e.a, e.b, e.c, ...(Array.isArray(e.points) ? e.points : [])].filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
     if (!pts.length) return null
     const s = pts.map(side)
     if (s.every((x) => x >= -ON_LINE)) ents.push(e)
@@ -356,14 +395,18 @@ export async function halveSketches({ tryCall, body, sketches, plane, keep, with
     const line = { n, c: dot(plane.point.map((v, k) => v - frame.origin[k]), plane.normal), keep }
     const half = halveSketch(f.sketch, line)
     if (!half) continue
-    // The extrudes taking it: their regions by points, moved onto the kept side; one picking by keys alone leaves it whole.
+    // The extrudes taking it: their regions by points (a key's region by the point inside it the sketch gives), moved onto the kept side.
     const users = []
     let byKeys = false
     for (const full of extrudes) {
       if (full.sketchId !== f.id || full.regions === 'all') continue
+      // Picked by points, or by the regions' keys: each key's region by the point the sketch gives inside it.
       const given = full.regionPick?.given?.map((x) => x.at).filter((p) => Array.isArray(p))
-      if (!given?.length) byKeys = true
-      else users.push({ id: full.id, regions: given.map((p) => ({ at: intoHalf(p, line) })) })
+      const keys = Array.isArray(full.regions) ? full.regions : []
+      const inside = keys.map((k) => f.regions?.find((r) => r.key === k)?.inside).filter((p) => Array.isArray(p))
+      const points = given?.length ? given : keys.length && inside.length === keys.length ? inside : null
+      if (!points) byKeys = true
+      else users.push({ id: full.id, regions: points.map((p) => ({ at: intoHalf(p, line) })) })
     }
     if (byKeys) continue
     const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint

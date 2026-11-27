@@ -43,6 +43,28 @@ const SLOPE_FITTED = 0.3
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 /**
+ * The frame a piece stands in: n up from the face, base a point on it, u and v two ways across. Square to an axis the
+ * next two axes; on a sloping face (slope: { normal, point }) two ways square to its normal.
+ */
+export function standFrame(axis, sign, at, slope = null) {
+  const e = (k) => [0, 1, 2].map((j) => (j === k ? 1 : 0))
+  if (!slope) {
+    const base = [0, 0, 0]
+    base[axis] = at
+    return { n: e(axis).map((x) => x * sign + 0), base, u: e((axis + 1) % 3), v: e((axis + 2) % 3) }
+  }
+  const L = Math.hypot(...slope.normal)
+  const n = slope.normal.map((x) => x / L)
+  const k = [0, 1, 2].reduce((a, j) => (Math.abs(n[j]) < Math.abs(n[a]) ? j : a), 0)
+  const w = e(k)
+  const c = [n[1] * w[2] - n[2] * w[1], n[2] * w[0] - n[0] * w[2], n[0] * w[1] - n[1] * w[0]]
+  const l = Math.hypot(...c)
+  const u = c.map((x) => x / l)
+  const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]
+  return { n, base: slope.point, u, v }
+}
+
+/**
  * The pieces of a scan that stand on a flat face and the part misses: the face that explains the most, as
  * { axis (0–2), sign, at (its height along the axis), point, normal, pieces: [{ points, missed, share, fits, top, box,
  * turned? (turnedPiece's, of a round one), bar? (barPiece's, of a bent round bar) }], slanted: true where the face slopes (normal its own, at its point along axis, the pieces freeform), keeps: whether the profiles make something else past the face, a boss beside
@@ -116,10 +138,11 @@ export function standingPieces(cloud, values, faces, { T, most = MOST, bars = []
   return {
     ...found,
     pieces: found.pieces.map(({ low: _low, high, of, ...p }) => {
-      if (found.slanted) return p
-      const bar = bars.map((b) => barPiece(cloud, of, found.axis, found.sign, found.at, b, T)).find(Boolean)
+      // On a sloping face, a turned piece or a bent bar stands square to it.
+      const slope = found.slanted ? { normal: found.normal, point: found.point } : null
+      const bar = bars.map((b) => barPiece(cloud, of, found.axis, found.sign, found.at, b, T, slope)).find(Boolean)
       if (bar) return { ...p, bar }
-      const turned = turnedPiece(cloud, of, found.axis, found.sign, found.at, high)
+      const turned = turnedPiece(cloud, of, found.axis, found.sign, found.at, high, slope)
       return turned ? { ...p, turned } : p
     }),
   }
@@ -136,21 +159,25 @@ const CREST = 2.5
 /**
  * A piece round about a line along the axis it stands on: { center: [the two other axes], steps: [{ from, to, r }] },
  * heights past the face, or null. Its radius at a height is the crests' about there, so a thread is its major diameter.
+ * On a sloping face (slope: { normal, point }) about a line square to it: center in standFrame's u and v, foot the
+ * line's point on the face, axis its way up.
  */
-export function turnedPiece(cloud, idx, axis, sign, at, high) {
+export function turnedPiece(cloud, idx, axis, sign, at, high, slope = null) {
   const N = cloud.normals
   if (!N) return null
   const P = cloud.positions
-  const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
+  const F = standFrame(axis, sign, at, slope)
+  const across = (A, i, w) => A[3 * i] * w[0] + A[3 * i + 1] * w[1] + A[3 * i + 2] * w[2]
+  const up = (i) => (P[3 * i] - F.base[0]) * F.n[0] + (P[3 * i + 1] - F.base[1]) * F.n[1] + (P[3 * i + 2] - F.base[2]) * F.n[2]
   // Where the normals' lines meet, seen along the axis: n_u (v − c_v) = n_v (u − c_u) for each, weighed by how far it leans out.
   let [a, b, c, d, e] = [0, 0, 0, 0, 0]
   let sides = 0
   for (const i of idx) {
-    const nu = N[3 * i + u]
-    const nv = N[3 * i + v]
+    const nu = across(N, i, F.u)
+    const nv = across(N, i, F.v)
     if (Math.hypot(nu, nv) < 0.3) continue
     sides++
-    const k = nu * P[3 * i + v] - nv * P[3 * i + u]
+    const k = nu * across(P, i, F.v) - nv * across(P, i, F.u)
     a += nv * nv
     b -= nu * nv
     c += nu * nu
@@ -163,15 +190,15 @@ export function turnedPiece(cloud, idx, axis, sign, at, high) {
   let round = 0
   const rs = []
   for (const i of idx) {
-    const ru = P[3 * i + u] - center[0]
-    const rv = P[3 * i + v] - center[1]
+    const ru = across(P, i, F.u) - center[0]
+    const rv = across(P, i, F.v) - center[1]
     const r = Math.hypot(ru, rv)
-    const nu = N[3 * i + u]
-    const nv = N[3 * i + v]
+    const nu = across(N, i, F.u)
+    const nv = across(N, i, F.v)
     const n = Math.hypot(nu, nv)
     if (n < 0.3) continue
     if (r > 1e-6 && Math.abs(nu * rv - nv * ru) <= Math.sin((TURN_DEG * Math.PI) / 180) * r * n) round++
-    rs.push([sign * (P[3 * i + axis] - at), r])
+    rs.push([up(i), r])
   }
   if (round < TURNED_SHARE * sides) return null
   // The crests' radius along it, then runs of one radius.
@@ -189,7 +216,10 @@ export function turnedPiece(cloud, idx, axis, sign, at, high) {
   kept[0].from = 0
   for (let i = 1; i < kept.length; i++) kept[i].from = kept[i - 1].to
   kept.at(-1).to = Math.round(100 * high) / 100
-  return { center: center.map((x) => Math.round(1000 * x) / 1000), share: Math.round((100 * round) / sides) / 100, steps: kept }
+  const out = { center: center.map((x) => Math.round(1000 * x) / 1000), share: Math.round((100 * round) / sides) / 100, steps: kept }
+  if (!slope) return out
+  const level = dot(F.base, F.n)
+  return { ...out, foot: [0, 1, 2].map((k) => Math.round(1e4 * (center[0] * F.u[k] + center[1] * F.v[k] + level * F.n[k])) / 1e4), axis: F.n.map((x) => Number(x.toFixed(8)) + 0) }
 }
 
 /** This much of a bar's piece lies on it. */
@@ -197,9 +227,9 @@ const BAR_SHARE = 0.85
 /**
  * A piece that is a bent bar: its route from the face — each end that meets it carried 1 mm into what it stands on — and to
  * the middle of its cap where it is free; { r, points, turns, bendRadius, feet: how many ends meet the face }. Null where
- * most of the piece is not the bar, or neither end meets the face.
+ * most of the piece is not the bar, or neither end meets the face. slope: { normal, point } of a sloping face.
  */
-export function barPiece(cloud, idx, axis, sign, at, bar, T) {
+export function barPiece(cloud, idx, axis, sign, at, bar, T, slope = null) {
   const P = cloud.positions
   const on = []
   for (const i of idx) {
@@ -208,7 +238,8 @@ export function barPiece(cloud, idx, axis, sign, at, bar, T) {
     if (d <= bar.r + Math.max(0.3 * bar.r, 2 * T)) on.push(i)
   }
   if (on.length < BAR_SHARE * idx.length) return null
-  const up = (p) => sign * (p[axis] - at)
+  const F = standFrame(axis, sign, at, slope)
+  const up = (p) => dot([0, 1, 2].map((k) => p[k] - F.base[k]), F.n)
   let feet = 0
   const points = bar.points.map((p) => [...p])
   for (const [end, next] of [[0, 1], [points.length - 1, points.length - 2]]) {
@@ -216,7 +247,7 @@ export function barPiece(cloud, idx, axis, sign, at, bar, T) {
     const L = Math.hypot(...way)
     if (!(L > 0)) return null
     const d = way.map((v) => v / L)
-    const down = -sign * d[axis]
+    const down = -dot(F.n, d)
     if (down > 0.3 && up(points[end]) <= 4 * bar.r) {
       const go = (up(points[end]) + 1) / down
       points[end] = points[end].map((v, k) => Math.round(1e4 * (v + go * d[k])) / 1e4)
@@ -270,14 +301,22 @@ async function cylindersOnto({ tryCall, body, stand, turned, name }) {
     const at = stand.at + stand.sign * s.from
     // From inside what it stands on, where that is as wide: the base's own length, rounded to a parameter, would part them.
     const sink = i === 0 || s.r <= turned.steps[i - 1].r ? SINK : 0
-    const center = [0, 0, 0]
+    let center = [0, 0, 0]
     center[stand.axis] = at
     center[u] = turned.center[0]
     center[v] = turned.center[1]
+    let plane = { kind: 'world', axis: 'xyz'[stand.axis], offset: at }
+    let extent = { kind: 'distance', from: -stand.sign * sink || 0, to: stand.sign * (s.to - s.from) }
+    // Square to a sloping face: its circle on a plane square to the piece's axis, up it from its foot.
+    if (turned.foot && turned.axis) {
+      center = turned.foot.map((x, k) => Math.round(1e4 * (x + s.from * turned.axis[k])) / 1e4)
+      plane = { kind: 'oriented', point: center, normal: turned.axis }
+      extent = { kind: 'distance', from: -sink, to: Math.round(1e4 * (s.to - s.from)) / 1e4 }
+    }
     const sketch = `Sketch ${name} ${i + 1}`
     const feature = `${name} ${i + 1}`
-    const sk = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane: { kind: 'world', axis: 'xyz'[stand.axis], offset: at }, sketch: { shapes: [{ kind: 'circle', center, world: true, radius: s.r }] } }, detail: 'none' }, { quiet: true })
-    const f = sk ? await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name: feature, sketchId: sketch, regions: 'all', extent: { kind: 'distance', from: -stand.sign * sink || 0, to: stand.sign * (s.to - s.from) }, op: 'join', target: body }, detail: 'none' }, { quiet: true }) : null
+    const sk = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane, sketch: { shapes: [{ kind: 'circle', center, world: true, radius: s.r }] } }, detail: 'none' }, { quiet: true })
+    const f = sk ? await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name: feature, sketchId: sketch, regions: 'all', extent, op: 'join', target: body }, detail: 'none' }, { quiet: true }) : null
     if (sk) made.push(sketch)
     if (f) made.push(feature)
     if (!f || (f.json?.status ?? 'ok') !== 'ok') {
@@ -361,8 +400,10 @@ export async function freeformOnto({ tryCall, body, stand, T, log = () => {} }) 
       // Swept from an end that meets the face.
       const first = piece.bar.points[0]
       const far = piece.bar.points.at(-1)
-      const bar = stand.sign * (first[stand.axis] - stand.at) <= 0 ? piece.bar : { ...piece.bar, points: [...piece.bar.points].reverse(), turns: [...piece.bar.turns].reverse() }
-      const features = Math.min(stand.sign * (first[stand.axis] - stand.at), stand.sign * (far[stand.axis] - stand.at)) <= 0 ? await barOnto({ tryCall, body, bar, name }) : null
+      // Up from the face, square to it: a sloping one's too.
+      const up = (p) => dot([0, 1, 2].map((k) => p[k] - stand.point[k]), stand.normal)
+      const bar = up(first) <= 0 ? piece.bar : { ...piece.bar, points: [...piece.bar.points].reverse(), turns: [...piece.bar.turns].reverse() }
+      const features = Math.min(up(first), up(far)) <= 0 ? await barOnto({ tryCall, body, bar, name }) : null
       if (features) {
         made.push({ name, features, bar: { diameter: Math.round(2000 * bar.r) / 1000, turns: bar.turns, bendRadius: bar.bendRadius, points: bar.points }, box: piece.box })
         continue

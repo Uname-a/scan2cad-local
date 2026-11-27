@@ -79,8 +79,149 @@ export function cylinderAxis(strips, cyl) {
   return { centre: r3(best.c), side: best.side, spread: r2(best.spread) }
 }
 
+/** A round face read as flat strips: each strip flat within its scatter, its bow across as a chord of the round at most this (mm) or 4 of its sigma ... */
+const FACET_BOW = 0.15
+/** ... its neighbours turned at least and at most this far from it round the axis, degrees ... */
+const FACET_TURN_DEG = [4, 60]
+/** ... and the radius such a round has, mm: a larger one the segmenting reads as curved; two strips alone only tell a small one. */
+const FACET_RADIUS = [0.3, 10]
+const FACET_TWO_RADIUS = 6
+/** Each strip runs along this share of the largest one's reach along the axis at least: the strips of one round run its length. */
+const FACET_ALONG = 0.5
+/** A strip's normal this near square to the axis (cosine). */
+const FACET_SQUARE = 0.05
+
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
 /**
- * scan_segment's answer as the faces kept: { noise, faces: [{ id, kind: 'plane', normal, point, tol, area, box }],
+ * The centre and signed radius of the round a few strips lie on, in the plane square to axis a: each strip's middle p
+ * on the line from the axis along its normal n, p = c + q·n (q > 0 a boss, < 0 a bore). Least squares in c (two ways
+ * across) and q; null where the strips do not pin them. { c (3D, on the plane through the origin), q, off (the most a
+ * strip's middle lies off its line, mm) }.
+ */
+function facetFit(strips, a) {
+  const u = unit(Math.abs(a[0]) < 0.9 ? [0, a[2], -a[1]] : [-a[2], 0, a[0]])
+  const v = cross(a, u)
+  const rows = strips.flatMap((s) => [
+    [[1, 0, dot(s.normal, u)], dot(s.point, u)],
+    [[0, 1, dot(s.normal, v)], dot(s.point, v)],
+  ])
+  const x = solved(rows, 3)
+  if (!x) return null
+  const [cu, cv, q] = x
+  const off = Math.max(...strips.map((s) => Math.hypot(dot(s.point, u) - cu - q * dot(s.normal, u), dot(s.point, v) - cv - q * dot(s.normal, v))))
+  return { c: add(mul(u, cu), mul(v, cv)), q, off }
+}
+
+/** A box's reach along a, [from, to], from its corners. */
+function reachAlong(box, a) {
+  const along = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => dot([0, 1, 2].map((i) => ((k >> i) & 1 ? box.max[i] : box.min[i])), a))
+  return [Math.min(...along), Math.max(...along)]
+}
+
+/**
+ * Round faces the segmenting read as flat strips side by side (a sheet's bend, a large round): strips square to one
+ * axis, each turned a little from the next, their middles on lines from one axis at one radius, each as flat as a
+ * chord of that round so wide would be. planes: scan_segment's flat regions. Returns { rounds: [as regionsOf's, with
+ * strips: how many], used: Set of the strips' ids }.
+ */
+export function facetedRounds(planes, noise = 0.02) {
+  const strips = planes
+    .filter((r) => !r.curved && Array.isArray(r.normal) && Array.isArray(r.point) && r.box && r.area >= 1)
+    .map((r) => ({ ...r, normal: unit(r.normal) }))
+    .filter((r) => r.normal)
+    .sort((p, q) => q.area - p.area)
+  const widthOf = (s, a) => {
+    const [s0, s1] = reachAlong(s.box, a)
+    return s1 - s0 > 0 ? s.area / (s1 - s0) : Infinity
+  }
+  // A chord of the round as wide as the strip bows by r − √(r² − w²/4): no more than the strip's own flatness allows.
+  const flatEnough = (s, a, r) => {
+    const w = widthOf(s, a)
+    return w < 2 * r && r - Math.sqrt(r * r - (w * w) / 4) <= Math.max(FACET_BOW, 4 * (s.sigma ?? noise))
+  }
+  const tolOf = (r) => Math.max(0.15, 0.02 * r)
+  // Every pair of strips that could be two of one round's, the closest first.
+  const pairs = []
+  for (let i = 0; i < strips.length; i++) {
+    for (let j = i + 1; j < strips.length; j++) {
+      const [A, B] = [strips[i], strips[j]]
+      const turn = Math.acos(Math.max(-1, Math.min(1, dot(A.normal, B.normal)))) * (180 / Math.PI)
+      if (turn < FACET_TURN_DEG[0] || turn > FACET_TURN_DEG[1]) continue
+      const a = unit(cross(A.normal, B.normal))
+      const fit = a && facetFit([A, B], a)
+      const r = Math.abs(fit?.q ?? 0)
+      if (!fit || r < FACET_RADIUS[0] || r > FACET_RADIUS[1] || fit.off > tolOf(r) || !flatEnough(A, a, r) || !flatEnough(B, a, r)) continue
+      pairs.push({ A, B, a, fit })
+    }
+  }
+  pairs.sort((p, q) => p.fit.off - q.fit.off)
+  const used = new Set()
+  const rounds = []
+  for (const { A, B, a, fit: first } of pairs) {
+    if (used.has(A.id) || used.has(B.id)) continue
+    let fit = first
+    // The strips beside them on the same round, one at a time.
+    const members = [A, B]
+    for (let grew = true; grew; ) {
+      grew = false
+      for (const s of strips) {
+        if (used.has(s.id) || members.includes(s) || Math.abs(dot(s.normal, a)) > FACET_SQUARE) continue
+        const p = sub(s.point, mul(a, dot(s.point, a)))
+        if (len(sub(sub(p, fit.c), mul(s.normal, fit.q))) > tolOf(Math.abs(fit.q)) || !flatEnough(s, a, Math.abs(fit.q))) continue
+        const next = facetFit([...members, s], a)
+        if (!next || Math.sign(next.q) !== Math.sign(fit.q) || next.off > tolOf(Math.abs(next.q))) continue
+        members.push(s)
+        fit = next
+        grew = true
+      }
+    }
+    if (members.length < 3 && Math.abs(fit.q) > FACET_TWO_RADIUS) continue
+    // Side by side along the round's length, not strips here and there along the axis.
+    const [l0, l1] = reachAlong(members[0].box, a)
+    if (members.some((s) => {
+      const [s0, s1] = reachAlong(s.box, a)
+      return Math.min(s1, l1) - Math.max(s0, l0) < FACET_ALONG * Math.min(s1 - s0, l1 - l0)
+    })) continue
+    // Each strip turned at most FACET_TURN_DEG[1] from the next round the axis: one face, not strips far apart.
+    const ref = members[0].normal
+    const side = cross(a, ref)
+    const angles = members.map((s) => Math.atan2(dot(s.normal, side), dot(s.normal, ref)) * (180 / Math.PI)).sort((p, q) => p - q)
+    if (angles.some((x, k) => k && x - angles[k - 1] > FACET_TURN_DEG[1])) continue
+    const area = members.reduce((t, s) => t + s.area, 0)
+    if (area < MIN_ROUND_AREA) continue
+    // A strip's plane runs through the middle of its points, on an arc of the round: short of the radius by r(1 − sin α / α), its
+    // half angle α across.
+    const q = Math.abs(fit.q)
+    const onArc = (w) => {
+      let r = q
+      for (let k = 0; k < 6; k++) {
+        const half = Math.asin(Math.min(1, w / (2 * r)))
+        r = half > 1e-9 ? (q * half) / Math.sin(half) : q
+      }
+      return r
+    }
+    const radius = members.reduce((t, s) => t + s.area * onArc(widthOf(s, a)), 0) / area
+    const along = members.reduce((t, s) => t + s.area * dot(s.point, a), 0) / area
+    for (const s of members) used.add(s.id)
+    rounds.push({
+      id: `r${members[0].id}f`,
+      kind: 'cylinder',
+      side: fit.q > 0 ? 'boss' : 'bore',
+      axis: r3(a),
+      centre: r3(add(fit.c, mul(a, along))),
+      radius: r2(radius),
+      tol: r2(Math.max(3 * noise, 0.05) + radius - q),
+      area: r2(area),
+      box: union(members.map((s) => s.box)),
+      strips: members.length,
+    })
+  }
+  return { rounds, used }
+}
+
+/**
+ * scan_segment's answer as the faces kept:{ noise, faces: [{ id, kind: 'plane', normal, point, tol, area, box }],
  * rounds: [{ id, kind: 'cylinder', side, axis, centre, radius, tol, area, box }], freeform: [{ id, kind: 'freeform', area, note, box, strips: [{ point, normal, box, tol }] }] },
  * each list largest first. taken: the runs that are cones or spheres, left out. tol (mm): how far off its surface a point may lie and be the face's.
  */
@@ -129,8 +270,20 @@ export function regionsOf(seg, taken = new Set()) {
   }
   rounds.length = 0
   rounds.push(...merged)
+  // Rounds read as flat strips side by side, joined to a round of theirs already found or kept as their own.
+  const faceted = facetedRounds(all.filter((r) => !inRun.has(r.id)), noise)
+  for (const c of faceted.rounds) {
+    const same = rounds.find((m) => {
+      const d = sub(c.centre, m.centre)
+      return Math.abs(dot(c.axis, m.axis)) > 0.995 && len(sub(d, mul(m.axis, dot(d, m.axis)))) < Math.max(0.5, 0.05 * m.radius) && Math.abs(c.radius - m.radius) <= 0.1 * m.radius && c.side === m.side
+    })
+    if (same) {
+      same.area = r2(same.area + c.area)
+      same.box = union([same.box, c.box])
+    } else rounds.push(c)
+  }
   const faces = all
-    .filter((r) => !r.curved && !inRun.has(r.id) && r.area >= MIN_AREA && Array.isArray(r.normal) && Array.isArray(r.point) && r.box)
+    .filter((r) => !r.curved && !inRun.has(r.id) && !faceted.used.has(r.id) && r.area >= MIN_AREA && Array.isArray(r.normal) && Array.isArray(r.point) && r.box)
     .sort((a, b) => b.area - a.area)
     .slice(0, MAX_FACES)
     .map((r) => ({ id: `p${r.id}`, kind: 'plane', normal: r3(r.normal), point: r3(r.point), tol: r2(Math.max(3 * (r.sigma ?? noise), 0.05)), area: r2(r.area), box: r.box }))
@@ -273,6 +426,16 @@ export async function conesAndSpheres({ tryCall, seg, now = Date.now, log = () =
   return found
 }
 
+/** Whether a round face c lies on cone k: along its axis, through it, the cone's radius where c is within a tenth of c's. */
+export function roundOnCone(c, k) {
+  const a = unit(k.axis)
+  if (!a || Math.abs(dot(unit(c.axis) ?? [0, 0, 0], a)) < 0.99) return false
+  const d = sub(c.centre, k.centre)
+  if (len(sub(d, mul(a, dot(d, a)))) > Math.max(0.5, 0.05 * c.radius)) return false
+  const at = k.radius - dot(d, a) * Math.tan((k.halfAngle * Math.PI) / 180)
+  return Math.abs(at - c.radius) <= 0.1 * c.radius
+}
+
 /** Read off the engine (scan_segment, every region it will give) and kept; null when it refuses. */
 export async function readRegions({ tryCall, log = () => {} }) {
   // A finely cut scan's answer is written to a file instead.
@@ -282,6 +445,8 @@ export async function readRegions({ tryCall, log = () => {} }) {
   const taken = new Set(found.flatMap((f) => f.runs))
   const base = regionsOf(seg, taken)
   const round = found.map((f, i) => ({ id: `c${i + 1}`, ...f.face }))
+  // A cone's strips read as a round of their own (a boss drafted a degree or two): the cone's, on its axis at its size.
+  base.rounds = base.rounds.filter((c) => !c.strips || !round.some((k) => k.kind === 'cone' && roundOnCone(c, k)))
   // The faces that may read noisy, for the scan advice (scanadvice.js), from their scatter before it is dropped.
   const r = { ...base, rounds: [...base.rounds, ...round].sort((a, b) => b.area - a.area), noisy: noisyCandidates(seg) }
   const count = (k) => r.rounds.filter((x) => x.kind === k).length

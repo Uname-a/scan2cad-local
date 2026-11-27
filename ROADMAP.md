@@ -53,7 +53,12 @@ agent tools and the command line. Nothing is taken out of Engineer.
   outline, the largest piece kept. On a plain block over the domed cover's
   scan the cut is made; on the cover's own finished model (rounds,
   ribs, a fitted dome) the engine gives up at its 5-minute build limit and the
-  part is left as it was. Still open: a faster cut on such parts.
+  part is left as it was. **Faster since 27 November:** the surface thickened
+  outward into a slab, trimmed to a prism round its region and cut from the
+  part, not a split of the part: 10 to 15 s on the cover's finished model at
+  the same fit. Round faces the segmenting cuts into flat strips side by side
+  (a bend, a small round, a hole's wall) are one round face since 27
+  November (regions.js facetedRounds).
 - **A2 · Patterns and mirror as features · Both · M · P1.** 0.10.0 names hole
   patterns in the report; build them as one hole and a pattern feature, its
   count and pitch as parameters (Revo Design Pro, Design X). The same for a
@@ -75,7 +80,11 @@ agent tools and the command line. Nothing is taken out of Engineer.
   side's (mirror.js halveSketches); each kept only where the part fits as
   well. The block: two of its three level sketches halves at the same 92.7 %;
   the third, its pocket across the plane, fits worse as half and stays whole.
-  Still open: a circle or a curve across the plane leaves its sketch whole.
+  A circle or an arc across the plane is cut to its arc on the kept side, and
+  the mirror runs through a bore's axis (not a boss's) since 27 November: the
+  bench plate halves through its bore at 99.4 %, 8 of 8 sizes. Still open: a
+  spline across the plane leaves its sketch whole, as does an arc that crosses
+  it twice.
   **A broken part made whole by its mirror (26 November)** on the built-in route
   (mirror.js wholeByMirror): across a plane through a bore or boss, or the
   scan's symmetry plane, kept where it matches the scan of the broken side up
@@ -91,8 +100,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   wall all round is its outside hollowed, with its ribs (moulded.js): the
   housing 99.3 %. Round walls, bosses, leaning ribs and rounds at their feet
   since the same day, and parts of several hollow boxes (mouldedboxes.js: the
-  fridge bracket 84.7 %, its angles not yet better). Still open: a boss that
-  leans, rounds of the inside's own; a slabbed part's split walls stay upright. The CAD scripts lean
+  fridge bracket 84.7 %, its angles not yet better). A boss that leans is
+  drafted since 27 November (a made cover's 1.5° bosses within 0.004 mm).
+  Still open: rounds of the inside's own; a slabbed part's split walls stay
+  upright. The CAD scripts lean
   and hollow the part since 25 November (exact in FreeCAD, within 0.013 % in
   Fusion; not yet run in SOLIDWORKS), and cut it to a fitted roof
   (heightgrid.js).
@@ -117,8 +128,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   square to it. Checked on a laid-out tray. On the new bench part, a sheet
   corner bent up two ways, the scan's faces give one bend only (the other's
   round is not read as one), so its blank is corrected that way alone: 50.39
-  against 50.16 mm true, 62.57 against 60.16 across the unread bend. Still
-  open: reading both bends there.
+  against 50.16 mm true, 62.57 against 60.16 across the unread bend. Both
+  bends are read since 27 November (its second bend's round was flat strips):
+  60.44 × 50.39 against 60.16 × 50.16. Still open: the skin's own layout runs
+  about 0.25 mm long either way.
 - **A5 · Gears · Both · M · P2.** An involute gear read off the scan: tooth
   count, module, pressure angle, helix (scan2stl's gear fit, here in 3D), built
   as a gear feature with those numbers as parameters, broken teeth rebuilt from
@@ -142,6 +155,10 @@ agent tools and the command line. Nothing is taken out of Engineer.
   the best. The Artec gear: 48.1 → 51.7 % within ±0.1 mm with the hub,
   53.3 % with R0.76 at the root (0.33 modules, the most its gap takes). What is left is mostly the hub: it is oval by about 0.1 mm
   (proud at 0° and 180°, true at 90° and 270°), which no revolve follows.
+  Checked 27 November: each piece of the hub's profile moved to the median of
+  the scan's points round it at every angle takes the hub from 40.7 to only
+  42.6 % within ±0.1 mm, the scan at one angle and another differing by more
+  than the tolerance: not worth building.
 - **A6 · Freeform where profiles stop · Both · Engine · P2.** 0.10.0 tries
   Banana Scan's automatic surfaces on parts beyond the profiles; on the gear
   they did not close. Continue the engine work (the bracket is at 72 %), then
@@ -152,8 +169,9 @@ agent tools and the command line. Nothing is taken out of Engineer.
   plate with a bent arm 76.7 → 99.4 %, the bench bolt 58.1 → 92.9 %. A part
   beyond the profiles is first tried as one freeform body. A piece on a
   sloping face since 26 November: the profile cut off at the face, the piece
-  on it (the bench wedge 79.2 → 99.8 %). Not done: a turned piece or a bent bar
-  on a sloping face; the piece closed where it is cut and with no hole through it; it is not edited by numbers; a part moulded all over
+  on it (the bench wedge 79.2 → 99.8 %); turned pieces and bent bars there too
+  since 27 November, square to the face (a made wedge's stepped pin within
+  0.06 mm). Not done: the piece closed where it is cut and with no hole through it; it is not edited by numbers; a part moulded all over
   stays with its profiles (the fridge bracket 84 %, where the whole as one
   freeform body reaches 97 % and is not editable), and so do the open Artec
   scans; the housing is a hollowed shell since 25 November (A3).

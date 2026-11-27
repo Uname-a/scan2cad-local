@@ -3,7 +3,7 @@
 // best side kept where it fits as well, and a side the scan never saw left out.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { brokenPlanes, brokenSlices, matchedReach, middlePlane, mirrorPart, sideWords, throughRoundAxis, wholeByMirror, halveSketch, intoHalf } from '../src/mirror.js'
+import { brokenPlanes, brokenSlices, matchedReach, middlePlane, mirrorPart, sideWords, throughRoundAxis, wholeByMirror, halveSketch, halveSketches, intoHalf } from '../src/mirror.js'
 
 const seen = (lo, hi) => ({ lo, hi, from: ['face', 'face'] })
 
@@ -60,10 +60,12 @@ test('not symmetric: no side fits as well, the part left whole', async () => {
   assert.match(logs[0], /^Not mirrored: .*90% at best, about X, against 95%/)
 })
 
-test('a plane through a round face’s axis is not tried: a shaft’s steps, a centred bore', async () => {
+test('a plane through a boss’s axis is not tried: a shaft’s steps; through a centred bore it is', async () => {
   const x = { kind: 'oriented', point: [0, 0, 0], normal: [1, 0, 0] }
   const shaft = [{ kind: 'cylinder', axis: [0, 0, 2], center: [0.03, 5, 10], radius: 6 }]
   assert.equal(throughRoundAxis(shaft, x), true)
+  assert.equal(throughRoundAxis([{ ...shaft[0], side: 'boss' }], x), true)
+  assert.equal(throughRoundAxis([{ ...shaft[0], side: 'bore' }], x), false, 'a bore is drawn as half its circle')
   assert.equal(throughRoundAxis([{ ...shaft[0], center: [20, 0, 10] }], x), false, 'a hole off the plane')
   assert.equal(throughRoundAxis([{ ...shaft[0], axis: [1, 0, 0] }], x), false, 'an axis across the plane')
   assert.equal(throughRoundAxis([{ kind: 'plane', normal: [1, 0, 0], centroid: [0, 0, 0] }], x), false)
@@ -193,10 +195,82 @@ test('a sketch cut to its kept half: lines across the plane cut there, pieces pa
   // The −X side kept instead: the mirror image.
   const other = halveSketch(sketch, { n: [1, 0], c: 0, keep: -1 })
   assert.ok(other.sketch.entities.some((e) => e.id === 5) && !other.sketch.entities.some((e) => e.id === 6))
-  // A circle across the plane cannot be cut as a line is: left whole.
-  assert.equal(halveSketch({ entities: [...sketch.entities, { id: 20, kind: 'circle', c: [0.5, 0], r: 2 }] }, { n: [1, 0], c: 0, keep: 1 }), null)
+  // A curve across the plane cannot be cut: left whole.
+  assert.equal(halveSketch({ entities: [...sketch.entities, { id: 20, kind: 'spline', points: [[-2, 8], [0, 9], [2, 8]] }] }, { n: [1, 0], c: 0, keep: 1 }), null)
   // Nothing past the plane: nothing to do.
   assert.equal(halveSketch({ entities: [byId.get(6)] }, { n: [1, 0], c: 0, keep: 1 }), null)
+})
+
+test('a circle across the mirror plane halved to its arc on the kept side, an arc across it cut there', () => {
+  const near = (a, b) => Math.abs(a - b) < 1e-9
+  const sketch = {
+    entities: [
+      { id: 1, kind: 'line', a: [-20, -10], b: [20, -10] },
+      { id: 2, kind: 'line', a: [20, -10], b: [20, 10] },
+      { id: 3, kind: 'line', a: [20, 10], b: [-20, 10] },
+      { id: 4, kind: 'line', a: [-20, 10], b: [-20, -10] },
+      { id: 5, kind: 'circle', c: [1, 0], r: 2 },
+    ],
+    constraints: [{ id: 6, kind: 'diameter', entity: 5, value: 4 }],
+    nextId: 7,
+  }
+  const h = halveSketch(sketch, { n: [1, 0], c: 0, keep: 1 })
+  assert.equal(h.cut, 3)
+  assert.equal(h.dropped, 1)
+  const arc = h.sketch.entities.find((e) => e.id === 5)
+  // The hole's centre 1 mm onto the kept side: its arc runs 120° either way of +X, its ends on the plane at y = ±√3.
+  assert.equal(arc.kind, 'arc')
+  assert.ok(near(arc.start, (-2 * Math.PI) / 3) && near(arc.sweep, (4 * Math.PI) / 3))
+  // Closed along the plane round the notch: the outline's bottom to the arc's lower end, its upper end to the top.
+  const closing = h.sketch.entities.filter((e) => e.id >= 7).map((e) => [e.a[1], e.b[1]])
+  assert.equal(closing.length, 2)
+  assert.ok(near(closing[0][0], -10) && near(closing[0][1], -Math.sqrt(3)) && near(closing[1][0], Math.sqrt(3)) && near(closing[1][1], 10))
+  assert.deepEqual(h.sketch.constraints, [])
+  // An arc from −X round through +Y to +X (a rounded end across the plane): the quarter on +X kept.
+  const end = halveSketch({ entities: [{ id: 1, kind: 'arc', c: [0, 0], r: 5, start: 0, sweep: Math.PI }, { id: 2, kind: 'line', a: [-5, 0], b: [5, 0] }] }, { n: [1, 0], c: 0, keep: 1 })
+  const quarter = end.sketch.entities.find((e) => e.id === 1)
+  assert.ok(near(quarter.start, 0) && near(quarter.sweep, Math.PI / 2))
+  // One crossing the plane twice with its middle past it would be two pieces: left whole.
+  assert.equal(halveSketch({ entities: [{ id: 1, kind: 'arc', c: [3, 0], r: 5, start: Math.PI / 2, sweep: Math.PI }] }, { n: [1, 0], c: 0, keep: 1 }), null)
+  // A circle wholly on the kept side is left as it is, and one wholly past it dropped.
+  const apart = halveSketch({ entities: [...sketch.entities.slice(0, 4), { id: 5, kind: 'circle', c: [8, 0], r: 2 }, { id: 8, kind: 'circle', c: [-8, 0], r: 2 }] }, { n: [1, 0], c: 0, keep: 1 })
+  assert.equal(apart.sketch.entities.find((e) => e.id === 5).kind, 'circle')
+  assert.ok(!apart.sketch.entities.some((e) => e.id === 8))
+})
+
+test('a plate with a centred bore drawn as half: its region picked by key taken by the point inside it, moved onto the kept side', async () => {
+  const sketch = {
+    entities: [
+      { id: 1, kind: 'line', a: [-40, -25], b: [40, -25] },
+      { id: 2, kind: 'line', a: [40, -25], b: [40, 25] },
+      { id: 3, kind: 'line', a: [40, 25], b: [-40, 25] },
+      { id: 4, kind: 'line', a: [-40, 25], b: [-40, -25] },
+      { id: 5, kind: 'circle', c: [0, 0], r: 8 },
+    ],
+    constraints: [],
+    nextId: 6,
+  }
+  const updates = []
+  const tryCall = async (tool, args) => {
+    if (tool === 'history_checkpoint') return { json: { checkpoint: 'c1' } }
+    if (tool === 'reverse_feature_list' && !args.feature) return { json: { features: [{ id: 64, kind: 'sketch' }, { id: 65, kind: 'extrude' }] } }
+    if (tool === 'reverse_feature_list' && args.feature === 'Sketch z') return { json: { id: 64, plane: { kind: 'world', axis: 'z', offset: 0 }, sketch, regions: [{ key: '1.2.3.4@0.00,0.00', inside: [-25, 0.003], holes: 1 }] } }
+    if (tool === 'reverse_feature_list' && args.feature === 65) return { json: { id: 65, sketchId: 64, regions: ['1.2.3.4@0.00,0.00'], regionPick: { given: [{ key: '1.2.3.4@0.00,0.00' }] } } }
+    if (tool === 'reverse_plane_describe') return { json: { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0] } }
+    if (tool === 'reverse_feature_update') return (updates.push(args), { json: { status: 'ok' } })
+    if (tool === 'reverse_body_check') return { json: { bodies: [{ closed: true, solids: 1 }] } }
+    return { json: {} }
+  }
+  const logs = []
+  const r = await halveSketches({ tryCall, body: 'Body z', sketches: ['Sketch z'], plane: { point: [0, 0, 0], normal: [1, 0, 0] }, keep: 1, withinT: 99.4, score: async () => 99.4, log: (m) => logs.push(m) })
+  assert.deepEqual(r, { sketches: ['Sketch z'], left: [], withinT: 99.4 })
+  const [set, regions] = updates
+  // The bore halved to its arc on +X, the outline closed along the plane round it.
+  const arc = set.set.sketch.entities.find((e) => e.id === 5)
+  assert.deepEqual([arc.kind, Math.round((arc.sweep * 180) / Math.PI)], ['arc', 180])
+  // The region by the point inside it, mirrored onto +X.
+  assert.deepEqual(regions, { feature: 65, set: { regions: [{ at: [25, 0.003] }] } })
+  assert.match(logs[0], /^Drawn as half: Sketch z \(3 cut at the mirror plane, 1 past it left out\)/)
 })
 
 test('a region picked past the plane mirrored onto the kept side, one on the plane moved half a millimetre in', () => {

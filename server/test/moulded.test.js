@@ -84,7 +84,7 @@ function engine({ fail = null, volume = 64000, half = [35, 22.5] } = {}) {
     }
     if (name === 'reverse_feature_remove') return (removed.push(args.feature), { json: {} })
     if (name === 'reverse_body_describe') {
-      const faceList = args.where?.between ? [{ index: 1, fingerprint: 'under', kind: 'plane', normal: [0, 0, -1], centroid: [0, 0, 0] }] : args.where?.kind === 'plane' ? [{ index: 0, fingerprint: 'side', normal: [1, 0, 0], centroid: [35, 0, 9] }, { index: 1, fingerprint: 'under', normal: [0, 0, -1], centroid: [0, 0, 0] }] : []
+      const faceList = args.where?.between ? [{ index: 1, fingerprint: 'under', kind: 'plane', normal: [0, 0, -1], centroid: [0, 0, 0] }] : args.where?.kind === 'plane' ? [{ index: 0, fingerprint: 'side', normal: [1, 0, 0], centroid: [35, 0, 9] }, { index: 1, fingerprint: 'under', normal: [0, 0, -1], centroid: [0, 0, 0] }] : args.where?.kind === 'cylinder' ? [{ index: 2, fingerprint: 'round side', kind: 'cylinder' }] : []
       return { json: { bodies: [{ volume, bounds: { min: [-half[0], -half[1], 0], max: [half[0], half[1], 21] }, faceList }] } }
     }
     if (name === 'reverse_body_fillet_read') return { json: { edges: [] } }
@@ -183,4 +183,19 @@ test('a boss and a leaning rib built: cut off with the ribs, the pilot hole dril
   assert.deepEqual(e.added.filter((f) => f.op === 'intersect').map((f) => f.body), ['Rib 1', 'Boss 1'])
   const pilot = e.added.find((f) => f.name === 'Pilot 1')
   assert.deepEqual([pilot.op, pilot.target, pilot.extent], ['cut', 'Body shell', { kind: 'distance', from: -0.5, to: 10 }])
+  assert.ok(!e.added.some((f) => f.name === 'Boss 1 draft'), 'an upright boss is not drafted')
+  // A boss narrowing towards its free end, down the pull: its round side leaned about the level it was read at.
+  const e2 = engine()
+  await buildShell({ shell: { ...shell, bosses: [{ ...boss, leanDeg: -1.5 }] }, ends, faces, tryCall: e2.tryCall, fitProfile: e2.fitProfile })
+  const lean = e2.added.find((f) => f.name === 'Boss 1 draft')
+  assert.deepEqual([lean.kind, lean.body, lean.faces, lean.angleDeg, lean.neutral.point[2]], ['draft', 'Boss 1', ['round side'], -1.5, 10])
+})
+
+test('a boss read off a cone leans the way it narrows', () => {
+  const [outer, inner] = roundWalls(roundCloud(), 2, roundEnds)
+  const faces = [face([0, 0, 1], [0.5, 0, 20], [-27, -27, 19.9], [28, 27, 20.1], 2300), face([1, 0, 0], [1.2, 0, 12], [1.15, -27.5, 6], [1.25, 27.3, 17.5], 300), face([-1, 0, 0], [-0.2, 0, 12], [-0.25, -27.5, 6], [-0.15, 27.3, 17.5], 300)]
+  // Narrowing downwards, from the roof towards the open rim: its side faces down the pull.
+  const cone = { id: 'b', kind: 'cone', side: 'boss', axis: [0, 0, -1], centre: [10.5, 9.8, 11], radius: 3, halfAngle: 1.5, box: { min: [7.5, 6.8, 4], max: [13.5, 12.8, 18] } }
+  const s = readShell(faces, roundEnds, [outer, inner, cone])
+  assert.equal(s.bosses[0].leanDeg, -1.5)
 })

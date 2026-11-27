@@ -7,6 +7,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+## 0.11.5 — 2026-11-27
+
 - **Rounds read as flat strips.** A round face the scan's segmenting cut into
   narrow flat strips side by side (a sheet's bend, a small round, a bolt
   hole's wall) is now read as one round face: the strips square to one axis,
@@ -51,8 +53,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **A gear's root rounded.** A gear the app builds is tried with its tooth
   roots rounded, from 0.38 modules down, and the best kept where the part fits
   better: the Artec gear reaches 53.3 % within ±0.1 mm.
-- **Banana Scan moved to 8081a0b:** its gear feature takes a root fillet
-  (pull request 49); nothing else changed.
+- **Banana Scan moved to 68a82e3:** its gear feature takes a root fillet
+  (pull request 49), and it has an API reference written from its commands
+  (pull request 50, documents only).
 - **Make a feature here on a freeform surface.** "Cut the part to this
   surface" in the Faces list fits a surface through the scan's points there
   and cuts the part to it within its outline. On a complex moulded part the

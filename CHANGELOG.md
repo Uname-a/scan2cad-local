@@ -19,9 +19,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   gear 48.1 → 51.7 %.
 - **A gear's root rounded.** A gear the app builds is tried with its tooth
   roots rounded, from 0.38 modules down, and the best kept where the part fits
-  better. This needs the engine's gear root fillet (Banana Scan pull request
-  49); until the engine is moved to it, the roots stay sharp as before. With
-  it, the Artec gear reaches 53.3 % within ±0.1 mm.
+  better: the Artec gear reaches 53.3 % within ±0.1 mm.
+- **Banana Scan moved to 8081a0b:** its gear feature takes a root fillet
+  (pull request 49); nothing else changed.
 - **Make a feature here on a freeform surface.** "Cut the part to this
   surface" in the Faces list fits a surface through the scan's points there
   and cuts the part to it within its outline. On a complex moulded part the

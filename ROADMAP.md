@@ -138,10 +138,9 @@ agent tools and the command line. Nothing is taken out of Engineer.
   **27 November:** the turned hub fitted again in finer pieces where that fits
   better (its grooves were one wide arc each, 0.66 mm off), and the teeth's
   root rounded: the engine's gear takes a root fillet (Banana Scan pull
-  request 49, not yet merged or pinned), the app tries 0.38 to 0.1 modules and
-  keeps the best. The Artec gear: 48.1 → 51.7 % within ±0.1 mm with the hub,
-  53.3 % with R0.76 at the root (0.33 modules, the most its gap takes) on the
-  engine branch. What is left is mostly the hub: it is oval by about 0.1 mm
+  request 49, pinned at 8081a0b), the app tries 0.38 to 0.1 modules and keeps
+  the best. The Artec gear: 48.1 → 51.7 % within ±0.1 mm with the hub,
+  53.3 % with R0.76 at the root (0.33 modules, the most its gap takes). What is left is mostly the hub: it is oval by about 0.1 mm
   (proud at 0° and 180°, true at 90° and 270°), which no revolve follows.
 - **A6 · Freeform where profiles stop · Both · Engine · P2.** 0.10.0 tries
   Banana Scan's automatic surfaces on parts beyond the profiles; on the gear

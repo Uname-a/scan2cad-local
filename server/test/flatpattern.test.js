@@ -125,8 +125,53 @@ test('the outer skin of an L corrected to its blank: the bend’s band pressed t
   const z = blankOf([[[0, 0], [100, 0], [100, 20], [0, 20]]], [bends[0], { ...bends[0], line: { a: [70, 0], b: [70, 20], dir: [0, -1] }, skin: 'inner' }], 2)
   const zx = z.loops[0].map((p) => p[0])
   near(Math.max(...zx), 100 - (arc - neutral) + (neutral - Math.PI), 1e-9, 'Z blank')
-  // Bends at angles to each other: no blank.
+  // Bends at angles to each other: no blank without the flange it was grown from.
   assert.equal(blankOf(skin, [bends[0], { ...bends[0], line: { a: [0, 25], b: [60, 25], dir: [1, 0] } }], 2), null)
+})
+
+test('a tray’s sides corrected to the blank: bends at angles to each other, each from the base, the corners left apart', () => {
+  // A 40 × 30 base, a 10 mm side (laid out with its arc) off its right edge and one off its top, corners notched.
+  const arc = (Math.PI / 2) * 4
+  const [W, H, S] = [40, 30, 10 + arc]
+  const skin = [
+    [
+      [0, 0],
+      [W, 0],
+      [W + S, 0],
+      [W + S, H],
+      [W, H],
+      [W, H + S],
+      [0, H + S],
+      [0, H],
+    ],
+    [
+      [W + S - 4, 10],
+      [W + S - 2, 10],
+      [W + S - 2, 12],
+      [W + S - 4, 12],
+    ],
+  ]
+  const bend = { skin: 'outer', angleDeg: 90, ro: 4, ri: 2, K: 0.326 }
+  const right = { ...bend, line: { a: [W + arc / 2, 0.3], b: [W + arc / 2, H - 0.3], dir: [0, 1] } }
+  const top = { ...bend, line: { a: [0.3, H + arc / 2], b: [W - 0.3, H + arc / 2], dir: [1, 0] } }
+  assert.equal(blankOf(skin, [right, top], 2), null, 'no base, no blank')
+  const blank = blankOf(skin, [right, top], 2, { base: [W / 2, H / 2] })
+  const d = (Math.PI / 2) * (2 + 0.326 * 2) - arc
+  const [outline, hole] = blank.loops
+  const xs = outline.map((p) => p[0])
+  const ys = outline.map((p) => p[1])
+  near(Math.max(...xs) - Math.min(...xs), W + S + d, 1e-9, 'across the right side')
+  near(Math.max(...ys) - Math.min(...ys), H + S + d, 1e-9, 'up the top side')
+  // The base's corners stay; the right side's far edge moved right only, the top's up only.
+  assert.deepEqual(outline[0], [0, 0])
+  near(outline[2][0], W + S + d, 1e-9, 'right side, far edge')
+  near(outline[2][1], 0, 1e-9, 'right side, not moved up')
+  near(outline[5][1], H + S + d, 1e-9, 'top side, far edge')
+  near(outline[5][0], W, 1e-9, 'top side, not moved across')
+  near(hole[0][0], W + S - 4 + d, 1e-9, 'the hole on the right side moved with it')
+  near(loopArea(hole), 4, 1e-9, 'and kept its size')
+  near(blank.lines[0][0][0], W + arc / 2 + d / 2, 1e-9, 'right bend line')
+  near(blank.lines[1][0][1], H + arc / 2 + d / 2, 1e-9, 'top bend line')
 })
 
 test('a bend line run out to the outline’s edges', () => {

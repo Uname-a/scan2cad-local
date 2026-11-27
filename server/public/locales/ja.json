@@ -1703,6 +1703,7 @@
   "Cone, {deg}° across, along {dir}": "円錐、頂角 {deg}°（{dir} 方向）",
   "Conical hole, {deg}° across, along {dir}": "円錐穴、頂角 {deg}°（{dir} 方向）",
   "Cut the part here": "ここで部品を切る",
+  "Cut the part to this surface": "この面に合わせて部品をカット",
   "Make this hole": "この穴を作る",
   "Make this boss": "このボスを作る",
   "Open the part’s features first, and wait for a change being made.": "先に部品のフィーチャーを開き、実行中の変更が終わるまでお待ちください。",

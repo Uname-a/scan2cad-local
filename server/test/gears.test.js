@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cutOpenings, gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, openingsOf, readGears, sameOpening } from '../src/gears.js'
+import { cutOpenings, gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, openingsOf, readGears, roundRoots, sameOpening } from '../src/gears.js'
 import { gearLine, scriptPlan } from '../src/cadscript.js'
 
 /** A gear as scan.gear answers it. */
@@ -136,7 +136,8 @@ test('gears kept where the part fits as well, their numbers parameters; one that
     history_checkpoint: { checkpoint: 'c' },
     reverse_plane_describe: frame,
     reverse_parameter_add: { added: 5 },
-    reverse_feature_update: { updated: [{ status: 'ok' }] },
+    // An engine without root fillets: the gear's corners stay sharp.
+    reverse_feature_update: (args) => (args.set?.rootFillet ? null : { updated: [{ status: 'ok' }] }),
   })
   const said = []
   const g = await gearsOnto({ tryCall, body: 'Body turned', read, T: 0.1, withinT: 12.2, score: async () => scores.shift(), log: (m) => said.push(m) })
@@ -150,7 +151,7 @@ test('gears kept where the part fits as well, their numbers parameters; one that
 
 test('the gears go on the body the part comes out best on, put on it again where another was tried last', async () => {
   const frame = { origin: [0, 0, 0], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }
-  const answers = { history_checkpoint: { checkpoint: 'c' }, reverse_plane_describe: frame, reverse_parameter_add: {}, reverse_feature_update: { updated: [] } }
+  const answers = { history_checkpoint: { checkpoint: 'c' }, reverse_plane_describe: frame, reverse_parameter_add: {}, reverse_feature_update: (args) => (args.set?.rootFillet ? null : { updated: [] }) }
   const read = { axis: 'z', gears: [GEAR] }
   const score = (turned, levels) => async (body) => (body === 'Body turned' ? turned : levels)
   const hosts = [{ axis: 'turned', withinT: 5 }, { axis: 'z levels', withinT: 6.8 }]
@@ -294,4 +295,38 @@ test('the openings are cut where three cuts agree and the part fits better; else
   assert.deepEqual([pocket.out, pocket.fitted], [null, []])
   // The body is open there already.
   assert.equal((await run({ now: 98, hits: [], chains: () => [CHAINS[0], CHAINS[2]] })).out, null)
+})
+
+test('a gear’s root rounded where the part fits the scan better: each size tried, the largest the gap refuses passed over, the best kept', async () => {
+  const gear = { teeth: 34, module: 2, rootDiameter: 60, tipDiameter: 72 }
+  let fillet = 0
+  let marks = 0
+  const calls = []
+  // The gap will not take R0.76 (0.38 modules) and says the most it takes, 0.334 modules: R0.66 tried next, the best.
+  const fit = { 0: 50, 0.66: 53.4, 0.6: 53, 0.4: 52.5, 0.2: 51 }
+  const tryCall = async (tool, args, opts) => {
+    calls.push(tool)
+    if (tool === 'history_checkpoint') return { json: { checkpoint: `m${++marks}` } }
+    if (tool === 'history_restore') return ((fillet = 0), { json: {} })
+    if (tool === 'reverse_feature_update') {
+      if (args.set.rootFillet > 0.7) return (opts?.refused?.(new Error('invalid_input: The root fillet does not fit between the teeth: at most 0.334 modules.')), null)
+      fillet = args.set.rootFillet
+      return { json: { status: 'ok' } }
+    }
+    return null
+  }
+  const lines = []
+  const kept = await roundRoots({ tryCall, name: 'Gear', gear, withinT: 50, score: async () => fit[fillet], log: (m) => lines.push(m) })
+  assert.deepEqual(kept, { radius: 0.66, withinT: 53.4 })
+  assert.equal(fillet, 0.66)
+  assert.match(lines[0], /^Gear: its root rounded R0\.66 \(0\.33 modules\): 53\.4% within tolerance, 50% with the corner sharp$/)
+  // No better than sharp: left sharp, said; an engine without the option leaves it sharp and says nothing.
+  const none = await roundRoots({ tryCall, name: 'Gear', gear, withinT: 53.6, score: async () => fit[fillet], log: (m) => lines.push(m) })
+  assert.equal(none, null)
+  assert.equal(fillet, 0)
+  assert.match(lines[1], /root left sharp/)
+  const old = await roundRoots({ tryCall: async (tool) => (tool === 'history_checkpoint' ? { json: { checkpoint: 'x' } } : tool === 'reverse_feature_update' ? null : { json: {} }), name: 'Gear', gear, withinT: 50, score: async () => 50, log: (m) => lines.push(m) })
+  assert.equal(old, null)
+  assert.equal(lines.length, 2)
+  assert.deepEqual(gearFields({ ...gear, helixDeg: 0, pressureDeg: 20, shift: 0, from: 0, to: 10, rootFillet: 0.6 }).rootFillet, 0.6)
 })

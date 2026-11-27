@@ -286,6 +286,7 @@ export function gearFields(g) {
     shift: r4(g.shift),
     tipDiameter: r4(g.tipDiameter),
     rootDiameter: r4(g.rootDiameter),
+    ...(g.rootFillet ? { rootFillet: r4(g.rootFillet) } : {}),
     width: r4(g.to - g.from),
     flankRms: g.flankRms,
     standard: g.standard?.name ?? null,
@@ -433,10 +434,62 @@ export async function gearsOnto({ tryCall, body, read, T, withinT, score, log = 
       }
     }
     log(`${name}: ${gearWords(gear)}; tip Ø${r4(gear.tipDiameter)}, root Ø${r4(gear.rootDiameter)}, ${r4(gear.to - gear.from)} mm wide; its flanks ${gear.flankRms} mm from the scan's (rms); the part ${now}% → ${after}% within ±${T} mm`)
-    made.push({ name, features: put.features, words: gearWords(gear), gear, withinT: after, parameters })
-    now = after
+    // The root rounded as a hob leaves it, where the part then fits the scan better.
+    const fillet = await roundRoots({ tryCall, name, gear, withinT: after, score, log })
+    made.push({ name, features: put.features, words: gearWords(gear), gear: fillet ? { ...gear, rootFillet: fillet.radius } : gear, withinT: fillet?.withinT ?? after, parameters })
+    now = fillet?.withinT ?? after
   }
   return { made, withinT: now }
+}
+
+/** Root fillets tried, in modules: ISO 53's profile A first, then smaller — the gap between the teeth may not take it. */
+export const ROOT_FILLETS = [0.38, 0.3, 0.2, 0.1]
+/** A root fillet is kept where the part fits the scan this much better, points of %. */
+const ROOT_GAIN = 0.2
+
+/**
+ * A gear feature's root fillet (the engine's gear rootFillet, mm) tried at each of ROOT_FILLETS modules between
+ * checkpoints, the largest the gap takes first; the best kept where the part fits the scan ROOT_GAIN better than
+ * with the corner sharp. An engine without the option refuses it, and the corner stays. Returns { radius, withinT }
+ * or null.
+ */
+export async function roundRoots({ tryCall, name, gear, withinT, score, log = () => {} }) {
+  const tried = []
+  const sizes = [...ROOT_FILLETS]
+  for (let i = 0; i < sizes.length; i++) {
+    const k = sizes[i]
+    const radius = r4(k * gear.module)
+    const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+    if (!mark) break
+    let why = ''
+    const r = await tryCall('reverse_feature_update', { feature: name, set: { rootFillet: radius }, detail: 'none' }, { quiet: true, refused: (e) => (why = String(e?.message ?? '')) })
+    if (!r) {
+      // Too large for the gap between the teeth: the largest that fits tried next, in place of the sizes above it.
+      const most = Number(why.match(/root fillet does not fit[^]*?at most ([\d.]+) modules/)?.[1])
+      if (most > 0) {
+        const fits = Math.floor(most * 100) / 100
+        const below = sizes.slice(i + 1).filter((x) => x < fits)
+        if (fits > 0 && !sizes.slice(0, i + 1).includes(fits)) sizes.splice(i + 1, sizes.length, fits, ...below)
+        continue
+      }
+      // Refused outright otherwise: an engine without the option — nothing changed, nothing more to try.
+      break
+    }
+    const ok = built(r) && !(r.json?.failed ?? []).some((f) => f.name === name)
+    const at = ok ? await score() : -1
+    await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    if (ok) tried.push({ k, radius, withinT: at })
+  }
+  const best = tried.reduce((b, t) => (t.withinT > (b?.withinT ?? -1) ? t : b), null)
+  if (!best || best.withinT < withinT + ROOT_GAIN) {
+    if (tried.length) log(`${name}: its root left sharp — rounded (${tried.map((t) => `R${t.radius} ${t.withinT}%`).join(', ')}) it fits the scan no better than ${withinT}%`)
+    return null
+  }
+  const r = await tryCall('reverse_feature_update', { feature: name, set: { rootFillet: best.radius }, detail: 'none' }, { quiet: true })
+  if (!built(r)) return null
+  const now = await score()
+  log(`${name}: its root rounded R${best.radius} (${best.k} modules): ${now}% within tolerance, ${withinT}% with the corner sharp`)
+  return { radius: best.radius, withinT: now }
 }
 
 /**

@@ -7,6 +7,31 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A symmetric part drawn as half.** Where a part is built as half and its
+  mirror, each sketch the mirror plane runs through is now cut at the plane
+  and closed along it, so its sizes are one side's and a change is made on
+  both; a sketch that fits the scan worse as half stays whole. The bench
+  block: two of its three level sketches halves, 11 of 11 sizes and the fit
+  unchanged.
+- **Turned parts' grooves.** A turned profile is fitted again in finer pieces
+  where that fits the scan better: a groove with its small rounds is no longer
+  one wide arc. The Artec gear's hub: 26.5 → 30 % within ±0.1 mm, the whole
+  gear 48.1 → 51.7 %.
+- **A gear's root rounded.** A gear the app builds is tried with its tooth
+  roots rounded, from 0.38 modules down, and the best kept where the part fits
+  better. This needs the engine's gear root fillet (Banana Scan pull request
+  49); until the engine is moved to it, the roots stay sharp as before. With
+  it, the Artec gear reaches 53.3 % within ±0.1 mm.
+- **Make a feature here on a freeform surface.** "Cut the part to this
+  surface" in the Faces list fits a surface through the scan's points there
+  and cuts the part to it within its outline. On a complex moulded part the
+  engine may give up after five minutes; the part is then left as it was.
+- **Sheet metal bent two ways.** A flat pattern whose bend lines lie at angles
+  to each other (a tray's sides) is now corrected to the blank too, each bend
+  from the flange the skin was laid out from. A new bench part, a sheet
+  corner bent up along two edges: 96 % within ±0.1 mm, though only one of its
+  two bends is read off the scan yet.
+
 - **A lump on a sloping face.** A piece of the scan that no profile makes,
   standing on a face that slopes, is now a freeform surface on it, the profile
   cut off at the face (before, only on faces square to X, Y or Z). A new bench

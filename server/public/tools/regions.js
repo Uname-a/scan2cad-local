@@ -22,7 +22,7 @@ function faceWords(f) {
 }
 /** The faces listed, and whose: a button on each makes it a feature of the part (ROADMAP A1). */
 let made = null
-const makeWords = (f) => (f.kind === 'freeform' ? '' : f.kind === 'plane' ? t('Cut the part here') : f.side === 'bore' ? t('Make this hole') : t('Make this boss'))
+const makeWords = (f) => (f.kind === 'freeform' ? t('Cut the part to this surface') : f.kind === 'plane' ? t('Cut the part here') : f.side === 'bore' ? t('Make this hole') : t('Make this boss'))
 $('#r-list').addEventListener('click', async (e) => {
   const on = e.target.closest('[data-sketch]')
   const f = made?.list[Number(on?.dataset.sketch ?? e.target.closest('[data-make]')?.dataset.make)]
@@ -32,11 +32,23 @@ $('#r-list').addEventListener('click', async (e) => {
     $('#r-note').textContent = t('Open the part’s features first, and wait for a change being made.')
     return
   }
-  const { kind, side, axis, centre, radius, halfAngle, box, normal, point } = f
+  const { kind, side, axis, centre, radius, halfAngle, box, point } = f
+  // A freeform surface faces the way its strips do on the whole, the larger counting more.
+  const normal = kind === 'freeform' ? meanNormal(f.strips) : f.normal
   // A sketch on the face, to draw on and add or cut (newsketch.js).
   if (on) return drawNew({ plane: { normal, point, scan: false }, words: t('New sketch on the face at ({at})', { at: point.map((v) => v.toFixed(1)).join(', ') }) })
   await sendTree({ edits: [{ type: 'add', kind: 'face', face: { kind, side, axis, centre, radius, halfAngle, box, normal, point } }] }, '#r-error')
 })
+/** The strips' normals summed, each by its box's span across it: their way on the whole, of length 1. */
+export function meanNormal(strips) {
+  const sum = [0, 0, 0]
+  for (const s of strips ?? []) {
+    const span = s.box ? Math.max(1e-3, ...[0, 1, 2].map((k) => s.box.max[k] - s.box.min[k])) : 1
+    for (let k = 0; k < 3; k++) sum[k] += (s.normal?.[k] ?? 0) * span * span
+  }
+  const l = Math.hypot(...sum)
+  return l > 0 ? sum.map((v) => v / l) : null
+}
 export async function showRegions() {
   const job = detail?.job
   if (!job) return

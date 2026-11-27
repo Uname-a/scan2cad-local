@@ -1703,6 +1703,7 @@
   "Cone, {deg}° across, along {dir}": "원뿔, 각도 {deg}°, {dir} 방향",
   "Conical hole, {deg}° across, along {dir}": "원뿔 구멍, 각도 {deg}°, {dir} 방향",
   "Cut the part here": "여기서 부품 자르기",
+  "Cut the part to this surface": "이 곡면에 맞춰 부품 자르기",
   "Make this hole": "이 구멍 만들기",
   "Make this boss": "이 보스 만들기",
   "Open the part’s features first, and wait for a change being made.": "먼저 부품의 피처를 열고 진행 중인 변경이 끝날 때까지 기다리세요.",

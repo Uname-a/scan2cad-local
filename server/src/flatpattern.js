@@ -20,8 +20,10 @@
 // arc is θ(r + t), the inner's θr, the blank's θ(r + K t) with K the K-factor.
 // Where the bend lines are parallel the pattern is corrected to the blank —
 // each bend's band on the pattern pressed or stretched to its neutral length,
-// what lies beyond moved with it. Bends at angles to each other are left as
-// the skin lies, each bend's correction said.
+// what lies beyond moved with it. Bends at angles to each other are corrected
+// one by one from the flange the skin was grown from: each bend's band pressed
+// or stretched to its neutral length, what lies past it — the far side of its
+// line, reached from that flange across it — moved square to it.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -259,23 +261,23 @@ export function loopArea(pts) {
  * The blank from the skin's pattern: each bend's band on the pattern — its
  * arc on the skin laid out, θ(ro) or θ(ri), centred on its line — pressed or
  * stretched to θ(ri + K t), and everything beyond it moved by the difference.
- * Only for bend lines parallel to each other: null otherwise. bends: [{ line,
- * skin, angleDeg, ro, ri, K }]. Returns { loops, lines } — lines the bend lines
- * where they now lie.
+ * bends: [{ line, skin, angleDeg, ro, ri, K }]. Bend lines parallel to each
+ * other are corrected in one sweep across them; bends at angles to each other
+ * need base, a point on the pattern on the flange the skin was grown from
+ * (null without it, see angledBlank). Returns { loops, lines } — lines the
+ * bend lines where they now lie.
  */
-export function blankOf(loops, bends, t) {
+export function blankOf(loops, bends, t, { base = null } = {}) {
   if (!bends.length) return { loops, lines: [] }
   const d0 = bends[0].line.dir
-  if (!bends.every((b) => Math.abs(d0[0] * b.line.dir[1] - d0[1] * b.line.dir[0]) <= Math.sin(PARALLEL_DEG / DEG))) return null
+  if (!bends.every((b) => Math.abs(d0[0] * b.line.dir[1] - d0[1] * b.line.dir[0]) <= Math.sin(PARALLEL_DEG / DEG))) return base ? angledBlank(loops, bends, t, base) : null
   const across = [-d0[1], d0[0]]
   let pts = loops.map((l) => l.map((p) => [...p]))
   let lines = bends.map((b) => [[...b.line.a], [...b.line.b]])
   const order = bends.map((b, i) => ({ i, at: dot(b.line.a, across) })).sort((p, q) => p.at - q.at)
   for (const { i } of order) {
     const b = bends[i]
-    const theta = b.angleDeg / DEG
-    const w = theta * (b.skin === 'outer' ? b.ro : b.ri)
-    const wb = theta * (b.ri + b.K * t)
+    const { w, wb } = bandOf(b, t)
     const c = (dot(lines[i][0], across) + dot(lines[i][1], across)) / 2
     const move = (p) => {
       const s = dot(p, across) - c
@@ -285,10 +287,75 @@ export function blankOf(loops, bends, t) {
     pts = pts.map((l) => l.map(move))
     lines = lines.map((l) => l.map(move))
   }
-  // Back to the first quadrant, as the pattern came.
+  return firstQuadrant(pts, lines)
+}
+
+/** A bend's band on the skin laid out, w, and on the blank, wb: θ(ro) or θ(ri), and θ(ri + K t). */
+function bandOf(b, t) {
+  const theta = b.angleDeg / DEG
+  return { w: theta * (b.skin === 'outer' ? b.ro : b.ri), wb: theta * (b.ri + b.K * t) }
+}
+
+/** Back to the first quadrant, as the pattern came. */
+function firstQuadrant(pts, lines) {
   const all = pts.flat()
   const lo = [Math.min(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1]))]
   return { loops: pts.map((l) => l.map((p) => sub(p, lo))), lines: lines.map((l) => l.map((p) => sub(p, lo))) }
+}
+
+/** Whether the segment p–q crosses the segment a–b. */
+function crosses(p, q, a, b) {
+  const side = (o, x, y) => (x[0] - o[0]) * (y[1] - o[1]) - (x[1] - o[1]) * (y[0] - o[0])
+  const d1 = side(a, b, p)
+  const d2 = side(a, b, q)
+  const d3 = side(p, q, a)
+  const d4 = side(p, q, b)
+  return d1 * d2 < 0 && d3 * d4 < 0
+}
+
+/**
+ * The blank where bends lie at angles to each other (a tray's four sides, a
+ * bracket bent two ways): the flange at base stays where it lies; each bend's
+ * band — the strip of its width along its line, as far as the line runs
+ * across the sheet — is pressed or stretched to its neutral length from the
+ * side facing base, and whatever lies past it, reached from base by a straight
+ * line across it (the flange beyond, and any bent off that one), moved square
+ * to it by the difference. Every move is read off the pattern as laid out and
+ * summed, so the order of the bends does not matter.
+ */
+export function angledBlank(loops, bends, t, base) {
+  const outline = loops[loops.map(loopArea).reduce((best, a, i, all) => (a > all[best] ? i : best), 0)]
+  const folds = bends.map((b) => {
+    const [a, e] = toEdges([b.line.a, b.line.b], outline)
+    const d = unit(sub(e, a)) ?? b.line.dir
+    let n = [-d[1], d[0]]
+    // Square to the line, away from base.
+    if (dot(sub(base, a), n) > 0) n = mul(n, -1)
+    // A little past the sheet's edge either way, so a corner of the outline on the line counts.
+    const over = 0.5
+    return { a: sub(a, mul(d, over)), b: add(e, mul(d, over)), d, n, ...bandOf(b, t) }
+  })
+  const shift = (p, skip = -1) => {
+    let move = [0, 0]
+    folds.forEach((f, i) => {
+      if (i === skip) return
+      const s = dot(sub(p, f.a), f.n)
+      const along = dot(sub(p, f.a), f.d)
+      const inBand = along >= 0 && along <= len(sub(f.b, f.a)) && Math.abs(s) <= f.w / 2
+      // From the band's near edge: the band scaled to its neutral length, what lies past it moved by the whole difference.
+      if (inBand) move = add(move, mul(f.n, f.w > 0 ? (s + f.w / 2) * (f.wb / f.w - 1) : 0))
+      else if (s > f.w / 2 && crosses(base, p, f.a, f.b)) move = add(move, mul(f.n, f.wb - f.w))
+    })
+    return move
+  }
+  const pts = loops.map((l) => l.map((p) => add(p, shift(p))))
+  // A bend line moves with what lies past the other bends from its middle, and by half its own band's change.
+  const lines = bends.map((b, i) => {
+    const m = mul(add(b.line.a, b.line.b), 0.5)
+    const move = add(shift(m, i), mul(folds[i].n, (folds[i].wb - folds[i].w) / 2))
+    return [add(b.line.a, move), add(b.line.b, move)]
+  })
+  return firstQuadrant(pts, lines)
 }
 
 /**
@@ -367,7 +434,7 @@ export function flatWords(f) {
 
 /**
  * The flat pattern of the sheet in the engine, t thick: laid out, its bends
- * placed, corrected to the blank where its bend lines are parallel, and written
+ * placed, corrected to the blank (parallel bends in one sweep, others from the flange it was grown from), and written
  * to outDir as file. { file, skin, pattern, distortion, bends, blank } or
  * { refused } with why.
  */
@@ -408,7 +475,10 @@ export async function flatPattern({ tryCall, dir, outDir, file, regions, t, nois
     /* not written: said below */
   }
   if (!loops.length) return { refused: 'the flat pattern could not be read back from the engine' }
-  const blank = blankOf(loops, placed, t)
+  // Bends at angles to each other are corrected from the flange the skin was grown from: where it lies on the pattern.
+  const parallel = placed.every((b) => Math.abs(placed[0].line.dir[0] * b.line.dir[1] - placed[0].line.dir[1] * b.line.dir[0]) <= Math.sin(PARALLEL_DEG / DEG))
+  const base = parallel ? null : (await tryCall('mesh_pattern_points', { points: [seed.at] }, { quiet: true }))?.json?.points?.[0]?.uv
+  const blank = blankOf(loops, placed, t, { base: Array.isArray(base) ? base : null })
   const drawn = blank ?? { loops, lines: placed.map((b) => [b.line.a, b.line.b]) }
   const outline = drawn.loops[drawn.loops.map(loopArea).reduce((best, a, i, all) => (a > all[best] ? i : best), 0)]
   const notes = placed.map((b, i) => {

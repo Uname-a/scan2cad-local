@@ -23,6 +23,7 @@ scanner's coordinates.
 | `bolt` | Harder: an M10 × 1.5 hex bolt, the thread 20 mm long with a chamfered end; stood on its head. Its crest and root diameters are the largest and smallest it comes round its axis. |
 | `block` | Harder: chamfered top edges, two M6 counterbores, a pocket; one side scanned twice, the passes 0.35 mm apart (a doubled skin). |
 | `wedge` | A block whose top slopes 1 in 3.3, with a smooth lump standing on the slope that no profile makes: the base cut off at the slope, the lump a freeform surface on it. |
+| `corner` | Sheet metal bent two ways: a 2 mm sheet with flanges up two edges at right angles to each other, R2 inside, the corner open. Its flat pattern has bend lines square to each other (A4). |
 
 Real parts: a folder with a scan and a `reference.json` whose sizes were
 measured on the part with calipers, e.g.

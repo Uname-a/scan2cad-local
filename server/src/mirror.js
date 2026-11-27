@@ -215,3 +215,175 @@ export async function wholeByMirror({ tryCall, body, scan, T, withinT, score, lo
   log(`Made whole: the ${sideWords(axis, best.keep)} side kept and mirrored across ${words(best)} (the rest is the break); the part ${now}% within ±${T} mm, ${withinT}% as scanned with its break`)
   return { axis, keep: best.keep, at: best.plane.point[best.plane.i], withinT: now, gain: Math.round(best.gain * 100) / 100, matched: r1(best.matched) }
 }
+
+// ---------------------------------------------------------------------------
+// The half from the start: each kept sketch the mirror plane runs square
+// through cut to the kept side and closed along the plane, so its sizes are
+// one half's and the mirror makes the other — not a whole outline whose far
+// side the cut throws away, sizes and all.
+
+/** A point this near the mirror line lies on it, mm. */
+const ON_LINE = 1e-3
+/** A region's point moved at least this far onto the kept side, mm. */
+const INTO_HALF = 0.5
+
+const dot2 = (a, b) => a[0] * b[0] + a[1] * b[1]
+
+/** The ids of the entities a constraint names: { entity }, { p: { entity } }, lists of them. */
+function namedEntities(c) {
+  const out = new Set()
+  const walk = (v, key) => {
+    if (Array.isArray(v)) v.forEach((x) => walk(x, key))
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k)
+    else if (Number.isInteger(v) && /^(entity|entities|line|a|b|of|to|with)$/.test(key ?? '')) out.add(v)
+  }
+  for (const [k, v] of Object.entries(c)) if (k !== 'id' && k !== 'value') walk(v, k)
+  return out
+}
+
+/** Points along an arc { c, r, start, sweep } (radians), its ends among them. */
+const arcPoints = (e, k = 16) =>
+  Array.from({ length: k + 1 }, (_, i) => {
+    const a = e.start + (e.sweep * i) / k
+    return [e.c[0] + e.r * Math.cos(a), e.c[1] + e.r * Math.sin(a)]
+  })
+
+/**
+ * A sketch (its entities and constraints) cut to one side of a line in its plane: side(p) = (n·p − c)·keep ≥ 0 is
+ * kept. A line across it is cut where it crosses, one wholly past it dropped, a circle or an arc wholly past it
+ * dropped; the open ends left on the line closed in pairs along it. Constraints naming a piece dropped or cut go with
+ * it. Returns { sketch, cut, dropped, closed } — or null where something crosses it that is not a line (a circle, an
+ * arc, a curve), or nothing changes.
+ */
+export function halveSketch(sketch, { n, c, keep }) {
+  const side = (p) => (dot2(n, p) - c) * keep
+  const ents = []
+  const cut = new Set()
+  const dropped = new Set()
+  for (const e of sketch.entities ?? []) {
+    if (e.construction) {
+      ents.push(e)
+      continue
+    }
+    if (e.kind === 'line') {
+      const [sa, sb] = [side(e.a), side(e.b)]
+      if (sa >= -ON_LINE && sb >= -ON_LINE) ents.push(e)
+      else if (sa <= ON_LINE && sb <= ON_LINE) dropped.add(e.id)
+      else {
+        const t = sa / (sa - sb)
+        const x = [e.a[0] + t * (e.b[0] - e.a[0]), e.a[1] + t * (e.b[1] - e.a[1])]
+        ents.push(sa > 0 ? { ...e, b: x } : { ...e, a: x })
+        cut.add(e.id)
+      }
+      continue
+    }
+    if (e.kind === 'circle') {
+      const s = side(e.c)
+      if (s >= e.r - ON_LINE) ents.push(e)
+      else if (s <= -e.r + ON_LINE) dropped.add(e.id)
+      else return null
+      continue
+    }
+    const pts =
+      e.kind === 'arc' && Array.isArray(e.c) && Number.isFinite(e.start) && Number.isFinite(e.sweep)
+        ? arcPoints(e)
+        : [e.a, e.b, e.c, ...(Array.isArray(e.points) ? e.points : [])].filter((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+    if (!pts.length) return null
+    const s = pts.map(side)
+    if (s.every((x) => x >= -ON_LINE)) ents.push(e)
+    else if (s.every((x) => x <= ON_LINE)) dropped.add(e.id)
+    else return null
+  }
+  if (!cut.size && !dropped.size) return null
+  // The ends left open on the line: a kept piece's end there that meets no other kept piece's.
+  const endsOf = (e) => (e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' && Array.isArray(e.c) ? arcPoints(e, 1) : [])
+  const all = ents.filter((e) => !e.construction).flatMap((e) => endsOf(e).map((p) => ({ p, id: e.id })))
+  const ends = []
+  for (const { p, id } of all) {
+    if (Math.abs(side(p)) > ON_LINE) continue
+    if (all.some((q) => q.id !== id && Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) <= ON_LINE)) continue
+    ends.push(p)
+  }
+  if (ends.length % 2) return null
+  const along = [-n[1], n[0]]
+  ends.sort((p, q) => dot2(p, along) - dot2(q, along))
+  let next = Math.max(sketch.nextId ?? 0, ...[...(sketch.entities ?? []), ...(sketch.constraints ?? [])].map((x) => (x.id ?? 0) + 1))
+  const closing = []
+  for (let i = 0; i < ends.length; i += 2) {
+    if (Math.hypot(ends[i + 1][0] - ends[i][0], ends[i + 1][1] - ends[i][1]) <= ON_LINE) continue
+    closing.push({ id: next++, kind: 'line', a: ends[i], b: ends[i + 1] })
+  }
+  const gone = new Set([...cut, ...dropped])
+  const constraints = (sketch.constraints ?? []).filter((x) => ![...namedEntities(x)].some((id) => gone.has(id)))
+  return { sketch: { ...sketch, entities: [...ents, ...closing], constraints, nextId: next }, cut: cut.size, dropped: dropped.size, closed: closing.length }
+}
+
+/** A region's point on the kept side: mirrored across the line if past it, then at least INTO_HALF in from it. */
+export function intoHalf(p, { n, c, keep }) {
+  let q = [...p]
+  const s = (dot2(n, q) - c) * keep
+  if (s < 0) q = [q[0] - 2 * s * keep * n[0], q[1] - 2 * s * keep * n[1]]
+  const s2 = (dot2(n, q) - c) * keep
+  if (s2 < INTO_HALF) q = [q[0] + (INTO_HALF - s2) * keep * n[0], q[1] + (INTO_HALF - s2) * keep * n[1]]
+  return q.map((v) => Number(v.toFixed(4)) + 0)
+}
+
+/**
+ * The kept sketches as halves (halveSketch), the part mirrored across plane { point, normal } keeping side keep:
+ * each sketch whose plane the mirror plane stands square to, and the extrudes taking it given their regions by
+ * points on the kept side. Each kept where the part still fits the scan as well (score() within 0.1 of withinT) and
+ * stays one closed body; else taken back and left whole. Returns { sketches: [names], left: [names], withinT } or null.
+ */
+export async function halveSketches({ tryCall, body, sketches, plane, keep, withinT, score, log = () => {} }) {
+  const features = (await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features ?? []
+  const extrudes = []
+  for (const g of features.filter((x) => x.kind === 'extrude')) {
+    const full = (await tryCall('reverse_feature_list', { feature: g.id, detail: 'full' }, { quiet: true }))?.json
+    if (full) extrudes.push(full)
+  }
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const done = []
+  const left = []
+  let now = withinT
+  for (const name of sketches) {
+    const f = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json
+    if (!f?.sketch || !f.plane) continue
+    const frame = (await tryCall('reverse_plane_describe', { plane: f.plane }, { quiet: true }))?.json
+    if (!Array.isArray(frame?.basisU) || !Array.isArray(frame?.basisV) || !Array.isArray(frame?.origin)) continue
+    const n = [dot(plane.normal, frame.basisU), dot(plane.normal, frame.basisV)]
+    // The mirror plane square to the sketch's: its normal lies in the sketch's plane.
+    if (Math.hypot(...n) < 0.999) continue
+    const line = { n, c: dot(plane.point.map((v, k) => v - frame.origin[k]), plane.normal), keep }
+    const half = halveSketch(f.sketch, line)
+    if (!half) continue
+    // The extrudes taking it: their regions by points, moved onto the kept side; one picking by keys alone leaves it whole.
+    const users = []
+    let byKeys = false
+    for (const full of extrudes) {
+      if (full.sketchId !== f.id || full.regions === 'all') continue
+      const given = full.regionPick?.given?.map((x) => x.at).filter((p) => Array.isArray(p))
+      if (!given?.length) byKeys = true
+      else users.push({ id: full.id, regions: given.map((p) => ({ at: intoHalf(p, line) })) })
+    }
+    if (byKeys) continue
+    const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+    if (!mark) break
+    let ok = Boolean(await tryCall('reverse_feature_update', { feature: f.id, set: { sketch: half.sketch } }, { quiet: true }))
+    for (const u of users) ok = ok && Boolean(await tryCall('reverse_feature_update', { feature: u.id, set: { regions: u.regions } }, { quiet: true }))
+    const at = ok ? await score() : -1
+    const one = ok && ((await tryCall('reverse_body_check', { body }, { quiet: true }))?.json?.bodies ?? []).every((b) => b.closed !== false && (b.solids ?? 1) <= 1)
+    if (one && at >= withinT - 0.1) {
+      done.push({ name, ...half })
+      now = at
+    } else {
+      await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+      left.push(name)
+    }
+  }
+  if (!done.length) {
+    if (left.length) log(`The sketches left whole: as halves the part fits the scan less well`)
+    return null
+  }
+  log(`Drawn as half: ${done.map((d) => `${d.name} (${d.cut} cut at the mirror plane, ${d.dropped} past it left out)`).join('; ')}${left.length ? `; ${left.join(', ')} left whole, fitting less well as half` : ''}; ${now}% within tolerance`)
+  return { sketches: done.map((d) => d.name), left, withinT: now }
+}

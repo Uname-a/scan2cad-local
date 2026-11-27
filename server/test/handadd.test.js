@@ -149,3 +149,26 @@ test('a boss joined over the part’s holes leaves them as they were: each drill
   assert.deepEqual(made.map((f) => [f.kind, f.op]), [['sketch', undefined], ['extrude', 'join'], ['sketch', undefined], ['extrude', 'cut']])
   assert.deepEqual([made[2].sketch.shapes[0].center, made[2].sketch.shapes[0].radius, made[3].extent.total], [[20, 0, 4.75], 3.3, 6.52])
 })
+
+test('a freeform surface made a feature: a surface fitted through the scan on it, the part cut to it within its outline', async () => {
+  const made = []
+  const call = async (name, args) => {
+    if (name === 'reverse_body_check') return { json: { bodies: [{ name: 'Part', closed: true, solids: 1 }] } }
+    if (name === 'reverse_body_describe') return { json: { bodies: [{ bounds: { min: [-30, -20, 0], max: [30, 20, 20] } }] } }
+    if (name === 'reverse_feature_add') return (made.push(args.feature), { json: { status: 'ok' } })
+    return { json: {} }
+  }
+  const dome = { kind: 'freeform', normal: [0, 0, 2], box: { min: [-10, -8, 17], max: [12, 9, 19] } }
+  const plan = planEdits({ parameters: [], features: [] }, [{ type: 'add', kind: 'face', face: dome }])
+  assert.deepEqual(plan.adds.map((a) => a.name), ['Cut to a surface'])
+  assert.deepEqual(await applyEdits(call, plan), ['added Cut to a surface'])
+  const [surface, split] = made
+  assert.equal(surface.kind, 'surface')
+  assert.equal(surface.name, 'Cut to a surface surface')
+  // Its points read a little round its box, facing its way; the strays left out.
+  assert.deepEqual(surface.region, { box: { min: [-10.5, -8.5, 16.5], max: [12.5, 9.5, 19.5] }, normal: { dir: [0, 0, 1], withinDeg: 70 } })
+  assert.equal(surface.fit.robust, true)
+  assert.deepEqual(split, { kind: 'split', name: 'Cut to a surface', body: 'Part', tools: ['Cut to a surface surface'], keep: 'largest', within: 1 })
+  // One with no box, or no way it faces, is refused.
+  for (const f of [{ ...dome, box: null }, { ...dome, normal: [0, 0, 0] }, { ...dome, box: { min: [0, 0, 0], max: [0.1, 0.1, 0.1] } }]) assert.throws(() => planEdits({ parameters: [], features: [] }, [{ type: 'add', kind: 'face', face: f }]), /freeform surface has no place/)
+})

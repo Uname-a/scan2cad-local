@@ -261,7 +261,7 @@ export function gearLine(f) {
   const r = (v, d = 4) => Number(Number(v).toFixed(d))
   const helix = Math.abs(f.helixDeg) < 0.005 ? 'spur' : `helix ${r(Math.abs(f.helixDeg), 2)}° ${f.helixDeg > 0 ? 'right' : 'left'} hand`
   const start = add(f.origin, mul(f.dir, f.from))
-  return `an involute gear, ${f.teeth} teeth, module ${r(f.module)}, ${r(f.pressureDeg, 2)}°, ${helix}, shift ${r(f.shift, 3)}, tip Ø${r(f.tipDiameter, 3)}, root Ø${r(f.rootDiameter, 3)}${f.bore ? `, a ring from Ø${r(f.bore, 3)} out` : ''}, ${r(f.to - f.from, 3)} mm wide along ${vec(f.dir)} from ${vec(start.map((v) => r(v, 3)))}`
+  return `an involute gear, ${f.teeth} teeth, module ${r(f.module)}, ${r(f.pressureDeg, 2)}°, ${helix}, shift ${r(f.shift, 3)}, tip Ø${r(f.tipDiameter, 3)}, root Ø${r(f.rootDiameter, 3)}${f.rootFillet ? `, root fillet R${r(f.rootFillet, 3)}` : ''}${f.bore ? `, a ring from Ø${r(f.bore, 3)} out` : ''}, ${r(f.to - f.from, 3)} mm wide along ${vec(f.dir)} from ${vec(start.map((v) => r(v, 3)))}`
 }
 
 /** Whether a body is one no script makes: by the feature it is named by, or whose number it has. made: those made all the same (copyOf). */

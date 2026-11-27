@@ -47,7 +47,13 @@ agent tools and the command line. Nothing is taken out of Engineer.
   November (facefeature.js): holes, bosses, cuts, cones, spheres and a sketch.
   A freeform surface is one face of its own since 26 November, told by its
   strips: the domed cover's two take 8,400 points, and 96.5 % of that scan lies
-  on a face. Still open: Make a feature here for a freeform surface.
+  on a face. Make a feature here for a freeform surface since 27 November
+  ("Cut the part to this surface"): the engine fits a surface through the
+  scan's points on it, strays left out, and the part is cut to it within its
+  outline, the largest piece kept. On a plain block over the domed cover's
+  scan the cut is made; on the cover's own finished model (rounds,
+  ribs, a fitted dome) the engine gives up at its 5-minute build limit and the
+  part is left as it was. Still open: a faster cut on such parts.
 - **A2 · Patterns and mirror as features · Both · M · P1.** 0.10.0 names hole
   patterns in the report; build them as one hole and a pattern feature, its
   count and pitch as parameters (Revo Design Pro, Design X). The same for a
@@ -63,7 +69,13 @@ agent tools and the command line. Nothing is taken out of Engineer.
   (mirror.js); not about an axis whose end the scan did not see, nor through
   a round face's axis. The block and the housing mirror; the rest stay
   whole. The CAD scripts cut and mirror
-  it too since 25 November. Still open: the half is not yet modelled as a half from the start.
+  it too since 25 November. **Drawn as half since 27 November:** each sketch
+  the mirror plane stands square to is cut at the plane and closed along it,
+  the regions its extrudes take moved onto the kept side, so its sizes are one
+  side's (mirror.js halveSketches); each kept only where the part fits as
+  well. The block: two of its three level sketches halves at the same 92.7 %;
+  the third, its pocket across the plane, fits worse as half and stays whole.
+  Still open: a circle or a curve across the plane leaves its sketch whole.
   **A broken part made whole by its mirror (26 November)** on the built-in route
   (mirror.js wholeByMirror): across a plane through a bore or boss, or the
   scan's symmetry plane, kept where it matches the scan of the broken side up
@@ -98,9 +110,15 @@ agent tools and the command line. Nothing is taken out of Engineer.
   the bend lines are parallel (flatpattern.js): `<part>_flat.dxf`, layers
   OUTLINE, OPENINGS, BEND and BEND_NOTES (up or down, angle, inside radius).
   On a scanned L, 2 mm thick, R2 inside: the blank 68.26 × 50.1 mm against
-  68.17 × 50 true, its bend line 0.12 mm off, the holes within 0.17 mm. Still
-  open: bends at angles to each other are drawn on the skin, not the blank;
-  K is a setting since 24 November.
+  68.17 × 50 true, its bend line 0.12 mm off, the holes within 0.17 mm. K is a
+  setting since 24 November. Bends at angles to each other (a tray's sides) are
+  corrected to the blank since 27 November: each bend's band pressed or
+  stretched from the flange the skin was grown from, what lies past it moved
+  square to it. Checked on a laid-out tray. On the new bench part, a sheet
+  corner bent up two ways, the scan's faces give one bend only (the other's
+  round is not read as one), so its blank is corrected that way alone: 50.39
+  against 50.16 mm true, 62.57 against 60.16 across the unread bend. Still
+  open: reading both bends there.
 - **A5 · Gears · Both · M · P2.** An involute gear read off the scan: tooth
   count, module, pressure angle, helix (scan2stl's gear fit, here in 3D), built
   as a gear feature with those numbers as parameters, broken teeth rebuilt from
@@ -112,11 +130,19 @@ agent tools and the command line. Nothing is taken out of Engineer.
   both named and whole. The Artec gear: 12.2 → 48 % within ±0.1 mm, 77 % within
   ±0.25 mm. Still open: its pressure angle is not told apart on so short a
   flank (m 2.25 at 14.5°, 16° and 17.5° come equally close, so it is built as
-  measured at 20°); the root's fillet is drawn as a sharp corner; an opening
+  measured at 20°); an opening
   that changes along the axis is left (windows and keyways right through are
   cut since 24 November: a made gear of four windows 98.5 → 100 %); internal
   and bevel gears, worms
   and splines are not read; a gear in the CAD scripts is named, not drawn.
+  **27 November:** the turned hub fitted again in finer pieces where that fits
+  better (its grooves were one wide arc each, 0.66 mm off), and the teeth's
+  root rounded: the engine's gear takes a root fillet (Banana Scan pull
+  request 49, not yet merged or pinned), the app tries 0.38 to 0.1 modules and
+  keeps the best. The Artec gear: 48.1 → 51.7 % within ±0.1 mm with the hub,
+  53.3 % with R0.76 at the root (0.33 modules, the most its gap takes) on the
+  engine branch. What is left is mostly the hub: it is oval by about 0.1 mm
+  (proud at 0° and 180°, true at 90° and 270°), which no revolve follows.
 - **A6 · Freeform where profiles stop · Both · Engine · P2.** 0.10.0 tries
   Banana Scan's automatic surfaces on parts beyond the profiles; on the gear
   they did not close. Continue the engine work (the bracket is at 72 %), then

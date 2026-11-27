@@ -1783,6 +1783,7 @@
   "Cone, {deg}° across, along {dir}": "Cône, {deg}° d’ouverture, selon {dir}",
   "Conical hole, {deg}° across, along {dir}": "Trou conique, {deg}° d’ouverture, selon {dir}",
   "Cut the part here": "Couper la pièce ici",
+  "Cut the part to this surface": "Couper la pièce selon cette surface",
   "Make this hole": "Créer ce trou",
   "Make this boss": "Créer ce bossage",
   "Open the part’s features first, and wait for a change being made.": "Ouvrez d’abord les fonctions de la pièce et attendez la fin de la modification en cours.",

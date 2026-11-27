@@ -3,7 +3,7 @@
 // best side kept where it fits as well, and a side the scan never saw left out.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { brokenPlanes, brokenSlices, matchedReach, middlePlane, mirrorPart, sideWords, throughRoundAxis, wholeByMirror } from '../src/mirror.js'
+import { brokenPlanes, brokenSlices, matchedReach, middlePlane, mirrorPart, sideWords, throughRoundAxis, wholeByMirror, halveSketch, intoHalf } from '../src/mirror.js'
 
 const seen = (lo, hi) => ({ lo, hi, from: ['face', 'face'] })
 
@@ -146,4 +146,63 @@ test('a broken link made whole: across its centre bore, not its eye nor its leng
   const none = await wholeByMirror({ tryCall, body: 'Body', scan: bounds, T: 0.1, withinT: 95.7, score: async (w) => (built && w ? 30 : 95), log: (s) => said.push(s) })
   assert.equal(none, null)
   assert.match(said.at(-1), /^Not made whole: .*X = -10: 20 mm past the scan, the scan of that side matched 0 of 13\.6 mm out/)
+})
+
+test('a sketch cut to its kept half: lines across the plane cut there, pieces past it dropped, the open ends closed along it', () => {
+  // A 50 × 30 outline round x = 0, a hole either side, a pocket across the middle; the plane x = 0, +X kept.
+  const sketch = {
+    entities: [
+      { id: 1, kind: 'line', a: [-25, 15], b: [25, 15] },
+      { id: 2, kind: 'line', a: [25, 15], b: [25, -15] },
+      { id: 3, kind: 'line', a: [25, -15], b: [-25, -15] },
+      { id: 4, kind: 'line', a: [-25, -15], b: [-25, 15] },
+      { id: 5, kind: 'circle', c: [-14, 0], r: 3 },
+      { id: 6, kind: 'circle', c: [14, 0], r: 3 },
+      { id: 7, kind: 'line', a: [-6, -5], b: [6, -5] },
+      { id: 8, kind: 'line', a: [6, -5], b: [6, 5] },
+      { id: 9, kind: 'line', a: [6, 5], b: [-6, 5] },
+      { id: 10, kind: 'line', a: [-6, 5], b: [-6, -5] },
+      { id: 11, kind: 'line', a: [0, -20], b: [0, 20], construction: true },
+    ],
+    constraints: [
+      { id: 12, kind: 'coincident', p: { entity: 1, at: 'b' }, q: { entity: 2, at: 'a' } },
+      { id: 13, kind: 'vertical', entity: 2 },
+      { id: 14, kind: 'length', entity: 1, value: 50 },
+      { id: 15, kind: 'diameter', entity: 5, value: 6 },
+      { id: 16, kind: 'diameter', entity: 6, value: 6 },
+    ],
+    nextId: 17,
+  }
+  const h = halveSketch(sketch, { n: [1, 0], c: 0, keep: 1 })
+  assert.equal(h.cut, 4)
+  assert.equal(h.dropped, 3)
+  const byId = new Map(h.sketch.entities.map((e) => [e.id, e]))
+  assert.deepEqual(byId.get(1).a, [0, 15])
+  assert.deepEqual(byId.get(3).b, [0, -15])
+  assert.ok(!byId.has(4) && !byId.has(5) && !byId.has(10), 'the far side dropped')
+  assert.ok(byId.has(6) && byId.has(11), 'the near hole and the construction line kept')
+  // Closed along the plane: from the outline's bottom to the pocket's, and from the pocket's top to the outline's.
+  const closing = h.sketch.entities.filter((e) => e.id >= 17)
+  assert.deepEqual(closing.map((e) => [e.a, e.b]), [
+    [[0, -15], [0, -5]],
+    [[0, 5], [0, 15]],
+  ])
+  assert.equal(h.sketch.nextId, 19)
+  // Constraints on what was cut or dropped go with it; the rest stay.
+  assert.deepEqual(h.sketch.constraints.map((c) => c.id), [13, 16])
+  // The −X side kept instead: the mirror image.
+  const other = halveSketch(sketch, { n: [1, 0], c: 0, keep: -1 })
+  assert.ok(other.sketch.entities.some((e) => e.id === 5) && !other.sketch.entities.some((e) => e.id === 6))
+  // A circle across the plane cannot be cut as a line is: left whole.
+  assert.equal(halveSketch({ entities: [...sketch.entities, { id: 20, kind: 'circle', c: [0.5, 0], r: 2 }] }, { n: [1, 0], c: 0, keep: 1 }), null)
+  // Nothing past the plane: nothing to do.
+  assert.equal(halveSketch({ entities: [byId.get(6)] }, { n: [1, 0], c: 0, keep: 1 }), null)
+})
+
+test('a region picked past the plane mirrored onto the kept side, one on the plane moved half a millimetre in', () => {
+  assert.deepEqual(intoHalf([-22, 3], { n: [1, 0], c: -0.2, keep: 1 }), [21.6, 3])
+  assert.deepEqual(intoHalf([-0.1, 3], { n: [1, 0], c: -0.2, keep: 1 }), [0.3, 3])
+  assert.deepEqual(intoHalf([5, 3], { n: [1, 0], c: -0.2, keep: 1 }), [5, 3])
+  assert.deepEqual(intoHalf([0, 4], { n: [0, 1], c: 1, keep: -1 }), [0, -2])
+  assert.deepEqual(intoHalf([0, 0.8], { n: [0, 1], c: 1, keep: -1 }), [0, 0.5])
 })

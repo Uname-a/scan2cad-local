@@ -1743,6 +1743,7 @@
   "Cone, {deg}° across, along {dir}": "Kegel, {deg}° Öffnungswinkel, entlang {dir}",
   "Conical hole, {deg}° across, along {dir}": "Kegelige Bohrung, {deg}° Öffnungswinkel, entlang {dir}",
   "Cut the part here": "Teil hier abschneiden",
+  "Cut the part to this surface": "Teil auf diese Fläche zuschneiden",
   "Make this hole": "Dieses Loch anlegen",
   "Make this boss": "Diesen Zapfen anlegen",
   "Open the part’s features first, and wait for a change being made.": "Öffnen Sie zuerst die Features des Teils und warten Sie eine laufende Änderung ab.",

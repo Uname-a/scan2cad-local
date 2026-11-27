@@ -17,7 +17,7 @@ import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { exportClosed } from './meshout.js'
-import { mirrorPart, wholeByMirror } from './mirror.js'
+import { halveSketches, mirrorPart, wholeByMirror } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
 import { whole } from './spilled.js'
@@ -1883,6 +1883,12 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
   return lines.join('\n')
 }
 
+/** A turned profile fitted again in finer pieces, each tried in turn (the engine's sketch fit: detail 0–1, 0.5 by default; tolerance, mm). */
+const TURNED_FINER = (T) => [{ detail: 0.75 }, { detail: 1, tolerance: Number((T / 2).toFixed(4)) }]
+/** A finer turned profile is kept where the part fits the scan this much better, points of %. */
+const TURNED_FINER_GAIN = 0.3
+const finerWords = (f) => [`detail ${f.detail}`, ...(f.tolerance ? [`within ${f.tolerance} mm`] : [])].join(', ')
+
 /**
  * The deterministic route: a profile fitted on a mid-section across each
  * axis (tangent arcs and squared lines accepted within 2 σ), extruded over
@@ -2007,6 +2013,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     let made = null
     let body = null
     let late = false
+    let fitUsed = null
     // The best angle first; the next where its fit will not close into a region (the scan's noise along an unseen end can cross itself).
     for (const angleDeg of axisId ? angles : []) {
       const plane = { kind: 'radial', axis: { kind: 'element', id: axisId }, angleDeg: Number(angleDeg.toFixed(1)) }
@@ -2017,17 +2024,44 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const half = { min: [0, Math.min(v(lo), v(hi))], max: [radius, Math.max(v(lo), v(hi))] }
       const pad = 0.02 * (half.max[1] - half.min[1])
       if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
-      made = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane, sketch: { fit: limited({ ...FIT, within: { min: [0, half.min[1] - pad], max: [radius + pad, half.max[1] + pad] } }, limitS) } }, detail: 'none' }, { quiet: true, refused: (e) => { late = isLate(e) } })
+      const within = { min: [0, half.min[1] - pad], max: [radius + pad, half.max[1] + pad] }
+      made = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane, sketch: { fit: limited({ ...FIT, within }, limitS) } }, detail: 'none' }, { quiet: true, refused: (e) => { late = isLate(e) } })
       if (late) log(`Turned: half its profile was not fitted in time`)
       const listed = made ? await closeSketch(sketch, () => half, { only: 'longest' }) : null
       if (listed?.regions?.length) {
         await snap(sketch)
         body = await tryCall('reverse_feature_add', { feature: { kind: 'revolve', name: 'Body turned', sketchId: sketch, regions: 'largest', axis: { kind: 'element', id: axisId }, op: 'new' }, detail: 'none' })
       }
+      if (body) fitUsed = { plane, within, half }
       if (body || late) break
     }
     if (body) {
-      const { withinT: score, rms } = await scoreOf('Body turned')
+      let { withinT: score, rms } = await scoreOf('Body turned')
+      // A turned profile's grooves and small rounds: the profile fitted again in finer pieces, kept where the part fits the scan better.
+      // The engine's default cut takes a groove with its rounds for one wide arc (the Artec gear's hub, 0.66 mm off its section at most).
+      for (const finer of signal?.aborted || late || !fitUsed ? [] : TURNED_FINER(T)) {
+        const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+        if (!mark) break
+        const snapsWere = snapsBy.get(sketch)
+        await tryCall('reverse_feature_remove', { feature: 'Body turned', detail: 'none' }, { quiet: true })
+        await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
+        const again = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: sketch, plane: fitUsed.plane, sketch: { fit: limited({ ...FIT, ...finer, within: fitUsed.within }, limitS) } }, detail: 'none' }, { quiet: true })
+        const listed = again ? await closeSketch(sketch, () => fitUsed.half, { only: 'longest' }) : null
+        let turned = null
+        if (listed?.regions?.length) {
+          await snap(sketch)
+          turned = await tryCall('reverse_feature_add', { feature: { kind: 'revolve', name: 'Body turned', sketchId: sketch, regions: 'largest', axis: { kind: 'element', id: axisId }, op: 'new' }, detail: 'none' }, { quiet: true })
+        }
+        const now = turned ? await scoreOf('Body turned', { quiet: true }) : { withinT: -1 }
+        if (now.withinT >= score + TURNED_FINER_GAIN) {
+          log(`Turned: its profile fitted in finer pieces (${finerWords(finer)}): ${now.withinT}% within ±${T} mm, against ${score}%`)
+          score = now.withinT
+          rms = now.rms
+        } else {
+          await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+          snapsBy.set(sketch, snapsWere)
+        }
+      }
       log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? "its gear's axis" : `its sides' normals ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
       tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms })
       for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
@@ -2640,7 +2674,14 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       if (m) result.profile.whole = { axis: m.axis, keep: m.keep, at: m.at, gain: m.gain, matched: m.matched, withinT: m.withinT, was }
     } else {
       const m = await mirrorPart({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
-      if (m) result.profile.mirror = { axis: m.axis, keep: m.keep, at: m.at, withinT: m.withinT, was }
+      if (m) {
+        result.profile.mirror = { axis: m.axis, keep: m.keep, at: m.at, withinT: m.withinT, was }
+        // The half from the start: the sketches the mirror plane stands square to drawn as halves, closed along it.
+        const i = ['x', 'y', 'z'].indexOf(m.axis)
+        const plane = { point: [0, 1, 2].map((k) => (k === i ? m.at : 0)), normal: [0, 1, 2].map((k) => (k === i ? 1 : 0)) }
+        const h = await halveSketches({ tryCall, body: bodyName, sketches: keptSketches.filter((n) => n !== 'Sketch turned'), plane, keep: m.keep, withinT: m.withinT, score, log })
+        if (h) Object.assign(result.profile.mirror, { halved: h.sketches, withinT: h.withinT })
+      }
     }
   }
 

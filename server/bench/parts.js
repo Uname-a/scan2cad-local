@@ -302,6 +302,36 @@ export const PARTS = {
       { name: 'Height at the high end', kind: 'extent', at: [27, 10, 10], dir: z, value: 12 + 0.3 * 27 },
     ],
   },
+
+  corner: {
+    title: 'Sheet corner bent two ways',
+    why: 'Sheet metal: a 2 mm sheet with a flange bent up along two edges at right angles to each other, R2 inside, the corner left open; a hole in the base and one in a flange. Its flat pattern has bend lines square to each other.',
+    part: diff(
+      union(
+        box([0, 0, 0], [44, 34, 2]),
+        inter(diff(cyl('y', [44, 0, 4], 4, 0, 34), cyl('y', [44, 0, 4], 2, -1, 35)), box([44, 0, 0], [48, 34, 4])),
+        box([46, 0, 4], [48, 34, 16]),
+        inter(diff(cyl('x', [0, 34, 4], 4, 0, 44), cyl('x', [0, 34, 4], 2, -1, 45)), box([0, 34, 0], [44, 38, 4])),
+        box([0, 36, 4], [44, 38, 16]),
+      ),
+      cyl('z', [15, 17, 0], 2.5, -1, 3),
+      cyl('x', [0, 17, 10], 2, 45, 49),
+    ),
+    bounds: [[0, 0, 0], [48, 38, 16]],
+    cell: 0.3,
+    hidden: [],
+    markers: [{ at: [25, 25, 2], normal: z, d: 6 }],
+    pose: { rotate: [20, -15, 30], move: [10, -20, 240] },
+    seed: 83,
+    job: { purpose: 'sheet' },
+    dims: [
+      { name: 'Gauge, base', kind: 'thickness', at: [25, 10, 1], dir: z, value: 2 },
+      { name: 'Gauge, side', kind: 'thickness', at: [47, 10, 10], dir: [1, 0, 0], value: 2 },
+      { name: 'Base and side across X', kind: 'extent', at: [24, 10, 1], dir: [1, 0, 0], value: 48 },
+      { name: 'Side height', kind: 'extent', at: [47, 10, 8], dir: z, value: 16 },
+      { name: 'Hole Ø, base', kind: 'diameter', side: 'inner', at: [15, 17, 1], axis: z, value: 5 },
+    ],
+  },
 }
 
 /** MetroY-like scan noise, mm (one standard deviation, along the surface normal). */

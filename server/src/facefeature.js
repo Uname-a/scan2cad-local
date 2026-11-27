@@ -3,8 +3,9 @@
 // as the run read them (regions.js, regions.json). A bore is a hole cut along its
 // axis, as far as the scan shows its wall; a boss a cylinder joined to the part; a
 // flat face a cut of the part by its plane, what lies past it taken off; a cone or
-// a sphere turned about its axis, cut where the scan is hollow there. A change
-// like any other (model.js planEdits and applyEdits): checked before it is kept.
+// a sphere turned about its axis, cut where the scan is hollow there; a freeform
+// surface fitted through the scan's points on it and the part cut to it, what lies
+// past it taken off, within the surface's own outline. A change like any other (model.js planEdits and applyEdits): checked before it is kept.
 
 const num3 = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -28,12 +29,16 @@ export function checkFace(f) {
     const ok = num3(f.axis) && num3(f.centre) && Math.hypot(...f.axis) > 0.5 && f.radius > 0 && f.radius < 500 && f.halfAngle > 0 && f.halfAngle < 89 && num3(f.box?.min) && num3(f.box?.max) && ['bore', 'boss'].includes(f.side)
     return ok ? { kind: 'cone', side: f.side, axis: unit(f.axis), centre: f.centre, radius: f.radius, halfAngle: f.halfAngle, box: { min: f.box.min, max: f.box.max } } : 'That cone has no place.'
   }
+  if (f?.kind === 'freeform') {
+    const ok = num3(f.normal) && Math.hypot(...f.normal) > 0.5 && num3(f.box?.min) && num3(f.box?.max) && [0, 1, 2].every((k) => f.box.max[k] >= f.box.min[k]) && [0, 1, 2].some((k) => f.box.max[k] - f.box.min[k] > 0.5)
+    return ok ? { kind: 'freeform', normal: unit(f.normal), box: { min: f.box.min, max: f.box.max } } : 'That freeform surface has no place.'
+  }
   if (f?.kind === 'sphere') return num3(f.centre) && f.radius > 0 && f.radius < 500 && ['bore', 'boss'].includes(f.side) ? { kind: 'sphere', side: f.side, centre: f.centre, radius: f.radius, axis: [0, 0, 1] } : 'That sphere has no place.'
   return 'Pick a flat or a round face.'
 }
 
 /** What the feature is called: "Bore Ø6", "Boss Ø12", "Cut by a face". */
-export const faceWord = (f) => (f.kind === 'plane' ? 'Cut by a face' : f.kind === 'cone' ? `${f.side === 'bore' ? 'Conical hole' : 'Cone'} ${Number((2 * f.halfAngle).toFixed(1))}°` : f.kind === 'sphere' ? `${f.side === 'bore' ? 'Hollow sphere' : 'Sphere'} R${Number(f.radius.toFixed(3))}` : `${f.side === 'bore' ? 'Bore' : 'Boss'} Ø${Number((2 * f.radius).toFixed(3))}`)
+export const faceWord = (f) => (f.kind === 'plane' ? 'Cut by a face' : f.kind === 'freeform' ? 'Cut to a surface' : f.kind === 'cone' ? `${f.side === 'bore' ? 'Conical hole' : 'Cone'} ${Number((2 * f.halfAngle).toFixed(1))}°` : f.kind === 'sphere' ? `${f.side === 'bore' ? 'Hollow sphere' : 'Sphere'} R${Number(f.radius.toFixed(3))}` : `${f.side === 'bore' ? 'Bore' : 'Boss'} Ø${Number((2 * f.radius).toFixed(3))}`)
 
 /** How far a box runs along a direction through a point. */
 function reach({ min, max }, p, d) {
@@ -57,6 +62,7 @@ export async function faceFeatures(f, { body, bounds, name, inside, frameOf = nu
     return [{ kind: 'cutPlane', name, body, plane: { kind: 'oriented', point: f.point.map(r4), normal: f.normal.map((v) => Number(v.toFixed(8)) + 0) }, keep: -1 }]
   }
   if (f.kind === 'cone' || f.kind === 'sphere') return turned(f, { body, bounds, name, frameOf })
+  if (f.kind === 'freeform') return surfaceCut(f, { body, name })
   let [lo, hi] = ends(f)
   const part = bounds ? reach(bounds, f.centre, f.axis) : null
   if (f.side === 'bore') {
@@ -83,6 +89,27 @@ export async function faceFeatures(f, { body, bounds, name, inside, frameOf = nu
 }
 
 const sub = (a, b) => a.map((v, k) => v - b[k])
+
+/** The scan's points read this far round a freeform surface's box, mm: its strips' boxes stop short of its edge by their scatter. */
+const SURFACE_PAD = 0.5
+/** Its points face within this of its mean normal, °: a surface bent further round is no one height field. */
+const SURFACE_FACING = 70
+/** The part cut within this of the surface's outline, mm: what was fitted cuts, not its margin carried on to the part's sides. */
+const SURFACE_WITHIN = 1
+
+/**
+ * A freeform surface (regions.js freeform, its mean normal): a surface fitted through the scan's points in its box facing
+ * its way, the points standing off it left out, and the part split by it within its outline, the largest piece kept: what stood past the surface is cut off.
+ */
+function surfaceCut(f, { body, name }) {
+  const sheet = `${name} surface`
+  const dir = f.normal.map((v) => Number(v.toFixed(8)) + 0)
+  const box = { min: f.box.min.map((v) => r4(v - SURFACE_PAD)), max: f.box.max.map((v) => r4(v + SURFACE_PAD)) }
+  return [
+    { kind: 'surface', name: sheet, region: { box, normal: { dir, withinDeg: SURFACE_FACING } }, fit: { robust: true, normal: dir }, shape: 'freeform' },
+    { kind: 'split', name, body, tools: [sheet], keep: 'largest', within: SURFACE_WITHIN },
+  ]
+}
 
 /** A cylinder along an axis from lo to hi along it, as a circle and an extrude both ways from its middle. */
 function cylinder(centre, axis, radius, lo, hi, name, op, body) {

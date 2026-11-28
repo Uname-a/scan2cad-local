@@ -265,7 +265,8 @@ The agent's thinking runs in its own client, on your account. The app calls
 no AI provider for it and never holds your login, so nothing is spent from
 the app's limits. A job waits up to 30 minutes for a call before going on
 without the agent. The app must be running, or it's started without a window.
-Start it once first to accept the engine's note.
+Start it once first to accept the engine's note. Every tool and its inputs:
+[docs/api/mcp.md](docs/api/mcp.md).
 
 Results are in `Documents/Scan2CAD/jobs/<job>/out/`, or use the buttons in the
 app.
@@ -469,6 +470,10 @@ Layout:
 
 How the app and Banana Scan connect, with diagrams of the processes, the
 pairing, a job's path and the engine's pin: [docs/architecture.md](docs/architecture.md).
+
+Driving the app from outside its window — the MCP server's tools, every route
+of the HTTP service, the event stream, the token and the command line — is in
+the API reference: [docs/api/README.md](docs/api/README.md).
 
 How a job runs (`server/src/pipeline.js`):
 ingest → engine → open → inspect (`scan_qa`, `mesh_inspect`) → repair (specks, small holes — a bore's open end left open) → align (`align_auto`, reduce)

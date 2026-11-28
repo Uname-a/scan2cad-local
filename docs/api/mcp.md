@@ -1,0 +1,480 @@
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+# The MCP server: scan2cad-mcp
+
+`scan2cad-mcp` is Scan2CAD Local as an MCP server. It is for the person's own
+AI agent: Claude Code or Claude Desktop on their Claude subscription, Codex,
+or any MCP client. The agent can do two kinds of work with it:
+
+- **Model a scan in the app's model's place.** The app prepares the scan
+  (repair, alignment, tolerance) and hands the agent the same brief and the
+  same four tools its own model gets. The agent models the part and calls
+  `finish`. The app then checks the part, reviews it against the scan,
+  exports it and copies the files beside the scan.
+- **Use the app as it is.** Build a part the app's own way, change a finished
+  part in words or numbers, place hints, set the axes, read the report.
+
+The agent's reasoning runs in its own client, on the person's account. The
+app calls no AI provider for the agent and never holds their login, so
+nothing is spent from the app's own limits.
+
+- Code: `server/bin/scan2cad-mcp.mjs` (the server), `server/src/external.js`
+  (the job's side), `server/src/agent.js` (`agentTools`, `engineTool`),
+  `server/src/enginetools.js` (the guard).
+- Transport: stdio. Server name `scan2cad`, version `1.0.0`. It offers tools
+  only: no resources, no prompts.
+- Under it: the [HTTP service](http.md). Each tool is a few HTTP calls, named
+  under each tool below.
+
+## Setting it up
+
+The installed app has a launcher beside its executable: `scan2cad-mcp.cmd` on
+Windows, `scan2cad-mcp` on Linux. From source the command is
+`node server/bin/scan2cad-mcp.mjs`. Settings → AI model shows the exact
+command and Claude Desktop entry for this install, ready to copy; so does
+`/api/state` (`mcp.claudeCode`, `mcp.desktop`).
+
+**Claude Code:**
+
+```powershell
+claude mcp add --scope user scan2cad -- "C:\Users\<you>\AppData\Local\Programs\Scan2CAD Local\scan2cad-mcp.cmd"
+```
+
+Write the path out whole. `%LOCALAPPDATA%` is filled in only by the classic
+Command Prompt: from PowerShell or Git Bash it is saved as written, and the
+server then fails to connect.
+
+**Claude Desktop:** Settings → Developer → Edit Config, under `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "scan2cad": { "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\Scan2CAD Local\\scan2cad-mcp.cmd" }
+  }
+}
+```
+
+Or use the extension below.
+
+**Any other MCP client:** a stdio server whose command is the launcher, with
+no arguments (from source: `node` with `server/bin/scan2cad-mcp.mjs`).
+
+### Claude Desktop extension
+
+Settings → AI model → "Add to Claude Desktop" makes `Scan2CAD-Local.mcpb`
+(`GET /api/mcp/bundle`), an MCP Bundle. In the desktop app it is opened in
+Claude Desktop at once, which asks to install it; in a browser it downloads,
+to open in Claude Desktop by hand. It holds no
+copy of the app: its manifest (MCPB `manifest_version` 0.3, name
+`scan2cad-local`) runs a few lines of Node that start *this install's*
+`scan2cad-mcp` and copy stdio both ways. Make it again after moving the app.
+Code: `server/src/mcpb.js`.
+
+### What it needs
+
+- **The app.** The server reads the [control file](README.md#finding-the-app).
+  When the app is not running it starts it without a window. When the client
+  disconnects, an app it started is closed again, unless a part is running or
+  queued in it.
+- **The engine's note accepted.** The person must open the app once and agree
+  to "I understand — start the engine". Until then `scan2cad_start` and
+  `scan2cad_build` answer with an error saying so.
+
+## How a modelling session runs
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Your agent
+  participant M as scan2cad-mcp
+  participant S as The service
+  participant P as Pipeline
+  participant E as Banana Scan
+
+  A->>M: scan2cad_start { files }
+  M->>S: POST /api/jobs { agent: "external" }, PUT …/files/…, POST …/start
+  S->>P: queue the job
+  P->>E: open, inspect, repair, align
+  P-->>S: an agent session opens, with the brief
+  M->>S: GET …/agent (until open)
+  M-->>A: the brief
+  loop modelling
+    A->>M: banana / banana_batch / banana_tools
+    M->>S: POST …/agent { name, args }
+    S->>E: the engine tool, its files kept to the job's folder
+    E-->>A: the answer (text, pictures)
+  end
+  A->>M: finish { status, summary, … }
+  M->>S: POST …/agent { name: "finish" }
+  P->>E: review, export, verify, report
+  M->>S: GET …/jobs/{id} (until finished), GET …/out/{file}
+  M-->>A: the result, the files copied beside the scan
+```
+
+A job can also start in the app: the person ticks "Model it with your own AI
+agent" under "Details for the next scan" and drops the scan. The scan is
+prepared, then waits at the modelling step. Asked to "take up the job waiting
+in Scan2CAD Local", the agent calls `scan2cad_jobs`, then `scan2cad_join`.
+
+### Long calls
+
+Some clients give a tool call about a minute. A call still running after
+**45 s** (`SCAN2CAD_MCP_ANSWER_MS`) answers with text:
+`Still <what> after 45 s. Call scan2cad_wait to go on waiting.`
+The work runs on. `scan2cad_wait` waits again on the same call, for another
+45 s at most. Until it has answered, every other tool answers
+`Still <what>: call scan2cad_wait first.` as an error.
+
+### Limits and the guard
+
+| Limit | Value | Where |
+|---|---|---|
+| A job waits for the agent's next call | 30 minutes, then the run carries on without it and the part is as the agent left it | `external.js` `IDLE_MS` |
+| A tool answer longer than | 40,000 characters is cut; the whole answer is saved in the job's folder and the cut answer says how to read on with `bananascan_read` | `external.js` `ANSWER_CHARS` |
+| An agent's call body | 8 MB | `service.js` |
+| Jobs at a time | one per server: the server remembers one *current* job | `scan2cad-mcp.mjs` |
+
+What the agent may do on the engine is fenced the same way as the app's own
+model (`enginetools.js` `confineCall`):
+
+- **Reserved tools.** Tools that open, replace or clear what the pipeline
+  has open are refused: `scan_open`, `session_reset`, `project_load`,
+  `bananascan_open`, `deviation_open_reference`, `flat_open_image`,
+  `mesh_merge_open`. So is any newer engine tool whose schema takes `discard`
+  or requires a file to read. `reverse_import_step` is allowed, on the job's
+  own files. `banana_tools` leaves the reserved tools out of its list.
+- **Files kept to the job.** Every input that names a file or folder,
+  judged by the tool's own schema (`path`, `saveTo`, `file`, `$file` at least),
+  must lie inside the job's folder. A relative path is taken from the job's
+  `input/` folder. `..`, another drive and Windows alternate streams are
+  refused, and a path is handed to the engine absolute.
+- **Batches checked call by call.** `bananascan_batch` is never called
+  directly; `banana_batch` checks each call and then makes it. A `$file` of a
+  call's whole arguments is refused.
+- **Exports are the app's.** After `finish` the app exports the visible solid
+  bodies to STEP and STL itself, so the agent should leave exactly the final
+  part visible.
+
+## Tools
+
+Sixteen tools: the four the app's own model works with, and twelve that
+start, follow and collect a job or use the app as it is. Tools that take
+`job` default to the current job: the last one started, joined or worked on
+through this server.
+
+| Tool | What | HTTP under it |
+|---|---|---|
+| [`scan2cad_start`](#scan2cad_start) | Send a scan for you to model; answers with the brief. | `POST /api/jobs`, `PUT …/files/{name}`, `POST …/start`, `GET …/agent` |
+| [`banana`](#banana) | One Banana Scan tool. | `POST …/agent` |
+| [`banana_batch`](#banana_batch) | Several Banana Scan tools, in order. | `POST …/agent` |
+| [`banana_tools`](#banana_tools) | The engine's tool list, or named tools' schemas. | `POST …/agent` |
+| [`finish`](#finish) | End the modelling; answers with the result. | `POST …/agent`, `GET /api/jobs/{id}`, `GET …/out/{file}` |
+| [`scan2cad_wait`](#scan2cad_wait) | Go on waiting for a call that answered "still working". | — |
+| [`scan2cad_jobs`](#scan2cad_jobs) | The jobs waiting for an agent. | `GET /api/agent` |
+| [`scan2cad_join`](#scan2cad_join) | Take up a waiting job; answers with its brief. | `GET /api/jobs/{id}`, `GET …/agent` |
+| [`scan2cad_result`](#scan2cad_result) | A job's state and result. | `GET /api/jobs/{id}` |
+| [`scan2cad_build`](#scan2cad_build) | Build a part the app's own way; answers with the result. | `POST /api/jobs`, `PUT …/files/{name}`, `POST …/start`, `GET /api/jobs/{id}` |
+| [`scan2cad_change`](#scan2cad_change) | Have the app's AI model change a finished part in words. | `POST …/model { instruction }` |
+| [`scan2cad_tree`](#scan2cad_tree) | A finished part's parameters, features and sketch dimensions. | `GET …/model` |
+| [`scan2cad_set`](#scan2cad_set) | Change those numbers, or add a fillet, chamfer or hole. | `POST …/model { edits }` |
+| [`scan2cad_hint`](#scan2cad_hint) | Place, list or remove hints on the scan. | `POST`/`DELETE …/hints` |
+| [`scan2cad_axes`](#scan2cad_axes) | Set which way the part sits and run it again. | `POST …/axes` |
+| [`scan2cad_report`](#scan2cad_report) | A finished part's report, as Markdown. | `GET …/out/{name}_REPORT.md` |
+
+Answers are text (`{ type: "text" }`), with pictures (`{ type: "image" }`)
+where an engine tool returned them. An error answers with `isError: true` and
+a sentence saying what went wrong. An error from the service is prefixed
+`Scan2CAD Local:`; a `409` (the job not waiting for an agent, the run
+cancelled or paused in the app) is passed on as it is.
+
+### `scan2cad_start`
+
+Send a scan to Scan2CAD Local for you to model. The app prepares it (repair,
+alignment, tolerance) and answers with the brief to follow. Read the brief
+whole before modelling. Give several files only for the pieces of one part
+(`pieces: true`).
+
+| Input | Type | |
+|---|---|---|
+| `files` | string[], at least one | **Required.** The scan: a file path (STL, PLY, OBJ, 3MF, STEP, or a point cloud: ASC, XYZ, PTS, PCD, PTX, LAS, E57), or a folder holding it. A folder takes every scan in it; a `*` or `?` pattern in the last part of a path is expanded. |
+| `name` | string | The part's name; the file's by default. |
+| `description` | string | What the part is, in the person's words: material, process, what it fits. |
+| `tolerance` | number | Hold the part to ± this many mm, instead of what the app decides. |
+| `units` | `mm` \| `cm` \| `in` | The file's units, where its header does not say. |
+| `pieces` | boolean | The files are pieces of one part, merged before modelling. Otherwise only the first scan is used. |
+| `out` | string | Where the part's files go; by default a folder beside the scan, `<scan name> CAD`. |
+
+Files beside the scan with its base name (an OBJ's `.mtl`, say), and the
+pictures an MTL names, are sent with it. The
+answer, once the scan is prepared:
+`Job <id>: the scan is prepared. The brief follows; read it whole and follow it.`
+followed by the brief. If the job stops before modelling, the answer is an
+error with its status: `waiting` means its axes are to be checked in the app
+(or with `scan2cad_axes`).
+
+The brief is what the app's own model is told: the system prompt
+(`agent.js` `systemPrompt`) and the opening message, with the scan check's
+results, the tolerance, the person's description and hints. It begins by
+pointing the agent at Banana Scan's guides (`guide_read` with topics `model`
+and `scan-to-cad`).
+
+### `banana`
+
+Call one Banana Scan tool by name, e.g. `guide_read`, `scan_qa`,
+`element_fit`, `section_cut`, `reverse_feature_add`, `reverse_body_review`,
+`view_render`. Use `banana_tools` to read a tool's input schema before its
+first use.
+
+| Input | Type | |
+|---|---|---|
+| `tool` | string | **Required.** The Banana Scan tool name, with underscores (`reverse_feature_add`). |
+| `arguments` | object | The tool's arguments as its schema gives them; `{}` for none. A JSON string of them is taken too. |
+
+The answer is the engine's: its text (or JSON) and any pictures. A refused
+call answers `Refused (<code>): <why>` as an error. Called as `banana` with
+`tool: "banana_batch"`, `"banana_tools"` or `"bananascan_batch"`, the call is
+run as the tool meant. `tool: "finish"` is refused: `finish` is a tool of its
+own.
+
+### `banana_batch`
+
+Run several Banana Scan tool calls in one go, in order (the engine's
+`bananascan_batch`). It stops at the first refused call unless `stopOnError`
+is false. A refused change rolls the batch back unless `rollback` is false.
+Pictures in a batch are written to files, not shown: call picture tools
+directly to see them.
+
+| Input | Type | |
+|---|---|---|
+| `calls` | `{ tool, arguments }[]` | **Required.** Each call, checked by the guard before any is made. |
+| `stopOnError` | boolean | Go on past a refused call when false. |
+| `rollback` | boolean | Keep what was done before a refused change when false. |
+| `build` | `each` \| `end` | Rebuild the feature tree after each call, or once at the end. |
+
+### `banana_tools`
+
+Without `names`: every Banana Scan tool with a one-line description (the
+reserved tools left out). With `names`: the full description and input schema
+of those tools (up to 12), as JSON; an unknown name comes back as
+`{ name, unknown: true }`.
+
+| Input | Type | |
+|---|---|---|
+| `names` | string[], at most 12 | The tools to describe. |
+
+### `finish`
+
+End the modelling. Call exactly once, after a final `reverse_body_review`,
+with status `met` only when its plan verdict says met. The app then checks,
+reviews and exports the part, and the files are copied beside the scan. The
+answer, once that is done, is the result as `scan2cad_result` gives it, with
+the files copied.
+
+| Input | Type | |
+|---|---|---|
+| `status` | `met` \| `not_done` | **Required.** `met` only when the last review's plan verdict says met. |
+| `summary` | string | **Required.** What the part is, how it was modelled, and how it compares with the scan. |
+| `archetype` | string | The part's archetype, as the guides name them. |
+| `tolerance` | number | T in mm, ±. |
+| `withinT` | number | The last review's `score.withinT`, %. |
+| `inferred` | `{ region, evidence, at? }[]` | Regions modelled where the scan saw nothing: the region's name, the evidence, and `at`, a point on the part in it (mm, the part's axes now). The results page marks them. |
+| `choices` | `{ built, other, instruction, at? }[]`, at most 6 | Decisions that could fairly go the other way and change the part: what was built, the other reading, and the instruction in words that builds it. Each becomes a button in the app. |
+| `skipped` | `{ region, reason }[]` | Regions left out on purpose, and why. |
+| `assumptions` | string[] | Decisions made where a guide says to ask. |
+| `open` | string[] | What is not done, with numbers. |
+| `changes` | string[] | For a change asked by the person: each change made, in their terms, with numbers. |
+| `bodies` | `{ whole, piece }` | For a broken part made as a replacement piece: the two bodies left, by name. |
+
+A `finish` without `status` (`met` or `not_done`) and a non-empty `summary`
+is refused, and the session stays open.
+
+### `scan2cad_wait`
+
+Go on waiting for a call that answered "still working": the scan being
+prepared, a long Banana Scan call, or the part being exported. No inputs.
+With nothing waited for, it says so.
+
+### `scan2cad_jobs`
+
+The jobs waiting for an AI agent in Scan2CAD Local (a scan dropped in the app
+for your agent, or one whose agent went) and the job you are on. No inputs.
+Each line gives the job's id and name, and either how long it has waited and
+how many calls it has had, or that its scan is still queued or being
+prepared (`scan2cad_join` waits for those).
+
+### `scan2cad_join`
+
+Take up a job waiting for an AI agent (`scan2cad_jobs` lists them). Answers
+with its brief once its scan is prepared. It becomes the current job.
+
+| Input | Type | |
+|---|---|---|
+| `job` | string | **Required.** The job's id. |
+| `out` | string | Where its files go when it is finished. Without it they stay in the app. |
+
+### `scan2cad_result`
+
+A job's state and result: status, score, warnings and its files. The current
+job by default.
+
+| Input | Type | |
+|---|---|---|
+| `job` | string | A job's id. |
+
+The answer, as text:
+
+```
+Job 20261127-143005-a1b2c3 (bracket.stl): met.
+The part: 98.4 % of the scan within ±0.1 mm.
+Bands: {…}
+Warning: …
+Files, copied to D:\scans\bracket CAD:
+  D:\scans\bracket CAD\bracket.step
+  …
+```
+
+The status words are `met` (`done`), `target reached`, `not done`, `changed`,
+`failed` (with the error), `cancelled`, `waiting for its axes to be checked
+in the app`, `cut short when the app stopped`, `paused in the app`. Up to
+eight warnings are given.
+
+### `scan2cad_build`
+
+Build a part from a scan the app's own way (its AI model as set up in the
+app, or its built-in route when none is) and answer with the result once it
+is finished; the files are copied beside the scan. For when you are not to
+model it yourself. It takes the same inputs as
+[`scan2cad_start`](#scan2cad_start): `files` (required), `name`,
+`description`, `tolerance`, `units`, `pieces`, `out`. It may be queued behind
+other parts, so expect `scan2cad_wait`.
+
+### `scan2cad_change`
+
+Have the app's AI model change a finished part, in words ("make the two
+mounting holes Ø8, through"); a place on the part as "at (x, y, z)" in mm.
+Answers when the part is rebuilt, measured and exported. It needs an AI model
+set up in the app (Settings → AI model). A change the model cannot make leaves
+the part as it was and says why.
+
+| Input | Type | |
+|---|---|---|
+| `job` | string | A job's id. |
+| `instruction` | string | **Required.** The change, under 2000 characters. |
+
+### `scan2cad_tree`
+
+A finished part's parameters, features and sketch dimensions, each with its
+id, for `scan2cad_set`. A line each:
+
+```
+parameter p1: wall = 3 (3 mm)
+feature f2: Base (extrude) depth 12 mm
+  dimension d4 of sketch f1: width 80 mm
+```
+
+A number marked "(follows an expression)" or `= <expr>` changes through its
+parameter.
+
+| Input | Type | |
+|---|---|---|
+| `job` | string | A job's id. |
+
+### `scan2cad_set`
+
+Change a finished part's numbers and rebuild it. Answers when it is measured
+and exported. A change that cannot be built leaves the part as it was.
+
+| Input | Type | |
+|---|---|---|
+| `job` | string | A job's id. |
+| `edits` | object[], at least one | **Required.** The changes, below. |
+
+Each edit is one of:
+
+| Edit | Fields |
+|---|---|
+| A parameter | `{ type: "parameter", id, expression }` |
+| A feature's number | `{ type: "feature", id, value }` |
+| A sketch dimension | `{ type: "dimension", sketch, id, value }` |
+| A feature added | `{ type: "add", kind: "fillet" \| "chamfer" \| "hole", at: [x, y, z], size, depth? }`: `at` on the edge, or on the flat face drilled; `size` the radius, distance or diameter in mm; `depth` for a hole (none drills through). |
+
+The edits are checked against the part's tree before the job is queued
+(`model.js` `planEdits`).
+
+### `scan2cad_hint`
+
+Place a hint on a part's scan for its next run, as a person does in the
+app's 3D view. With `remove`, a hint is taken off by its id; with neither
+`kind` nor `remove`, the hints there are listed. Not while the part is being
+built. Run it again with `scan2cad_axes`, or in the app. A job holds up to 40
+hints.
+
+| Input | Type | |
+|---|---|---|
+| `job` | string | A job's id. |
+| `kind` | `feature` \| `ignore` \| `symmetric` | `feature`: `text` says what is there ("a Ø8 bore, through"). `ignore`: an area that is not the part (a clamp, putty). `symmetric`: the part mirrors about the plane square to `axis` through `point`. |
+| `text` | string | What is there, for a feature. |
+| `point` | number[3] | mm, in the axes the last run left the part in. |
+| `radius` | number | For `ignore`: how far round the point, mm (0.5 to 60; 4 by default). |
+| `axis` | `x` \| `y` \| `z` | For `symmetric`: the plane is square to this axis. |
+| `remove` | string | A hint's id, to take it off. |
+
+A hint stays on the same spot of the scan when the part is run again in other
+axes or units. The built-in route uses only the areas to ignore.
+
+### `scan2cad_axes`
+
+Set which way a part sits and run it again with its hints. `up` is the
+direction on the part as it lies now that is to be +Z, and `x` the one that
+is to be +X. Both as they are (`"+z"`, `"+x"`) runs it again as it lies, or
+confirms the axes of a part waiting for them. For a job started for an agent
+the answer is its brief again; otherwise the result once it is built.
+
+| Input | Type | |
+|---|---|---|
+| `job` | string | A job's id. |
+| `up` | `+x` `-x` `+y` `-y` `+z` `-z` | **Required.** |
+| `x` | `+x` `-x` `+y` `-y` `+z` `-z` | **Required.** |
+
+### `scan2cad_report`
+
+A finished part's report, as Markdown: the verdict and its numbers, how it
+was built, what was inferred, the warnings. It is the job's
+`<name>_REPORT.md`; a part not finished has none.
+
+| Input | Type | |
+|---|---|---|
+| `job` | string | A job's id. |
+
+## The server's instructions
+
+On `initialize` the server sends these instructions, which most clients show
+their model (with the wait as set):
+
+> Scan2CAD Local turns a 3D scan (STL, PLY, OBJ, 3MF or a point cloud) into a
+> parametric CAD part, exported as STEP and STL with a report.
+>
+> You model the part, in the app's own model's place: 1. `scan2cad_start`
+> … 2. Read the brief whole and follow it … 3. Call `finish` once, honestly.
+>
+> A call still running after 45 s answers "still working": call
+> `scan2cad_wait` to collect it. One job at a time; `scan2cad_jobs` lists the
+> jobs waiting for an agent, `scan2cad_join` takes one up. …
+>
+> Or use the app as it is, without modelling yourself: `scan2cad_build`,
+> `scan2cad_change`, `scan2cad_tree`, `scan2cad_set`, `scan2cad_report`.
+
+The full text is `INSTRUCTIONS` in `server/bin/scan2cad-mcp.mjs`.
+
+## The same session over HTTP
+
+An agent that is not an MCP client can drive the same session over the
+service directly (see [http.md](http.md#your-own-ai-agent)):
+
+1. `POST /api/jobs` with `"agent": "external"`, send its files, `POST …/start`.
+2. Poll `GET /api/jobs/{id}/agent` until `open` is true; `brief` is the brief.
+3. `POST /api/jobs/{id}/agent` with `{ "name": "banana", "args": { "tool": "…", "arguments": { … } } }`,
+   as often as needed. The answer is `{ content, isError?, images? }`;
+   `images` are `{ data (base64), mime }`.
+4. `POST /api/jobs/{id}/agent` with `{ "name": "finish", "args": { "status": "met", "summary": "…" } }`.
+   The answer has `finished: true`. Poll `GET /api/jobs/{id}` until its status
+   ends a wait.

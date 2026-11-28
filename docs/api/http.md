@@ -1,0 +1,612 @@
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+# The HTTP service
+
+The service is the API the app's own window uses, and the one `scan2cad`,
+`scan2cad-mcp` and the Fusion add-in call. It is a Node server on 127.0.0.1
+only (port 8470, or a free one), started inside the desktop app or on its own
+with `node server/src/main.js`.
+
+Read [README.md](README.md) first: how to find the service, the token, the
+conventions and status codes, and what a job's statuses and files are. All
+routes are in `server/src/service.js` (`routes`).
+
+In the paths below, `{id}` is a job's id. A job that does not exist answers
+`404` with `{ "error": "No such job" }`.
+
+- [State and events](#state-and-events)
+- [Jobs](#jobs)
+- [A job's results](#a-jobs-results)
+- [Before and between runs](#before-and-between-runs): axes, prepare, marks, hints, calipers, units
+- [Changing a finished part](#changing-a-finished-part): the feature tree, words, Banana Scan's window, live tries, versions
+- [Your own AI agent](#your-own-ai-agent)
+- [The queue and storage](#the-queue-and-storage)
+- [Settings](#settings)
+- [AI models](#ai-models)
+- [The engine and the app](#the-engine-and-the-app)
+- [Scanner calibration](#scanner-calibration)
+- [Slicing and printing](#slicing-and-printing)
+- [Fusion add-in and Claude Desktop extension](#fusion-add-in-and-claude-desktop-extension)
+- [Diagnostics](#diagnostics)
+- [The window's files](#the-windows-files)
+
+## State and events
+
+### `GET /api/state`
+
+Everything the window needs at once:
+
+| Field | What |
+|---|---|
+| `version` | The app's version. |
+| `settings` | The settings, keys left out (`publicView`): each provider's key is said to be set or not, never given. |
+| `providers` | The AI providers the app knows, with their labels and defaults. |
+| `llmLocal` | Whether the model set up runs on this computer. |
+| `engine` | `{ running, connected, version, tools, busy? }`, or `{ running: false, connected: false }`, or with `error`. |
+| `inbox` | `{ folder, running }`. |
+| `queue` | As [`GET /api/queue`](#get-apiqueue). |
+| `dataDir`, `jobsDir`, `configDir`, `engineDir` | Where things are. |
+| `mcp` | How to add `scan2cad-mcp`: `{ command, args, claudeCode, desktop }` (the Claude Code command and the Claude Desktop entry, ready to copy). |
+| `engineEdit` | A part open in Banana Scan's own window: `{ job, held, since }`, or null. |
+| `live` | A part open for live tries, or null. |
+| `agents` | Outside agents at work: `{ job, name, since, calls, lastCall }[]`. |
+| `jobs` | Every job's summary, newest first (as `job` in [`GET /api/jobs/{id}`](#get-apijobsid)). |
+
+The engine's status is the last one known, asked again in the background at
+most every 2 s, so this answers at once even while a long engine call runs.
+
+### `GET /api/events`
+
+A stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+(`text/event-stream`). Each event is one `data:` line of JSON. A comment line
+(`: ping`) is sent every 20 s to keep the connection open.
+
+| `type` | Fields | When |
+|---|---|---|
+| `job` | `job`: the job's summary | A job is made or changed: status, stage, progress, anything in its record. |
+| `log` | `id`, `line`: `{ t, msg, … }` | A line in a job's log. |
+| `event` | `id`, `event` | Something the run did that the window shows as it happens: the AI model's tool calls (`type: "agent"`), turns and spend. |
+| `queue` | `queue` | The queue changed: held, released, moved, a job paused. |
+| `removed` | `id` | A job was deleted. |
+| `engine-log` | `line` | A line of the engine's log. |
+| `local-progress` | `key`, `runtime`, `id`, `percent`, `status`, `done`, `error` | A model download moving (`POST /api/local/download`). |
+
+From a script, read it with any SSE client, sending the token header:
+
+```js
+const r = await fetch(new URL('/api/events', url), { headers: { 'x-scan2cad-token': token } })
+for await (const chunk of r.body.pipeThrough(new TextDecoderStream())) {
+  for (const line of chunk.split('\n')) if (line.startsWith('data: ')) console.log(JSON.parse(line.slice(6)))
+}
+```
+
+### `GET /api/whatsnew`
+
+This version's section of the changelog: `{ version, date, items }`.
+
+## Jobs
+
+### `POST /api/jobs`
+
+Make a job (status `draft`). Send its files next, then start it. The answer
+is the job's summary.
+
+| Field | Type | |
+|---|---|---|
+| `name` | string | The part's name (120 characters at most); `part` by default. |
+| `description` | string | What the part is: material, process, known sizes (4000 characters at most). |
+| `tolerance` | number | Hold the part to ± this many mm, instead of what the app decides. |
+| `sprayMm` | number | The scanning spray's thickness, taken off before measuring (0.2 at most). |
+| `units` | `mm` \| `cm` \| `m` \| `in` | The file's units, where its header does not say. |
+| `checkAxes` | boolean | Stop after alignment (status `waiting`) for the axes to be checked. |
+| `broken` | `{ mode: "whole" \| "piece", clearanceMm? }` | A broken part: rebuilt whole, or the missing piece alone with a fit clearance (0 to 1 mm; 0.2 by default). |
+| `scanFrame` | boolean | Export in the scan's own coordinates (true) or squared to the axes (false). Left out: as Settings say. |
+| `hideNames` | boolean | Keep the part's and its files' names out of what the AI model reads. Left out: as Settings say. |
+| `pieces` | boolean | Its files are pieces of one part, merged before modelling. |
+| `agent` | `"external"` | Modelled by your own AI agent over `scan2cad-mcp` (or [over HTTP](#your-own-ai-agent)), not the app's model. |
+| `route` | `"builtin"` | The built-in route alone: no AI model, nothing spent, whatever Settings say. |
+| `purpose` | `cad` \| `print` \| `inspect` \| `sheet` | What the part is for: the files it leads with, and a cut outline for sheet. |
+| `calibration` | string | A scanner calibration's id, or `"none"`. Left out: the one Settings use for new scans. |
+| `preset`, `material`, `process` | string | A preset's details, with a material and process over it (`presets.js`): they give the description and, unless `tolerance` is given, the tolerance. |
+
+### `PUT /api/jobs/{id}/files/{name}`
+
+Send one of the job's files: the request body is the file's bytes, as they
+are (any content type; `application/octet-stream` is usual). `{name}` is the
+file's name, `%`-encoded. Send a scan's sidecars (an OBJ's `.mtl` and
+textures) the same way.
+
+- Accepted, by extension (`meshprep.js` `ACCEPTED_EXT`): meshes STL, PLY,
+  OBJ, 3MF, and STEP or STP (a CAD part to inspect the scan against); point
+  clouds ASC, XYZ, PTS, PCD, PTX, TXT, LAS, LAZ, E57; and sidecars MTL, PNG,
+  JPG, JPEG, BMP, WebP. Anything else is `415`. A LAZ is taken here but
+  refused by the run, which says how to save it as LAS, PLY or E57.
+- Up to 4 GiB. Send `Content-Length` where you can: a larger one is refused
+  before any byte is read. A body sent in chunks is counted as it comes and
+  refused with `413` at the limit.
+- The file is written under a temporary name and moved into `input/` only
+  once whole, so a broken upload leaves nothing behind.
+
+Answer: `{ ok: true, name, size }`.
+
+### `POST /api/jobs/{id}/start`
+
+Queue the job. Answer: its summary.
+
+### `POST /api/jobs/{id}/cancel`
+
+Cancel the job, queued or running. A cancelled run keeps its checkpoint.
+Answer: `{ ok: true }`.
+
+### `POST /api/jobs/{id}/pause` and `POST /api/jobs/{id}/resume`
+
+Pause the run under way at its next safe point (between the AI model's turns,
+or before modelling begins), its checkpoint saved there. Only a running job
+can be paused, and not a change to a finished part. `resume` picks up a
+paused or interrupted run from its checkpoint (it waits its turn in the
+queue), calls off a pause not yet reached, or offers again a change the app's
+stopping cut short. Answer: the job's summary.
+
+### `POST /api/jobs/{id}/again`
+
+Build the part again with another model, as a new job beside it:
+`{ provider, model }`, with `provider: "none"` for the built-in route. Answer:
+the new job's summary.
+
+### `POST /api/jobs/{id}/name`
+
+Rename the part: `{ name }`. Answer: its summary.
+
+### `DELETE /api/jobs/{id}`
+
+Move the job to the trash, where it is kept for a week. `?forever` deletes it
+at once. A running job answers `409`. Answer: `{ ok: true }`.
+
+### `POST /api/jobs/{id}/restore`
+
+Bring a deleted job back from the trash. Answer: its summary.
+
+### `POST /api/sample`
+
+Make and start a job from the app's synthetic sample plate ("Try it with a
+sample part"). Needs the engine's note accepted (`409` otherwise). Answer:
+the job's summary.
+
+## A job's results
+
+### `GET /api/jobs/{id}`
+
+| Field | What |
+|---|---|
+| `job` | The job's summary: `id`, `name`, `status`, `stage`, `progress` (0–100), `created`, `finished`, `error`, `description`, `tolerance`, `units`, `checkAxes`, `orientation`, `broken`, `scanFrame`, `pieces`, `purpose`, `preset`, `llm` (`{ provider: "external" }` for your agent, `"none"` for the built-in route), `hints`, `calipers`, `prepare`, `interrupted`, `pausing`, `canPause`, `canHint`, `usage`, `spent`, `outputs`, `source`, `againOf`, `versions`, and flags for hints, prepare or calipers changed since the last run. |
+| `log` | The job's log, the last 400 lines: `{ t, msg, … }[]`. |
+| `result` | `result.json` once the run has written it, else null (see [the result](README.md#the-result)). |
+| `files` | What `out/` holds: `{ name, size }[]`. |
+
+### `GET /api/jobs/{id}/out/{file}`
+
+One of the part's files from `out/` (`{file}` `%`-encoded; it may hold a
+sub-folder). Served with its type; HTML, SVG, Markdown and the rest
+sandboxed, pictures and PDFs as they are. `?download` adds
+`Content-Disposition: attachment`.
+
+### `GET /api/jobs/{id}/zip`
+
+Every file in `out/`, as one zip named after the part, streamed as it is made.
+`404` when it has none yet.
+
+### `POST /api/parts/csv` and `POST /api/parts/steps`
+
+Several parts at once: `{ ids: [...] }`. `csv` answers a CSV of their results
+(`Scan2CAD-parts.csv`). `steps` answers their STEPs in one zip
+(`Scan2CAD-steps.zip`), with the header `X-Parts-Without` saying how many had
+no STEP; `404` when none had one.
+
+### `GET /api/jobs/{id}/transcript`
+
+What was sent to the AI model, in order and with sizes (`transcript.js`).
+`?download` answers the record itself, `agent/transcript.jsonl`, as NDJSON.
+
+### `GET /api/jobs/{id}/seen/{picture}`
+
+A picture the model saw during its run, named as the transcript names it
+(`view-<time>-<n>.png`; also `jpg`, `jpeg`, `webp`, `gif`).
+
+### `GET /api/jobs/{id}/sections/{plane}/{level}.svg` and `….dxf`
+
+A section of the part over the scan (`sections.js`): `{plane}` is `XY`, `XZ`
+or `YZ`, `{level}` one of the levels the run cut (in `sections.json`). SVG to
+look at, DXF for CAD.
+
+### `GET /api/jobs/{id}/regions`
+
+The scan's faces as the run read them (`regions.js`), for the 3D view's
+Regions tool: `{ faces, rounds, freeform }`. `404` before a run has read
+them.
+
+### `GET /api/jobs/{id}/scan-points`
+
+The scan's points as the part was built on them, thinned to about 250,000:
+raw little-endian float32, `x, y, z` per point.
+
+### `GET /api/jobs/{id}/deviation/scan` and `…/deviation/reference`
+
+The finished part against the scan, for the 3D view's colours: float32
+`x, y, z, d` per reading, on the scan (about 250,000 at most) or on the part
+(about 600,000). `d` is in mm, positive where the scan stands outside the
+part, NaN where nothing counts.
+
+### `GET /api/jobs/{id}/compare/{other}`
+
+Two runs side by side (`compare.js`): their score, deviation, cost and time.
+
+## Before and between runs
+
+Hints, marks, prepare settings and calipers are kept in the scan file's own
+coordinates, and given and taken in the axes the last run left the part in.
+So they stay on the same spot when the part is run again in other axes or
+units. They can be set while a job waits for its axes or once it has
+finished, not while it runs.
+
+### `POST /api/jobs/{id}/axes`
+
+The part's axes as seen on screen, and the job run with them:
+`{ up, x }`, each one of `+x -x +y -y +z -z`. `up` is the direction on the
+part as it lies now that is to be +Z, `x` the one to be +X. A job waiting for
+its axes goes on to modelling; a finished one is built again. Answer: its
+summary.
+
+### `POST /api/jobs/{id}/prepare`
+
+Prepare the scan before modelling (`prepare.js`):
+
+| Field | |
+|---|---|
+| `box` | `{ min: [x, y, z], max: [x, y, z] }`: keep only what lies inside (more than 0.1 mm across every way). `null` for none. |
+| `smooth` | `none`, `light` or `medium`. |
+| `fillHolesMm` | Fill holes up to this many mm across (0 to 100). |
+| `marks` | What is brushed away (`marks.js`): left out, as it is; `null`, none. |
+| `preview` | `true`: run to the axes check again, in seconds and with no model, to show the scan as it will be modelled. |
+
+Answer: the job's summary.
+
+### `GET /api/jobs/{id}/mark-points`
+
+The scan's points to brush over, with what is marked so far, as packed bytes
+(`server/public/marks.js` `unpackPoints` reads them). `404` when the points
+are not kept for this part (run it again first).
+
+### `POST /api/jobs/{id}/hints` and `DELETE /api/jobs/{id}/hints/{hint}`
+
+Place a hint on the scan for the next run (`hints.js`), or take one off by its
+id. Up to 40.
+
+| Field | |
+|---|---|
+| `kind` | `feature` (what is there, in `text`), `ignore` (an area that is not the part) or `symmetric` (the part mirrors about the plane square to `axis` through `point`). |
+| `point` | `[x, y, z]`, mm. |
+| `text` | For a feature: "a Ø8 bore, through". |
+| `radius` | For ignore: mm round the point, 0.5 to 60 (4 by default). |
+| `axis` | For symmetric: `x`, `y` or `z`. |
+
+Answer: the job's summary, with `hints`.
+
+### `POST /api/jobs/{id}/calipers` and `DELETE /api/jobs/{id}/calipers/{reading}`
+
+A length on the scan with what the calipers read (`caliper.js`), or one taken
+off by its id. Up to 6.
+
+| Field | |
+|---|---|
+| `a`, `b` | The two ends on the scan, `[x, y, z]`, more than 0.5 mm apart. |
+| `true` | What the calipers read, mm. It must be near the length on the scan, or it is refused with both numbers. |
+| `what` | `distance` (the default), `x`, `y`, `z` (across two faces, square to that axis: `b` is moved onto the line from `a`) or `diameter`. |
+
+Answer: the job's summary, with `calipers`.
+
+### `POST /api/jobs/{id}/units`
+
+Run the job again with its file read in other units: `{ units: "in" }`.
+Answer: its summary.
+
+## Changing a finished part
+
+### `GET /api/jobs/{id}/model`
+
+The part's feature tree (`model.json`): `{ tree, edits, canRevert }`. `tree`
+has `parameters` (`id`, `name`, `expression`, `value`, `unit`) and `features`
+(`id`, `name`, `kind`, `status`, `label`, `value`, `unit`, `editable`, and a
+sketch's `dimensions`). `edits` are the changes made so far. `canRevert` says
+whether the part as first built can be returned to. `404` when the part has
+no tree.
+
+### `POST /api/jobs/{id}/model`
+
+Queue a change to the finished part. One of:
+
+| Body | What |
+|---|---|
+| `{ edits: [...] }` | Numbers changed, or a fillet, chamfer or hole added, as in [`scan2cad_set`](mcp.md#scan2cad_set). Checked against the tree before the job is queued. |
+| `{ edits: [...], preview: true }` | Tried first, measured against the scan, nothing kept. |
+| `{ instruction: "…" }` | A change in words, made by the app's AI model (under 2000 characters). Needs a model and its key set up. |
+| `{ choice: n }` | One of the model's offered choices (`result.agent.finish.choices[n]`) built; with `back: true`, built back as it was first. |
+| `{ improve: true }` | A part the built-in route made, improved by the AI model from where it stands. |
+| `{ revert: true }` | Back to the part as first built (`<name>_as-built.bananascan`). |
+
+The part is rebuilt from its Banana Scan project, measured against the scan
+again, and its files made again; its status becomes `changed`. A change that
+cannot be made leaves the part as it was, with `job.error` saying why. Answer:
+the job's summary.
+
+### `POST /api/jobs/{id}/banana`
+
+Edit a finished part by hand in Banana Scan's own window: `{ action }`.
+
+| `action` | What |
+|---|---|
+| `open` | Hold the queue (nothing else may use the engine meanwhile) and load the part's project into Banana Scan. `409` while a part is being built. Answer: `{ ok, engineEdit }`. |
+| `take` | Save Banana Scan's project, let the queue go, and queue the part to be measured and exported as a change. Answer: the job's summary. |
+| `discard` | Let the queue go; the part stays as it was. Answer: `{ ok: true }`. |
+
+Only one part can be open at a time; `/api/state` `engineEdit` says which.
+
+### `POST /api/jobs/{id}/live`
+
+Try a finished part's numbers live, without queueing a change (`live.js`):
+
+| `action` | Fields | What |
+|---|---|---|
+| `start` | | Open the part on the engine for live tries. |
+| `try` | `edits`, `seq` | Rebuild with these edits and measure; `seq` orders the answers. |
+| `sketch` | `sketch`, `ops`, `seq`, `cut: { offset }` | Change a sketch over the scan's cut. |
+| `stop` | | Let the engine go. |
+
+A try ended or the engine busy answers `409` with `code` `ended` or `busy`. A
+job that starts takes the engine back from a live try.
+
+### `GET /api/jobs/{id}/live/{seq}/stl`, `…/scan`, `…/reference`
+
+A live try's files: its shape as STL, and its readings on the scan or on the
+part, float32 `x, y, z, d` as the deviation routes give them.
+
+### Versions
+
+A part keeps its earlier versions as it is changed (`versions.js`).
+
+| Route | What |
+|---|---|
+| `GET /api/jobs/{id}/versions` | The list. |
+| `GET /api/jobs/{id}/versions/compare?a=&b=` | Two versions side by side; each is a number or `now`. |
+| `POST /api/jobs/{id}/versions/{n}/back` | Back to version `{n}`. Answer: the job's summary. |
+| `GET /api/jobs/{id}/versions/{n}/picture` | Its picture (PNG). `{n}` may be `now`. |
+| `GET /api/jobs/{id}/versions/{n}/step` | Its STEP, as `<name>_v<n>.step`. |
+
+## Your own AI agent
+
+What [`scan2cad-mcp`](mcp.md) calls to run a job modelled by an outside agent.
+A job made with `"agent": "external"` is prepared as any other, then holds at
+the modelling step with an *agent session*: the brief, and the four tools
+`banana`, `banana_batch`, `banana_tools` and `finish`.
+
+### `GET /api/agent`
+
+`{ sessions, coming }`. `sessions`: the jobs holding for an agent now,
+`{ job, name, since, calls, lastCall }[]`. `coming`: jobs started for an agent
+whose scan is still queued, being prepared or waiting for its axes,
+`{ job, name, status, stage, created }[]`.
+
+### `GET /api/jobs/{id}/agent`
+
+With a session open: `{ open: true, brief, calls, since }`. Otherwise
+`{ open: false, status, stage, external }`, where `external` says whether the
+job was started for an agent at all.
+
+### `POST /api/jobs/{id}/agent`
+
+One of the agent's calls: `{ name, args }`, where `name` is `banana`,
+`banana_batch`, `banana_tools` or `finish` and `args` is as
+[the MCP tools](mcp.md#tools) take them. The body may be 8 MB.
+
+Answer: `{ content, isError?, images? }`, with `images` as
+`{ data (base64), mime }[]`. `finish` answers `{ content, finished: true }`
+and the app goes on to review, export and report. Each call is checked by the
+guard first ([mcp.md](mcp.md#limits-and-the-guard)); an answer over 40,000
+characters is cut, and the cut answer says where the rest is.
+
+`409` when the job holds no session (not started for an agent, still being
+prepared, or finished), or when the run was cancelled or paused in the app
+mid-call. With no call for 30 minutes the run goes on without the agent.
+
+## The queue and storage
+
+### `GET /api/queue`
+
+`{ paused, runAt, running, pausing, order }`: whether the queue is held, until
+when (ISO, or null), the job under way (or null), whether it is pausing, and
+the waiting jobs' ids in order.
+
+### `POST /api/queue`
+
+Hold or let go of the queue. The job under way runs on.
+
+| Body | |
+|---|---|
+| `{ paused: true }` / `{ paused: false }` | Hold it, or let it go. |
+| `{ runAt: "HH:MM" }` | Hold it until the clock next shows that time (or a date and time within 30 days): "run tonight". |
+| `{ runAt: null }` | Drop the time and let it go. |
+
+The hold and the order are kept in the jobs folder, so a queue held for the
+night outlasts a restart. Answer: the queue.
+
+### `POST /api/queue/move`
+
+`{ id, to }`: move a waiting job `up`, `down`, to the `top` or `bottom`, or
+to a position (1 is next). Answer: the queue.
+
+### `POST /api/cleanup`
+
+Move old parts' working files to the trash (kept a week):
+`{ days, transcripts, pictures, checkpoints, readings, versions, inputs, dryRun }`.
+Each one left out is taken from Settings' clean-up rules (by default
+transcripts, pictures and checkpoints of parts that ended more than 30 days
+ago). Running and queued jobs are not touched. The part's files, record and
+log stay. Answer: `{ days, kinds, jobs: [{ id, name, files, bytes }], files, bytes, dryRun }`.
+
+### `GET /api/storage`
+
+The disk the parts use (`storage.js`): each part by size, what the clean-up
+rules could take, the trash, and the space left.
+
+## Settings
+
+### `POST /api/settings`
+
+Change settings: send only what changes, nested as `/api/state`'s `settings`
+gives it, and it is merged in. `inboxFromNow: true` with the inbox switched
+on leaves the scans already in the folder where they are. Answer: the
+settings as `/api/state` gives them. `400` when the inbox folder cannot be
+opened.
+
+The groups are `llm`, `reviewer`, `fallback`, `keys`, `prices`, `pipeline`,
+`engine`, `inbox`, `presets`, `calibration`, `printers`, `cleanup`, `setup`,
+`ui`, `privacy`, `report` and `updates`; their fields and defaults are
+`DEFAULTS` in `server/src/settings.js`. A key goes in as
+`{ keys: { <provider>: { apiKey } } }` and is never given back; prefer
+[`POST /api/check-key`](#post-apicheck-key), which tries it first.
+
+### `POST /api/settings/reset`
+
+Back to the defaults, except what the person set up: keys, the model chosen,
+the engine's note, the inbox, presets, calibrations, printers, the report's
+company and logo, the first-run setup, and the language and level. Answer:
+the settings.
+
+### `GET /api/settings/export` and `POST /api/settings/import`
+
+Settings and presets as a file to move to another computer, keys left out
+(`settingsio.js`), and that file read back.
+
+### `PUT`, `GET`, `DELETE /api/settings/logo`
+
+The reports' logo. `PUT` the picture's bytes (PNG, JPEG or WebP, told by its
+contents, not its name; `413` over the limit `settings.js` `LOGO_MAX_BYTES`
+sets); `GET` it back (`404` when there is none); `DELETE` it.
+
+### `GET /api/inbox/waiting`
+
+The scans already in an inbox folder, asked before it is switched on or moved
+(each would be a run): `{ folder, scans }`. `?folder=` for that folder,
+`?default` for the default inbox; neither, the one set.
+
+## AI models
+
+### `GET /api/models`
+
+The models a provider offers: `{ models }`. `?provider=`, else the one set.
+
+### `POST /api/check-key`
+
+`{ provider, apiKey }`: the key tried with the provider before it is kept, so
+a mistyped key never replaces a working one. Answer: `{ models, settings }`.
+Refused by the provider: `400` saying so. Without `apiKey`, the key already
+kept is tried.
+
+### `POST /api/test-llm`
+
+A short test call to a model: `{ which }`, one of `llm` (the default),
+`reviewer` or `fallback`. A model on this computer is loaded first, as a job
+would. Answer: what the model said, or `{ ok: false, error }`.
+
+### `GET /api/cost`
+
+What a part costs, about, and this month's spend against its limit
+(`cost.js`): `{ provider, model, part, month, cost, tokenLimit }`.
+`?provider=&model=` for another model than Settings' (`provider=none`: the
+built-in route).
+
+### Models on this computer
+
+| Route | What |
+|---|---|
+| `GET /api/local` | What can run here: the hardware, the models installed and offered, each with whether it fits, and the downloads under way. Cached 30 s; `?refresh` asks again. |
+| `GET /api/local/runner` | The built-in runner (llama.cpp's `llama-server`) and the GPU it can use. `?refresh` asks again. |
+| `POST /api/local/download` | `{ runtime, id }`: download a model. Progress comes as `local-progress` events. |
+| `POST /api/local/cancel` | `{ runtime, id }`: stop a download. |
+| `POST /api/local/use` | `{ runtime, id }`: use an installed model for the next jobs. Answer: `{ ok, provider, model, contextTokens, fit }`. |
+| `POST /api/local/remove` | `{ id }`: delete a model the built-in runner downloaded. |
+| `POST /api/local/unload` | Free the built-in runner's memory now. `409` while a job uses it. |
+
+`runtime` is `builtin`, `ollama` or `lmstudio` (`localModels.js` `RUNTIMES`).
+
+## The engine and the app
+
+### `POST /api/engine/start`
+
+Start the engine and pair its page: `{ consent: true }` records the
+person's agreement to the engine's note first. Answer: `{ ok: true, status }`,
+or `400` with `{ ok: false, code, error }`.
+
+### `POST /api/engine/stop`
+
+Stop the engine. The next job starts it again.
+
+### `GET /api/engine/log`
+
+The engine's last 300 log lines: `{ lines: [{ t, msg }] }`.
+
+### `POST /api/app/quit`
+
+Close the desktop app, a moment after answering. `404` when the service runs
+without the desktop shell. `scan2cad` and `scan2cad-mcp` use it to close an
+app they started hidden.
+
+## Scanner calibration
+
+Calibrating a scanner: print the calibration part, scan it, measure it with
+calipers, and the app works out the scanner's error (`calibration.js`).
+
+| Route | What |
+|---|---|
+| `GET /api/calibration/part.stl`, `GET /api/calibration/part.3mf` | The part to print. |
+| `PUT /api/calibration/scan/{name}` | Its scan as the body (`{name}` the file's name, for its extension), with the caliper readings in the query string, named as `calibration.js` `READINGS` names them, and `units=` where the file does not say. Answer: the scanner's error, with an `id`; the last ten readings are held. `400` for a bad reading (checked before the scan is read), `422` for a scan that cannot be read. |
+| `POST /api/calibration` | `{ id, name, apply }`: save a reading under a name; `apply` is `uniform` or `axes`. |
+| `POST /api/calibration/{cal}` | `{ apply }`: change how a saved calibration applies. |
+| `DELETE /api/calibration/{cal}` | Remove it. |
+
+## Slicing and printing
+
+| Route | What |
+|---|---|
+| `GET /api/slicers` | The slicers found on this computer: `{ slicers }`. |
+| `GET /api/slicers/{slicer}` | The printers set up in it: `{ machines }`. With `?machine=`: that printer's processes and filaments. |
+| `POST /api/jobs/{id}/print` | Slice the finished part's 3MF (or STL): `{ slicer, machine, process, filament, plate, orient }`. Answer: `{ slice, minutes, grams, layers, height, bed, warnings, project }`. `409` when it is already being sliced or has no 3MF or STL. |
+| `GET /api/jobs/{id}/print/{slice}` | The sliced job to save: G-code, or with `?kind=project` the slicer's project. `404` with `code: "again"` when it is no longer held. |
+| `POST /api/jobs/{id}/print/send` | `{ slice, printer, start }`: send it to a printer on the network, and start it when `start` is true. Answer: `{ name, started }`. |
+| `POST /api/printers` | Add or change a printer (`printers.js`). Its key is taken, never given back. |
+| `POST /api/printers/{printer}/test` | Try reaching it: `{ says, state }`. |
+| `DELETE /api/printers/{printer}` | Remove it. |
+
+## Fusion add-in and Claude Desktop extension
+
+| Route | What |
+|---|---|
+| `GET /api/fusion/addin` | The Fusion add-in, `Scan2CAD-for-Fusion.zip`, to unpack and add in Fusion. |
+| `GET /api/fusion/parts` | The finished parts the add-in can build: `{ version, parts }`. |
+| `GET /api/fusion/parts/{id}` | One part's build plan: its feature tree as steps. `404` when it is gone, being changed, or has no tree. |
+| `GET /api/mcp/bundle` | `Scan2CAD-Local.mcpb`, the Claude Desktop extension made for this install ([mcp.md](mcp.md#claude-desktop-extension)). |
+
+The add-in (`server/integrations/fusion/Scan2CAD/`) finds the app through the
+same control file and sends the token header.
+
+## Diagnostics
+
+### `GET /api/diagnostics` and `GET /api/jobs/{id}/diagnostics`
+
+A zip for support: the job's record, log and transcript (or the app's alone),
+the app's and engine's logs, versions, hardware and settings, with no API key
+or token in it. `?pictures=0` leaves the AI model's pictures out.
+
+## The window's files
+
+Any path that is not `/api/…` is a file of the window (`server/public/`): `/`
+is `index.html`. HTML pages carry a Content-Security-Policy that lets in only
+what the service serves.

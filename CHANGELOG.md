@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **An API reference.** `docs/api` documents every way to drive the app from
+  outside its window: the MCP server for your own AI agent (each of its 16
+  tools and their inputs), the HTTP service (every route, its body and
+  answer, the event stream, the token), and the `scan2cad` command line
+  (options, JSON output, exit codes). A test keeps it matched to the code:
+  a route, tool, input or option added without its entry fails it.
+
 ## 0.11.5 — 2026-11-27
 
 - **Rounds read as flat strips.** A round face the scan's segmenting cut into

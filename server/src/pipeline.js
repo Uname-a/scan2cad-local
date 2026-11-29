@@ -17,6 +17,7 @@ import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
 import { exportClosed } from './meshout.js'
+import { LOOSER_FACTOR, looserCap, looserTolerance } from './looser.js'
 import { halveSketches, mirrorPart, wholeByMirror } from './mirror.js'
 import { BAR_GAIN, FREEFORM_BELOW, FREEFORM_GAIN, freeformOnto, inPiece, pastFace, pieceWords } from './freeform.js'
 import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
@@ -1026,6 +1027,7 @@ ${resumeNote(resume)}` : opening}`
     outDir,
     base,
     T: tol.T,
+    givenT: tol.why === 'given',
     result,
     call,
     printPdf: (file) => engine.printPdf(file),
@@ -1362,7 +1364,7 @@ export async function runEdit(job, request, ctx) {
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
 }
 
 /**
@@ -1393,7 +1395,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, cad = base, T, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -1570,7 +1572,22 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
   // reached (the score meets the plan's target, and the verdict lists what is
   // still open — said in the report), or not done.
   // A face or a pair further off than ±0.5° (angles.js) keeps the part from "met": the score may still reach its target.
-  const target = result.review?.target
+  let target = result.review?.target
+  // The model's own looser T, where it counts (looser.js): up to 1.5× the run's, the STL watertight.
+  result.judgedAt = null
+  const modelT = result.agent?.finish?.tolerance
+  const looser = inspectOnly ? null : looserTolerance({ T, given: givenT, modelT, stl: result.stl })
+  if (looser?.refused) {
+    result.warnings.push(`Judged at the run's ±${T} mm: ${looser.refused}.`)
+    log(`Judged at ±${T} mm: ${looser.refused}`)
+  } else if (looser) {
+    const again = await tryCall('reverse_body_review', { tolerance: looser.T, picture: false, places: 1, ...(pc ? { bodies: [pc.whole] } : {}) }, { quiet: true })
+    if (again?.json?.target) {
+      target = again.json.target
+      result.judgedAt = { T: looser.T, withinT: again.json.score?.withinT ?? null, modelT: Number(modelT), cut: looser.cut, target }
+      log(`Judged at ±${looser.T} mm, the model's own T${looser.cut ? ` (it chose ±${modelT} mm; held to ${LOOSER_FACTOR}× the run's)` : ''}, the STL watertight: ${result.judgedAt.withinT} % within it`)
+    } else log(`Judged at ±${T} mm: the review at the model's ±${looser.T} mm did not answer`)
+  }
   const reached = Boolean(target && Number(target.got) >= Number(target.target))
   const anglesOff = result.angles?.off > 0
   result.status = isMet(target) && !anglesOff ? 'done' : reached ? 'target_reached' : 'not_done'
@@ -1880,7 +1897,7 @@ function openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps
     `Part: ${job.name}`,
     `Scan file: ${result.scanFile} (opened; ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size ?? '?'} mm)`,
     job.description ? `The user's description of the part (trust it over defaults): ${job.description}` : 'The user gave no description of the part.',
-    job.tolerance ? `The user's tolerance T: ±${job.tolerance} mm.` : `No tolerance given: choose T as the guide says. The pipeline's own estimate was ±${tol.T} mm (${tol.why}).`,
+    job.tolerance ? `The user's tolerance T: ±${job.tolerance} mm.` : `No tolerance given: choose T as the guide says. The pipeline's own estimate was ±${tol.T} mm (${tol.why}). Your T may be looser, but the app judges the part at it only up to ±${looserCap(tol.T)} mm (${LOOSER_FACTOR}× that), and only when the part's STL comes out watertight; else at ±${tol.T} mm.`,
     `Budget: about ${maxSteps} turns.`,
     'Faces within ±0.5° of square, parallel or 30, 45 or 60° to the part’s axes or to each other are meant so (an engineer’s bar): hold them so in the sketches (reverse.sketch.candidates; accept horizontal, vertical, parallel, perpendicular and angle). After you finish, the app snaps any left within ±0.5°, where the part still fits the scan.',
     '',

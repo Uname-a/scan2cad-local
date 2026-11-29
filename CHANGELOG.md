@@ -21,6 +21,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   one end of a loft). Now the first resolution not answered ends the trying,
   the usual STL is kept from a copy with a warning and no 3MF, and an open
   mesh already over 300,000 triangles is not tried finer at all.
+- **The AI model's own tolerance counts a little, for a watertight part.**
+  With no tolerance given, the model chooses its own T from the part's process,
+  and may go looser than the run's (a moulded grip at ±0.25 mm against ±0.1
+  mm); its in-run check graded at that, but the verdict always held the run's T.
+  Now the part is judged at the model's T up to 1.5× the run's (±0.15 mm for
+  ±0.1 mm), and only when its STL comes out watertight; otherwise at the run's
+  T, with a warning saying why. A tolerance you give is never loosened. The
+  model is told so in its brief, and the report says when a part was judged at
+  the model's T.
 
 ## 0.11.6 — 2026-11-29
 

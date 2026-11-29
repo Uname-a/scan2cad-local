@@ -1773,5 +1773,8 @@
   "Hollow sphere R{r}": "Hohlkugel R{r}",
   "Sphere R{r}": "Kugel R{r}",
   "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "Für eine strukturierte oder beschriftete Oberfläche: Erhebungen bis 3 mm Breite werden geglättet, scharfe Kanten um bis zu 0,8 mm verrundet",
-  "texture away": "Textur weg"
+  "texture away": "Textur weg",
+  "Judged at": "Bewertet bei",
+  "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan": "±{T} mm, die eigene Toleranz des Modells (bis {factor}× T gezählt, da die STL wasserdicht ist): {pct} % des Scans",
+  "it chose ±{T} mm": "es wählte ±{T} mm"
 }

@@ -12,6 +12,7 @@ import { elementWords, pairWords } from './angles.js'
 import { flatWords } from './flatpattern.js'
 import { roundWords } from './rounds.js'
 import { translatorFor } from './locale.js'
+import { LOOSER_FACTOR } from './looser.js'
 import { checkWords } from './scancheck.js'
 import { mark } from '../public/i18n.js'
 
@@ -48,7 +49,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     L.push(t('The part was changed after it was built (see "Changed by hand"): the changes outrank the scan, so it is not judged by it. Against the scan it now reads {pct} % within ±{T} mm — {verdict} by the plan\'s measure. "Back to the part as built" returns to the build and its own verdict.', { pct: n(s.withinT, 1), T: n(r.tolerance?.T), verdict: words(r.scanVerdict) }), '')
   }
   if (r.status === 'target_reached') {
-    const g = r.review.target
+    const g = r.judgedAt?.target ?? r.review.target
     const open = [r.angles?.off ? tn(r.angles.off, '{n} angle off by more than ±{deg}° (see "Angles")', '{n} angles off by more than ±{deg}° (see "Angles")', { deg: r.angles.limitDeg }) : null, g.next].filter(Boolean).join('; ') || t('see below')
     L.push(t("The score meets the plan's target — {got} % of the scan within ±{T} mm against {target} % — but the plan's verdict is still open: {open}", { got: n(g.got, 1), T: n(g.tolerance ?? r.tolerance?.T), target: n(g.target, 0), open }), '')
   }
@@ -64,6 +65,9 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   if (cal) L.push(`| ${t('Scanner calibration')} | ${cal.calipers ? t('"{name}" of {date} left out: the caliper readings taken on this part set its scale', { name: cal.name, date: cal.date }) : t('"{name}" of {date} applied to the scan: {factors}, uncertainty ±{u} % (95 %)', { name: cal.name, date: cal.date, factors: cal.words, u: cal.uPct })} |`)
   L.push(`| ${t('Tolerance T')} | ±${n(r.tolerance?.T)} mm (${r.tolerance?.why ?? ''}) |`)
   L.push(`| ${t('Within T')} | ${t('{pct} % of the scan', { pct: n(r.review?.withinT, 1) })}${f?.withinT !== undefined ? ` (${f.tolerance && Number(f.tolerance) !== Number(r.tolerance?.T) ? t('model reported {pct} % within its own ±{T} mm', { pct: n(f.withinT, 1), T: n(f.tolerance) }) : t('model reported {pct} %', { pct: n(f.withinT, 1) })})` : ''} |`)
+  // Judged at the model's own looser T, where it counted (looser.js).
+  const j = r.judgedAt
+  if (j) L.push(`| ${t('Judged at')} | ${t("±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan", { T: n(j.T), factor: LOOSER_FACTOR, pct: n(j.withinT, 1) })}${j.cut ? ` (${t('it chose ±{T} mm', { T: n(j.modelT) })})` : ''} |`)
   // The engineer's two bands (AUDIT Q3), on the deviation readings: the ideal where T was widened past it, and the tolerable.
   const b = r.bands
   if (b) {

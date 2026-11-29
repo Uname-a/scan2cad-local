@@ -1813,5 +1813,8 @@
   "Hollow sphere R{r}": "Esfera hueca R{r}",
   "Sphere R{r}": "Esfera R{r}",
   "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "Para una superficie texturizada o con letras: se alisan los relieves de hasta 3 mm de ancho y las aristas vivas se redondean hasta 0,8 mm",
-  "texture away": "sin textura"
+  "texture away": "sin textura",
+  "Judged at": "Juzgado a",
+  "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan": "±{T} mm, la tolerancia propia del modelo (contada hasta {factor}× T, al ser el STL estanco): {pct} % del escaneo",
+  "it chose ±{T} mm": "eligió ±{T} mm"
 }

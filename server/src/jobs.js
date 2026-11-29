@@ -998,6 +998,8 @@ export class JobStore {
       job.result = {
         withinT: result.review?.withinT ?? null,
         T: result.tolerance?.T ?? null,
+        // Judged at the model's own looser T (looser.js), where it counted.
+        judged: result.judgedAt ? { T: result.judgedAt.T, withinT: result.judgedAt.withinT } : null,
         route: result.route,
         manifold: result.stl?.manifold ?? null,
         warnings: result.warnings.length,
@@ -1012,7 +1014,7 @@ export class JobStore {
       job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
       job.progress = 100
       if (run.pausing) this.log(id, 'It finished before it reached a point to pause at')
-      this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : result.status === 'changed' ? 'changed as asked' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm`)
+      this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : result.status === 'changed' ? 'changed as asked' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm${job.result.judged ? `, judged at the model's ±${job.result.judged.T} mm: ${job.result.judged.withinT ?? '?'} %` : ''}`)
     } catch (err) {
       const cancelled = err?.code === 'cancelled' || abort.signal.aborted
       job.pending = undefined

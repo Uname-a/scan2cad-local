@@ -1733,5 +1733,8 @@
   "Hollow sphere R{r}": "凹球面 R{r}",
   "Sphere R{r}": "球面 R{r}",
   "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "适用于带纹理或文字的表面：宽度不超过 3 mm 的凸起被抹平，锐边最多倒圆 0.8 mm",
-  "texture away": "去除纹理"
+  "texture away": "去除纹理",
+  "Judged at": "判定公差",
+  "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan": "±{T} mm，模型自选的公差（STL 封闭无缺口，最多按 T 的 {factor} 倍计）：扫描的 {pct} %",
+  "it chose ±{T} mm": "模型选的是 ±{T} mm"
 }

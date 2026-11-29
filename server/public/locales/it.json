@@ -1813,5 +1813,8 @@
   "Hollow sphere R{r}": "Sfera cava R{r}",
   "Sphere R{r}": "Sfera R{r}",
   "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "Per una superficie testurizzata o con scritte: i rilievi fino a 3 mm di larghezza vengono levigati, gli spigoli vivi arrotondati fino a 0,8 mm",
-  "texture away": "senza texture"
+  "texture away": "senza texture",
+  "Judged at": "Giudicato a",
+  "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan": "±{T} mm, la tolleranza scelta dal modello (contata fino a {factor}× T, essendo l’STL a tenuta): {pct} % della scansione",
+  "it chose ±{T} mm": "aveva scelto ±{T} mm"
 }

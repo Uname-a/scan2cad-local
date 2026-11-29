@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Banana Scan moved to 2ffe0af:** two changes from ScanRuler 0.11.3
+  (Banana Scan pull request 51). The best fit no longer stops up to a
+  millimetre short on a flat part compared with its CAD, and GLB files, which
+  phone scanning apps share, open as a scan, in colour. The fridge bracket
+  (84.7 % within tolerance) and the bench plate (8 of 8 sizes, 94.8 %) build
+  exactly as before on the built-in route.
+
 ## 0.11.6 — 2026-11-29
 
 - **Loose sheets of scan taken off the surface.** A scan can carry a patch

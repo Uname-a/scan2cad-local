@@ -7,6 +7,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+## 0.11.7 — 2026-11-29
+
 - **Banana Scan moved to e3df7e8: a freeform part's patches no longer fold
   at their corners.** Banana Scan pull request 54. The region layout gave
   some patches a corner whose sides ran straight on, and the patch folded

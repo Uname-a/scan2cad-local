@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Banana Scan moved to a46050a: a freeform part's STL is closed.** Banana
+  Scan pull requests 52 and 53. A patch network's faces, and a fitted
+  surface's, are now made of their own control nets; they used to be
+  refitted by the kernel, which folded them back at their edges, and the
+  mesher drew the folds in slivers. The moulded grip that hit this today
+  exports at the normal resolution in 6 s: 301,408 triangles where it had
+  1,083,353, no open edge where it had 439, and 4,398 edges with three
+  triangles or more where it had 35,362. A freeform body's region no longer
+  reads a negative number of holes. The fridge bracket builds as before on the
+  built-in route (84.7 % within tolerance).
 - **Banana Scan moved to 2ffe0af:** two changes from ScanRuler 0.11.3
   (Banana Scan pull request 51). The best fit no longer stops up to a
   millimetre short on a flat part compared with its CAD, and GLB files, which

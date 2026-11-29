@@ -1771,5 +1771,7 @@
   "Freeform surface, {area} mm²": "Freiformfläche, {area} mm²",
   "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "{pct} % der Punkte des Scans liegen auf einer dieser Flächen; grau auf keiner (Rundungen, Kanten und Streuung).",
   "Hollow sphere R{r}": "Hohlkugel R{r}",
-  "Sphere R{r}": "Kugel R{r}"
+  "Sphere R{r}": "Kugel R{r}",
+  "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "Für eine strukturierte oder beschriftete Oberfläche: Erhebungen bis 3 mm Breite werden geglättet, scharfe Kanten um bis zu 0,8 mm verrundet",
+  "texture away": "Textur weg"
 }

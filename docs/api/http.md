@@ -262,7 +262,7 @@ Prepare the scan before modelling (`prepare.js`):
 | Field | |
 |---|---|
 | `box` | `{ min: [x, y, z], max: [x, y, z] }`: keep only what lies inside (more than 0.1 mm across every way). `null` for none. |
-| `smooth` | `none`, `light` or `medium`. |
+| `smooth` | `none`, `light`, `medium` or `texture` (a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm). |
 | `fillHolesMm` | Fill holes up to this many mm across (0 to 100). |
 | `marks` | What is brushed away (`marks.js`): left out, as it is; `null`, none. |
 | `preview` | `true`: run to the axes check again, in seconds and with no model, to show the scan as it will be modelled. |

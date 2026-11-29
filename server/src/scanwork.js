@@ -124,6 +124,9 @@ export const doubledSkinsApart = (file, opts, { signal } = {}) => once('doubledS
 /** The scan's own scatter inside each box (scanadvice.js localScatter), the points read once off the service's thread: [mm | null]. */
 export const localScatterApart = (file, boxes, opts, { signal } = {}) => (boxes.length ? once('localScatter', { file, boxes, opts }, { signal }) : Promise.resolve([]))
 
+/** The loose sheets of scan over the part's surface in an STL (strays.js strayPieces), read off the service's thread. */
+export const strayPiecesApart = (file, { signal } = {}) => once('strayPieces', { file }, { signal })
+
 /**
  * Each section's scan points against the part's outline (sections.js
  * signedDistances on chainPolygons), off the service's thread, in one
@@ -238,6 +241,12 @@ const WORK = {
   async doubledSkins(st, { file, opts }) {
     const { doubledSkins, readCloudPly } = await import('./scancheck.js')
     return doubledSkins(readCloudPly(file), opts)
+  },
+  async strayPieces(st, { file }) {
+    const fs = await import('node:fs')
+    const { stlCorners } = await import('./verify.js')
+    const { strayPieces } = await import('./strays.js')
+    return strayPieces(stlCorners(fs.readFileSync(file)))
   },
   async localScatter(st, { file, boxes, opts }) {
     const { readCloudPly } = await import('./scancheck.js')

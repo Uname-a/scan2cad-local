@@ -1731,5 +1731,7 @@
   "Freeform surface, {area} mm²": "自由曲面、{area} mm²",
   "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "スキャンの点の {pct} % がこれらの面のいずれかにあります。灰色はどの面にもない点です(丸み、エッジ、ばらつき)。",
   "Hollow sphere R{r}": "凹球面 R{r}",
-  "Sphere R{r}": "球 R{r}"
+  "Sphere R{r}": "球 R{r}",
+  "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "テクスチャや文字のある面向け：幅3 mmまでの凹凸を平滑化し、鋭いエッジは最大0.8 mm丸まります",
+  "texture away": "テクスチャを除去"
 }

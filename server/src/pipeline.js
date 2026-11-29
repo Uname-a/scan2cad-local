@@ -29,7 +29,8 @@ import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
-import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
+import { removeStrays } from './strays.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
@@ -45,7 +46,7 @@ import { dimensionPart } from './dimensions.js'
 import { partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
-import { SMOOTH, boxCuts, boxInRun, describeBox } from './prepare.js'
+import { SMOOTH, boxCuts, boxInRun, describeBox, smoothWords } from './prepare.js'
 import { describeMarked, forgetScanPoints, leaveOutMarked, noteScanPoints, scanPrint } from './marks.js'
 import { checkScan } from './scancheck.js'
 import { describePieces, mergePieces, piecesOf } from './pieces.js'
@@ -567,7 +568,10 @@ async function runJob(job, ctx) {
   stage('inspect', 12)
   const qa = (await call('scan_qa', {})).json
   writeJson(job.dir, 'qa.json', qa)
-  const inspect = (await tryCall('mesh_inspect', {}))?.json ?? null
+  // Specks: pieces under a hundredth of the scan across, as the engine starts its panel. Said each time: a size given to
+  // mesh.remove_islands stays the panel's (strays.js gives one), past this scan to the next opened in the same page.
+  const speck = result.scan?.size > 0 ? { pieceSize: Math.round(result.scan.size * 10) / 1000 } : {}
+  const inspect = (await tryCall('mesh_inspect', speck))?.json ?? null
   if (inspect) writeJson(job.dir, 'inspect.json', inspect)
   result.qa = { noise: qa?.noise, rims: qa?.rims?.count, sheet: sheetMetal(qa), tiltDeg: qa?.thickness?.tiltDeg, notes: qa?.notes }
 
@@ -610,10 +614,24 @@ async function runJob(job, ctx) {
     }
   }
   if (s.pipeline.removeIslands && (inspect?.islands?.islands ?? 0) > 0) {
-    const r = await tryCall('mesh_remove_islands', {})
+    const r = await tryCall('mesh_remove_islands', speck.pieceSize ? { size: speck.pieceSize } : {})
     if (r) {
       edited = true
       result.prep.push({ step: 'removed floating specks', islands: inspect.islands.islands })
+    }
+  }
+  // Loose sheets of scan lying over the surface, too large to be specks (strays.js): read on the scan as it stands, a
+  // piece of the part the scan left apart kept.
+  if (s.pipeline.removeIslands && (inspect?.islands?.pieces ?? 2) > 1) {
+    const strays = await removeStrays({ dir: job.dir, edited, tryCall, read: (file) => strayPiecesApart(file, { signal }), log }).catch((err) => {
+      if (signal?.aborted) throw err
+      log(`Strays: not read (${err.message})`)
+      return null
+    })
+    if (strays) {
+      edited = true
+      const n = strays.strays.length
+      result.prep.push({ step: `removed ${n} loose sheet${n === 1 ? '' : 's'} of scan lying over the surface`, sheets: strays.strays, note: `each within ${strays.near} mm of a surface whole beneath it: a second skin, not part of the part` })
     }
   }
   // The holes to fill: the job's own size (Prepare the scan), else the settings'.
@@ -636,7 +654,7 @@ async function runJob(job, ctx) {
     const r = await tryCall('mesh_smooth', smooth)
     if (r) {
       edited = true
-      result.prep.push({ step: `smoothed the scan (${job.prepare.smooth}: no point moved more than ${smooth.limit} mm)`, note: 'scatter evened out; sharp edges kept as scanned' })
+      result.prep.push(smoothWords(job.prepare.smooth))
     }
   }
   if (edited) await tryCall('mesh_use_edited', {})

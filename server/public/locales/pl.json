@@ -1851,5 +1851,7 @@
   "Freeform surface, {area} mm²": "Powierzchnia swobodna, {area} mm²",
   "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "{pct} % punktów skanu leży na jednej z tych ścian; szare na żadnej (zaokrąglenia, krawędzie i rozrzut).",
   "Hollow sphere R{r}": "Sfera wklęsła R{r}",
-  "Sphere R{r}": "Sfera R{r}"
+  "Sphere R{r}": "Sfera R{r}",
+  "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "Dla powierzchni z fakturą lub napisami: wypukłości do 3 mm szerokości zostają wygładzone, ostre krawędzie zaokrąglone o maksymalnie 0,8 mm",
+  "texture away": "bez faktury"
 }

@@ -1798,5 +1798,7 @@
   "{units}, scaled to mm on opening": "{units}, scaled to mm on opening",
   "~{tps} tokens/s · ~{min} min a part": "~{tps} tokens/s · ~{min} min a part",
   "±{T} mm, the ideal: {pct} %": "±{T} mm, the ideal: {pct} %",
-  "“{text}” at ({at})": "“{text}” at ({at})"
+  "“{text}” at ({at})": "“{text}” at ({at})",
+  "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm",
+  "texture away": "texture away"
 }

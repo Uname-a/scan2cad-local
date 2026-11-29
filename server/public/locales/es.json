@@ -1811,5 +1811,7 @@
   "Freeform surface, {area} mm²": "Superficie de forma libre, {area} mm²",
   "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "El {pct} % de los puntos del escaneo está en una de estas caras; gris en ninguna (redondeos, aristas y dispersión).",
   "Hollow sphere R{r}": "Esfera hueca R{r}",
-  "Sphere R{r}": "Esfera R{r}"
+  "Sphere R{r}": "Esfera R{r}",
+  "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "Para una superficie texturizada o con letras: se alisan los relieves de hasta 3 mm de ancho y las aristas vivas se redondean hasta 0,8 mm",
+  "texture away": "sin textura"
 }

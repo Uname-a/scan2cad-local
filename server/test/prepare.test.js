@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { makePrepare, boxInRun, boxCuts, prepareInRun, describeBox } from '../src/prepare.js'
+import { makePrepare, boxInRun, boxCuts, prepareInRun, describeBox, SMOOTH, smoothWords } from '../src/prepare.js'
 import { frameOf } from '../src/hints.js'
 import { JobStore } from '../src/jobs.js'
 import { omittedOf } from '../src/provenance.js'
@@ -36,6 +36,18 @@ test('the settings are checked', () => {
   assert.throws(() => makePrepare({ smooth: 'lots' }, f), /Smoothing is one of none, light, medium/)
   assert.throws(() => makePrepare({ fillHolesMm: -1 }, f), /0 to 100 mm/)
   assert.deepEqual(makePrepare({}, f), { box: null, smooth: 'none', fillHolesMm: null })
+})
+
+test('smoothing a texture away takes bumps a few millimetres across and lets the edges go, and says so', () => {
+  assert.equal(makePrepare({ smooth: 'texture' }, frameOf(null)).smooth, 'texture')
+  // Kept, a logo's steep sides are edges and the texture stays: the texture level does not keep them.
+  assert.deepEqual(SMOOTH.texture, { keepEdges: false, limit: 0.8, size: 3 })
+  for (const level of ['light', 'medium']) assert.equal(SMOOTH[level].keepEdges, true)
+  const t = smoothWords('texture')
+  assert.match(t.step, /texture away \(bumps up to 3 mm across, no point moved more than 0\.8 mm\)/)
+  assert.match(t.note, /sharp edges rounded off/)
+  assert.deepEqual(smoothWords('light'), { step: 'smoothed the scan (light: no point moved more than 0.05 mm)', note: 'scatter evened out; sharp edges kept as scanned' })
+  assert.equal(smoothWords('none'), null)
 })
 
 test('a box cuts only where its sides fall inside the scan', () => {

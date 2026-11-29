@@ -11,11 +11,34 @@
 
 import { toFile, toRun } from './hints.js'
 
+/** The texture smoothing: bumps up to this across (mm) go, a knurl's or a lettering's strokes… */
+const TEXTURE_SIZE = 3
+/** …and no point moves further than this (mm): a moulded logo stands 0.3 to 0.7 mm. */
+const TEXTURE_LIMIT = 0.8
+
 export const SMOOTH = {
   none: null,
   // mesh_smooth: the scatter evened out, sharp edges kept, no point moved further than limit (mm).
   light: { keepEdges: true, limit: 0.05 },
   medium: { keepEdges: true, limit: 0.15 },
+  // A textured or lettered surface (a grip's stipple, a moulded logo): bumps up to size across taken down to the surface
+  // under them, which the part is drawn without. Edges are not kept: kept, a logo's steep sides are edges and the
+  // texture stays (on the toy grip of 2026-11-29 its worst tenth read as rough as before); so the part's own sharp
+  // edges round off by up to the limit too.
+  texture: { keepEdges: false, limit: TEXTURE_LIMIT, size: TEXTURE_SIZE },
+}
+
+/** What a smoothing did, for the run's preparation steps: { step, note }. */
+export function smoothWords(level) {
+  const s = SMOOTH[level]
+  if (!s) return null
+  if (level === 'texture') {
+    return {
+      step: `smoothed the scan's texture away (bumps up to ${s.size} mm across, no point moved more than ${s.limit} mm)`,
+      note: 'texture and moulded lettering taken down to the surface under them; sharp edges rounded off by up to as much',
+    }
+  }
+  return { step: `smoothed the scan (${level}: no point moved more than ${s.limit} mm)`, note: 'scatter evened out; sharp edges kept as scanned' }
 }
 
 const finite3 = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(Number(x)))
@@ -24,7 +47,7 @@ const round = (v) => v.map((x) => Number(x.toFixed(4)))
 
 /**
  * The prepare settings as the page sends them — { box: { min, max } (the
- * run's axes, mm) or null, smooth: none | light | medium, fillHolesMm } —
+ * run's axes, mm) or null, smooth: none | light | medium | texture, fillHolesMm } —
  * checked and kept: the box as corners in the file's coordinates.
  */
 export function makePrepare(input, frame) {

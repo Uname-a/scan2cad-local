@@ -7,6 +7,27 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Loose sheets of scan taken off the surface.** A scan can carry a patch
+  meshed a little off the part's surface and never joined to it: a toy grip
+  had one 15.5 mm across lying 2 mm over a surface that was whole beneath it.
+  Removing islands took only specks (a hundredth of the part across), so the
+  sheet stayed and every fit near it read a second skin. The repair stage
+  now removes a piece where each of its points has the part's surface within
+  a few millimetres, the part's surface there has no open rim of its own, and
+  such pieces hold under 2 % of the scan. A piece of the part the scan left
+  apart, such as a bore's wall cut off by a rim the scanner missed, has the
+  gap beside it and stays. The specks are now removed at a hundredth of each
+  scan's size, set on every run: before, a size given once stayed in the
+  engine for the scans after it.
+- **Texture smoothed away.** Prepare the scan → Smooth has a fourth level,
+  "texture away", for a textured or lettered surface (a grip's stipple, a
+  moulded logo): bumps up to 3 mm across are taken down to the surface under
+  them, no point moved more than 0.8 mm. The other levels keep sharp edges;
+  this one cannot, since a logo's steep sides read as edges, so the part's
+  own sharp edges round off by up to 0.8 mm too, and the run's preparation
+  steps say so. On the toy grip, the scan's typical roughness over 3 mm
+  halved (0.090 to 0.049 mm).
+
 - **An API reference.** `docs/api` documents every way to drive the app from
   outside its window: the MCP server for your own AI agent (each of its 16
   tools and their inputs), the HTTP service (every route, its body and

@@ -1731,5 +1731,7 @@
   "Freeform surface, {area} mm²": "自由曲面，{area} mm²",
   "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "扫描点中有 {pct} % 位于这些面之一上；灰色表示不在任何面上（圆角、边缘和散点）。",
   "Hollow sphere R{r}": "凹球面 R{r}",
-  "Sphere R{r}": "球面 R{r}"
+  "Sphere R{r}": "球面 R{r}",
+  "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "适用于带纹理或文字的表面：宽度不超过 3 mm 的凸起被抹平，锐边最多倒圆 0.8 mm",
+  "texture away": "去除纹理"
 }

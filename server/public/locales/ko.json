@@ -1731,5 +1731,7 @@
   "Freeform surface, {area} mm²": "자유 곡면, {area} mm²",
   "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "스캔 점의 {pct} %가 이 면들 중 하나에 있습니다. 회색은 어느 면에도 없는 점입니다(라운드, 모서리, 산포).",
   "Hollow sphere R{r}": "오목 구면 R{r}",
-  "Sphere R{r}": "구 R{r}"
+  "Sphere R{r}": "구 R{r}",
+  "For a textured or lettered surface: bumps up to 3 mm across smoothed away, sharp edges rounded off by up to 0.8 mm": "질감이나 글자가 있는 표면용: 폭 3 mm까지의 요철을 매끄럽게 하고, 날카로운 모서리는 최대 0.8 mm까지 둥글게 됩니다",
+  "texture away": "텍스처 제거"
 }

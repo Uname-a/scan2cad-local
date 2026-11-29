@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Banana Scan moved to e3df7e8: a freeform part's patches no longer fold
+  at their corners.** Banana Scan pull request 54. The region layout gave
+  some patches a corner whose sides ran straight on, and the patch folded
+  there; now every corner turns. The moulded grip exports with 593 edges
+  of three triangles or more where it had 4,398, still with no open edge.
+  The fridge bracket builds as before on the built-in route (84.7 % within
+  tolerance).
 - **Banana Scan moved to a46050a: a freeform part's STL is closed.** Banana
   Scan pull requests 52 and 53. A patch network's faces, and a fitted
   surface's, are now made of their own control nets; they used to be

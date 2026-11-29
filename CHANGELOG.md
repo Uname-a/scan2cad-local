@@ -13,6 +13,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   phone scanning apps share, open as a scan, in colour. The fridge bracket
   (84.7 % within tolerance) and the bench plate (8 of 8 sizes, 94.8 %) build
   exactly as before on the built-in route.
+- **A part whose STL the CAD kernel cannot mesh finer no longer fails.** Where
+  the STL came out open, the export tried finer resolutions, and on a face that
+  meshes to slivers the kernel did not answer them in five minutes; each
+  request after waited behind it, and the last failed the whole run, its STEP
+  already written (a scan's 856,000-triangle STL, a quarter of them slivers at
+  one end of a loft). Now the first resolution not answered ends the trying,
+  the usual STL is kept from a copy with a warning and no 3MF, and an open
+  mesh already over 300,000 triangles is not tried finer at all.
 
 ## 0.11.6 — 2026-11-29
 

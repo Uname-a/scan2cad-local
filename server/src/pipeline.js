@@ -1444,8 +1444,11 @@ export async function finishPart({ dir, outDir, base, cad = base, T, result, cal
         }
         // The STL first: where its mesh is open, as fine as it closes at, and the 3MF as fine (meshout.js).
         let resolution = 'normal'
-        if (exportStl) resolution = await exportClosed({ file: stlFile, write: (r) => call('reverse_export_stl', { path: stlFile, resolution: r, ...only(pc?.piece) }), check: checkStlApart, log })
-        if (printing.export3mf) {
+        let stalled = null
+        if (exportStl) ({ resolution, stalled } = await exportClosed({ file: stlFile, write: (r) => call('reverse_export_stl', { path: stlFile, resolution: r, ...only(pc?.piece) }), check: checkStlApart, log }))
+        // A kernel that did not answer works on yet: a 3MF asked for now would wait behind it and fail in turn.
+        if (stalled) result.warnings.push(`The STL's mesh is open, and the CAD kernel did not answer it at the ${stalled} resolution: the STL is the normal one${printing.export3mf ? ', and no 3MF was written' : ''}.`)
+        if (printing.export3mf && !stalled) {
           const f3 = path.join(outDir, `${cad}.3mf`)
           const r3 = await tryCall('reverse_export_stl', { path: f3, format: '3mf', resolution, ...only(pc?.piece) })
           result.threeMf = r3 && fs.existsSync(f3) ? { file: path.basename(f3) } : null

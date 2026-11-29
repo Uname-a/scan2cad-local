@@ -7,6 +7,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+## 0.11.6 — 2026-11-29
+
 - **Loose sheets of scan taken off the surface.** A scan can carry a patch
   meshed a little off the part's surface and never joined to it: a toy grip
   had one 15.5 mm across lying 2 mm over a surface that was whole beneath it.

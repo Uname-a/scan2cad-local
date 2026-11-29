@@ -846,7 +846,7 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   // What the app reads off the scan by itself, for the model to check rather than find (scanFacts); a reading that fails is left out.
   const regionsText = (external || llm) && !resume ? regionsNote(readJsonIf(job.dir, 'regions.json')) : ''
   const factsNote = [(external || llm) && !resume ? scanFactsNote(await scanFacts({ dir: job.dir, bounds, signal }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null)))) : '', regionsText].filter(Boolean).join('\n\n')
-  const seedNote = (external || llm) && !resume && !job.broken && s.pipeline?.seedFromRoute === true ? await seedFromRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir }) : ''
+  const seedNote = (external || llm) && !resume && !job.broken && s.pipeline?.seedFromRoute === true ? await seedFromRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, cadExport: Boolean(qa?.tessellation?.cad) }) : ''
   if (external) {
     route = 'agent'
     const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote })
@@ -958,7 +958,7 @@ ${resumeNote(resume)}` : opening}`
     route = route === 'agent' ? 'agent+profile' : 'profile'
     const told = (result.hints ?? []).filter((h) => h.kind !== 'ignore').length
     if (told) result.warnings.push(`${told} hint${told === 1 ? '' : 's'} on the scan ${told === 1 ? 'is' : 'are'} read by an AI model only: the built-in route used the areas to ignore alone. Set up a model, then run again.`)
-    await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, broken: job.broken })
+    await profileRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, broken: job.broken, cadExport: Boolean(qa?.tessellation?.cad) })
     // A broken part the built-in route made whole by its mirror (mirror.js); else it is as scanned, break and all.
     if (job.broken && !result.profile?.whole)
       result.warnings.push(
@@ -1919,7 +1919,7 @@ const BARS_BELOW = 98
 /** A gear read at its rim alone and fitting worse than this, the profile passed over for it is tried too, %. */
 const RIM_GEAR_BELOW = 95
 
-async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal, dir, broken = null }) {
+async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal, dir, broken = null, cadExport = false }) {
   // How long one outline's fit may take, on an engine that keeps the time (outlinefit.js).
   const limitS = await fitLimitOf(tryCall)
   // How far the part runs along each axis: from the end faces the scanner saw (profile.js), not the extremes of its noise.
@@ -2170,7 +2170,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   const scanHolesOnce = async () => (holesRead ??= await scan.scanHoles())
   const buildLevels = async (a, lo, hi, key = `${a.axis} levels`, stand = null) => {
     const holes = await scanHolesOnce()
-    const { levels, slabs } = await scan.axisLevels(a.i, lo, hi, { holes }, stand)
+    const { levels, slabs } = await scan.axisLevels(a.i, lo, hi, { holes, tol: cadExport ? T : null }, stand)
     if (slabs.length < 2) return
     const pre = key.replace(/ levels$/, '')
     const body = `Body ${key}`
@@ -2183,8 +2183,12 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const sketch = `Sketch ${pre} level ${k + 1}`
       // Cut at the slab's middle; where the fit there crosses itself (a cut
       // grazing a round or a step), a little off it, and only then fitted as it comes.
+      // A CAD export's slab cut off a slope where its middle is on one (a chamfer reaching past it): the outline its upright walls draw.
+      const lean = cadExport ? await scan.leanBins(a.i, slab.lo, slab.hi, {}, stand) : null
+      const cuts = slabCuts(slab, holes, a.i, { lean, margin: T })
+      if (lean && cuts[0] !== slabCuts(slab, holes, a.i)[0]) log(`Levels across ${a.axis.toUpperCase()}${pre === a.axis ? '' : ' of the base'}: slab ${k + 1} cut at ${Math.round((slab.lo + cuts[0] * (slab.hi - slab.lo)) * 100) / 100} mm, off a slope across its middle`)
       let listed = null
-      for (const [i, at] of slabCuts(slab, holes, a.i).entries()) {
+      for (const [i, at] of cuts.entries()) {
         const sec = (await tryCall('section_cut', { across: a.plane, offset: slab.lo + at * (slab.hi - slab.lo), name: `Level ${pre} ${k + 1}${i ? ` (${i + 1})` : ''}` }, { quiet: true }))?.json?.section
         if (shattered(sec)) {
           if (i === 3) log(`Levels across ${a.axis.toUpperCase()}${pre === a.axis ? '' : ' of the base'}: slab ${k + 1} left out, the cut runs along the scan's own scatter (${sec.chains} outlines)`)

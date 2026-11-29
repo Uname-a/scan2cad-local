@@ -153,6 +153,7 @@ async function runPart(api, refFile, { timeout, keepDir, log, jobId = null }) {
     const frame = r.exportFrame === 'scan' ? undefined : (r.frame ?? undefined)
     rec.dims = scoreDims(M, ref, { frame, T })
     if (ref.synthetic) rec.surface = scoreSurface(M, ref, { frame, T })
+    else if (ref.truthMesh) rec.surface = scoreSurface(M, ref, { frame, T, truthMesh: meshFromStl(path.join(dir, ref.truthMesh)) })
   }
   return rec
 }

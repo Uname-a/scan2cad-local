@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { shattered } from '../src/pipeline.js'
-import { SNAP_DEG, axisLevels, profileCombos, slabCuts, snapPicks, snapSummary } from '../src/profile.js'
+import { SNAP_DEG, axisLevels, leanBins, profileCombos, slabCuts, snapPicks, snapSummary } from '../src/profile.js'
 import { snapEdits, snapSketch, snapLog, squareShort } from '../src/snap.js'
 
 const cand = (kind, pieces, off, extra = {}) => ({ kind, pieces, off, unit: 'deg', sigma: null, sigmas: null, constraints: [{ kind, ...(pieces.length === 1 ? { entity: pieces[0] } : { a: pieces[0], b: pieces[1] }) }], ...extra })
@@ -157,6 +157,26 @@ test('the levels of a stacked part: a plinth to 2.15, the plate to 10.25, pegs t
   assert.equal(axisLevels(cloudOf(pts), 2, 0, 15.35, { maxSlabs: 2 }).levels.length, 3)
 })
 
+test('given the tolerance, faces of a small part further apart than it are levels of their own', () => {
+  // A 10.4 mm plate: a tab's underside at 3.71 beside a step at 3.95, a counterbore's floor at 8.25 below a face at 8.39.
+  const pts = []
+  const face = (z, n, x0, x1) => {
+    for (let x = x0; x <= x1; x += 0.25) for (let y = 0; y <= 6; y += 0.25) pts.push([x, y, z, 0, 0, n])
+  }
+  face(0, -1, 0, 20)
+  face(10.4, 1, 0, 14)
+  face(3.95, -1, 0, 8)
+  face(3.71, -1, 10, 14)
+  face(8.39, 1, 15, 20)
+  face(8.25, 1, 10, 11)
+  const round = (l) => l.map((h) => Math.round(h * 100) / 100)
+  assert.deepEqual(round(axisLevels(cloudOf(pts), 2, 0, 10.4, { tol: 0.1 }).levels), [0, 3.71, 3.95, 8.25, 8.39, 10.4])
+  // Without it, as before: faces within 0.5 mm are one level, the stronger kept.
+  assert.deepEqual(round(axisLevels(cloudOf(pts), 2, 0, 10.4).levels), [0, 3.95, 8.39, 10.4])
+  // A wider tolerance takes faces within it as one, as it would a noisy face.
+  assert.deepEqual(round(axisLevels(cloudOf(pts), 2, 0, 10.4, { tol: 0.3 }).levels), [0, 3.95, 8.39, 10.4])
+})
+
 test('a hole drilled across makes no level of its top and bottom; a flat face beside it still does', () => {
   // A block 40 high, a step at 15, and a Ø4 hole along y at z 30, its wall all round.
   const pts = []
@@ -195,6 +215,57 @@ test('a slab is cut clear of the holes drilled across it, and as ever where none
   assert.deepEqual(slabCuts({ lo: 26, hi: 30 }, [hole(28, 4)], 2), [0.5, 0.3, 0.7, 0.5])
   // One down the axis is cut through as ever.
   assert.deepEqual(slabCuts(slab, [{ dir: [0, 0, 1], start: [0, 0, 15], end: [0, 0, 40], radius: 2 }], 2), [0.5, 0.3, 0.7, 0.5])
+})
+
+test('a slab whose middle is on a slope is cut where its walls stand upright', () => {
+  // A slab from 0 to 6: an upright wall to 4.5, a 45° chamfer from there to the top; the middle (3) is upright.
+  const pts = []
+  for (let z = 0; z < 6; z += 0.02) {
+    for (let y = 0; y <= 5; y += 0.25) pts.push(z < 4.5 ? [10, y, z, 1, 0, 0] : [10 - (z - 4.5), y, z, 0.7071, 0, 0.7071])
+  }
+  const slab = { lo: 0, hi: 6 }
+  const lean = leanBins(cloudOf(pts), 2, 0, 6)
+  assert.equal(lean.counts.length, 20)
+  assert.equal(lean.counts.slice(0, 15).reduce((a, b) => a + b, 0), 0)
+  assert.ok(lean.counts.slice(15).every((c) => c > 0))
+  assert.deepEqual(lean.up, lean.counts, 'a chamfer along the top edge faces up')
+  assert.deepEqual(slabCuts(slab, [], 2, { lean }), [0.5, 0.3, 0.7, 0.5], 'upright at the middle: cut there')
+  // A nose: sloped above 2.6 and below 1.2 of a 0–3 slab, upright between; its middle (1.5) is upright, as before.
+  const nose = []
+  for (let z = 0; z < 3; z += 0.01) for (let y = 0; y <= 5; y += 0.25) nose.push(z > 2.6 || z < 1.2 ? [10, y, z, 0.64, 0, z > 2.6 ? 0.77 : -0.77] : [10, y, z, 1, 0, 0])
+  assert.deepEqual(slabCuts({ lo: 0, hi: 3 }, [], 2, { lean: leanBins(cloudOf(nose), 2, 0, 3) }), [0.5, 0.3, 0.7, 0.5])
+  // The same with the slope over the middle: upright only from 0 to 0.3 of a 2 mm slab, the cut goes there, past the
+  // tenth an unsloped cut keeps from the ends but no nearer the end than the margin (0.1 mm).
+  const top = []
+  for (let z = 0; z < 2; z += 0.01) for (let y = 0; y <= 5; y += 0.25) top.push(z > 0.3 ? [10, y, z, 0.64, 0, 0.77] : [10, y, z, 1, 0, 0])
+  const cuts = slabCuts({ lo: 0, hi: 2 }, [], 2, { lean: leanBins(cloudOf(top), 2, 0, 2), margin: 0.1 })
+  assert.equal(cuts[0], cuts[3])
+  assert.ok(cuts[0] * 2 > 0.1 && cuts[0] * 2 < 0.3, `${cuts[0] * 2}`)
+  assert.deepEqual(cuts.slice(1, 3), [0.3, 0.7])
+  // A few leaning points at the middle, under LEAN_FROM, or a slope everywhere: the middle kept.
+  const few = [...pts.filter((p) => p[2] < 4.5), ...Array.from({ length: 10 }, (_, k) => [10, k * 0.1, 3, 0.64, 0, 0.77])]
+  assert.deepEqual(slabCuts(slab, [], 2, { lean: leanBins(cloudOf(few), 2, 0, 6) }), [0.5, 0.3, 0.7, 0.5])
+  const cone = []
+  for (let z = 0; z < 6; z += 0.02) for (let y = 0; y <= 5; y += 0.25) cone.push([10 - z, y, z, 0.7071, 0, 0.7071])
+  assert.deepEqual(slabCuts(slab, [], 2, { lean: leanBins(cloudOf(cone), 2, 0, 6) }), [0.5, 0.3, 0.7, 0.5])
+  // A ramp standing on the slab's upper part, flaring out as it rises (its faces lean down): cut below it, the slab
+  // would lose it — the middle kept. The same slope facing up is a chamfer: cut below it.
+  const ramp = top.map(([x, y, z, nx, ny, nz]) => [x, y, z, nx, ny, -nz])
+  assert.deepEqual(slabCuts({ lo: 0, hi: 2 }, [], 2, { lean: leanBins(cloudOf(ramp), 2, 0, 2), margin: 0.1 }), [0.5, 0.3, 0.7, 0.5])
+  // No lean given (a scan): as ever.
+  assert.deepEqual(slabCuts({ lo: 0, hi: 2 }, [], 2), [0.5, 0.3, 0.7, 0.5])
+})
+
+test('a slab cut off its slope: at the upright height nearest its middle', () => {
+  // The fulcrum's slab from 3.95 to 8.25 (its axis turned over): upright in the first eight twentieths, sloped after.
+  const lean = [0, 0, 0, 0, 0, 0, 0, 0, 17, 32, 45, 372, 157, 34, 37, 40, 45, 45, 46, 65]
+  assert.deepEqual(slabCuts({ lo: 0, hi: 20 }, [], 2, { lean }).map((f) => f * 20), [7.5, 6, 14, 7.5])
+  // Upright only in one twentieth, past the tenth kept from each end but not the margin: there.
+  const one = [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 40, 9, 9, 9, 9, 9, 9, 9, 0, 9]
+  assert.equal(slabCuts({ lo: 0, hi: 20 }, [], 2, { lean: one })[0] * 20, 18.5)
+  // Nothing far less sloped than the middle: the middle kept.
+  const even = [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 40, 30, 30, 30, 30, 30, 30, 30, 30, 30]
+  assert.deepEqual(slabCuts({ lo: 0, hi: 20 }, [], 2, { lean: even }), [0.5, 0.3, 0.7, 0.5])
 })
 
 test('a cut that falls into hundreds of outlines is not fitted; a plate with many holes is', () => {

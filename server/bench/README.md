@@ -28,7 +28,10 @@ scanner's coordinates.
 Real parts: a folder with a scan and a `reference.json` whose sizes were
 measured on the part with calipers, e.g.
 `testdata/own-metroy-fridge-bracket`. A size whose `value` is `null` is
-measured on the model and listed to check, not scored.
+measured on the model and listed to check, not scored. A part given as a CAD
+export's STL (`testdata/fulcrum`, `testdata/m12-charger`) is its own true
+shape: `"truthMesh": "<the STL>"` scores fit, cover and volume against it,
+as for a synthetic part.
 
 ## Running it
 

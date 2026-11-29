@@ -56,6 +56,31 @@ export function scoreDims(M, ref, { frame = FRAME0, T = 0.1 } = {}) {
   })
 }
 
+/**
+ * A model against a true mesh (a real part whose CAD export is known: the
+ * reference's truthMesh, in the scan file's coordinates). Fit as for a
+ * synthetic part; cover is the share of the true surface the model has
+ * within T, all of it counted as seen.
+ */
+function scoreAgainstMesh(M, truth, { frame, T, samples }) {
+  const reach = Math.max(1, 4 * T)
+  const toTruth = distanceTo(truth, reach)
+  const { points } = sampleMesh(M, samples, rng(99))
+  const off = points.map((p) => toTruth(toFile(p, frame)))
+  const near = distanceTo(M, reach)
+  const cover = sampleMesh(truth, samples, rng(98)).points.map((p) => near(toRun(p, frame)))
+  const sorted = [...off].sort((a, b) => a - b)
+  const volume = Math.abs(meshVolume(M))
+  const tv = Math.abs(meshVolume(truth)) * (frame.mmPerUnit ?? 1) ** 3
+  return {
+    T,
+    fit: round(share(off, T)),
+    fitP95: round(Math.min(sorted[Math.floor(0.95 * (sorted.length - 1))] ?? 0, 99)),
+    cover: { seen: round(share(cover, T)) },
+    volume: { model: round(volume, 1), truth: round(tv, 1), error: round((volume - tv) / tv) },
+  }
+}
+
 const round = (x, d = 4) => Number(x.toFixed(d))
 const share = (xs, T) => (xs.length ? xs.filter((x) => x <= T).length / xs.length : null)
 
@@ -66,7 +91,8 @@ const share = (xs, T) => (xs.length ? xs.filter((x) => x <= T).length / xs.lengt
  * the model, where the scanner saw it, where it did not, and broken off;
  * the volume against the true volume.
  */
-export function scoreSurface(M, ref, { frame = FRAME0, T = 0.1, samples = 20000 } = {}) {
+export function scoreSurface(M, ref, { frame = FRAME0, T = 0.1, samples = 20000, truthMesh = null } = {}) {
+  if (truthMesh) return scoreAgainstMesh(M, truthMesh, { frame, T, samples })
   const def = PARTS[ref.synthetic]
   if (!def) return null
   const reach = Math.max(1, 4 * T)

@@ -557,31 +557,117 @@ function onHoleWall({ dir, start, end, radius }, p, n, { margin = 1 } = {}) {
 }
 
 /**
+ * How many of the scan's points lean across an axis at each height of a slab — a chamfer's, a countersink's, a
+ * sloped face's: the share of their normal along the axis between lean[0] and lean[1] — in bins of equal height from
+ * lo to hi: { counts, up }, up those of them facing up the axis. Upright walls and the flat faces at the slab's ends
+ * lean by neither. cloud as for axisLevels.
+ */
+export function leanBins(cloud, axis, lo, hi, { bins = 20, lean = [0.3, 0.94] } = {}) {
+  const counts = new Array(bins).fill(0)
+  const up = new Array(bins).fill(0)
+  const span = hi - lo
+  if (!cloud?.count || !(span > 0)) return { counts, up }
+  const P = cloud.positions
+  const N = cloud.normals
+  for (let k = 0; k < cloud.count; k++) {
+    const h = P[3 * k + axis]
+    if (h < lo || h >= hi) continue
+    const n = N[3 * k + axis]
+    const m = Math.abs(n)
+    if (m < lean[0] || m > lean[1]) continue
+    const b = Math.min(bins - 1, Math.floor(((h - lo) / span) * bins))
+    counts[b]++
+    if (n > 0) up[b]++
+  }
+  return { counts, up }
+}
+
+/**
+ * A cut on a slope moves only when this many points lean there, the height taken has at most LEAN_SHARE of them, and
+ * at most SHRINK_SHARE of those leaning between the two face the way it moves: a face that does is one the outline
+ * draws in from as the cut goes — a ramp, a hook flaring out — and cut past it the slab would lose it.
+ */
+const LEAN_FROM = 20
+const LEAN_SHARE = 0.25
+const SHRINK_SHARE = 0.1
+
+/**
  * Where across an axis to cut a slab, shares of the way from lo to hi, in the order to try: its middle, and a little
  * off it. Where a hole drilled across runs through the middle, the cut would split the outline in two there, and the
  * slab be a channel from end to end; then the middle of the slab's longest part clear of such holes comes first. A
  * slab with no clear part is cut as any other.
+ * lean: leanBins over the slab. Where the first cut falls on a slope — a chamfer along an edge reaching past the
+ * slab's middle, a nose sloped above and below — its outline is the slope's, pulled in from the wall, and a chamfer
+ * read after takes material off, never puts it back: the cut is moved to the height in the slab (clear of the holes,
+ * margin mm in from each end) where the fewest points lean, upright walls only, and the chamfers are read on the
+ * edges it leaves. Moved only where the slope is plain there (LEAN_FROM points), that height has far fewer, and the
+ * slopes between face away from it — a chamfer's do, the outline growing toward the upright wall; a ramp standing
+ * on the upper part of a slab faces the other way, and a cut below it would leave it out (the M12 charger's). The
+ * route gives lean for a CAD export only: a scan's normals scatter, and a hole's wall across the slab leans too.
  */
-export function slabCuts({ lo, hi }, holes = [], axis, { edge = 0.1, clear = 0.2, least = 0.5 } = {}) {
+export function slabCuts(slab, holes = [], axis, opts = {}) {
+  const { cuts, upright } = cutsOf(slab, holes, axis, opts)
+  return upright === null ? cuts : [upright, cuts[1], cuts[2], upright]
+}
+
+function cutsOf({ lo, hi }, holes, axis, { edge = 0.1, clear = 0.2, least = 0.5, lean = null, margin = 0.1 } = {}) {
   const usual = [0.5, 0.3, 0.7, 0.5]
   const span = hi - lo
-  if (!(span > 0)) return usual
+  if (!(span > 0)) return { cuts: usual, upright: null }
   const taken = holesAcross(holes, axis)
     .map((h) => [Math.min(h.start[axis], h.end[axis]) - h.radius - clear, Math.max(h.start[axis], h.end[axis]) + h.radius + clear])
     .sort((a, b) => a[0] - b[0])
   const mid = (lo + hi) / 2
-  if (!taken.some(([a, b]) => mid > a && mid < b)) return usual
-  let best = null
-  let from = lo + edge * span
-  const to = hi - edge * span
-  for (const [a, b] of [...taken, [to, to]]) {
-    const end = Math.min(a, to)
-    if (end - from > (best ? best[1] - best[0] : 0)) best = [from, end]
-    from = Math.max(from, b)
+  let cuts = usual
+  // Off a slope, a cut may come as near an end as margin (mm, the run's T): a chamfer can leave a slab little upright wall.
+  const near = Math.min(edge, Math.max(margin / span, 0.5 / ((lean?.counts ?? lean)?.length || 1)))
+  let room = [near, 1 - near]
+  if (taken.some(([a, b]) => mid > a && mid < b)) {
+    let best = null
+    let from = lo + edge * span
+    const to = hi - edge * span
+    for (const [a, b] of [...taken, [to, to]]) {
+      const end = Math.min(a, to)
+      if (end - from > (best ? best[1] - best[0] : 0)) best = [from, end]
+      from = Math.max(from, b)
+    }
+    if (best && best[1] - best[0] >= least) {
+      const at = (f) => (best[0] + f * (best[1] - best[0]) - lo) / span
+      cuts = [at(0.5), at(0.3), at(0.7), at(0.5)]
+      room = [at(0), at(1)]
+    }
   }
-  if (!best || best[1] - best[0] < least) return usual
-  const at = (f) => (best[0] + f * (best[1] - best[0]) - lo) / span
-  return [at(0.5), at(0.3), at(0.7), at(0.5)]
+  return { cuts, upright: (lean?.counts ?? lean)?.length ? offSlope(lean, cuts[0], room) : null }
+}
+
+/**
+ * The share of a slab to cut at instead of first, off its slope (cutsOf): of the heights where fewest points lean,
+ * the nearest the first cut; null to keep it. lean: leanBins' { counts, up }, or the counts alone (no faces' way known).
+ */
+function offSlope(lean, first, [from, to]) {
+  const counts = lean.counts ?? lean
+  const n = counts.length
+  const at = Math.min(n - 1, Math.max(0, Math.floor(first * n)))
+  const here = counts[at]
+  if (here < LEAN_FROM) return null
+  let best = null
+  for (let b = 0; b < n; b++) {
+    const c = (b + 0.5) / n
+    if (c < from || c > to) continue
+    if (best === null || counts[b] < counts[best] || (counts[b] === counts[best] && Math.abs(c - first) < Math.abs((best + 0.5) / n - first))) best = b
+  }
+  if (best === null || counts[best] > LEAN_SHARE * here) return null
+  if (lean.up) {
+    // The leaning points between the first cut and this one, and those facing the way the cut moves.
+    let all = 0
+    let toward = 0
+    for (let b = Math.min(at, best); b <= Math.max(at, best); b++) {
+      all += counts[b]
+      toward += best > at ? lean.up[b] : counts[b] - lean.up[b]
+    }
+    if (toward > SHRINK_SHARE * all) return null
+  }
+  return (best + 0.5) / n
 }
 
 /**
@@ -597,12 +683,22 @@ export function slabCuts({ lo, hi }, holes = [], axis, { edge = 0.1, clear = 0.2
  * holes: round holes read off the scan (scanholes.js), whose walls are no
  * level: the top and bottom of one drilled across the axis face along it, as a
  * flat face does, and a slab cut there is a square channel where the hole is.
+ * tol: the run's tolerance T, given for a CAD export only (its faces lie
+ * exactly at their heights, with no scatter to merge): two faces further
+ * apart than it are two levels however near (made one, the weaker would be
+ * off by more than T) — a tab's underside 0.24 mm below a step, a
+ * counterbore's floor 0.14 mm below a face beside it. On a scan, nearby
+ * levels are as often one face's scatter, a thread's flanks or a gear's
+ * teeth: there they stay one. The ends' margin stays minSlab either way.
  * cloud: { positions, normals, count } in the run's axes. Returns
  * { levels: [lo, …, hi], slabs: [{ lo, hi, mid }] }.
  */
-export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, join = 0.2, minShare = 0.003, minPoints = 20, minSlab = null, maxSlabs = 8, holes = [] } = {}) {
+export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, join = 0.2, minShare = 0.003, minPoints = 20, minSlab = null, maxSlabs = 8, holes = [], tol = null } = {}) {
   const span = hi - lo
   minSlab ??= Math.max(0.5, 0.02 * span)
+  // Levels nearer than this are one; faces' heights further apart than join are two faces.
+  const minGap = tol > 0 ? Math.min(minSlab, Math.max(tol, 2 * bin)) : minSlab
+  if (tol > 0) join = Math.min(join, Math.max(tol, bin))
   const heights = []
   const across = holesAcross(holes, axis)
   if (cloud?.count && span > 0) {
@@ -633,7 +729,7 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
   if (cloud?.count) for (let k = 0; k < cloud.count; k++) if (Math.abs(cloud.normals[3 * k + axis]) >= facing) total++
   let kept = faces.filter((f) => f.at > lo + minSlab && f.at < hi - minSlab && f.n >= minPoints && f.n >= minShare * total).sort((a, b) => b.n - a.n)
   const levels = []
-  for (const f of kept) if (levels.every((l) => Math.abs(l.at - f.at) >= minSlab)) levels.push(f)
+  for (const f of kept) if (levels.every((l) => Math.abs(l.at - f.at) >= minGap)) levels.push(f)
   kept = levels.slice(0, Math.max(0, maxSlabs - 1)).sort((a, b) => a.at - b.at)
   const at = [lo, ...kept.map((f) => f.at), hi]
   return { levels: at, slabs: at.slice(1).map((h, i) => ({ lo: at[i], hi: h, mid: (at[i] + h) / 2 })) }

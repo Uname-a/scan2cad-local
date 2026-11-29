@@ -13,6 +13,29 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   answer, the event stream, the token), and the `scan2cad` command line
   (options, JSON output, exit codes). A test keeps it matched to the code:
   a route, tool, input or option added without its entry fails it.
+- **A CAD export's close levels kept apart.** On an STL exported from CAD,
+  whose faces lie exactly at their heights, the built-in route now reads two
+  flat faces more than the tolerance apart as two levels, however near: a
+  small lever's tab underside 0.24 mm below a step, a counterbore's floor
+  0.14 mm below the face beside it were each merged into the other before.
+  On that part (19 × 36 × 10 mm) the model went from 96.6 to 98.3 % of its
+  surface within ±0.1 mm of the true shape, every size within tolerance (7 of
+  8 before; the tab was 0.25 mm thin). Scans read their levels as before.
+- **A CAD export's slab cut off its slope.** Each slab of a stacked part is
+  drawn from a cut through it, at its middle. Where a chamfer reaches past
+  the middle, the outline there is the slope's, pulled in from the wall, and
+  the chamfer read after only takes material off. On a CAD export the cut
+  now moves to the height in the slab where its walls stand upright, and the
+  chamfers are read on the edges that leaves. It moves only past slopes
+  facing away from that height: a ramp on a slab's upper part faces the
+  other way, and a cut below it would leave the ramp out. On the same
+  lever, its nose (sloped above and below) came within 0.26 mm of the true
+  shape (0.76 mm before), the part 99.1 % within ±0.1 mm. That build takes
+  about 21 minutes against 10 before, as the engine's fit at the new height
+  breaks the tab's rounds into short lines. Scans are cut as before.
+- **The bench scores a CAD export against itself.** A reference may name its
+  STL as `truthMesh`: fit, cover and volume are then scored against that true
+  shape, as for a synthetic part.
 
 ## 0.11.5 — 2026-11-27
 

@@ -167,7 +167,7 @@ export function strayPieces(corners) {
  */
 export async function removeStrays({ dir, edited, tryCall, read, log = () => {} }) {
   const file = path.join(dir, 'strays-scan.stl')
-  let found = null
+  let found
   try {
     const out = edited ? await tryCall('mesh_export', { part: 'edited', path: file }, { quiet: true }) : await tryCall('export_stl', { path: file }, { quiet: true })
     if (!out || !fs.existsSync(file)) return null

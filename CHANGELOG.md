@@ -30,9 +30,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   facing away from that height: a ramp on a slab's upper part faces the
   other way, and a cut below it would leave the ramp out. On the same
   lever, its nose (sloped above and below) came within 0.26 mm of the true
-  shape (0.76 mm before), the part 99.1 % within ±0.1 mm. That build takes
-  about 21 minutes against 10 before, as the engine's fit at the new height
-  breaks the tab's rounds into short lines. Scans are cut as before.
+  shape (0.76 mm before). Scans are cut as before.
+- **A CAD export's outlines fitted to a third of the tolerance.** Its cut
+  lies exactly on its facets, so the fit, left to judge by the points' own
+  scatter, took a round's facets for an arc at one height and for dozens of
+  short lines a millimetre away, or crossed itself: the lever's slab came out
+  in 23 pieces or 189. Fitted to T/3, every height gives the same clean
+  outline in about a second, and the lever builds in 5½ minutes (21 before),
+  99.4 % within ±0.1 mm. A slab whose outline so fitted makes no face (the
+  M12 charger's round pegs, each two arcs 0.02 mm apart) is fitted again as
+  before; that part builds as it did.
 - **The bench scores a CAD export against itself.** A reference may name its
   STL as `truthMesh`: fit, cover and volume are then scored against that true
   shape, as for a synthetic part.

@@ -1957,7 +1957,13 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // A body read against the scan: its share within ±T and its RMS, from the comparison alone (profile.js) —
   // a full review adds a volume comparison of a minute or two on a large scan, kept for the part as finished.
   const scoreOf = async (body, opts) => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [body], detail: 'score' }, opts))?.json) ?? { withinT: -1, rms: Infinity }
-  const FIT = { chains: 'all', closeGaps: 0.5, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } }
+  // A CAD export's cut lies exactly on its facets: left to the chain's own scatter (nil), the fit's tolerance would take
+  // a round's facets for lines or not, as the cut happens to cross the mesh — the fulcrum's slab, cut a millimetre apart,
+  // came out in 23 pieces or 189, or crossing itself. A third of T: every round an arc, every piece well within T. A
+  // slab whose outline so fitted makes no face (a round peg in two arcs, their centres 0.02 mm apart: the M12's) is
+  // fitted again plain.
+  const FIT_PLAIN = { chains: 'all', closeGaps: 0.5, accept: { sigmas: 2, kinds: ['tangent', 'horizontal', 'vertical'] } }
+  const FIT = { ...FIT_PLAIN, ...(cadExport ? { tolerance: Math.round((T / 3) * 1000) / 1000 } : {}) }
   // Each profile's faces snapped to the part's axes, square, parallel or at a
   // standard angle to each other, within ±0.5°, before anything is built on
   // it — each snap kept while the outline stays within T of where the scan
@@ -1973,7 +1979,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // A sketch fitted to every chain of a section, closed where a side was not scanned, snapped; its listing after.
   const fitProfile = async (name, secId, opts = {}) => {
     // A fit whose chain crosses itself is refused accept: fitted again without it, as fitted, unless the caller tries another cut first.
-    const { made, late } = await fitOutline({ tryCall, feature: { kind: 'sketch', name, plane: { kind: 'section', id: secId } }, fit: opts.chains ? { chains: opts.chains, accept: FIT.accept } : FIT, limitS, strict: opts.strict, quiet: opts.quiet })
+    const { made, late } = await fitOutline({ tryCall, feature: { kind: 'sketch', name, plane: { kind: 'section', id: secId } }, fit: opts.chains ? { chains: opts.chains, accept: FIT.accept, ...(FIT.tolerance && !opts.plain ? { tolerance: FIT.tolerance } : {}) } : opts.plain ? FIT_PLAIN : FIT, limitS, strict: opts.strict, quiet: opts.quiet })
     if (late) opts.late?.()
     if (!made) return null
     await closeSketch(name, extentOn)
@@ -2188,6 +2194,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const cuts = slabCuts(slab, holes, a.i, { lean, margin: T })
       if (lean && cuts[0] !== slabCuts(slab, holes, a.i)[0]) log(`Levels across ${a.axis.toUpperCase()}${pre === a.axis ? '' : ' of the base'}: slab ${k + 1} cut at ${Math.round((slab.lo + cuts[0] * (slab.hi - slab.lo)) * 100) / 100} mm, off a slope across its middle`)
       let listed = null
+      let fittedOn = null
       for (const [i, at] of cuts.entries()) {
         const sec = (await tryCall('section_cut', { across: a.plane, offset: slab.lo + at * (slab.hi - slab.lo), name: `Level ${pre} ${k + 1}${i ? ` (${i + 1})` : ''}` }, { quiet: true }))?.json?.section
         if (shattered(sec)) {
@@ -2196,35 +2203,48 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
         }
         const was = late
         listed = sec?.id ? await fitProfile(sketch, sec.id, { quiet: true, strict: i < 3, late: () => late++ }) : null
+        if (listed) fittedOn = { id: sec.id, strict: i < 3 }
         if (late > was) log(`Levels across ${a.axis.toUpperCase()}${pre === a.axis ? '' : ' of the base'}: slab ${k + 1} left out, its outline was not fitted in time (${sec.chains ?? '?'} outlines)`)
         if (listed || late > was) break
       }
       if (!listed) continue
+      const name = `Body ${pre} level ${k + 1}`
       // Slivers a fit leaves where it crosses itself, under 2 mm², are no part of the slab: fused, they wreck the join.
       // No share of the largest: a slab's small region is a column under a plate as often as a speck — the M12's
       // connector, 25 mm² beside 2,831 mm², left out cut the connector off the part, a solid of its own.
       const inside = stand ? inPiece(stand) : null
-      const of = listed.frame
-      const solid = solidRegions(inside && of ? (listed.regions ?? []).filter((r) => !inside([0, 1, 2].map((k) => (k === a.i ? slab.mid : of.origin[k] + r.inside[0] * of.basisU[k] + r.inside[1] * of.basisV[k])))) : listed.regions, { minArea: 2, minShare: 0 })
-      if (inside && !solid.length) {
-        await takeOff([sketch])
-        continue
+      const extrudeSlab = async () => {
+        const of = listed.frame
+        const solid = solidRegions(inside && of ? (listed.regions ?? []).filter((r) => !inside([0, 1, 2].map((k) => (k === a.i ? slab.mid : of.origin[k] + r.inside[0] * of.basisU[k] + r.inside[1] * of.basisV[k])))) : listed.regions, { minArea: 2, minShare: 0 })
+        if (inside && !solid.length) {
+          await takeOff([sketch])
+          return { left: true }
+        }
+        // Each slab a body of its own (a slab of two bosses is two solids), joined below in one boolean.
+        // From the slab's lower level to its upper, wherever between them it was cut (profile.js slabExtent).
+        const o = listed.frame ? listed.frame.origin[a.i] : slab.mid
+        const sg = Math.sign(listed.frame?.normal?.[a.i] ?? 1) || 1
+        const extent = slabExtent({ lo: slab.lo, hi: slab.hi, o, sg })
+        // The regions by a point inside each: the sketch dimensioned later takes the same ones again.
+        const regions = solid.length ? regionPicks(listed.regions, solid) : 'all'
+        const ex = listed.regions?.length ? await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name, sketchId: sketch, regions, extent, op: 'new' }, detail: 'none' }, { quiet: true }) : null
+        if (!ex || (ex.json?.status ?? 'ok') !== 'ok' || !Number.isFinite(ex.json?.id)) {
+          await takeOff([sketch, ...(ex ? [name] : [])])
+          return null
+        }
+        return { id: ex.json.id, o, sg }
       }
-      const name = `Body ${pre} level ${k + 1}`
-      // Each slab a body of its own (a slab of two bosses is two solids), joined below in one boolean.
-      // From the slab's lower level to its upper, wherever between them it was cut (profile.js slabExtent).
-      const o = listed.frame ? listed.frame.origin[a.i] : slab.mid
-      const sg = Math.sign(listed.frame?.normal?.[a.i] ?? 1) || 1
-      const extent = slabExtent({ lo: slab.lo, hi: slab.hi, o, sg })
-      // The regions by a point inside each: the sketch dimensioned later takes the same ones again.
-      const regions = solid.length ? regionPicks(listed.regions, solid) : 'all'
-      const ex = listed.regions?.length ? await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name, sketchId: sketch, regions, extent, op: 'new' }, detail: 'none' }, { quiet: true }) : null
-      if (!ex || (ex.json?.status ?? 'ok') !== 'ok' || !Number.isFinite(ex.json?.id)) {
-        await takeOff([sketch, ...(ex ? [name] : [])])
-        continue
+      let ex = await extrudeSlab()
+      // A CAD export's outline fitted to a third of T that makes no face: fitted again plain, at the same cut.
+      if (!ex && FIT.tolerance && fittedOn) {
+        listed = await fitProfile(sketch, fittedOn.id, { quiet: true, strict: fittedOn.strict, plain: true })
+        ex = listed ? await extrudeSlab() : null
+        if (ex) log(`Levels across ${a.axis.toUpperCase()}${pre === a.axis ? '' : ' of the base'}: slab ${k + 1}: its outline fitted to a third of ±${T} mm made no face, so it was fitted again as before`)
       }
+      if (!ex || ex.left) continue
+      const { o, sg } = ex
       made.push(sketch, name)
-      built.push({ feature: name, id: ex.json.id, sketch, level: k + 1, value: slab.hi - slab.lo, lo: slab.lo, hi: slab.hi, o, sg })
+      built.push({ feature: name, id: ex.id, sketch, level: k + 1, value: slab.hi - slab.lo, lo: slab.lo, hi: slab.hi, o, sg })
     }
     if (late >= LATE_MOST) {
       log(`Levels across ${a.axis.toUpperCase()}${pre === a.axis ? '' : ' of the base'}: given up, ${late} outlines were not fitted in time`)

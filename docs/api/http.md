@@ -547,11 +547,25 @@ or `400` with `{ ok: false, code, error }`.
 
 ### `POST /api/engine/stop`
 
-Stop the engine. The next job starts it again.
+Stop the engine. The next job starts it again. `409` while a part is being
+built: wait for it, or cancel it, first.
 
 ### `GET /api/engine/log`
 
 The engine's last 300 log lines: `{ lines: [{ t, msg }] }`.
+
+### `GET /api/engine-update`
+
+The engine that runs and any update waiting:
+`{ running: { which, commit, date, signed, source }, status, pending, last, canUseBundled, waitingFor }`.
+`which` is `bundled` or `installed`; `signed` is the key that signed an
+installed engine, `bundled`, or null. An update package is installed by the
+desktop app alone (Settings → Updates), never over HTTP.
+
+### `POST /api/engine-update/use-bundled`
+
+Go back to the engine built into the app, switched to once nothing uses the
+engine. Answer: the same as `GET /api/engine-update`.
 
 ### `POST /api/app/quit`
 

@@ -542,6 +542,10 @@ export function holePatternPlan({ name, tag, layout }) {
  * pattern) and "<name> cut". Returns { features, elements } or null where the engine refused a step — the
  * caller takes back what was made.
  */
+// A tool's end rounded away from the part, never into it: rounded to the nearest, a through hole's tool stopped 8 nm
+// short of a 6.040615 mm plate's faces and each hole was sealed in by a skin (AUDIT-2026-11-30 V1).
+const outward = (v, side) => (side < 0 ? Math.floor(v * 1e4) : Math.ceil(v * 1e4)) / 1e4 + 0
+
 export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
   const elements = []
   const construct = async (args) => {
@@ -568,7 +572,7 @@ export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
   const features = [`${name} hole`, `${name} tool`, name, `${name} cut`]
   const sketch = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: features[0], plane: { kind: 'plane', id: plane }, sketch: { entities: [{ kind: 'circle', c, r: Number(hole.r.toFixed(4)) }], infer: false } }, detail: 'none' }, { quiet: true })
   if (!built(sketch)) return null
-  const tool = await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name: features[1], sketchId: features[0], regions: 'largest', extent: { kind: 'distance', from: Number(from.toFixed(4)), to: Number(to.toFixed(4)) }, op: 'new' }, detail: 'none' }, { quiet: true })
+  const tool = await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name: features[1], sketchId: features[0], regions: 'largest', extent: { kind: 'distance', from: outward(from, -1), to: outward(to, 1) }, op: 'new' }, detail: 'none' }, { quiet: true })
   if (!built(tool)) return null
   const axis = layout.mode === 'circular' ? await line(layout.center, hole.dir, 'axis') : await line(hole.at, layout.dir, 'direction')
   const axis2 = layout.count2 > 1 ? await line(hole.at, layout.dir2, 'second direction') : null
@@ -679,6 +683,12 @@ export function drilledPatternItems({ tryCall, holes, drilled, margin = 0.6, tol
  * fits before), taken back to a checkpoint otherwise; its count and spacing given parameters
  * (patternParameters). Returns { made: [{ name, from, words, count, withinT }], parameters: [names] }.
  */
+/** How many hollows the visible bodies have sealed inside them (reverse_body_check), 0 where it does not answer. */
+async function hollows(tryCall) {
+  const bodies = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []
+  return bodies.reduce((n, b) => n + (Number(b.voids) || 0), 0)
+}
+
 export async function holePatternFeatures({ tryCall, body, items, T, withinT, score, log = () => {} }) {
   const made = []
   const parameters = []
@@ -692,9 +702,12 @@ export async function holePatternFeatures({ tryCall, body, items, T, withinT, sc
     const placed = { ...layout, ...(layout.center ? { center: world(layout.center) } : {}), ...(layout.dir ? { dir: dirOf(layout.dir) } : {}), ...(layout.dir2 ? { dir2: dirOf(layout.dir2) } : {}) }
     const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
     if (!mark) break
+    const sealedBefore = await hollows(tryCall)
     const b = (await it.remove()) ? await buildHolePattern({ tryCall, body, name, hole: { at: world(layout.first), dir: it.frame.normal, from: it.span[0], to: it.span[1], r: it.r }, layout: placed }) : null
     const after = b ? await score() : -1
-    if (b && after >= withinT - 0.1) {
+    // A pattern that seals a hollow inside the part is taken back, whatever its score (AUDIT-2026-11-30 V1).
+    const sealed = b ? (await hollows(tryCall)) > sealedBefore : false
+    if (b && !sealed && after >= withinT - 0.1) {
       withinT = Math.max(withinT, after)
       made.push({ name, from: it.from, words: it.words, count: it.pattern.count, withinT: after })
       const params = await patternParameters({ tryCall, plan: holePatternPlan({ name, tag, layout }), log })
@@ -702,7 +715,7 @@ export async function holePatternFeatures({ tryCall, body, items, T, withinT, sc
       log(`${name}: ${it.words} — one hole and a pattern feature${params.length ? `, its numbers the parameters ${params.join(', ')}` : ''} (${after}% within ±${T} mm)`)
     } else {
       await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
-      log(`${it.words}: left as ${it.from === 'the holes drilled' ? 'holes of their own' : `circles in ${it.from}`} — ${b ? `as a pattern feature the part came out further from the scan (${after}% against ${withinT}%)` : 'the engine would not build it as a pattern feature'}`)
+      log(`${it.words}: left as ${it.from === 'the holes drilled' ? 'holes of their own' : `circles in ${it.from}`} — ${sealed ? 'as a pattern feature its holes came out sealed inside the part' : b ? `as a pattern feature the part came out further from the scan (${after}% against ${withinT}%)` : 'the engine would not build it as a pattern feature'}`)
     }
   }
   return { made, parameters }

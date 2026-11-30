@@ -292,6 +292,8 @@ export function sourceOf(dir) {
  * (not newer than the bundled engine, which would be chosen over it).
  */
 export async function installPackage({ file, keys, enginesDir, appVersion, bundled = null, allowUnsigned = false, now = () => new Date() }) {
+  // Its size before it is read: a huge file is refused, not read whole into memory (AUDIT-2026-11-30 S2).
+  if (fs.statSync(file).size > MAX_PACKED) refuse('format', 'The file is too large to be an engine package.')
   const bytes = fs.readFileSync(file)
   const { payload, signer, body, offsets } = await readPackage(bytes, keys)
   const about = { commit: payload.commit, date: payload.date, minApp: payload.minApp, signed: signer?.slot ?? null }

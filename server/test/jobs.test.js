@@ -246,3 +246,63 @@ test('a change tried first leaves the part as it stood, its effect kept beside i
   assert.equal(s.get(job.id).result.withinT, 83.5)
   assert.deepEqual(calls.map((c) => [c.kind, c.request?.preview === true]), [['run', false], ['edit', true], ['edit', false]])
 })
+
+test('the month spent with a local model first: no paid second opinion or fallback, and the limit is not 0 (AUDIT-2026-11-30 M2)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-jobs-'))
+  const { recordSpend } = await import('../src/cost.js')
+  recordSpend(dir, { id: 'earlier', usage: { cost: 5, costKnown: true } })
+  const base = {
+    pipeline: { useLlm: true },
+    llm: { provider: 'local', model: 'qwen', maxCostUsd: 5, maxMonthUsd: 5 },
+    reviewer: { enabled: true, provider: 'openrouter', model: 'm' },
+    fallback: { enabled: true, provider: 'openrouter', model: 'm', cloudOk: true },
+  }
+  const monthly = { get: () => base, baseUrlFor: (p) => (p === 'openrouter' ? 'https://openrouter.ai/api/v1' : '') }
+  let seen = null
+  const s = new JobStore({ dir, engine: null, settings: monthly, runners: { run: async (spec, ctx) => ((seen = ctx.settings.get()), fs.writeFileSync(path.join(spec.dir, 'result.json'), JSON.stringify(finished())), finished()), edit: async () => finished() } })
+  const job = s.create({ name: 'part.stl' })
+  fs.writeFileSync(s.inputPath(job.id, 'part.stl'), 'solid x')
+  s.start(job.id)
+  await settle(s)
+  assert.ok(seen, 'the run was let through: its first model runs here')
+  assert.ok(seen.llm.maxCostUsd > 0 && seen.llm.maxCostUsd < 0.01, `a limit that stops at the first paid call, not 0: ${seen.llm.maxCostUsd}`)
+  assert.equal(seen.reviewer.enabled, false)
+  assert.equal(seen.fallback.enabled, false)
+})
+
+test('a change that fails after writing some files puts the part’s files back as they stood (AUDIT-2026-11-30 J1)', async () => {
+  let s
+  ;({ s } = store({
+    run: async (spec) => {
+      fs.mkdirSync(path.join(spec.dir, 'out'), { recursive: true })
+      fs.writeFileSync(path.join(spec.dir, 'out', 'part.step'), 'STEP as built')
+      return finished({ finished: '2026-11-30T10:00:00.000Z' })
+    },
+    edit: async (spec) => {
+      // The export got as far as the STEP, then failed.
+      fs.writeFileSync(path.join(spec.dir, 'out', 'part.step'), 'STEP changed')
+      throw new Error('The STL could not be written')
+    },
+  }))
+  const job = await startedJob(s)
+  s.edit(job.id, { edits: [{ type: 'feature', id: 1, value: 5 }] })
+  await settle(s)
+  const after = s.get(job.id)
+  assert.match(after.error, /^The change was not made: The STL could not be written/)
+  assert.equal(fs.readFileSync(path.join(s.dirOf(job.id), 'out', 'part.step'), 'utf8'), 'STEP as built')
+  assert.equal(after.before, undefined)
+  assert.equal(after.version, undefined, 'nothing of the change left on the job')
+})
+
+test('the queue says it is shorter only once the job is running: an engine switch waiting sees it busy (AUDIT-2026-11-30 J2)', async () => {
+  const { s } = store()
+  const seen = []
+  s.on((msg) => {
+    if (msg.type === 'queue') seen.push({ order: msg.queue.order.length, running: Boolean(s.running) })
+  })
+  await startedJob(s)
+  const idle = seen.filter((x) => x.order === 0 && !x.running)
+  // Only after the run ended may the queue look idle.
+  assert.ok(seen.some((x) => x.order === 0 && x.running), 'the queue emptied while the job ran')
+  assert.ok(idle.every((x) => seen.indexOf(x) > seen.findIndex((y) => y.running)), `idle only after the run: ${JSON.stringify(seen)}`)
+})

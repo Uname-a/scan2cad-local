@@ -95,7 +95,7 @@ test('shrinkHistory leaves the history as it was, drops pictures and old answers
 
 /**
  * A scripted OpenAI-compatible server: refuses, as llama-server does, any request whose messages hold more than
- * `limit` characters; otherwise answers the handover request (no tools) with a handover, and each other request
+ * `limit` characters; otherwise answers the handover request (its last message asks for one) with a handover, and each other request
  * with the next scripted turn.
  */
 async function scriptedServer(turns, limit) {
@@ -107,7 +107,7 @@ async function scriptedServer(turns, limit) {
     req.on('end', () => {
       const r = JSON.parse(body)
       const size = r.messages.filter((m) => m.role !== 'system').reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : JSON.stringify(m.content ?? '').length) + JSON.stringify(m.tool_calls ?? '').length, 0)
-      const handover = !r.tools
+      const handover = JSON.stringify(r.messages.at(-1)?.content ?? '').includes('Write a handover for yourself')
       seen.push({ size, handover, messages: r.messages })
       if (size > limit) {
         res.writeHead(400, { 'Content-Type': 'application/json' })
@@ -170,11 +170,12 @@ function anthropicLike(turns, limit, { handoverFits = true } = {}) {
     seen,
     async chat(req) {
       const text = textOf(req.messages)
-      seen.push({ handover: !req.tools?.length, text })
-      if (text.length > limit || (!handoverFits && !req.tools?.length)) {
+      const handover = JSON.stringify(req.messages.at(-1) ?? '').includes('Write a handover for yourself')
+      seen.push({ handover, text })
+      if (text.length > limit || (!handoverFits && handover)) {
         throw new LlmError('Anthropic: 400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 215034 tokens > 200000 maximum"}}', { status: 400 })
       }
-      if (!req.tools?.length) return { text: 'HANDOVER from the model', toolCalls: [], usage: { input: 1, output: 1, cost: 0 } }
+      if (handover) return { text: 'HANDOVER from the model', toolCalls: [], usage: { input: 1, output: 1, cost: 0 } }
       const t = turns[Math.min(i++, turns.length - 1)]
       return { text: t.text ?? '', toolCalls: t.calls ?? [], usage: { input: 1, output: 1, cost: 0 } }
     },

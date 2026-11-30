@@ -31,6 +31,18 @@ test('a unit named in text', () => {
   assert.equal(unitInText(''), null)
 })
 
+test('"units in mm" is millimetres, not inches (AUDIT-2026-11-30 V4)', () => {
+  assert.equal(unitInText('# Units in millimeters'), 'mm')
+  assert.equal(unitInText('solid part (units in mm)'), 'mm')
+  assert.equal(unitInText('units in cm'), 'cm')
+  assert.equal(unitInText('units in inches'), 'in')
+  assert.equal(unitInText('units: in'), 'in')
+  assert.equal(unitInText('units=in'), 'in')
+  assert.equal(unitInText('units in use: 3'), null)
+  assert.equal(unitInText('units: mm (converted from inches)'), 'mm')
+  assert.equal(unitInText('Units: m'), 'm')
+})
+
 test('headers: a binary and an ASCII STL, a PLY comment, an OBJ comment', () => {
   assert.equal(unitsFromHeader(file('a.stl', binaryStl('STL exported, units=in'))), 'in')
   assert.equal(unitsFromHeader(file('b.stl', binaryStl('Revo Scan 5 export'))), null)

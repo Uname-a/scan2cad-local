@@ -369,3 +369,32 @@ test('a pattern built as one hole and a pattern feature: kept with its parameter
   assert.deepEqual(worse.calls.filter(([n]) => n === 'history_restore').map(([, a]) => a), [{ checkpoint: 'c1' }])
   assert.ok(!worse.calls.some(([n]) => n === 'reverse_parameter_add'))
 })
+
+test('a through hole’s tool runs past both faces, and a pattern that seals hollows is taken back (AUDIT-2026-11-30 V1)', async () => {
+  // The sample part's plate: 6.040615 mm thick, its faces at ±3.0203075. Rounded to the nearest, the tool stopped short of both.
+  const item = { words: '4 × Ø6.6', from: 'Sketch z', pattern: { kind: 'grid', count: 4, cols: 2, rows: 2, pitch: 64, pitch2: 34, ideal: [[8, 8], [72, 8], [8, 42], [72, 42]], dirs: [[1, 0], [0, 1]] }, frame: { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }, span: [-3.0203075, 3.0203075], r: 3.3, remove: async () => true }
+  const run = async (voidsAfter) => {
+    const calls = []
+    let id = 0
+    let cut = false
+    const tryCall = async (name, args) => {
+      calls.push([name, args])
+      if (name === 'history_checkpoint') return { json: { checkpoint: 'c1' } }
+      if (name === 'element_construct') return { json: { element: { id: ++id } } }
+      if (name === 'reverse_plane_describe') return { json: { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] } }
+      if (name === 'reverse_feature_add' && args.feature.kind === 'boolean') cut = true
+      if (name === 'reverse_body_check') return { json: { bodies: [{ name: 'Body z', closed: true, voids: cut ? voidsAfter : 0 }] } }
+      if (name === 'reverse_feature_update') return { json: { updated: [{ status: 'ok' }] } }
+      return { json: {} }
+    }
+    const out = await holePatternFeatures({ tryCall, body: 'Body z', items: [item], T: 0.1, withinT: 99.4, score: async () => 99.4 })
+    return { out, calls }
+  }
+  const { out, calls } = await run(0)
+  const tool = calls.find(([n, a]) => n === 'reverse_feature_add' && a.feature.kind === 'extrude')[1].feature
+  assert.deepEqual(tool.extent, { kind: 'distance', from: -3.0204, to: 3.0204 })
+  assert.equal(out.made.length, 1)
+  const sealed = await run(4)
+  assert.deepEqual(sealed.out.made, [], 'the score did not move, but the holes are sealed in')
+  assert.ok(sealed.calls.some(([n]) => n === 'history_restore'))
+})

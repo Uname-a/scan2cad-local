@@ -1756,10 +1756,17 @@
   "Running: the built-in Banana Scan {commit} ({date}).": "正在使用：内置的 Banana Scan {commit} ({date})。",
   "Switching to the new engine…": "正在切换到新引擎…",
   "The engine in use is an update, Banana Scan {commit}. Its complete source: {file}": "正在使用的引擎是更新版 Banana Scan {commit}。其完整源代码：{file}",
-  "This engine package is not signed by the app's maker. The engine runs on this computer with your rights: install it only if you trust where it came from.": "此引擎包未经应用制作方签名。引擎将以您的权限在这台计算机上运行：仅在信任其来源时安装。",
   "Use the built-in engine": "使用内置引擎",
   "a part is being built": "正在构建零件",
   "a part is open in Banana Scan": "零件已在 Banana Scan 中打开",
   "a part is open live": "零件正以实时方式打开",
-  "scans wait in the queue": "有扫描在队列中等待"
+  "scans wait in the queue": "有扫描在队列中等待",
+  "Not judged: the check against the scan did not answer. Build it again to have it measured.": "未判定：与扫描的比对没有响应。请重新构建以进行测量。",
+  "Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.": "尚未达标：扫描的 {pct} % 在 ±{T} mm 以内。仍未解决：{open}。",
+  "angles off by more than ±{deg}°: {n}": "偏差超过 ±{deg}° 的角度：{n}",
+  "hollows sealed inside the part: {n}": "封闭在零件内部的空腔：{n}",
+  "the STL is not watertight": "STL 不封闭",
+  "This engine package is not signed by the app's maker.": "此引擎包未经应用制作方签名。",
+  "The engine runs on this computer with your rights: install it only if you trust where it came from.": "引擎将以您的权限在这台计算机上运行：仅在信任其来源时安装。",
+  "the plan's verdict (see the report)": "计划的判定（见报告）"
 }

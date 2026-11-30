@@ -270,3 +270,50 @@ test('the spend limit cannot stop a provider that reports no cost, and the run s
   spendWarnings(none, { stoppedBy: 'spend', usage: { cost: 9, costKnown: true, turns: 9 } }, 0)
   assert.deepEqual(none.warnings, [], 'no limit, no warning')
 })
+
+test('one call of unknown cost does not switch the spend limit off: the known spend still counts (AUDIT-2026-11-30 M1)', async () => {
+  const engine = fakeEngine()
+  const llm = scriptedLlm([{ calls: [{ id: 'q', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] }])
+  const chat = llm.chat
+  let n = 0
+  // The first call of no known cost (a model outside the table), then $0.001 a call.
+  llm.chat = async (req) => {
+    const r = await chat(req)
+    return n++ === 0 ? { ...r, usage: { input: 10, output: 5, cost: null } } : r
+  }
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 50, maxCost: 0.005 })
+  assert.equal(r.stoppedBy, 'spend')
+  assert.equal(r.usage.costKnown, false)
+  assert.equal(r.usage.turns, 6, 'stopped once $0.005 of known spend, the unknown call besides')
+})
+
+test('the hand-over request: the loop’s own tools, and no thinking block replayed (AUDIT-2026-11-30 L2)', async () => {
+  const { withoutThinking, shrinkHistory } = await import('../src/agent.js')
+  const thinking = { type: 'thinking', thinking: '', signature: 'sig' }
+  const use = { type: 'tool_use', id: 't1', name: 'banana', input: {} }
+  const history = [
+    { role: 'user', content: [{ type: 'text', text: 'Part' }] },
+    { role: 'assistant', text: '', toolCalls: [{ id: 't1', name: 'banana', args: {} }], raw: { anthropicContent: [thinking, use] } },
+    { role: 'tool', results: [{ id: 't1', name: 'banana', content: 'x'.repeat(5000) }], images: [] },
+    { role: 'assistant', text: '', toolCalls: [], raw: { anthropicContent: [thinking] } },
+  ]
+  const out = withoutThinking(shrinkHistory(history, 1))
+  assert.deepEqual(out[1].raw.anthropicContent, [use], 'the tool call kept, its thinking left out')
+  assert.deepEqual(out[3], { role: 'assistant', text: '(no answer)', toolCalls: [] }, 'an answer of thinking alone keeps a word')
+  assert.ok(!JSON.stringify(out).includes('"thinking"'))
+  assert.equal(withoutThinking(history)[2], history[2], 'the rest as it came')
+
+  // In a run: the hand-over is asked with the same tools as every other turn.
+  const engine = fakeEngine()
+  const llm = scriptedLlm([{ calls: [{ id: 'q', name: 'banana', args: { tool: 'scan_qa', arguments: { pad: 'y'.repeat(4000) } } }] }])
+  const chat = llm.chat
+  const asked = []
+  llm.chat = async (req) => {
+    asked.push({ handover: JSON.stringify(req.messages.at(-1)).includes('Write a handover for yourself'), tools: req.tools?.length ?? 0 })
+    return chat(req)
+  }
+  await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 12, contextTokens: 8000 })
+  const handovers = asked.filter((a) => a.handover)
+  assert.ok(handovers.length >= 1, `a hand-over was asked: ${JSON.stringify(asked)}`)
+  assert.ok(handovers.every((h) => h.tools > 0 && h.tools === asked[0].tools), 'with the same tools')
+})

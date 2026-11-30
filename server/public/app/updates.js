@@ -6,7 +6,6 @@
 import { $, api, state } from './core.js'
 import { t } from '../i18n.js'
 import { collectSettings, openSettings, savePart } from './settings.js'
-import { ask } from '../ui.js'
 
 const updatesApi = window.scan2cad?.updates ? window.scan2cad : null
 let updateState = null
@@ -144,24 +143,18 @@ export function showEngine(e) {
   $('#eu-bundled').hidden = !e.canUseBundled
   $('#eu-source').hidden = !r.source || !updatesApi?.showEngineSource
 }
-async function installEngine(file, allowUnsigned = false) {
-  $('#eu-state').hidden = false
-  $('#eu-state').textContent = t('Installing…')
+// The package picked, the yes to an unsigned one and the install all in the shell (desktop main.cjs): the HTTP API
+// installs nothing (AUDIT-2026-11-30 S2). What it answers is shown; a refusal is in its state.
+async function installEngine() {
   try {
-    showEngine(await api('/api/engine-update/install', { method: 'POST', body: JSON.stringify({ file, allowUnsigned }) }))
-  } catch (err) {
-    if (err.code === 'unsigned' && !allowUnsigned) {
-      const yes = await ask(t("This engine package is not signed by the app's maker. The engine runs on this computer with your rights: install it only if you trust where it came from."), { ok: t('Install it'), danger: true, safe: true })
-      if (yes) return installEngine(file, true)
-    }
+    const state = await updatesApi.installEngine()
+    showEngine(state ?? (await api('/api/engine-update')))
+  } catch {
     showEngine(await api('/api/engine-update').catch(() => null))
   }
 }
-if (updatesApi?.pickEngine) {
-  $('#eu-install').onclick = async () => {
-    const file = await updatesApi.pickEngine()
-    if (file) await installEngine(file)
-  }
+if (updatesApi?.installEngine) {
+  $('#eu-install').onclick = () => installEngine()
   $('#eu-source').onclick = () => updatesApi.showEngineSource()
 }
 $('#eu-bundled').onclick = async () => showEngine(await api('/api/engine-update/use-bundled', { method: 'POST', body: '{}' }))

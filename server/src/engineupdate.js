@@ -97,7 +97,9 @@ export class EngineUpdates {
    */
   async install(file, { allowUnsigned = false } = {}) {
     if (this.status === 'installing' || this.status === 'switching') return { ok: false, code: 'busy', error: 'An engine update is already being installed.' }
-    if (typeof file !== 'string' || !file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return { ok: false, code: 'missing', error: 'No such file.' }
+    // A file on this computer: a network path (\\host\share, //host) would make Windows sign in to that host.
+    if (typeof file !== 'string' || !file || /^[\\/]{2}/.test(file) || !path.isAbsolute(file)) return { ok: false, code: 'missing', error: 'Pick a package file on this computer.' }
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return { ok: false, code: 'missing', error: 'No such file.' }
     this.#set({ status: 'installing' })
     let got
     try {

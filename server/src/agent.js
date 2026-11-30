@@ -276,6 +276,21 @@ export function agentTools() {
 const portableId = (id) => String(id ?? '').replace(/[^\w-]/g, '_') || 'call'
 
 /**
+ * The history with Claude's thinking blocks left out of every answer, the rest of each answer as it came. Leaving
+ * out all of them is allowed where thinking blocks are bound to their conversation; leaving out some, or editing a
+ * turn before one that stays, is not. An answer that was thinking alone keeps a word, as Claude refuses an empty one.
+ */
+export function withoutThinking(messages) {
+  return messages.map((m) => {
+    const content = m.role === 'assistant' ? m.raw?.anthropicContent : null
+    if (!Array.isArray(content)) return m
+    const kept = content.filter((b) => b?.type !== 'thinking' && b?.type !== 'redacted_thinking')
+    if (kept.length === content.length) return m
+    return kept.length ? { ...m, raw: { ...m.raw, anthropicContent: kept } } : { role: 'assistant', text: m.text || '(no answer)', toolCalls: m.toolCalls ?? [] }
+  })
+}
+
+/**
  * The history as another provider can read it (F6): each answer's provider-own record (raw) left out, the
  * tool calls' ids in the common form, an answer with nothing in it given a word (Claude refuses an empty one).
  */
@@ -632,9 +647,12 @@ export async function runAgent(opts) {
     record({ user: ask.content[0].text, handoverAsk: true })
     let text = null
     for (const level of overflowed ? [1, 2] : [0, 1, 2]) {
-      const asked = [...shrinkHistory(messages, level), ask]
+      // The same tools and no thinking blocks (AUDIT-2026-11-30 L2): Claude binds a thinking block to the tools and
+      // every message before it, so a request with the tools left out, or a shortened history with later thinking
+      // replayed, is refused with a 400; with all thinking left out nothing is bound, and the tools keep the cache.
+      const asked = [...withoutThinking(shrinkHistory(messages, level)), ask]
       try {
-        const r = await askModel({ system, messages: asked, tools: [], signal })
+        const r = await askModel({ system, messages: asked, tools, signal })
         addUsage(r.usage)
         text = r.text?.trim() || null
         break
@@ -666,7 +684,8 @@ export async function runAgent(opts) {
         stoppedBy = 'turns'
         break
       }
-      if (maxCost && usage.costKnown && usage.cost >= maxCost) {
+      // The spend known so far counts, even where a call of unknown cost was among them (AUDIT-2026-11-30 M1).
+      if (maxCost && usage.cost >= maxCost) {
         log(`Spend limit reached: $${usage.cost.toFixed(2)} of $${maxCost.toFixed(2)}`)
         stoppedBy = 'spend'
         break
@@ -684,7 +703,7 @@ export async function runAgent(opts) {
             : `Tokens: ${(tokensUsed() / 1e6).toFixed(1)} of the ${(maxTokens / 1e6).toFixed(1)} million limit used. Stop adding features and wrap up now: the best body visible and valid (reverse_body_check), a final reverse_body_review, its verdict closed (rule 12), then finish.`,
         )
       }
-      if (maxCost && usage.costKnown && !warnedCost && !warnedLow && usage.cost >= 0.8 * maxCost) {
+      if (maxCost && !warnedCost && !warnedLow && usage.cost >= 0.8 * maxCost) {
         warnedCost = true
         say(
           opts.instruction

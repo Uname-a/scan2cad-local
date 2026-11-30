@@ -175,8 +175,9 @@ export function roundFeatures(faces, reads = new Map(), skip = new Set(), edges 
     if (!lines.length) continue
     const read = lines.reduce((n, l) => n + l.read, 0)
     const mean = read ? lines.reduce((n, l) => n + l.mean * l.read, 0) / read : null
-    // The scan stands outside the solid by mean: a bore's wall further out, a boss's surface further out — both larger by 2 × mean.
-    out.push({ side: g.side, feature: g.feature, count: lines.length, built: g.built, measured: mean === null ? null : r2(g.built + 2 * mean) })
+    // The scan stands outside the solid by mean (positive where it is outside). Outside a bore's wall is the hole's air,
+    // so a bore is smaller by 2 × mean; outside a boss is past its surface, so a boss is larger (AUDIT-2026-11-30 V5).
+    out.push({ side: g.side, feature: g.feature, count: lines.length, built: g.built, measured: mean === null ? null : r2(g.built + (g.side === 'bore' ? -2 : 2) * mean) })
   }
   return out.sort((a, b) => (a.side === b.side ? a.built - b.built : a.side === 'bore' ? -1 : 1))
 }

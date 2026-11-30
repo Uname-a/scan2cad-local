@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('scan2cad', {
   restartToUpdate: () => ipcRenderer.invoke('updates-restart'),
   cancelUpdateRestart: () => ipcRenderer.invoke('updates-cancel-restart'),
   onUpdates: (fn) => ipcRenderer.on('updates-state', (_e, state) => fn(state)),
-  pickEngine: () => ipcRenderer.invoke('pick-engine'),
+  // Picked, warned about and installed in the shell (main.cjs): the page only shows the state it answers.
+  installEngine: () => ipcRenderer.invoke('install-engine'),
   showEngineSource: () => ipcRenderer.invoke('show-engine-source'),
 })

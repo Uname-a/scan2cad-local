@@ -1876,10 +1876,17 @@
   "Running: the built-in Banana Scan {commit} ({date}).": "Działa: wbudowany Banana Scan {commit} ({date}).",
   "Switching to the new engine…": "Przełączanie na nowy silnik…",
   "The engine in use is an update, Banana Scan {commit}. Its complete source: {file}": "Używany silnik to aktualizacja, Banana Scan {commit}. Jego pełny kod źródłowy: {file}",
-  "This engine package is not signed by the app's maker. The engine runs on this computer with your rights: install it only if you trust where it came from.": "Ten pakiet silnika nie jest podpisany przez producenta aplikacji. Silnik działa na tym komputerze z Twoimi uprawnieniami: instaluj go tylko, jeśli ufasz jego źródłu.",
   "Use the built-in engine": "Użyj wbudowanego silnika",
   "a part is being built": "trwa budowanie części",
   "a part is open in Banana Scan": "część jest otwarta w Banana Scan",
   "a part is open live": "część jest otwarta na żywo",
-  "scans wait in the queue": "skany czekają w kolejce"
+  "scans wait in the queue": "skany czekają w kolejce",
+  "Not judged: the check against the scan did not answer. Build it again to have it measured.": "Nieocenione: sprawdzenie względem skanu nie odpowiedziało. Zbuduj ponownie, aby zmierzyć.",
+  "Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.": "Jeszcze nie spełnione: {pct} % skanu w granicach ±{T} mm. Otwarte: {open}.",
+  "angles off by more than ±{deg}°: {n}": "kąty odchylone o więcej niż ±{deg}°: {n}",
+  "hollows sealed inside the part: {n}": "puste przestrzenie zamknięte w części: {n}",
+  "the STL is not watertight": "STL nie jest szczelny",
+  "This engine package is not signed by the app's maker.": "Ten pakiet silnika nie jest podpisany przez producenta aplikacji.",
+  "The engine runs on this computer with your rights: install it only if you trust where it came from.": "Silnik działa na tym komputerze z Twoimi uprawnieniami: instaluj go tylko, jeśli ufasz jego źródłu.",
+  "the plan's verdict (see the report)": "werdykt planu (zob. raport)"
 }

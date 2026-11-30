@@ -73,7 +73,8 @@ test('round features from faces: a bore split in two counts once, rounds and par
   const reads = new Map([[1, { mean: 0.01, read: 100 }], [2, { mean: 0.03, read: 100 }], [3, { mean: 0.02, read: 200 }], [6, { mean: -0.02, read: 50 }]])
   const r = roundFeatures(faces, reads, new Set(['Top rounds']), rims(faces))
   assert.equal(r.length, 2)
-  assert.deepEqual(r[0], { side: 'bore', feature: 'Hole', count: 2, built: 3.4, measured: 3.44 })
+  // The scan inside the bore's wall (positive): the hole is smaller than built (AUDIT-2026-11-30 V5).
+  assert.deepEqual(r[0], { side: 'bore', feature: 'Hole', count: 2, built: 3.4, measured: 3.36 })
   assert.deepEqual(r[1], { side: 'boss', feature: 'Peg', count: 1, built: 8, measured: 7.96 })
 })
 
@@ -98,7 +99,8 @@ test('standard sizes read from the engine, and the report’s table', async () =
     const faces = [cyl(1, { r: 1.7, turn: 2 * Math.PI }), cyl(2, { r: 2.5, turn: 2 * Math.PI, at: [9, 0, 5], by: 'Edge round' })]
     if (tool === 'reverse_body_describe') return { json: { bodies: [args.where?.kind === 'circle' ? { id: 2, edgeList: rims(faces) } : { id: 2, faceList: faces }] } }
     if (tool === 'reverse_feature_list') return { json: { features: [{ name: 'Hole', kind: 'hole' }, { name: 'Edge round', kind: 'fillet' }] } }
-    if (tool === 'reverse_body_compare') return { json: { faces: [{ face: { index: 1 }, mean: 0.15, read: 300 }] } }
+    // The scan 0.15 mm inside the solid at the bore's wall (negative): the hole is larger, Ø3.7 (AUDIT-2026-11-30 V5).
+    if (tool === 'reverse_body_compare') return { json: { faces: [{ face: { index: 1 }, mean: -0.15, read: 300 }] } }
     return null
   }
   const list = await standardSizes({ tryCall, T: 0.1 })

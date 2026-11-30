@@ -419,6 +419,11 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     onChange: (state) => broadcast({ type: 'engine-update', state }),
   })
   engineUpdates.start()
+  // A job that starts while the engine is being switched waits for the switch to end (AUDIT-2026-11-30 J2).
+  jobs.yieldEngine = async () => {
+    await engineUpdates.switching?.catch(() => {})
+    return live.stop()
+  }
   jobs.on((msg) => {
     if (msg.type === 'queue' || msg.type === 'job') engineUpdates.idle().catch(() => {})
   })
@@ -870,13 +875,10 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       return send(res, 200, { ok: true })
     }
     if (p === '/api/engine/log' && m === 'GET') return send(res, 200, { lines: engineLog })
-    // Engine updates (engineupdate.js): what runs, a package installed (refused unsigned until allowUnsigned), back to the built-in one.
+    // Engine updates (engineupdate.js): what runs, and back to the built-in one. A package is installed by the desktop
+    // shell alone (main.cjs install-engine), which picks the file and asks about an unsigned one in its own dialogs:
+    // over HTTP a caller holding the token could install and run any engine (AUDIT-2026-11-30 S2).
     if (p === '/api/engine-update' && m === 'GET') return send(res, 200, engineUpdates.view())
-    if (p === '/api/engine-update/install' && m === 'POST') {
-      const b = await readJson(req)
-      const r = await engineUpdates.install(typeof b.file === 'string' ? b.file : '', { allowUnsigned: b.allowUnsigned === true })
-      return send(res, r.ok ? 200 : r.code === 'error' ? 500 : 400, r)
-    }
     if (p === '/api/engine-update/use-bundled' && m === 'POST') return send(res, 200, await engineUpdates.useBundled())
     // The command line closing an app it started hidden, once its scans are done.
     if (p === '/api/app/quit' && m === 'POST') {

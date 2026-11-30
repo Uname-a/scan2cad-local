@@ -846,12 +846,35 @@ function saveDiagnostics() {
 }
 handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
 // Settings → Inbox → Browse… (PLAN UX-6): the system's folder picker, starting at the folder set; the path chosen, or null.
-// Settings → Updates → "Install an engine update…": the package file picked here; the service installs it.
-handle('pick-engine', async (event) => {
+// Settings → Updates → "Install an engine update…": the package file picked here, installed here, and the yes to an
+// unsigned one asked here in a native dialog. Nothing of it goes over the service's HTTP API, so neither a caller
+// holding the token nor a script in the page can install an engine of its choosing (AUDIT-2026-11-30 S2). Answers
+// the service's state of engine updates, or null when nothing was picked or installed.
+handle('install-engine', async (event) => {
+  if (!svc?.engineUpdates) return null
   const win = BrowserWindow.fromWebContents(event.sender)
   const opts = { title: t('Install an engine update'), properties: ['openFile'], filters: [{ name: 'Banana Scan', extensions: ['s2c-engine'] }] }
   const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-  return r.canceled ? null : (r.filePaths[0] ?? null)
+  const file = r.canceled ? null : (r.filePaths[0] ?? null)
+  if (!file) return null
+  const got = await svc.engineUpdates.install(file)
+  if (!got.ok && got.code === 'unsigned') {
+    const box = {
+      type: 'warning',
+      title: 'Scan2CAD Local',
+      message: t("This engine package is not signed by the app's maker."),
+      detail: t('The engine runs on this computer with your rights: install it only if you trust where it came from.'),
+      buttons: [t('Install it'), t('Cancel')],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    }
+    const { response } = win ? await dialog.showMessageBox(win, box) : await dialog.showMessageBox(box)
+    if (response !== 0) return svc.engineUpdates.view()
+    log(`Engine update ${path.basename(file)}: not signed by the maker, installed as the person said yes`)
+    await svc.engineUpdates.install(file, { allowUnsigned: true })
+  }
+  return svc.engineUpdates.view()
 })
 // The complete source of the engine running (AGPL): its zip shown in its folder.
 handle('show-engine-source', () => {

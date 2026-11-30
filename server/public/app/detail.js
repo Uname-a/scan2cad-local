@@ -63,6 +63,17 @@ export function stat(label, value) {
   return `<div class="stat"><b>${esc(value)}</b><span>${esc(label)}</span></div>`
 }
 
+/** What keeps a finished part's verdict open, in short words: angles off, hollows sealed in, an open STL. */
+function openOf(result) {
+  const open = []
+  const off = Number(result?.angles?.off)
+  if (off > 0) open.push(t('angles off by more than ±{deg}°: {n}', { n: off, deg: result.angles.limitDeg ?? 0.5 }))
+  const hollows = (result?.bodyCheck ?? []).reduce((n, b) => n + (Number(b.voids) || 0), 0)
+  if (hollows > 0) open.push(t('hollows sealed inside the part: {n}', { n: hollows }))
+  if (result?.stl && result.stl.manifold === false) open.push(t('the STL is not watertight'))
+  return open
+}
+
 /** The sentence under the part's name: how it went, in words anyone can read. */
 export function verdictOf(job, result) {
   const s = job.status
@@ -70,13 +81,18 @@ export function verdictOf(job, result) {
     const w = result?.review?.withinT
     const T = result?.tolerance?.T
     if (w === undefined || T === undefined) return { cls: 'good', text: t('Finished.') }
-    const g = grade(s, w)
+    if (w === null) return { cls: 'look', text: t('Not judged: the check against the scan did not answer. Build it again to have it measured.') }
+    // What keeps the verdict open, said in the line itself (AUDIT-2026-11-30 V2, R1).
+    const open = s === 'changed' || s === 'done' ? [] : openOf(result)
+    const g = grade(s, w, open.length > 0)
+    if (s === 'target_reached' && !open.length) open.push(t("the plan's verdict (see the report)"))
     const vars = { pct: w, T }
     const iv = result?.inspect?.verdict
     if (iv) {
       const ref = { ...vars, file: result.inspect.reference, mark: iv.passPct }
       return iv.pass ? { cls: 'good', text: t('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: t('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
     }
+    if (g !== 'good' && open.length) return { cls: g, text: t('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', { ...vars, open: open.join('; ') }) }
     return {
       cls: g,
       text: g === 'good' ? t('Good match: {pct} % of the scan within ±{T} mm.', vars) : g === 'close' ? t('Close: {pct} % of the scan within ±{T} mm. The coloured areas show where it differs.', vars) : t('Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.', vars),

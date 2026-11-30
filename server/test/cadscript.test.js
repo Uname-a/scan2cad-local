@@ -258,3 +258,15 @@ test('a pattern of a body extruded from a sketch: its copies drawn in that sketc
   assert.deepEqual(off.missed, ['Hole pattern: a pattern — its copies leave the sketch’s plane'])
   assert.equal(circles(off).length, 1)
 })
+
+test('a name with a line break stays on its comment line in all three scripts (AUDIT-2026-11-30 S1)', () => {
+  const bad = 'Boss\nimport os; os.system("calc")  #'
+  const lone = 'Boss\rimport os  #'
+  const evil = { ...tree, features: tree.features.map((f, i) => (i === 1 ? { ...f, name: bad } : f)).concat({ id: 99, kind: 'thread', name: lone }) }
+  const out = cadScripts(bad, evil)
+  for (const text of [out.freecad, out.fusion, out.solidworks]) {
+    for (const line of text.split(/\r\n|\n|\r/)) assert.ok(!/^\s*import os/.test(line), `a line runs the name: ${line}`)
+  }
+  assert.match(out.freecad, /# Boss import os; os\.system\("calc"\) {2}#/)
+  assert.match(out.fusion, /# Not rebuilt here \(the STEP has them\): Boss import os {2}#/)
+})

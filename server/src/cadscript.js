@@ -68,6 +68,9 @@ export async function readTree(call) {
 
 const num = (v) => (Number.isFinite(v) ? Number(v.toFixed(10)) : 0)
 const py = (v) => JSON.stringify(v)
+// A name or note on a comment line, on that line alone: Python ends a comment at a line break (\n or a lone \r), VBA
+// too, so a feature named "Boss\nimport os ..." would run as code on the client's machine (AUDIT-2026-11-30 S1).
+const oneLine = (v) => String(v).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, ' ')
 const vec = (p) => `[${p.map(num).join(', ')}]`
 const add = (a, b) => a.map((v, i) => v + b[i])
 const mul = (a, s) => a.map((v) => v * s)
@@ -472,11 +475,11 @@ export function freecadMacro({ name, steps, missed, parameters }) {
   const names = new Set(parameters.map((p) => p.name).filter((n) => IDENT.test(n)))
   const L = []
   L.push('# -*- coding: utf-8 -*-')
-  L.push(`# ${name}: the part's feature tree, written by Scan2CAD Local for FreeCAD 1.0 or later.`)
+  L.push(`# ${oneLine(name)}: the part's feature tree, written by Scan2CAD Local for FreeCAD 1.0 or later.`)
   L.push('# Run it (Macro > Macros... > Execute): a new document is made with the sketches, extrusions, revolves,')
   L.push('# booleans, rounds, chamfers, holes, drafts, shells and mirrors as objects you can edit, and the parameters in the')
   L.push('# "Parameters" spreadsheet. The STEP beside this file holds the part whole.')
-  if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${missed.join('; ')}.`)
+  if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('import FreeCAD as App')
   L.push('import Part')
   L.push('V = App.Vector')
@@ -548,7 +551,7 @@ export function freecadMacro({ name, steps, missed, parameters }) {
   const bind = (obj, prop, e) => (e && /^[\w\s.+\-*/()]+$/.test(e) ? [`${obj}.setExpression(${py(prop)}, ${py(fcExpr(e, names))})`] : [])
   steps.forEach((s, i) => {
     const v = `o${i}`
-    L.push(`# ${s.name}`)
+    L.push(`# ${oneLine(s.name)}`)
     L.push('try:')
     const B = []
     if (s.kind === 'sketch') {
@@ -658,11 +661,11 @@ export function freecadMacro({ name, steps, missed, parameters }) {
 /** The Fusion script: a parametric design, lengths in mm, the parameters as user parameters. */
 export function fusionScript({ name, steps, missed, parameters }) {
   const L = []
-  L.push(`# ${name}: the part's feature tree, written by Scan2CAD Local for Autodesk Fusion.`)
+  L.push(`# ${oneLine(name)}: the part's feature tree, written by Scan2CAD Local for Autodesk Fusion.`)
   L.push('# Run it from Utilities > Add-Ins > Scripts and Add-Ins (+, then this file\'s folder): a new design is made')
   L.push('# with the sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells and mirrors in its timeline, and the')
   L.push('# parameters as user parameters. The STEP beside this file holds the part whole.')
-  if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${missed.join('; ')}.`)
+  if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('import json')
   L.push(`NAME = ${py(name)}`)
   L.push(`MISSED = ${py(missed)}`)
@@ -732,12 +735,12 @@ export function solidworksMacro({ name, steps, missed, parameters }) {
   // The axis a revolve turns about, drawn into its sketch as a centreline: SolidWorks takes a sketch's one centreline as the axis.
   const axisOf = new Map(steps.filter((s) => s.kind === 'revolve').map((s) => [s.sketch, s]))
   const L = []
-  L.push(`' ${String(name).replace(/[\r\n]+/g, ' ')}: the part's feature tree, written by Scan2CAD Local for SOLIDWORKS.`)
+  L.push(`' ${oneLine(name)}: the part's feature tree, written by Scan2CAD Local for SOLIDWORKS.`)
   L.push("' In SOLIDWORKS: Tools > Macro > New, save the macro anywhere, then in the editor File > Import File... this")
   L.push("' file, and run main (F5). A new part is made with the sketches, extrusions, cuts, revolves, combines, fillets, drafts, shells")
   L.push("' and chamfers in its FeatureManager tree, and the parameters as global variables. The STEP beside this file")
   L.push("' holds the part whole. Not yet run in SOLIDWORKS by Scan2CAD Local's own checks: what it refuses is listed when it ends.")
-  if (missed.length) L.push(`' Not rebuilt here (the STEP has them): ${missed.join('; ').replace(/[\r\n]+/g, ' ')}.`)
+  if (missed.length) L.push(`' Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('Option Explicit', ...SW_DECLS, '')
   const subs = []
   const main = ['Sub main()', '    If Not StartPart() Then Exit Sub']

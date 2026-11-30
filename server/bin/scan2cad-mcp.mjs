@@ -228,6 +228,9 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       return settle(what, promise)
     }
     if (pending) return text(`Still ${pending.what}: call scan2cad_wait first.`, true)
+    // A job is an id, never part of an address: "<id>?forever&" or "../app/quit?" would reach routes no tool offers
+    // (AUDIT-2026-11-30 S3).
+    if (args.job !== undefined && !(typeof args.job === 'string' && /^[\w-]{1,64}$/.test(args.job))) return text('job must be a job id, as scan2cad_jobs lists them.', true)
     if (name === 'scan2cad_jobs') {
       const { sessions, coming = [] } = await api.get('/api/agent')
       const lines = sessions.map((x) => `${x.job} — ${x.name}: waiting since ${x.since}, ${x.calls} calls`)

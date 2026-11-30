@@ -198,6 +198,13 @@ test('hints placed, listed and taken off, and the axes set: the part run again, 
   assert.match(txt(await call('scan2cad_hint', { job: 'J3', kind: 'ignore', point: [0, 0, 0], radius: 4 })), /h2: ignore at \(0, 0, 0\), 4 mm round it/)
   assert.doesNotMatch(txt(await call('scan2cad_hint', { job: 'J3', remove: 'h1' })), /h1:/)
   assert.deepEqual(sent.at(-1), ['/api/jobs/J3/hints/h1'])
+  // A job that is not an id never reaches an address (AUDIT-2026-11-30 S3).
+  const before = sent.length
+  for (const job of ['J3?forever&', '../app/quit?', '../settings/reset?', 'J3/hints', 7]) {
+    assert.equal((await call('scan2cad_hint', { job, remove: 'x' })).isError, true, String(job))
+    assert.equal((await call('scan2cad_result', { job })).isError, true, String(job))
+  }
+  assert.equal(sent.length, before, 'nothing sent')
   // Run again in axes of its own: the app's own way, answered when it is done.
   assert.match(txt(await call('scan2cad_axes', { job: 'J3', up: '+y', x: '+x' })), /Job J3 \(hook\.stl\): met\./)
   assert.deepEqual(sent.at(-1), ['/api/jobs/J3/axes', { up: '+y', x: '+x' }])

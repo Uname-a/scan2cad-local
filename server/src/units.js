@@ -17,10 +17,17 @@ export const MM_PER = { mm: 1, cm: 10, m: 1000, in: 25.4 }
 /** A unit named in a piece of text (a header, a comment), or null. */
 export function unitInText(text) {
   const t = String(text || '')
-  if (/\b(inch|inches)\b|\bunits?\s*[:=]?\s*(in|inch)\b/i.test(t)) return 'in'
-  if (/\b(millimet(er|re)s?)\b|\bunits?\s*[:=]?\s*mm\b/i.test(t)) return 'mm'
-  if (/\b(centimet(er|re)s?)\b|\bunits?\s*[:=]?\s*cm\b/i.test(t)) return 'cm'
-  if (/\bunits?\s*[:=]?\s*(m|met(er|re)s?)\b/i.test(t)) return 'm'
+  // "units" and the unit it names first, so "units in mm" is millimetres (AUDIT-2026-11-30 V4): the word "in" after
+  // "units" is the preposition, and stands for inches only after ":" or "=" ("units: in").
+  const named = t.match(/\bunits?\s*(?:[:=]|\s+in\b)?\s*(mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|m|met(?:er|re)s?|inch(?:es)?)\b/i)
+  if (named) {
+    const u = named[1].toLowerCase()
+    return u.startsWith('inch') ? 'in' : u === 'mm' || u.startsWith('milli') ? 'mm' : u === 'cm' || u.startsWith('centi') ? 'cm' : 'm'
+  }
+  if (/\bunits?\s*[:=]\s*in\b/i.test(t)) return 'in'
+  if (/\b(millimet(er|re)s?)\b/i.test(t)) return 'mm'
+  if (/\b(centimet(er|re)s?)\b/i.test(t)) return 'cm'
+  if (/\b(inch|inches)\b/i.test(t)) return 'in'
   return null
 }
 

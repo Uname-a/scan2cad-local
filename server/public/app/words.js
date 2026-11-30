@@ -11,19 +11,26 @@ export const statusWord = (s) => (STATUS[s] ? t(STATUS[s]) : s)
 const STAGES = { engine: mark('starting the engine'), ingest: mark('reading the files'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report'), edit: mark('making the change'), try: mark('trying the change'), revert: mark('going back'), instruction: mark('making the change') }
 export const stageWord = (s) => (STAGES[s] ? t(STAGES[s]) : (s ?? ''))
 
-/** How well a finished part matches its scan, in one of three plain grades: the plan's own verdict first, else its share within tolerance. */
-export function grade(status, withinT) {
-  if (status === 'done' || status === 'target_reached') return 'good'
-  const w = Number(withinT)
-  // As good as the scan can show, whatever else the plan left open (its exact status is the engineer's).
-  if (w >= 99 || (status === 'changed' && w >= 95)) return 'good'
+/**
+ * How well a finished part matches its scan, in one of three plain grades: the plan's own verdict first, else its
+ * share within tolerance. open: something keeps the verdict open whatever the share (angles off, hollows sealed in,
+ * an open STL): then never a good match, nor is a part whose target was reached with its verdict still open
+ * (AUDIT-2026-11-30 V2, R1).
+ */
+export function grade(status, withinT, open = false) {
+  if (status === 'done') return 'good'
+  const w = withinT === null || withinT === undefined ? NaN : Number(withinT)
+  // As good as the scan can show, where nothing else is open (its exact status is the engineer's).
+  if (!open && status !== 'target_reached' && (w >= 99 || (status === 'changed' && w >= 95))) return 'good'
   return Number.isFinite(w) && w >= 85 ? 'close' : 'look'
 }
+/** Whether a job's summary (jobs.js) holds something that keeps its verdict open. */
+export const openIn = (r) => Boolean(r && (r.manifold === false || r.anglesOff > 0 || r.hollows > 0))
 const PLAIN = { good: mark('Good match'), close: mark('Close'), look: mark('Needs a look'), busy: mark('Building'), queued: mark('In line'), turn: mark('Your turn'), failed: mark('Failed'), cancelled: mark('Cancelled'), stopped: mark('Stopped'), paused: mark('Paused'), draft: mark('Not started') }
 /** A job's badge: the plain grade or state (its colour in both levels), the exact status word in Engineer. */
 export function badgeOf(j) {
   const s = j.status
-  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : 'draft'
+  const cls = FINISHED.includes(s) ? grade(s, j.result?.withinT, openIn(j.result)) : s === 'running' ? 'busy' : s === 'queued' ? 'queued' : s === 'waiting' ? 'turn' : s === 'failed' ? 'failed' : s === 'cancelled' ? 'cancelled' : s === 'interrupted' ? 'stopped' : s === 'paused' ? 'paused' : 'draft'
   const css = { queued: 'busy', stopped: 'turn', paused: 'turn', cancelled: '', draft: '' }[cls] ?? cls
   // A part waiting: its place in line, "Next" for the first.
   if (cls === 'queued') {

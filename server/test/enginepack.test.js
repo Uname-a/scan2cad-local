@@ -260,7 +260,7 @@ test('the service switches to an installed engine once nothing uses it, and back
   assert.ok(told.includes('waiting') && told.includes('switching'))
 })
 
-test('the service: /api/engine-update reads what runs and installs a package, unsigned only when allowed', async () => {
+test('the service: /api/engine-update reads what runs; a package is installed by the shell alone, unsigned only when allowed (AUDIT-2026-11-30 S2)', async () => {
   const { startService } = await import('../src/service.js')
   const engines = scratch('engines')
   const svc = await startService({ port: 0, log: () => {}, openInbox: false, engineKeys: KEYS_JSON, enginesDir: engines })
@@ -273,14 +273,18 @@ test('the service: /api/engine-update reads what runs and installs a package, un
   const before = await (await fetch(`${base}/api/engine-update`)).json()
   assert.equal(before.running.which, 'bundled')
   const file = await packageFile(1, { keys: [] })
-  const no = await post('/api/engine-update/install', { file })
-  assert.equal(no.status, 400)
-  assert.equal((await no.json()).code, 'unsigned')
-  const yes = await post('/api/engine-update/install', { file, allowUnsigned: true })
-  assert.equal(yes.status, 200, await yes.clone().text())
+  // Over HTTP nothing is installed, the flag or not.
+  for (const body of [{ file }, { file, allowUnsigned: true }]) assert.equal((await post('/api/engine-update/install', body)).status, 404)
+  assert.equal((await (await fetch(`${base}/api/engine-update`)).json()).running.which, 'bundled')
+  // As the shell does it (desktop main.cjs install-engine): refused unsigned, then installed once the person said yes.
+  assert.equal((await svc.engineUpdates.install(file)).code, 'unsigned')
+  assert.equal((await svc.engineUpdates.install(file, { allowUnsigned: true })).ok, true)
   const v = await (await fetch(`${base}/api/engine-update`)).json()
   assert.equal(v.running.which, 'installed')
   assert.equal(v.running.signed, null)
   assert.equal(svc.engine.dir, path.join(engines, commitOf(1)))
-  assert.equal((await post('/api/engine-update/install', { file: path.join(tmp, 'none.s2c-engine') })).status, 400)
+  assert.equal((await svc.engineUpdates.install(path.join(tmp, 'none.s2c-engine'))).code, 'missing')
+  // A network path is never opened: Windows would sign in to that host.
+  assert.equal((await svc.engineUpdates.install(['', '', 'host', 'share', 'x.s2c-engine'].join('\\'))).code, 'missing')
+  assert.equal((await svc.engineUpdates.install('//host/share/x.s2c-engine')).code, 'missing')
 })

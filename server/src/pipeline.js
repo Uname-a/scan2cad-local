@@ -1040,7 +1040,8 @@ ${resumeNote(resume)}` : opening}`
     purpose: job.purpose,
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     lang: languageOf(s),
-    isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met !== false,
+    // Met only where the review said so: with no review there is no verdict to claim (AUDIT-2026-11-30 V3).
+    isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met === true,
   })
 }
 
@@ -1416,6 +1417,10 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       target: review.json?.target ?? null,
       places: (review.json?.places ?? []).slice(0, 8),
     }
+  } else if (!inspectOnly) {
+    // No review: the score of the part before a change must not stand for the changed one (AUDIT-2026-11-30 V3).
+    result.review = { withinT: null, rms: null, p95: null, missing: null, excess: null, target: null, places: [] }
+    result.warnings.push('The check against the scan did not answer: the part is not judged. Build it again to have it measured.')
   }
 
   // ---- export (a check against the person's CAD part exports nothing of it: the part is theirs)

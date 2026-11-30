@@ -28,6 +28,7 @@ import { MAX_VERSIONS, VERSIONS, keepVersion, listVersions, restoreVersion, stat
 import { checkRoom } from './disk.js'
 import { monthRefusal, monthSpend, recordSpend } from './cost.js'
 import { PROVIDERS } from './providers.js'
+import { runsHere } from './llm.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -257,8 +258,17 @@ export class JobStore {
           // A run waiting in the queue (not begun): back in the queue, where it was.
           waiting.push(j)
         } else if (!TERMINAL.has(j.status) && j.before) {
-          // The change, kept in its words, is offered again.
-          Object.assign(j, j.before, { before: undefined, error: 'The app stopped before the change was made.' })
+          // The change, kept in its words, is offered again; one under way may have written some of its files: the
+          // part as it stood put back (AUDIT-2026-11-30 J1).
+          const { version, ...before } = j.before
+          if (j.status === 'running' && version != null) {
+            try {
+              restoreVersion(path.join(this.dir, id), version, { runFiles: RUN_FILES })
+            } catch (e) {
+              this.syslog(`Job ${id}: the files of the part as it stood could not be put back: ${e.message}`)
+            }
+          }
+          Object.assign(j, before, { before: undefined, error: 'The app stopped before the change was made.' })
           if (j.pending) j.interrupted = { kind: 'edit', request: j.pending, at: new Date().toISOString() }
           j.pending = undefined
         } else if (!TERMINAL.has(j.status) && j.status !== 'draft') {
@@ -582,7 +592,10 @@ export class JobStore {
     if (!fs.existsSync(path.join(this.dir, id, 'result.json'))) throw new Error('This job has no result to change.')
     // Tried first, nothing is kept of the change, nor of the part.
     if (!request.preview) this.#keep(job)
-    job.before = { status: job.status, stage: job.stage, progress: job.progress, finished: job.finished }
+    // The version that holds the part as it stands: put back whole if the change fails part way (AUDIT-2026-11-30 J1).
+    const now = request.preview ? null : stateOf(path.join(this.dir, id), job)
+    const kept = now ? (listVersions(path.join(this.dir, id)).find((v) => v.finished === now.finished)?.n ?? null) : null
+    job.before = { status: job.status, stage: job.stage, progress: job.progress, finished: job.finished, version: kept }
     // Kept with the job until it is made, so a change the app's stopping cut short can be offered again.
     job.pending = request
     job.interrupted = null
@@ -802,8 +815,15 @@ export class JobStore {
         Object.assign(llm, { provider: own.provider, model: own.model ?? '' })
         pipeline.useLlm = true
       }
-      if (monthLeft != null) llm.maxCostUsd = Number(llm.maxCostUsd) > 0 ? Math.min(llm.maxCostUsd, monthLeft) : monthLeft
-      return { ...d, llm, pipeline }
+      const out = { ...d, llm, pipeline }
+      // Nothing left of the month (a run let through because its first model runs here): no paid second opinion or
+      // fallback is asked, and the limit is never 0, which the agent reads as no limit (AUDIT-2026-11-30 M2).
+      if (monthLeft != null && monthLeft <= 0) {
+        llm.maxCostUsd = 0.000001
+        if (d.reviewer?.enabled && !runsHere(base, d.reviewer.provider)) out.reviewer = { ...d.reviewer, enabled: false }
+        if (d.fallback?.enabled && !runsHere(base, d.fallback.provider)) out.fallback = { ...d.fallback, enabled: false }
+      } else if (monthLeft != null) llm.maxCostUsd = Number(llm.maxCostUsd) > 0 ? Math.min(llm.maxCostUsd, monthLeft) : monthLeft
+      return out
     }
     return new Proxy(base, {
       get: (t, k) => (k === 'get' ? get : typeof t[k] === 'function' ? t[k].bind(t) : t[k]),
@@ -820,7 +840,8 @@ export class JobStore {
     if (this.running?.id === id) this.running.abort.abort()
     else if (editing && job.before) {
       // An edit not started: the part stays as it was.
-      Object.assign(job, job.before, { before: undefined })
+      const { version: _version, ...before } = job.before
+      Object.assign(job, before, { before: undefined })
       this.#save(job)
     } else if (!TERMINAL.has(job.status)) {
       job.status = 'cancelled'
@@ -897,12 +918,17 @@ export class JobStore {
   async #pump() {
     if (this.running || !this.queue.length || this.hold.paused) return
     const { id, request } = this.queue.shift()
-    this.#saveQueue()
     const job = this.jobs.get(id)
-    if (!job || job.status !== 'queued') return this.#pump()
+    if (!job || job.status !== 'queued') {
+      this.#saveQueue()
+      return this.#pump()
+    }
     const abort = new AbortController()
     const run = { id, abort, request: Boolean(request), pausing: false, paused: false }
+    // Running before the queue says it is shorter: an engine update waiting for an idle queue must not see one now
+    // and switch engines under this job (AUDIT-2026-11-30 J2).
     this.running = run
+    this.#saveQueue()
     let lastSave = 0
     // This run's or change's model usage (cumulative as it runs), added to the part's spend when it ends.
     let runUsage = null
@@ -1002,6 +1028,9 @@ export class JobStore {
         judged: result.judgedAt ? { T: result.judgedAt.T, withinT: result.judgedAt.withinT } : null,
         route: result.route,
         manifold: result.stl?.manifold ?? null,
+        // What keeps a good share from being a good match (the page's grade, AUDIT-2026-11-30 V2).
+        anglesOff: result.angles?.off ?? 0,
+        hollows: (result.bodyCheck ?? []).reduce((n, b) => n + (Number(b.voids) || 0), 0),
         warnings: result.warnings.length,
         inferred: result.agent?.finish?.inferred?.length ?? 0,
         // The scale the calipers set (caliper.js), for the Measure tool to say.
@@ -1020,8 +1049,17 @@ export class JobStore {
       job.pending = undefined
       job.resume = false
       if (request && job.before) {
-        // A change that could not be made leaves the part as it stood.
-        Object.assign(job, job.before, { before: undefined })
+        // A change that could not be made leaves the part as it stood: its files too, which an export cut short
+        // or failing part way had already replaced (AUDIT-2026-11-30 J1).
+        const { version, ...before } = job.before
+        if (version != null) {
+          try {
+            restoreVersion(path.join(this.dir, id), version, { runFiles: RUN_FILES })
+          } catch (e) {
+            this.#tryLog(id, `The files of the part as it stood could not be put back: ${e.message}. Go back to version ${version} under Versions.`, { kind: 'error' })
+          }
+        }
+        Object.assign(job, before, { before: undefined })
         job.error = cancelled ? null : `The change was not made: ${err?.message || String(err)}`
         job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
         this.#tryLog(id, cancelled ? 'Change cancelled' : job.error, { kind: 'error' })

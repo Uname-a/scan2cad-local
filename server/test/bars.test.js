@@ -62,6 +62,31 @@ test('a square bend, both sides seen: one corner where the middles meet', () => 
   assert.deepEqual(c.turns, [90])
 })
 
+test('a bend past square reads as it is: 120°, not folded to 60° (AUDIT-2026-11-30 V8)', () => {
+  // A 4 mm bar up X = 0 from the part at Y = 0 to a corner at [0, 20], then 15 mm on, turned 120° (back down towards the part).
+  const d = [Math.sin((120 * Math.PI) / 180), Math.cos((120 * Math.PI) / 180)]
+  const n = [-d[1], d[0]]
+  const end = [15 * d[0], 20 + 15 * d[1]]
+  const outerAt = (2 + 2 * n[0]) / d[0]
+  const innerAt = (2 + 2 * n[0]) / d[0]
+  const r2 = (p) => p.map((x) => Number(x.toFixed(4)))
+  const outerCorner = r2([-2, 20 + 2 * n[1] - outerAt * d[1]])
+  const innerCorner = r2([2, 20 - 2 * n[1] + innerAt * d[1]])
+  const bent = [
+    line(1, [-10, 0], [-2, 0]), // the part's face
+    line(2, [-2, 0], outerCorner), // the outer side, up
+    line(3, outerCorner, r2([end[0] + 2 * n[0], end[1] + 2 * n[1]])), // the outer side, on
+    line(4, r2([end[0] + 2 * n[0], end[1] + 2 * n[1]]), r2([end[0] - 2 * n[0], end[1] - 2 * n[1]])), // the end
+    line(5, r2([end[0] - 2 * n[0], end[1] - 2 * n[1]]), innerCorner), // the inner side, back
+    line(6, innerCorner, [2, -5]), // the inner side, down the part's edge
+  ]
+  const c = barCentreline(bent, { p: r2([7.5 * d[0], 20 + 7.5 * d[1]]), d: r2(d) }, 2)
+  assert.ok(c)
+  assert.equal(c.points.length, 3)
+  assert.ok(near(c.points[1], [0, 20]), `corner ${c.points[1]}`)
+  assert.deepEqual(c.turns.map(Math.round), [120])
+})
+
 test('the bend radius: a little over the bar’s own, at most what the straights between bends hold', () => {
   const pts = [
     [41.2, -7.28, 9.25],

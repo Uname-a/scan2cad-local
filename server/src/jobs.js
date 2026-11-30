@@ -198,6 +198,22 @@ function folderBytes(dir) {
   return n
 }
 
+/**
+ * A folder moved; tried again a few times over a moment where Windows refuses it (a virus scanner or the search
+ * indexer holding a file lets go within moments; a file open in another program does not). Whether it moved.
+ */
+export function moveFolder(from, to, { tries = 5, waitMs = 150 } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      fs.renameSync(from, to)
+      return true
+    } catch (err) {
+      if (i >= tries || !['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY'].includes(err?.code)) return false
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs)
+    }
+  }
+}
+
 /** How often the clean-up rules are applied while the app runs, when they are on in the settings. */
 const CLEAN_EVERY_MS = 24 * 3600e3
 
@@ -220,9 +236,19 @@ export class JobStore {
     this.running = null
     /** Asked before a job takes the engine: whoever has it meanwhile (live.js) lets it go. */
     this.yieldEngine = null
+    /**
+     * Set by the service: a reason the engine is the person's and no job may start on it (a part open in Banana Scan
+     * for hand editing), or null. Held apart from the queue's pause, which a set time, the tray or the command line
+     * can release (AUDIT-2026-11-30 J9). Call engineFree() when it no longer holds.
+     */
+    this.engineHeld = null
     /** The queue held: paused, nothing new starts; runAt: until then (ISO), when it starts by itself. */
     this.hold = { paused: false, runAt: null }
     this.holdTimer = null
+    /** The app is quitting (shutDown): nothing new starts, and the job under way is cut short as by the app's stopping. */
+    this.closing = false
+    /** Told once nothing runs, after shutDown. */
+    this.idleWaiters = []
     this.listeners = new Set()
     fs.mkdirSync(dir, { recursive: true })
     this.#purgeTrash()
@@ -283,9 +309,22 @@ export class JobStore {
             j.error = 'The app stopped while this job ran. Retry it.'
           }
         }
+        // A pick-up kept while its resume waited (start): only a job still waiting in the queue holds one.
+        if (j.status !== 'queued') j.offered = undefined
         this.jobs.set(j.id, j)
       } catch {
         /* not a job folder */
+      }
+    }
+    // A run or change the app's stopping cut short (a crash, a quit): what its model had spent by then, kept on its
+    // record as it ran, is added to the part's spend and the month's now, once all parts are read (AUDIT-2026-11-30 M3).
+    for (const j of this.jobs.values()) {
+      if (!j.uncounted) continue
+      this.#count(j)
+      try {
+        this.#save(j)
+      } catch (err) {
+        this.syslog(`Job ${j.id}: its spend could not be saved: ${err.message}`)
       }
     }
     // In the saved order; any the order does not name (it could not be written) after, oldest first.
@@ -315,6 +354,11 @@ export class JobStore {
    * holds it until then ("HH:MM" or a date and time: runTime) — "run
    * tonight". runAt null or "" drops the time.
    */
+  /** The engine is no longer held for the person (engineHeld): the queue goes on if nothing else holds it. */
+  engineFree() {
+    this.#pump()
+  }
+
   setQueue({ paused, runAt } = {}) {
     if (runAt !== undefined && runAt !== null && runAt !== '') this.hold = { paused: true, runAt: runTime(runAt).toISOString() }
     else if (typeof paused === 'boolean') this.hold = { paused, runAt: null }
@@ -429,10 +473,27 @@ export class JobStore {
     }
   }
 
-  #save(job) {
+  /** dir: the job's folder, unless it was just moved (to the trash, remove()). */
+  #save(job, dir = path.join(this.dir, job.id)) {
     // Whole or not at all: half a job.json would drop the job from the list on the next start.
-    writeFileAtomic(path.join(this.dir, job.id, 'job.json'), JSON.stringify(job, null, 2))
+    writeFileAtomic(path.join(dir, 'job.json'), JSON.stringify(job, null, 2))
     this.#emit({ type: 'job', job: this.summary(job) })
+  }
+
+  /**
+   * A run's or change's model spend (job.uncounted: { usage, at }, kept on the record as it runs) added to the part's
+   * spend and the month's (cost.js), once: spent whether or not it worked out, the model was paid either way.
+   */
+  #count(job) {
+    const u = job.uncounted
+    job.uncounted = undefined
+    if (!u?.usage) return
+    job.spent = addUsage(job.spent, u.usage)
+    try {
+      recordSpend(this.dir, { id: job.id, usage: u.usage, at: u.at && !Number.isNaN(Date.parse(u.at)) ? new Date(u.at) : new Date() }, [...this.jobs.values()])
+    } catch (err) {
+      this.syslog(`The spend of job ${job.id} could not be added to the month's: ${err.message}`)
+    }
   }
 
   summary(job) {
@@ -546,7 +607,10 @@ export class JobStore {
     const input = path.join(this.dir, id, 'input')
     if (!fs.readdirSync(input).length) throw new Error('The job has no files yet.')
     if (!resume) this.#keep(job)
-    Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null, interrupted: null, resume: resume === true })
+    // A run's pick-up on offer (paused, cut short, cancelled), kept until the run begins: cancelled while it waits, or
+    // refused before it starts, the checkpoint is still there and so is the offer (AUDIT-2026-11-30 J7).
+    const offered = job.interrupted?.kind === 'run' ? { status: job.status, interrupted: job.interrupted, finished: job.finished ?? null } : undefined
+    Object.assign(job, { status: 'queued', stage: null, progress: 0, error: null, finished: null, result: null, interrupted: null, resume: resume === true, offered })
     this.#save(job)
     this.queue.push({ id })
     this.#saveQueue()
@@ -800,10 +864,13 @@ export class JobStore {
 
   /**
    * The settings a run sees: a model of its own (runAgain) in place of Settings', and the spend limit per run
-   * held to what the month has left (cost.js). Everything else, keys too, as set.
+   * held to what the month has left (cost.js). Everything else, keys too, as set. request: the change it makes, if one.
    */
-  #runSettings(job, monthLeft) {
-    const own = job.llm ?? null
+  #runSettings(job, monthLeft, request = null) {
+    // A change in words is the app's AI model's to make: a part built on the built-in route, or by the person's own
+    // agent, is changed by the model in Settings, never refused for the "no model" it was built with
+    // (AUDIT-2026-11-30 J8). A part built again with a model of its own (runAgain) is changed by that model.
+    const own = request?.instruction && ['none', 'external'].includes(job.llm?.provider) ? null : (job.llm ?? null)
     if (!own && monthLeft == null) return this.settings
     const base = this.settings
     const get = () => {
@@ -830,7 +897,8 @@ export class JobStore {
     })
   }
 
-  cancel(id) {
+  /** dir: where the job's folder is now, when it was just moved (remove()). */
+  cancel(id, { dir } = {}) {
     const job = this.jobs.get(id)
     if (!job) return
     const editing = this.queue.some((q) => q.id === id && q.request)
@@ -842,10 +910,14 @@ export class JobStore {
       // An edit not started: the part stays as it was.
       const { version: _version, ...before } = job.before
       Object.assign(job, before, { before: undefined })
-      this.#save(job)
+      this.#save(job, dir)
+    } else if (job.status === 'queued' && job.offered) {
+      // A pick-up cancelled before it started: offered again as it was, its checkpoint untouched (AUDIT-2026-11-30 J7).
+      Object.assign(job, { ...job.offered, offered: undefined, resume: false })
+      this.#save(job, dir)
     } else if (!TERMINAL.has(job.status)) {
       job.status = 'cancelled'
-      this.#save(job)
+      this.#save(job, dir)
     }
   }
 
@@ -868,20 +940,31 @@ export class JobStore {
   remove(id, { forever = false } = {}) {
     // Refused before anything is done: a running job is cancelled by Cancel, never as a side effect of a refused delete.
     if (this.running?.id === id) throw Object.assign(new Error('This job is running: cancel it first, then delete it.'), { code: 'busy' })
-    this.cancel(id)
-    this.jobs.delete(id)
     const from = path.join(this.dir, id)
     const to = path.join(this.dir, TRASH, id)
-    try {
-      if (forever) throw new Error('not kept')
+    let moved = false
+    if (!forever && fs.existsSync(from)) {
       fs.mkdirSync(path.dirname(to), { recursive: true })
       fs.rmSync(to, { recursive: true, force: true })
-      fs.renameSync(from, to)
-      fs.writeFileSync(path.join(to, DELETED_AT), new Date().toISOString())
-    } catch {
-      // A folder that cannot be moved (held open): deleted as before.
-      fs.rmSync(from, { recursive: true, force: true })
+      // Windows will not move a folder with a file open in another program: tried again for a moment, then refused with
+      // the part left as it is. Deleted for good in the trash's place, Undo could not bring it back (AUDIT-2026-11-30 J3).
+      moved = moveFolder(from, to)
+      if (!moved) throw Object.assign(new Error('A file of this part is open in another program: close it there, then delete the part again.'), { code: 'busy' })
     }
+    // Out of the queue, its record written where its folder now is.
+    try {
+      this.cancel(id, { dir: moved ? to : from })
+    } catch (err) {
+      this.syslog(`Job ${id}: its record could not be written as it was deleted: ${err.message}`)
+    }
+    this.jobs.delete(id)
+    if (moved) {
+      try {
+        fs.writeFileSync(path.join(to, DELETED_AT), new Date().toISOString())
+      } catch {
+        /* dated by the folder's own time when the trash is emptied */
+      }
+    } else fs.rmSync(from, { recursive: true, force: true })
     this.#emit({ type: 'removed', id })
   }
 
@@ -915,8 +998,26 @@ export class JobStore {
     }
   }
 
+  /**
+   * The app is quitting (a hook for AUDIT-2026-11-30 J4): nothing new starts, and the job under way is stopped as the
+   * app's stopping stops it — a run cut short, offered to pick up from its checkpoint (pipeline.js keeps it on an
+   * abort); a change put back as the part stood and offered again in its words — never recorded as failed or
+   * cancelled. Resolves once nothing runs; the engine may then be stopped.
+   */
+  shutDown() {
+    this.closing = true
+    clearTimeout(this.holdTimer)
+    if (!this.running) return Promise.resolve()
+    this.running.abort.abort()
+    return new Promise((resolve) => this.idleWaiters.push(resolve))
+  }
+
   async #pump() {
-    if (this.running || !this.queue.length || this.hold.paused) return
+    if (this.closing) {
+      if (!this.running) for (const tell of this.idleWaiters.splice(0)) tell()
+      return
+    }
+    if (this.running || !this.queue.length || this.hold.paused || this.engineHeld?.()) return
     const { id, request } = this.queue.shift()
     const job = this.jobs.get(id)
     if (!job || job.status !== 'queued') {
@@ -946,6 +1047,9 @@ export class JobStore {
         if (e.usage) {
           job.usage = e.usage
           runUsage = e.usage
+          // Kept on the record until it is counted as the run ends: cut short by a crash or a quit, it is counted at
+          // the next start (AUDIT-2026-11-30 M3).
+          job.uncounted = { usage: e.usage, at: new Date().toISOString() }
           if (Date.now() - lastSave > 3000) {
             lastSave = Date.now()
             this.#save(job)
@@ -971,18 +1075,27 @@ export class JobStore {
     }
     // A change tried first finishes nothing: the part keeps the time it was last made.
     let tried = false
+    // Handed to the pipeline: before then nothing of the part, nor its checkpoint, was touched.
+    let begun = false
+    // Stopped before it began, left as it stood: it keeps the time it was last made.
+    let untouched = false
+    // How it ended, told once as a 'finished' event (below): 'made', 'waiting', 'failed', 'cancelled', 'paused' or
+    // 'stopped' (the app quitting); none for a change only tried.
+    let outcome = null
+    // The change asked, kept to offer again should the app's quitting cut it short.
+    const asked = job.pending
     try {
       if (this.yieldEngine) await this.yieldEngine(id)
       // The monthly limit (cost.js): a run that would pay a model does not start once the month's spend reaches it.
       if (!request || request.instruction) {
         const limit = Number(this.settings.get()?.llm?.maxMonthUsd) || 0
         if (limit > 0) {
-          const runSettings = this.#runSettings(job, null)
+          const runSettings = this.#runSettings(job, null, request)
           const month = monthSpend(this.dir, { limit, jobs: [...this.jobs.values()] })
           const refused = monthRefusal(runSettings, month)
           if (refused) throw Object.assign(new Error(refused), { code: 'month-limit' })
-          ctx.settings = this.#runSettings(job, month.left)
-        } else ctx.settings = this.#runSettings(job, null)
+          ctx.settings = this.#runSettings(job, month.left, request)
+        } else ctx.settings = this.#runSettings(job, null, request)
       }
       job.status = 'running'
       this.#save(job)
@@ -995,6 +1108,10 @@ export class JobStore {
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run takes the hints as they are now; a change made later keeps the part's run as it was.
       if (!request) job.hintsChanged = job.prepareChanged = job.calipersChanged = false
+      // Cancelled while it waited for the engine: stopped before anything is touched.
+      if (abort.signal.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
+      begun = true
+      job.offered = undefined
       const result = request ? await this.runners.edit(spec, request, ctx) : await this.runners.run(spec, ctx)
       const stood = job.before
       job.before = undefined
@@ -1018,9 +1135,11 @@ export class JobStore {
         Object.assign(job, { status: 'waiting', stage: 'axes', progress: 25, result: null })
         job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
         this.log(id, 'Waiting for the axes to be checked')
+        outcome = 'waiting'
         return
       }
       job.status = result.status
+      outcome = 'made'
       job.result = {
         withinT: result.review?.withinT ?? null,
         T: result.tolerance?.T ?? null,
@@ -1046,8 +1165,11 @@ export class JobStore {
       this.log(id, `Finished: ${result.status === 'done' ? 'met' : result.status === 'target_reached' ? 'target reached, verdict open' : result.status === 'changed' ? 'changed as asked' : 'not done'} — ${job.result.withinT ?? '?'} % within ±${job.result.T} mm${job.result.judged ? `, judged at the model's ±${job.result.judged.T} mm: ${job.result.judged.withinT ?? '?'} %` : ''}`)
     } catch (err) {
       const cancelled = err?.code === 'cancelled' || abort.signal.aborted
+      // Stopped by the app quitting (shutDown), not by the person: cut short, as the next start would find it.
+      const stopped = cancelled && this.closing
       job.pending = undefined
       job.resume = false
+      outcome = stopped ? 'stopped' : cancelled ? 'cancelled' : 'failed'
       if (request && job.before) {
         // A change that could not be made leaves the part as it stood: its files too, which an export cut short
         // or failing part way had already replaced (AUDIT-2026-11-30 J1).
@@ -1060,9 +1182,31 @@ export class JobStore {
           }
         }
         Object.assign(job, before, { before: undefined })
-        job.error = cancelled ? null : `The change was not made: ${err?.message || String(err)}`
+        job.error = stopped ? 'The app stopped before the change was made.' : cancelled ? null : `The change was not made: ${err?.message || String(err)}`
+        // Cut short by the app quitting: offered again in its words, as after any stop of the app.
+        if (stopped && asked) job.interrupted = { kind: 'edit', request: asked, at: new Date().toISOString() }
         job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
-        this.#tryLog(id, cancelled ? 'Change cancelled' : job.error, { kind: 'error' })
+        this.#tryLog(id, stopped ? job.error : cancelled ? 'Change cancelled' : job.error, { kind: 'error' })
+        return
+      }
+      // Stopped before it began (the monthly limit, no room on the disk, cancelled as it waited for the engine): nothing
+      // touched its checkpoint, so the pick-up it was offered stands, with why it did not start (AUDIT-2026-11-30 J7).
+      if (!begun && job.offered && readCheckpointInfo(path.join(this.dir, id))) {
+        Object.assign(job, job.offered, { offered: undefined, error: cancelled ? null : err?.message || String(err) })
+        untouched = true
+        this.#tryLog(id, cancelled ? 'Cancelled before it started: its checkpoint is still kept' : `Not started: ${job.error} Its checkpoint is still kept.`, { kind: 'error' })
+        return
+      }
+      job.offered = undefined
+      if (stopped) {
+        // The app quitting: a run not yet begun waits in the queue at the next start; one under way is cut short, offered
+        // from its checkpoint as #loadAll offers it, or failed without one.
+        const cp = begun ? readCheckpointInfo(path.join(this.dir, id)) : null
+        if (!begun) Object.assign(job, { status: 'queued', error: null })
+        else if (cp) Object.assign(job, { status: 'interrupted', error: null, interrupted: { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null } })
+        else Object.assign(job, { status: 'failed', error: 'The app stopped while this job ran. Retry it.' })
+        untouched = !begun
+        this.#tryLog(id, begun ? 'Cut short: the app is quitting' : 'Not started: the app is quitting', { kind: 'error' })
         return
       }
       // A cancelled run keeps its checkpoint (pipeline.js): offered to pick up, as after the app stopped, so the turns paid for are not lost.
@@ -1074,21 +1218,18 @@ export class JobStore {
       // Paused at a safe point (pause()), its checkpoint saved there: resumed from it later.
       const paused = cancelled && run.paused && Boolean(cp)
       job.status = paused ? 'paused' : cancelled ? 'cancelled' : 'failed'
+      if (paused) outcome = 'paused'
       job.error = cancelled ? null : err?.message || String(err)
       if (cp) job.interrupted = { kind: 'run', turns: cp.turns ?? 0, savedAt: cp.savedAt ?? null, cost: cp.usage?.cost ?? null, ...(paused ? { paused: true } : keyRefused ? { keyRefused: true } : keyMissing ? { keyMissing: true } : { cancelled: true }), at: new Date().toISOString() }
       job.outputs = fs.existsSync(path.join(this.dir, id, 'out')) ? fs.readdirSync(path.join(this.dir, id, 'out')) : []
       this.#tryLog(id, paused ? `Paused${cp.turns ? ` after ${cp.turns} turns of modelling` : ' before modelling'}: its checkpoint is kept, to resume from` : cancelled ? 'Cancelled' : `Failed: ${job.error}`, { kind: paused ? 'stage' : 'error' })
       this.syslog(`Job ${id} ${job.status}: ${job.error ?? ''}`)
     } finally {
-      // Spent whether or not it worked out: the model was paid either way.
-      if (runUsage) job.spent = addUsage(job.spent, runUsage)
-      // And added to the month's (cost.js), for the monthly limit.
-      try {
-        if (runUsage) recordSpend(this.dir, { id, usage: runUsage }, [...this.jobs.values()])
-      } catch (err) {
-        this.syslog(`The spend of job ${id} could not be added to the month's: ${err.message}`)
-      }
-      if (!tried) job.finished = new Date().toISOString()
+      // Spent whether or not it worked out, added to the part's and the month's (cost.js, for the monthly limit): the
+      // model was paid either way.
+      job.uncounted = runUsage ? { usage: runUsage, at: new Date().toISOString() } : undefined
+      this.#count(job)
+      if (!tried && !untouched) job.finished = new Date().toISOString()
       job.pausing = undefined
       this.running = null
       try {
@@ -1097,9 +1238,13 @@ export class JobStore {
         // The job's record could not be written (a full disk, AUDIT R10): it is failed, said, and the queue goes on.
         job.status = 'failed'
         job.error = `Its record could not be saved: ${err?.message || String(err)}. Is the disk full? Make room, then run it again.`
+        outcome = 'failed'
         this.syslog(`Job ${id} failed: ${job.error}`)
         this.#emit({ type: 'job', job: this.summary(job) })
       }
+      // Told once, as the run or change ends: what the desktop app's notifications and the person's on-finish program go
+      // by. A part's record saved later (a rename, a hint, the clean-up) is no finish (AUDIT-2026-11-30 J6).
+      if (outcome) this.#emit({ type: 'finished', id, outcome, job: this.summary(job) })
       this.#saveQueue()
       this.#pump()
     }

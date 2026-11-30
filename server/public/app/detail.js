@@ -2,14 +2,14 @@
 // The part shown: selected, its head, its verdict, and all that is filled in
 // as it changes.
 
-import { $, FINISHED, api, detail, esc, selected, setDetail, setSelected, state } from './core.js'
+import { $, FINISHED, api, detail, esc, selected, setDetail, setSelected, shownJob, state } from './core.js'
 import { renderJob as renderRunChoices } from '../choices.js'
 import { language, t, tn } from '../i18n.js'
 import { closeTool } from '../tools/bar.js'
 import { showHints } from '../tools/hints.js'
 import { showCalipers } from '../tools/measure.js'
 import { showPrepare } from '../tools/prepare.js'
-import { fail, menu, notify } from '../ui.js'
+import { ask, fail, menu, notify } from '../ui.js'
 import { renderVersions } from '../versions.js'
 import { showAssumptions } from './assumptions.js'
 import { diagLinks, renderFiles } from './files.js'
@@ -19,7 +19,7 @@ import { AGENT_PAST, renderJobs, setSideOpen, sideOpen } from './parts.js'
 import { renderSteps } from './run.js'
 import { openSettings } from './settings.js'
 import { syncTabs, tabAvail } from './tabs.js'
-import { showTree, showTried } from './tree.js'
+import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload } from './upload.js'
 import { showSections, showViewer } from './view.js'
 import { failureOf, grade, stageWord, statusWord } from './words.js'
@@ -27,6 +27,9 @@ import { failureOf, grade, stageWord, statusWord } from './words.js'
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
 let picking = 0
 export async function select(id, { keepSide = false } = {}) {
+  // Changes under Features not yet made are let go with the part: asked first, as Settings and the sketch editor ask
+  // (AUDIT-2026-11-30 U5). Not once they are sent, while the part is rebuilt with them.
+  if (selected !== id && unmadeEdits() && !(await ask(t('Open another part? Your changes under Features are not made yet, and are let go.'), { ok: t('Discard changes'), safe: true }))) return
   const ticket = ++picking
   const changed = selected !== id
   setSelected(id)
@@ -57,6 +60,12 @@ export async function select(id, { keepSide = false } = {}) {
   setDetail(d)
   $('#detail').classList.remove('loading')
   renderDetail()
+}
+
+/** The part shown has changes under Features (numbers, sketches drawn) not sent to be made. */
+function unmadeEdits() {
+  const job = shownJob()
+  return Boolean(job && tree?.jobId === job.id && tree.data && !tree.busy && treeEdits().length)
 }
 
 export function stat(label, value) {
@@ -114,7 +123,7 @@ export function verdictOf(job, result) {
 }
 menu($('#v-more'))
 menu($('#d-dots'))
-$('#d-folder').onclick = () => detail && window.scan2cad?.openJobFolder(detail.job.id)
+$('#d-folder').onclick = () => shownJob() && window.scan2cad?.openJobFolder(shownJob().id)
 
 /** The head of a job: name, sentence, buttons, bar, banners and steps; drawn again on every live update. */
 export function renderDetailHead() {

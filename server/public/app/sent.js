@@ -3,7 +3,7 @@
 // building: what went to the model's provider, in order and with sizes, the pictures (served from /seen/),
 // the model's answers marked as received, and whether the part's file names were kept out.
 
-import { $, api, detail, esc } from './core.js'
+import { $, api, esc, shownJob } from './core.js'
 import { t, tn } from '../i18n.js'
 import { fail } from '../ui.js'
 import { stat } from './detail.js'
@@ -92,4 +92,4 @@ async function openSent(jobId) {
 }
 $('#sent-filter').onchange = () => ($('#sent-list').dataset.filter = $('#sent-filter').value)
 $('#sent-close').onclick = () => sentDlg.close()
-$('#d-sent').onclick = () => detail && openSent(detail.job.id)
+$('#d-sent').onclick = () => shownJob() && openSent(shownJob().id)

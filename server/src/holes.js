@@ -59,7 +59,9 @@ export function boreEnds(centres, { positions: P, normals: N, count }) {
     for (const r of [2, 6, 15, 30]) {
       const pts = near(c, r)
       if (pts.length) {
-        r0 = Math.min(...pts.map((p) => p[1]))
+        // A loop, not a spread: a dense scan has more points near a wide hole than a call takes arguments (AUDIT-2026-11-30 V9).
+        r0 = Infinity
+        for (const p of pts) if (p[1] < r0) r0 = p[1]
         break
       }
     }

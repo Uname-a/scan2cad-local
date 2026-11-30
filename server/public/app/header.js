@@ -48,10 +48,18 @@ function localName(id) {
   return m?.name ?? m?.label ?? String(id).replace(/^found:/, '').split('/').pop().replace(/\.gguf$/i, '')
 }
 
+// A start of the engine asked from here that failed: its message, until the engine runs. The state says why only while
+// the engine has a client to ask (service engineState's error); one that never started has none, and the failure was
+// said in the setup card the next refresh hides (AUDIT-2026-11-30 U4).
+let startFailed = null
+/** Why the engine is off, when that is trouble: the service's word for it, else the start from here that failed. */
+const engineTrouble = (e) => (e.connected || (e.running && !e.error) ? null : (e.error ?? startFailed))
+
 // What the header says in Simple: nothing while all is well, one warning when not.
 let chipAction = null
 export function renderHeader() {
   const e = state.engine
+  if (e.connected || (e.running && !e.error)) startFailed = null
   const pe = $('#pill-engine')
   pe.textContent = e.connected ? t('Engine ready · Banana Scan {version}', { version: e.version ?? '' }) : e.running ? t('Engine starting…') : t('Engine off')
   pe.className = `pill ${e.connected ? 'ok' : e.running ? 'warn' : ''}`
@@ -61,9 +69,12 @@ export function renderHeader() {
   pm.className = `pill ${m.cls}`
   const chip = $('#warn-chip')
   chipAction = null
-  // Off is no trouble (a job starts it); off with an error is.
-  if (state.settings.engine.consent && !e.connected && e.error) {
+  chip.title = ''
+  // Off is no trouble (a job starts it); off with an error is, and the error is the chip's tooltip.
+  const trouble = engineTrouble(e)
+  if (state.settings.engine.consent && trouble) {
     chip.textContent = t('The engine is off: start it')
+    chip.title = trouble
     chipAction = () => startEngine()
   } else if (m.cls === 'warn') {
     chip.textContent = t('The AI model needs setting up')
@@ -81,7 +92,9 @@ async function startEngine() {
   try {
     notify(t('Starting… (the first start takes a few seconds)'))
     await api('/api/engine/start', { method: 'POST', body: '{}' })
+    startFailed = null
   } catch (err) {
+    if (!err?.quiet) startFailed = err.message
     fail(err)
   }
   refresh()
@@ -128,13 +141,20 @@ $('#setup-skip-model').onclick = async () => {
 }
 $('#setup-consent-btn').onclick = async () => {
   $('#setup-consent-msg').textContent = t('Starting… (the first start takes a few seconds)')
+  let failed = null
   try {
     await api('/api/engine/start', { method: 'POST', body: JSON.stringify({ consent: true }) })
     $('#setup-consent-msg').textContent = ''
+    startFailed = null
   } catch (err) {
+    failed = err
+    if (!err?.quiet) startFailed = err.message
     $('#setup-consent-msg').textContent = err.message
   }
   await refresh()
+  // The consent is kept even when the start fails, so the setup card, and the message in it, may be gone: said again
+  // where it stays to be read, with the header's chip to start it again (AUDIT-2026-11-30 U4).
+  if (failed && $('#setup').hidden) fail(failed)
   // A scan dropped before: in now.
   if (heldFiles && state.settings.engine.consent) {
     const files = heldFiles

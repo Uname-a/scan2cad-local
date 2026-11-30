@@ -19,6 +19,8 @@ export function clock(seconds) {
 }
 
 const num = (x) => (Number.isFinite(x) ? x : null)
+/** A volume of the review, mm³: the engine gives { volume, share } (reverse_body_review's volume.missing / .excess); a bare number is taken as it is (AUDIT-2026-11-30 V11). */
+const volumeOf = (v) => num(v && typeof v === 'object' ? v.volume : v)
 
 /** What a run did, from its job record and its result.json. */
 export function runFacts(job, result) {
@@ -38,8 +40,8 @@ export function runFacts(job, result) {
     withinT: num(r.review?.withinT),
     rms: num(r.review?.rms),
     p95: num(r.review?.p95),
-    missing: num(r.review?.missing),
-    excess: num(r.review?.excess),
+    missing: volumeOf(r.review?.missing),
+    excess: volumeOf(r.review?.excess),
     cost: usage ? { usd: usage.cost ?? 0, known: usage.costKnown !== false } : null,
     seconds: Number.isFinite(t0) && Number.isFinite(t1) ? (t1 - t0) / 1000 : null,
     turns: usage?.turns ?? 0,

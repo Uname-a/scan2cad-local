@@ -278,7 +278,22 @@ test('the flat pattern through the engine: laid out, its bend placed, the blank 
   const plate = await flatPattern({ tryCall, dir, outDir, file: 'plate_flat.dxf', regions: { ...L, rounds: [] }, t: 2 })
   assert.match(plate.refused, /no bend/)
   assert.deepEqual(calls, [])
+  // No bend on the skin laid out: refused, nothing written, so the cutter's DXF is made instead (AUDIT-2026-11-30 V7).
+  calls.length = 0
+  const offSkin = async (tool, args) => (tool === 'mesh_pattern_points' ? { json: { points: args.points.map(() => ({ uv: null, off: 5 })) } } : tryCall(tool, args))
+  const none = await flatPattern({ tryCall: offSkin, dir, outDir, file: 'none_flat.dxf', regions: L, t: 2 })
+  assert.match(none.refused, /none of the 1 bend read off the scan could be placed/)
+  assert.equal(none.file, undefined)
+  assert.ok(!fs.existsSync(path.join(outDir, 'none_flat.dxf')))
+  assert.ok(!calls.includes('mesh_export_pattern'))
   fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('a flat pattern in words with no stretch from the engine: nothing said of it, never NaN (V7)', () => {
+  const f = { bends: [{ skin: 'outer', angleDeg: 90, up: false, ri: 2, K: 0.325 }], pattern: { width: 70.28, height: 50, holes: 0 }, distortion: { mean: NaN, max: NaN }, blank: { size: [68.16, 50] } }
+  const w = flatWords(f)
+  assert.doesNotMatch(w, /NaN|stretched/)
+  assert.match(w, /; 0 holes$/)
 })
 
 test('a K-factor set in Settings: kept from 0.1 to 0.5, anything else by the bend', () => {

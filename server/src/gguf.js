@@ -110,6 +110,8 @@ export function readGgufMeta(file) {
   }
 }
 
+const MAX_TENSORS = 200_000
+
 /** An expert's weights: blk.<n>.ffn_{gate,up,down,gate_up}_exps.* (shared experts, _shexp, are not). */
 const EXPERT_TENSOR = /^blk\.(\d+)\.ffn_(?:gate|up|down|gate_up)_exps\./
 
@@ -120,6 +122,8 @@ const EXPERT_TENSOR = /^blk\.(\d+)\.ffn_(?:gate|up|down|gate_up)_exps\./
  * dense model, null when the table cannot be read.
  */
 function expertsOf(r, count, alignment, fileSize) {
+  // A count from the file, as block_count is (AUDIT-2026-11-30 S8): the largest models hold a few thousand tensors.
+  if (count > MAX_TENSORS) return null
   try {
     const list = []
     for (let i = 0; i < count; i++) {
@@ -147,6 +151,9 @@ function expertsOf(r, count, alignment, fileSize) {
   }
 }
 
+/** The most layers a model is taken to have: the largest today have under 200. */
+export const MAX_LAYERS = 4096
+
 /**
  * What planning needs, from the metadata. kvKB: f16 KV cache per token of
  * context, from the layers that attend to the whole context; swaBytes: the
@@ -156,7 +163,10 @@ function expertsOf(r, count, alignment, fileSize) {
 export function modelFacts(meta, tensors = null) {
   const arch = meta['general.architecture'] ?? 'unknown'
   const g = (k) => meta[`${arch}.${k}`]
-  const layers = Number(g('block_count')) || null
+  // A count the file gives: the loop below runs that many times on the service's own thread. 1 to 4,096 layers, or not
+  // known (AUDIT-2026-11-30 S8: a 152-byte file saying 400 million held the app for 104 s, each time the list opened).
+  const blocks = Number(g('block_count'))
+  const layers = Number.isInteger(blocks) && blocks >= 1 && blocks <= MAX_LAYERS ? blocks : null
   const perLayer = (v, i) => (Array.isArray(v) ? Number(v[i]) : Number(v))
   const headsRaw = g('attention.head_count')
   const kvRaw = g('attention.head_count_kv') ?? headsRaw

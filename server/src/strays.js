@@ -84,8 +84,9 @@ export function strayPieces(corners) {
   const all = [...pieces.values()]
   for (const p of all) p.size = Math.hypot(p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2])
   const main = all.reduce((a, b) => (b.triangles > a.triangles ? b : a))
-  const lo = [0, 1, 2].map((k) => Math.min(...all.map((p) => p.min[k])))
-  const hi = [0, 1, 2].map((k) => Math.max(...all.map((p) => p.max[k])))
+  // Folded, not spread: a scan of many specks has more pieces than a call takes arguments (AUDIT-2026-11-30 V9).
+  const lo = [0, 1, 2].map((k) => all.reduce((m, p) => Math.min(m, p.min[k]), Infinity))
+  const hi = [0, 1, 2].map((k) => all.reduce((m, p) => Math.max(m, p.max[k]), -Infinity))
   const diagonal = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])
   const near = Math.min(NEAR_MM[1], Math.max(NEAR_MM[0], STRAY_NEAR * diagonal))
   // The open rims of the largest piece: its edges one triangle has.
@@ -146,7 +147,7 @@ export function strayPieces(corners) {
   if (!strays.length) return null
   const share = strays.reduce((s, p) => s + p.triangles, 0) / nt
   if (share >= STRAY_SHARE) return null
-  const largest = Math.max(...strays.map((p) => p.size))
+  const largest = strays.reduce((m, p) => Math.max(m, p.size), -Infinity)
   const cut = largest * 1.001 + 1e-3
   const clean = all.every((p) => p.stray || p.size >= cut)
   const round = (x) => Math.round(x * 1000) / 1000

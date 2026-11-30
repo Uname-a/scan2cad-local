@@ -28,6 +28,23 @@ test('a bore\'s wall round a hole is a bore end; a face round a hole is not', ()
   assert.equal(boreEnds([[50, 50, 50]], cloudOf(face))[0].bore, false)
 })
 
+test('a wide hole in a dense scan: its rim read, no stack overflow (AUDIT-2026-11-30 V9)', () => {
+  // 400,000 points on a face round a hole of radius 10, all within the 15 mm searched: once spread into Math.min, past what a call takes.
+  const count = 400000
+  const positions = new Float32Array(3 * count)
+  const normals = new Float32Array(3 * count)
+  for (let i = 0; i < count; i++) {
+    const t = (i * 2.399963) % (2 * Math.PI)
+    const r = 10 + (4.9 * i) / count
+    positions[3 * i] = r * Math.cos(t)
+    positions[3 * i + 1] = r * Math.sin(t)
+    normals[3 * i + 2] = 1
+  }
+  const [h] = boreEnds([[0, 0, 0]], { positions, normals, count })
+  assert.ok(Math.abs(h.radius - 10) < 0.01, `radius ${h.radius}`)
+  assert.equal(h.bore, false)
+})
+
 test('a hole in a shaft\'s side is not taken for a bore end', () => {
   const side = []
   for (let z = -10; z <= 10; z += 0.25) for (let a = 0; a < 200; a++) {

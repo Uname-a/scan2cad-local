@@ -2,7 +2,8 @@
 // A part's files: the one to save first, the rest in the menu, dragged out, opened
 // in a CAD program, a slicer or Banana Scan.
 
-import { $, api, desktop, detail, esc } from './core.js'
+import { $, api, desktop, detail, esc, shownJob } from './core.js'
+import { draggedOut } from '../dragout.js'
 import { mark, t } from '../i18n.js'
 import { offerPrint } from '../printers.js'
 import { fail, menu, notify } from '../ui.js'
@@ -103,6 +104,8 @@ function fileDrags(job, main) {
     a.draggable = true
     a.ondragstart = (e) => {
       e.preventDefault()
+      // Let go over the window again, it is not taken for a new scan (dragout.js, AUDIT-2026-11-30 U8).
+      draggedOut(a.dataset.file)
       window.scan2cad.startDrag(job.id, a.dataset.file)
     }
   }
@@ -133,8 +136,8 @@ menu($('#d-more'))
 // Edit in Banana Scan (desktop): the engine's window shown with the part's project; the queue held until the changes
 // are brought back (measured and exported again as a change) or discarded (service.js /banana).
 $('#d-banana').onclick = async () => {
-  if (!detail) return
-  const id = detail.job.id
+  if (!shownJob()) return
+  const id = shownJob().id
   try {
     await window.scan2cad?.showEngine?.()
     await api(`/api/jobs/${id}/banana`, { method: 'POST', body: JSON.stringify({ action: 'open' }) })

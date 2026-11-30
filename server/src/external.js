@@ -17,7 +17,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { engineTool } from './agent.js'
+import { callLabel, engineTool } from './agent.js'
 
 /** Sessions open, by job id: a job waiting for, or worked on by, an outside agent. */
 const sessions = new Map()
@@ -126,7 +126,8 @@ export function runExternalAgent({ engine, job, brief, signal, log = () => {}, o
         }
         if (!['banana', 'banana_batch', 'banana_tools'].includes(name)) return { content: `Unknown tool ${name}: banana, banana_batch, banana_tools or finish.`, isError: true }
         await onCall(s.calls)
-        const label = name === 'banana' ? args?.tool : name === 'banana_batch' ? `batch(${(args?.calls ?? []).map((c) => c?.tool).join(', ')})` : name
+        // A batch's calls as JSON text, or holding a null, named without throwing (AUDIT-2026-11-30 L4).
+        const label = callLabel({ name, args })
         onEvent({ type: 'tool', name: label })
         const r = await engineTool({ engine, job, signal, name, args })
         return { ...r, content: clip(r.content, r.clipAs ?? name) }

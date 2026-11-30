@@ -43,6 +43,7 @@ export function createViewer(el) {
   let points = null
   let marker = null
   let shown = null
+  let loads = 0
   let frame = 0
   // The deviation, when the job has it: d per model vertex and per point,
   // the grid the part's readings are looked up in, and the colours' settings.
@@ -517,6 +518,9 @@ export function createViewer(el) {
       const key = `${jobId}/${stlName}/${pieceName}/${stamp}/${toRun ? toRun.join(',') : ''}`
       if (shown === key) return null
       shown = key
+      // This load, against any after it: the key alone let A → B → A fill the view twice, the first A's load (its key
+      // the same as the last's) left over every part after it (AUDIT-2026-11-30 U7).
+      const mine = ++loads
       clear()
       const get = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null), () => null)
       const [stl, partD, scanD, pieceStl] = await Promise.all([
@@ -527,7 +531,9 @@ export function createViewer(el) {
       ])
       // Without readings on the scan, its plain points.
       const pts = scanD ? null : await get(`/api/jobs/${jobId}/scan-points`)
-      if (shown !== key) return null // another job was picked meanwhile
+      if (mine !== loads) return null // another job was picked meanwhile
+      // A file that did not come is asked for again the next time the part is shown, not taken as shown (AUDIT-2026-11-30 U7).
+      if ((stlName && !stl) || (pieceName && !pieceStl) || (deviation?.reference && !partD) || (!stl && !scanD && !pts)) shown = null
       plain.model = new THREE.MeshStandardMaterial({ color: css('--accent', '#1f6feb'), metalness: 0.1, roughness: 0.55, side: THREE.DoubleSide })
       plain.points = new THREE.PointsMaterial({ color: css('--scan', '#d4a017'), size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false })
       coloured.model = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.7, side: THREE.DoubleSide })

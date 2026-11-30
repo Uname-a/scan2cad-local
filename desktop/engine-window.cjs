@@ -7,6 +7,26 @@
 const { BrowserWindow, session, shell } = require('electron')
 const { sameOrigin } = require('./origin.cjs')
 
+/**
+ * The engine page's session, apart from the app's windows' (AUDIT-2026-11-30 S4). Those keep the service's token in
+ * a cookie, and a cookie for 127.0.0.1 goes to every port there: in the same session the engine's page could send
+ * requests to the service with it. Kept on disk, as the page's own storage was before.
+ */
+const ENGINE_PARTITION = 'persist:engine'
+/** What a page may be granted, as for the app's own windows (main.cjs): a copy to the clipboard, full screen, the 3D view's pointer lock. */
+const PERMITTED = new Set(['clipboard-sanitized-write', 'fullscreen', 'pointerLock'])
+let guarded = false
+
+function engineSession() {
+  const s = session.fromPartition(ENGINE_PARTITION)
+  if (!guarded) {
+    s.setPermissionRequestHandler((_contents, permission, done) => done(PERMITTED.has(permission)))
+    s.setPermissionCheckHandler((_contents, permission) => PERMITTED.has(permission))
+    guarded = true
+  }
+  return s
+}
+
 class EngineWindow {
   constructor({ settings, log = () => {}, icon }) {
     this.settings = settings
@@ -38,6 +58,7 @@ class EngineWindow {
       icon: this.icon,
       autoHideMenuBar: true,
       webPreferences: {
+        session: engineSession(),
         // Hidden, the page renders offscreen: a window never shown gets no animation
         // frames, and Banana Scan's viewport work waits on them.
         offscreen: !visible,
@@ -132,7 +153,7 @@ class EngineWindow {
 
   /** The page's cached files dropped: after an engine update the new page is served at the old one's address. */
   async clearCache() {
-    await session.defaultSession.clearCache()
+    await engineSession().clearCache()
   }
 
   /**

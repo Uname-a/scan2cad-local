@@ -191,6 +191,22 @@ export function tokenLimit(s, before = null) {
 }
 
 /**
+ * What a model on this computer is created with, once its runner is up (local: prepareLocalModel's answer). Under its
+ * own provider, the app's built-in runner ('local') too: a local provider's calls cost $0, known, so the spend limit
+ * applies, and wait the hour a slow local model needs (llm.js CALL_TIMEOUT_MS). Created as "custom", it cost an
+ * unknown amount and had the cloud's 15 minutes (AUDIT-2026-11-30 M4).
+ */
+export function localLlmConfig(s, local) {
+  return {
+    provider: s.llm.provider,
+    baseUrl: local.baseUrl,
+    model: local.model,
+    vision: s.llm.vision && local.vision,
+    maxOutputTokens: Math.min(s.llm.maxOutputTokens || 8000, Math.round(local.contextTokens / 4)),
+  }
+}
+
+/**
  * The model for a job: a cloud model, or a local one started at the context
  * this computer can hold. Returns { llm, contextTokens } or null; a local model
  * that cannot start leaves a warning and no model (the profile route runs).
@@ -205,13 +221,7 @@ export async function configureLlm(settings, { log = () => {}, warn = () => {} }
   try {
     const hw = await detectHardware()
     const local = await prepareLocalModel(settings, hw, log)
-    const llm = createLlm({
-      provider: s.llm.provider === 'local' ? 'custom' : s.llm.provider,
-      baseUrl: local.baseUrl,
-      model: local.model,
-      vision: s.llm.vision && local.vision,
-      maxOutputTokens: Math.min(s.llm.maxOutputTokens || 8000, Math.round(local.contextTokens / 4)),
-    })
+    const llm = createLlm(localLlmConfig(s, local))
     llm.label = `${local.name} on this computer`
     return { llm, contextTokens: local.contextTokens }
   } catch (err) {
@@ -1962,6 +1972,32 @@ const BARS_BELOW = 98
 /** A gear read at its rim alone and fitting worse than this, the profile passed over for it is tried too, %. */
 const RIM_GEAR_BELOW = 95
 
+/**
+ * The solids a comparison refused a body for being several of, as the engine lists them ("Body x made 2 bodies — give 2
+ * for all its pieces in a boolean, or one of: 2 (Solid 1), 2.0009765625 (Solid 2)."): their ids, or null.
+ */
+export function solidsInRefusal(message) {
+  const m = /\b(?:made|is) \d+ bodies\b[\s\S]*?one of: ([\s\S]*)$/.exec(String(message ?? ''))
+  if (!m) return null
+  const ids = [...m[1].matchAll(/(?:^|, )(-?\d+(?:\.\d+)?) \(/g)].map((x) => Number(x[1]))
+  return ids.length > 1 ? ids : null
+}
+
+/**
+ * A candidate body read against the scan: its share within ±T and its RMS, from the comparison alone. A body of several
+ * solids (a profile the holes cut in two), which the comparison refuses by its name, is read with its pieces together.
+ * A refusal is the candidate's, not the part's: logged, kept out of the part's warnings (AUDIT-2026-11-30 V10).
+ */
+export async function scoreBody(tryCall, body, T) {
+  let pieces = null
+  const ask = (bodies) => tryCall('reverse_body_compare', { tolerance: T, bodies, detail: 'score' }, { quiet: true, refused: (e) => (pieces = solidsInRefusal(e?.message)) })
+  let got = await ask([body])
+  const several = !got && pieces ? pieces.length : 0
+  if (several) got = await ask(pieces)
+  const score = compareScore(got?.json)
+  return score ? { ...score, ...(several ? { several } : {}) } : { withinT: -1, rms: Infinity }
+}
+
 async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal, dir, broken = null, cadExport = false }) {
   // How long one outline's fit may take, on an engine that keeps the time (outlinefit.js).
   const limitS = await fitLimitOf(tryCall)
@@ -1998,8 +2034,16 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     return { min: [Math.min(...uv.map((p) => p[0])), Math.min(...uv.map((p) => p[1]))], max: [Math.max(...uv.map((p) => p[0])), Math.max(...uv.map((p) => p[1]))] }
   }
   // A body read against the scan: its share within ±T and its RMS, from the comparison alone (profile.js) —
-  // a full review adds a volume comparison of a minute or two on a large scan, kept for the part as finished.
-  const scoreOf = async (body, opts) => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [body], detail: 'score' }, opts))?.json) ?? { withinT: -1, rms: Infinity }
+  // a full review adds a volume comparison of a minute or two on a large scan, kept for the part as finished. A body of
+  // several solids read with its pieces together; a refusal kept out of the part's warnings (scoreBody). Such a body is
+  // noted: kept alone, it would be a part of several solids, so it comes after every candidate of one.
+  const severalSolids = new Set()
+  const scoreOf = async (body) => {
+    const r = await scoreBody(tryCall, body, T)
+    if (r.several) severalSolids.add(body)
+    else severalSolids.delete(body)
+    return r
+  }
   // A CAD export's cut lies exactly on its facets: left to the chain's own scatter (nil), the fit's tolerance would take
   // a round's facets for lines or not, as the cut happens to cross the mesh — the fulcrum's slab, cut a millimetre apart,
   // came out in 23 pieces or 189, or crossing itself. A third of T: every round an arc, every piece well within T. A
@@ -2101,7 +2145,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
           await snap(sketch)
           turned = await tryCall('reverse_feature_add', { feature: { kind: 'revolve', name: 'Body turned', sketchId: sketch, regions: 'largest', axis: { kind: 'element', id: axisId }, op: 'new' }, detail: 'none' }, { quiet: true })
         }
-        const now = turned ? await scoreOf('Body turned', { quiet: true }) : { withinT: -1 }
+        const now = turned ? await scoreOf('Body turned') : { withinT: -1 }
         if (now.withinT >= score + TURNED_FINER_GAIN) {
           log(`Turned: its profile fitted in finer pieces (${finerWords(finer)}): ${now.withinT}% within ±${T} mm, against ${score}%`)
           score = now.withinT
@@ -2365,7 +2409,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const levels = scan.read ? (await scan.axisLevels(across.i, ends[across.i].lo, ends[across.i].hi)).levels : []
     const faced = []
     for (const gear of gearsRead.gears) faced.push(await gearFaces({ tryCall, gear, levels }))
-    const put = await gearsOnBest({ tryCall, hosts, read: { ...gearsRead, gears: faced }, T, scoreOf: async (body) => (await scoreOf(body, { quiet: true })).withinT, log })
+    const put = await gearsOnBest({ tryCall, hosts, read: { ...gearsRead, gears: faced }, T, scoreOf: async (body) => (await scoreOf(body)).withinT, log })
     if (put) {
       const host = put.host
       host.withinT = put.withinT
@@ -2382,7 +2426,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
             across,
             ends: ends[across.i],
             withinT: put.withinT,
-            scoreOf: async (body) => (await scoreOf(body, { quiet: true })).withinT,
+            scoreOf: async (body) => (await scoreOf(body)).withinT,
             fit: (name, sec, chains) => fitProfile(name, sec, { quiet: true, chains }),
             picks: (regions) => regionPicks(regions, regions.map((r) => r.key)),
             log,
@@ -2436,10 +2480,10 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     // Refused: the combination fell apart into several bodies.
     const one = Boolean(chk) && (chk.bodies ?? []).every((x) => x.closed !== false && (x.solids ?? 1) <= 1)
     if (!one) return { withinT: -1, rms: Infinity, one }
-    return { ...(await scoreOf(body, { quiet: true })), one }
+    return { ...(await scoreOf(body)), one }
   }
   const labelOf = (x) => (x === 'turned' ? 'Revolved' : x === 'shell' ? 'Moulded shell' : x === 'boxes' ? 'Moulded boxes' : / (levels|rounds|base)$/.test(x) ? `${x[0].toUpperCase()}${x.slice(1)}` : x.toUpperCase())
-  const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, rms: t.rms, label: labelOf(t.axis) }))
+  const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, rms: t.rms, label: labelOf(t.axis), ...(severalSolids.has(`Body ${t.axis}`) ? { several: true } : {}) }))
   // A part whose best profile fits little of the scan is beyond this route: no combination will save it (profile.js).
   const { combos, beyond: short } = profileCombos(tried)
   let beyond = short
@@ -2459,8 +2503,9 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (r.one) options.push({ kind: c.op, axes: c.axes, withinT: r.withinT, rms: r.rms, label })
     await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
   }
-  // Ties go to the simpler body (fewer profiles), then to the one nearer the scan.
-  options.sort((p, q) => q.withinT - p.withinT || p.axes.length - q.axes.length || p.rms - q.rms)
+  // Ties go to the simpler body (fewer profiles), then to the one nearer the scan. A profile of several solids after
+  // every one of one solid: its score is read with its pieces together, but kept alone it is no one part (V10).
+  options.sort((p, q) => Number(Boolean(p.several)) - Number(Boolean(q.several)) || q.withinT - p.withinT || p.axes.length - q.axes.length || p.rms - q.rms)
   // Profiles where they fit, a freeform body over each piece of the scan standing on one of their flat faces that none of
   // them makes (freeform.js, ROADMAP A6): the base below that face built as a part of its own, the pieces joined to it.
   // The moulded shell, where it fits the scan clearly better than every profile; else taken off.
@@ -2494,7 +2539,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const cut = `${body} cut at the slope`
       const c = await tryCall('reverse_feature_add', { feature: { kind: 'cutPlane', name: cut, body, plane: { kind: 'oriented', point: stand.point, normal: stand.normal }, keep: -1 }, detail: 'none' }, { quiet: true })
       const made = c && (c.json?.status ?? 'ok') === 'ok' && !signal?.aborted ? await freeformOnto({ tryCall, body, stand, T, log }) : []
-      const now = made.length ? await scoreOf(body, { quiet: true }) : null
+      const now = made.length ? await scoreOf(body) : null
       if (made.length) log(`The ${labelOf(base.axis)} profile with ${made.length} piece${made.length === 1 ? '' : 's'} on its sloping face (${made.map(pieceWords).join('; ')}): ${now.withinT}% within ±${T} mm, against ${options[0].withinT}%`)
       if (now && now.withinT >= options[0].withinT + FREEFORM_GAIN) {
         freeform = { stand, made, threads: [], axis: base.axis, withinT: now.withinT }
@@ -2522,7 +2567,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const made = base && !signal?.aborted ? await freeformOnto({ tryCall, body: `Body ${base.axis}`, stand, T, log }) : []
       // A turned piece with its thread, where it has one: bare, it would be weighed as what it is not.
       const threads = made.some((m) => m.turned) && !signal?.aborted ? await cutThreads({ tryCall, body: `Body ${base.axis}`, log }) : []
-      const now = made.length ? await scoreOf(`Body ${base.axis}`, { quiet: true }) : null
+      const now = made.length ? await scoreOf(`Body ${base.axis}`) : null
       if (made.length) log(`The base with ${made.length} piece${made.length === 1 ? '' : 's'} on it (${made.map(pieceWords).join('; ')}): ${now.withinT}% within ±${T} mm, against ${options[0].withinT}%`)
       const bars = made.filter((m) => m.bar)
       if (now && now.withinT >= options[0].withinT + (bars.length ? BAR_GAIN : FREEFORM_GAIN)) {
@@ -2575,7 +2620,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (!mark) return -1
     const body = o.kind === 'single' ? `Body ${o.axes[0]}` : 'Profiles drafted'
     const there = o.kind === 'single' || (await tryCall('reverse_feature_add', combine(o, body), { quiet: true }))
-    const score = async () => (await scoreOf(body, { quiet: true })).withinT
+    const score = async () => (await scoreOf(body)).withinT
     const d = there ? await draftWalls({ tryCall, body, ends, T, withinT: o.withinT, score }) : null
     await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
     return d?.withinT ?? o.withinT
@@ -2614,7 +2659,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
     await edits()
     if (!mark) return { kept: true }
-    const now = await scoreOf(bodyName, { quiet: true })
+    const now = await scoreOf(bodyName)
     if (now.withinT >= was - 0.5) return { kept: true, withinT: now.withinT }
     await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
     log(`${what} taken back: the part would fit the scan less well, ${now.withinT}% within ±${T} mm against ${was}%`)
@@ -2647,7 +2692,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
         fs.rmSync(probe, { force: true })
       }
     }
-    const squared = await squareShort({ sketches: keptSketches, T, tryCall, score: async () => (await scoreOf(bodyName, { quiet: true })).withinT, closed, log })
+    const squared = await squareShort({ sketches: keptSketches, T, tryCall, score: async () => (await scoreOf(bodyName)).withinT, closed, log })
     if (squared) {
       result.snapped.snaps = [...snapped, ...squared.snaps]
       log(`Short sides: ${snapSummary(squared.snaps)}`)
@@ -2685,7 +2730,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
 
   // Walls drafted where the scan shows them leaned — a moulded or cast part's — before their edges are rounded (walldraft.js); not a turned part, nor a gear (a draft on a body with its teeth held the kernel for 300 s), nor a moulded shell, drafted as it was made.
   if (!beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade && !freeform && !moulded) {
-    const was = (await scoreOf(bodyName, { quiet: true })).withinT
+    const was = (await scoreOf(bodyName)).withinT
     const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
     const d = await draftWalls({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
     if (d) result.profile.walls = d
@@ -2698,7 +2743,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   const roundsAndChamfers = async (bevelled) => {
     let added = []
     let read = []
-    const roundsRun = await guarded('The rounds', (await scoreOf(bodyName, { quiet: true })).withinT, async () => {
+    const roundsRun = await guarded('The rounds', (await scoreOf(bodyName)).withinT, async () => {
       const off = notAt()
       const found = await readRounds({ tryCall, body: bodyName, exclude: madeApart(), skip: (p) => off(p) || bevelled(p) })
       read = [...found.running, ...found.one].map((e) => e.mid)
@@ -2707,7 +2752,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const rounds = roundsRun.kept ? added : []
     if (!withChamfers) return { read, rounds, chamfers: [], withinT: roundsRun.withinT }
     // Chamfers on the edges left sharp, read off the scan (details.js): taken back where the part fits the scan worse.
-    const was = (await scoreOf(bodyName, { quiet: true })).withinT
+    const was = (await scoreOf(bodyName)).withinT
     let chamfers = []
     const c = await guarded('The chamfers', was, async () => {
       chamfers = await chamferEdges({ tryCall, body: bodyName, skip: notAt(), exclude: madeApart(), log })
@@ -2716,7 +2761,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
   // A moulded shell's were read on its outside before it was hollowed (moulded.js); its inside's dozens of edges at ribs and a freeform roof took the engine past its time.
   const bevels = withChamfers && !moulded ? await readBevels({ tryCall, body: bodyName, skip: notAt(), exclude: madeApart() }) : []
-  const edged = moulded ? { rounds: [], chamfers: [], withinT: (await scoreOf(bodyName, { quiet: true })).withinT } : await roundsOrBevels({ tryCall, bevels, run: roundsAndChamfers, log })
+  const edged = moulded ? { rounds: [], chamfers: [], withinT: (await scoreOf(bodyName)).withinT } : await roundsOrBevels({ tryCall, bevels, run: roundsAndChamfers, log })
   const fillets = [...brought, ...edged.rounds]
   result.profile.fillets = fillets.map(({ radius, variable, edges }) => ({ ...(variable ? { variable } : { radius }), edges }))
 
@@ -2734,7 +2779,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // A symmetric part as half and its mirror, where it fits the scan as well (mirror.js); not a turned part, nor a gear.
   // A broken part made whole: the side that did not break mirrored across the plane the part is the mirror of itself across.
   if (!beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade && !freeform && !moulded) {
-    const was = (await scoreOf(bodyName, { quiet: true })).withinT
+    const was = (await scoreOf(bodyName)).withinT
     const score = async (within) => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score', ...(within ? { within } : {}) }, { quiet: true }))?.json)?.withinT ?? -1
     if (broken?.mode === 'whole') {
       const m = await wholeByMirror({ tryCall, body: bodyName, scan: bounds, T, withinT: was, score, log })
@@ -2753,7 +2798,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
 
   // Numbers to change on the results page: the kept sketches dimensioned, the extrudes' lengths and the rounds' radii parameters.
-  const dimsWas = (await scoreOf(bodyName, { quiet: true })).withinT
+  const dimsWas = (await scoreOf(bodyName)).withinT
   let dims = null
   const dimsRun = await guarded('The dimensions', dimsWas, async () => {
     dims = await dimensionPart({

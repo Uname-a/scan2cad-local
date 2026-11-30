@@ -45,7 +45,16 @@ function commandFor(program, args, { platform = process.platform, comspec = proc
   return { file: program, args, options: {} }
 }
 
-/** A job's message worth a run: a part finished, told once per finish. Returns the run's { args, env } or null. */
+/**
+ * The part a queue's message says was just made (server/src/jobs.js: one 'finished' event as a run or change ends,
+ * outcome 'made'), or null. A job's record saved for anything else — a rename, a hint, the clean-up, a part from weeks
+ * ago after a restart — is no finish (AUDIT-2026-11-30 J6).
+ */
+function madePart(msg) {
+  return msg?.type === 'finished' && msg.outcome === 'made' ? (msg.job ?? null) : null
+}
+
+/** A part just made worth a run (madePart), told once per finish. Returns the run's { args, env } or null. */
 function runFor(j, told, jobsDir) {
   if (!j || !FINISHED.has(j.status)) return null
   const key = `${j.status}/${j.finished ?? ''}`
@@ -55,4 +64,4 @@ function runFor(j, told, jobsDir) {
   return { args: [out, j.id, j.status, j.name], env: { SCAN2CAD_OUT: out, SCAN2CAD_JOB: j.id, SCAN2CAD_STATUS: j.status, SCAN2CAD_NAME: j.name } }
 }
 
-module.exports = { FINISHED, readOnFinish, writeOnFinish, commandFor, runFor }
+module.exports = { FINISHED, readOnFinish, writeOnFinish, commandFor, madePart, runFor }

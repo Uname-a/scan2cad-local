@@ -61,8 +61,12 @@ export function scanFilesIn(folder, presets = []) {
 export const scansWaiting = (folder, presets = []) => scanFilesIn(folder, presets).length
 
 export class Inbox {
-  /** presets(): the presets as set now (settings.presets). */
-  constructor({ jobs, folder, log = () => {}, intervalMs = 2000, presets = () => [] }) {
+  /**
+   * presets(): the presets as set now (settings.presets). stateFile: where the scans made into a job but not moved
+   * away (held open elsewhere, the share read-only for them) are written down, so a restart does not build them again
+   * (AUDIT-2026-11-30 J5); none: kept for this run alone.
+   */
+  constructor({ jobs, folder, log = () => {}, intervalMs = 2000, presets = () => [], stateFile = null }) {
     this.jobs = jobs
     this.presets = presets
     this.folder = folder
@@ -74,6 +78,9 @@ export class Inbox {
     // copied into a job. Looked at again only once the file changes, so a full disk makes one failed job, not one every scan.
     this.passed = new Map()
     this.timer = null
+    this.stateFile = stateFile
+    // Made into a job at an earlier start but never moved away: set aside until they change.
+    for (const t of this.#readState()) this.passed.set(t.file, { size: t.size, mtime: t.mtime })
   }
 
   /**
@@ -204,10 +211,18 @@ export class Inbox {
         }
       }
       const all = [...files, ...extra]
+      // processed/ made before the job (AUDIT-2026-11-30 J5): on a share that cannot have it, a draft job was left at
+      // every look, every two seconds. The scan is set aside instead until it changes, as one that cannot be copied.
+      const processed = path.join(dir, 'processed')
+      try {
+        fs.mkdirSync(processed, { recursive: true })
+      } catch (err) {
+        this.log(`Inbox: ${path.basename(scan)} is left in the inbox: the folder for processed scans, ${processed}, could not be made (${err.message}).`)
+        this.#setAside(all)
+        continue
+      }
       const job = this.jobs.create({ name: path.basename(scan), source: 'inbox', description: details.description, tolerance: details.tolerance })
       if (details.preset) this.jobs.markPreset?.(job, details.preset)
-      const processed = path.join(dir, 'processed')
-      fs.mkdirSync(processed, { recursive: true })
       try {
         for (const f of all) fs.copyFileSync(f, this.jobs.inputPath(job.id, path.basename(f)))
       } catch (err) {
@@ -218,30 +233,79 @@ export class Inbox {
         } catch {
           /* the draft's folder stays; nothing runs */
         }
-        for (const f of all) {
-          try {
-            const st = fs.statSync(f)
-            this.passed.set(f, { size: st.size, mtime: st.mtimeMs })
-          } catch {
-            /* gone */
-          }
-        }
+        this.#setAside(all)
         continue
       }
+      const stuck = []
       for (const f of detailsFile ? [...all, detailsFile] : all) {
         try {
           // A name already in processed/ is kept: this one is numbered beside it.
           fs.renameSync(f, freeName(processed, path.basename(f)))
         } catch {
           this.taken.add(f) // in use: left where it is, but never taken twice
+          stuck.push(f)
         }
         this.seen.delete(f)
       }
+      // Remembered past a restart too (AUDIT-2026-11-30 J5): it was built, and paid for, again at every start.
+      if (stuck.length) this.#remember(stuck)
       this.log(`Inbox: ${path.basename(scan)} → job ${job.id}${details.preset ? ` (preset ${details.preset})` : ''}${detailsFile ? `, details from ${path.basename(detailsFile)}` : ''}`)
       this.jobs.start(job.id)
       made.push(job.id)
     }
     return made
+  }
+
+  /** Files set aside as they are now: looked at again only once they change. */
+  #setAside(files) {
+    for (const f of files) {
+      try {
+        const st = fs.statSync(f)
+        this.passed.set(f, { size: st.size, mtime: st.mtimeMs })
+      } catch {
+        /* gone */
+      }
+    }
+  }
+
+  /** The files made into a job but not moved away, from the state file: [{ file, size, mtime }], those still as they were. */
+  #readState() {
+    if (!this.stateFile) return []
+    let list
+    try {
+      list = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')).taken
+    } catch {
+      return []
+    }
+    if (!Array.isArray(list)) return []
+    return list.filter((t) => {
+      try {
+        const st = fs.statSync(t.file)
+        return st.isFile() && st.size === t.size && st.mtimeMs === t.mtime
+      } catch {
+        return false
+      }
+    })
+  }
+
+  /** Files made into a job that could not be moved away, kept in the state file as they are now. */
+  #remember(files) {
+    if (!this.stateFile) return
+    const list = this.#readState().filter((t) => !files.includes(t.file))
+    for (const f of files) {
+      try {
+        const st = fs.statSync(f)
+        list.push({ file: f, size: st.size, mtime: st.mtimeMs })
+      } catch {
+        /* gone */
+      }
+    }
+    try {
+      fs.mkdirSync(path.dirname(this.stateFile), { recursive: true })
+      fs.writeFileSync(this.stateFile, JSON.stringify({ taken: list }, null, 1))
+    } catch (err) {
+      this.log(`Inbox: what could not be moved away was not written down (${err.message}): after a restart it would be taken again.`)
+    }
   }
 
   /** A scan's details: its details file's over its folder's preset. What cannot be used is said in the log. */

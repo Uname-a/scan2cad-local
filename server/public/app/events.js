@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Live updates from the service (server-sent events).
 
-import { detail, isStale, selected, stale, staleError, state } from './core.js'
+import { detail, isStale, selected, shownJob, stale, staleError, state } from './core.js'
 import { renderDetailHead, select } from './detail.js'
 import { refresh } from './header.js'
 import { onLocalProgress } from './localmodels.js'
@@ -39,7 +39,8 @@ export function connect() {
     } else if (msg.type === 'queue') {
       state.queue = msg.queue
       renderQueue()
-      if (detail?.job && ['queued', 'running'].includes(detail.job.status)) renderDetailHead()
+      // Not while the next part picked loads: the head would be the part before's again (AUDIT-2026-11-30 U3).
+      if (shownJob() && ['queued', 'running'].includes(detail.job.status)) renderDetailHead()
     } else if (msg.type === 'removed') refresh()
     else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()

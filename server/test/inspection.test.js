@@ -58,6 +58,37 @@ test('no place over tolerance: no map, said so; the built-in route named', () =>
   assert.doesNotMatch(html, /class="legend"/)
 })
 
+test('the PDF agrees with itself: the T it was judged at, the STL volume, places with no map (AUDIT-2026-11-30 V6)', () => {
+  // Judged at the model's looser T: the verdict's target is at that T, the share beside it.
+  const judged = {
+    ...result,
+    status: 'done',
+    review: { ...result.review, withinT: 84.6, target: { target: 90, tolerance: 0.1, got: 84.6 } },
+    judgedAt: { T: 0.15, withinT: 92.3, modelT: 0.25, cut: true, target: { target: 90, tolerance: 0.15, got: 92.3, met: true } },
+    stl: { manifold: true, bodyVolume: 0, volume: 987.44 },
+  }
+  const html = renderInspection(judged, { outDir: os.tmpdir(), base: 'none-such' })
+  assert.match(html, /Met/)
+  assert.match(html, /target 90 % within ±0\.15 mm/)
+  assert.doesNotMatch(html, /target 90 % within ±0\.1 mm/)
+  assert.match(html, /Judged at ±0\.15 mm/)
+  assert.match(html, /92\.3 %/)
+  assert.match(html, /it chose ±0\.25 mm/)
+  // The run's own share stays, under its own T.
+  assert.match(html, /Within ±0\.1 mm/)
+  // bodyVolume 0 (threads loosened, a piece): the STL's own volume, not 0.
+  assert.match(html, /987\.4 mm³/)
+  assert.doesNotMatch(html, />0 mm³/)
+  // No map pictured, but places over T: never "no place over".
+  assert.doesNotMatch(html, /No place over/)
+  assert.match(html, /The deviation map was not pictured; the places over ±0\.1 mm are listed below\./)
+  assert.match(html, /<span class="pin missing">1<\/span>/)
+  // Not judged at a looser T: no such tile.
+  const plain = renderInspection({ ...result, judgedAt: null }, { outDir: os.tmpdir(), base: 'none-such' })
+  assert.doesNotMatch(plain, /Judged at/)
+  assert.match(plain, /1234\.5 mm³/)
+})
+
 test('written as a PDF when the page host prints it, kept as HTML when it cannot', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-insp-'))
   const ok = await writeInspection({ result, outDir: dir, base: 'p', printPdf: async (file) => (fs.existsSync(file) ? Buffer.from('%PDF-1.7 test') : null) })

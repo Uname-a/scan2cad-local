@@ -26,6 +26,22 @@ export function ask(text, { ok, cancel, danger = false, input, inputType = 'text
   box.hidden = input === undefined
   box.type = inputType
   box.value = input ?? ''
+  if (!dlg.dataset.keys) {
+    dlg.dataset.keys = '1'
+    dlg.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target === box && !e.isComposing) {
+        // Enter in the text box is yes: left to the form, it clicks the first button, Cancel (AUDIT-2026-11-30 U1).
+        e.preventDefault()
+        dlg.close('yes')
+      } else if (e.key === 'Escape') {
+        // Esc is no, said here and not left to the browser: a dialog opened over another without a click between
+        // them is closed together with it on the browser's Esc, as the sketch editor under "Leave the sketch…?" was
+        // (AUDIT-2026-11-30 U8).
+        e.preventDefault()
+        dlg.close()
+      }
+    })
+  }
   dlg.returnValue = ''
   dlg.showModal()
   if (input !== undefined) {

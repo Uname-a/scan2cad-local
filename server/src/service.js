@@ -275,14 +275,49 @@ const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i
  * changes anything must come from the service's own origin, port and all, when it says where it comes from
  * (Origin); and an /api request the browser marks as from another origin (Sec-Fetch-Site) is refused whatever
  * its method. A request with neither header (the command line, a test, curl) carries the token itself.
+ * The path is the one the router takes (AUDIT-2026-11-30 S4): "/api\state" is routed as /api/state, though its raw
+ * target does not start "/api/".
  */
 export function crossOriginRefusal(req) {
+  if (!plainTarget(req.url)) return 'Bad address.'
   const own = `http://${String(req.headers.host ?? '').toLowerCase()}`
   const origin = req.headers.origin
   if (req.method !== 'GET' && req.method !== 'HEAD' && origin && origin.toLowerCase() !== own) return 'Cross-origin request refused.'
   const site = req.headers['sec-fetch-site']
-  if (site && site !== 'same-origin' && site !== 'none' && String(req.url ?? '').startsWith('/api/')) return 'Cross-origin request refused.'
+  if (site && site !== 'same-origin' && site !== 'none' && new URL(req.url, 'http://h').pathname.startsWith('/api/')) return 'Cross-origin request refused.'
   return null
+}
+
+/**
+ * Whether a request's target is a plain path: a slash, then neither another nor a backslash (AUDIT-2026-11-30 S4).
+ * The address parser reads "//x/api/state" and "/\x/api/state" as a host and a path, and an absolute target
+ * ("http://h/api/state") as its own address: each would be routed as /api/state. The browser sends none of them.
+ */
+export function plainTarget(target) {
+  return /^\/(?![/\\])/.test(String(target ?? ''))
+}
+
+/** The file in a part's job folder that says which results folder its files are copied to (resultsFolder). */
+const RESULTS_RECORD = 'results-folder.txt'
+
+/**
+ * The folder in `to` a part the inbox made is copied to: <to>/<name>, or "<name> (2)" and on when that one is there
+ * already (AUDIT-2026-11-30 J5: two scans of one name shared a folder, and the later part's STEP replaced the
+ * earlier's). The folder chosen is written to `record` and taken again for the part's later copies, after a change.
+ */
+export function resultsFolder(to, name, record) {
+  const root = path.resolve(to)
+  try {
+    const kept = fs.readFileSync(record, 'utf8').trim()
+    // In the results folder set now (path.relative: without regard to case on Windows); one set since starts anew.
+    if (kept && path.isAbsolute(kept) && path.relative(root, path.dirname(kept)) === '') return kept
+  } catch {
+    /* none chosen yet */
+  }
+  let dest = path.join(root, name)
+  for (let i = 2; fs.existsSync(dest); i++) dest = path.join(root, `${name} (${i})`)
+  fs.writeFileSync(record, dest)
+  return dest
 }
 
 /** A token for one launch of the service. */
@@ -314,14 +349,16 @@ function cookie(req, name) {
  * startService({ apiToken, vault, onQuit }): apiToken guards /api (none: open,
  * as in the tests); vault keeps API keys encrypted at rest (see Settings);
  * onQuit, given by the desktop app, lets the command line close an app it
- * started hidden (POST /api/app/quit).
+ * started hidden (POST /api/app/quit). pageName: a host name of this launch's own under .localhost the page is
+ * opened on, the service run alone (main.js); its address is pageUrl.
  */
-export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null, engineKeys = null, enginesDir = ENGINES_DIR } = {}) {
+export async function startService({ pageHost = null, pageName = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null, engineKeys = null, enginesDir = ENGINES_DIR } = {}) {
+  if (pageName && !/^[a-z0-9-]+\.localhost$/i.test(pageName)) throw new Error(`Not a name under .localhost: ${pageName}`)
   const settings = new Settings(undefined, { vault })
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
-  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets })
+  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json') })
   // An inbox folder that cannot be made (a drive gone, no rights) is said, and the app starts without it (AUDIT A18).
   const startInbox = () => {
     try {
@@ -356,17 +393,14 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
   }
   jobs.on(broadcast)
   // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
-  // made again after a change. A copy that fails is logged, never the part.
-  const copied = new Map()
+  // made again after a change. A copy that fails is logged, never the part. Only on the queue's one "finished" event
+  // of a part made: a rename, a hint or the clean-up touching an old part copies nothing (AUDIT-2026-11-30 J6).
   jobs.on((msg) => {
-    const j = msg.type === 'job' ? msg.job : null
+    const j = msg.type === 'finished' && msg.outcome === 'made' ? (msg.job ?? jobs.get(msg.id)) : null
     const to = settings.get().inbox?.results
-    if (!j || !to || j.source !== 'inbox' || !['done', 'target_reached', 'not_done', 'changed'].includes(j.status)) return
-    const key = `${j.status}/${j.finished}`
-    if (copied.get(j.id) === key) return
-    copied.set(j.id, key)
+    if (!j || !to || j.source !== 'inbox') return
     try {
-      const dest = path.join(path.resolve(to), safeName(j.name.replace(/\.[^.]+$/, '')) || j.id)
+      const dest = resultsFolder(to, safeName(j.name.replace(/\.[^.]+$/, '')) || j.id, path.join(jobs.dirOf(j.id), RESULTS_RECORD))
       fs.mkdirSync(dest, { recursive: true })
       const out = path.join(jobs.dirOf(j.id), 'out')
       for (const f of fs.readdirSync(out)) if (fs.statSync(path.join(out, f)).isFile()) fs.copyFileSync(path.join(out, f), path.join(dest, f))
@@ -397,6 +431,10 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
   let engineKnown = false
   /** A finished part open in Banana Scan's own window to be edited by hand (/api/jobs/:id/banana): { job, held, since }, or null. */
   let engineEdit = null
+  /** The message of the last engine start that failed, until one succeeds (the page's chip, AUDIT-2026-11-30 U4). */
+  let engineStartError = null
+  // A part open in Banana Scan for hand editing holds the engine whatever the queue's pause says (AUDIT-2026-11-30 J9).
+  jobs.engineHeld = () => (engineEdit ? 'a part is open in Banana Scan' : null)
   /** A finished part whose numbers are tried live (live.js), a job that starts taking the engine from it. */
   const live = new LiveTry({
     engine,
@@ -455,8 +493,11 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     try {
       if (!engine.client) {
         engineKnown = false
-        return { running: false, connected: false }
+        // Why the last start failed, for the page's chip after a reload (AUDIT-2026-11-30 U4).
+        return { running: false, connected: false, ...(engineStartError ? { error: engineStartError } : {}) }
       }
+      // Running, however it was started: an earlier failure is over.
+      engineStartError = null
       if (engineKnown && engine.lastStatus) {
         if (Date.now() - engineAsked >= ENGINE_ASK_MS) askEngine().catch(() => {})
         // Busy: an ask in the background has waited longer than the answer would have.
@@ -865,12 +906,17 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const body = await readJson(req)
       if (body.consent === true) settings.update({ engine: { consent: true } })
       try {
-        return send(res, 200, { ok: true, status: await engine.ensurePage() })
+        const status = await engine.ensurePage()
+        engineStartError = null
+        return send(res, 200, { ok: true, status })
       } catch (err) {
+        engineStartError = err.message
         return send(res, 400, { ok: false, code: err.code, error: err.message })
       }
     }
     if (p === '/api/engine/stop' && m === 'POST') {
+      // Not under a job: stopping the engine mid-call failed it and dropped its checkpoint (AUDIT-2026-11-30 J4).
+      if (jobs.running) return send(res, 409, { ok: false, error: 'A part is being built: wait for it to finish, or cancel it, then stop the engine.' })
       await engine.stop()
       return send(res, 200, { ok: true })
     }
@@ -1367,6 +1413,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         const was = engineEdit
         engineEdit = null
         if (was && !was.held) jobs.setQueue({ paused: false })
+        jobs.engineFree()
       }
       try {
         if (b.action === 'open') {
@@ -1390,6 +1437,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
         }
         if (engineEdit?.job !== j.id) throw new Error('This part is not open in Banana Scan.')
         if (b.action === 'take') {
+          // Never the session of a job under way saved as this part (AUDIT-2026-11-30 J9).
+          if (jobs.running) return send(res, 409, { error: 'A part is being built on the engine: its session is not this part. Open this part in Banana Scan again when it has finished.' })
           await engine.call('project_save', { path: path.join(jobs.dirOf(j.id), ENGINE_EDIT_FILE) })
           release()
           return send(res, 200, jobs.summary(jobs.edit(j.id, { fromEngine: true })))
@@ -1528,9 +1577,14 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     fs.createReadStream(f).pipe(res)
   }
 
+  // The service run alone answers on a name of this launch's own too, s2c-<random>.localhost (main.js, AUDIT-2026-11-30
+  // S5): a browser keeps cookies by host name, not port, so the token's cookie set there is sent to no other program
+  // serving a page on 127.0.0.1, as one set on 127.0.0.1 is. Only that name: the Host check still stops DNS rebinding.
+  const ownName = pageName ? new RegExp(`^${pageName.replace(/\./g, '\\.')}(:\\d+)?$`, 'i') : null
   const server = http.createServer(async (req, res) => {
     try {
-      if (!LOOPBACK_HOST.test(req.headers.host || '')) return send(res, 421, 'This service answers on 127.0.0.1 only.')
+      if (!LOOPBACK_HOST.test(req.headers.host || '') && !(ownName && ownName.test(req.headers.host || ''))) return send(res, 421, 'This service answers on 127.0.0.1 only.')
+      if (!plainTarget(req.url)) return send(res, 400, 'Bad address.')
       const refused = crossOriginRefusal(req)
       if (refused) return send(res, 403, refused)
       const url = new URL(req.url, `http://${req.headers.host}`)
@@ -1574,6 +1628,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
 
   return {
     url,
+    pageUrl: pageName ? `http://${pageName}:${addr.port}/` : url,
     settings,
     engine,
     engineUpdates,
@@ -1581,6 +1636,9 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     inbox,
     async close() {
       clearInterval(engineSwitchTimer)
+      // The queue first: nothing new starts, and a job under way is cut short as the app's stopping cuts it, kept to
+      // pick up, before the engine goes (AUDIT-2026-11-30 J4). Held to 3 s: the desktop app waits 4 s in all.
+      await Promise.race([jobs.shutDown(), new Promise((r) => setTimeout(r, 3000).unref?.())])
       await live.stop().catch(() => {})
       inbox.stop()
       for (const c of clients) c.end()

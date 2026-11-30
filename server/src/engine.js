@@ -202,6 +202,7 @@ export class Engine {
     return this.browser.printPdf(file)
   }
 
+  /** The page's address with the engine's token: never on a command line, the browser is sent to it over its pipe (AUDIT-2026-11-30 S6). */
   pairingLink() {
     return `http://${HOST}:${this.port}/#agent=${this.port}:${this.token}`
   }

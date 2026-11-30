@@ -7,6 +7,9 @@
 // The history is append-only (never edited), so provider-side prompt caches
 // and Claude's preserved thinking stay valid across the loop.
 
+import http from 'node:http'
+import https from 'node:https'
+import zlib from 'node:zlib'
 import Anthropic from '@anthropic-ai/sdk'
 import { PROVIDERS, providerInfo, isLocalUrl } from './providers.js'
 import { runnerKeyFor } from './runnerKeys.js'
@@ -82,6 +85,85 @@ export function fallbackReason(err) {
   return null
 }
 
+/**
+ * Whether an answer stopped at the output limit, so its last part is cut off (AUDIT-2026-11-30 L3): finish_reason
+ * "length" on chat-completions APIs, stop_reason "max_tokens" from Claude, or "model_context_window_exceeded" (the
+ * context filled while it wrote).
+ */
+export function cutAtLimit(stop) {
+  return stop === 'length' || stop === 'max_tokens' || stop === 'model_context_window_exceeded'
+}
+
+/** A body as sent, decoded where the server compressed it although not asked to. */
+function decoded(buf, encoding) {
+  const e = String(encoding || '').trim().toLowerCase()
+  if (e === 'gzip' || e === 'x-gzip' || e === 'deflate') return zlib.unzipSync(buf)
+  if (e === 'br') return zlib.brotliDecompressSync(buf)
+  return buf
+}
+
+/**
+ * A JSON POST answered whole, over node:http rather than fetch (AUDIT-2026-11-30 L1). fetch gives up when no
+ * headers come within 300 s (undici's headersTimeout, which fetch gives no way to change without the undici
+ * package), and a chat-completions call that is not streamed has its headers sent only with the whole answer: a
+ * model on this computer writing on its processor passed five minutes at about 2,600 tokens, so every try failed
+ * there and the call's own limit (CALL_TIMEOUT_MS) was never reached. Here only the signal ends the call: the
+ * person's cancel, or the call's time limit, rejected with its reason as fetch does. A network failure is a
+ * TypeError "fetch failed" with the network's error as its cause, as from fetch, so isRetryable and fallbackReason
+ * read it the same. A new connection each call (no agent's idle timeout on a socket held for an hour).
+ * Answers { status, ok, headers: { get }, text() }, the part of a fetch Response the callers read.
+ */
+export function postJson(url, { headers = {}, body = '', signal } = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    let u
+    try {
+      u = new URL(url)
+    } catch {
+      return reject(new TypeError(`Invalid URL: ${url}`))
+    }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return reject(new TypeError('fetch failed', { cause: new Error(`unknown scheme ${u.protocol}`) }))
+    const data = Buffer.from(body)
+    let settled = false
+    const done = (fn, value) => {
+      if (settled) return
+      settled = true
+      signal?.removeEventListener('abort', onAbort)
+      fn(value)
+    }
+    const failed = (err) => done(reject, signal?.aborted ? signal.reason : new TypeError('fetch failed', { cause: err }))
+    const req = (u.protocol === 'https:' ? https : http).request(u, { method: 'POST', agent: false, headers: { ...headers, 'Content-Length': data.length } }, (res) => {
+      const chunks = []
+      res.on('data', (c) => chunks.push(c))
+      res.on('error', failed)
+      res.on('end', () => {
+        let text
+        try {
+          text = decoded(Buffer.concat(chunks), res.headers['content-encoding']).toString('utf8')
+        } catch (err) {
+          return failed(err)
+        }
+        const status = res.statusCode
+        const get = (name) => {
+          const v = res.headers[String(name).toLowerCase()]
+          return v == null ? null : Array.isArray(v) ? v.join(', ') : String(v)
+        }
+        done(resolve, { status, ok: status >= 200 && status < 300, headers: { get }, text: async () => text })
+      })
+    })
+    req.on('error', failed)
+    function onAbort() {
+      done(reject, signal.reason)
+      req.destroy()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    req.end(data)
+  })
+}
+
+/** How a chat-completions call is sent: postJson, replaced by the tests with a stand-in. */
+export const transport = { post: postJson }
+
 function safeParse(s) {
   if (s && typeof s === 'object') return s
   try {
@@ -104,7 +186,9 @@ export function toOpenAiMessages(system, messages, vision) {
       })
       out.push({ role: 'user', content: parts.length === 1 && parts[0].type === 'text' ? parts[0].text : parts })
     } else if (m.role === 'assistant') {
-      const msg = { role: 'assistant', content: m.text || null }
+      // An answer with neither text nor a tool call still says something (AUDIT-2026-11-30 L5): an assistant message
+      // with null content and no tool_calls is refused. With tool calls, null is the form OpenAI gives itself.
+      const msg = { role: 'assistant', content: m.text || (m.toolCalls?.length ? null : '(no answer)') }
       if (m.toolCalls?.length) {
         msg.tool_calls = m.toolCalls.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: JSON.stringify(t.args ?? {}) } }))
       }
@@ -166,7 +250,8 @@ async function openAiChat(cfg, req) {
   if (isOpenRouter) headers['X-Title'] = 'scanlocal'
   // Cancelled by the person, or given up after the call's time limit (CALL_TIMEOUT_MS): a TimeoutError, tried again.
   const limit = cfg.timeoutMs ? AbortSignal.timeout(cfg.timeoutMs) : null
-  const res = await fetch(`${cfg.baseUrl}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: signal && limit ? AbortSignal.any([signal, limit]) : signal || limit })
+  // Not fetch, which gives up at five minutes without headers whatever the limit (postJson, AUDIT-2026-11-30 L1).
+  const res = await transport.post(`${cfg.baseUrl}/chat/completions`, { headers, body: JSON.stringify(body), signal: signal && limit ? AbortSignal.any([signal, limit]) : signal || limit })
   const raw = await res.text()
   let data
   try {
@@ -206,6 +291,7 @@ async function openAiChat(cfg, req) {
     text: typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((c) => c.text ?? '').join('') : '',
     toolCalls,
     stop: choice.finish_reason,
+    cut: cutAtLimit(choice.finish_reason),
     raw: m.reasoning_details ? { reasoning_details: m.reasoning_details } : undefined,
     usage: {
       input: data.usage?.prompt_tokens ?? 0,
@@ -251,13 +337,16 @@ export function toAnthropicMessages(messages, vision) {
         }),
       })
     } else if (m.role === 'assistant') {
-      // The response's own blocks, thinking and fallback blocks included, go back unchanged.
-      if (m.raw?.anthropicContent) out.push({ role: 'assistant', content: m.raw.anthropicContent })
+      // The response's own blocks, thinking and fallback blocks included, go back unchanged. An answer with nothing
+      // in it (no blocks, or only empty text) is given a word (AUDIT-2026-11-30 L5): Claude refuses an assistant
+      // message with empty content anywhere but last.
+      const said = (content) => (content.some((b) => b?.type !== 'text' || b.text) ? content : [{ type: 'text', text: '(no answer)' }])
+      if (Array.isArray(m.raw?.anthropicContent)) out.push({ role: 'assistant', content: said(m.raw.anthropicContent) })
       else {
         const content = []
         if (m.text) content.push({ type: 'text', text: m.text })
         for (const t of m.toolCalls ?? []) content.push({ type: 'tool_use', id: t.id, name: t.name, input: t.args ?? {} })
-        out.push({ role: 'assistant', content })
+        out.push({ role: 'assistant', content: said(content) })
       }
     } else if (m.role === 'tool') {
       const images = vision ? (m.images ?? []).map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.data } })) : []
@@ -328,15 +417,50 @@ export function anthropicCost(model, u = {}) {
 /** Server-side refusal fallbacks exist for these; the request opts in. */
 const FALLBACK_MODELS = new Set(['claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5'])
 
+/**
+ * A Claude model's version as a number (4.5 → 405, Opus 4 → 400, Claude 3.7 Sonnet → 307), from its id in either
+ * naming ("claude-opus-4-5-20251101", "claude-3-7-sonnet-20250219"); null for a name without one (Fable, Mythos, a
+ * name of a server's own), which is taken as current. Exported for its tests.
+ */
+export function claudeVersion(model) {
+  const id = String(model ?? '').toLowerCase()
+  // A minor version is one or two digits: "-20250514" after "opus-4" is a date, not a minor.
+  let m = id.match(/claude-(?:opus|sonnet|haiku)-(\d{1,2})(?:-(\d{1,2}))?(?!\d)/)
+  if (!m) m = id.match(/claude-(\d{1,2})(?:-(\d{1,2}))?-(?:opus|sonnet|haiku)/)
+  if (!m) return null
+  return Number(m[1]) * 100 + Number(m[2] ?? 0)
+}
+
+/** Thinking tokens for the Effort setting, where a model takes a budget rather than an effort. */
+const THINKING_BUDGET = { low: 2048, medium: 8000, high: 16000, xhigh: 24000, max: 32000 }
+
+/**
+ * The thinking and effort settings a Claude model takes (AUDIT-2026-11-30 L5). Adaptive thinking and an effort are
+ * taken from Claude 4.6 on (and by a model whose name gives no version). Older ones refuse both: they think with a
+ * budget (from the Effort setting, at most half the output limit, at least the 1,024 Anthropic asks for, else not at
+ * all), and take no effort — but Opus 4.5, which takes low, medium or high. Claude 3 before 3.7 does not think.
+ */
+export function claudeThinking(model, effort = 'high', maxTokens = 64000) {
+  const v = claudeVersion(model)
+  const level = THINKING_BUDGET[effort] ? effort : 'high'
+  if (v == null || v >= 406) return { thinking: { type: 'adaptive' }, output_config: { effort: level } }
+  const out = {}
+  const budget = Math.min(THINKING_BUDGET[level], Math.floor(maxTokens / 2))
+  if (v >= 307 && budget >= 1024) out.thinking = { type: 'enabled', budget_tokens: budget }
+  if (v === 405 && /opus/.test(String(model).toLowerCase())) out.output_config = { effort: { low: 'low', medium: 'medium' }[level] ?? 'high' }
+  return out
+}
+
 async function anthropicChat(cfg, { system, messages, tools, signal }) {
   const client = new Anthropic({ apiKey: cfg.apiKey, baseURL: cfg.baseUrl || undefined, maxRetries: 2, ...(cfg.timeoutMs ? { timeout: cfg.timeoutMs } : {}) })
+  const maxTokens = cfg.maxOutputTokens || 64000
   const params = {
     model: cfg.model,
-    max_tokens: cfg.maxOutputTokens || 64000,
+    max_tokens: maxTokens,
     system: [{ type: 'text', text: system }],
     messages: toAnthropicMessages(messages, cfg.vision),
-    thinking: { type: 'adaptive' },
-    output_config: { effort: cfg.effort || 'high' },
+    // What this model takes (claudeThinking): an older Claude refuses adaptive thinking and an effort.
+    ...claudeThinking(cfg.model, cfg.effort || 'high', maxTokens),
     cache_control: { type: 'ephemeral' },
   }
   if (tools?.length) {
@@ -373,6 +497,7 @@ async function anthropicChat(cfg, { system, messages, tools, signal }) {
     text,
     toolCalls,
     stop: msg.stop_reason,
+    cut: cutAtLimit(msg.stop_reason),
     raw: { anthropicContent: msg.content },
     usage: {
       input: (msg.usage?.input_tokens ?? 0) + (msg.usage?.cache_read_input_tokens ?? 0) + (msg.usage?.cache_creation_input_tokens ?? 0),
@@ -415,6 +540,7 @@ export function createLlm(cfg) {
     /** One turn, retried on rate limits and server errors with backoff. */
     async chat(req) {
       let delay = 2000
+      let timedOut = 0
       for (let attempt = 0; ; attempt++) {
         try {
           // A model runner of this app's own answers only with the key it was started with (runnerKeys.js),
@@ -429,6 +555,9 @@ export function createLlm(cfg) {
         } catch (err) {
           if (req.signal?.aborted) throw err
           if (!isRetryable(err) || attempt >= 4) throw err
+          // A call that ran out the app's own time limit (15 minutes, an hour on this computer) is tried once more,
+          // not four times: five hours of waiting on a model that does not answer helps no one (AUDIT-2026-11-30 L1).
+          if (err?.name === 'TimeoutError' && ++timedOut > 1) throw err
           // The provider's Retry-After when it gave one, else backing off.
           await sleep(err.retryAfterMs ?? delay)
           delay = Math.min(delay * 2, 30000)

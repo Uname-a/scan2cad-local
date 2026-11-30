@@ -2,7 +2,7 @@
 // The 3D view of the part shown (viewer.js): made on first use, filled, fitted to
 // the window; its mouse, background and pictures; and the cuts through the part.
 
-import { $, detail, esc, mmText, setViewer, state, viewer } from './core.js'
+import { $, detail, esc, mmText, selected, setViewer, state, viewer } from './core.js'
 import { mark, t } from '../i18n.js'
 import { MOUSE_STYLES, keyAction, styleName } from '../navstyles.js'
 import { showAxes } from '../tools/axes.js'
@@ -73,8 +73,16 @@ document.addEventListener('keydown', (e) => {
   else viewer.nudge(act)
 })
 
-async function ensureViewer() {
-  if (viewer) return viewer
+// The view being made: two parts picked before the first is in wait for the one view, rather than making two, the one on
+// screen then left blank until a reload (AUDIT-2026-11-30 U7).
+let making = null
+function ensureViewer() {
+  if (viewer) return Promise.resolve(viewer)
+  making ??= makeViewer().finally(() => (making = null))
+  return making
+}
+
+async function makeViewer() {
   const { createViewer } = await import('../viewer.js')
   setViewer(createViewer($('#d-viewer')))
   const sync = () => viewer.setVisible({ model: $('#v-model').checked, scan: $('#v-scan').checked })
@@ -221,8 +229,10 @@ new ResizeObserver(fitSoon).observe($('#detail'))
  * The part's picture and "Loading the part…" over the view while its model loads (PLAN UX-3); a model already
  * shown, or loaded within a moment, shows nothing. Returns the call that takes it away.
  */
+let covering = 0
 function coverWhileLoading(job) {
   const shot = thumbOf(job)
+  const mine = ++covering
   const timer = setTimeout(() => {
     const s = $('#v-load-shot')
     if (shot) s.style.backgroundImage = `url("${shot}")`
@@ -231,9 +241,13 @@ function coverWhileLoading(job) {
   }, 150)
   return () => {
     clearTimeout(timer)
-    $('#v-loading').hidden = true
+    // A part passed over, its load ending late, leaves the cover of the part loading now where it is.
+    if (mine === covering) $('#v-loading').hidden = true
   }
 }
+
+/** The part this load was for is no longer the one picked: what it brings is not shown (AUDIT-2026-11-30 U2). */
+const passedOver = (job) => selected !== job.id
 
 export async function showViewer(job, files, result) {
   // A replacement piece (a broken part): the whole part shown with its deviation colours, the piece over it in orange.
@@ -256,7 +270,9 @@ export async function showViewer(job, files, result) {
     const uncover = coverWhileLoading(job)
     try {
       await ensureViewer()
+      if (passedOver(job)) return uncover()
       const got = await viewer.show(job.id, null, `running-${job.started ?? job.created}`, null, null, null).finally(uncover)
+      if (passedOver(job)) return
       if (got && !got.scan) wrap.hidden = true
       if (got) {
         $('#v-scan').checked = true
@@ -264,7 +280,7 @@ export async function showViewer(job, files, result) {
       }
       $('#v-note').textContent = t('The scan, aligned: the part is being modelled on it.')
     } catch {
-      wrap.hidden = true
+      if (!passedOver(job)) wrap.hidden = true
     }
     return
   }
@@ -278,11 +294,16 @@ export async function showViewer(job, files, result) {
   const uncover = coverWhileLoading(job)
   try {
     await ensureViewer()
+    if (passedOver(job)) return uncover()
     // Files in the scanner's coordinates: turned back into the run's axes to sit on the scan here.
     const toRun = result?.exportFrame === 'scan' && result?.frame ? toRunMatrix(result.frame) : null
     const got = await viewer.show(job.id, waiting ? null : stl.name, `${stl?.size ?? 'scan'}-${job.finished ?? ''}`, waiting ? null : (result?.deviationMap ?? null), waiting ? null : (pieceFile?.name ?? null), toRun).finally(uncover)
+    // Another part picked while this one's model loaded: its tools (the axes' Build, the hints) stay the other's, or
+    // "Build with these axes" on the part on screen would build this one (AUDIT-2026-11-30 U2).
+    if (passedOver(job)) return
     if (got) viewer.setPreview(null)
     await showAxes(job)
+    if (passedOver(job)) return
     showHintFields()
     showHints(job)
     showPrepare(job)
@@ -314,6 +335,7 @@ export async function showViewer(job, files, result) {
     if (pieceFile) $('#v-note').textContent = t('In orange, the replacement piece ({piece}), on the whole part rebuilt ({whole}), which is coloured by its distance from the scan.', { piece: pieceFile.name, whole: wholeName })
     syncInferred(result)
   } catch (err) {
+    if (passedOver(job)) return
     showDeviation(null)
     $('#v-note').textContent = t('The 3D view could not start here ({error}); the pictures below show the model from every side.', { error: err.message })
   }

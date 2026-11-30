@@ -16,7 +16,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { fallbackReason, isKeyRefused } from './llm.js'
+import { cutAtLimit, fallbackReason, isKeyRefused } from './llm.js'
 import { PATH_KEYS, confineCall, opensSession, pathKeys } from './enginetools.js'
 
 const IMAGE_CHAR_COST = 6000
@@ -327,6 +327,36 @@ function argumentsOf(given) {
 }
 
 /**
+ * A banana_batch's calls as a list, or null when it gives none (AUDIT-2026-11-30 L4): smaller models send the list
+ * as the JSON of one, and a list may hold a null or a string, which the caller must not take for a call.
+ */
+export function batchCalls(args) {
+  const calls = argumentsOf(args?.calls)
+  return Array.isArray(calls) ? calls : null
+}
+
+/**
+ * A call's arguments in their plain form: a banana_batch's calls given as JSON text read as the list, and a call's
+ * arguments given as JSON text read as the object (argumentsOf), so the names put back (nameHider reveal) reach them
+ * too. Anything else as the model wrote it.
+ */
+export function plainArgs(name, args) {
+  if (!args || typeof args !== 'object') return args
+  const inner = (a) => (typeof a === 'string' ? argumentsOf(a) : a)
+  if (name === 'banana' && typeof args.arguments === 'string') return { ...args, arguments: inner(args.arguments) }
+  const calls = name === 'banana_batch' ? batchCalls(args) : null
+  if (calls) return { ...args, calls: calls.map((c) => (c && typeof c === 'object' && typeof c.arguments === 'string' ? { ...c, arguments: inner(c.arguments) } : c)) }
+  return args
+}
+
+/** A call as the log and the record name it: the Banana Scan tool, or batch(…) with each call's tool (L4: whatever the batch holds). */
+export function callLabel(call) {
+  if (call?.name === 'banana') return call.args?.tool
+  if (call?.name === 'banana_batch') return `batch(${(batchCalls(call.args) ?? []).map((c) => (c && typeof c === 'object' ? String(c.tool ?? '?') : '?')).join(', ')})`
+  return call?.name
+}
+
+/**
  * The part's and its files' names kept out of what the model reads (AUDIT F9, settings privacy.hideNames): in the
  * opening message, every tool answer and the second opinion's, the part is "part" and its files "part.stl",
  * "part-2.ply"… (each name's stem in turn, its extension kept), the job's folder "<job>" and the home folder "~".
@@ -444,7 +474,9 @@ export async function engineTool({ engine, job, signal, name, args }) {
     }
   }
   if (name === 'banana_batch') {
-    const calls = Array.isArray(args?.calls) ? args.calls : []
+    // The list as JSON text read as the list (AUDIT-2026-11-30 L4); no list at all is said so, not sent on empty.
+    const calls = batchCalls(args)
+    if (!calls) return { content: 'banana_batch takes calls: a list of { "tool": "…", "arguments": { … } }.', isError: true }
     const checked = []
     for (const c of calls) {
       if (!c || typeof c !== 'object') return { content: 'Each call in banana_batch is { "tool": "…", "arguments": { … } }.', isError: true }
@@ -655,6 +687,8 @@ export async function runAgent(opts) {
         const r = await askModel({ system, messages: asked, tools, signal })
         addUsage(r.usage)
         text = r.text?.trim() || null
+        // A handover cut at the output limit (L3) is kept, and the model reading it told where it stops.
+        if (text && (r.cut ?? cutAtLimit(r.stop))) text += '\n…[cut off here at the output limit]'
         break
       } catch (err) {
         if (!isContextOverflow(err) || signal?.aborted) throw err
@@ -743,7 +777,9 @@ export async function runAgent(opts) {
       const assistant = { role: 'assistant', text: r.text, toolCalls: r.toolCalls, raw: r.raw }
       messages.push(assistant)
       chars += (r.text?.length ?? 0) + JSON.stringify(r.toolCalls).length
-      record({ assistant: r.text, toolCalls: r.toolCalls, usage: r.usage, model: active.label, sent })
+      // Stopped at the output limit (AUDIT-2026-11-30 L3): the answer's last part is cut off.
+      const cut = r.cut ?? cutAtLimit(r.stop)
+      record({ assistant: r.text, toolCalls: r.toolCalls, usage: r.usage, model: active.label, sent, ...(cut ? { cut: r.stop } : {}) })
       if (r.text?.trim()) {
         onEvent({ type: 'thought', text: r.text.trim().slice(0, 2000) })
         thoughts.push(r.text.trim())
@@ -751,8 +787,13 @@ export async function runAgent(opts) {
       }
 
       if (!r.toolCalls.length) {
-        // A turn with no tool call: nudge once toward tools or finish.
-        say('Nobody reads the chat during the run. Continue with tool calls, or call finish if you are done.')
+        // A turn with no tool call: nudge once toward tools or finish; one cut off before it called any, told so.
+        if (cut) log(`The model's answer was cut at its output limit before it called a tool`)
+        say(
+          cut
+            ? 'Your answer was cut off at the output limit before you called a tool. Think and write less in one turn: make the next step a tool call, or call finish if you are done.'
+            : 'Nobody reads the chat during the run. Continue with tool calls, or call finish if you are done.',
+        )
         chars += 100
         continue
       }
@@ -761,12 +802,22 @@ export async function runAgent(opts) {
       let images = []
       // What this turn's answers may still add to the context: one long answer leaves the rest of the turn less (R7).
       let room = turnChars()
-      for (const call of r.toolCalls) {
-        const label = call.name === 'banana' ? call.args?.tool : call.name === 'banana_batch' ? `batch(${(call.args?.calls ?? []).map((c) => c.tool).join(', ')})` : call.name
+      for (const [i, call] of r.toolCalls.entries()) {
+        const label = callLabel(call)
         onEvent({ type: 'tool', name: label, args: call.name === 'banana' ? call.args?.arguments : undefined })
         const t0 = Date.now()
+        // The last call of a cut answer was being written when the limit came (L3): its arguments may be half there (a
+        // hole with no radius), so it is not run, and the model is told to call it again. The calls before it are whole.
+        const unfinished = cut && i === r.toolCalls.length - 1
+        if (unfinished) log(`The model's answer was cut at its output limit: its last call (${label}) was not run`)
         // The model's neutral names put back in the files it names (F9); the record keeps its call as it wrote it.
-        const out = await execTool(hider ? { ...call, args: hider.reveal(call.args) } : call)
+        const args = plainArgs(call.name, call.args)
+        const out = unfinished
+          ? {
+              content: `Not run: your answer was cut off at the output limit while this call was being written, so its arguments may be incomplete.${call.name === 'finish' ? ' finish was not recorded.' : ''} Call it again${call.name === 'banana_batch' ? ' in smaller batches' : ''}, and write less around it.`,
+              isError: true,
+            }
+          : await execTool({ ...call, args: hider ? hider.reveal(args) : args })
         out.content = clip(hide(out.content), out.clipAs ?? 'answer', Math.max(MIN_RESULT_CHARS, Math.min(limits.resultChars, room)))
         room -= out.content.length
         trail.push({ label, isError: Boolean(out.isError) })

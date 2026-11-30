@@ -19,9 +19,9 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { EngineWindow } = require('./engine-window.cjs')
-const { commandFor, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
+const { commandFor, madePart, readOnFinish, runFor, writeOnFinish } = require('./finishcmd.cjs')
 const { linkAction, fromService, isJobId, isPrintFile, isStepFile, isOutFile } = require('./origin.cjs')
-const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, taskbarProgress, sameProgress } = require('./runstate.cjs')
+const { activeJobs, closeAction, closeChoice, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress } = require('./runstate.cjs')
 const { trayQueueAction, queueStartedAtTime, windowCloseAction, queueSummary, sameSummary, trayWanted, loginItemSupported, loginItem, loginItemOn, TRAY_START_ARG, shouldTellTray } = require('./tray.cjs')
 const { RotatingLog, logLimit, LOG_KEEP } = require('./logfile.cjs')
 const updates = require('./updates.cjs')
@@ -625,26 +625,21 @@ const NOTICE = {
 /**
  * Tell the person when a job finishes or stops to wait for them, while the
  * window is not in front: a system notification (a click brings the window
- * up) and the taskbar button flashing. Each status is told once per job.
+ * up) and the taskbar button flashing. Told once per run or change, as the
+ * queue says it ended (runstate.cjs noticeOf): never for a part's record saved
+ * for something else (AUDIT-2026-11-30 J6).
  */
 function notifyJobs(jobs) {
-  const told = new Map()
   jobs.on((msg) => {
-    if (msg.type !== 'job') return
+    const kind = noticeOf(msg)
+    const say = kind && NOTICE[kind]
+    if (!say) return
     const j = msg.job
-    const say = NOTICE[j.status]
-    const key = `${j.status}/${j.finished ?? ''}`
-    if (!say) {
-      told.delete(j.id)
-      return
-    }
-    if (told.get(j.id) === key) return
-    told.set(j.id, key)
     // With no window, told only when the person closed it and kept the scans running (not under the command line's --hidden).
     if (mainWin ? mainWin.isFocused() : !background) return
     mainWin?.flashFrame(true)
     if (Notification.isSupported()) {
-      const n = new Notification({ title: j.status === 'waiting' ? t('A scan is waiting for you') : j.status === 'changed' ? t('A change is made') : t('A scan is finished'), body: say(j), icon })
+      const n = new Notification({ title: kind === 'waiting' ? t('A scan is waiting for you') : kind === 'changed' ? t('A change is made') : t('A scan is finished'), body: say(j), icon })
       n.on('click', () => showMainWindow(`#job=${j.id}`))
       n.show()
       log(`Notified: ${say(j)}`)
@@ -673,8 +668,8 @@ async function pickOnFinish() {
 function runOnFinish(jobs) {
   const told = new Map()
   jobs.on((msg) => {
-    if (msg.type !== 'job') return
-    const run = runFor(msg.job, told, process.env.SCANLOCAL_JOBS_DIR)
+    // Only as the queue says a part was just made: a rename or a hint saved on an old part runs nothing (AUDIT-2026-11-30 J6).
+    const run = runFor(madePart(msg), told, process.env.SCANLOCAL_JOBS_DIR)
     const kept = run && readOnFinish(onFinishFile())
     if (!kept) return
     const c = commandFor(kept.program, run.args)

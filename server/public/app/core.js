@@ -42,6 +42,11 @@ export let selected = null
 export const setSelected = (v) => (selected = v)
 export let detail = null
 export const setDetail = (v) => (detail = v)
+/**
+ * The job on screen, when its detail is the one loaded: null while another part picked is still loading, its name
+ * already in the head, so the head's buttons do not act on the part shown before (AUDIT-2026-11-30 U3).
+ */
+export const shownJob = () => (detail && detail.job?.id === selected ? detail.job : null)
 
 export async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })

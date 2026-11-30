@@ -7,7 +7,7 @@
 // change; Engineer adds every tool. Elements marked .eng are the engineer's
 // (style.css hides them in Simple); nothing is taken away, only folded.
 
-import { $, api, detail, setState, state, viewer } from './app/core.js'
+import { $, api, detail, setState, shownJob, state, viewer } from './app/core.js'
 import { select } from './app/detail.js'
 import { connect } from './app/events.js'
 import { offerWhatsNew } from './app/guide.js'
@@ -59,9 +59,11 @@ initSettingsFile({
     openSettings(document.querySelector('.tabs button.on')?.dataset.tab ?? 'model')
   },
 })
-initChoices({ api, state: () => state, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
+// The part on screen for the head's ⋯ actions, none while the next part picked loads (core.js shownJob, AUDIT-2026-11-30 U3).
+const shownDetail = () => (shownJob() ? detail : null)
+initChoices({ api, state: () => state, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initPrinters({ api, state: () => state, refresh: () => refresh(), detail: () => detail, openSettings: (tab) => openSettings(tab) })
-initVersions({ api, detail: () => detail, select: (id) => select(id), refresh: () => refresh() })
+initVersions({ api, detail: shownDetail, select: (id) => select(id), refresh: () => refresh() })
 initLive({ api, edits: treeEdits, viewer: () => viewer, show: showDeviation, changed: trackChanges })
 initSketcher({
   api,

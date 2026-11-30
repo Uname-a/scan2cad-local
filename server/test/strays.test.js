@@ -73,6 +73,26 @@ test('a smaller piece that is no sheet leaves the sheets in place, said, as remo
   assert.equal(r.cut, null)
 })
 
+test('a scan of more specks than a call takes arguments: read, no stack overflow (AUDIT-2026-11-30 V9)', () => {
+  // The box, the sheet over its top, and 200,000 specks of one triangle each, well clear of the box.
+  const n = 200000
+  const specks = new Float32Array(9 * n)
+  for (let i = 0; i < n; i++) {
+    const x = 1000 + (i % 500) * 0.5
+    const y = 1000 + Math.floor(i / 500) * 0.5
+    specks.set([x, y, 0, x + 0.1, y, 0, x, y + 0.1, 0], 9 * i)
+  }
+  const c = corners(box(60, 30), sheet([20, 20, 62], [9, 0, 0], [0, 9, 0], 6))
+  const all = new Float32Array(c.length + specks.length)
+  all.set(c)
+  all.set(specks, c.length)
+  const r = strayPieces(all)
+  assert.ok(r)
+  assert.equal(r.strays.length, 1)
+  // The specks are smaller than the sheet and no sheet: removing by size would take them, so no cut.
+  assert.equal(r.cut, null)
+})
+
 // The scan written as the engine would: an 80-byte header, the count, and 50 bytes a triangle.
 function writeStl(file, c) {
   const n = c.length / 9

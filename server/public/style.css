@@ -223,6 +223,8 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 /* ---- The job: its head, banners and run ---- */
 .detail { display: grid; gap: var(--s3); }
 .detail.loading > :not(.d-head) { opacity: .45; pointer-events: none; }
+/* The head's buttons are still the part before's while the next loads: not to be used until it is in (AUDIT-2026-11-30 U3). */
+.detail.loading .d-actions { opacity: .45; pointer-events: none; }
 .d-head { display: flex; justify-content: space-between; gap: var(--s3); align-items: flex-start; position: sticky; top: calc(-1 * var(--s4)); background: var(--bg); padding: var(--s3) 0 var(--s2); margin-top: calc(-1 * var(--s3)); z-index: 2; border-bottom: 1px solid var(--line); }
 .d-title { min-width: 0; }
 .d-title h2 { margin: 0; font-size: var(--fs-xl); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -10,7 +10,8 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { commandFor, readOnFinish, runFor, writeOnFinish } = require('../../desktop/finishcmd.cjs')
+const { commandFor, madePart, readOnFinish, runFor, writeOnFinish } = require('../../desktop/finishcmd.cjs')
+const { noticeOf } = require('../../desktop/runstate.cjs')
 
 test('kept, read back, and dropped', () => {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 's2c-fin-')), 'on-finish.json')
@@ -41,4 +42,20 @@ test('once per finish: a part finished, then changed, runs twice; running or fai
   assert.ok(runFor({ ...j, status: 'changed', finished: 't2' }, told, '/jobs'))
   assert.equal(runFor({ ...j, id: 'J2', status: 'running' }, told, '/jobs'), null)
   assert.equal(runFor({ ...j, id: 'J3', status: 'failed' }, told, '/jobs'), null)
+})
+
+test('only the queue saying a part was just made counts: a record saved for a rename, a hint or the clean-up is no finish (AUDIT-2026-11-30 J6)', () => {
+  const j = { id: 'J1', name: 'bracket.stl', status: 'done', finished: 'weeks ago' }
+  // After a restart, a rename of a part from weeks ago: its record saved, nothing run, nothing told.
+  assert.equal(madePart({ type: 'job', job: j }), null)
+  assert.equal(runFor(madePart({ type: 'job', job: j }), new Map(), '/jobs'), null)
+  assert.equal(noticeOf({ type: 'job', job: j }), null)
+  // The queue: a part made.
+  assert.equal(madePart({ type: 'finished', outcome: 'made', job: j }), j)
+  assert.equal(noticeOf({ type: 'finished', outcome: 'made', job: j }), 'done')
+  // Waiting for its axes, a run failed, a change not made: told; cancelled, paused, the app quitting: not; none runs the program.
+  assert.equal(noticeOf({ type: 'finished', outcome: 'waiting', job: { ...j, status: 'waiting' } }), 'waiting')
+  assert.equal(noticeOf({ type: 'finished', outcome: 'failed', job: { ...j, error: 'The change was not made: x' } }), 'failed')
+  for (const outcome of ['cancelled', 'paused', 'stopped']) assert.equal(noticeOf({ type: 'finished', outcome, job: j }), null)
+  for (const outcome of ['waiting', 'failed', 'cancelled']) assert.equal(madePart({ type: 'finished', outcome, job: j }), null)
 })

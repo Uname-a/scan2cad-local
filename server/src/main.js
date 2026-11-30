@@ -6,18 +6,30 @@
 // token: the address printed carries it (SCANLOCAL_API_TOKEN sets it; none
 // leaves the API open, for development only).
 
+import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { startService, newApiToken } from './service.js'
+import { redirectPage } from './browser.js'
 
 const apiToken = process.env.SCANLOCAL_API_TOKEN === 'none' ? null : process.env.SCANLOCAL_API_TOKEN || newApiToken()
-const svc = await startService({ apiToken })
-const open = apiToken ? `${svc.url}?t=${apiToken}` : svc.url
+// The page on a name of this launch's own (AUDIT-2026-11-30 S5): the token's cookie is kept for that name alone, not
+// for 127.0.0.1, where every program serving a page on this computer would be sent it.
+const pageName = `s2c-${crypto.randomBytes(8).toString('hex')}.localhost`
+const svc = await startService({ apiToken, pageName })
+const open = apiToken ? `${svc.pageUrl}?t=${apiToken}` : svc.pageUrl
 console.log(`Open ${open}`)
+if (apiToken) console.log(`A browser that cannot open a .localhost address: ${svc.url}?t=${apiToken} (the token's cookie is then sent to every program serving a page on 127.0.0.1)`)
+let page = null
 if (process.argv.includes('--open')) {
-  const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', open]] : process.platform === 'darwin' ? ['open', [open]] : ['xdg-open', [open]]
+  // The browser is started on a file that leads to the address, not on the address: a command line is read by any
+  // user of the computer on Linux and macOS (AUDIT-2026-11-30 S6).
+  page = redirectPage(open)
+  const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', page.file]] : process.platform === 'darwin' ? ['open', [page.file]] : ['xdg-open', [page.file]]
   spawn(cmd[0], cmd[1], { stdio: 'ignore', detached: true }).unref()
+  setTimeout(() => page.remove(), 120000).unref()
 }
 const stop = async () => {
+  page?.remove()
   await svc.close().catch(() => {})
   process.exit(0)
 }

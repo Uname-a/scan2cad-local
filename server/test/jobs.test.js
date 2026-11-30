@@ -306,3 +306,198 @@ test('the queue says it is shorter only once the job is running: an engine switc
   assert.ok(seen.some((x) => x.order === 0 && x.running), 'the queue emptied while the job ran')
   assert.ok(idle.every((x) => seen.indexOf(x) > seen.findIndex((y) => y.running)), `idle only after the run: ${JSON.stringify(seen)}`)
 })
+
+/** A job with an input file, not started. */
+function drafted(s) {
+  const job = s.create({ name: 'part.stl' })
+  fs.writeFileSync(s.inputPath(job.id, 'part.stl'), 'solid x')
+  return job
+}
+
+/** A checkpoint on disk, as a run cut short leaves it. */
+function keepCheckpoint(dir, id, turns = 9) {
+  fs.writeFileSync(path.join(dir, id, 'checkpoint.json'), JSON.stringify({ turns, usage: { cost: 0.2 }, savedAt: '2026-11-30T08:00:00Z' }))
+  fs.writeFileSync(path.join(dir, id, 'checkpoint.bananascan'), 'project')
+}
+
+test('a run cut short by a crash: what its model had spent is counted at the next start, once (AUDIT-2026-11-30 M3)', async () => {
+  const { readLedger } = await import('../src/cost.js')
+  let release
+  const { s, dir } = store({
+    run: (spec, ctx) =>
+      new Promise((r) => {
+        ctx.event({ usage: { cost: 4.1, costKnown: true, turns: 30 } })
+        ctx.stage('model', 50)
+        release = () => r(finished())
+      }),
+  })
+  const job = drafted(s)
+  s.start(job.id)
+  for (let i = 0; i < 100 && !release; i++) await new Promise((r) => setTimeout(r, 5))
+  // The app gone now: on disk, the running job's record with its spend not yet counted.
+  const reopened = new JobStore({ dir, engine: null, settings, runners: { run: async () => finished(), edit: async () => finished() } })
+  const back = reopened.get(job.id)
+  assert.equal(back.status, 'failed', 'no checkpoint: failed, as before')
+  assert.deepEqual(back.spent, { cost: 4.1, costKnown: true, turns: 30, runs: 1 })
+  assert.equal(back.uncounted, undefined)
+  assert.deepEqual(readLedger(dir).map((e) => [e.id, e.cost]), [[job.id, 4.1]])
+  // Started again: counted already, not twice.
+  const again = new JobStore({ dir, engine: null, settings, runners: { run: async () => finished(), edit: async () => finished() } })
+  assert.equal(again.get(job.id).spent.cost, 4.1)
+  assert.equal(readLedger(dir).length, 1)
+  release()
+  await settle(s)
+})
+
+test('a change in words to a part built on the built-in route or by your own agent uses the model in Settings (AUDIT-2026-11-30 J8)', async () => {
+  const withModel = { get: () => ({ pipeline: { useLlm: true }, llm: { provider: 'openrouter', model: 'm' } }), baseUrlFor: () => 'https://openrouter.ai/api/v1' }
+  for (const how of [{ route: 'builtin' }, { agent: 'external' }]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-jobs-'))
+    const seen = []
+    const s = new JobStore({
+      dir,
+      engine: null,
+      settings: withModel,
+      runners: {
+        run: async (spec, ctx) => (seen.push(ctx.settings.get()), fs.writeFileSync(path.join(spec.dir, 'result.json'), '{}'), finished()),
+        edit: async (spec, request, ctx) => (seen.push(ctx.settings.get()), finished({ status: 'changed' })),
+      },
+    })
+    const job = s.create({ name: 'part.stl', ...how })
+    fs.writeFileSync(s.inputPath(job.id, 'part.stl'), 'solid x')
+    s.start(job.id)
+    await settle(s)
+    if (how.route) assert.equal(seen[0].pipeline.useLlm, false, 'built on the built-in route')
+    else assert.equal(seen[0].llm.provider, 'external', 'built by your own agent')
+    s.edit(job.id, { instruction: 'make the holes 8 mm' })
+    await settle(s)
+    assert.equal(seen[1].pipeline.useLlm, true)
+    assert.equal(seen[1].llm.provider, 'openrouter')
+    assert.equal(s.get(job.id).status, 'changed')
+  }
+})
+
+test('a resume cancelled while it waits keeps its pick-up offer (AUDIT-2026-11-30 J7)', async () => {
+  let release = null
+  const { s, dir } = store({ run: () => new Promise((r) => (release = () => r(finished()))) })
+  const job = drafted(s)
+  keepCheckpoint(dir, job.id)
+  Object.assign(s.get(job.id), { status: 'paused', interrupted: { kind: 'run', turns: 9, savedAt: '2026-11-30T08:00:00Z', cost: 0.2, paused: true }, finished: '2026-11-30T08:00:01Z' })
+  // Another run holds the queue, so the resume waits behind it.
+  const other = drafted(s)
+  s.start(other.id)
+  s.resume(job.id)
+  assert.equal(s.get(job.id).status, 'queued')
+  s.cancel(job.id)
+  const back = s.get(job.id)
+  assert.equal(back.status, 'paused')
+  assert.equal(back.interrupted.turns, 9)
+  assert.equal(back.finished, '2026-11-30T08:00:01Z')
+  assert.equal(back.offered, undefined)
+  release()
+  await settle(s)
+  // Still to be picked up.
+  release = null
+  s.resume(job.id)
+  for (let i = 0; i < 100 && !release; i++) await new Promise((r) => setTimeout(r, 5))
+  release()
+  await settle(s)
+  assert.equal(s.get(job.id).status, 'not_done')
+})
+
+test('a resume refused before it starts (no room on the disk) keeps its pick-up offer, and says why (AUDIT-2026-11-30 J7)', async () => {
+  const runs = []
+  const { s, dir } = store({ run: async (spec) => (runs.push(spec), finished()) })
+  const job = drafted(s)
+  keepCheckpoint(dir, job.id)
+  Object.assign(s.get(job.id), { status: 'interrupted', interrupted: { kind: 'run', turns: 9, savedAt: '2026-11-30T08:00:00Z', cost: 0.2 } })
+  s.free = () => 0
+  const ended = []
+  s.on((msg) => msg.type === 'finished' && ended.push(msg.outcome))
+  s.resume(job.id)
+  await settle(s)
+  const back = s.get(job.id)
+  assert.equal(runs.length, 0, 'never started')
+  assert.equal(back.status, 'interrupted')
+  assert.equal(back.interrupted.turns, 9)
+  assert.match(back.error, /Not enough disk space/)
+  assert.deepEqual(ended, ['failed'])
+})
+
+test('delete with a file of the part open elsewhere: refused, the part left as it is, never deleted for good (AUDIT-2026-11-30 J3)', async () => {
+  const { s, dir } = store()
+  const job = await startedJob(s)
+  const rename = fs.renameSync
+  fs.renameSync = (from, to) => {
+    if (String(from).includes(job.id)) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })
+    return rename(from, to)
+  }
+  try {
+    assert.throws(() => s.remove(job.id), (err) => err.code === 'busy' && /open in another program/.test(err.message))
+  } finally {
+    fs.renameSync = rename
+  }
+  assert.ok(s.get(job.id), 'still listed')
+  assert.equal(s.get(job.id).status, 'not_done')
+  assert.ok(fs.existsSync(path.join(dir, job.id, 'job.json')), 'its folder still there')
+  // Closed elsewhere: deleted to the trash, and brought back.
+  s.remove(job.id)
+  assert.equal(s.get(job.id), null)
+  assert.equal(s.restore(job.id).id, job.id)
+})
+
+test('one finished event per run or change; a rename saved afterwards is none (AUDIT-2026-11-30 J6)', async () => {
+  const { s } = store({ edit: async () => finished({ status: 'changed' }) })
+  const ended = []
+  s.on((msg) => msg.type === 'finished' && ended.push([msg.outcome, msg.job.status]))
+  const job = await startedJob(s)
+  s.rename(job.id, 'bracket')
+  s.edit(job.id, { instruction: 'make it 8 mm' })
+  await settle(s)
+  s.rename(job.id, 'bracket v2')
+  assert.deepEqual(ended, [['made', 'not_done'], ['made', 'changed']])
+})
+
+test('the app quitting cuts a run short as a stop of the app does: offered from its checkpoint, not failed (hook for AUDIT-2026-11-30 J4)', async () => {
+  const { s, dir } = store({
+    run: (spec, ctx) =>
+      new Promise((_, reject) => {
+        keepCheckpoint(dir, spec.id, 4)
+        ctx.signal.addEventListener('abort', () => reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' })))
+      }),
+  })
+  const a = drafted(s)
+  const b = drafted(s)
+  s.start(a.id)
+  s.start(b.id)
+  // Under way: modelling, its checkpoint saved.
+  for (let i = 0; i < 100 && !fs.existsSync(path.join(dir, a.id, 'checkpoint.json')); i++) await new Promise((r) => setTimeout(r, 5))
+  await s.shutDown()
+  assert.equal(s.running, null)
+  const cut = s.get(a.id)
+  assert.equal(cut.status, 'interrupted')
+  assert.equal(cut.interrupted.turns, 4)
+  assert.equal(cut.error, null)
+  assert.equal(s.get(b.id).status, 'queued', 'the next did not start')
+  // At the next start the one waiting is in the queue again, and the cut-short run on offer.
+  const reopened = new JobStore({ dir, engine: null, settings, runners: { run: () => new Promise(() => {}), edit: async () => finished() } })
+  assert.equal(reopened.get(a.id).status, 'interrupted')
+  assert.ok(reopened.running?.id === b.id || reopened.queue.some((q) => q.id === b.id))
+})
+
+test('a part open in Banana Scan holds the engine whatever the queue says; let go, the queue goes on (AUDIT-2026-11-30 J9)', async () => {
+  const { s } = store()
+  let held = 'a part is open in Banana Scan'
+  s.engineHeld = () => held
+  const job = s.create({ name: 'part.stl' })
+  fs.writeFileSync(s.inputPath(job.id, 'part.stl'), 'solid x')
+  s.start(job.id)
+  // A set time, the tray or the command line releasing the queue does not start it.
+  s.setQueue({ paused: false })
+  await settle(s)
+  assert.equal(s.get(job.id).status, 'queued')
+  held = null
+  s.engineFree()
+  await settle(s)
+  assert.equal(s.get(job.id).status, 'not_done')
+})

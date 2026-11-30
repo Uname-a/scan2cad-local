@@ -135,3 +135,24 @@ test('the pause point runs before each engine call, and a pause there stops the 
   await s.call('finish', { status: 'not_done', summary: 's' })
   await done
 })
+
+test('a malformed batch from the agent is answered, not thrown: calls as JSON text, or holding a null (AUDIT-2026-11-30 L4)', async () => {
+  const engine = fakeEngine()
+  const job = jobOf()
+  const events = []
+  const done = runExternalAgent({ engine, job, brief: 'b', onEvent: (e) => events.push(e) })
+  await tick()
+  const s = agentSession(job.id)
+  const asText = await s.call('banana_batch', { calls: JSON.stringify([{ tool: 'guide_read', arguments: {} }]) })
+  assert.equal(asText.isError, undefined)
+  assert.deepEqual(engine.calls.at(-1), ['bananascan_batch', { calls: [{ tool: 'guide_read', arguments: {} }] }])
+  const withNull = await s.call('banana_batch', { calls: [null, { tool: 'guide_read' }] })
+  assert.equal(withNull.isError, true)
+  assert.equal((await s.call('banana_batch', { calls: 'guide_read' })).isError, true)
+  assert.equal((await s.call('banana_batch', {})).isError, true)
+  assert.equal(engine.calls.length, 1, 'only the batch given as JSON text reached the engine')
+  assert.ok(events.some((e) => e.name === 'batch(guide_read)'))
+  assert.ok(events.some((e) => e.name === 'batch(?, guide_read)'))
+  await s.call('finish', { status: 'not_done', summary: 's' })
+  await done
+})

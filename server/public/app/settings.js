@@ -202,6 +202,13 @@ export async function closeSettings() {
 }
 $('#s-close').onclick = closeSettings
 $('#s-cancel').onclick = closeSettings
+// Esc from the key itself, as the sketch editor takes it: the browser's own Esc lets a dialog refuse it only once without
+// a click between, and a second one closed Settings whatever "Close without saving…?" was answered (AUDIT-2026-11-30 U8).
+dlg.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return
+  e.preventDefault()
+  closeSettings()
+})
 dlg.addEventListener('cancel', (e) => {
   e.preventDefault()
   closeSettings()

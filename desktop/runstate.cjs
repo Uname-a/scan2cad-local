@@ -118,4 +118,16 @@ function launchToken({ devTools, env = {}, make }) {
   return (devTools && env.SCANLOCAL_API_TOKEN) || make()
 }
 
-module.exports = { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, taskbarProgress, sameProgress }
+/**
+ * What a run's or change's end is worth a notification as (server/src/jobs.js: one 'finished' event as it ends): the
+ * part's status when one was made, 'waiting' for its axes, 'failed' for a run that failed or a change not made — else
+ * null (cancelled, paused, the app quitting). A job's record saved later — a rename, a hint, the clean-up, a part from
+ * weeks ago after a restart — is no finish (AUDIT-2026-11-30 J6).
+ */
+function noticeOf(msg) {
+  if (msg?.type !== 'finished' || !msg.job) return null
+  if (msg.outcome === 'made') return msg.job.status
+  return msg.outcome === 'waiting' || msg.outcome === 'failed' ? msg.outcome : null
+}
+
+module.exports = { activeJobs, closeAction, closeChoice, CLOSE_CHOICES, quitWhenIdle, PowerHold, CrashGuard, crashed, devToolsAllowed, launchToken, noticeOf, taskbarProgress, sameProgress }

@@ -2,14 +2,14 @@
 // OpenAI itself (AUDIT A12): max_completion_tokens, which its reasoning models
 // need in place of max_tokens, and the Effort setting as reasoning_effort —
 // left off, and the call made again, for a model that refuses it. Other
-// servers as before. A stand-in for fetch: nothing leaves the computer.
+// servers as before. A stand-in for the call (llm.js transport): nothing leaves the computer.
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { createLlm, openAiBody } from '../src/llm.js'
+import { createLlm, openAiBody, transport } from '../src/llm.js'
 
-const realFetch = globalThis.fetch
+const realPost = transport.post
 afterEach(() => {
-  globalThis.fetch = realFetch
+  transport.post = realPost
 })
 
 const req = { system: 'You model parts.', messages: [{ role: 'user', content: [{ type: 'text', text: 'Hello' }] }], tools: [] }
@@ -32,7 +32,7 @@ test('OpenAI itself gets max_completion_tokens and the effort; OpenRouter and th
 
 test('a model that refuses reasoning_effort is asked again without it, and not sent it after', async () => {
   const bodies = []
-  globalThis.fetch = async (url, init) => {
+  transport.post = async (url, init) => {
     const body = JSON.parse(init.body)
     bodies.push(body)
     if (body.reasoning_effort) return new Response(JSON.stringify({ error: { message: "Unsupported parameter: 'reasoning_effort' is not supported with this model.", type: 'invalid_request_error' } }), { status: 400 })

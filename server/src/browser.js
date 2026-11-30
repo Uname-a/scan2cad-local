@@ -14,6 +14,7 @@
 // browser closes when it does.
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { BROWSER_PROFILE } from './config.js'
@@ -45,6 +46,55 @@ export function findBrowser(preferred) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * What the browser is started with. It opens on a blank page and is sent to the engine's pairing link over the pipe
+ * (AUDIT-2026-11-30 S6): the link carries the engine's token, and a command line is read by any user of the computer
+ * on Linux and macOS (ps), while the token lets a program call any engine tool, past the job-folder fence.
+ */
+export function browserArgs({ profile, showWindow }) {
+  const args = [
+    '--remote-debugging-pipe',
+    `--user-data-dir=${profile}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-features=CalculateNativeWinOcclusion',
+    // WebGL without a GPU in headless mode: SwiftShader, allowed explicitly.
+    '--enable-unsafe-swiftshader',
+    '--use-angle=swiftshader',
+    '--window-size=1400,900',
+  ]
+  if (showWindow) args.push('--app=about:blank')
+  else args.push('--headless=new', '--mute-audio', 'about:blank')
+  return args
+}
+
+/**
+ * A page that sends the browser on to `url`, in a folder of its own only this user can read (AUDIT-2026-11-30 S6):
+ * the person's browser is started on this file, not on the address, which carries the service's token. As Jupyter
+ * does. { file, remove() }; the file is not needed once the browser has read it.
+ */
+export function redirectPage(url, { tmp = os.tmpdir() } = {}) {
+  const dir = fs.mkdtempSync(path.join(tmp, 'scan2cad-open-'))
+  const file = path.join(dir, 'open.html')
+  const href = String(url).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${href}"><title>Scan2CAD Local</title></head>
+<body><a href="${href}">Scan2CAD Local</a><script>location.replace(document.querySelector('a').href)</script></body></html>
+`
+  fs.writeFileSync(file, html, { mode: 0o600 })
+  const remove = () => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true })
+    } catch {
+      /* held open: the system's temporary folder is emptied in time */
+    }
+  }
+  return { file, remove }
+}
 
 /**
  * The DevTools protocol over the browser's pipe: each message JSON, ended by
@@ -137,9 +187,8 @@ export class BrowserHost {
     const showWindow = Boolean(this.settings.get().engine.showWindow)
     if (await this.alive()) {
       if (this.visible === showWindow) {
-        const page = await this.#page()
-        if (page) {
-          await this.#inPage(page, (send) => send('Page.navigate', { url }))
+        if (await this.#page()) {
+          await this.#navigate(url)
           return
         }
       } else {
@@ -149,22 +198,7 @@ export class BrowserHost {
     const exe = findBrowser(this.settings.get().engine.browserPath)
     if (!exe) throw new Error('No Chrome or Edge found. Install Chrome, or set its path under Settings → Engine.')
     fs.mkdirSync(this.profile, { recursive: true })
-    const args = [
-      '--remote-debugging-pipe',
-      `--user-data-dir=${this.profile}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--disable-background-timer-throttling',
-      '--disable-renderer-backgrounding',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-features=CalculateNativeWinOcclusion',
-      // WebGL without a GPU in headless mode: SwiftShader, allowed explicitly.
-      '--enable-unsafe-swiftshader',
-      '--use-angle=swiftshader',
-      '--window-size=1400,900',
-    ]
-    if (showWindow) args.push(`--app=${url}`)
-    else args.push('--headless=new', '--mute-audio', url)
+    const args = browserArgs({ profile: this.profile, showWindow })
     this.log(`Starting ${showWindow ? 'visible' : 'headless'} browser: ${exe}`)
     const proc = spawn(exe, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: false, windowsHide: !showWindow })
     this.proc = proc
@@ -179,6 +213,15 @@ export class BrowserHost {
     this.visible = showWindow
     for (let i = 0; i < 40 && !(await this.alive()); i++) await sleep(250)
     if (!(await this.alive())) throw new Error('The browser started but never answered on its pipe.')
+    // Started on a blank page, then sent to the pairing link over the pipe: the link carries the engine's token (AUDIT-2026-11-30 S6).
+    await this.#navigate(url)
+  }
+
+    /** The page pointed at `url` over the pipe, made when the browser shows none yet. */
+  async #navigate(url) {
+    const page = await this.#page()
+    if (page) await this.#inPage(page, (send) => send('Page.navigate', { url }))
+    else await this.cdp.send('Target.createTarget', { url })
   }
 
   /** The Banana Scan page: the one paired with the engine, else the first. */

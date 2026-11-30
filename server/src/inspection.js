@@ -14,6 +14,7 @@ import { mark } from '../public/i18n.js'
 import { checkWords } from './scancheck.js'
 import { translatorFor } from './locale.js'
 import { reportBrand } from './settings.js'
+import { LOOSER_FACTOR } from './looser.js'
 
 const VERSION = (() => {
   try {
@@ -94,7 +95,9 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   const iv = r.inspect?.verdict ?? null
   const [verdictKey, tone] = iv ? (iv.pass ? [mark('Pass'), 'ok'] : [mark('Fail'), 'bad']) : (VERDICT[r.status] ?? [null, 'warn'])
   const verdict = verdictKey ? t(verdictKey) : (r.status ?? '—')
-  const target = rv.target
+  // The verdict's own target: at the model's looser T where the part was judged at it (looser.js), as the Markdown report has it (AUDIT-2026-11-30 V6).
+  const judged = r.judgedAt ?? null
+  const target = judged?.target ?? rv.target
   const prov = r.provenance
   const deviation = picture(outDir, `${base}_deviation.png`)
   const model = picture(outDir, `${base}_model.png`)
@@ -119,12 +122,14 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   // The numbers that say whether the part holds to the scan.
   const verdictNote = [
     iv ? t('pass at {pct} % of the scan within ±{T} mm', { pct: num(iv.passPct, 0), T: num(T) }) : '',
-    iv ? '' : r.status === 'changed' ? t('against the scan: {pct} %', { pct: num(rv.withinT, 1) }) : target?.target != null ? t('target {pct} % within ±{T} mm', { pct: num(target.target, 0), T: num(target.tolerance ?? T) }) : '',
+    iv ? '' : r.status === 'changed' ? t('against the scan: {pct} %', { pct: num(rv.withinT, 1) }) : target?.target != null ? t('target {pct} % within ±{T} mm', { pct: num(target.target, 0), T: num(target.tolerance ?? judged?.T ?? T) }) : '',
     r.status === 'target_reached' ? t("the plan's verdict still open") : '',
   ]
   const tiles = [
     { k: t('Verdict'), v: verdict, s: verdictNote.filter(Boolean).join(' · '), tone },
     { k: t('Within ±{T} mm', { T: num(T) }), v: `${num(rv.withinT, 1)} %`, s: `${t('of the scan')} · ${r.tolerance?.why ?? ''}` },
+    // The share at the T the verdict was given at, beside the run's (V6).
+    judged ? { k: t('Judged at ±{T} mm', { T: num(judged.T) }), v: `${num(judged.withinT, 1)} %`, s: `${t("the model's own tolerance, counted up to {factor}× T with the STL watertight", { factor: LOOSER_FACTOR })}${judged.cut ? ` · ${t('it chose ±{T} mm', { T: num(judged.modelT) })}` : ''}` } : null,
     { k: t('RMS / 95th percentile'), v: `${num(rv.rms)} / ${num(rv.p95)} mm`, s: t('distance from the scan to the part') },
     r.inspect?.fit ? { k: t('Fit to the CAD part'), v: `RMS ${num(r.inspect.fit.rms)} mm`, s: t('{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them', { n: r.inspect.fit.matched ?? '—' }) } : null,
     { k: r.inspect ? t('Material beyond / short of the CAD part') : t('Material missing / extra'), v: `${num(rv.missing?.volume, 1)} / ${num(rv.excess?.volume, 1)} mm³`, s: t('{missing} % / {extra} % of the volume', { missing: num(rv.missing?.share, 2), extra: num(rv.excess?.share, 2) }) },
@@ -132,7 +137,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     r.bands?.tolerable ? { k: t('Within ±{T} mm, tolerable', { T: num(r.bands.tolerable.mm) }), v: `${num(r.bands.tolerable.pct, 1)} %`, s: Number(T) !== r.bands.ideal.mm ? t('±{T} mm, the ideal: {pct} %', { T: num(r.bands.ideal.mm), pct: num(r.bands.ideal.pct, 1) }) : t('of the scan') } : null,
     r.angles ? { k: t('Angles, ±{deg}°', { deg: num(r.angles.limitDeg, 1) }), v: r.angles.off ? tn(r.angles.off, '{n} off', '{n} off') : t('All within'), s: t('{read} planes and axes read, {pairs} pairs', { read: r.angles.faces.read, pairs: r.angles.pairs.checked }), tone: r.angles.off ? 'bad' : 'ok' } : null,
     prov ? { k: t('Surface measured'), v: `${num(prov.backedPct, 1)} %`, s: t('inferred {pct} % — no scan behind it', { pct: num(prov.inferredPct, 1) }) } : null,
-    r.stl ? { k: t('Solid'), v: r.stl.manifold ? t('Watertight') : t('Not watertight'), s: `${num(r.stl.bodyVolume ?? r.stl.volume, 1)} mm³`, tone: r.stl.manifold ? 'ok' : 'bad' } : null,
+    // bodyVolume is 0 where it is not held against the STL (threads loosened, a replacement piece): the STL's own then (V6).
+    r.stl ? { k: t('Solid'), v: r.stl.manifold ? t('Watertight') : t('Not watertight'), s: `${num(r.stl.bodyVolume || r.stl.volume, 1)} mm³`, tone: r.stl.manifold ? 'ok' : 'bad' } : null,
   ].filter(Boolean)
   H.push(`<div class="tiles">${tiles.map((x) => `<div class="tile ${x.tone ?? ''}"><div class="k">${esc(x.k)}</div><div class="v">${esc(x.v)}</div><div class="s">${esc(x.s)}</div></div>`).join('')}</div>`)
   const u = r.agent?.usage
@@ -150,13 +156,16 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
 
   // The colour map and its callouts.
   H.push(`<h2>${esc(t('Deviation: the part against the scan'))}</h2>`)
+  const places = rv.places ?? []
   if (deviation) {
     H.push(`<figure><img src="${deviation}" alt="${esc(t('Deviation map'))}"><figcaption>${esc(t('The scan coloured by its distance from the part, the scale ±{T} mm; each numbered pin a place over tolerance, listed below.', { T: num(T) }))}</figcaption></figure>`)
     H.push(`<div class="legend"><span>−${num(T)} mm</span><span class="bar"></span><span>+${num(T)} mm</span><span>${esc(t('Red: the scan stands outside the part (material missing on the part). Blue: inside it (material extra).'))}</span></div>`)
+  } else if (places.length) {
+    // No map pictured, but places over T: say so, not that there are none (V6).
+    H.push(`<p class="note">${esc(t('The deviation map was not pictured; the places over ±{T} mm are listed below.', { T: num(T) }))}</p>`)
   } else {
     H.push(`<p class="note">${esc(views ? t('No place over ±{T} mm to point at: the part on the scan is pictured below.', { T: num(T) }) : t('No place over ±{T} mm to point at.', { T: num(T) }))}</p>`)
   }
-  const places = rv.places ?? []
   if (places.length) {
     H.push(`<table><thead><tr><th>#</th><th>${esc(t('On the part'))}</th><th class="n">${esc(t('Deepest, mm'))}</th><th class="n">${esc(t('Volume, mm³'))}</th><th class="n">${esc(t('Area, mm²'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th><th>${esc(t('Face made by'))}</th></tr></thead><tbody>`)
     for (const p of places) {

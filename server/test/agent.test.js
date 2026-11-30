@@ -34,7 +34,7 @@ function scriptedLlm(turns, { vision = true } = {}) {
     async chat(req) {
       seen.push(JSON.parse(JSON.stringify(req.messages)))
       const t = turns[Math.min(i++, turns.length - 1)]
-      return { text: t.text ?? '', toolCalls: t.calls ?? [], usage: { input: 10, output: 5, cost: 0.001 } }
+      return { text: t.text ?? '', toolCalls: t.calls ?? [], stop: t.stop, usage: { input: 10, output: 5, cost: 0.001 } }
     },
   }
 }
@@ -316,4 +316,62 @@ test('the hand-over request: the loop’s own tools, and no thinking block repla
   const handovers = asked.filter((a) => a.handover)
   assert.ok(handovers.length >= 1, `a hand-over was asked: ${JSON.stringify(asked)}`)
   assert.ok(handovers.every((h) => h.tools > 0 && h.tools === asked[0].tools), 'with the same tools')
+})
+
+test('an answer cut at the output limit: its last call is not run, the model is told, the calls before it run (AUDIT-2026-11-30 L3)', async () => {
+  const engine = fakeEngine()
+  const llm = scriptedLlm([
+    // A batch whose last call was being written when the limit came: a hole with no radius.
+    { stop: 'max_tokens', calls: [{ id: 'a', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }, { id: 'b', name: 'banana_batch', args: { calls: [{ tool: 'reverse_body_review', arguments: { tolerance: 0.2 } }, { tool: 'scan_qa', arguments: { rad: null } }] } }] },
+    // A cut finish is not recorded as the verdict.
+    { stop: 'length', calls: [{ id: 'c', name: 'finish', args: { status: 'not_do' } }] },
+    // Cut before any tool call.
+    { stop: 'max_tokens', text: 'I think' },
+    { calls: [{ id: 'd', name: 'finish', args: { status: 'met', summary: 'done' } }] },
+  ])
+  const logged = []
+  const events = []
+  const j = job()
+  const r = await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 20, log: (l) => logged.push(l), onEvent: (e) => events.push(e) })
+  assert.equal(r.finish.status, 'met', 'the cut finish was not taken; the whole one was')
+  assert.deepEqual(sent(engine), ['scan_qa'], 'the whole call ran, the cut batch did not')
+  const t1 = llm.seen[1].at(-1)
+  assert.equal(t1.role, 'tool')
+  assert.equal(t1.results.length, 2, 'every call has its answer')
+  assert.equal(t1.results[0].isError, false)
+  assert.equal(t1.results[1].isError, true)
+  assert.match(t1.results[1].content, /cut off at the output limit.*smaller batches/)
+  const t2 = llm.seen[2].at(-1)
+  assert.match(t2.results[0].content, /finish was not recorded/)
+  assert.match(llm.seen[3].at(-1).content[0].text, /cut off at the output limit before you called a tool/)
+  assert.ok(logged.some((l) => /cut at its output limit: its last call \(batch\(reverse_body_review, scan_qa\)\) was not run/.test(l)))
+  assert.ok(events.some((e) => e.type === 'tool_error' && /cut off/.test(e.text)))
+  const lines = fs.readFileSync(path.join(j.dir, 'agent', 'transcript.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.deepEqual(lines.filter((l) => l.cut).map((l) => l.cut), ['max_tokens', 'length', 'max_tokens'], 'the record says which answers were cut')
+})
+
+test('a malformed banana_batch is answered, not the end of the run: calls as JSON text, holding a null, or none (AUDIT-2026-11-30 L4)', async () => {
+  const engine = fakeEngine()
+  const llm = scriptedLlm([
+    // As small models send it: the list as the JSON of one, a call's arguments as JSON too.
+    { calls: [{ id: 'a', name: 'banana_batch', args: { calls: JSON.stringify([{ tool: 'scan_qa', arguments: '{"x":1}' }, { tool: 'guide_read' }]) } }] },
+    { calls: [{ id: 'b', name: 'banana_batch', args: { calls: [null, { tool: 'scan_qa' }] } }] },
+    { calls: [{ id: 'c', name: 'banana_batch', args: { calls: 'not a list' } }, { id: 'd', name: 'banana_batch', args: {} }, { id: 'e', name: 'banana_batch', args: { calls: [7, 'scan_qa'] } }] },
+    { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] },
+  ])
+  const events = []
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 20, onEvent: (e) => events.push(e) })
+  assert.equal(r.error, undefined, r.error)
+  assert.equal(r.finish.status, 'not_done')
+  const batches = engine.calls.filter((c) => c.name === 'bananascan_batch')
+  assert.equal(batches.length, 1, 'only the batch given as JSON text ran')
+  assert.deepEqual(batches[0].args.calls, [{ tool: 'scan_qa', arguments: { x: 1 } }, { tool: 'guide_read', arguments: {} }])
+  assert.equal(llm.seen[2].at(-1).results[0].isError, true, 'a null in the list is refused, said in words')
+  const t3 = llm.seen[3].at(-1).results
+  assert.equal(t3.length, 3)
+  assert.ok(t3.every((x) => x.isError))
+  assert.match(t3[0].content, /banana_batch takes calls/)
+  assert.match(t3[1].content, /banana_batch takes calls/)
+  assert.ok(events.some((e) => e.type === 'tool' && e.name === 'batch(scan_qa, guide_read)'))
+  assert.ok(events.some((e) => e.type === 'tool' && e.name === 'batch(?, scan_qa)'))
 })

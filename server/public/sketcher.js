@@ -79,11 +79,22 @@ export function initSketcher(given) {
   }
   $('#sk-side').addEventListener('click', sideClick)
   $('#sk-side').addEventListener('change', sideChange)
-  $('#sk-dlg').addEventListener('cancel', (e) => {
-    e.preventDefault()
+  // Esc steps back: the drawing, then the pieces picked, then the sheet left (asked first when changed). Taken from the
+  // key itself: the browser's own Esc lets a dialog refuse it only once without a click between, so a second Esc closed
+  // the editor whatever "Leave the sketch…?" was answered (AUDIT-2026-11-30 U8). The cancel event stays for any other way.
+  const escape = () => {
     if (s?.drawing?.length || s?.tool !== 'select') pickTool('select')
     else if (s?.picked.length) ((s.picked = []), show())
     else leave()
+  }
+  $('#sk-dlg').addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !s || e.defaultPrevented) return
+    e.preventDefault()
+    escape()
+  })
+  $('#sk-dlg').addEventListener('cancel', (e) => {
+    e.preventDefault()
+    escape()
   })
   $('#sk-dlg').addEventListener('keydown', keys)
   new ResizeObserver(() => s && draw()).observe(svg)

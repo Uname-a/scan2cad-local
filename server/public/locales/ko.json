@@ -1050,7 +1050,6 @@
   "The inbox folder is watched while the app runs: scans saved into it are built with the window closed. Quit, and the inbox waits until the app is started again.": "앱이 실행되는 동안 받은 편지함 폴더를 감시합니다. 그곳에 저장된 스캔은 창이 닫혀 있어도 만들어집니다. 종료하면 앱이 다시 시작될 때까지 기다립니다.",
   "The settings are back to their defaults.": "설정을 기본값으로 되돌렸습니다.",
   "Read from a file…": "파일에서 읽기…",
-  "Read the settings in {file}? They take the place of the ones here. Your keys, folders and language stay, and presets of other names.": "{file}의 설정을 읽을까요? 이곳의 설정을 대신합니다. 키, 폴더, 언어와 이름이 다른 사전 설정은 그대로 남습니다.",
   "Read them": "읽기",
   "Show more ({n})": "더 보기 ({n})",
   "STEP format": "STEP 형식",
@@ -1061,7 +1060,6 @@
   "The same solids either way.": "어느 쪽이든 솔리드는 같습니다.",
   "Save to a file…": "파일로 저장…",
   "The settings were read.": "설정을 읽었습니다.",
-  "The settings were read. They name another AI model: the app asks before anything is sent to it.": "설정을 읽었습니다. 다른 AI 모델이 지정되어 있습니다. 무엇이든 보내기 전에 앱이 먼저 묻습니다.",
   "This is not a settings file saved by Scan2CAD Local.": "Scan2CAD Local이 저장한 설정 파일이 아닙니다.",
   "What happened, step by step": "무슨 일이 있었는지 단계별로",
   "When the window closes while the inbox is on": "받은 편지함이 켜져 있을 때 창을 닫으면",
@@ -1768,5 +1766,11 @@
   "the STL is not watertight": "STL이 수밀하지 않습니다",
   "This engine package is not signed by the app's maker.": "이 엔진 패키지는 앱 제작자가 서명하지 않았습니다.",
   "The engine runs on this computer with your rights: install it only if you trust where it came from.": "엔진은 이 컴퓨터에서 사용자 권한으로 실행됩니다. 출처를 신뢰할 때만 설치하세요.",
-  "the plan's verdict (see the report)": "계획의 판정(보고서 참조)"
+  "the plan's verdict (see the report)": "계획의 판정(보고서 참조)",
+  "Judged at ±{T} mm": "판정 기준 ±{T} mm",
+  "Open another part? Your changes under Features are not made yet, and are let go.": "다른 부품을 열까요? 피처에서 한 변경은 아직 적용되지 않았으며 버려집니다.",
+  "Read the settings in {file}? They take the place of the ones here. Your keys, folders, language, inbox on or off, clean-up, hidden names and prices stay, and presets of other names; a spend limit in the file is taken only if it is lower.": "{file}의 설정을 읽을까요? 여기 설정을 대신합니다. 키, 폴더, 언어, 받은 편지함 켜기/끄기, 정리, 이름 숨기기, 가격은 그대로이며 다른 이름의 프리셋도 남습니다. 파일의 지출 한도는 더 낮을 때만 적용됩니다.",
+  "The deviation map was not pictured; the places over ±{T} mm are listed below.": "편차 지도가 그림으로 만들어지지 않았습니다. ±{T} mm를 넘는 곳은 아래에 나열되어 있습니다.",
+  "The settings were read. They name another AI model, or switch one on: the app asks before anything is sent to it.": "설정을 읽었습니다. 다른 AI 모델을 지정하거나 AI 모델을 켭니다. 무엇이든 보내기 전에 앱이 묻습니다.",
+  "the model's own tolerance, counted up to {factor}× T with the STL watertight": "모델이 정한 공차 (STL이 수밀하여 T의 {factor}배까지 인정)"
 }

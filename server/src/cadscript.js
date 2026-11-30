@@ -62,8 +62,11 @@ export async function readTree(call) {
     if (heights) f.heights = { ...heights, away: Math.sign(out) }
   }
   const parameters = (await call('reverse_parameter_list', {}).catch(() => null))?.json?.parameters ?? []
-  const elements = (await call('session_state', {}).catch(() => null))?.json?.elements ?? []
-  return { features, parameters, elements }
+  const state = (await call('session_state', {}).catch(() => null))?.json
+  const elements = state?.elements ?? []
+  // The sections a plane may name (a plane cut, a mirror, an extrude's end): each with its plane in the world.
+  const sections = (state?.sections ?? []).filter((s) => Array.isArray(s?.plane?.normal)).map((s) => ({ id: s.id, name: s.name, plane: s.plane }))
+  return { features, parameters, elements, sections }
 }
 
 const num = (v) => (Number.isFinite(v) ? Number(v.toFixed(10)) : 0)
@@ -176,6 +179,82 @@ const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], 
 const unit3 = (a) => {
   const l = Math.hypot(...a)
   return l > 0 ? mul(a, 1 / l) : null
+}
+
+/** The coordinate axis a sketch's X is taken from: the one next round from the axis n lies nearest (the engine's sketchXAxis). */
+const sketchX = (n) => {
+  const a = n.map(Math.abs)
+  const nearest = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2
+  return [0, 1, 2].map((k) => (k === (nearest + 1) % 3 ? 1 : 0))
+}
+/** want laid flat in the plane square to the unit n (the engine's inPlaneX). */
+const inPlane = (n, want) => unit3(sub3(want, mul(n, dot3(want, n))))
+const WORLD = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }
+
+/**
+ * A plane as the feature tree names it (the engine's PlaneRef: a plane cut's, a mirror's, an extrude's end), found as
+ * the engine finds it (plugins/reverse/core/resolve.ts resolvePlaneFrame): { origin, normal, basisU, basisV }, the normal
+ * the engine's own, so a plane cut keeps the same side. A coordinate plane at its offset; a plane element or a section
+ * by its fit, moved along its normal by the offset; a plane through an axis turned about it; a fitted plane or a body's
+ * face by the frame it carries. null where what it names is not here, or is a face to find on the body.
+ * (A plane cut's plane was read only where it carried a frame, so a cut across a coordinate plane was left out of every
+ * script: AUDIT-2026-11-30 R4.)
+ */
+export function planeFrame(ref, { elements = [], sections = [] } = {}) {
+  if (!ref || typeof ref !== 'object') return null
+  const framed = (o, normal) => {
+    const n = Array.isArray(normal) ? unit3(normal) : null
+    if (!n || !Array.isArray(o) || o.length !== 3) return null
+    const u = inPlane(n, sketchX(n))
+    return u ? { origin: [...o], normal: n, basisU: u, basisV: cross3(n, u) } : null
+  }
+  // A fitted plane, a body's face: the frame it was given, as it was given.
+  if ((ref.kind === 'fitted' || ref.kind === 'bodyFace' || !ref.kind) && ref.frame?.normal) {
+    const fr = ref.frame
+    return fr.basisU && fr.basisV ? fr : framed(fr.origin, fr.normal)
+  }
+  const off = Number.isFinite(ref.offset) ? ref.offset : 0
+  const along = (fr) => (fr && off ? { ...fr, origin: add(fr.origin, mul(fr.normal, off)) } : fr)
+  if (ref.kind === 'world') {
+    const n = WORLD[ref.axis]
+    return n ? framed(mul(n, off), n) : null
+  }
+  if (ref.kind === 'plane') {
+    const fit = elements.find((e) => e.id === ref.id)?.fit
+    return fit?.kind === 'plane' ? along(framed(fit.center, fit.normal)) : null
+  }
+  if (ref.kind === 'section') {
+    const p = sections.find((s) => s.id === ref.id)?.plane
+    return p ? along(framed(p.origin, p.normal)) : null
+  }
+  if (ref.kind === 'radial') {
+    // u out along the radius, v up the axis, turned angleDeg about it; the sheet's zero the origin's foot on the axis (the engine's radialFrame).
+    const a = ref.axis
+    const fit = a?.kind === 'element' ? elements.find((e) => e.id === a.id)?.fit : null
+    const line = a?.kind === 'world' ? (WORLD[a.axis] ? { at: [0, 0, 0], dir: WORLD[a.axis] } : null) : fit?.kind === 'line' ? { at: fit.center, dir: fit.dir } : fit?.kind === 'cylinder' || fit?.kind === 'cone' ? { at: fit.center, dir: fit.axis } : fit?.kind === 'circle' ? { at: fit.center, dir: fit.normal } : null
+    let up = line && Array.isArray(line.dir) ? unit3(line.dir) : null
+    if (!up || !Array.isArray(line.at) || !Number.isFinite(ref.angleDeg)) return null
+    const k = [0, 1, 2].reduce((best, i) => (Math.abs(up[i]) > Math.abs(up[best]) ? i : best), 0)
+    if (up[k] < 0) up = mul(up, -1)
+    const zero = inPlane(up, sketchX(up))
+    const t = (ref.angleDeg * Math.PI) / 180
+    const u = unit3(add(mul(zero, Math.cos(t)), mul(cross3(up, zero), Math.sin(t))))
+    const origin = sub3(line.at, mul(up, dot3(line.at, up)))
+    return along({ origin, normal: cross3(u, up), basisU: u, basisV: up })
+  }
+  return null
+}
+
+/**
+ * Where a plane ends an extrude, mm along its sketch's normal from the sketch: { at } or { why } — a plane the
+ * extrusion runs along never ends it, and one at a slant to the sketch ends it in a slanted face the scripts do not make.
+ */
+function endOn(plane, sketchFrame) {
+  if (!plane) return { why: 'is not here' }
+  const n = unit3(sketchFrame.normal ?? cross3(sketchFrame.basisU, sketchFrame.basisV))
+  const c = n ? dot3(n, plane.normal) : 0
+  if (Math.abs(c) < 1 - 1e-6) return { why: 'is not parallel to its sketch' }
+  return { at: dot3(sub3(plane.origin, sketchFrame.origin), plane.normal) / c }
 }
 
 /** p turned by t radians about the line through at along the unit dir (Rodrigues). */
@@ -318,7 +397,8 @@ export function leftOutWords(features) {
  * in the part's frame, extrudes and revolves of them, booleans, rounds,
  * chamfers and holes; each step what it needs and no more.
  */
-export function scriptPlan({ features = [], parameters = [], elements = [] }) {
+export function scriptPlan({ features = [], parameters = [], elements = [], sections = [] }) {
+  const planes = { elements, sections }
   const steps = []
   const missed = []
   const bodyKey = bodyKeys(features)
@@ -361,11 +441,33 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
     } else if (f.kind === 'extrude') {
       const sk = sketchOf(features, f.sketchId)
       const x = f.extent ?? {}
+      const e = exprsOf(f)
+      // Up to a plane, or between two, where the plane lies square to the extrusion: the same extrude, its ends at the
+      // planes' distances from the sketch (AUDIT-2026-11-30 R4). The engine runs it far past and keeps the side of each
+      // plane the sketch is on, so the sketch lies between the planes, or before the one it reaches to.
+      if (sk && sk.frame?.origin && (x.kind === 'betweenPlanes' || x.kind === 'toPlane')) {
+        const ends = (x.kind === 'betweenPlanes' ? [x.a, x.b] : [x.plane]).map((p) => endOn(planeFrame(p, planes), sk.frame))
+        const bad = ends.findIndex((q) => q.why)
+        let span = null
+        let why = bad >= 0 ? `${x.kind === 'betweenPlanes' ? `its plane ${bad ? 'b' : 'a'}` : 'the plane it reaches to'} ${ends[bad].why}` : null
+        if (!why && x.kind === 'betweenPlanes') {
+          const [lo, hi] = [Math.min(ends[0].at, ends[1].at), Math.max(ends[0].at, ends[1].at)]
+          if (!(lo <= 1e-9 && hi >= -1e-9)) why = 'its sketch is not between its two planes'
+          else if (hi - lo < 1e-6) why = 'its two planes are one'
+          else span = { from: lo, to: hi, exprs: {} }
+        } else if (!why) {
+          const from = Number.isFinite(x.from) ? x.from : 0
+          if (!(ends[0].at > 1e-9 && ends[0].at - from > 1e-6)) why = 'the plane it reaches to lies behind its sketch'
+          else span = { from, to: ends[0].at, exprs: { from: e['extent.from'] } }
+        }
+        if (why) missed.push(`${f.name}: ${why}`)
+        else steps.push({ kind: 'extrude', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), symmetric: false, from: span.from, to: span.to, exprs: span.exprs })
+        continue
+      }
       if (!sk || !['distance', 'symmetric'].includes(x.kind)) {
         missed.push(`${f.name}: ${sk ? `an extent ${x.kind ?? 'not given'}` : 'from a face, not a sketch'}`)
         continue
       }
-      const e = exprsOf(f)
       steps.push({ kind: 'extrude', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), symmetric: x.kind === 'symmetric', total: x.total, from: x.from, to: x.to, exprs: { total: e['extent.total'], from: e['extent.from'], to: e['extent.to'] } })
     } else if (f.kind === 'revolve') {
       const sk = sketchOf(features, f.sketchId)
@@ -442,9 +544,13 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
       else steps.push({ kind: 'shell', name: f.name, body: bodyKey(f.body), points: faces.map((q) => q.centroid), thickness: f.thickness, expr: exprsOf(f).thickness })
     } else if (f.kind === 'cutPlane') {
       // The half not kept, cut away by a block past the part.
-      const fr = f.plane?.frame
+      const fr = planeFrame(f.plane, planes)
       if (!fr?.basisU || ![1, -1].includes(f.keep)) {
         missed.push(`${f.name}: its plane is not given`)
+        continue
+      }
+      if (unmade(features, f.body, made)) {
+        missed.push(`${f.name}: the body it cuts is not here`)
         continue
       }
       const R = reach()
@@ -453,7 +559,8 @@ export function scriptPlan({ features = [], parameters = [], elements = [] }) {
       steps.push({ kind: 'sketch', name: sketch, frame: fr, pieces: c.map((p, k) => ({ kind: 'line', a: world(fr, p), b: world(fr, c[(k + 1) % 4]), uv: [p, c[(k + 1) % 4]] })) })
       steps.push({ kind: 'extrude', name: f.name, key: null, sketch, op: 'cut', target: bodyKey(f.body), symmetric: false, from: f.keep > 0 ? -R : 0, to: f.keep > 0 ? 0 : R, exprs: {} })
     } else if (f.kind === 'mirror') {
-      const fr = f.plane?.frame
+      // A mirror across a face of the body (kind 'face') is found on the body as it builds: not given here.
+      const fr = planeFrame(f.plane, planes)
       if (!fr?.normal) missed.push(`${f.name}: its plane is not given`)
       else steps.push({ kind: 'mirror', name: f.name, body: bodyKey(f.body), key: f.join === false ? `b${f.id}` : null, at: fr.origin, normal: fr.normal })
     } else if (f.kind === 'surface' && (cutters.has(f.id) || cutters.has(f.name))) continue

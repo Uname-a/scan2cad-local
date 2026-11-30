@@ -1050,7 +1050,6 @@
   "The inbox folder is watched while the app runs: scans saved into it are built with the window closed. Quit, and the inbox waits until the app is started again.": "应用运行时会监视收件箱文件夹: 保存到其中的扫描会在窗口关闭时构建。退出后，收件箱会等到应用再次启动。",
   "The settings are back to their defaults.": "设置已恢复为默认值。",
   "Read from a file…": "从文件读取…",
-  "Read the settings in {file}? They take the place of the ones here. Your keys, folders and language stay, and presets of other names.": "读取 {file} 中的设置？它们将取代此处的设置。您的密钥、文件夹和语言保持不变，其他名称的预设也会保留。",
   "Read them": "读取",
   "Show more ({n})": "显示更多 ({n})",
   "STEP format": "STEP 格式",
@@ -1061,7 +1060,6 @@
   "The same solids either way.": "两种格式的实体相同。",
   "Save to a file…": "保存到文件…",
   "The settings were read.": "设置已读取。",
-  "The settings were read. They name another AI model: the app asks before anything is sent to it.": "设置已读取。其中指定了另一个 AI 模型：在向其发送任何内容之前，应用会先询问。",
   "This is not a settings file saved by Scan2CAD Local.": "这不是由 Scan2CAD Local 保存的设置文件。",
   "What happened, step by step": "发生了什么，逐步查看",
   "When the window closes while the inbox is on": "收件箱开启时关闭窗口",
@@ -1768,5 +1766,11 @@
   "the STL is not watertight": "STL 不封闭",
   "This engine package is not signed by the app's maker.": "此引擎包未经应用制作方签名。",
   "The engine runs on this computer with your rights: install it only if you trust where it came from.": "引擎将以您的权限在这台计算机上运行：仅在信任其来源时安装。",
-  "the plan's verdict (see the report)": "计划的判定（见报告）"
+  "the plan's verdict (see the report)": "计划的判定（见报告）",
+  "Judged at ±{T} mm": "判定公差 ±{T} mm",
+  "Open another part? Your changes under Features are not made yet, and are let go.": "打开另一个零件？您在“特征”下的更改尚未执行，将被放弃。",
+  "Read the settings in {file}? They take the place of the ones here. Your keys, folders, language, inbox on or off, clean-up, hidden names and prices stay, and presets of other names; a spend limit in the file is taken only if it is lower.": "读取 {file} 中的设置？它们将替换此处的设置。您的密钥、文件夹、语言、收件箱开关、清理、隐藏名称和价格保持不变，其他名称的预设也保留；文件中的花费上限仅在更低时才采用。",
+  "The deviation map was not pictured; the places over ±{T} mm are listed below.": "偏差图未生成图片；超过 ±{T} mm 的位置列在下方。",
+  "The settings were read. They name another AI model, or switch one on: the app asks before anything is sent to it.": "设置已读取。它们指定了另一个 AI 模型，或开启了 AI 模型：应用会在向其发送任何内容前询问。",
+  "the model's own tolerance, counted up to {factor}× T with the STL watertight": "模型自选的公差（STL 封闭无缺口，最多按 T 的 {factor} 倍计）"
 }

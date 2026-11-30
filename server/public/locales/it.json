@@ -1102,7 +1102,6 @@
   "The inbox folder is watched while the app runs: scans saved into it are built with the window closed. Quit, and the inbox waits until the app is started again.": "La cartella in arrivo è sorvegliata mentre l’app è in esecuzione: le scansioni salvate lì vengono costruite a finestra chiusa. Se esci, la cartella aspetta che l’app venga riavviata.",
   "The settings are back to their defaults.": "Le impostazioni sono tornate ai valori predefiniti.",
   "Read from a file…": "Leggi da un file…",
-  "Read the settings in {file}? They take the place of the ones here. Your keys, folders and language stay, and presets of other names.": "Leggere le impostazioni in {file}? Prendono il posto di quelle di qui. Le chiavi, le cartelle e la lingua restano, e anche le preimpostazioni con altri nomi.",
   "Read them": "Leggi",
   "Show more ({n})": "Mostra altri ({n})",
   "STEP format": "Formato STEP",
@@ -1113,7 +1112,6 @@
   "The same solids either way.": "I solidi sono gli stessi in entrambi i casi.",
   "Save to a file…": "Salva in un file…",
   "The settings were read.": "Le impostazioni sono state lette.",
-  "The settings were read. They name another AI model: the app asks before anything is sent to it.": "Le impostazioni sono state lette. Indicano un altro modello di IA: l’app chiede prima di inviargli qualcosa.",
   "This is not a settings file saved by Scan2CAD Local.": "Non è un file di impostazioni salvato da Scan2CAD Local.",
   "What happened, step by step": "Cosa è successo, passo per passo",
   "When the window closes while the inbox is on": "Quando la finestra si chiude con la cartella in arrivo attiva",
@@ -1848,5 +1846,11 @@
   "the STL is not watertight": "l’STL non è a tenuta",
   "This engine package is not signed by the app's maker.": "Questo pacchetto del motore non è firmato dal produttore dell'app.",
   "The engine runs on this computer with your rights: install it only if you trust where it came from.": "Il motore viene eseguito su questo computer con i suoi permessi: lo installi solo se si fida della provenienza.",
-  "the plan's verdict (see the report)": "il verdetto del piano (vedi il rapporto)"
+  "the plan's verdict (see the report)": "il verdetto del piano (vedi il rapporto)",
+  "Judged at ±{T} mm": "Giudicato a ±{T} mm",
+  "Open another part? Your changes under Features are not made yet, and are let go.": "Aprire un altro pezzo? Le modifiche in Feature non sono ancora fatte e vanno perse.",
+  "Read the settings in {file}? They take the place of the ones here. Your keys, folders, language, inbox on or off, clean-up, hidden names and prices stay, and presets of other names; a spend limit in the file is taken only if it is lower.": "Leggere le impostazioni in {file}? Prendono il posto di quelle di qui. Chiavi, cartelle, lingua, posta in arrivo attiva o no, pulizia, nomi nascosti e prezzi restano, come i preset di altri nomi; un limite di spesa del file è preso solo se è più basso.",
+  "The deviation map was not pictured; the places over ±{T} mm are listed below.": "La mappa delle deviazioni non è stata raffigurata; i punti oltre ±{T} mm sono elencati sotto.",
+  "The settings were read. They name another AI model, or switch one on: the app asks before anything is sent to it.": "Le impostazioni sono state lette. Indicano un altro modello di IA, o ne attivano uno: l’app chiede prima di inviargli qualcosa.",
+  "the model's own tolerance, counted up to {factor}× T with the STL watertight": "la tolleranza scelta dal modello, contata fino a {factor}× T essendo l’STL a tenuta"
 }

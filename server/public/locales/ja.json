@@ -1050,7 +1050,6 @@
   "The inbox folder is watched while the app runs: scans saved into it are built with the window closed. Quit, and the inbox waits until the app is started again.": "アプリの実行中は受信フォルダーを監視し、保存されたスキャンはウィンドウを閉じたままでも作成されます。終了すると、受信フォルダーはアプリが再び起動されるまで待ちます。",
   "The settings are back to their defaults.": "設定を既定値に戻しました。",
   "Read from a file…": "ファイルから読み込む…",
-  "Read the settings in {file}? They take the place of the ones here. Your keys, folders and language stay, and presets of other names.": "{file} の設定を読み込みますか？ここの設定と置き換わります。キー、フォルダー、言語、および別の名前のプリセットはそのまま残ります。",
   "Read them": "読み込む",
   "Show more ({n})": "さらに表示 ({n})",
   "STEP format": "STEP 形式",
@@ -1061,7 +1060,6 @@
   "The same solids either way.": "ソリッドはどちらでも同じです。",
   "Save to a file…": "ファイルに保存…",
   "The settings were read.": "設定を読み込みました。",
-  "The settings were read. They name another AI model: the app asks before anything is sent to it.": "設定を読み込みました。別の AI モデルが指定されています。何かを送る前にアプリが確認します。",
   "This is not a settings file saved by Scan2CAD Local.": "これは Scan2CAD Local が保存した設定ファイルではありません。",
   "What happened, step by step": "何が起きたか、ステップごとに",
   "When the window closes while the inbox is on": "受信フォルダーが有効なときにウィンドウを閉じたら",
@@ -1768,5 +1766,11 @@
   "the STL is not watertight": "STL が水密ではありません",
   "This engine package is not signed by the app's maker.": "このエンジンパッケージはアプリの提供元が署名していません。",
   "The engine runs on this computer with your rights: install it only if you trust where it came from.": "エンジンはこのコンピューター上であなたの権限で動作します。入手元を信頼できる場合のみインストールしてください。",
-  "the plan's verdict (see the report)": "計画の判定（レポートを参照）"
+  "the plan's verdict (see the report)": "計画の判定（レポートを参照）",
+  "Judged at ±{T} mm": "判定基準 ±{T} mm",
+  "Open another part? Your changes under Features are not made yet, and are let go.": "別の部品を開きますか？「フィーチャー」での変更はまだ反映されておらず、破棄されます。",
+  "Read the settings in {file}? They take the place of the ones here. Your keys, folders, language, inbox on or off, clean-up, hidden names and prices stay, and presets of other names; a spend limit in the file is taken only if it is lower.": "{file} の設定を読み込みますか？ここの設定と置き換わります。キー、フォルダー、言語、受信フォルダーのオン／オフ、クリーンアップ、名前の非表示、価格、および別名のプリセットはそのまま残ります。ファイル内の支出上限は、現在より低い場合のみ採用されます。",
+  "The deviation map was not pictured; the places over ±{T} mm are listed below.": "偏差マップは画像化されませんでした。±{T} mm を超える箇所は下に一覧があります。",
+  "The settings were read. They name another AI model, or switch one on: the app asks before anything is sent to it.": "設定を読み込みました。別の AI モデルを指定しているか、AI モデルをオンにしています。何かを送る前にアプリが確認します。",
+  "the model's own tolerance, counted up to {factor}× T with the STL watertight": "モデル自身の公差（STL が水密のため T の {factor} 倍まで認める）"
 }

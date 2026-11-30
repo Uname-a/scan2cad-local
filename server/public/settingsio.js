@@ -27,7 +27,7 @@ export function initSettingsFile({ api, reopen }) {
     const file = pick.files[0]
     pick.value = ''
     if (!file) return
-    if (!(await ask(t('Read the settings in {file}? They take the place of the ones here. Your keys, folders and language stay, and presets of other names.', { file: file.name }), { ok: t('Read them') }))) return
+    if (!(await ask(t('Read the settings in {file}? They take the place of the ones here. Your keys, folders, language, inbox on or off, clean-up, hidden names and prices stay, and presets of other names; a spend limit in the file is taken only if it is lower.', { file: file.name }), { ok: t('Read them') }))) return
     try {
       let data
       try {
@@ -37,7 +37,7 @@ export function initSettingsFile({ api, reopen }) {
       }
       const r = await api('/api/settings/import', { method: 'POST', body: JSON.stringify(data) })
       await reopen()
-      notify(r.askAgain ? t('The settings were read. They name another AI model: the app asks before anything is sent to it.') : t('The settings were read.'))
+      notify(r.askAgain ? t('The settings were read. They name another AI model, or switch one on: the app asks before anything is sent to it.') : t('The settings were read.'))
     } catch (err) {
       fail(err)
     }

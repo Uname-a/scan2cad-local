@@ -298,8 +298,8 @@ function bandOf(b, t) {
 
 /** Back to the first quadrant, as the pattern came. */
 function firstQuadrant(pts, lines) {
-  const all = pts.flat()
-  const lo = [Math.min(...all.map((p) => p[0])), Math.min(...all.map((p) => p[1]))]
+  // Folded, not spread: a dense skin's outline can have more points than a call takes arguments (AUDIT-2026-11-30 V9).
+  const lo = pts.flat().reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1])], [Infinity, Infinity])
   return { loops: pts.map((l) => l.map((p) => sub(p, lo))), lines: lines.map((l) => l.map((p) => sub(p, lo))) }
 }
 
@@ -429,7 +429,9 @@ export function flatWords(f) {
   const skin = skins.length === 1 ? `the ${skins[0]} skin` : 'one skin (outer at some bends, inner at others)'
   const size = f.blank ? `blank ${f.blank.size[0]} × ${f.blank.size[1]} mm, from ${skin}'s ${f.pattern.width} × ${f.pattern.height}` : `${skin} laid out, ${f.pattern.width} × ${f.pattern.height} mm, not corrected to the blank`
   const bends = f.bends.map((b) => `${b.angleDeg}° ${b.up ? 'up' : 'down'}, inside R${b.ri}, K ${b.K}`).join('; ')
-  return `${size}; ${f.bends.length} bend${f.bends.length === 1 ? '' : 's'} (${bends}); ${f.pattern.holes} hole${f.pattern.holes === 1 ? '' : 's'}; the layout stretched ${f.distortion.mean} % on average, ${f.distortion.max} % at most`
+  // The engine may not give the stretch: then nothing is said of it, not "NaN %" (V7).
+  const stretched = Number.isFinite(f.distortion?.mean) && Number.isFinite(f.distortion?.max) ? `; the layout stretched ${f.distortion.mean} % on average, ${f.distortion.max} % at most` : ''
+  return `${size}; ${f.bends.length} bend${f.bends.length === 1 ? '' : 's'} (${bends}); ${f.pattern.holes} hole${f.pattern.holes === 1 ? '' : 's'}${stretched}`
 }
 
 /**
@@ -466,6 +468,8 @@ export async function flatPattern({ tryCall, dir, outDir, file, regions, t, nois
     // Seen from the side laid out: a bend whose outer skin it is folds away (down), whose inner skin, towards (up).
     placed.push({ ...b, ...line, up: line.skin === 'inner', K: K ?? kFactor(b.ri, t) })
   }
+  // No bend on the skin laid out: that pattern is the unbent skin, no blank and no bend line, so none is written and the cutter's DXF is made instead (AUDIT-2026-11-30 V7).
+  if (!placed.length) return { refused: `none of the ${bends.length} bend${bends.length === 1 ? '' : 's'} read off the scan could be placed on the skin laid out` }
   const raw = path.join(dir, 'flat-pattern.dxf')
   const ex = await tryCall('mesh_export_pattern', { format: 'dxf', path: raw }, { quiet: true })
   let loops = []
@@ -487,8 +491,8 @@ export async function flatPattern({ tryCall, dir, outDir, file, regions, t, nois
   })
   fs.writeFileSync(path.join(outDir, file), flatDxf(drawn.loops, notes))
   const box = (ls) => {
-    const all = ls.flat()
-    return [Math.max(...all.map((p) => p[0])) - Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[1])) - Math.min(...all.map((p) => p[1]))].map((x) => round(x, 2))
+    const [x0, y0, x1, y1] = ls.flat().reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1]), Math.max(m[2], p[0]), Math.max(m[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity])
+    return [x1 - x0, y1 - y0].map((x) => round(x, 2))
   }
   return {
     file,

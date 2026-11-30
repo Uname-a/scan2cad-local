@@ -3,6 +3,7 @@
 
 import { $, api, detail, isStale, selected, staleError, state } from './core.js'
 import { nextDetails, resetDetails } from '../choices.js'
+import { cameBack, dragOutEnded } from '../dragout.js'
 import { mark, t, tn } from '../i18n.js'
 import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
@@ -94,6 +95,9 @@ export async function submitFiles(fileList) {
   const pieces = $('#next-pieces').checked && scans.length > 1
   // Modelled by the person's own AI agent over the app's MCP server (external.js), in place of Settings' model.
   const agent = $('#next-agent').checked ? 'external' : null
+  // One scan that fails does not stop the others: each is tried, and those that failed are said together at the end
+  // (AUDIT-2026-11-30 U6).
+  const failed = []
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
     // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
     const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp)$/i.test(f.name)
@@ -101,7 +105,15 @@ export async function submitFiles(fileList) {
     const cad = cadFor(scan)
     if (cad) group.push(cad)
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
-    const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose }) })
+    let job
+    try {
+      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose }) })
+    } catch (err) {
+      // The app restarted (a stale token): every other scan would be refused the same way, and the page says so once.
+      if (err?.quiet) throw err
+      failed.push(t('{name} was not uploaded: {error}', { name: scan.name, error: err.message }))
+      continue
+    }
     const u = { name: scan.name, loaded: 0, total: group.reduce((s, f) => s + f.size, 0) }
     uploads.set(job.id, u)
     await refresh()
@@ -127,9 +139,12 @@ export async function submitFiles(fileList) {
       await api(`/api/jobs/${job.id}?forever`, { method: 'DELETE' }).catch(() => {})
       if (selected === job.id) clearDetail()
       await refresh()
-      throw new Error(t('{name} was not uploaded: {error}', { name: scan.name, error: err.message }), { cause: err })
+      if (err?.quiet) throw err
+      failed.push(t('{name} was not uploaded: {error}', { name: scan.name, error: err.message }))
     }
   }
+  // Every scan failed: the details stay as they were, for the scans to be dropped again.
+  if (failed.length && failed.length === (pieces ? 1 : scans.length)) throw new Error(failed.join(' · '))
   $('#next-desc').value = ''
   $('#next-tol').value = ''
   resetDetails()
@@ -145,6 +160,7 @@ export async function submitFiles(fileList) {
   $('#next-details').open = false
   await refresh()
   if (selected) select(selected)
+  if (failed.length) throw new Error(failed.join(' · '))
 }
 
 // What the scans are for (ROADMAP C1; server settings pipeline.purpose): one question by the drop, remembered.
@@ -174,11 +190,16 @@ drop.addEventListener('dragover', (e) => {
   drop.classList.add('over')
 })
 drop.addEventListener('dragleave', () => drop.classList.remove('over'))
+/** A drop's files in as scans; a part's own file dragged out and let go over the window again is not one (dragout.js). */
+const takeDrop = (dt) =>
+  droppedFiles(dt)
+    .then((files) => (cameBack(files) ? undefined : submitFiles(files)))
+    .catch(fail)
 drop.addEventListener('drop', (e) => {
   e.preventDefault()
   drop.classList.remove('over')
   document.body.classList.remove('dragging')
-  droppedFiles(e.dataTransfer).then(submitFiles).catch(fail)
+  takeDrop(e.dataTransfer)
 })
 // Enter or Space on the drop area picks files, as a click does.
 drop.addEventListener('keydown', (e) => {
@@ -199,8 +220,10 @@ window.addEventListener('drop', (e) => {
   document.body.classList.remove('dragging')
   if (e.target.closest?.('#drop')) return
   e.preventDefault()
-  droppedFiles(e.dataTransfer).then(submitFiles).catch(fail)
+  takeDrop(e.dataTransfer)
 })
+// A click in the window: a part's file dragged out earlier has been let go somewhere (dragout.js).
+window.addEventListener('pointerdown', dragOutEnded, true)
 
 /**
  * The files of a drop, a folder's own among them (PLAN UX-9): an OBJ dropped as the folder Revo Scan wrote, with

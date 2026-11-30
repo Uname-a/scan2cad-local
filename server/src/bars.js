@@ -329,8 +329,10 @@ function walkBar({ first, straights, singles, r, reach }) {
   const rootAt = bent.way > 0 ? (last.two ? last.hi : last.all[1]) : last.two ? last.lo : last.all[0]
   const root = at(last, rootAt + bent.way * 0.5 * r)
   const points = [root, ...[...bent.corners].reverse(), freeEnd]
+  // The turn from one leg to the next, the legs directed: turnDeg folds past 90° (it reads lines, which have no way), so a 120° bend read 60° (AUDIT-2026-11-30 V8).
+  const legTurn = (a, b) => (Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) * 180) / Math.PI
   const turns = []
-  for (let i = 1; i < points.length - 1; i++) turns.push(round(turnDeg(unit(sub(points[i], points[i - 1])), unit(sub(points[i + 1], points[i]))), 2))
+  for (let i = 1; i < points.length - 1; i++) turns.push(round(legTurn(unit(sub(points[i], points[i - 1])), unit(sub(points[i + 1], points[i]))), 2))
   return { points: points.map((p) => [round(p[0], 4), round(p[1], 4)]), turns, rootInside: 0.5 * r }
 }
 

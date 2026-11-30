@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { bodyKeys, cadScripts, loopsUsed, scriptPlan, solidworksMacro } from '../src/cadscript.js'
+import { bodyKeys, cadScripts, loopsUsed, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
 
 const tree = JSON.parse(fs.readFileSync(new URL('./fixtures/block-tree.json', import.meta.url), 'utf8'))
 
@@ -269,4 +269,52 @@ test('a name with a line break stays on its comment line in all three scripts (A
   }
   assert.match(out.freecad, /# Boss import os; os\.system\("calc"\) {2}#/)
   assert.match(out.fusion, /# Not rebuilt here \(the STEP has them\): Boss import os {2}#/)
+})
+
+test('plane cuts across a coordinate plane, and extrudes up to planes or between two, are in the scripts (AUDIT-2026-11-30 R4)', async () => {
+  const square = [[0, 0], [10, 0], [10, 10], [0, 10]].map((p, i, all) => ({ id: i + 1, kind: 'line', a: p, b: all[(i + 1) % 4] }))
+  const sketch = { id: 1, kind: 'sketch', name: 'S', plane: { kind: 'world', axis: 'z', offset: 2 }, frame: { origin: [0, 0, 2], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }, sketch: { entities: square } }
+  const elements = [{ id: 5, kind: 'plane', fit: { kind: 'plane', center: [0, 0, 6], normal: [0, 0, -1] } }, { id: 6, kind: 'plane', fit: { kind: 'plane', center: [0, 0, 6], normal: [0, 0.6, 0.8] } }]
+  const sections = [{ id: 7, name: 'Top', plane: { origin: [3, 3, 12], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] } }]
+  const between = (a, b) => ({ id: 2, kind: 'extrude', name: 'Slab', sketchId: 1, op: 'new', extent: { kind: 'betweenPlanes', a, b } })
+  const features = [
+    sketch,
+    // From the XY plane at z −3 to plane element 5 moved 1 mm along its own normal (down, to z 5): −5 to 3 from the sketch at z 2.
+    between({ kind: 'world', axis: 'z', offset: -3 }, { kind: 'plane', id: 5, offset: 1 }),
+    // The side past x 4 cut away, as the real run's four cuts were: a coordinate plane, no frame of its own.
+    { id: 3, kind: 'cutPlane', name: 'Trim', body: 2, plane: { kind: 'world', axis: 'x', offset: 4 }, keep: -1 },
+    // Up to section 7 at z 12: 1 to 10 from the sketch.
+    { id: 4, kind: 'extrude', name: 'Boss', sketchId: 1, op: 'join', target: 2, extent: { kind: 'toPlane', from: 1, plane: { kind: 'section', id: 7 } }, exprs: { 'extent.from': 'lift' } },
+    // Across the plane through the Z axis turned 90°: the YZ plane.
+    { id: 8, kind: 'mirror', name: 'Mirror', body: 2, plane: { kind: 'radial', axis: { kind: 'world', axis: 'z' }, angleDeg: 90 }, join: true },
+  ]
+  const plan = scriptPlan({ features, elements, sections })
+  assert.deepEqual(plan.missed, [])
+  const by = (name) => plan.steps.find((s) => s.name === name)
+  assert.deepEqual([by('Slab').from, by('Slab').to, by('Slab').symmetric, by('Slab').op], [-5, 3, false, 'new'])
+  assert.deepEqual([by('Boss').from, by('Boss').to, by('Boss').target, by('Boss').exprs], [1, 10, 'b2', { from: 'lift' }])
+  const side = by('Trim side')
+  assert.deepEqual([side.frame.origin, side.frame.normal], [[4, 0, 0], [1, 0, 0]])
+  assert.ok(side.pieces.every((p) => p.a[0] === 4))
+  assert.deepEqual([by('Trim').op, by('Trim').target, by('Trim').from > 0, by('Trim').to > 0], ['cut', 'b2', false, true])
+  assert.equal(by('Trim').from, 0)
+  const m = by('Mirror')
+  assert.deepEqual([m.at.map((v) => Math.abs(v)), m.normal.map((v) => Math.round(v * 1e9) / 1e9 + 0)], [[0, 0, 0], [1, 0, 0]])
+  const { freecad, solidworks } = cadScripts('slab', { features, elements, sections })
+  assert.doesNotMatch(freecad, /Not rebuilt here/)
+  assert.match(freecad, /LengthFwd = 3\n {4}o\d+\.LengthRev = 5/)
+  assert.deepEqual(vbaProblems(solidworks), [])
+  // Where the tree does not give enough: each said, and why.
+  const off = (feature, more = {}) => scriptPlan({ features: [sketch, feature], elements, sections, ...more }).missed
+  assert.deepEqual(off(between({ kind: 'world', axis: 'z', offset: 4 }, { kind: 'plane', id: 5 })), ['Slab: its sketch is not between its two planes'])
+  assert.deepEqual(off(between({ kind: 'world', axis: 'z', offset: -3 }, { kind: 'plane', id: 6 })), ['Slab: its plane b is not parallel to its sketch'])
+  assert.deepEqual(off(between({ kind: 'plane', id: 99 }, { kind: 'plane', id: 5 })), ['Slab: its plane a is not here'])
+  assert.deepEqual(off({ ...features[3], extent: { kind: 'toPlane', from: 0, plane: { kind: 'world', axis: 'z', offset: 0 } } }), ['Boss: the plane it reaches to lies behind its sketch'])
+  assert.deepEqual(off({ ...features[2], plane: { kind: 'section', id: 99 } }), ['Trim: its plane is not given'])
+  assert.deepEqual(off({ ...features[2], body: 11 }, { features: [sketch, { id: 11, kind: 'network', name: 'Grip' }, { ...features[2], body: 11 }] }), ['Grip: a network', 'Trim: the body it cuts is not here'])
+  // The sections come with the tree, off the session.
+  const call = async (tool) => ({ json: tool === 'reverse_feature_list' ? { features } : tool === 'session_state' ? { elements, sections: [{ ...sections[0], across: 'XY plane', chains: 2 }, { id: 9, name: 'Broken' }] } : { parameters: [] } })
+  const read = await readTree(call)
+  assert.deepEqual(read.sections, sections)
+  assert.deepEqual(scriptPlan(read).missed, [])
 })

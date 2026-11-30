@@ -6,6 +6,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -61,6 +62,57 @@ test('the decision on its own: Origin by scheme, host and port; Sec-Fetch-Site f
   assert.equal(crossOriginRefusal(req('GET', { origin: 'http://evil.example' })), null, 'a read: the browser keeps its answer from that page')
   assert.ok(crossOriginRefusal(req('GET', { 'sec-fetch-site': 'same-site' })))
   assert.equal(crossOriginRefusal(req('GET', { 'sec-fetch-site': 'same-site' }, '/app.js')), null)
+})
+
+/** A request sent with its target exactly as given (fetch would tidy it): { status, headers, body }. */
+function raw(target, headers = {}, at = base) {
+  const u = new URL(at)
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: u.hostname, port: u.port, path: target, headers }, (res) => {
+      let body = ''
+      res.on('data', (c) => (body += c))
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }))
+    })
+    r.on('error', reject)
+    r.end()
+  })
+}
+
+// AUDIT-2026-11-30 S4: the guard tested the raw target, the router the parsed path, so "//x/api/state" passed the one
+// and reached /api/state through the other.
+test('a target the router would read otherwise than it is written: refused, and judged by the path it is routed to', async () => {
+  const req = (url) => ({ method: 'GET', url, headers: { host: '127.0.0.1:8470', 'sec-fetch-site': 'same-site' } })
+  for (const url of ['//x/api/state', '/\\x/api/state', 'http://127.0.0.1:8470/api/state', '/api\\state', '*', '']) assert.ok(crossOriginRefusal(req(url)), url)
+  assert.equal(crossOriginRefusal(req('/x//api/state')), null, 'not /api')
+  for (const target of ['//x/api/state', '/\\x/api/state', '//127.0.0.1/api/state']) {
+    assert.equal((await raw(target, { 'Sec-Fetch-Site': 'same-site' })).status, 400, target)
+    assert.equal((await raw(target)).status, 400, `${target}, even with no header`)
+  }
+  assert.equal((await raw('/api\\state', { 'Sec-Fetch-Site': 'same-site' })).status, 403)
+  assert.equal((await raw('/api/state')).status, 200, 'a plain path as before')
+})
+
+// AUDIT-2026-11-30 S5: the service run alone opens its page on a name of its own under .localhost, where the token's
+// cookie is kept for that name alone, not for every port of 127.0.0.1.
+test('the page on a name of this launch: answered there, its cookie set there; any other name refused', async () => {
+  const token = 'test-token-name'
+  const named = await startService({ port: 0, log: () => {}, openInbox: false, apiToken: token, pageName: 's2c-0123abcd.localhost' })
+  try {
+    const port = new URL(named.url).port
+    assert.equal(named.pageUrl, `http://s2c-0123abcd.localhost:${port}/`)
+    const host = `s2c-0123abcd.localhost:${port}`
+    const r = await raw(`/?t=${token}`, { Host: host }, named.url)
+    assert.equal(r.status, 303)
+    assert.match(r.headers['set-cookie'][0], new RegExp(`^s2c_token_${port}=${token}; HttpOnly; SameSite=Strict; Path=/$`))
+    assert.equal((await raw('/api/state', { Host: host, Cookie: `s2c_token_${port}=${token}` }, named.url)).status, 200)
+    assert.equal((await raw('/api/state', { Host: host }, named.url)).status, 401, 'the token still needed there')
+    for (const other of [`s2c-99.localhost:${port}`, `x.s2c-0123abcd.localhost:${port}`, `s2c-0123abcd.localhost.evil.example:${port}`]) assert.equal((await raw('/', { Host: other }, named.url)).status, 421, other)
+    // 127.0.0.1 still answers: the command line, and a browser that cannot open a .localhost name.
+    assert.equal((await raw('/api/state', { 'x-scan2cad-token': token }, named.url)).status, 200)
+  } finally {
+    await named.close()
+  }
+  await assert.rejects(startService({ port: 0, log: () => {}, openInbox: false, pageName: 'evil.example' }), /localhost/)
 })
 
 test('a file named outside Latin-1 downloads under its own name', async () => {

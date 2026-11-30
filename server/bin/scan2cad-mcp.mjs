@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import { DONE, connect, expandInputs, pause } from './scan2cad.mjs'
+import { DONE, connect, expandInputs, freeFolder, pause } from './scan2cad.mjs'
 import { filesOf } from '../src/openfiles.js'
 import { agentTools } from '../src/agent.js'
 
@@ -151,6 +151,8 @@ const hintLine = (h) => `${h.id}: ${h.kind}${h.text ? ` "${h.text}"` : ''} at ($
 export function makeServer({ getApp, log = (m) => console.error(m), answerMs = ANSWER_MS }) {
   let current = null // { id, name, out }
   let pending = null // { what, promise }
+  /** The folder each job's files were first copied to (finished): its later copies go there too. */
+  const folders = new Map()
 
   /** A promise answered within answerMs, or "still working", kept for scan2cad_wait. */
   async function settle(what, promise) {
@@ -186,9 +188,13 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
     }
     const copied = []
     if (job.out && s.files?.length) {
-      fs.mkdirSync(job.out, { recursive: true })
+      // A folder that held nothing before this job: another part's files, or an earlier run's, are left as they are;
+      // this job's later copies (after a change) go to the folder it was given first (AUDIT-2026-11-30 J10).
+      if (!folders.has(job.id)) folders.set(job.id, freeFolder(job.out))
+      const dest = folders.get(job.id)
+      fs.mkdirSync(dest, { recursive: true })
       for (const f of s.files) {
-        const to = path.join(job.out, f.name)
+        const to = path.join(dest, f.name)
         fs.writeFileSync(to, await api.get(`/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}`))
         copied.push(to)
       }

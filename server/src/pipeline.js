@@ -44,7 +44,7 @@ import { readRegions, regionsNote } from './regions.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
 import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
-import { partProvenance } from './provenance.js'
+import { dropEmptyWork, dropWorkFile, partProvenance } from './provenance.js'
 import { PIECE_BODY, WHOLE_BODY, brokenBrief } from './broken.js'
 import { withPrintClearance } from './printable.js'
 import { SMOOTH, boxCuts, boxInRun, describeBox, smoothWords } from './prepare.js'
@@ -368,6 +368,14 @@ async function runJob(job, ctx) {
     await call('session_reset', { discard: true })
     await call('project_load', { path: resume.project, discard: true })
     log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : 'before modelling'}`)
+    // Hints, caliper readings or the scan's preparation changed while it was paused: the run goes on with those it began
+    // with, and says so rather than dropping them without a word (jobs.js, AUDIT-2026-11-30 J10).
+    const unused = changedWords(job.changedSince)
+    if (unused) {
+      const said = `The ${unused} changed since this run began are not used by it: it was picked up from its checkpoint. Run it again from the start to use them.`
+      result.warnings.push(said)
+      log(said)
+    }
     let kept = false
     try {
       return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume })
@@ -820,7 +828,7 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
 }
 
 /** A run stopped by a refused key (AUDIT Q4) keeps its checkpoint: Run again picks up once a new key is set. */
-export const keepsCheckpoint = (err) => err?.code === 'key-refused'
+export const keepsCheckpoint = (err) => err?.code === 'key-refused' || err?.code === 'page_lost'
 
 /** The plain words for a refused key: what happened, and what to do. */
 export function keyRefusedMessage(model, error) {
@@ -893,6 +901,8 @@ ${resumeNote(resume)}` : opening}`
       engine,
       job,
       brief,
+      // Names kept out of what the person's own agent reads too, as from the app's model (AUDIT-2026-11-30 S13).
+      hideNames: job.hideNames ?? s.privacy?.hideNames === true,
       signal,
       log,
       onEvent: (e) => {
@@ -923,7 +933,7 @@ ${resumeNote(resume)}` : opening}`
     // What the cut-short run spent counts against this run's limits.
     const before = resume?.usage ?? null
     const maxSteps = Math.max(15, s.llm.maxSteps - (before?.turns ?? 0))
-    const maxCost = s.llm.maxCostUsd > 0 && before?.costKnown ? Math.max(0.2 * s.llm.maxCostUsd, s.llm.maxCostUsd - (before.cost ?? 0)) : s.llm.maxCostUsd
+    const maxCost = resumedCostLimit(s.llm, before)
     const opening = openingMessage({ job, result, qa, inspect, align, bounds, tol, maxSteps: s.llm.maxSteps, seedNote, factsNote })
     const agent = await runAgent({
       engine,
@@ -947,6 +957,8 @@ ${resumeNote(resume)}` : opening}`
         if (saved) writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: (before?.turns ?? 0) + u.turns, usage: addedUsage(before, u) })
         if (pausing && saved) job.pause.now()
       },
+      // A pause asked while a failed call waits to be tried again stops the run there, not after the wait (jobs.js, AUDIT-2026-11-30 L6).
+      pauseSignal: () => job.pause?.signal ?? null,
       contextTokens: chosen.contextTokens,
       signal,
       log,
@@ -1051,8 +1063,33 @@ ${resumeNote(resume)}` : opening}`
     inScanFrame: job.scanFrame ?? s.pipeline.keepScanFrame === true,
     lang: languageOf(s),
     // Met only where the review said so: with no review there is no verdict to claim (AUDIT-2026-11-30 V3).
-    isMet: (target) => route === 'agent' && result.agent?.finish?.status === 'met' && target?.met === true,
+    isMet: (target) => builtMet(result, target),
   })
+}
+
+/**
+ * Whether a part as built may claim the plan's verdict: modelled by the AI model (result.route 'agent'), its finish
+ * "met", and the review saying so (AUDIT-2026-11-30 V3). The build's rule, and "Back to the part as built"'s: the same
+ * part judged the same way (AUDIT-2026-11-30 J10).
+ */
+export function builtMet(result, target) {
+  return result?.route === 'agent' && result.agent?.finish?.status === 'met' && target?.met === true
+}
+
+/**
+ * The spend limit of a run picked up from its checkpoint (before: what the cut-short run spent). The run's own limit
+ * has that spend taken off, at least a fifth of it left; what the month has left (llm.monthLeftUsd, jobs.js) had it
+ * taken off already, counted as the cut-short run stopped, so it is not taken off twice (AUDIT-2026-11-30 M5).
+ * llm: the run's settings — maxCostUsd, the limit it is held to (the smaller of the run's and the month's), and with a
+ * monthly limit runLimitUsd, the run's own as set. 0: no limit.
+ */
+export function resumedCostLimit(llm, before) {
+  const cap = Number(llm?.maxCostUsd) || 0
+  if (!(cap > 0) || !before?.costKnown) return cap
+  const month = Number.isFinite(llm.monthLeftUsd) && llm.monthLeftUsd > 0 ? llm.monthLeftUsd : null
+  const own = month != null ? Number(llm.runLimitUsd) || 0 : cap
+  const ownLeft = own > 0 ? Math.max(0.2 * own, own - (before.cost ?? 0)) : Infinity
+  return Math.min(ownLeft, month ?? Infinity)
 }
 
 /** Two runs' model usage added up (a resumed run and the one cut short). */
@@ -1066,6 +1103,14 @@ export function addedUsage(a, b) {
     for (const [who, u] of Object.entries(b.byModel ?? {})) sum.byModel[who] = addedUsage(sum.byModel[who], u)
   }
   return sum
+}
+
+/** What changed of a part since its run began, in words ("hints and caliper readings"), or '' for nothing. */
+export function changedWords(kinds = []) {
+  const words = { hints: 'hints', calipers: 'caliper readings', prepare: "scan's preparation" }
+  const list = (Array.isArray(kinds) ? kinds : []).map((k) => words[k]).filter(Boolean)
+  if (!list.length) return ''
+  return list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
 }
 
 /** What a resumed model is told: where it stands, and to carry on rather than start over. */
@@ -1374,8 +1419,10 @@ export async function runEdit(job, request, ctx) {
   if (broken.length) throw new Error(`After the change ${brokenWords(broken)} cannot be built: nothing was exported. Try another value.`)
   result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
-  // A change by hand can claim the plan's verdict only where the review says so.
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet: (target) => target?.met === true })
+  // A change by hand can claim the plan's verdict only where the review says so. Back to the part as built, it is
+  // judged as the build judged it (builtMet): the built-in route's part never claims it (AUDIT-2026-11-30 J10).
+  const isMet = request.revert ? (target) => builtMet(result, target) : (target) => target?.met === true
+  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet })
 }
 
 /**
@@ -1623,6 +1670,9 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   stage('report', 98)
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
   result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang })
+  // The engine's work folder, made in out/ while a change has the project open there, gone when empty: not one of
+  // the part's files (AUDIT-2026-11-30 R5).
+  dropEmptyWork(outDir)
   writeJson(dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result, { lang })
   return result
@@ -1706,7 +1756,8 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
     } catch {
       json = null
     }
-    fs.rmSync(r.json.file, { force: true })
+    // Its folder too, once empty (AUDIT-2026-11-30 R5).
+    dropWorkFile(r.json.file, dir)
   }
   // The bodies held against the scan: a replacement piece's whole part, else every closed solid.
   const wanted = new Set(result.broken?.whole ? [result.broken.whole] : (result.bodyCheck ?? []).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))

@@ -11,8 +11,17 @@ const $ = (s) => document.querySelector(s)
  * button; danger colours it. With input (its starting text), a text box is
  * asked for: resolves to what was typed, or null when cancelled. safe: the
  * no button has the focus, so Enter, like Esc, takes the safer answer.
+ *
+ * One question at a time: a second asked while one is open waits for it to be answered. Put in its place, it took the
+ * first one's words while the click still answered both, so "Clean up" could remove a model (AUDIT-2026-11-30 U10).
  */
-export function ask(text, { ok, cancel, danger = false, input, inputType = 'text', safe = false } = {}) {
+let asking = Promise.resolve()
+export function ask(text, opts = {}) {
+  const answer = asking.then(() => askNow(text, opts))
+  asking = answer.catch(() => {})
+  return answer
+}
+function askNow(text, { ok, cancel, danger = false, input, inputType = 'text', safe = false } = {}) {
   const dlg = $('#ask-dlg')
   $('#ask-text').textContent = text
   const yes = $('#ask-yes')
@@ -60,6 +69,11 @@ let toastTimer = null
  */
 export function notify(text, { bad = false, action = null, ms } = {}) {
   const el = $('#toast')
+  // Over a dialog, the message goes into it: left in the page it sat under the dialog's backdrop, dimmed, its buttons
+  // out of reach (AUDIT-2026-11-30 U10). The last dialog open in the page's order is the one on top (Settings, the
+  // sketch editor and the question come in that order).
+  const host = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).at(-1) ?? document.body
+  if (el.parentElement !== host) host.append(el)
   el.className = `toast${bad ? ' bad' : ''}`
   el.innerHTML = ''
   const span = document.createElement('span')
@@ -87,6 +101,16 @@ export function notify(text, { bad = false, action = null, ms } = {}) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (el.hidden = true), ms ?? (bad ? 12000 : action ? 10000 : 5000))
 }
+// A dialog closing with the message in it hands it back to the page, still showing for the rest of its time.
+document.addEventListener(
+  'close',
+  (e) => {
+    const el = $('#toast')
+    if (el && e.target instanceof HTMLDialogElement && e.target.contains(el)) document.body.append(el)
+  },
+  true,
+)
+
 /** An error, as a message; none for one marked quiet (said another way already: a stale token, AUDIT R11). */
 export const fail = (err) => (err?.quiet ? undefined : notify(err?.message ?? err, { bad: true }))
 

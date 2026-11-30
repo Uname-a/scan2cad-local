@@ -4,13 +4,14 @@
 // use — or a cloud provider, its key (kept by the system's secure store) and
 // model. Run by the installer (?installer), on first start, and from Settings.
 
+import { num } from './format.js'
 import { frontierFirst } from './frontier.js'
 import { t, loadLanguage, translatePage, pickLanguage } from './i18n.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const GiB = 1024 ** 3
-const gb = (b) => `${(b / GiB).toFixed(b >= 10 * GiB ? 0 : 1)} GB`
+const gb = (b) => `${num(b / GiB, b >= 10 * GiB ? 0 : 1)} GB`
 const params = new URLSearchParams(location.search)
 const fromInstaller = params.has('installer')
 // Opened in the app's own window (?back): done or skipped, it goes back there rather than closing.

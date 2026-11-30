@@ -124,6 +124,9 @@ export function renderSetup() {
   if (needed) $('#warn-chip').hidden = true
   $('#setup-model').classList.toggle('done', modelOk)
   $('#setup-consent').classList.toggle('done', consentOk)
+  // Step 1 ticked: the choice that ticked it marked, "Not now" too, rather than three buttons alike (AUDIT-2026-11-30 U12).
+  const picked = !modelOk ? null : !s.pipeline.useLlm ? 'skip-model' : state.providers[s.llm.provider]?.local ? 'local' : 'cloud'
+  for (const id of ['local', 'cloud', 'skip-model']) $(`#setup-${id}`).setAttribute('aria-pressed', String(picked === id))
 }
 
 // The setup wizard (setup.html) in this window, back here when it is done.

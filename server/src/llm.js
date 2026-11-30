@@ -26,7 +26,29 @@ export class LlmError extends Error {
   }
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+/**
+ * The wait before a call is tried again, cut short (AUDIT-2026-11-30 L6): by a cancel (signal), which fails the call
+ * as the cancelled call itself would, and by stopWaiting (a pause asked), which fails it with code 'wait-stopped' so
+ * the run can stop at the point it stood before the call. Up to two minutes otherwise.
+ */
+export function waitToRetry(ms, { signal = null, stopWaiting = null } = {}) {
+  return new Promise((resolve, reject) => {
+    let timer = null
+    const done = (then) => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      stopWaiting?.removeEventListener('abort', onStop)
+      then()
+    }
+    const onAbort = () => done(() => reject(signal.reason ?? Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })))
+    const onStop = () => done(() => reject(Object.assign(new LlmError('Stopped waiting to try the model again: a pause was asked.'), { code: 'wait-stopped' })))
+    if (signal?.aborted) return onAbort()
+    if (stopWaiting?.aborted) return onStop()
+    timer = setTimeout(() => done(resolve), ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    stopWaiting?.addEventListener('abort', onStop, { once: true })
+  })
+}
 
 /**
  * The longest one model call may take before it is given up and tried again: a stalled connection otherwise holds the
@@ -499,13 +521,33 @@ async function anthropicChat(cfg, { system, messages, tools, signal }) {
     stop: msg.stop_reason,
     cut: cutAtLimit(msg.stop_reason),
     raw: { anthropicContent: msg.content },
-    usage: {
-      input: (msg.usage?.input_tokens ?? 0) + (msg.usage?.cache_read_input_tokens ?? 0) + (msg.usage?.cache_creation_input_tokens ?? 0),
-      output: msg.usage?.output_tokens ?? 0,
-      // Priced from the table at the model that answered (a refusal fallback may answer in another's place).
-      cost: anthropicCost(msg.model || cfg.model, msg.usage),
-    },
+    usage: anthropicUsage(msg, cfg.model),
   }
+}
+
+/**
+ * What a Claude answer used and cost: { input, output, cost }. Answered by the server's refusal fallback, the
+ * top-level usage is the fallback's attempt alone; each attempt, the declined one too, is in usage.iterations, and
+ * all of them are counted, each priced at its own model's rate (AUDIT-2026-11-30 M5). An attempt declined before it
+ * wrote anything may not be billed for some kinds of refusal: counted all the same, so the limits err high, never low.
+ * cost is null when any attempt's model is not in the price table. Exported for its tests.
+ */
+export function anthropicUsage(msg, model) {
+  const u = msg?.usage ?? {}
+  const tokens = (x) => ({ input: (x.input_tokens ?? 0) + (x.cache_read_input_tokens ?? 0) + (x.cache_creation_input_tokens ?? 0), output: x.output_tokens ?? 0 })
+  const answered = msg?.model || model
+  const attempts = Array.isArray(u.iterations) && u.iterations.some((x) => x?.type === 'fallback_message') ? u.iterations.filter((x) => x?.type === 'message' || x?.type === 'fallback_message') : null
+  // Priced from the table at the model that answered (a refusal fallback may answer in another's place).
+  if (!attempts) return { ...tokens(u), cost: anthropicCost(answered, u) }
+  const sum = { input: 0, output: 0, cost: 0 }
+  for (const x of attempts) {
+    const t = tokens(x)
+    sum.input += t.input
+    sum.output += t.output
+    const c = anthropicCost(x.model || (x.type === 'fallback_message' ? answered : model), x)
+    sum.cost = sum.cost === null || c === null ? null : sum.cost + c
+  }
+  return sum
 }
 
 async function anthropicModels(cfg) {
@@ -537,7 +579,10 @@ export function createLlm(cfg) {
     model: full.model,
     label: `${info.label} · ${full.model}`,
     vision: Boolean(full.vision),
-    /** One turn, retried on rate limits and server errors with backoff. */
+    /**
+     * One turn, retried on rate limits and server errors with backoff. req: { system, messages, tools, signal,
+     * stopWaiting? } — stopWaiting: a signal that ends a wait to try again (a pause asked), failing with 'wait-stopped'.
+     */
     async chat(req) {
       let delay = 2000
       let timedOut = 0
@@ -558,8 +603,8 @@ export function createLlm(cfg) {
           // A call that ran out the app's own time limit (15 minutes, an hour on this computer) is tried once more,
           // not four times: five hours of waiting on a model that does not answer helps no one (AUDIT-2026-11-30 L1).
           if (err?.name === 'TimeoutError' && ++timedOut > 1) throw err
-          // The provider's Retry-After when it gave one, else backing off.
-          await sleep(err.retryAfterMs ?? delay)
+          // The provider's Retry-After when it gave one, else backing off; a cancel or a pause asked ends the wait.
+          await waitToRetry(err.retryAfterMs ?? delay, { signal: req.signal, stopWaiting: req.stopWaiting })
           delay = Math.min(delay * 2, 30000)
         }
       }

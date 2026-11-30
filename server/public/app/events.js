@@ -11,8 +11,34 @@ import { renderQueue } from './queue.js'
 import { renderSteps } from './run.js'
 import { showEngine } from './updates.js'
 
+// The live connection lost: what came while it was down is read again once it is back (below).
+let dropped = false
+
+/**
+ * Back after a drop: the state read again, and the part on screen with it, as nothing said while the connection was
+ * down comes again; a part that finished in the gap stayed "Building…" until it was clicked (AUDIT-2026-11-30 U11).
+ * A part that was or is now under way is loaded again whole (its steps and log); else only its head, so changes under
+ * Features not yet made are left as they are.
+ */
+async function caughtUp() {
+  await refresh()
+  renderQueue()
+  const job = shownJob()
+  const now = job && state.jobs.find((j) => j.id === job.id)
+  if (!now) return
+  const busy = (s) => ['running', 'queued'].includes(s)
+  if (busy(job.status) || busy(now.status) || now.status !== job.status) return select(selected)
+  detail.job = now
+  renderDetailHead()
+}
+
 export function connect() {
   const es = new EventSource('/api/events')
+  es.onopen = () => {
+    if (!dropped) return
+    dropped = false
+    caughtUp().catch(() => {})
+  }
   es.onmessage = (ev) => {
     const msg = JSON.parse(ev.data)
     if (msg.type === 'job') {
@@ -48,6 +74,7 @@ export function connect() {
   }
   es.onerror = async () => {
     es.close()
+    dropped = true
     if (stale) return
     // Refused for the token (the service started again, R11): said, and no more tries; else try again shortly.
     const r = await fetch('/api/state').catch(() => null)

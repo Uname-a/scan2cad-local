@@ -501,3 +501,153 @@ test('a part open in Banana Scan holds the engine whatever the queue says; let g
   await settle(s)
   assert.equal(s.get(job.id).status, 'not_done')
 })
+
+test('a run under a monthly limit is told its own limit and what the month has left, apart (AUDIT-2026-11-30 M5)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-jobs-'))
+  const { recordSpend } = await import('../src/cost.js')
+  const { resumedCostLimit } = await import('../src/pipeline.js')
+  recordSpend(dir, { id: 'earlier', usage: { cost: 2, costKnown: true } })
+  const base = { pipeline: { useLlm: true }, llm: { provider: 'openrouter', model: 'm', maxCostUsd: 5, maxMonthUsd: 5 } }
+  const monthly = { get: () => base, baseUrlFor: () => 'https://openrouter.ai/api/v1' }
+  let seen = null
+  const s = new JobStore({ dir, engine: null, settings: monthly, runners: { run: async (spec, ctx) => ((seen = ctx.settings.get()), fs.writeFileSync(path.join(spec.dir, 'result.json'), JSON.stringify(finished())), finished()), edit: async () => finished() } })
+  const job = drafted(s)
+  s.start(job.id)
+  await settle(s)
+  assert.equal(seen.llm.maxCostUsd, 3, 'held to what the month has left')
+  assert.equal(seen.llm.runLimitUsd, 5)
+  assert.equal(seen.llm.monthLeftUsd, 3)
+  // Picked up after $2 spent (counted in the month already): $3 left of the run's own, $3 of the month's — not $1.
+  assert.equal(resumedCostLimit(seen.llm, { cost: 2, costKnown: true }), 3)
+})
+
+test('a finished part that cannot be kept as a version is not built again: refused, the part as it was (AUDIT-2026-11-30 J10)', async () => {
+  // A result with its time, as the pipeline writes it: a state of the part to keep (versions.js).
+  const { s, calls } = store({ run: async () => finished({ finished: '2026-11-30T10:00:00.000Z' }) })
+  const job = await startedJob(s)
+  s.free = () => 0
+  assert.throws(() => s.rerunInUnits(job.id, 'in'), /could not be kept as a version, so it is not built again: Not enough disk space/)
+  const after = s.get(job.id)
+  assert.equal(after.status, 'not_done')
+  assert.equal(after.result.withinT, 80)
+  assert.equal(after.units, null, 'the units as they were')
+  assert.equal(calls.length, 1, 'no second run')
+})
+
+test('a finished part queued to build again and cancelled before it starts is as it was, not "cancelled" (AUDIT-2026-11-30 J10)', async () => {
+  let release = null
+  const { s } = store({ run: () => new Promise((r) => (release = () => r(finished()))) })
+  const busy = drafted(s)
+  const job = drafted(s)
+  s.start(job.id)
+  for (let i = 0; i < 100 && !release; i++) await new Promise((r) => setTimeout(r, 5))
+  release()
+  await settle(s)
+  const was = structuredClone(s.get(job.id))
+  assert.equal(was.status, 'not_done')
+  // Another run holds the queue; the part turned on screen and queued behind it, then cancelled.
+  release = null
+  s.start(busy.id)
+  s.setAxes(job.id, { up: '+y', x: '+x' })
+  assert.equal(s.get(job.id).status, 'queued')
+  s.cancel(job.id)
+  const back = s.get(job.id)
+  assert.equal(back.status, 'not_done')
+  assert.deepEqual(back.result, was.result)
+  assert.equal(back.finished, was.finished)
+  assert.equal(back.orientation, null, 'the turn not built is not kept')
+  assert.equal(back.offered, undefined)
+  for (let i = 0; i < 100 && !release; i++) await new Promise((r) => setTimeout(r, 5))
+  release()
+  await settle(s)
+  // Refused as it starts (no room on the disk for the run): as it was too, with why. Kept as a version already, the
+  // part needs no room for that.
+  s.free = () => 0
+  s.start(job.id)
+  await settle(s)
+  const refused = s.get(job.id)
+  assert.equal(refused.status, 'not_done')
+  assert.deepEqual(refused.result, was.result)
+  assert.match(refused.error, /Not enough disk space for this run/)
+})
+
+test('hints added while a run is paused: its pick-up goes on without them and says so; they stay marked changed (AUDIT-2026-11-30 J10)', async () => {
+  const specs = []
+  const { s, dir } = store({ run: async (spec) => (specs.push(spec), finished()) })
+  const job = drafted(s)
+  keepCheckpoint(dir, job.id)
+  Object.assign(s.get(job.id), { status: 'paused', frame: { up: '+z', x: '+x' }, interrupted: { kind: 'run', turns: 9, savedAt: '2026-11-30T08:00:00Z', cost: 0.2, paused: true } })
+  Object.assign(s.get(job.id), { hintsChanged: true, calipersChanged: true })
+  s.resume(job.id)
+  await settle(s)
+  assert.equal(specs.length, 1)
+  assert.equal(specs[0].resume, true)
+  assert.deepEqual(specs[0].changedSince, ['hints', 'calipers'])
+  assert.equal(s.get(job.id).hintsChanged, true, 'still to be used by a run from the start')
+  assert.equal(s.get(job.id).calipersChanged, true)
+  // A run from the start takes them.
+  s.start(job.id)
+  await settle(s)
+  assert.equal(specs[1].changedSince, undefined)
+  assert.equal(s.get(job.id).hintsChanged, false)
+  const { changedWords } = await import('../src/pipeline.js')
+  assert.equal(changedWords(['hints', 'calipers', 'prepare']), "hints, caliper readings and scan's preparation")
+  assert.equal(changedWords([]), '')
+})
+
+test('a delete empties the trash of what is past its days, never the part just deleted (AUDIT-2026-11-30 J10)', async () => {
+  const { s, dir } = store()
+  const old = path.join(dir, '.trash', 'old-job')
+  fs.mkdirSync(old, { recursive: true })
+  fs.writeFileSync(path.join(old, 'deleted-at.txt'), new Date(Date.now() - 400 * 864e5).toISOString())
+  const recent = path.join(dir, '.trash', 'recent-job')
+  fs.mkdirSync(recent, { recursive: true })
+  fs.writeFileSync(path.join(recent, 'deleted-at.txt'), new Date().toISOString())
+  const job = drafted(s)
+  s.remove(job.id)
+  assert.ok(!fs.existsSync(old), 'past its days: gone')
+  assert.ok(fs.existsSync(recent))
+  assert.ok(fs.existsSync(path.join(dir, '.trash', job.id)), 'the part just deleted can be brought back')
+})
+
+test('a pause asked is told on a signal, which a pause called off makes afresh (AUDIT-2026-11-30 L6)', async () => {
+  let ctxSeen = null
+  let release = null
+  const { s } = store({ run: (spec, ctx) => ((ctxSeen = ctx), new Promise((r) => (release = () => r(finished())))) })
+  const job = drafted(s)
+  s.start(job.id)
+  for (let i = 0; i < 100 && !release; i++) await new Promise((r) => setTimeout(r, 5))
+  const first = ctxSeen.pause.signal
+  assert.equal(first.aborted, false)
+  s.pause(job.id)
+  assert.equal(first.aborted, true)
+  s.resume(job.id)
+  assert.equal(ctxSeen.pause.signal.aborted, false, 'called off: a fresh signal')
+  release()
+  await settle(s)
+})
+
+test('a new job is named by this computer’s day and time, not UTC’s (AUDIT-2026-11-30 V12)', async () => {
+  const { jobStamp } = await import('../src/jobs.js')
+  assert.equal(jobStamp(new Date(2026, 10, 30, 18, 30, 5)), '20261130-183005')
+  assert.equal(jobStamp(new Date(2026, 0, 2, 3, 4, 5)), '20260102-030405')
+  const { s } = store()
+  const before = jobStamp()
+  const job = s.create({ name: 'part.stl' })
+  assert.ok(job.id.slice(0, 8) === before.slice(0, 8) || job.id.slice(0, 8) === jobStamp().slice(0, 8), job.id)
+})
+
+test('a run whose engine page lost its session keeps its checkpoint, offered to pick up (AUDIT-2026-11-30 J11)', async () => {
+  const { s } = store({
+    run: async (spec) => {
+      fs.writeFileSync(path.join(spec.dir, 'checkpoint.bananascan'), 'project')
+      fs.writeFileSync(path.join(spec.dir, 'checkpoint.json'), JSON.stringify({ result: {}, tol: { T: 0.1 }, turns: 7 }))
+      throw Object.assign(new Error('The engine page was loaded again and lost the part: pick it up from its checkpoint.'), { code: 'page_lost' })
+    },
+  })
+  const job = await startedJob(s)
+  assert.equal(job.status, 'failed')
+  assert.match(job.error, /lost the part/)
+  assert.equal(job.interrupted?.pageLost, true)
+  assert.equal(job.interrupted?.turns, 7)
+})

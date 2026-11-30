@@ -201,7 +201,7 @@ whole before modelling. Give several files only for the pieces of one part
 | `tolerance` | number | Hold the part to ± this many mm, instead of what the app decides. |
 | `units` | `mm` \| `cm` \| `in` | The file's units, where its header does not say. |
 | `pieces` | boolean | The files are pieces of one part, merged before modelling. Otherwise only the first scan is used. |
-| `out` | string | Where the part's files go; by default a folder beside the scan, `<scan name> CAD`. |
+| `out` | string | Where the part's files go; by default a folder beside the scan, `<scan name> CAD`; a folder that already holds files is not written over: `… (2)` and on is used instead. |
 
 Files beside the scan with its base name (an OBJ's `.mtl`, say), and the
 pictures an MTL names, are sent with it. The

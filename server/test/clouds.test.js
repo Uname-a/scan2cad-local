@@ -125,3 +125,42 @@ test('E57: a file that is not one, or holds no scans, is said plainly', () => {
   buf.write('ASTM-E58', 0, 'latin1')
   assert.throws(() => read('bad.e57', buf))
 })
+
+test('E57: counts and lengths from the file held to its size, and an unclosed CDATA read once (AUDIT-2026-11-30 S11)', async () => {
+  const { readE57 } = await import('../src/e57.js')
+  const good = e57File({ scans: [{ points: grid(), invalid: [5, 6, 7] }] })
+  const swap = (buf, from, to) => {
+    assert.equal(from.length, to.length)
+    const out = Buffer.from(buf)
+    let at = 0
+    let n = 0
+    while ((at = out.indexOf(from, at, 'latin1')) >= 0) {
+      out.write(to, at, 'latin1')
+      at += from.length
+      n++
+    }
+    assert.ok(n > 0, from)
+    return out
+  }
+  // A record count far past what the file holds: the points there are read, no room made for the rest.
+  assert.equal(read('many.e57', swap(good, 'recordCount="1000"', 'recordCount="9e99"')).count, 997)
+  // x, y and z that take no bits (minimum = maximum) and no invalid-state field: one point, not 9e99 of them from nothing.
+  let none = swap(good, 'minimum="-100000000" maximum="100000000"', 'minimum="0000000005" maximum="000000005"')
+  none = swap(none, 'cartesianInvalidState', 'cartesianInvalidStatX')
+  none = swap(none, 'recordCount="1000"', 'recordCount="9e99"')
+  assert.throws(() => read('none.e57', none), /only 1 points/)
+  // A description longer than the file: refused before room is made for it.
+  const long = Buffer.from(good)
+  long.writeBigUInt64LE(2n ** 40n, 32)
+  const src = { size: long.length, read: (into, at, len, pos) => (pos >= long.length ? 0 : long.copy(into, at, pos, Math.min(long.length, pos + len))) }
+  assert.throws(() => readE57(src, long.subarray(0, 48)), /ends before its data does/)
+  // Unclosed CDATA, comments and instructions by the tens of thousands: read in one pass, the text before them kept.
+  const t0 = Date.now()
+  const x = parseXml(`<a>kept${'<![CDATA[x'.repeat(30000)}`)
+  assert.equal(x.children[0].text, 'kept')
+  parseXml(`<a>${'<!--x'.repeat(30000)}`)
+  parseXml(`<a>${'<?x'.repeat(30000)}`)
+  assert.ok(Date.now() - t0 < 2000, `${Date.now() - t0} ms`)
+  // A stray < is still skipped and what follows it read as text.
+  assert.equal(parseXml('<a>1 < 2</a>').children[0].text, '1  2')
+})

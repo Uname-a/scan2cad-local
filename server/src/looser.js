@@ -11,8 +11,21 @@
 /** How far past the run's T the model's own may count. */
 export const LOOSER_FACTOR = 1.5
 
-/** The cap on the model's T, mm, to two places. */
-export const looserCap = (T) => Math.round(Number(T) * LOOSER_FACTOR * 100) / 100
+/**
+ * The cap on the model's T, mm: LOOSER_FACTOR × T rounded down, never up past it (rounded to the nearest, ±0.05 mm
+ * capped at ±0.08, 1.6×: AUDIT-2026-11-30 V12). To two places where that still lies above T, else to three or four,
+ * so a fine T keeps some room to loosen.
+ */
+export function looserCap(T) {
+  const run = Number(T)
+  const cap = run * LOOSER_FACTOR
+  for (const scale of [100, 1000, 10000]) {
+    // A hair added before flooring, so 0.1 × 1.5 = 0.15000000000000002 and 0.12 × 1.5 = 0.18 come out 0.15 and 0.18.
+    const down = Math.floor(cap * scale + 1e-6) / scale
+    if (down > run) return down
+  }
+  return cap
+}
 
 /**
  * The tolerance to judge the part at, when it is not the run's T:

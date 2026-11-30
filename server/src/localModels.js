@@ -621,6 +621,8 @@ export class BuiltIn {
     this.lastUsed = 0
     this.idleTimer = null
     this.factsCache = new Map()
+    /** The load under way or last made (ensureLoaded): the next waits for it. */
+    this.loading = null
   }
 
   /** The model was used just now: the idle clock starts again. */
@@ -792,8 +794,19 @@ export class BuiltIn {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 
-  /** Start llama-server with this model at this context, or keep the one running if it matches. */
-  async ensureLoaded(modelId, contextTokens, { gpuShare = 1, device = 'gpu', cpuMoe = null } = {}) {
+  /**
+   * Start llama-server with this model at this context, or keep the one running if it matches. One load at a time:
+   * two at once (Settings → Test while a job starts) each stopped the other's runner, and the first one's failure
+   * stopped the runner the second had started (AUDIT-2026-11-30 L6). The second now waits, then finds the first's
+   * runner and keeps it if it matches.
+   */
+  ensureLoaded(modelId, contextTokens, opts = {}) {
+    const turn = (this.loading ?? Promise.resolve()).catch(() => {}).then(() => this.#load(modelId, contextTokens, opts))
+    this.loading = turn
+    return turn
+  }
+
+  async #load(modelId, contextTokens, { gpuShare = 1, device = 'gpu', cpuMoe = null } = {}) {
     const cpu = device === 'cpu'
     if (this.current?.id === modelId && this.current.contextTokens >= contextTokens && this.current.cpu === cpu && (this.current.gpuShare ?? 1) === gpuShare && (this.current.cpuMoe ?? null) === cpuMoe && (await this.status()).running) {
       this.touch()
@@ -851,7 +864,9 @@ export class BuiltIn {
       await sleep(500)
     }
     const tail = fs.existsSync(this.logFile) ? fs.readFileSync(this.logFile, 'utf8').trim().split(/\r?\n/).slice(-3).join(' | ') : ''
-    await this.stop()
+    // This launch's runner stopped, never one started after it (AUDIT-2026-11-30 L6).
+    if (this.proc === proc) await this.stop()
+    else if (proc.exitCode === null) proc.kill()
     throw new Error(`The model runner could not start ${model.name}${exited !== null ? ` (exit ${exited})` : ` within ${Math.round(loadTimeoutMs(model.sizeBytes) / 60_000)} minutes`}: ${tail.slice(-400)}`)
   }
 

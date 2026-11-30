@@ -24,11 +24,19 @@ export const BORES = [
   ...[['M1.6', 1.25], ['M2', 1.6], ['M2.5', 2.05], ['M3', 2.5], ['M4', 3.3], ['M5', 4.2], ['M6', 5.0], ['M8', 6.8], ['M10', 8.5], ['M12', 10.2], ['M16', 14.0], ['M20', 17.5], ['M24', 21.0]].map(([m, d]) => ({ d, label: `${m} tap drill`, kind: 'tap' })),
   // Counterbores for ISO 4762 socket head cap screws.
   ...[['M3', 6.5], ['M4', 8.0], ['M5', 10.0], ['M6', 11.0], ['M8', 15.0], ['M10', 18.0], ['M12', 20.0]].map(([m, d]) => ({ d, label: `${m} socket head counterbore`, kind: 'counterbore' })),
-  // ASME B18.2.8 clearance holes, close and normal fit; UNC tap drills.
-  ...[['#2', 0.094, 0.096], ['#4', 0.116, 0.12], ['#6', 0.14, 0.144], ['#8', 0.166, 0.169], ['#10', 0.191, 0.196], ['1/4"', 0.257, 0.266], ['5/16"', 0.323, 0.328], ['3/8"', 0.386, 0.391], ['1/2"', 0.516, 0.531]].flatMap(([s, c, n]) => [
+  // ASME B18.2.8 clearance holes, close, normal and loose fit: each the hole's smallest diameter, its nominal drill, in
+  // inches, as Machinery's Handbook 31st ed., Table 1a, gives them from ANSI/ASME B18.2.8-1999 (R2017). The normal
+  // column held the close values from 1/4" to 1/2", and #6 to #10 matched neither (AUDIT-2026-11-30 V13).
+  ...[
+    ['#2', 0.094, 0.102, 0.116], ['#4', 0.12, 0.128, 0.144], ['#6', 0.154, 0.17, 0.185], ['#8', 0.18, 0.196, 0.213], ['#10', 0.206, 0.221, 0.238],
+    ['1/4"', 0.266, 0.281, 0.297], ['5/16"', 0.328, 0.344, 0.359], ['3/8"', 0.391, 0.406, 0.422], ['1/2"', 0.531, 0.562, 0.609],
+    ['5/8"', 0.656, 0.688, 0.734], ['3/4"', 0.781, 0.812, 0.906], ['7/8"', 0.906, 0.938, 1.031], ['1"', 1.031, 1.094, 1.156],
+  ].flatMap(([s, c, n, l]) => [
     { d: r2(c * IN), label: `${s} clearance, close (ASME)`, kind: 'clearance' },
     { d: r2(n * IN), label: `${s} clearance, normal (ASME)`, kind: 'clearance' },
+    { d: r2(l * IN), label: `${s} clearance, loose (ASME)`, kind: 'clearance' },
   ]),
+  // UNC tap drills.
   ...[['#4-40', 0.089], ['#6-32', 0.1065], ['#8-32', 0.136], ['#10-24', 0.1495], ['1/4"-20', 0.201], ['5/16"-18', 0.257], ['3/8"-16', 0.3125], ['1/2"-13', 0.4219]].map(([s, d]) => ({ d: r2(d * IN), label: `${s} UNC tap drill`, kind: 'tap' })),
 ]
 

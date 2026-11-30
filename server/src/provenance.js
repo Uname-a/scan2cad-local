@@ -22,6 +22,42 @@ export const INFERRED = 0.2
 // about 225): 100 points a probe, and a probe cut short asked again in halves.
 const PROBE_BATCH = 100
 
+/** The folder Banana Scan saves a cut answer whole in, beside the project it has open (out/ during a change). */
+export const ENGINE_WORK = 'banana-scan-work'
+
+/**
+ * A cut answer's file (saved whole by the engine in banana-scan-work), read and taken away: the file, then each folder
+ * above it left empty, up to dir. A change left out/banana-scan-work behind, empty, among the part's files
+ * (AUDIT-2026-11-30 R5). Only a file inside dir; never dir itself.
+ */
+export function dropWorkFile(file, dir) {
+  const root = path.resolve(dir)
+  const at = path.resolve(String(file ?? ''))
+  if (!at.startsWith(root + path.sep)) return
+  fs.rmSync(at, { force: true })
+  for (let up = path.dirname(at); up.startsWith(root + path.sep); up = path.dirname(up)) {
+    try {
+      fs.rmdirSync(up)
+    } catch {
+      // Not empty (or gone): what is above it is not either.
+      break
+    }
+  }
+}
+
+/** The engine's work folder in outDir gone when nothing is left in it: no empty folder among the part's files (R5). */
+export function dropEmptyWork(outDir) {
+  const work = path.join(outDir, ENGINE_WORK)
+  const empty = (d) => {
+    try {
+      return fs.readdirSync(d, { withFileTypes: true }).every((e) => e.isDirectory() && empty(path.join(d, e.name)))
+    } catch {
+      return false
+    }
+  }
+  if (empty(work)) fs.rmSync(work, { recursive: true, force: true })
+}
+
 /** Every step-th reading, up to max: indices into the readings. */
 export function evenSample(count, max) {
   if (count <= max) return Array.from({ length: count }, (_, i) => i)
@@ -118,8 +154,9 @@ export async function partProvenance({ dir, T, result, tryCall, log = () => {}, 
   const probe = async (chunk) => {
     const points = chunk.map((k) => [readings.positions[3 * k], readings.positions[3 * k + 1], readings.positions[3 * k + 2]].map((v) => Number(v.toFixed(4))))
     const r = await tryCall('reverse_body_probe', { points }, { quiet: true })
-    // A cut answer is saved whole beside the part (out/banana-scan-work/): not the person's file, taken away.
-    if (r?.json?.truncated && typeof r.json.file === 'string' && path.resolve(r.json.file).startsWith(path.resolve(dir) + path.sep)) fs.rmSync(r.json.file, { force: true })
+    // A cut answer is saved whole beside the part (out/banana-scan-work/): not the person's file, taken away, its
+    // folder too once empty (dropWorkFile).
+    if (r?.json?.truncated && typeof r.json.file === 'string') dropWorkFile(r.json.file, dir)
     if (r?.json?.truncated && chunk.length > 1) {
       const half = Math.ceil(chunk.length / 2)
       return (await probe(chunk.slice(0, half))) && probe(chunk.slice(half))

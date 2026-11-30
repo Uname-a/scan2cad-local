@@ -46,6 +46,12 @@ const COMMIT = /^[0-9a-f]{40}$/
 const ACTIVE_FILE = 'active.json'
 /** Written into each engine folder, at install (installed ones) or by after-pack.cjs (the bundled one). */
 export const INFO_FILE = 'ENGINE.json'
+/**
+ * Written into each installed engine's folder: the package's signed index as it came. Checked again whenever the
+ * engine is chosen, so a file changed after the install is caught and "signed" is worked out from the signature,
+ * never read from ENGINE.json (AUDIT-2026-11-30 S9).
+ */
+export const INDEX_FILE = 'ENGINE-INDEX.json'
 
 export class EnginePackageError extends Error {
   constructor(code, message) {
@@ -128,6 +134,8 @@ export function payloadProblems(p) {
   let total = 0
   for (const [i, f] of p.files.entries()) {
     if (!f || !safeRelPath(f.path)) bad.push(`files[${i}].path`)
+    // The two files the install writes beside the engine's own: a package does not bring its own.
+    else if ([INFO_FILE, INDEX_FILE].some((r) => r.toLowerCase() === f.path.toLowerCase())) bad.push(`files[${i}].path (${f.path} is written at install)`)
     else if (seen.has(f.path.toLowerCase())) bad.push(`files[${i}].path (twice)`)
     else seen.add(f.path.toLowerCase())
     if (!Number.isSafeInteger(f?.size) || f.size < 0) bad.push(`files[${i}].size`)
@@ -146,6 +154,31 @@ export function payloadProblems(p) {
 }
 
 const sha512 = (buf) => crypto.createHash('sha512').update(buf).digest('base64')
+
+const isIndex = (outer) => Boolean(outer) && outer.format === FORMAT && typeof outer.payload === 'string' && Array.isArray(outer.signatures)
+
+/**
+ * The app's key that signed a signed index, as { slot, id }; null when none of the app's keys did (unsigned, or
+ * another's). EnginePackageError 'signature' when it names a key of the app whose signature does not match.
+ */
+function signerOf(outer, keys) {
+  const message = Buffer.from(SIGN_CONTEXT + outer.payload, 'utf8')
+  let claimed = false
+  for (const s of outer.signatures) {
+    const k = keys.find((x) => x.id === s?.keyId)
+    if (!k) continue
+    claimed = true
+    let ok = false
+    try {
+      ok = typeof s.sig === 'string' && crypto.verify(null, message, k.key, Buffer.from(s.sig, 'base64'))
+    } catch {
+      /* a signature of the wrong length */
+    }
+    if (ok) return { slot: k.slot, id: k.id }
+  }
+  if (claimed) refuse('signature', "The engine package says it is signed by the app's maker, but the signature does not match: it was changed after it was signed.")
+  return null
+}
 
 /**
  * A package's bytes (gzip) read and checked: { payload, signer, body, offsets } or EnginePackageError:
@@ -173,26 +206,8 @@ export async function readPackage(bytes, keys) {
   } catch {
     refuse('format', 'The engine package has no index.')
   }
-  if (!outer || outer.format !== FORMAT || typeof outer.payload !== 'string' || !Array.isArray(outer.signatures)) refuse('format', 'The engine package has no index.')
-  const message = Buffer.from(SIGN_CONTEXT + outer.payload, 'utf8')
-  let signer = null
-  let claimed = false
-  for (const s of outer.signatures) {
-    const k = keys.find((x) => x.id === s?.keyId)
-    if (!k) continue
-    claimed = true
-    let ok = false
-    try {
-      ok = typeof s.sig === 'string' && crypto.verify(null, message, k.key, Buffer.from(s.sig, 'base64'))
-    } catch {
-      /* a signature of the wrong length */
-    }
-    if (ok) {
-      signer = { slot: k.slot, id: k.id }
-      break
-    }
-  }
-  if (claimed && !signer) refuse('signature', "The engine package says it is signed by the app's maker, but the signature does not match: it was changed after it was signed.")
+  if (!isIndex(outer)) refuse('format', 'The engine package has no index.')
+  const signer = signerOf(outer, keys)
   let payload
   try {
     payload = JSON.parse(outer.payload)
@@ -207,14 +222,17 @@ export async function readPackage(bytes, keys) {
   const offsets = []
   let o = 0
   for (const f of payload.files) {
-    const b = body.subarray(o, o + f.size)
-    const got = Buffer.from(sha512(b), 'base64')
-    const want = Buffer.from(f.sha512, 'base64')
-    if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) refuse('damaged', `${f.path} in the engine package is not the file its index names.`)
+    if (!sameHash(body.subarray(o, o + f.size), f.sha512)) refuse('damaged', `${f.path} in the engine package is not the file its index names.`)
     offsets.push(o)
     o += f.size
   }
-  return { payload, signer, body, offsets }
+  return { payload, signer, body, offsets, index: raw.subarray(at, at + n) }
+}
+
+function sameHash(buf, want64) {
+  const got = Buffer.from(sha512(buf), 'base64')
+  const want = Buffer.from(want64, 'base64')
+  return got.length === want.length && crypto.timingSafeEqual(got, want)
 }
 
 /** A package's bytes for a folder: every file under `dir` (or those of `files`, relative paths), with `meta` beside. */
@@ -289,18 +307,29 @@ export function sourceOf(dir) {
  * before it if it does not start). The engine running is not touched: the caller switches to it.
  *   allowUnsigned  install a package no key of this app signed (the person said yes to the warning)
  * EnginePackageError codes beyond readPackage's: 'unsigned' (not allowed), 'app' (needs a newer app), 'older'
- * (not newer than the bundled engine, which would be chosen over it).
+ * (not newer than the bundled engine, which would be chosen over it, or than the installed engine in use).
  */
 export async function installPackage({ file, keys, enginesDir, appVersion, bundled = null, allowUnsigned = false, now = () => new Date() }) {
   // Its size before it is read: a huge file is refused, not read whole into memory (AUDIT-2026-11-30 S2).
   if (fs.statSync(file).size > MAX_PACKED) refuse('format', 'The file is too large to be an engine package.')
   const bytes = fs.readFileSync(file)
-  const { payload, signer, body, offsets } = await readPackage(bytes, keys)
+  const { payload, signer, body, offsets, index } = await readPackage(bytes, keys)
   const about = { commit: payload.commit, date: payload.date, minApp: payload.minApp, signed: signer?.slot ?? null }
   if (!signer && !allowUnsigned) refuse('unsigned', "The engine package is not signed by the app's maker.")
   if (!appAtLeast(appVersion, payload.minApp)) refuse('app', `This engine needs Scan2CAD Local ${payload.minApp} or newer; this is ${appVersion}.`)
   if (bundled?.date && !(Date.parse(payload.date) > Date.parse(bundled.date))) {
     refuse('older', `This engine (${payload.commit.slice(0, 7)}, ${payload.date.slice(0, 10)}) is not newer than the one built into the app (${String(bundled.commit ?? '').slice(0, 7)}, ${bundled.date.slice(0, 10)}).`)
+  }
+  // Nor older than the installed engine in use: a signed old package would otherwise take a fix back out
+  // (AUDIT-2026-11-30 S9). The same engine installed again (to repair its folder) is let through; "Use the built-in
+  // engine" is the way back.
+  const was = readActive(enginesDir)
+  // Its date from its own signed index, as at start: one that would not be chosen is not compared with.
+  if (was.active && was.active !== payload.commit && !was.failed[was.active] && complete(path.join(enginesDir, was.active))) {
+    const inUse = checkFolder(path.join(enginesDir, was.active), was.active, keys).payload
+    if (inUse && !(Date.parse(payload.date) > Date.parse(inUse.date))) {
+      refuse('older', `This engine (${payload.commit.slice(0, 7)}, ${payload.date.slice(0, 10)}) is not newer than the engine update installed (${was.active.slice(0, 7)}, ${inUse.date.slice(0, 10)}).`)
+    }
   }
   fs.mkdirSync(enginesDir, { recursive: true })
   const final = path.join(enginesDir, payload.commit)
@@ -316,6 +345,7 @@ export async function installPackage({ file, keys, enginesDir, appVersion, bundl
       fs.writeFileSync(to, body.subarray(offsets[i], offsets[i] + f.size))
     }
     fs.writeFileSync(path.join(part, INFO_FILE), `${JSON.stringify({ ...about, repository: payload.repository ?? null, installed: now().toISOString() }, null, 2)}\n`)
+    fs.writeFileSync(path.join(part, INDEX_FILE), index)
     fs.rmSync(final, { recursive: true, force: true })
     fs.renameSync(part, final)
   } catch (err) {
@@ -352,19 +382,65 @@ export function prune(enginesDir) {
 }
 
 /**
+ * An installed engine's folder against the signed index kept in it (INDEX_FILE): the index is for this commit, its
+ * signature is checked with the app's keys, and every file it names is there with its size and SHA-512. { payload,
+ * signer } or { problem } (a few words for the log). A file the index does not name is not looked for.
+ */
+export function checkFolder(dir, commit, keys = []) {
+  let outer
+  try {
+    outer = JSON.parse(fs.readFileSync(path.join(dir, INDEX_FILE), 'utf8'))
+  } catch {
+    return { problem: 'no signed index' }
+  }
+  if (!isIndex(outer)) return { problem: 'no signed index' }
+  let signer
+  try {
+    signer = signerOf(outer, keys)
+  } catch {
+    return { problem: 'the signature does not match' }
+  }
+  let payload
+  try {
+    payload = JSON.parse(outer.payload)
+  } catch {
+    return { problem: 'the index is damaged' }
+  }
+  if (payloadProblems(payload).length || payload.commit !== commit) return { problem: 'the index is not this engine’s' }
+  for (const f of payload.files) {
+    const file = path.join(dir, ...f.path.split('/'))
+    let size
+    try {
+      size = fs.statSync(file).size
+    } catch {
+      return { problem: `${f.path} is missing` }
+    }
+    // The size first: a file grown huge is not read.
+    if (size !== f.size || !sameHash(fs.readFileSync(file), f.sha512)) return { problem: `${f.path} was changed` }
+  }
+  return { payload, signer }
+}
+
+/**
  * The engine to run: { dir, which: 'installed' | 'bundled', info, proven, reason }. The installed one when active.json
  * names one that did not fail, whose folder is complete, that runs with this app, and that is newer than the bundled
- * engine (an app update with a newer engine than the one downloaded uses its own). Else the bundled engine, with the
- * reason the installed one was passed over: 'none', 'failed', 'incomplete', 'app', 'older'.
+ * engine (an app update with a newer engine than the one downloaded uses its own), and whose files are still those of
+ * the signed index kept beside them. Else the bundled engine, with the reason the installed one was passed over:
+ * 'none', 'failed', 'incomplete', 'changed' (with `problem`), 'app', 'older'.
+ *   keys  the app's keys (readKeys): an installed engine is "signed" only when one of them signed its index
  */
-export function chooseEngine({ enginesDir, bundledDir, appVersion }) {
+export function chooseEngine({ enginesDir, bundledDir, appVersion, keys = [] }) {
   const bundled = { dir: bundledDir, which: 'bundled', info: readInfo(bundledDir), proven: true }
   const a = readActive(enginesDir)
   if (!a.active) return { ...bundled, reason: 'none' }
   if (a.failed[a.active]) return { ...bundled, reason: 'failed', passedOver: a.active }
   const dir = path.join(enginesDir, a.active)
   if (!complete(dir)) return { ...bundled, reason: 'incomplete', passedOver: a.active }
-  const info = readInfo(dir)
+  const checked = checkFolder(dir, a.active, keys)
+  if (checked.problem) return { ...bundled, reason: 'changed', problem: checked.problem, passedOver: a.active }
+  // Commit, date, oldest app and signer from the signed index; ENGINE.json only for when it was installed.
+  const { payload, signer } = checked
+  const info = { ...readInfo(dir), commit: payload.commit, date: payload.date, minApp: payload.minApp, repository: payload.repository ?? null, signed: signer?.slot ?? null }
   if (!appAtLeast(appVersion, info.minApp)) return { ...bundled, reason: 'app', passedOver: a.active }
   if (bundled.info?.date && !(Date.parse(info.date) > Date.parse(bundled.info.date))) return { ...bundled, reason: 'older', passedOver: a.active }
   return { dir, which: 'installed', info, proven: a.proven, reason: null }

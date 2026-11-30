@@ -2,6 +2,7 @@
 // A run under way: its steps, each ticked when done, with the time it took.
 
 import { $, detail, esc, level, state } from './core.js'
+import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { verdictOf } from './detail.js'
 import { fmtDur, stageWord } from './words.js'
@@ -53,7 +54,7 @@ function runSoFar(job, since) {
   const u = job.usage
   const llm = state?.settings?.llm ?? {}
   if (u?.turns && level() === 'engineer') bits.push(t('turn {n} of {max}', { n: u.turns, max: llm.maxSteps ?? '?' }))
-  if (u?.costKnown && u.cost > 0) bits.push(llm.maxCostUsd > 0 ? t('${cost} of ${limit} spent', { cost: u.cost.toFixed(2), limit: Number(llm.maxCostUsd).toFixed(2) }) : t('${cost} spent', { cost: u.cost.toFixed(2) }))
+  if (u?.costKnown && u.cost > 0) bits.push(llm.maxCostUsd > 0 ? t('${cost} of ${limit} spent', { cost: num(u.cost, 2), limit: num(llm.maxCostUsd, 2) }) : t('${cost} spent', { cost: num(u.cost, 2) }))
   return bits.join(' · ')
 }
 setInterval(() => {

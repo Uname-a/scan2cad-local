@@ -19,6 +19,18 @@ import { mark } from '../public/i18n.js'
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
 /**
+ * Whether the part was built as a moulded or cast one: the built-in route's moulded shell, or the model's archetype. The
+ * scan check reads any even pair of skins up to 3 mm apart as sheet metal (pipeline.js sheetMetal), so a moulded part's
+ * walls came out "sheet metal" in the tolerance and the scan check while "How it was built" said moulded: the report
+ * printed both (AUDIT-2026-11-30 R5). Built so, those lines say walls.
+ */
+export function builtMoulded(r) {
+  if (r?.profile?.moulded) return true
+  const a = String(r?.agent?.finish?.archetype ?? '')
+  return !/sheet/i.test(a) && /\bmou?ld|\binjection|\bcast(ing)?\b|\bdie-cast/i.test(a)
+}
+
+/**
  * brand: the client's company and logo at the head (AUDIT F13; settings.js reportBrand), the logo inside the file. lang: the
  * app's language (PLAN UX-10): its headings, labels, verdicts and the scan's warnings. How the part was built, and what the AI
  * model or the engine wrote, stays as it was written, in English or the model's language.
@@ -63,7 +75,10 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   if (r.scaled) L.push(`| ${t('Scale')} | ×${Number(r.scaled.factor).toFixed(5)} (${r.scaled.pct >= 0 ? '+' : ''}${n(r.scaled.pct, 2)} %) ${tn(r.scaled.readings?.length ?? 0, 'from {n} caliper reading', 'from {n} caliper readings')}: ${(r.scaled.readings ?? []).map((x) => `${n(x.measured, 2)} → ${n(x.true, 2)} mm`).join(', ')} |`)
   const cal = r.calibration
   if (cal) L.push(`| ${t('Scanner calibration')} | ${cal.calipers ? t('"{name}" of {date} left out: the caliper readings taken on this part set its scale', { name: cal.name, date: cal.date }) : t('"{name}" of {date} applied to the scan: {factors}, uncertainty ±{u} % (95 %)', { name: cal.name, date: cal.date, factors: cal.words, u: cal.uPct })} |`)
-  L.push(`| ${t('Tolerance T')} | ±${n(r.tolerance?.T)} mm (${r.tolerance?.why ?? ''}) |`)
+  // Built moulded (builtMoulded): the scan check's "sheet metal" guess in T's reason said as the walls it read.
+  const moulded = builtMoulded(r)
+  const why = moulded ? String(r.tolerance?.why ?? '').replace(/\bsheet metal, ([\d.]+) mm gauge/, 'walls $1 mm thick (built as a moulded part, not sheet metal)') : (r.tolerance?.why ?? '')
+  L.push(`| ${t('Tolerance T')} | ±${n(r.tolerance?.T)} mm (${why}) |`)
   L.push(`| ${t('Within T')} | ${t('{pct} % of the scan', { pct: n(r.review?.withinT, 1) })}${f?.withinT !== undefined ? ` (${f.tolerance && Number(f.tolerance) !== Number(r.tolerance?.T) ? t('model reported {pct} % within its own ±{T} mm', { pct: n(f.withinT, 1), T: n(f.tolerance) }) : t('model reported {pct} %', { pct: n(f.withinT, 1) })})` : ''} |`)
   // Judged at the model's own looser T, where it counted (looser.js).
   const j = r.judgedAt
@@ -90,18 +105,21 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   else if (r.agent?.usage) {
     const u = r.agent.usage
     const stopped = r.agent?.stoppedBy === 'spend' ? ` — ${t('stopped by the spend limit')}` : r.agent?.stoppedBy === 'turns' ? ` — ${t('stopped by the turn budget')}` : ''
-    L.push(`| ${t('Model use')} | ${t('{turns} turns, {input} in / {output} out tokens', { turns: u.turns, input: u.input, output: u.output })}${u.costKnown && u.cost ? `, ${u.cost.toFixed(2)}` : ''}${stopped} |`)
+    // The cost in US dollars, as the providers charge it and the app shows it elsewhere: a bare "1.31" said no currency (AUDIT-2026-11-30 V12).
+    L.push(`| ${t('Model use')} | ${t('{turns} turns, {input} in / {output} out tokens', { turns: u.turns, input: u.input, output: u.output })}${u.costKnown && u.cost ? `, $${u.cost.toFixed(2)}` : ''}${stopped} |`)
     // Two models or more (a fallback, a second opinion): what each spent (F6).
     const each = Object.entries(u.byModel ?? {})
-    if (each.length > 1) for (const [who, m] of each) L.push(`| — ${who} | ${t('{turns} turns, {input} in / {output} out tokens', { turns: m.turns, input: m.input, output: m.output })}${m.costKnown && m.cost ? `, ${m.cost.toFixed(2)}` : ''} |`)
+    if (each.length > 1) for (const [who, m] of each) L.push(`| — ${who} | ${t('{turns} turns, {input} in / {output} out tokens', { turns: m.turns, input: m.input, output: m.output })}${m.costKnown && m.cost ? `, $${m.cost.toFixed(2)}` : ''} |`)
   }
   const fb = r.agent?.fallback
   if (fb) L.push(`| ${t('Fallback')} | ${t('{from} failed at turn {turn} ({reason}): {to} carried on', { from: fb.from, turn: fb.turn, reason: fb.reason, to: fb.to })} |`)
   L.push('')
   L.push(`## ${t('Scan check')}`, '')
   L.push(`- ${t('Noise (median / p90)')}: ${n(r.qa?.noise?.median, 4)} / ${n(r.qa?.noise?.p90, 4)} mm`)
-  L.push(`- ${t('Open rims')}: ${r.qa?.rims ?? '—'}${r.qa?.sheet ? ` · ${t('sheet gauge {mm} mm', { mm: n(r.qa.sheet) })}` : ''}`)
-  for (const note of r.qa?.notes ?? []) L.push(`- ${note}`)
+  const sheet = r.qa?.sheet ? ` · ${moulded ? t('walls {mm} mm thick (built as a moulded part, not sheet metal)', { mm: n(r.qa.sheet) }) : t('sheet gauge {mm} mm', { mm: n(r.qa.sheet) })}` : ''
+  L.push(`- ${t('Open rims')}: ${r.qa?.rims ?? '—'}${sheet}`)
+  // scan_qa's own note on the two skins, as the engine wrote it; built moulded, said to be the part's walls.
+  for (const note of r.qa?.notes ?? []) L.push(`- ${note}${moulded && /sheet metal/i.test(note) ? ` (${t('built as a moulded part: the two skins are its walls')})` : ''}`)
   for (const c of r.scanChecks ?? []) L.push(`- **${t('Warning:')}** ${checkWords(c, { t, lang })}`)
   L.push(`- ${t('Alignment')}: ${r.align?.note ?? '—'}`)
   if (r.prep?.length) {

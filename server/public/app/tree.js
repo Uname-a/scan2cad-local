@@ -3,6 +3,7 @@
 // built again from them.
 
 import { $, FINISHED, api, detail, esc, state } from './core.js'
+import { dateTimeText, num, usd } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
 import { liveChanged, liveEnded, liveShown } from '../live.js'
 import { openSketch } from '../sketcher.js'
@@ -15,7 +16,57 @@ import { syncTabs, tabAvail } from './tabs.js'
 // The feature tree: the part's numbers — parameters, each feature's
 // key number, the sketches' dimensions — changed here and rebuilt by the job.
 export let tree = null // { key, jobId, data }
-const KIND_WORDS = { boolean: mark('combine'), extract: mark('block'), cutPlane: mark('cut'), deleteFace: mark('delete face'), moveFace: mark('move face'), moveBody: mark('move body'), offsetBody: mark('offset'), network: mark('freeform') }
+// A feature's kind, status and key number's name, as the engine and the service (model.js) give them in English:
+// said in the page's language, every kind the engine has (reverse/app/reSchemas.ts FEATURE_KINDS), not only the few
+// whose code is no word (AUDIT-2026-11-30 U13). One not listed is shown as it comes.
+const KIND_WORDS = {
+  sketch: mark('sketch'),
+  extrude: mark('extrude'),
+  revolve: mark('revolve'),
+  thread: mark('thread'),
+  shell: mark('shell'),
+  fillet: mark('round'),
+  chamfer: mark('chamfer'),
+  hole: mark('hole'),
+  extract: mark('block'),
+  gear: mark('gear'),
+  cutPlane: mark('cut'),
+  mirror: mark('mirror'),
+  boolean: mark('combine'),
+  sheet: mark('sheet metal'),
+  split: mark('split'),
+  loft: mark('loft'),
+  sweep: mark('sweep'),
+  wrap: mark('wrap'),
+  thicken: mark('thicken'),
+  pattern: mark('pattern'),
+  // Not "draft", which is a part not yet started (words.js STATUS) and translated so.
+  draft: mark('face draft'),
+  offsetBody: mark('offset'),
+  deleteFace: mark('delete face'),
+  moveFace: mark('move face'),
+  moveBody: mark('move body'),
+  import: mark('import'),
+  surface: mark('surface'),
+  network: mark('freeform'),
+  trim: mark('trim'),
+}
+const STATUS_WORDS = { failed: mark('failed'), 'rolled back': mark('rolled back'), suppressed: mark('suppressed'), 'not built': mark('not built') }
+// model.js keyLabel and dimensionLabel's plain ones; "length of line 3" and the like come as they are.
+const LABEL_WORDS = {
+  depth: mark('depth'),
+  'depth (both ways)': mark('depth (both ways)'),
+  angle: mark('angle'),
+  'draft angle': mark('draft angle'),
+  thickness: mark('thickness'),
+  radius: mark('radius'),
+  distance: mark('distance'),
+  diameter: mark('diameter'),
+  offset: mark('offset'),
+  'horizontal distance': mark('horizontal distance'),
+  'vertical distance': mark('vertical distance'),
+}
+const wordOf = (words, s) => (words[s] ? t(words[s]) : (s ?? ''))
 /** The sketches changed in the sketch editor and not yet made: their steps, by the sketch's id. */
 export const sketchEdits = new Map()
 /** Sketches on new planes, drawn and not yet made: [{ id, plane, ops, extrude: { op, depth }, words }] (newsketch.js). */
@@ -66,17 +117,17 @@ function renderTree(job, data) {
     ? `<div class="params"><b class="small">${esc(t('Parameters'))}</b><ul class="params-list">${tr.parameters
         .map(
           (p) =>
-            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${esc(p.drives.length ? t('drives {what}', { what: p.drives.join(', ') }) : t('drives nothing'))}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression })}<span class="dim small">= ${p.value ?? '?'} ${esc(p.unit ?? '')}</span></span></li>`,
+            `<li><span>${p.pinned ? '★ ' : ''}<b>${esc(p.name)}</b></span><span class="dim small">${esc(p.drives.length ? t('drives {what}', { what: p.drives.join(', ') }) : t('drives nothing'))}</span><span class="fval">${fieldInput({ type: 'parameter', id: p.id, value: p.expression })}<span class="dim small">= ${esc(num(p.value ?? '?'))} ${esc(p.unit ?? '')}</span></span></li>`,
         )
         .join('')}</ul></div>`
     : ''
   const number = (f, label) =>
     f.editable
       ? `${fieldInput({ ...f, value: f.value, number: label })} ${esc(f.unit)}`
-      : `<span class="driven" title="${esc(t('Follows this expression: change its parameter'))}">= ${esc(f.expr ?? '')}</span> ${esc(f.value)} ${esc(f.unit)}`
+      : `<span class="driven" title="${esc(t('Follows this expression: change its parameter'))}">= ${esc(f.expr ?? '')}</span> ${esc(num(f.value))} ${esc(f.unit)}`
   $('#t-features').innerHTML = tr.features
     .map((f) => {
-      const status = f.status === 'ok' ? '' : `<span class="pill ${f.status === 'failed' ? 'bad' : 'warn'}">${esc(f.status)}</span>`
+      const status = f.status === 'ok' ? '' : `<span class="pill ${f.status === 'failed' ? 'bad' : 'warn'}">${esc(wordOf(STATUS_WORDS, f.status))}</span>`
       // Where its faces come from (provenance.js): measured, partial, inferred.
       const pv = provenanceOf.get(f.name)
       const prov = pv
@@ -88,23 +139,24 @@ function renderTree(job, data) {
                 : t('partly measured: {backed} % within ±T, {inferred} % no scan', { backed: Math.round(pv.backedPct), inferred: Math.round(pv.inferredPct) }),
           )}</span>`
         : ''
-      const value = f.value !== undefined ? `<span class="fval"><span class="dim small">${esc(f.label)}</span> ${number({ type: 'feature', id: f.id, ...f }, `${f.name} ${f.label}`)}</span>` : ''
+      const label = wordOf(LABEL_WORDS, f.label)
+      const value = f.value !== undefined ? `<span class="fval"><span class="dim small">${esc(label)}</span> ${number({ type: 'feature', id: f.id, ...f }, `${f.name} ${label}`)}</span>` : ''
       const dims = f.dimensions?.length
         ? `<ul class="dims">${f.dimensions
-            .map((d) => `<li><span>${esc(d.label)}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${d.label}`)}</span></li>`)
+            .map((d) => `<li><span>${esc(wordOf(LABEL_WORDS, d.label))}</span><span class="fval">${number({ type: 'dimension', sketch: f.id, ...d, id: d.id }, `${f.name} ${wordOf(LABEL_WORDS, d.label)}`)}</span></li>`)
             .join('')}</ul>`
         : ''
       const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}">${esc(t('Edit the sketch'))}</button></span>` : ''
-      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(KIND_WORDS[f.kind] ? t(KIND_WORDS[f.kind]) : f.kind)}</span>${status}${prov}${value}${draw}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
+      return `<li><div class="feat"><span class="fname">${esc(f.name)}</span><span class="fkind">${esc(wordOf(KIND_WORDS, f.kind))}</span>${status}${prov}${value}${draw}</div>${f.message ? `<div class="msg">${esc(f.message)}</div>` : ''}${dims}</li>`
     })
     .join('')
   const edits = data.edits ?? []
   $('#t-history-wrap').hidden = !edits.length && !data.canRevert
   $('#t-history').innerHTML = edits
     .map((e) => {
-      const when = `<time class="dim">${new Date(e.at).toLocaleString()}</time>`
+      const when = `<time class="dim">${esc(dateTimeText(e.at))}</time>`
       if (!e.instruction) return `<li>${when} — ${esc(e.changes.join('; '))}</li>`
-      const turns = e.usage ? ` · ${tn(e.usage.turns, '{n} turn', '{n} turns')}${e.usage.costKnown && e.usage.cost ? ` · $${e.usage.cost.toFixed(2)}` : ''}` : ''
+      const turns = e.usage ? ` · ${tn(e.usage.turns, '{n} turn', '{n} turns')}${e.usage.costKnown && e.usage.cost ? ` · ${usd(e.usage.cost)}` : ''}` : ''
       return `<li>${when} — ${esc(t('asked “{instruction}”', { instruction: e.instruction }))}: ${esc(e.changes.join('; '))}${e.status !== 'met' ? ` <span class="pill warn">${esc(t('not fully made'))}</span>` : ''} <span class="dim">(${esc(e.model ?? '')}${esc(turns)})</span></li>`
     })
     .join('')

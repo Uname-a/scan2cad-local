@@ -3,6 +3,7 @@
 // window's side.
 
 import { $, api, desktop, detail, esc, level, selected, setDetail, setSelected, state } from './core.js'
+import { dateText } from '../format.js'
 import { language, t, tn } from '../i18n.js'
 import { ask, fail, notify } from '../ui.js'
 import { select } from './detail.js'
@@ -79,7 +80,7 @@ export function renderJobs() {
                 : failureOf(j).title
               : ''
     // When, and with what: three runs of one scan told apart (PLAN UX-4).
-    const meta = [sub, new Date(j.finished ?? j.created).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), madeWith(j)].filter(Boolean).join(' · ')
+    const meta = [sub, dateText(j.finished ?? j.created, { day: 'numeric', month: 'short' }), madeWith(j)].filter(Boolean).join(' · ')
     const thumb = thumbOf(j)
     const picked = chosen?.has(j.id)
     li.innerHTML = `${chosen ? `<input type="checkbox" class="pick" ${picked ? 'checked' : ''} aria-label="${esc(j.name)}">` : ''}<button type="button" class="job${j.id === selected && !chosen ? ' sel' : ''}${picked ? ' picked' : ''}${thumb ? ' thumbed' : ''}" title="${esc(j.name)}" ${j.id === selected ? 'aria-current="true"' : ''}>${thumb ? `<span class="thumb" style="background-image: url(&quot;${esc(thumb)}&quot;)"></span>` : ''}<span class="jn">${esc(j.name)}</span>

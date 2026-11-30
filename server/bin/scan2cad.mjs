@@ -14,7 +14,7 @@
 //   scan2cad cleanup [--days <n>] [--with <kinds>] [--without <kinds>] [--dry-run]
 //
 // Each scan's files land in <out>/<scan name>/, by default a folder beside the
-// scan named "<scan name> CAD". Exit code 0 when every scan came out as a part,
+// scan named "<scan name> CAD", or "… (2)" and on when that one holds files already. Exit code 0 when every scan came out as a part,
 // 1 when one did not, 2 when nothing could run.
 
 import fs from 'node:fs'
@@ -36,7 +36,8 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
   A folder takes every scan in it; a pattern like parts\\*.stl is expanded here.
 
   --out <folder>        where each part's files go: <folder>/<scan name>/
-                        (default: a folder beside each scan, "<scan name> CAD")
+                        (default: a folder beside each scan, "<scan name> CAD");
+                        one that holds files already is left: "… (2)" then
   --tolerance <mm>      hold the part to this, instead of what the app decides
   --units mm|cm|in      the scan's units, when its file does not say
   --broken whole|piece  a broken part: rebuilt whole, or the missing piece alone
@@ -143,6 +144,25 @@ export function expandInputs(inputs) {
     } else throw new Error(`No such file: ${input}`)
   }
   return [...new Set(out.map((f) => path.resolve(f)))]
+}
+
+/**
+ * A folder for a part's files that holds nothing yet: dir when it is not there or empty, else "dir (2)", "dir (3)" …
+ * Another scan of the same name, or an earlier run of this one, keeps its files: never written over without a word
+ * (AUDIT-2026-11-30 J10), as the inbox's results folder (service.js resultsFolder).
+ */
+export function freeFolder(dir) {
+  const busy = (d) => {
+    try {
+      return fs.readdirSync(d).length > 0
+    } catch (err) {
+      // A file of that name, or a folder that cannot be read: not this part's either.
+      return err.code !== 'ENOENT'
+    }
+  }
+  let candidate = dir
+  for (let i = 2; busy(candidate); i++) candidate = `${dir} (${i})`
+  return candidate
 }
 
 /** Where the app writes its control file: its user-data folder, as Electron names it. */
@@ -577,7 +597,8 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       const st = s.job.status
       const ok = ['done', 'target_reached', 'not_done', 'changed'].includes(st) && s.files?.some((f) => /\.step$/i.test(f.name))
       const base = path.basename(j.scan, path.extname(j.scan))
-      const dest = o.out ? path.join(path.resolve(o.out), base) : path.join(path.dirname(j.scan), `${base} CAD`)
+      // A folder that holds nothing yet: another scan's files, or an earlier run's, are left as they are (freeFolder).
+      const dest = s.files?.length ? freeFolder(o.out ? path.join(path.resolve(o.out), base) : path.join(path.dirname(j.scan), `${base} CAD`)) : null
       if (s.files?.length) {
         fs.mkdirSync(dest, { recursive: true })
         for (const f of s.files) fs.writeFileSync(path.join(dest, f.name), await api.get(`/api/jobs/${j.id}/out/${encodeURIComponent(f.name)}`))

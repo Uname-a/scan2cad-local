@@ -9,7 +9,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import zlib from 'node:zlib'
-import { createLlm, postJson, isRetryable, fallbackReason, toOpenAiMessages, toAnthropicMessages, claudeThinking, claudeVersion, cutAtLimit } from '../src/llm.js'
+import { createLlm, postJson, isRetryable, fallbackReason, toOpenAiMessages, toAnthropicMessages, claudeThinking, claudeVersion, cutAtLimit, anthropicUsage, anthropicCost } from '../src/llm.js'
 
 const seen = []
 /** What the stand-in does for a path: { delay, status, body, headers, gzip, sse, hang }. */
@@ -203,4 +203,60 @@ test('L5: an empty answer goes back with a word, to either kind of provider', ()
   // An answer with something in it goes back unchanged, thinking included.
   const kept = [{ type: 'thinking', thinking: 't', signature: 'sig' }, { type: 'text', text: '' }, { type: 'tool_use', id: 'x', name: 'finish', input: {} }]
   assert.equal(toAnthropicMessages([{ role: 'assistant', text: '', toolCalls: [], raw: { anthropicContent: kept } }], false)[0].content, kept)
+})
+
+test('L6: a cancel or a pause asked ends the wait to try a call again, not two minutes later', async () => {
+  // Rate-limited, told to come back in 100 s (held to the 2 minutes the app waits at most).
+  plans.set('/busy/v1/chat/completions', { status: 429, headers: { 'Retry-After': '100' }, body: { error: { message: 'slow down' } } })
+  const llm = createLlm({ provider: 'custom', baseUrl: `${base}/busy/v1`, model: 'm' })
+  const ac = new AbortController()
+  setTimeout(() => ac.abort(), 150)
+  let t0 = Date.now()
+  const cancelled = await llm.chat({ ...req, signal: ac.signal }).catch((e) => e)
+  assert.equal(cancelled.name, 'AbortError')
+  assert.ok(Date.now() - t0 < 5000, `cancelled in ${Date.now() - t0} ms`)
+  assert.equal(fallbackReason(cancelled), null, 'no fallback for a cancel')
+  const pause = new AbortController()
+  setTimeout(() => pause.abort(), 150)
+  t0 = Date.now()
+  const paused = await llm.chat({ ...req, stopWaiting: pause.signal }).catch((e) => e)
+  assert.equal(paused.code, 'wait-stopped')
+  assert.ok(Date.now() - t0 < 5000, `stopped waiting in ${Date.now() - t0} ms`)
+  assert.equal(isRetryable(paused), false)
+  assert.equal(fallbackReason(paused), null, 'a pause is no reason for the fallback model')
+})
+
+/** Usage of an attempt, as usage.iterations gives it. */
+const attempt = (type, model, input, output) => ({ type, model, input_tokens: input, output_tokens: output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation: null })
+
+test('M5: Claude answered by its refusal fallback counts the declined attempt too, each at its own model’s price', async () => {
+  const declined = attempt('message', 'claude-opus-5-5', 20000, 300)
+  const served = attempt('fallback_message', 'claude-opus-5', 20000, 1500)
+  const msg = { model: 'claude-opus-5', usage: { input_tokens: 20000, output_tokens: 1500, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, iterations: [declined, served] } }
+  const u = anthropicUsage(msg, 'claude-opus-5-5')
+  assert.equal(u.input, 40000)
+  assert.equal(u.output, 1800)
+  assert.ok(Math.abs(u.cost - (anthropicCost('claude-opus-5-5', declined) + anthropicCost('claude-opus-5', served))) < 1e-12)
+  assert.ok(u.cost > anthropicCost('claude-opus-5', msg.usage), 'more than the top-level usage alone')
+  // No fallback: the top-level usage, as before.
+  const plain = { model: 'claude-opus-5-5', usage: { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, iterations: [attempt('message', 'claude-opus-5-5', 100, 10)] } }
+  assert.deepEqual(anthropicUsage(plain, 'claude-opus-5-5'), { input: 100, output: 10, cost: anthropicCost('claude-opus-5-5', plain.usage) })
+  // An attempt by a model not in the table: the cost is not known.
+  assert.equal(anthropicUsage({ model: 'claude-x', usage: { ...msg.usage, iterations: [declined, attempt('fallback_message', 'claude-x', 1, 1)] } }, 'claude-opus-5-5').cost, null)
+
+  // Through the SDK's stream: the iterations sent with the message's end are read.
+  plans.set('/claude-fb/v1/messages', {
+    sse: [
+      { type: 'message_start', message: { id: 'msg_2', type: 'message', role: 'assistant', model: 'claude-opus-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 20000, output_tokens: 1 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'answered' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 1500, iterations: [declined, served] } },
+      { type: 'message_stop' },
+    ],
+  })
+  const r = await createLlm({ provider: 'anthropic', apiKey: 'stand-in', baseUrl: `${base}/claude-fb`, model: 'claude-opus-5-5' }).chat(req)
+  assert.equal(r.text, 'answered')
+  assert.equal(r.usage.output, 1800)
+  assert.ok(Math.abs(r.usage.cost - u.cost) < 1e-12)
 })

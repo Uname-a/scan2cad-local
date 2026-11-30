@@ -12,6 +12,12 @@
   --ok-soft: #e9f6ec; --warn-soft: #fbf3e2; --bad-soft: #fdeceb;
   /* Marks in the 3D view and the lists under it. */
   --scan: #c48a00; --inferred: #d9861a; --hint-ignore: #d13b3b; --hint-sym: #8a5cf6; --measure: #d6336c; --piece: #f08a24;
+  /* Contrast (AUDIT-2026-11-30 U14). The inferred amber as small text: 5.1 : 1 on white, 4.8 on the page (the mark
+     itself, 2.85, stays for the view). A box's edge: 3 : 1 on white and on the page (--line is 1.2). The tick on a
+     green step, white here and dark on the dark theme's lighter green (2.5 : 1 in white, 7.4 in dark ink). */
+  --inferred-ink: #a35c00;
+  --field-line: #838d9b;
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E");
   /* Type: five sizes. */
   --fs-xs: 12px; --fs-s: 13px; --fs-m: 14px; --fs-l: 16px; --fs-xl: 20px;
   /* Spacing: 4, 8, 12, 16, 24. */
@@ -31,6 +37,9 @@
     --ok: #3fb950; --warn: #d29922; --bad: #f85149;
     --ok-soft: #12261a; --warn-soft: #2a2312; --bad-soft: #2c1517;
     --scan: #f2c14e; --inferred: #f0a040; --hint-ignore: #ff6b6b; --hint-sym: #a98bff; --measure: #ff6f9c; --piece: #ff9f4a;
+    --inferred-ink: var(--inferred);
+    --field-line: #6b7686;
+    --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%230b1220' stroke-width='2'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
 }
@@ -60,7 +69,7 @@ button.link:hover { text-decoration: underline; }
 .nowrap { white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 6px var(--s2); width: 100%; }
+input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field-line); border-radius: var(--radius-s); padding: 6px var(--s2); width: 100%; }
 textarea { resize: vertical; }
 /* An example in an empty box: read as easily as the small grey text. */
 ::placeholder { color: var(--dim); opacity: 1; }
@@ -216,6 +225,9 @@ body.dragging .drop { border-style: dashed; border-color: var(--accent); backgro
 .choices { display: grid; gap: var(--s2); margin: var(--s3) 0; }
 .choice { display: grid; gap: 2px; text-align: left; padding: 10px var(--s3); }
 .choice b { font-size: var(--fs-m); }
+/* The choice that ticked step 1 (AUDIT-2026-11-30 U12): its border, and a tick beside its name. */
+.choice[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--soft); }
+.choice[aria-pressed="true"] b::after { content: " ✓"; color: var(--ok); }
 
 .empty { max-width: 60ch; margin: 10vh auto 0; text-align: center; }
 .empty p { color: var(--dim); }
@@ -303,7 +315,10 @@ body.live-on #v-note, body.live-on #v-dev-stats, body.live-on .viewer-wrap > .vb
 .sk-rels li { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: 3px 0; } .sk-rels .num { width: 6em; } .sk-rels .fval { display: inline-flex; align-items: center; gap: 6px; }
 .sk-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--s2); }
 .sk-key { font-size: var(--fs-xs); color: var(--dim); } .sk-key i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-left: 6px; }
-.sk-k-within { background: var(--ok); } .sk-k-off { background: var(--bad); } .sk-k-far { background: var(--dim); }
+.sk-k-within { background: var(--ok); } .sk-k-off { background: var(--bad); }
+/* Not of this sketch: dashed, in the key as on the drawing, as --dim is as dark as the green (AUDIT-2026-11-30 U14). */
+.sk-k-far { background: repeating-linear-gradient(90deg, var(--dim) 0 4px, transparent 4px 7px); }
+.sk-far { stroke-dasharray: 4 3; }
 .sk-row { margin-left: auto; display: inline-flex; gap: var(--s2); align-items: center; }
 @media (max-width: 700px) { .sk-body { flex-direction: column; } .sk-side { width: auto; max-height: 38%; border-left: 0; border-top: 1px solid var(--line); } }
 .live { display: flex; align-items: center; gap: 8px; }
@@ -324,7 +339,7 @@ body.live-on #v-note, body.live-on #v-dev-stats, body.live-on .viewer-wrap > .vb
 .run-steps li > span:first-child { display: inline-block; }
 .run-steps li > span:first-child::first-letter { text-transform: uppercase; }
 .run-steps li.done { color: var(--ink); }
-.run-steps li.done::before { border-color: var(--ok); background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") center/12px no-repeat; }
+.run-steps li.done::before { border-color: var(--ok); background: var(--ok) var(--tick) center/12px no-repeat; }
 .run-steps li.now { color: var(--ink); font-weight: 600; }
 .run-steps li.now::before { border-color: var(--accent); border-top-color: transparent; animation: spin 1s linear infinite; }
 .run-steps .took { margin-left: auto; font-size: var(--fs-xs); color: var(--dim); font-weight: normal; font-variant-numeric: tabular-nums; }
@@ -355,8 +370,11 @@ body.live-on #v-note, body.live-on #v-dev-stats, body.live-on .viewer-wrap > .vb
 .v-loading .v-load-shot { width: min(240px, 40vw); aspect-ratio: 1; background: transparent 0 0 / 300% 200% no-repeat; border-radius: var(--radius-s); opacity: .85; }
 .v-loading .v-load-shot:not([style]) { display: none; }
 .v-loading p { margin: 0; }
-.viewer.bg-light { background: #f4f5f7; }
-.viewer.bg-dark { background: #14181d; }
+/* The click marker's colour (viewer.js), the view's own ink: against a background set apart from the app's theme the
+   app's ink was 1.08 : 1 (AUDIT-2026-11-30 U14). */
+.viewer { --view-ink: var(--ink); }
+.viewer.bg-light { background: #f4f5f7; --view-ink: #1b1f24; }
+.viewer.bg-dark { background: #14181d; --view-ink: #e6e9ee; }
 .banner.upload { display: grid; gap: 6px; }
 .banner.upload .progress { height: 4px; }
 .log-tools { display: flex; align-items: center; gap: var(--s2); }
@@ -393,7 +411,8 @@ body.live-on #v-note, body.live-on #v-dev-stats, body.live-on .viewer-wrap > .vb
 .legend-ticks span:last-child { transform: translateX(-100%); }
 .legend-ends { display: flex; justify-content: space-between; gap: var(--s3); }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; border: 1px solid var(--line); }
-.swatch.none { background: rgb(158 163 173); }
+/* No scan: deviation.js SCALE.none, hatched so it is told from the green by more than its colour (AUDIT-2026-11-30 U14). */
+.swatch.none { background: repeating-linear-gradient(45deg, rgb(107 112 122) 0 2px, rgb(170 175 184) 2px 4px); }
 .hints-list, .measure-list { margin: 0; padding-left: 22px; display: grid; gap: 2px; }
 .hints-list li button, .measure-list li button { padding: 0 6px; margin-left: 6px; line-height: 1.4; }
 .hints-list .k-feature::marker { color: var(--accent); }
@@ -415,7 +434,7 @@ body.live-on #v-note, body.live-on #v-dev-stats, body.live-on .viewer-wrap > .vb
 .assume-list { margin: 0; padding-left: 22px; display: grid; gap: 3px; }
 .a-more summary { cursor: pointer; font-size: var(--fs-s); color: var(--dim); }
 .a-more[open] summary { margin-bottom: var(--s1); }
-#a-inferred li::marker { color: var(--inferred); font-weight: 700; }
+#a-inferred li::marker { color: var(--inferred-ink); font-weight: 700; }
 .choice-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .choice-list li { border: 1px solid var(--line); border-radius: var(--radius-s); padding: var(--s2) 10px; display: flex; flex-wrap: wrap; gap: 6px var(--s3); align-items: center; justify-content: space-between; background: var(--panel); }
 .choice-list li.switched { border-color: var(--accent); }
@@ -477,7 +496,7 @@ body.live-on #v-note, body.live-on #v-dev-stats, body.live-on .viewer-wrap > .vb
 .prov { font-size: 11px; border-radius: 10px; padding: 1px 7px; border: 1px solid var(--line); white-space: nowrap; }
 .prov.meas { color: var(--ok); border-color: var(--ok); }
 .prov.part { color: var(--warn); border-color: var(--warn); }
-.prov.inf { color: var(--inferred); border-color: var(--inferred); }
+.prov.inf { color: var(--inferred-ink); border-color: var(--inferred-ink); }
 
 /* ---- Settings ---- */
 dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--panel); color: var(--ink); width: min(720px, 94vw); }
@@ -493,7 +512,12 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .settings section { padding: var(--s2) var(--s4) var(--s3); max-height: 62vh; overflow: auto; }
 .settings header .lang { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; font-size: var(--fs-s); }
 .settings header .lang select { width: auto; }
-.tabs { display: flex; gap: 2px; padding: var(--s1) var(--s3) 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+/* Settings' tabs on one row (AUDIT-2026-11-30 U15): the dialog wide enough for Engineer's ten at 1280 px, and where
+   they still do not fit (a narrow window, longer words) the row scrolls sideways rather than wrapping into two. */
+#settings { width: min(940px, 94vw); }
+.tabs { display: flex; gap: 2px; padding: var(--s1) var(--s3) 0; border-bottom: 1px solid var(--line); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.tabs button { flex: none; white-space: nowrap; padding-inline: 10px; }
+.tabs button:focus-visible { outline-offset: -2px; }
 /* Settings › AI model: how to add the app's MCP server to the person's own AI agent. */
 .agent-setup { border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s2); }
 .agent-setup p { margin: var(--s2) 0 var(--s1); }
@@ -680,3 +704,34 @@ table.cmp td { word-break: break-word; }
 .guide-body h3 { margin: var(--s3) 0 var(--s1); font-size: var(--fs-m, 1rem); }
 .guide-body p, .guide-body li { margin: 0 0 var(--s1); line-height: 1.45; }
 .guide-body ul { padding-left: 1.2em; margin: 0; }
+
+/* ---- A short window (AUDIT-2026-11-30 U15) ----
+   The desktop app's smallest window is 760 × 560: the part's head stuck at the top and the tab row stuck at the foot
+   left about 100 px of the 3D view between them in Engineer. There both scroll with the page, and the view takes the
+   window's height less the header's, so scrolled to, it is seen whole. */
+@media (max-height: 700px) {
+  .d-head { position: static; }
+  .dtabs { position: static; }
+  .viewer { height: max(300px, calc(100vh - 190px)); }
+}
+
+/* ---- Printed (AUDIT-2026-11-30 U15) ----
+   The part's summary and its report, on white: its name and verdict, the figures, the scan's checks, what the model
+   assumed and the pictures, then the report. The toolbar, the list of parts, the 3D view (a canvas prints blank), the
+   tabs, buttons, dialogs and messages are left out. */
+@media print {
+  :root { --bg: #fff; --panel: #fff; --ink: #000; --dim: #444; --line: #bbb; --soft: #fff; color-scheme: light; }
+  html, body { height: auto; background: #fff; color: #000; }
+  .top, .side, .side-shade, #stale-token, #setup, #empty, dialog, .toast, .d-actions, #d-progress, #d-steps, #d-viewer-wrap, .dtabs,
+  #detail .banner.turn, #d-resume, #d-units, #d-route, [data-dpane="ask"], [data-dpane="features"], [data-dpane="sections"], [data-dpane="activity"],
+  button, a.btn, #a-note, #d-summary-empty { display: none !important; }
+  .app { display: block; height: auto; }
+  .pane { overflow: visible; padding: 0; }
+  .d-head { position: static; margin: 0 0 var(--s3); }
+  /* Shown whatever tab is open and whatever the level: the summary, the figures and the report. */
+  #detail [data-dpane="summary"], #detail [data-dpane="report"] { display: grid !important; }
+  #detail #d-stats:not(:empty) { display: grid !important; }
+  #detail [data-dpane="report"]:not(:has(#d-report:empty)) { break-before: page; }
+  .stat, .banner, .card, .images a { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+}

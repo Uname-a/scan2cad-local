@@ -3,6 +3,7 @@
 // with a picture, how each came to be and how well it fits; back to any; any
 // two side by side, in pictures and figures.
 
+import { dateTimeText } from './format.js'
 import { t, tn } from './i18n.js'
 import { ask, notify, fail } from './ui.js'
 import { compareTable } from './choices.js'
@@ -54,7 +55,7 @@ function render() {
       const score = Number.isFinite(v.withinT) ? t('{pct} % within ±{T} mm', { pct: v.withinT, T: v.T }) : ''
       return `<li data-n="${v.n}">
         <img src="${at}/picture?t=${encodeURIComponent(v.finished)}" alt="" loading="lazy">
-        <div><b>${esc(nameOf(v.n))}</b>${same ? ` <span class="pill">${esc(t('the same as now'))}</span>` : ''} <time class="dim small">${esc(new Date(v.finished).toLocaleString())}</time>
+        <div><b>${esc(nameOf(v.n))}</b>${same ? ` <span class="pill">${esc(t('the same as now'))}</span>` : ''} <time class="dim small">${esc(dateTimeText(v.finished))}</time>
           <div class="small">${esc(howWords(v.how))}</div>
           <div class="dim small">${esc(score)}</div>
           <div class="row small">

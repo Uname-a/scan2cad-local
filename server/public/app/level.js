@@ -4,7 +4,7 @@
 import { $, api, detail, state } from './core.js'
 import { syncTools } from '../tools/bar.js'
 import { fail } from '../ui.js'
-import { renderDetailHead } from './detail.js'
+import { renderChecks, renderDetailHead } from './detail.js'
 import { renderJobs } from './parts.js'
 import { setTab } from './settings.js'
 import { syncTabs } from './tabs.js'
@@ -18,7 +18,11 @@ export async function setLevel(next, { save = true } = {}) {
   syncTabs()
   // The badges and lines that say things differently at each level.
   if (state) renderJobs()
-  if (detail) renderDetailHead()
+  if (detail) {
+    renderDetailHead()
+    // A direction in a scan check: an axis in Simple, the engine's vector in Engineer (AUDIT-2026-11-30 U12).
+    renderChecks()
+  }
   // The model's working notes: open for an engineer, folded in Simple (showAssumptions).
   $('#a-more').open = next === 'engineer'
   if (document.querySelector('.tabs button.on')?.matches('.eng') && next === 'simple') setTab('model')

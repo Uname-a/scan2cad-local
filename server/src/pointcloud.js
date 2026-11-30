@@ -84,6 +84,9 @@ function byteStream(src, start, chunk = CHUNK) {
   s.view = new DataView(s.buf.buffer, s.buf.byteOffset, s.buf.byteLength)
   s.need = (k) => {
     if (s.len - s.at >= k) return true
+    // More than the file has left: false at once, before room is made for it. A length read from the file (a PLY
+    // list's count, a PCD's compressed size) asked for gigabytes of a 100-byte file (AUDIT-2026-11-30 S11).
+    if (k > s.len - s.at + Math.max(0, src.size - s.pos)) return false
     s.buf.copy(s.buf, 0, s.at, s.len)
     s.len -= s.at
     s.at = 0
@@ -365,6 +368,8 @@ function pcdHeaderOf(head) {
   const type = h.TYPE ?? []
   const count = h.COUNT ? h.COUNT.map(Number) : fields.map(() => 1)
   if (!n || size.length !== n || type.length !== n || count.length !== n) throw new Error('PCD header: FIELDS, SIZE, TYPE and COUNT do not match')
+  // A field of no bytes would make points from nothing (AUDIT-2026-11-30 S11).
+  if (![...size, ...count].every((v) => Number.isSafeInteger(v) && v >= 1 && v <= 1 << 16)) throw new Error('PCD header: a SIZE or COUNT is not a count')
   const width = Number(h.WIDTH?.[0] ?? 0)
   const height = Number(h.HEIGHT?.[0] ?? 1)
   const points = h.POINTS ? Number(h.POINTS[0]) : width * height
@@ -416,8 +421,14 @@ function readPcd(src, head) {
   const nf = ['normal_x', 'normal_y', 'normal_z'].map(field)
   const withNormals = nf.every(Boolean)
   const want = withNormals ? [...xyz, ...nf] : xyz
-  const pos = new Floats(n)
-  const nrm = withNormals ? new Floats(n) : null
+  // Room made for what the file can hold, not for what its header says (AUDIT-2026-11-30 S11): a 103-byte file asked
+  // for 480 MB. A point as text is three numbers at least, a space or a line's end after each but the last; as binary
+  // its record; compressed, liblzf gives at most 264 bytes for 3 of its own. A file cut short still fails below,
+  // saying where.
+  const left = Math.max(0, src.size - dataStart)
+  const fits = data === 'ascii' ? Math.ceil((left + 1) / 6) : data === 'binary' ? Math.floor(left / stride) : Math.ceil((88 * left + 64) / stride)
+  const pos = new Floats(Math.min(n, fits))
+  const nrm = withNormals ? new Floats(Math.min(n, fits)) : null
   const put = (x, y, z, a, b, c) => {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return
     pos.push(x, y, z)
@@ -463,6 +474,8 @@ function readPcd(src, head) {
       const whole = s.view.getUint32(s.at + 4, true)
       s.at += 8
       if (whole !== stride * n) throw new Error('PCD file: its compressed points are not the size its header says')
+      // More than LZF can make of what is there: refused before room is made for it (AUDIT-2026-11-30 S11).
+      if (whole > 88 * packed + 64) throw new Error('PCD file: its compressed points do not decompress')
       if (!s.need(packed)) throw new Error('PCD file ends partway through its compressed points')
       const raw = lzfDecompress(s.buf.subarray(s.at, s.at + packed), whole)
       const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
@@ -510,8 +523,33 @@ export function readPointCloud(file) {
   } finally {
     src.close()
   }
+  cloud = finiteOnly(cloud)
   if (cloud.count < 100) throw new Error(`${path.basename(file)} has only ${cloud.count} points: not a scan`)
   return cloud
+}
+
+/**
+ * The points whose x, y and z are numbers, whatever the reader (AUDIT-2026-11-30 S11): one NaN or infinite point
+ * made the box, and with it every neighbour search's grid, meaningless. The cloud itself when all are.
+ */
+export function finiteOnly(cloud) {
+  const { positions: p, normals: q, count: n } = cloud
+  let bad = 0
+  for (let i = 0; i < n; i++) if (!(Number.isFinite(p[3 * i]) && Number.isFinite(p[3 * i + 1]) && Number.isFinite(p[3 * i + 2]))) bad++
+  if (!bad) return cloud
+  const m = n - bad
+  const P = new Float32Array(m * 3)
+  const Q = q ? new Float32Array(m * 3) : null
+  let j = 0
+  for (let i = 0; i < n; i++) {
+    if (!(Number.isFinite(p[3 * i]) && Number.isFinite(p[3 * i + 1]) && Number.isFinite(p[3 * i + 2]))) continue
+    for (let a = 0; a < 3; a++) {
+      P[3 * j + a] = p[3 * i + a]
+      if (Q) Q[3 * j + a] = q[3 * i + a]
+    }
+    j++
+  }
+  return { ...cloud, positions: P, normals: Q, count: m }
 }
 
 // ---------------------------------------------------------------- geometry
@@ -583,18 +621,48 @@ export function thin(cloud, maxPoints) {
   }
 }
 
+/**
+ * The box the grid of a neighbour search is sized by: each axis's extent, but no wider than where the bulk of the
+ * points lie (from the 0.5th to the 99.5th percentile of a sample, and a tenth of that again each side). One stray
+ * point far off made the cells so large that all the rest fell in a few, and the search went as the square of the
+ * points (20,000 points: 57 ms became 2 s) (AUDIT-2026-11-30 S11). A cloud with no strays keeps its whole box.
+ */
+export function bulkBounds(positions, n) {
+  const whole = bounds(positions, n)
+  const step = Math.max(1, Math.floor(n / 20000))
+  const min = [...whole.min]
+  const max = [...whole.max]
+  for (let a = 0; a < 3; a++) {
+    const v = []
+    for (let i = 0; i < n; i += step) if (Number.isFinite(positions[i * 3 + a])) v.push(positions[i * 3 + a])
+    if (v.length < 20) continue
+    v.sort((x, y) => x - y)
+    const lo = v[Math.floor(v.length * 0.005)]
+    const hi = v[Math.ceil(v.length * 0.995) - 1]
+    const margin = (hi - lo) * 0.1
+    min[a] = Math.max(min[a], lo - margin)
+    max[a] = Math.min(max[a], hi + margin)
+  }
+  return { min, max, size: max.map((m, a) => Math.max(0, m - min[a])) }
+}
+
 /** The k nearest neighbours of every point, through a uniform grid. Returns Int32Array(n*k), -1 where fewer. */
 export function nearest(positions, n, k) {
-  const b = bounds(positions, n)
+  const b = bulkBounds(positions, n)
   const cell = spacingOf(b, n) * 2
   const dims = b.size.map((s) => Math.max(1, Math.floor(s / cell) + 1))
   const key = (x, y, z) => x + y * dims[0] + z * dims[0] * dims[1]
+  // A point outside the bulk (or not a number) goes in the cell at the grid's edge nearest it.
+  const cellAt = (v, a) => {
+    const c = Math.floor((v - b.min[a]) / cell)
+    return c > 0 ? Math.min(dims[a] - 1, c) : 0
+  }
   const cellOf = new Int32Array(n * 3)
   const counts = new Map()
   for (let i = 0; i < n; i++) {
-    const cx = Math.min(dims[0] - 1, Math.floor((positions[i * 3] - b.min[0]) / cell))
-    const cy = Math.min(dims[1] - 1, Math.floor((positions[i * 3 + 1] - b.min[1]) / cell))
-    const cz = Math.min(dims[2] - 1, Math.floor((positions[i * 3 + 2] - b.min[2]) / cell))
+    const cx = cellAt(positions[i * 3], 0)
+    const cy = cellAt(positions[i * 3 + 1], 1)
+    const cz = cellAt(positions[i * 3 + 2], 2)
     cellOf[i * 3] = cx
     cellOf[i * 3 + 1] = cy
     cellOf[i * 3 + 2] = cz

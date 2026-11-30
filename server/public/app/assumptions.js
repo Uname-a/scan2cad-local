@@ -4,7 +4,7 @@
 // could fairly go the other way, each switched with one click (the change is
 // made by the AI model, as an instruction is); and its other decisions.
 
-import { $, FINISHED, api, detail, esc, level, viewer } from './core.js'
+import { $, FINISHED, api, detail, esc, level, state, viewer } from './core.js'
 import { t, tn } from '../i18n.js'
 import { ask } from '../ui.js'
 import { select } from './detail.js'
@@ -65,7 +65,14 @@ $('#a-choices').onclick = async (e) => {
   const b = e.target.closest('button[data-choice]')
   if (!b || !detail) return
   const back = b.dataset.back === 'true'
-  if (!(await ask(back ? t('Ask the AI model to change it back to how it was built first?') : t('Ask the AI model to rebuild the part with this: {other}?', { other: b.dataset.other })))) return
+  // No AI model set up: said first, with the way to set one up, rather than asked and then refused (AUDIT-2026-11-30 U12).
+  if (!(state?.settings?.pipeline?.useLlm && state.settings.llm?.model)) {
+    if (await ask(t('No AI model is set up yet. Set one up now?'), { ok: t('Set up') })) location.href = '/setup.html?back'
+    return
+  }
+  // The model's words end with their own full stop: taken off before the question's mark ("…run through.?").
+  const other = String(b.dataset.other ?? '').replace(/[\s.。!！]+$/u, '')
+  if (!(await ask(back ? t('Ask the AI model to change it back to how it was built first?') : t('Ask the AI model to rebuild the part with this: {other}?', { other })))) return
   try {
     await api(`/api/jobs/${detail.job.id}/model`, { method: 'POST', body: JSON.stringify({ choice: Number(b.dataset.choice), back }) })
     select(detail.job.id)

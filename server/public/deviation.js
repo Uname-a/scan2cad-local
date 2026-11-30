@@ -8,14 +8,16 @@
 // no scan was near enough to read.
 
 /** The scale's stops, as RGB 0..1. Within tolerance one green, so "in" reads
- *  at a glance; past it, yellow to red outside and cyan to blue inside. */
+ *  at a glance; past it, yellow to red outside and cyan to blue inside. No
+ *  scan a darker grey than the green: the two were as bright as each other,
+ *  one colour to an eye that tells red from green poorly (AUDIT-2026-11-30 U14). */
 export const SCALE = {
   within: [0.18, 0.72, 0.29],
   outNear: [1.0, 0.83, 0.0],
   outFar: [0.86, 0.12, 0.14],
   inNear: [0.25, 0.8, 0.88],
   inFar: [0.12, 0.29, 0.86],
-  none: [0.62, 0.64, 0.68],
+  none: [0.42, 0.44, 0.48],
 }
 
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]

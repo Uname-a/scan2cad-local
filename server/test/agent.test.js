@@ -375,3 +375,66 @@ test('a malformed banana_batch is answered, not the end of the run: calls as JSO
   assert.ok(events.some((e) => e.type === 'tool' && e.name === 'batch(scan_qa, guide_read)'))
   assert.ok(events.some((e) => e.type === 'tool' && e.name === 'batch(?, scan_qa)'))
 })
+
+test('a warning said on the turn of a hand-over is in the fresh context (AUDIT-2026-11-30 L6)', async () => {
+  const engine = fakeEngine()
+  const llm = scriptedLlm([{ calls: [{ id: 'q', name: 'banana', args: { tool: 'scan_qa', arguments: { pad: 'y'.repeat(4000) } } }] }])
+  const chat = llm.chat
+  const asked = []
+  llm.chat = async (req) => {
+    const all = JSON.stringify(req.messages)
+    asked.push({ handover: JSON.stringify(req.messages.at(-1)).includes('Write a handover for yourself'), budget: all.includes('Budget: ') })
+    return chat(req)
+  }
+  await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 14, contextTokens: 8000 })
+  const first = asked.findIndex((a) => a.budget)
+  assert.ok(first >= 0, 'the wrap-up warning was said')
+  assert.equal(asked[first].handover, true, `said on a hand-over's turn: ${JSON.stringify(asked)}`)
+  assert.ok(asked.slice(first + 1).some((a) => !a.handover && a.budget), 'the model then works with it before it')
+})
+
+test('a pause asked while a failed call waits to be tried again stops the run there, its checkpoint saved (AUDIT-2026-11-30 L6)', async () => {
+  const engine = fakeEngine()
+  const stop = new AbortController()
+  const pause = new AbortController()
+  let calls = 0
+  const given = []
+  const llm = {
+    label: 'fake',
+    vision: true,
+    async chat(req) {
+      given.push(req.stopWaiting)
+      calls++
+      if (calls === 1) return { text: '', toolCalls: [{ id: 'a', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }], usage: { input: 1, output: 1, cost: 0 } }
+      // The call failed and waits to be tried again; a pause is asked meanwhile, and llm.js stops the wait.
+      pause.abort()
+      throw Object.assign(new Error('Stopped waiting to try the model again: a pause was asked.'), { code: 'wait-stopped' })
+    },
+  }
+  const ends = []
+  const onTurnEnd = async (u) => {
+    ends.push(u.turns)
+    // As pipeline.js does when pausing: the checkpoint saved, then the run stopped (jobs.js pause.now()).
+    if (pause.signal.aborted) stop.abort()
+  }
+  await assert.rejects(runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 20, signal: stop.signal, onTurnEnd, pauseSignal: () => pause.signal }), (err) => err.code === 'cancelled')
+  assert.equal(given[0], pause.signal, 'the pause signal goes with each call')
+  assert.deepEqual(ends, [1, 1], 'the turn’s end once after the first turn, then once more where the wait stopped')
+  assert.equal(calls, 2)
+
+  // The checkpoint not saved: the call is tried again, now waiting out its retries as before.
+  let n = 0
+  const seen = []
+  const again = {
+    label: 'fake',
+    vision: true,
+    async chat(req) {
+      seen.push(req.stopWaiting)
+      if (++n === 1) throw Object.assign(new Error('Stopped waiting'), { code: 'wait-stopped' })
+      return { text: '', toolCalls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 'ok' } }], usage: { input: 1, output: 1, cost: 0 } }
+    },
+  }
+  const r = await runAgent({ engine, llm: again, job: job(), context: 'Part', maxSteps: 20, onTurnEnd: async () => {}, pauseSignal: () => pause.signal })
+  assert.equal(r.finish.status, 'met')
+  assert.deepEqual(seen, [pause.signal, null])
+})

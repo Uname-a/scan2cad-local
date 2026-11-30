@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The report says what it prints in one voice: the cost in its currency, a moulded part not also called sheet metal (report.js).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { builtMoulded, renderReport } from '../src/report.js'
+
+const base = {
+  name: 'bracket.stl',
+  status: 'done',
+  route: 'agent',
+  tolerance: { T: 0.1, why: "the ideal ±0.1 mm; the scan's scatter (3 σ = 0.02 mm) needs no more; sheet metal, 1.3 mm gauge" },
+  review: { withinT: 88.9 },
+  qa: { rims: 0, sheet: 1.305, notes: ['Sheet metal: two skins 1.31 mm apart over 93 % of the area (p5–p95 1.12–1.53 mm).'] },
+  warnings: [],
+  prep: [],
+}
+
+test('the model’s cost is in dollars, the whole run’s and each model’s (AUDIT-2026-11-30 V12)', () => {
+  const usage = { turns: 64, input: 4750000, output: 60000, cost: 1.3144, costKnown: true, byModel: { a: { turns: 63, input: 1, output: 1, cost: 1.29, costKnown: true }, b: { turns: 1, input: 1, output: 1, cost: 0.0244, costKnown: true } } }
+  const md = renderReport({ ...base, agent: { model: 'a', usage, finish: {} } })
+  assert.match(md, /\| Model use \| 64 turns, 4750000 in \/ 60000 out tokens, \$1\.31 \|/)
+  assert.match(md, /\| — a \| 63 turns, 1 in \/ 1 out tokens, \$1\.29 \|/)
+  assert.match(md, /\| — b \| .*, \$0\.02 \|/)
+  // A cost not known is not printed at all.
+  assert.doesNotMatch(renderReport({ ...base, agent: { model: 'a', usage: { ...usage, costKnown: false, byModel: {} }, finish: {} } }), /\$1\.31/)
+})
+
+test('a part built moulded is not also called sheet metal by the scan check (AUDIT-2026-11-30 R5)', () => {
+  // As the fridge bracket's run had it: the scan check's two skins, the model's moulded part.
+  const r = { ...base, agent: { model: 'm', finish: { archetype: 'injection-moulded bracket', summary: 'A moulded bracket.' } } }
+  assert.equal(builtMoulded(r), true)
+  const md = renderReport(r)
+  assert.doesNotMatch(md, /sheet gauge/)
+  assert.match(md, /\| Tolerance T \| ±0\.1 mm \(.*needs no more; walls 1\.3 mm thick \(built as a moulded part, not sheet metal\)\) \|/)
+  assert.match(md, /- Open rims: 0 · walls 1\.305 mm thick \(built as a moulded part, not sheet metal\)/)
+  assert.match(md, /- Sheet metal: two skins 1\.31 mm apart .* \(built as a moulded part: the two skins are its walls\)/)
+  // The built-in route's moulded shell says the same.
+  assert.equal(builtMoulded({ ...base, profile: { moulded: { wall: 1.3 } } }), true)
+  // A part built as sheet metal, or with nothing said, keeps the scan check's words.
+  for (const archetype of ['bent sheet-metal bracket', 'bracket', undefined]) {
+    const s = { ...base, agent: { model: 'm', finish: { archetype } } }
+    assert.equal(builtMoulded(s), false, String(archetype))
+    const text = renderReport(s)
+    assert.match(text, /sheet gauge 1\.305 mm/)
+    assert.match(text, /needs no more; sheet metal, 1\.3 mm gauge\)/)
+    assert.doesNotMatch(text, /built as a moulded part/)
+  }
+  assert.equal(builtMoulded({ agent: { finish: { archetype: 'die-cast housing' } } }), true)
+  assert.equal(builtMoulded({ agent: { finish: { archetype: 'molded cover' } } }), true)
+})

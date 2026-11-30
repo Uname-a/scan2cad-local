@@ -38,13 +38,13 @@ export class EngineUpdates {
 
   /** At start: the engine chosen, and told how to fall back. */
   start() {
-    this.choice = chooseEngine({ enginesDir: this.enginesDir, bundledDir: this.bundledDir, appVersion: this.appVersion })
+    this.choice = chooseEngine({ enginesDir: this.enginesDir, bundledDir: this.bundledDir, appVersion: this.appVersion, keys: this.keys })
     this.engine.dir = this.choice.dir
     this.engine.onPairFailed = (err) => this.#pairFailed(err)
     this.engine.onPaired = () => this.#paired()
     const c = this.choice
     if (c.which === 'installed') this.log(`Engine: the installed Banana Scan ${c.info.commit.slice(0, 7)} (${c.info.date.slice(0, 10)}${c.info.signed ? '' : ', not signed by the maker'}${c.proven ? '' : ', first start'})`)
-    else if (c.reason && c.reason !== 'none') this.log(`Engine: the installed Banana Scan ${c.passedOver.slice(0, 7)} passed over (${c.reason}); the built-in one runs`)
+    else if (c.reason && c.reason !== 'none') this.log(`Engine: the installed Banana Scan ${c.passedOver.slice(0, 7)} passed over (${c.reason}${c.problem ? `: ${c.problem}` : ''}); the built-in one runs`)
     return c
   }
 
@@ -71,7 +71,7 @@ export class EngineUpdates {
 
   /** What Settings → Updates shows. */
   view() {
-    const c = this.choice ?? chooseEngine({ enginesDir: this.enginesDir, bundledDir: this.bundledDir, appVersion: this.appVersion })
+    const c = this.choice ?? chooseEngine({ enginesDir: this.enginesDir, bundledDir: this.bundledDir, appVersion: this.appVersion, keys: this.keys })
     const bundled = this.bundledInfo()
     const info = c.which === 'bundled' ? bundled : c.info
     const pending = this.status === 'idle' ? null : (this.pending ?? null)
@@ -140,7 +140,7 @@ export class EngineUpdates {
   async #switch() {
     this.#set({ status: 'switching' })
     const was = this.choice
-    const next = chooseEngine({ enginesDir: this.enginesDir, bundledDir: this.bundledDir, appVersion: this.appVersion })
+    const next = chooseEngine({ enginesDir: this.enginesDir, bundledDir: this.bundledDir, appVersion: this.appVersion, keys: this.keys })
     const restart = Boolean(this.engine.client) || this.wantRunning()
     try {
       if (next.dir !== was?.dir) {
@@ -178,7 +178,7 @@ export class EngineUpdates {
     if (c?.which !== 'installed' || c.proven) return null
     const commit = c.info.commit
     markFailed(this.enginesDir, commit, err?.message)
-    this.choice = chooseEngine({ enginesDir: this.enginesDir, bundledDir: this.bundledDir, appVersion: this.appVersion })
+    this.choice = chooseEngine({ enginesDir: this.enginesDir, bundledDir: this.bundledDir, appVersion: this.appVersion, keys: this.keys })
     this.log(`Engine: Banana Scan ${commit.slice(0, 7)} did not start (${err?.message}); back to the ${this.choice.which} one ${this.choice.info?.commit?.slice(0, 7) ?? ''}`.trim())
     this.last = { kind: 'fell-back', commit, error: String(err?.message ?? err), to: this.choice.which }
     this.onChange(this.view())

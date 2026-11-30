@@ -36,9 +36,10 @@ test('snapped within T, snapped past T, could be snapped, and nothing near', () 
   const d = judge({ built: 7.73, measured: 7.73, side: 'bore' }, T)
   assert.equal(d.snapped, false)
   assert.match(d.verdict, /kept as built, Ø7\.73: no standard within ±0\.1 mm of the scan/)
-  const e = judge({ built: 7.5, measured: 7.52, side: 'bore' }, T)
+  // Ø9.5, not Ø7.5: 7.54 is a 1/4" screw's loose ASME clearance (19/64"), a standard within ±T (AUDIT-2026-11-30 V13).
+  const e = judge({ built: 9.5, measured: 9.52, side: 'bore' }, T)
   assert.equal(e.snapped, true)
-  assert.match(e.verdict, /a round size, Ø7\.5/)
+  assert.match(e.verdict, /a round size, Ø9\.5/)
   assert.match(judge({ built: 3.4, measured: null, side: 'bore' }, T).verdict, /^snapped to Ø3\.4$/, 'no scan near it: no distance given')
 })
 
@@ -114,4 +115,19 @@ test('standard sizes read from the engine, and the report’s table', async () =
   assert.match(md, /## Standard sizes/)
   assert.match(md, /1 is at a standard or round size, and 1 of them lies further than ±0\.1 mm from the scan: check it\./)
   assert.match(md, /\| bore \(Hole\) \| 3\.4 \| 3\.7 \| Ø3\.4: M3 clearance, medium \(ISO 273\) \| snapped to Ø3\.4, 0\.3 mm off the scan: past ±0\.1 mm — check it \|/)
+})
+
+test('ASME B18.2.8 clearance holes as the standard gives them, close, normal and loose (AUDIT-2026-11-30 V13)', async () => {
+  const { BORES } = await import('../src/standards.js')
+  const asme = (s, fit) => BORES.find((b) => b.label === `${s} clearance, ${fit} (ASME)`)?.d
+  // Machinery's Handbook 31st ed., Table 1a, from ANSI/ASME B18.2.8-1999 (R2017): the smallest hole, its drill, in inches.
+  const table = { '#2': [0.094, 0.102, 0.116], '#6': [0.154, 0.17, 0.185], '#10': [0.206, 0.221, 0.238], '1/4"': [0.266, 0.281, 0.297], '1/2"': [0.531, 0.562, 0.609], '1"': [1.031, 1.094, 1.156] }
+  for (const [s, inches] of Object.entries(table)) {
+    assert.deepEqual(['close', 'normal', 'loose'].map((fit) => asme(s, fit)), inches.map((x) => Number((x * 25.4).toFixed(2))), s)
+  }
+  // Each size's holes widen close to normal to loose.
+  for (const s of ['#2', '#4', '#6', '#8', '#10', '1/4"', '5/16"', '3/8"', '1/2"', '5/8"', '3/4"', '7/8"', '1"']) assert.ok(asme(s, 'close') < asme(s, 'normal') && asme(s, 'normal') < asme(s, 'loose'), s)
+  // A 9/32" (7.14 mm) hole is a 1/4" screw's normal clearance, no longer its 17/64" close one.
+  assert.equal(nearestStandard(7.14, 'bore').label, '1/4" clearance, normal (ASME)')
+  assert.equal(nearestStandard(6.76, 'bore').label, '1/4" clearance, close (ASME)')
 })

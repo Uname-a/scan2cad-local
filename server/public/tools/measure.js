@@ -5,6 +5,7 @@
 
 import { $, api, detail, esc, viewer } from '../app/core.js'
 import { select } from '../app/detail.js'
+import { num } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
 import { POINTS, measure } from '../measure.js'
 import { fail } from '../ui.js'
@@ -84,7 +85,7 @@ export function showCalipers(job) {
   if (!can) $('#m-cal').hidden = true
   $('#m-cal-list').hidden = !list.length
   $('#m-cal-list').innerHTML = list
-    .map((c) => `<li>${esc(t(CAL_WORDS[c.what] ?? CAL_WORDS.distance))}: ${esc(t('{scan} mm on the scan, calipers {true} mm', { scan: c.measured.toFixed(2), true: c.true }))}<button type="button" class="ghost" data-caliper="${esc(c.id)}" aria-label="${esc(t('Remove this caliper reading'))}">×</button></li>`)
+    .map((c) => `<li>${esc(t(CAL_WORDS[c.what] ?? CAL_WORDS.distance))}: ${esc(t('{scan} mm on the scan, calipers {true} mm', { scan: num(c.measured, 2), true: num(c.true) }))}<button type="button" class="ghost" data-caliper="${esc(c.id)}" aria-label="${esc(t('Remove this caliper reading'))}">×</button></li>`)
     .join('')
   $('#m-cal-run').hidden = !can || !job.calipersChanged
   const s = job?.result?.scaled
@@ -92,7 +93,7 @@ export function showCalipers(job) {
     $('#m-note').textContent = job.calipersChanged
       ? t('Changed since this part was built: build again to use the readings.')
       : s
-        ? t('This part was scaled ×{k} from the calipers.', { k: Number(s.factor).toFixed(5) })
+        ? t('This part was scaled ×{k} from the calipers.', { k: num(s.factor, 5) })
         : t('Measure a length on the scan, then type what calipers read on the real part: the scan is scaled to it.')
   }
 }

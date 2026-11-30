@@ -26,8 +26,9 @@ const ok = (r) => {
 test('a relative path goes to the engine absolute, from the job’s input/; an absolute one in the job as it is', () => {
   assert.deepEqual(ok(confineCall('project_save', { path: 'sub/p.bananascan' }, dir, save)), { path: path.join(input, 'sub', 'p.bananascan') })
   assert.deepEqual(ok(confineCall('project_save', { path: './p.bananascan' }, dir, save)), { path: path.join(input, 'p.bananascan') })
-  const inOut = path.join(dir, 'out', 'p.bananascan')
-  assert.deepEqual(ok(confineCall('project_save', { path: inOut }, dir, save)), { path: inOut })
+  const inInput = path.join(input, 'work', 'p.bananascan')
+  assert.deepEqual(ok(confineCall('project_save', { path: inInput }, dir, save)), { path: inInput })
+  assert.deepEqual(ok(confineCall('project_save', { path: input }, dir, save)), { path: input })
   // A folder stays one: the engine names the file in it.
   assert.equal(ok(confineCall('project_save', { path: 'sub/' }, dir, save)).path, path.join(input, 'sub') + path.sep)
   assert.deepEqual(ok(confineCall('project_save', { path: '' }, dir, save)), {}, 'empty is not given')
@@ -46,7 +47,15 @@ test('no path, relative or absolute, reaches outside the job', () => {
     held('a $file', 'scan_query', { points: { deep: [{ $file: p }] } })
     held('saveTo', 'project_save', { path: 'x.bananascan', saveTo: p }, save)
   }
-  if (process.platform === 'win32') assert.ok(confineCall('project_save', { path: path.join(dir.toUpperCase(), 'p.step') }, dir, save).args, 'the same folder in other letters')
+  if (process.platform === 'win32') assert.ok(confineCall('project_save', { path: path.join(input.toUpperCase(), 'p.step') }, dir, save).args, 'the same folder in other letters')
+})
+
+test('the rest of the job folder is the app’s: its record, checkpoint, transcript and out/ are out of reach (AUDIT-2026-11-30 S12)', () => {
+  for (const p of [path.join(dir, 'job.json'), path.join(dir, 'checkpoint.bananascan'), path.join(dir, 'agent', 'transcript.jsonl'), path.join(dir, 'out', 'part.step'), dir, '../job.json', '../out/part.step', `${input}x${path.sep}p.step`]) {
+    assert.match(confineCall('project_save', { path: p }, dir, save).refused ?? `let through: ${p}`, /input folder .*outside it/, p)
+    assert.match(confineCall('bananascan_read', { path: p }, dir, read).refused ?? `let through: ${p}`, /outside it/, p)
+    assert.match(confineCall('scan_query', { points: { $file: p } }, dir).refused ?? `let through: ${p}`, /outside it/, p)
+  }
 })
 
 test('what the engine would turn into a path unseen is refused: a list, a $file in its place or of the whole call, __proto__', () => {

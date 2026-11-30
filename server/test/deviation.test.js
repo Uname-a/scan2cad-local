@@ -67,6 +67,13 @@ test('the colour scale: green within tolerance, warm outside, cool inside, grey 
   assert.deepEqual(colourOf(NaN, 0.2, 1), SCALE.none)
 })
 
+test('no scan reads apart from within tolerance by its brightness too, not by its hue alone (AUDIT-2026-11-30 U14)', () => {
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  const luminance = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+  const [a, b] = [luminance(SCALE.within), luminance(SCALE.none)].sort((x, y) => y - x)
+  assert.ok((a + 0.05) / (b + 0.05) >= 1.8, `contrast ${((a + 0.05) / (b + 0.05)).toFixed(2)} : 1`)
+})
+
 test('a reading near a point is found, an unread place says NaN', () => {
   // Readings on a 0.5 mm grid in the plane z = 0: d = x / 10, none past x = 5.
   const rows = []

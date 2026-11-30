@@ -32,6 +32,21 @@ test('a batch file through cmd, its arguments quoted; a PowerShell script throug
   assert.deepEqual(commandFor('/usr/local/bin/post', ['x'], { platform: 'linux' }), { file: '/usr/local/bin/post', args: ['x'], options: {} })
 })
 
+test('a batch file never gets a % or a line break on its command line: the name stays in SCAN2CAD_NAME (AUDIT-2026-11-30 S10)', () => {
+  const at = { platform: 'win32', comspec: 'cmd.exe' }
+  const evil = 'x%CMDCMDLINE:~0,1% & calc & %CMDCMDLINE:~0,1%.stl'
+  const c = commandFor('C:\\t\\post.bat', ['C:\\jobs\\J1\\out', 'J1', 'done', evil], at)
+  assert.equal(c.args[3], '""C:\\t\\post.bat" "C:\\jobs\\J1\\out" "J1" "done" """')
+  assert.ok(!c.args[3].includes('%') && !c.args[3].includes('calc'))
+  assert.equal(commandFor('C:\\t\\post.cmd', ['out', 'J1', 'done', 'a\r\nb.stl'], at).args[3], '""C:\\t\\post.cmd" "out" "J1" "done" """')
+  // Its place kept, so %4 is still the name's place; the name itself in the environment, which cmd does not expand twice.
+  const run = runFor({ id: 'J1', name: evil, status: 'done', finished: 't' }, new Map(), '/jobs')
+  assert.equal(run.env.SCAN2CAD_NAME, evil)
+  // A program in a folder with % in its name is the person's own pick: kept. PowerShell and the rest get the name as it is.
+  assert.match(commandFor('C:\\50%\\post.cmd', ['x'], at).args[3], /^""C:\\50%\\post\.cmd" "x""$/)
+  assert.equal(commandFor('C:\\t\\p.ps1', [evil], at).args.at(-1), evil)
+})
+
 test('once per finish: a part finished, then changed, runs twice; running or failed, never', () => {
   const told = new Map()
   const j = { id: 'J1', name: 'bracket.stl', status: 'done', finished: 't1' }

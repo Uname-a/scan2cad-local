@@ -53,6 +53,9 @@ export function outputBase(pattern, job, fallback) {
     .replace(/[_\-.]{2,}/g, (run) => run[0])
     .replace(/^[_\-.]+|[_\-.]+$/g, '')
     .slice(0, 100)
+    // Never a name Windows keeps for a device, whatever follows its first dot: "nul" from {name}_{preset} with no
+    // preset would be written as nul.step (AUDIT-2026-11-30 S15). The same _ as the part's own name gets.
+    .replace(/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?=\.|$)/i, '$1_')
   return out || fallback
 }
 

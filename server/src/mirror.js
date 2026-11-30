@@ -211,9 +211,17 @@ export async function wholeByMirror({ tryCall, body, scan, T, withinT, score, lo
     log(`Not made whole: no plane the part is the mirror of itself across makes up a missing piece and matches the scan of that side (${tried.map(words).join('; ')})`)
     return null
   }
+  // The build meant to stay between checkpoints too: a cut that stood without its mirror was left on the part, half of
+  // it gone, when the mirror failed (AUDIT-2026-11-30 V14).
+  const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+  if (!mark) return null
   const ok = await build(best.plane, best.keep)
   const now = ok ? await score() : -1
-  if (now < 0) return null
+  if (now < 0) {
+    await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    log(`Not made whole: the mirror across ${words(best)} would not build again; the part left as it was`)
+    return null
+  }
   const axis = AXES[best.plane.i]
   log(`Made whole: the ${sideWords(axis, best.keep)} side kept and mirrored across ${words(best)} (the rest is the break); the part ${now}% within ±${T} mm, ${withinT}% as scanned with its break`)
   return { axis, keep: best.keep, at: best.plane.point[best.plane.i], withinT: now, gain: Math.round(best.gain * 100) / 100, matched: r1(best.matched) }

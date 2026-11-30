@@ -3,6 +3,7 @@
 // saved with the rest of the settings; "Clean up now" applies the rules as they stand in the form, after saying what goes.
 
 import { $, api, esc, state } from './core.js'
+import { dateText, num } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { ask, fail } from '../ui.js'
 import { select } from './detail.js'
@@ -23,7 +24,7 @@ export function cleanupRules() {
   const days = Math.round(Number($('#c-days').value))
   return { enabled: $('#c-enabled').checked, days: days >= 1 ? Math.min(days, 3650) : 30, ...Object.fromEntries(CLEAN_KINDS.map((k) => [k, $(`#c-${k}`).checked])) }
 }
-const bytesText = (n) => (!n ? '—' : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : fmtSize(n))
+const bytesText = (n) => (!n ? '—' : n >= 1e9 ? `${num(n / 1e9, 1)} GB` : fmtSize(n))
 export async function loadStorage() {
   $('#st-sum').textContent = t('Adding up…')
   try {
@@ -57,7 +58,7 @@ function renderStorage() {
       s.jobs
         .map(
           (j) =>
-            `<tr><td class="nm"><button type="button" class="link" data-st-job="${esc(j.id)}" title="${esc(j.name)}">${esc(j.name)}</button></td><td class="nowrap">${j.ended ? esc(new Date(j.ended).toLocaleDateString()) : '—'}</td><td class="num">${bytesText(j.bytes)}</td><td class="num ${old(j) ? '' : 'dim'}">${bytesText(working(j))}</td></tr>`,
+            `<tr><td class="nm"><button type="button" class="link" data-st-job="${esc(j.id)}" title="${esc(j.name)}">${esc(j.name)}</button></td><td class="nowrap">${j.ended ? esc(dateText(j.ended)) : '—'}</td><td class="num">${bytesText(j.bytes)}</td><td class="num ${old(j) ? '' : 'dim'}">${bytesText(working(j))}</td></tr>`,
         )
         .join('')
     : `<tr><td class="dim">${esc(t('No parts yet.'))}</td></tr>`

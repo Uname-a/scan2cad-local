@@ -20,6 +20,8 @@ export const THREAD_FACES = 12
 const THREAD_RADII = [0.6, 16]
 
 const r2 = (v) => Math.round(v * 100) / 100
+// A direction to six places: to two, a pattern at an angle was built 0.48° off, 0.17 mm over 20 mm (AUDIT-2026-11-30 V12).
+const r6 = (v) => Math.round(v * 1e6) / 1e6 + 0
 
 /**
  * A chamfer's distance as built: the standard size the reading names (to the
@@ -312,7 +314,7 @@ export function holePatterns(holes, { tol = 0.2 } = {}) {
       const even = (2 * Math.PI) / ang.length
       if (steps.every((s) => Math.abs(s - even) * rMean <= tol)) {
         for (const k of group) used.add(k)
-        out.push({ kind: 'circular', count: group.length, diameter: dia, pcd: r2(2 * rMean), center: o.map(r2), dir: da.map(r2), members: group })
+        out.push({ kind: 'circular', count: group.length, diameter: dia, pcd: r2(2 * rMean), center: o.map(r2), dir: da.map(r6), members: group })
         continue
       }
     }
@@ -323,7 +325,7 @@ export function holePatterns(holes, { tol = 0.2 } = {}) {
       const g = pattern2d(flat.map((p) => [dot(p, gu), dot(p, gv)]), tol)
       if (g?.kind === 'grid') {
         for (const k of group) used.add(k)
-        out.push({ kind: 'grid', count: group.length, diameter: dia, cols: g.cols, rows: g.rows, pitch: r2(g.pitch), pitch2: r2(g.pitch2), dir: da.map(r2), members: group })
+        out.push({ kind: 'grid', count: group.length, diameter: dia, cols: g.cols, rows: g.rows, pitch: r2(g.pitch), pitch2: r2(g.pitch2), dir: da.map(r6), members: group })
         continue
       }
     }
@@ -337,7 +339,7 @@ export function holePatterns(holes, { tol = 0.2 } = {}) {
     const pitch = gaps.reduce((s, g) => s + g, 0) / gaps.length
     if (pitch > tol && gaps.every((g) => Math.abs(g - pitch) <= tol)) {
       for (const k of group) used.add(k)
-      out.push({ kind: 'linear', count: group.length, diameter: dia, pitch: r2(pitch), dir: da.map(r2), along: along.map(r2), members: group })
+      out.push({ kind: 'linear', count: group.length, diameter: dia, pitch: r2(pitch), dir: da.map(r6), along: along.map(r6), members: group })
     }
   }
   return out

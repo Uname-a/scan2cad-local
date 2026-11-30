@@ -14,6 +14,22 @@ test('the cap is 1.5× the run’s T', () => {
   assert.equal(looserCap(0.12), 0.18)
 })
 
+test('the cap is rounded down, never past 1.5× T (AUDIT-2026-11-30 V12)', () => {
+  // Rounded to the nearest these were 0.08 (1.6×) and 0.38 (1.52×).
+  assert.equal(looserCap(0.05), 0.07)
+  assert.equal(looserCap(0.25), 0.37)
+  assert.equal(looserCap(0.33), 0.49)
+  assert.equal(looserCap(0.2), 0.3)
+  // A T too fine for two places to loosen it at all: three.
+  assert.equal(looserCap(0.01), 0.015)
+  for (let k = 1; k <= 300; k++) {
+    const T = k / 100
+    const cap = looserCap(T)
+    assert.ok(cap <= T * LOOSER_FACTOR + 1e-9 && cap > T, `±${T} mm capped at ±${cap} mm`)
+  }
+  assert.deepEqual(looserTolerance({ T: 0.05, modelT: 0.1, stl: closed }), { T: 0.07, cut: true })
+})
+
 test('a model T no looser than the run’s says nothing', () => {
   assert.equal(looserTolerance({ T: 0.1, modelT: 0.1, stl: closed }), null)
   assert.equal(looserTolerance({ T: 0.1, modelT: 0.05, stl: open }), null)

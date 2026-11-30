@@ -91,7 +91,7 @@ test('a piece moved from the engine\'s sheet to the view\'s axes: a mirrored she
   const arc = move({ kind: 'arc', center: [0, 0], radius: 1, start: 0, sweep: Math.PI / 2 })
   const ends = piecePoints(arc)
   assert.deepEqual(ends[0].map((x) => Number(x.toFixed(9))), [0, 1]) // +z in the view
-  assert.deepEqual(ends.at(-1).map((x) => Number(x.toFixed(9))), [1, 0]) // +x in the view
+  assert.deepEqual(ends.at(-1).map((x) => Number(x.toFixed(9)) + 0), [1, 0]) // +x in the view (+ 0: a hair below zero reads −0)
 })
 
 // A 40 × 20 plate with a Ø6 hole, cut across Z: the outline to cut from sheet (ROADMAP D4).
@@ -119,5 +119,32 @@ test('the outline to cut: the section across the thinnest way, outline and openi
   // An outline that changes through the part is said: not a profile cut straight through.
   assert.equal(cutterSection([plate(25, 40), plate(50), plate(75, 30)], bounds).flat, false)
   assert.equal(cutterSection([], bounds), null)
-  assert.ok(Math.abs(chainArea(plate(50).part[1]) - Math.PI * 9) < 0.2) // a 38-sided polygon round the circle
+  assert.ok(Math.abs(chainArea(plate(50).part[1]) - Math.PI * 9) < 0.05) // an 87-sided polygon round the circle
+})
+
+test('a small round drawn close to its arc: no chord more than CHORD_SAG inside it (AUDIT-2026-11-30 V12)', async () => {
+  const { CHORD_SAG } = await import('../src/sections.js')
+  // By the coarser of 1° and 0.5 mm an R1 circle was 13 chords, 0.029 mm inside it at their middles; an R3 one 0.010 mm.
+  for (const radius of [0.5, 1, 3, 40, 400]) {
+    for (const sweep of [Math.PI / 2, 2 * Math.PI]) {
+      const pts = piecePoints({ kind: 'arc', center: [0, 0], radius, start: 0.2, sweep })
+      for (let i = 1; i < pts.length; i++) {
+        const m = [(pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2]
+        assert.ok(radius - Math.hypot(...m) <= CHORD_SAG + 1e-9, `R${radius}: a chord ${radius - Math.hypot(...m)} mm inside`)
+      }
+      assert.ok(pts.length <= 4097)
+    }
+  }
+  // A scan point on an R1 round, where the 13 chords strayed most, reads on it, not 0.029 mm off.
+  const round = [{ closed: true, pieces: [{ kind: 'circle', center: [0, 0], radius: 1 }] }]
+  const d = signedDistances([[Math.cos(Math.PI / 13), Math.sin(Math.PI / 13)]], chainPolygons(round))
+  assert.ok(Math.abs(d[0]) <= CHORD_SAG, `${d[0]} mm`)
+})
+
+test('a section of open chains alone has no outline to cut: none, never "-1 openings" (AUDIT-2026-11-30 V12)', () => {
+  const open = (level) => ({ plane: 'XY', level, part: [{ closed: false, pieces: [{ kind: 'line', a: [0, 0], b: [40, 0] }] }] })
+  const bounds = { min: [0, 0, 0], max: [40, 20, 3] }
+  assert.equal(cutterSection([open(25), open(50), open(75)], bounds), null)
+  // Even handed one, the DXF says no openings.
+  assert.equal(cutterDxf(open(50)).openings, 0)
 })

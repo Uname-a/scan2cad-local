@@ -4,6 +4,7 @@
 import { $, api, desktop, detail, esc, setState, state } from './core.js'
 import { fillSettings as fillChoices, settingsPatch } from '../choices.js'
 import { FRONTIER, frontierFirst, frontierOf } from '../frontier.js'
+import { num, usd } from '../format.js'
 import { LANGUAGES, pickLanguage, t, tn } from '../i18n.js'
 import { MOUSE_STYLES, styleName } from '../navstyles.js'
 import { loadPrinters } from '../printers.js'
@@ -185,13 +186,38 @@ export function setTab(tab) {
   document.querySelectorAll('.tabs button').forEach((b) => {
     b.classList.toggle('on', b.dataset.tab === tab)
     b.setAttribute('aria-selected', String(b.dataset.tab === tab))
+    // One tab in the Tab order, the one open; the arrows move between them (below).
+    b.tabIndex = b.dataset.tab === tab ? 0 : -1
+    if (b.dataset.tab === tab) b.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   })
   document.querySelectorAll('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab))
   if (tab === 'storage') loadStorage()
   if (tab === 'printers') loadPrinters()
   if (tab === 'updates') loadUpdates()
 }
-document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)))
+document.querySelectorAll('.tabs button').forEach((b) => {
+  b.onclick = () => setTab(b.dataset.tab)
+  // Each tab names its pane and the pane its tab, as a tab list does.
+  const pane = document.querySelector(`[data-pane="${b.dataset.tab}"]`)
+  b.id = `s-tab-${b.dataset.tab}`
+  if (pane) {
+    pane.id = `s-pane-${b.dataset.tab}`
+    b.setAttribute('aria-controls', pane.id)
+    pane.setAttribute('aria-labelledby', b.id)
+  }
+})
+// Settings' tabs as the WAI-ARIA tabs pattern has them (AUDIT-2026-11-30 U14): left and right go to the tab before or
+// after, round at the ends, Home and End to the first and last; the tab reached opens. Tabs Simple hides are passed by.
+$('.tabs').addEventListener('keydown', (e) => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  const shown = [...document.querySelectorAll('.tabs button')].filter((b) => b.getClientRects().length)
+  if (!shown.length) return
+  const i = shown.findIndex((b) => b.getAttribute('aria-selected') === 'true')
+  const next = e.key === 'Home' ? shown[0] : e.key === 'End' ? shown.at(-1) : shown[(i + (e.key === 'ArrowRight' ? 1 : shown.length - 1)) % shown.length]
+  e.preventDefault()
+  setTab(next.dataset.tab)
+  next.focus()
+})
 $('#s-provider').onchange = showProviderFields
 $('#btn-settings').onclick = () => openSettings()
 
@@ -320,7 +346,7 @@ async function confirmInboxScans(patch) {
   if (!n) return
   const model = c?.model || t('the model')
   const paid = c && !['none', 'local'].includes(c.part.basis)
-  const cost = !paid ? t('Built now, they run one after another.') : c.part.usd != null ? t('Built now, they would cost about {cost} with {model}.', { cost: `$${(c.part.usd * n).toFixed(2)}`, model }) : t('Built now, each would be a paid run with {model}, its cost not known.', { model })
+  const cost = !paid ? t('Built now, they run one after another.') : c.part.usd != null ? t('Built now, they would cost about {cost} with {model}.', { cost: usd(c.part.usd * n), model }) : t('Built now, each would be a paid run with {model}, its cost not known.', { model })
   const all = await ask(`${tn(n, 'The inbox folder already holds {n} scan.', 'The inbox folder already holds {n} scans.')} ${cost} ${t('Build them now, or only the scans saved there from now on?')}`, {
     ok: tn(n, 'Build it now', 'Build all {n} now'),
     cancel: t('Only new scans'),
@@ -329,7 +355,32 @@ async function confirmInboxScans(patch) {
   if (!all) patch.inboxFromNow = true
 }
 
+/**
+ * A number in Settings the service would not keep as typed: below its box's least, above its most, or not a number.
+ * The service puts such a number back to its default or its limit without a word, and Settings said "Saved" over it
+ * (AUDIT-2026-11-30 U9). Its tab opened and the box focused; the words for it, or null when every number will do.
+ * A box in a part switched off (inert) or hidden is not sent as typed, so not asked about.
+ */
+function refusedNumber() {
+  for (const el of dlg.querySelectorAll('input[type="number"]')) {
+    if (el.closest('[inert]') || el.closest('[hidden]:not([data-pane])')) continue
+    const v = el.validity
+    // A step off the box's own (spend 0.3 in steps of 0.5) is kept as typed: only the range and the number itself count.
+    if (!(v.rangeUnderflow || v.rangeOverflow || v.badInput)) continue
+    const pane = el.closest('[data-pane]')
+    if (pane) setTab(pane.dataset.pane)
+    el.focus()
+    const label = el.labels?.[0]
+    const field = label ? [...label.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(' ').trim().replace(/[\s,:]+$/, '') : el.id
+    const vars = { field, min: num(el.min), max: num(el.max) }
+    return el.max !== '' ? t('Not saved: {field} takes a number from {min} to {max}.', vars) : t('Not saved: {field} takes a number of {min} or more.', vars)
+  }
+  return null
+}
+
 async function saveSettings() {
+  const refused = refusedNumber()
+  if (refused) throw new Error(refused)
   const patch = collectSettings()
   const relang = patch.ui.language !== (state.settings.ui?.language ?? 'auto')
   // The own-agent default changed: the next scan's box follows it now, not on the next start.
@@ -386,7 +437,7 @@ const pickers = {}
 function makePicker(prefix) {
   const p = { models: [], input: $(`#${prefix}-model`), box: $(`#${prefix}-picker`), filter: $(`#${prefix}-models-filter`), list: $(`#${prefix}-models`), note: $(`#${prefix}-models-note`) }
   const option = (m) => {
-    const extra = [m.vision ? t('images') : '', m.context ? `${Math.round(m.context / 1000)}k` : '', m.price && Number.isFinite(m.price.input) ? t('${input}/${output} per M', { input: m.price.input.toFixed(2), output: m.price.output.toFixed(2) }) : ''].filter(Boolean).join(' · ')
+    const extra = [m.vision ? t('images') : '', m.context ? `${num(Math.round(m.context / 1000))}k` : '', m.price && Number.isFinite(m.price.input) ? t('${input}/${output} per M', { input: num(m.price.input, 2), output: num(m.price.output, 2) }) : ''].filter(Boolean).join(' · ')
     return `<option value="${esc(m.id)}"${m.id === p.input.value.trim() ? ' selected' : ''}>${esc(m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id)}${extra ? ` (${esc(extra)})` : ''}</option>`
   }
   p.render = () => {

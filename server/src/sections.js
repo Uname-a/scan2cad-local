@@ -35,13 +35,23 @@ function whole(json) {
   }
 }
 
-/** A piece's points along it, [u, v] on the sheet: lines by their ends, curves every ~1° or 0.5 mm. */
+/** How far a chord between two of a curve's points may stray from the curve, mm. */
+export const CHORD_SAG = 0.002
+
+/**
+ * A piece's points along it, [u, v] on the sheet: lines by their ends, curves close enough that no chord between two
+ * points strays more than CHORD_SAG from the curve. The coarser of two rules (every 1° or 0.5 mm) left a small round
+ * 0.02 to 0.04 mm inside its own arc, and every reading near it off by that (AUDIT-2026-11-30 V12).
+ */
 export function piecePoints(p) {
   if (p.kind === 'line') return [p.a, p.b]
   if (p.kind === 'circle' || p.kind === 'arc') {
     const start = p.kind === 'circle' ? 0 : p.start
     const sweep = p.kind === 'circle' ? 2 * Math.PI : p.sweep
-    const n = Math.max(12, Math.min(360, Math.ceil((Math.abs(sweep) * p.radius) / 0.5), Math.ceil(Math.abs(sweep) / (Math.PI / 180))))
+    // The angle a chord may span: r (1 − cos(step / 2)) = CHORD_SAG; a radius no larger than it needs no more than the 12.
+    const r = Math.abs(Number(p.radius)) || 0
+    const step = r > CHORD_SAG ? 2 * Math.acos(1 - CHORD_SAG / r) : 2 * Math.PI
+    const n = Math.max(12, Math.min(4096, Math.ceil(Math.abs(sweep) / step)))
     return Array.from({ length: n + 1 }, (_, i) => {
       const t = start + (sweep * i) / n
       return [p.center[0] + p.radius * Math.cos(t), p.center[1] + p.radius * Math.sin(t)]
@@ -260,7 +270,8 @@ export function cutterSection(sections, bounds) {
   const plane = Object.entries(PLANES).sort((a, b) => extent(a[1].axis) - extent(b[1].axis))[0][0]
   const at = (level) => sections.find((s) => s.plane === plane && s.level === level)
   const mid = at(50)
-  if (!mid) return null
+  // A cut through open chains alone has no outline to cut: "the outline and -1 openings" and an empty DXF were written for it (AUDIT-2026-11-30 V12).
+  if (!mid?.part?.some((c) => c.closed)) return null
   const outer = (s) => (s ? Math.max(0, ...s.part.filter((c) => c.closed).map(chainArea)) : 0)
   const [a, b] = [outer(at(25)), outer(at(75))]
   const flat = a > 0 && b > 0 && Math.abs(a - b) <= 0.02 * Math.max(a, b)
@@ -300,5 +311,6 @@ export function cutterDxf(s) {
     }
   })
   g(0, 'ENDSEC'), g(0, 'EOF')
-  return { dxf: L.join('\r\n') + '\r\n', openings: loops.length - 1, outlineArea: Number((areas[outline] ?? 0).toFixed(2)) }
+  // No closed loop (cutterSection gives none such): no outline and no openings, never −1.
+  return { dxf: L.join('\r\n') + '\r\n', openings: Math.max(0, loops.length - 1), outlineArea: Number((areas[outline] ?? 0).toFixed(2)) }
 }

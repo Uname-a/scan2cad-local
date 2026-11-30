@@ -16,8 +16,10 @@
 // SDK terms) — it only answers the calls of the client they run.
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { callLabel, engineTool } from './agent.js'
+import { callLabel, engineTool, nameHider, plainArgs } from './agent.js'
+import { pathKeys } from './enginetools.js'
 
 /** Sessions open, by job id: a job waiting for, or worked on by, an outside agent. */
 const sessions = new Map()
@@ -64,12 +66,21 @@ export const IDLE_MS = 30 * 60 * 1000
  * says so); rejects (code cancelled) when the run is cancelled. onCall(n) is
  * awaited before each engine call (the pipeline's pause point); onEvent sees
  * each tool called.
+ *
+ * hideNames: "Keep names out of what the AI model reads" covers an outside
+ * agent as it does the app's model (AUDIT-2026-11-30 S13): the brief and every
+ * answer through the same hider (agent.js nameHider), the part "part", its
+ * folder "<job>", the home folder "~", and the files the agent names put back
+ * as they are. The job's own choice when the caller gives none.
  */
-export function runExternalAgent({ engine, job, brief, signal, log = () => {}, onEvent = () => {}, onCall = async () => {}, idleMs = IDLE_MS }) {
+export function runExternalAgent({ engine, job, brief, signal, hideNames = job?.hideNames === true, log = () => {}, onEvent = () => {}, onCall = async () => {}, idleMs = IDLE_MS }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
     const overflowDir = path.join(job.dir, 'input', 'banana-scan-work', 'answers')
-    const s = { jobId: job.id, name: job.name, brief, since: Date.now(), last: Date.now(), calls: 0, busy: 0, cut: 0 }
+    const hider = hideNames ? nameHider(job, os.homedir(), pathKeys(engine.tools)) : null
+    const hide = hider?.hide ?? ((text) => text)
+    // The session's name is the person's, for the page's list; the brief is the agent's, so hidden.
+    const s = { jobId: job.id, name: job.name, brief: hide(brief), since: Date.now(), last: Date.now(), calls: 0, busy: 0, cut: 0 }
     let timer = null
     let over = false
     const close = () => {
@@ -129,8 +140,9 @@ export function runExternalAgent({ engine, job, brief, signal, log = () => {}, o
         // A batch's calls as JSON text, or holding a null, named without throwing (AUDIT-2026-11-30 L4).
         const label = callLabel({ name, args })
         onEvent({ type: 'tool', name: label })
-        const r = await engineTool({ engine, job, signal, name, args })
-        return { ...r, content: clip(r.content, r.clipAs ?? name) }
+        // The names the agent was given put back in the files it names; its answer hidden again, as the app's model's.
+        const r = await engineTool({ engine, job, signal, name, args: hider ? hider.reveal(plainArgs(name, args)) : args })
+        return { ...r, content: clip(hide(r.content), r.clipAs ?? name) }
       } finally {
         s.busy--
         s.last = Date.now()

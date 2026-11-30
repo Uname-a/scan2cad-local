@@ -3,6 +3,7 @@
 // 3D view, and the service's API. It imports no other part of the window, and
 // waits for the language, so whatever imports it runs on a translated page.
 
+import { num } from '../format.js'
 import { loadLanguage, pickLanguage, t, translatePage } from '../i18n.js'
 
 export const $ = (s) => document.querySelector(s)
@@ -29,10 +30,11 @@ export const level = () => document.body.dataset.level
 // WebGL still gets the rest of the page.
 export let viewer = null
 export const setViewer = (v) => (viewer = v)
-/** A signed length as shown: "+0.34 mm", "−1.2 mm", "0.00 mm" (the sign of the rounded value). */
+/** A signed length as shown: "+0.34 mm", "−1.2 mm", "0.00 mm" (the sign of the rounded value); "+0,34 mm" in German. */
 export const mmText = (v) => {
-  const s = Math.abs(v).toFixed(Math.abs(v) < 1 ? 2 : 1)
-  return `${Number(s) === 0 ? '' : v > 0 ? '+' : '−'}${s} mm`
+  const d = Math.abs(v) < 1 ? 2 : 1
+  const s = Math.abs(v).toFixed(d)
+  return `${Number(s) === 0 ? '' : v > 0 ? '+' : '−'}${num(Number(s), d)} mm`
 }
 export const FINISHED = ['done', 'target_reached', 'not_done', 'changed']
 

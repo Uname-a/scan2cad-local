@@ -2,7 +2,8 @@
 // Local models (Settings › AI model): what fits this computer, downloads, use.
 
 import { $, api, esc, state } from './core.js'
-import { t } from '../i18n.js'
+import { num } from '../format.js'
+import { language, t } from '../i18n.js'
 import { ask, fail } from '../ui.js'
 import { openSetup, refresh, renderHeader } from './header.js'
 
@@ -10,7 +11,12 @@ export let localData = null
 export let localLoading = false
 const RUNTIME_OF = { local: 'builtin', ollama: 'ollama', lmstudio: 'lmstudio' }
 const GiB = 1024 ** 3
-const gb = (b) => `${(b / GiB).toFixed(b >= 10 * GiB ? 0 : 1)} GB`
+const gb = (b) => `${num(b / GiB, b >= 10 * GiB ? 0 : 1)} GB`
+/**
+ * A download's progress in words. The service says it in English, with the runtime's own words in it (Ollama's
+ * "pulling manifest"): in another language, its share done in that language instead (AUDIT-2026-11-30 U13).
+ */
+const downloadWords = (d) => (language() === 'en' || !Number.isFinite(d.percent) ? d.status || '' : t('Downloading… {pct} %', { pct: num(d.percent) }))
 
 export async function loadLocal(refreshIt = false) {
   localLoading = true
@@ -32,7 +38,7 @@ function fitTag(plan) {
   const where = plan.fit === 'gpu' ? 'GPU' : plan.fit === 'experts' ? t('GPU + experts in RAM') : plan.fit === 'partial' ? 'GPU + RAM' : t('CPU only')
   const slow = plan.minutesPerPart > (localData?.budgetMinutes ?? 30)
   const speed = plan.tokensPerSecond
-    ? `<span class="pill ${slow ? 'warn' : ''}" title="${esc(t('~{tps} tokens/s · ~{min} min a part', { tps: plan.tokensPerSecond, min: plan.minutesPerPart }))}">${esc(t('about {min} min a part', { min: plan.minutesPerPart }))}</span>`
+    ? `<span class="pill ${slow ? 'warn' : ''}" title="${esc(t('~{tps} tokens/s · ~{min} min a part', { tps: num(plan.tokensPerSecond), min: num(plan.minutesPerPart) }))}">${esc(t('about {min} min a part', { min: num(plan.minutesPerPart) }))}</span>`
     : ''
   return `${speed}<span class="pill eng ${plan.fit === 'gpu' ? 'ok' : slow ? 'warn' : ''}">${esc(where)} · ${esc(t('{k}k context', { k: Math.round(plan.contextTokens / 1024) }))}</span>`
 }
@@ -42,7 +48,7 @@ function hwLine(hw) {
   const g = hw.usable?.gpu
   const m = hw.memory
   const from = hw.bandwidth?.ramFrom === 'measured' ? `, ${t('measured')}` : hw.bandwidth?.ramFrom === 'assumed' ? `, ${t('assumed')}` : ''
-  const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM${hw.bandwidth ? ` (~${Math.round(hw.bandwidth.ramGBs)} GB/s${from})` : ''}`
+  const ram = `${gb(hw.ramBytes)}${m?.type ? ` ${m.type}${m.mtps ? `-${m.mtps}` : ''}` : ''} RAM${hw.bandwidth ? ` (~${num(Math.round(hw.bandwidth.ramGBs))} GB/s${from})` : ''}`
   const where =
     hw.usable?.where === 'cpu'
       ? t('no suitable GPU: models run on the CPU, {gb} for a model', { gb: gb(hw.cpuUsable ?? 0) })
@@ -77,7 +83,7 @@ function downloadRow(runtime, s) {
     <span class="acts">${busy ? `<button type="button" class="ghost" data-cancel="${s.id}">${esc(t('Cancel'))}</button>` : `<button type="button" class="${s.id === localData.recommended ? 'primary' : ''}" data-download="${s.id}" ${s.plan.fit === 'no' ? 'disabled' : ''}>${esc(t('Download'))}</button>`}</span>
     <span class="tags">${fitTag(s.plan)}${s.vision ? pill('', t('reads pictures')) : ''}${s.id === localData.recommended ? pill('ok', t('recommended for this computer')) : ''}</span>
     <span class="meta">${esc(t('{size} download', { size: gb(s.sizeBytes) }))} · ${esc(s.note)}${d?.error ? ` · <span style="color: var(--bad)">${esc(d.error)}</span>` : ''}</span>
-    ${busy ? `<div class="progress"><div style="width: ${d.percent || 1}%"></div></div><span class="meta">${esc(d.status || '')}</span>` : ''}
+    ${busy ? `<div class="progress"><div style="width: ${d.percent || 1}%"></div></div><span class="meta">${esc(downloadWords(d))}</span>` : ''}
   </li>`
 }
 
@@ -143,6 +149,7 @@ export async function onLocalProgress(msg) {
   if (msg.done) return loadLocal(true)
   // Update the bar in place rather than redrawing the lists on every tick.
   for (const row of document.querySelectorAll(`[data-key="${msg.key}"] .progress div`)) row.style.width = `${msg.percent || 1}%`
+  for (const words of document.querySelectorAll(`[data-key="${msg.key}"] .progress + .meta`)) words.textContent = downloadWords(msg)
   if (!document.querySelector(`[data-key="${msg.key}"] .progress`)) renderLocal()
 }
 

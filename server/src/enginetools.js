@@ -77,15 +77,20 @@ export function opensSession(name, tool) {
   return schemas.some((s) => (s.required ?? []).some((k) => propOf(schemas, k).some((p) => /\bfile to (read|open)/i.test(p.description ?? ''))))
 }
 
-/** A path the model gave, absolute, as the engine is handed it: a relative one taken from the job's input/. Null when it is not one of the job's. */
+/**
+ * A path the model gave, absolute, as the engine is handed it: a relative one taken from the job's input/. Null when
+ * it is not inside input/. The rest of the job's folder is the app's: job.json, the checkpoint, the transcript of what
+ * was sent, the run's files and out/, which goes to the person; an export tool's path could replace them
+ * (AUDIT-2026-11-30 S12). input/ holds the scan, the model's answers cut short, and what it saves.
+ */
 export function jobPath(value, jobDir) {
   if (typeof value !== 'string' || !value || value.includes('\0')) return null
   // Up and out: "..", and what Windows may read as it ("...", ".. ").
   if (value.split(/[\\/]/).some((s) => /^\.[. ]+$/.test(s))) return null
   // A colon past the drive's is a hidden stream, or a folder of another drive (C:x).
   if (process.platform === 'win32' && value.replace(/^[a-z]:(?=[\\/])/i, '').includes(':')) return null
-  const root = path.resolve(jobDir)
-  const abs = path.isAbsolute(value) ? path.resolve(value) : path.resolve(root, 'input', value)
+  const root = path.resolve(jobDir, 'input')
+  const abs = path.isAbsolute(value) ? path.resolve(value) : path.resolve(root, value)
   const rel = path.relative(root, abs)
   if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null
   // A folder said to be one stays so: the engine names the file in it.
@@ -106,7 +111,7 @@ export function confineCall(name, args, jobDir, tool) {
   if (!isObject(args)) return { refused: `Give ${name}'s arguments as an object, {} for none.` }
   // The engine puts a file's JSON in a $file's place: a whole call read from one would bring paths nobody checked.
   if (Object.hasOwn(args, '$file')) return { refused: 'Give the arguments themselves, not a $file of them all; a $file inside them is taken.' }
-  const refuse = (key, value) => ({ refused: `Read and write files only inside the job folder (${jobDir}): ${key} "${value}" is outside it, or climbs out with "..".` })
+  const refuse = (key, value) => ({ refused: `Read and write files only inside the job's input folder (${path.join(jobDir, 'input')}), or by a path relative to it: ${key} "${value}" is outside it, or climbs out with "..".` })
   let refused = null
   const walk = (value, schemas, depth) => {
     if (refused || value === null || typeof value !== 'object') return value
@@ -158,7 +163,7 @@ export function confineCall(name, args, jobDir, tool) {
   if (refused) return refused
   // A file to read and none given: the engine would take the whole folder it is in for it.
   const missing = schemas.flatMap((s) => s.required ?? []).find((k) => !Object.hasOwn(out, k) && namesFile(k, propOf(schemas, k), 0))
-  if (missing) return { refused: `${name} needs ${missing}: a file in the job folder.` }
+  if (missing) return { refused: `${name} needs ${missing}: a file in the job's input folder.` }
   return { args: out }
 }
 

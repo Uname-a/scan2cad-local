@@ -173,7 +173,7 @@
           <h3>2 · Start the engine</h3>
           <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model's provider</b>: measurements, reports, pictures of the part and file names. That's unless the model runs on this computer (built in, Ollama, LM Studio). Don't process parts you may not share with your provider.</p>
           <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
-          <span id="setup-consent-msg" class="dim"></span>
+          <span id="setup-consent-msg" class="dim" role="status"></span>
         </li>
       </ol>
     </section>
@@ -356,7 +356,9 @@
           <button type="button" id="m-cal-run" class="primary" hidden>Build again at this size</button>
         </div>
         <div class="viewer-box">
-          <div id="d-viewer" class="viewer"></div>
+          <!-- A canvas says nothing to a screen reader: named, and described by the part's verdict and the last reading
+               clicked (AUDIT-2026-11-30 U14). -->
+          <div id="d-viewer" class="viewer" role="img" aria-label="3D view" aria-describedby="d-verdict v-dev-stats v-pick"></div>
           <div id="v-loading" class="v-loading" role="status" hidden><span class="v-load-shot" id="v-load-shot"></span><p>Loading the part…</p></div>
           <div id="v-lost" class="v-lost" role="alert" hidden>
             <p>The 3D view stopped: the graphics driver was reset.</p>
@@ -374,7 +376,7 @@
           </div>
           <span class="small"><span class="swatch none"></span> no scan near (amber with Inferred on)</span>
         </div>
-        <p class="small" id="v-pick"></p>
+        <p class="small" id="v-pick" role="status"></p>
         <p class="small eng" id="v-dev-stats"></p>
         <p class="live" id="v-live" role="status"><span class="spin" hidden></span><span></span></p>
         <p class="dim small" id="v-note"></p>
@@ -398,7 +400,7 @@
           <ul id="a-choices" class="choice-list"></ul>
           <details class="a-more" id="a-more"><summary id="a-more-sum">Other decisions</summary><ul id="a-other" class="assume-list small"></ul></details>
           <p class="dim small" id="a-note"></p>
-          <p id="a-error" class="small bad-text" hidden></p>
+          <p id="a-error" class="small bad-text" role="alert" hidden></p>
         </section>
         <div id="d-images" class="images"></div>
         <p class="dim small" id="d-summary-empty" hidden>Nothing more to show for this part yet.</p>
@@ -411,7 +413,7 @@
           <div class="ask-row"><span id="t-ask-model" class="dim small"></span><button type="button" id="t-ask-point" class="ghost" title="Click the part in the 3D view: where you clicked is written into the request">Point at the part</button><button type="button" id="t-ask-go" class="primary">Update the part</button></div>
           <div id="t-ask-setup" class="ask-row" hidden><span class="small">Asking for a change needs an AI model.</span><button type="button" id="t-ask-choose">Choose a model</button></div>
         </div>
-        <p class="small bad-text" id="t-ask-error" hidden></p>
+        <p class="small bad-text" id="t-ask-error" role="alert" hidden></p>
         <div id="t-history-wrap" class="history" hidden>
           <div class="history-head"><h3>Changes so far</h3><button type="button" id="t-revert" class="ghost" hidden>Back to the part as built</button></div>
           <ol id="t-history" class="small"></ol>
@@ -421,7 +423,7 @@
       <section data-dpane="features" role="tabpanel" class="dpane" hidden>
         <section id="d-tree" class="tree">
           <div class="tree-head">
-            <span class="dim small" id="t-note"></span>
+            <span class="dim small" id="t-note" role="status"></span>
             <div class="tree-acts">
               <button type="button" id="t-discard" class="ghost" hidden>Discard changes</button>
               <label class="row small" id="t-live-wrap" title="Keep the part open and see each change in the 3D view against the scan as you make it; nothing is kept until Update the part"><input type="checkbox" id="t-live"> Live</label>
@@ -433,7 +435,7 @@
           <div class="live banner quiet" id="t-live-box" role="status" hidden><span class="spin" hidden></span><span id="t-live-text"></span></div>
           <!-- A change tried first (ROADMAP C2): its effect on the fit, then made or left. -->
           <div class="tried banner quiet" id="t-tried" hidden><span id="t-tried-text"></span> <button type="button" id="t-tried-make" class="primary">Make it</button> <button type="button" id="t-tried-leave" class="ghost">Leave it</button></div>
-          <p class="small bad-text" id="t-error" hidden></p>
+          <p class="small bad-text" id="t-error" role="alert" hidden></p>
           <!-- A feature added by hand (model.js planEdits, type add): a round or chamfer on the edge picked, a hole into the face picked. -->
           <div class="add-feature" id="t-add">
             <b class="small">Add a feature</b>
@@ -541,9 +543,9 @@
           <input id="s-models-filter" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
           <select id="s-models" size="9" aria-label="Models"></select>
         </div>
-        <small id="s-models-note" class="dim"></small>
+        <small id="s-models-note" class="dim" role="status"></small>
       </div>
-      <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none.</small></label>
+      <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" max="1000" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none.</small></label>
       <label>Monthly limit, $ <input id="s-month" type="number" min="0" step="5"> <small class="dim">Once this month's spend reaches it, no new run with a paid model starts until next month, and a run may spend only what the month has left; 0 for none.</small> <small id="s-month-now" class="dim"></small></label>
       <p id="s-cost-src" class="small cost-src" role="status" hidden></p>
       <div id="s-price-wrap" class="price-row" hidden>
@@ -569,9 +571,9 @@
         </div>
         <label class="row check"><input type="checkbox" id="f-cloud"> <span>A fallback in the cloud may take over from a model on this computer: the part then goes to its provider</span></label>
         <p class="dim small">Used when the model is down, rate-limited or refuses, or its key or name is refused, once its retries are spent. The fallback carries on from where the run stood, with that provider's key from above; the log and the report say so, and what each model spent.</p>
-        <div class="row"><button type="button" id="f-test" class="ghost">Save and test it</button> <span id="f-test-out" class="dim"></span></div>
+        <div class="row"><button type="button" id="f-test" class="ghost">Save and test it</button> <span id="f-test-out" class="dim" role="status"></span></div>
       </div>
-      <div class="row"><button type="button" id="s-test" class="ghost">Save and test the model</button> <span id="s-test-out" class="dim"></span></div>
+      <div class="row"><button type="button" id="s-test" class="ghost">Save and test the model</button> <span id="s-test-out" class="dim" role="status"></span></div>
       <p class="dim small" data-i18n-html>Keys are stored only on this computer, in <code id="s-datadir"></code>. A frontier cloud model does this best; a local model keeps everything on this computer and does well on simpler parts.</p>
       <div id="s-agent" class="agent-setup">
         <h3>Your own AI agent (MCP)</h3>
@@ -579,7 +581,7 @@
         <p class="small">Add Scan2CAD Local to Claude Code once, in a terminal:</p>
         <div class="agent-cmd"><code id="s-agent-cmd" data-i18n-skip></code><button type="button" id="s-agent-copy" class="ghost nowrap" data-copy="s-agent-cmd">Copy</button></div>
         <p class="small">For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.</p>
-        <div class="row"><a id="s-agent-claude" class="btn" href="/api/mcp/bundle" download="Scan2CAD-Local.mcpb">Add to Claude Desktop</a> <span id="s-agent-claude-out" class="dim small"></span></div>
+        <div class="row"><a id="s-agent-claude" class="btn" href="/api/mcp/bundle" download="Scan2CAD-Local.mcpb">Add to Claude Desktop</a> <span id="s-agent-claude-out" class="dim small" role="status"></span></div>
         <p class="small">Or by hand: put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:</p>
         <div class="agent-cmd"><pre id="s-agent-json" data-i18n-skip></pre><button type="button" id="s-agent-copy-json" class="ghost nowrap" data-copy="s-agent-json">Copy</button></div>
         <p class="small">Then ask your agent, say, “Model the scan D:\scans\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.</p>
@@ -596,9 +598,9 @@
         <input id="r-models-filter" type="search" autocomplete="off" placeholder="Search the list: claude, gpt, gemini…">
         <select id="r-models" size="9" aria-label="Models"></select>
       </div>
-      <small id="r-models-note" class="dim"></small>
+      <small id="r-models-note" class="dim" role="status"></small>
       <p class="dim small">The second model uses that provider's key from the AI model tab.</p>
-      <div class="row"><button type="button" id="r-test" class="ghost">Save and test it</button> <span id="r-test-out" class="dim"></span></div>
+      <div class="row"><button type="button" id="r-test" class="ghost">Save and test it</button> <span id="r-test-out" class="dim" role="status"></span></div>
     </section>
 
     <section data-pane="pipeline" role="tabpanel" hidden>
@@ -655,7 +657,7 @@
     <section data-pane="engine" role="tabpanel" hidden>
       <label class="row check"><input type="checkbox" id="e-show"> <span>Show the engine window (watch the model work)</span></label>
       <label id="e-browser-wrap">Browser for the engine <input id="e-browser" placeholder="auto: Chrome or Edge"></label>
-      <div class="row"><button type="button" id="e-restart" class="ghost">Restart engine</button> <span id="e-msg" class="dim"></span></div>
+      <div class="row"><button type="button" id="e-restart" class="ghost">Restart engine</button> <span id="e-msg" class="dim" role="status"></span></div>
     </section>
 
     <section data-pane="view" role="tabpanel" hidden>
@@ -750,7 +752,7 @@
         <label class="row check"><input type="checkbox" id="c-inputs"> <span>The scans as given <small class="dim">(the part cannot be built again)</small></span></label>
       </fieldset>
       <p class="dim small">The part's files (STEP, STL, 3MF, the report), its record and its log always stay. What goes waits in the trash for a week. A part waiting, paused or running is never touched.</p>
-      <div class="row"><button type="button" id="c-now" class="ghost">Clean up now…</button> <span id="c-msg" class="dim small"></span></div>
+      <div class="row"><button type="button" id="c-now" class="ghost">Clean up now…</button> <span id="c-msg" class="dim small" role="status"></span></div>
       <h3 class="st-h">Parts</h3>
       <table class="st-table small" id="st-jobs"></table>
       <h3 class="st-h">Local AI models</h3>
@@ -775,7 +777,7 @@
     </section>
 
     <footer>
-      <span id="s-saved" class="dim small"></span>
+      <span id="s-saved" class="dim small" role="status"></span>
       <button type="button" class="link simple-only" data-show-engineer>Show advanced settings</button>
       <button type="button" id="s-defaults" class="link">Back to defaults…</button>
       <span class="eng settings-file"><button type="button" id="s-export" class="link">Save to a file…</button> <button type="button" id="s-import" class="link">Read from a file…</button><input type="file" id="s-import-file" accept=".json,application/json" hidden></span>

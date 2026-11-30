@@ -328,6 +328,25 @@ test('drilled holes in a pattern stand for one: all of them drilled, their featu
   assert.deepEqual(drilledPatternItems({ tryCall, holes, drilled: drilled.slice(1) }), [])
 })
 
+test('a pattern at an angle is built along its own direction, not one rounded to two places (AUDIT-2026-11-30 V12)', () => {
+  // A row of three Ø5 holes 12 mm apart, their axis leaned 0.3 rad (17.2°) off Z about X: to two places that direction is 0.17° off.
+  const a = 0.3
+  const dir = [0, Math.sin(a), Math.cos(a)]
+  const across = [1, 0, 0]
+  const row = [0, 12, 24].map((x) => {
+    const c = across.map((v) => v * x)
+    return { dir, start: c, end: c.map((v, k) => v + 10 * dir[k]), radius: 2.5 }
+  })
+  const [p] = holePatterns(row)
+  assert.equal(p.kind, 'linear')
+  const off = (u, w) => (Math.acos(Math.min(1, Math.abs(u.reduce((s, v, k) => s + v * w[k], 0) / Math.hypot(...u) / Math.hypot(...w)))) * 180) / Math.PI
+  assert.ok(off(p.dir, dir) < 1e-4, `the pattern's direction ${off(p.dir, dir)}° off the holes'`)
+  assert.ok(off(p.along, across) < 1e-4)
+  const drilled = [0, 1, 2].map((k) => ({ index: k, feature: `Hole ${k + 1}`, elements: [] }))
+  const [it] = drilledPatternItems({ tryCall: async () => ({ json: {} }), holes: row, drilled })
+  assert.ok(off(it.frame.normal, dir) < 1e-4, `the hole pattern built ${off(it.frame.normal, dir)}° off the holes`)
+})
+
 test('a pattern built as one hole and a pattern feature: kept with its parameters, or taken back', async () => {
   const frame = { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }
   const item = () => ({

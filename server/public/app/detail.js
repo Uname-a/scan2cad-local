@@ -2,8 +2,9 @@
 // The part shown: selected, its head, its verdict, and all that is filled in
 // as it changes.
 
-import { $, FINISHED, api, detail, esc, selected, setDetail, setSelected, shownJob, state } from './core.js'
+import { $, FINISHED, api, detail, esc, level, selected, setDetail, setSelected, shownJob, state } from './core.js'
 import { renderJob as renderRunChoices } from '../choices.js'
+import { num, plainDirections, timeText, usd } from '../format.js'
 import { language, t, tn } from '../i18n.js'
 import { closeTool } from '../tools/bar.js'
 import { showHints } from '../tools/hints.js'
@@ -22,7 +23,7 @@ import { syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload } from './upload.js'
 import { showSections, showViewer } from './view.js'
-import { failureOf, grade, stageWord, statusWord } from './words.js'
+import { failureOf, grade, routeWord, stageWord, statusWord } from './words.js'
 
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
 let picking = 0
@@ -76,7 +77,7 @@ export function stat(label, value) {
 function openOf(result) {
   const open = []
   const off = Number(result?.angles?.off)
-  if (off > 0) open.push(t('angles off by more than ±{deg}°: {n}', { n: off, deg: result.angles.limitDeg ?? 0.5 }))
+  if (off > 0) open.push(t('angles off by more than ±{deg}°: {n}', { n: num(off), deg: num(result.angles.limitDeg ?? 0.5) }))
   const hollows = (result?.bodyCheck ?? []).reduce((n, b) => n + (Number(b.voids) || 0), 0)
   if (hollows > 0) open.push(t('hollows sealed inside the part: {n}', { n: hollows }))
   if (result?.stl && result.stl.manifold === false) open.push(t('the STL is not watertight'))
@@ -95,10 +96,10 @@ export function verdictOf(job, result) {
     const open = s === 'changed' || s === 'done' ? [] : openOf(result)
     const g = grade(s, w, open.length > 0)
     if (s === 'target_reached' && !open.length) open.push(t("the plan's verdict (see the report)"))
-    const vars = { pct: w, T }
+    const vars = { pct: num(w), T: num(T) }
     const iv = result?.inspect?.verdict
     if (iv) {
-      const ref = { ...vars, file: result.inspect.reference, mark: iv.passPct }
+      const ref = { ...vars, file: result.inspect.reference, mark: num(iv.passPct) }
       return iv.pass ? { cls: 'good', text: t('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: t('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
     }
     if (g !== 'good' && open.length) return { cls: g, text: t('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', { ...vars, open: open.join('; ') }) }
@@ -110,7 +111,7 @@ export function verdictOf(job, result) {
   if (s === 'running') return { cls: 'busy', text: t('Building: {stage}…', { stage: stageWord(job.stage) }) }
   if (s === 'queued') {
     const q = state.queue
-    if (q?.runAt) return { cls: 'busy', text: t('In line: the queue starts at {time}.', { time: new Date(q.runAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) }
+    if (q?.runAt) return { cls: 'busy', text: t('In line: the queue starts at {time}.', { time: timeText(q.runAt, { hour: '2-digit', minute: '2-digit' }) }) }
     if (q?.paused) return { cls: 'busy', text: t('In line: the queue is paused.') }
     return { cls: 'busy', text: t('In line: it starts when the job before it finishes.') }
   }
@@ -162,7 +163,7 @@ export function renderDetailHead() {
   $('#d-agent').hidden = !(job.llm?.provider === 'external' && ['queued', 'running'].includes(job.status) && !AGENT_PAST.has(job.stage))
   // What the agent is doing (service state.agents, external.js): its calls so far and the last one's time; until its first, how to hand the part over.
   const ag = (state.agents ?? []).find((a) => a.job === job.id)
-  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const clock = (iso) => timeText(iso, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   $('#d-agent-now').hidden = !ag
   $('#d-agent-now').textContent = !ag
     ? ''
@@ -228,12 +229,12 @@ function sideName(side) {
 /** One piece of scanning advice (scanadvice.js) in words: what the scan shows, its likely cause, what helps. */
 function adviceHtml(a) {
   if (a.kind === 'noisy') {
-    const what = tn(a.faces, '{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.', '{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan.', { sigma: a.sigma, rest: a.rest })
+    const what = tn(a.faces, '{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.', '{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan.', { sigma: num(a.sigma), rest: num(a.rest) })
     const help = a.sprayed ? t('The part was sprayed: a second light coat, or scanning closer and slower, may help.') : t("Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.")
     return `<li>${esc(what)} ${esc(help)}${a.sprayed ? '' : ` <button type="button" class="link" id="d-advice-spray">${esc(t('Set the spray for the next scan'))}</button>`}</li>`
   }
   if (a.kind === 'missing') {
-    const what = t('{pct} % of the part has no scan near it: the model filled it in.', { pct: a.pct })
+    const what = t('{pct} % of the part has no scan near it: the model filled it in.', { pct: num(a.pct) })
     const sides = a.unseen?.length ? t('Not scanned: {sides}. The side a part stands on is never seen: scan it again turned over, and drop both scans together as one part, scanned in pieces.', { sides: a.unseen.map(sideName).join(', ') }) : ''
     const more = t('Deep holes and pockets need the scanner tilted into them; thin edges and inside corners, scanning closer.')
     return `<li>${esc(what)}${sides ? ` ${esc(sides)}` : ''} ${esc(more)}</li>`
@@ -252,6 +253,30 @@ function openSpray() {
   d.scrollIntoView({ block: 'nearest' })
 }
 
+/**
+ * A scan check's warning (scancheck.js) as shown: in another language from its key, its numbers written that
+ * language's way; in Simple, a direction the engine gives as a vector ("toward [-0.77, -0.23, -0.59]") said as the
+ * axis it is nearest ("toward ≈ −X"), the numbers kept for Engineer (AUDIT-2026-11-30 U12, U13).
+ */
+function checkText(c) {
+  const vars = c.say?.vars && Object.fromEntries(Object.entries(c.say.vars).map(([k, v]) => [k, num(v)]))
+  const text = language() !== 'en' && c.say?.key ? t(c.say.key, vars) : c.text
+  return level() === 'simple' ? plainDirections(text) : text
+}
+
+/** The scan's checks and the scanning advice, for the part shown; drawn again when the level changes (level.js). */
+export function renderChecks() {
+  if (!detail) return
+  const { job, result } = detail
+  // Scan check warnings (scancheck.js): what in the scan itself may lead the model wrong, said before it models.
+  const checks = result?.scanChecks ?? []
+  // Scanning advice (scanadvice.js): faces that read noisy and the part's share with no scan near, with their likely causes.
+  const advice = result?.scanAdvice ?? []
+  $('#d-checks').hidden = (!checks.length && !advice.length) || job.status === 'running' || job.status === 'queued'
+  $('#d-checks').innerHTML = [checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(checkText(c))}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
+  if ($('#d-advice-spray')) $('#d-advice-spray').onclick = openSpray
+}
+
 function renderDetail() {
   if (!detail) return
   const { job, result, files, log } = detail
@@ -260,33 +285,28 @@ function renderDetail() {
   renderDetailHead()
 
   const st = []
-  if (result?.review) st.push(stat(t('within ±{T} mm', { T: result.tolerance?.T }), `${result.review.withinT ?? '?'} %`))
+  // Numbers as the page's language writes them, "37,5 %" in German (AUDIT-2026-11-30 U13).
+  if (result?.review) st.push(stat(t('within ±{T} mm', { T: num(result.tolerance?.T) }), `${num(result.review.withinT ?? '?')} %`))
   // The tolerable band beside T (AUDIT Q3), and the ideal band where T was widened past it.
   const bands = result?.bands
-  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) st.push(stat(t('within ±{T} mm, the ideal', { T: bands.ideal.mm }), `${bands.ideal.pct ?? '?'} %`))
-  if (bands?.tolerable) st.push(stat(t('within ±{T} mm, tolerable', { T: bands.tolerable.mm }), `${bands.tolerable.pct ?? '?'} %`))
+  if (bands?.ideal && Number(result.tolerance?.T) !== bands.ideal.mm) st.push(stat(t('within ±{T} mm, the ideal', { T: num(bands.ideal.mm) }), `${num(bands.ideal.pct ?? '?')} %`))
+  if (bands?.tolerable) st.push(stat(t('within ±{T} mm, tolerable', { T: num(bands.tolerable.mm) }), `${num(bands.tolerable.pct ?? '?')} %`))
   const ang = result?.angles
-  if (ang) st.push(stat(t('angles within ±{deg}°', { deg: ang.limitDeg }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all')))
-  if (result?.review?.rms !== undefined) st.push(stat(t('rms deviation'), `${result.review.rms} mm`))
-  if (result?.route) st.push(stat(t('route'), result.route))
+  if (ang) st.push(stat(t('angles within ±{deg}°', { deg: num(ang.limitDeg) }), ang.off ? tn(ang.off, '{n} off', '{n} off') : t('all')))
+  if (result?.review?.rms !== undefined) st.push(stat(t('rms deviation'), `${num(result.review.rms)} mm`))
+  if (result?.route) st.push(stat(t('route'), routeWord(result.route)))
   if (result?.stl) st.push(stat('STL', result.stl.manifold ? t('watertight') : t('open edges')))
   if (result?.agent?.finish?.inferred?.length) st.push(stat(t('inferred regions'), String(result.agent.finish.inferred.length)))
   const u = job.usage || result?.agent?.usage
-  if (u) st.push(stat(job.spent?.runs > 1 ? t('model turns, last run') : t('model turns'), `${u.turns}${u.costKnown && u.cost ? ` · $${u.cost.toFixed(2)}` : ''}`))
+  if (u) st.push(stat(job.spent?.runs > 1 ? t('model turns, last run') : t('model turns'), `${num(u.turns)}${u.costKnown && u.cost ? ` · ${usd(u.cost)}` : ''}`))
   // The part's whole spend, over every run and change.
-  if (job.spent?.runs > 1) st.push(stat(t('model cost in all, {runs} runs and changes', { runs: job.spent.runs }), job.spent.costKnown ? `$${job.spent.cost.toFixed(2)}` : t('at least ${cost}', { cost: job.spent.cost.toFixed(2) })))
+  if (job.spent?.runs > 1) st.push(stat(t('model cost in all, {runs} runs and changes', { runs: job.spent.runs }), job.spent.costKnown ? usd(job.spent.cost) : t('at least ${cost}', { cost: num(job.spent.cost, 2) })))
   if (job.status === 'changed') st.push(stat(t('changed after the build'), tn(result?.edits?.length ?? 0, '{n} change', '{n} changes')))
   // The scanner's error taken out of the scan (server calibration.js); the calipers' own scale goes before it.
   if (result?.calibration && !result.calibration.calipers) st.push(stat(t('scanner calibration'), result.calibration.name))
   $('#d-stats').innerHTML = st.join('')
   $('#d-stats').hidden = !st.length
-  // Scan check warnings (scancheck.js): what in the scan itself may lead the model wrong, said before it models.
-  const checks = result?.scanChecks ?? []
-  // Scanning advice (scanadvice.js): faces that read noisy and the part's share with no scan near, with their likely causes.
-  const advice = result?.scanAdvice ?? []
-  $('#d-checks').hidden = (!checks.length && !advice.length) || job.status === 'running' || job.status === 'queued'
-  $('#d-checks').innerHTML = [checks.length ? `<b>${esc(t('Scan check'))}</b><ul>${checks.map((c) => `<li>${esc(language() !== 'en' && c.say?.key ? t(c.say.key, c.say.vars) : c.text)}</li>`).join('')}</ul>` : '', advice.length ? `<b>${esc(t('Scanning advice'))}</b><ul>${advice.map(adviceHtml).join('')}</ul>` : ''].join('')
-  if ($('#d-advice-spray')) $('#d-advice-spray').onclick = openSpray
+  renderChecks()
   // Cut short when the app stopped: picked up from its checkpoint, or the change made again.
   const cut = job.interrupted
   $('#d-resume').hidden = !cut || job.status === 'running' || job.status === 'queued'
@@ -307,7 +327,7 @@ function renderDetail() {
             !cut.turns
               ? t('This run was <b>cut short</b> when the app stopped, before modelling began. Its last checkpoint is kept.')
               : cut.cost
-                ? tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling, ${cost} spent. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling, ${cost} spent. Its last checkpoint is kept.', { cost: cut.cost.toFixed(2) })
+                ? tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling, ${cost} spent. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling, ${cost} spent. Its last checkpoint is kept.', { cost: num(cut.cost, 2) })
                 : tn(cut.turns, 'This run was <b>cut short</b> when the app stopped after {n} turn of modelling. Its last checkpoint is kept.', 'This run was <b>cut short</b> when the app stopped after {n} turns of modelling. Its last checkpoint is kept.')
           }</span> <button type="button" id="d-resume-go" class="primary">${esc(t('Pick up where it stopped'))}</button> <button type="button" id="d-resume-again">${esc(t('Start again'))}</button>`
     const go = (p) => api(p, { method: 'POST' }).then(() => select(job.id)).catch(fail)

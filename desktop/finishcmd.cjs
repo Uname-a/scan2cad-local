@@ -35,11 +35,19 @@ function writeOnFinish(file, program) {
  * How to start it: { file, args, options }. A batch file goes through cmd
  * (its arguments quoted for it), a PowerShell script through PowerShell, the
  * rest as they are.
+ *
+ * cmd expands %…% on its command line before it reads the quotes, so a part
+ * named with a %VAR:~n,1% that gives a quote could end the quoting and run a
+ * command of its own; a line break ends the command line there. No quoting
+ * stops that, so an argument holding a % or a control character is passed to
+ * a batch file empty, in its place: its value is in the SCAN2CAD_* variables,
+ * which cmd does not expand twice (AUDIT-2026-11-30 S10).
  */
 function commandFor(program, args, { platform = process.platform, comspec = process.env.ComSpec } = {}) {
   if (platform === 'win32' && /\.(cmd|bat)$/i.test(program)) {
     const q = (s) => `"${String(s).replace(/"/g, '""')}"`
-    return { file: comspec || 'cmd.exe', args: ['/d', '/s', '/c', `"${[program, ...args].map(q).join(' ')}"`], options: { windowsVerbatimArguments: true } }
+    const safe = args.map((a) => (/[%\x00-\x1f]/.test(String(a)) ? '' : a))
+    return { file: comspec || 'cmd.exe', args: ['/d', '/s', '/c', `"${[program, ...safe].map(q).join(' ')}"`], options: { windowsVerbatimArguments: true } }
   }
   if (platform === 'win32' && /\.ps1$/i.test(program)) return { file: 'powershell.exe', args: ['-NoProfile', '-File', program, ...args], options: {} }
   return { file: program, args, options: {} }

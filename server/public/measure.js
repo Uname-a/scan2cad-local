@@ -4,6 +4,7 @@
 // radius and diameter). Points are in the part's axes, mm. Plain maths, no
 // three.js, so the server's tests check it.
 
+import { num } from './format.js'
 import { t } from './i18n.js'
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -52,12 +53,14 @@ export function measure(kind, pts) {
   if (pts.length !== POINTS[kind]) return null
   if (kind === 'distance') {
     const m = distance(pts[0], pts[1])
-    return { kind, pts, value: m.mm, text: `${m.mm.toFixed(2)} mm`, detail: `ΔX ${m.dx.toFixed(2)} · ΔY ${m.dy.toFixed(2)} · ΔZ ${m.dz.toFixed(2)} mm`, at: mul(add(pts[0], pts[1]), 0.5) }
+    // In the page's language: "10,00 mm" in German (AUDIT-2026-11-30 U13). A point's coordinates keep the point, as
+    // a list of them with decimal commas would not read.
+    return { kind, pts, value: m.mm, text: `${num(m.mm, 2)} mm`, detail: `ΔX ${num(m.dx, 2)} · ΔY ${num(m.dy, 2)} · ΔZ ${num(m.dz, 2)} mm`, at: mul(add(pts[0], pts[1]), 0.5) }
   }
   if (kind === 'angle') {
     const deg = angle(pts[0], pts[1], pts[2])
-    return deg === null ? null : { kind, pts, value: deg, text: `${deg.toFixed(1)}°`, detail: t('at the second point; {deg}° the other way round', { deg: (180 - deg).toFixed(1) }), at: pts[1] }
+    return deg === null ? null : { kind, pts, value: deg, text: `${num(deg, 1)}°`, detail: t('at the second point; {deg}° the other way round', { deg: num(180 - deg, 1) }), at: pts[1] }
   }
   const c = circle(pts[0], pts[1], pts[2])
-  return c ? { kind, pts, value: c.d, text: `Ø${c.d.toFixed(2)} mm`, detail: t('R{r} · centre ({at})', { r: c.r.toFixed(2), at: c.centre.map((v) => v.toFixed(2)).join(', ') }), at: c.centre, circle: c } : null
+  return c ? { kind, pts, value: c.d, text: `Ø${num(c.d, 2)} mm`, detail: t('R{r} · centre ({at})', { r: num(c.r, 2), at: c.centre.map((v) => v.toFixed(2)).join(', ') }), at: c.centre, circle: c } : null
 }

@@ -4,12 +4,13 @@
 // which one the next scan is corrected by, under "Details for the next scan".
 // app.js calls initCalibration once with what it shares, then the hooks below.
 
+import { num } from './format.js'
 import { t } from './i18n.js'
 import { ask, notify, fail } from './ui.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const pct = (u, d = 3) => (100 * u).toFixed(d)
+const pct = (u, d = 3) => num(100 * u, d)
 const READINGS = ['x', 'wx', 'y', 'wy', 'z', 't']
 
 let app = null // { api, state(), refresh() }

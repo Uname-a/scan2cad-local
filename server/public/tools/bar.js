@@ -3,6 +3,7 @@
 // controls in a strip under it, one at a time; and the deviation's legend.
 
 import { $, detail, level, mmText, viewer } from '../app/core.js'
+import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { putMarksAway } from './brush.js'
 import { setPlacing } from './hints.js'
@@ -94,9 +95,9 @@ export function showDeviation(d) {
   const at = (v) => `${(((v + d.R) / (2 * d.R)) * 100).toFixed(2)}%`
   $('#v-legend-ticks').innerHTML = [-d.R, -d.T, d.T, d.R].map((v) => `<span style="left:${at(v)}">${mmText(v)}</span>`).join('')
   const parts = []
-  const pct = (v) => `${v.toFixed(1)} %`
+  const pct = (v) => `${num(v, 1)} %`
   // Numbers only into the HTML (the deviation's settings come from the page's fields).
-  if (d.part) parts.push(t('Part: <b>{within}</b> of its surface within ±{T} mm of the scan; {unread} has no scan near it (grey; amber with Inferred on) — inferred or not scanned.', { within: pct(Number(d.part.within)), T: Number(d.T), unread: pct(Number(d.part.unread)) }))
-  if (d.scan) parts.push(t('Scan: <b>{within}</b> of its points within ±{T} mm of the part.', { within: pct(Number(d.scan.within)), T: Number(d.T) }))
+  if (d.part) parts.push(t('Part: <b>{within}</b> of its surface within ±{T} mm of the scan; {unread} has no scan near it (grey; amber with Inferred on) — inferred or not scanned.', { within: pct(Number(d.part.within)), T: num(d.T), unread: pct(Number(d.part.unread)) }))
+  if (d.scan) parts.push(t('Scan: <b>{within}</b> of its points within ±{T} mm of the part.', { within: pct(Number(d.scan.within)), T: num(d.T) }))
   $('#v-dev-stats').innerHTML = parts.join(' ')
 }

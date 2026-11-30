@@ -4,13 +4,14 @@
 // the model's answers marked as received, and whether the part's file names were kept out.
 
 import { $, api, esc, shownJob } from './core.js'
+import { dateTimeText, num } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { fail } from '../ui.js'
 import { stat } from './detail.js'
 import { fmtSize } from './words.js'
 
 const sentDlg = $('#sent-dlg')
-const charsText = (n) => (n == null ? '—' : n >= 1e6 ? t('{n} M characters', { n: (n / 1e6).toFixed(1) }) : n >= 1000 ? t('{n} k characters', { n: (n / 1000).toFixed(1) }) : tn(n, '{n} character', '{n} characters'))
+const charsText = (n) => (n == null ? '—' : n >= 1e6 ? t('{n} M characters', { n: num(n / 1e6, 1) }) : n >= 1000 ? t('{n} k characters', { n: num(n / 1000, 1) }) : tn(n, '{n} character', '{n} characters', { n: num(n) }))
 const sentPre = (text) => (text ? `<pre class="sent-text">${esc(text)}</pre>` : '')
 /** One line of the record: sent (up), received (down), or the run's own news (info). */
 function sentLine(dir, title, size, body = '', cls = '') {
@@ -35,7 +36,7 @@ function sentRun(run, i, jobId) {
   const s = run.start
   const L = []
   if (s) {
-    const when = s.t ? new Date(s.t).toLocaleString() : ''
+    const when = dateTimeText(s.t)
     const names = s.hiddenNames ? `<span class="tag on">${esc(t('File names kept out'))}</span>` : `<span class="tag">${esc(t('File names as they are'))}</span>`
     L.push(`<li class="run" data-dir="run"><b>${esc(s.instruction ? t('A change asked for') : t('The build'))}</b><span class="dim">${esc([when, s.model].filter(Boolean).join(' · '))}</span>${names}</li>`)
   } else {
@@ -51,7 +52,7 @@ function sentRun(run, i, jobId) {
       turn++
       const calls = it.calls.map((c) => c.label).join(', ')
       const u = it.usage
-      const size = u ? t('{in} tokens in, {out} out', { in: u.input != null ? Number(u.input).toLocaleString() : '—', out: u.output != null ? Number(u.output).toLocaleString() : '—' }) : charsText(it.chars)
+      const size = u ? t('{in} tokens in, {out} out', { in: u.input != null ? num(u.input) : '—', out: u.output != null ? num(u.output) : '—' }) : charsText(it.chars)
       const reqLine = req ? `<p class="dim small">${esc(req.images ? t('Its request carried {chars} and {n} pictures: the instructions and the whole conversation so far.', { chars: charsText(req.chars), n: req.images }) : t('Its request carried {chars}: the instructions and the whole conversation so far.', { chars: charsText(req.chars) }))}</p>` : ''
       L.push(sentLine('down', calls ? t('Turn {n}: the model called {calls}', { n: turn, calls }) : t('Turn {n}: the model wrote', { n: turn }), size, sentPre(it.text) + reqLine))
       req = null

@@ -4,6 +4,7 @@
 // alone there is no such tab.
 
 import { $, api, state } from './core.js'
+import { dateText, dateTimeText } from '../format.js'
 import { t } from '../i18n.js'
 import { collectSettings, openSettings, savePart } from './settings.js'
 
@@ -34,7 +35,7 @@ function updateText(s) {
     case 'checking':
       return t('Checking…')
     case 'current':
-      return t('Up to date. Checked {time}.', { time: new Date(s.checkedAt).toLocaleString() })
+      return t('Up to date. Checked {time}.', { time: dateTimeText(s.checkedAt) })
     case 'downloading':
       return t('Version {version} is out: downloading it, {pct} %.', { ...v, pct: Math.floor((100 * (s.done || 0)) / (s.size || 1)) })
     case 'ready':
@@ -97,7 +98,7 @@ $('#u-cancel').onclick = async () => showUpdates(await updatesApi.cancelUpdateRe
 // built-in one. The service installs it and switches the running engine once nothing uses it (server engineupdate.js).
 
 const short = (c) => String(c ?? '').slice(0, 7)
-const day = (d) => (d ? new Date(d).toLocaleDateString() : '')
+const day = (d) => dateText(d)
 const busyWords = (why) =>
   ({
     building: () => t('a part is being built'),
@@ -113,6 +114,11 @@ function refusedWords(last) {
       return t('Refused: the file is not an engine package.')
     case 'damaged':
       return t('Refused: the engine package is damaged. Nothing was installed.')
+    // The service's other refusals (enginepack.js), said in the page's language rather than its English (AUDIT-2026-11-30 U13).
+    case 'app':
+      return t('Refused: this engine needs a newer version of Scan2CAD Local. Nothing was installed.')
+    case 'older':
+      return t('Refused: this engine is not newer than the one the app has. Nothing was installed.')
     default:
       return t('Refused: {error}', { error: last.error })
   }

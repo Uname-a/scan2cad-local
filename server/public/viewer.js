@@ -496,9 +496,12 @@ export function createViewer(el) {
     const d = dev?.grid ? dev.grid.at(p.x, p.y, p.z, dev.radius) : undefined
     if (!marker) {
       const size = extent().getSize(new THREE.Vector3()).length()
-      marker = new THREE.Mesh(new THREE.SphereGeometry(size / 250, 16, 12), new THREE.MeshBasicMaterial({ color: css('--ink', '#1b1f24') }))
+      marker = new THREE.Mesh(new THREE.SphereGeometry(size / 250, 16, 12), new THREE.MeshBasicMaterial())
       group.add(marker)
     }
+    // The view's own ink, read at each click: the background can be set light or dark apart from the app's theme, and
+    // the app's ink on it all but vanished (AUDIT-2026-11-30 U14).
+    marker.material.color.set(getComputedStyle(el).getPropertyValue('--view-ink').trim() || css('--ink', '#1b1f24'))
     marker.position.copy(p)
     draw()
     onPick({ point: [p.x, p.y, p.z], d, on: hit.object === points ? 'scan' : 'model' })

@@ -217,7 +217,10 @@ File → Run a program when a part finishes… picks a program or script of
 yours (a `.cmd`, `.ps1`, an executable): it is run with the part's folder,
 its job id, how it came out and its name (also as `SCAN2CAD_OUT`,
 `SCAN2CAD_JOB`, `SCAN2CAD_STATUS`, `SCAN2CAD_NAME`), and what it prints goes
-to the app's log. Only that menu sets it: no page or request can.
+to the app's log. Only that menu sets it: no page or request can. In a
+`.cmd` or `.bat`, read the name from `SCAN2CAD_NAME` in quotes or with
+delayed expansion (`!SCAN2CAD_NAME!`): a name holding `%` arrives empty as
+`%4`, so it cannot run as a command.
 
 **Your own AI agent (MCP):** Claude Code or Claude Desktop on your Claude
 subscription, Codex, or any MCP client can model a part in the app's place.

@@ -228,3 +228,66 @@ test('estimated normals turned to face out: a thick tube, its bore facing in tow
   }
   assert.ok(facingShare(P, N, n, want) > 0.99)
 })
+
+test('counts and sizes from a header are held to the file before room is made for them (AUDIT-2026-11-30 S11)', () => {
+  const was = process.memoryUsage().arrayBuffers
+  const f = path.join(tmp, 'tiny.pcd')
+  const head = (data, extra = '') => `VERSION .7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\nWIDTH 40000000\nHEIGHT 1\nPOINTS 40000000\n${extra}DATA ${data}\n`
+  const packed = Buffer.alloc(12)
+  packed.writeUInt32LE(4, 0)
+  packed.writeUInt32LE(12 * 40000000, 4)
+  for (const [bytes, say] of [
+    // 103 bytes that asked for 480 MB.
+    [Buffer.from(head('binary')), /ends after 0 of its 40000000 points/],
+    [Buffer.from(`${head('ascii')}1 2 3\n`), /ends after 1 of its 40000000 points/],
+    [Buffer.concat([Buffer.from(head('binary_compressed')), packed]), /do not decompress/],
+    [Buffer.from(head('binary').replace('SIZE 4 4 4', 'SIZE 0 0 0')), /not a count/],
+  ]) {
+    fs.writeFileSync(f, bytes)
+    assert.throws(() => readPointCloud(f), say)
+  }
+  // A PLY list before the vertices whose count asks for 4 GB of a 16-byte body.
+  const ply = path.join(tmp, 'list.ply')
+  const body = Buffer.alloc(16)
+  body.writeUInt32LE(0xfffffff0, 0)
+  fs.writeFileSync(ply, Buffer.concat([Buffer.from('ply\nformat binary_little_endian 1.0\nelement face 1\nproperty list uint uchar v\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n'), body]))
+  assert.throws(() => readPointCloud(ply), /shorter than its header says/)
+  assert.ok(process.memoryUsage().arrayBuffers - was < 100e6)
+})
+
+test('a point that is not a number is left out whatever the reader; one stray far off does not size the neighbour grid (AUDIT-2026-11-30 S11)', async () => {
+  const { nearest, bulkBounds } = await import('../src/pointcloud.js')
+  const pts = planePoints(12)
+  pts[5] = [NaN, 0, 0]
+  pts[6] = [Infinity, 1, 1]
+  const f = path.join(tmp, 'nan.ply')
+  writeBinaryPly(f, pts)
+  const c = readPointCloud(f)
+  assert.equal(c.count, 142)
+  assert.ok([...c.positions].every(Number.isFinite))
+  // 20,000 points on a 100 mm plate, and one a kilometre away.
+  const n = 20001
+  const P = new Float32Array(n * 3)
+  for (let i = 0; i < n - 1; i++) {
+    P[3 * i] = (i % 200) * 0.5
+    P[3 * i + 1] = Math.floor(i / 200) * 0.5
+    P[3 * i + 2] = 0.01 * (i % 7)
+  }
+  P.set([1e6, 0, 0], 3 * (n - 1))
+  const b = bulkBounds(P, n)
+  assert.ok(b.max[0] < 200, `the grid sized by the plate, not the stray: ${b.max[0]}`)
+  const k = 8
+  const nb = nearest(P, n, k)
+  // Every plate point's neighbours are its own, a millimetre or two away; the stray is put in the grid's edge cell.
+  for (let i = 0; i < n - 1; i += 97) {
+    for (let a = 0; a < k; a++) {
+      const j = nb[i * k + a]
+      assert.ok(j >= 0 && j !== n - 1)
+      assert.ok(Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1]) < 2.1)
+    }
+  }
+  assert.equal(nb.length, n * k)
+  // With no stray the whole box is kept.
+  const plate = P.subarray(0, 3 * (n - 1))
+  assert.deepEqual(bulkBounds(plate, n - 1).max.map((v) => +v.toFixed(3)), [99.5, 49.5, 0.06])
+})

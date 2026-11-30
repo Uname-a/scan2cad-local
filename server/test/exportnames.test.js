@@ -26,6 +26,16 @@ test('the naming pattern: the part, the day it was added, the job, its preset; s
   assert.equal(outputBase('{preset}_{name}', { id: job.id, name: 'hub.stl', dir }, 'x'), 'Cast_hub')
 })
 
+test('a pattern never gives back a name Windows keeps for a device (AUDIT-2026-11-30 S15)', () => {
+  const nul = { ...job, name: 'nul.stl', preset: null }
+  assert.equal(outputBase('{name}_{preset}', nul, 'nul_'), 'nul_')
+  assert.equal(outputBase('{name}', nul, 'nul_'), 'nul_', 'the default is the part name as made safe before')
+  assert.equal(outputBase('{preset}', { ...job, preset: 'COM1' }, 'x'), 'COM1_')
+  assert.equal(outputBase('{preset}.{name}', { ...job, preset: 'aux' }, 'x'), 'aux_.Bracket_left')
+  assert.equal(outputBase('{name}_{preset}', { ...job, name: 'console.stl', preset: null }, 'x'), 'console', 'only the whole stem')
+  assert.equal(outputBase('{name}_v2', nul, 'x'), 'nul_v2')
+})
+
 /** A binary STL of these triangles: [[nx,ny,nz, x1,y1,z1, x2,y2,z2, x3,y3,z3], …]. */
 function stl(tris) {
   const b = Buffer.alloc(84 + 50 * tris.length)

@@ -156,10 +156,14 @@ async function save() {
   await test(r.id).catch(fail)
 }
 
+// Klipper's states (Moonraker's klippy_state) in the page's language, not its code (AUDIT-2026-11-30 U13); another as it comes.
+const STATE_WORDS = { startup: mark('starting up'), shutdown: mark('shut down'), error: mark('in error'), disconnected: mark('not connected') }
+
 async function test(id) {
   const p = printers().find((x) => x.id === id)
   const r = await app.api(`/api/printers/${id}/test`, { method: 'POST' })
-  notify(r.state && r.state !== 'ready' ? t('{name} answers ({says}), but is not ready: {state}.', { name: p?.name, says: r.says, state: r.state }) : t('{name} answers: {says}.', { name: p?.name, says: r.says }))
+  const state = STATE_WORDS[r.state] ? t(STATE_WORDS[r.state]) : r.state
+  notify(r.state && r.state !== 'ready' ? t('{name} answers ({says}), but is not ready: {state}.', { name: p?.name, says: r.says, state }) : t('{name} answers: {says}.', { name: p?.name, says: r.says }))
 }
 
 async function act(what, id, button) {

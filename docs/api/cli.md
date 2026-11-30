@@ -30,7 +30,7 @@ it.
 
 | Option | |
 |---|---|
-| `--out <folder>`, `-o` | Where each part's files go: `<folder>/<scan name>/`. By default, a folder beside each scan, `<scan name> CAD`. |
+| `--out <folder>`, `-o` | Where each part's files go: `<folder>/<scan name>/`. By default, a folder beside each scan, `<scan name> CAD`, or `<scan name> CAD (2)` and on when that folder already holds files. |
 | `--tolerance <mm>` | Hold the part to this, instead of what the app decides. |
 | `--units mm\|cm\|m\|in` | The scan's units, when its file does not say. |
 | `--broken whole\|piece` | A broken part: rebuilt whole, or the missing piece alone. |

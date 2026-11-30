@@ -4,6 +4,7 @@
 // set for a time, Start now and the time counted down. The service holds and releases it (server jobs.js setQueue).
 
 import { $, api, desktop, state } from './core.js'
+import { timeText } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { ask, fail, menu } from '../ui.js'
 import { chosen } from './parts.js'
@@ -25,7 +26,7 @@ const clockText = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number)
   const d = new Date()
   d.setHours(h, m, 0, 0)
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return timeText(d, { hour: '2-digit', minute: '2-digit' })
 }
 /** How long until a time: "in 5 h 20 min", "in 12 min", "in under a minute". */
 function untilText(iso) {
@@ -43,7 +44,7 @@ export function renderQueue() {
   if (strip.hidden) return
   strip.className = `q-strip ${kind}`
   $('#q-icon').innerHTML = Q_ICONS[kind]
-  const at = q.runAt ? new Date(q.runAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+  const at = q.runAt ? timeText(q.runAt, { hour: '2-digit', minute: '2-digit' }) : ''
   if (kind === 'building') {
     $('#q-title').textContent = t('Building {name}', { name: running?.name ?? '' })
     $('#q-sub').textContent = waiting ? tn(waiting, '{n} more waiting', '{n} more waiting') : t('Nothing else waiting')

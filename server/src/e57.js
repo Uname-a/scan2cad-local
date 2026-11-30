@@ -23,6 +23,8 @@ function pagedReader(src, pageSize) {
   const data = pageSize - 4
   const toLogical = (phys) => Math.floor(phys / pageSize) * data + (phys % pageSize)
   const read = (logical, n) => {
+    // Never more than the file holds: a length from the file is not trusted with memory (AUDIT-2026-11-30 S11).
+    if (!(n >= 0) || n > src.size) throw new Error('The E57 file ends before its data does.')
     const out = Buffer.allocUnsafe(n)
     let got = 0
     while (got < n) {
@@ -35,30 +37,62 @@ function pagedReader(src, pageSize) {
     }
     return out
   }
-  return { toLogical, read }
+  return { toLogical, read, size: src.size }
 }
 
 // ---------------------------------------------------------------- XML
 
-/** A small XML reader for E57's description: elements, attributes, text and CDATA. { name, attrs, children, text }. */
+/**
+ * A small XML reader for E57's description: elements, attributes, text and CDATA. { name, attrs, children, text }.
+ * CDATA, comments and processing instructions are found by their ends with indexOf, once each: one left unclosed
+ * ends the reading there, where a lazy pattern scanned to the end of the text again from every one of them, so a
+ * description full of unclosed <![CDATA[ took time as its length squared (AUDIT-2026-11-30 S11). A stray < is
+ * skipped and what follows it read as text, as before.
+ */
 export function parseXml(xml) {
   const root = { name: '#root', attrs: {}, children: [], text: '' }
   const stack = [root]
-  const re = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<\/([\w:.-]+)\s*>|<([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g
+  const tag = /<\/([\w:.-]+)\s*>|<([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/y
   const unescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
-  let m
-  while ((m = re.exec(xml))) {
+  const spans = [
+    ['<![CDATA[', ']]>', true],
+    ['<!--', '-->', false],
+    ['<?', '?>', false],
+  ]
+  let i = 0
+  next: while (i < xml.length) {
     const top = stack[stack.length - 1]
-    if (m[1] !== undefined) top.text += m[1]
-    else if (m[2]) {
+    if (xml[i] !== '<') {
+      const end = xml.indexOf('<', i)
+      const to = end < 0 ? xml.length : end
+      top.text += unescape(xml.slice(i, to))
+      i = to
+      continue
+    }
+    for (const [open, close, keep] of spans) {
+      if (!xml.startsWith(open, i)) continue
+      const end = xml.indexOf(close, i + open.length)
+      if (end < 0) break next
+      if (keep) top.text += xml.slice(i + open.length, end)
+      i = end + close.length
+      continue next
+    }
+    tag.lastIndex = i
+    const m = tag.exec(xml)
+    if (!m) {
+      i++
+      continue
+    }
+    i = tag.lastIndex
+    if (m[1]) {
       if (stack.length > 1) stack.pop()
-    } else if (m[3]) {
+    } else {
       const attrs = {}
-      for (const a of m[4].matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[a[1]] = unescape(a[2] ?? a[3])
-      const el = { name: m[3].replace(/^.*:/, ''), attrs, children: [], text: '' }
+      for (const a of m[3].matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[a[1]] = unescape(a[2] ?? a[3])
+      const el = { name: m[2].replace(/^.*:/, ''), attrs, children: [], text: '' }
       top.children.push(el)
-      if (!m[5]) stack.push(el)
-    } else if (m[6] !== undefined) top.text += unescape(m[6])
+      if (!m[4]) stack.push(el)
+    }
   }
   return root
 }
@@ -109,6 +143,9 @@ export function codecOf(f) {
   return { kind: 'skip' }
 }
 
+/** How far one field's bytes may run ahead of the others' (a packet is at most 64 kB). */
+const WAITING_MAX = 1 << 24
+
 /** A field's values from its bytes as they arrive, packet by packet: push(buffer), then take() while ready(). */
 class Unpacker {
   constructor(codec) {
@@ -122,6 +159,9 @@ class Unpacker {
   push(buf) {
     this.bytes = this.at < this.bytes.length ? Buffer.concat([this.bytes.subarray(this.at), buf]) : buf
     this.at = 0
+    // A writer gives each field its share in every packet; one field's bytes piling up while another's never come
+    // would be copied again at each packet, without end (AUDIT-2026-11-30 S11).
+    if (this.bytes.length > WAITING_MAX) throw new Error('An E57 scan’s fields are out of step: one field’s data runs far ahead of the others.')
   }
   /** A value ready to take: a whole float's bytes, or enough bits for an integer. */
   ready() {
@@ -180,9 +220,9 @@ export function e57Header(head) {
 function readScan(paged, scan, push) {
   const pts = child(scan, 'points')
   if (!pts || pts.attrs.type !== 'CompressedVector') return 0
-  const count = Number(pts.attrs.recordCount ?? 0)
+  let count = Math.floor(Number(pts.attrs.recordCount ?? 0))
   const proto = child(pts, 'prototype')
-  if (!count || !proto) return 0
+  if (!(count > 0) || !proto) return 0
   const fields = fieldsOf(proto)
   const want = (n) => fields.findIndex((f) => f.name === n)
   const cart = ['cartesianX', 'cartesianY', 'cartesianZ'].map(want)
@@ -199,8 +239,17 @@ function readScan(paged, scan, push) {
   const sectionAt = paged.toLogical(Number(pts.attrs.fileOffset))
   const sh = paged.read(sectionAt, 32)
   if (sh.readUInt8(0) !== 1) throw new Error('An E57 scan’s points are not where the file says.')
-  const sectionEnd = sectionAt + Number(sh.readBigUInt64LE(8))
+  const sectionLength = Number(sh.readBigUInt64LE(8))
+  if (sectionLength > paged.size) throw new Error('An E57 scan’s points are not where the file says.')
+  const sectionEnd = sectionAt + sectionLength
   let at = paged.toLogical(Number(sh.readBigUInt64LE(16)))
+  // The count held to what the section can hold (AUDIT-2026-11-30 S11): each point takes its fields' bits, and a
+  // prototype whose x, y, z take none (a minimum equal to its maximum) is one point however many it names; a 4 kB
+  // file made millions of points from nothing.
+  const bitsOf = (u) => (u.c.kind === 'f32' ? 32 : u.c.kind === 'f64' ? 64 : u.c.bits)
+  const coordBits = used.reduce((s, i) => s + bitsOf(units.get(i)), 0)
+  const pointBits = coordBits + (invalidAt >= 0 && !used.includes(invalidAt) ? bitsOf(units.get(invalidAt)) : 0)
+  count = Math.min(count, coordBits > 0 ? Math.floor((sectionLength * 8) / pointBits) : 1)
   let done = 0
   let kept = 0
   const ready = () => {
@@ -256,8 +305,10 @@ export function readE57(src, head) {
   const scans = child(root, 'data3D')?.children ?? []
   if (!scans.length) throw new Error('This E57 file holds no 3D scans (images only?).')
   let total = 0
-  for (const s of scans) total += Number(child(s, 'points')?.attrs.recordCount ?? 0)
-  let pos = new Float32Array(Math.max(3, total * 3))
+  for (const s of scans) total += Math.max(0, Math.floor(Number(child(s, 'points')?.attrs.recordCount ?? 0)) || 0)
+  // Room made at first for what the file can hold, not for what it says: a point takes a byte at least where it is
+  // not all one point (readScan), and the array grows past that if need be (AUDIT-2026-11-30 S11).
+  let pos = new Float32Array(Math.max(3, Math.min(total, src.size) * 3))
   let n = 0
   let shift = null
   const push = (x, y, z) => {

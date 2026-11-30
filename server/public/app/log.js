@@ -2,6 +2,7 @@
 // A part's activity log, and Markdown shown as a page (the report).
 
 import { $, esc, selected } from './core.js'
+import { timeText } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { fail, notify } from '../ui.js'
 import { EDIT_STAGES, stageOf } from './run.js'
@@ -14,7 +15,7 @@ export function addLogLine(l, scroll = true, index = null) {
   const s = stageOf(l)
   li.className = l.kind || ''
   if (s && (s === 'ingest' || EDIT_STAGES.includes(s)) && (index ?? ol.children.length) > 0) li.classList.add('run-start')
-  li.innerHTML = `<time>${new Date(l.t).toLocaleTimeString()}</time>${l.kind === 'image' && l.file ? seenPicture(l.file) : esc(s ? `▸ ${stageWord(s)}` : l.msg)}`
+  li.innerHTML = `<time>${timeText(l.t)}</time>${l.kind === 'image' && l.file ? seenPicture(l.file) : esc(s ? `▸ ${stageWord(s)}` : l.msg)}`
   if (l.kind === 'image' && l.file) li.dataset.copy = `(picture) ${l.file}`
   li.classList.toggle('filtered', !logShows(li))
   const atBottom = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 40

@@ -50,7 +50,7 @@ test('the agent works the job through the session: engine calls, the path guard,
   assert.equal((await s.call('banana', { tool: 'scan_open', arguments: { path: 'x.stl' } })).isError, true)
   const out = await s.call('banana', { tool: 'reverse_body_review', arguments: { saveTo: path.join(path.parse(job.dir).root, 'elsewhere', 'r.json') } })
   assert.equal(out.isError, true)
-  assert.match(out.content, /only inside the job folder/)
+  assert.match(out.content, /only inside the job's input folder/)
   await s.call('banana_batch', { calls: [{ tool: 'guide_read', arguments: {} }] })
   assert.equal(engine.calls.at(-1)[0], 'bananascan_batch')
   assert.match((await s.call('banana_tools', {})).content, /guide_read — guide_read\./)
@@ -155,4 +155,36 @@ test('a malformed batch from the agent is answered, not thrown: calls as JSON te
   assert.ok(events.some((e) => e.name === 'batch(?, guide_read)'))
   await s.call('finish', { status: 'not_done', summary: 's' })
   await done
+})
+
+test('"Keep names out of what the AI model reads" covers an outside agent: the brief and answers hidden, its paths put back (AUDIT-2026-11-30 S13)', async () => {
+  const job = jobOf()
+  fs.writeFileSync(path.join(job.dir, 'input', 'bracket.stl'), 'solid x')
+  const real = path.join(job.dir, 'input', 'bracket.stl')
+  const engine = fakeEngine({ guide_read: { text: `The scan ${real} is open (bracket).` } })
+  engine.tools.set('project_save', { name: 'project_save', description: 'project_save', inputSchema: { type: 'object' } })
+  const done = runExternalAgent({ engine, job: { ...job, hideNames: true }, brief: `Model bracket, from ${real}.`, idleMs: 5000 })
+  await tick()
+  const s = agentSession(job.id)
+  assert.doesNotMatch(s.brief, /bracket/)
+  assert.ok(!s.brief.includes(job.dir), s.brief)
+  assert.match(s.brief.replaceAll(path.sep, '/'), /Model part, from <job>\/input\/part\.stl\./)
+  // The person's own list in the app keeps the part's name.
+  assert.equal(agentSessions().find((x) => x.job === job.id)?.name, 'bracket')
+  const g = await s.call('banana', { tool: 'guide_read', arguments: {} })
+  assert.equal(g.content.replaceAll(path.sep, '/'), 'The scan <job>/input/part.stl is open (part).')
+  // A file the agent names by the names it was given goes to the engine as it really is, arguments as JSON text too.
+  await s.call('banana', { tool: 'project_save', arguments: { path: '<job>/input/part.bananascan' } })
+  assert.deepEqual(engine.calls.at(-1), ['project_save', { path: path.join(job.dir, 'input', 'bracket.bananascan') }])
+  await s.call('banana', { tool: 'project_save', arguments: JSON.stringify({ path: 'part.closed.bananascan' }) })
+  assert.deepEqual(engine.calls.at(-1), ['project_save', { path: path.join(job.dir, 'input', 'bracket.closed.bananascan') }])
+  await s.call('finish', { status: 'not_done', summary: 's' })
+  await done
+  // Not asked for: as it was.
+  const job2 = jobOf()
+  const done2 = runExternalAgent({ engine: fakeEngine(), job: job2, brief: `Model bracket in ${job2.dir}.`, idleMs: 5000 })
+  await tick()
+  assert.equal(agentSession(job2.id).brief, `Model bracket in ${job2.dir}.`)
+  await agentSession(job2.id).call('finish', { status: 'not_done', summary: 's' })
+  await done2
 })

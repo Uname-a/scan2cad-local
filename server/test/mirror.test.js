@@ -150,6 +150,63 @@ test('a broken link made whole: across its centre bore, not its eye nor its leng
   assert.match(said.at(-1), /^Not made whole: .*X = -10: 20 mm past the scan, the scan of that side matched 0 of 13\.6 mm out/)
 })
 
+test('a mirror that will not build again is taken back with its cut, not left half built (AUDIT-2026-11-30 V14)', async () => {
+  // The broken link above, its engine refusing the mirror on the last build, the one meant to stay.
+  const bounds = { min: [-23.6, -12, 0], max: [23.6, 12, 5] }
+  const fake = (failMirror) => {
+    const calls = []
+    let state = null
+    let built = null
+    let mirrors = 0
+    let n = 0
+    const marks = new Map()
+    const tryCall = async (tool, a) => {
+      calls.push([tool, a])
+      if (tool === 'reverse_body_describe' && a.where) return { json: { bodies: [{ faceList: [{ kind: 'cylinder', center: [-10, 0, 2.5], axis: [0, 0, 1], radius: 6 }, { kind: 'cylinder', center: [11.5, 0, 2.5], axis: [0, 0, 1], radius: 2.75 }] }] } }
+      if (tool === 'reverse_body_describe') return { json: { bodies: [{ bounds: built ? built.bounds : bounds }] } }
+      if (tool === 'element_construct') return { json: { element: { id: 7, fit: { center: [0, 0, 2.5], normal: [0, 1, 0] } } } }
+      if (tool === 'history_checkpoint') {
+        marks.set(`c${++n}`, { state, built })
+        return { json: { checkpoint: `c${n}` } }
+      }
+      if (tool === 'history_restore') {
+        ;({ state, built } = marks.get(a.checkpoint))
+        return { json: {} }
+      }
+      if (tool === 'reverse_feature_add' && a.feature.kind === 'cutPlane') state = a.feature
+      if (tool === 'reverse_feature_add' && a.feature.kind === 'mirror') {
+        if (failMirror(++mirrors)) return { json: { status: 'failed' } }
+        const i = state.plane.normal.indexOf(1)
+        const at = state.plane.point[i]
+        const min = [...bounds.min]
+        const max = [...bounds.max]
+        if (state.keep > 0) min[i] = 2 * at - bounds.max[i]
+        else max[i] = 2 * at - bounds.min[i]
+        built = { at, i, bounds: { min, max } }
+      }
+      return { json: { status: 'ok' } }
+    }
+    const score = async (within) => {
+      if (!built) return within ? 100 : 95.7
+      if (!within) return built.at === -10 ? 92.1 : 80
+      return built.at === -10 && within.min[0] > -19.6 ? 100 : 40
+    }
+    return { calls, tryCall, score, cut: () => state, mirrors: () => mirrors }
+  }
+  // As tried: how many mirrors, the last the one kept.
+  const once = fake(() => false)
+  assert.ok(await wholeByMirror({ tryCall: once.tryCall, body: 'Body', scan: bounds, T: 0.1, withinT: 95.7, score: once.score }))
+  const last = once.mirrors()
+  const e = fake((k) => k === last)
+  const said = []
+  const m = await wholeByMirror({ tryCall: e.tryCall, body: 'Body', scan: bounds, T: 0.1, withinT: 95.7, score: e.score, log: (s) => said.push(s) })
+  assert.equal(m, null)
+  assert.equal(e.cut(), null, 'the cut taken back with the mirror that failed')
+  const marks = e.calls.filter(([c]) => c === 'history_checkpoint').length
+  assert.deepEqual(e.calls.at(-1), ['history_restore', { checkpoint: `c${marks}` }], 'back to the checkpoint taken just before it')
+  assert.match(said.at(-1), /^Not made whole: the mirror across X = -10: .* would not build again; the part left as it was/)
+})
+
 test('a sketch cut to its kept half: lines across the plane cut there, pieces past it dropped, the open ends closed along it', () => {
   // A 50 × 30 outline round x = 0, a hole either side, a pocket across the middle; the plane x = 0, +X kept.
   const sketch = {

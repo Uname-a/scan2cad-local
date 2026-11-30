@@ -469,7 +469,9 @@ export async function engineTool({ engine, job, signal, name, args }) {
       const r = await engine.call(tool, call.args, { signal })
       return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images }
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      // The engine's page lost the session: the run ends, cut short with its checkpoint, not the model left paying
+      // for turns against an empty page (AUDIT-2026-11-30 J11).
+      if (err.code === 'cancelled' || err.code === 'page_lost') throw err
       return { content: `Refused (${err.code}): ${err.message}`, isError: true }
     }
   }
@@ -491,7 +493,7 @@ export async function engineTool({ engine, job, signal, name, args }) {
       const r = await engine.call('bananascan_batch', bargs, { signal })
       return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images }
     } catch (err) {
-      if (err.code === 'cancelled') throw err
+      if (err.code === 'cancelled' || err.code === 'page_lost') throw err
       return { content: `Refused (${err.code}): ${err.message}`, isError: true }
     }
   }
@@ -501,7 +503,8 @@ return { content: `Unknown tool ${name}.`, isError: true }
 /**
  * Run the agent. Returns { finish, steps, usage, error? }.
  * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
- *   instruction?, onTurnEnd?(usage), language?, fallback?, fallbackRefused? } — language: the app's, its English name (languageNote). onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
+ *   instruction?, onTurnEnd?(usage), pauseSignal?(), language?, fallback?, fallbackRefused? } — pauseSignal: returns the
+ *   signal of a pause asked (jobs.js), which ends a wait to try a call again (AUDIT-2026-11-30 L6). language: the app's, its English name (languageNote). onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
  *   and no sending back to close the plan's verdict: the change asked for is the goal, not the score.
  * fallback: a second model that carries on from where the run stood when the first fails for good (fallbackReason,
  *   AUDIT F6); fallbackRefused: what to log instead when one is set up but may not be used (a cloud model after a
@@ -540,9 +543,13 @@ export async function runAgent(opts) {
   let chars = opening.content[0].text.length
   // What was sent, for the viewer (F9): the run's start with its system prompt and opening as sent, and each note the app adds.
   record({ start: { model: llm.label, instruction: Boolean(opts.instruction), hiddenNames: Boolean(hider), vision: Boolean(llm.vision), system, context: opening.content[0].text, tools: tools.map((x) => x.name), toolsChars: JSON.stringify(tools).length } })
+  // What the app told the model since its last answer (say): put back after a hand-over, which starts the context
+  // afresh, so a warning said on the turn of a hand-over is not lost (AUDIT-2026-11-30 L6).
+  let unanswered = []
   const say = (text) => {
     messages.push({ role: 'user', content: [{ type: 'text', text }] })
     record({ user: text })
+    unanswered.push(text)
   }
   let finish = null
   let warnedLow = false
@@ -585,11 +592,24 @@ export async function runAgent(opts) {
    * A context overflow is left to the caller, which hands over (R7).
    */
   async function askModel(req) {
+    // Once a pause could not stop the run (its checkpoint not saved), this call waits out its retries as before.
+    let waitAnyway = false
     for (;;) {
       try {
-        return await active.chat(req)
+        // A pause asked ends a wait to try the call again (opts.pauseSignal, AUDIT-2026-11-30 L6).
+        return await active.chat({ ...req, stopWaiting: waitAnyway ? null : (opts.pauseSignal?.() ?? null) })
       } catch (err) {
         if (signal?.aborted || isContextOverflow(err)) throw err
+        // Paused while waiting to try again: the part is as the last turn left it, a safe point. The turn's end is
+        // called as at the end of a turn (pipeline.js saves the checkpoint and stops the run there); not stopped (the
+        // checkpoint not saved), the call is tried again at once.
+        if (err.code === 'wait-stopped') {
+          log('Pausing while the model was waited for: stopped where the last turn left the part')
+          if (opts.onTurnEnd) await opts.onTurnEnd({ ...usage }).catch((e) => log(`Checkpoint not saved: ${e.message}`))
+          if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
+          waitAnyway = true
+          continue
+        }
         const why = fallbackReason(err)
         if (!why) throw err
         if (!fallback) {
@@ -705,6 +725,8 @@ export async function runAgent(opts) {
         role: 'user',
         content: [{ type: 'text', text: `Your handover from the earlier context:\n\n${text}\n\nRead session_state and reverse_plan via the tools as needed, then carry on. ${maxSteps - usage.turns} turns remain.` }],
       },
+      // The notes not yet answered (a budget or spend warning said this turn): the fresh context has them too.
+      ...unanswered.map((said) => ({ role: 'user', content: [{ type: 'text', text: said }] })),
     ]
     chars = historyChars(messages)
   }
@@ -774,6 +796,7 @@ export async function runAgent(opts) {
         continue
       }
       addUsage(r.usage)
+      unanswered = []
       const assistant = { role: 'assistant', text: r.text, toolCalls: r.toolCalls, raw: r.raw }
       messages.push(assistant)
       chars += (r.text?.length ?? 0) + JSON.stringify(r.toolCalls).length

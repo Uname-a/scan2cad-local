@@ -14,7 +14,7 @@ import zlib from 'node:zlib'
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scanlocal-enginepack-'))
 process.env.SCANLOCAL_DATA_DIR = path.join(tmp, 'data')
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))
-const { MAGIC, REQUIRED, SIGN_CONTEXT, appAtLeast, chooseEngine, installPackage, markFailed, markProven, packFolder, readActive, readKeys, readPackage, safeRelPath, signIndex, useBundled } = await import('../src/enginepack.js')
+const { INDEX_FILE, MAGIC, REQUIRED, SIGN_CONTEXT, appAtLeast, chooseEngine, installPackage, markFailed, markProven, packFolder, readActive, readKeys, readPackage, safeRelPath, signIndex, useBundled } = await import('../src/enginepack.js')
 const { EngineUpdates } = await import('../src/engineupdate.js')
 const { pairOrFallBack } = await import('../src/engine.js')
 let n = 0
@@ -176,6 +176,59 @@ test('a failed first start falls back to the engine before it, else the bundled 
   assert.equal(chooseEngine({ enginesDir: engines, bundledDir, appVersion: '0.12.0' }).info.commit, commitOf(2))
   useBundled(engines)
   assert.equal(chooseEngine({ enginesDir: engines, bundledDir, appVersion: '0.12.0' }).which, 'bundled')
+})
+
+test('an older package never replaces the engine update in use; the same one installs again (AUDIT-2026-11-30 S9)', async () => {
+  const engines = scratch('engines')
+  const at = { enginesDir: engines, keys: KEYS, appVersion: '0.12.0' }
+  await installPackage({ ...at, file: await packageFile(3) })
+  await refusedWith(installPackage({ ...at, file: await packageFile(2) }), 'older')
+  assert.equal(readActive(engines).active, commitOf(3))
+  // The same commit again (to repair its folder): let through.
+  await installPackage({ ...at, file: await packageFile(3) })
+  assert.equal(readActive(engines).active, commitOf(3))
+  // After "Use the built-in engine", or when the one in use failed, nothing is in use to compare with.
+  useBundled(engines)
+  await installPackage({ ...at, file: await packageFile(2) })
+  assert.equal(readActive(engines).active, commitOf(2))
+})
+
+test('at each start the installed engine is checked against its signed index: a changed file, or "signed" written by hand, does not pass (AUDIT-2026-11-30 S9)', async () => {
+  const engines = scratch('engines')
+  const bundledDir = engineFolder()
+  const at = { enginesDir: engines, bundledDir, appVersion: '0.12.0', keys: KEYS }
+  await installPackage({ enginesDir: engines, keys: KEYS, appVersion: '0.12.0', file: await packageFile(1, { keys: [] }), allowUnsigned: true })
+  const dir = path.join(engines, commitOf(1))
+  assert.ok(fs.existsSync(path.join(dir, INDEX_FILE)), 'the signed index kept beside the files')
+  assert.equal(chooseEngine(at).info.signed, null)
+  // ENGINE.json says signed, and a later date: the index says otherwise, and the index is what counts.
+  const info = JSON.parse(fs.readFileSync(path.join(dir, 'ENGINE.json'), 'utf8'))
+  fs.writeFileSync(path.join(dir, 'ENGINE.json'), JSON.stringify({ ...info, signed: 'current', date: '2030-01-01T00:00:00Z' }))
+  const c = chooseEngine(at)
+  assert.equal(c.which, 'installed')
+  assert.equal(c.info.signed, null)
+  assert.equal(c.info.date, meta(1).date)
+  // A signed one shows as signed only with the app's keys at hand.
+  await installPackage({ enginesDir: engines, keys: KEYS, appVersion: '0.12.0', file: await packageFile(2) })
+  assert.equal(chooseEngine(at).info.signed, 'current')
+  assert.equal(chooseEngine({ ...at, keys: [] }).info.signed, null)
+  // A file changed after the install: passed over for the bundled engine, and said why.
+  fs.appendFileSync(path.join(engines, commitOf(2), 'dist', 'assets', 'app.js'), 'evil()')
+  const changed = chooseEngine(at)
+  assert.equal(changed.which, 'bundled')
+  assert.equal(changed.reason, 'changed')
+  assert.match(changed.problem, /dist\/assets\/app\.js was changed/)
+  // The index swapped for one of another engine, or removed (an engine installed before the index was kept).
+  fs.copyFileSync(path.join(dir, INDEX_FILE), path.join(engines, commitOf(2), INDEX_FILE))
+  assert.match(chooseEngine(at).problem, /not this engine/)
+  fs.rmSync(path.join(engines, commitOf(2), INDEX_FILE))
+  assert.match(chooseEngine(at).problem, /no signed index/)
+  // A package that brings its own ENGINE.json or index is refused: those are written at install.
+  for (const own of ['ENGINE.json', INDEX_FILE]) {
+    await assert.rejects(packFolder(engineFolder({ [own]: '{}' }), meta(5)), /written at install/)
+    const b = { ...required(), [own]: Buffer.from('{}') }
+    await refusedWith(readPackage(rawPackage(signIndex(payloadWith(b), [mine.privateKey]), Object.values(b)), KEYS), 'damaged')
+  }
 })
 
 test('app versions: a pre-release runs an engine made for its release', () => {

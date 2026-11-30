@@ -53,6 +53,24 @@ function errorOf(parsed) {
 }
 
 const PAGE_GONE = /no banana scan page is connected|needs the banana scan page|page is not connected|no page/i
+/** What the engine's server puts in the first answer from a page that loaded afresh (mcp.js withReload). */
+const PAGE_RELOADED = /the banana scan page reloaded/i
+/** The calls that open a session afresh, or clear it: after a lost one, the way back. */
+const LOADS_SESSION = new Set(['scan_open', 'project_load', 'session_reset'])
+/** The calls that need no session: answered while one is lost. */
+const NEEDS_NO_SESSION = new Set(['bananascan_status', 'bananascan_wait'])
+
+/**
+ * The page holding the part was lost and a fresh one, holding nothing, took its place (AUDIT-2026-11-30 J11). Thrown
+ * by call() in place of sending the call to the new page, and for every call after it until a session is opened
+ * again: the model would otherwise take paid turns against "no scan" and empty answers. The run's checkpoint, saved
+ * before, is what to pick up from.
+ */
+export class PageLostError extends EngineError {
+  constructor(tool) {
+    super('page_lost', `The Banana Scan page was lost during ${tool} and a new one holds nothing of the part: the run stops here. Its last checkpoint is kept, to pick up from.`)
+  }
+}
 
 /**
  * What of the service's environment the engine's server is given: what Node
@@ -188,6 +206,10 @@ export class Engine {
     this.starting = null
     this.pairing = null
     this.lastStatus = null
+    /** Whether the page holds a session this service opened (a scan or project opened, not reset since). */
+    this.holds = false
+    /** A session lost with its page (AUDIT-2026-11-30 J11): { tool, at } until a session is opened again. */
+    this.lost = null
     /** After a cancel: the build being stopped and the engine settling (AUDIT R8); the next call waits for it. */
     this.settling = null
   }
@@ -429,6 +451,8 @@ export class Engine {
    */
   async call(name, args = {}, { timeoutMs = 30 * 60 * 1000, signal } = {}) {
     let retried = false
+    // A session lost with its page: nothing is sent to the new one but what opens a session again (J11).
+    if (this.lost && !LOADS_SESSION.has(name) && !NEEDS_NO_SESSION.has(name)) throw new PageLostError(this.lost.tool)
     for (;;) {
       if (signal?.aborted) throw new EngineError('cancelled', 'Cancelled')
       try {
@@ -437,13 +461,23 @@ export class Engine {
           const err = errorOf(r)
           if (!retried && (err.code === 'unavailable' || err.code === 'no_page') && PAGE_GONE.test(err.message)) {
             retried = true
+            const was = this.lastStatus?.page?.since ?? null
             this.log(`Page lost during ${name}; pairing again`)
             await this.ensurePage()
+            // A page that loaded afresh holds nothing of the session: the call is not sent again to it (J11).
+            if (this.holds && !LOADS_SESSION.has(name) && this.#freshPage(was)) throw this.#lose(name)
             continue
           }
+          if (this.#reloaded(r, name)) throw this.#lose(name)
           throw err
         }
+        // The page reloaded between two calls (the engine's server says so in the answer): this one ran on an empty session.
+        if (this.#reloaded(r, name)) throw this.#lose(name)
         if (r.json?.queued && r.json?.job) r = await this.#waitJob(r.json.job, timeoutMs, signal)
+        if (LOADS_SESSION.has(name)) {
+          this.holds = name !== 'session_reset'
+          this.lost = null
+        }
         return r
       } catch (err) {
         // Cancelled mid-call (AUDIT R8): answer at once, and stop what the engine is building.
@@ -455,6 +489,27 @@ export class Engine {
         throw err
       }
     }
+  }
+
+  /** Whether the page paired again is another than the one before: it loaded since (page.since), or, from an engine that does not say, holds no scan. */
+  #freshPage(was) {
+    const st = this.lastStatus
+    const now = st?.page?.since ?? null
+    if (was && now) return was !== now
+    return Boolean(st?.session) && !st.session.scan
+  }
+
+  /** An answer saying the page reloaded while it held this service's session. */
+  #reloaded(r, name) {
+    if (!this.holds || LOADS_SESSION.has(name)) return false
+    return Boolean(r.json?.pageReloaded) || PAGE_RELOADED.test(r.text ?? '')
+  }
+
+  #lose(name) {
+    this.holds = false
+    this.lost = { tool: name, at: new Date().toISOString() }
+    this.log(`The Banana Scan page was lost during ${name}, and the new one holds nothing of the part: calls refused until a scan or project is opened again`)
+    return new PageLostError(name)
   }
 
   async #waitJob(job, timeoutMs, signal) {
@@ -476,6 +531,9 @@ export class Engine {
   /** The page and the server stopped. restarting: started again from another folder at once (an engine update's switch). */
   async stop({ restarting = false } = {}) {
     await this.browser.stop({ restarting }).catch(() => {})
+    // Stopped on purpose: the next page starts empty, and the next run opens its own session.
+    this.holds = false
+    this.lost = null
     try {
       await this.client?.close()
     } catch {

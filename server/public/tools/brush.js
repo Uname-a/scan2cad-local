@@ -4,6 +4,7 @@
 // as made, while the same run's part is shown; applied, they are kept with the job.
 
 import { $, detail, viewer } from '../app/core.js'
+import { num } from '../format.js'
 import { language, t } from '../i18n.js'
 import { MAX_MARKED_SHARE, packBits, toBase64, unpackPoints } from '../marks.js'
 import { openTool } from './bar.js'
@@ -35,7 +36,7 @@ export function showMarks() {
   $('#mk-size-wrap').hidden = markTool === 'lasso'
   $('#mk-undo').disabled = !s?.canUndo
   $('#mk-clear').disabled = !s?.count
-  const pct = s ? (s.count && s.share < 0.001 ? '< 0.1' : (100 * s.share).toFixed(1)) : ''
+  const pct = s ? (s.count && s.share < 0.001 ? `< ${num(0.1, 1)}` : num(100 * s.share, 1)) : ''
   const waits = markChanged ? ` — ${t('not applied yet')}` : ''
   $('#mk-count').classList.toggle('bad-text', much)
   $('#mk-count').textContent = !s || (!s.count && !loaded)
@@ -58,7 +59,7 @@ function markRadius() {
 }
 function showMarkSize() {
   const r = markRadius()
-  const text = `${(2 * r).toFixed(2 * r < 10 ? 1 : 0)} mm`
+  const text = `${num(2 * r, 2 * r < 10 ? 1 : 0)} mm`
   $('#mk-size-mm').textContent = text
   $('#mk-size').setAttribute('aria-valuetext', text)
   viewer?.marks().setRadius(r)

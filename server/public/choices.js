@@ -7,13 +7,13 @@
 // - what the built-in route is for, on a part beyond it (O10).
 // app.js calls initChoices once with what it shares, then the hooks below.
 
+import { dateText, dateTimeText, num, usd } from './format.js'
 import { t, tn } from './i18n.js'
 import { ask, notify, fail } from './ui.js'
 import { nextCalibration, resetCalibration } from './calibration.js'
 
 const $ = (s) => document.querySelector(s)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const usd = (n) => `$${Number(n ?? 0).toFixed(2)}`
 /** Under this share within ±T the built-in route says a part is beyond it (server profile.js ROUTE_REACH). */
 const ROUTE_REACH = 20
 const DONE = ['done', 'target_reached', 'not_done', 'changed']
@@ -179,8 +179,8 @@ export function renderJob(job, result) {
   const improve = `<button type="button" id="d-route-improve">${esc(t('Improve with an AI model'))}</button>`
   box.classList.toggle('quiet', !beyond)
   box.innerHTML = beyond
-    ? `<span>${esc(t('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: within, T }))}</span> ${improve} <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
-    : `<span>${esc(t('Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.', { pct: within, T }))}</span> ${improve}`
+    ? `<span>${esc(t('Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.', { pct: num(within), T: num(T) }))}</span> ${improve} <button type="button" id="d-route-ai">${esc(t('Build again with an AI model…'))}</button>`
+    : `<span>${esc(t('Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.', { pct: num(within), T: num(T) }))}</span> ${improve}`
   $('#d-route-ai')?.addEventListener('click', () => openAgain({ ai: true }).catch(fail))
   $('#d-route-improve').onclick = async () => {
     try {
@@ -253,7 +253,7 @@ async function openAgain({ ai = false } = {}) {
 // ------------------------------------------------------------ two runs side by side (F5)
 
 function runLabel(j) {
-  const when = new Date(j.created).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
+  const when = dateTimeText(j.created, { dateStyle: 'short', timeStyle: 'short' })
   const p = j.llm ? app.state().providers[j.llm.provider] : null
   const how = j.llm?.provider === 'none' ? t('built-in route') : p ? `${p.label}${j.llm.model ? ` · ${j.llm.model}` : ''}` : t('the model set up then')
   return `${when} · ${how}`
@@ -283,19 +283,19 @@ async function showCompare() {
 /** Two runs' figures side by side (server compare.js), the better marked at each row: the table's inside. heads: what each is called. */
 export function compareTable(c, heads) {
   const [a, b] = c.runs
-  const mm = (x, d = 3) => (x === null || x === undefined ? '—' : `${x.toFixed(d)} mm`)
+  const mm = (x, d = 3) => (x === null || x === undefined ? '—' : `${num(x, d)} mm`)
   const cell = (row, side) => {
     const v = row[side]
     if (v === null || v === undefined) return '—'
     switch (row.key) {
       case 'withinT':
-        return `${v} %`
+        return `${num(v)} %`
       case 'rms':
       case 'p95':
         return mm(v)
       case 'missing':
       case 'excess':
-        return `${v.toFixed(1)} mm³`
+        return `${num(v, 1)} mm³`
       case 'cost': {
         const f = c.runs[side === 'a' ? 0 : 1].cost
         return f ? `${f.known ? '' : '≥'}${usd(f.usd)}` : usd(0)
@@ -310,7 +310,7 @@ export function compareTable(c, heads) {
   const how = (f) => (f.builtIn ? t('Built-in route (no AI model)') : f.model || '—')
   const head = `<tr><th></th><th>${esc(heads[0])}</th><th>${esc(heads[1])}</th></tr>`
   const model = `<tr><th>${esc(t('Model'))}</th><td>${esc(how(a))}</td><td>${esc(how(b))}</td></tr>`
-  const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${Number(a.T)} mm`}</td><td>${b.T === null ? '—' : `±${Number(b.T)} mm`}</td></tr>`
+  const tol = `<tr><th>${esc(t('Tolerance'))}</th><td>${a.T === null ? '—' : `±${num(a.T)} mm`}</td><td>${b.T === null ? '—' : `±${num(b.T)} mm`}</td></tr>`
   const rows = c.rows.map((r) => `<tr><th>${esc(NAMES[r.key] ?? r.key)}</th><td${r.better === 'a' ? ' class="win"' : ''}>${esc(cell(r, 'a'))}</td><td${r.better === 'b' ? ' class="win"' : ''}>${esc(cell(r, 'b'))}</td></tr>`).join('')
   return head + model + tol + rows
 }
@@ -351,14 +351,22 @@ export function settingsPatch(patch) {
 /** The provider's model as the form has it: the one typed, else its default. */
 const formModel = (provider) => $('#s-model').value.trim() || app?.state()?.providers?.[provider]?.defaultModel || ''
 
-/** The prices kept, with the form's price for this provider and model put in (both boxes filled) or taken out (both empty). */
+/**
+ * The prices kept, with the form's price for this provider and model put in (both boxes filled) or taken out (both
+ * empty). With the boxes hidden the list is kept as it is, in its order: Settings reads it as it opens, before the
+ * boxes are shown for a model priced by hand, and a price dropped then, or put back at the end, made "Close without
+ * saving?" ask with nothing changed (AUDIT-2026-11-30 U9).
+ */
 function pricesWith(provider, model) {
   const id = model || app?.state()?.providers?.[provider]?.defaultModel || ''
-  const list = (app?.state()?.settings?.prices ?? []).filter((p) => !(p.provider === provider && p.model === id))
+  const all = app?.state()?.settings?.prices ?? []
+  const mine = (p) => p.provider === provider && p.model === id
+  if ($('#s-price-wrap').hidden) return all
   const a = $('#s-price-in').value
   const b = $('#s-price-out').value
-  if ($('#s-price-wrap').hidden || a === '' || b === '') return list
-  return [...list, { provider, model: id, input: Number(a), output: Number(b) }]
+  if (a === '' || b === '') return all.filter((p) => !mine(p))
+  if (all.some(mine)) return all.map((p) => (mine(p) ? { ...p, input: Number(a), output: Number(b) } : p))
+  return [...all, { provider, model: id, input: Number(a), output: Number(b) }]
 }
 
 /**
@@ -388,7 +396,7 @@ async function costSource() {
   const words = {
     local: '',
     provider: t('{provider} says what each call costs: the spend limits apply.', { provider: label }),
-    table: t('Priced from Anthropic’s list prices of {date}: the spend limits apply. A price changed since is not known here.', { date: new Date(`${c?.asOf}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) }),
+    table: t('Priced from Anthropic’s list prices of {date}: the spend limits apply. A price changed since is not known here.', { date: dateText(`${c?.asOf}T12:00:00`, { day: 'numeric', month: 'long', year: 'numeric' }) }),
     yours: t('Priced from the price you gave: the spend limits apply.'),
     none: c?.unlisted
       ? t('{model} is not in this app’s list of Claude prices: the spend limits cannot stop a run. Give its price here, or set a token limit.', { model: model || label })

@@ -4,6 +4,7 @@
 
 import { $, api, detail, esc, viewer } from '../app/core.js'
 import { drawNew, sendTree, tree } from '../app/tree.js'
+import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { openTool } from './bar.js'
 
@@ -13,12 +14,12 @@ function faceWords(f) {
     const i = v.findIndex((x) => Math.abs(Math.abs(x) - 1) < 0.01)
     return i >= 0 ? `${v[i] < 0 ? '−' : '+'}${FACING[i]}` : `[${v.map((x) => x.toFixed(2)).join(', ')}]`
   }
-  if (f.kind === 'freeform') return t('Freeform surface, {area} mm²', { area: Math.round(f.area) })
-  if (f.kind === 'plane') return t('Flat face, {area} mm², facing {dir}', { area: Math.round(f.area), dir: axis(f.normal) })
-  if (f.kind === 'sphere') return f.side === 'bore' ? t('Hollow sphere R{r}', { r: f.radius.toFixed(2) }) : t('Sphere R{r}', { r: f.radius.toFixed(2) })
+  if (f.kind === 'freeform') return t('Freeform surface, {area} mm²', { area: num(Math.round(f.area)) })
+  if (f.kind === 'plane') return t('Flat face, {area} mm², facing {dir}', { area: num(Math.round(f.area)), dir: axis(f.normal) })
+  if (f.kind === 'sphere') return f.side === 'bore' ? t('Hollow sphere R{r}', { r: num(f.radius, 2) }) : t('Sphere R{r}', { r: num(f.radius, 2) })
   const along = axis(f.axis).replace(/^[+−]/, '')
-  if (f.kind === 'cone') return f.side === 'bore' ? t('Conical hole, {deg}° across, along {dir}', { deg: (2 * f.halfAngle).toFixed(1), dir: along }) : t('Cone, {deg}° across, along {dir}', { deg: (2 * f.halfAngle).toFixed(1), dir: along })
-  return f.side === 'bore' ? t('Bore Ø{d} along {dir}', { d: (2 * f.radius).toFixed(2), dir: along }) : t('Boss Ø{d} along {dir}', { d: (2 * f.radius).toFixed(2), dir: along })
+  if (f.kind === 'cone') return f.side === 'bore' ? t('Conical hole, {deg}° across, along {dir}', { deg: num(2 * f.halfAngle, 1), dir: along }) : t('Cone, {deg}° across, along {dir}', { deg: num(2 * f.halfAngle, 1), dir: along })
+  return f.side === 'bore' ? t('Bore Ø{d} along {dir}', { d: num(2 * f.radius, 2), dir: along }) : t('Boss Ø{d} along {dir}', { d: num(2 * f.radius, 2), dir: along })
 }
 /** The faces listed, and whose: a button on each makes it a feature of the part (ROADMAP A1). */
 let made = null

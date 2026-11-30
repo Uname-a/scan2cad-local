@@ -767,6 +767,11 @@
       <label>Versions to take <select id="u-channel"><option value="stable">Stable</option><option value="beta">Beta: also versions still being tried out</option></select> <small class="dim">A beta is signed and checked the same way, but less tested. Back on Stable, a beta you have stays until a newer stable version is out.</small></label>
       <label>Update address <input id="u-feed" maxlength="500" spellcheck="false" data-i18n-skip> <small class="dim">Where the app asks for the newest version. Leave it empty for the one built into the app.</small></label>
       <p class="dim small">A check asks that address for one small file, the list of the newest version. That server sees this computer's internet address, as any web page does, and nothing else: nothing about you, your scans or your parts is sent. The list is signed by the app's maker; a list or a download that does not match its signature is refused and deleted, never installed. An update installs only when you restart or quit the app, and never while a scan is running or waiting in the queue.</p>
+      <h3 class="st-h">Banana Scan engine</h3>
+      <p class="small" id="eu-running"></p>
+      <p class="up-state small" id="eu-state" role="status" hidden></p>
+      <div class="row"><button type="button" id="eu-install" class="ghost">Install an engine update…</button><button type="button" id="eu-bundled" class="ghost" hidden>Use the built-in engine</button><button type="button" id="eu-source" class="link">Its source code</button></div>
+      <p class="dim small">An engine update is one file (.s2c-engine) from whoever gave you the app, so the engine can be brought up to date without a new installer. It is checked against the maker's signature and kept beside the app. The app switches to it once no scan is running or waiting, and goes back to the engine before it if it does not start.</p>
     </section>
 
     <footer>

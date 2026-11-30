@@ -68,6 +68,9 @@ process.env.SCANLOCAL_MODELS_DIR =
     : process.platform === 'linux'
       ? path.join(process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share'), 'Scan2CAD Local', 'models')
       : path.join(app.getPath('userData'), 'models'))
+// Engines installed by an engine update (server/src/enginepack.js): beside the models, never in the install folder,
+// which an app update replaces.
+process.env.SCANLOCAL_ENGINES_DIR = process.env.SCANLOCAL_ENGINES_DIR || path.join(path.dirname(process.env.SCANLOCAL_MODELS_DIR), 'engines')
 
 // WebGL for the engine page on machines whose GPU Chromium refuses.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')
@@ -755,7 +758,7 @@ function buildMenu() {
               message: `Scan2CAD Local ${app.getVersion()}`,
               detail: `${t('Scan to STEP on this computer. Proprietary software, © 2026 Uname-a. All rights reserved (LICENSE).')}\n\n${t(
                 'It runs Banana Scan, a fork of ScanRuler by Stefan Hermann (CNC Kitchen), as a separate program. Banana Scan is free software under the GNU AGPL v3: its complete source comes with this app (resources/engine-source.zip) and is at github.com/Uname-a/banana-scan. Help → Third-party notices lists every component and its licence.',
-              )}`,
+              )}${engineInUse()}`,
             }),
         },
       ],
@@ -843,6 +846,20 @@ function saveDiagnostics() {
 }
 handle('open-inbox', () => shell.openPath(svc?.inbox.folder || process.env.SCANLOCAL_INBOX_DIR))
 // Settings → Inbox → Browse… (PLAN UX-6): the system's folder picker, starting at the folder set; the path chosen, or null.
+// Settings → Updates → "Install an engine update…": the package file picked here; the service installs it.
+handle('pick-engine', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  const opts = { title: t('Install an engine update'), properties: ['openFile'], filters: [{ name: 'Banana Scan', extensions: ['s2c-engine'] }] }
+  const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+  return r.canceled ? null : (r.filePaths[0] ?? null)
+})
+// The complete source of the engine running (AGPL): its zip shown in its folder.
+handle('show-engine-source', () => {
+  const zip = svc?.engineUpdates?.source()
+  if (zip) shell.showItemInFolder(zip)
+  return Boolean(zip)
+})
+
 handle('pick-folder', async (event, start) => {
   const win = BrowserWindow.fromWebContents(event.sender)
   const opts = { properties: ['openDirectory', 'createDirectory'], ...(typeof start === 'string' && path.isAbsolute(start) ? { defaultPath: start } : {}) }
@@ -879,6 +896,15 @@ let updater = null
 let restartWhenIdle = false
 // Set as the app quits for the update: the installer then starts the app again.
 let relaunchAfterUpdate = false
+/** desktop/update-keys.json as written (a test's own with SCANLOCAL_UPDATE_KEYS_FILE, from the sources only); null when unreadable. */
+function updateKeysJson() {
+  const file = !packaged && process.env.SCANLOCAL_UPDATE_KEYS_FILE ? process.env.SCANLOCAL_UPDATE_KEYS_FILE : path.join(__dirname, 'update-keys.json')
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
+}
 function updateConfig() {
   // From the sources only, SCANLOCAL_UPDATE_KEYS_FILE names other keys (a test feed's); an installed app uses its own.
   const file = !packaged && process.env.SCANLOCAL_UPDATE_KEYS_FILE ? process.env.SCANLOCAL_UPDATE_KEYS_FILE : path.join(__dirname, 'update-keys.json')
@@ -888,6 +914,15 @@ function updateConfig() {
     log(`Updates: could not read ${file}: ${err.message}`)
     return updates.readUpdateConfig(null)
   }
+}
+/** The About box's line on an engine update in use: which, and where its own source is. */
+function engineInUse() {
+  const run = svc?.engineUpdates?.view().running
+  const zip = svc?.engineUpdates?.source()
+  if (run?.which !== 'installed' || !zip) return ''
+  return `
+
+${t('The engine in use is an update, Banana Scan {commit}. Its complete source: {file}', { commit: String(run.commit).slice(0, 7), file: zip })}`
 }
 const updateSettings = () => svc?.settings.get().updates ?? { check: true, feed: '', channel: 'stable' }
 const updateFeed = () => updates.feedUrl(updateSettings().feed, updater?.config.feed)
@@ -1095,6 +1130,8 @@ app.whenReady().then(async () => {
       apiToken,
       vault,
       slicers,
+      // The keys that sign engine packages are the update keys (server/src/enginepack.js).
+      engineKeys: updateKeysJson()?.keys ?? {},
       onQuit: () => {
         quitConfirmed = true
         app.quit()

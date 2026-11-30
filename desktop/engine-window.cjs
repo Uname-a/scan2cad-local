@@ -4,7 +4,7 @@
 // service's Engine expects of a page host: open(url), acceptAgentWarning(),
 // evaluate(), alive(), stop().
 
-const { BrowserWindow, shell } = require('electron')
+const { BrowserWindow, session, shell } = require('electron')
 const { sameOrigin } = require('./origin.cjs')
 
 class EngineWindow {
@@ -75,7 +75,9 @@ class EngineWindow {
   async open(url) {
     this.origin = new URL(url).origin
     this.lastUrl = url
-    const fresh = !(this.win && !this.win.isDestroyed() && this.visible === this.#wantVisible())
+    // A window blanked for an engine switch loads the page anew: no reload after.
+    const fresh = this.blanked || !(this.win && !this.win.isDestroyed() && this.visible === this.#wantVisible())
+    this.blanked = false
     const win = this.#ensure()
     if (this.visible) win.showInactive()
     this.log(`Loading the engine page${this.visible ? ' (window shown)' : ' (offscreen)'}`)
@@ -128,7 +130,21 @@ class EngineWindow {
     if (this.win && !this.win.isDestroyed() && this.visible && !this.#wantVisible() && this.lastUrl) this.open(this.lastUrl).catch((e) => this.log(`Engine window: ${e.message}`))
   }
 
-  async stop() {
+  /** The page's cached files dropped: after an engine update the new page is served at the old one's address. */
+  async clearCache() {
+    await session.defaultSession.clearCache()
+  }
+
+  /**
+   * The page closed. restarting (an engine update switching engines): the window kept, emptied, for the next open —
+   * destroyed, it could be the app's last window, and the app would quit with it (hidden, or in the tray).
+   */
+  async stop({ restarting = false } = {}) {
+    if (restarting && this.win && !this.win.isDestroyed()) {
+      this.blanked = true
+      await this.win.loadURL('about:blank').catch(() => {})
+      return
+    }
     if (this.win && !this.win.isDestroyed()) {
       this.quitting = true
       this.win.destroy()

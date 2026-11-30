@@ -10,8 +10,11 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 
 export const ROOT = process.env.SCANLOCAL_ROOT || path.resolve(here, '..', '..')
 export const ENGINE_DIR = process.env.SCANLOCAL_ENGINE_DIR || path.join(ROOT, 'engine')
-export const ENGINE_DIST = path.join(ENGINE_DIR, 'dist')
-export const MCP_BIN = path.join(ENGINE_DIR, 'mcp', 'bin', 'banana-scan-mcp.js')
+/** An engine folder's built page and its agent server: the bundled one's, or an installed engine update's (enginepack.js). */
+export const engineDist = (dir) => path.join(dir, 'dist')
+export const mcpBin = (dir) => path.join(dir, 'mcp', 'bin', 'banana-scan-mcp.js')
+export const ENGINE_DIST = engineDist(ENGINE_DIR)
+export const MCP_BIN = mcpBin(ENGINE_DIR)
 export const DATA_DIR = process.env.SCANLOCAL_DATA_DIR || ROOT
 export const JOBS_DIR = process.env.SCANLOCAL_JOBS_DIR || path.join(DATA_DIR, 'jobs')
 export const INBOX_DIR = process.env.SCANLOCAL_INBOX_DIR || path.join(DATA_DIR, 'inbox')
@@ -30,6 +33,8 @@ export const PLATFORM = `${process.platform === 'win32' ? 'win' : process.platfo
 export const LLAMA_DIR = process.env.SCANLOCAL_LLAMA_DIR || path.join(ROOT, 'vendor', 'llama', PLATFORM)
 /** Downloaded models: gigabytes each, so never in a roaming profile. */
 export const MODELS_DIR = process.env.SCANLOCAL_MODELS_DIR || path.join(DATA_DIR, 'models')
+/** Engines installed by an engine update (enginepack.js): the desktop app keeps them beside the models, never in its install folder. */
+export const ENGINES_DIR = process.env.SCANLOCAL_ENGINES_DIR || path.join(DATA_DIR, 'engines')
 
 /** Loopback only: the service, the engine's port and the browser's debug
  *  port are never reachable from another machine. */

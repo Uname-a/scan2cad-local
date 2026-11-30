@@ -1,6 +1,9 @@
 <!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
 # Updates in the app (AUDIT F1, L8)
 
+The engine is updated apart from the app, from a file: see
+[engine-updates.md](engine-updates.md).
+
 The desktop app checks a release feed when it starts and once a day after
 that. Settings → Updates shows what it found, and has the switch that
 turns the check off. When a newer version is out:

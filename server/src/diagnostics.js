@@ -202,7 +202,7 @@ export function versions({ root = null, engine = null } = {}) {
   const pin = root ? readJson(path.join(root, 'engine.json')) : null
   return {
     app: serverPkg?.version ?? null,
-    engine: { pin: pin?.commit ?? null, repository: pin?.repository ?? null, running: engine?.version ?? null, connected: engine?.connected ?? null },
+    engine: { pin: pin?.commit ?? null, repository: pin?.repository ?? null, running: engine?.version ?? null, connected: engine?.connected ?? null, inUse: engine?.inUse ?? null },
     electron: process.versions.electron ?? null,
     node: process.version,
     chrome: process.versions.chrome ?? null,

@@ -9,6 +9,7 @@ import { addLogLine } from './log.js'
 import { renderJobs } from './parts.js'
 import { renderQueue } from './queue.js'
 import { renderSteps } from './run.js'
+import { showEngine } from './updates.js'
 
 export function connect() {
   const es = new EventSource('/api/events')
@@ -42,6 +43,7 @@ export function connect() {
     } else if (msg.type === 'removed') refresh()
     else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()
+    else if (msg.type === 'engine-update') showEngine(msg.state)
   }
   es.onerror = async () => {
     es.close()

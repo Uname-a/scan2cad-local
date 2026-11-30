@@ -11,7 +11,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { ENGINE_DIST, ENGINE_OUT_DIR, ENGINE_PORT, HOST, MCP_BIN, MCP_CONFIG_DIR } from './config.js'
+import { ENGINE_DIR, ENGINE_OUT_DIR, ENGINE_PORT, HOST, MCP_CONFIG_DIR, engineDist, mcpBin } from './config.js'
 import { BrowserHost } from './browser.js'
 
 export class EngineError extends Error {
@@ -143,9 +143,38 @@ export function emptyOut(dir, { now = Date.now(), keptMs = OUT_KEPT_MS } = {}) {
  */
 export const ANSWER_S = 240
 
+/**
+ * pair() (start the engine and pair its page) with an engine update's fallback (engineupdate.js): when it fails for any
+ * reason but a missing consent, engine.onPairFailed(err) may give another engine folder; the engine is stopped, pointed
+ * there and paired once more. engine.onPaired() once a page is paired.
+ */
+export async function pairOrFallBack(engine, pair) {
+  let st
+  try {
+    st = await pair()
+  } catch (err) {
+    if (err?.code === 'consent' || !engine.onPairFailed) throw err
+    const next = await engine.onPairFailed(err)
+    if (!next) throw err
+    await engine.stop({ restarting: true })
+    engine.dir = next
+    st = await pair()
+  }
+  engine.onPaired?.()
+  return st
+}
+
 export class Engine {
-  constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = ENGINE_OUT_DIR, pageHost = null }) {
+  constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = ENGINE_OUT_DIR, pageHost = null, dir = ENGINE_DIR }) {
     this.settings = settings
+    /** The engine's folder (dist/, mcp/): the bundled one, or one installed by an engine update (engineupdate.js), set while stopped. */
+    this.dir = dir
+    /**
+     * Engine updates' hooks (engineupdate.js): onPaired() when a page has paired; onPairFailed(err) when the engine did
+     * not start or pair, giving another folder to try once (the engine before an update that fails), or null.
+     */
+    this.onPaired = null
+    this.onPairFailed = null
     this.log = log
     /** The port asked for (SCANLOCAL_ENGINE_PORT, else 7417); this.port is the one taken, set by start(). */
     this.wantPort = port
@@ -181,8 +210,8 @@ export class Engine {
     if (this.client) return
     if (this.starting) return this.starting
     this.starting = (async () => {
-      if (!fs.existsSync(MCP_BIN)) throw new Error(`Banana Scan's agent server is missing (${MCP_BIN}). Run setup.ps1.`)
-      if (!fs.existsSync(`${ENGINE_DIST}/index.html`)) throw new Error('Banana Scan is not built (engine/dist). Run setup.ps1.')
+      if (!fs.existsSync(mcpBin(this.dir))) throw new Error(`Banana Scan's agent server is missing (${mcpBin(this.dir)}). Run setup.ps1.`)
+      if (!fs.existsSync(path.join(engineDist(this.dir), 'index.html'))) throw new Error(`Banana Scan is not built (${engineDist(this.dir)}). Run setup.ps1.`)
       fs.mkdirSync(MCP_CONFIG_DIR, { recursive: true })
       fs.mkdirSync(this.outDir, { recursive: true })
       this.#emptyOut()
@@ -223,7 +252,7 @@ export class Engine {
     this.port = port
     const transport = new StdioClientTransport({
       command: process.execPath,
-      args: [MCP_BIN, '--serve', ENGINE_DIST, '--port', String(port), '--out', this.outDir, '--answer-within', String(ANSWER_S), '--no-update', '--tools', 'full'],
+      args: [mcpBin(this.dir), '--serve', engineDist(this.dir), '--port', String(port), '--out', this.outDir, '--answer-within', String(ANSWER_S), '--no-update', '--tools', 'full'],
       env: {
         ...engineEnv(process.env),
         BANANA_SCAN_MCP_TOKEN: this.token,
@@ -315,10 +344,14 @@ export class Engine {
    */
   ensurePage(opts) {
     this.#emptyOut()
-    this.pairing ??= this.#ensurePage(opts).finally(() => {
+    this.pairing ??= this.#ensurePageOrFallBack(opts).finally(() => {
       this.pairing = null
     })
     return this.pairing
+  }
+
+  #ensurePageOrFallBack(opts) {
+    return pairOrFallBack(this, () => this.#ensurePage(opts))
   }
 
   async #ensurePage({ timeoutMs = 90000 } = {}) {
@@ -439,8 +472,9 @@ export class Engine {
     throw new EngineError('timeout', `Job ${job} still running after ${Math.round(timeoutMs / 60000)} min`)
   }
 
-  async stop() {
-    await this.browser.stop().catch(() => {})
+  /** The page and the server stopped. restarting: started again from another folder at once (an engine update's switch). */
+  async stop({ restarting = false } = {}) {
+    await this.browser.stop({ restarting }).catch(() => {})
     try {
       await this.client?.close()
     } catch {

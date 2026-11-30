@@ -21,13 +21,22 @@ const APP_VERSION = (() => {
     return null
   }
 })()
+/** The public keys that sign engine packages when the desktop app gives none: its update-keys.json, in a checkout. */
+function bundledUpdateKeys() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'update-keys.json'), 'utf8')).keys ?? {}
+  } catch {
+    return {}
+  }
+}
 import os from 'node:os'
 import { pipeline as streamPipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
-import { HOST, PORT, JOBS_DIR, PUBLIC_DIR, DATA_DIR, ENGINE_DIR, INBOX_DIR, CONFIG_DIR } from './config.js'
+import { HOST, PORT, JOBS_DIR, PUBLIC_DIR, DATA_DIR, ENGINE_DIR, ENGINES_DIR, INBOX_DIR, CONFIG_DIR, ROOT } from './config.js'
 import { Settings, LOGO_MAX_BYTES } from './settings.js'
 import { readTranscript } from './transcript.js'
 import { Engine } from './engine.js'
+import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
 import { Inbox, scansWaiting } from './inbox.js'
@@ -307,7 +316,7 @@ function cookie(req, name) {
  * onQuit, given by the desktop app, lets the command line close an app it
  * started hidden (POST /api/app/quit).
  */
-export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null } = {}) {
+export async function startService({ pageHost = null, port = PORT, log = (m) => console.log(m), openInbox = true, apiToken = null, vault = null, onQuit = null, maxUpload = MAX_UPLOAD, slicers = null, slicing: givenSlicing = null, engineKeys = null, enginesDir = ENGINES_DIR } = {}) {
   const settings = new Settings(undefined, { vault })
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
@@ -396,6 +405,28 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     busy: () => (jobs.running ? 'A part is being built: the live view needs the engine when it has finished.' : engineEdit ? `${jobs.get(engineEdit.job)?.name ?? 'A part'} is open in Banana Scan: bring its changes back or discard them first.` : null),
   })
   jobs.yieldEngine = () => live.stop()
+  // Engine updates (engineupdate.js): the engine chosen (an installed update, else the bundled one), and a switch to a
+  // new one made once nothing uses the engine. The keys that sign packages: the desktop app's (update-keys.json).
+  const engineUpdates = new EngineUpdates({
+    engine,
+    enginesDir,
+    bundledDir: ENGINE_DIR,
+    appVersion: APP_VERSION,
+    keys: engineKeys ?? bundledUpdateKeys(),
+    busy: () => (jobs.running ? 'building' : jobs.queueState().order.length ? 'queue' : live.state() ? 'live' : engineEdit ? 'edit' : null),
+    wantRunning: () => Boolean(settings.get().engine.consent),
+    log: syslog,
+    onChange: (state) => broadcast({ type: 'engine-update', state }),
+  })
+  engineUpdates.start()
+  jobs.on((msg) => {
+    if (msg.type === 'queue' || msg.type === 'job') engineUpdates.idle().catch(() => {})
+  })
+  // A part open live or in Banana Scan's own window is closed without a queue event: looked at every few seconds while a switch waits.
+  const engineSwitchTimer = setInterval(() => {
+    if (engineUpdates.status === 'waiting') engineUpdates.idle().catch(() => {})
+  }, 5000)
+  engineSwitchTimer.unref?.()
   const askEngine = () => {
     engineAsked = Date.now()
     engineAsking ??= engine
@@ -451,7 +482,7 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       dataDir: DATA_DIR,
       jobsDir: JOBS_DIR,
       configDir: CONFIG_DIR,
-      engineDir: ENGINE_DIR,
+      engineDir: engine.dir,
       // How to add the app's MCP server to the person's own AI agent (external.js), for Settings.
       mcp: mcpSetup(),
       // A part open in Banana Scan's own window, being edited by hand.
@@ -839,6 +870,14 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       return send(res, 200, { ok: true })
     }
     if (p === '/api/engine/log' && m === 'GET') return send(res, 200, { lines: engineLog })
+    // Engine updates (engineupdate.js): what runs, a package installed (refused unsigned until allowUnsigned), back to the built-in one.
+    if (p === '/api/engine-update' && m === 'GET') return send(res, 200, engineUpdates.view())
+    if (p === '/api/engine-update/install' && m === 'POST') {
+      const b = await readJson(req)
+      const r = await engineUpdates.install(typeof b.file === 'string' ? b.file : '', { allowUnsigned: b.allowUnsigned === true })
+      return send(res, r.ok ? 200 : r.code === 'error' ? 500 : 400, r)
+    }
+    if (p === '/api/engine-update/use-bundled' && m === 'POST') return send(res, 200, await engineUpdates.useBundled())
     // The command line closing an app it started hidden, once its scans are done.
     if (p === '/api/app/quit' && m === 'POST') {
       if (!onQuit) return send(res, 404, { error: 'Only the desktop app closes from here.' })
@@ -1472,7 +1511,8 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
       const { buildDiagnostics } = await import('./diagnostics.js')
       const hardware = await detectHardware().catch((err) => ({ error: err.message }))
       const pictures = !['0', 'false', 'no'].includes(url.searchParams.get('pictures') ?? '')
-      const b = await buildDiagnostics({ job: j && { id: j.id, dir: jobs.dirOf(j.id) }, settings, configDir: CONFIG_DIR, secrets: [apiToken], engineLog, engine: await engineState().catch(() => null), hardware, pictures })
+      const engineNow = await engineState().catch(() => null)
+      const b = await buildDiagnostics({ job: j && { id: j.id, dir: jobs.dirOf(j.id) }, settings, configDir: CONFIG_DIR, secrets: [apiToken], engineLog, engine: engineNow && { ...engineNow, inUse: engineUpdates.view().running }, hardware, pictures })
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': b.zip.length, 'Content-Disposition': attachment(b.name), 'Cache-Control': 'no-store' })
       return res.end(b.zip)
     }
@@ -1534,9 +1574,11 @@ export async function startService({ pageHost = null, port = PORT, log = (m) => 
     url,
     settings,
     engine,
+    engineUpdates,
     jobs,
     inbox,
     async close() {
+      clearInterval(engineSwitchTimer)
       await live.stop().catch(() => {})
       inbox.stop()
       for (const c of clients) c.end()

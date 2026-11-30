@@ -22,4 +22,6 @@ contextBridge.exposeInMainWorld('scan2cad', {
   restartToUpdate: () => ipcRenderer.invoke('updates-restart'),
   cancelUpdateRestart: () => ipcRenderer.invoke('updates-cancel-restart'),
   onUpdates: (fn) => ipcRenderer.on('updates-state', (_e, state) => fn(state)),
+  pickEngine: () => ipcRenderer.invoke('pick-engine'),
+  showEngineSource: () => ipcRenderer.invoke('show-engine-source'),
 })

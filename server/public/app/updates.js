@@ -3,9 +3,10 @@
 // feed's address. The app itself checks, downloads and installs (desktop/updates.cjs); in a browser on the service
 // alone there is no such tab.
 
-import { $, state } from './core.js'
+import { $, api, state } from './core.js'
 import { t } from '../i18n.js'
 import { collectSettings, openSettings, savePart } from './settings.js'
+import { ask } from '../ui.js'
 
 const updatesApi = window.scan2cad?.updates ? window.scan2cad : null
 let updateState = null
@@ -72,6 +73,7 @@ function showUpdates(s) {
 }
 export async function loadUpdates() {
   if (updatesApi) showUpdates(await updatesApi.updates())
+  if (updatesApi) showEngine(await api('/api/engine-update'))
 }
 if (updatesApi) {
   updatesApi.onUpdates(showUpdates)
@@ -91,3 +93,75 @@ $('#u-now').onclick = async () => {
 }
 $('#u-restart').onclick = async () => showUpdates(await updatesApi.restartToUpdate())
 $('#u-cancel').onclick = async () => showUpdates(await updatesApi.cancelUpdateRestart())
+
+// ---- The Banana Scan engine (docs/engine-updates.md): what runs, an engine update installed from its file, back to the
+// built-in one. The service installs it and switches the running engine once nothing uses it (server engineupdate.js).
+
+const short = (c) => String(c ?? '').slice(0, 7)
+const day = (d) => (d ? new Date(d).toLocaleDateString() : '')
+const busyWords = (why) =>
+  ({
+    building: () => t('a part is being built'),
+    queue: () => t('scans wait in the queue'),
+    live: () => t('a part is open live'),
+    edit: () => t('a part is open in Banana Scan'),
+  })[why]?.() ?? ''
+function refusedWords(last) {
+  switch (last.code) {
+    case 'signature':
+      return t('Refused: the engine package was changed after it was signed. Nothing was installed.')
+    case 'format':
+      return t('Refused: the file is not an engine package.')
+    case 'damaged':
+      return t('Refused: the engine package is damaged. Nothing was installed.')
+    default:
+      return t('Refused: {error}', { error: last.error })
+  }
+}
+function engineStateText(e) {
+  if (e.status === 'installing') return t('Installing…')
+  if (e.status === 'switching') return t('Switching to the new engine…')
+  if (e.status === 'waiting') return t('Installed. The app switches to it once nothing uses the engine: {why}.', { why: busyWords(e.waitingFor) })
+  const l = e.last
+  if (!l) return ''
+  if (l.kind === 'fell-back') return t('Banana Scan {commit} did not start, so the app went back to the engine before it. {error}', { commit: short(l.commit), error: l.error })
+  if (l.kind === 'refused') return refusedWords(l)
+  if (l.kind === 'installed') return t('Banana Scan {commit} is installed.', { commit: short(l.commit) })
+  return l.error ?? ''
+}
+export function showEngine(e) {
+  if (!e?.running) return
+  const r = e.running
+  // A checkout's own engine has no date: said without one.
+  const v = { commit: short(r.commit) || '?', date: day(r.date) || '—' }
+  $('#eu-running').textContent =
+    r.which === 'bundled' ? t('Running: the built-in Banana Scan {commit} ({date}).', v) : r.signed ? t('Running: Banana Scan {commit} ({date}), an engine update.', v) : t("Running: Banana Scan {commit} ({date}), an engine update not signed by the app's maker.", v)
+  const text = engineStateText(e)
+  $('#eu-state').hidden = !text
+  $('#eu-state').textContent = text
+  $('#eu-state').classList.toggle('bad', e.last?.kind === 'refused' || e.last?.kind === 'fell-back' || e.last?.kind === 'error')
+  $('#eu-install').disabled = ['installing', 'switching'].includes(e.status)
+  $('#eu-bundled').hidden = !e.canUseBundled
+  $('#eu-source').hidden = !r.source || !updatesApi?.showEngineSource
+}
+async function installEngine(file, allowUnsigned = false) {
+  $('#eu-state').hidden = false
+  $('#eu-state').textContent = t('Installing…')
+  try {
+    showEngine(await api('/api/engine-update/install', { method: 'POST', body: JSON.stringify({ file, allowUnsigned }) }))
+  } catch (err) {
+    if (err.code === 'unsigned' && !allowUnsigned) {
+      const yes = await ask(t("This engine package is not signed by the app's maker. The engine runs on this computer with your rights: install it only if you trust where it came from."), { ok: t('Install it'), danger: true, safe: true })
+      if (yes) return installEngine(file, true)
+    }
+    showEngine(await api('/api/engine-update').catch(() => null))
+  }
+}
+if (updatesApi?.pickEngine) {
+  $('#eu-install').onclick = async () => {
+    const file = await updatesApi.pickEngine()
+    if (file) await installEngine(file)
+  }
+  $('#eu-source').onclick = () => updatesApi.showEngineSource()
+}
+$('#eu-bundled').onclick = async () => showEngine(await api('/api/engine-update/use-bundled', { method: 'POST', body: '{}' }))

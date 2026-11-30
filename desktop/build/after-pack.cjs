@@ -59,6 +59,9 @@ function git(...args) {
   return execFileSync('git', ['-C', engine, ...args], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024 })
 }
 
+// The same filter for an engine package (scripts/engine-package.mjs), so it holds what the installer would.
+exports.keep = keep
+
 exports.default = async function afterPack(context) {
   const resources = context.electronPlatformName === 'darwin'
     ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
@@ -95,6 +98,11 @@ exports.default = async function afterPack(context) {
     ].join('\n'),
   )
   fs.copyFileSync(path.join(engine, 'LICENSE'), path.join(resources, 'engine', 'LICENSE'))
+  // Which engine this is, for engine updates (server/src/enginepack.js): one installed later is used only while it is newer.
+  const date = git('show', '-s', '--format=%cI', 'HEAD').toString().trim()
+  const repository = JSON.parse(fs.readFileSync(path.join(root, 'engine.json'), 'utf8')).repository
+  fs.writeFileSync(path.join(resources, 'engine', 'ENGINE.json'), `${JSON.stringify({ commit, date, repository, bundled: true }, null, 2)}
+`)
 
   const sections = COPIES.map(([, to]) => {
     const pkgs = packagesIn(path.join(resources, to))

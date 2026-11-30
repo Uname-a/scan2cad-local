@@ -7,6 +7,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The Banana Scan engine can be updated without a new installer.**
+  Settings → Updates → Banana Scan engine → "Install an engine update…"
+  takes a `.s2c-engine` file made by `scripts/engine-package.mjs` from the
+  pinned engine. The package is signed with the update keys and every file
+  is checked. An unsigned one installs only after a warning. Installed
+  engines are kept outside the install folder, the app switches to one once
+  no scan runs or waits, and it goes back to the engine before if the new
+  one does not start. Each engine keeps its own complete source. See
+  docs/engine-updates.md.
+
 ## 0.11.7 — 2026-11-29
 
 - **Banana Scan moved to e3df7e8: a freeform part's patches no longer fold

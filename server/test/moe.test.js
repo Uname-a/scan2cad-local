@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { readGgufMeta, modelFacts } from '../src/gguf.js'
-import { planFit, speedOf, placeOf, catalogueExperts, bytesPerToken, CATALOGUE, prepareLocalModel } from '../src/localModels.js'
+import { planFit, speedOf, placeOf, catalogueExperts, bytesPerToken, CATALOGUE, prepareLocalModel, thinksOf, TYPICAL_PART } from '../src/localModels.js'
 import { usableMemory, cpuUsableBytes, bandwidths } from '../src/hardware.js'
 
 const GB = 1024 ** 3
@@ -109,4 +109,23 @@ test('the runner is told which layers\' experts stay in RAM', async () => {
   assert.ok(loads[0].cpuMoe >= 1)
   assert.equal(loads[0].device, 'gpu')
   assert.match(logs.at(-1), /experts of \d+ layers in RAM/)
+})
+
+test('a model that reasons before it answers: its turns write its thinking too, the minutes a part said so', async () => {
+  for (const id of ['qwen3-30b-a3b', 'qwen3-8b', 'gpt-oss-20b']) assert.equal(thinksOf({ id }), true, id)
+  for (const id of ['gemma-4-12b', 'mistral-small-3.2']) assert.equal(thinksOf({ id }), false, id)
+  // An installed file the catalogue knows; one it does not, by its name; and what the model itself says first.
+  assert.equal(thinksOf({ id: 'found:x/Qwen3-30B-A3B-Q4_K_M.gguf', catalogue: 'qwen3-30b-a3b' }), true)
+  assert.equal(thinksOf({ id: 'found:deepseek-r1-distill-14b', name: 'DeepSeek R1 Distill' }), true)
+  assert.equal(thinksOf({ id: 'found:qwen3-30b-a3b-instruct-2507' }), false)
+  assert.equal(thinksOf({ id: 'found:llama-3.3' }), false)
+  assert.equal(thinksOf({ id: 'qwen3-8b', thinks: false }), false)
+  const hw = machine({ vramGB: 16, ramGB: 64 })
+  const shape = { sizeBytes: 18.5 * GB, kvKB: 96, maxContext: 131072, layers: 48, experts: 128, expertsUsed: 8, expertBytes: 17 * GB, expertLayers: 48 }
+  const plan = await planFit(shape, hw)
+  const plain = speedOf({ ...shape, thinks: false }, plan, hw)
+  const thinking = speedOf({ ...shape, thinks: true }, plan, hw)
+  assert.equal(thinking.tokensPerSecond, plain.tokensPerSecond, 'the same speed')
+  const writeMin = (TYPICAL_PART.turns * TYPICAL_PART.thinking) / plain.tokensPerSecond / 60
+  assert.ok(Math.abs(thinking.minutesPerPart - plain.minutesPerPart - writeMin) <= 1, `${thinking.minutesPerPart} vs ${plain.minutesPerPart} + ${writeMin}`)
 })

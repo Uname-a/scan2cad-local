@@ -42,3 +42,82 @@ test('the scan readings as the model reads them: extent, turned axis, levels, ho
   assert.match(said, /Ø4\.2 mm, axis \[0, 0, 1\], wall from \[3, 0, 0\] to \[3, 0, 12\] \(12 mm\)/)
   assert.equal(scanFactsNote(null), '')
 })
+
+test('after a seeded run, the better of the model’s part and the seed: the seed put back when the model left less', async () => {
+  const { keepBetterOfSeed } = await import('../src/pipeline.js')
+  const run = async ({ bodies, within }) => {
+    const calls = []
+    const tryCall = async (name, args) => {
+      calls.push([name, args])
+      if (name === 'reverse_body_check') return { json: { bodies } }
+      if (name === 'reverse_body_compare') return { json: { within, read: 100, far: { count: 0 } } }
+      if (name === 'history_restore') return { json: { ok: true } }
+      return null
+    }
+    const result = { warnings: [], seeded: { kept: 'Y levels', withinT: 94.1 } }
+    Object.defineProperty(result.seeded, 'checkpoint', { value: 12, enumerable: false })
+    const logs = []
+    const back = await keepBetterOfSeed({ tryCall, T: 0.1, result, log: (m) => logs.push(m) })
+    return { back, calls, result, logs }
+  }
+  const solid = [{ closed: true, solids: 1 }]
+  // Worse than the seed: put back, said in the log and the warnings, kept out of result.json's checkpoint.
+  const worse = await run({ bodies: solid, within: 80 })
+  assert.equal(worse.back, true)
+  assert.deepEqual(worse.calls.at(-1), ['history_restore', { checkpoint: 12 }])
+  assert.deepEqual(worse.result.seedKept, { model: 80, seed: 94.1 })
+  assert.match(worse.result.warnings[0], /fits 80 % of the scan within ±0\.1 mm, the built-in route's part it started from 94\.1 %: the built-in route's part it started from is kept/)
+  assert.doesNotMatch(JSON.stringify(worse.result), /checkpoint/)
+  // No solid left at all: put back.
+  const none = await run({ bodies: [], within: 0 })
+  assert.equal(none.back, true)
+  assert.deepEqual(none.result.seedKept, { model: null, seed: 94.1 })
+  assert.match(none.result.warnings[0], /left no closed solid/)
+  // As good or better: the model's part stays.
+  for (const within of [94.1, 97]) {
+    const kept = await run({ bodies: solid, within })
+    assert.equal(kept.back, false)
+    assert.ok(!kept.calls.some(([n]) => n === 'history_restore'))
+    assert.equal(kept.result.seedKept, undefined)
+  }
+  // No seed: nothing read.
+  const calls = []
+  assert.equal(await keepBetterOfSeed({ tryCall: async (n) => (calls.push(n), null), T: 0.1, result: { warnings: [] }, log: () => {} }), false)
+  assert.deepEqual(calls, [])
+})
+
+test('after a run from the scan alone, a poor part of the model’s: the built-in route tried, the model’s put back when it does no better', async () => {
+  const { keepBetterOfRoute, MODEL_POOR } = await import('../src/pipeline.js')
+  const run = async ({ bodies, within, result = { warnings: [] }, clear = true }) => {
+    const calls = []
+    const tryCall = async (name, args) => {
+      calls.push([name, args])
+      if (name === 'reverse_body_check') return { json: { bodies } }
+      if (name === 'reverse_body_compare') return { json: { within, read: 100, far: { count: 0 } } }
+      if (name === 'history_checkpoint') return { json: { checkpoint: 7 } }
+      if (name === 'history_restore') return { json: { ok: true } }
+      if (name === 'reverse_feature_clear') return clear ? { json: { removed: 3 } } : null
+      return null
+    }
+    const logs = []
+    // No scan bounds: the route makes nothing, as when it fails.
+    const kept = await keepBetterOfRoute({ tryCall, T: 0.1, result, log: (m) => logs.push(m), routeArgs: { bounds: null } })
+    return { kept, calls: calls.map(([n]) => n), result, logs }
+  }
+  const solid = [{ closed: true, solids: 1 }]
+  // Fits well enough, or no solid (the route runs anyway then), or a seeded run: nothing tried.
+  for (const r of [await run({ bodies: solid, within: MODEL_POOR }), await run({ bodies: [], within: 0 }), await run({ bodies: solid, within: 1, result: { warnings: [], seeded: { withinT: 90 } } })]) {
+    assert.equal(r.kept, false)
+    assert.ok(!r.calls.includes('history_checkpoint'), r.calls.join())
+  }
+  // Poor: checkpointed, cleared, the route tried; it made nothing, so the model's part is put back.
+  const poor = await run({ bodies: solid, within: 1.1 })
+  assert.equal(poor.kept, false)
+  assert.deepEqual(poor.calls.slice(-3), ['history_checkpoint', 'reverse_feature_clear', 'history_restore'])
+  assert.equal(poor.result.routeKept, undefined)
+  assert.match(poor.logs[0], /fits 1\.1 % of the scan within ±0\.1 mm: building the built-in route's part/)
+  // The clear refused: the route is not built on top of the model's part.
+  const stuck = await run({ bodies: solid, within: 1.1, clear: false })
+  assert.equal(stuck.kept, false)
+  assert.equal(stuck.calls.at(-1), 'history_restore')
+})

@@ -49,13 +49,13 @@ const OVERHEAD = 0.8 * GB
  */
 export const CATALOGUE = [
   {
-    id: 'gpt-oss-120b', strength: 10, label: 'gpt-oss 120B', params: '117B (MoE)', kvKB: 36, vision: false, active: 5.1 / 117, experts: 128, expertsUsed: 4,
+    id: 'gpt-oss-120b', strength: 10, label: 'gpt-oss 120B', params: '117B (MoE)', kvKB: 36, vision: false, thinks: true, active: 5.1 / 117, experts: 128, expertsUsed: 4,
     hf: { repo: 'ggml-org/gpt-oss-120b-GGUF', rev: 'f59990363fbbb67f01bce03e5e7bf0929e3e320b', file: 'gpt-oss-120b-MXFP4.gguf', size: 63387346208, sha256: '582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d' },
     ollama: 'gpt-oss:120b', lmstudio: 'openai/gpt-oss-120b',
     note: 'The strongest open model here for long tool use; needs a workstation GPU or a 96 GB Mac.',
   },
   {
-    id: 'qwen3-32b', strength: 8, label: 'Qwen3 32B', params: '32B', kvKB: 256, vision: false,
+    id: 'qwen3-32b', strength: 8, label: 'Qwen3 32B', params: '32B', kvKB: 256, vision: false, thinks: true,
     hf: { repo: 'Qwen/Qwen3-32B-GGUF', rev: '938a7432affaec9157f883a87164e2646ae17555', file: 'Qwen3-32B-Q4_K_M.gguf', size: 19762149024, sha256: 'efd971561896866f0e910cce52761ca77b1b138090c7f15fe284676d57d1f689' },
     ollama: 'qwen3:32b', lmstudio: 'qwen/qwen3-32b',
     note: 'Strong reasoning and tool use; a 24 GB GPU.',
@@ -70,13 +70,13 @@ export const CATALOGUE = [
     note: 'Reads pictures and calls tools; a 24 GB GPU for a long context.',
   },
   {
-    id: 'qwen3-30b-a3b', strength: 7, label: 'Qwen3 30B A3B', params: '30B (MoE)', kvKB: 96, vision: false, active: 3.3 / 30.5, experts: 128, expertsUsed: 8,
+    id: 'qwen3-30b-a3b', strength: 7, label: 'Qwen3 30B A3B', params: '30B (MoE)', kvKB: 96, vision: false, thinks: true, active: 3.3 / 30.5, experts: 128, expertsUsed: 8,
     hf: { repo: 'Qwen/Qwen3-30B-A3B-GGUF', rev: 'e4d4bafdfb96a411a163846265362aceb0b9c63a', file: 'Qwen3-30B-A3B-Q4_K_M.gguf', size: 18556685824, sha256: '0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5' },
     ollama: 'qwen3:30b', lmstudio: 'qwen/qwen3-30b-a3b',
     note: 'Fast for its size (3B active); runs partly on the CPU when the GPU is smaller.',
   },
   {
-    id: 'gpt-oss-20b', strength: 7, label: 'gpt-oss 20B', params: '21B (MoE)', kvKB: 24, vision: false, active: 3.6 / 21, experts: 32, expertsUsed: 4,
+    id: 'gpt-oss-20b', strength: 7, label: 'gpt-oss 20B', params: '21B (MoE)', kvKB: 24, vision: false, thinks: true, active: 3.6 / 21, experts: 32, expertsUsed: 4,
     hf: { repo: 'ggml-org/gpt-oss-20b-GGUF', rev: '41e8a94d15d62070b36cf4553a0250717ecf46b8', file: 'gpt-oss-20b-MXFP4.gguf', size: 12109566624, sha256: '27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901' },
     ollama: 'gpt-oss:20b', lmstudio: 'openai/gpt-oss-20b',
     note: 'The best text-only fit for a 16 GB GPU: long context, good tool use.',
@@ -91,13 +91,13 @@ export const CATALOGUE = [
     note: 'Reads pictures and calls tools; the best fit for a 12–16 GB GPU.',
   },
   {
-    id: 'qwen3-14b', strength: 6, label: 'Qwen3 14B', params: '14B', kvKB: 160, vision: false,
+    id: 'qwen3-14b', strength: 6, label: 'Qwen3 14B', params: '14B', kvKB: 160, vision: false, thinks: true,
     hf: { repo: 'Qwen/Qwen3-14B-GGUF', rev: '530227a7d994db8eca5ab5ced2fb692b614357fd', file: 'Qwen3-14B-Q4_K_M.gguf', size: 9001752960, sha256: '500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0' },
     ollama: 'qwen3:14b', lmstudio: 'qwen/qwen3-14b',
     note: 'Good tool use on a 12–16 GB GPU; no pictures.',
   },
   {
-    id: 'qwen3-8b', strength: 4, label: 'Qwen3 8B', params: '8B', kvKB: 144, vision: false,
+    id: 'qwen3-8b', strength: 4, label: 'Qwen3 8B', params: '8B', kvKB: 144, vision: false, thinks: true,
     hf: { repo: 'Qwen/Qwen3-8B-GGUF', rev: '7c41481f57cb95916b40956ab2f0b139b296d974', file: 'Qwen3-8B-Q4_K_M.gguf', size: 5027783488, sha256: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785' },
     ollama: 'qwen3:8b', lmstudio: 'qwen/qwen3-8b',
     note: 'For 8 GB GPUs. Expect simple parts only.',
@@ -134,7 +134,26 @@ export function guessKvKB(paramsString) {
 
 /** A typical part, for comparing speeds: model turns, and per turn the tokens
  *  read (tool answers, pictures) and written (thinking and calls). */
-export const TYPICAL_PART = { turns: 40, read: 1500, written: 350 }
+export const TYPICAL_PART = { turns: 40, read: 1500, written: 350, thinking: 500 }
+
+/** Names of models that reason before they answer, for one the catalogue does not describe. */
+const THINKING_NAME = /qwen3(?!.*instruct)|gpt-oss|deepseek-r1|qwq|magistral|reasoning|thinking/i
+
+/**
+ * Whether a model writes its reasoning before each answer (thinks): such a turn writes about 850 tokens, not 350.
+ * Measured with Qwen3 30B A3B on this app's parts (30 Nov): 800–950 tokens a turn over 20 and 60 turns, the time
+ * of each turn its writing, the prompt cache keeping reads to about 1,100 tokens. Without it, "about 9 minutes a
+ * part" was said of parts that took 25 and 79.
+ */
+export function thinksOf(model) {
+  if (typeof model?.thinks === 'boolean') return model.thinks
+  const known = CATALOGUE.find((c) => c.id === (model?.catalogue ?? model?.id))
+  if (known) return Boolean(known.thinks)
+  return THINKING_NAME.test(`${model?.id ?? ''} ${model?.name ?? ''}`)
+}
+
+/** Tokens a typical part's turn writes, for this model. */
+const writtenPerTurn = (model) => TYPICAL_PART.written + (thinksOf(model) ? TYPICAL_PART.thinking : 0)
 /** The longest a typical part may take for a model to be recommended, minutes. */
 export const PART_BUDGET_MIN = 30
 /** Share of the memory bandwidth a token's reads get, in practice. Measured
@@ -143,7 +162,9 @@ export const PART_BUDGET_MIN = 30
  *  GPU, 8.6 on the CPU alone. When the GPU and the CPU share each token, RAM
  *  gives less (shared): measured with Qwen3 30B A3B on the same computer,
  *  24.3 tokens/s with the experts of 28 of 48 layers in RAM and 16.8 with
- *  whole layers spilled — 0.30 and 0.29 of the RAM's bandwidth. */
+ *  whole layers spilled — 0.30 and 0.29 of the RAM's bandwidth. Again on 30
+ *  Nov: 29.8 tokens/s with the experts of 26 layers in RAM (the estimate's
+ *  rate holds), and 7.5 while some other program loaded the computer. */
 const EFFICIENCY = { gpu: 0.7, ram: 0.5, shared: 0.3 }
 export const DEVICES = ['auto', 'gpu', 'cpu']
 
@@ -198,7 +219,7 @@ export function speedOf(model, plan, hw) {
     const readGpu = ((bw.gpuGBs / 550) * 30000) / activeB
     const readCpu = ((hw.physicalCores ?? Math.max(1, Math.round((os.cpus().length || 8) / 2))) * 50) / activeB
     const read = 1 / (onGpu / readGpu + (1 - onGpu) / readCpu)
-    const minutes = (TYPICAL_PART.turns * (TYPICAL_PART.read / read + TYPICAL_PART.written / write)) / 60
+    const minutes = (TYPICAL_PART.turns * (TYPICAL_PART.read / read + writtenPerTurn(model) / write)) / 60
     return { tokensPerSecond: Math.round(write * 10) / 10, readPerSecond: Math.round(read), minutesPerPart: Math.max(1, Math.round(minutes)) }
   }
   const share = plan.fit === 'cpu' ? 0 : plan.fit === 'gpu' ? 1 : Math.max(0, Math.min(1, plan.gpuShare ?? 0))
@@ -212,7 +233,7 @@ export function speedOf(model, plan, hw) {
   const readGpu = gpuRate ? ((bw.gpuGBs / 550) * 30000) / activeB : 0
   const readCpu = ((hw.physicalCores ?? Math.max(1, Math.round((os.cpus().length || 8) / 2))) * 50) / activeB
   const read = onGpu > 0 && readGpu ? 1 / (onGpu / readGpu + (1 - onGpu) / readCpu) : readCpu
-  const minutes = (TYPICAL_PART.turns * (TYPICAL_PART.read / read + TYPICAL_PART.written / write)) / 60
+  const minutes = (TYPICAL_PART.turns * (TYPICAL_PART.read / read + writtenPerTurn(model) / write)) / 60
   return { tokensPerSecond: Math.round(write * 10) / 10, readPerSecond: Math.round(read), minutesPerPart: Math.max(1, Math.round(minutes)) }
 }
 
@@ -1187,7 +1208,7 @@ export async function localOverview(hw, { runtimes = RUNTIMES, device = 'auto' }
     }
   }
   for (const c of CATALOGUE) {
-    const shape = { sizeBytes: catalogueSize(c), kvKB: c.kvKB, mmprojBytes: c.hf?.mmproj?.size ?? 0, activeShare: c.active ?? 1, ...catalogueExperts(c) }
+    const shape = { id: c.id, thinks: Boolean(c.thinks), sizeBytes: catalogueSize(c), kvKB: c.kvKB, mmprojBytes: c.hf?.mmproj?.size ?? 0, activeShare: c.active ?? 1, ...catalogueExperts(c) }
     const planned = await planWays(shape, hw)
     const installed = result.installed.some((m) => m.catalogue === c.id)
     result.suggestions.push({ ...c, sizeBytes: catalogueSize(c), ways: planned.ways, plan: planOn(planned, device), installed })
@@ -1241,7 +1262,23 @@ export async function prepareLocalModel(settings, hw, log = () => {}, { runtimes
   // Other programs may hold GPU memory right now (a game, a browser, another model):
   // plan against what is free at this moment, unless this model is already running.
   if (rtId === 'builtin' && (plan.fit === 'gpu' || plan.fit === 'experts') && rt.current?.id !== model.id && freeNow) {
-    const free = await freeNow()
+    // The runner's last model gives its memory back when this one starts: unload it before reading what is free, or
+    // that memory reads as other programs' and the new model is planned onto the CPU (Gemma 4 12B after Qwen3 30B,
+    // 30 Nov: "Other programs are using 15.0 GB", 4 of 48 layers on the GPU, 1.7 tokens a second).
+    let stopped = false
+    if (rt.current && typeof rt.stop === 'function') {
+      await rt.loading?.catch(() => {})
+      if (rt.current && rt.current.id !== model.id) {
+        await rt.stop()
+        stopped = true
+      }
+    }
+    let free = await freeNow()
+    // The driver may take a moment to count it free.
+    if (stopped && free != null && free < hw.usable.bytes) {
+      await sleep(1500)
+      free = Math.max(free, (await freeNow()) ?? 0)
+    }
     if (free != null && free < hw.usable.bytes) {
       const nowPlan = await planFit(shape, { ...hw, usable: { ...hw.usable, bytes: Math.floor(free * 0.95) } }, estimate)
       if (nowPlan.fit !== 'no' && (nowPlan.fit !== plan.fit || nowPlan.contextTokens !== plan.contextTokens || nowPlan.cpuMoe !== plan.cpuMoe)) {

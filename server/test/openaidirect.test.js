@@ -49,3 +49,22 @@ test('a model that refuses reasoning_effort is asked again without it, and not s
   assert.equal(bodies.length, 3)
   assert.equal(bodies[2].reasoning_effort, undefined)
 })
+
+test('a local model: its turn capped, and the built-in runner’s loop-breaking sampling sent to it alone', async () => {
+  const { localLlmConfig, LOCAL_TURN_TOKENS, RUNNER_SAMPLING } = await import('../src/pipeline.js')
+  const s = { llm: { provider: 'local', vision: true, maxOutputTokens: 16000 } }
+  const builtin = localLlmConfig(s, { baseUrl: 'http://127.0.0.1:8475/v1', model: 'gemma-4-12b', contextTokens: 65536, vision: true, runtime: 'builtin' })
+  assert.equal(builtin.maxOutputTokens, LOCAL_TURN_TOKENS)
+  assert.deepEqual(builtin.sampling, RUNNER_SAMPLING)
+  // A small context caps it lower still; LM Studio and Ollama get no llama.cpp fields.
+  const lms = localLlmConfig(s, { baseUrl: 'http://127.0.0.1:1234/v1', model: 'm', contextTokens: 16384, runtime: 'lmstudio' })
+  assert.equal(lms.maxOutputTokens, 4096)
+  assert.equal(lms.sampling, undefined)
+  const body = openAiBody({ baseUrl: 'http://127.0.0.1:8475/v1', model: 'gemma-4-12b', maxOutputTokens: 6000, sampling: { ...RUNNER_SAMPLING, max_tokens: 1, model: 'x' } }, req)
+  assert.equal(body.dry_multiplier, 0.8)
+  assert.equal(body.dry_penalty_last_n, 1024)
+  // Never over the request's own fields.
+  assert.equal(body.max_tokens, 6000)
+  assert.equal(body.model, 'gemma-4-12b')
+  assert.equal(openAiBody({ baseUrl: 'https://openrouter.ai/api/v1', model: 'm' }, req).dry_multiplier, undefined)
+})

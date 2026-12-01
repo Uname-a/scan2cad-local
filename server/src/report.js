@@ -79,7 +79,10 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   const moulded = builtMoulded(r)
   const why = moulded ? String(r.tolerance?.why ?? '').replace(/\bsheet metal, ([\d.]+) mm gauge/, 'walls $1 mm thick (built as a moulded part, not sheet metal)') : (r.tolerance?.why ?? '')
   L.push(`| ${t('Tolerance T')} | ±${n(r.tolerance?.T)} mm (${why}) |`)
-  L.push(`| ${t('Within T')} | ${t('{pct} % of the scan', { pct: n(r.review?.withinT, 1) })}${f?.withinT !== undefined ? ` (${f.tolerance && Number(f.tolerance) !== Number(r.tolerance?.T) ? t('model reported {pct} % within its own ±{T} mm', { pct: n(f.withinT, 1), T: n(f.tolerance) }) : t('model reported {pct} %', { pct: n(f.withinT, 1) })})` : ''} |`)
+  // The model left no solid and the built-in route made the part (pipeline.js): the model's figures are not this part's.
+  // So too when the model's part fitted less well than the built-in one it started from, which is kept (keepBetterOfSeed).
+  const madeByRoute = r.route === 'agent+profile' || Boolean(r.seedKept)
+  L.push(`| ${t('Within T')} | ${t('{pct} % of the scan', { pct: n(r.review?.withinT, 1) })}${f?.withinT !== undefined && !madeByRoute ? ` (${f.tolerance && Number(f.tolerance) !== Number(r.tolerance?.T) ? t('model reported {pct} % within its own ±{T} mm', { pct: n(f.withinT, 1), T: n(f.tolerance) }) : t('model reported {pct} %', { pct: n(f.withinT, 1) })})` : ''} |`)
   // Judged at the model's own looser T, where it counted (looser.js).
   const j = r.judgedAt
   if (j) L.push(`| ${t('Judged at')} | ${t("±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan", { T: n(j.T), factor: LOOSER_FACTOR, pct: n(j.withinT, 1) })}${j.cut ? ` (${t('it chose ±{T} mm', { T: n(j.modelT) })})` : ''} |`)
@@ -151,7 +154,10 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     }
   }
   L.push('', `## ${t('How it was built')}`, '')
-  if (f?.summary) L.push(f.summary, '')
+  if (f?.summary && r.seedKept) L.push(`The AI model's part ${r.seedKept.model !== null ? `fitted the scan less well (${n(r.seedKept.model, 1)} % against ${n(r.seedKept.seed, 1)} %)` : 'was no closed solid'}, so the built-in route's part it started from is kept. The model's own summary, not borne out by the part: "${f.summary}"`, '')
+  else if (f?.summary && r.routeKept) L.push(`The AI model's part fitted the scan less well than the built-in route's (${n(r.routeKept.model, 1)} % against ${n(r.routeKept.route, 1)} %), so the built-in route's part is kept. The model's own summary, not borne out by the part: "${f.summary}"`, '')
+  else if (f?.summary && madeByRoute) L.push(`The AI model left no closed solid, so the part was built by the built-in route below. The model's own summary, not borne out by the part: "${f.summary}"`, '')
+  else if (f?.summary) L.push(f.summary, '')
   if (r.profile) {
     L.push(`Profile route: a mid-section profile across each axis, extruded over the part (for a turned part, half its profile revolved), and their combinations, each read against the scan — ${(r.profile.options ?? []).map((o) => `${o.label} ${n(o.withinT, 1)} %`).join(', ')}. Kept **${r.profile.kept}**.`)
     const ho = r.profile.holes

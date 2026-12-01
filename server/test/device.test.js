@@ -61,16 +61,17 @@ test('speeds follow memory bandwidth: a mixture of experts is quick on the CPU, 
 })
 
 test('auto runs a much stronger model on the CPU when RAM allows, and keeps the GPU when it is close', async () => {
-  // No GPU, 128 GB of fast RAM: the 117B mixture of experts, at a workable pace.
-  const big = await localOverview(machine({ ramGB: 128, mtps: 6000, type: 'DDR5', cores: 16 }), { runtimes: { builtin: none } })
+  // No GPU, 128 GB of fast RAM: the 117B mixture of experts, at a workable pace (its thinking counted: thinksOf).
+  const big = await localOverview(machine({ ramGB: 128, mtps: 8800, type: 'DDR5', cores: 24 }), { runtimes: { builtin: none } })
   assert.equal(big.recommended, 'gpt-oss-120b')
   const pick = big.suggestions.find((s) => s.id === big.recommended)
   assert.equal(pick.plan.device, 'cpu')
   assert.ok(pick.plan.minutesPerPart <= big.budgetMinutes)
   assert.deepEqual(big.devices, ['cpu'])
-  // A 16 GB GPU and 64 GB of DDR4: the 117B mixture of experts runs on the GPU with its
+  // A 24 GB GPU and 128 GB of DDR5: the 117B mixture of experts runs on the GPU with its
   // experts in RAM (--n-cpu-moe) within the budget; the explanation names what the CPU alone would run.
-  const mid = await localOverview(machine({ vramGB: 16, ramGB: 64, mtps: 3600 }), { runtimes: { builtin: none } })
+  // (A 16 GB GPU and DDR4 no longer runs it within the budget once its thinking is counted: about an hour a part.)
+  const mid = await localOverview(machine({ vramGB: 24, ramGB: 128, mtps: 8000, type: 'DDR5' }), { runtimes: { builtin: none } })
   const midPick = mid.suggestions.find((s) => s.id === mid.recommended)
   assert.equal(midPick.id, 'gpt-oss-120b')
   assert.equal(midPick.plan.device, 'gpu')
@@ -78,10 +79,10 @@ test('auto runs a much stronger model on the CPU when RAM allows, and keeps the 
   assert.ok(midPick.plan.minutesPerPart <= mid.budgetMinutes)
   assert.match(mid.recommendation.text, /On the CPU alone, the best would be/)
   // Forced onto the CPU, the explanation names the better pick the GPU would run.
-  const forced = await localOverview(machine({ vramGB: 16, ramGB: 64, mtps: 3600 }), { runtimes: { builtin: none }, device: 'cpu' })
+  const forced = await localOverview(machine({ vramGB: 24, ramGB: 128, mtps: 8000, type: 'DDR5' }), { runtimes: { builtin: none }, device: 'cpu' })
   assert.match(forced.recommendation.text, /A better pick for this work, gpt-oss 120B, would run on the GPU, some experts in RAM/)
   // Forced onto the CPU, the pick is the best the CPU runs within the budget.
-  const cpuOnly = await localOverview(machine({ vramGB: 16, ramGB: 64, mtps: 3600 }), { runtimes: { builtin: none }, device: 'cpu' })
+  const cpuOnly = await localOverview(machine({ vramGB: 24, ramGB: 128, mtps: 8000, type: 'DDR5' }), { runtimes: { builtin: none }, device: 'cpu' })
   const cpuPick = cpuOnly.suggestions.find((s) => s.id === cpuOnly.recommended)
   assert.equal(cpuPick.plan.device, 'cpu')
   assert.ok(scoreOf(cpuPick) <= scoreOf(midPick))
@@ -113,6 +114,33 @@ test('the runner is started on the device chosen, CPU alone when asked', async (
   const warn = []
   await prepareLocalModel(settings('cpu'), hw, (m) => warn.push(m), { runtimes: { builtin: rt }, freeNow: null, freeRam: () => 4 * GB })
   assert.ok(warn.some((m) => /RAM is free now/.test(m)))
+})
+
+test('the runner’s last model is unloaded before free GPU memory is read', async () => {
+  // As on 30 Nov: Qwen3 30B still loaded held 15 GB of the 16 GB card, Gemma 4 12B was planned into the rest.
+  const model = { id: 'gemma-4-12b', name: 'Gemma 4 12B', sizeBytes: 7.3 * GB, kvKB: 64, layers: 48, vision: false }
+  const loads = []
+  const rt = {
+    label: 'Built in',
+    current: { id: 'qwen3-30b-a3b' },
+    models: async () => [model],
+    estimate: (m, ctx) => m.sizeBytes + ctx * m.kvKB * 1024 + 0.8 * GB,
+    stop: async () => {
+      rt.current = null
+    },
+    ensureLoaded: async (id, ctx, opts) => {
+      loads.push({ ctx, ...opts })
+      return { baseUrl: 'http://127.0.0.1:1/v1', model: id }
+    },
+  }
+  const settings = { get: () => ({ llm: { provider: 'local', model: model.id, device: 'gpu', contextTokens: null } }) }
+  const hw = machine({ vramGB: 16, ramGB: 64, mtps: 6000, type: 'DDR5' })
+  const freeNow = async () => (rt.current ? 1 * GB : 15 * GB)
+  const logs = []
+  await prepareLocalModel(settings, hw, (m) => logs.push(m), { runtimes: { builtin: rt }, freeNow })
+  assert.equal(rt.current, null, 'the old model was unloaded first')
+  assert.equal(loads.at(-1).gpuShare, 1, 'all on the GPU')
+  assert.ok(!logs.some((m) => /Other programs/.test(m)), logs.join('\n'))
 })
 
 test('the runner’s devices are read, and a GPU it cannot use is the GPU part missing', async () => {

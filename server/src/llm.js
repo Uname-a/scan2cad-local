@@ -252,6 +252,8 @@ export function openAiBody(cfg, { system, messages, tools }) {
   if (isOpenAi) body.max_completion_tokens = cfg.maxOutputTokens || 16000
   else body.max_tokens = cfg.maxOutputTokens || 16000
   if (isOpenAi && OPENAI_EFFORT[cfg.effort] && !noEffort.has(`${cfg.baseUrl}|${cfg.model}`)) body.reasoning_effort = OPENAI_EFFORT[cfg.effort]
+  // The built-in runner's own sampling fields (pipeline.js RUNNER_SAMPLING); never the request's own fields.
+  if (cfg.sampling && typeof cfg.sampling === 'object') for (const [k, v] of Object.entries(cfg.sampling)) if (!(k in body)) body[k] = v
   if (tools?.length) {
     body.tools = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
     body.tool_choice = 'auto'

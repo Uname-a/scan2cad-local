@@ -349,6 +349,25 @@ export function plainArgs(name, args) {
   return args
 }
 
+/**
+ * What is added to a Banana Scan tool's refusal when it is the third in a row (and every third after), or ''. A
+ * smaller model sent the same wrong shapes turn after turn — a feature kind that does not exist, a review of a body it
+ * never built (Qwen3 30B A3B, 30 Nov: 119 refusals, nothing built in 72 minutes): it is told that the same call will
+ * be refused again, and the one lookup that gives the right shape. Exported for its tests.
+ */
+export function refusedAgain(tool, inRow, content, args) {
+  if (inRow < 3 || inRow % 3 !== 0) return ''
+  const code = /^Refused \([^)]*\): ([a-z_]+):/.exec(String(content))?.[1]
+  const head = `\n\n${inRow} refusals of ${tool} in a row: the same call will be refused again. `
+  if (code === 'invalid_input' && (tool === 'reverse_feature_add' || tool === 'reverse_feature_update')) {
+    const asked = args?.feature?.kind ?? args?.features?.[0]?.kind ?? args?.changes?.kind
+    const kind = typeof asked === 'string' && /^\w+$/.test(asked) ? asked : 'extrude'
+    return `${head}Read the kind's fields, with an example, before calling it again: banana { "tool": "reverse_feature_schema", "arguments": { "kind": "${kind}" } }. Features are built as in any CAD: a sketch feature first (its pieces on a plane), then an extrude, revolve or hole that uses it.`
+  }
+  if (code === 'invalid_input') return `${head}Read its input first — banana_tools { "names": ["${tool}"] } — and write the arguments as its schema says.`
+  return `${head}Do first what the refusal says is missing (build a body before reviewing it, say), or take another way.`
+}
+
 /** A call as the log and the record name it: the Banana Scan tool, or batch(…) with each call's tool (L4: whatever the batch holds). */
 export function callLabel(call) {
   if (call?.name === 'banana') return call.args?.tool
@@ -440,7 +459,116 @@ The person reads Scan2CAD Local in ${language}. Write the words they read in ${l
  * as { content, isError?, images?, clipAs? }: the caller cuts it to the room it
  * has. The app's own model (runAgent) and an outside agent (external.js) alike.
  */
-export async function engineTool({ engine, job, signal, name, args }) {
+export async function engineTool(opts) {
+  const out = await runEngineTool(opts)
+  return typeof out?.content === 'string' ? { ...out, content: callableNames(out.content, opts.engine) } : out
+}
+
+/**
+ * The engine's texts name its tools by their command ids, dotted ("reverse.feature.schema { kind } gives the
+ * fields"), where they are called underscored (reverse_feature_schema). A smaller model took the dotted name for no
+ * tool and never made the lookup a refusal pointed to (Qwen3 30B A3B, 30 Nov: 50 feature calls refused, none of them
+ * looked up): the dotted names of the engine's tools are given as they are called. Anything else dotted — a file
+ * name, "e.g." — is left. Exported for its tests.
+ */
+export function callableNames(text, engine) {
+  if (typeof text !== 'string' || typeof engine?.hasTool !== 'function') return text
+  return text.replace(/\b[a-z]\w*(?:\.[a-z]\w*)+\b/g, (m) => {
+    const called = m.replace(/\./g, '_')
+    return engine.hasTool(called) ? called : m
+  })
+}
+
+/**
+ * The tools a banana_tools answer gives whole within fit characters, in the order asked, and the names of the rest to
+ * ask for again. Each tool's description and schema run to 3–7k characters: at a small context's answer limit (about
+ * 6k at 32k tokens) two of them were cut, and the model never saw the schema it asked for, nor read the cut answer's
+ * file (Qwen3 30B A3B, 30 Nov). One tool too long alone keeps its schema whole, its description shortened.
+ * Exported for its tests.
+ */
+export function toolsWithin(out, fit) {
+  const given = []
+  let used = 2
+  for (const [i, t] of out.entries()) {
+    const size = JSON.stringify(t).length + 1
+    if (used + size <= fit) {
+      given.push(t)
+      used += size
+      continue
+    }
+    if (i === 0) {
+      const room = Math.max(200, fit - used - JSON.stringify({ ...t, description: '' }).length - 40)
+      given.push(t.description?.length > room ? { ...t, description: `${t.description.slice(0, room).trimEnd()}… (shortened)` } : t)
+      used = fit
+      continue
+    }
+    const rest = out.slice(i).map((x) => x.name)
+    given.push({ notGiven: rest, note: `Left out to keep this answer whole: ask for ${rest.length === 1 ? 'it' : 'them'} in another banana_tools call, one or two at a time.` })
+    break
+  }
+  return given
+}
+
+/**
+ * A feature given whole at the top of reverse_feature_add's input — { kind: "extrude", sketchId, extent } — put
+ * under feature, where the engine reads it: the one way it can be meant. A smaller model wrote it so even after
+ * reading the kind's schema (Qwen3 30B A3B, 30 Nov). Anything else as given. Exported for its tests.
+ */
+export function featureWrapped(tool, args) {
+  if (tool !== 'reverse_feature_add' || !args || typeof args !== 'object' || Array.isArray(args)) return args
+  if (typeof args.kind !== 'string' || args.feature !== undefined || args.features !== undefined) return args
+  const { detail, after, ...feature } = args
+  return { feature, ...(typeof detail === 'string' ? { detail } : {}), ...(after !== undefined ? { after } : {}) }
+}
+
+const isXyz = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+
+/**
+ * A call's arguments with the slips smaller models make put right, where they can be meant one way only (Gemma 4 12B,
+ * 1 Dec: 18 of 140 calls refused for these): a place given as bare coordinates, at: [x, y, z] (and a list of them),
+ * read as { point: [x, y, z] } — a place is always an object, so the list cannot be one of places; a sketch given as
+ * the JSON text of one read as it; and a feature at the top of reverse_feature_add's input (featureWrapped).
+ * Exported for its tests.
+ */
+export function argsRepaired(tool, args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return args
+  let out = args
+  if (isXyz(out.at)) out = { ...out, at: { point: out.at } }
+  else if (Array.isArray(out.at) && out.at.length && out.at.every(isXyz)) out = { ...out, at: out.at.map((p) => ({ point: p })) }
+  out = featureWrapped(tool, out)
+  const f = out.feature
+  if (tool === 'reverse_feature_add' && f && typeof f === 'object' && typeof f.sketch === 'string' && /^\s*\{/.test(f.sketch)) {
+    try {
+      const sketch = JSON.parse(f.sketch)
+      if (sketch && typeof sketch === 'object') out = { ...out, feature: { ...f, sketch } }
+    } catch {
+      /* as given: the engine says what it expects */
+    }
+  }
+  return out
+}
+
+/**
+ * banana's tool and arguments. A smaller model may put the tool's name inside its arguments — banana { "arguments":
+ * { "tool": "guide_read" } } — (Gemma 4 12B, 1 Dec: 14 calls refused for naming no tool): taken from there, the
+ * arguments then its own "arguments" if it gives them, else the rest beside the name. Exported for its tests.
+ */
+export function bananaCall(args) {
+  const top = typeof args?.tool === 'string' ? args.tool.trim() : ''
+  const inner = argumentsOf(args?.arguments)
+  if (top || !inner || typeof inner !== 'object' || Array.isArray(inner) || typeof inner.tool !== 'string' || !inner.tool.trim()) return { tool: top, args: inner }
+  const { tool, arguments: nested, ...rest } = inner
+  return { tool: tool.trim(), args: nested !== undefined ? argumentsOf(nested) : rest }
+}
+
+/** A tool the model named by its dotted command id (reverse.feature.schema), as it is called; any other name as given. */
+function callableTool(tool, engine) {
+  if (typeof tool !== 'string' || !tool.includes('.') || typeof engine?.hasTool !== 'function' || engine.hasTool(tool)) return tool
+  const called = tool.replace(/\./g, '_')
+  return engine.hasTool(called) ? called : tool
+}
+
+async function runEngineTool({ engine, job, signal, name, args, fit }) {
   if (name === 'banana_tools') {
     const names = Array.isArray(args?.names) ? args.names : null
     if (!names?.length) {
@@ -448,16 +576,17 @@ export async function engineTool({ engine, job, signal, name, args }) {
       return { content: lines.join('\n'), clipAs: 'tools' }
     }
     const out = names.map((n) => {
-      const t = engine.tools.get(n)
+      const t = engine.tools.get(callableTool(String(n), engine))
       return t ? { name: t.name, description: t.description, inputSchema: t.inputSchema } : { name: n, unknown: true }
     })
-    return { content: JSON.stringify(out), clipAs: 'tools' }
+    return { content: JSON.stringify(fit ? toolsWithin(out, fit) : out), clipAs: 'tools' }
   }
   if (name === 'banana') {
-    const tool = String(args?.tool || '').trim()
-    const targs = argumentsOf(args?.arguments)
+    const given = bananaCall(args)
+    const tool = callableTool(given.tool, engine)
+    const targs = argsRepaired(tool, given.args)
     // Smaller models often call one of their own tools through banana: run it as meant.
-    if (tool === 'banana_tools' || tool === 'banana_batch') return engineTool({ engine, job, signal, name: tool, args: targs })
+    if (tool === 'banana_tools' || tool === 'banana_batch') return engineTool({ engine, job, signal, name: tool, args: targs, fit })
     if (tool === 'finish') return { content: 'finish is a tool of its own: call finish { status, summary, … } directly.', isError: true }
     // The engine's batch, named through banana, is run as banana_batch: each of its calls checked.
     if (tool === 'bananascan_batch') return engineTool({ engine, job, signal, name: 'banana_batch', args: targs })
@@ -482,8 +611,8 @@ export async function engineTool({ engine, job, signal, name, args }) {
     const checked = []
     for (const c of calls) {
       if (!c || typeof c !== 'object') return { content: 'Each call in banana_batch is { "tool": "…", "arguments": { … } }.', isError: true }
-      const tool = typeof c.tool === 'string' ? c.tool.trim() : c.tool
-      const call = confineCall(tool, argumentsOf(c.arguments), job.dir, engine.tools?.get(tool))
+      const tool = typeof c.tool === 'string' ? callableTool(c.tool.trim(), engine) : c.tool
+      const call = confineCall(tool, argsRepaired(tool, argumentsOf(c.arguments)), job.dir, engine.tools?.get(tool))
       if (call.refused) return { content: `Call to ${c.tool}: ${call.refused}`, isError: true }
       checked.push({ tool, arguments: call.args })
     }
@@ -567,6 +696,10 @@ export async function runAgent(opts) {
   let reviewed = false
   let callNo = 0
   let pictureNo = 0
+  // Each Banana Scan tool's refusals in a row, for refusedAgain.
+  const refusedRuns = new Map()
+  let refusedCount = 0
+  let emptyPassed = false
   // Context overflows since the model last answered: a third in a row ends the run (R7).
   let overflows = 0
   // What the record shows, for a handover the model could not write: the tools called, its last notes, the last review.
@@ -659,13 +792,13 @@ export async function runAgent(opts) {
   }
 
   /** The tool's answer, whole: the turn's loop cuts it to the room left (clip). clipAs names the file a long one is saved to. */
-  async function execTool(call) {
+  async function execTool(call, fit) {
     const { name, args } = call
     if (args?.__unparsed !== undefined) return { content: `Your arguments were not valid JSON: ${String(args.__unparsed).slice(0, 300)}`, isError: true }
     if (name === 'banana_tools' || name === 'banana' || name === 'banana_batch') {
       // Smaller models often call one of their own tools through banana: run it as meant.
       if (name === 'banana' && ['finish'].includes(String(args?.tool || '').trim())) return execTool({ name: 'finish', args: args?.arguments ?? {} })
-      return engineTool({ engine, job, signal, name, args })
+      return engineTool({ engine, job, signal, name, args, fit })
     }
     if (name === 'finish') return { content: 'Recorded.', finish: args }
     return { content: `Unknown tool ${name}.`, isError: true }
@@ -840,8 +973,15 @@ export async function runAgent(opts) {
               content: `Not run: your answer was cut off at the output limit while this call was being written, so its arguments may be incomplete.${call.name === 'finish' ? ' finish was not recorded.' : ''} Call it again${call.name === 'banana_batch' ? ' in smaller batches' : ''}, and write less around it.`,
               isError: true,
             }
-          : await execTool({ ...call, args: hider ? hider.reveal(args) : args })
+          : await execTool({ ...call, args: hider ? hider.reveal(args) : args }, Math.max(MIN_RESULT_CHARS, Math.min(limits.resultChars, room)) - 100)
         out.content = clip(hide(out.content), out.clipAs ?? 'answer', Math.max(MIN_RESULT_CHARS, Math.min(limits.resultChars, room)))
+        if (call.name === 'banana' && !unfinished && typeof label === 'string') {
+          if (out.isError) refusedCount++
+          const n = out.isError ? (refusedRuns.get(label) ?? 0) + 1 : 0
+          refusedRuns.set(label, n)
+          const again = refusedAgain(label, n, out.content, args?.arguments)
+          if (again) out.content += again
+        }
         room -= out.content.length
         trail.push({ label, isError: Boolean(out.isError) })
         if (label === 'reverse_body_review' && !out.isError) lastReview = out.content
@@ -872,6 +1012,23 @@ export async function runAgent(opts) {
       chars += results.reduce((n, x) => n + x.content.length, 0) + images.length * IMAGE_CHAR_COST
       // After each turn (opts.onTurnEnd): the pipeline saves its checkpoint every few. Never stops the run.
       if (opts.onTurnEnd) await opts.onTurnEnd({ ...usage }).catch((err) => log(`Checkpoint not saved: ${err.message}`))
+
+      // A finish with no closed solid in the session: sent back once, while there are turns to build one in. A smaller
+      // model finished on features that were all refused, its summary saying they were added (Qwen3 30B A3B, 30 Nov);
+      // the built-in route then made the part, the model's turns spent for nothing.
+      if (finish && !opts.instruction && !emptyPassed && finish.status !== 'met' && maxSteps - usage.turns >= 5) {
+        emptyPassed = true
+        const check = await engine.call('reverse_body_check', {}, { signal }).then(
+          (x) => x?.json ?? null,
+          (err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : { refused: String(err.message ?? '') }),
+        )
+        const none = check?.refused ? /^invalid_state\b|no body/i.test(check.refused) : Array.isArray(check?.bodies) && !check.bodies.some((b) => b.closed && b.solids >= 1)
+        if (none) {
+          log('The model finished with no closed solid: asking it to build the part')
+          finish = null
+          say(`There is no closed solid in the session: nothing you added was built${refusedCount ? ` (${refusedCount} of your Banana Scan calls were refused)` : ''}, so this finish does not describe a part. Build it — a sketch feature first, then an extrude or revolve that uses it; banana { "tool": "reverse_feature_schema", "arguments": { "kind": "sketch" } } gives a kind's fields with an example — check it with reverse_body_check, review it, and call finish once more. ${maxSteps - usage.turns} turns left.`)
+        }
+      }
 
       // A finish whose score meets the plan's target but whose verdict is open
       // (a feature removed and not replaced, a patch over T): sent back once,

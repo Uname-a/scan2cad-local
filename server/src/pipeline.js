@@ -202,9 +202,25 @@ export function localLlmConfig(s, local) {
     baseUrl: local.baseUrl,
     model: local.model,
     vision: s.llm.vision && local.vision,
-    maxOutputTokens: Math.min(s.llm.maxOutputTokens || 8000, Math.round(local.contextTokens / 4)),
+    maxOutputTokens: Math.min(s.llm.maxOutputTokens || LOCAL_TURN_TOKENS, LOCAL_TURN_TOKENS, Math.round(local.contextTokens / 4)),
+    ...(local.runtime === 'builtin' ? { sampling: RUNNER_SAMPLING } : {}),
   }
 }
+
+/**
+ * A local model's turn, written at most. No sound turn on this computer wrote more than 3,425 tokens (Qwen3 30B A3B
+ * with its thinking 2,263; Gemma 4 12B 3,425; 30 Nov–1 Dec), while a turn caught in a loop ("Wait, I'll use … /
+ * Actually, I'll just call it." over and over) ran to the 16,000 of the setting: five minutes each at Gemma's 55
+ * tokens a second, six to eight a part. Cut at 6,000, a loop costs a third of that.
+ */
+export const LOCAL_TURN_TOKENS = 6000
+
+/**
+ * llama-server's DRY sampler for the built-in runner: a run of tokens that repeats what came just before is made
+ * less likely the longer it runs, which breaks a model's loop before the cap. The values its author suggests;
+ * only the last 1,024 tokens looked at, so the scan's figures and the JSON of earlier answers are not held against it.
+ */
+export const RUNNER_SAMPLING = { dry_multiplier: 0.8, dry_base: 1.75, dry_allowed_length: 2, dry_penalty_last_n: 1024 }
 
 /**
  * The model for a job: a cloud model, or a local one started at the context
@@ -992,6 +1008,10 @@ ${resumeNote(resume)}` : opening}`
     log('No LLM set up: using the deterministic profile route')
   }
 
+  if (route === 'agent' && !(await keepBetterOfSeed({ tryCall, T: tol.T, result, log }))) {
+    const routeArgs = { engine, bounds, call, signal, dir: job.dir, broken: job.broken, cadExport: Boolean(qa?.tessellation?.cad) }
+    if (await keepBetterOfRoute({ tryCall, T: tol.T, result, log, routeArgs })) route = 'agent+profile'
+  }
   let check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
   const hasBody = () => (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
   if (!hasBody()) {
@@ -1859,6 +1879,71 @@ export function improveInstruction(r) {
 }
 
 /**
+ * After a run that started from the built-in route's part (seedFromRoute): the better of the model's part and the
+ * one it was given. A weaker model can spend its turns and leave less than it started from — features refused, the
+ * seed cleared and nothing built (Qwen3 30B A3B, 30 Nov) — and its part was exported all the same. The model's part
+ * is kept when it fits the scan within ±T at least as well; else the seed's checkpoint is restored and said so.
+ * Returns whether the seed was put back.
+ */
+export async function keepBetterOfSeed({ tryCall, T, result, log }) {
+  const seed = result.seeded
+  if (seed?.checkpoint === undefined) return false
+  const check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
+  const body = (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
+  const within = body ? (compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1) : -1
+  if (body && within >= seed.withinT) return false
+  if (!(await tryCall('history_restore', { checkpoint: seed.checkpoint }, { quiet: true }))) return false
+  result.seedKept = { model: body && within >= 0 ? within : null, seed: seed.withinT }
+  const why = body && within >= 0 ? `fits ${within} % of the scan within ±${T} mm, the built-in route's part it started from ${seed.withinT} %` : `left no closed solid`
+  log(`The model's part ${why}: the built-in route's part is kept`)
+  result.warnings.push(`The AI model's part ${why}: the built-in route's part it started from is kept.`)
+  return true
+}
+
+/** The model's own part fitting less of the scan than this within ±T, %: the built-in route's part is built too, and the better kept. */
+export const MODEL_POOR = 50
+
+/**
+ * After a run the model started from the scan alone: where its part fits the scan poorly, the built-in route's part
+ * is built in its place and the better kept. Gemma 4 12B left a closed solid of three boxes on the M12 adapter, 1.1 %
+ * of the scan within ±0.1 mm, and it was exported, where the built-in route makes 97.7 % of the same scan (1 Dec);
+ * only a run with no closed solid fell back to the route. The model's part is checkpointed first and restored when
+ * the route does no better. routeArgs: profileRoute's own (engine, bounds, call, signal, dir, broken, cadExport).
+ * Returns whether the route's part was kept.
+ */
+export async function keepBetterOfRoute({ tryCall, T, result, log, routeArgs }) {
+  if (result.seeded) return false
+  const check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
+  if (!(check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)) return false
+  const model = compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)?.withinT
+  if (!Number.isFinite(model) || model >= MODEL_POOR) return false
+  const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+  if (mark === undefined) return false
+  log(`The model's part fits ${model} % of the scan within ±${T} mm: building the built-in route's part to compare`)
+  const scratch = { warnings: [] }
+  let profile = null
+  try {
+    if (await tryCall('reverse_feature_clear', {}, { quiet: true })) profile = await profileRoute({ ...routeArgs, tryCall, log, T, result: scratch })
+  } catch (err) {
+    if (err.code === 'cancelled') throw err
+    log(`The built-in route made no part to compare: ${err.message}`)
+  }
+  const route = profile ? (compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1) : -1
+  if (!(route > model)) {
+    await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    log(`The built-in route's part fits ${route < 0 ? 'no better' : `${route} %`}: the model's part is kept`)
+    return false
+  }
+  const { warnings, ...made } = scratch
+  Object.assign(result, made)
+  result.warnings.push(...warnings)
+  result.routeKept = { model, route }
+  log(`The built-in route's part fits ${route} % of the scan within ±${T} mm, the model's ${model} %: the route's part is kept`)
+  result.warnings.push(`The AI model's part fitted ${model} % of the scan within ±${T} mm: the built-in route's part, ${route} %, is kept in its place.`)
+  return true
+}
+
+/**
  * The built-in route's part as the AI model's start (settings
  * pipeline.seedFromRoute): built in the model's own session before its first
  * turn, its warnings kept apart (they speak of a run with no model), and taken
@@ -1885,6 +1970,9 @@ export async function seedFromRoute({ tryCall, log, result, T, signal, ...rest }
   const holes = profile.holes?.kept ? (profile.holes.drilled ?? 0) : 0
   const rounds = profile.fillets?.length ?? 0
   result.seeded = { kept: profile.kept, withinT: within, holes, rounds, parameters: profile.dimensions?.parameters?.length ?? 0 }
+  // Where to come back to when the model leaves less than it was given (keepBetterOfSeed): not written with the result.
+  const seedMark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+  if (seedMark !== undefined) Object.defineProperty(result.seeded, 'checkpoint', { value: seedMark, enumerable: false })
   log(`The model starts from the built-in route's part: ${profile.kept}, ${within} % of the scan within ±${T} mm`)
   return [
     `The part's tree already holds the app's built-in route's part (no AI model): ${profile.kept}${holes ? `, ${holes} hole${holes === 1 ? '' : 's'} drilled` : ''}${rounds ? `, ${rounds} round${rounds === 1 ? '' : 's'}` : ''}, its sketches dimensioned and its lengths as parameters — ${within} % of the scan within ±${T} mm.`,

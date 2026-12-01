@@ -48,3 +48,22 @@ test('a part built moulded is not also called sheet metal by the scan check (AUD
   assert.equal(builtMoulded({ agent: { finish: { archetype: 'die-cast housing' } } }), true)
   assert.equal(builtMoulded({ agent: { finish: { archetype: 'molded cover' } } }), true)
 })
+
+test('a part the built-in route made after the model left no solid: the model’s summary and figures not given as the part’s', () => {
+  const finish = { status: 'not_done', summary: 'Added extrusion for main body.', withinT: 95.3, tolerance: 0.15 }
+  const md = renderReport({ ...base, route: 'agent+profile', agent: { model: 'q', finish } })
+  assert.match(md, /The AI model left no closed solid, so the part was built by the built-in route below\. The model's own summary, not borne out by the part: "Added extrusion for main body\."/)
+  assert.doesNotMatch(md, /model reported/)
+  // The model's own part keeps both.
+  const own = renderReport({ ...base, agent: { model: 'q', finish } })
+  assert.match(own, /model reported 95\.3 % within its own ±0\.15 mm/)
+  assert.match(own, /\nAdded extrusion for main body\.\n/)
+})
+
+test('the built-in part kept over the model’s worse one: said, the model’s summary and figures not given as the part’s', () => {
+  const finish = { status: 'not_done', summary: 'Added bosses.', withinT: 82, tolerance: 0.15 }
+  const md = renderReport({ ...base, seedKept: { model: 80.2, seed: 94.1 }, agent: { model: 'q', finish } })
+  assert.match(md, /The AI model's part fitted the scan less well \(80\.2 % against 94\.1 %\), so the built-in route's part it started from is kept\. The model's own summary, not borne out by the part: "Added bosses\."/)
+  assert.doesNotMatch(md, /model reported/)
+  assert.match(renderReport({ ...base, seedKept: { model: null, seed: 94.1 }, agent: { model: 'q', finish } }), /The AI model's part was no closed solid, so the built-in route's part/)
+})

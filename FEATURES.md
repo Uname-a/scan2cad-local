@@ -68,7 +68,13 @@ the work is in Banana Scan (its own repository), "app" means it is here.
       refused rather than guessed.
     - Merged where they overlap, the better-seen kept; the gap between the
       scans shown in colour.
-  - AI help (phase 4) is next.
+  - Phase 4, the AI model's help:
+    - Which is the part, from pictures and the rules' table; Simple takes
+      what both are sure of, and asks about the rest.
+    - Ask in words, a second look at doubtful places, an assistant that
+      cleans step by step; your own agent's `scan2cad_clean`.
+    - Off by one switch; the page says where the pictures go.
+  - Ease of use (phase 5) is next.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment

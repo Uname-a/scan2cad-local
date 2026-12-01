@@ -7,6 +7,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Clean the scan, phase 4: the AI model's help (CLEANUP.md K32 to K36).**
+  It only ever proposes steps; phases 1 to 3 work without it.
+  - **Which is the part?** The model is shown pictures of the scan, drawn by
+    the service, with the pieces lettered, beside the rules' table and the
+    part's description. Where the rules and the model agree and are both sure,
+    Simple takes the rest away. Where they differ, it asks once, with a
+    close-up: "Is this your part?"
+  - **Ask in words:** "take off the clamp on the left" becomes steps, checked
+    and shown before they are kept.
+  - **A second look** (Engineer) at doubtful marker dots and open holes.
+  - **Let the AI clean it** (Engineer): the model works the list step by step
+    within the turn and spend limits in Settings.
+  - **Your own agent** has the same tools over the MCP server
+    (`scan2cad_clean`).
+  - **Spend and privacy:** off by one switch in the cleanup's panel
+    (`pipeline.cleanAi`). The panel says whether pictures leave this computer.
+    Spend counts against the run and month limits.
 - **Clean the scan, phase 3: several scans placed and merged (CLEANUP.md K24
   to K31).**
   - **Align automatically:** the scans placed on one another by their shape,

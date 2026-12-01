@@ -869,6 +869,29 @@ export class JobStore {
   }
 
   /** The preset a new job's details came from (presets.js), kept for the files' naming pattern. Returns the job. */
+  /** A cleanup's AI help (CLEANUP.md phase 4): its model's spend counted on the part and the month, as a run's is. */
+  addSpend(id, usage) {
+    const job = this.jobs.get(id)
+    if (!job || !usage) return
+    job.uncounted = { usage, at: new Date().toISOString() }
+    this.#count(job)
+    this.#save(job)
+  }
+
+  /**
+   * What AI help outside a run may spend: { refused (why it may not, or null), limit ($ for the one action, the run's
+   * limit and what is left of the month's; 0 for none) }.
+   */
+  spendRoom() {
+    const s = this.settings?.get?.() ?? {}
+    const run = Number(s.llm?.maxCostUsd) > 0 ? Number(s.llm.maxCostUsd) : 0
+    const monthLimit = Number(s.llm?.maxMonthUsd) || 0
+    if (!monthLimit) return { refused: null, limit: run }
+    const month = monthSpend(this.dir, { limit: monthLimit, jobs: [...this.jobs.values()] })
+    const refused = monthRefusal(this.settings, month)
+    return { refused, limit: refused ? 0 : run ? Math.min(run, month.left) : month.left }
+  }
+
   /** Pairs of points for a part scanned in pieces (pieces.js checkPiecePairs, CLEANUP.md K31): used by its next run. */
   setPiecePairs(id, pairs) {
     const job = this.jobs.get(id)

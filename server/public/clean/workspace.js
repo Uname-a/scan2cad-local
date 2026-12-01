@@ -954,6 +954,122 @@ async function findGaps() {
   }
 }
 
+// ---------------------------------------------------------------- the AI model's help (CLEANUP.md phase 4)
+
+/** What the AI help can do here (GET …/clean/ai): { on, model, local, vision } or { on: false, why, problem? }. */
+let ai = null
+
+const KIND_WORDS = {
+  part: () => t('the part'),
+  table: () => t('the table'),
+  clamp: () => t('a clamp'),
+  hand: () => t('a hand'),
+  putty: () => t('putty'),
+  background: () => t('background'),
+  fixture: () => t('a fixture'),
+  loose: () => t('loose'),
+  base: () => t('the base'),
+  unknown: () => t('not known'),
+}
+const kindWords = (k) => KIND_WORDS[k]?.() ?? k
+
+/** The AI help's panel as it can be: hidden with the AI model off; where the pictures go said. */
+async function showAi() {
+  try {
+    ai = await api(`/api/jobs/${job.id}/clean/ai`)
+  } catch {
+    ai = { on: false, why: 'off' }
+  }
+  $('#cl-ai').hidden = ai.why === 'off'
+  $('#cl-ai-on').checked = ai.why !== 'switch'
+  $('#cl-ai-acts').hidden = !ai.on
+  const where = ai.on
+    ? `${ai.local ? t('The AI model runs on this computer: the pictures of the scan stay here.') : t('Pictures of the scan go to {model} when you ask it.', { model: ai.model })}${ai.vision ? '' : ` ${t('This model cannot see pictures: it reads the figures only.')}`}`
+    : ai.why === 'external'
+      ? t('The AI model is your own agent: it has the cleanup’s tools (scan2cad_clean) over the app’s MCP server.')
+      : ai.why === 'key'
+        ? ai.problem
+        : ai.why === 'switch'
+          ? t('The AI help is off for cleanups.')
+          : ''
+  $('#cl-ai-where').textContent = where
+}
+
+/** One of the AI help's actions, its buttons held while it runs; null where it failed (said). */
+async function asking(what, fn) {
+  const note = $('#cl-ai-note')
+  const buttons = ['#cl-ai-pieces', '#cl-ai-look', '#cl-ai-ask', '#cl-ai-assist']
+  for (const b of buttons) $(b).disabled = true
+  note.hidden = false
+  note.textContent = what
+  try {
+    return await fn()
+  } catch (err) {
+    fail(err)
+    return null
+  } finally {
+    note.hidden = true
+    for (const b of buttons) $(b).disabled = false
+  }
+}
+
+/** Steps the AI model proposed, kept: added by it, together, one undo. */
+function keepAiSteps(steps) {
+  return changed(post('ai/apply', { steps }))
+}
+
+/** A proposed step in a few words. */
+const aiStepWords = (s) => `${s.list === 'mesh' ? `${t('Mesh')}: ${MOP_WORDS[s.op]?.() ?? s.op}` : (OP_WORDS[s.op]?.() ?? s.op)}${s.params?.note ? ` — ${s.params.note}` : ''}`
+
+/** Which of these is the part? (K33): the model's labels beside the rules'; Simple keeps what both are sure of. */
+async function aiPieces() {
+  const r = await asking(t('Asking the AI model which of the pieces is the part…'), () => post('ai/pieces'))
+  if (!r) return
+  const out = $('#cl-ai-out')
+  const rows = r.pieces
+    .map((p) => `<tr class="${p.agree ? '' : 'differ'}"><td><b>${esc(p.letter)}</b></td><td>${esc(kindWords(p.rules))}</td><td>${esc(kindWords(p.model))}</td><td class="dim">${esc(p.why)}</td></tr>`)
+    .join('')
+  const simple = document.body.dataset.level !== 'engineer'
+  out.innerHTML = `${r.pictures?.[0] ? `<img alt="" src="data:image/png;base64,${r.pictures[0].data}">` : ''}<table><tr><th></th><th>${esc(t('The rules'))}</th><th>${esc(t('The AI model'))}</th><th></th></tr>${rows}</table>${
+    r.steps.length ? `<p class="small">${esc(simple ? t('Taken away, the rules and the AI model agreeing:') : t('The rules and the AI model agree on:'))} ${esc(r.steps.map(aiStepWords).join('; '))}</p>${simple ? '' : `<button type="button" data-ai-keep class="primary">${esc(t('Keep these steps'))}</button>`}` : `<p class="small dim">${esc(t('Nothing both are sure is not the part.'))}</p>`
+  }${r.ask.map((q) => `<div class="clean-ai-ask" data-ask="${esc(q.letter)}">${q.picture ? `<img alt="" src="data:image/png;base64,${q.picture}">` : ''}<span>${esc(t('Is {letter} your part?', { letter: q.letter }))} <span class="dim small">${esc(t('The rules say {rules}; the AI model says {model}.', { rules: kindWords(q.rules), model: kindWords(q.model) }))}</span></span><div class="row"><button type="button" data-ask-yes>${esc(t('Yes, keep it'))}</button> <button type="button" data-ask-no>${esc(t('No, take it away'))}</button></div></div>`).join('')}`
+  out._steps = r.steps
+  out._ask = new Map(r.ask.map((q) => [q.letter, q]))
+  if (simple && r.steps.length) await keepAiSteps(r.steps)
+}
+
+/** Ask in words (K34): the steps proposed, to keep or not. */
+async function aiWords() {
+  const text = $('#cl-ai-text').value.trim()
+  if (!text) return $('#cl-ai-text').focus()
+  const r = await asking(t('Asking the AI model…'), () => post('ai/words', { text }))
+  if (!r) return
+  const out = $('#cl-ai-out')
+  out.innerHTML = `<p class="small">${esc(r.answer)}</p>${r.steps.length ? `<ol class="clean-list">${r.steps.map((s) => `<li>${esc(aiStepWords(s))}</li>`).join('')}</ol><button type="button" data-ai-keep class="primary">${esc(t('Keep these steps'))}</button>` : ''}${r.refused.length ? `<p class="small dim">${esc(t('Not added, they do not check: {list}', { list: r.refused.map((x) => `${x.op} (${x.why})`).join('; ') }))}</p>` : ''}`
+  out._steps = r.steps
+}
+
+/** A second look (K36): each place's answer a suggestion, with its step. */
+async function aiLook() {
+  const r = await asking(t('Asking the AI model for a second look…'), () => post('ai/look'))
+  if (!r) return
+  const out = $('#cl-ai-out')
+  const IS = { marker: () => t('a marker dot'), feature: () => t('a feature of the part'), fill: () => t('a gap to fill'), open: () => t('a real opening') }
+  out.innerHTML = r.items.length
+    ? `<ol class="clean-list">${r.items.map((it, i) => `<li>${esc(it.what === 'dot' ? t('A doubtful dot') : t('Hole {n}', { n: it.number }))}: <b>${esc(IS[it.is]?.() ?? it.is)}</b> <span class="dim small">${esc(it.why)}</span>${it.step ? ` <button type="button" data-ai-one="${i}">${esc(t('Do it'))}</button>` : ''}</li>`).join('')}</ol>`
+    : `<p class="small dim">${esc(t('Nothing doubtful to look at: no doubtful dots, no open holes.'))}</p>`
+  out._items = r.items
+}
+
+/** The assistant (K35): it cleans step by step; its steps are in the list, each undoable. */
+async function aiAssist() {
+  const ask = $('#cl-ai-text').value.trim()
+  const r = await asking(t('The AI model is cleaning it, step by step…'), () => post('ai/assist', { ask }))
+  if (!r) return
+  $('#cl-ai-out').innerHTML = `<p class="small">${esc(r.summary)}</p><p class="dim small">${esc(t('{turns} turns, {changes} changes, ${spent}', { turns: r.turns, changes: r.changes, spent: Number(r.spent ?? 0).toFixed(3) }))}</p>`
+  await changed(Promise.resolve(r.view))
+}
+
 // ---------------------------------------------------------------- the list
 
 const OP_WORDS = {
@@ -1654,6 +1770,40 @@ function init() {
     showProposal()
   }
   $('#cl-merge').onclick = () => addStep('merge', {})
+  // The AI model's help (phase 4).
+  $('#cl-ai-on').onchange = async () => {
+    try {
+      await api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { cleanAi: $('#cl-ai-on').checked } }) })
+    } catch (err) {
+      fail(err)
+    }
+    showAi()
+  }
+  $('#cl-ai-pieces').onclick = aiPieces
+  $('#cl-ai-ask').onclick = aiWords
+  $('#cl-ai-text').onkeydown = (e) => e.key === 'Enter' && aiWords()
+  $('#cl-ai-look').onclick = aiLook
+  $('#cl-ai-assist').onclick = aiAssist
+  $('#cl-ai-out').onclick = (e) => {
+    const out = $('#cl-ai-out')
+    const b = e.target.closest('button')
+    if (!b) return
+    if (b.matches('[data-ai-keep]') && out._steps?.length) {
+      b.disabled = true
+      keepAiSteps(out._steps)
+    } else if (b.dataset.aiOne !== undefined) {
+      const it = out._items?.[Number(b.dataset.aiOne)]
+      if (it?.step) {
+        b.disabled = true
+        keepAiSteps([it.step])
+      }
+    } else if (b.matches('[data-ask-yes], [data-ask-no]')) {
+      const box = b.closest('[data-ask]')
+      const q = out._ask?.get(box.dataset.ask)
+      box.remove()
+      if (q && b.matches('[data-ask-no]')) keepAiSteps([{ op: 'delete', params: { selection: { kind: 'piece', point: q.at }, note: t('Not the part, by you: {letter}', { letter: q.letter }) } }])
+    }
+  }
   $('#cl-move-apply').onclick = applyTyped
   $('#cl-move-turn').onclick = () => moving && moving.gizmo.setMode(moving.gizmo.mode === 'rotate' ? 'translate' : 'rotate')
   $('#cl-move-keep').onclick = keepMove
@@ -1765,6 +1915,8 @@ export async function showClean(j) {
     sel = null
     proposal = null
     gaps = null
+    $('#cl-ai-out').innerHTML = ''
+    showAi()
     stopMove()
     showProposal()
     clearPairs()

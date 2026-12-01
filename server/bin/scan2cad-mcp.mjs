@@ -30,6 +30,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { DONE, connect, expandInputs, freeFolder, pause } from './scan2cad.mjs'
 import { filesOf } from '../src/openfiles.js'
 import { agentTools } from '../src/agent.js'
+import { stateLines } from '../src/cloud/aiclean.js'
 
 /** How long a call is waited for before it answers "still working", ms. */
 export const ANSWER_MS = Number(process.env.SCAN2CAD_MCP_ANSWER_MS) || 45000
@@ -52,6 +53,7 @@ Or use the app as it is, without modelling yourself:
 - scan2cad_change { instruction } has the app's AI model change a finished part in words ("make the two holes Ø8").
 - scan2cad_tree reads a finished part's parameters, features and sketch dimensions; scan2cad_set changes them, and the app rebuilds, measures and exports it.
 - scan2cad_report reads a finished part's report.
+- scan2cad_clean cleans a scan's point cloud — the table, clamps, specks, doubled layers, marker dots taken away; several scans merged — you choosing the steps: start, look (state, pictures), apply steps, undo, finish.
 Each takes job (an id from scan2cad_jobs or a start), the last part you worked on by default.`
 
 /** A scan sent to the app: scan2cad_start (for you to model) and scan2cad_build (the app's own way). */
@@ -126,6 +128,25 @@ export function toolList() {
       },
     },
     { name: 'scan2cad_report', description: 'A finished part\'s report, as Markdown: the verdict and its numbers, how it was built, what was inferred, the warnings.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
+    {
+      name: 'scan2cad_clean',
+      description:
+        'Clean a scan\'s point cloud in Scan2CAD Local ("Clean the scan", CLEANUP.md K35), you choosing the steps. action start { files } reads the scans into a new cleanup; state lists its scans, its steps and what each did, the mesh and its holes; pictures shows six views with the pieces coloured and lettered and their table (focus { min, max } for a close-up); apply { step: { list: "cloud" | "mesh", op, params, note } } adds a step, played at once; undo takes the last change back; finish { out? } copies the cleaned cloud (and mesh) to a folder. Look before you apply; take away only what is plainly not the part.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['start', 'state', 'pictures', 'apply', 'undo', 'finish'] },
+          job: { type: 'string', description: 'The cleanup; the last one you worked on by default.' },
+          files: BUILD_FIELDS.files,
+          name: BUILD_FIELDS.name,
+          description: BUILD_FIELDS.description,
+          step: { type: 'object', properties: { list: { type: 'string', enum: ['cloud', 'mesh'] }, op: { type: 'string' }, params: { type: 'object' }, note: { type: 'string' } }, required: ['op'] },
+          focus: { type: 'object', properties: { min: { type: 'array', items: { type: 'number' } }, max: { type: 'array', items: { type: 'number' } } } },
+          out: { type: 'string', description: 'finish: where the files go; a folder beside the scan, "<scan name> clean", by default.' },
+        },
+        required: ['action'],
+      },
+    },
   ]
 }
 
@@ -314,6 +335,8 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       current = job
       return settle(name === 'scan2cad_change' ? 'making the change' : 'rebuilding the part', finished(api, job))
     }
+    // A cleanup worked by you (CLEANUP.md K35): its steps the list's, made by an AI, each undoable in the app.
+    if (name === 'scan2cad_clean') return clean(api, args)
     if (['banana', 'banana_batch', 'banana_tools', 'finish'].includes(name)) {
       if (!current) return text('No job yet: call scan2cad_start with the scan first.', true)
       const job = current
@@ -325,6 +348,66 @@ export function makeServer({ getApp, log = (m) => console.error(m), answerMs = A
       return settle(name === 'finish' ? 'checking, reviewing and exporting the part' : `working on ${name === 'banana' ? args.tool || 'that call' : name}`, run)
     }
     return text(`Unknown tool ${name}.`, true)
+  }
+
+  /** scan2cad_clean's actions. */
+  async function clean(api, args) {
+    const action = String(args.action ?? '')
+    if (action === 'start') {
+      let scans
+      try {
+        scans = expandInputs((args.files ?? []).map(String))
+      } catch (err) {
+        return text(err.message, true)
+      }
+      if (!scans.length) return text('No scan found in the files given.', true)
+      const scan = scans[0]
+      const job = await api.post('/api/jobs', { name: args.name || path.basename(scan), description: args.description, purpose: 'clean' })
+      for (const f of scans.flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
+      await api.post(`/api/jobs/${job.id}/start`)
+      current = { id: job.id, name: job.name, out: path.join(path.dirname(scan), `${path.basename(scan, path.extname(scan))} clean`) }
+      const read = (async () => {
+        let s
+        for (;;) {
+          s = await api.get(`/api/jobs/${job.id}`)
+          if (DONE.has(s.job?.status)) break
+          await pause(1500)
+        }
+        if (s.job.status !== 'done') return text(`The scans could not be read: ${s.job.error ?? s.job.status}.`, true)
+        return text(`Cleanup ${job.id} (${job.name}): its scans are read.\n${stateLines(await api.get(`/api/jobs/${job.id}/clean`)).join('\n')}`)
+      })()
+      return settle('reading the scans', read)
+    }
+    const id = args.job || current?.id
+    if (!id) return text('No cleanup: start one with action "start" and the scan\'s files.', true)
+    if (args.job && current?.id !== id) current = { id, name: (await api.get(`/api/jobs/${id}`)).job?.name, out: null }
+    const base = `/api/jobs/${id}/clean`
+    if (action === 'state') return text(stateLines(await api.get(base)).join('\n'))
+    if (action === 'pictures') {
+      const f = args.focus
+      const q = f && Array.isArray(f.min) && Array.isArray(f.max) ? `?min=${f.min.map(Number).join(',')}&max=${f.max.map(Number).join(',')}` : ''
+      const r = await api.get(`${base}/pictures${q}`)
+      return { content: [{ type: 'text', text: r.text }, ...r.images.map((data) => ({ type: 'image', data, mimeType: 'image/png' }))] }
+    }
+    if (action === 'apply') {
+      const st = args.step ?? {}
+      const mesh = st.list === 'mesh'
+      const params = { ...(st.params ?? {}), ...(st.note ? { note: String(st.note) } : {}) }
+      const v = await api.post(`${base}/${mesh ? 'meshsteps' : 'steps'}`, { op: String(st.op ?? ''), params, by: 'ai' })
+      if (mesh) return text(`Added mesh step ${v.added ?? ''}: the mesh is made again in the app's queue. ${v.queued ? 'It is queued.' : ''}`.trim())
+      const d = v.current?.steps?.find((x) => x.id === v.added)
+      return text(d?.error ? `Added ${v.added}, but not applied: ${d.error}` : `Added ${v.added}: ${d ? (d.before - d.after).toLocaleString('en') : 0} points taken, ${v.current.count.toLocaleString('en')} left.`)
+    }
+    if (action === 'undo') {
+      const v = await api.post(`${base}/undo`)
+      return text(`Undone: ${v.steps.length} steps now, ${v.current.count.toLocaleString('en')} points.`)
+    }
+    if (action === 'finish') {
+      const job = { id, name: current?.name, out: args.out ? path.resolve(String(args.out)) : (current?.out ?? null) }
+      current = { ...current, id, out: job.out }
+      return settle('waiting for the cleanup to finish', finished(api, job))
+    }
+    return text('action: start, state, pictures, apply, undo or finish.', true)
   }
 
   const server = new Server({ name: 'scan2cad', version: '1.0.0' }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS })

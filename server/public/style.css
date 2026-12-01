@@ -787,6 +787,15 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-xyz input { width: 5.5em; }
 .clean-scan-acts { display: inline-flex; gap: 2px; margin-left: 4px; }
 #cl-pairs-errors { white-space: nowrap; }
+/* The AI model's help (CLEANUP.md phase 4): its actions, what it proposes, a picture to answer by. */
+.clean-ai, .clean-ai-acts, .clean-ai-out { display: grid; gap: 6px; }
+.clean-ai .row { flex-wrap: wrap; }
+.clean-ai input[type=text], #cl-ai-text { flex: 1 1 10em; min-width: 0; }
+.clean-ai-out img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
+.clean-ai-out table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+.clean-ai-out td, .clean-ai-out th { padding: 2px 4px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.clean-ai-out .differ { color: var(--warn, #b45309); }
+.clean-ai-ask { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
 .clean-mesh .row label, .clean-formats label { display: inline-flex; align-items: center; gap: 4px; }
 .clean-formats input[type="checkbox"], #cl-msteps input[type="checkbox"] { width: auto; flex: none; }
 #cl-msteps li > label { flex: none; }

@@ -44,6 +44,8 @@ export const DEFAULTS = {
   keys: {},
   pipeline: {
     useLlm: true,
+    /** The AI model's help in a cleanup (CLEANUP.md phase 4): its proposals, pictures of the scan sent to it. Off: none. */
+    cleanAi: true,
     maxTriangles: 400000,
     fillHolesUnderMm: 8,
     removeIslands: true,

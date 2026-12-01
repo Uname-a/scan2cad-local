@@ -1085,7 +1085,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps)(?:\/([\w-]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures)(?:\/([\w-]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1139,6 +1139,22 @@ export async function startService({ pageHost = null, pageName = null, port = PO
           const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
           const r = await cleaning.gaps(id, { first: q.get('max_points') ?? undefined, box })
           return send(res, 200, { ...r, values: Buffer.from(r.values.buffer, r.values.byteOffset, r.values.byteLength).toString('base64') })
+        }
+        // The AI model's help (CLEANUP.md phase 4): what it can do, its proposals, the assistant, pictures for an agent.
+        if (part === 'ai' && !sub && m === 'GET') return send(res, 200, cleaning.aiStatus())
+        if (part === 'ai' && sub && m === 'POST') {
+          const b = await readJson(req)
+          if (sub === 'pieces') return send(res, 200, await cleaning.aiPieces(id))
+          if (sub === 'words') return send(res, 200, await cleaning.aiWords(id, b.text))
+          if (sub === 'look') return send(res, 200, await cleaning.aiLook(id))
+          if (sub === 'assist') return send(res, 200, await cleaning.aiAssist(id, String(b.ask ?? '')))
+          if (sub === 'apply') return send(res, 200, await cleaning.aiApply(id, b.steps))
+          return send(res, 404, { error: 'AI help: pieces, words, look, assist or apply.' })
+        }
+        if (part === 'pictures' && m === 'GET') {
+          const q = url.searchParams
+          const focus = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
+          return send(res, 200, await cleaning.pictures(id, focus))
         }
         // Model this part: a new part for CAD from the cleaned scan, started.
         if (part === 'model' && m === 'POST') return send(res, 200, await cleaning.modelIt(id))

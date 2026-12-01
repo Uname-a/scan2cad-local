@@ -312,6 +312,18 @@
             <aside class="clean-side">
               <button type="button" id="cl-tidy" class="primary" title="Check the scan, then add the steps it calls for: the base, loose pieces, doubled layers, marker dots, stray points">Tidy it up</button>
               <p id="cl-tidy-note" class="dim small" hidden></p>
+              <div id="cl-ai" class="clean-ai" hidden>
+                <h3>AI help</h3>
+                <label class="check small"><input type="checkbox" id="cl-ai-on"> Use the AI model here</label>
+                <p id="cl-ai-where" class="dim small"></p>
+                <div id="cl-ai-acts" class="clean-ai-acts">
+                  <div class="row"><button type="button" id="cl-ai-pieces" title="The AI model looks at the pieces with the rules and says which is the part">Which is the part?</button> <button type="button" id="cl-ai-look" class="eng" title="The AI model looks close at the marker dots and holes the rules could not decide">A second look</button></div>
+                  <div class="row"><input id="cl-ai-text" maxlength="2000" placeholder="Say what to do: take off the clamp on the left"> <button type="button" id="cl-ai-ask">Ask</button></div>
+                  <button type="button" id="cl-ai-assist" class="eng" title="The AI model cleans it step by step, within the turn and spend limits in Settings; each step can be undone">Let the AI clean it</button>
+                </div>
+                <p id="cl-ai-note" class="dim small" hidden></p>
+                <div id="cl-ai-out" class="clean-ai-out"></div>
+              </div>
               <h3>Scans</h3>
               <ul id="cl-scans" class="clean-list"></ul>
               <div id="cl-align" class="clean-align" hidden>

@@ -179,6 +179,7 @@ through this server.
 | [`scan2cad_hint`](#scan2cad_hint) | Place, list or remove hints on the scan. | `POST`/`DELETE …/hints` |
 | [`scan2cad_axes`](#scan2cad_axes) | Set which way the part sits and run it again. | `POST …/axes` |
 | [`scan2cad_report`](#scan2cad_report) | A finished part's report, as Markdown. | `GET …/out/{name}_REPORT.md` |
+| [`scan2cad_clean`](#scan2cad_clean) | Clean a scan's point cloud, you choosing the steps. | `POST /api/jobs { purpose: "clean" }`, `GET …/clean`, `GET …/clean/pictures`, `POST …/clean/steps`, `…/meshsteps`, `…/undo` |
 
 Answers are text (`{ type: "text" }`), with pictures (`{ type: "image" }`)
 where an engine tool returned them. An error answers with `isError: true` and
@@ -444,6 +445,25 @@ was built, what was inferred, the warnings. It is the job's
 | Input | Type | |
 |---|---|---|
 | `job` | string | A job's id. |
+
+### `scan2cad_clean`
+
+A scan's point cloud cleaned in the app's "Clean the scan" workspace, you
+choosing the steps (CLEANUP.md K35). Each step is the cleanup list's, marked
+as made by an AI, and can be undone in the app.
+
+| Input | Type | |
+|---|---|---|
+| `action` | `start` \| `state` \| `pictures` \| `apply` \| `undo` \| `finish` | **Required.** |
+| `files`, `name`, `description` | | `start`: the scans, as for `scan2cad_start`; several are several scans of one part. |
+| `job` | string | The cleanup; the last one by default. |
+| `step` | `{ list: "cloud" \| "mesh", op, params, note }` | `apply`: a step, played at once. |
+| `focus` | `{ min, max }` | `pictures`: a close-up of that box. |
+| `out` | string | `finish`: where the files go; `<scan name> clean` beside the scan by default. |
+
+`state` answers with the scans, the steps and what each did, and the mesh's
+holes; `pictures` with six views, the pieces coloured and lettered, and
+their table.
 
 ## The server's instructions
 

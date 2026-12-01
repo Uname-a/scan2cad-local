@@ -530,38 +530,87 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
 
 ### Phase 4 · AI
 
+**Built 1 December; tried only with a stand-in model on this computer, not
+yet with a real one.** The stand-in answered each tool as a model would, so
+the whole path ran in the app (pictures sent, answers checked, steps added
+and undone), but how well a real model labels pieces is not yet known.
+
 Phases 1 to 3 work with no model at all. AI adds judgement where rules run
 out, and only ever proposes lines in the list of steps.
 
 - **K32 · Pictures of a cloud · Agent · M · P1.** Drawn by the service, with
   no window needed: six views and close-ups, clusters coloured and lettered,
   a scale bar.
+  **Done (1 December):**
+  - Points are splatted into a depth buffer: nearer is brighter, with an
+    outline where the depth jumps. Six views make one sheet; a close-up of a
+    box is seen from three sides.
+  - Pieces are coloured and lettered, the largest 20 at most. Specks are
+    counted together and not lettered.
+  - On the 257,850-point plate, the sheet and a close-up drew in 0.3 s.
+  - An agent gets them over `GET …/clean/pictures`.
 - **K33 · Which of these is the part? · Both · M · P1.** The model set up in
   the app gets K32's pictures, K8's table of clusters and your description of
   the part, and labels each cluster: part, table, clamp, hand, putty,
   background, fixture. Where the rules and the model agree and are sure,
   Simple applies it. Where they differ it asks once, with a picture: "Is this
   your part?"
+  **Done (1 December):**
+  - **The model is given** the sheet (where it can see), the rules' table
+    and the description, and labels each piece. It also says whether the
+    grey flat is the table.
+  - **A piece is taken away only when** the rules and the model both say it
+    is not the part, the model is 0.7 sure and the rules 0.6.
+  - **Simple keeps those steps at once.** Engineer shows them with "Keep
+    these steps".
+  - **Where they differ,** or either is unsure, a piece over 1 % of the part
+    is asked about once, with its close-up: "Is A your part?"
 - **K34 · Ask in words · Both · M · P2.** "Take off the clamp on the left",
   "that hole at the top is real, leave it open", "smooth only the flat face".
   Each becomes a line in the list.
+  **Done (1 December), but for "only the flat face":**
+  - The model is given the operations and their numbers, the selection
+    shapes, the list as it stands, the pieces and the mesh's holes.
+  - Its steps are checked as any step is and shown before they are kept;
+    those that do not check are said.
+  - The smoothing step has no selection yet, so "smooth only the flat face"
+    is answered that it cannot.
 - **K35 · A cleanup assistant, and tools for your own agent · Agent · L · P2.**
   The steps as tools (`cleanup_state`, `cleanup_render`, `cleanup_apply`,
   `cleanup_undo`, `cleanup_finish`) for the app's model, within the turn and
   spend limits a run has now, and over the app's MCP server as
   `scan2cad_clean`.
+  **Done (1 December):**
+  - **In the app** (Engineer, "Let the AI clean it"): the five tools within
+    the turn limit (Settings' steps, 40 at most) and the run's spend limit,
+    less what the month has left.
+  - Every step it adds is the list's, by the AI model, and undoable.
+  - **Over MCP,** `scan2cad_clean` has start, state, pictures, apply, undo
+    and finish.
 - **K36 · A second look at doubtful places · Both · M · P2.** Holes the rules
   cannot class, dots marked doubtful, a region both smooth and noisy: the
   model sees a close-up and says which it is and why. The answer is shown as
   a suggestion.
+  **Done (1 December), but for smooth-and-noisy regions:**
+  - The doubtful dots and the mesh's open rims are numbered on close-ups.
+  - Each answer is a suggestion with its step: a dot added or left, a hole
+    filled or left open.
 - **K37 · Click to select an object · Engineer · L · P3, a trial.** A local
   segmentation model (Segment Anything 2, Apache licence) on pictures of the
   cloud, its mask carried back onto the points. Tried only if K33 leaves
   misses (decision 2).
+  **Not started:** decision 2 waits for K33's results on real scans.
 
 **The fences.** Off by one switch. With a cloud model, pictures of the part
 leave the machine, as in modelling now, and the page says so; a local model
-keeps them here. Spend counts against the run's limit. No product read for
+keeps them here. Spend counts against the run's limit.
+**Done (1 December):**
+- The switch is "Use the AI model here" in the cleanup's panel (Settings
+  `pipeline.cleanAi`). The AI model switched off hides the panel.
+- The panel says where the pictures go, and when a model cannot see them.
+- Each call's spend is counted on the part and the month. A paid model is
+  refused once the month's limit is reached.
+- A model set up as your own agent sends you to `scan2cad_clean` instead. No product read for
 this plan offers AI cleanup of an already-fused cloud: theirs is all at
 capture, in texture, or for bodies.
 

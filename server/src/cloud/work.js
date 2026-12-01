@@ -11,6 +11,7 @@ import { readCloud } from './store.js'
 import { writeCloudAs } from './files.js'
 import { analyseDots, analysePieces, checkCloud } from './analyse.js'
 import { alignAuto, alignMarkers, alignPairs, scanGaps } from './align.js'
+import { lookItems, prepareForAi, renderForAi } from './aiclean.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -44,6 +45,9 @@ const TASKS = {
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),
   alignPairs: ({ jobDir, state, move, pairs, fine }) => ({ result: alignPairs(jobDir, state, { move, pairs, fine }) }),
   alignMarkers: ({ jobDir, state, sizes, which }, log) => ({ result: alignMarkers(jobDir, state, { sizes, which, log }) }),
+  aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),
+  aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),
+  aiLook: ({ jobDir, state }) => ({ result: lookItems(jobDir, state) }),
   gaps: ({ jobDir, state, first, box }) => {
     const r = scanGaps(jobDir, state, { first, box })
     return { result: r, transfer: [r.values.buffer] }

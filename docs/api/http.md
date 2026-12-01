@@ -465,6 +465,37 @@ move (column-major, as three.js keeps a matrix), refused for a locked scan.
 One change, one undo; the cloud is played again from the scans so placed, and
 kept lists keep the poses by the scans' file names. Answer: the cleanup.
 
+### `GET /api/jobs/{id}/clean/ai`
+
+What the AI model's help can do in a cleanup: `{ on: true, model, local,
+vision }` — `local`: the model runs on this computer and the pictures stay
+here — or `{ on: false, why }`, `why` being `off` (the AI model switched off),
+`switch` (Settings `pipeline.cleanAi` false: its help in cleanups off),
+`external` (your own agent: it has `scan2cad_clean`), or `key` (with
+`problem`).
+
+### `POST /api/jobs/{id}/clean/ai/{what}`
+
+The AI model's help. It only ever proposes steps; nothing is added until
+`…/ai/apply`, except by the assistant. Each call's spend is counted on the
+part and the month as a run's is, and refused once the month's limit is
+reached for a paid model.
+
+| `what` | Body | Answer |
+|---|---|---|
+| `pieces` | | Which is the part (K33): `{ pieces: [{ letter, at, count, size, rules, rulesSure, model, sure, why, agree }], base: { rules, model, agree }, steps, ask: [{ letter, …, picture }], pictures, model }`. `steps` holds what the rules and the model agree is not the part and are both sure of (Simple keeps these at once); `ask` the pieces they differ on, each with a close-up (PNG, base64). |
+| `words` | `{ text }` | Ask in words (K34): `{ steps: [{ list, op, params }], refused: [{ op, why }], answer }`, the steps checked as the list checks them. |
+| `look` | | A second look (K36) at doubtful marker dots and open mesh holes: `{ items: [{ n, what, at, number, is, sure, why, step }] }`, `step` what to add for it, or null. |
+| `assist` | `{ ask? }` | The assistant (K35): the model works the list with the cleanup's tools until it finishes, the turn limit (Settings' steps, 40 at most) or the spend limit. `{ summary, turns, changes, stoppedBy, spent, view }`. Its steps are in the list, by `ai`, each undoable. |
+| `apply` | `{ steps: [{ list?, op, params }] }` | The steps kept, added by `ai`, together, one undo. Answer: the cleanup, with `refused`. |
+
+### `GET /api/jobs/{id}/clean/pictures`
+
+Pictures of the cleaned cloud, drawn by the service (K32): `{ text, images }`,
+`text` the pieces' table, `images` PNGs (base64): six views with the pieces
+coloured and lettered and a scale bar, and with `?min=x,y,z&max=x,y,z` a
+close-up of that box from three sides.
+
 ### `GET /api/jobs/{id}/clean/gaps`
 
 The gap from each point the view shows (`?max_points=`, and `min`, `max` as

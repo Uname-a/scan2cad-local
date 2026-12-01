@@ -6,7 +6,11 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, setPoses, snapshot, undo, useList, viewOf, writeState } from './clean.js'
+import { MAX_UNDO, addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, setPoses, snapshot, undo, useList, viewOf, writeState } from './clean.js'
+import { askInWords, checkProposed, runAssistant, secondLook, stateLines, whichIsPart } from './aiclean.js'
+import { configureLlm, keyProblem } from '../pipeline.js'
+import { runsHere } from '../llm.js'
+import { PROVIDERS } from '../providers.js'
 import { apart } from './work.js'
 import { buildMesh } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
@@ -279,6 +283,130 @@ export class CleanJobs {
     if (how === 'pairs') return apart('alignPairs', { jobDir, state, move: Number(move), pairs, fine: fine !== false })
     if (how === 'markers') return apart('alignMarkers', { jobDir, state, sizes, which: ks }, { log })
     throw Object.assign(new Error('Align: auto, pairs or markers.'), { status: 400 })
+  }
+
+  // ---------------------------------------------------------------- the AI model's help (CLEANUP.md phase 4)
+
+  /**
+   * The AI help as it can be: { on, model, local (pictures stay on this computer), vision } — or { on: false, why:
+   * 'off' (the AI model switched off), 'switch' (its help in a cleanup switched off), 'external' (your own agent: it
+   * has the cleanup's tools over the MCP server), 'key' (problem: what is missing) }.
+   */
+  aiStatus() {
+    const settings = this.jobs.settings
+    const s = settings?.get?.() ?? {}
+    const provider = s.llm?.provider
+    if (!s.pipeline?.useLlm) return { on: false, why: 'off' }
+    if (s.pipeline?.cleanAi === false) return { on: false, why: 'switch' }
+    if (provider === 'external') return { on: false, why: 'external' }
+    const problem = keyProblem(settings, { provider, model: s.llm.model, vision: s.llm.vision })
+    if (problem) return { on: false, why: 'key', problem }
+    const info = PROVIDERS[provider]
+    return { on: true, model: `${info?.label ?? provider}${s.llm.model ? ` · ${s.llm.model}` : ''}`, local: runsHere(settings, provider), vision: s.llm.vision !== false }
+  }
+
+  /** The model ready for a cleanup's action, within the month's limit, and what the action may spend. */
+  async #aiReady(id) {
+    const job = this.#job(id)
+    const jobDir = this.#dir(id)
+    const state = readState(jobDir)
+    if (!state.scans.length || !resultIsFor(jobDir, state)) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
+    const st = this.aiStatus()
+    if (!st.on) {
+      const why = { off: 'The AI model is switched off in Settings.', switch: 'The AI help is switched off for cleanups.', external: 'The AI model is your own agent: it has the cleanup’s tools (scan2cad_clean) over the app’s MCP server.' }
+      throw Object.assign(new Error(st.problem ?? why[st.why]), { status: 409 })
+    }
+    const room = this.jobs.spendRoom?.() ?? { refused: null, limit: 0 }
+    if (room.refused) throw Object.assign(new Error(room.refused), { status: 409 })
+    const log = (l) => this.jobs.log(id, l)
+    const m = await configureLlm(this.jobs.settings, { log, warn: log })
+    if (!m) throw Object.assign(new Error('The AI model could not be started: see Settings → AI model.'), { status: 409 })
+    let spent = 0
+    const spend = (u) => {
+      if (!u) return
+      spent += Number(u.cost) || 0
+      this.jobs.addSpend?.(id, u)
+    }
+    return { job, jobDir, state, llm: m.llm, room, spend, log, spent: () => spent }
+  }
+
+  /** Which of these is the part? (K33): the model's labels beside the rules', with the steps both agree on. */
+  async aiPieces(id) {
+    const r = await this.#aiReady(id)
+    r.log(`Asking ${r.llm.label} which of the pieces is the part`)
+    const prep = await apart('aiPrepare', { jobDir: r.jobDir, closeups: true })
+    const out = await whichIsPart({ llm: r.llm, prep, description: r.job.description ?? '', spend: r.spend })
+    r.log(`The AI model: ${out.pieces.map((p) => `${p.letter} ${p.model}${p.agree ? '' : ` (the rules: ${p.rules})`}`).join(', ')}; $${r.spent().toFixed(3)}`)
+    return { ...out, model: r.llm.label, vision: r.llm.vision }
+  }
+
+  /** Ask in words (K34): the steps the model proposes for an instruction, checked; nothing added yet. */
+  async aiWords(id, text) {
+    if (!String(text ?? '').trim()) throw Object.assign(new Error('Say what to do.'), { status: 400 })
+    const r = await this.#aiReady(id)
+    r.log(`Asking ${r.llm.label}: ${String(text).slice(0, 200)}`)
+    const prep = await apart('aiPrepare', { jobDir: r.jobDir, closeups: false })
+    const out = await askInWords({ llm: r.llm, prep, state: r.state, text, spend: r.spend })
+    return { ...out, model: r.llm.label }
+  }
+
+  /** A second look at doubtful places (K36): suggestions, each with the step it would add. */
+  async aiLook(id) {
+    const r = await this.#aiReady(id)
+    const look = await apart('aiLook', { jobDir: r.jobDir, state: r.state })
+    if (!look.items.length) return { items: [], model: r.llm.label }
+    r.log(`Asking ${r.llm.label} for a second look at ${look.items.length} place${look.items.length === 1 ? '' : 's'}`)
+    const out = await secondLook({ llm: r.llm, look, spend: r.spend })
+    return { ...out, model: r.llm.label }
+  }
+
+  /**
+   * The cleanup assistant (K35): the model works the list with the cleanup's tools, within the turn and spend limits
+   * a run has. Its steps are the list's, made by the AI model, each undoable.
+   */
+  async aiAssist(id, ask = '') {
+    const r = await this.#aiReady(id)
+    const s = this.jobs.settings.get()
+    const maxTurns = Math.max(3, Math.min(40, Number(s.llm?.maxSteps) || 30))
+    r.log(`The cleanup assistant (${r.llm.label}) starts${ask ? `: ${String(ask).slice(0, 200)}` : ''}`)
+    const on = {
+      state: async () => stateLines(readState(r.jobDir)).join('\n'),
+      render: async (focus) => {
+        const x = await apart('aiRender', { jobDir: r.jobDir, focus })
+        return { text: x.lines.join('\n'), images: x.pngs }
+      },
+      apply: async (step) => {
+        const v = await this.addStep(id, { ...step, by: 'ai' })
+        const d = v.current?.steps?.find((x) => x.id === v.added)
+        if (step.list === 'mesh') return `Added mesh step ${v.added}; the mesh is made again in the queue.`
+        return d?.error ? `Added ${v.added}, but not applied: ${d.error}` : `Added ${v.added}: ${d ? (d.before - d.after).toLocaleString('en') : 0} points taken, ${v.current.count.toLocaleString('en')} left.`
+      },
+      undo: async () => {
+        const v = await this.undo(id)
+        return `Undone: ${v.steps.length} steps now, ${v.current.count.toLocaleString('en')} points.`
+      },
+    }
+    const out = await runAssistant({ llm: r.llm, ask, description: r.job.description ?? '', on, maxTurns, maxCost: r.room.limit, spend: r.spend, log: r.log })
+    r.log(`The cleanup assistant: ${out.summary.slice(0, 300)} (${out.turns} turns, $${r.spent().toFixed(3)})`)
+    return { ...out, spent: +r.spent().toFixed(4), model: r.llm.label, view: this.view(id) }
+  }
+
+  /** Steps the AI model proposed, kept: added by it, together, one undo. Those that do not check are said, not added. */
+  aiApply(id, steps) {
+    const { ok, refused } = checkProposed(steps)
+    if (!ok.length) return Promise.reject(Object.assign(new Error(refused[0]?.why ?? 'No step to add.'), { status: 400 }))
+    return this.change(id, (s) => {
+      let next = s
+      for (const st of ok) next = { ...addStep(next, { op: st.op, params: st.params, by: 'ai', list: st.list }).state, undo: next.undo }
+      return { ...next, undo: [...s.undo, snapshot(s)].slice(-MAX_UNDO) }
+    }).then((v) => ({ ...v, refused }))
+  }
+
+  /** Pictures of the cleaned cloud for an agent (K32): the lettered sheet and the pieces' table; with focus a close-up. */
+  async pictures(id, focus = null) {
+    this.#job(id, { idle: false })
+    const x = await apart('aiRender', { jobDir: this.#dir(id), focus })
+    return { text: x.lines.join('\n'), images: x.pngs.map((p) => Buffer.from(p).toString('base64')) }
   }
 
   /** The gaps between the scans, for the view's points (the first `first`, or those inside box): CLEANUP.md K29. */

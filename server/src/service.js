@@ -1085,7 +1085,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model)(?:\/([\w-]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps)(?:\/([\w-]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1125,6 +1125,21 @@ export async function startService({ pageHost = null, pageName = null, port = PO
           return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
         }
         if (part === 'remesh' && m === 'POST') return send(res, 200, await cleaning.remesh(id))
+        // Aligning (CLEANUP.md phase 3): a proposal, then the poses kept; the gaps between the scans for the view.
+        if (part === 'align' && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.align(id, { how: b.how, which: b.which ?? null, move: b.move, pairs: b.pairs, fine: b.fine, sizes: b.sizes }))
+        }
+        if (part === 'poses' && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.setPoses(id, b.poses))
+        }
+        if (part === 'gaps' && m === 'GET') {
+          const q = url.searchParams
+          const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
+          const r = await cleaning.gaps(id, { first: q.get('max_points') ?? undefined, box })
+          return send(res, 200, { ...r, values: Buffer.from(r.values.buffer, r.values.byteOffset, r.values.byteLength).toString('base64') })
+        }
         // Model this part: a new part for CAD from the cleaned scan, started.
         if (part === 'model' && m === 'POST') return send(res, 200, await cleaning.modelIt(id))
         if (part === 'meshsteps' && !sub && m === 'POST') {
@@ -1355,6 +1370,16 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         return send(res, 200, await ses.call(String(b.name ?? ''), b.args && typeof b.args === 'object' ? b.args : {}))
       } catch (err) {
         return send(res, err.code === 'cancelled' ? 409 : 500, { error: err.code === 'cancelled' ? 'The run was cancelled or paused in the app.' : err.message })
+      }
+    }
+    // A part scanned in pieces: pairs of points that place each piece on the first (CLEANUP.md K31), for its next run.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/pieces$/)
+    if (mm && m === 'POST') {
+      try {
+        const b = await readJson(req)
+        return send(res, 200, jobs.summary(jobs.setPiecePairs(mm[1], b.pairs ?? null)))
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message })
       }
     }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/(start|cancel)$/)

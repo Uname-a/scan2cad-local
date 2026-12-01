@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// The "Clean the scan" workspace (CLEANUP.md K1, K3, K4): a cleanup job's
+// The "Clean the scan" workspace (CLEANUP.md K1, K3, K4, phase 3): a cleanup job's
 // cloud in a 3D view of its own, with what the scan can be coloured by (its
 // colour, height, which scan, how far apart its points lie, how rough), a
 // rectangle, lasso and polygon to select with — seen only or through — sent
 // to the service as their shape and camera and applied there to every point,
 // a cutting plane moved and turned by a gizmo, two panes side by side to pick
 // matching points in two scans, and the list of steps: each switched off,
-// moved, taken out, undone. The view holds an even sample of the cloud and,
-// zoomed in, loads the points of the place it looks at.
+// moved, taken out, undone. Several scans are placed on one another — by
+// their shape, by three points, by their marker dots, by hand — each proposal
+// shown on the view first and kept only when asked. The view holds an even
+// sample of the cloud and, zoomed in, loads the points of the place it looks at.
 
 import * as THREE from 'three'
 import { OrbitControls } from '../vendor/three/OrbitControls.js'
@@ -160,6 +162,7 @@ async function loadPoints(box = null) {
 
 /** Each scan's points as a layer of its own (shown or hidden, and in a pane of its own side by side). */
 function build() {
+  stopMove()
   for (const p of [main, other]) {
     if (!p.scene) continue
     for (const l of p.layers) {
@@ -190,6 +193,7 @@ function build() {
   main.material = mat
   clip()
   showScans()
+  if (proposal) showProposal()
   paint()
 }
 
@@ -229,6 +233,25 @@ function baseColours() {
   if ((colourBy === 'spacing' || colourBy === 'roughness') && !values) {
     workAttrs()
     for (let i = 0; i < n * 3; i++) out[i] = GREY[i % 3]
+    return out
+  }
+  if (colourBy === 'gap') {
+    // The gap to the nearest point of another scan (K29), worked out on the service for the points shown.
+    if (gaps?.sample !== sample) {
+      findGaps()
+      for (let i = 0; i < n * 3; i++) out[i] = GREY[i % 3]
+      return out
+    }
+    for (let i = 0; i < n; i++) {
+      const v = gaps.values[i]
+      if (Number.isFinite(v)) ramp(v / (2 * gaps.gate), out, 3 * i)
+      else out.set(GREY, 3 * i)
+    }
+    const on = gaps.scans
+      .filter((g) => view.scans.find((x) => x.k === g.k)?.visible !== false)
+      .map((g) => `${view.scans.find((x) => x.k === g.k)?.name ?? g.k} ${Math.round(g.overlap * 100)} %`)
+      .join(', ')
+    $('#cl-legend').textContent = `${t('The gap to the nearest point of another scan: blue on it, red {mm} or more apart; grey where no other scan is near.', { mm: `${Number((2 * gaps.gate).toPrecision(2))} mm` })} ${on ? t('On the others: {list}.', { list: on }) : ''}`
     return out
   }
   if (colourBy === 'piece') {
@@ -674,6 +697,7 @@ function pickEnd(p, e) {
   dot.renderOrder = 3
   p.marks.add(dot)
   status()
+  pairsChanged()
 }
 
 function clearPairs() {
@@ -681,6 +705,253 @@ function clearPairs() {
   pairs.b = []
   for (const p of [main, other]) p.marks?.clear()
   status()
+  pairsChanged()
+}
+
+// ---------------------------------------------------------------- aligning (CLEANUP.md phase 3)
+
+/** A proposal on show ({ how, scans: [{ k, name, placed, fixed, delta, pose, … }] }), its moves shown on the scans' layers. */
+let proposal = null
+/** The gaps between the scans for the points shown (K29): { sample, values, gate, scans }. */
+let gaps = null
+/** A scan being moved by hand (K28): { k, s, pivot, gizmo, layer }. */
+let moving = null
+
+const WHY = {
+  ambiguous: () => t('not placed: it fits as well turned another way (a part that looks the same turned). Use three points.'),
+  conflict: () => t('not placed: its best fit passes through the others or stands off them. Use three points.'),
+  little: () => t('not placed: too little in common with the others (a tenth of it at least).'),
+  empty: () => t('not placed: no points left in it.'),
+  markers: () => t('not placed: fewer than three marker dots in common.'),
+}
+
+const swatchOf = (k) => PALETTE[k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
+const scanOf = (k) => view.scans.find((x) => x.k === k)
+
+/** Each scan's layers moved by its proposed move (deltas: { k: 16 numbers }), or put back (none). */
+function previewMoves(deltas = null) {
+  for (const p of [main, other]) {
+    for (const l of p.layers ?? []) {
+      const d = deltas?.[view.scans[l.k]?.k]
+      l.points.matrixAutoUpdate = false
+      if (d) l.points.matrix.fromArray(d)
+      else l.points.matrix.identity()
+      l.points.matrixWorldNeedsUpdate = true
+    }
+  }
+}
+
+/** A distance in mm as the proposal says it: to a thousandth. */
+const mm3 = (v) => (v === null || v === undefined ? '–' : Number(v).toFixed(3))
+
+/** A placed scan's result, in a few words. */
+function placedWords(s) {
+  if (s.fixed) return t('held still')
+  if (!s.placed) return WHY[s.why]?.() ?? t('not placed')
+  if (s.errors) {
+    const worst = Math.max(...s.errors)
+    const pairsSay = t('the pairs {mm} mm apart at most', { mm: worst.toFixed(2) })
+    return s.fine?.used ? `${pairsSay}; ${t('fitted closely: {pct} % on the others, {mm} mm apart', { pct: Math.round(s.fine.overlap * 100), mm: mm3(s.fine.rms) })}` : pairsSay
+  }
+  if (s.matched) return t('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })
+  return t('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.overlap ?? 0) * 100), mm: mm3(s.rms) })
+}
+
+function showProposal() {
+  const on = Boolean(proposal)
+  $('#cl-align-list').hidden = !on
+  $('#cl-align-acts').hidden = !on
+  if (!on) {
+    $('#cl-align-note').hidden = true
+    previewMoves(null)
+    return
+  }
+  $('#cl-align-list').innerHTML = proposal.scans.map((s) => `<li class="${s.placed ? '' : 'off'}"><i class="swatch" style="background:rgb(${swatchOf(s.k)})"></i> ${esc(s.name ?? '')} <span class="dim small">${esc(placedWords(s))}</span></li>`).join('')
+  $('#cl-align-keep').disabled = !proposal.scans.some((s) => s.placed && !s.fixed)
+  previewMoves(Object.fromEntries(proposal.scans.filter((s) => s.placed).map((s) => [s.k, s.delta])))
+}
+
+/** A proposal asked of the service ('auto', 'pairs', 'markers'), shown on the view, nothing kept. */
+async function align(how, body = {}) {
+  stopMove()
+  const note = $('#cl-align-note')
+  note.hidden = false
+  note.textContent = how === 'markers' ? t('Finding the marker dots on each scan, then matching them…') : how === 'pairs' ? t('Placing it by the pairs…') : t('Aligning the scans: a few seconds for each pair of them…')
+  const buttons = ['#cl-align-auto', '#cl-align-pairs', '#cl-align-dots', '#cl-pairs-align']
+  for (const b of buttons) $(b).disabled = true
+  try {
+    const r = await post('align', { how, ...body })
+    proposal = how === 'pairs' ? { how, scans: [{ ...r, name: scanOf(r.k)?.name, placed: true, fixed: false }] } : { how, scans: r.scans }
+    if (split) toggleSplit()
+    if (colourBy !== 'scan') {
+      colourBy = 'scan'
+      $('#cl-colour').value = 'scan'
+    }
+    note.textContent = t('Where each scan would stand, shown: look it over, then keep it or discard it. Nothing changes until you keep it.')
+    showProposal()
+    paint()
+  } catch (err) {
+    note.hidden = true
+    fail(err)
+  } finally {
+    for (const b of buttons) $(b).disabled = false
+    pairsChanged()
+  }
+}
+
+/** The proposal kept: the placed scans' poses, one change, one undo. The merge uses these, not a fit made again. */
+function keepProposal() {
+  if (!proposal) return
+  const poses = Object.fromEntries(proposal.scans.filter((s) => s.placed && !s.fixed).map((s) => [s.k, s.pose]))
+  proposal = null
+  showProposal()
+  changed(post('poses', { poses }))
+}
+
+/** Three points (K26): the pairs as they are picked, checked from the third on; the Align button ready. */
+let pairsAsking = null
+function pairsChanged() {
+  const n = Math.min(pairs.a.length, pairs.b.length)
+  const ready = split && n >= 3 && pairs.a.length === pairs.b.length && $('#cl-pane-a').value !== $('#cl-pane-b').value
+  $('#cl-pairs-align').disabled = !ready
+  $('#cl-pairs-errors').textContent = ''
+  if (!ready) return
+  const mine = JSON.stringify([pairs.a, pairs.b])
+  pairsAsking = mine
+  post('align', { how: 'pairs', move: Number($('#cl-pane-a').value), pairs: pairsNow(), fine: false })
+    .then((r) => {
+      if (pairsAsking !== mine) return
+      $('#cl-pairs-errors').textContent = t('Each pair apart, mm: {list}', { list: r.errors.map((e) => e.toFixed(2)).join(', ') })
+    })
+    .catch((err) => pairsAsking === mine && ($('#cl-pairs-errors').textContent = err.message))
+}
+const pairsNow = () => pairs.a.map((from, i) => ({ from, to: pairs.b[i] }))
+
+// ---------------------------------------------------------------- by hand (K28)
+
+function startMove(k) {
+  const s = scanOf(k)
+  if (!s) return
+  if (s.locked) return fail(new Error(t('This scan is locked: unlock it to move it.')))
+  stopMove()
+  if (proposal) {
+    proposal = null
+    showProposal()
+  }
+  if (split) toggleSplit()
+  const layer = main.layers.find((l) => view.scans[l.k]?.k === k)
+  if (!layer) return
+  layer.points.geometry.computeBoundingBox()
+  const centre = layer.points.geometry.boundingBox.getCenter(new THREE.Vector3())
+  // The scan hung from a pivot at its middle: the gizmo turns it about there.
+  const pivot = new THREE.Group()
+  pivot.position.copy(centre)
+  main.scene.add(pivot)
+  main.scene.remove(layer.points)
+  layer.points.matrixAutoUpdate = true
+  layer.points.position.copy(centre).negate()
+  layer.points.rotation.set(0, 0, 0)
+  pivot.add(layer.points)
+  const gizmo = new TransformControls(main.camera, main.renderer.domElement)
+  gizmo.attach(pivot)
+  gizmo.addEventListener('dragging-changed', (e) => (main.controls.enabled = !e.value))
+  main.scene.add(gizmo.getHelper())
+  moving = { k, s, pivot, gizmo, layer }
+  setTool('orbit')
+  $('#cl-move').hidden = false
+  $('#cl-move-name').textContent = s.name
+}
+
+function stopMove() {
+  if (!moving) return
+  const { pivot, gizmo, layer } = moving
+  moving = null
+  gizmo.detach()
+  main.scene.remove(gizmo.getHelper())
+  gizmo.dispose()
+  pivot.remove(layer.points)
+  main.scene.remove(pivot)
+  layer.points.position.set(0, 0, 0)
+  layer.points.updateMatrix()
+  main.scene.add(layer.points)
+  main.controls.enabled = true
+  $('#cl-move').hidden = true
+}
+
+/** The hand move kept: the scan's pose after it, one change, one undo. */
+function keepMove() {
+  if (!moving) return
+  moving.layer.points.updateMatrixWorld(true)
+  const delta = new THREE.Matrix4().copy(moving.layer.points.matrixWorld)
+  const pose = delta.multiply(new THREE.Matrix4().fromArray(moving.s.pose)).toArray()
+  const k = moving.k
+  stopMove()
+  changed(post('poses', { poses: { [k]: pose } }))
+}
+
+/** A typed move and turn (mm, degrees about the world's axes through the scan's middle). */
+function applyTyped() {
+  if (!moving) return
+  const v = (id) => Number($(id).value) || 0
+  moving.pivot.position.add(new THREE.Vector3(v('#cl-move-x'), v('#cl-move-y'), v('#cl-move-z')))
+  const turns = [
+    [new THREE.Vector3(1, 0, 0), v('#cl-move-rx')],
+    [new THREE.Vector3(0, 1, 0), v('#cl-move-ry')],
+    [new THREE.Vector3(0, 0, 1), v('#cl-move-rz')],
+  ]
+  for (const [axis, deg] of turns) if (deg) moving.pivot.rotateOnWorldAxis(axis, (deg * Math.PI) / 180)
+  for (const id of ['#cl-move-x', '#cl-move-y', '#cl-move-z', '#cl-move-rx', '#cl-move-ry', '#cl-move-rz']) $(id).value = '0'
+}
+
+/** A pose copied, or pasted onto a scan (Engineer): 16 numbers, as JSON. */
+async function copyPose(k) {
+  const text = JSON.stringify(scanOf(k)?.pose ?? [])
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    window.prompt(t('Where it stands, to copy:'), text)
+  }
+}
+async function pastePose(k) {
+  let text = ''
+  try {
+    text = await navigator.clipboard.readText()
+  } catch {
+    /* asked for below */
+  }
+  if (!/^\s*\[/.test(text)) text = window.prompt(t('Paste where it should stand (16 numbers):'), '') ?? ''
+  if (!text.trim()) return
+  let pose
+  try {
+    pose = JSON.parse(text)
+  } catch {
+    return fail(new Error(t('That is not a pose: 16 numbers in square brackets.')))
+  }
+  changed(post('poses', { poses: { [k]: pose } }))
+}
+
+/** The gaps between the scans for the points shown, from the service; painted when they come. */
+async function findGaps() {
+  if (findGaps.busy === sample) return
+  const mine = sample
+  findGaps.busy = mine
+  $('#cl-legend').textContent = t('Measuring the gaps between the scans…')
+  try {
+    const q = new URLSearchParams({ max_points: String(SAMPLE) })
+    if (sampleBox) {
+      q.set('min', sampleBox.min.join(','))
+      q.set('max', sampleBox.max.join(','))
+    }
+    const r = await api(`/api/jobs/${job.id}/clean/gaps?${q}`)
+    if (mine !== sample) return
+    const bytes = Uint8Array.from(atob(r.values), (c) => c.charCodeAt(0))
+    gaps = { sample: mine, values: new Float32Array(bytes.buffer), gate: r.gate, scans: r.scans }
+    paint()
+  } catch (err) {
+    fail(err)
+  } finally {
+    if (findGaps.busy === mine) findGaps.busy = null
+  }
 }
 
 // ---------------------------------------------------------------- the list
@@ -695,6 +966,7 @@ const OP_WORDS = {
   markers: () => t('Remove marker dots'),
   smooth: () => t('Smooth the points'),
   simplify: () => t('Simplify'),
+  merge: () => t('Merge the scans'),
 }
 const opWords = (s) => (s.params?.note ? s.params.note : s.op === 'delete' && s.params?.selection?.kind === 'plane' ? t('Delete beyond a plane') : (OP_WORDS[s.op]?.() ?? s.op))
 
@@ -734,20 +1006,29 @@ function showScans() {
   $('#cl-scans').innerHTML = view.scans
     .map((s) => {
       const c = PALETTE[s.k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
-      return `<li><label><input type="checkbox" data-scan="${s.k}" ${s.visible !== false ? 'checked' : ''}> <i class="swatch" style="background:rgb(${c})"></i> ${esc(s.name)}</label> <span class="dim small">${esc(tn(s.count, '{n} point', '{n} points', { n: fmt(s.count) }))}${s.colors ? '' : ` · ${esc(t('no colour'))}`}</span></li>`
+      const several = view.scans.length > 1
+      const acts = several
+        ? ` <label class="small check" title="${esc(t('A locked scan stays where it is when aligning'))}"><input type="checkbox" data-lock="${s.k}" ${s.locked ? 'checked' : ''}> ${esc(t('locked'))}</label><span class="eng clean-scan-acts"><button type="button" class="icon" data-move="${s.k}" title="${esc(t('Move or turn this scan by hand'))}">✥</button><button type="button" class="icon" data-copy="${s.k}" title="${esc(t('Copy where it stands'))}">⧉</button><button type="button" class="icon" data-paste="${s.k}" title="${esc(t('Paste where it stands'))}">⎘</button></span>`
+        : ''
+      return `<li><label><input type="checkbox" data-scan="${s.k}" ${s.visible !== false ? 'checked' : ''}> <i class="swatch" style="background:rgb(${c})"></i> ${esc(s.name)}</label> <span class="dim small">${esc(tn(s.count, '{n} point', '{n} points', { n: fmt(s.count) }))}${s.colors ? '' : ` · ${esc(t('no colour'))}`}</span>${acts}</li>`
     })
     .join('')
+  $('#cl-align').hidden = view.scans.length < 2
 }
 
 /** The list changed on the service: shown, and the points loaded again where they changed. */
 async function changed(promise) {
   try {
-    const before = JSON.stringify([view.steps, view.current?.count])
+    const before = JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)])
     view = await promise
+    if (proposal) {
+      proposal = null
+      showProposal()
+    }
     showSteps()
     showMeshPanel()
     clearSelection()
-    if (JSON.stringify([view.steps, view.current?.count]) !== before) await loadPoints(sampleBox)
+    if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) await loadPoints(sampleBox)
   } catch (err) {
     fail(err)
   }
@@ -788,6 +1069,7 @@ const FIELDS = {
     ['ratio', () => t('Remove, %'), 'number', { min: 0, max: 99, step: 1, value: 40 }],
     ['spacing', () => t('Or to a point distance, mm'), 'number', { min: 0.01, max: 50, step: 0.01, auto: true }],
   ],
+  merge: [['cell', () => t('Cell size, mm'), 'number', { min: 0.05, max: 20, step: 0.05, auto: true }]],
 }
 
 /** The form for an operation, filled from a step's numbers (or the defaults): the cloud's form, or another's. */
@@ -1329,8 +1611,14 @@ function init() {
   }
   $('#cl-grow').onclick = () => sel && ((sel = { kind: 'grow', of: sel, by: spacingNow() * 2 }), preview())
   $('#cl-shrink').onclick = () => sel && ((sel = { kind: 'shrink', of: sel, by: spacingNow() * 2 }), preview())
-  $('#cl-pane-a').onchange = paint
-  $('#cl-pane-b').onchange = paint
+  $('#cl-pane-a').onchange = () => {
+    clearPairs()
+    paint()
+  }
+  $('#cl-pane-b').onchange = () => {
+    clearPairs()
+    paint()
+  }
   $('#cl-pairs-clear').onclick = clearPairs
   $('#cl-undo').onclick = () => changed(post('undo'))
   $('#cl-redo').onclick = () => changed(post('redo'))
@@ -1340,7 +1628,42 @@ function init() {
     fit(main, view.current.bounds)
     if (sampleBox) loadPoints(null).catch(fail)
   }
+  $('#cl-scans').onclick = (e) => {
+    const b = e.target.closest('button')
+    if (!b) return
+    if (b.dataset.move) startMove(Number(b.dataset.move))
+    else if (b.dataset.copy) copyPose(Number(b.dataset.copy))
+    else if (b.dataset.paste) pastePose(Number(b.dataset.paste))
+  }
+  $('#cl-align-auto').onclick = () => align('auto')
+  $('#cl-align-dots').onclick = () => align('markers')
+  $('#cl-align-pairs').onclick = () => {
+    if (proposal) {
+      proposal = null
+      showProposal()
+    }
+    if (!split) toggleSplit()
+    clearPairs()
+    $('#cl-align-note').hidden = false
+    $('#cl-align-note').textContent = t('Left: the scan to move. Right: the scan to put it on. Click the same place in each, three times or more.')
+  }
+  $('#cl-pairs-align').onclick = () => align('pairs', { move: Number($('#cl-pane-a').value), pairs: pairsNow(), fine: $('#cl-pairs-fine').checked })
+  $('#cl-align-keep').onclick = keepProposal
+  $('#cl-align-drop').onclick = () => {
+    proposal = null
+    showProposal()
+  }
+  $('#cl-merge').onclick = () => addStep('merge', {})
+  $('#cl-move-apply').onclick = applyTyped
+  $('#cl-move-turn').onclick = () => moving && moving.gizmo.setMode(moving.gizmo.mode === 'rotate' ? 'translate' : 'rotate')
+  $('#cl-move-keep').onclick = keepMove
+  $('#cl-move-cancel').onclick = stopMove
   $('#cl-scans').onchange = (e) => {
+    if (e.target.dataset.lock !== undefined) {
+      const k = Number(e.target.dataset.lock)
+      if (moving?.k === k) stopMove()
+      return changed(api(`/api/jobs/${job.id}/clean/scans/${k}`, { method: 'PATCH', body: JSON.stringify({ locked: e.target.checked }) }))
+    }
     const k = Number(e.target.dataset.scan)
     const s = view.scans.find((x) => x.k === k)
     if (!s) return
@@ -1367,6 +1690,26 @@ function init() {
     if (!job || $('#d-clean').hidden || e.target.closest?.('input, select, textarea, [contenteditable]')) return
     const k = e.key.toLowerCase()
     const ctrl = e.ctrlKey || e.metaKey
+    // A scan moved by hand (K28): the arrows along x and y, Page Up and Down along z; Shift ten times, Alt a tenth.
+    if (moving && !ctrl) {
+      const step = e.shiftKey ? 10 : e.altKey ? 0.1 : 1
+      const by = { arrowleft: [-step, 0, 0], arrowright: [step, 0, 0], arrowup: [0, step, 0], arrowdown: [0, -step, 0], pageup: [0, 0, step], pagedown: [0, 0, -step] }[k]
+      if (by) {
+        moving.pivot.position.add(new THREE.Vector3(...by))
+        e.preventDefault()
+        return
+      }
+      if (k === 'escape') {
+        stopMove()
+        e.preventDefault()
+        return
+      }
+      if (k === 'enter') {
+        keepMove()
+        e.preventDefault()
+        return
+      }
+    }
     let done = true
     if (ctrl && e.shiftKey && k === 'i') $('#cl-invert').click()
     else if (ctrl && e.shiftKey && k === 't') $('#cl-through').click()
@@ -1420,6 +1763,10 @@ export async function showClean(j) {
       return
     }
     sel = null
+    proposal = null
+    gaps = null
+    stopMove()
+    showProposal()
     clearPairs()
     showSteps()
     showMeshPanel()

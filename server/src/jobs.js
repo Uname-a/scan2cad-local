@@ -21,6 +21,7 @@ const calibrationOf = (said, held) => {
 /** What a part may be for (settings pipeline.purpose); 'clean': the scan cleaned, nothing modelled (cloud/cleanjobs.js). */
 export const PURPOSES = ['cad', 'print', 'inspect', 'sheet', 'clean']
 import { brokenOf } from './broken.js'
+import { checkPiecePairs } from './pieces.js'
 import { runClean } from './cloud/cleanjobs.js'
 import { makePrepare, prepareInRun } from './prepare.js'
 import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
@@ -516,7 +517,7 @@ export class JobStore {
     const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose, versions } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0 }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0 }
   }
 
   list() {
@@ -868,6 +869,16 @@ export class JobStore {
   }
 
   /** The preset a new job's details came from (presets.js), kept for the files' naming pattern. Returns the job. */
+  /** Pairs of points for a part scanned in pieces (pieces.js checkPiecePairs, CLEANUP.md K31): used by its next run. */
+  setPiecePairs(id, pairs) {
+    const job = this.jobs.get(id)
+    if (!job) throw Object.assign(new Error('No such job'), { status: 404 })
+    if (job.status === 'queued' || job.status === 'running') throw Object.assign(new Error('It is running: wait for it to finish.'), { status: 409 })
+    job.piecePairs = checkPiecePairs(pairs)
+    this.#save(job)
+    return job
+  }
+
   markPreset(job, name) {
     if (!job || typeof name !== 'string' || !name) return job
     job.preset = name.slice(0, 60)
@@ -1184,7 +1195,7 @@ export class JobStore {
       // refused plainly now rather than failing part way with a full disk.
       checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
       const calibration = this.settings?.get?.()?.calibration?.list?.find((c) => c.id === job.calibration) ?? null
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, purpose: job.purpose ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run picked up from its checkpoint goes on with the hints, caliper readings and preparation it began with:

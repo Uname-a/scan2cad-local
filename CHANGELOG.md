@@ -7,6 +7,27 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Clean the scan, phase 3: several scans placed and merged (CLEANUP.md K24
+  to K31).**
+  - **Align automatically:** the scans placed on one another by their shape,
+    the locked ones held still, the error spread over all of them. On test
+    scans from three sides each landed within 0.03 mm of where it belongs.
+  - **Refused rather than guessed:** a part that fits as well turned another
+    way, a fit that passes through the other scan or stands off it, and too
+    little in common (under a tenth) are each said so. A plain cylinder and
+    a plain box are refused.
+  - **By three points:** pairs picked on two scans side by side, each pair's
+    gap shown from the third on, then a close fit after if asked.
+  - **By marker dots** (Engineer): dots matched by the distances among them.
+  - **By hand** (Engineer): the gizmo, the arrow keys, or a typed move and
+    turn. A pose can be copied and pasted; kept lists keep the poses.
+  - **What you keep is what you get:** every alignment is shown first and
+    changes nothing until kept, and the merge uses the poses kept. The view
+    can be coloured by the gap between the scans.
+  - **Merge the scans:** where scans overlap, the better-seen one's points
+    are kept; outside the overlap nothing goes.
+  - **Pieces:** a part scanned in pieces can be given pairs of points for
+    Banana Scan's merge (`POST /api/jobs/{id}/pieces`).
 - **Clean the scan, phase 2: the mesh (CLEANUP.md K15 to K23).**
   - **Make the mesh:** the cleaned points are meshed closed, or open where
     nothing was scanned, quick or fine. It runs in the queue on Banana Scan,

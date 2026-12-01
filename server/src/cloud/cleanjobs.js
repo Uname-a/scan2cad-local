@@ -6,7 +6,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, snapshot, undo, useList, viewOf, writeState } from './clean.js'
+import { addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, setPoses, snapshot, undo, useList, viewOf, writeState } from './clean.js'
 import { apart } from './work.js'
 import { buildMesh } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
@@ -255,6 +255,38 @@ export class CleanJobs {
 
   changeScan(id, k, body) {
     return this.change(id, (s) => changeScan(s, k, body))
+  }
+
+  /** Where scans stand, kept ({ k: pose }), one undo: the cloud played again from the scans so placed. */
+  setPoses(id, poses) {
+    return this.change(id, (s) => setPoses(s, poses))
+  }
+
+  /**
+   * Scans placed on one another (CLEANUP.md phase 3), as a proposal — nothing kept: how 'auto' (by shape, K25), 'pairs'
+   * (three or more pairs of points, K26: move, pairs, fine) or 'markers' (their dots, K27: sizes). which: the scans
+   * (their k), all shown ones by default.
+   */
+  align(id, { how = 'auto', which = null, move, pairs, fine = true, sizes } = {}) {
+    this.#job(id)
+    const jobDir = this.#dir(id)
+    const state = readState(jobDir)
+    if (state.scans.length < 2) throw Object.assign(new Error('One scan: nothing to align it with.'), { status: 409 })
+    if (!resultIsFor(jobDir, state)) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
+    const ks = Array.isArray(which) ? which.map(Number).filter((k) => state.scans.some((s) => s.k === k)) : null
+    const log = (l) => this.jobs.log(id, l)
+    if (how === 'auto') return apart('alignAuto', { jobDir, state, which: ks }, { log })
+    if (how === 'pairs') return apart('alignPairs', { jobDir, state, move: Number(move), pairs, fine: fine !== false })
+    if (how === 'markers') return apart('alignMarkers', { jobDir, state, sizes, which: ks }, { log })
+    throw Object.assign(new Error('Align: auto, pairs or markers.'), { status: 400 })
+  }
+
+  /** The gaps between the scans, for the view's points (the first `first`, or those inside box): CLEANUP.md K29. */
+  gaps(id, { first = 600000, box = null } = {}) {
+    this.#job(id, { idle: false })
+    const b = box && Array.isArray(box.min) && Array.isArray(box.max) ? { min: box.min.map(Number), max: box.max.map(Number) } : null
+    const jobDir = this.#dir(id)
+    return apart('gaps', { jobDir, state: readState(jobDir), first: Math.max(1000, Math.min(5_000_000, Math.floor(Number(first) || 600000))), box: b })
   }
 
   /**

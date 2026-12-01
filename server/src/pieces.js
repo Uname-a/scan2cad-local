@@ -37,12 +37,30 @@ export function piecesOf(meshes) {
 }
 
 /**
- * Merge `others` into the scan open in the engine, one after another, each
- * in its own units (unitsOf(file)). Returns what became of each: placed and
- * merged, with how; or left out, with why. The merged mesh is taken into use
- * once anything was merged.
+ * Pairs of points given for the pieces (CLEANUP.md K31): { [file name]: [{ other: [x, y, z] (on that piece, in its
+ * file's coordinates), mesh: [x, y, z] (the same place on the first piece) }, …] }, three or more a piece, checked;
+ * null for none. Throws where they are not so.
  */
-export async function mergePieces({ others, unitsOf, call, tryCall, log }) {
+export function checkPiecePairs(pairs) {
+  if (pairs === undefined || pairs === null) return null
+  if (typeof pairs !== 'object' || Array.isArray(pairs)) throw new Error('Pairs for the pieces: { file name: [{ other, mesh }] }.')
+  const ok = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(Number(x)))
+  const out = {}
+  for (const [file, list] of Object.entries(pairs).slice(0, 32)) {
+    if (!Array.isArray(list) || list.length < 3 || list.length > 50 || !list.every((q) => ok(q?.other) && ok(q?.mesh))) throw new Error(`${file}: three to 50 pairs, each { other: [x, y, z], mesh: [x, y, z] }.`)
+    out[path.basename(String(file))] = list.map((q) => ({ other: q.other.map(Number), mesh: q.mesh.map(Number) }))
+  }
+  return Object.keys(out).length ? out : null
+}
+
+/**
+ * Merge `others` into the scan open in the engine, one after another, each
+ * in its own units (unitsOf(file)), placed by the pairs given for it where
+ * there are some (pairsOf(name)), else by the shape the two share. Returns
+ * what became of each: placed and merged, with how; or left out, with why.
+ * The merged mesh is taken into use once anything was merged.
+ */
+export async function mergePieces({ others, unitsOf, call, tryCall, log, pairsOf = () => null }) {
   const done = []
   for (const file of others) {
     const name = path.basename(file)
@@ -57,7 +75,8 @@ export async function mergePieces({ others, unitsOf, call, tryCall, log }) {
     }
     let placement
     try {
-      placement = (await call('mesh_merge_place', {})).json?.placement
+      const pairs = pairsOf(name)
+      placement = (await call('mesh_merge_place', pairs ? { pairs } : {})).json?.placement
     } catch (err) {
       if (err.code === 'cancelled') throw err
       await tryCall('mesh_merge_clear', {}, { quiet: true })

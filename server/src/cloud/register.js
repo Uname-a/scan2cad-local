@@ -1,0 +1,1104 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Scans placed on one another (CLEANUP.md phase 3): the arithmetic, on clouds
+// in hand. A rough fit by shape — each scan thinned to an even few thousand
+// points, each point described by the turn of the surface round it (FPFH),
+// like points matched across two scans and the fit most of them agree on kept
+// (RANSAC) — then a fine fit (ICP, point to plane). Several scans are fitted
+// together: each pair is tried, the scans joined from those held still along
+// the pairs that share most, then each fitted again to all the others, so the
+// error is spread over them rather than piled up along a chain. A fit that
+// another fits nearly as well (a symmetric part) or that shares too little is
+// said so and not used. Also: a fit from three or more pairs of points picked
+// on two scans (K26), and from marker dots matched by the distances among them
+// (K27).
+//
+// Poses are 16 numbers, column-major, as three.js keeps a matrix.
+
+import { Grid, eigen3, localFits, spacingOf } from './grid.js'
+
+export const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+/** Revo Scan needs 10 % of a scan on the others; so does this. */
+export const MIN_OVERLAP = 0.1
+/** A second fit with this share of the best one's overlap, placed elsewhere: the answer is not sure. */
+const AMBIGUOUS = 0.9
+/** A fit that passes more than this share of a scan inside the other is not the part as it is. */
+export const MAX_INSIDE = 0.02
+
+// ---------------------------------------------------------------- poses
+
+/** a after b: b applied first. */
+export function compose(a, b) {
+  const out = new Array(16)
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]
+  return out
+}
+
+/** A rigid pose's inverse. */
+export function invert(m) {
+  const t = [m[12], m[13], m[14]]
+  const out = [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, 0, 0, 0, 1]
+  for (let r = 0; r < 3; r++) out[12 + r] = -(out[r] * t[0] + out[4 + r] * t[1] + out[8 + r] * t[2])
+  return out
+}
+
+export const applyTo = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]
+
+/** A pose from a rotation (row-major 3 × 3) and a move. */
+export function poseFrom(R, t) {
+  return [R[0], R[3], R[6], 0, R[1], R[4], R[7], 0, R[2], R[5], R[8], 0, t[0], t[1], t[2], 1]
+}
+
+/** Whether 16 numbers are a rigid pose: a turn (no stretch, no mirror) and a move. */
+export function isRigid(m, tol = 1e-3) {
+  if (!Array.isArray(m) || m.length !== 16 || !m.every(Number.isFinite)) return false
+  if (Math.abs(m[3]) > tol || Math.abs(m[7]) > tol || Math.abs(m[11]) > tol || Math.abs(m[15] - 1) > tol) return false
+  const c = [0, 1, 2].map((j) => [m[4 * j], m[4 * j + 1], m[4 * j + 2]])
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (Math.abs(dot(c[i], c[j]) - (i === j ? 1 : 0)) > tol) return false
+  const det = c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) - c[1][0] * (c[0][1] * c[2][2] - c[0][2] * c[2][1]) + c[2][0] * (c[0][1] * c[1][2] - c[0][2] * c[1][1])
+  return det > 0
+}
+
+/** The angle a pose turns by, degrees. */
+export function turnOf(m) {
+  return (Math.acos(Math.max(-1, Math.min(1, (m[0] + m[5] + m[10] - 1) / 2))) * 180) / Math.PI
+}
+
+/** A turn by the vector w (axis × angle, radians), as a row-major 3 × 3. */
+function rodrigues(w) {
+  const th = Math.hypot(w[0], w[1], w[2])
+  if (th < 1e-12) return [1, -w[2], w[1], w[2], 1, -w[0], -w[1], w[0], 1]
+  const [x, y, z] = w.map((v) => v / th)
+  const c = Math.cos(th)
+  const s = Math.sin(th)
+  const C = 1 - c
+  return [c + x * x * C, x * y * C - z * s, x * z * C + y * s, y * x * C + z * s, c + y * y * C, y * z * C - x * s, z * x * C - y * s, z * y * C + x * s, c + z * z * C]
+}
+
+/** Points (x y z each) moved by a pose: new arrays; normals turned with them where given. */
+export function posed(P, n, m, N = null) {
+  const out = new Float32Array(n * 3)
+  const nout = N ? new Float32Array(n * 3) : null
+  for (let i = 0; i < n; i++) {
+    const x = P[3 * i]
+    const y = P[3 * i + 1]
+    const z = P[3 * i + 2]
+    out[3 * i] = m[0] * x + m[4] * y + m[8] * z + m[12]
+    out[3 * i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13]
+    out[3 * i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14]
+    if (N) {
+      const a = N[3 * i]
+      const b = N[3 * i + 1]
+      const c = N[3 * i + 2]
+      nout[3 * i] = m[0] * a + m[4] * b + m[8] * c
+      nout[3 * i + 1] = m[1] * a + m[5] * b + m[9] * c
+      nout[3 * i + 2] = m[2] * a + m[6] * b + m[10] * c
+    }
+  }
+  return N ? { positions: out, normals: nout } : out
+}
+
+/** How far a pose's points stray from another's on these points, on average (mm): two fits told apart. */
+function apart(a, b, P, n) {
+  let s = 0
+  const step = Math.max(1, Math.floor(n / 500))
+  let m = 0
+  for (let i = 0; i < n; i += step, m++) {
+    const p = applyTo(a, P[3 * i], P[3 * i + 1], P[3 * i + 2])
+    const q = applyTo(b, P[3 * i], P[3 * i + 1], P[3 * i + 2])
+    s += Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+  }
+  return m ? s / m : 0
+}
+
+// ---------------------------------------------------------------- a fit from pairs of points
+
+/** A symmetric n × n's eigenvalues and vectors (Jacobi): { values, vectors: vectors[j] the j-th, as a list }. */
+function jacobi(A, n) {
+  const a = A.map((row) => row.slice())
+  const v = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (__, j) => (i === j ? 1 : 0)))
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p][q] * a[p][q]
+    if (off < 1e-24) break
+    for (let p = 0; p < n; p++) {
+      for (let q = p + 1; q < n; q++) {
+        if (Math.abs(a[p][q]) < 1e-30) continue
+        const theta = (a[q][q] - a[p][p]) / (2 * a[p][q])
+        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1))
+        const c = 1 / Math.sqrt(t * t + 1)
+        const s = t * c
+        for (let k = 0; k < n; k++) {
+          const akp = a[k][p]
+          const akq = a[k][q]
+          a[k][p] = c * akp - s * akq
+          a[k][q] = s * akp + c * akq
+        }
+        for (let k = 0; k < n; k++) {
+          const apk = a[p][k]
+          const aqk = a[q][k]
+          a[p][k] = c * apk - s * aqk
+          a[q][k] = s * apk + c * aqk
+        }
+        for (let k = 0; k < n; k++) {
+          const vkp = v[k][p]
+          const vkq = v[k][q]
+          v[k][p] = c * vkp - s * vkq
+          v[k][q] = s * vkp + c * vkq
+        }
+      }
+    }
+  }
+  return { values: a.map((row, i) => row[i]), vectors: Array.from({ length: n }, (_, j) => v.map((row) => row[j])) }
+}
+
+/**
+ * The rigid pose that best carries points a onto points b (flat lists, x y z each; weights w or all 1): Horn's
+ * quaternion fit, least squares.
+ */
+export function fitPairs(a, b, count, w = null) {
+  let W = 0
+  const ca = [0, 0, 0]
+  const cb = [0, 0, 0]
+  for (let i = 0; i < count; i++) {
+    const wi = w ? w[i] : 1
+    W += wi
+    for (let k = 0; k < 3; k++) {
+      ca[k] += wi * a[3 * i + k]
+      cb[k] += wi * b[3 * i + k]
+    }
+  }
+  for (let k = 0; k < 3; k++) {
+    ca[k] /= W
+    cb[k] /= W
+  }
+  const S = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+  for (let i = 0; i < count; i++) {
+    const wi = w ? w[i] : 1
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) S[3 * r + c] += wi * (a[3 * i + r] - ca[r]) * (b[3 * i + c] - cb[c])
+  }
+  const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = S
+  const N = [
+    [xx + yy + zz, yz - zy, zx - xz, xy - yx],
+    [yz - zy, xx - yy - zz, xy + yx, zx + xz],
+    [zx - xz, xy + yx, -xx + yy - zz, yz + zy],
+    [xy - yx, zx + xz, yz + zy, -xx - yy + zz],
+  ]
+  const e = jacobi(N, 4)
+  let best = 0
+  for (let j = 1; j < 4; j++) if (e.values[j] > e.values[best]) best = j
+  const [q0, qx, qy, qz] = e.vectors[best]
+  const R = [
+    q0 * q0 + qx * qx - qy * qy - qz * qz,
+    2 * (qx * qy - q0 * qz),
+    2 * (qx * qz + q0 * qy),
+    2 * (qy * qx + q0 * qz),
+    q0 * q0 - qx * qx + qy * qy - qz * qz,
+    2 * (qy * qz - q0 * qx),
+    2 * (qz * qx - q0 * qy),
+    2 * (qz * qy + q0 * qx),
+    q0 * q0 - qx * qx - qy * qy + qz * qz,
+  ]
+  const t = [0, 1, 2].map((r) => cb[r] - (R[3 * r] * ca[0] + R[3 * r + 1] * ca[1] + R[3 * r + 2] * ca[2]))
+  return poseFrom(R, t)
+}
+
+/**
+ * Three-point alignment (K26): the pose that carries the points picked on one scan (from) onto the same places picked
+ * on another (to), [[x, y, z] …] each. Refused with fewer than three pairs, or with points along a line. Returns
+ * { pose, errors (mm, each pair's), rms }.
+ */
+export function pairsPose(from, to) {
+  if (!Array.isArray(from) || !Array.isArray(to) || from.length !== to.length) throw new Error('As many points on one scan as on the other.')
+  if (from.length < 3) throw new Error('Three pairs of points at least.')
+  const n = from.length
+  const a = Float64Array.from(from.flat())
+  const b = Float64Array.from(to.flat())
+  for (const [P, what] of [[a, 'first'], [b, 'second']]) {
+    // Along a line: the spread across the line nothing next to the spread along it.
+    const c = [0, 1, 2].map((k) => P.filter((_, i) => i % 3 === k).reduce((s, v) => s + v, 0) / n)
+    const cov = [0, 0, 0, 0, 0, 0]
+    for (let i = 0; i < n; i++) {
+      const d = [0, 1, 2].map((k) => P[3 * i + k] - c[k])
+      cov[0] += d[0] * d[0]
+      cov[1] += d[0] * d[1]
+      cov[2] += d[0] * d[2]
+      cov[3] += d[1] * d[1]
+      cov[4] += d[1] * d[2]
+      cov[5] += d[2] * d[2]
+    }
+    const v = eigen3(cov).values.map((x) => Math.sqrt(Math.max(0, x / n)))
+    if (!(v[2] > 1e-6) || v[1] < 0.05 * v[2]) throw new Error(`The points on the ${what} scan lie along a line: pick them spread over the part.`)
+  }
+  const pose = fitPairs(a, b, n)
+  const errors = from.map((p, i) => {
+    const q = applyTo(pose, ...p)
+    return Math.hypot(q[0] - to[i][0], q[1] - to[i][1], q[2] - to[i][2])
+  })
+  return { pose, errors, rms: Math.sqrt(errors.reduce((s, e) => s + e * e, 0) / n) }
+}
+
+// ---------------------------------------------------------------- thinning and describing
+
+/** A seeded random number, 0 … 1. */
+function rng(seed) {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = s
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** The points thinned to one a cell of size mm, each the middle of its cell's: { positions, count }. */
+export function voxelDown(P, n, size) {
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < n; i++) {
+    for (let a = 0; a < 3; a++) {
+      const v = P[3 * i + a]
+      if (v < lo[a]) lo[a] = v
+      if (v > hi[a]) hi[a] = v
+    }
+  }
+  const nx = Math.floor((hi[0] - lo[0]) / size) + 1
+  const ny = Math.floor((hi[1] - lo[1]) / size) + 1
+  const cells = new Map()
+  const sums = []
+  for (let i = 0; i < n; i++) {
+    const key = Math.floor((P[3 * i] - lo[0]) / size) + nx * (Math.floor((P[3 * i + 1] - lo[1]) / size) + ny * Math.floor((P[3 * i + 2] - lo[2]) / size))
+    let c = cells.get(key)
+    if (c === undefined) {
+      c = sums.length / 4
+      cells.set(key, c)
+      sums.push(0, 0, 0, 0)
+    }
+    sums[4 * c] += P[3 * i]
+    sums[4 * c + 1] += P[3 * i + 1]
+    sums[4 * c + 2] += P[3 * i + 2]
+    sums[4 * c + 3]++
+  }
+  const m = sums.length / 4
+  const out = new Float32Array(m * 3)
+  for (let c = 0; c < m; c++) for (let a = 0; a < 3; a++) out[3 * c + a] = sums[4 * c + a] / sums[4 * c + 3]
+  return { positions: out, count: m }
+}
+
+/** The cell size that thins these points to about `target`. */
+export function voxelFor(P, n, target) {
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < n; i++) {
+    for (let a = 0; a < 3; a++) {
+      lo[a] = Math.min(lo[a], P[3 * i + a])
+      hi[a] = Math.max(hi[a], P[3 * i + a])
+    }
+  }
+  let size = Math.max(1e-3, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 80)
+  for (let k = 0; k < 4; k++) {
+    const m = voxelDown(P, n, size).count
+    if (Math.abs(m - target) < 0.15 * target) break
+    size *= Math.sqrt(m / target)
+  }
+  return size
+}
+
+/** Normals turned to face away from the points' middle: the same way on two scans of one part. */
+/**
+ * Normals turned to face out of the part, the same way all over (Hoppe, 1992): from the point furthest from the
+ * middle, whose outside is plain, each neighbour turned to agree with the one it is reached from, the flattest joins
+ * first (a tree over the neighbours, Prim's), so a sharp edge is crossed last. Each piece apart is begun the same way.
+ */
+export function orient(P, N, n, grid, k = 8) {
+  const c = [0, 0, 0]
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) c[a] += P[3 * i + a] / n
+  const done = new Uint8Array(n)
+  const idx = new Int32Array(k)
+  const d2 = new Float64Array(k)
+  // A binary heap of [cost, from, to].
+  const heap = []
+  const push = (e) => {
+    heap.push(e)
+    let i = heap.length - 1
+    while (i > 0) {
+      const p = (i - 1) >> 1
+      if (heap[p][0] <= heap[i][0]) break
+      ;[heap[p], heap[i]] = [heap[i], heap[p]]
+      i = p
+    }
+  }
+  const pop = () => {
+    const top = heap[0]
+    const last = heap.pop()
+    if (heap.length) {
+      heap[0] = last
+      let i = 0
+      for (;;) {
+        const l = 2 * i + 1
+        const r = l + 1
+        let m = i
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r
+        if (m === i) break
+        ;[heap[m], heap[i]] = [heap[i], heap[m]]
+        i = m
+      }
+    }
+    return top
+  }
+  const visit = (i) => {
+    done[i] = 1
+    const m = grid.knn(i, k, idx, d2)
+    for (let a = 0; a < m; a++) {
+      const j = idx[a]
+      if (done[j]) continue
+      const dot = N[3 * i] * N[3 * j] + N[3 * i + 1] * N[3 * j + 1] + N[3 * i + 2] * N[3 * j + 2]
+      push([1 - Math.abs(dot), i, j])
+    }
+  }
+  let left = n
+  while (left > 0) {
+    // The seed: the furthest from the middle of those not reached, its normal turned away from the middle.
+    let seed = -1
+    let far = -1
+    for (let i = 0; i < n; i++) {
+      if (done[i]) continue
+      const d = (P[3 * i] - c[0]) ** 2 + (P[3 * i + 1] - c[1]) ** 2 + (P[3 * i + 2] - c[2]) ** 2
+      if (d > far) {
+        far = d
+        seed = i
+      }
+    }
+    const out = (P[3 * seed] - c[0]) * N[3 * seed] + (P[3 * seed + 1] - c[1]) * N[3 * seed + 1] + (P[3 * seed + 2] - c[2]) * N[3 * seed + 2]
+    if (out < 0) for (let a = 0; a < 3; a++) N[3 * seed + a] = -N[3 * seed + a]
+    visit(seed)
+    left--
+    while (heap.length) {
+      const [, i, j] = pop()
+      if (done[j]) continue
+      const dot = N[3 * i] * N[3 * j] + N[3 * i + 1] * N[3 * j + 1] + N[3 * i + 2] * N[3 * j + 2]
+      if (dot < 0) for (let a = 0; a < 3; a++) N[3 * j + a] = -N[3 * j + a]
+      visit(j)
+      left--
+    }
+  }
+}
+
+/**
+ * The points at or near a scan's open edge (where it stops: the side never scanned, a hole's rim): 1 for each. A point
+ * on an edge has its neighbours all to one side: seen round it in its tangent plane, they leave a gap wider than a
+ * right angle (as PCL's boundary estimation does).
+ */
+export function nearEdges(P, N, n, grid, r) {
+  const edge = new Uint8Array(n)
+  const ang = []
+  for (let i = 0; i < n; i++) {
+    const nx = N[3 * i]
+    const ny = N[3 * i + 1]
+    const nz = N[3 * i + 2]
+    // A basis of the tangent plane: u across the normal, w = n × u.
+    let ux = Math.abs(nx) < 0.9 ? 0 : -nz
+    let uy = Math.abs(nx) < 0.9 ? -nz : 0
+    let uz = Math.abs(nx) < 0.9 ? ny : nx
+    const ul = Math.hypot(ux, uy, uz) || 1
+    ux /= ul
+    uy /= ul
+    uz /= ul
+    const wx = ny * uz - nz * uy
+    const wy = nz * ux - nx * uz
+    const wz = nx * uy - ny * ux
+    ang.length = 0
+    grid.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], r, (j) => {
+      if (j === i) return
+      const dx = P[3 * j] - P[3 * i]
+      const dy = P[3 * j + 1] - P[3 * i + 1]
+      const dz = P[3 * j + 2] - P[3 * i + 2]
+      ang.push(Math.atan2(dx * wx + dy * wy + dz * wz, dx * ux + dy * uy + dz * uz))
+    })
+    if (ang.length < 4) {
+      edge[i] = 1
+      continue
+    }
+    ang.sort((a, b) => a - b)
+    let gap = ang[0] + 2 * Math.PI - ang[ang.length - 1]
+    for (let k = 1; k < ang.length; k++) gap = Math.max(gap, ang[k] - ang[k - 1])
+    if (gap > Math.PI / 2) edge[i] = 1
+  }
+  // Grown by a cell or two: what lies next to an edge is near it.
+  const near = edge.slice()
+  for (let i = 0; i < n; i++) {
+    if (!edge[i]) continue
+    grid.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], r, (j) => {
+      near[j] = 1
+    })
+  }
+  return near
+}
+
+/**
+ * How much of a scan, placed by T, contradicts the other: lies near its surface but off it, across it — inside the
+ * part, or out in front of it, where the other looked and saw nothing — away from its open edges, beyond which nothing
+ * was seen either way. A placement that passes a scan through the part (one side turned onto the other) or stands
+ * it in the air beside it puts points there; the true one does not.
+ */
+export function intrusion(src, T, dst, gate, reach, step = 1) {
+  const S = src.vox
+  const D = dst.vox
+  const d = [0]
+  let inside = 0
+  let seen = 0
+  for (let i = 0; i < S.n; i += step) {
+    seen++
+    const [x, y, z] = applyTo(T, S.P[3 * i], S.P[3 * i + 1], S.P[3 * i + 2])
+    const j = nearest(dst.coarse, x, y, z, reach, d)
+    if (j < 0 || D.edge[j] || d[0] <= gate * gate) continue
+    // Off its surface across it — inside the part, or out in front where it looked and saw nothing — not beside it.
+    const off = (x - D.P[3 * j]) * D.N[3 * j] + (y - D.P[3 * j + 1]) * D.N[3 * j + 1] + (z - D.P[3 * j + 2]) * D.N[3 * j + 2]
+    if (Math.abs(off) > gate && off * off > 0.5 * d[0]) inside++
+  }
+  return seen ? inside / seen : 0
+}
+
+const BINS = 11
+const DIM = 3 * BINS
+
+/**
+ * Each point's FPFH (Rusu, 2009): how the surface turns between it and its neighbours within radius, as three
+ * histograms of 11 — the same at the same place of two scans, whatever their poses. Returns { F (33 a point), ok (1
+ * where it had neighbours enough) }.
+ */
+export function describe(P, N, n, grid, radius) {
+  const spf = new Float32Array(n * DIM)
+  const nbr = new Array(n)
+  const ok = new Uint8Array(n)
+  const h = new Float32Array(DIM)
+  for (let i = 0; i < n; i++) {
+    const px = P[3 * i]
+    const py = P[3 * i + 1]
+    const pz = P[3 * i + 2]
+    const ux = N[3 * i]
+    const uy = N[3 * i + 1]
+    const uz = N[3 * i + 2]
+    const list = []
+    h.fill(0)
+    let m = 0
+    grid.near(px, py, pz, radius, (j, d2) => {
+      if (j === i || d2 < 1e-12) return
+      list.push(j, Math.sqrt(d2))
+      const d = Math.sqrt(d2)
+      const dx = (P[3 * j] - px) / d
+      const dy = (P[3 * j + 1] - py) / d
+      const dz = (P[3 * j + 2] - pz) / d
+      // The Darboux frame: u the normal here, v across to the neighbour, w the third.
+      let vx = uy * dz - uz * dy
+      let vy = uz * dx - ux * dz
+      let vz = ux * dy - uy * dx
+      const vl = Math.hypot(vx, vy, vz)
+      if (vl < 1e-9) return
+      vx /= vl
+      vy /= vl
+      vz /= vl
+      const wx = uy * vz - uz * vy
+      const wy = uz * vx - ux * vz
+      const wz = ux * vy - uy * vx
+      const nx = N[3 * j]
+      const ny = N[3 * j + 1]
+      const nz = N[3 * j + 2]
+      const alpha = vx * nx + vy * ny + vz * nz
+      const phi = ux * dx + uy * dy + uz * dz
+      const theta = Math.atan2(wx * nx + wy * ny + wz * nz, ux * nx + uy * ny + uz * nz)
+      h[Math.min(BINS - 1, Math.max(0, Math.floor(((alpha + 1) / 2) * BINS)))]++
+      h[BINS + Math.min(BINS - 1, Math.max(0, Math.floor(((phi + 1) / 2) * BINS)))]++
+      h[2 * BINS + Math.min(BINS - 1, Math.max(0, Math.floor(((theta + Math.PI) / (2 * Math.PI)) * BINS)))]++
+      m++
+    })
+    nbr[i] = list
+    if (m >= 5) {
+      ok[i] = 1
+      for (let k = 0; k < DIM; k++) spf[i * DIM + k] = (h[k] * 100) / m
+    }
+  }
+  const F = new Float32Array(n * DIM)
+  for (let i = 0; i < n; i++) {
+    if (!ok[i]) continue
+    const list = nbr[i]
+    let wsum = 0
+    for (let k = 0; k < DIM; k++) h[k] = 0
+    for (let a = 0; a < list.length; a += 2) {
+      const j = list[a]
+      if (!ok[j]) continue
+      const w = radius / Math.max(list[a + 1], 1e-6) / 4
+      wsum += 1
+      for (let k = 0; k < DIM; k++) h[k] += w * spf[j * DIM + k]
+    }
+    for (let k = 0; k < DIM; k++) h[k] = spf[i * DIM + k] + (wsum ? h[k] / wsum : 0)
+    // Each of the three histograms summing to 100 again.
+    for (let b = 0; b < 3; b++) {
+      let s = 0
+      for (let k = 0; k < BINS; k++) s += h[b * BINS + k]
+      for (let k = 0; k < BINS; k++) F[i * DIM + b * BINS + k] = s > 0 ? (h[b * BINS + k] * 100) / s : 0
+    }
+  }
+  return { F, ok }
+}
+
+/**
+ * A scan made ready to be fitted: its points thinned to cells of v mm, with normals and descriptions (vox), and an
+ * even sample of at most `dense` of them as they are, with normals, for the last fine fit. P: its points, an even
+ * sample first (store.js), in the frame it stands in now.
+ */
+export function prepareScan(P, n, v, { dense = 40000 } = {}) {
+  const vox = voxelDown(P, n, v)
+  const vg = new Grid(vox.positions, vox.count, 2 * v)
+  const vf = localFits(vox, vg, 12)
+  orient(vox.positions, vf.normals, vox.count, vg)
+  const edge = nearEdges(vox.positions, vf.normals, vox.count, vg, 2.5 * v)
+  // A coarser grid for the wide searches (describing, and what passes inside): fewer cells to read.
+  const coarse = new Grid(vox.positions, vox.count, 5 * v)
+  const { F, ok } = describe(vox.positions, vf.normals, vox.count, coarse, 5 * v)
+  const dn = Math.min(n, dense)
+  const DP = Float32Array.from(P.subarray(0, dn * 3))
+  const ds = spacingOf(DP, dn) || v
+  const dg = new Grid(DP, dn, Math.max(2 * ds, 1e-4))
+  const df = localFits({ positions: DP, count: dn }, dg, 12)
+  return { vox: { P: vox.positions, N: vf.normals, n: vox.count, F, ok, edge }, grid: vg, coarse, dense: { P: DP, N: df.normals, n: dn, spacing: ds }, v }
+}
+
+// ---------------------------------------------------------------- fitting two scans
+
+/** The nearest of a grid's points to (x, y, z) within r: its index, or −1; its distance² in out[0]. */
+function nearest(grid, x, y, z, r, out) {
+  let best = -1
+  let bd = r * r
+  grid.near(x, y, z, r, (j, d2) => {
+    if (d2 < bd) {
+      bd = d2
+      best = j
+    }
+  })
+  out[0] = bd
+  return best
+}
+
+/** For each of A's points `from`, the nearest description among B's points `among`: a map from A's point to B's. */
+function nearestOf(FA, from, FB, among) {
+  const out = new Map()
+  for (const i of from) {
+    let best = -1
+    let bd = Infinity
+    const oi = i * DIM
+    for (const j of among) {
+      const oj = j * DIM
+      let d = 0
+      for (let k = 0; k < DIM && d < bd; k++) {
+        const e = FA[oi + k] - FB[oj + k]
+        d += e * e
+      }
+      if (d < bd) {
+        bd = d
+        best = j
+      }
+    }
+    if (best >= 0) out.set(i, best)
+  }
+  return out
+}
+
+/**
+ * The points worth matching: of those described, the share `keep` whose descriptions stand furthest from the scan's
+ * usual one — edges, holes, corners — and not the flats, all alike, which only match by chance. At most max, evenly.
+ */
+function distinctive(F, ok, n, keep, max, rand) {
+  const mean = new Float64Array(DIM)
+  let m = 0
+  for (let i = 0; i < n; i++) {
+    if (!ok[i]) continue
+    m++
+    for (let k = 0; k < DIM; k++) mean[k] += F[i * DIM + k]
+  }
+  if (!m) return []
+  for (let k = 0; k < DIM; k++) mean[k] /= m
+  const d = []
+  for (let i = 0; i < n; i++) {
+    if (!ok[i]) continue
+    let s = 0
+    for (let k = 0; k < DIM; k++) s += (F[i * DIM + k] - mean[k]) ** 2
+    d.push([s, i])
+  }
+  d.sort((a, b) => b[0] - a[0])
+  const top = d.slice(0, Math.max(50, Math.ceil(keep * d.length))).map((x) => x[1])
+  const mask = new Uint8Array(n)
+  for (const i of top) mask[i] = 1
+  return someOf(mask, n, max, rand)
+}
+
+/** Up to `max` of the indices where ok is set, evenly. */
+function someOf(ok, n, max, rand) {
+  const all = []
+  for (let i = 0; i < n; i++) if (ok[i]) all.push(i)
+  if (all.length <= max) return all
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    ;[all[i], all[j]] = [all[j], all[i]]
+  }
+  return all.slice(0, max)
+}
+
+/**
+ * How much of the points (posed by T; every step-th) lie within gate of the grid's, and their RMS distance — to the
+ * plane where normals are given — over the nearest 90 % of them: a sharp edge's few stragglers left out.
+ */
+export function measure(P, n, T, Q, NQ, grid, gate, step = 1) {
+  const d = [0]
+  let seen = 0
+  const r2 = []
+  for (let i = 0; i < n; i += step) {
+    seen++
+    const [x, y, z] = applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2])
+    const j = nearest(grid, x, y, z, gate, d)
+    if (j < 0) continue
+    if (NQ) {
+      const r = (x - Q[3 * j]) * NQ[3 * j] + (y - Q[3 * j + 1]) * NQ[3 * j + 1] + (z - Q[3 * j + 2]) * NQ[3 * j + 2]
+      r2.push(r * r)
+    } else r2.push(d[0])
+  }
+  const on = r2.length
+  if (!on) return { overlap: 0, rms: Infinity, on }
+  r2.sort((a, b) => a - b)
+  const m = Math.max(1, Math.ceil(0.9 * on))
+  let s = 0
+  for (let k = 0; k < m; k++) s += r2[k]
+  return { overlap: on / seen, rms: Math.sqrt(s / m), on }
+}
+
+/** A 6 × 6 system solved (Gauss, partial pivoting): x, or null where it has no answer. */
+function solve6(A, b) {
+  const M = A.map((row, i) => [...row, b[i]])
+  for (let c = 0; c < 6; c++) {
+    let p = c
+    for (let r = c + 1; r < 6; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r
+    if (Math.abs(M[p][c]) < 1e-18) return null
+    ;[M[c], M[p]] = [M[p], M[c]]
+    for (let r = c + 1; r < 6; r++) {
+      const f = M[r][c] / M[c][c]
+      for (let k = c; k < 7; k++) M[r][k] -= f * M[c][k]
+    }
+  }
+  const x = new Array(6).fill(0)
+  for (let r = 5; r >= 0; r--) {
+    let s = M[r][6]
+    for (let k = r + 1; k < 6; k++) s -= M[r][k] * x[k]
+    x[r] = s / M[r][r]
+  }
+  return x
+}
+
+/**
+ * The fine fit (ICP, point to plane): P (n points) moved from T0 onto the grid's points Q, with normals NQ, at each
+ * gate in turn (how far a point may lie from its match, mm, shrinking). Returns { T, overlap, rms } at the last gate.
+ */
+export function icp(P, n, T0, Q, NQ, grid, gates, { iters = 15 } = {}) {
+  let T = T0.slice()
+  const d = [0]
+  for (const gate of gates) {
+    for (let it = 0; it < iters; it++) {
+      const A = Array.from({ length: 6 }, () => new Array(6).fill(0))
+      const b = new Array(6).fill(0)
+      // About the moving points' middle, for a system that is well put.
+      const c = [0, 0, 0]
+      const X = new Float64Array(n * 3)
+      for (let i = 0; i < n; i++) {
+        const p = applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2])
+        X[3 * i] = p[0]
+        X[3 * i + 1] = p[1]
+        X[3 * i + 2] = p[2]
+        c[0] += p[0] / n
+        c[1] += p[1] / n
+        c[2] += p[2] / n
+      }
+      let m = 0
+      const huber = gate / 3
+      for (let i = 0; i < n; i++) {
+        const x = X[3 * i]
+        const y = X[3 * i + 1]
+        const z = X[3 * i + 2]
+        const j = nearest(grid, x, y, z, gate, d)
+        if (j < 0) continue
+        const nx = NQ[3 * j]
+        const ny = NQ[3 * j + 1]
+        const nz = NQ[3 * j + 2]
+        const r = (x - Q[3 * j]) * nx + (y - Q[3 * j + 1]) * ny + (z - Q[3 * j + 2]) * nz
+        const w = Math.abs(r) <= huber ? 1 : huber / Math.abs(r)
+        const px = x - c[0]
+        const py = y - c[1]
+        const pz = z - c[2]
+        const J = [py * nz - pz * ny, pz * nx - px * nz, px * ny - py * nx, nx, ny, nz]
+        for (let a = 0; a < 6; a++) {
+          b[a] -= w * J[a] * r
+          for (let e = a; e < 6; e++) A[a][e] += w * J[a] * J[e]
+        }
+        m++
+      }
+      if (m < 12) break
+      let tr = 0
+      for (let a = 0; a < 6; a++) {
+        for (let e = 0; e < a; e++) A[a][e] = A[e][a]
+        tr += A[a][a]
+      }
+      // A little damping, so a surface that can slide along itself (a flat, a cylinder) is not thrown far.
+      for (let a = 0; a < 6; a++) A[a][a] += 1e-6 * tr + 1e-9
+      const x = solve6(A, b)
+      if (!x) break
+      const R = rodrigues(x.slice(0, 3))
+      const t = [0, 1, 2].map((r) => c[r] + x[3 + r] - (R[3 * r] * c[0] + R[3 * r + 1] * c[1] + R[3 * r + 2] * c[2]))
+      T = compose(poseFrom(R, t), T)
+      if (Math.hypot(x[0], x[1], x[2]) < 1e-7 && Math.hypot(x[3], x[4], x[5]) < 1e-5 * gate) break
+    }
+  }
+  return { T, ...measure(P, n, T, Q, NQ, grid, gates.at(-1)) }
+}
+
+/** Every rough fit the matches agree on (RANSAC): [{ T, votes }], most votes first, those alike merged. */
+function roughFits(A, B, pairs, v, rand, { tries = 200000, keep = 24, sure = [] } = {}) {
+  const C = pairs.length
+  if (C < 3) return []
+  const tol = 2 * v
+  const found = []
+  const a3 = new Float64Array(9)
+  const b3 = new Float64Array(9)
+  const dist = (P, i, j) => Math.hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1], P[3 * i + 2] - P[3 * j + 2])
+  let tested = 0
+  for (let it = 0; it < tries && tested < 12000; it++) {
+    // Half the draws from the mutual matches alone, where there are enough of them.
+    const pickOne = sure.length >= 10 && it % 2 ? () => sure[Math.floor(rand() * sure.length)] : () => Math.floor(rand() * C)
+    const s = [pickOne(), pickOne(), pickOne()]
+    if (s[0] === s[1] || s[1] === s[2] || s[0] === s[2]) continue
+    let fine = true
+    for (const [x, y] of [[0, 1], [1, 2], [0, 2]]) {
+      const da = dist(A, pairs[s[x]][0], pairs[s[y]][0])
+      const db = dist(B, pairs[s[x]][1], pairs[s[y]][1])
+      if (da < 4 * v || db < 4 * v || Math.min(da, db) / Math.max(da, db) < 0.9) {
+        fine = false
+        break
+      }
+    }
+    if (!fine) continue
+    for (let k = 0; k < 3; k++) {
+      for (let a = 0; a < 3; a++) {
+        a3[3 * k + a] = A[3 * pairs[s[k]][0] + a]
+        b3[3 * k + a] = B[3 * pairs[s[k]][1] + a]
+      }
+    }
+    const T = fitPairs(a3, b3, 3)
+    tested++
+    let votes = 0
+    for (let c = 0; c < C; c++) {
+      const [ia, ib] = pairs[c]
+      const p = applyTo(T, A[3 * ia], A[3 * ia + 1], A[3 * ia + 2])
+      if (Math.abs(p[0] - B[3 * ib]) < tol && Math.abs(p[1] - B[3 * ib + 1]) < tol && Math.abs(p[2] - B[3 * ib + 2]) < tol) votes++
+    }
+    if (votes < 4) continue
+    found.push({ T, votes })
+  }
+  found.sort((x, y) => y.votes - x.votes)
+  // Those alike (the same fit found again) counted once.
+  const kept = []
+  for (const f of found) {
+    if (kept.length >= keep * 2) break
+    if (kept.some((k) => apart(k.T, f.T, A, Math.min(A.length / 3, 2000)) < 2 * v)) continue
+    kept.push(f)
+  }
+  return kept
+}
+
+/**
+ * One scan (src) fitted onto another (dst), both as prepareScan made them, in the frames they stand in: { T (src
+ * into dst's frame), overlap (share of src on dst), rms (mm), ambiguous, second (the other fit's overlap) }, or
+ * null where nothing fitted.
+ */
+export function fitTwo(src, dst, { seed = 1 } = {}) {
+  const v = src.v
+  const rand = rng(seed)
+  const S = src.vox
+  const D = dst.vox
+  // The distinctive points of each matched both ways; those that find each other (mutual) the surer.
+  const ks = distinctive(S.F, S.ok, S.n, 0.4, 2000, rand)
+  const kd = distinctive(D.F, D.ok, D.n, 0.4, 2000, rand)
+  const fwd = nearestOf(S.F, ks, D.F, kd)
+  const back = nearestOf(D.F, kd, S.F, ks)
+  const pairs = []
+  const sure = []
+  for (const [i, j] of fwd) {
+    if (back.get(j) === i) sure.push(pairs.length)
+    pairs.push([i, j])
+  }
+  for (const [j, i] of back) if (fwd.get(i) !== j) pairs.push([i, j])
+  const rough = roughFits(S.P, D.P, pairs, v, rand, { sure })
+  if (!rough.length) return null
+  const dgrid = dst.grid
+  // The rough fits judged by how much of the scan they lay on the other, less what they pass through it; the best
+  // few, told apart, made fine.
+  const scored = rough
+    .map((r) => {
+      // On a tenth of its points: enough to rank them.
+      const step = Math.max(1, Math.floor(S.n / 1000))
+      const m = measure(S.P, S.n, r.T, D.P, null, dgrid, 2 * v, step)
+      return { ...r, ...m, score: scoreOf(m.overlap, intrusion(src, r.T, dst, 2 * v, 4 * v, step)) }
+    })
+    .sort((x, y) => y.score - x.score)
+  const tried = []
+  for (const r of scored) {
+    if (tried.length >= 8) break
+    if (tried.some((t) => apart(t.start, r.T, S.P, S.n) < 3 * v)) continue
+    tried.push({ start: r.T })
+  }
+  const sample = (max) => {
+    const sub = someOf(new Uint8Array(S.n).fill(1), S.n, max, rand)
+    const SP = new Float32Array(sub.length * 3)
+    sub.forEach((i, j) => SP.set(S.P.subarray(3 * i, 3 * i + 3), 3 * j))
+    return [SP, sub.length]
+  }
+  const judge = (T) => {
+    const m = measure(S.P, S.n, T, D.P, D.N, dgrid, 1.5 * v)
+    const inside = intrusion(src, T, dst, 1.5 * v, 6 * v)
+    return { T, ...m, inside, score: scoreOf(m.overlap, inside) }
+  }
+  // A short fine fit on each, on a thousand points; then a full one on the best three told apart.
+  const [few, nf] = sample(1000)
+  const short = tried.map((t) => judge(icp(few, nf, t.start, D.P, D.N, dgrid, [6 * v, 3 * v, 1.5 * v], { iters: 8 }).T)).sort((x, y) => y.score - x.score)
+  const [more, nm] = sample(3000)
+  const picked = []
+  for (const f of short) {
+    if (picked.length >= 3) break
+    if (picked.some((p) => apart(p.T, f.T, S.P, S.n) < 2 * v)) continue
+    picked.push(f)
+  }
+  const fine = picked.map((f) => judge(icp(more, nm, f.T, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10 }).T)).sort((x, y) => y.score - x.score || x.rms - y.rms)
+  const best = fine[0]
+  // Another fit, elsewhere, nearly as good: a part that looks the same turned (a symmetric one).
+  const other = fine.slice(1).find((f) => apart(f.T, best.T, S.P, S.n) > 5 * v)
+  const second = other ? other.score : 0
+  return {
+    T: best.T,
+    overlap: best.overlap,
+    rms: best.rms,
+    inside: best.inside,
+    ambiguous: Boolean(other && other.score >= AMBIGUOUS * best.score && other.inside <= MAX_INSIDE && other.rms <= 1.5 * best.rms),
+    second,
+  }
+}
+
+/** A fit's worth: the share of a scan it lays on the other, less twenty times the share it passes inside it. */
+const scoreOf = (overlap, inside) => overlap - 20 * inside
+
+// ---------------------------------------------------------------- several scans
+
+/** Points (and normals) of several scans, each posed: one cloud and its grid. */
+function joined(list, gate, which = 'dense') {
+  const n = list.reduce((s, x) => s + x.scan[which].n, 0)
+  const P = new Float32Array(n * 3)
+  const N = new Float32Array(n * 3)
+  let o = 0
+  for (const { scan, T } of list) {
+    const d = scan[which]
+    const p = posed(d.P, d.n, T, d.N)
+    P.set(p.positions, o)
+    N.set(p.normals, o)
+    o += d.n * 3
+  }
+  return { P, N, n, grid: new Grid(P, n, Math.max(gate, 1e-4)) }
+}
+
+/**
+ * Several scans fitted together (K25). scans: as prepareScan made them, each in the frame it stands in now; fixed:
+ * the indices held still (the largest where none). Returns one entry a scan: { T (the move from where it stands),
+ * placed, fixed, from (the index it was first placed on), overlap (its share on the others), rms, ambiguous, why }.
+ */
+export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
+  const n = scans.length
+  if (!fixed.length) {
+    let big = 0
+    for (let i = 1; i < n; i++) if (scans[i].dense.n > scans[big].dense.n) big = i
+    fixed = [big]
+  }
+  const held = new Set(fixed)
+  const edges = []
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (held.has(i) && held.has(j)) continue
+      const t0 = Date.now()
+      const f = fitTwo(scans[i], scans[j], { seed: 1 + i * 64 + j })
+      if (f) edges.push({ i, j, ...f })
+      log(`Scans ${i + 1} and ${j + 1}: ${f ? `${Math.round(f.overlap * 100)} % in common at ${f.rms.toFixed(3)} mm${f.inside > MAX_INSIDE ? `, but ${Math.round(f.inside * 100)} % of one passes inside the other` : ''}${f.ambiguous ? ', but another fit is nearly as good' : ''}` : 'nothing in common found'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+    }
+  }
+  // From those held still, along the pairs that share most: each scan placed once, on one already placed.
+  const out = scans.map((_, i) => ({ T: [...IDENTITY], placed: held.has(i), fixed: held.has(i), from: null, overlap: 0, rms: null, ambiguous: false, why: null }))
+  for (;;) {
+    let best = null
+    for (const e of edges) {
+      const fwd = out[e.j].placed && !out[e.i].placed
+      const back = out[e.i].placed && !out[e.j].placed
+      if (!fwd && !back) continue
+      if (e.ambiguous || e.overlap < MIN_OVERLAP || e.inside > MAX_INSIDE) continue
+      if (!best || e.overlap > best.e.overlap) best = { e, fwd }
+    }
+    if (!best) break
+    const { e, fwd } = best
+    if (fwd) out[e.i] = { ...out[e.i], T: compose(out[e.j].T, e.T), placed: true, from: e.j }
+    else out[e.j] = { ...out[e.j], T: compose(out[e.i].T, invert(e.T)), placed: true, from: e.i }
+  }
+  for (let i = 0; i < n; i++) {
+    if (out[i].placed) continue
+    const near = edges.filter((e) => (e.i === i && out[e.j].placed) || (e.j === i && out[e.i].placed))
+    out[i].ambiguous = near.some((e) => e.ambiguous && e.overlap >= MIN_OVERLAP)
+    // Why: another fit as good (a symmetric part); the best fit passing through the other or standing off it; or too
+    // little in common.
+    out[i].why = out[i].ambiguous ? 'ambiguous' : near.some((e) => e.overlap >= MIN_OVERLAP && e.inside > MAX_INSIDE) ? 'conflict' : 'little'
+  }
+  // Each placed scan fitted again to all the others placed, a few rounds, the error spread over them.
+  const moving = out.map((o, i) => i).filter((i) => out[i].placed && !out[i].fixed)
+  const v = scans[0].v
+  for (const [which, rounds] of [['vox', 2], ['dense', 2]]) {
+    for (let round = 0; round < rounds; round++) {
+      for (const i of moving) {
+        const others = out.map((o, k) => ({ scan: scans[k], T: o.T, k })).filter((x) => x.k !== i && out[x.k].placed)
+        if (!others.length) continue
+        const s = scans[i][which]
+        const gate = which === 'vox' ? 2 * v : Math.max(4 * scans[i].dense.spacing, 0.5 * v)
+        const u = joined(others, gate, which)
+        const gates = which === 'vox' ? [2 * v, 1.5 * v, v] : [gate, gate / 2]
+        const f = icp(s.P, s.n, out[i].T, u.P, u.N, u.grid, gates, { iters: 10 })
+        out[i].T = f.T
+      }
+    }
+  }
+  // How each sits on the others, on its dense points.
+  for (let i = 0; i < n; i++) {
+    if (!out[i].placed) continue
+    const others = out.map((o, k) => ({ scan: scans[k], T: o.T, k })).filter((x) => x.k !== i && out[x.k].placed)
+    if (!others.length) continue
+    const gate = Math.max(3 * scans[i].dense.spacing, 0.3 * v)
+    const u = joined(others, gate)
+    const d = scans[i].dense
+    const m = measure(d.P, d.n, out[i].T, u.P, u.N, u.grid, gate)
+    out[i].overlap = m.overlap
+    out[i].rms = Number.isFinite(m.rms) ? m.rms : null
+  }
+  return out
+}
+
+/**
+ * The fine fit alone, from a pose given (after three points, K26): the scan's dense points onto the others'. Returns
+ * { T, overlap, rms }.
+ */
+export function fitOnto(scan, T0, others, { start = null } = {}) {
+  const gate = Math.max(4 * scan.dense.spacing, start ?? 0)
+  const u = joined(others, gate)
+  const d = scan.dense
+  return icp(d.P, d.n, T0, u.P, u.N, u.grid, [gate, gate / 2, gate / 4].filter((g) => g >= 2 * scan.dense.spacing), { iters: 15 })
+}
+
+// ---------------------------------------------------------------- marker dots
+
+/**
+ * Marker alignment (K27): dots' centres on one scan (A) matched to dots on another (B) by the distances among them, as
+ * a scanner's tracking does. Returns { T (A into B's frame), matched (dots on both), rms, ambiguous } or null where
+ * fewer than three match.
+ */
+export function fitDots(A, B, { tol = 0.4 } = {}) {
+  const na = A.length
+  const nb = B.length
+  if (na < 3 || nb < 3) return null
+  const d = (P, i, j) => Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1], P[i][2] - P[j][2])
+  const tolOf = (x) => Math.max(tol, 0.003 * x)
+  const bp = []
+  for (let i = 0; i < nb; i++) for (let j = 0; j < nb; j++) if (i !== j) bp.push([d(B, i, j), i, j])
+  bp.sort((x, y) => x[0] - y[0])
+  const lower = (x) => {
+    let lo = 0
+    let hi = bp.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (bp[mid][0] < x) lo = mid + 1
+      else hi = mid
+    }
+    return lo
+  }
+  const score = (T) => {
+    const pa = []
+    const pb = []
+    let s = 0
+    for (let i = 0; i < na; i++) {
+      const p = applyTo(T, ...A[i])
+      let best = -1
+      let bd = Infinity
+      for (let j = 0; j < nb; j++) {
+        const e = Math.hypot(p[0] - B[j][0], p[1] - B[j][1], p[2] - B[j][2])
+        if (e < bd) {
+          bd = e
+          best = j
+        }
+      }
+      if (bd < 2 * tol) {
+        pa.push(A[i])
+        pb.push(B[best])
+        s += bd * bd
+      }
+    }
+    return { matched: pa.length, pa, pb, rms: pa.length ? Math.sqrt(s / pa.length) : Infinity }
+  }
+  const hits = []
+  for (let i = 0; i < na; i++) {
+    for (let j = i + 1; j < na; j++) {
+      const dij = d(A, i, j)
+      if (dij < 8) continue
+      for (let at = lower(dij - tolOf(dij)); at < bp.length && bp[at][0] <= dij + tolOf(dij); at++) {
+        const [, bi, bj] = bp[at]
+        for (let k = 0; k < na; k++) {
+          if (k === i || k === j) continue
+          const dik = d(A, i, k)
+          const djk = d(A, j, k)
+          for (let bk = 0; bk < nb; bk++) {
+            if (bk === bi || bk === bj) continue
+            if (Math.abs(d(B, bi, bk) - dik) > tolOf(dik) || Math.abs(d(B, bj, bk) - djk) > tolOf(djk)) continue
+            const tri = pairsPoseQuiet([A[i], A[j], A[k]], [B[bi], B[bj], B[bk]])
+            if (!tri) continue
+            const s = score(tri)
+            if (s.matched >= 3) hits.push({ T: tri, ...s })
+          }
+        }
+      }
+      if (hits.length > 400) break
+    }
+    if (hits.length > 400) break
+  }
+  if (!hits.length) return null
+  hits.sort((x, y) => y.matched - x.matched || x.rms - y.rms)
+  const best = hits[0]
+  // Fitted again on every dot that matched.
+  const T = fitPairs(Float64Array.from(best.pa.flat()), Float64Array.from(best.pb.flat()), best.pa.length)
+  const s = score(T)
+  const other = hits.find((h) => h.matched >= best.matched && apartDots(h.T, best.T, A) > 2)
+  return { T, matched: s.matched, rms: s.rms, ambiguous: Boolean(other) }
+}
+
+function pairsPoseQuiet(a, b) {
+  try {
+    return pairsPose(a, b).pose
+  } catch {
+    return null
+  }
+}
+
+function apartDots(a, b, A) {
+  let s = 0
+  for (const p of A) {
+    const x = applyTo(a, ...p)
+    const y = applyTo(b, ...p)
+    s += Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2])
+  }
+  return s / A.length
+}

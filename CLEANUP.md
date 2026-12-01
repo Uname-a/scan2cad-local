@@ -438,32 +438,95 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   with its own pose, colour, show or hide, and a lock. A pose can be copied,
   saved, and used again on a finer export of the same scan. Revopoint's forum
   calls a kept alignment one of its most requested features.
+  **Done (1 December), but for meshes kept as meshes:**
+  - Each scan has a pose, a colour, show or hide, and a lock. A pose can be
+    copied and pasted (Engineer).
+  - Kept lists hold the poses by the scans' file names, so a list used on
+    another export of the same scans places them again. A file read again
+    under the same name keeps its pose.
+  - A mesh is still read as its vertices, as in phase 0.
 - **K25 · Automatic alignment · Both · L · P1.** A rough fit by shape, then a
   fine fit, on all the scans together with the error spread over them, not
   pair by pair. It reports overlap, the fit's error and whether the answer is
   ambiguous (a symmetric part), and refuses rather than guess. Revo Scan
   takes up to 9 scans and needs 10 % overlap; match both.
+  **Done (1 December), not yet measured on real scans:**
+  - **The rough fit:** each scan thinned to about 8,000 points (5,000 past
+    four scans) and described (FPFH). The distinctive points are matched
+    both ways and fitted by RANSAC.
+  - **Each fit judged** by how much of the scan lies on the other, less 20
+    times the share that contradicts it: inside the other's solid, or out in
+    front of its surface where it looked and saw nothing, away from its open
+    edges.
+  - **Then the fine fit** (ICP, point to plane). The scans are joined from
+    the locked ones along the pairs that share most, then each is fitted
+    again to all the others, so the error is spread.
+  - **Refused, with the reason:** a second fit nearly as good elsewhere (a
+    symmetric part); a best fit that contradicts the other by over 2 %;
+    under 10 % in common. There is no limit of 9 scans.
+  - **On test scans** from three and four sides: each placed within 0.03
+    mm, at 0.02 mm RMS (noise 0.02 mm), in 1–3 s a pair.
+  - **Not placed:** a plain cylinder and a plain box are refused as
+    ambiguous. So is a box turned over between two scans that share only its
+    plain sides: its edges match the turned-over way, and that fit
+    contradicts the other. Three points place it.
 - **K26 · Three-point alignment · Both · M · P1.** Two panes, numbered pairs,
   three or more, refused if they lie in a line. The preview moves from the
   third pair on, each pair shows its own error, a point can be dragged, and
   picks snap to hole centres and markers. A fine fit after it is optional.
+  **Done (1 December), but for dragging and snapping:**
+  - Side by side: the left scan is moved onto the right.
+  - Pairs are coloured in order, refused along a line. Each pair's gap is
+    shown from the third pair on.
+  - Fit closely after is optional; it is kept only where it lays more of the
+    scan on the others.
+  - Not done: a picked point cannot be dragged, and picks do not snap to
+    hole centres or markers.
 - **K27 · Marker alignment · Engineer · M · P2.** K13's dots matched between
   scans by the distances among them, automatically or by picking three marker
   pairs; a Revopoint global-marker PLY read in. Creality and Shining have
   this; Revo Scan 6 dropped it and its users miss it.
+  **Done (1 December), automatic only:** each scan's dots are found on its
+  points as read (before a step takes them away). The scans are placed one
+  by one, by the distances among the dots, with three in common at least.
+  Not done: picking three marker pairs by hand (three points does that on
+  any surface), and reading a global-marker PLY.
 - **K28 · Nudge, and the part's axes · Both · S · P2.** Arrow keys, the gizmo
   and typed values, as Revo's Transform Model. Fit a flat and make it the
   base, pick the origin: the axes check, opened to a cleanup job.
+  **Done (1 December), but for the part's axes (Engineer):** the gizmo
+  (move or turn) about the scan's middle; the arrow keys and Page Up/Down
+  (Shift ten times, Alt a tenth); a typed move and turn; Enter keeps, Esc
+  cancels. Not done: a flat made the base, and the origin picked.
 - **K29 · What you approve is what you get · Both · S · P1.** The merge uses
   the previewed pose and aligns nothing again. A colour map of the gap
   between scans, and the overlap share, live. Revo Scan's merge re-aligns on
   "Generate Model" and can come out skewed with no warning.
+  **Done (1 December):**
+  - Every alignment is a proposal, shown on the view with each scan's figures
+    or why it was not placed. Nothing changes until it is kept, in one undo.
+  - Merging and meshing use the poses kept; nothing is aligned again.
+  - **Colour by gap between scans:** each point's distance to another scan,
+    with each scan's share on the others. It is worked out again after each
+    kept change, not while dragging.
 - **K30 · Merge · Both · M · P1.** Of cleaned scans, not raw ones. Where
   scans overlap the better-seen layer is kept (K10 across scans); points
   outside the overlap are not touched. The merged cloud is a new result and
   the scans stay.
+  **Done (1 December):**
+  - **Merge the scans** is a step on the list. In cells four spacings wide,
+    where several scans hold the surface, the denser and less scattered is
+    kept.
+  - The others' points there go only where it has a point within two
+    spacings, so no gap opens. Points outside the overlap are not touched.
+  - Alignment works on the steps played without the merge.
+  - Three side scans: 154,401 points down to 60,202.
 - **K31 · Point pairs for mesh pieces · Both · S · P2.** "Scanned in pieces"
   passes K26's pairs to the engine, which already takes them.
+  **Done (1 December), in the API only:** `POST /api/jobs/{id}/pieces` takes
+  pairs for each piece, and the run passes them to Banana Scan's Merge scans
+  in place of its own search. There is no page to pick them yet. In a
+  cleanup, scans are placed by K25 and K26 instead.
 
 ### Phase 4 · AI
 

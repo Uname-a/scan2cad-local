@@ -12,6 +12,7 @@ import { pick } from './store.js'
 import { STRAY_SIGMA, overlapMask, simplifyMask, smoothPoints, strayPoints } from './filters.js'
 import { baseMask, findBase, isolationMask } from './clusters.js'
 import { DOT_SIZES, dotAt, findDotsOffBase, takeDots } from './dots.js'
+import { mergeMask } from './merge.js'
 
 /** A step's note, as the person or the AI model wrote it: at most 200 characters. */
 function noteOf(p) {
@@ -215,6 +216,17 @@ export const OPS = {
         did: { removed: r.removed, filled: r.filled, found: dots.length, taken: r.done.length, dots: taken.map((d) => ({ centre: d.centre, d: d.d, how: d.how, doubtful: Boolean(d.doubtful) })) },
       }
     },
+  },
+}
+
+// K30: scans placed on one another, the better seen kept where they overlap.
+OPS.merge = {
+  words: 'Merge the scans',
+  check: (p) => ({ cell: num(p?.cell, 0.05, 20, null, 'Cell size'), note: noteOf(p) }),
+  apply(cloud, p) {
+    const r = mergeMask(cloud, p)
+    const { cloud: out, removed } = without(cloud, r.mask)
+    return { cloud: out, did: { removed, overlapped: r.overlapped, cells: r.cells } }
   },
 }
 

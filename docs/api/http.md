@@ -361,6 +361,7 @@ in space, never point numbers.
 | `markers` | `sizes` (inner diameters, mm; 6 and 3), `find` (`shape`, `colour`, `holes`), `offset` (mm, 0.5), `fill` (true), `reject` (centres), `add` (`[{ centre, d }]`) | Marker dots found, less those near a `reject` point, plus those added, cut out and the place filled. |
 | `smooth` | `strength` (0–1, 0.5), `limit` (mm, 0.05), `keepEdges` (true) | Each point moved toward its neighbours' plane, never past `limit`. |
 | `simplify` | `method` (`uniform` \| `geometric`), `ratio` (share removed, 0.4) or `spacing` (mm) | One point a cell; `geometric` keeps twice as many where the surface bends. |
+| `merge` | `cell` (mm; four of the scans' spacings) | Scans placed on one another: in each cell where several hold the surface, the denser and less scattered kept, the others' points there taken out where it has one near enough to stand for them. Outside the overlap nothing goes. |
 
 ### `PATCH /api/jobs/{id}/clean/steps/{step}` and `DELETE /api/jobs/{id}/clean/steps/{step}`
 
@@ -439,6 +440,38 @@ was made from the points as they are) or else its cleaned points, with the
 cleanup's name, description and tolerance, and started in the queue. Answer:
 the new part. 409 when nothing has been cleaned yet.
 
+### `POST /api/jobs/{id}/clean/align`
+
+Where the scans would stand, placed on one another: a proposal, nothing kept.
+It works on the cleaned points (the steps played, but no `merge` step). `{ how,
+which?, … }`:
+
+| `how` | Fields | |
+|---|---|---|
+| `auto` | `which` (scans' `k`; the shown ones) | By their shape: each pair tried, the scans joined from the locked ones (the largest where none) along the pairs that share most, then each fitted again to all the others. A scan whose best fit another fits nearly as well (a symmetric part), whose best fit passes through the others or stands off them, or that shares under a tenth with them is not placed, and says why. |
+| `pairs` | `move` (a scan's `k`), `pairs` (`[{ from, to }]`, three or more; `from` on that scan, `to` on the others, as they stand), `fine` (true) | By the pairs, refused along a line; with `fine`, fitted closely to the others from there, kept where it lays more of the scan on them. |
+| `markers` | `sizes` (inner diameters, mm), `which` | By the marker dots each scan has as read, matched by the distances among them; three in common at least. |
+
+Answer, for `auto` and `markers`: `{ scans: [{ k, name, placed, fixed, from,
+overlap, rms, matched?, ambiguous, why, delta, pose }] }`; for `pairs`: `{ k,
+delta, pose, errors, rms, fine: { overlap, rms, used } }`. `delta` moves the
+scan from where it stands, `pose` is where it would stand; `why` is
+`ambiguous`, `conflict`, `little`, `empty` or `markers`. Keep it with `…/poses`.
+
+### `POST /api/jobs/{id}/clean/poses`
+
+Where scans stand, kept: `{ poses: { k: [16 numbers] } }`, each a turn and a
+move (column-major, as three.js keeps a matrix), refused for a locked scan.
+One change, one undo; the cloud is played again from the scans so placed, and
+kept lists keep the poses by the scans' file names. Answer: the cleanup.
+
+### `GET /api/jobs/{id}/clean/gaps`
+
+The gap from each point the view shows (`?max_points=`, and `min`, `max` as
+for `…/points`) to the nearest point of another scan: `{ values (float32,
+base64; NaN where none within reach), gate, reach, spacing, scans: [{ k,
+overlap, gap }] }`, `overlap` a scan's share within `gate` of the others.
+
 ### `POST /api/jobs/{id}/clean/tidy`
 
 The scan checked and the steps it calls for added together, by the app: one
@@ -446,7 +479,17 @@ change, one undo. Answer: the cleanup, with `check`.
 
 ### `PATCH /api/jobs/{id}/clean/scans/{k}`
 
-Show or hide a scan in the 3D view, lock it: `{ visible, locked }`. Answer: the cleanup.
+Show or hide a scan in the 3D view, lock it: `{ visible, locked }`. A locked
+scan stays where it is when aligning. Answer: the cleanup.
+
+### `POST /api/jobs/{id}/pieces`
+
+For a part scanned in pieces (`pieces: true`): pairs of points that place each
+piece on the first, for its next run, passed to Banana Scan's Merge scans in
+place of its own search. `{ pairs: { "file name": [{ other: [x, y, z], mesh:
+[x, y, z] }, …] } }`, three to 50 a piece, spread over it; `other` in that
+piece's file's coordinates, `mesh` the same place on the first piece. `null`
+clears them. Answer: the job, with `piecePairs`.
 
 ### `GET /api/jobs/{id}/clean/points`
 

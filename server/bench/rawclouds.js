@@ -227,6 +227,28 @@ export function rawPieces(part, { spacing = 0.4, seed = 1, noise = 0.02, pose = 
   return { pieces: [top, under], pose }
 }
 
+/**
+ * A part scanned from several sides (CLEANUP.md phase 3): one scan for each direction looked from, each the surface
+ * facing it (and a little past side-on, as a scanner sees), moved by its pose as the scanner put it. Returns
+ * { scans: [cloud …], poses } — a scan back in place is its pose's inverse applied to it.
+ */
+export function rawViews(part, dirs, poses, { spacing = 0.4, seed = 1, noise = 0.02, past = 0.2 } = {}) {
+  const r = rng(seed)
+  const s = sampleSurface(part, spacing, seed)
+  const scans = dirs.map((d, k) => {
+    const l = Math.hypot(...d)
+    const b = builder()
+    s.points.forEach((p, i) => {
+      const n = s.normals[i]
+      if ((n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / l < -past) return
+      const e = r.gauss() * noise
+      b.add([p[0] + n[0] * e, p[1] + n[1] * e, p[2] + n[2] * e], [150, 150, 154], LABEL.part, n)
+    })
+    return moved(b.done(), poses[k])
+  })
+  return { scans, poses }
+}
+
 /** A cloud as a binary PLY: x y z, its normals if asked, red green blue where it has colours. */
 export function writeCloudPly(file, { positions, colors, normals, count }, { withNormals = false } = {}) {
   const props = ['property float x', 'property float y', 'property float z']

@@ -497,7 +497,7 @@ async function runJob(job, ctx) {
   }
   if (pieces.length > 1) {
     stage('merge', 10)
-    const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => chooseUnits(file, job.units), call, tryCall, log })
+    const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => chooseUnits(file, job.units), call, tryCall, log, pairsOf: (name) => job.piecePairs?.[name] ?? null })
     result.pieces = done
     const told = describePieces(done)
     if (told.prep) result.prep.push(told.prep)

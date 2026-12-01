@@ -61,7 +61,14 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     - Saved as STL, 3MF, OBJ, PLY or GLB, the cloud as PLY, XYZ, ASC, PTS
       or PCD.
     - Model this part: a new part for CAD from the cleaned scan.
-  - Aligning several scans (phase 3) is next.
+  - Phase 3, several scans:
+    - Aligned automatically by their shape, by three points, by marker dots,
+      or by hand; each shown first and kept only when asked.
+    - A symmetric part, or a fit that passes through the other scan, is
+      refused rather than guessed.
+    - Merged where they overlap, the better-seen kept; the gap between the
+      scans shown in colour.
+  - AI help (phase 4) is next.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment

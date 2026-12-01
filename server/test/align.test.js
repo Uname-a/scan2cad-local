@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Aligning and merging a cleanup's scans (CLEANUP.md phase 3): the fits by
+// shape, by pairs of points and by marker dots on clouds whose true poses are
+// known; a symmetric part refused rather than guessed; the merge; poses kept
+// with one undo and in kept lists; and a job aligned end to end.
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { IDENTITY, applyTo, compose, fitAll, fitDots, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
+import { mergeMask } from '../src/cloud/merge.js'
+import { addStep, readState, saveList, setPoses, undo, useList, writeState } from '../src/cloud/clean.js'
+import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
+import { pick, shuffled } from '../src/cloud/store.js'
+import { poseOf, rawPieces, rawViews, writeCloudPly } from '../bench/rawclouds.js'
+import { box, cyl, diff, union } from '../bench/shapes.js'
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-align-'))
+test.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+
+/** A part with something on each side to tell its sides apart: a boss on top, a hole, a notch. */
+const PART = diff(union(box([0, 0, 0], [60, 40, 12]), cyl('z', [45, 28, 0], 6, 11, 20)), cyl('z', [15, 15, 0], 4, -1, 13), box([30, -1, 6], [40, 10, 13]))
+const CORNERS = [[0, 0, 0], [60, 40, 12], [60, 0, 0], [0, 40, 20]]
+/** How far a found move leaves the corners from where they belong, after the scanner's pose (mm, the worst). */
+const missBy = (T, truth) => Math.max(...CORNERS.map((p) => Math.hypot(...applyTo(compose(T, truth), ...p).map((v, a) => v - p[a]))))
+const shuffledOf = (c, k) => pick(c, { order: shuffled(c.count, k + 1) })
+
+test('poses: composed, inverted, checked rigid; three pairs fit exactly, points along a line refused', () => {
+  const m = poseOf([20, -35, 110], [4, -7, 12])
+  assert.ok(isRigid(m))
+  assert.ok(!isRigid(m.map((v, i) => (i === 0 ? v * 1.1 : v))))
+  assert.ok(compose(m, invert(m)).every((v, i) => Math.abs(v - IDENTITY[i]) < 1e-9))
+  const from = [[0, 0, 0], [60, 0, 12], [0, 40, 0], [45, 28, 20]]
+  const to = from.map((p) => applyTo(m, ...p))
+  const r = pairsPose(from, to)
+  assert.ok(r.rms < 1e-9, `rms ${r.rms}`)
+  assert.ok(r.pose.every((v, i) => Math.abs(v - m[i]) < 1e-9))
+  assert.throws(() => pairsPose([[0, 0, 0], [1, 1, 1], [2, 2, 2]], [[0, 0, 0], [1, 1, 1], [2, 2, 2]]), /along a line/)
+  assert.throws(() => pairsPose([[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [1, 0, 0]]), /Three pairs/)
+})
+
+/** Three scans from three sides, as the scanner put them. */
+const VIEWS = { dirs: [[1, 0, 1], [-1, 0, 1], [0, 1, 1]], poses: [poseOf([0, 0, 0], [0, 0, 0]), poseOf([10, -5, 40], [3, 8, -2]), poseOf([-20, 15, 120], [-10, 4, 6])] }
+
+test('by shape: three scans from three sides, each put back within a few hundredths of a millimetre', () => {
+  const { scans } = rawViews(PART, VIEWS.dirs, VIEWS.poses, { spacing: 0.6, seed: 9 })
+  const sh = scans.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  assert.ok(out[0].fixed && out[0].placed)
+  for (const k of [1, 2]) {
+    assert.ok(out[k].placed, `scan ${k} not placed: ${out[k].why}`)
+    assert.ok(missBy(out[k].T, VIEWS.poses[k]) < 0.05, `scan ${k} missed by ${missBy(out[k].T, VIEWS.poses[k])} mm`)
+    assert.ok(turnOf(compose(out[k].T, VIEWS.poses[k])) < 0.05)
+    assert.ok(out[k].overlap > 0.5 && out[k].rms < 0.05, `overlap ${out[k].overlap}, rms ${out[k].rms}`)
+  }
+})
+
+test('by shape: a part turned over, sharing only its sides, is put back right or refused, never put wrong', () => {
+  const truth = poseOf([180, 0, 30], [5, -12, 40])
+  const { pieces } = rawPieces(PART, { spacing: 0.6, seed: 4, pose: truth })
+  const sh = pieces.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  if (out[1].placed) assert.ok(missBy(out[1].T, truth) < 0.05, `placed wrong, by ${missBy(out[1].T, truth)} mm`)
+  else assert.ok(['conflict', 'ambiguous', 'little'].includes(out[1].why), out[1].why)
+})
+
+test('by shape: a plain cylinder fits as well turned any way, and is refused rather than guessed', () => {
+  const { pieces } = rawPieces(cyl('z', [0, 0, 0], 20, 0, 30), { spacing: 0.6, seed: 5 })
+  const sh = pieces.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 5000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  assert.equal(out[1].placed, false)
+  assert.equal(out[1].why, 'ambiguous')
+})
+
+test('by marker dots: matched by the distances among them, a dot missing on one', () => {
+  const truth = poseOf([10, 170, -40], [8, 3, -20])
+  const dots = [[3, 5, 12], [50, 8, 12], [20, 33, 12], [58, 38, 12], [10, 25, 12], [33, 20, 12], [41, 2, 0]]
+  const seen = dots.slice(1).map((p, i) => applyTo(truth, ...p).map((x, a) => x + (((i * 7 + a * 3) % 5) - 2) * 0.01))
+  const f = fitDots(seen, dots)
+  assert.ok(f && f.matched === 6, `matched ${f?.matched}`)
+  assert.ok(f.rms < 0.05)
+  assert.ok(missBy(f.T, truth) < 0.1)
+  assert.equal(fitDots(seen.slice(0, 2), dots), null)
+})
+
+test('merge: where two scans hold one surface the better seen stays; beyond the overlap nothing goes', () => {
+  // Two scans of a flat 40 × 20: the first, rough, on x 0–30; the second, smooth, on x 10–40.
+  const pts = []
+  const scan = []
+  let s = 1
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 2
+  for (const [k, x0, x1, noise, o] of [[0, 0, 30, 0.08, 0], [1, 10, 40, 0.01, 0.17]]) {
+    for (let x = x0 + o; x <= x1; x += 0.4) {
+      for (let y = o; y <= 20; y += 0.4) {
+        pts.push(x, y, rnd() * noise)
+        scan.push(k)
+      }
+    }
+  }
+  const cloud = { positions: Float32Array.from(pts), scan: Uint8Array.from(scan), count: scan.length }
+  const r = mergeMask(cloud)
+  let goneOverlap = 0
+  let goneElsewhere = 0
+  let secondGone = 0
+  for (let i = 0; i < cloud.count; i++) {
+    if (!r.mask[i]) continue
+    const x = cloud.positions[3 * i]
+    if (cloud.scan[i] === 1) secondGone++
+    else if (x > 11 && x < 29) goneOverlap++
+    else if (x < 9) goneElsewhere++
+  }
+  assert.ok(goneOverlap > 1500, `only ${goneOverlap} of the rough scan's overlap went`)
+  assert.equal(goneElsewhere, 0)
+  assert.ok(secondGone < 100, `${secondGone} of the smooth scan went`)
+  // One scan: nothing to merge.
+  assert.equal(mergeMask({ ...cloud, scan: new Uint8Array(cloud.count) }).mask.reduce((a, b) => a + b, 0), 0)
+})
+
+test('poses: kept with one undo, refused when locked or not rigid, and in kept lists by the scan’s name', () => {
+  const m = poseOf([0, 0, 90], [10, 0, 0])
+  let s = { scans: [{ k: 0, name: 'a.ply', pose: [...IDENTITY], locked: true }, { k: 1, name: 'b.ply', pose: [...IDENTITY], locked: false }], steps: [], undo: [], redo: [], saved: [], mesh: { steps: [] } }
+  assert.throws(() => setPoses(s, { 0: m }), /locked/)
+  assert.throws(() => setPoses(s, { 1: m.map((v) => v * 2) }), /turns and moves/)
+  s = setPoses(s, { 1: m })
+  assert.deepEqual(s.scans[1].pose, m)
+  s = addStep(s, { op: 'strays', params: {} }).state
+  s = saveList(s, 'placed')
+  s = undo(undo(s))
+  assert.deepEqual(s.scans[1].pose, [...IDENTITY])
+  assert.equal(s.steps.length, 0)
+  s = useList(s, 'placed')
+  assert.deepEqual(s.scans[1].pose, m)
+  assert.equal(s.steps.length, 1)
+})
+
+test('a job: two scans of a part, aligned as a proposal, kept, merged; the gaps measured', async () => {
+  const dir = path.join(tmp, 'job')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  const truth = VIEWS.poses[2]
+  const { scans } = rawViews(PART, [VIEWS.dirs[0], VIEWS.dirs[2]], [VIEWS.poses[0], truth], { spacing: 0.6, seed: 4 })
+  writeCloudPly(path.join(dir, 'input', 'a_top.ply'), scans[0])
+  writeCloudPly(path.join(dir, 'input', 'b_under.ply'), scans[1])
+  await runClean({ dir, name: 'part' }, { log: () => {}, stage: () => {} })
+  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'part' }), dirOf: () => dir, log: () => {} })
+  // The top held still (locked), the underside placed: nothing kept yet.
+  await clean.changeScan('j', 0, { locked: true })
+  const p = await clean.align('j', { how: 'auto' })
+  const under = p.scans.find((x) => x.k === 1)
+  assert.ok(under.placed, `not placed: ${under.why}`)
+  assert.ok(missBy(under.delta, truth) < 0.1, `missed by ${missBy(under.delta, truth)} mm`)
+  assert.deepEqual(readState(dir).scans[1].pose, [...IDENTITY])
+  // Kept: the cloud played again from the scans so placed; then merged.
+  let v = await clean.setPoses('j', { 1: under.pose })
+  assert.ok(missBy(v.scans[1].pose, truth) < 0.1)
+  const before = v.current.count
+  const g = await clean.gaps('j', { first: 20000 })
+  assert.equal(g.values.length, Math.min(20000, before))
+  assert.ok(g.scans.every((x) => x.overlap > 0.2), JSON.stringify(g.scans))
+  v = await clean.addStep('j', { op: 'merge', params: {} })
+  assert.ok(v.current.count < before && v.current.count > before * 0.5, `${before} → ${v.current.count}`)
+  // Undone: back where it stood before it was kept.
+  await clean.undo('j')
+  v = await clean.undo('j')
+  assert.deepEqual(v.scans[1].pose, [...IDENTITY])
+  // Three pairs on it, the fine fit after.
+  const at = [[0, 0, 12], [60, 40, 12], [0, 40, 0], [45, 28, 20]]
+  const pr = await clean.align('j', { how: 'pairs', move: 1, pairs: at.map((q) => ({ from: applyTo(truth, ...q).map((x) => x + 0.3), to: q })), fine: true })
+  assert.ok(pr.rms < 1, `pairs rms ${pr.rms}`)
+  assert.ok(pr.fine?.used, JSON.stringify(pr.fine))
+  assert.ok(missBy(pr.delta, truth) < 0.1, `missed by ${missBy(pr.delta, truth)} mm`)
+  writeState(dir, readState(dir))
+})

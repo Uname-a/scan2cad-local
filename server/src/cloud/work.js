@@ -10,6 +10,7 @@ import { importScans, replay, resultFile, samplePoints, pointsInBox, previewSele
 import { readCloud } from './store.js'
 import { writeCloudAs } from './files.js'
 import { analyseDots, analysePieces, checkCloud } from './analyse.js'
+import { alignAuto, alignMarkers, alignPairs, scanGaps } from './align.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -40,6 +41,13 @@ const TASKS = {
   },
   dots: ({ jobDir, sizes, find }) => ({ result: analyseDots(jobDir, { sizes, find }) }),
   check: ({ jobDir }) => ({ result: checkCloud(jobDir) }),
+  alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),
+  alignPairs: ({ jobDir, state, move, pairs, fine }) => ({ result: alignPairs(jobDir, state, { move, pairs, fine }) }),
+  alignMarkers: ({ jobDir, state, sizes, which }, log) => ({ result: alignMarkers(jobDir, state, { sizes, which, log }) }),
+  gaps: ({ jobDir, state, first, box }) => {
+    const r = scanGaps(jobDir, state, { first, box })
+    return { result: r, transfer: [r.values.buffer] }
+  },
 }
 
 /** One task in a worker of its own; its log lines passed on as they come. Cancelling stops the worker. */

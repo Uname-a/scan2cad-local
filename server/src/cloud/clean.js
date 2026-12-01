@@ -24,6 +24,7 @@ import { OPS, checkStep } from './ops.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { selectionMask, countSet } from './select.js'
 import { CLOUD_FORMATS, MESH_FORMATS } from './files.js'
+import { isRigid } from './register.js'
 
 export const CLEAN_DIR = 'clean'
 const STATE = 'clean.json'
@@ -230,13 +231,20 @@ export function replay(jobDir, state, { log = () => {}, from = null, ply = null 
 
 const newId = () => crypto.randomBytes(4).toString('hex')
 
-/** Both lists as they stand: what undo keeps. */
-export const snapshot = (state) => ({ steps: state.steps, meshSteps: state.mesh?.steps ?? [] })
+/** Both lists, and where each scan stands, as they are: what undo keeps. */
+export const snapshot = (state) => ({ steps: state.steps, meshSteps: state.mesh?.steps ?? [], poses: state.scans.map((s) => ({ k: s.k, pose: s.pose })) })
 
-/** The state with its lists as a snapshot had them (one undo kept before phase 2 held the cloud's list alone). */
+/** The scans with the poses a snapshot or a kept list had (by k, or by name with names), the others as they are. */
+function withPoses(scans, poses, by = 'k') {
+  if (!Array.isArray(poses)) return scans
+  const of = new Map(poses.map((p) => [p[by], p.pose]))
+  return scans.map((s) => (of.has(s[by]) && isRigid(of.get(s[by])) ? { ...s, pose: [...of.get(s[by])] } : s))
+}
+
+/** The state with its lists (and poses) as a snapshot had them (one undo kept before phase 2 held the cloud's list alone). */
 function restored(state, entry) {
   if (Array.isArray(entry)) return { ...state, steps: entry }
-  return { ...state, steps: entry.steps, mesh: { ...state.mesh, steps: entry.meshSteps ?? state.mesh.steps } }
+  return { ...state, steps: entry.steps, mesh: { ...state.mesh, steps: entry.meshSteps ?? state.mesh.steps }, scans: withPoses(state.scans, entry.poses) }
 }
 
 /** A list's steps: the cloud's (state.steps) or the mesh's (state.mesh.steps). */
@@ -351,10 +359,13 @@ export function meshSettings(state, { method, quality, formats, cloudFormats, wa
   return { ...state, mesh: m }
 }
 
-/** The list as it stands kept by name, the oldest let go past MAX_SAVED. */
+/**
+ * The list as it stands kept by name, with where each scan stands (by its file's name, to be used again on another
+ * export of the same scans), the oldest let go past MAX_SAVED.
+ */
 export function saveList(state, name) {
   const n = String(name ?? '').trim().slice(0, 60) || `List ${state.saved.length + 1}`
-  const entry = { name: n, at: new Date().toISOString(), steps: state.steps, meshSteps: state.mesh?.steps ?? [], count: state.current?.count ?? null }
+  const entry = { name: n, at: new Date().toISOString(), steps: state.steps, meshSteps: state.mesh?.steps ?? [], poses: state.scans.map((s) => ({ name: s.name, pose: s.pose })), count: state.current?.count ?? null }
   return { ...state, saved: [...state.saved.filter((s) => s.name !== n), entry].slice(-MAX_SAVED) }
 }
 
@@ -363,7 +374,8 @@ export function useList(state, name) {
   const s = state.saved.find((x) => x.name === name)
   if (!s) throw new Error('No list kept by that name.')
   const next = changed(state, () => s.steps.map((x) => ({ ...x })))
-  return s.meshSteps ? { ...next, mesh: { ...next.mesh, steps: s.meshSteps.map((x) => ({ ...x })) } } : next
+  const scans = withPoses(next.scans, s.poses, 'name')
+  return s.meshSteps ? { ...next, scans, mesh: { ...next.mesh, steps: s.meshSteps.map((x) => ({ ...x })) } } : { ...next, scans }
 }
 
 export function forgetList(state, name) {
@@ -371,7 +383,24 @@ export function forgetList(state, name) {
   return { ...state, saved: state.saved.filter((x) => x.name !== name) }
 }
 
-/** A scan shown or hidden, locked or not (pose stays for phase 3): { visible, locked }. */
+/**
+ * Where scans stand (CLEANUP.md phase 3): { k: pose } (16 numbers each, column-major, rigid), one undo for the lot.
+ * A locked scan does not move.
+ */
+export function setPoses(state, poses) {
+  if (!poses || typeof poses !== 'object') throw new Error('Poses: { scan: 16 numbers }.')
+  const want = new Map(Object.entries(poses).map(([k, m]) => [Number(k), Array.isArray(m) ? m.map(Number) : m]))
+  for (const [k, m] of want) {
+    const s = state.scans.find((x) => x.k === k)
+    if (!s) throw new Error('No such scan.')
+    if (!isRigid(m)) throw new Error('A pose turns and moves a scan, nothing else: 16 numbers, column-major.')
+    if (s.locked && JSON.stringify(m) !== JSON.stringify(s.pose)) throw new Error(`${s.name} is locked: unlock it to move it.`)
+  }
+  const scans = state.scans.map((s) => (want.has(s.k) ? { ...s, pose: [...want.get(s.k)] } : s))
+  return { ...state, scans, undo: [...state.undo, snapshot(state)].slice(-MAX_UNDO), redo: [] }
+}
+
+/** A scan shown or hidden, locked or not: { visible, locked }. */
 export function changeScan(state, k, { visible, locked } = {}) {
   const scans = state.scans.map((s) => (s.k === k ? { ...s, ...(typeof visible === 'boolean' ? { visible } : {}), ...(typeof locked === 'boolean' ? { locked } : {}) } : s))
   if (!scans.some((s) => s.k === k)) throw new Error('No such scan.')

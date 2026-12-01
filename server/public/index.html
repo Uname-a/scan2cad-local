@@ -277,6 +277,7 @@
                 <option value="spacing">spacing</option>
                 <option value="roughness">roughness</option>
                 <option value="piece">piece</option>
+                <option value="gap">gap between scans</option>
               </select></label>
               <button type="button" id="cl-plane" class="eng" aria-pressed="false" title="A cutting plane to see inside, and to cut along (C)">Cutting plane</button>
               <button type="button" id="cl-split" class="eng" aria-pressed="false" title="Two scans side by side, to pick matching points in each">Side by side</button>
@@ -297,7 +298,10 @@
           <div id="cl-pairs" class="clean-bar" hidden>
             <label>Left <select id="cl-pane-a"></select></label>
             <label>Right <select id="cl-pane-b"></select></label>
-            <span class="dim small">Click a point in each, in turn, to pick matching pairs.</span>
+            <span class="dim small">Click a point in each, in turn, to pick matching pairs: three or more, spread over the part.</span>
+            <span id="cl-pairs-errors" class="small"></span>
+            <label class="check"><input type="checkbox" id="cl-pairs-fine" checked> Fit closely after</label>
+            <button type="button" id="cl-pairs-align" class="primary" disabled>Align the left onto the right</button>
             <button type="button" id="cl-pairs-clear">Clear the pairs</button>
           </div>
           <div class="clean-work">
@@ -310,6 +314,37 @@
               <p id="cl-tidy-note" class="dim small" hidden></p>
               <h3>Scans</h3>
               <ul id="cl-scans" class="clean-list"></ul>
+              <div id="cl-align" class="clean-align" hidden>
+                <div class="row">
+                  <button type="button" id="cl-align-auto" title="Place the scans on one another by their shape; the locked ones stay">Align automatically</button>
+                  <button type="button" id="cl-align-pairs" title="Pick three or more matching points on two scans, side by side">By three points</button>
+                  <button type="button" id="cl-align-dots" class="eng" title="Place the scans by the marker dots they share">By marker dots</button>
+                </div>
+                <p id="cl-align-note" class="dim small" hidden></p>
+                <ul id="cl-align-list" class="clean-list" hidden></ul>
+                <div id="cl-align-acts" class="row" hidden>
+                  <button type="button" id="cl-align-keep" class="primary">Keep this alignment</button>
+                  <button type="button" id="cl-align-drop">Discard</button>
+                </div>
+                <button type="button" id="cl-merge" title="Where the scans overlap, keep the better-seen one's points; the rest stay">Merge the scans</button>
+              </div>
+              <div id="cl-move" class="clean-move" hidden>
+                <p class="small"><b id="cl-move-name"></b>: drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.</p>
+                <div class="row clean-xyz">
+                  <label>X <input type="number" id="cl-move-x" step="0.1" value="0"></label>
+                  <label>Y <input type="number" id="cl-move-y" step="0.1" value="0"></label>
+                  <label>Z <input type="number" id="cl-move-z" step="0.1" value="0"></label>
+                  <span class="dim small">mm</span>
+                </div>
+                <div class="row clean-xyz">
+                  <label>X <input type="number" id="cl-move-rx" step="1" value="0"></label>
+                  <label>Y <input type="number" id="cl-move-ry" step="1" value="0"></label>
+                  <label>Z <input type="number" id="cl-move-rz" step="1" value="0"></label>
+                  <span class="dim small">degrees, turned about</span>
+                </div>
+                <div class="row"><button type="button" id="cl-move-apply">Apply</button> <button type="button" id="cl-move-turn">Move or turn</button></div>
+                <div class="row"><button type="button" id="cl-move-keep" class="primary">Keep the move</button> <button type="button" id="cl-move-cancel">Cancel</button></div>
+              </div>
               <h3>Steps</h3>
               <div class="row"><button type="button" id="cl-undo" title="Ctrl+Z">Undo</button> <button type="button" id="cl-redo" title="Ctrl+Y">Redo</button></div>
               <ol id="cl-steps" class="clean-list"></ol>
@@ -376,6 +411,7 @@
                   <option value="markers">Remove marker dots</option>
                   <option value="smooth">Smooth the points</option>
                   <option value="simplify">Simplify</option>
+                  <option value="merge">Merge the scans</option>
                 </select></label>
                 <div id="cl-op-fields" class="clean-fields"></div>
                 <div class="row"><button type="button" id="cl-op-add" class="primary">Add the step</button> <button type="button" id="cl-op-cancel" hidden>Cancel</button></div>

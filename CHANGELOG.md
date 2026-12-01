@@ -7,6 +7,27 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Clean the scan, phase 2: the mesh (CLEANUP.md K15 to K23).**
+  - **Make the mesh:** the cleaned points are meshed closed, or open where
+    nothing was scanned, quick or fine. It runs in the queue on Banana Scan,
+    whose mesh tools mend it after.
+  - **Simple's one click** adds Mesh Doctor's repair and fills the holes under
+    Settings' size with tangent patches. A larger opening is listed with
+    "Fill it" and never closed without asking.
+  - **A cloud left open where it was never scanned** (the side a part stood
+    on) is closed by its normals when the wrap cannot settle, as a modelling
+    run does. On a test plate it drew 2,607 mm² across; one repair took its
+    faults from 487 to 14.
+  - **The mesh's own steps:** fill holes (by size, by number or at a place),
+    bridge a hole, smooth (all over, or with a brush), simplify, remove small
+    pieces, repair, cut, mirror and flip. Each can be changed or undone with
+    the cloud's.
+  - **Files:** the mesh as STL, 3MF, OBJ, PLY or GLB; the cloud as PLY, XYZ,
+    ASC, PTS or PCD.
+  - **Model this part** starts a new part for CAD from the cleaned scan.
+  - **Banana Scan moved to e150f1b** for the tools behind this: tangent hole
+    fill, bridges and the list of rims (pull request 59), and Mesh Doctor
+    (pull request 60).
 - **Clean the scan, phase 1: the cloud fixed (CLEANUP.md K6 to K14).**
   - **One click:** Simple's **Tidy it up** checks the scan and adds the steps
     it calls for, in one undo. On a raw test scan of 257,850 points it took

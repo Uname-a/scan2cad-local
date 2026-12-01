@@ -6,9 +6,13 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { addStep, changeStep, changeScan, forgetList, moveStep, readState, redo, removeStep, resultIsFor, saveList, undo, useList, viewOf, writeState } from './clean.js'
+import { addStep, changeStep, changeScan, forgetList, meshSettings, moveStep, readState, redo, removeStep, resultIsFor, saveList, snapshot, undo, useList, viewOf, writeState } from './clean.js'
 import { apart } from './work.js'
+import { buildMesh } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
+
+/** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
+const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.formats, m.cloudFormats, m.wanted, m.steps])
 
 /** The file a cleaned scan is written to, in the job's out/. */
 export const cleanedName = (name) => `${String(name || 'scan').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100)}_clean.ply`
@@ -20,9 +24,20 @@ export function scansIn(inputDir) {
   return [...clouds, ...meshes.filter((f) => !/\.(step|stp)$/i.test(f))].sort()
 }
 
+/** A file's size and time: whether it has changed since it was read. */
+const stamp = (file) => {
+  const st = fs.statSync(file)
+  return { size: st.size, mtimeMs: st.mtimeMs }
+}
+
+/** The settings, whether ctx holds the store or the values. */
+const settingsOf = (ctx) => (typeof ctx.settings?.get === 'function' ? ctx.settings.get() : ctx.settings) ?? {}
+
 /**
- * The queue's run of a clean job: its scans read (anew, a file added since read too), the list of steps it has kept
- * played through, and the result written out as a PLY. Returns what jobs.js finishes the job with.
+ * The queue's run of a clean job: its scans read (again only where a file changed or was added), the list of steps
+ * played through where the result is not already of them, the cloud written out in the formats asked, and, where a
+ * mesh is wanted, the mesh made and its steps played on the engine (meshing.js). Returns what jobs.js finishes the
+ * job with.
  */
 export async function runClean(spec, ctx) {
   const dir = spec.dir
@@ -31,19 +46,50 @@ export async function runClean(spec, ctx) {
   const stage = ctx.stage ?? (() => {})
   const files = scansIn(path.join(dir, 'input'))
   if (!files.length) throw new Error('No scan to clean: a cleanup takes point clouds and meshes (PLY, XYZ, ASC, PTS, PCD, PTX, LAS, E57, STL, OBJ, 3MF).')
-  stage('Reading the scans', 10)
-  const scans = await apart('import', { jobDir: dir, files, units: spec.units ?? null }, { log, signal })
+  // Where the run begins, for the window's list of its stages.
+  stage('clean', 5)
   let state = readState(dir)
-  // The poses, shown and locked a scan kept by its file's name, should the same files be read again.
-  const was = new Map(state.scans.map((s) => [s.name, s]))
-  state = { ...state, scans: scans.map((s) => ({ ...s, ...(was.has(s.name) ? { pose: was.get(s.name).pose, visible: was.get(s.name).visible, locked: was.get(s.name).locked } : {}) })) }
-  stage('Playing the steps', 60)
+  const same = state.scans.length === files.length && files.every((f, k) => {
+    const s = state.scans[k]
+    const now = stamp(f)
+    return s && s.name === path.basename(f) && s.source?.size === now.size && s.source?.mtimeMs === now.mtimeMs
+  })
   const out = path.join(dir, 'out', cleanedName(spec.name))
-  state.current = await apart('replay', { jobDir: dir, state, ply: out }, { log, signal })
+  if (!same) {
+    stage('scans', 10)
+    const scans = await apart('import', { jobDir: dir, files, units: spec.units ?? null }, { log, signal })
+    // The poses, shown and locked a scan kept by its file's name, should the same files be read again.
+    const was = new Map(state.scans.map((s) => [s.name, s]))
+    state = { ...state, scans: scans.map((s, k) => ({ ...s, source: stamp(files[k]), ...(was.has(s.name) ? { pose: was.get(s.name).pose, visible: was.get(s.name).visible, locked: was.get(s.name).locked } : {}) })) }
+  } else log('The scans as read before: not read again')
+  if (!same || !resultIsFor(dir, state) || !fs.existsSync(out)) {
+    stage('steps', 40)
+    state.current = await apart('replay', { jobDir: dir, state, ply: out }, { log, signal })
+  }
   writeState(dir, state)
-  const total = scans.reduce((s, x) => s + x.count, 0)
+  const written = [path.basename(out)]
+  for (const format of state.mesh.cloudFormats ?? []) {
+    if (format === 'ply') continue
+    const file = out.replace(/\.ply$/i, `.${format}`)
+    await apart('cloudAs', { jobDir: dir, file, format }, { signal })
+    written.push(path.basename(file))
+  }
+  const total = state.scans.reduce((n, x) => n + x.count, 0)
   log(`Cleaned: ${state.current.count.toLocaleString('en')} of ${total.toLocaleString('en')} points kept, ${state.steps.filter((s) => s.enabled).length} steps`)
-  return { status: 'done', clean: { scans: scans.length, points: total, kept: state.current.count, steps: state.steps.filter((s) => s.enabled).length, file: path.basename(out) } }
+  let mesh = null
+  if (state.mesh.wanted) {
+    if (!ctx.engine) throw new Error('A mesh is made on the engine, and there is none here.')
+    const spacing = Math.min(...state.scans.map((x) => x.spacing || 0.3))
+    const holeSize = Number(settingsOf(ctx).pipeline?.fillHolesUnderMm) || 8
+    const r = await buildMesh({ dir, name: spec.name, mesh: state.mesh, engine: ctx.engine, settings: { spacing, holeSize }, signal, log, stage })
+    state = readState(dir)
+    state.mesh = { ...state.mesh, raw: r.raw, current: r.current, stale: false }
+    writeState(dir, state)
+    const c = r.current
+    log(`The mesh: ${(c.triangles ?? 0).toLocaleString('en')} triangles, ${c.closed ? 'closed' : `open (${c.holes.count} rim${c.holes.count === 1 ? '' : 's'})`}${c.doctor?.faults ? `, ${c.doctor.faults} faults left` : ''}`)
+    mesh = { triangles: c.triangles, closed: c.closed, holes: c.holes.count, faults: c.doctor?.faults ?? null, files: c.files }
+  }
+  return { status: 'done', clean: { scans: state.scans.length, points: total, kept: state.current.count, steps: state.steps.filter((s) => s.enabled).length, file: path.basename(out), files: written, mesh } }
 }
 
 /** What the page asks of clean jobs: one action at a time a job. */
@@ -103,31 +149,88 @@ export class CleanJobs {
       const from = appended ? { current: state.current, step: next.steps[n] } : null
       const ply = path.join(dir, 'out', cleanedName(job.name))
       if (stepsChanged || !resultIsFor(dir, next)) next.current = await apart('replay', { jobDir: dir, state: next, from, ply }, { log: (l) => this.jobs.log(id, l) })
+      // A mesh made from the cloud as it was is not of it now: said so, and made again when asked (not at every step).
+      if (stepsChanged && next.mesh.current) next.mesh = { ...next.mesh, stale: true }
       writeState(dir, next)
       if (stepsChanged) this.jobs.cleanChanged?.(id, { kept: next.current.count, steps: next.steps.filter((s) => s.enabled).length })
-      return { ...viewOf(next), ready: true }
+      // The mesh's settings or steps changed, and a mesh wanted: the run that makes it, in the queue (the engine has
+      // one page).
+      let queued = false
+      if (next.mesh.wanted && meshAsAsked(next.mesh) !== meshAsAsked(state.mesh) && typeof this.jobs.start === 'function') {
+        this.jobs.start(id)
+        queued = true
+      }
+      return { ...viewOf(next), ready: true, queued }
     })
   }
 
-  addStep(id, { op, params, by, before }) {
+  /** A step added to a list: list 'cloud' (the default) or 'mesh'. */
+  addStep(id, { op, params, by, before, list = 'cloud' }) {
     let added = null
     return this.change(id, (s) => {
-      const r = addStep(s, { op, params, by, before })
+      const r = addStep(s, { op, params, by, before, list })
       added = r.step
       return r.state
     }).then((v) => ({ ...v, added: added?.id ?? null }))
   }
 
-  changeStep(id, stepId, body) {
-    return this.change(id, (s) => changeStep(s, stepId, body))
+  changeStep(id, stepId, body, list = 'cloud') {
+    return this.change(id, (s) => changeStep(s, stepId, body, list))
   }
 
-  removeStep(id, stepId) {
-    return this.change(id, (s) => removeStep(s, stepId))
+  removeStep(id, stepId, list = 'cloud') {
+    return this.change(id, (s) => removeStep(s, stepId, list))
   }
 
-  moveStep(id, stepId, before) {
-    return this.change(id, (s) => moveStep(s, stepId, before ?? null))
+  moveStep(id, stepId, before, list = 'cloud') {
+    return this.change(id, (s) => moveStep(s, stepId, before ?? null, list))
+  }
+
+  /**
+   * How the mesh is made and written ({ method, quality, formats, cloudFormats, wanted }): made again in the queue where
+   * wanted. With defaults (Simple's one click, CLEANUP.md K23), a mesh with no steps of its own gets the app's: Mesh
+   * Doctor's repair, and the holes under the size Settings give filled with tangent patches — a larger opening is
+   * listed, never closed without asking.
+   */
+  meshSettings(id, { defaults = false, fillHolesMm = 8, ...body } = {}) {
+    return this.change(id, (s) => {
+      let next = meshSettings(s, body)
+      if (defaults && !next.mesh.steps.length) {
+        next = addStep(next, { op: 'repair', params: { patch: 'tangent' }, by: 'app', list: 'mesh' }).state
+        next = { ...addStep(next, { op: 'fillHoles', params: { size: fillHolesMm, patch: 'tangent' }, by: 'app', list: 'mesh' }).state, undo: next.undo }
+      }
+      return next
+    })
+  }
+
+  /**
+   * Model this part (CLEANUP.md K22): a new part, for CAD, from the cleaned scan — its mesh where one was made and is
+   * of the points as they are, else the cleaned points — started in the queue. Returns the new part's summary.
+   */
+  modelIt(id) {
+    return this.#one(id, async () => {
+      const job = this.#job(id)
+      const dir = this.#dir(id)
+      const state = readState(dir)
+      const out = path.join(dir, 'out')
+      const meshFile = !state.mesh.stale && state.mesh.current?.files?.find((f) => /\.stl$/i.test(f))
+      const from = meshFile ? path.join(out, meshFile) : path.join(out, cleanedName(job.name))
+      if (!fs.existsSync(from)) throw Object.assign(new Error('There is no cleaned scan to model yet.'), { status: 409 })
+      const made = this.jobs.create({ name: job.name, description: job.description, tolerance: job.tolerance, units: 'mm', purpose: 'cad', source: 'cleanup' })
+      fs.copyFileSync(from, this.jobs.inputPath(made.id, path.basename(from)))
+      return this.jobs.summary(this.jobs.start(made.id))
+    })
+  }
+
+  /** The mesh made again as it is asked, the cloud's steps changed since (stale), or its run failed. */
+  remesh(id) {
+    return this.#one(id, async () => {
+      this.#job(id)
+      const state = readState(this.#dir(id))
+      if (!state.mesh.wanted) throw Object.assign(new Error('No mesh is asked for: make one first.'), { status: 409 })
+      this.jobs.start(id)
+      return { ...viewOf(state), ready: true, queued: true }
+    })
   }
 
   undo(id) {
@@ -179,8 +282,8 @@ export class CleanJobs {
     const view = await this.change(id, (s) => {
       let next = s
       for (const { op, params } of check.steps) next = { ...addStep(next, { op, params, by: 'app' }).state, undo: next.undo }
-      // One undo for the lot: the list as it was before the first.
-      return { ...next, undo: [...s.undo, s.steps].slice(-50) }
+      // One undo for the lot: the lists as they were before the first.
+      return { ...next, undo: [...s.undo, snapshot(s)].slice(-50) }
     })
     return { ...view, check }
   }

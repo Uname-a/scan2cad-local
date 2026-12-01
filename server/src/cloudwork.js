@@ -19,9 +19,10 @@ const TASKS = {
     const r = cloudToSplats(input, outFile, { log, ...(maxPoints ? { maxPoints } : {}) })
     return { result: r, transfer: [r.data.positions.buffer, r.data.normals.buffer] }
   },
-  close: ({ data, file }) => {
+  // all: every triangle, the side never scanned drawn across too (a cleanup's closed mesh); else the scanned ones.
+  close: ({ data, file, all = false }) => {
     const closed = closeCloud(data)
-    writeMeshStl(file, { positions: closed.positions, triangles: closed.scanned })
+    writeMeshStl(file, { positions: closed.positions, triangles: all ? closed.triangles : closed.scanned })
     return { result: { triangles: closed.scanned.length / 3, cell: closed.cell, spacing: closed.spacing, inferredArea: closed.inferredArea, openArea: closed.openArea } }
   },
   check: ({ file }) => ({ result: checkStl(file) }),
@@ -67,7 +68,7 @@ export const cloudToSplatsApart = (input, outFile, { log, signal, maxPoints } = 
  * { triangles (a count), cell, spacing, inferredArea }. The cloud's arrays
  * are copied over, so the caller's stay whole.
  */
-export const closeCloudApart = (data, file, { signal } = {}) => apart('close', { data, file }, { signal })
+export const closeCloudApart = (data, file, { signal, all = false } = {}) => apart('close', { data, file, all }, { signal })
 
 /** checkStl (verify.js), off the service's thread. */
 export const checkStlApart = (file, { signal } = {}) => apart('check', { file }, { signal })

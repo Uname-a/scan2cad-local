@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// "Clean the scan", phase 2 (CLEANUP.md K15–K23): the mesh's steps and their
+// calls to the engine, the list kept with the cloud's under one undo, the
+// files written in each format and read back, and a whole run — scans, steps,
+// mesh, its steps, its read-back — against a stand-in engine.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
+import { addStep, meshSettings, readState, redo, saveList, undo, useList, writeState } from '../src/cloud/clean.js'
+import { writeCloudAs, writeMeshAs, indexedMesh } from '../src/cloud/files.js'
+import { buildMesh } from '../src/cloud/meshing.js'
+import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
+import { readPointCloud } from '../src/pointcloud.js'
+import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
+import { box } from '../bench/shapes.js'
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-cleanmesh-'))
+
+/** A binary STL of a cube, 10 mm. */
+function cubeStl(file) {
+  const v = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]]
+  const f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]
+  const buf = Buffer.alloc(84 + f.length * 50)
+  buf.writeUInt32LE(f.length, 80)
+  f.forEach((t, i) => t.forEach((k, c) => v[k].forEach((x, a) => buf.writeFloatLE(x, 84 + i * 50 + 12 + c * 12 + a * 4))))
+  fs.writeFileSync(file, buf)
+}
+
+/** A stand-in engine: answers as Banana Scan does, writes the files asked, and keeps every call. */
+function fakeEngine({ triangles = 1000, rims = [], doctor = null } = {}) {
+  const calls = []
+  let opened = null
+  return {
+    calls,
+    ensurePage: async () => {},
+    async call(tool, args) {
+      calls.push([tool, args])
+      if (tool === 'scan_open') opened = args.path
+      if (tool === 'mesh_inspect') return { json: { triangles, vertices: triangles / 2, open: rims.length ? 2 : 0 } }
+      if (tool === 'mesh_fill_holes_preview') return { json: { rims: rims.length, list: rims } }
+      if (tool === 'mesh_doctor') return { json: doctor ?? { faults: 0 } }
+      if (tool === 'mesh_repair') return { json: { report: { before: { nonManifoldEdges: 4, smallPieces: 1 }, after: { nonManifoldEdges: 1 }, unfilled: 0 } } }
+      if (tool === 'mesh_export' || tool === 'export_stl') fs.copyFileSync(opened, args.path)
+      return { json: { report: {} } }
+    },
+  }
+}
+
+test('mesh steps: their numbers checked, every size given to the engine', async () => {
+  assert.deepEqual(checkMeshStep('fillHoles', {}), { size: 8, patch: 'tangent', holes: null, at: null, note: null })
+  assert.throws(() => checkMeshStep('fillHoles', { holes: [1], at: [0, 0, 0] }), /not both/)
+  assert.throws(() => checkMeshStep('fillHoles', { patch: 'wavy' }), /tangent/)
+  assert.throws(() => checkMeshStep('repair', { kinds: ['everything'] }), /Kinds/)
+  assert.throws(() => checkMeshStep('cut', { plane: 'AB' }), /Plane/)
+  assert.throws(() => checkMeshStep('bridge', { from: [0, 0] }), /From/)
+  assert.throws(() => checkMeshStep('melt', {}), /Not an operation/)
+  assert.equal(checkMeshStep('simplify', {}).ratio, 0.5)
+  assert.equal(checkMeshStep('simplify', { triangles: 1000 }).ratio, null)
+  // What each calls, on a stand-in engine.
+  const e = fakeEngine()
+  const ctx = { call: (t, a) => e.call(t, a), mesh: { spacing: 0.3, triangles: 10000 } }
+  await MESH_OPS.fillHoles.apply(ctx, checkMeshStep('fillHoles', { holes: [3, 4] }))
+  await MESH_OPS.smooth.apply(ctx, checkMeshStep('smooth', { spheres: [{ centre: [1, 2, 3], radius: 2 }] }))
+  await MESH_OPS.simplify.apply(ctx, checkMeshStep('simplify', { ratio: 0.4 }))
+  const r = await MESH_OPS.repair.apply(ctx, checkMeshStep('repair', {}))
+  await MESH_OPS.cut.apply(ctx, checkMeshStep('cut', { plane: 'XY', offset: 2 }))
+  assert.deepEqual(e.calls[0], ['mesh_fill_holes', { patch: 'tangent', holes: [3, 4] }])
+  assert.deepEqual(e.calls[1], ['mesh_smooth', { size: 1.8, limit: 0.05, keepEdges: true, region: { sphere: { center: [1, 2, 3], radius: 2 } } }])
+  assert.deepEqual(e.calls[2], ['mesh_reduce', { tolerance: 0.05, maxTriangles: 6000 }])
+  assert.equal(e.calls[3][0], 'mesh_apply_reduced')
+  assert.deepEqual(e.calls[4], ['mesh_repair', { holePerimeter: 10, pieceSize: 3, patch: 'tangent' }])
+  assert.deepEqual(r, { before: 5, after: 1, unfilled: 0 })
+  assert.deepEqual(e.calls[5], ['mesh_cut', { plane: 'XY', offset: 2, keep: 'plus', cap: true }])
+  // A fill with nothing to fill is no failure.
+  const none = { call: async () => Promise.reject(new Error('failed: No hole in the scan is smaller than that.')), mesh: {} }
+  assert.deepEqual(await MESH_OPS.fillHoles.apply(none, checkMeshStep('fillHoles', {})), { filled: 0 })
+})
+
+test('the mesh list beside the cloud list: one undo for either, settings checked, kept lists hold both', () => {
+  const dir = path.join(tmp, 'state')
+  let s = readState(dir)
+  assert.equal(s.mesh.method, 'closed')
+  s = addStep(s, { op: 'strays', params: {} }).state
+  s = addStep(s, { op: 'repair', params: {}, list: 'mesh' }).state
+  assert.equal(s.steps.length, 1)
+  assert.equal(s.mesh.steps.length, 1)
+  s = undo(s)
+  assert.equal(s.mesh.steps.length, 0, 'the mesh step undone')
+  assert.equal(s.steps.length, 1, 'the cloud step left')
+  s = redo(s)
+  assert.equal(s.mesh.steps.length, 1)
+  // An undo kept before phase 2 held the cloud's list alone: read still.
+  const old = undo({ ...s, undo: [[]] })
+  assert.equal(old.steps.length, 0)
+  assert.equal(old.mesh.steps.length, 1)
+  assert.throws(() => meshSettings(s, { method: 'spiky' }), /closed or open/)
+  assert.throws(() => meshSettings(s, { formats: ['dwg'] }), /Mesh formats/)
+  const m = meshSettings(s, { formats: ['obj'], cloudFormats: ['pcd'], wanted: true })
+  assert.deepEqual(m.mesh.formats, ['stl', 'obj'])
+  assert.deepEqual(m.mesh.cloudFormats, ['ply', 'pcd'])
+  const kept = saveList(m, 'both')
+  const back = useList({ ...kept, steps: [], mesh: { ...kept.mesh, steps: [] } }, 'both')
+  assert.equal(back.steps.length, 1)
+  assert.equal(back.mesh.steps.length, 1)
+  writeState(dir, back)
+  assert.equal(readState(dir).mesh.wanted, true)
+})
+
+test('the cloud written as XYZ, ASC, PTS and PCD, each read back the same by the app’s own readers', () => {
+  const n = 500
+  const c = { count: n, positions: Float32Array.from({ length: n * 3 }, (_, i) => (i % 97) * 0.25), colors: Uint8Array.from({ length: n * 3 }, (_, i) => (i * 7) % 256), intensity: Float32Array.from({ length: n }, (_, i) => i / 10) }
+  for (const format of ['xyz', 'asc', 'pts', 'pcd']) {
+    const f = path.join(tmp, `c.${format}`)
+    writeCloudAs(f, c, format)
+    const r = readPointCloud(f)
+    assert.equal(r.count, n, format)
+    assert.ok(Math.abs(r.positions[3 * 77 + 1] - c.positions[3 * 77 + 1]) < 1e-5, format)
+    assert.deepEqual([...r.colors.subarray(30, 36)], [...c.colors.subarray(30, 36)], format)
+    if (format === 'pts') assert.ok(Math.abs(r.intensity[40] - 4) < 1e-6)
+  }
+})
+
+test('the mesh written as OBJ, PLY and GLB from its STL: corners joined, the same triangles', () => {
+  const stl = path.join(tmp, 'cube.stl')
+  cubeStl(stl)
+  const m = indexedMesh(stl)
+  assert.equal(m.count, 8)
+  assert.equal(m.triangles.length, 36)
+  const obj = path.join(tmp, 'cube.obj')
+  assert.deepEqual(writeMeshAs(stl, obj, 'obj'), { vertices: 8, triangles: 12 })
+  const text = fs.readFileSync(obj, 'utf8')
+  assert.equal(text.match(/^v /gm).length, 8)
+  assert.equal(text.match(/^f /gm).length, 12)
+  const ply = path.join(tmp, 'cube-mesh.ply')
+  writeMeshAs(stl, ply, 'ply')
+  assert.match(fs.readFileSync(ply).subarray(0, 200).toString('latin1'), /element face 12/)
+  const glb = path.join(tmp, 'cube.glb')
+  writeMeshAs(stl, glb, 'glb')
+  const g = fs.readFileSync(glb)
+  assert.equal(g.readUInt32LE(0), 0x46546c67, 'glTF magic')
+  assert.equal(g.readUInt32LE(8), g.length)
+  const json = JSON.parse(g.subarray(20, 20 + g.readUInt32LE(12)).toString('utf8'))
+  assert.equal(json.accessors[0].count, 8)
+  assert.deepEqual(json.accessors[0].max, [10, 10, 10])
+})
+
+test('a mesh built on the engine: made open by the normals, its steps played in order, read back, written', async () => {
+  const dir = path.join(tmp, 'build')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.6, seed: 3, table: null }))
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  let s = readState(dir)
+  s = meshSettings(s, { method: 'open', formats: ['obj', '3mf'], wanted: true })
+  s = addStep(s, { op: 'repair', params: {}, list: 'mesh' }).state
+  s = addStep(s, { op: 'fillHoles', params: { size: 8 }, list: 'mesh' }).state
+  writeState(dir, s)
+  const engine = fakeEngine({ triangles: 4000, rims: [{ number: 1, across: 22, perimeter: 70, centre: [10, 7, 0], fill: false }], doctor: { faults: 3, nonManifoldEdges: { count: 3 } } })
+  const stages = []
+  const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine, settings: { spacing: 0.6, holeSize: 8 }, log: () => {}, stage: (x) => stages.push(x) })
+  assert.deepEqual(stages, ['mesh', 'mend', 'meshread'])
+  assert.equal(r.raw.made, true)
+  assert.match(r.raw.how, /open where it was not scanned/)
+  const tools = engine.calls.map((c) => c[0])
+  assert.deepEqual(tools.filter((t) => t.startsWith('mesh_') && !['mesh_inspect'].includes(t)), ['mesh_repair', 'mesh_fill_holes', 'mesh_fill_holes_preview', 'mesh_doctor', 'mesh_export', 'mesh_export'])
+  assert.equal(r.current.holes.count, 1)
+  assert.equal(r.current.holes.list[0].fill, false, 'a large opening listed, not filled')
+  assert.deepEqual(r.current.doctor, { faults: 3, kinds: { nonManifoldEdges: 3 } })
+  assert.deepEqual(r.current.files, ['block_clean_mesh.stl', 'block_clean_mesh.obj', 'block_clean_mesh.3mf'])
+  for (const f of r.current.files) assert.ok(fs.existsSync(path.join(dir, 'out', f)), f)
+  // Asked again with only its steps changed: the mesh from the cloud kept, not made again.
+  const again = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, raw: r.raw, steps: [] }, engine: fakeEngine(), settings: { spacing: 0.6 } })
+  assert.equal(again.raw.made, false)
+})
+
+test('a job: the mesh asked for in one click gets the app’s steps and goes in the queue; the cloud changed makes it stale', async () => {
+  const dir = path.join(tmp, 'job')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.7, seed: 4, table: null, specks: 3 }))
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  const started = []
+  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'block' }), dirOf: () => dir, log: () => {}, start: (id) => started.push(id) })
+  let v = await clean.meshSettings('j', { wanted: true, defaults: true, fillHolesMm: 6 })
+  assert.equal(v.queued, true)
+  assert.deepEqual(started, ['j'])
+  assert.deepEqual(v.mesh.steps.map((x) => [x.op, x.by]), [['repair', 'app'], ['fillHoles', 'app']])
+  assert.equal(v.mesh.steps[1].params.size, 6)
+  // A run's mesh, then a cloud step: stale, and not made again by itself.
+  const s = readState(dir)
+  writeState(dir, { ...s, mesh: { ...s.mesh, current: { triangles: 10 } } })
+  v = await clean.addStep('j', { op: 'isolate', params: {} })
+  assert.equal(v.mesh.stale, true)
+  assert.deepEqual(started, ['j'])
+  // One undo takes both app steps.
+  await clean.undo('j')
+  v = await clean.undo('j')
+  assert.equal(v.mesh.steps.length, 0)
+})
+
+test('Model this part: a new part for CAD from the cleaned points (the mesh stale), started in the queue', async () => {
+  const dir = path.join(tmp, 'job')
+  const made = path.join(tmp, 'made')
+  const jobs = {
+    get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'block', tolerance: 0.1 }),
+    dirOf: () => dir,
+    log: () => {},
+    create: (spec) => {
+      jobs.spec = spec
+      fs.mkdirSync(path.join(made, 'input'), { recursive: true })
+      return { id: 'n', ...spec }
+    },
+    inputPath: (id, f) => path.join(made, 'input', f),
+    start: (id) => ({ id, status: 'queued' }),
+    summary: (j) => j,
+  }
+  const v = await new CleanJobs(jobs).modelIt('j')
+  assert.deepEqual(v, { id: 'n', status: 'queued' })
+  assert.equal(jobs.spec.purpose, 'cad')
+  assert.equal(jobs.spec.tolerance, 0.1)
+  // The mesh above is stale (a cloud step since), so the cleaned points go.
+  assert.deepEqual(fs.readdirSync(path.join(made, 'input')), ['block_clean.ply'])
+})

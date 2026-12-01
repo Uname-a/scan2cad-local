@@ -53,7 +53,15 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     - Marker dots found by shape, colour or the hole a removal left, kept or
       left one by one, and filled.
     - The pieces coloured and listed. Brush, piece, grow and shrink.
-  - Meshing (phase 2) is next.
+  - Phase 2, the mesh:
+    - Made closed or open, quick or fine, on the engine.
+    - Mended by its own steps: fill holes (tangent), bridge, smooth by
+      brush, simplify, small pieces, Mesh Doctor's repair, cut, mirror,
+      flip.
+    - Saved as STL, 3MF, OBJ, PLY or GLB, the cloud as PLY, XYZ, ASC, PTS
+      or PCD.
+    - Model this part: a new part for CAD from the cleaned scan.
+  - Aligning several scans (phase 3) is next.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment

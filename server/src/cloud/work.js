@@ -6,7 +6,9 @@
 // handed over, not copied.
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { importScans, replay, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { importScans, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { readCloud } from './store.js'
+import { writeCloudAs } from './files.js'
 import { analyseDots, analysePieces, checkCloud } from './analyse.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
@@ -28,6 +30,10 @@ const TASKS = {
     return { result: r, transfer: [r.first.buffer] }
   },
   ply: ({ jobDir, file }) => ({ result: writeResultPly(jobDir, file) }),
+  cloudAs: ({ jobDir, file, format }) => {
+    writeCloudAs(file, readCloud(resultFile(jobDir)), format)
+    return { result: true }
+  },
   pieces: ({ jobDir, first, box }) => {
     const r = analysePieces(jobDir, { first, box })
     return { result: r, transfer: [r.first.buffer] }

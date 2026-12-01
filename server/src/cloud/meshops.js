@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// What a cleanup does to its mesh (CLEANUP.md K16, K18–K21): each step a
+// Banana Scan mesh tool, run on the engine in the order of the list, every
+// time the mesh is made again from the cloud. Each checks its numbers here,
+// is applied by a call, and says what it did. Every size is given to the
+// engine explicitly: a size left to its panel would carry over from one scan
+// to the next.
+
+const NO = Symbol('none')
+
+function num(v, lo, hi, dflt, what) {
+  if (v === undefined || v === null || v === '') return dflt
+  const x = Number(v)
+  if (!(x >= lo && x <= hi)) throw new Error(`${what}: a number from ${lo} to ${hi}.`)
+  return x
+}
+const isPoint = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(Number(x)))
+const point = (p, what) => {
+  if (!isPoint(p)) throw new Error(`${what}: a point, x y z.`)
+  return p.map(Number)
+}
+const noteOf = (p) => (typeof p?.note === 'string' && p.note.trim() ? p.note.trim().slice(0, 200) : null)
+const PATCHES = ['tangent', 'curved', 'flat']
+const patchOf = (p) => {
+  if (p === undefined || p === null) return 'tangent'
+  if (!PATCHES.includes(p)) throw new Error(`Patch: ${PATCHES.join(', ')}.`)
+  return p
+}
+const PLANES = ['XY', 'YZ', 'XZ']
+const REPAIR_KINDS = ['degenerateTriangles', 'duplicateTriangles', 'nonManifoldEdges', 'nonManifoldVertices', 'flippedTriangles', 'smallPieces', 'smallHoles']
+
+/** The answer's own words of what a change did, kept short for the list. */
+const reportOf = (r) => r?.json?.report ?? null
+
+/**
+ * name → { words, check(params) → params, apply(ctx, params) → did }. ctx: { call, mesh } — call(tool, args) on the
+ * engine; mesh: { spacing, triangles, size } of the mesh as the steps before left it.
+ */
+export const MESH_OPS = {
+  // K16: holes under a size, by number, or the one at a place; flat, curved or tangent.
+  fillHoles: {
+    words: 'Fill holes',
+    check(p) {
+      const holes = p?.holes === undefined ? null : p.holes
+      if (holes !== null && (!Array.isArray(holes) || !holes.length || holes.length > 500 || !holes.every((h) => Number.isInteger(h) && h > 0))) throw new Error('Holes: their numbers, 1 or more.')
+      const at = p?.at === undefined || p?.at === null ? null : point(p.at, 'At')
+      if (holes && at) throw new Error('Fill holes by their numbers or at a place, not both.')
+      return { size: num(p?.size, 0.01, 1000, holes || at ? null : 8, 'Holes up to, mm'), patch: patchOf(p?.patch), holes, at, note: noteOf(p) }
+    },
+    async apply({ call }, p) {
+      const args = { patch: p.patch, ...(p.holes ? { holes: p.holes } : p.at ? { at: p.at, size: p.size ?? 1000 } : { size: p.size }) }
+      const r = await call('mesh_fill_holes', args).catch((err) => {
+        // No hole of that size: nothing to fill, not a failure.
+        if (/no hole/i.test(err.message)) return NO
+        throw err
+      })
+      if (r === NO) return { filled: 0 }
+      const e = reportOf(r)
+      return { filled: e?.filled ?? e?.holes ?? null }
+    },
+  },
+  // K16: a strip across a large hole, from one place on its rim to another.
+  bridge: {
+    words: 'Bridge a hole',
+    check: (p) => ({ from: point(p?.from, 'From'), to: point(p?.to, 'To'), note: noteOf(p) }),
+    async apply({ call }, p) {
+      const e = reportOf(await call('mesh_bridge_hole', { from: p.from, to: p.to }))
+      return { across: e?.length ?? e?.across ?? null }
+    },
+  },
+  // K18: the scatter smoothed out, never past a limit; everywhere, or within spheres (a brush's strokes).
+  smooth: {
+    words: 'Smooth the mesh',
+    check(p) {
+      const spheres = Array.isArray(p?.spheres) ? p.spheres : null
+      if (spheres && (spheres.length > 200 || !spheres.every((s) => isPoint(s?.centre) && Number(s?.radius) > 0))) throw new Error('Smooth here: at most 200 places, each a centre and a radius.')
+      return {
+        size: num(p?.size, 0.05, 100, null, 'Bumps up to, mm'),
+        limit: num(p?.limit, 0.001, 5, 0.05, 'Move at most, mm'),
+        keepEdges: p?.keepEdges !== false,
+        spheres: spheres ? spheres.map((s) => ({ centre: s.centre.map(Number), radius: Number(s.radius) })) : null,
+        note: noteOf(p),
+      }
+    },
+    async apply({ call, mesh }, p) {
+      const size = p.size ?? Number(Math.max(0.5, 6 * (mesh.spacing || 0.2)).toFixed(3))
+      const base = { size, limit: p.limit, keepEdges: p.keepEdges }
+      if (!p.spheres) {
+        await call('mesh_smooth', base)
+        return { size }
+      }
+      for (const s of p.spheres) await call('mesh_smooth', { ...base, region: { sphere: { center: s.centre, radius: s.radius } } })
+      return { size, places: p.spheres.length }
+    },
+  },
+  // K19: fewer triangles, held to a tolerance, a count or a share.
+  simplify: {
+    words: 'Simplify the mesh',
+    check(p) {
+      const tolerance = num(p?.tolerance, 0.001, 5, null, 'Tolerance, mm')
+      const triangles = num(p?.triangles, 4, 50_000_000, null, 'Triangles')
+      return { tolerance, triangles, ratio: tolerance || triangles ? null : num(p?.ratio, 0.01, 0.99, 0.5, 'Share removed'), note: noteOf(p) }
+    },
+    async apply({ call, mesh }, p) {
+      const maxTriangles = p.triangles ?? (p.ratio ? Math.max(4, Math.round(mesh.triangles * (1 - p.ratio))) : undefined)
+      // A tolerance the spec allows when none is given: half of ±0.1 mm.
+      await call('mesh_reduce', { tolerance: p.tolerance ?? 0.05, ...(maxTriangles ? { maxTriangles } : {}) })
+      await call('mesh_apply_reduced', {})
+      return { maxTriangles: maxTriangles ?? null, tolerance: p.tolerance ?? 0.05 }
+    },
+  },
+  // Pieces of the mesh smaller across than a size.
+  islands: {
+    words: 'Remove small pieces',
+    check: (p) => ({ size: num(p?.size, 0.01, 10000, 3, 'Pieces under, mm'), note: noteOf(p) }),
+    async apply({ call }, p) {
+      const e = reportOf(await call('mesh_remove_islands', { size: p.size }))
+      return { removed: e?.removed ?? e?.islands ?? null }
+    },
+  },
+  // K20: Mesh Doctor's repair, every kind or those named.
+  repair: {
+    words: 'Repair the mesh',
+    check(p) {
+      const kinds = p?.kinds === undefined || p?.kinds === null ? null : p.kinds
+      if (kinds !== null && (!Array.isArray(kinds) || !kinds.length || !kinds.every((k) => REPAIR_KINDS.includes(k)))) throw new Error(`Kinds: ${REPAIR_KINDS.join(', ')}.`)
+      return {
+        kinds,
+        holePerimeter: num(p?.holePerimeter, 0.01, 10000, 10, 'Small holes round, mm'),
+        pieceSize: num(p?.pieceSize, 0.01, 10000, 3, 'Small pieces across, mm'),
+        patch: patchOf(p?.patch),
+        note: noteOf(p),
+      }
+    },
+    async apply({ call }, p) {
+      const r = await call('mesh_repair', { holePerimeter: p.holePerimeter, pieceSize: p.pieceSize, patch: p.patch, ...(p.kinds ? { kinds: p.kinds } : {}) }).catch((err) => {
+        // Nothing of the kinds named to mend: nothing done, not a failure.
+        if (/nothing/i.test(err.message)) return NO
+        throw err
+      })
+      if (r === NO) return { fixed: 0 }
+      const e = reportOf(r) ?? {}
+      const sum = (o) => (o && typeof o === 'object' ? Object.values(o).reduce((a, v) => a + (Number(v) || 0), 0) : null)
+      return { before: sum(e.before), after: sum(e.after), unfilled: e.unfilled ?? null }
+    },
+  },
+  // K21: cut at a plane, the cut closed or left open.
+  cut: {
+    words: 'Cut the mesh',
+    check(p) {
+      const plane = p?.plane ?? 'XY'
+      if (!PLANES.includes(plane)) throw new Error(`Plane: ${PLANES.join(', ')}.`)
+      return { plane, offset: num(p?.offset, -1e6, 1e6, 0, 'Where'), keep: p?.keep === 'minus' ? 'minus' : 'plus', cap: p?.cap !== false, note: noteOf(p) }
+    },
+    async apply({ call }, p) {
+      await call('mesh_cut', { plane: p.plane, offset: p.offset, keep: p.keep, cap: p.cap })
+      return {}
+    },
+  },
+  // K21: mirrored across a plane, whole or one side made symmetric.
+  mirror: {
+    words: 'Mirror the mesh',
+    check(p) {
+      const plane = p?.plane ?? 'YZ'
+      if (!PLANES.includes(plane)) throw new Error(`Plane: ${PLANES.join(', ')}.`)
+      return { plane, offset: num(p?.offset, -1e6, 1e6, null, 'Where'), mode: p?.mode === 'symmetric' ? 'symmetric' : 'whole', keep: p?.keep === 'minus' ? 'minus' : 'plus', note: noteOf(p) }
+    },
+    async apply({ call }, p) {
+      await call('mesh_mirror', { plane: p.plane, mode: p.mode, keep: p.keep, ...(p.offset !== null ? { offset: p.offset } : {}) })
+      return {}
+    },
+  },
+  // K21: every triangle turned over (a mesh inside out).
+  flip: {
+    words: 'Flip the normals',
+    check: (p) => ({ note: noteOf(p) }),
+    async apply({ call }) {
+      await call('mesh_flip_normals', {})
+      return {}
+    },
+  },
+}
+
+export const REPAIR = REPAIR_KINDS
+
+/** A mesh step's numbers checked; throws where they are not. */
+export function checkMeshStep(op, params) {
+  const o = MESH_OPS[op]
+  if (!o) throw new Error(`Not an operation a mesh step can be: ${op}`)
+  return o.check(params ?? {})
+}

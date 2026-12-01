@@ -21,7 +21,9 @@ import { scanPoints } from '../scanfile.js'
 import { MM_PER, chooseUnits } from '../units.js'
 import { ARRAYS, concat, readCloud, readHeader, shuffled, pick, writeCloud, boundsOf } from './store.js'
 import { OPS, checkStep } from './ops.js'
+import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { selectionMask, countSet } from './select.js'
+import { CLOUD_FORMATS, MESH_FORMATS } from './files.js'
 
 export const CLEAN_DIR = 'clean'
 const STATE = 'clean.json'
@@ -39,14 +41,21 @@ export const cleanDir = (jobDir) => path.join(jobDir, CLEAN_DIR)
 export const scanFile = (jobDir, k) => path.join(jobDir, CLEAN_DIR, `scan-${k}.s2cc`)
 export const resultFile = (jobDir) => path.join(jobDir, CLEAN_DIR, RESULT)
 
-/** A job's cleanup as it stands: { scans, steps, undo, redo, saved, current }; an empty one before its scans are read. */
+/**
+ * The mesh's part of a cleanup (meshing.js, CLEANUP.md phase 2): how it is made (closed or open, quick or fine), the
+ * formats written, whether it is wanted, its own list of steps, and what the last run made of it.
+ */
+export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
+
+/** A job's cleanup as it stands: { scans, steps, undo, redo, saved, current, mesh }; an empty one before its scans are read. */
 export function readState(jobDir) {
+  let s = {}
   try {
-    const s = JSON.parse(fs.readFileSync(path.join(cleanDir(jobDir), STATE), 'utf8'))
-    return { scans: [], steps: [], undo: [], redo: [], saved: [], current: null, ...s }
+    s = JSON.parse(fs.readFileSync(path.join(cleanDir(jobDir), STATE), 'utf8'))
   } catch {
-    return { scans: [], steps: [], undo: [], redo: [], saved: [], current: null }
+    /* none yet */
   }
+  return { scans: [], steps: [], undo: [], redo: [], saved: [], current: null, ...s, mesh: { ...MESH_DEFAULTS, ...(s.mesh ?? {}) } }
 }
 
 export function writeState(jobDir, state) {
@@ -57,7 +66,7 @@ export function writeState(jobDir, state) {
 /** The state as the page and the agent see it: no undo stacks, how far each goes instead. */
 export function viewOf(state) {
   const { undo, redo, ...rest } = state
-  return { ...rest, canUndo: undo.length > 0, canRedo: redo.length > 0, ops: Object.entries(OPS).map(([op, o]) => ({ op, words: o.words })) }
+  return { ...rest, canUndo: undo.length > 0, canRedo: redo.length > 0, ops: Object.entries(OPS).map(([op, o]) => ({ op, words: o.words })), meshOps: Object.entries(MESH_OPS).map(([op, o]) => ({ op, words: o.words })) }
 }
 
 // ---------------------------------------------------------------- the scans
@@ -221,75 +230,131 @@ export function replay(jobDir, state, { log = () => {}, from = null, ply = null 
 
 const newId = () => crypto.randomBytes(4).toString('hex')
 
-/** The state with its list changed by fn(steps) → steps: the list as it was put on undo, redo cleared. */
-function changed(state, fn) {
-  const steps = fn(state.steps.map((s) => ({ ...s })))
-  if (steps.length > MAX_STEPS) throw new Error(`At most ${MAX_STEPS} steps in one cleanup.`)
-  return { ...state, steps, undo: [...state.undo, state.steps].slice(-MAX_UNDO), redo: [] }
+/** Both lists as they stand: what undo keeps. */
+export const snapshot = (state) => ({ steps: state.steps, meshSteps: state.mesh?.steps ?? [] })
+
+/** The state with its lists as a snapshot had them (one undo kept before phase 2 held the cloud's list alone). */
+function restored(state, entry) {
+  if (Array.isArray(entry)) return { ...state, steps: entry }
+  return { ...state, steps: entry.steps, mesh: { ...state.mesh, steps: entry.meshSteps ?? state.mesh.steps } }
 }
 
-/** A step added (at the end, or before the step `before`): { op, params, by: 'app' | 'person' | 'ai', note }. */
-export function addStep(state, { op, params, by = 'person', before = null }) {
-  const step = { id: newId(), op, params: checkStep(op, params), enabled: true, by: ['app', 'person', 'ai'].includes(by) ? by : 'person', at: new Date().toISOString() }
+/** A list's steps: the cloud's (state.steps) or the mesh's (state.mesh.steps). */
+const listOf = (state, list) => (list === 'mesh' ? state.mesh.steps : state.steps)
+const checkFor = (list, op, params) => (list === 'mesh' ? checkMeshStep(op, params) : checkStep(op, params))
+
+/** The state with a list changed by fn(steps) → steps: both lists as they were put on undo, redo cleared. */
+function changed(state, fn, list = 'cloud') {
+  const steps = fn(listOf(state, list).map((s) => ({ ...s })))
+  if (steps.length > MAX_STEPS) throw new Error(`At most ${MAX_STEPS} steps in one cleanup.`)
+  const next = list === 'mesh' ? { ...state, mesh: { ...state.mesh, steps } } : { ...state, steps }
+  return { ...next, undo: [...state.undo, snapshot(state)].slice(-MAX_UNDO), redo: [] }
+}
+
+/**
+ * A step added (at the end, or before the step `before`): { op, params, by: 'app' | 'person' | 'ai', list: 'cloud' (the
+ * default) or 'mesh' }.
+ */
+export function addStep(state, { op, params, by = 'person', before = null, list = 'cloud' }) {
+  const step = { id: newId(), op, params: checkFor(list, op, params), enabled: true, by: ['app', 'person', 'ai'].includes(by) ? by : 'person', at: new Date().toISOString() }
   return {
-    state: changed(state, (steps) => {
-      const i = before ? steps.findIndex((s) => s.id === before) : -1
-      if (before && i < 0) throw new Error('No such step to put it before.')
-      if (i < 0) steps.push(step)
-      else steps.splice(i, 0, step)
-      return steps
-    }),
+    state: changed(
+      state,
+      (steps) => {
+        const i = before ? steps.findIndex((s) => s.id === before) : -1
+        if (before && i < 0) throw new Error('No such step to put it before.')
+        if (i < 0) steps.push(step)
+        else steps.splice(i, 0, step)
+        return steps
+      },
+      list,
+    ),
     step,
   }
 }
 
 /** A step switched on or off, or its numbers changed: { enabled, params }. */
-export function changeStep(state, id, { enabled, params } = {}) {
-  return changed(state, (steps) => {
-    const s = steps.find((x) => x.id === id)
-    if (!s) throw new Error('No such step.')
-    if (typeof enabled === 'boolean') s.enabled = enabled
-    if (params !== undefined) s.params = checkStep(s.op, params)
-    return steps
-  })
+export function changeStep(state, id, { enabled, params } = {}, list = 'cloud') {
+  return changed(
+    state,
+    (steps) => {
+      const s = steps.find((x) => x.id === id)
+      if (!s) throw new Error('No such step.')
+      if (typeof enabled === 'boolean') s.enabled = enabled
+      if (params !== undefined) s.params = checkFor(list, s.op, params)
+      return steps
+    },
+    list,
+  )
 }
 
-/** A step taken out of the list. */
-export function removeStep(state, id) {
-  return changed(state, (steps) => {
-    if (!steps.some((s) => s.id === id)) throw new Error('No such step.')
-    return steps.filter((s) => s.id !== id)
-  })
+/** A step taken out of its list. */
+export function removeStep(state, id, list = 'cloud') {
+  return changed(
+    state,
+    (steps) => {
+      if (!steps.some((s) => s.id === id)) throw new Error('No such step.')
+      return steps.filter((s) => s.id !== id)
+    },
+    list,
+  )
 }
 
 /** A step moved to stand before another, or to the end (before: null). */
-export function moveStep(state, id, before = null) {
-  return changed(state, (steps) => {
-    const i = steps.findIndex((s) => s.id === id)
-    if (i < 0) throw new Error('No such step.')
-    const [s] = steps.splice(i, 1)
-    const j = before ? steps.findIndex((x) => x.id === before) : -1
-    if (before && j < 0) throw new Error('No such step to put it before.')
-    if (j < 0) steps.push(s)
-    else steps.splice(j, 0, s)
-    return steps
-  })
+export function moveStep(state, id, before = null, list = 'cloud') {
+  return changed(
+    state,
+    (steps) => {
+      const i = steps.findIndex((s) => s.id === id)
+      if (i < 0) throw new Error('No such step.')
+      const [s] = steps.splice(i, 1)
+      const j = before ? steps.findIndex((x) => x.id === before) : -1
+      if (before && j < 0) throw new Error('No such step to put it before.')
+      if (j < 0) steps.push(s)
+      else steps.splice(j, 0, s)
+      return steps
+    },
+    list,
+  )
 }
 
 export function undo(state) {
   if (!state.undo.length) throw new Error('Nothing to undo.')
-  return { ...state, steps: state.undo.at(-1), undo: state.undo.slice(0, -1), redo: [...state.redo, state.steps].slice(-MAX_UNDO) }
+  return { ...restored(state, state.undo.at(-1)), undo: state.undo.slice(0, -1), redo: [...state.redo, snapshot(state)].slice(-MAX_UNDO) }
 }
 
 export function redo(state) {
   if (!state.redo.length) throw new Error('Nothing to redo.')
-  return { ...state, steps: state.redo.at(-1), redo: state.redo.slice(0, -1), undo: [...state.undo, state.steps].slice(-MAX_UNDO) }
+  return { ...restored(state, state.redo.at(-1)), redo: state.redo.slice(0, -1), undo: [...state.undo, snapshot(state)].slice(-MAX_UNDO) }
+}
+
+/** How the mesh is made and written, and whether it is wanted: { method, quality, formats, cloudFormats, wanted }. */
+export function meshSettings(state, { method, quality, formats, cloudFormats, wanted } = {}) {
+  const m = { ...state.mesh }
+  if (method !== undefined) {
+    if (!['closed', 'open'].includes(method)) throw new Error('A mesh is made closed or open.')
+    m.method = method
+  }
+  if (quality !== undefined) {
+    if (!['quick', 'fine'].includes(quality)) throw new Error('A mesh is made quick or fine.')
+    m.quality = quality
+  }
+  if (formats !== undefined) {
+    if (!Array.isArray(formats) || !formats.every((f) => MESH_FORMATS.includes(f))) throw new Error(`Mesh formats: ${MESH_FORMATS.join(', ')}.`)
+    m.formats = [...new Set(['stl', ...formats])]
+  }
+  if (cloudFormats !== undefined) {
+    if (!Array.isArray(cloudFormats) || !cloudFormats.every((f) => CLOUD_FORMATS.includes(f))) throw new Error(`Cloud formats: ${CLOUD_FORMATS.join(', ')}.`)
+    m.cloudFormats = [...new Set(['ply', ...cloudFormats])]
+  }
+  if (typeof wanted === 'boolean') m.wanted = wanted
+  return { ...state, mesh: m }
 }
 
 /** The list as it stands kept by name, the oldest let go past MAX_SAVED. */
 export function saveList(state, name) {
   const n = String(name ?? '').trim().slice(0, 60) || `List ${state.saved.length + 1}`
-  const entry = { name: n, at: new Date().toISOString(), steps: state.steps, count: state.current?.count ?? null }
+  const entry = { name: n, at: new Date().toISOString(), steps: state.steps, meshSteps: state.mesh?.steps ?? [], count: state.current?.count ?? null }
   return { ...state, saved: [...state.saved.filter((s) => s.name !== n), entry].slice(-MAX_SAVED) }
 }
 
@@ -297,7 +362,8 @@ export function saveList(state, name) {
 export function useList(state, name) {
   const s = state.saved.find((x) => x.name === name)
   if (!s) throw new Error('No list kept by that name.')
-  return changed(state, () => s.steps.map((x) => ({ ...x })))
+  const next = changed(state, () => s.steps.map((x) => ({ ...x })))
+  return s.meshSteps ? { ...next, mesh: { ...next.mesh, steps: s.meshSteps.map((x) => ({ ...x })) } } : next
 }
 
 export function forgetList(state, name) {

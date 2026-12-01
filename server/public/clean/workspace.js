@@ -11,6 +11,7 @@
 
 import * as THREE from 'three'
 import { OrbitControls } from '../vendor/three/OrbitControls.js'
+import { STLLoader } from '../vendor/three/STLLoader.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
 import { $, api, esc } from '../app/core.js'
 import { t, tn } from '../i18n.js'
@@ -70,6 +71,10 @@ function makePane(p, el) {
   p.layers = []
   p.marks = new THREE.Group()
   p.scene.add(p.marks)
+  p.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1))
+  const sun = new THREE.DirectionalLight(0xffffff, 1.4)
+  sun.position.set(1, -1, 2)
+  p.scene.add(sun)
   const axes = new THREE.AxesHelper(10)
   p.axes = axes
   p.scene.add(axes)
@@ -203,7 +208,7 @@ function paint() {
         c.array[3 * j + 2] = picked ? PICKED[2] : base[3 * i + 2]
       }
       c.needsUpdate = true
-      l.points.visible = split ? l.k === Number((p === main ? $('#cl-pane-a') : $('#cl-pane-b')).value) : view.scans.find((s) => s.k === l.k)?.visible !== false
+      l.points.visible = split ? l.k === Number((p === main ? $('#cl-pane-a') : $('#cl-pane-b')).value) : view.scans.find((s) => s.k === l.k)?.visible !== false && !(meshObj && $('#cl-show').value === 'mesh')
     }
   }
   status()
@@ -389,6 +394,11 @@ function pickAt(e) {
   const ray = new THREE.Raycaster()
   ray.params.Points.threshold = spacingNow() * 2
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), main.camera)
+  // The mesh where it is shown: the first face the ray meets.
+  if (meshObj?.visible) {
+    const onMesh = ray.intersectObject(meshObj)[0]
+    if (onMesh) return onMesh.point.toArray()
+  }
   const hits = ray.intersectObjects(main.layers.filter((l) => l.points.visible).map((l) => l.points)).sort((a, b) => a.distanceToRay - b.distanceToRay || a.distance - b.distance)
   // Of those the ray passes near, the nearest the camera among the closest few: the surface seen, not one behind it.
   const front = hits.slice(0, 12).sort((a, b) => a.distance - b.distance)[0]
@@ -443,6 +453,16 @@ function placeClick(e) {
   const at = pickAt(e)
   if (!at) return
   if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e))
+  if (tool === 'bridge') {
+    bridgePicks.push(at)
+    marker(at, spacingNow() * 4, 0x2f81f7, 'bridge')
+    if (bridgePicks.length < 2) return
+    const [from, to] = bridgePicks
+    bridgePicks = []
+    clearMarkers('bridge')
+    setTool('orbit')
+    return addMeshStep('bridge', { from, to })
+  }
   if (tool === 'dot') {
     const d = Number($('#cl-dot-size').value)
     addedDots.push({ centre: at, d, keep: true, how: 'added' })
@@ -475,7 +495,7 @@ function placeClick(e) {
 
 function initDrawing() {
   const c = $('#cl-draw')
-  const clicks = new Set(['piece', 'dot', 'base3'])
+  const clicks = new Set(['piece', 'dot', 'base3', 'bridge'])
   let downAt = null
   c.addEventListener('pointerdown', (e) => {
     if (tool === 'orbit' || split) return
@@ -486,7 +506,7 @@ function initDrawing() {
       downAt = [e.clientX, e.clientY]
       return
     }
-    if (tool === 'brush') {
+    if (tool === 'brush' || tool === 'msmooth') {
       stroke.centres = []
       stroke.radius = 0
       drawing.start = p
@@ -504,7 +524,7 @@ function initDrawing() {
     const p = ndc(e)
     if (tool === 'polygon') return drawing.pts.length && drawShape(p)
     if (!drawing.start) return
-    if (tool === 'brush') return brushAt(e)
+    if (tool === 'brush' || tool === 'msmooth') return brushAt(e)
     if (tool === 'lasso') {
       const last = drawing.pts.at(-1)
       if (Math.hypot((p[0] - last[0]) * c.width, (p[1] - last[1]) * c.height) > 6) drawing.pts.push(p)
@@ -523,6 +543,13 @@ function initDrawing() {
       drawing.start = null
       clearMarkers('brush')
       if (stroke.centres.length) choose(strokeSelection(), drawing.how)
+      return
+    }
+    if (tool === 'msmooth') {
+      drawing.start = null
+      clearMarkers('brush')
+      // The mesh smoothed where painted: one step, its places at most 200.
+      if (stroke.centres.length) addMeshStep('smooth', { spheres: stroke.centres.slice(0, 200).map((c) => ({ centre: c, radius: stroke.radius })) })
       return
     }
     const p = ndc(e)
@@ -548,6 +575,10 @@ function setTool(name) {
   if (name !== 'base3') {
     basePicks = []
     clearMarkers('base')
+  }
+  if (name !== 'bridge') {
+    bridgePicks = []
+    clearMarkers('bridge')
   }
   drawShape()
 }
@@ -714,6 +745,7 @@ async function changed(promise) {
     const before = JSON.stringify([view.steps, view.current?.count])
     view = await promise
     showSteps()
+    showMeshPanel()
     clearSelection()
     if (JSON.stringify([view.steps, view.current?.count]) !== before) await loadPoints(sampleBox)
   } catch (err) {
@@ -758,8 +790,8 @@ const FIELDS = {
   ],
 }
 
-/** The form for an operation, filled from a step's numbers (or the defaults). */
-function showFields(op, params = null) {
+/** The form for an operation, filled from a step's numbers (or the defaults): the cloud's form, or another's. */
+function showFields(op, params = null, defs = FIELDS, box = '#cl-op-fields') {
   const shown = (k, o) => {
     const v = params?.[k]
     if (v === undefined || v === null) return o.value ?? ''
@@ -767,7 +799,7 @@ function showFields(op, params = null) {
     if (k === 'sizes') return v.join(', ')
     return v
   }
-  $('#cl-op-fields').innerHTML = (FIELDS[op] ?? [])
+  $(box).innerHTML = (defs[op] ?? [])
     .map(([k, label, kind, o]) => {
       if (kind === 'select') return `<label>${esc(label())} <select data-f="${k}">${o.map(([v, w]) => `<option value="${v}" ${(params?.[k] ?? o[0][0]) === v ? 'selected' : ''}>${esc(w())}</option>`).join('')}</select></label>`
       if (kind === 'check') return `<label class="check"><input type="checkbox" data-f="${k}" ${(params?.[k] ?? o.value) ? 'checked' : ''}> ${esc(label())}</label>`
@@ -778,18 +810,19 @@ function showFields(op, params = null) {
 }
 
 /** The form's numbers as a step's params: an empty "auto" field left out. */
-function readFields(op) {
+function readFields(op, defs = FIELDS, box = '#cl-op-fields') {
   const out = {}
-  for (const [k, , kind] of FIELDS[op] ?? []) {
-    const el = $(`#cl-op-fields [data-f="${k}"]`)
+  for (const [k, , kind] of defs[op] ?? []) {
+    const el = $(`${box} [data-f="${k}"]`)
     if (!el) continue
     if (kind === 'check') out[k] = el.checked
     else if (kind === 'select') out[k] = el.value
     else if (k === 'sizes') out[k] = el.value.split(/[,\s]+/).filter(Boolean).map(Number)
     else if (el.value !== '') out[k] = k === 'ratio' ? Number(el.value) / 100 : Number(el.value)
   }
-  // A point distance given wins over a share to remove.
+  // A point distance given wins over a share to remove; for the mesh, a tolerance or a count wins over a share.
   if (op === 'simplify' && out.spacing) delete out.ratio
+  if (op === 'msimplify' && (out.tolerance || out.triangles)) delete out.ratio
   return out
 }
 
@@ -956,6 +989,246 @@ async function tidy() {
   }
 }
 
+// ---------------------------------------------------------------- the mesh (CLEANUP.md phase 2)
+
+/** Each mesh operation's numbers, as the form shows them. */
+const PATCH = [['tangent', () => t('tangent')], ['curved', () => t('curved')], ['flat', () => t('flat')]]
+const PLANE = [['XY', () => 'XY'], ['YZ', () => 'YZ'], ['XZ', () => 'XZ']]
+const SIDE = [['plus', () => t('the + side')], ['minus', () => t('the − side')]]
+const MFIELDS = {
+  fillHoles: [
+    ['size', () => t('Holes up to, mm'), 'number', { min: 0.01, max: 1000, step: 0.5, value: 8 }],
+    ['patch', () => t('Patch'), 'select', PATCH],
+  ],
+  repair: [
+    ['patch', () => t('Patch'), 'select', PATCH],
+    ['holePerimeter', () => t('Small holes round, mm'), 'number', { min: 0.01, max: 10000, step: 1, value: 10 }],
+    ['pieceSize', () => t('Small pieces across, mm'), 'number', { min: 0.01, max: 10000, step: 0.5, value: 3 }],
+  ],
+  smooth: [
+    ['size', () => t('Bumps up to, mm'), 'number', { min: 0.05, max: 100, step: 0.1, auto: true }],
+    ['limit', () => t('Move a point at most, mm'), 'number', { min: 0.001, max: 5, step: 0.01, value: 0.05 }],
+    ['keepEdges', () => t('Keep edges sharp'), 'check', { value: true }],
+  ],
+  simplify: [
+    ['ratio', () => t('Remove, %'), 'number', { min: 1, max: 99, step: 1, value: 50 }],
+    ['tolerance', () => t('Or within a tolerance, mm'), 'number', { min: 0.001, max: 5, step: 0.01, auto: true }],
+    ['triangles', () => t('Or to a count of triangles'), 'number', { min: 4, max: 50000000, step: 1000, auto: true }],
+  ],
+  islands: [['size', () => t('Pieces under, mm'), 'number', { min: 0.01, max: 10000, step: 0.5, value: 3 }]],
+  cut: [
+    ['plane', () => t('Plane'), 'select', PLANE],
+    ['offset', () => t('At, mm'), 'number', { min: -1e6, max: 1e6, step: 0.1, value: 0 }],
+    ['keep', () => t('Keep'), 'select', SIDE],
+    ['cap', () => t('Close the cut'), 'check', { value: true }],
+  ],
+  mirror: [
+    ['plane', () => t('Plane'), 'select', [['YZ', () => 'YZ'], ['XZ', () => 'XZ'], ['XY', () => 'XY']]],
+    ['offset', () => t('At, mm'), 'number', { min: -1e6, max: 1e6, step: 0.1, auto: true }],
+    ['mode', () => t('Mode'), 'select', [['whole', () => t('the whole part')], ['symmetric', () => t('one side onto the other')]]],
+    ['keep', () => t('Keep'), 'select', SIDE],
+  ],
+  flip: [],
+}
+/** The form's numbers for a mesh step (ratio as a share, as the service takes it). */
+function readMeshFields(op) {
+  const p = readFields(op, MFIELDS, '#cl-mop-fields')
+  if (op === 'simplify') {
+    if (p.tolerance || p.triangles) delete p.ratio
+    else if (p.ratio !== undefined) p.ratio = p.ratio / 100
+  }
+  return p
+}
+const MOP_WORDS = {
+  fillHoles: () => t('Fill holes'),
+  bridge: () => t('Bridge a hole'),
+  smooth: () => t('Smooth the mesh'),
+  simplify: () => t('Simplify the mesh'),
+  islands: () => t('Remove small pieces'),
+  repair: () => t('Repair the mesh'),
+  cut: () => t('Cut the mesh'),
+  mirror: () => t('Mirror the mesh'),
+  flip: () => t('Flip the normals'),
+}
+let meditTarget = null
+let meshObj = null
+let meshShown = null
+let bridgePicks = []
+
+/** What a mesh step did, in a few words. */
+function meshDidWords(s, d) {
+  if (!s.enabled) return t('off')
+  if (!d) return ''
+  if (d.error) return t('not applied: {why}', { why: d.error })
+  if (s.op === 'repair' && d.did?.before !== null && d.did?.before !== undefined) return t('{before} faults, {after} left', { before: fmt(d.did.before), after: fmt(d.did.after ?? 0) })
+  return d.triangles ? tn(d.triangles, '{n} triangle after', '{n} triangles after', { n: fmt(d.triangles) }) : ''
+}
+
+function showMeshSteps() {
+  const m = view.mesh
+  const did = new Map((m.current?.steps ?? []).map((x) => [x.id, x]))
+  $('#cl-msteps-box').hidden = !m.wanted
+  $('#cl-msteps').innerHTML = m.steps.length
+    ? m.steps
+        .map((s, i) => `<li data-mstep="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(t('On'))}"></label> <span class="clean-step-words" data-edit title="${esc(t('Change its numbers'))}">${esc(s.params?.note || (MOP_WORDS[s.op]?.() ?? s.op))}</span> <span class="dim small">${esc(meshDidWords(s, did.get(s.id)))}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}">↑</button><button type="button" class="icon" data-down ${i < m.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}">×</button></li>`)
+        .join('')
+    : `<li class="dim small">${esc(t('No mesh steps: the mesh as made.'))}</li>`
+}
+
+/** The mesh's part of the panel: how it is made, what came of it, its holes and faults, its files. */
+function showMeshPanel() {
+  const m = view.mesh
+  const c = m.current
+  $('#cl-mesh-method').value = m.method
+  $('#cl-mesh-quality').value = m.quality
+  for (const b of document.querySelectorAll('[data-mformat]')) b.checked = m.formats.includes(b.dataset.mformat)
+  for (const b of document.querySelectorAll('[data-cformat]')) b.checked = m.cloudFormats.includes(b.dataset.cformat)
+  $('#cl-mesh-make').textContent = c ? t('Make the mesh again') : t('Make the mesh')
+  $('#cl-mesh-make').classList.toggle('primary', !c || m.stale)
+  $('#cl-mesh-note').hidden = !c && !m.stale
+  $('#cl-mesh-note').textContent = !c
+    ? ''
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+  $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
+  // The openings left open (larger than the fill took): each to fill on asking.
+  const left = (c?.holes?.list ?? []).filter((h) => !h.fill)
+  $('#cl-mesh-holes-box').hidden = !left.length
+  $('#cl-mesh-holes-note').textContent = left.length ? tn(left.length, '{n} opening left open: fill it only where the part has no opening there.', '{n} openings left open: fill each only where the part has no opening there.') : ''
+  $('#cl-mesh-holes').innerHTML = left
+    .slice(0, 30)
+    .map((h) => `<li data-hole="${h.number}"><span>${esc(t('{mm} mm across', { mm: Number(h.across).toPrecision(3) }))}</span> <button type="button" data-fill>${esc(t('Fill it'))}</button></li>`)
+    .join('')
+  const faults = c?.doctor?.faults ?? 0
+  $('#cl-mesh-doctor').hidden = !c?.doctor
+  $('#cl-mesh-faults').textContent = c?.doctor ? (faults ? tn(faults, 'Mesh Doctor: {n} fault ({kinds}).', 'Mesh Doctor: {n} faults ({kinds}).', { n: fmt(faults), kinds: faultWords(c.doctor.kinds) }) : t('Mesh Doctor: no faults.')) : ''
+  $('#cl-mesh-repair').hidden = !faults
+  $('#cl-show-row').hidden = !c?.files?.length
+  showMeshSteps()
+}
+
+const FAULTS = {
+  nonManifoldEdges: () => t('edges shared by more than two triangles'),
+  nonManifoldVertices: () => t('bow-tie corners'),
+  duplicateTriangles: () => t('doubled triangles'),
+  degenerateTriangles: () => t('triangles with no area'),
+  flippedTriangles: () => t('triangles facing the wrong way'),
+  smallHoles: () => t('small holes'),
+  smallPieces: () => t('small pieces'),
+}
+const faultWords = (kinds) =>
+  Object.entries(kinds ?? {})
+    .filter(([, n]) => n)
+    .map(([k, n]) => `${fmt(n)} ${FAULTS[k]?.() ?? k}`)
+    .join(', ')
+
+/** The mesh shown in the view, loaded once a run: its STL from the job's files. */
+async function loadMesh() {
+  const c = view.mesh.current
+  const file = c?.files?.find((f) => /\.stl$/i.test(f))
+  const key = file && `${file}|${c.at}`
+  if (!file) {
+    if (meshObj) main.scene.remove(meshObj)
+    meshObj = null
+    meshShown = null
+    return
+  }
+  if (meshShown === key) return showWhat()
+  const res = await fetch(`/api/jobs/${job.id}/out/${encodeURIComponent(file)}`)
+  if (!res.ok) return
+  const geometry = new STLLoader().parse(await res.arrayBuffer())
+  geometry.computeVertexNormals()
+  if (meshObj) main.scene.remove(meshObj)
+  meshObj = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xb8c4d0, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }))
+  main.scene.add(meshObj)
+  meshShown = key
+  if (!view.mesh.stale) $('#cl-show').value = 'mesh'
+  showWhat()
+}
+
+/** Points, the mesh, or both. */
+function showWhat() {
+  const what = meshObj ? $('#cl-show').value : 'points'
+  if (meshObj) meshObj.visible = what !== 'points'
+  for (const l of main.layers) l.points.visible = what !== 'mesh' && view.scans.find((s) => s.k === l.k)?.visible !== false
+}
+
+const meshPost = (body) => changed(post('mesh', body))
+const addMeshStep = (op, params) => changed(post('meshsteps', { op, params }))
+
+function makeMesh() {
+  const v = view.mesh
+  if (v.current && !v.stale && JSON.stringify(v.steps) === JSON.stringify(view.mesh.steps) && v.method === $('#cl-mesh-method').value && v.quality === $('#cl-mesh-quality').value) return changed(post('remesh'))
+  return meshPost({ wanted: true, method: $('#cl-mesh-method').value, quality: $('#cl-mesh-quality').value, defaults: true })
+}
+
+function stopMeshEditing() {
+  meditTarget = null
+  $('#cl-mop-add').textContent = t('Add the step')
+  $('#cl-mop-cancel').hidden = true
+  showFields($('#cl-mop').value, null, MFIELDS, '#cl-mop-fields')
+}
+
+function initMesh() {
+  showFields($('#cl-mop').value, null, MFIELDS, '#cl-mop-fields')
+  $('#cl-mop').onchange = stopMeshEditing
+  $('#cl-mop-cancel').onclick = stopMeshEditing
+  $('#cl-mop-add').onclick = () => {
+    const op = $('#cl-mop').value
+    const params = readMeshFields(op)
+    const id = meditTarget
+    stopMeshEditing()
+    if (id) changed(api(`/api/jobs/${job.id}/clean/meshsteps/${id}`, { method: 'PATCH', body: JSON.stringify({ params }) }))
+    else addMeshStep(op, params)
+  }
+  $('#cl-mesh-make').onclick = makeMesh
+  // Model this part: a new part made from the cleaned scan, and shown.
+  $('#cl-model').onclick = async () => {
+    try {
+      const made = await post('model')
+      const { select } = await import('../app/detail.js')
+      select(made.id)
+    } catch (err) {
+      fail(err)
+    }
+  }
+  $('#cl-mesh-repair').onclick = () => addMeshStep('repair', { patch: 'tangent' })
+  $('#cl-show').onchange = showWhat
+  $('#cl-mesh-holes').onclick = (e) => {
+    const li = e.target.closest('[data-hole]')
+    if (li && e.target.matches('[data-fill]')) addMeshStep('fillHoles', { holes: [Number(li.dataset.hole)], patch: 'tangent' })
+  }
+  for (const b of document.querySelectorAll('[data-mformat], [data-cformat]')) {
+    b.onchange = () =>
+      meshPost({
+        formats: [...document.querySelectorAll('[data-mformat]:checked')].map((x) => x.dataset.mformat),
+        cloudFormats: [...document.querySelectorAll('[data-cformat]:checked')].map((x) => x.dataset.cformat),
+      })
+  }
+  $('#cl-msteps').onclick = (e) => {
+    const li = e.target.closest('[data-mstep]')
+    if (!li) return
+    const id = li.dataset.mstep
+    const steps = view.mesh.steps
+    const at = steps.findIndex((x) => x.id === id)
+    const url = `/api/jobs/${job.id}/clean/meshsteps/${id}`
+    if (e.target.matches('[data-edit]') && document.body.dataset.level === 'engineer') {
+      const st = steps[at]
+      if (!MFIELDS[st.op]) return
+      meditTarget = id
+      $('#cl-mop').value = st.op
+      showFields(st.op, st.op === 'simplify' && st.params.ratio ? { ...st.params, ratio: st.params.ratio } : st.params, MFIELDS, '#cl-mop-fields')
+      $('#cl-mop-add').textContent = t('Change the step')
+      $('#cl-mop-cancel').hidden = false
+    } else if (e.target.matches('[data-remove]')) changed(api(url, { method: 'DELETE' }))
+    else if (e.target.matches('[data-up]')) changed(api(url, { method: 'PATCH', body: JSON.stringify({ move: true, before: steps[at - 1]?.id ?? null }) }))
+    else if (e.target.matches('[data-down]')) changed(api(url, { method: 'PATCH', body: JSON.stringify({ move: true, before: steps[at + 2]?.id ?? null }) }))
+  }
+  $('#cl-msteps').onchange = (e) => {
+    const li = e.target.closest('[data-mstep]')
+    if (li && e.target.matches('[data-on]')) changed(api(`/api/jobs/${job.id}/clean/meshsteps/${li.dataset.mstep}`, { method: 'PATCH', body: JSON.stringify({ enabled: e.target.checked }) }))
+  }
+}
+
 // ---------------------------------------------------------------- more detail where the view looks
 
 let detailTimer = null
@@ -1013,6 +1286,7 @@ function init() {
     addStep('delete', { selection: { kind: 'plane', point, normal: normal.map((v) => -v) } })
   }
   $('#cl-split').onclick = toggleSplit
+  initMesh()
   // Phase 1: the operations, finding, one click.
   showFields($('#cl-op').value)
   $('#cl-op').onchange = () => {
@@ -1131,7 +1405,8 @@ export async function showClean(j) {
   const fresh = job?.id !== j.id || job?.finished !== j.finished
   job = j
   const busy = ['queued', 'running'].includes(j.status)
-  $('#cl-busy').hidden = !busy
+  // While its run is under way, the run's own list of stages (above) says how far it is.
+  $('#cl-busy').hidden = true
   $('#cl-main').hidden = busy
   if (busy || !fresh) return
   init()
@@ -1147,8 +1422,10 @@ export async function showClean(j) {
     sel = null
     clearPairs()
     showSteps()
+    showMeshPanel()
     await loadPoints(null)
     fit(main, view.current.bounds)
+    await loadMesh()
   } catch (err) {
     fail(err)
   }

@@ -386,6 +386,59 @@ view's first points' piece (uint16, 65535 for none or the base) in base64.
 for off the base. `check`: `{ points, spacing, noise, doubled, base, pieces,
 dots, colours, raw, words, steps }`, `steps` the ones `…/clean/tidy` adds.
 
+### `POST /api/jobs/{id}/clean/mesh`
+
+How the mesh is made and written: `{ method, quality, formats, cloudFormats,
+wanted, defaults }`, each left out kept as it is.
+
+| Field | | |
+|---|---|---|
+| `method` | `closed` \| `open` | `closed`: the engine's wrap, or where it cannot settle (a side never scanned), the surface the points' normals close, drawn across that side. `open`: that surface, left open where nothing was scanned. |
+| `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points. |
+| `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb` | The mesh's files; STL always. |
+| `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd` | The cloud's files; PLY always. |
+| `wanted` | boolean | Make the mesh. |
+| `defaults` | true | A mesh with no steps gets the app's: Mesh Doctor's repair, and the holes under Settings' size filled with tangent patches. |
+
+Where a mesh is wanted and any of these, or the mesh's steps, change, the job
+runs again in the queue: its scans and the cloud's steps as they are, the mesh
+made (from the cloud again only where the cloud or the way changed), its steps
+played on the engine, read back and written. Answer: the cleanup, with `queued`.
+The cleanup's `mesh` holds the settings, `steps`, `stale` (the cloud's steps
+changed since it was made) and `current`: `{ triangles, closed, open, holes: {
+count, list: [{ number, across, perimeter, centre, fill }] }, doctor: { faults,
+kinds }, steps: [{ id, did, error? }], files, how }`.
+
+### `POST /api/jobs/{id}/clean/meshsteps`, `PATCH` and `DELETE …/clean/meshsteps/{step}`
+
+The mesh's own steps, as the cloud's are (`{ op, params, before? }`; `{
+enabled }`, `{ params }`, `{ move, before }`). Each change makes the mesh again
+in the queue.
+
+| `op` | `params` | |
+|---|---|---|
+| `fillHoles` | `size` (mm, 8) or `holes` (rim numbers, as `current.holes.list` gives them) or `at` (a point), `patch` (`tangent` \| `curved` \| `flat`) | Banana Scan's Fill holes. |
+| `bridge` | `from`, `to` (points on a hole's rim) | A strip across a large hole, to fill each half after. |
+| `smooth` | `size?`, `limit` (0.05), `keepEdges`, `spheres?` (`[{ centre, radius }]`, a brush's strokes) | |
+| `simplify` | `ratio` (0.5) or `tolerance` (mm) or `triangles` | Reduced and applied. |
+| `islands` | `size` (mm, 3) | Pieces smaller across go. |
+| `repair` | `kinds?`, `holePerimeter` (10), `pieceSize` (3), `patch` | Mesh Doctor's repair. |
+| `cut` | `plane` (`XY` \| `YZ` \| `XZ`), `offset`, `keep` (`plus` \| `minus`), `cap` | |
+| `mirror` | `plane`, `offset?`, `mode` (`whole` \| `symmetric`), `keep` | |
+| `flip` | | Every triangle turned over. |
+
+### `POST /api/jobs/{id}/clean/remesh`
+
+The mesh made again as it is asked: after the cloud's steps changed (`stale`),
+or a run that failed. Answer: the cleanup, with `queued`.
+
+### `POST /api/jobs/{id}/clean/model`
+
+Model this part: a new part for CAD, made from the cleanup's mesh (where one
+was made from the points as they are) or else its cleaned points, with the
+cleanup's name, description and tolerance, and started in the queue. Answer:
+the new part. 409 when nothing has been cleaned yet.
+
 ### `POST /api/jobs/{id}/clean/tidy`
 
 The scan checked and the steps it calls for added together, by the app: one

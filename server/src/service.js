@@ -1085,7 +1085,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy)(?:\/([\w-]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model)(?:\/([\w-]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1119,6 +1119,24 @@ export async function startService({ pageHost = null, pageName = null, port = PO
           return send(res, 200, r)
         }
         if (part === 'tidy' && m === 'POST') return send(res, 200, await cleaning.tidy(id))
+        // The mesh (CLEANUP.md phase 2): how it is made and written, its own steps, made again.
+        if (part === 'mesh' && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
+        }
+        if (part === 'remesh' && m === 'POST') return send(res, 200, await cleaning.remesh(id))
+        // Model this part: a new part for CAD from the cleaned scan, started.
+        if (part === 'model' && m === 'POST') return send(res, 200, await cleaning.modelIt(id))
+        if (part === 'meshsteps' && !sub && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.addStep(id, { op: String(b.op ?? ''), params: b.params, by: b.by === 'ai' ? 'ai' : 'person', before: b.before ?? null, list: 'mesh' }))
+        }
+        if (part === 'meshsteps' && sub && m === 'PATCH') {
+          const b = await readJson(req)
+          if (b.move) return send(res, 200, await cleaning.moveStep(id, sub, b.before ?? null, 'mesh'))
+          return send(res, 200, await cleaning.changeStep(id, sub, { enabled: b.enabled, params: b.params }, 'mesh'))
+        }
+        if (part === 'meshsteps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub, 'mesh'))
         if (part === 'undo' && m === 'POST') return send(res, 200, await cleaning.undo(id))
         if (part === 'redo' && m === 'POST') return send(res, 200, await cleaning.redo(id))
         if (part === 'lists' && !sub && m === 'POST') return send(res, 200, await cleaning.saveList(id, (await readJson(req)).name))

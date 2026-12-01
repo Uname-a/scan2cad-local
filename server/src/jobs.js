@@ -627,7 +627,8 @@ export class JobStore {
     if (!fs.readdirSync(input).length) throw new Error('The job has no files yet.')
     // A finished part is kept as a version before it is built again, or not built again: the run would clear it with
     // nothing to go back to (AUDIT-2026-11-30 J10). Refused, it is left as it was.
-    if (!resume) {
+    // A cleanup keeps no versions: its list of steps has its own undo, and its outputs (millions of points) would fill the disk.
+    if (!resume && job.purpose !== 'clean') {
       try {
         this.#keep(job, { must: true })
       } catch (err) {

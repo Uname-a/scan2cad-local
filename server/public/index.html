@@ -281,6 +281,11 @@
               <button type="button" id="cl-plane" class="eng" aria-pressed="false" title="A cutting plane to see inside, and to cut along (C)">Cutting plane</button>
               <button type="button" id="cl-split" class="eng" aria-pressed="false" title="Two scans side by side, to pick matching points in each">Side by side</button>
               <button type="button" id="cl-whole" title="The whole scan">Whole scan</button>
+              <label id="cl-show-row" hidden>Show <select id="cl-show">
+                <option value="points">the points</option>
+                <option value="mesh">the mesh</option>
+                <option value="both">both</option>
+              </select></label>
             </div>
           </div>
           <div id="cl-plane-acts" class="clean-bar" hidden>
@@ -313,6 +318,54 @@
                 <div class="row"><input id="cl-list-name" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
               </div>
               <a id="cl-save" class="button primary" download hidden>Save the cleaned scan</a>
+              <div class="clean-mesh">
+                <h3>Mesh</h3>
+                <div class="row eng">
+                  <label>Made <select id="cl-mesh-method">
+                    <option value="closed">closed</option>
+                    <option value="open">open where not scanned</option>
+                  </select></label>
+                  <label>Quality <select id="cl-mesh-quality">
+                    <option value="quick">quick</option>
+                    <option value="fine">fine</option>
+                  </select></label>
+                </div>
+                <button type="button" id="cl-mesh-make" class="primary" title="Make a mesh of the cleaned points, then mend it">Make the mesh</button>
+                <button type="button" id="cl-model" title="A new part for CAD, modelled from the cleaned scan">Model this part</button>
+                <p id="cl-mesh-note" class="dim small" hidden></p>
+                <ul id="cl-mesh-files" class="clean-list"></ul>
+                <div id="cl-mesh-holes-box" hidden>
+                  <p id="cl-mesh-holes-note" class="small"></p>
+                  <ul id="cl-mesh-holes" class="clean-list"></ul>
+                </div>
+                <div id="cl-mesh-doctor" class="eng" hidden>
+                  <p id="cl-mesh-faults" class="small"></p>
+                  <button type="button" id="cl-mesh-repair">Repair them</button>
+                </div>
+                <div class="eng" id="cl-msteps-box" hidden>
+                  <h3>Mesh steps</h3>
+                  <ol id="cl-msteps" class="clean-list"></ol>
+                  <label>Operation <select id="cl-mop">
+                    <option value="fillHoles">Fill holes</option>
+                    <option value="repair">Repair the mesh</option>
+                    <option value="smooth">Smooth the mesh</option>
+                    <option value="simplify">Simplify the mesh</option>
+                    <option value="islands">Remove small pieces</option>
+                    <option value="cut">Cut the mesh</option>
+                    <option value="mirror">Mirror the mesh</option>
+                    <option value="flip">Flip the normals</option>
+                  </select></label>
+                  <div id="cl-mop-fields" class="clean-fields"></div>
+                  <div class="row"><button type="button" id="cl-mop-add" class="primary">Add the step</button> <button type="button" id="cl-mop-cancel" hidden>Cancel</button></div>
+                  <div class="row"><button type="button" data-cl-tool="bridge" aria-pressed="false" title="Click two places on a hole's rim: a strip across it, to fill each half after">Bridge a hole</button> <button type="button" data-cl-tool="msmooth" aria-pressed="false" title="Paint where to smooth the mesh">Smooth here</button></div>
+                </div>
+                <details class="eng clean-formats">
+                  <summary>Files to write</summary>
+                  <div class="row">Mesh: <label><input type="checkbox" data-mformat="3mf"> 3MF</label> <label><input type="checkbox" data-mformat="obj"> OBJ</label> <label><input type="checkbox" data-mformat="ply"> PLY</label> <label><input type="checkbox" data-mformat="glb"> GLB</label></div>
+                  <div class="row">Points: <label><input type="checkbox" data-cformat="xyz"> XYZ</label> <label><input type="checkbox" data-cformat="asc"> ASC</label> <label><input type="checkbox" data-cformat="pts"> PTS</label> <label><input type="checkbox" data-cformat="pcd"> PCD</label></div>
+                  <p class="dim small">STL and PLY are always written.</p>
+                </details>
+              </div>
               <div class="eng clean-ops">
                 <h3>Add a step</h3>
                 <label>Operation <select id="cl-op">

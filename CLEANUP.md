@@ -353,6 +353,18 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   as a triangle size in mm, and a detail-or-noise level as Revo's Low, Medium,
   High. The two methods the app has are first measured on K5's clouds against
   a reference before a third is added (decision 1).
+  **Done (1 December), but for the size, the levels and the measuring:**
+  - **Closed:** splats, then Banana Scan's wrap. Where the wrap cannot
+    settle (a side never scanned), the surface the points' normals close is
+    drawn across that side, as a modelling run does.
+  - **Open:** that surface, left open where nothing was scanned.
+  - **Quick and Fine** make it from at most 600,000 and 3,000,000 of the
+    cloud's points. The raw mesh is kept, so changing only its steps does not
+    make it again.
+  - On the 257,850-point plate, closed by its normals: 139,708 triangles,
+    2,607 mm² drawn across the open bottom.
+  - Not done: the triangle size in mm, the Low/Medium/High level, and the
+    two methods measured against a reference (decision 1 is still open).
 - **K16 · Holes, told apart · Both · M + Engine · P1.** Every hole listed and
   classed: marker hole, small gap, bore end (left open, as now), a side not
   scanned, the edge of an open sheet. Fill by size limit (diameter or
@@ -361,26 +373,64 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   colours what will be filled and what skipped before it is done. A large
   opening is never closed without asking; Revo Scan closing a foot's whole
   sole is the complaint this answers.
+  **Done (1 December), but for the classes and the colours:**
+  - **Fill holes** by a size limit, by rim numbers from the list, or at a
+    clicked place; tangent (Banana Scan PR 59), curved or flat.
+  - **Bridge:** two clicks on a rim lay a strip across, to fill each half
+    after.
+  - **The list of rims:** each hole with its width, perimeter, centre and
+    whether it is filled, with **Fill it** on each. A larger opening is
+    listed, never closed without asking.
+  - Not done: the holes are not yet classed (marker hole, bore end, unscanned
+    side, sheet edge), and the view does not colour them before filling.
 - **K17 · Marker dots on a mesh · Both · S · P1.** For a scan that arrives as
   a mesh: today's removal, with K13's sizes, offset and list.
+  **Done by K13:** a cleanup job turns a mesh into points on import, so its
+  dots are taken in the cloud with K13's sizes, offset and list. A modelling
+  run keeps its own removal on the mesh.
 - **K18 · Mesh smoothing, whole and by brush · Both · M · P2.** Today's
   presets, plus strength, cap and keep-edges in Engineer. A brush with a size
   and a strength, for a rough spot (Revo's Smooth Brush).
+  **Done (1 December):** smooth all over, or with a brush whose strokes are
+  kept as spheres; bump size, limit and keep-edges in Engineer.
 - **K19 · Mesh simplify · Both · S · P2.** By tolerance (exists), by ratio, by
   triangle count; the deviation it costs shown before it is kept.
+  **Done (1 December), but for the deviation:** by ratio, tolerance or
+  triangle count, reduced and applied on the engine. The deviation is not
+  shown before it is kept.
 - **K20 · Mesh check and repair · Both · M + Engine · P2.** Revo 6.4.5's Mesh
   Doctor: edges shared by more than two triangles, doubled and zero-area
   triangles, flipped faces, small holes, small pieces, each with its count;
   fix all or one kind.
+  **Done (1 December), with faults it cannot mend:**
+  - Banana Scan's Mesh Doctor (PR 60): each kind with its count, read after
+    every run. **Repair** fixes all, or the kinds chosen.
+  - On the plate, one repair took 487 faults to 14 (12 non-manifold edges,
+    2 doubled triangles). A second repair left the same 14; it took 35–50 s.
+    This was sent to the Banana Scan session to look into.
 - **K21 · Cut and close, mirror, scale, flip · Engineer · S · P3.** The
   engine's tools given controls. A cut at a height that closes the cut is
   asked for on Creality's forum.
+  **Done (1 December), but for scale:** cut on a plane at an offset, keeping
+  either side, the cut closed or not; mirror, whole or symmetric; flip.
 - **K22 · Save · Both · M · P1.** Cloud: PLY (binary, colour, normals), XYZ,
   ASC, PTS, PCD, E57. Mesh: STL, PLY, OBJ, 3MF, GLB. The report as PDF and
   JSON: the steps, the counts, the movement, what is inferred. **Model this
   part** starts a normal run from the cleaned scan.
+  **Done (1 December), but for E57 and the report:**
+  - The mesh as STL, 3MF, OBJ, PLY or GLB; the cloud as PLY, XYZ, ASC, PTS
+    or PCD. Each is read back the same by the app's own readers in the
+    tests.
+  - **Model this part** makes a new part for CAD from the mesh (where one
+    was made from the points as they are) or the cleaned points, and starts
+    it in the queue.
+  - Not done: E57 out, and the report as PDF and JSON.
 - **K23 · One click · Simple · M · P1.** The whole of phases 1 and 2 with the
   defaults K14 picked, the before-and-after view and the list of lines.
+  **Done (1 December), but for before-and-after:** Simple's **Make the mesh**
+  meshes the tidied cloud and adds Mesh Doctor's repair and a tangent fill of
+  the holes under Settings' size, in one undo. Points, mesh or both can be
+  shown; there is no before-and-after view yet.
 
 ### Phase 3 · Aligning and merging scans
 

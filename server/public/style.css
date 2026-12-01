@@ -762,7 +762,7 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-lists { display: grid; gap: 4px; }
 .clean-lists input { min-width: 0; flex: 1; }
 .clean-list li > label { display: inline-flex; align-items: center; gap: 4px; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
-.clean-list li > .dim { white-space: nowrap; }
+#cl-scans li > .dim { white-space: nowrap; }
 .clean-group > label { display: inline-flex; align-items: center; gap: 4px; }
 .clean-list input[type="checkbox"], .clean-group input[type="checkbox"], #cl-plane-acts input[type="checkbox"] { width: auto; flex: none; }
 .clean-ops, .clean-find { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: var(--s2); }
@@ -777,3 +777,12 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-kind.loose, .clean-kind.fixture { color: var(--warn); border-color: var(--warn); }
 #cl-steps li > label { flex: none; }
 .clean-step-words { flex: 1 1 auto; min-width: 0; }
+.clean-mesh { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: var(--s2); }
+.clean-mesh .row label, .clean-formats label { display: inline-flex; align-items: center; gap: 4px; }
+.clean-formats input[type="checkbox"], #cl-msteps input[type="checkbox"] { width: auto; flex: none; }
+#cl-msteps li > label { flex: none; }
+.clean-side { min-width: 0; }
+.clean-side > *, .clean-mesh > *, .clean-ops > *, .clean-find > * { min-width: 0; }
+.clean-side select { max-width: 100%; }
+.clean-mesh .row, .clean-formats .row { flex-wrap: wrap; }
+.clean-list li .dim { overflow-wrap: anywhere; }

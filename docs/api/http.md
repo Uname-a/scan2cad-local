@@ -327,6 +327,9 @@ one before it changes:
 | `sphere` | `centre`, `radius` | |
 | `plane` | `point`, `normal` | The side the normal points to. |
 | `scan` | `scan` | Every point of one of the job's scans, by its number. |
+| `piece` | `point` | The piece the point is on, the base taken out first (as `…/clean/analyse/pieces` tells them apart); the base where the point is on it. |
+| `connected` | `point`, `gap?` | Every point joined to it within the gap (mm; four times the spacing by default). |
+| `grow`, `shrink` | `of` (a selection), `by` (mm) | The selection with every point within `by` of it added, or with every point within `by` of what it leaves out taken off. |
 | `all` | | |
 | `many` | `parts` (selections), `op` (`or` \| `and`) | |
 
@@ -343,9 +346,21 @@ has read the scans.
 
 ### `POST /api/jobs/{id}/clean/steps`
 
-Add a step: `{ op, params, before? }`. `op` is `delete` or `keep` (keep only),
-`params` `{ selection, note? }`; `before`: the id of the step it goes before,
-else it goes last. Answer: the cleanup as above, with `added` (the new step's id).
+Add a step: `{ op, params, before? }`; `before`: the id of the step it goes
+before, else it goes last. Answer: the cleanup as above, with `added` (the new
+step's id). Every `params` may carry a `note`. Places a step names are points
+in space, never point numbers.
+
+| `op` | `params` | What it does |
+|---|---|---|
+| `delete`, `keep` | `selection` | Delete the selection, or keep only it. |
+| `strays` | `strength` (`light` \| `medium` \| `strong`) or `sigma`, `k`, `radius?`, `minNeighbours?` | Points whose distance to their `k` nearest runs past the mean by that many standard deviations; those with fewer than `minNeighbours` within `radius`. |
+| `isolate` | `rate` (%, 15), `gap?` (mm), `keep?`, `remove?` (points) | Pieces apart from the rest under `rate` % of the largest; a piece holding a `keep` point stays, one holding a `remove` point goes. |
+| `base` | `tolerance?`, `above?` (mm); or `plane` `{ point, normal }`; or `points` (three on the base) and `towards` (a point on the part's side) | The table or turntable the part stood on, found or given, and everything beyond it. |
+| `overlap` | `distance?` (mm) | Where passes did not line up, the layer that does not carry the surface on. |
+| `markers` | `sizes` (inner diameters, mm; 6 and 3), `find` (`shape`, `colour`, `holes`), `offset` (mm, 0.5), `fill` (true), `reject` (centres), `add` (`[{ centre, d }]`) | Marker dots found, less those near a `reject` point, plus those added, cut out and the place filled. |
+| `smooth` | `strength` (0–1, 0.5), `limit` (mm, 0.05), `keepEdges` (true) | Each point moved toward its neighbours' plane, never past `limit`. |
+| `simplify` | `method` (`uniform` \| `geometric`), `ratio` (share removed, 0.4) or `spacing` (mm) | One point a cell; `geometric` keeps twice as many where the surface bends. |
 
 ### `PATCH /api/jobs/{id}/clean/steps/{step}` and `DELETE /api/jobs/{id}/clean/steps/{step}`
 
@@ -360,6 +375,21 @@ The list as it was before its last change (50 kept), and back. Answer: the clean
 
 Keep the list as it stands by name, `{ name }` (five kept, the oldest let
 go); make a kept list the list again (undoable); forget one. Answer: the cleanup.
+
+### `POST /api/jobs/{id}/clean/analyse/{what}`
+
+What the cloud holds, read without changing it. `pieces` (`{ first, box? }`):
+`{ base, pieces: [{ k, count, min, max, centre, kind, sure }], total, first }`,
+`kind` one of `part`, `loose`, `fixture`, `unknown`, and `first` each of the
+view's first points' piece (uint16, 65535 for none or the base) in base64.
+`dots`: `{ dots: [{ centre, normal, d, how, doubtful }], spacing }`, looked
+for off the base. `check`: `{ points, spacing, noise, doubled, base, pieces,
+dots, colours, raw, words, steps }`, `steps` the ones `…/clean/tidy` adds.
+
+### `POST /api/jobs/{id}/clean/tidy`
+
+The scan checked and the steps it calls for added together, by the app: one
+change, one undo. Answer: the cleanup, with `check`.
 
 ### `PATCH /api/jobs/{id}/clean/scans/{k}`
 

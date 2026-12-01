@@ -42,6 +42,15 @@ const other = { el: null }
 let plane = null
 let split = false
 const pairs = { a: [], b: [] }
+/** The pieces as last found ({ pieces, first: each of the sample's points' piece }), for the sample they were found on. */
+let pieces = null
+/** The marker dots as last found, each with keep (to take it) — and those the person added by clicking. */
+let dots = null
+let addedDots = []
+/** Three points picked on the base, as they are picked. */
+let basePicks = []
+/** The step whose numbers the form shows to change, or null for a new one. */
+let editing = null
 
 const fmt = (n) => Number(n).toLocaleString()
 
@@ -217,6 +226,20 @@ function baseColours() {
     for (let i = 0; i < n * 3; i++) out[i] = GREY[i % 3]
     return out
   }
+  if (colourBy === 'piece') {
+    // Each piece its colour, the part first; the base and what is in no piece grey. Found on the service, once a sample.
+    if (pieces?.sample !== sample) {
+      findPieces()
+      for (let i = 0; i < n * 3; i++) out[i] = GREY[i % 3]
+      return out
+    }
+    for (let i = 0; i < n; i++) {
+      const k = pieces.first[i]
+      out.set(k === undefined || k === 65535 ? GREY : PALETTE[k % PALETTE.length], 3 * i)
+    }
+    $('#cl-legend').textContent = t('Each piece in a colour of its own, the largest orange; the base grey.')
+    return out
+  }
   const [lo, hi] = values ? spanOf(values) : colourBy === 'height' ? [view.current.bounds.min[2], view.current.bounds.max[2]] : [0, 1]
   for (let i = 0; i < n; i++) {
     if (colourBy === 'colour') {
@@ -271,7 +294,7 @@ function status() {
   if (sel) s.push(tn(selCount, '{n} selected', '{n} selected', { n: fmt(selCount) }))
   if (split) s.push(t('Pairs picked: {a} and {b}', { a: pairs.a.length, b: pairs.b.length }))
   $('#cl-status').textContent = s.join(' · ')
-  for (const id of ['#cl-delete', '#cl-keep', '#cl-invert', '#cl-clear']) $(id).disabled = !sel
+  for (const id of ['#cl-delete', '#cl-keep', '#cl-invert', '#cl-clear', '#cl-grow', '#cl-shrink']) $(id).disabled = !sel
 }
 
 // ---------------------------------------------------------------- selecting
@@ -360,13 +383,115 @@ function finishPolygon() {
   if (pts.length >= 3) choose(screenSelection('polygon', pts), drawing.how)
 }
 
+/** The point of the cloud under the pointer, in the main view (the nearest the ray passes): [x, y, z], or null. */
+function pickAt(e) {
+  const r = main.el.getBoundingClientRect()
+  const ray = new THREE.Raycaster()
+  ray.params.Points.threshold = spacingNow() * 2
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), main.camera)
+  const hits = ray.intersectObjects(main.layers.filter((l) => l.points.visible).map((l) => l.points)).sort((a, b) => a.distanceToRay - b.distanceToRay || a.distance - b.distance)
+  // Of those the ray passes near, the nearest the camera among the closest few: the surface seen, not one behind it.
+  const front = hits.slice(0, 12).sort((a, b) => a.distance - b.distance)[0]
+  return front ? front.point.toArray() : null
+}
+
+/** The cloud's spacing, as its scans were read: what a brush, a grow and a pick are sized by. */
+const spacingNow = () => Math.max(0.05, Math.min(...view.scans.map((s) => s.spacing || 0.5)))
+
+/** A brush stroke: spheres along the surface under the pointer, a brush's width at that depth. */
+const stroke = { centres: [], radius: 0 }
+
+function brushRadius(at) {
+  // Fourteen pixels at the point's distance from the camera.
+  const d = main.camera.position.distanceTo(new THREE.Vector3(...at))
+  return (14 * 2 * d * Math.tan((main.camera.fov * Math.PI) / 360)) / Math.max(1, main.el.clientHeight)
+}
+
+function brushAt(e) {
+  const at = pickAt(e)
+  if (!at) return
+  if (!stroke.radius) stroke.radius = brushRadius(at)
+  const last = stroke.centres.at(-1)
+  if (last && Math.hypot(at[0] - last[0], at[1] - last[1], at[2] - last[2]) < stroke.radius * 0.7) return
+  stroke.centres.push(at)
+  marker(at, stroke.radius * 0.5, 0xff7a00, 'brush')
+}
+
+/** A stroke's spheres as one selection: groups of 60 joined (a selection takes 64 parts at most). */
+function strokeSelection() {
+  const spheres = stroke.centres.map((c) => ({ kind: 'sphere', centre: c, radius: stroke.radius }))
+  const groups = []
+  for (let i = 0; i < spheres.length; i += 60) groups.push(spheres.length - i === 1 ? spheres[i] : { kind: 'many', op: 'or', parts: spheres.slice(i, i + 60) })
+  return groups.length === 1 ? groups[0] : { kind: 'many', op: 'or', parts: groups.slice(0, 60) }
+}
+
+/** A small sphere marking a place in the main view (a brush's dab, a picked point), kept in a named group. */
+function marker(at, radius, colour, group) {
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(radius, 10, 8), new THREE.MeshBasicMaterial({ color: colour, depthTest: false, transparent: true, opacity: 0.8 }))
+  dot.position.set(...at)
+  dot.renderOrder = 3
+  dot.userData.group = group
+  main.marks.add(dot)
+}
+
+function clearMarkers(group) {
+  for (const m of [...main.marks.children]) if (!group || m.userData.group === group) main.marks.remove(m)
+}
+
+/** A click with a tool that takes a place: a piece selected, a base point, a dot added. */
+function placeClick(e) {
+  const at = pickAt(e)
+  if (!at) return
+  if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e))
+  if (tool === 'dot') {
+    const d = Number($('#cl-dot-size').value)
+    addedDots.push({ centre: at, d, keep: true, how: 'added' })
+    showDots()
+    return
+  }
+  if (tool === 'base3') {
+    basePicks.push(at)
+    marker(at, spacingNow() * 4, 0x2f81f7, 'base')
+    if (basePicks.length < 3) return
+    const pts = basePicks
+    basePicks = []
+    clearMarkers('base')
+    setTool('orbit')
+    // The part's side: the side of the three points' plane more of the sample lies on (the base has nothing under it).
+    const u = pts[1].map((v, a) => v - pts[0][a])
+    const w = pts[2].map((v, a) => v - pts[0][a])
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+    let above = 0
+    let below = 0
+    for (let i = 0; i < sample.count; i += 7) {
+      const s = (sample.positions[3 * i] - pts[0][0]) * n[0] + (sample.positions[3 * i + 1] - pts[0][1]) * n[1] + (sample.positions[3 * i + 2] - pts[0][2]) * n[2]
+      if (s > 0) above++
+      else below++
+    }
+    const towards = pts[0].map((v, a) => v + n[a] * (above >= below ? 1 : -1))
+    addStep('base', { points: pts, towards })
+  }
+}
+
 function initDrawing() {
   const c = $('#cl-draw')
+  const clicks = new Set(['piece', 'dot', 'base3'])
+  let downAt = null
   c.addEventListener('pointerdown', (e) => {
     if (tool === 'orbit' || split) return
     c.setPointerCapture(e.pointerId)
     const p = ndc(e)
     drawing.how = howOf(e)
+    if (clicks.has(tool)) {
+      downAt = [e.clientX, e.clientY]
+      return
+    }
+    if (tool === 'brush') {
+      stroke.centres = []
+      stroke.radius = 0
+      drawing.start = p
+      return brushAt(e)
+    }
     if (tool === 'polygon') {
       drawing.pts.push(p)
       return drawShape(p)
@@ -375,10 +500,11 @@ function initDrawing() {
     drawing.pts = [p]
   })
   c.addEventListener('pointermove', (e) => {
-    if (tool === 'orbit' || split) return
+    if (tool === 'orbit' || split || clicks.has(tool)) return
     const p = ndc(e)
     if (tool === 'polygon') return drawing.pts.length && drawShape(p)
     if (!drawing.start) return
+    if (tool === 'brush') return brushAt(e)
     if (tool === 'lasso') {
       const last = drawing.pts.at(-1)
       if (Math.hypot((p[0] - last[0]) * c.width, (p[1] - last[1]) * c.height) > 6) drawing.pts.push(p)
@@ -386,7 +512,19 @@ function initDrawing() {
     drawShape(p)
   })
   c.addEventListener('pointerup', (e) => {
-    if (tool === 'orbit' || tool === 'polygon' || !drawing.start || split) return
+    if (tool === 'orbit' || split) return
+    if (clicks.has(tool)) {
+      if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) placeClick(e)
+      downAt = null
+      return
+    }
+    if (tool === 'polygon' || !drawing.start) return
+    if (tool === 'brush') {
+      drawing.start = null
+      clearMarkers('brush')
+      if (stroke.centres.length) choose(strokeSelection(), drawing.how)
+      return
+    }
     const p = ndc(e)
     const start = drawing.start
     const pts = drawing.pts
@@ -407,6 +545,10 @@ function setTool(name) {
   main.controls.enabled = !drawn
   drawing.pts = []
   drawing.start = null
+  if (name !== 'base3') {
+    basePicks = []
+    clearMarkers('base')
+  }
   drawShape()
 }
 
@@ -512,7 +654,29 @@ function clearPairs() {
 
 // ---------------------------------------------------------------- the list
 
-const opWords = (s) => (s.params?.note ? s.params.note : s.op === 'keep' ? t('Keep only the selection') : s.params?.selection?.kind === 'plane' ? t('Delete beyond a plane') : t('Delete the selection'))
+const OP_WORDS = {
+  delete: () => t('Delete the selection'),
+  keep: () => t('Keep only the selection'),
+  strays: () => t('Remove stray points'),
+  isolate: () => t('Remove loose pieces'),
+  base: () => t('Remove the base'),
+  overlap: () => t('Remove overlapping layers'),
+  markers: () => t('Remove marker dots'),
+  smooth: () => t('Smooth the points'),
+  simplify: () => t('Simplify'),
+}
+const opWords = (s) => (s.params?.note ? s.params.note : s.op === 'delete' && s.params?.selection?.kind === 'plane' ? t('Delete beyond a plane') : (OP_WORDS[s.op]?.() ?? s.op))
+
+/** What a step did, in a few words. */
+function didWords(s, d) {
+  if (!s.enabled) return t('off')
+  if (!d) return ''
+  if (d.error) return t('not applied: {why}', { why: d.error })
+  if (s.op === 'base' && d.did?.found === false) return t('no base found')
+  if (s.op === 'smooth') return t('moved at most {mm} mm', { mm: d.did?.moved?.max ?? 0 })
+  if (s.op === 'markers') return t('{dots} dots, {filled} points laid where they were', { dots: d.did?.taken ?? 0, filled: fmt(d.did?.filled ?? 0) })
+  return t('−{n} points', { n: fmt(d.did?.removed ?? d.before - d.after) })
+}
 const byWords = { app: () => t('by the app'), person: () => t('by you'), ai: () => t('by the AI model') }
 
 function showSteps() {
@@ -521,8 +685,8 @@ function showSteps() {
     ? view.steps
         .map((s, i) => {
           const d = did.get(s.id)
-          const what = !s.enabled ? t('off') : d?.error ? t('not applied: {why}', { why: d.error }) : d ? t('−{n} points', { n: fmt(d.did?.removed ?? d.before - d.after) }) : ''
-          return `<li data-step="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''}> <span>${esc(opWords(s))}</span></label> <span class="dim small">${esc(what)}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}">↑</button><button type="button" class="icon" data-down ${i < view.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}">×</button></li>`
+          const what = didWords(s, d)
+          return `<li data-step="${esc(s.id)}" class="${s.enabled ? '' : 'off'}"><label><input type="checkbox" data-on ${s.enabled ? 'checked' : ''} aria-label="${esc(t('On'))}"></label> <span class="clean-step-words" data-edit title="${esc(t('Change its numbers'))}">${esc(opWords(s))}</span> <span class="dim small">${esc(what)}<span class="eng"> · ${esc(byWords[s.by]?.() ?? '')}</span></span> <span class="clean-step-acts eng"><button type="button" class="icon" data-up ${i ? '' : 'disabled'} title="${esc(t('Earlier'))}">↑</button><button type="button" class="icon" data-down ${i < view.steps.length - 1 ? '' : 'disabled'} title="${esc(t('Later'))}">↓</button></span><button type="button" class="icon" data-remove title="${esc(t('Take this step out'))}">×</button></li>`
         })
         .join('')
     : `<li class="dim small">${esc(t('No steps yet: select what is not the part, then Delete.'))}</li>`
@@ -561,6 +725,235 @@ const post = (part, body = {}) => api(`/api/jobs/${job.id}/clean/${part}`, { met
 
 function addStep(op, params) {
   return changed(post('steps', { op, params }))
+}
+
+// ---------------------------------------------------------------- the operations (CLEANUP.md phase 1)
+
+/** Each operation's numbers as the form shows them: [key, label, kind, options]. */
+const FIELDS = {
+  strays: [['strength', () => t('Strength'), 'select', [['light', () => t('light')], ['medium', () => t('medium')], ['strong', () => t('strong')]]]],
+  isolate: [
+    ['rate', () => t('Isolation rate, %'), 'number', { min: 0, max: 100, step: 1, value: 15 }],
+    ['gap', () => t('Gap, mm'), 'number', { min: 0.01, max: 50, step: 0.05, auto: true }],
+  ],
+  base: [
+    ['tolerance', () => t('Tolerance, mm'), 'number', { min: 0.01, max: 10, step: 0.01, auto: true }],
+    ['above', () => t('Also above it, mm'), 'number', { min: 0, max: 20, step: 0.05, value: 0 }],
+  ],
+  overlap: [['distance', () => t('Vertical distance, mm'), 'number', { min: 0.01, max: 10, step: 0.01, auto: true }]],
+  markers: [
+    ['sizes', () => t('Inner diameters, mm'), 'text', { value: '6, 3' }],
+    ['offset', () => t('Removal offset, mm'), 'number', { min: 0, max: 3, step: 0.1, value: 0.5 }],
+    ['fill', () => t('Fill where they were'), 'check', { value: true }],
+  ],
+  smooth: [
+    ['strength', () => t('Strength, 0 to 1'), 'number', { min: 0, max: 1, step: 0.1, value: 0.5 }],
+    ['limit', () => t('Move a point at most, mm'), 'number', { min: 0.001, max: 1, step: 0.01, value: 0.05 }],
+    ['keepEdges', () => t('Keep edges sharp'), 'check', { value: true }],
+  ],
+  simplify: [
+    ['method', () => t('Method'), 'select', [['uniform', () => t('uniform')], ['geometric', () => t('geometric, keeping detail')]]],
+    ['ratio', () => t('Remove, %'), 'number', { min: 0, max: 99, step: 1, value: 40 }],
+    ['spacing', () => t('Or to a point distance, mm'), 'number', { min: 0.01, max: 50, step: 0.01, auto: true }],
+  ],
+}
+
+/** The form for an operation, filled from a step's numbers (or the defaults). */
+function showFields(op, params = null) {
+  const shown = (k, o) => {
+    const v = params?.[k]
+    if (v === undefined || v === null) return o.value ?? ''
+    if (k === 'ratio') return Math.round(v * 100)
+    if (k === 'sizes') return v.join(', ')
+    return v
+  }
+  $('#cl-op-fields').innerHTML = (FIELDS[op] ?? [])
+    .map(([k, label, kind, o]) => {
+      if (kind === 'select') return `<label>${esc(label())} <select data-f="${k}">${o.map(([v, w]) => `<option value="${v}" ${(params?.[k] ?? o[0][0]) === v ? 'selected' : ''}>${esc(w())}</option>`).join('')}</select></label>`
+      if (kind === 'check') return `<label class="check"><input type="checkbox" data-f="${k}" ${(params?.[k] ?? o.value) ? 'checked' : ''}> ${esc(label())}</label>`
+      const v = shown(k, o)
+      return `<label>${esc(label())} <input type="${kind}" data-f="${k}" ${kind === 'number' ? `min="${o.min}" max="${o.max}" step="${o.step}"` : ''} value="${esc(v)}" ${o.auto ? `placeholder="${esc(t('auto'))}"` : ''}></label>`
+    })
+    .join('')
+}
+
+/** The form's numbers as a step's params: an empty "auto" field left out. */
+function readFields(op) {
+  const out = {}
+  for (const [k, , kind] of FIELDS[op] ?? []) {
+    const el = $(`#cl-op-fields [data-f="${k}"]`)
+    if (!el) continue
+    if (kind === 'check') out[k] = el.checked
+    else if (kind === 'select') out[k] = el.value
+    else if (k === 'sizes') out[k] = el.value.split(/[,\s]+/).filter(Boolean).map(Number)
+    else if (el.value !== '') out[k] = k === 'ratio' ? Number(el.value) / 100 : Number(el.value)
+  }
+  // A point distance given wins over a share to remove.
+  if (op === 'simplify' && out.spacing) delete out.ratio
+  return out
+}
+
+/** The form back to a new step. */
+function stopEditing() {
+  editing = null
+  $('#cl-op-add').textContent = t('Add the step')
+  $('#cl-op-cancel').hidden = true
+  for (const li of document.querySelectorAll('#cl-steps li.picked')) li.classList.remove('picked')
+  showFields($('#cl-op').value)
+}
+
+/** A step's numbers in the form, to change them (Engineer: a click on its words). */
+function editStep(id) {
+  const s = view.steps.find((x) => x.id === id)
+  if (!s || !FIELDS[s.op]) return
+  editing = id
+  $('#cl-op').value = s.op
+  showFields(s.op, s.params)
+  $('#cl-op-add').textContent = t('Change the step')
+  $('#cl-op-cancel').hidden = false
+  for (const li of document.querySelectorAll('#cl-steps li')) li.classList.toggle('picked', li.dataset.step === id)
+}
+
+// ---------------------------------------------------------------- finding
+
+async function findPieces() {
+  if (findPieces.busy === sample) return
+  const mine = sample
+  findPieces.busy = mine
+  try {
+    const r = await api(`/api/jobs/${job.id}/clean/analyse/pieces`, { method: 'POST', body: JSON.stringify({ first: mine.count, box: sampleBox }) })
+    if (mine !== sample) return
+    const bytes = Uint8Array.from(atob(r.first), (c) => c.charCodeAt(0))
+    pieces = { sample: mine, first: new Uint16Array(bytes.buffer, 0, bytes.length / 2), list: r.pieces, total: r.total, base: r.base }
+    showPieces()
+    paint()
+  } catch (err) {
+    fail(err)
+  } finally {
+    findPieces.busy = null
+  }
+}
+
+const KIND = { part: () => t('the part'), base: () => t('the base'), loose: () => t('loose'), fixture: () => t('a fixture'), unknown: () => t('not known') }
+
+function showPieces() {
+  if (!pieces) return
+  $('#cl-dot-acts').hidden = true
+  const shown = pieces.list.slice(0, 30)
+  $('#cl-found-note').hidden = false
+  $('#cl-found-note').textContent = `${tn(pieces.total, '{n} piece', '{n} pieces', { n: fmt(pieces.total) })}${pieces.base ? ` · ${t('a base found')}` : ''}. ${t('Click one to select it.')}`
+  $('#cl-found').innerHTML = shown
+    .map((p) => {
+      const c = PALETTE[p.k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
+      return `<li data-piece="${p.k}"><i class="swatch" style="background:rgb(${c})"></i> <span class="clean-kind ${p.kind}">${esc(KIND[p.kind]?.() ?? p.kind)}</span> <span class="dim small">${esc(tn(p.count, '{n} point', '{n} points', { n: fmt(p.count) }))}</span></li>`
+    })
+    .join('')
+}
+
+/** A point of piece k among the sample's (the piece's place, for the selection that takes it). */
+function pointOfPiece(k) {
+  for (let i = 0; i < sample.count; i++) if (pieces.first[i] === k) return [...sample.positions.subarray(3 * i, 3 * i + 3)]
+  return pieces.list.find((p) => p.k === k)?.centre ?? null
+}
+
+async function findDots() {
+  $('#cl-found-note').hidden = false
+  $('#cl-found-note').textContent = t('Looking for marker dots…')
+  try {
+    const r = await api(`/api/jobs/${job.id}/clean/analyse/dots`, { method: 'POST', body: '{}' })
+    dots = r.dots.map((d) => ({ ...d, keep: !d.doubtful }))
+    showDots()
+  } catch (err) {
+    fail(err)
+  }
+}
+
+const HOW = { shape: () => t('by its shape'), colour: () => t('by its colour'), hole: () => t('a hole left'), added: () => t('added by you') }
+
+/** The dots found and added: listed, each to take or leave, and ringed in the view. */
+function showDots() {
+  const all = [...(dots ?? []), ...addedDots]
+  $('#cl-dot-acts').hidden = false
+  $('#cl-found-note').hidden = false
+  $('#cl-found-note').textContent = all.length ? t('Untick a dot to leave it. Doubtful ones start unticked.') : t('No marker dots found. Add any the search missed with Add a dot.')
+  $('#cl-found').innerHTML = all
+    .map((d, i) => `<li data-dot="${i}"><label><input type="checkbox" ${d.keep ? 'checked' : ''}> <span>${esc(t('{d} mm dot', { d: d.d }))}</span></label> <span class="dim small">${esc(d.how.split('+').map((h) => HOW[h]?.() ?? h).join(', '))}${d.doubtful ? ` · ${esc(t('doubtful'))}` : ''}</span></li>`)
+    .join('')
+  clearMarkers('dots')
+  for (const d of all) {
+    const r = d.d / 2 + 1
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + Math.max(0.3, r * 0.15), 32), new THREE.MeshBasicMaterial({ color: d.keep ? 0xff7a00 : 0x8b96a5, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 }))
+    ring.position.set(...d.centre)
+    if (d.normal) ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...d.normal))
+    else ring.lookAt(main.camera.position)
+    ring.renderOrder = 3
+    ring.userData.group = 'dots'
+    main.marks.add(ring)
+  }
+}
+
+function takeTheDots() {
+  const all = [...(dots ?? []), ...addedDots]
+  const sizes = [...new Set([6, 3, ...all.map((d) => d.d)])]
+  const reject = (dots ?? []).filter((d) => !d.keep).map((d) => d.centre)
+  const add = addedDots.filter((d) => d.keep).map((d) => ({ centre: d.centre, d: d.d }))
+  dots = null
+  addedDots = []
+  clearMarkers('dots')
+  $('#cl-found').innerHTML = ''
+  $('#cl-found-note').hidden = true
+  $('#cl-dot-acts').hidden = true
+  return addStep('markers', { sizes, reject, add })
+}
+
+/** What the scan check says, in words: a line for the note. */
+function checkWords(c) {
+  const parts = [
+    t('{n} points, about {s} mm apart, {noise} mm of noise', { n: fmt(c.points), s: Number(c.spacing.toPrecision(2)), noise: Number(c.noise.toPrecision(2)) }),
+    c.raw ? t('a raw scan (passes not merged into one)') : t('already processed'),
+    ...c.words.map((w) => checkWord(w)),
+  ]
+  return parts.join(' · ')
+}
+
+/** The service's words for what the check found, in the page's language. */
+function checkWord(w) {
+  let m
+  if (w === 'a base the part stood on') return t('a base the part stood on')
+  if ((m = w.match(/^(\d+) pieces? apart from the part$/))) return tn(Number(m[1]), '{n} piece apart from the part', '{n} pieces apart from the part')
+  if ((m = w.match(/^([\d.]+) % of it seen twice, a little apart$/))) return t('{pct} % of it seen twice, a little apart', { pct: m[1] })
+  if ((m = w.match(/^(\d+) marker dots?$/))) return tn(Number(m[1]), '{n} marker dot', '{n} marker dots')
+  return w
+}
+
+async function checkScan() {
+  $('#cl-found-note').hidden = false
+  $('#cl-found-note').textContent = t('Checking the scan…')
+  $('#cl-found').innerHTML = ''
+  $('#cl-dot-acts').hidden = true
+  try {
+    $('#cl-found-note').textContent = checkWords(await api(`/api/jobs/${job.id}/clean/analyse/check`, { method: 'POST', body: '{}' }))
+  } catch (err) {
+    fail(err)
+  }
+}
+
+async function tidy() {
+  $('#cl-tidy').disabled = true
+  $('#cl-tidy-note').hidden = false
+  $('#cl-tidy-note').textContent = t('Checking the scan and cleaning it…')
+  try {
+    let check = null
+    await changed(
+      post('tidy').then((v) => {
+        check = v.check
+        return v
+      }),
+    )
+    $('#cl-tidy-note').textContent = check ? checkWords(check) : ''
+  } finally {
+    $('#cl-tidy').disabled = false
+  }
 }
 
 // ---------------------------------------------------------------- more detail where the view looks
@@ -620,6 +1013,48 @@ function init() {
     addStep('delete', { selection: { kind: 'plane', point, normal: normal.map((v) => -v) } })
   }
   $('#cl-split').onclick = toggleSplit
+  // Phase 1: the operations, finding, one click.
+  showFields($('#cl-op').value)
+  $('#cl-op').onchange = () => {
+    editing = null
+    stopEditing()
+  }
+  $('#cl-op-add').onclick = () => {
+    const op = $('#cl-op').value
+    const params = readFields(op)
+    const id = editing
+    stopEditing()
+    if (id) changed(api(`/api/jobs/${job.id}/clean/steps/${id}`, { method: 'PATCH', body: JSON.stringify({ params }) }))
+    else addStep(op, params)
+  }
+  $('#cl-op-cancel').onclick = stopEditing
+  $('#cl-tidy').onclick = tidy
+  $('#cl-find-pieces').onclick = () => {
+    $('#cl-colour').value = 'piece'
+    colourBy = 'piece'
+    if (pieces?.sample === sample) {
+      showPieces()
+      paint()
+    } else findPieces()
+  }
+  $('#cl-find-dots').onclick = findDots
+  $('#cl-find-check').onclick = checkScan
+  $('#cl-dots-take').onclick = takeTheDots
+  $('#cl-found').onchange = (e) => {
+    const li = e.target.closest('[data-dot]')
+    if (!li) return
+    const all = [...(dots ?? []), ...addedDots]
+    all[Number(li.dataset.dot)].keep = e.target.checked
+    showDots()
+  }
+  $('#cl-found').onclick = (e) => {
+    const li = e.target.closest('[data-piece]')
+    if (!li || !pieces) return
+    const at = pointOfPiece(Number(li.dataset.piece))
+    if (at) choose({ kind: 'piece', point: at }, howOf(e))
+  }
+  $('#cl-grow').onclick = () => sel && ((sel = { kind: 'grow', of: sel, by: spacingNow() * 2 }), preview())
+  $('#cl-shrink').onclick = () => sel && ((sel = { kind: 'shrink', of: sel, by: spacingNow() * 2 }), preview())
   $('#cl-pane-a').onchange = paint
   $('#cl-pane-b').onchange = paint
   $('#cl-pairs-clear').onclick = clearPairs
@@ -644,7 +1079,8 @@ function init() {
     if (!li) return
     const id = li.dataset.step
     const at = view.steps.findIndex((s) => s.id === id)
-    if (e.target.matches('[data-remove]')) changed(api(`/api/jobs/${job.id}/clean/steps/${id}`, { method: 'DELETE' }))
+    if (e.target.matches('[data-edit]') && document.body.dataset.level === 'engineer') editStep(id)
+    else if (e.target.matches('[data-remove]')) changed(api(`/api/jobs/${job.id}/clean/steps/${id}`, { method: 'DELETE' }))
     else if (e.target.matches('[data-up]')) changed(api(`/api/jobs/${job.id}/clean/steps/${id}`, { method: 'PATCH', body: JSON.stringify({ move: true, before: view.steps[at - 1]?.id ?? null }) }))
     else if (e.target.matches('[data-down]')) changed(api(`/api/jobs/${job.id}/clean/steps/${id}`, { method: 'PATCH', body: JSON.stringify({ move: true, before: view.steps[at + 2]?.id ?? null }) }))
   }
@@ -660,6 +1096,7 @@ function init() {
     let done = true
     if (ctrl && e.shiftKey && k === 'i') $('#cl-invert').click()
     else if (ctrl && e.shiftKey && k === 't') $('#cl-through').click()
+    else if (ctrl && k === 'a') choose({ kind: 'all' }, 'replace')
     else if (ctrl && k === 'z') !$('#cl-undo').disabled && $('#cl-undo').click()
     else if (ctrl && k === 'y') !$('#cl-redo').disabled && $('#cl-redo').click()
     else if (ctrl) done = false
@@ -667,6 +1104,8 @@ function init() {
     else if (k === 'm') setTool('rect')
     else if (k === 'u') setTool('lasso')
     else if (k === 'l') setTool('polygon')
+    else if (k === 'b') setTool('brush')
+    else if (k === 'p') setTool('piece')
     else if (k === 'c') togglePlane()
     else if (k === 'enter' && tool === 'polygon') finishPolygon()
     else if (k === 'escape') {

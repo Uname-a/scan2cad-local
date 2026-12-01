@@ -7,6 +7,7 @@
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { importScans, replay, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { analyseDots, analysePieces, checkCloud } from './analyse.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -27,6 +28,12 @@ const TASKS = {
     return { result: r, transfer: [r.first.buffer] }
   },
   ply: ({ jobDir, file }) => ({ result: writeResultPly(jobDir, file) }),
+  pieces: ({ jobDir, first, box }) => {
+    const r = analysePieces(jobDir, { first, box })
+    return { result: r, transfer: [r.first.buffer] }
+  },
+  dots: ({ jobDir, sizes, find }) => ({ result: analyseDots(jobDir, { sizes, find }) }),
+  check: ({ jobDir }) => ({ result: checkCloud(jobDir) }),
 }
 
 /** One task in a worker of its own; its log lines passed on as they come. Cancelling stops the worker. */

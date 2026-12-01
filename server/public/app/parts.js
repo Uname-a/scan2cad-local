@@ -74,7 +74,7 @@ export function renderJobs() {
         : j.status === 'waiting'
           ? t('Check the axes, then build')
           : j.result?.clean
-            ? tn(j.result.clean.kept, '{n} point kept', '{n} points kept', { n: j.result.clean.kept.toLocaleString() })
+            ? tn(j.result.clean.kept, '{n} point now', '{n} points now', { n: j.result.clean.kept.toLocaleString() })
             : j.result
             ? t('{pct} % within ±{T} mm', { pct: j.result.withinT ?? '?', T: j.result.T })
             : j.error

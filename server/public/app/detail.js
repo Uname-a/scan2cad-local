@@ -90,7 +90,7 @@ export function verdictOf(job, result) {
   const s = job.status
   if (FINISHED.includes(s) && job.result?.clean) {
     const c = job.result.clean
-    return { cls: 'good', text: t('Cleaned: {kept} of {points} points kept.', { kept: num(c.kept), points: num(c.points) }) }
+    return { cls: 'good', text: t('Cleaned: {points} points read, {kept} now.', { kept: num(c.kept), points: num(c.points) }) }
   }
   if (FINISHED.includes(s)) {
     const w = result?.review?.withinT

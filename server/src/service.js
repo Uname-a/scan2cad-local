@@ -1085,7 +1085,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select)(?:\/([\w-]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy)(?:\/([\w-]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1112,6 +1112,13 @@ export async function startService({ pageHost = null, pageName = null, port = PO
           return send(res, 200, await cleaning.changeStep(id, sub, { enabled: b.enabled, params: b.params }))
         }
         if (part === 'steps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub))
+        if (part === 'analyse' && sub && m === 'POST') {
+          const b = await readJson(req)
+          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find })
+          if (r.first instanceof Uint16Array) return send(res, 200, { ...r, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.byteLength).toString('base64') })
+          return send(res, 200, r)
+        }
+        if (part === 'tidy' && m === 'POST') return send(res, 200, await cleaning.tidy(id))
         if (part === 'undo' && m === 'POST') return send(res, 200, await cleaning.undo(id))
         if (part === 'redo' && m === 'POST') return send(res, 200, await cleaning.redo(id))
         if (part === 'lists' && !sub && m === 'POST') return send(res, 200, await cleaning.saveList(id, (await readJson(req)).name))

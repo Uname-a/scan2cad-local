@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// What a cleanup reads off its cloud without changing it (CLEANUP.md K7, K8,
+// K13, K14): the pieces and what each is, the marker dots it would take, and
+// the scan check — how dense, how noisy, how much of it doubled, whether a
+// base was found — with the steps Simple's one click adds from it. All on the
+// result as the list leaves it.
+
+import { pick, readCloud } from './store.js'
+import { resultFile } from './clean.js'
+import { scorePieces } from './clusters.js'
+import { findDots, findDotsOffBase } from './dots.js'
+import { overlapMask } from './filters.js'
+import { gridFor, localFits, spacingOf } from './grid.js'
+import { selectionMask } from './select.js'
+
+/** The first max points of a cloud, as a cloud (views). */
+function prefix(c, max) {
+  if (c.count <= max) return c
+  const out = { count: max }
+  for (const [k, per] of [['positions', 3], ['normals', 3], ['colors', 3], ['intensity', 1], ['scan', 1]]) if (c[k]) out[k] = c[k].subarray(0, max * per)
+  return out
+}
+
+/**
+ * The pieces of the result and what each is (clusters.js scorePieces): { base, pieces (the 200 largest), first: the
+ * piece of each of the view's first `first` points (of those inside box, with one), 65535 for none or the base }.
+ */
+export function analysePieces(jobDir, { first = 600000, box = null } = {}) {
+  const c = readCloud(resultFile(jobDir))
+  const r = scorePieces(c)
+  const inBox = box ? selectionMask({ kind: 'box', ...box }, c) : null
+  const out = []
+  for (let i = 0; i < c.count && out.length < first; i++) {
+    if (inBox && !inBox[i]) continue
+    const k = r.labels[i]
+    out.push(k < 0 ? 65535 : Math.min(k, 65534))
+  }
+  return { base: r.base, pieces: r.pieces.slice(0, 200), total: r.pieces.length, spacing: r.spacing, first: Uint16Array.from(out) }
+}
+
+/** The marker dots the result holds (dots.js findDots): { dots, spacing }. */
+export function analyseDots(jobDir, { sizes, find } = {}) {
+  return findDotsOffBase(readCloud(resultFile(jobDir)), { ...(sizes ? { sizes } : {}), ...(find ? { find } : {}) })
+}
+
+/**
+ * The scan check, on an even sample of the result (its first 400,000 points): { points, spacing, noise (mm, the
+ * median scatter off a local plane), doubled (share of points in doubled layers), base (found or not), pieces,
+ * colours, raw (a raw scan's signs: doubled layers, uneven spacing), words: [what it says], steps: [{ op, params }] —
+ * the steps one click adds }.
+ */
+export function checkCloud(jobDir) {
+  const whole = readCloud(resultFile(jobDir))
+  const c = prefix(whole, 400000)
+  const spacing = spacingOf(c.positions, c.count)
+  const grid = gridFor(c, spacing)
+  const fits = localFits(c, grid, 12)
+  // Worked out once, shared by the readings below.
+  const ctx = { count: c.count, spacing, grid, fits }
+  const sorted = (a) => Array.from(a).filter(Number.isFinite).sort((x, y) => x - y)
+  const sc = sorted(fits.scatter)
+  const noise = sc.length ? sc[Math.floor(sc.length / 2)] : 0
+  const md = sorted(fits.meanDist)
+  const q = (p) => md[Math.floor(md.length * p)] ?? 0
+  // How uneven the spacing is: the spread of the middle of the points' mean distances, over their median.
+  const uneven = md.length ? (q(0.9) - q(0.1)) / Math.max(q(0.5), 1e-9) : 0
+  const ov = overlapMask(c, {}, ctx)
+  const doubled = c.count ? ov.layered / c.count : 0
+  const pieces = scorePieces(c)
+  // Dots looked for on the part alone: those on the table go with it, and in one click's order the dots are taken
+  // after the base and the loose pieces.
+  const onPart = new Uint8Array(c.count)
+  let partCount = 0
+  for (let i = 0; i < c.count; i++) if (pieces.labels[i] === 0) {
+    onPart[i] = 1
+    partCount++
+  }
+  const dots = partCount > 100 ? findDots(pick(c, { mask: onPart })).dots : findDots(c, { ctx }).dots
+  const raw = doubled > 0.01 || uneven > 1.2
+  const words = []
+  const steps = []
+  if (pieces.base) {
+    words.push('a base the part stood on')
+    steps.push({ op: 'base', params: {} })
+  }
+  const loose = pieces.pieces.filter((p) => p.kind !== 'part').length
+  if (loose) {
+    words.push(`${loose} piece${loose === 1 ? '' : 's'} apart from the part`)
+    steps.push({ op: 'isolate', params: { rate: 15 } })
+  }
+  if (doubled > 0.002) {
+    words.push(`${(doubled * 100).toFixed(1)} % of it seen twice, a little apart`)
+    steps.push({ op: 'overlap', params: {} })
+  }
+  if (dots.length) {
+    words.push(`${dots.length} marker dot${dots.length === 1 ? '' : 's'}`)
+    steps.push({ op: 'markers', params: { sizes: [...new Set(dots.map((d) => d.d))] } })
+  }
+  // Stray points last and light: the pieces apart have gone by then, and what is left is single stragglers.
+  steps.push({ op: 'strays', params: { strength: noise > 0.05 ? 'medium' : 'light' } })
+  return {
+    points: whole.count,
+    sampled: c.count,
+    spacing: +spacing.toFixed(4),
+    noise: +noise.toFixed(4),
+    uneven: +uneven.toFixed(2),
+    doubled: +doubled.toFixed(4),
+    base: pieces.base ? { point: pieces.base.point.map((v) => +v.toFixed(3)), normal: pieces.base.normal.map((v) => +v.toFixed(4)) } : null,
+    pieces: pieces.pieces.length,
+    dots: dots.length,
+    colours: Boolean(whole.colors),
+    raw,
+    words,
+    steps,
+  }
+}

@@ -180,7 +180,8 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     points. Nothing uses the pairs until K26.
   - Simple shows rectangle, lasso, delete, colour and the list; Engineer shows
     the rest.
-  - Cluster and gap colours wait for K7 and K24, which make what they show.
+  - Colour by piece came with K7 (1 December); gap between scans waits for
+    K24, which makes what it shows.
   - Tried in the app on a K5 cloud of 257,850 points, one scan, in a scratch
     copy.
 - **K5 · Test clouds · M · P1.** `server/bench/shapes.js` makes raw clouds
@@ -197,35 +198,97 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
 
 ### Phase 1 · Fix the cloud
 
+  Phase 1's figures below are on bench/rawclouds.js clouds (a 60 × 40 × 8 mm
+  plate with a Ø8 bore, and a 160 × 100 × 30 mm part for size), whose every
+  point's truth is known; tests in test/cleanops.test.js. Your own scans are
+  still to come (decision 4). Shared ground: `server/src/cloud/grid.js`, a
+  grid of hashed cells (12 bytes a point, where a k-nearest table took a
+  gigabyte for 20 million).
+
 - **K6 · Stray points · Both · S · P1.** By how far a point is from its
   neighbours compared with the rest (neighbours, strictness) and by how many
   neighbours it has within a radius. Simple: on, one strength. Revo's "Remove
   Outliers" is this as a switch.
+  **Done (1 December):**
+  - `strays` (filters.js): mean distance to the k nearest, past the mean by
+    sigma standard deviations; radius and fewest neighbours too. Simple:
+    light, medium, strong (3, 2.2, 1.5).
+  - Light takes under 0.5 % of the part. Medium took 128 of 172 specks, and
+    1.3 % of the part, at its edges.
+  - Specks of a few dozen points are dense to themselves: isolation is the
+    tool for them, so one click adds this light and last.
 - **K7 · Isolation · Both · M · P1.** The cloud is split into clusters.
   Simple keeps the part. Engineer has Revo's isolation rate (15 % by default
   there), a list of clusters by size, and **a click on a cluster keeps or
   removes it** before anything is applied. Revopoint's users ask for exactly
   that: its lowest setting still takes wanted pieces.
+  **Done (1 December):**
+  - `isolate` (clusters.js): pieces joined within a gap through a grid of
+    cells gap/√3 wide. Every piece under the rate % of the largest goes.
+  - A point named to keep or remove keeps or takes its piece, whatever the
+    rate.
+  - Took all 172 specks and nothing else. "Find › The pieces" lists them
+    and colours the view by piece; a click selects one.
 - **K8 · Base and surroundings, by rule · Both · M · P1.** The table or
   turntable is the large flat the part stands on: fitted, removed with what
   lies under it. Also a plane from three picked points, and walls and
   background by distance. Each cluster is scored as part, base, loose, fixture
   or unknown, with a confidence; K33 builds on the score.
+  **Done (1 December), but for walls and background:**
+  - `base` (clusters.js findBase): RANSAC on an even sample, three flats in
+    turn. The base is the one with everything else on one side, running out
+    past it on three sides by 2 mm or 3 %.
+  - The band taken is four times its own scatter: 0.10 mm here.
+  - It took the whole table (114,849 points) and 81 of the part's 23,454,
+    the bottom 0.1 mm of its sides. On a part with no table, none is found.
+  - Three points picked (Pick the base) give the plane; the part's side is
+    the side most of the cloud is on.
+  - Pieces are scored part, loose, fixture or unknown (scorePieces). A clamp
+    touching the part is one piece with it to a rule: left for a selection,
+    or for K33.
 - **K9 · Selection tools · Engineer · M · P1.** Rectangle, polygon, lasso,
   brush, connected, through or seen only, invert, grow, shrink, all, clip by
   a drawn line, the cutting plane, delete, keep only. Brush, lasso and box
   exist. Revo Scan's keys (V, M, L, U, B, C, Ctrl+Shift+I, Ctrl+Shift+T,
   Delete).
+  **Done (1 December):**
+  - Added brush (B: spheres along the surface under the pointer), piece (P:
+    a click takes the piece, the base taken out first), grow, shrink, and
+    select all (Ctrl+A).
+  - The selections the service applies: `piece`, `connected`, `grow`,
+    `shrink`.
 - **K10 · Overlap · Both · M · P1.** Where passes that did not line up lie
   over each other, the layers are found within a "vertical distance" (twice
   the point spacing by default, as Revo's appears to be) and the thinner or
   noisier one removed. Repeatable. Today this is only a warning.
+  **Done (1 December):**
+  - `overlap` (filters.js): a point is doubled where its neighbours' offsets
+    along a normal fitted to all 24 of them fall in two thin, parallel groups
+    with a gap.
+  - The doubled places are parted by the way they face, so a doubled corner
+    is one region a face. In each, the layer the surrounding surface carries
+    on stays: one fitted between the layers decides by the side the ring
+    round it lies on.
+  - A doubled patch 0.3 mm off round a corner, over three faces: 96–98 % of
+    its 1,662 points taken, none of the part. On a clean scan, none.
 - **K11 · Smoothing the cloud · Both · M · P1.** One strength. Points are
   moved onto the surface their neighbours make, edges kept sharp, capped at
   half the tolerance; movement reported.
+  **Done (1 December):**
+  - `smooth` (filters.js): toward the plane of the 12 nearest, by a
+    strength. Never past the limit (0.05 mm by default, the spec's half);
+    less where the surface bends.
+  - The largest and median move are listed with the step. On a face with
+    0.05 mm noise at a 0.04 mm limit, the scatter fell by over 30 %.
 - **K12 · Simplify · Both · S · P1.** Uniform, to a point distance, a ratio or
   a count; or geometric, which keeps points at edges and curves (Revo's two
   methods, 40 % by default there).
+  **Done (1 December), but for a count:**
+  - `simplify` (filters.js): one point a cell, the first in the cloud's
+    order, so the result stays an even sample. Geometric halves the cell
+    where the surface bends.
+  - A share removed is met within 1 % by searching the cell; a point
+    distance is used as given.
 - **K13 · Marker dots on the cloud · Both · M · P1, a must.**
   - Found three ways, any that apply: by colour or intensity (the bright disc
     in its dark ring), by shape (a flat disc proud of the surface round it,
@@ -242,11 +305,46 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     left, holes left, and markers coming back after a re-mesh.
   - Dots on the table or fixture, not on the part, go with K7 and K8 and punch
     no holes in the part.
+  **Done (1 December), but for intensity:**
+  - Built in dots.js.
+  - **By shape:** the mesh's own finder (markers.js), looking for a
+    sticker's inner and outer size, since the sticker stands proud to its
+    rim. It runs on an even thinning of about 8 points a mm².
+  - **By colour:** a white disc of a sticker's size, flat and round, its
+    dark ring measured.
+  - **As a hole:** a loop of rim points round three quarters at least, a
+    sticker's size to 3 mm wider, empty, with no wall. A drilled bore has a
+    wall and is left.
+  - **Filling:** each dot is cut out to its outer edge plus the offset. The
+    place is filled from a quadric fitted to the ring outside, as dense as
+    that ring, in its colour.
+  - **Raised stickers** (6/10 and 3/6 mm): 7 of 7 found, 6 by both shape and
+    colour, none wrong. The filled places lie within 0.087 mm of the face,
+    with 5,525 points laid for 5,501 taken.
+  - **Revo-style holes:** 2 of 3 found and filled within 0.009 mm; the Ø8
+    bore never. On a clean plate, no dots.
+  - **Finding them:** "Find › Marker dots" rings and lists them, doubtful
+    ones unticked; "Add a dot" adds one by a click. They are looked for off
+    the base.
+  - **Speed:** with colour, the shape search only confirms round what colour
+    found. Ten dots on a 2.2-million-point part took 20 s.
 - **K14 · The scan check, on the cloud · Both · S · P2.** Noise, doubled
   share, spacing, coverage. Tells a raw cloud from one already fused (even
   spacing, no doubled layers) and picks the defaults for each. A scan too
   noisy or too doubled to fix is said to be so, with the advice the app
   already gives.
+  **Done (1 December), Tidy it up with it:**
+  - The check (analyse.js, on an even 400,000) reads the spacing, noise,
+    unevenness, doubled share, base, pieces, dots and colour, and whether the
+    scan is raw. Its words are shown.
+  - The steps it calls for (base, isolate, overlap, markers, strays light)
+    are what Simple's **Tidy it up** adds, all in one undo.
+  - Raw against processed only sets the strays' strength so far. "Too
+    noisy to fix" is not said yet.
+  - On the 257,850-point plate: check 5 s; Tidy took the table, 180 speck
+    points, the 2,133-point doubled layer and 6 dots, leaving 49,570.
+  - On 2,155,110 points: read 3 s, check 19 s, Tidy 49 s (overlap 12 s,
+    dots 20 s).
 
 ### Phase 2 · Cloud to mesh, and fixing the mesh
 

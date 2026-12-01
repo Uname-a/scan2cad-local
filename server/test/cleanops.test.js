@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// "Clean the scan", phase 1 (CLEANUP.md K6–K14): each operation on a raw cloud
+// whose every point's truth is known (bench/rawclouds.js), measured by what it
+// takes of what it should and of what it should not; the selections that pick
+// a piece or grow and shrink; the analyses; one click on a job.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { LABEL, rawCloud, writeCloudPly } from '../bench/rawclouds.js'
+import { box, cyl, diff } from '../bench/shapes.js'
+import { Grid, spacingOf } from '../src/cloud/grid.js'
+import { overlapMask, simplifyMask, smoothPoints, strayPoints } from '../src/cloud/filters.js'
+import { baseMask, components, findBase, isolationMask, scorePieces } from '../src/cloud/clusters.js'
+import { findDots, takeDots } from '../src/cloud/dots.js'
+import { OPS, checkStep } from '../src/cloud/ops.js'
+import { countSet, selectionMask } from '../src/cloud/select.js'
+import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
+
+const plate = diff(box([0, 0, 0], [60, 40, 8]), cyl('z', [20, 20, 0], 4, -1, 9))
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-cleanops-'))
+
+/** Of each label, how many the mask takes: { label: [taken, of] }. */
+function tally(c, mask) {
+  const out = {}
+  for (const [name, l] of Object.entries(LABEL)) {
+    let of = 0
+    let took = 0
+    for (let i = 0; i < c.count; i++) {
+      if (c.labels[i] !== l) continue
+      of++
+      if (mask[i]) took++
+    }
+    out[name] = [took, of]
+  }
+  return out
+}
+
+const messy = rawCloud(plate, { spacing: 0.5, seed: 5, table: 'table', clamp: true, specks: 10, doubled: { share: 0.06, offset: 0.3 } })
+
+test('the grid finds the k nearest and those within a radius as a search of every point does', () => {
+  const c = rawCloud(plate, { spacing: 0.8, seed: 2, table: null })
+  const g = new Grid(c.positions, c.count, 1.5)
+  const P = c.positions
+  const idx = new Int32Array(6)
+  const d2 = new Float64Array(6)
+  for (const i of [0, 17, 999, c.count - 1]) {
+    const want = Array.from({ length: c.count }, (_, j) => j).filter((j) => j !== i).map((j) => [j, (P[3 * j] - P[3 * i]) ** 2 + (P[3 * j + 1] - P[3 * i + 1]) ** 2 + (P[3 * j + 2] - P[3 * i + 2]) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, 6)
+    assert.equal(g.knn(i, 6, idx, d2, 8), 6)
+    assert.deepEqual([...d2].map((x) => +x.toFixed(6)), want.map((w) => +w[1].toFixed(6)))
+    let near = 0
+    g.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], 2, () => near++)
+    assert.equal(near, want.length && Array.from({ length: c.count }, (_, j) => j).filter((j) => (P[3 * j] - P[3 * i]) ** 2 + (P[3 * j + 1] - P[3 * i + 1]) ** 2 + (P[3 * j + 2] - P[3 * i + 2]) ** 2 <= 4).length)
+  }
+  assert.ok(Math.abs(spacingOf(P, c.count) - 0.8) < 0.4)
+})
+
+test('isolation takes the loose specks and nothing of the part; a piece kept or taken by a point on it', () => {
+  const r = isolationMask(messy, { rate: 15 })
+  const t = tally(messy, r.mask)
+  assert.deepEqual(t.speck, [t.speck[1], t.speck[1]], 'every speck')
+  assert.equal(t.part[0] + t.table[0] + t.marker[0], 0)
+  // The largest piece kept whatever the rate, by a point on it; a speck taken by one on it.
+  const speck = Array.from({ length: messy.count }, (_, i) => i).find((i) => messy.labels[i] === LABEL.speck)
+  const at = [...messy.positions.subarray(3 * speck, 3 * speck + 3)]
+  const kept = isolationMask(messy, { rate: 15, keep: [at] })
+  assert.ok(tally(messy, kept.mask).speck[0] < t.speck[0])
+  const all = isolationMask(messy, { rate: 0, remove: [at] })
+  assert.ok(tally(messy, all.mask).speck[0] > 0 && tally(messy, all.mask).part[0] === 0)
+})
+
+test('the base: found as the flat that runs out past the rest, taken with nothing of the part but its foot', () => {
+  const b = findBase(messy)
+  assert.ok(b, 'a base')
+  assert.ok(Math.abs(b.normal[2]) > 0.999 && b.normal[2] > 0, 'the table, the part above it')
+  assert.ok(b.tolerance < 0.2, `${b.tolerance}`)
+  const t = tally(messy, baseMask(messy, b))
+  assert.ok(t.table[0] / t.table[1] > 0.995, `table ${t.table}`)
+  assert.ok(t.part[0] / t.part[1] < 0.01, `part ${t.part}`)
+  // A part alone, its top face larger than anything: no base.
+  assert.equal(findBase(rawCloud(plate, { spacing: 0.5, seed: 3, table: null })), null)
+  // The pieces scored: the part largest (the clamp against it is joined to it: touching, they are one piece to a
+  // rule), the specks loose.
+  const s = scorePieces(messy)
+  assert.equal(s.pieces[0].kind, 'part')
+  assert.ok(s.pieces[0].count >= tally(messy, new Uint8Array(messy.count).fill(1)).part[1])
+  assert.ok(s.pieces.filter((p) => p.kind === 'loose').length >= 8)
+})
+
+test('overlap: the doubled layer taken, the surface under it and everything else left', () => {
+  const c = rawCloud(plate, { spacing: 0.4, seed: 5, table: null, doubled: { share: 0.06, offset: 0.3 } })
+  const r = overlapMask(c, {})
+  const t = tally(c, r.mask)
+  assert.ok(t.doubled[0] / t.doubled[1] > 0.9, `doubled ${t.doubled}`)
+  assert.equal(t.part[0], 0, `part ${t.part}`)
+  // A clean scan has no doubled places.
+  assert.equal(countSet(overlapMask(rawCloud(plate, { spacing: 0.5, seed: 8, table: null }), {}).mask), 0)
+})
+
+test('stray points: the specks go first, and light takes almost nothing of the part', () => {
+  const light = tally(messy, strayPoints(messy, { sigma: 3 }).mask)
+  const strong = tally(messy, strayPoints(messy, { sigma: 1.5 }).mask)
+  assert.ok(light.part[0] / light.part[1] < 0.005, `light part ${light.part}`)
+  // A speck of a few dozen points close together reads dense to itself: isolation is what takes those. Stronger takes more.
+  assert.ok(strong.speck[0] > light.speck[0] && strong.speck[0] / strong.speck[1] > 5 * (strong.part[0] / strong.part[1]), `strong speck ${strong.speck}, part ${strong.part}`)
+})
+
+test('smoothing moves no point past its limit, and brings a noisy face toward its plane', () => {
+  const c = rawCloud(box([0, 0, 0], [30, 30, 5]), { spacing: 0.4, seed: 2, table: null, noise: 0.05 })
+  const r = smoothPoints(c, { strength: 1, limit: 0.04 })
+  assert.ok(r.maxMove <= 0.04 + 1e-6)
+  let before = 0
+  let after = 0
+  let n = 0
+  for (let i = 0; i < c.count; i++) {
+    const z = c.positions[3 * i + 2]
+    if (Math.abs(z - 5) > 0.3 || c.positions[3 * i] < 2 || c.positions[3 * i] > 28 || c.positions[3 * i + 1] < 2 || c.positions[3 * i + 1] > 28) continue
+    before += (z - 5) ** 2
+    after += (r.positions[3 * i + 2] - 5) ** 2
+    n++
+  }
+  assert.ok(Math.sqrt(after / n) < 0.7 * Math.sqrt(before / n), `${Math.sqrt(before / n)} → ${Math.sqrt(after / n)}`)
+})
+
+test('simplify: to a share, evenly or keeping detail where the surface bends', () => {
+  const c = rawCloud(plate, { spacing: 0.4, seed: 2, table: null })
+  const u = simplifyMask(c, { ratio: 0.5 })
+  const kept = countSet(u.mask)
+  assert.ok(Math.abs(kept / c.count - 0.5) < 0.03, `${kept} of ${c.count}`)
+  const g = simplifyMask(c, { method: 'geometric', ratio: 0.5 })
+  // Near the bore's rim (the surface bends) the geometric keeps more than the uniform.
+  const nearRim = (mask) => {
+    let k = 0
+    for (let i = 0; i < c.count; i++) if (mask[i] && Math.abs(Math.hypot(c.positions[3 * i] - 20, c.positions[3 * i + 1] - 20) - 4) < 0.6 && c.positions[3 * i + 2] > 7) k++
+    return k
+  }
+  assert.ok(nearRim(g.mask) > nearRim(u.mask), `${nearRim(g.mask)} vs ${nearRim(u.mask)}`)
+  // By point distance.
+  assert.ok(simplifyMask(c, { spacing: 1 }).spacing === 1)
+})
+
+test('marker dots: raised stickers found by shape and colour and filled flat; removal holes filled; a drilled hole left', () => {
+  const c = rawCloud(plate, { spacing: 0.3, seed: 5, table: null, markers: [{ d: 6, n: 4 }, { d: 3, n: 3 }] })
+  const { dots } = findDots(c)
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+  for (const m of c.truth.markers) assert.ok(dots.some((d) => near(d.centre, m.centre) < 1 && d.d === m.d), `the ${m.d} mm dot at ${m.centre}`)
+  assert.equal(dots.length, c.truth.markers.length, 'nothing else')
+  const r = takeDots(c, dots)
+  assert.ok(Math.abs(r.filled - r.removed) < 0.1 * r.removed, `${r.filled} laid for ${r.removed}`)
+  // Where each dot was: every point now on the face, none standing proud.
+  for (const m of c.truth.markers) {
+    for (let i = 0; i < r.cloud.count; i++) {
+      const d = [0, 1, 2].map((a) => r.cloud.positions[3 * i + a] - m.centre[a])
+      const along = d[0] * m.normal[0] + d[1] * m.normal[1] + d[2] * m.normal[2]
+      const across = Math.hypot(...d.map((x, a) => x - along * m.normal[a]))
+      if (across < m.d / 2 && Math.abs(along) < 1) assert.ok(Math.abs(along) < 0.1, `${along.toFixed(3)} mm off the face`)
+    }
+  }
+  // Holes a scanner program left: found as holes, filled; the Ø8 bore in the plate never.
+  const h = rawCloud(plate, { spacing: 0.3, seed: 5, table: null, markers: [{ d: 6, n: 3 }], markerHoles: true })
+  const hd = findDots(h).dots
+  assert.ok(hd.length >= 2 && hd.every((d) => d.how === 'hole'), hd.map((d) => d.how).join())
+  assert.ok(hd.every((d) => near(d.centre, [20, 20, 8]) > 6), 'not the bore')
+  // A clean plate: no dots.
+  assert.equal(findDots(rawCloud(plate, { spacing: 0.3, seed: 6, table: null })).dots.length, 0)
+})
+
+test('the operations check their numbers, and each says what it did', () => {
+  assert.equal(checkStep('strays', {}).strength, 'light')
+  assert.throws(() => checkStep('strays', { strength: 'wild' }), /Strength/)
+  assert.throws(() => checkStep('isolate', { rate: 200 }), /0 to 100/)
+  assert.throws(() => checkStep('base', { points: [[0, 0, 0], [1, 1, 1], [2, 2, 2]] }), /on a line/)
+  const flipped = checkStep('base', { points: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], towards: [0, 0, -5] })
+  assert.deepEqual(flipped.plane.normal.map((x) => Math.round(x) + 0), [0, 0, -1])
+  assert.throws(() => checkStep('markers', { sizes: [40] }), /1 to 10/)
+  assert.throws(() => checkStep('simplify', { spacing: -1 }), /0.01 to 50/)
+  const r = OPS.base.apply(messy, checkStep('base', {}))
+  assert.ok(r.did.found && r.did.removed > 0 && r.did.plane.normal[2] > 0.99)
+  const s = OPS.smooth.apply(messy, checkStep('smooth', { limit: 0.02 }))
+  assert.ok(s.did.moved.max <= 0.02 && s.cloud.count === messy.count)
+})
+
+test('selections: a piece by a point on it; a selection grown and shrunk', () => {
+  const c = rawCloud(plate, { spacing: 0.5, seed: 4, table: null, specks: 3 })
+  const speck = Array.from({ length: c.count }, (_, i) => i).find((i) => c.labels[i] === LABEL.speck)
+  const one = selectionMask({ kind: 'connected', point: [...c.positions.subarray(3 * speck, 3 * speck + 3)] }, c)
+  const t = tally(c, one)
+  assert.ok(t.speck[0] > 0 && t.speck[0] < t.speck[1] && t.part[0] === 0)
+  const part = selectionMask({ kind: 'connected', point: [30, 20, 8] }, c)
+  assert.equal(tally(c, part).part[0], tally(c, part).part[1])
+  const sphere = { kind: 'sphere', centre: [30, 20, 8], radius: 3 }
+  const s = countSet(selectionMask(sphere, c))
+  const grown = countSet(selectionMask({ kind: 'grow', of: sphere, by: 1 }, c))
+  const shrunk = countSet(selectionMask({ kind: 'shrink', of: sphere, by: 1 }, c))
+  // On a flat face the area goes as the radius squared: 4² and 2² against 3².
+  assert.ok(Math.abs(grown / s - 16 / 9) < 0.25 && Math.abs(shrunk / s - 4 / 9) < 0.15, `${shrunk} ${s} ${grown}`)
+  assert.equal(components(c, 2).sizes[0], tally(c, part).part[1])
+})
+
+test('one click on a job: the scan checked, its steps added together and undone together', async () => {
+  const dir = path.join(tmp, 'tidy')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  const raw = rawCloud(plate, { spacing: 0.5, seed: 11, table: 'turntable', specks: 6, markers: [{ d: 6, n: 3 }] })
+  writeCloudPly(path.join(dir, 'input', 'plate.ply'), raw)
+  await runClean({ dir, name: 'plate' }, { log: () => {}, stage: () => {} })
+  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'plate' }), dirOf: () => dir, log: () => {} })
+  const check = await clean.analyse('j', 'check')
+  assert.ok(check.base && check.dots >= 3 && check.pieces > 1, JSON.stringify(check))
+  assert.deepEqual(check.steps.map((s) => s.op), ['base', 'isolate', 'markers', 'strays'])
+  const v = await clean.tidy('j')
+  assert.equal(v.steps.length, 4)
+  assert.ok(v.steps.every((s) => s.by === 'app'))
+  const part = raw.labels.filter((l) => l === LABEL.part || l === LABEL.marker).length
+  assert.ok(v.current.count > 0.95 * part && v.current.count < 1.08 * part, `${v.current.count} left of the part's ${part}`)
+  const back = await clean.undo('j')
+  assert.equal(back.steps.length, 0, 'one undo takes the lot')
+  const pieces = await clean.analyse('j', 'pieces', { first: 1000 })
+  assert.equal(pieces.first.length, 1000)
+  assert.equal(pieces.pieces[0].kind, 'part')
+})

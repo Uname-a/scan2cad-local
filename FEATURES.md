@@ -46,7 +46,14 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     with a gizmo; two scans side by side to pick pairs.
   - Every step in a list to switch off, move, take out, undo, and keep by
     name. The result is `{name}_clean.ply`.
-  - The cloud cleanups (phase 1) and meshing (phase 2) are next.
+  - Phase 1, the cloud fixed:
+    - Tidy it up in one click.
+    - Stray points, loose pieces, the base, overlapping layers, smoothing and
+      simplify, each a step with its numbers.
+    - Marker dots found by shape, colour or the hole a removal left, kept or
+      left one by one, and filled.
+    - The pieces coloured and listed. Brush, piece, grow and shrink.
+  - Meshing (phase 2) is next.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment

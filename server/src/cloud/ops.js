@@ -2,25 +2,60 @@
 // The operations a cleanup step can be (CLEANUP.md): each checks its numbers,
 // applies itself to the cloud as the steps before it left it, and says what
 // it did. Every one is a function of the cloud and its numbers alone, so the
-// list of steps can be played again from the scans whenever a step changes.
-// Phase 0 has the two the selections need; phase 1 adds the rest here.
+// list of steps can be played again from the scans whenever a step changes;
+// and every one keeps the points' order (store.js pick), so the result's
+// first N points stay an even sample. Places a step names (a piece to keep, a
+// dot to leave) are points in space, never point numbers.
 
 import { checkSelection, countSet, selectionMask } from './select.js'
 import { pick } from './store.js'
+import { STRAY_SIGMA, overlapMask, simplifyMask, smoothPoints, strayPoints } from './filters.js'
+import { baseMask, findBase, isolationMask } from './clusters.js'
+import { DOT_SIZES, dotAt, findDotsOffBase, takeDots } from './dots.js'
+
+/** A step's note, as the person or the AI model wrote it: at most 200 characters. */
+function noteOf(p) {
+  return typeof p?.note === 'string' && p.note.trim() ? p.note.trim().slice(0, 200) : null
+}
+
+/** A number within [lo, hi], or the default where none is given; throws on anything else. */
+function num(v, lo, hi, dflt, what) {
+  if (v === undefined || v === null || v === '') return dflt
+  const x = Number(v)
+  if (!(x >= lo && x <= hi)) throw new Error(`${what}: a number from ${lo} to ${hi}.`)
+  return x
+}
+
+const isPoint = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(Number(x)))
+
+/** Points in space ([[x, y, z] …], at most max). */
+function points(list, max, what) {
+  if (list === undefined || list === null) return []
+  if (!Array.isArray(list) || list.length > max || !list.every(isPoint)) throw new Error(`${what}: at most ${max} points, x y z each.`)
+  return list.map((p) => p.map(Number))
+}
+
+/** The cloud less the points a mask marks (1: taken away); the order kept. */
+function without(cloud, mask) {
+  const removed = countSet(mask)
+  if (!removed) return { cloud, removed }
+  for (let i = 0; i < mask.length; i++) mask[i] ^= 1
+  return { cloud: pick(cloud, { mask }), removed }
+}
+
+const r3 = (v) => +Number(v).toFixed(3)
 
 /**
  * name → { words (what the list shows), check(params) → params, apply(cloud, params) → { cloud, did } }. did: what
- * it changed, for the list and the report: { removed, kept, … }.
+ * it changed, for the list and the report: { removed, … }.
  */
 export const OPS = {
   delete: {
     words: 'Delete the selection',
     check: (p) => ({ selection: checkSelection(p?.selection), note: noteOf(p) }),
     apply(cloud, { selection }) {
-      const mask = selectionMask(selection, cloud)
-      const removed = countSet(mask)
-      for (let i = 0; i < mask.length; i++) mask[i] ^= 1
-      return { cloud: removed ? pick(cloud, { mask }) : cloud, did: { removed } }
+      const { cloud: out, removed } = without(cloud, selectionMask(selection, cloud))
+      return { cloud: out, did: { removed } }
     },
   },
   keep: {
@@ -32,11 +67,155 @@ export const OPS = {
       return { cloud: kept < cloud.count ? pick(cloud, { mask }) : cloud, did: { removed: cloud.count - kept } }
     },
   },
-}
 
-/** A step's note, as the person or the AI model wrote it: at most 200 characters. */
-function noteOf(p) {
-  return typeof p?.note === 'string' && p.note.trim() ? p.note.trim().slice(0, 200) : null
+  // K6: points far from their neighbours.
+  strays: {
+    words: 'Remove stray points',
+    check(p) {
+      const strength = p?.strength === undefined ? (p?.sigma === undefined ? 'light' : null) : String(p.strength)
+      if (strength !== null && !(strength in STRAY_SIGMA)) throw new Error(`Strength: ${Object.keys(STRAY_SIGMA).join(', ')}.`)
+      return {
+        strength,
+        sigma: strength ? STRAY_SIGMA[strength] : num(p.sigma, 0.5, 6, 2.2, 'How far past the mean'),
+        k: Math.round(num(p?.k, 4, 32, 8, 'Neighbours')),
+        radius: num(p?.radius, 0, 50, null, 'Radius'),
+        minNeighbours: Math.round(num(p?.minNeighbours, 0, 100, 0, 'Fewest neighbours')),
+        note: noteOf(p),
+      }
+    },
+    apply(cloud, p) {
+      const r = strayPoints(cloud, p)
+      const { cloud: out, removed } = without(cloud, r.mask)
+      return { cloud: out, did: { removed, spacing: r3(r.spacing) } }
+    },
+  },
+
+  // K7: pieces apart from the rest.
+  isolate: {
+    words: 'Remove loose pieces',
+    check: (p) => ({
+      gap: num(p?.gap, 0.01, 50, null, 'Gap'),
+      rate: num(p?.rate, 0, 100, 15, 'Isolation rate'),
+      keep: points(p?.keep, 50, 'Pieces to keep'),
+      remove: points(p?.remove, 50, 'Pieces to remove'),
+      note: noteOf(p),
+    }),
+    apply(cloud, p) {
+      const r = isolationMask(cloud, p)
+      const { cloud: out, removed } = without(cloud, r.mask)
+      return { cloud: out, did: { removed, pieces: r.pieces, piecesRemoved: r.removed.length, gap: r3(r.gap) } }
+    },
+  },
+
+  // K8: the table or turntable it stood on.
+  base: {
+    words: 'Remove the base',
+    check(p) {
+      let plane = null
+      if (p?.plane) {
+        if (!isPoint(p.plane.point) || !isPoint(p.plane.normal) || !(Math.hypot(...p.plane.normal.map(Number)) > 0)) throw new Error('A base plane needs a point and a normal toward the part.')
+        const n = p.plane.normal.map(Number)
+        const l = Math.hypot(...n)
+        plane = { point: p.plane.point.map(Number), normal: n.map((x) => x / l) }
+      } else if (p?.points) {
+        // Three points picked on the base, and which side the part is: a fourth point on it, or the plane's normal side.
+        const [a, b, c] = points(p.points, 3, 'Three points on the base')
+        if (!c) throw new Error('Three points on the base.')
+        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+        const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        const l = Math.hypot(...n)
+        if (!(l > 1e-6)) throw new Error('The three points lie on a line: pick them apart.')
+        let normal = n.map((x) => x / l)
+        if (p.towards && isPoint(p.towards)) {
+          const t = p.towards.map(Number)
+          if ((t[0] - a[0]) * normal[0] + (t[1] - a[1]) * normal[1] + (t[2] - a[2]) * normal[2] < 0) normal = normal.map((x) => -x)
+        }
+        plane = { point: a, normal }
+      }
+      return { plane, tolerance: num(p?.tolerance, 0.01, 10, null, 'Tolerance'), above: num(p?.above, 0, 20, 0, 'Above it'), note: noteOf(p) }
+    },
+    apply(cloud, p) {
+      let plane = p.plane ? { ...p.plane, tolerance: p.tolerance ?? 0.2 } : findBase(cloud, { tolerance: p.tolerance })
+      if (!plane) return { cloud, did: { removed: 0, found: false } }
+      if (p.tolerance) plane = { ...plane, tolerance: p.tolerance }
+      const { cloud: out, removed } = without(cloud, baseMask(cloud, { ...plane, above: p.above }))
+      return { cloud: out, did: { removed, found: true, plane: { point: plane.point.map(r3), normal: plane.normal.map((x) => +x.toFixed(5)), tolerance: r3(plane.tolerance) } } }
+    },
+  },
+
+  // K10: a surface seen twice, a little apart.
+  overlap: {
+    words: 'Remove overlapping layers',
+    check: (p) => ({ distance: num(p?.distance, 0.01, 10, null, 'Vertical distance'), note: noteOf(p) }),
+    apply(cloud, p) {
+      const r = overlapMask(cloud, p)
+      const { cloud: out, removed } = without(cloud, r.mask)
+      return { cloud: out, did: { removed, doubled: r.layered, regions: r.regions, noise: r3(r.noise) } }
+    },
+  },
+
+  // K11: the scatter evened out, no point moved further than the limit.
+  smooth: {
+    words: 'Smooth the points',
+    check: (p) => ({ strength: num(p?.strength, 0, 1, 0.5, 'Strength'), limit: num(p?.limit, 0.001, 1, 0.05, 'Moved at most'), keepEdges: p?.keepEdges !== false, note: noteOf(p) }),
+    apply(cloud, p) {
+      const r = smoothPoints(cloud, p)
+      return { cloud: { ...cloud, positions: r.positions }, did: { removed: 0, moved: { max: r3(r.maxMove), median: +r.medianMove.toFixed(4) } } }
+    },
+  },
+
+  // K12: fewer points, evenly or keeping detail.
+  simplify: {
+    words: 'Simplify',
+    check(p) {
+      const method = p?.method === 'geometric' ? 'geometric' : 'uniform'
+      const spacing = num(p?.spacing, 0.01, 50, null, 'Point distance')
+      return { method, spacing, ratio: spacing ? null : num(p?.ratio, 0, 0.99, 0.4, 'Share removed'), note: noteOf(p) }
+    },
+    apply(cloud, p) {
+      const r = simplifyMask(cloud, p)
+      const kept = countSet(r.mask)
+      return { cloud: kept < cloud.count ? pick(cloud, { mask: r.mask }) : cloud, did: { removed: cloud.count - kept, spacing: r3(r.spacing) } }
+    },
+  },
+
+  // K13: the scanner's tracking stickers.
+  markers: {
+    words: 'Remove marker dots',
+    check(p) {
+      const sizes = p?.sizes === undefined ? DOT_SIZES : p.sizes
+      if (!Array.isArray(sizes) || !sizes.length || sizes.length > 8 || !sizes.every((d) => Number(d) >= 1 && Number(d) <= 10)) throw new Error('Marker sizes: 1 to 8 inner diameters, 1 to 10 mm each.')
+      const find = p?.find === undefined ? ['shape', 'colour', 'holes'] : p.find
+      if (!Array.isArray(find) || !find.every((f) => ['shape', 'colour', 'holes'].includes(f))) throw new Error('Find them by: shape, colour, holes.')
+      const add = Array.isArray(p?.add) ? p.add : []
+      if (add.length > 200 || !add.every((a) => isPoint(a?.centre) && Number(a?.d) >= 1 && Number(a?.d) <= 10)) throw new Error('Dots to add: at most 200, each a centre and a diameter.')
+      return {
+        sizes: [...new Set(sizes.map(Number))],
+        find,
+        offset: num(p?.offset, 0, 3, 0.5, 'Removal offset'),
+        fill: p?.fill !== false,
+        reject: points(p?.reject, 200, 'Dots to leave'),
+        add: add.map((a) => ({ centre: a.centre.map(Number), d: Number(a.d) })),
+        note: noteOf(p),
+      }
+    },
+    apply(cloud, p) {
+      const { dots, spacing } = findDotsOffBase(cloud, { sizes: p.sizes, find: p.find })
+      // Those the person left alone (a dot within half its size of a place they rejected), and those they added.
+      const taken = dots.filter((d) => !p.reject.some((r) => Math.hypot(r[0] - d.centre[0], r[1] - d.centre[1], r[2] - d.centre[2]) < 0.6 * d.d))
+      for (const a of p.add) {
+        if (taken.some((d) => Math.hypot(a.centre[0] - d.centre[0], a.centre[1] - d.centre[1], a.centre[2] - d.centre[2]) < 0.6 * d.d)) continue
+        const dot = dotAt(cloud, a.centre, a.d, spacing)
+        if (dot) taken.push(dot)
+      }
+      const r = takeDots(cloud, taken, { offset: p.offset, fill: p.fill, spacing })
+      return {
+        cloud: r.cloud,
+        did: { removed: r.removed, filled: r.filled, found: dots.length, taken: r.done.length, dots: taken.map((d) => ({ centre: d.centre, d: d.d, how: d.how, doubtful: Boolean(d.doubtful) })) },
+      }
+    },
+  },
 }
 
 /** The operations as the page lists them: [{ op, words }]. */

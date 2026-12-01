@@ -154,6 +154,37 @@ export class CleanJobs {
     return this.change(id, (s) => changeScan(s, k, body))
   }
 
+  /**
+   * What the cloud holds, read without changing it (analyse.js): 'pieces' (and the view's points' piece), 'dots' or
+   * 'check'.
+   */
+  analyse(id, what, { first = 600000, box = null, sizes, find } = {}) {
+    this.#job(id, { idle: false })
+    const jobDir = this.#dir(id)
+    if (what === 'pieces') {
+      const b = box && Array.isArray(box.min) && Array.isArray(box.max) ? { min: box.min.map(Number), max: box.max.map(Number) } : null
+      return apart('pieces', { jobDir, first: Math.max(0, Math.min(5_000_000, Math.floor(Number(first) || 0))), box: b })
+    }
+    if (what === 'dots') return apart('dots', { jobDir, sizes, find })
+    if (what === 'check') return apart('check', { jobDir })
+    throw Object.assign(new Error('Analyse: pieces, dots or check.'), { status: 400 })
+  }
+
+  /**
+   * One click (CLEANUP.md K14, ahead of K23): the scan checked, and the steps it calls for added together — one change,
+   * one undo — made by the app. Returns the cleanup, with check: what the check found.
+   */
+  async tidy(id) {
+    const check = await this.analyse(id, 'check')
+    const view = await this.change(id, (s) => {
+      let next = s
+      for (const { op, params } of check.steps) next = { ...addStep(next, { op, params, by: 'app' }).state, undo: next.undo }
+      // One undo for the lot: the list as it was before the first.
+      return { ...next, undo: [...s.undo, s.steps].slice(-50) }
+    })
+    return { ...view, check }
+  }
+
   /** The first max points of the result (an even sample), or, with box, the first max inside it. */
   points(id, { max = 500000, box = null } = {}) {
     this.#job(id, { idle: false })

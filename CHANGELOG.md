@@ -7,6 +7,22 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Clean the scan, phase 1: the cloud fixed (CLEANUP.md K6 to K14).**
+  - **One click:** Simple's **Tidy it up** checks the scan and adds the steps
+    it calls for, in one undo. On a raw test scan of 257,850 points it took
+    the table, the specks, a doubled layer and the marker dots in about 20 s.
+  - **Operations:** stray points; loose pieces by an isolation rate, a piece
+    kept or taken by a click; the base the part stood on, found or picked
+    with three points; overlapping layers where passes did not line up; the
+    points smoothed, never past a limit; simplify, evenly or keeping detail.
+  - **Marker dots, by shape, by colour or as the holes a removal left:**
+    listed and ringed to keep or leave, one added by a click, each cut out
+    and filled flat in the colour round it. A drilled hole is left.
+  - **Engineer:** any step's numbers in a form, changed afterwards by a
+    click on it. "Find" shows the pieces, coloured, the dots and the scan
+    check. Brush, piece, grow, shrink and select all (Ctrl+A) are added.
+  - **Speed:** on 2.2 million points, the check takes 19 s and one click
+    49 s.
 - **Clean the scan, its first part (CLEANUP.md phase 0).** "What is it for?"
   has a new answer, **Cleaning the scan, no CAD**. Such a job models
   nothing. It reads every scan dropped with it at full density: point

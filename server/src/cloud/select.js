@@ -17,8 +17,15 @@
 // - { kind: 'sphere', centre: [x, y, z], radius }
 // - { kind: 'plane', point: [x, y, z], normal: [x, y, z] } — the side the normal points to
 // - { kind: 'scan', scan: k } — every point of one of the job's scans
+// - { kind: 'connected', point: [x, y, z], gap? } — the piece the point nearest it is in (its points within gap of
+//   each other, mm; four times the spacing by default)
+// - { kind: 'grow', of: selection, by } and { kind: 'shrink', of: selection, by } — a selection with every point
+//   within by (mm) of it added, or with every point within by of what it leaves out taken off
 // - { kind: 'all' }
 // and may carry invert: true. { kind: 'many', parts: [selection …], op: 'or' | 'and' } joins several.
+
+import { Grid, spacingOf } from './grid.js'
+import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
 
 const finite = (v, n) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(Number(x)))
 const MAX_POLYGON = 4096
@@ -56,6 +63,18 @@ export function checkSelection(sel, depth = 0) {
       if (!through && !finite(sel.viewport, 2)) throw new Error('Only what is seen needs the view’s size.')
       return { kind: 'screen', shape: sel.shape, points: pts.map((p) => p.map(Number)), matrix: sel.matrix.map(Number), through, viewport: through ? null : sel.viewport.map((v) => Math.max(16, Math.min(8192, Math.round(Number(v))))), invert }
     }
+    case 'piece':
+      if (!finite(sel.point, 3)) throw new Error('A piece is chosen by a point on it.')
+      return { kind: 'piece', point: sel.point.map(Number), invert }
+    case 'connected':
+      if (!finite(sel.point, 3)) throw new Error('A piece is chosen by a point on it.')
+      if (sel.gap !== undefined && sel.gap !== null && !(Number(sel.gap) > 0 && Number(sel.gap) <= 50)) throw new Error('A piece’s gap: over 0, at most 50 mm.')
+      return { kind: 'connected', point: sel.point.map(Number), gap: sel.gap ? Number(sel.gap) : null, invert }
+    case 'grow':
+    case 'shrink':
+      if (depth > 40) throw new Error('Selections nested too deep.')
+      if (!(Number(sel.by) > 0 && Number(sel.by) <= 50)) throw new Error('Grow or shrink by over 0, at most 50 mm.')
+      return { kind: sel.kind, of: checkSelection(sel.of, depth + 1), by: Number(sel.by), invert }
     case 'many': {
       if (depth > 40) throw new Error('Selections nested too deep.')
       if (!Array.isArray(sel.parts) || !sel.parts.length || sel.parts.length > 64) throw new Error('A joined selection has 1 to 64 parts.')
@@ -200,6 +219,51 @@ function fill(sel, cloud, mask) {
     case 'screen':
       screenMask(sel, cloud, mask)
       break
+    case 'connected': {
+      const gap = sel.gap ?? Math.max(4 * spacingOf(P, n), 0.5)
+      const { labels } = components(cloud, gap)
+      const [k] = pieceAt(cloud, labels, [sel.point], Math.max(5, 3 * gap))
+      if (k >= 0) for (let i = 0; i < n; i++) if (labels[i] === k) mask[i] = 1
+      break
+    }
+    case 'piece': {
+      // A piece as the scan's pieces are told apart (clusters.js scorePieces): the base taken out first, so a clamp on
+      // the table is a piece of its own; the base itself where the point is on it.
+      const s = scorePieces(cloud)
+      const [k] = pieceAt(cloud, s.labels, [sel.point], Math.max(5, 10 * s.spacing))
+      if (k >= 0) for (let i = 0; i < n; i++) mask[i] = s.labels[i] === k ? 1 : 0
+      else if (s.base) {
+        const b = baseMask(cloud, s.base)
+        const [x, y, z] = sel.point
+        const h = s.base.normal[0] * (x - s.base.point[0]) + s.base.normal[1] * (y - s.base.point[1]) + s.base.normal[2] * (z - s.base.point[2])
+        if (h <= s.base.tolerance * 3) mask.set(b)
+      }
+      break
+    }
+    case 'grow':
+    case 'shrink': {
+      const of = new Uint8Array(n)
+      fill(sel.of, cloud, of)
+      if (sel.of.invert) for (let i = 0; i < n; i++) of[i] ^= 1
+      // Grow: a point is in where any selected lies within by. Shrink: a selected point stays where none left out does.
+      const want = sel.kind === 'grow' ? 1 : 0
+      const g = new Grid(P, n, sel.by)
+      for (let i = 0; i < n; i++) {
+        if (of[i] === want) {
+          mask[i] = want
+          continue
+        }
+        let hit = false
+        g.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], sel.by, (j) => {
+          if (of[j] === want) {
+            hit = true
+            return false
+          }
+        })
+        mask[i] = hit ? want : 1 - want
+      }
+      break
+    }
     case 'many': {
       const part = new Uint8Array(n)
       sel.parts.forEach((p, k) => {

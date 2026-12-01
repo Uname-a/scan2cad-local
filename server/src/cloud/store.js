@@ -190,3 +190,36 @@ export function concat(clouds) {
   }
   return out
 }
+
+/**
+ * A cloud with more points put in among its own, spread evenly through its order (so an even sample stays one):
+ * extra holds the same arrays as the cloud, any it lacks filled grey or zero. A new cloud.
+ */
+export function insertEvenly(cloud, extra) {
+  const n = cloud.count
+  const m = extra.count
+  if (!m) return cloud
+  const total = n + m
+  const out = { count: total }
+  for (const [name, { Type, per }] of Object.entries(ARRAYS)) {
+    if (!cloud[name]) continue
+    out[name] = new Type(total * per)
+  }
+  let from = 0
+  let added = 0
+  for (let at = 0; at < total; at++) {
+    // The k-th new point goes at the place its share of the whole puts it.
+    const take = added < m && at >= Math.floor(((added + 0.5) * total) / m)
+    for (const [name, { per }] of Object.entries(ARRAYS)) {
+      const o = out[name]
+      if (!o) continue
+      if (take) {
+        const e = extra[name]
+        for (let k = 0; k < per; k++) o[at * per + k] = e ? e[added * per + k] : name === 'colors' ? NO_COLOUR : 0
+      } else for (let k = 0; k < per; k++) o[at * per + k] = cloud[name][from * per + k]
+    }
+    if (take) added++
+    else from++
+  }
+  return out
+}

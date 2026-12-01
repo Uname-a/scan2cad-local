@@ -225,11 +225,12 @@ export function sheetOf(images, cols = 3) {
 export const png = (img) => writePng({ ...img, data: Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength) })
 
 /**
- * The pictures of a cloud the model and an agent look at: the sheet of six views (and, with focus, a close-up of
+ * The pictures of a cloud the model and an agent look at: the sheet of six views, fitted to the box fit (all the
+ * points by default: a table round a small part fills them otherwise), and, with focus, a close-up of
  * that box from three sides). pieces: { labels (a piece a point, −1 none), pieces: [{ k, centre }] } to colour and
  * letter them; else the points' own colour. Returns [{ name, png }].
  */
-export function picturesOf(cloud, { pieces = null, focus = null, spacing = null, views = SHEET, size = [400, 300] } = {}) {
+export function picturesOf(cloud, { pieces = null, focus = null, spacing = null, views = SHEET, size = [400, 300], fit = null } = {}) {
   const colourOf = pieces
     ? (i) => {
         const k = pieces.labels[i]
@@ -239,7 +240,7 @@ export function picturesOf(cloud, { pieces = null, focus = null, spacing = null,
   const labels = pieces ? pieces.pieces.slice(0, 26).map((p) => ({ text: letterOf(p.k), at: p.at ?? p.centre })) : []
   const out = []
   const [w, h] = size
-  if (views.length) out.push({ name: 'views', png: png(sheetOf(views.map((v) => drawView(cloud, { view: v, width: w, height: h, colourOf, labels, title: v, spacing })), 3)) })
+  if (views.length) out.push({ name: 'views', png: png(sheetOf(views.map((v) => drawView(cloud, { view: v, width: w, height: h, colourOf, labels, title: v, spacing, box: fit })), 3)) })
   if (focus) {
     const pad = focus.pad ?? 0
     const box = { min: focus.min.map((v) => v - pad), max: focus.max.map((v) => v + pad) }

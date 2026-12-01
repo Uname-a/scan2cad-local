@@ -93,7 +93,7 @@ test('which is the part: agreed and sure applied as one step; a difference asked
     const asked = a.ask.some((q) => q.letter === x.letter)
     const gone = taken.includes(JSON.stringify(x.at))
     assert.ok(!(asked && gone), x.letter)
-    if (x.sure >= 0.6) assert.ok(gone, `${x.letter} (${x.kind} ${x.sure}) agreed and sure, not taken`)
+    if (x.sure >= 0.5) assert.ok(gone, `${x.letter} (${x.kind} ${x.sure}) agreed and sure, not taken`)
     else if (x.count >= 0.01 * p[0].count) assert.ok(asked, `${x.letter} (${x.kind} ${x.sure}) not asked`)
   }
   // Sure on both sides: the block apart taken, with the plate left.

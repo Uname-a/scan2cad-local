@@ -23,8 +23,10 @@ import { letterOf, picturesOf } from './pictures.js'
 
 /** What a piece can be, as the model is asked. */
 export const KINDS = ['part', 'table', 'clamp', 'hand', 'putty', 'background', 'fixture', 'loose', 'unknown']
-/** The model and the rules both at least this sure: Simple applies it without asking. */
+/** The model at least this sure, and the rules saying the same (RULES_SURE): Simple applies it without asking. */
 export const SURE = 0.7
+/** The rules' own sureness that counts as an opinion beside a sure model: a fixture's (0.5), not 'unknown' (0.3). */
+export const RULES_SURE = 0.5
 /** At most this many pieces lettered: the rest are specks, listed together. */
 const LETTERED = 20
 
@@ -55,7 +57,7 @@ const MESH_SCHEMA = {
   mirror: 'plane, offset, mode: whole | symmetric, keep',
   flip: '— every triangle turned over',
 }
-const SELECTIONS = `A selection (for delete and keep) is one of: { kind: "box", min: [x,y,z], max: [x,y,z] }; { kind: "sphere", centre: [x,y,z], radius }; { kind: "plane", point, normal } (the side the normal points to); { kind: "piece", point } (the piece a point on it is in, as the pieces are lettered); { kind: "scan", scan: k }; { kind: "many", parts: [selection …], op: "or" }; any may carry invert: true. Places are points in mm, never point numbers.`
+const SELECTIONS = `A selection (for delete and keep) is one of: { kind: "box", min: [x,y,z], max: [x,y,z] }; { kind: "sphere", centre: [x,y,z], radius }; { kind: "plane", point, normal } (the side the normal points to); { kind: "piece", point } (the piece a point on it is in, as the pieces are lettered: give the piece's "point on it", never its box's centre, which may be in the air); { kind: "scan", scan: k }; { kind: "many", parts: [selection …], op: "or" }; any may carry invert: true. Places are points in mm, never point numbers.`
 
 // ---------------------------------------------------------------- what the cloud holds
 
@@ -97,7 +99,12 @@ function piecePictures(facts, focus = null) {
     const k = facts.labels[i]
     relabel[i] = k < 0 ? -1 : (facts.lettered.get(k) ?? 7)
   }
-  return picturesOf(facts.cloud, { pieces: { labels: relabel, pieces: facts.pieces.map((p, i) => ({ k: i, at: p.at })) }, focus, spacing: facts.spacing })
+  // The views fitted to the lettered pieces with a margin, not to the table under them.
+  const lo = [0, 1, 2].map((a) => Math.min(...facts.pieces.map((p) => p.min[a])))
+  const hi = [0, 1, 2].map((a) => Math.max(...facts.pieces.map((p) => p.max[a])))
+  const m = 0.12 * Math.max(...hi.map((v, a) => v - lo[a]), 1)
+  const fit = facts.pieces.length ? { min: lo.map((v) => v - m), max: hi.map((v) => v + m) } : null
+  return picturesOf(facts.cloud, { pieces: { labels: relabel, pieces: facts.pieces.map((p, i) => ({ k: i, at: p.at })) }, focus, spacing: facts.spacing, fit })
 }
 
 /**
@@ -127,7 +134,7 @@ export function renderForAi(jobDir, focus = null) {
 
 /** The rules' table of pieces, as lines for the model. */
 function pieceLines(facts) {
-  const lines = facts.pieces.map((p) => `${p.letter}: ${p.count.toLocaleString('en')} points, ${p.size.join(' × ')} mm, centre (${p.centre.map(r1).join(', ')}); the rules say ${p.kind} (sure ${p.sure})`)
+  const lines = facts.pieces.map((p) => `${p.letter}: ${p.count.toLocaleString('en')} points, ${p.size.join(' × ')} mm, its box's centre (${p.centre.map(r1).join(', ')}), a point on it (${p.at.map(r1).join(', ')}); the rules say ${p.kind} (sure ${+Number(p.sure).toFixed(2)})`)
   if (facts.specks.count) lines.push(`Not lettered: ${facts.specks.count} specks, ${facts.specks.points.toLocaleString('en')} points together.`)
   lines.push(facts.base ? `Grey: a flat the rules found under it all, taken for the table (normal ${facts.base.normal.map((v) => v.toFixed(2)).join(', ')}).` : 'The rules found no table under it.')
   return lines
@@ -210,7 +217,8 @@ export async function whichIsPart({ llm, prep, description = '', signal, spend =
     const agree = p.kind !== 'unknown' && model !== 'unknown' && isPart(p.kind) === isPart(model)
     return { letter: p.letter, k: p.k, at: p.at, count: p.count, size: p.size, rules: p.kind, rulesSure: p.sure, model, sure, why: String(m?.why ?? '').slice(0, 300), agree }
   })
-  const gone = pieces.filter((p) => p.agree && !isPart(p.model) && p.sure >= SURE && p.rulesSure >= 0.6)
+  // The rules give a fixture 0.5 and a speck near 1: either, set beside a sure model saying the same, is enough.
+  const gone = pieces.filter((p) => p.agree && !isPart(p.model) && p.sure >= SURE && p.rulesSure >= RULES_SURE)
   const steps = []
   if (gone.length) {
     const parts = gone.map((p) => ({ kind: 'piece', point: p.at }))

@@ -530,10 +530,28 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
 
 ### Phase 4 · AI
 
-**Built 1 December; tried only with a stand-in model on this computer, not
-yet with a real one.** The stand-in answered each tool as a model would, so
-the whole path ran in the app (pictures sent, answers checked, steps added
-and undone), but how well a real model labels pieces is not yet known.
+**Built 1 December, then tried with a real model** (OpenAI GPT-6.1 Sol on
+OpenRouter, $0.037 in all), on test scenes, not yet on your own scans:
+- **The raw plate** (on its table, with specks): the part and the table
+  told right, in 4 s, for $0.004.
+- **A bracket on a table, with a clamp block and a round post beside it:**
+  every piece told right, with reasons that used the description. Simple
+  then took the table, the block and the post in one click; the bracket was
+  left whole.
+  - Before a fix, Simple asked about the block and post instead. The rules
+    give a fixture only 0.5, under the 0.6 asked of them, so a fixture could
+    never be taken.
+  - The pictures were then fitted to the pieces; before, the table filled
+    them.
+- **Ask in words,** "take away the specks floating above it, and keep the
+  holes open": it kept only the bracket and said no fill was added.
+  - Before a fix, the point it gave was a box's centre, in the air. The table
+    now gives a point on each piece.
+- **The assistant,** asked nothing: 7 turns, 26 s, $0.019.
+  - It removed the table, saw it had shaved 553 points off the bracket's
+    foot, undid that, and kept the bracket alone (29,224 points, all of it).
+  - So the base step trims a part standing on the table; worth a look in
+    phase 1 (K8).
 
 Phases 1 to 3 work with no model at all. AI adds judgement where rules run
 out, and only ever proposes lines in the list of steps.
@@ -560,7 +578,8 @@ out, and only ever proposes lines in the list of steps.
     and the description, and labels each piece. It also says whether the
     grey flat is the table.
   - **A piece is taken away only when** the rules and the model both say it
-    is not the part, the model is 0.7 sure and the rules 0.6.
+    is not the part, the model is 0.7 sure and the rules have an opinion
+    (0.5: a fixture; "unknown" is none).
   - **Simple keeps those steps at once.** Engineer shows them with "Keep
     these steps".
   - **Where they differ,** or either is unsure, a piece over 1 % of the part

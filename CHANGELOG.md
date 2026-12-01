@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A version's file put back is known again as unchanged.** Going back to
+  a version copies its files' dates to whole milliseconds. Before, each copy
+  lost up to a microsecond on Linux, and now and then a file read as changed
+  and was copied into the next version instead of shared with it. The
+  versions test failed on CI about once in two thousand runs because of it.
 - **The Banana Scan engine can be updated without a new installer.**
   Settings → Updates → Banana Scan engine → "Install an engine update…"
   takes a `.s2c-engine` file made by `scripts/engine-package.mjs` from the

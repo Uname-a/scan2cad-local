@@ -157,8 +157,10 @@ function copyDated(from, to) {
 }
 function date(from, to) {
   const s = fs.statSync(from)
-  // In seconds, not as dates, which hold whole milliseconds.
-  fs.utimesSync(to, s.atimeMs / 1000, s.mtimeMs / 1000)
+  // To the whole millisecond print() reads. Set to the nanosecond as it was, each copy lost up to a
+  // microsecond (libuv keeps microseconds, a double in seconds less), and a copy of a copy could
+  // round to the millisecond before: the same file read as changed.
+  fs.utimesSync(to, Math.round(s.atimeMs) / 1000, Math.round(s.mtimeMs) / 1000)
 }
 
 /** A version's file to look at or save: 'picture' or 'step', its full path, or null. n 'now': the part as it stands. */

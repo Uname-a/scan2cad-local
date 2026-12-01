@@ -169,6 +169,7 @@ const PURPOSE_NOTES = {
   print: mark('A 3MF to open in your slicer first, threads loosened to print, with the STEP beside it.'),
   inspect: mark('Drop the STEP of the part with its scan: the scan is checked against it, pass or fail, with a deviation map and a report.'),
   sheet: mark('The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.'),
+  clean: mark('The scan cleaned, nothing modelled: select what is not the part and delete it, every step kept in a list you can change. Tick "These scans are one part, scanned in pieces" to clean several scans together.'),
 }
 export function showPurpose() {
   const p = $('#next-purpose').value

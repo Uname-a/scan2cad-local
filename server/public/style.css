@@ -735,3 +735,32 @@ table.cmp td { word-break: break-word; }
   .stat, .banner, .card, .images a { break-inside: avoid; }
   a { color: inherit; text-decoration: none; }
 }
+
+/* A cleanup job's workspace (clean/workspace.js, CLEANUP.md K4). */
+.clean { display: grid; gap: var(--s2); }
+.clean-main { display: grid; gap: var(--s2); }
+.clean-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.clean-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.clean-group button, .clean-bar > button { font-size: var(--fs-s); padding: 4px 10px; min-height: 24px; }
+.clean-group button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
+.clean-work { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s3); }
+@media (max-width: 900px) { .clean-work { grid-template-columns: 1fr; } }
+.clean-views { display: flex; gap: var(--s2); min-width: 0; }
+.clean-view { position: relative; flex: 1; min-width: 0; height: max(360px, calc(100vh - 360px)); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); overflow: hidden; touch-action: none; }
+.clean-view > canvas:not(.clean-draw) { width: 100%; height: 100%; display: block; }
+.clean-draw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; cursor: crosshair; }
+.clean-draw.on { pointer-events: auto; }
+.clean-side { display: grid; align-content: start; gap: var(--s2); font-size: var(--fs-s); }
+.clean-side h3 { margin: var(--s2) 0 0; font-size: var(--fs-m); }
+.clean-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.clean-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); }
+.clean-list li.off > label span { text-decoration: line-through; color: var(--dim); }
+.clean-list li > button[data-remove] { margin-left: auto; }
+.clean-step-acts { display: inline-flex; gap: 2px; }
+.clean-list .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
+.clean-lists { display: grid; gap: 4px; }
+.clean-lists input { min-width: 0; flex: 1; }
+.clean-list li > label { display: inline-flex; align-items: center; gap: 4px; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.clean-list li > .dim { white-space: nowrap; }
+.clean-group > label { display: inline-flex; align-items: center; gap: 4px; }
+.clean-list input[type="checkbox"], .clean-group input[type="checkbox"], #cl-plane-acts input[type="checkbox"] { width: auto; flex: none; }

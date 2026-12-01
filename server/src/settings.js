@@ -163,7 +163,7 @@ const CHOICES = {
   'fallback.provider': Object.keys(PROVIDERS).filter((p) => p !== 'local'),
   // Closing the desktop app's window while the inbox is on (PLAN UX-8): ask, keep running in the tray, or quit.
   'ui.onClose': ['ask', 'tray', 'quit'],
-  'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet'],
+  'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet', 'clean'],
   'pipeline.stepSchema': ['AP214', 'AP242'],
   'updates.channel': ['stable', 'beta'],
 }

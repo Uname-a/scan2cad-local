@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// A cleanup's heavy parts in a worker thread (as cloudwork.js does for the
+// modelling run's clouds): reading the scans, playing the steps, a selection
+// or a box over every point. On the service's own thread a 20-million-point
+// scan held every request for seconds. Results come back as typed arrays
+// handed over, not copied.
+
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { importScans, replay, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+
+const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
+
+const TASKS = {
+  import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),
+  replay: ({ jobDir, state, from, ply }, log) => ({ result: replay(jobDir, state, { log, from, ply }) }),
+  sample: ({ jobDir, max }) => {
+    const r = samplePoints(jobDir, max)
+    delete r.header
+    return { result: r, transfer: buffersOf(r) }
+  },
+  box: ({ jobDir, box, max }) => {
+    const r = pointsInBox(jobDir, box, max)
+    return { result: r, transfer: buffersOf(r) }
+  },
+  select: ({ jobDir, selection, first, box }) => {
+    const r = previewSelection(jobDir, selection, first, box)
+    return { result: r, transfer: [r.first.buffer] }
+  },
+  ply: ({ jobDir, file }) => ({ result: writeResultPly(jobDir, file) }),
+}
+
+/** One task in a worker of its own; its log lines passed on as they come. Cancelling stops the worker. */
+export function apart(task, args, { log = () => {}, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
+    const w = new Worker(new URL(import.meta.url), { workerData: { cleanTask: task, args } })
+    let settled = false
+    const settle = (fn, v) => {
+      if (settled) return
+      settled = true
+      signal?.removeEventListener('abort', onAbort)
+      fn(v)
+    }
+    const onAbort = () => {
+      w.terminate()
+      settle(reject, Object.assign(new Error('Cancelled'), { code: 'cancelled' }))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    w.on('message', (m) => {
+      if (m.log !== undefined) log(m.log)
+      else if (m.error !== undefined) settle(reject, Object.assign(new Error(m.error), m.code ? { code: m.code } : {}))
+      else settle(resolve, m.result)
+    })
+    w.once('error', (err) => settle(reject, err))
+    w.once('exit', (code) => settle(reject, new Error(`The cleanup worker stopped before it finished (exit ${code})`)))
+  })
+}
+
+if (!isMainThread && workerData?.cleanTask) {
+  try {
+    const { result, transfer } = TASKS[workerData.cleanTask](workerData.args, (line) => parentPort.postMessage({ log: line }))
+    parentPort.postMessage({ result }, [...new Set(transfer ?? [])])
+  } catch (err) {
+    parentPort.postMessage({ error: err.message, code: err.code })
+  }
+}

@@ -18,7 +18,7 @@ export const LOCALES_DIR = path.join(SERVER_DIR, 'public', 'locales')
 export function sources() {
   const pub = path.join(SERVER_DIR, 'public')
   // The window's parts are in folders of their own (app.js).
-  const js = ['.', 'app', 'tools'].flatMap((dir) =>
+  const js = ['.', 'app', 'tools', 'clean'].flatMap((dir) =>
     fs
       .readdirSync(path.join(pub, dir))
       .filter((f) => f.endsWith('.js') && f !== 'i18n.js')

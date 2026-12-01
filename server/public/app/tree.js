@@ -234,7 +234,8 @@ export async function showTree(job) {
     trackChanges()
     return
   }
-  if (!FINISHED.includes(job.status)) {
+  // A cleanup (CLEANUP.md K1) has no part, so no features to ask for.
+  if (!FINISHED.includes(job.status) || job.purpose === 'clean') {
     tabAvail.features = false
     tree = null
     syncTabs()

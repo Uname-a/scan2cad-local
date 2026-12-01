@@ -7,6 +7,37 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Clean the scan, its first part (CLEANUP.md phase 0).** "What is it for?"
+  has a new answer, **Cleaning the scan, no CAD**. Such a job models
+  nothing. It reads every scan dropped with it at full density: point
+  clouds, and meshes as their vertices. It writes `{name}_clean.ply` and
+  opens a workspace of its own in place of the part's view.
+  - **Select and delete.** Select with a rectangle or a lasso; Engineer adds
+    a polygon, "Through" and Keep only. A selection is sent as its shape and
+    camera, and the service applies it to every point, not only the 600,000
+    the view holds.
+  - **Look at the scan.** Colour it by its own colour, height, scan, point
+    spacing or roughness. Engineer adds a cutting plane moved and turned by
+    a gizmo (three.js TransformControls), and two scans side by side to pick
+    matching points. Zoomed in, the view loads the points of the place it
+    looks at.
+  - **Every step stays editable.** Each delete is a step in a list that can
+    be switched off, moved, taken out, undone and redone. A list can be
+    kept by name, five at most. The scan files are never changed.
+  - **Revo Scan's keys:** V, M, U, L, C, Delete, Esc, Ctrl+Z, Ctrl+Y,
+    Ctrl+Shift+I, Ctrl+Shift+T.
+  - **Fast on large scans.** On 20 million points a step takes about 3 s with
+    the PLY written, a selection over every point 2 s, and the run peaks
+    under 1 GB.
+  - **Colour and intensity kept.** Every point-cloud reader now keeps them
+    where the file has them: PLY, the text formats (their columns told
+    apart, PTS's intensity too), PTX, PCD, LAS and E57.
+  - **For testing:** `server/bench/rawclouds.js` makes raw clouds with the
+    truth known. Each holds a table or turntable, a clamp, specks, a doubled
+    layer, raised 3 and 6 mm marker dots or the holes a marker removal
+    leaves, or a part in two pieces at a known pose.
+  - The routes are in docs/api/http.md under "A cleanup". Everything is in
+    ten languages.
 - **A version's file put back is known again as unchanged.** Going back to
   a version copies its files' dates to whole milliseconds. Before, each copy
   lost up to a microsecond on Linux, and now and then a file read as changed

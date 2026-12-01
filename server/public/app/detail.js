@@ -23,6 +23,7 @@ import { syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload } from './upload.js'
 import { showSections, showViewer } from './view.js'
+import { showClean } from '../clean/workspace.js'
 import { failureOf, grade, routeWord, stageWord, statusWord } from './words.js'
 
 // A job picked: its name at once, the rest when its detail arrives; a later pick wins over an earlier answer.
@@ -87,6 +88,10 @@ function openOf(result) {
 /** The sentence under the part's name: how it went, in words anyone can read. */
 export function verdictOf(job, result) {
   const s = job.status
+  if (FINISHED.includes(s) && job.result?.clean) {
+    const c = job.result.clean
+    return { cls: 'good', text: t('Cleaned: {kept} of {points} points kept.', { kept: num(c.kept), points: num(c.points) }) }
+  }
   if (FINISHED.includes(s)) {
     const w = result?.review?.withinT
     const T = result?.tolerance?.T
@@ -135,7 +140,7 @@ export function renderDetailHead() {
   const v = verdictOf(job, result)
   $('#d-verdict').className = `verdict ${v.cls}`
   $('#d-verdict').textContent = v.text
-  $('#d-sub').textContent = `${statusWord(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
+  $('#d-sub').textContent = `${job.result?.clean ? t('Cleaned') : statusWord(job.status)}${job.stage && job.status === 'running' ? ` · ${stageWord(job.stage)}` : ''}${job.usage ? ` · ${tn(job.usage.turns, '{n} turn', '{n} turns')}` : ''}`
   const busy = ['running', 'queued'].includes(job.status)
   $('#d-progress').hidden = !busy
   $('#d-bar').style.width = `${job.progress || 2}%`
@@ -343,11 +348,18 @@ function renderDetail() {
   }
 
   renderFiles(job, files)
-  showViewer(job, files, result)
+  // A cleanup (CLEANUP.md K1) has its own workspace in place of the part's view.
+  if (job.purpose === 'clean') {
+    $('#d-viewer-wrap').hidden = true
+    showClean(job)
+  } else {
+    showClean(null)
+    showViewer(job, files, result)
+  }
   showSections(job, result)
   showAssumptions(job, result)
   // A scan checked against the person's CAD part (server inspect.js): the part is theirs, not the app's to change.
-  tabAvail.ask = FINISHED.includes(job.status) && !job.result?.inspect
+  tabAvail.ask = FINISHED.includes(job.status) && !job.result?.inspect && job.purpose !== 'clean'
   showTree(job)
   // The model from every side first, then the model on the scan, then the deviation map.
   const picRank = (n) => (/_model\.png$/i.test(n) ? 0 : /_views\.png$/i.test(n) ? 1 : 2)

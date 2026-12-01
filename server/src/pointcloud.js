@@ -115,28 +115,66 @@ function linesIn(head, size) {
   return Math.ceil(((size * Math.max(lines, 1)) / Math.max(head.length, 1)) * 1.02) + 1024
 }
 
-/** Float32s pushed three at a time, the array grown as it fills. */
+/** Numbers pushed `per` at a time (three: a point's x y z, its normal or its colour; one: its intensity), the array grown as it fills. */
 class Floats {
-  constructor(points) {
-    this.a = new Float32Array(Math.max(3, points * 3))
+  constructor(points, Type = Float32Array, per = 3) {
+    this.Type = Type
+    this.per = per
+    this.a = new Type(Math.max(per, points * per))
     this.n = 0
   }
-  push(x, y, z) {
-    if (this.n + 3 > this.a.length) {
-      const bigger = new Float32Array(Math.ceil(this.a.length * 1.5) + 3)
+  #room() {
+    if (this.n + this.per > this.a.length) {
+      const bigger = new this.Type(Math.ceil(this.a.length * 1.5) + this.per)
       bigger.set(this.a.subarray(0, this.n))
       this.a = bigger
     }
+  }
+  push(x, y, z) {
+    this.#room()
     this.a[this.n] = x
     this.a[this.n + 1] = y
     this.a[this.n + 2] = z
     this.n += 3
+  }
+  push1(v) {
+    this.#room()
+    this.a[this.n++] = v
   }
   /** The points pushed: a view of the array where little of it is spare (a copy would double the peak), else a copy. */
   done() {
     return this.a.length - this.n <= this.a.length / 16 ? this.a.subarray(0, this.n) : this.a.slice(0, this.n)
   }
 }
+
+// ---------------------------------------------------------------- colour and intensity
+//
+// A cloud keeps its points' colour (colors: Uint8Array, r g b a point, 0–255) and intensity (intensity: Float32Array,
+// as the file wrote it) where its file has them, for the cleanup's view, for finding marker dots by their brightness,
+// and to write out again (CLEANUP.md K2). Neither is ever needed: null where the file has none.
+
+/**
+ * Colours read as numbers (r g b a point) made bytes: by the range of the type they were stored as, or, for floats and
+ * where the type does not say, by their largest — under 1.0 they are fractions, under 256 bytes, else 16-bit values.
+ */
+export function colourBytes(raw, n, { bits = null } = {}) {
+  if (!raw) return null
+  let top = 0
+  for (let i = 0; i < n * 3; i++) {
+    const v = raw[i]
+    if (!Number.isFinite(v)) return null
+    if (v > top) top = v
+  }
+  const full = bits ? 2 ** bits - 1 : top <= 1.0001 ? 1 : top <= 255 ? 255 : 65535
+  // A 16-bit field holding byte values (LAS writers often do): read as bytes.
+  const scale = 255 / (bits === 16 && top <= 255 ? 255 : full)
+  const out = new Uint8Array(n * 3)
+  for (let i = 0; i < n * 3; i++) out[i] = Math.max(0, Math.min(255, Math.round(raw[i] * scale)))
+  return out
+}
+
+const COLOUR_NAMES = [['red', 'green', 'blue'], ['r', 'g', 'b'], ['diffuse_red', 'diffuse_green', 'diffuse_blue']]
+const INTENSITY_NAMES = ['intensity', 'scalar_intensity', 'scalar_Intensity', 'Intensity', 'reflectance', 'scalar_Reflectance']
 
 const PLY_TYPES = {
   char: ['getInt8', 1], int8: ['getInt8', 1], uchar: ['getUint8', 1], uint8: ['getUint8', 1],
@@ -177,6 +215,8 @@ function readPly(src, head) {
   const ix = ['x', 'y', 'z'].map(idx)
   if (ix.some((i) => i < 0)) throw new Error('PLY vertices have no x, y, z')
   const nset = NORMAL_NAMES.map((names) => names.map(idx)).find((s) => s.every((i) => i >= 0)) ?? null
+  const cset = COLOUR_NAMES.map((names) => names.map(idx)).find((s) => s.every((i) => i >= 0)) ?? null
+  const iat = INTENSITY_NAMES.map(idx).find((i) => i >= 0) ?? -1
   const n = v.count
   const short = () => new Error('PLY file is shorter than its header says')
   if (!elements.slice(0, vi + 1).every((e) => Number.isSafeInteger(e.count) && e.count >= 0)) throw new Error('PLY header gives a count that is not one')
@@ -186,6 +226,11 @@ function readPly(src, head) {
   if (n > 0 && dataStart + least > src.size) throw short()
   const positions = new Float32Array(n * 3)
   const normals = nset ? new Float32Array(n * 3) : null
+  const colours = cset ? new Float32Array(n * 3) : null
+  const intensity = iat >= 0 ? new Float32Array(n) : null
+  // An integer colour type says its range (uchar 0–255, ushort 0–65535); a float's is read off its values.
+  const ctype = cset ? PLY_TYPES[v.props[cset[0]].type] : null
+  const cbits = ctype && !/Float/.test(ctype[0]) ? ctype[1] * 8 : null
 
   if (format === 'ascii') {
     // Elements before the vertices (rare) are skipped line by line.
@@ -201,6 +246,8 @@ function readPly(src, head) {
         const f = line.trim().split(/\s+/)
         for (let a = 0; a < 3; a++) positions[i * 3 + a] = Number(f[ix[a]])
         if (normals) for (let a = 0; a < 3; a++) normals[i * 3 + a] = Number(f[nset[a]])
+        if (colours) for (let a = 0; a < 3; a++) colours[i * 3 + a] = Number(f[cset[a]])
+        if (intensity) intensity[i] = Number(f[iat])
         return ++i < n
       })
     }
@@ -239,6 +286,8 @@ function readPly(src, head) {
     const getter = (i) => PLY_TYPES[v.props[i].type][0]
     const g = ix.map(getter)
     const gn = nset?.map(getter)
+    const gc = cset?.map(getter)
+    const gi = iat >= 0 ? getter(iat) : null
     for (let i = 0; i < n; ) {
       if (!s.need(stride)) throw short()
       const dv = s.view
@@ -246,22 +295,63 @@ function readPly(src, head) {
       for (let k = 0, off = s.at; k < m; k++, i++, off += stride) {
         for (let a = 0; a < 3; a++) positions[i * 3 + a] = dv[g[a]](off + offs[ix[a]], little)
         if (normals) for (let a = 0; a < 3; a++) normals[i * 3 + a] = dv[gn[a]](off + offs[nset[a]], little)
+        if (colours) for (let a = 0; a < 3; a++) colours[i * 3 + a] = dv[gc[a]](off + offs[cset[a]], little)
+        if (intensity) intensity[i] = dv[gi](off + offs[iat], little)
       }
       s.at += m * stride
     }
   } else throw new Error(`Unsupported PLY format ${format}`)
-  return { positions, normals: usableNormals(normals, n), count: n, format: `ply ${format}` }
+  return { positions, normals: usableNormals(normals, n), colors: colourBytes(colours, n, { bits: cbits }), intensity, count: n, format: `ply ${format}` }
 }
 
 const TEXT_SEP = /[\s,;]+/
 
-/** ASC, XYZ, PTS, TXT: a point a line, x y z first; then either normals (unit vectors) or anything else. */
+/**
+ * What a text cloud's columns after x y z hold, from its first 200 points' rows: { normals, colors, intensity }, each
+ * the column it starts at, or -1. Normals are unit vectors on every row; colours three whole numbers 0–255, or three
+ * fractions 0–1 that are not unit vectors; one column alone is intensity, as is one between x y z and a colour (PTS
+ * writes x y z i r g b).
+ */
+export function textColumns(rows) {
+  const none = { normals: -1, colors: -1, intensity: -1 }
+  if (!rows.length) return none
+  const c = Math.min(...rows.map((r) => r.length))
+  const all = (fn) => rows.every(fn)
+  const unit = (i) => c >= i + 3 && all((r) => Math.abs(Math.hypot(r[i], r[i + 1], r[i + 2]) - 1) < 0.05)
+  const bytes = (i) => c >= i + 3 && all((r) => [r[i], r[i + 1], r[i + 2]].every((v) => Number.isInteger(v) && v >= 0 && v <= 255))
+  const fractions = (i) => c >= i + 3 && all((r) => [r[i], r[i + 1], r[i + 2]].every((v) => v >= 0 && v <= 1)) && !unit(i)
+  const colour = (i) => bytes(i) || fractions(i)
+  const out = { ...none }
+  let at = 3
+  if (unit(3)) {
+    out.normals = 3
+    at = 6
+  }
+  if (colour(at)) out.colors = at
+  else if (c >= at + 4 && colour(at + 1)) {
+    out.intensity = at
+    out.colors = at + 1
+  } else if (c === at + 1) out.intensity = at
+  return out
+}
+
+/** ASC, XYZ, PTS, TXT: a point a line, x y z first; then normals, colour and intensity where textColumns finds them. */
 function readText(src, head) {
   const room = linesIn(head, src.size)
+  // The columns, read off the first 200 points' rows in the head.
+  const sample = []
+  for (const line of head.toString('latin1').split('\n')) {
+    if (sample.length >= 200) break
+    const f = line.trim().split(TEXT_SEP).map(Number)
+    if (f.length >= 3 && f.every(Number.isFinite)) sample.push(f)
+  }
+  const cols = textColumns(sample)
   const pos = new Floats(room)
-  // Columns 4–6 while they may be normals: unit vectors on each of the first 200 rows (not colours).
-  let nrm = new Floats(room)
+  const nrm = cols.normals >= 0 ? new Floats(room) : null
+  const col = cols.colors >= 0 ? new Floats(room) : null
+  const ins = cols.intensity >= 0 ? new Floats(room, Float32Array, 1) : null
   let rows = 0
+  let bad = false
   eachLine(src, 0, (line) => {
     const f = line.trim().split(TEXT_SEP)
     if (f.length < 3) return // PTS's count line, blank lines
@@ -270,16 +360,23 @@ function readText(src, head) {
     const z = Number(f[2])
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return // a header line
     pos.push(x, y, z)
-    if (nrm) {
-      const a = f.length > 3 ? Number(f[3]) : 0
-      const b = f.length > 4 ? Number(f[4]) : 0
-      const c = f.length > 5 ? Number(f[5]) : 0
-      if (rows < 200 && !(f.length >= 6 && Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && Math.abs(Math.hypot(a, b, c) - 1) < 0.05)) nrm = null
-      else nrm.push(a, b, c)
+    if (nrm) nrm.push(Number(f[cols.normals]), Number(f[cols.normals + 1]), Number(f[cols.normals + 2]))
+    if (col) col.push(Number(f[cols.colors]), Number(f[cols.colors + 1]), Number(f[cols.colors + 2]))
+    if (ins) {
+      const v = Number(f[cols.intensity])
+      if (!Number.isFinite(v)) bad = true
+      ins.push1(v)
     }
     rows++
   })
-  return { positions: pos.done(), normals: rows > 0 && nrm ? nrm.done() : null, count: rows, format: 'text' }
+  return {
+    positions: pos.done(),
+    normals: rows > 0 && nrm ? usableNormals(nrm.done(), rows) : null,
+    colors: rows > 0 && col ? colourBytes(col.done(), rows) : null,
+    intensity: rows > 0 && ins && !bad ? ins.done() : null,
+    count: rows,
+    format: 'text',
+  }
 }
 
 /**
@@ -294,7 +391,11 @@ function readText(src, head) {
  */
 export function readPtx(input, head) {
   const src = Buffer.isBuffer(input) ? sourceOf(input) : input
-  const pos = new Floats(linesIn(head ?? headOf(src), src.size))
+  const room = linesIn(head ?? headOf(src), src.size)
+  const pos = new Floats(room)
+  // Its intensity (0–1) and colour, while every point read has them.
+  let ins = new Floats(room, Float32Array, 1)
+  let col = new Floats(room)
   let header = []
   let scan = null
   let scans = 0
@@ -326,6 +427,15 @@ export function readPtx(input, head) {
     if (x !== 0 || y !== 0 || z !== 0) {
       const m = scan.m
       pos.push(x * m[0] + y * m[4] + z * m[8] + m[12], x * m[1] + y * m[5] + z * m[9] + m[13], x * m[2] + y * m[6] + z * m[10] + m[14])
+      if (ins) {
+        const v = Number(f[3])
+        if (f.length >= 4 && Number.isFinite(v)) ins.push1(v)
+        else ins = null
+      }
+      if (col) {
+        if (f.length >= 7) col.push(Number(f[4]), Number(f[5]), Number(f[6]))
+        else col = null
+      }
     }
     if (++scan.read === scan.points) {
       scan = null
@@ -334,7 +444,8 @@ export function readPtx(input, head) {
   })
   if (scan !== null) throw new Error(`PTX file ends partway through scan ${scans + 1}: ${scan.read} of its ${scan.points} points are there`)
   if (header.length > 0) throw new Error(`PTX file ends partway through the header of scan ${scans + 1}`)
-  return { positions: pos.done(), normals: null, count: pos.n / 3, format: `ptx, ${scans} scan${scans === 1 ? '' : 's'}` }
+  const count = pos.n / 3
+  return { positions: pos.done(), normals: null, colors: count && col ? colourBytes(col.done(), count, { bits: 8 }) : null, intensity: count && ins ? ins.done() : null, count, format: `ptx, ${scans} scan${scans === 1 ? '' : 's'}` }
 }
 
 // PCD (the Point Cloud Library's): a header of FIELDS, SIZE, TYPE, COUNT,
@@ -421,6 +532,10 @@ function readPcd(src, head) {
   const nf = ['normal_x', 'normal_y', 'normal_z'].map(field)
   const withNormals = nf.every(Boolean)
   const want = withNormals ? [...xyz, ...nf] : xyz
+  // Colour packed in one 4-byte field (0x00RRGGBB, written as a float's or an integer's bits); intensity a number.
+  const rgbField = [field('rgb'), field('rgba')].find((f) => f && f.size === 4) ?? null
+  const inField = field('intensity') ?? null
+  if (inField && !PCD_TYPES[`${inField.type}${inField.size}`]) throw new Error(`PCD field intensity is ${inField.type}${inField.size}: not a type this reads`)
   // Room made for what the file can hold, not for what its header says (AUDIT-2026-11-30 S11): a 103-byte file asked
   // for 480 MB. A point as text is three numbers at least, a space or a line's end after each but the last; as binary
   // its record; compressed, liblzf gives at most 264 bytes for 3 of its own. A file cut short still fails below,
@@ -429,13 +544,25 @@ function readPcd(src, head) {
   const fits = data === 'ascii' ? Math.ceil((left + 1) / 6) : data === 'binary' ? Math.floor(left / stride) : Math.ceil((88 * left + 64) / stride)
   const pos = new Floats(Math.min(n, fits))
   const nrm = withNormals ? new Floats(Math.min(n, fits)) : null
-  const put = (x, y, z, a, b, c) => {
+  const rgb = rgbField ? new Uint8Array(Math.min(n, fits) * 3) : null
+  const ins = inField ? new Floats(Math.min(n, fits), Float32Array, 1) : null
+  // put's last two: the colour's 32 bits, the intensity.
+  const put = (x, y, z, a, b, c, bits, inten) => {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return
+    const at = pos.n
     pos.push(x, y, z)
     if (nrm) nrm.push(a, b, c)
+    if (rgb && at + 3 <= rgb.length) {
+      rgb[at] = (bits >>> 16) & 255
+      rgb[at + 1] = (bits >>> 8) & 255
+      rgb[at + 2] = bits & 255
+    }
+    if (ins) ins.push1(inten)
   }
+  const bitsOfFloat = new DataView(new ArrayBuffer(4))
   if (data === 'ascii') {
     const col = want.map((f) => f.column)
+    const floatRgb = rgbField?.type === 'F'
     let i = 0
     if (n > 0) {
       eachLine(src, dataStart, (line) => {
@@ -443,7 +570,15 @@ function readPcd(src, head) {
         if (!t) return
         const f = t.split(/\s+/)
         const v = col.map((c) => Number(f[c]))
-        put(v[0], v[1], v[2], v[3], v[4], v[5])
+        let bits = 0
+        if (rgbField) {
+          const r = Number(f[rgbField.column])
+          if (floatRgb) {
+            bitsOfFloat.setFloat32(0, r)
+            bits = bitsOfFloat.getUint32(0)
+          } else bits = r >>> 0
+        }
+        put(v[0], v[1], v[2], v[3], v[4], v[5], bits, inField ? Number(f[inField.column]) : 0)
         return ++i < n
       })
     }
@@ -455,6 +590,7 @@ function readPcd(src, head) {
     const get = want.map((f) => PCD_TYPES[`${f.type}${f.size}`])
     const v = new Float64Array(6)
     const s = byteStream(src, dataStart)
+    const getIn = inField ? PCD_TYPES[`${inField.type}${inField.size}`] : null
     if (data === 'binary') {
       const off = want.map((f) => f.offset)
       for (let i = 0; i < n; ) {
@@ -463,7 +599,7 @@ function readPcd(src, head) {
         const m = Math.min(n - i, Math.floor((s.len - s.at) / stride))
         for (let k = 0, at = s.at; k < m; k++, i++, at += stride) {
           for (let a = 0; a < want.length; a++) v[a] = dv[get[a]](at + off[a], true)
-          put(v[0], v[1], v[2], v[3], v[4], v[5])
+          put(v[0], v[1], v[2], v[3], v[4], v[5], rgbField ? dv.getUint32(at + rgbField.offset, true) : 0, getIn ? dv[getIn](at + inField.offset, true) : 0)
         }
         s.at += m * stride
       }
@@ -484,12 +620,12 @@ function readPcd(src, head) {
       const step = want.map((f) => f.size * f.count)
       for (let i = 0; i < n; i++) {
         for (let a = 0; a < want.length; a++) v[a] = dv[get[a]](base[a] + i * step[a], true)
-        put(v[0], v[1], v[2], v[3], v[4], v[5])
+        put(v[0], v[1], v[2], v[3], v[4], v[5], rgbField ? dv.getUint32(rgbField.offset * n + i * 4, true) : 0, getIn ? dv[getIn](inField.offset * n + i * inField.size * inField.count, true) : 0)
       }
     }
   } else throw new Error(`PCD DATA ${data || '(none)'}: not a format this reads (ascii, binary and binary_compressed are)`)
   const count = pos.n / 3
-  return { positions: pos.done(), normals: usableNormals(nrm?.done() ?? null, count), count, format: `pcd ${data}` }
+  return { positions: pos.done(), normals: usableNormals(nrm?.done() ?? null, count), colors: rgb && count ? rgb.slice(0, count * 3) : null, intensity: ins && count ? ins.done() : null, count, format: `pcd ${data}` }
 }
 
 /** Normals all zero (or missing) are no normals; nor are they where any is not a number. */
@@ -533,23 +669,27 @@ export function readPointCloud(file) {
  * made the box, and with it every neighbour search's grid, meaningless. The cloud itself when all are.
  */
 export function finiteOnly(cloud) {
-  const { positions: p, normals: q, count: n } = cloud
+  const { positions: p, normals: q, colors: c, intensity: s, count: n } = cloud
   let bad = 0
   for (let i = 0; i < n; i++) if (!(Number.isFinite(p[3 * i]) && Number.isFinite(p[3 * i + 1]) && Number.isFinite(p[3 * i + 2]))) bad++
   if (!bad) return cloud
   const m = n - bad
   const P = new Float32Array(m * 3)
   const Q = q ? new Float32Array(m * 3) : null
+  const C = c ? new Uint8Array(m * 3) : null
+  const S = s ? new Float32Array(m) : null
   let j = 0
   for (let i = 0; i < n; i++) {
     if (!(Number.isFinite(p[3 * i]) && Number.isFinite(p[3 * i + 1]) && Number.isFinite(p[3 * i + 2]))) continue
     for (let a = 0; a < 3; a++) {
       P[3 * j + a] = p[3 * i + a]
       if (Q) Q[3 * j + a] = q[3 * i + a]
+      if (C) C[3 * j + a] = c[3 * i + a]
     }
+    if (S) S[j] = s[i]
     j++
   }
-  return { ...cloud, positions: P, normals: Q, count: m }
+  return { ...cloud, positions: P, normals: Q, colors: C, intensity: S, count: m }
 }
 
 // ---------------------------------------------------------------- geometry
@@ -576,7 +716,7 @@ function spacingOf(b, n) {
 
 /** Average the points (and normals) in each cell of a grid fine enough to keep ≤ maxPoints. */
 export function thin(cloud, maxPoints) {
-  const { positions, normals, count: n } = cloud
+  const { positions, normals, colors, intensity, count: n } = cloud
   if (n <= maxPoints) return cloud
   const b = bounds(positions, n)
   let cell = spacingOf(b, maxPoints)
@@ -586,7 +726,8 @@ export function thin(cloud, maxPoints) {
     for (let i = 0; i < n; i++) {
       const key = Math.floor((positions[i * 3] - b.min[0]) / cell) + Math.floor((positions[i * 3 + 1] - b.min[1]) / cell) * K + Math.floor((positions[i * 3 + 2] - b.min[2]) / cell) * K * K
       let c = cells.get(key)
-      if (!c) cells.set(key, (c = [0, 0, 0, 0, 0, 0, 0]))
+      // x y z, normal, count, colour, intensity: summed.
+      if (!c) cells.set(key, (c = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
       c[0] += positions[i * 3]
       c[1] += positions[i * 3 + 1]
       c[2] += positions[i * 3 + 2]
@@ -596,6 +737,12 @@ export function thin(cloud, maxPoints) {
         c[5] += normals[i * 3 + 2]
       }
       c[6]++
+      if (colors) {
+        c[7] += colors[i * 3]
+        c[8] += colors[i * 3 + 1]
+        c[9] += colors[i * 3 + 2]
+      }
+      if (intensity) c[10] += intensity[i]
     }
     if (cells.size > maxPoints) {
       cell *= 1.25
@@ -604,6 +751,8 @@ export function thin(cloud, maxPoints) {
     const m = cells.size
     const p = new Float32Array(m * 3)
     const q = normals ? new Float32Array(m * 3) : null
+    const rgb = colors ? new Uint8Array(m * 3) : null
+    const s = intensity ? new Float32Array(m) : null
     let j = 0
     for (const c of cells.values()) {
       p[j * 3] = c[0] / c[6]
@@ -615,9 +764,11 @@ export function thin(cloud, maxPoints) {
         q[j * 3 + 1] = c[4] / l
         q[j * 3 + 2] = c[5] / l
       }
+      if (rgb) for (let a = 0; a < 3; a++) rgb[j * 3 + a] = Math.round(c[7 + a] / c[6])
+      if (s) s[j] = c[10] / c[6]
       j++
     }
-    return { ...cloud, positions: p, normals: q, count: m, thinnedFrom: n }
+    return { ...cloud, positions: p, normals: q, colors: rgb, intensity: s, count: m, thinnedFrom: n }
   }
 }
 

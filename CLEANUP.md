@@ -1,0 +1,486 @@
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+# Scan2CAD Local: scan cleanup, the plan
+
+Written 1 December 2026. A plan for one new feature: take a point cloud, raw or
+already processed in a scanner's own program, fix it, turn it into a mesh and
+fix that, with no CAD modelling unless you ask for it. Nothing here is built
+yet; it is the list and the order.
+
+## The short version
+
+- **A new purpose, "Clean the scan"**, beside print, CAD, check and sheet. Drop
+  one scan or several; get back a clean cloud, a clean mesh and a report of
+  what was done. "Model this part" then carries the result into a normal run.
+- **Cloud first, mesh second.** Stray points, isolation of the part, base and
+  surroundings, overlap, marker dots, smoothing and simplifying are done on the
+  points; holes, mesh smoothing, mesh repair and reduction on the mesh.
+- **Marker dots are handled at both stages**, with the sizes and offset set by
+  you, a list to accept or reject each one, and the round holes another
+  program's marker removal left behind filled as marker holes.
+- **Several scans are aligned and merged**: automatically, by three or more
+  picked point pairs, or by markers; nudged by hand; and what you approve in
+  the preview is exactly what is merged.
+- **Nothing is destroyed.** Every step is a line in a list that can be switched
+  off, changed and run again. No scanner program does this; all of them have
+  an undo that ends when you save.
+- **Simple stays one click** with at most one question. Engineer gets every
+  tool and number, with Revo Scan's shortcut keys.
+- **AI helps but is never needed.** Rules find the table, loose bits and
+  markers with no model. A model, yours or a local one, looks at pictures of
+  the cloud to tell the part from a clamp or a hand, and can be asked in words.
+- **Parity:** every post-processing tool of Revo Scan 6.4.5 that works on a
+  cloud or a mesh is matched (table below). What needs the scanner's own
+  frames or photos is not: fusion of raw frames, texture mapping, splats.
+
+## What it rests on
+
+- The app as it stands on `dev` (0d08cad), read on 1 December: `server/src`,
+  `server/public`, the pinned Banana Scan and its mesh tools, `FEATURES.md`,
+  `ROADMAP.md`, both audits, `docs/licensing-plan.md`.
+- Revopoint's manual and release notes for Revo Scan 6 (6.4.5, 18 November
+  2026) and its forum. Creality Scan 4.3, Shining 3D's EXStar and StarVision,
+  Artec Studio 20, JMStudio, and the free tools people fall back on
+  (CloudCompare, MeshLab, Meshmixer). Sources at the end.
+
+**Limits, plainly.** The programs were read about, not run. Revopoint
+publishes no ranges for its numbers, only the defaults its screenshots show.
+Reddit could not be read at all, so "what users want" comes from the vendors'
+own forums and written reviews. 3DeVOK and JMStudio have almost no readable
+manual. Check a row against the program itself before relying on it.
+
+## What is there today, and is reused
+
+| Area | Today | Where |
+|---|---|---|
+| Cloud formats in | PLY, ASC, XYZ, PTS, TXT, PCD, PTX, LAS, E57, read 16 MB at a time; LAZ refused | `pointcloud.js`, `las.js`, `e57.js` |
+| Normals | From the file, or estimated and oriented | `pointcloud.js` |
+| Cloud to mesh | Splats wrapped into one closed skin by the engine; where that fails, closed by winding number with unscanned sides left open | `pipeline.js` `wrapCloud`, `closecloud.js` |
+| Marker dots | Found on the mesh as flat discs 0.03 to 0.35 mm proud, 6 mm and 3 mm, cut out and filled; listed as omitted | `markers.js` |
+| Holes | Small ones filled, a bore's open end left open | `holes.js`, engine `mesh_fill_holes` (flat, curved, at a point) |
+| Loose pieces | Islands and stray sheets removed from the mesh | `strays.js`, engine `mesh_remove_islands` |
+| Smoothing, reduction | Mesh only: presets; reduction by tolerance | `prepare.js`, `reduction.js` |
+| Leaving things out | Box, brush and lasso on the scan's points (Engineer) | `tools/prepare.js`, `tools/brush.js`, `marks.js` |
+| Several scans | Meshes only, "scanned in pieces": placed by shape and merged. The engine accepts three or more point pairs, but the app has no way to pick them | `pieces.js`, engine `mesh_merge_place` |
+| Axes | Automatic alignment and the axes check | `axes.js`, engine `align_auto`, `align_datum` |
+| Scan check | Noise, doubled skin (warned of, not fixed), plain-words advice | `scancheck.js`, `scanadvice.js` |
+| Simple and Engineer | `ui.level`, `.eng` and `.simple-only`, borrowing one tool in Simple | `app/level.js`, `tools/bar.js` |
+| AI | Any provider or a local model, pictures in, tools out; used for modelling and review only | `llm.js`, `agent.js`, `providers.js` |
+
+## What is missing
+
+1. Nothing cleans the **cloud itself**: no stray-point filter, no isolation by
+   clusters, no base removal, no overlap removal, no smoothing or simplifying
+   of points beyond thinning to 1.5 M at the door.
+2. Colour and intensity are thrown away by every cloud reader.
+3. Only the first cloud of a job is used. Clouds are never aligned or merged.
+4. No way to pick point pairs, no gizmo, no real cutting plane in the 3D view.
+5. Markers are found only after meshing, at two fixed sizes, with no list.
+6. Meshing has no choices: no open mesh on request, no quality setting.
+7. No AI looks at a scan before modelling starts.
+8. No cleanup-only job, no cloud export, no test cloud that is raw or noisy.
+
+## How it works
+
+**One workspace, two depths.** In Simple, dropping a scan with "Clean the scan"
+runs everything and shows before and after with a short list in plain words
+("the table and 3 loose bits removed · 14 marker dots · 9 small holes filled ·
+1 large opening left open"). Each line has its own Undo. Buttons: Looks right,
+Fix something, Save. In Engineer the same job opens as six steps along the
+top, **Scans → Clean → Align → Mesh → Fix mesh → Save**, with the scan list on
+the left, the step's tools and numbers on the right, and the list of steps
+taken along the bottom. Nothing is taken out of Engineer; "Fix something" in
+Simple borrows one tool, as More tools does now.
+
+**The list of steps.** The file dropped is never changed. A cleanup is a list:
+each line is one operation, its numbers, who made it (the app, you, an AI
+model) and what it changed (points removed, how far points moved). A line can
+be switched off, its number changed, or removed; the lines after it run again.
+Results are kept side by side, five by default as Revo Scan does. This is the
+plan's main lead over the scanner programs.
+
+**Where the code lives.** Cloud work is new code in `server/src/cloud/`, ours,
+in worker threads, with no library added: the filters, clustering, plane fits,
+alignment and resampling are written in, as the readers were. Mesh work goes
+through Banana Scan's tools as now; what the engine lacks is a Banana Scan
+pull request, which you merge, then a pin. No GPL library is used
+(CloudCompare, MeshLab, pymeshfix, CGAL's mesh packages and MeshLib are all
+ruled out by licence for a closed program).
+
+**Large clouds.** Work runs on every point; the view shows a thinned level and
+loads more as you zoom. A selection is sent as its shape and the camera, and
+applied to all points by the service, so a lasso on screen means the same on
+20 M points as on 500,000. Every step shows progress and can be stopped.
+Target: 20 M points on a 16 GB machine, the view above 30 frames a second.
+
+**The accuracy rule.** The design spec is ±0.1 mm. Any step that moves points
+(smoothing, hole filling, merging) has a cap on how far, reports the largest
+and the median movement, and the report marks filled areas as inferred, as the
+app already does. A step that would pass the cap stops and says so.
+
+## The items
+
+Marked as in `ROADMAP.md`: level (**Simple**, **Engineer**, **Both**,
+**Agent**), size (**S** a day or less, **M** a few days, **L** a week or
+more, **Engine** needs a Banana Scan pull request first) and priority.
+
+### Phase 0 · Ground work
+
+- **K1 · The cleanup job and its list of steps · Both · M · P1.** The purpose
+  "Clean the scan"; a job that holds its scans, its steps and its results
+  (`cleanup.json` and one small file per step in the job folder); routes under
+  `/api/jobs/{id}/cleanup`, documented in `docs/api`. **Done (1 December):**
+  - The purpose `clean` ("Cleaning the scan, no CAD"). Its run reads the
+    scans and plays the steps, with no engine and no model (cloud/cleanjobs.js).
+  - The state is in `clean/clean.json`: the scans, the steps, undo and redo
+    (50), and lists kept by name (5). Each scan is read once into
+    `clean/scan-<k>.s2cc`; the result is `clean/result.s2cc` and
+    `out/{name}_clean.ply` (cloud/clean.js, cloud/store.js).
+  - The routes are `/api/jobs/{id}/clean…`, not `…/cleanup`: `/api/cleanup`
+    already clears old parts' files. They are in docs/api/http.md.
+  - A step's selection is kept as its shape, never as point numbers, so a step
+    changed before it leaves it right. Two operations so far, delete and keep
+    only (cloud/ops.js); phase 1 adds its own there.
+- **K2 · Colour and intensity kept · Both · S · P1.** Every reader keeps them
+  where the file has them. Shown in the view, used by K13 and the AI, written
+  out again. **Done (1 December):**
+  - Covered: PLY (bytes, 16-bit or fractions), the text formats (columns told
+    apart: normals, colour, intensity, PTS's x y z i r g b), PTX, PCD (packed
+    rgb), LAS (formats 2, 3, 5, 7, 8, 10; 8-bit values in 16 bits read as
+    bytes) and E57 (by its colour limits).
+  - Thinning averages them. Scans with and without colour together show the
+    others grey.
+- **K3 · Clouds past 1.5 M points · Both · M · P1.** Full density in the
+  workers, levels of detail in the view, selections applied by the service.
+  The brush page's 750,000 limit goes. **Done (1 December), but for the
+  limit:**
+  - Each scan is shuffled once as it is read, so any first N points are an
+    even sample. The view holds 600,000, and zoomed in it loads the points of
+    the place it looks at.
+  - A selection is sent as its shape and camera and applied to every point.
+    "Seen only" compares distance along the view, with a tolerance of a few
+    pixels' width there.
+  - A step added last is played on the result alone.
+  - Measured on 20 million points, one machine: reading 10.8 s; a step played
+    from the scans 3.4 s, added last 3.2 s, the PLY written each time; a
+    seen-only selection over every point 1.8 s; peak memory 0.98 GB.
+  - Left: the old Prepare brush for modelling runs keeps its 750,000 limit.
+    The cleanup has none.
+- **K4 · The 3D view · Both · M · P1.** Colour by: the file's colour, height,
+  density, noise, cluster, which scan, gap between scans. A real cutting
+  plane. A move and turn gizmo. Two panes side by side for picking pairs.
+  **Done (1 December), but for cluster and gap:**
+  - The workspace is public/clean/workspace.js. It colours by the file's
+    colour, height, scan, spacing (density) and roughness (noise: the scatter
+    off a plane fitted to each point's neighbours, worked out in a web worker
+    on the sample).
+  - A cutting plane hides what is behind it and deletes it on request. It is
+    moved and turned with three.js's TransformControls, copied unchanged from
+    0.180 beside OrbitControls.
+  - Two panes side by side, each showing a scan of your choice, pick numbered
+    points. Nothing uses the pairs until K26.
+  - Simple shows rectangle, lasso, delete, colour and the list; Engineer shows
+    the rest.
+  - Cluster and gap colours wait for K7 and K24, which make what they show.
+  - Tried in the app on a K5 cloud of 257,850 points, one scan, in a scratch
+    copy.
+- **K5 · Test clouds · M · P1.** `server/bench/shapes.js` makes raw clouds
+  with the truth known: a table, a turntable, a clamp, floating specks, a
+  doubled layer, three noise levels, coloured 3 and 6 mm dots, the holes a
+  Revo-style marker removal leaves, and parts in two and three pieces at
+  known poses. Real exports from your MetroY beside them (decision 4).
+  **Done (1 December), but for three pieces and real exports:**
+  - In `server/bench/rawclouds.js`, on shapes.js's exact surfaces. Every point
+    is labelled: part, table, clamp, speck, doubled or marker.
+  - Noise is a number, not three levels. Two pieces at a known pose. A dot is
+    raised 0.1 mm, white in a black ring, on flat ground clear of edges.
+  - Three pieces, and your own exports (decision 4), are still to come.
+
+### Phase 1 · Fix the cloud
+
+- **K6 · Stray points · Both · S · P1.** By how far a point is from its
+  neighbours compared with the rest (neighbours, strictness) and by how many
+  neighbours it has within a radius. Simple: on, one strength. Revo's "Remove
+  Outliers" is this as a switch.
+- **K7 · Isolation · Both · M · P1.** The cloud is split into clusters.
+  Simple keeps the part. Engineer has Revo's isolation rate (15 % by default
+  there), a list of clusters by size, and **a click on a cluster keeps or
+  removes it** before anything is applied. Revopoint's users ask for exactly
+  that: its lowest setting still takes wanted pieces.
+- **K8 · Base and surroundings, by rule · Both · M · P1.** The table or
+  turntable is the large flat the part stands on: fitted, removed with what
+  lies under it. Also a plane from three picked points, and walls and
+  background by distance. Each cluster is scored as part, base, loose, fixture
+  or unknown, with a confidence; K33 builds on the score.
+- **K9 · Selection tools · Engineer · M · P1.** Rectangle, polygon, lasso,
+  brush, connected, through or seen only, invert, grow, shrink, all, clip by
+  a drawn line, the cutting plane, delete, keep only. Brush, lasso and box
+  exist. Revo Scan's keys (V, M, L, U, B, C, Ctrl+Shift+I, Ctrl+Shift+T,
+  Delete).
+- **K10 · Overlap · Both · M · P1.** Where passes that did not line up lie
+  over each other, the layers are found within a "vertical distance" (twice
+  the point spacing by default, as Revo's appears to be) and the thinner or
+  noisier one removed. Repeatable. Today this is only a warning.
+- **K11 · Smoothing the cloud · Both · M · P1.** One strength. Points are
+  moved onto the surface their neighbours make, edges kept sharp, capped at
+  half the tolerance; movement reported.
+- **K12 · Simplify · Both · S · P1.** Uniform, to a point distance, a ratio or
+  a count; or geometric, which keeps points at edges and curves (Revo's two
+  methods, 40 % by default there).
+- **K13 · Marker dots on the cloud · Both · M · P1, a must.**
+  - Found three ways, any that apply: by colour or intensity (the bright disc
+    in its dark ring), by shape (a flat disc proud of the surface round it,
+    as now), and as round holes of a marker's size with no wall behind them,
+    which is what Revo Scan's "Remove Marker" leaves in a processed cloud.
+  - Sizes chosen by you: 3 mm and 6 mm inner, any other up to 10 mm, and a
+    removal offset in mm, as Revo Scan has.
+  - **A list of every dot found**, ringed in the view: accept, reject, click
+    the scan to add one that was missed. A dot cut by an edge is shown as
+    doubtful instead of silently left.
+  - Removed dots are **filled in the cloud** with points on the surface
+    continued across, colour continued too, so meshing sees no hole and no
+    bump. Forum complaints across Revopoint, Creality and Shining are bumps
+    left, holes left, and markers coming back after a re-mesh.
+  - Dots on the table or fixture, not on the part, go with K7 and K8 and punch
+    no holes in the part.
+- **K14 · The scan check, on the cloud · Both · S · P2.** Noise, doubled
+  share, spacing, coverage. Tells a raw cloud from one already fused (even
+  spacing, no doubled layers) and picks the defaults for each. A scan too
+  noisy or too doubled to fix is said to be so, with the advice the app
+  already gives.
+
+### Phase 2 · Cloud to mesh, and fixing the mesh
+
+- **K15 · Meshing choices · Both · M · P1.** Quick, for a look, and Fine.
+  Closed, as now, or **open**, where what was not scanned stays open. Quality
+  as a triangle size in mm, and a detail-or-noise level as Revo's Low, Medium,
+  High. The two methods the app has are first measured on K5's clouds against
+  a reference before a third is added (decision 1).
+- **K16 · Holes, told apart · Both · M + Engine · P1.** Every hole listed and
+  classed: marker hole, small gap, bore end (left open, as now), a side not
+  scanned, the edge of an open sheet. Fill by size limit (diameter or
+  perimeter), by a click on its rim, or all of one class; flat or curved
+  (exist), **tangent** and a **bridge** across a large hole (Engine). The view
+  colours what will be filled and what skipped before it is done. A large
+  opening is never closed without asking; Revo Scan closing a foot's whole
+  sole is the complaint this answers.
+- **K17 · Marker dots on a mesh · Both · S · P1.** For a scan that arrives as
+  a mesh: today's removal, with K13's sizes, offset and list.
+- **K18 · Mesh smoothing, whole and by brush · Both · M · P2.** Today's
+  presets, plus strength, cap and keep-edges in Engineer. A brush with a size
+  and a strength, for a rough spot (Revo's Smooth Brush).
+- **K19 · Mesh simplify · Both · S · P2.** By tolerance (exists), by ratio, by
+  triangle count; the deviation it costs shown before it is kept.
+- **K20 · Mesh check and repair · Both · M + Engine · P2.** Revo 6.4.5's Mesh
+  Doctor: edges shared by more than two triangles, doubled and zero-area
+  triangles, flipped faces, small holes, small pieces, each with its count;
+  fix all or one kind.
+- **K21 · Cut and close, mirror, scale, flip · Engineer · S · P3.** The
+  engine's tools given controls. A cut at a height that closes the cut is
+  asked for on Creality's forum.
+- **K22 · Save · Both · M · P1.** Cloud: PLY (binary, colour, normals), XYZ,
+  ASC, PTS, PCD, E57. Mesh: STL, PLY, OBJ, 3MF, GLB. The report as PDF and
+  JSON: the steps, the counts, the movement, what is inferred. **Model this
+  part** starts a normal run from the cleaned scan.
+- **K23 · One click · Simple · M · P1.** The whole of phases 1 and 2 with the
+  defaults K14 picked, the before-and-after view and the list of lines.
+
+### Phase 3 · Aligning and merging scans
+
+- **K24 · Several scans in one job · Both · M · P1.** Clouds and meshes, each
+  with its own pose, colour, show or hide, and a lock. A pose can be copied,
+  saved, and used again on a finer export of the same scan. Revopoint's forum
+  calls a kept alignment one of its most requested features.
+- **K25 · Automatic alignment · Both · L · P1.** A rough fit by shape, then a
+  fine fit, on all the scans together with the error spread over them, not
+  pair by pair. It reports overlap, the fit's error and whether the answer is
+  ambiguous (a symmetric part), and refuses rather than guess. Revo Scan
+  takes up to 9 scans and needs 10 % overlap; match both.
+- **K26 · Three-point alignment · Both · M · P1.** Two panes, numbered pairs,
+  three or more, refused if they lie in a line. The preview moves from the
+  third pair on, each pair shows its own error, a point can be dragged, and
+  picks snap to hole centres and markers. A fine fit after it is optional.
+- **K27 · Marker alignment · Engineer · M · P2.** K13's dots matched between
+  scans by the distances among them, automatically or by picking three marker
+  pairs; a Revopoint global-marker PLY read in. Creality and Shining have
+  this; Revo Scan 6 dropped it and its users miss it.
+- **K28 · Nudge, and the part's axes · Both · S · P2.** Arrow keys, the gizmo
+  and typed values, as Revo's Transform Model. Fit a flat and make it the
+  base, pick the origin: the axes check, opened to a cleanup job.
+- **K29 · What you approve is what you get · Both · S · P1.** The merge uses
+  the previewed pose and aligns nothing again. A colour map of the gap
+  between scans, and the overlap share, live. Revo Scan's merge re-aligns on
+  "Generate Model" and can come out skewed with no warning.
+- **K30 · Merge · Both · M · P1.** Of cleaned scans, not raw ones. Where
+  scans overlap the better-seen layer is kept (K10 across scans); points
+  outside the overlap are not touched. The merged cloud is a new result and
+  the scans stay.
+- **K31 · Point pairs for mesh pieces · Both · S · P2.** "Scanned in pieces"
+  passes K26's pairs to the engine, which already takes them.
+
+### Phase 4 · AI
+
+Phases 1 to 3 work with no model at all. AI adds judgement where rules run
+out, and only ever proposes lines in the list of steps.
+
+- **K32 · Pictures of a cloud · Agent · M · P1.** Drawn by the service, with
+  no window needed: six views and close-ups, clusters coloured and lettered,
+  a scale bar.
+- **K33 · Which of these is the part? · Both · M · P1.** The model set up in
+  the app gets K32's pictures, K8's table of clusters and your description of
+  the part, and labels each cluster: part, table, clamp, hand, putty,
+  background, fixture. Where the rules and the model agree and are sure,
+  Simple applies it. Where they differ it asks once, with a picture: "Is this
+  your part?"
+- **K34 · Ask in words · Both · M · P2.** "Take off the clamp on the left",
+  "that hole at the top is real, leave it open", "smooth only the flat face".
+  Each becomes a line in the list.
+- **K35 · A cleanup assistant, and tools for your own agent · Agent · L · P2.**
+  The steps as tools (`cleanup_state`, `cleanup_render`, `cleanup_apply`,
+  `cleanup_undo`, `cleanup_finish`) for the app's model, within the turn and
+  spend limits a run has now, and over the app's MCP server as
+  `scan2cad_clean`.
+- **K36 · A second look at doubtful places · Both · M · P2.** Holes the rules
+  cannot class, dots marked doubtful, a region both smooth and noisy: the
+  model sees a close-up and says which it is and why. The answer is shown as
+  a suggestion.
+- **K37 · Click to select an object · Engineer · L · P3, a trial.** A local
+  segmentation model (Segment Anything 2, Apache licence) on pictures of the
+  cloud, its mask carried back onto the points. Tried only if K33 leaves
+  misses (decision 2).
+
+**The fences.** Off by one switch. With a cloud model, pictures of the part
+leave the machine, as in modelling now, and the page says so; a local model
+keeps them here. Spend counts against the run's limit. No product read for
+this plan offers AI cleanup of an already-fused cloud: theirs is all at
+capture, in texture, or for bodies.
+
+### Phase 5 · Ease of use
+
+- **K38 · Presets · Both · S · P2.** Draft, Standard, Fine detail, and your
+  own, kept per scanner. Asked for on Revopoint's forum.
+- **K39 · Many at once · Both · M · P2.** The Inbox, `scan2cad --clean`, and
+  Select in the window. Revo Scan 6 took batch processing out.
+- **K40 · The guide and the languages · Simple · M · P2.** A guide topic; the
+  page in the app's ten languages.
+
+## Parity with Revo Scan 6.4.5
+
+Post-processing only. "Have" means in the app today.
+
+| Revo Scan 6 | Here |
+|---|---|
+| One-click Edit, with a panel of steps and numbers | K23, K38 |
+| Up to five fusion and mesh results kept | K1 |
+| Fusion of raw frames, point distance | Not possible from an export. The point distance itself: K12 |
+| Remove Outliers | K6 |
+| Remove Marker: inner diameter, offset | K13, K17 (have, at two fixed sizes) |
+| Edit raw data, edit markers | K9, K13's list |
+| Key frames edit | Out: an export has no frames |
+| Isolation, rate | K7 |
+| Overlap detection, vertical distance | K10 |
+| Smooth and simplify the cloud | K11, K12 |
+| Rectangle, polygon, lasso, connected, clip, invert, select through | K9 (have brush, lasso, box) |
+| Smart Crop (AI, from the camera picture) | K8, K33 |
+| Base removal (while scanning only) | K8, after the fact |
+| Undo and redo | K1 |
+| Quick and high-quality meshing, fill holes while meshing | K15, K16 |
+| Mesh isolation, smooth, simplify | Have in the engine; K18, K19 |
+| Fill holes: plane, curved, by click | Have in the engine; K16 |
+| Mesh Doctor | K20 |
+| Smooth Brush | K18 |
+| Transform Model | K28 |
+| Feature alignment, up to 9, with preview | K25, K29 |
+| Manual alignment, three or more pairs | K26 |
+| Two-point measure | Have: distance, angle, circle |
+| Texture, texture capture, 3DGS | Out. Point colour is kept (K2) |
+| Import STL, OBJ, PLY | Have. `.revox` out: undocumented |
+| Export cloud PLY, OBJ, ASC; mesh PLY, OBJ, STL, GLTF, 3MF, FBX | K22. FBX out |
+
+**Beyond it**, from the other programs and from users: steps that can be
+changed after the fact (none has it); click a cluster to keep it; base removal
+after scanning; tangent fill and bridges (Creality, Shining, Artec); marker
+alignment (Creality, Shining); holes told apart; kept and locked poses; all
+scans aligned together; batch; presets; AI on a fused cloud; any scanner's
+files in.
+
+## Not in this plan
+
+Fusion of a scanner's raw frames, texture mapping from the scanner's photos,
+Gaussian splats, reading `.revox` or other project files, FBX, running the
+scanner. Each needs data only the scanner's own program has, or a format
+nobody documents.
+
+## How it is tested
+
+- Every item in phases 1 to 3 is measured on K5's clouds against the truth:
+  what share of the table, specks and dots is removed and what share of the
+  part is wrongly taken; how far the result lies from the true surface; an
+  alignment's error in mm and degrees. The figures go in the item's "Done"
+  line, as in `ROADMAP.md`.
+- The reference bench must not score lower with cleanup switched on for
+  ordinary runs. Until it does not, cleanup changes only "Clean the scan"
+  jobs.
+- Tests one file at a time, as now; no real model is needed before phase 4.
+
+## The order
+
+1. **Phase 0**, then **phase 1**: the cloud. First thing usable: K6, K7, K8,
+   K13 on one scan.
+2. **Phase 2**: mesh, holes, save, and Simple's one click (K23). From here the
+   feature stands by itself for one scan.
+3. **Phase 3**: several scans.
+4. **Phase 4**: AI, K32 and K33 first.
+5. **Phase 5** alongside, as each phase lands.
+
+Engine pull requests wanted along the way: tangent fill and bridges (K16), a
+list of mesh defects by kind (K20). K18's brush and K31 use what the engine
+has.
+
+## Decisions for you
+
+1. **A third way to mesh.** Measure the two the app has first, and add
+   screened Poisson (Kazhdan's PoissonRecon, MIT, shipped as a pinned program
+   the way llama-server is) only if they lose detail on K5's clouds.
+   Recommended: measure first.
+2. **A local segmentation model (K37).** About 150 MB to 900 MB of weights and
+   a runtime to ship. Recommended: wait for K33's results.
+3. **Engine work.** Yes (1 December): two pull requests into Banana Scan,
+   under the AGPL, for you to merge. They are set out as a session of their
+   own (tangent fill and bridges for K16, the list of mesh defects for K20),
+   in Banana Scan's repository.
+4. **Real scans to test on.** The plan needs a few of your own exports from
+   Revo Scan 6: one with marker dots on the part, one with the table and a
+   fixture in it, one part in two halves, and one that Revo's merge got
+   wrong if you have it. They would stay in `testdata/`, out of the
+   repository.
+5. **Cleanup for ordinary runs.** Whether phases 1 and 2 also run ahead of
+   CAD modelling once the bench shows no loss. Recommended: yes, behind a
+   setting.
+6. **The name.** "Clean the scan" is used here.
+
+## Sources
+
+- [Revo Scan 6 manual](https://revopedia.revopoint3d.com/en/Revoscan/Revoscan6usermanual),
+  [downloads and update notes](https://global.revopoint3d.com/pages/support-download),
+  [6.4.5 announcement](https://forum.revopoint3d.com/t/windows-revo-scan-6-v6-4-5-is-now-available/44455)
+- Revopoint forum:
+  [merge skewed after preview](https://forum.revopoint3d.com/t/incorrect-alignment-after-generating-merged-model-of-two-point-clouds/42495),
+  [merge loses fidelity](https://forum.revopoint3d.com/t/merging-scans-causes-loss-in-fidelity/43127),
+  [multiple scan merging](https://forum.revopoint3d.com/t/multiple-scan-merging/40391),
+  [batch processing removed](https://forum.revopoint3d.com/t/batch-processing-in-revoscan6/43262),
+  [isolation preview](https://forum.revopoint3d.com/t/feature-request-manual-deselection-in-isolation-preview/42988),
+  [suggestions for MetroX](https://forum.revopoint3d.com/t/suggestions-and-feedback-for-revo-scan-5-metrox/31622),
+  [Revo Scan 6 feedback](https://forum.revopoint3d.com/t/revo-scan-6-feedback/42025)
+- [Creality Scan guide](https://wiki.creality.com/en/3d-scanner/crealityscan),
+  [hole filling](https://wiki.creality.com/en/3d-scanner/crealityscan/mesh-repair),
+  [alignment](https://wiki.creality.com/en/3d-scanner/crealityscan/alignment),
+  [marker bumps](https://wiki.creality.com/en/3d-scanner/troubleshooting/remove-marker)
+- Shining 3D: [EXStar mesh editing](https://docs.shining3d.com/exstar/1.2.2/en-us/mesh-editing/),
+  [StarVision alignment](https://docs.shining3d.com/starvision/1.3.1/en-us/align-cloud-point/),
+  [holes from markers near the part](https://forum.einstar.com/t/circular-holes-in-finished-mesh/2061)
+- [Artec Studio 20, data processing](https://docs.artec3d.com/as/20/en/process.html)
+- CloudCompare: [SOR filter](https://www.cloudcompare.org/doc/wiki/index.php/SOR_filter),
+  [connected components](https://www.cloudcompare.org/doc/wiki/index.php/Label_Connected_Components),
+  [point-pair alignment](https://www.cloudcompare.org/doc/wiki/index.php/Align)
+- Licences read for the libraries ruled in or out:
+  [CGAL](https://www.cgal.org/license.html), [MeshLib](https://meshlib.io/license/)

@@ -20,6 +20,7 @@ export let searchAsked = false // "/" pressed: the search shown however short th
 export const setSearchAsked = (v) => (searchAsked = v)
 /** What built a part, short: the AI model's own name (gpt-6.1-sol, not its provider's), or the built-in route; '' before it ran. */
 function madeWith(j) {
+  if (j.result?.clean || j.purpose === 'clean') return ''
   if (j.llm?.provider === 'none' || /^profile$/.test(j.result?.route ?? '')) return t('built-in route')
   // Modelled by the person's own AI agent over the app's MCP server (external.js).
   if (j.llm?.provider === 'external') return t('your own AI agent')
@@ -72,7 +73,9 @@ export function renderJobs() {
         ? `${stageWord(j.stage)}${j.usage && level() === 'engineer' ? ` · ${tn(j.usage.turns, '{n} turn', '{n} turns')}` : ''}`
         : j.status === 'waiting'
           ? t('Check the axes, then build')
-          : j.result
+          : j.result?.clean
+            ? tn(j.result.clean.kept, '{n} point kept', '{n} points kept', { n: j.result.clean.kept.toLocaleString() })
+            : j.result
             ? t('{pct} % within ±{T} mm', { pct: j.result.withinT ?? '?', T: j.result.T })
             : j.error
               ? level() === 'engineer'

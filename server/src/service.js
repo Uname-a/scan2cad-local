@@ -70,6 +70,7 @@ import { addinZip, fusionPart, fusionParts } from './fusionaddin.js'
 import { whatsNew } from './whatsnew.js'
 import { Slicing, sliceId } from './slicing.js'
 import { KINDS as PRINTER_KINDS, printDir, printName, sendToPrinter, testPrinter } from './printers.js'
+import { CleanJobs, packPoints } from './cloud/cleanjobs.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
@@ -358,6 +359,8 @@ export async function startService({ pageHost = null, pageName = null, port = PO
   const syslog = (m) => log(`[${new Date().toLocaleTimeString()}] ${m}`)
   const engine = new Engine({ settings, log: syslog, pageHost })
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
+  // "Clean the scan" jobs' lists of steps (cloud/cleanjobs.js, CLEANUP.md K1).
+  const cleaning = new CleanJobs(jobs)
   const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json') })
   // An inbox folder that cannot be made (a drive gone, no rights) is said, and the app starts without it (AUDIT A18).
   const startInbox = () => {
@@ -1079,6 +1082,47 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         return send(res, 200, jobs.summary(jobs.setPrepare(mm[1], b, { preview: b.preview === true })))
       } catch (err) {
         return send(res, err.status ?? 400, { error: err.message })
+      }
+    }
+    // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select)(?:\/([\w-]+))?)?$/)
+    if (mm) {
+      const [, id, part, sub] = mm
+      try {
+        if (!part && m === 'GET') return send(res, 200, cleaning.view(id))
+        if (part === 'points' && m === 'GET') {
+          const q = url.searchParams
+          const box = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
+          const body = packPoints(await cleaning.points(id, { max: q.get('max_points') ?? undefined, box }))
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+          return res.end(body)
+        }
+        if (part === 'select' && m === 'POST') {
+          const b = await readJson(req)
+          const r = await cleaning.select(id, b.selection, b.first, b.box ?? null)
+          return send(res, 200, { count: r.count, total: r.total, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.length).toString('base64') })
+        }
+        if (part === 'steps' && !sub && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.addStep(id, { op: String(b.op ?? ''), params: b.params, by: b.by === 'ai' ? 'ai' : 'person', before: b.before ?? null }))
+        }
+        if (part === 'steps' && sub && m === 'PATCH') {
+          const b = await readJson(req)
+          if (b.move) return send(res, 200, await cleaning.moveStep(id, sub, b.before ?? null))
+          return send(res, 200, await cleaning.changeStep(id, sub, { enabled: b.enabled, params: b.params }))
+        }
+        if (part === 'steps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub))
+        if (part === 'undo' && m === 'POST') return send(res, 200, await cleaning.undo(id))
+        if (part === 'redo' && m === 'POST') return send(res, 200, await cleaning.redo(id))
+        if (part === 'lists' && !sub && m === 'POST') return send(res, 200, await cleaning.saveList(id, (await readJson(req)).name))
+        if (part === 'lists' && sub && m === 'POST') return send(res, 200, await cleaning.useList(id, decodeURIComponent(sub)))
+        if (part === 'lists' && sub && m === 'DELETE') return send(res, 200, await cleaning.forgetList(id, decodeURIComponent(sub)))
+        if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'PATCH') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.changeScan(id, Number(sub), { visible: b.visible, locked: b.locked }))
+        }
+      } catch (err) {
+        return send(res, err.status ?? (err.code === 'ENOENT' ? 409 : 400), { error: err.code === 'ENOENT' ? 'Its scans are not read yet: run it first.' : err.message })
       }
     }
     // The scan's points to brush over (marks.js), with what is marked so far: bytes (public/marks.js unpackPoints).

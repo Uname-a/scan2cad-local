@@ -231,7 +231,20 @@ function readScan(paged, scan, push) {
   const used = spherical ? sph : cart
   if (used.some((i) => i < 0)) throw new Error('An E57 scan has neither x, y, z nor range, azimuth, elevation for its points.')
   const invalidAt = want(spherical ? 'sphericalInvalidState' : 'cartesianInvalidState')
-  const take = [...used, ...(invalidAt >= 0 ? [invalidAt] : [])]
+  // Colour and intensity, where the scan has them: each channel made 0–255 by the scan's colour limits, else its field's range.
+  const colourAt = ['colorRed', 'colorGreen', 'colorBlue'].map(want)
+  const readable = (i) => i >= 0 && codecOf(fields[i]).kind !== 'skip'
+  const hasColour = colourAt.every(readable)
+  const intensityAt = readable(want('intensity')) ? want('intensity') : -1
+  const limits = child(scan, 'colorLimits')
+  const rangeOf = (i, name) => {
+    const lo = numOf(child(limits, `${name}Minimum`), Number(fields[i].el.attrs.minimum ?? 0))
+    const hi = numOf(child(limits, `${name}Maximum`), Number(fields[i].el.attrs.maximum ?? (fields[i].type === 'Float' ? 1 : 255)))
+    return [lo, hi > lo ? hi : lo + 1]
+  }
+  const ranges = hasColour ? colourAt.map((i, k) => rangeOf(i, ['colorRed', 'colorGreen', 'colorBlue'][k])) : null
+  const extra = [...(hasColour ? colourAt : []), ...(intensityAt >= 0 ? [intensityAt] : [])]
+  const take = [...new Set([...used, ...(invalidAt >= 0 ? [invalidAt] : []), ...extra])]
   const units = new Map(take.map((i) => [i, new Unpacker(codecOf(fields[i]))]))
   for (const [i, u] of units) if (u.c.kind === 'skip') throw new Error(`An E57 field ${fields[i].name} is of a type this does not read (${fields[i].type}).`)
   const { R, T } = poseOf(child(scan, 'pose'))
@@ -248,7 +261,7 @@ function readScan(paged, scan, push) {
   // file made millions of points from nothing.
   const bitsOf = (u) => (u.c.kind === 'f32' ? 32 : u.c.kind === 'f64' ? 64 : u.c.bits)
   const coordBits = used.reduce((s, i) => s + bitsOf(units.get(i)), 0)
-  const pointBits = coordBits + (invalidAt >= 0 && !used.includes(invalidAt) ? bitsOf(units.get(invalidAt)) : 0)
+  const pointBits = take.filter((i) => !used.includes(i)).reduce((s, i) => s + bitsOf(units.get(i)), coordBits)
   count = Math.min(count, coordBits > 0 ? Math.floor((sectionLength * 8) / pointBits) : 1)
   let done = 0
   let kept = 0
@@ -272,6 +285,7 @@ function readScan(paged, scan, push) {
       while (done < count && ready()) {
         const v = used.map((i) => units.get(i).take())
         const bad = invalidAt >= 0 ? units.get(invalidAt).take() : 0
+        const more = extra.map((i) => units.get(i).take())
         done++
         if (bad !== 0) continue
         let [x, y, z] = v
@@ -282,7 +296,8 @@ function readScan(paged, scan, push) {
           z = r * Math.sin(el)
         }
         if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue
-        push(R[0] * x + R[1] * y + R[2] * z + T[0], R[3] * x + R[4] * y + R[5] * z + T[1], R[6] * x + R[7] * y + R[8] * z + T[2])
+        const rgb = hasColour ? more.slice(0, 3).map((c, k) => Math.max(0, Math.min(255, Math.round(((c - ranges[k][0]) / (ranges[k][1] - ranges[k][0])) * 255)))) : null
+        push(R[0] * x + R[1] * y + R[2] * z + T[0], R[3] * x + R[4] * y + R[5] * z + T[1], R[6] * x + R[7] * y + R[8] * z + T[2], rgb, intensityAt >= 0 ? more[more.length - 1] : null)
         kept++
       }
     } else if (type !== 0 && type !== 2) throw new Error(`An E57 scan holds a packet of a kind this does not know (${type}).`)
@@ -309,15 +324,36 @@ export function readE57(src, head) {
   // Room made at first for what the file can hold, not for what it says: a point takes a byte at least where it is
   // not all one point (readScan), and the array grows past that if need be (AUDIT-2026-11-30 S11).
   let pos = new Float32Array(Math.max(3, Math.min(total, src.size) * 3))
+  // Colour and intensity while every point so far has had them (each scan may differ): dropped at the first without.
+  let rgb = new Uint8Array(pos.length)
+  let ins = new Float32Array(pos.length / 3)
   let n = 0
   let shift = null
-  const push = (x, y, z) => {
+  const push = (x, y, z, colour = null, intensity = null) => {
     // Far from the origin: the first point decides, by whole metres, before 32-bit floats round them.
     if (shift === null) shift = [x, y, z].some((v) => Math.abs(v) > FAR) ? [x, y, z].map((v) => Math.round(v)) : [0, 0, 0]
     if (n + 3 > pos.length) {
       const bigger = new Float32Array(Math.ceil(pos.length * 1.5) + 3)
       bigger.set(pos)
       pos = bigger
+      if (rgb) {
+        const b = new Uint8Array(bigger.length)
+        b.set(rgb)
+        rgb = b
+      }
+      if (ins) {
+        const b = new Float32Array(bigger.length / 3)
+        b.set(ins)
+        ins = b
+      }
+    }
+    if (rgb) {
+      if (colour) rgb.set(colour, n)
+      else rgb = null
+    }
+    if (ins) {
+      if (intensity !== null && Number.isFinite(intensity)) ins[n / 3] = intensity
+      else ins = null
     }
     pos[n++] = x - shift[0]
     pos[n++] = y - shift[1]
@@ -329,6 +365,8 @@ export function readE57(src, head) {
   return {
     positions: n === pos.length ? pos : pos.slice(0, n),
     normals: null,
+    colors: rgb && n ? rgb.slice(0, n) : null,
+    intensity: ins && n ? ins.slice(0, n / 3) : null,
     count: n / 3,
     format: `e57, ${read} scan${read === 1 ? '' : 's'}${far ? `, moved by (${shift.map((v) => -v).join(', ')}) m to near the origin` : ''}`,
     shift: far ? shift : null,

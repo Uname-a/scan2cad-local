@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Selections on a cloud, applied to every point it has (CLEANUP.md K3, K9).
+// The 3D view shows a sample; what is drawn on it is sent as its shape and
+// the camera it was drawn through, and made here into a mask over all the
+// points, so a lasso means the same on 20 million points as on the half
+// million the view holds. A selection is kept as its shape, never as point
+// numbers: a step that changes before it does not leave it pointing at the
+// wrong points.
+//
+// A selection is one of:
+// - { kind: 'screen', shape: 'rect' | 'polygon', points: [[x, y] …] (in the
+//   view's normalised device coordinates, −1 … 1, y up), matrix: the camera's
+//   projection × view (16 numbers, column-major as three.js keeps them),
+//   through: true (everything inside the shape, front and back) or false (only
+//   what is seen), viewport: [width, height] in pixels (for "seen") }
+// - { kind: 'box', min: [x, y, z], max: [x, y, z] }
+// - { kind: 'sphere', centre: [x, y, z], radius }
+// - { kind: 'plane', point: [x, y, z], normal: [x, y, z] } — the side the normal points to
+// - { kind: 'scan', scan: k } — every point of one of the job's scans
+// - { kind: 'all' }
+// and may carry invert: true. { kind: 'many', parts: [selection …], op: 'or' | 'and' } joins several.
+
+const finite = (v, n) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(Number(x)))
+const MAX_POLYGON = 4096
+
+/** The selection checked and made plain numbers; throws on anything it cannot be. */
+export function checkSelection(sel, depth = 0) {
+  if (!sel || typeof sel !== 'object') throw new Error('A selection is needed.')
+  const invert = sel.invert === true
+  switch (sel.kind) {
+    case 'all':
+      return { kind: 'all', invert }
+    case 'scan':
+      if (!Number.isInteger(sel.scan) || sel.scan < 0 || sel.scan > 255) throw new Error('A scan selection names a scan by its number.')
+      return { kind: 'scan', scan: sel.scan, invert }
+    case 'box':
+      if (!finite(sel.min, 3) || !finite(sel.max, 3)) throw new Error('A box needs its lowest and highest corners.')
+      return { kind: 'box', min: sel.min.map(Number), max: sel.max.map(Number), invert }
+    case 'sphere':
+      if (!finite(sel.centre, 3) || !(Number(sel.radius) > 0)) throw new Error('A sphere needs its centre and a radius over 0.')
+      return { kind: 'sphere', centre: sel.centre.map(Number), radius: Number(sel.radius), invert }
+    case 'plane': {
+      if (!finite(sel.point, 3) || !finite(sel.normal, 3)) throw new Error('A plane needs a point and a normal.')
+      const n = sel.normal.map(Number)
+      const l = Math.hypot(...n)
+      if (!(l > 0)) throw new Error('A plane’s normal cannot be zero.')
+      return { kind: 'plane', point: sel.point.map(Number), normal: n.map((v) => v / l), invert }
+    }
+    case 'screen': {
+      if (!['rect', 'polygon'].includes(sel.shape)) throw new Error('A shape on screen is a rect or a polygon.')
+      if (!finite(sel.matrix, 16)) throw new Error('A shape on screen needs the camera it was drawn through.')
+      const pts = Array.isArray(sel.points) ? sel.points : []
+      if (pts.length > MAX_POLYGON || !pts.every((p) => finite(p, 2))) throw new Error('A shape on screen is its corners, x and y each.')
+      if (sel.shape === 'rect' ? pts.length !== 2 : pts.length < 3) throw new Error(sel.shape === 'rect' ? 'A rect is two corners.' : 'A polygon has three corners at least.')
+      const through = sel.through !== false
+      if (!through && !finite(sel.viewport, 2)) throw new Error('Only what is seen needs the view’s size.')
+      return { kind: 'screen', shape: sel.shape, points: pts.map((p) => p.map(Number)), matrix: sel.matrix.map(Number), through, viewport: through ? null : sel.viewport.map((v) => Math.max(16, Math.min(8192, Math.round(Number(v))))), invert }
+    }
+    case 'many': {
+      if (depth > 40) throw new Error('Selections nested too deep.')
+      if (!Array.isArray(sel.parts) || !sel.parts.length || sel.parts.length > 64) throw new Error('A joined selection has 1 to 64 parts.')
+      return { kind: 'many', op: sel.op === 'and' ? 'and' : 'or', parts: sel.parts.map((p) => checkSelection(p, depth + 1)), invert }
+    }
+    default:
+      throw new Error(`Not a kind of selection: ${sel.kind}`)
+  }
+}
+
+/** Where a point falls on screen: [x, y, depth] in normalised device coordinates, or null behind the camera. */
+function project(m, x, y, z, out) {
+  const w = m[3] * x + m[7] * y + m[11] * z + m[15]
+  if (!(w > 1e-9)) return false
+  out[0] = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w
+  out[1] = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w
+  out[2] = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w
+  return true
+}
+
+/** Whether (x, y) lies inside a polygon (even–odd). */
+function inPolygon(poly, x, y) {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]
+    const [xj, yj] = poly[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+/**
+ * The screen shape's mask: inside the shape, and, unless through, nearest the camera in its pixel's neighbourhood —
+ * within a depth tolerance of the nearest point there, so the whole of a seen surface is taken, not only one point
+ * per pixel, and nothing behind it.
+ */
+function screenMask(sel, cloud, mask) {
+  const P = cloud.positions
+  const n = cloud.count
+  const m = sel.matrix
+  const q = [0, 0, 0]
+  let inside
+  if (sel.shape === 'rect') {
+    const [[x0, y0], [x1, y1]] = sel.points
+    const lx = Math.min(x0, x1)
+    const hx = Math.max(x0, x1)
+    const ly = Math.min(y0, y1)
+    const hy = Math.max(y0, y1)
+    inside = (x, y) => x >= lx && x <= hx && y >= ly && y <= hy
+  } else {
+    const poly = sel.points
+    const lx = Math.min(...poly.map((p) => p[0]))
+    const hx = Math.max(...poly.map((p) => p[0]))
+    const ly = Math.min(...poly.map((p) => p[1]))
+    const hy = Math.max(...poly.map((p) => p[1]))
+    inside = (x, y) => x >= lx && x <= hx && y >= ly && y <= hy && inPolygon(poly, x, y)
+  }
+  if (sel.through) {
+    for (let i = 0; i < n; i++) if (project(m, P[3 * i], P[3 * i + 1], P[3 * i + 2], q) && q[2] >= -1 && q[2] <= 1 && inside(q[0], q[1])) mask[i] = 1
+    return
+  }
+  // Seen only: the nearest distance from the camera in each pixel (at half the view's size, so a point between
+  // others' is not missed), the nearest of each pixel's 3 × 3 then a point's yardstick; a point within a tolerance of
+  // it is seen. The distance is along the view (clip w for a perspective camera, which grows with it in step, unlike
+  // the normalised depth), in mm; the tolerance six of these pixels' width at that distance, so a face seen at a slant
+  // is all seen, and a face a few millimetres behind it is not.
+  const [W, H] = sel.viewport.map((v) => Math.max(8, Math.round(v / 2)))
+  const rowLen = (r) => Math.hypot(m[r], m[4 + r], m[8 + r])
+  const perspective = rowLen(3) > 1e-12
+  // A pixel's width at distance 1 (perspective) or anywhere (orthographic): 2 / (H × the projection's y scale).
+  const yScale = perspective ? rowLen(1) / rowLen(3) : rowLen(1)
+  const pixel = 2 / (H * yScale)
+  const zScale = rowLen(2) || 1
+  const depth = new Float32Array(W * H).fill(Infinity)
+  const px = new Int32Array(n).fill(-1)
+  const dz = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const x = P[3 * i]
+    const y = P[3 * i + 1]
+    const z = P[3 * i + 2]
+    if (!project(m, x, y, z, q) || q[2] < -1 || q[2] > 1) continue
+    const cx = Math.floor(((q[0] + 1) / 2) * W)
+    const cy = Math.floor(((q[1] + 1) / 2) * H)
+    if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue
+    const k = cy * W + cx
+    const d = perspective ? m[3] * x + m[7] * y + m[11] * z + m[15] : q[2] / zScale
+    px[i] = k
+    dz[i] = d
+    if (d < depth[k]) depth[k] = d
+  }
+  const near = new Float32Array(W * H).fill(Infinity)
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let d = Infinity
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(H - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(W - 1, x + 1); xx++) d = Math.min(d, depth[yy * W + xx])
+      near[y * W + x] = d
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const k = px[i]
+    if (k < 0) continue
+    const tol = 6 * pixel * (perspective ? near[k] : 1)
+    if (dz[i] > near[k] + tol) continue
+    project(m, P[3 * i], P[3 * i + 1], P[3 * i + 2], q)
+    if (inside(q[0], q[1])) mask[i] = 1
+  }
+}
+
+function fill(sel, cloud, mask) {
+  const P = cloud.positions
+  const n = cloud.count
+  switch (sel.kind) {
+    case 'all':
+      mask.fill(1)
+      break
+    case 'scan':
+      if (cloud.scan) for (let i = 0; i < n; i++) mask[i] = cloud.scan[i] === sel.scan ? 1 : 0
+      else mask.fill(sel.scan === 0 ? 1 : 0)
+      break
+    case 'box': {
+      const [a, b] = [sel.min, sel.max]
+      for (let i = 0; i < n; i++) {
+        const x = P[3 * i]
+        const y = P[3 * i + 1]
+        const z = P[3 * i + 2]
+        if (x >= a[0] && x <= b[0] && y >= a[1] && y <= b[1] && z >= a[2] && z <= b[2]) mask[i] = 1
+      }
+      break
+    }
+    case 'sphere': {
+      const [cx, cy, cz] = sel.centre
+      const r2 = sel.radius * sel.radius
+      for (let i = 0; i < n; i++) if ((P[3 * i] - cx) ** 2 + (P[3 * i + 1] - cy) ** 2 + (P[3 * i + 2] - cz) ** 2 <= r2) mask[i] = 1
+      break
+    }
+    case 'plane': {
+      const [px, py, pz] = sel.point
+      const [nx, ny, nz] = sel.normal
+      for (let i = 0; i < n; i++) if ((P[3 * i] - px) * nx + (P[3 * i + 1] - py) * ny + (P[3 * i + 2] - pz) * nz > 0) mask[i] = 1
+      break
+    }
+    case 'screen':
+      screenMask(sel, cloud, mask)
+      break
+    case 'many': {
+      const part = new Uint8Array(n)
+      sel.parts.forEach((p, k) => {
+        part.fill(0)
+        fill(p, cloud, part)
+        if (p.invert) for (let i = 0; i < n; i++) part[i] ^= 1
+        if (k === 0) mask.set(part)
+        else if (sel.op === 'and') for (let i = 0; i < n; i++) mask[i] &= part[i]
+        else for (let i = 0; i < n; i++) mask[i] |= part[i]
+      })
+      break
+    }
+  }
+}
+
+/** The selection's mask over the cloud's points: a byte a point, 1 where it is selected. */
+export function selectionMask(selection, cloud) {
+  const sel = checkSelection(selection)
+  const mask = new Uint8Array(cloud.count)
+  fill(sel, cloud, mask)
+  if (sel.invert) for (let i = 0; i < cloud.count; i++) mask[i] ^= 1
+  return mask
+}
+
+/** How many bytes of a mask are set. */
+export function countSet(mask) {
+  let k = 0
+  for (let i = 0; i < mask.length; i++) if (mask[i]) k++
+  return k
+}

@@ -13,6 +13,11 @@
 // WKT, in the variable-length records) says feet, international or US survey;
 // feet are turned to metres here, so the cloud is opened in metres.
 
+import { colourBytes } from './pointcloud.js'
+
+/** Where a point record's red, green and blue start, by point format (LAS 1.4 R15, tables 7 to 18). */
+const RGB_AT = { 2: 20, 3: 28, 5: 28, 7: 30, 8: 30, 10: 30 }
+
 const FOOT = 0.3048
 const US_FOOT = 1200 / 3937
 /** Coordinates past this (m) from the origin are moved near it: a 32-bit float keeps under 1 mm out to some 8 km. */
@@ -106,6 +111,10 @@ export function readLas(src, head, { chunk = 1 << 24 } = {}) {
   const far = mid.some((v) => Math.abs(v) > FAR)
   const shift = far ? mid.map((v) => Math.round(v)) : [0, 0, 0]
   const pos = new Float32Array(n * 3)
+  // Every format has its intensity (16 bits) after X, Y, Z; 2, 3, 5, 7, 8 and 10 a colour too, 16 bits a channel.
+  const ins = new Float32Array(n)
+  const rgbAt = RGB_AT[h.format] ?? -1
+  const rgb = rgbAt >= 0 && h.recordLength >= rgbAt + 6 ? new Uint16Array(n * 3) : null
   const per = Math.max(1, Math.floor(chunk / h.recordLength))
   const buf = Buffer.allocUnsafe(per * h.recordLength)
   let done = 0
@@ -125,10 +134,20 @@ export function readLas(src, head, { chunk = 1 << 24 } = {}) {
       pos[q] = (buf.readInt32LE(o) * h.scale[0] + h.offset[0]) * k - shift[0]
       pos[q + 1] = (buf.readInt32LE(o + 4) * h.scale[1] + h.offset[1]) * k - shift[1]
       pos[q + 2] = (buf.readInt32LE(o + 8) * h.scale[2] + h.offset[2]) * k - shift[2]
+      ins[done + j] = buf.readUInt16LE(o + 12)
+      if (rgb) for (let a = 0; a < 3; a++) rgb[q + a] = buf.readUInt16LE(o + rgbAt + 2 * a)
     }
     done += whole
     if (whole < want) break
   }
   const unitWords = unit === 'ft' ? ', feet turned to metres' : unit === 'usft' ? ', US survey feet turned to metres' : ''
-  return { positions: done === n ? pos : pos.slice(0, done * 3), normals: null, count: done, format: `las ${h.version}, point format ${h.format}${unitWords}${far ? `, moved by (${shift.map((v) => -v).join(', ')}) m to near the origin` : ''}`, shift: far ? shift : null }
+  return {
+    positions: done === n ? pos : pos.slice(0, done * 3),
+    normals: null,
+    colors: rgb ? colourBytes(rgb, done, { bits: 16 }) : null,
+    intensity: done === n ? ins : ins.slice(0, done),
+    count: done,
+    format: `las ${h.version}, point format ${h.format}${unitWords}${far ? `, moved by (${shift.map((v) => -v).join(', ')}) m to near the origin` : ''}`,
+    shift: far ? shift : null,
+  }
 }

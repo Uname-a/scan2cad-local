@@ -2,8 +2,11 @@
 // Writers of small LAS and E57 files for the readers' tests (las.js, e57.js), each by its standard: the E57 one's files
 // are checked against libE57Format too (FreeCAD's Points import), so the reader is held to the standard, not to this.
 
-/** A LAS file: { version '1.2' | '1.4', format, points [[x, y, z]], scale, offset, units 'ft' | 'usft' | 'm' | null, wktUnit }. */
-export function lasFile({ version = '1.2', format = 0, points, scale = [0.001, 0.001, 0.001], offset = [0, 0, 0], units = null, wktUnit = null }) {
+/**
+ * A LAS file: { version '1.2' | '1.4', format, points [[x, y, z]], scale, offset, units 'ft' | 'usft' | 'm' | null, wktUnit,
+ * colors [[r, g, b]] (16 bits a channel; formats 2, 3, 5, 7, 8, 10), intensity [i] }.
+ */
+export function lasFile({ version = '1.2', format = 0, points, scale = [0.001, 0.001, 0.001], offset = [0, 0, 0], units = null, wktUnit = null, colors = null, intensity = null }) {
   const lengths = { 0: 20, 1: 28, 2: 26, 3: 34, 6: 30, 7: 36 }
   const recordLength = lengths[format]
   const minor = Number(version.split('.')[1])
@@ -50,11 +53,14 @@ export function lasFile({ version = '1.2', format = 0, points, scale = [0.001, 0
     vh.writeUInt16LE(v.body.length, 20)
     parts.push(vh, v.body)
   }
-  for (const p of points) {
+  const rgbAt = { 2: 20, 3: 28, 5: 28, 7: 30, 8: 30, 10: 30 }[format]
+  points.forEach((p, k) => {
     const r = Buffer.alloc(recordLength)
     p.forEach((v, i) => r.writeInt32LE(Math.round((v - offset[i]) / scale[i]), 4 * i))
+    if (intensity) r.writeUInt16LE(intensity[k], 12)
+    if (colors && rgbAt) colors[k].forEach((v, i) => r.writeUInt16LE(v, rgbAt + 2 * i))
     parts.push(r)
-  }
+  })
   return Buffer.concat(parts)
 }
 
@@ -94,7 +100,7 @@ function packBits(values, bits) {
 
 /**
  * An E57 file: scans [{ points [[x, y, z]], invalid?: [i …], pose?: { w, x, y, z, tx, ty, tz }, as: 'scaled' | 'single' | 'double'
- * | 'spherical' }], at most perPacket points a packet (so a vector spans several, and pages). crcBigEndian: the
+ * | 'spherical', colors?: [[r, g, b]] (0–255), intensity?: [i] }], at most perPacket points a packet (so a vector spans several, and pages). crcBigEndian: the
  * checksum's byte order.
  */
 export function e57File({ scans, perPacket = 50, crcBigEndian = true }) {
@@ -141,6 +147,8 @@ export function e57File({ scans, perPacket = 50, crcBigEndian = true }) {
     }
     const bad = new Set(s.invalid ?? [])
     fields.push({ xml: `<${as === 'spherical' ? 'sphericalInvalidState' : 'cartesianInvalidState'} type="Integer" minimum="0" maximum="2"/>`, bits: 2, raw: s.points.map((_, i) => (bad.has(i) ? 2 : 0)) })
+    if (s.colors) ['colorRed', 'colorGreen', 'colorBlue'].forEach((name, c) => fields.push({ xml: `<${name} type="Integer" minimum="0" maximum="255"/>`, bits: 8, raw: s.colors.map((rgb) => rgb[c]) }))
+    if (s.intensity) fields.push({ xml: '<intensity type="Float" precision="single"/>', data: Buffer.concat(s.intensity.map((v) => { const b = Buffer.alloc(4); b.writeFloatLE(v); return b })), per: 4 })
     // The packets: each a slice of every field.
     const packets = []
     for (let a = 0; a < n; a += perPacket) {

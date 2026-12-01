@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// The window's parts (public/app.js, app/, tools/; PLAN QA-2) hold together: a name imported that its file does not
+// The window's parts (public/app.js, app/, tools/, clean/; PLAN QA-2) hold together: a name imported that its file does not
 // export, or a file that is not there, stops the whole page, which only a browser would otherwise show.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')
-const files = ['.', 'app', 'tools'].flatMap((dir) =>
+const files = ['.', 'app', 'tools', 'clean'].flatMap((dir) =>
   fs
     .readdirSync(path.join(PUBLIC, dir))
     .filter((f) => f.endsWith('.js'))
@@ -59,6 +59,7 @@ test('every part is loaded by the page, and only the page’s own start is in ap
     for (const { from } of importsOf(f, code.get(f))) load(from)
   }
   load(start)
-  for (const f of files) if (['app', 'tools'].includes(path.basename(path.dirname(f)))) assert.ok(loaded.has(f), `${name(f)} is loaded by nothing`)
+  // A worker (clean/attrs.worker.js) is started by its address, not imported.
+  for (const f of files) if (['app', 'tools', 'clean'].includes(path.basename(path.dirname(f))) && !f.endsWith('.worker.js')) assert.ok(loaded.has(f), `${name(f)} is loaded by nothing`)
   for (const [f, src] of code) if (f !== start) assert.ok(!importsOf(f, src).some((i) => i.from === start), `${name(f)} imports app.js, which starts the page`)
 })

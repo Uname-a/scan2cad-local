@@ -20,8 +20,9 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   exit code for scripts. The app running is used; when it is not, it is
   started without a window and closed again after.
 - Meshes: **STL, PLY, OBJ** (with its MTL and textures), **3MF**.
-- Point clouds: PLY without faces, **ASC, XYZ, PTS**, with nothing to install.
-  Normals come from the file or are estimated. The cloud is wrapped into one
+- Point clouds: PLY without faces, **ASC, XYZ, PTS, TXT, PCD, PTX, LAS,
+  E57**, with nothing to install; their colour and intensity kept where the
+  file has them. Normals come from the file or are estimated. The cloud is wrapped into one
   closed skin at the narrowest gap that holds, and the bridged area is
   reported. A cloud with a side never scanned (the end a part stood on),
   which no wrap can close, is closed here by its normals — inside where the
@@ -36,6 +37,16 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   where its file put it) and merged, less what only scans it again, before
   anything is measured (`server/src/pieces.js`, Banana Scan's Merge scans).
   A piece that cannot be placed is left out and said so in the scan check.
+- **Clean the scan** (CLEANUP.md; phase 0 built): "What is it for?" →
+  Cleaning the scan, no CAD.
+  - The scans are read at full density and nothing is modelled.
+  - A workspace of its own: select (rectangle, lasso, polygon; seen only or
+    through) and delete or keep only, applied by the service to every point.
+  - Colour by its colour, height, scan, spacing or roughness; a cutting plane
+    with a gizmo; two scans side by side to pick pairs.
+  - Every step in a list to switch off, move, take out, undo, and keep by
+    name. The result is `{name}_clean.ply`.
+  - The cloud cleanups (phase 1) and meshing (phase 2) are next.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment

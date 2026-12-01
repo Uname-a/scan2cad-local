@@ -18,9 +18,10 @@ const calibrationOf = (said, held) => {
   return held?.list?.some((c) => c.id === said) ? said : held?.use || null
 }
 
-/** What a part may be for (settings pipeline.purpose). */
-export const PURPOSES = ['cad', 'print', 'inspect', 'sheet']
+/** What a part may be for (settings pipeline.purpose); 'clean': the scan cleaned, nothing modelled (cloud/cleanjobs.js). */
+export const PURPOSES = ['cad', 'print', 'inspect', 'sheet', 'clean']
 import { brokenOf } from './broken.js'
+import { runClean } from './cloud/cleanjobs.js'
 import { makePrepare, prepareInRun } from './prepare.js'
 import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
@@ -978,6 +979,19 @@ export class JobStore {
   }
 
   /**
+   * A cleanup's result as its steps changed it (cloud/cleanjobs.js): how many points are kept and how many steps are
+   * on, and its files. A finished cleanup only; the page hears of it as of any change to the job.
+   */
+  cleanChanged(id, { kept, steps }) {
+    const job = this.jobs.get(id)
+    if (!job?.result?.clean || !FINISHED.has(job.status)) return null
+    job.result = { ...job.result, clean: { ...job.result.clean, kept, steps } }
+    job.outputs = fs.existsSync(path.join(this.dir, id, 'out')) ? fs.readdirSync(path.join(this.dir, id, 'out')) : []
+    this.#save(job)
+    return job
+  }
+
+  /**
    * Delete a job: its folder moved into the trash (jobs/.trash), where
    * restore() can bring it back, and gone for good after TRASH_DAYS days.
    * forever: gone at once (an upload that broke off: nothing worth keeping).
@@ -1182,7 +1196,7 @@ export class JobStore {
       job.offered = undefined
       // A run from the start takes the hints as they are now; a change made later keeps the part's run as it was.
       if (!request && !job.resume) job.hintsChanged = job.prepareChanged = job.calipersChanged = false
-      const result = request ? await this.runners.edit(spec, request, ctx) : await this.runners.run(spec, ctx)
+      const result = request ? await this.runners.edit(spec, request, ctx) : job.purpose === 'clean' ? await (this.runners.clean ?? runClean)(spec, ctx) : await this.runners.run(spec, ctx)
       const stood = job.before
       job.before = undefined
       job.pending = undefined
@@ -1210,6 +1224,13 @@ export class JobStore {
       }
       job.status = result.status
       outcome = 'made'
+      if (result.clean) {
+        // A cleanup (cloud/cleanjobs.js): what was read and kept, no fit to a model.
+        job.result = { clean: result.clean, withinT: null, T: null }
+        job.outputs = fs.readdirSync(path.join(this.dir, id, 'out'))
+        job.progress = 100
+        return
+      }
       job.result = {
         withinT: result.review?.withinT ?? null,
         T: result.tolerance?.T ?? null,

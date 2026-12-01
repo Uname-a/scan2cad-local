@@ -65,6 +65,7 @@
       <option value="print">Printing a copy</option>
       <option value="inspect">Checking against its CAD part</option>
       <option value="sheet">Cutting from sheet</option>
+      <option value="clean">Cleaning the scan, no CAD</option>
     </select></label>
     <p class="dim small purpose-note" id="purpose-note"></p>
     <details class="next" id="next-details">
@@ -245,6 +246,71 @@
       <div id="d-route" class="banner" hidden></div>
       <div id="d-resume" class="banner" hidden></div>
       <ol id="d-steps" class="run-steps" hidden></ol>
+
+      <!-- A cleanup job's workspace (clean/workspace.js, CLEANUP.md K1, K3, K4): its cloud, what to select, its steps. -->
+      <section id="d-clean" class="clean" hidden>
+        <p id="cl-busy" class="dim">Reading the scans…</p>
+        <div id="cl-main" class="clean-main" hidden>
+          <div class="clean-bar" role="toolbar" aria-label="Cleanup tools">
+            <div class="clean-group">
+              <button type="button" data-cl-tool="orbit" aria-pressed="true" title="Turn the view (V)">Turn</button>
+              <button type="button" data-cl-tool="rect" aria-pressed="false" title="Select with a rectangle (M). Shift adds, Ctrl takes away.">Rectangle</button>
+              <button type="button" data-cl-tool="lasso" aria-pressed="false" title="Select with a lasso (U). Shift adds, Ctrl takes away.">Lasso</button>
+              <button type="button" data-cl-tool="polygon" aria-pressed="false" class="eng" title="Select with a polygon (L): click its corners, double-click or Enter to close.">Polygon</button>
+              <label class="eng" title="Select what lies behind too, not only what is seen (Ctrl+Shift+T)"><input type="checkbox" id="cl-through"> Through</label>
+            </div>
+            <div class="clean-group">
+              <button type="button" id="cl-delete" disabled title="Delete the selected points (Delete)">Delete</button>
+              <button type="button" id="cl-keep" class="eng" disabled>Keep only</button>
+              <button type="button" id="cl-invert" class="eng" disabled title="Ctrl+Shift+I">Invert</button>
+              <button type="button" id="cl-clear" disabled title="Esc">Clear</button>
+            </div>
+            <div class="clean-group">
+              <label>Colour by <select id="cl-colour">
+                <option value="colour">its colour</option>
+                <option value="height">height</option>
+                <option value="scan">scan</option>
+                <option value="spacing">spacing</option>
+                <option value="roughness">roughness</option>
+              </select></label>
+              <button type="button" id="cl-plane" class="eng" aria-pressed="false" title="A cutting plane to see inside, and to cut along (C)">Cutting plane</button>
+              <button type="button" id="cl-split" class="eng" aria-pressed="false" title="Two scans side by side, to pick matching points in each">Side by side</button>
+              <button type="button" id="cl-whole" title="The whole scan">Whole scan</button>
+            </div>
+          </div>
+          <div id="cl-plane-acts" class="clean-bar" hidden>
+            <label><input type="checkbox" id="cl-cut" checked> Hide what is behind it</label>
+            <button type="button" id="cl-plane-turn">Move or turn</button>
+            <button type="button" id="cl-plane-flip">Flip</button>
+            <button type="button" id="cl-plane-del">Delete what it hides</button>
+          </div>
+          <div id="cl-pairs" class="clean-bar" hidden>
+            <label>Left <select id="cl-pane-a"></select></label>
+            <label>Right <select id="cl-pane-b"></select></label>
+            <span class="dim small">Click a point in each, in turn, to pick matching pairs.</span>
+            <button type="button" id="cl-pairs-clear">Clear the pairs</button>
+          </div>
+          <div class="clean-work">
+            <div class="clean-views">
+              <div id="cl-view" class="clean-view"><canvas id="cl-draw" class="clean-draw"></canvas></div>
+              <div id="cl-view-b" class="clean-view" hidden></div>
+            </div>
+            <aside class="clean-side">
+              <h3>Scans</h3>
+              <ul id="cl-scans" class="clean-list"></ul>
+              <h3>Steps</h3>
+              <div class="row"><button type="button" id="cl-undo" title="Ctrl+Z">Undo</button> <button type="button" id="cl-redo" title="Ctrl+Y">Redo</button></div>
+              <ol id="cl-steps" class="clean-list"></ol>
+              <div class="eng clean-lists">
+                <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
+                <div class="row"><input id="cl-list-name" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
+              </div>
+              <a id="cl-save" class="button primary" download hidden>Save the cleaned scan</a>
+            </aside>
+          </div>
+          <p class="dim small"><span id="cl-status"></span> <span id="cl-legend"></span></p>
+        </div>
+      </section>
 
       <section id="d-viewer-wrap" class="viewer-wrap" hidden>
         <div class="vbar" role="toolbar" aria-label="3D view tools">

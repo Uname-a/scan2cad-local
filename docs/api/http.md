@@ -104,7 +104,7 @@ is the job's summary.
 | `pieces` | boolean | Its files are pieces of one part, merged before modelling. |
 | `agent` | `"external"` | Modelled by your own AI agent over `scan2cad-mcp` (or [over HTTP](#your-own-ai-agent)), not the app's model. |
 | `route` | `"builtin"` | The built-in route alone: no AI model, nothing spent, whatever Settings say. |
-| `purpose` | `cad` \| `print` \| `inspect` \| `sheet` | What the part is for: the files it leads with, and a cut outline for sheet. |
+| `purpose` | `cad` \| `print` \| `inspect` \| `sheet` \| `clean` | What the part is for: the files it leads with, and a cut outline for sheet. `clean`: the scan cleaned, nothing modelled ([a cleanup](#a-cleanup)). |
 | `calibration` | string | A scanner calibration's id, or `"none"`. Left out: the one Settings use for new scans. |
 | `preset`, `material`, `process` | string | A preset's details, with a material and process over it (`presets.js`): they give the description and, unless `tolerance` is given, the tolerance. |
 
@@ -307,6 +307,78 @@ Answer: the job's summary, with `calipers`.
 
 Run the job again with its file read in other units: `{ units: "in" }`.
 Answer: its summary.
+
+## A cleanup
+
+A job made with `purpose: "clean"` ("Clean the scan", CLEANUP.md) models
+nothing. Its run reads every scan it holds (point clouds and meshes, a mesh as
+its vertices), in mm and with their colour and intensity, and plays its list
+of steps on them; the result is written to `out/{name}_clean.ply`. After the
+run, the list is changed with the routes below, each played again at once and
+the PLY written again. While its run is under way they answer 409.
+
+A **selection** is a shape, never point numbers, so a step stays right when
+one before it changes:
+
+| Kind | Fields | |
+|---|---|---|
+| `screen` | `shape` (`rect` \| `polygon`), `points` (`[[x, y], …]`, −1 … 1, y up), `matrix` (the camera's projection × view, 16 numbers, column-major), `through` (`false`: only what is seen, which needs `viewport` `[w, h]`) | Drawn on the 3D view. |
+| `box` | `min`, `max` | |
+| `sphere` | `centre`, `radius` | |
+| `plane` | `point`, `normal` | The side the normal points to. |
+| `scan` | `scan` | Every point of one of the job's scans, by its number. |
+| `all` | | |
+| `many` | `parts` (selections), `op` (`or` \| `and`) | |
+
+Any of them may carry `invert: true`.
+
+### `GET /api/jobs/{id}/clean`
+
+The cleanup as it stands: `{ scans, steps, current, saved, canUndo, canRedo, ops, ready }`.
+`scans`: each `{ k, name, count, format, units, bounds, spacing, colors,
+intensity, normals, pose, visible, locked }`. `steps`: each `{ id, op, params,
+enabled, by, at }`. `current`: what playing them left, `{ count, bounds,
+steps: [{ id, before, after, did, error? }] }`. `ready`: false until the run
+has read the scans.
+
+### `POST /api/jobs/{id}/clean/steps`
+
+Add a step: `{ op, params, before? }`. `op` is `delete` or `keep` (keep only),
+`params` `{ selection, note? }`; `before`: the id of the step it goes before,
+else it goes last. Answer: the cleanup as above, with `added` (the new step's id).
+
+### `PATCH /api/jobs/{id}/clean/steps/{step}` and `DELETE /api/jobs/{id}/clean/steps/{step}`
+
+Change a step: `{ enabled }`, `{ params }`, or `{ move: true, before }` (its
+place: before that step, or last for `null`). `DELETE` takes it out. Answer: the cleanup.
+
+### `POST /api/jobs/{id}/clean/undo` and `POST /api/jobs/{id}/clean/redo`
+
+The list as it was before its last change (50 kept), and back. Answer: the cleanup.
+
+### `POST /api/jobs/{id}/clean/lists`, `POST /api/jobs/{id}/clean/lists/{name}`, `DELETE /api/jobs/{id}/clean/lists/{name}`
+
+Keep the list as it stands by name, `{ name }` (five kept, the oldest let
+go); make a kept list the list again (undoable); forget one. Answer: the cleanup.
+
+### `PATCH /api/jobs/{id}/clean/scans/{k}`
+
+Show or hide a scan in the 3D view, lock it: `{ visible, locked }`. Answer: the cleanup.
+
+### `GET /api/jobs/{id}/clean/points`
+
+The result's points for the 3D view: `?max_points=` (1,000 to 5,000,000;
+600,000 by default) of them, an even sample of the whole; with `?min=x,y,z&max=x,y,z`,
+the first that many inside that box. Bytes: the count, the total and flags
+(1 colour, 2 scan) as three uint32, then x y z as float32, the colours as
+bytes, each point's scan as a byte, each part padded to 4 bytes.
+
+### `POST /api/jobs/{id}/clean/select`
+
+How much a selection takes of every point: `{ selection, first, box? }`.
+Answer: `{ count, total, first }`, `first` a byte for each of the first
+`first` points (those inside `box`, with one), 1 where selected, in base64:
+the points `…/clean/points` gave, marked.
 
 ## Changing a finished part
 

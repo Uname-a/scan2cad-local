@@ -42,6 +42,8 @@ export function badgeOf(j) {
     if (at === 0) return { cls: css, text: t('Next') }
     if (at > 0) return { cls: css, text: t('#{n} in line', { n: at + 1 }) }
   }
+  // A cleanup (CLEANUP.md K1): cleaned, no fit to judge.
+  if (FINISHED.includes(s) && j.result?.clean) return { cls: 'good', text: t('Cleaned') }
   // Checked against a CAD part (server inspect.js): pass or fail, in both levels.
   if (FINISHED.includes(s) && typeof j.result?.inspect?.pass === 'boolean') return j.result.inspect.pass ? { cls: 'good', text: t('Pass') } : { cls: 'look', text: t('Fail') }
   return { cls: css, text: level() === 'engineer' ? statusWord(s) : t(PLAIN[cls]) }

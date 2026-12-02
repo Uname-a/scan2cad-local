@@ -82,6 +82,23 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
  * volume, holes: { count, list: [{ number, across, perimeter, centre, fill }] }, doctor: { faults, kinds }, steps:
  * [{ id, did, error, ms }], files, how, at } — and the raw mesh's record (state.mesh.raw).
  */
+/**
+ * The engine's page, started a second time when the first start fails: a cleanup run unattended (the inbox, the
+ * command line, several dropped at once) otherwise ends failed with its points cleaned, as one did when the browser
+ * never answered on its pipe. The browser that did not answer is closed first, as it holds the profile the next one
+ * needs. Not tried again: the engine waiting for consent, or the run cancelled.
+ */
+export async function startEngine(engine, { log = () => {}, signal } = {}) {
+  try {
+    return await engine.ensurePage()
+  } catch (err) {
+    if (err?.code === 'consent' || err?.code === 'cancelled' || signal?.aborted) throw err
+    log(`The engine did not start (${err.message}): trying once more`)
+    await Promise.resolve(engine.browser?.stop?.()).catch(() => {})
+    return engine.ensurePage()
+  }
+}
+
 export async function buildMesh({ dir, name, mesh, engine, settings, signal, log = () => {}, stage = () => {} }) {
   const call = async (tool, args) => whole(await engine.call(tool, args, { signal }))
   const tryCall = async (tool, args) => {
@@ -93,7 +110,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       return null
     }
   }
-  await engine.ensurePage()
+  await startEngine(engine, { log, signal })
   await call('session_reset', { discard: true })
   stage('mesh', 70)
   const raw = await rawMesh({ dir, mesh, raw: mesh.raw, call, tryCall, log, signal })

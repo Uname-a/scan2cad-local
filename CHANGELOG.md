@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A cleanup's mesh tries the engine twice.** When the engine's browser does not
+  start (it once never answered), the browser is closed and the engine started
+  once more, so a scan cleaned unattended — from the inbox, the command line,
+  or several dropped at once — no longer ends failed for it. Not tried again
+  when the engine waits for consent or the run was cancelled.
 - **Remove the base no longer shaves the part's foot.** The band taken with
   the table kept the bottom 0.1 mm of every wall standing on it; now a point
   where the part carries on straight above stays. On the test scenes, none

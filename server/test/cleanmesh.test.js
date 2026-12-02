@@ -11,7 +11,7 @@ import path from 'node:path'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { addStep, meshSettings, readState, redo, saveList, undo, useList, writeState } from '../src/cloud/clean.js'
 import { writeCloudAs, writeMeshAs, indexedMesh } from '../src/cloud/files.js'
-import { buildMesh } from '../src/cloud/meshing.js'
+import { buildMesh, startEngine } from '../src/cloud/meshing.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPointCloud } from '../src/pointcloud.js'
 import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
@@ -223,4 +223,35 @@ test('Model this part: a new part for CAD from the cleaned points (the mesh stal
   assert.equal(jobs.spec.tolerance, 0.1)
   // The mesh above is stale (a cloud step since), so the cleaned points go.
   assert.deepEqual(fs.readdirSync(path.join(made, 'input')), ['block_clean.ply'])
+})
+
+test('the engine started a second time when the first start fails; not for consent or a cancel', async () => {
+  // As in a trial: the browser never answered on its pipe, then started.
+  const engineFailingOnce = (err) => {
+    const e = { starts: 0, stopped: 0, browser: { stop: async () => e.stopped++ } }
+    e.ensurePage = async () => {
+      e.starts++
+      if (e.starts === 1) throw err
+      return { connected: true }
+    }
+    return e
+  }
+  const lines = []
+  const e = engineFailingOnce(new Error('The browser started but never answered on its pipe.'))
+  assert.deepEqual(await startEngine(e, { log: (l) => lines.push(l) }), { connected: true })
+  assert.equal(e.starts, 2)
+  assert.equal(e.stopped, 1, 'the browser that did not answer closed first')
+  assert.match(lines[0], /did not start \(The browser started but never answered on its pipe\.\): trying once more/)
+  // Failing twice: the second failure is what the run reports.
+  const twice = { starts: 0, browser: null, ensurePage: async () => { twice.starts++; throw new Error(`start ${twice.starts}`) } }
+  await assert.rejects(startEngine(twice), /start 2/)
+  // Waiting for consent, or the run cancelled: not tried again.
+  const consent = engineFailingOnce(Object.assign(new Error('consent first'), { code: 'consent' }))
+  await assert.rejects(startEngine(consent), /consent first/)
+  assert.equal(consent.starts, 1)
+  const stop = new AbortController()
+  stop.abort()
+  const cancelled = engineFailingOnce(new Error('gone'))
+  await assert.rejects(startEngine(cancelled, { signal: stop.signal }), /gone/)
+  assert.equal(cancelled.starts, 1)
 })

@@ -2279,5 +2279,9 @@
   "Snapped to a hole’s centre, {mm} mm across": "已吸附到直径 {mm} mm 的孔的中心",
   "Snapped to a marker dot’s centre": "已吸附到标记点中心",
   "The flat is picked: now click the point to be the origin.": "平面已选好：现在点击作为原点的点。",
-  "turned {deg}°, moved to its origin": "旋转 {deg}°，移到其原点"
+  "turned {deg}°, moved to its origin": "旋转 {deg}°，移到其原点",
+  "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "读入原样的扫描与各步骤后留下的部分对照：之前、之后，或两者同时显示（去掉的部分为灰色）",
+  "after": "之后",
+  "before": "之前",
+  "before and after": "之前和之后"
 }

@@ -2359,5 +2359,9 @@
   "Snapped to a hole’s centre, {mm} mm across": "Ajustado al centro de un agujero de {mm} mm",
   "Snapped to a marker dot’s centre": "Ajustado al centro de un marcador",
   "The flat is picked: now click the point to be the origin.": "La cara está elegida: ahora haga clic en el punto que será el origen.",
-  "turned {deg}°, moved to its origin": "girado {deg}°, llevado a su origen"
+  "turned {deg}°, moved to its origin": "girado {deg}°, llevado a su origen",
+  "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "Los escaneos tal como se leyeron junto a lo que dejaron los pasos: antes, después, o ambos con lo quitado en gris",
+  "after": "después",
+  "before": "antes",
+  "before and after": "antes y después"
 }

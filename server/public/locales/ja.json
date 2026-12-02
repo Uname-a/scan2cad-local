@@ -2279,5 +2279,9 @@
   "Snapped to a hole’s centre, {mm} mm across": "直径 {mm} mm の穴の中心にスナップしました",
   "Snapped to a marker dot’s centre": "マーカーの中心にスナップしました",
   "The flat is picked: now click the point to be the origin.": "面を選びました。次に原点にする点をクリックしてください。",
-  "turned {deg}°, moved to its origin": "{deg}° 回転し、原点へ移動"
+  "turned {deg}°, moved to its origin": "{deg}° 回転し、原点へ移動",
+  "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "読み込んだままのスキャンと手順の後に残ったもの：前、後、または取り除いた部分を灰色で示す両方",
+  "after": "後",
+  "before": "前",
+  "before and after": "前と後"
 }

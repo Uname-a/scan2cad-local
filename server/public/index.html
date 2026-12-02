@@ -308,6 +308,11 @@
               <button type="button" id="cl-plane" class="eng" aria-pressed="false" title="A cutting plane to see inside, and to cut along (C)">Cutting plane</button>
               <button type="button" id="cl-split" class="eng" aria-pressed="false" title="Two scans side by side, to pick matching points in each">Side by side</button>
               <button type="button" id="cl-whole" title="The whole scan">Whole scan</button>
+              <label title="The scans as read beside what the steps left: before, after, or both with what was taken away in grey">Compare <select id="cl-compare">
+                <option value="after">after</option>
+                <option value="before">before</option>
+                <option value="both">before and after</option>
+              </select></label>
               <label id="cl-show-row" hidden>Show <select id="cl-show">
                 <option value="points">the points</option>
                 <option value="mesh">the mesh</option>

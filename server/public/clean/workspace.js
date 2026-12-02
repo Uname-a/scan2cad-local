@@ -1231,6 +1231,8 @@ async function changed(promise) {
     showSteps()
     showMeshPanel()
     clearSelection()
+    // The scans placed otherwise: their before-and-after layer is of where they stood.
+    if (JSON.stringify(view.scans.map((x) => x.pose)) !== JSON.stringify(JSON.parse(before)[2])) dropBefore()
     if (JSON.stringify([view.steps, view.current?.count, view.scans.map((x) => x.pose)]) !== before) await loadPoints(sampleBox)
   } catch (err) {
     fail(err)
@@ -1726,12 +1728,52 @@ async function loadMesh() {
   showWhat()
 }
 
+// ---------------------------------------------------------------- before and after (CLEANUP.md K23)
+
+/** The scans as read, before any step: a grey layer behind the result, or in its place. */
+let beforeLayer = null
+async function compare() {
+  const how = $('#cl-compare').value
+  if (how !== 'after' && !beforeLayer) {
+    try {
+      const res = await fetch(`/api/jobs/${job.id}/clean/points?before&max_points=${SAMPLE}`)
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
+      const got = unpack(await res.arrayBuffer())
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.BufferAttribute(got.positions.slice(0, got.count * 3), 3))
+      beforeLayer = new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, color: 0x9aa3ad, transparent: true, opacity: 0.35, depthWrite: false }))
+      main.scene.add(beforeLayer)
+    } catch (err) {
+      $('#cl-compare').value = 'after'
+      return fail(err)
+    }
+  }
+  if (beforeLayer) {
+    beforeLayer.visible = how !== 'after'
+    beforeLayer.material.opacity = how === 'before' ? 1 : 0.35
+    beforeLayer.material.depthWrite = how === 'before'
+    beforeLayer.material.needsUpdate = true
+  }
+  showWhat()
+}
+
+/** The before layer let go: the scans as read changed, or another job shown. */
+function dropBefore() {
+  if (!beforeLayer) return
+  main.scene.remove(beforeLayer)
+  beforeLayer.geometry.dispose()
+  beforeLayer = null
+  $('#cl-compare').value = 'after'
+}
+
 /** Points, the mesh, or both. */
 function showWhat() {
   const what = meshObj ? $('#cl-show').value : 'points'
-  if (meshObj) meshObj.visible = what !== 'points'
+  // Before alone: the scans as read, nothing of what the steps left.
+  const onlyBefore = $('#cl-compare').value === 'before' && beforeLayer
+  if (meshObj) meshObj.visible = what !== 'points' && !onlyBefore
   if (holeRings) holeRings.visible = Boolean(meshObj?.visible)
-  for (const l of main.layers) l.points.visible = what !== 'mesh' && view.scans.find((s) => s.k === l.k)?.visible !== false
+  for (const l of main.layers) l.points.visible = !onlyBefore && what !== 'mesh' && view.scans.find((s) => s.k === l.k)?.visible !== false
 }
 
 // Holes by kind (CLEANUP.md K16): their colours on the view and in the list, and their words.
@@ -1818,6 +1860,7 @@ function initMesh() {
   }
   $('#cl-mesh-repair').onclick = () => addMeshStep('repair', { patch: 'tangent' })
   $('#cl-show').onchange = showWhat
+  $('#cl-compare').onchange = compare
   $('#cl-mesh-holes').onclick = (e) => {
     const li = e.target.closest('[data-hole]')
     if (li && e.target.matches('[data-fill]')) addMeshStep('fillHoles', { holes: [Number(li.dataset.hole)], patch: 'tangent' })
@@ -2160,6 +2203,7 @@ export async function showClean(j) {
     proposal = null
     gaps = null
     $('#cl-ai-out').innerHTML = ''
+    dropBefore()
     $('#cl-tidy-note').hidden = true
     $('#cl-preset-note').hidden = true
     showPresets(presetOfJob())

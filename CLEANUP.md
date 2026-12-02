@@ -151,8 +151,8 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     others grey.
 - **K3 · Clouds past 1.5 M points · Both · M · P1.** Full density in the
   workers, levels of detail in the view, selections applied by the service.
-  The brush page's 750,000 limit goes. **Done (1 December), but for the
-  limit:**
+  The brush page's 750,000 limit goes. **Done (1 December), the old
+  brush's limit left on purpose:**
   - Each scan is shuffled once as it is read, so any first N points are an
     even sample. The view holds 600,000, and zoomed in it loads the points of
     the place it looks at.
@@ -163,12 +163,16 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   - Measured on 20 million points, one machine: reading 10.8 s; a step played
     from the scans 3.4 s, added last 3.2 s, the PLY written each time; a
     seen-only selection over every point 1.8 s; peak memory 0.98 GB.
-  - Left: the old Prepare brush for modelling runs keeps its 750,000 limit.
-    The cleanup has none.
+  - Left on purpose: the old Prepare brush for modelling runs keeps its
+    750,000 limit. Nothing is lost by it (a larger scan is thinned for the
+    page and the marks carried to every point), and lifting it would send
+    millions of points to the page for a tool the cleanup's selections, made
+    by shape and applied to every point, replace. The cleanup has no limit;
+    "Model this part" carries its result into a run.
 - **K4 · The 3D view · Both · M · P1.** Colour by: the file's colour, height,
   density, noise, cluster, which scan, gap between scans. A real cutting
   plane. A move and turn gizmo. Two panes side by side for picking pairs.
-  **Done (1 December), but for cluster and gap:**
+  **Done (1 December):**
   - The workspace is public/clean/workspace.js. It colours by the file's
     colour, height, scan, spacing (density) and roughness (noise: the scatter
     off a plane fitted to each point's neighbours, worked out in a web worker
@@ -189,12 +193,14 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   doubled layer, three noise levels, coloured 3 and 6 mm dots, the holes a
   Revo-style marker removal leaves, and parts in two and three pieces at
   known poses. Real exports from your MetroY beside them (decision 4).
-  **Done (1 December), but for three pieces and real exports:**
+  **Done (1 December), but for real exports:**
   - In `server/bench/rawclouds.js`, on shapes.js's exact surfaces. Every point
     is labelled: part, table, clamp, speck, doubled or marker.
   - Noise is a number, not three levels. Two pieces at a known pose. A dot is
     raised 0.1 mm, white in a black ring, on flat ground clear of edges.
-  - Three pieces, and your own exports (decision 4), are still to come.
+  - Three pieces and more: `rawViews` (phase 3) makes a part seen from any
+    number of sides at known poses; the alignment tests use three and four.
+    Your own exports (decision 4) are still to come.
 
 ### Phase 1 · Fix the cloud
 
@@ -388,7 +394,13 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     size makes of its area, with what it strayed; a mesh already coarser is
     said so. On the plate, 1 mm: 83,974 → 5,972 triangles, at most 0.065 mm
     off, its triangles about 1.3 mm. The mesh's note gives their size.
-  - Not done: the two methods measured against a reference (decision 1).
+  - **The two methods measured** (decision 1) on the plate's true surface,
+    the same tidied cloud, quick, high detail: open, 95.8 % of the scanned
+    faces' vertices within ±0.1 mm (median 0.008 mm, 95 % within 0.084);
+    closed, 72.4 % (median 0.013, 95 % within 1.28). The wrap never settled
+    on it (its bottom unscanned), so closed was the normals' surface drawn
+    across, which also strays at the scanned faces' edges. One test part;
+    the wrap itself, on a part scanned all round, is not yet measured.
 - **K16 · Holes, told apart · Both · M + Engine · P1.** Every hole listed and
   classed: marker hole, small gap, bore end (left open, as now), a side not
   scanned, the edge of an open sheet. Fill by size limit (diameter or
@@ -477,10 +489,12 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     page a new tab starts on (the inspection report too).
 - **K23 · One click · Simple · M · P1.** The whole of phases 1 and 2 with the
   defaults K14 picked, the before-and-after view and the list of lines.
-  **Done (1 December), but for before-and-after:** Simple's **Make the mesh**
+  **Done (1 December):** Simple's **Make the mesh**
   meshes the tidied cloud and adds Mesh Doctor's repair and a tangent fill of
   the holes under Settings' size, in one undo. Points, mesh or both can be
-  shown; there is no before-and-after view yet.
+  shown. **Compare** shows the scans as read (placed as they stand, before
+  any step) in the result's place, or in grey behind it: what the steps
+  took is plain.
 
 ### Phase 3 · Aligning and merging scans
 
@@ -827,7 +841,10 @@ has.
 1. **A third way to mesh.** Measure the two the app has first, and add
    screened Poisson (Kazhdan's PoissonRecon, MIT, shipped as a pinned program
    the way llama-server is) only if they lose detail on K5's clouds.
-   Recommended: measure first.
+   Measured 1 December (K15): where a side was never scanned, closed comes
+   out 72 % within ±0.1 mm on the plate against open's 96 %. Recommended
+   now: a third, closed way is worth it for parts not scanned all round;
+   confirm on one of your scans first.
 2. **A local segmentation model (K37).** About 150 MB to 900 MB of weights and
    a runtime to ship. Recommended: wait for K33's results.
 3. **Engine work.** Yes (1 December): two pull requests into Banana Scan,

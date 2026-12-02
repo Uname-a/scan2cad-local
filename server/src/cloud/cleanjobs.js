@@ -547,9 +547,11 @@ export class CleanJobs {
   }
 
   /** The first max points of the result (an even sample), or, with box, the first max inside it. */
-  points(id, { max = 500000, box = null } = {}) {
+  points(id, { max = 500000, box = null, before = false } = {}) {
     this.#job(id, { idle: false })
     const m = Math.max(1000, Math.min(5_000_000, Math.floor(Number(max) || 500000)))
+    // The scans as read, before the steps (CLEANUP.md K23).
+    if (before) return apart('before', { jobDir: this.#dir(id), scans: readState(this.#dir(id)).scans, max: m })
     return box ? apart('box', { jobDir: this.#dir(id), box, max: m }) : apart('sample', { jobDir: this.#dir(id), max: m })
   }
 

@@ -7,6 +7,25 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Clean the scan: every gap the plan had left.**
+  - **The cloud:** remove what is far from the part (walls, background);
+    simplify to a count of points; marker dots found by intensity; "too
+    noisy to fix" said; smoothing only a selection; scale; set the part's
+    axes from a flat and an origin.
+  - **The mesh:** a detail level (high, medium, low) and a triangle size;
+    holes told apart (a bore's end kept open, a marker's hole, a small gap,
+    a side not scanned), ringed on the view in their colours and filled by
+    kind; what simplifying cost, shown with the step; a mesh scan kept as
+    scanned (its own triangles, less what was taken).
+  - **Files:** E57 out; the cleanup's report as JSON and PDF, and "The
+    report" on the page.
+  - **Aligning:** picks dragged, and snapped to a marker dot's or a round
+    hole's centre.
+  - **Compare** the scans as read with what the steps left.
+  - **The AI model's second look** also at patches both smooth and noisy:
+    noise smoothed there only.
+  - **Fixed:** a report printed to PDF came out blank where the new tab had
+    not yet loaded the page (the inspection report used the same printing).
 - **A cleanup's mesh tries the engine twice.** When the engine's browser does not
   start (it once never answered), the browser is closed and the engine started
   once more, so a scan cleaned unattended — from the inbox, the command line,

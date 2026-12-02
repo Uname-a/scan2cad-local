@@ -6,7 +6,7 @@
 // handed over, not copied.
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { importScans, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { beforePoints, importScans, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
 import { readCloud } from './store.js'
 import { writeCloudAs } from './files.js'
 import { analyseDots, analysePieces, checkCloud } from './analyse.js'
@@ -18,6 +18,10 @@ import { snapAt } from './snap.js'
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
 const TASKS = {
+  before: ({ jobDir, scans, max }) => {
+    const r = beforePoints(jobDir, scans, max)
+    return { result: r, transfer: buffersOf(r) }
+  },
   snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point) }),
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
   import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),

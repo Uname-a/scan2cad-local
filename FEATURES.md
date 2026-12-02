@@ -81,6 +81,11 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     - The guide's topics and the cleanup's keys in Help › Keyboard.
     - Scan to CAD and Clean a scan as two modes at the top left, not a
       choice in a list.
+  - The plan's gaps: walls and background, simplify to a count, dots by
+    intensity, too noisy said, smoothing a selection, scale, the part's
+    axes; detail and triangle size, holes told apart and coloured, a mesh
+    kept as scanned, simplify's cost shown; E57 out, the report as JSON
+    and PDF; picks dragged and snapped; before and after.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment

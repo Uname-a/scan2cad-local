@@ -2279,5 +2279,9 @@
   "Snapped to a hole’s centre, {mm} mm across": "지름 {mm} mm 구멍의 중심에 스냅했습니다",
   "Snapped to a marker dot’s centre": "마커 중심에 스냅했습니다",
   "The flat is picked: now click the point to be the origin.": "면을 골랐습니다: 이제 원점이 될 점을 클릭하세요.",
-  "turned {deg}°, moved to its origin": "{deg}° 회전, 원점으로 옮김"
+  "turned {deg}°, moved to its origin": "{deg}° 회전, 원점으로 옮김",
+  "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "읽은 그대로의 스캔과 단계 후 남은 것: 전, 후, 또는 없앤 부분을 회색으로 둘 다",
+  "after": "후",
+  "before": "전",
+  "before and after": "전과 후"
 }

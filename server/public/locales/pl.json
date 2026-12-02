@@ -2399,5 +2399,9 @@
   "Snapped to a hole’s centre, {mm} mm across": "Przyciągnięto do środka otworu o średnicy {mm} mm",
   "Snapped to a marker dot’s centre": "Przyciągnięto do środka znacznika",
   "The flat is picked: now click the point to be the origin.": "Ściana wybrana: teraz kliknij punkt, który ma być początkiem układu.",
-  "turned {deg}°, moved to its origin": "obrócono o {deg}°, przesunięto do początku układu"
+  "turned {deg}°, moved to its origin": "obrócono o {deg}°, przesunięto do początku układu",
+  "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "Skany tak, jak je wczytano, obok tego, co zostawiły kroki: przed, po, albo oba, z tym, co usunięto, na szaro",
+  "after": "po",
+  "before": "przed",
+  "before and after": "przed i po"
 }

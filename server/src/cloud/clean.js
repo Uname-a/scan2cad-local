@@ -424,6 +424,32 @@ export function samplePoints(jobDir, max) {
   return { ...c, total: c.header.count, bounds: c.header.bounds }
 }
 
+/**
+ * The scans as read, before any step (CLEANUP.md K23: the view's before and after): each scan's first points in
+ * proportion to its size (its points shuffled as read, an even sample), placed as it stands. { count, total, positions,
+ * colors, scan }.
+ */
+export function beforePoints(jobDir, scans, max) {
+  const total = scans.reduce((n, s) => n + s.count, 0)
+  const parts = scans.map((s) => {
+    const take = Math.max(1, Math.round((max * s.count) / Math.max(1, total)))
+    const c = applyPose(readCloud(scanFile(jobDir, s.k), { first: take, only: ['positions', 'colors'] }), s.pose)
+    return { ...c, scan: new Uint8Array(c.count).fill(s.k) }
+  })
+  const count = parts.reduce((n, c) => n + c.count, 0)
+  const positions = new Float32Array(count * 3)
+  const colors = parts.every((c) => c.colors) ? new Uint8Array(count * 3) : null
+  const scan = new Uint8Array(count)
+  let at = 0
+  for (const c of parts) {
+    positions.set(c.positions.subarray(0, c.count * 3), at * 3)
+    if (colors) colors.set(c.colors.subarray(0, c.count * 3), at * 3)
+    scan.set(c.scan, at)
+    at += c.count
+  }
+  return { count, total, positions, colors, scan }
+}
+
 /** Of the result's points, the first max within a box (min, max), in the result's order: for the view zoomed in. */
 export function pointsInBox(jobDir, box, max) {
   const c = readCloud(resultFile(jobDir))

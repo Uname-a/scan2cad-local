@@ -71,6 +71,7 @@ import { whatsNew } from './whatsnew.js'
 import { Slicing, sliceId } from './slicing.js'
 import { KINDS as PRINTER_KINDS, printDir, printName, sendToPrinter, testPrinter } from './printers.js'
 import { CleanJobs, packPoints } from './cloud/cleanjobs.js'
+import { presetNamed as cleanPresetNamed } from './cloud/cleanpresets.js'
 
 const RUNTIME_PROVIDER = Object.fromEntries(Object.entries(PROVIDER_RUNTIME).map(([p, r]) => [r, p]))
 
@@ -361,7 +362,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
   const jobs = new JobStore({ dir: JOBS_DIR, engine, settings, log: syslog })
   // "Clean the scan" jobs' lists of steps (cloud/cleanjobs.js, CLEANUP.md K1).
   const cleaning = new CleanJobs(jobs)
-  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json') })
+  const inbox = new Inbox({ jobs, folder: settings.get().inbox.folder || defaultInbox(), log: syslog, presets: () => settings.get().presets, cleaning: () => settings.get().cleaning, stateFile: path.join(CONFIG_DIR, 'inbox-taken.json') })
   // An inbox folder that cannot be made (a drive gone, no rights) is said, and the app starts without it (AUDIT A18).
   const startInbox = () => {
     try {
@@ -691,7 +692,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
     if (p === '/api/inbox/waiting' && m === 'GET') {
       // ?folder=: that one; ?default: the default inbox (the folder box left empty); neither: the one set.
       const folder = url.searchParams.get('folder') || (url.searchParams.has('default') ? defaultInbox() : settings.get().inbox.folder || defaultInbox())
-      return send(res, 200, { folder, scans: scansWaiting(folder, settings.get().presets) })
+      return send(res, 200, { folder, scans: scansWaiting(folder, settings.get().presets, settings.get().cleaning) })
     }
     if (p === '/api/settings' && m === 'POST') {
       const before = settings.get().inbox.folder || defaultInbox()
@@ -941,7 +942,13 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       // A preset, and material and process over it (presets.js, AUDIT F4): the description and tolerance they make.
       const d = b.preset || b.material || b.process ? jobDetails(settings.get().presets, b) : null
       if (d) Object.assign(b, { description: d.description, tolerance: b.tolerance || d.tolerance })
-      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null }), d?.preset)))
+      // A cleanup cleaned unattended with a preset (CLEANUP.md K38): the preset as it is now, kept with the job.
+      let cleanPreset = null
+      if (b.purpose === 'clean' && typeof b.cleanPreset === 'string' && b.cleanPreset.trim()) {
+        cleanPreset = cleanPresetNamed(settings.get().cleaning?.presets, b.cleanPreset)
+        if (!cleanPreset) return send(res, 400, { error: `No cleanup preset named "${b.cleanPreset.slice(0, 60)}".` })
+      }
+      return send(res, 200, jobs.summary(jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null }), d?.preset)))
     }
     // "Try it with a sample part" (sample.js): a job made from the synthetic plate, and started.
     if (p === '/api/sample' && m === 'POST') {
@@ -1085,7 +1092,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures)(?:\/([\w-]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset)(?:\/([\w-]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1118,11 +1125,19 @@ export async function startService({ pageHost = null, pageName = null, port = PO
           if (r.first instanceof Uint16Array) return send(res, 200, { ...r, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.byteLength).toString('base64') })
           return send(res, 200, r)
         }
-        if (part === 'tidy' && m === 'POST') return send(res, 200, await cleaning.tidy(id))
+        if (part === 'tidy' && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.tidy(id, { preset: typeof b.preset === 'string' && b.preset ? b.preset : null }))
+        }
+        // The list as it stands kept as a cleanup preset of yours (CLEANUP.md K38).
+        if (part === 'preset' && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.savePreset(id, { name: b.name, scanner: b.scanner ?? '' }))
+        }
         // The mesh (CLEANUP.md phase 2): how it is made and written, its own steps, made again.
         if (part === 'mesh' && m === 'POST') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
+          return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, preset: typeof b.preset === 'string' && b.preset ? b.preset : null, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
         }
         if (part === 'remesh' && m === 'POST') return send(res, 200, await cleaning.remesh(id))
         // Aligning (CLEANUP.md phase 3): a proposal, then the poses kept; the gaps between the scans for the view.

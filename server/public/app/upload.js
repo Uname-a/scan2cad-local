@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Scans dropped or picked: what they are for, their details, the uploads.
 
-import { $, api, detail, isStale, selected, staleError, state } from './core.js'
+import { $, api, detail, esc, isStale, selected, staleError, state } from './core.js'
 import { nextDetails, resetDetails } from '../choices.js'
 import { cameBack, dragOutEnded } from '../dragout.js'
 import { mark, t, tn } from '../i18n.js'
@@ -107,7 +107,7 @@ export async function submitFiles(fileList) {
     const name = pieces ? tn(scans.length - 1, '{name} and {n} more piece', '{name} and {n} more pieces', { name: scan.name }) : scan.name
     let job
     try {
-      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose }) })
+      job = await api('/api/jobs', { method: 'POST', body: JSON.stringify({ ...nextDetails(), name, description: desc, tolerance: tol || null, sprayMm: spray || null, units, checkAxes, broken, scanFrame, hideNames, pieces, agent, purpose: cad ? 'inspect' : purpose === 'inspect' ? null : purpose, ...(purpose === 'clean' && !cad && $('#next-clean').value ? { cleanPreset: $('#next-clean').value } : {}) }) })
     } catch (err) {
       // The app restarted (a stale token): every other scan would be refused the same way, and the page says so once.
       if (err?.quiet) throw err
@@ -174,7 +174,69 @@ const PURPOSE_NOTES = {
 export function showPurpose() {
   const p = $('#next-purpose').value
   $('#purpose-note').textContent = PURPOSE_NOTES[p] ? t(PURPOSE_NOTES[p]) : ''
+  $('#next-clean-row').hidden = p !== 'clean'
+  showCleanPresets()
 }
+
+// Cleaned unattended with a preset (CLEANUP.md K38, K39; server cloud/cleanpresets.js): the built-in ones and yours,
+// the one last used with the scanner chosen (its calibration's name) offered again.
+// Standard's label is its own text: "Standard" alone is already the app's word for a norm.
+const CLEAN_BUILT_IN = [
+  ['draft', mark('Draft'), 'Draft'],
+  ['standard', mark('Standard cleanup'), 'Standard'],
+  ['fine', mark('Fine detail'), 'Fine detail'],
+]
+let cleanKey = null
+/** The scanner the next scan is from: its calibration's name, or '' for none chosen. */
+function scannerNow() {
+  const id = $('#next-cal').value
+  return state.settings?.calibration?.list?.find((c) => c.id === id)?.name ?? ''
+}
+/** A preset's name as the select has it: a built-in one's id, yours by its name, '' for none there. */
+function cleanValue(name) {
+  const n = String(name ?? '').trim().toLowerCase()
+  if (!n) return ''
+  const b = CLEAN_BUILT_IN.find(([id, , name]) => id === n || name.toLowerCase() === n)
+  if (b) return b[0]
+  return (state.settings?.cleaning?.presets ?? []).find((p) => p.name.toLowerCase() === n)?.name ?? ''
+}
+const CLEAN_NOTES = {
+  '': mark('Nothing is done until you choose: Tidy it up, or select and delete.'),
+  draft: mark('Each scan tidied, thinned to points 0.4 mm apart and meshed quickly, as it comes in: for a look.'),
+  standard: mark('Each scan tidied and meshed as it comes in: the base, loose bits, doubled layers, marker dots and stray points taken, the mesh mended.'),
+  fine: mark('Each scan tidied and meshed as it comes in, keeping the most detail: a light stray filter, the dots cut close, a fine mesh.'),
+}
+export function showCleanPresets() {
+  const c = state.settings?.cleaning ?? {}
+  const own = c.presets ?? []
+  const key = JSON.stringify(own.map((p) => [p.name, p.scanner]))
+  if (key !== cleanKey) {
+    cleanKey = key
+    $('#next-clean').innerHTML = `<option value="">${esc(t('Myself, step by step'))}</option>${CLEAN_BUILT_IN.map(([id, label]) => `<option value="${id}">${esc(t(label))}</option>`).join('')}${own.map((p) => `<option value="${esc(p.name)}">${esc(p.scanner ? `${p.name} (${p.scanner})` : p.name)}</option>`).join('')}`
+  }
+  const s = scannerNow().toLowerCase()
+  const last = (c.lastFor ?? []).find((x) => x.scanner.toLowerCase() === s)?.preset
+  $('#next-clean').value = cleanValue(last) || cleanValue(c.preset)
+  const v = $('#next-clean').value
+  $('#next-clean-note').hidden = $('#next-clean-row').hidden
+  $('#next-clean-note').textContent = CLEAN_NOTES[v] ? t(CLEAN_NOTES[v]) : t('Each scan tidied and meshed as it comes in, as your preset says.')
+}
+$('#next-clean').onchange = () => {
+  const preset = $('#next-clean').value
+  const scanner = scannerNow()
+  const c = state.settings?.cleaning ?? {}
+  // Kept for the scanner, the latest last, and as the preset scans dropped for cleaning (and the inbox's Clean folder) take.
+  const lastFor = preset ? [...(c.lastFor ?? []).filter((x) => x.scanner.toLowerCase() !== scanner.toLowerCase()), { scanner, preset }] : (c.lastFor ?? []).filter((x) => x.scanner.toLowerCase() !== scanner.toLowerCase())
+  if (state.settings) state.settings.cleaning = { ...c, preset, lastFor }
+  showCleanPresets()
+  api('/api/settings', { method: 'POST', body: JSON.stringify({ cleaning: { preset, lastFor } }) }).catch(fail)
+}
+$('#next-cal').addEventListener('change', showCleanPresets)
+// A preset kept or deleted in a cleanup (clean/workspace.js): the list here follows.
+document.addEventListener('clean-presets', () => {
+  cleanKey = null
+  showCleanPresets()
+})
 $('#next-purpose').onchange = () => {
   showPurpose()
   api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { purpose: $('#next-purpose').value } }) })

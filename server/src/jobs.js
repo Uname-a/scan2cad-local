@@ -517,7 +517,7 @@ export class JobStore {
     const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose, versions } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0 }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0 }
   }
 
   list() {
@@ -532,7 +532,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, source = 'upload' }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, cleanPreset = null, source = 'upload' }) {
     const id = `${jobStamp()}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
     fs.mkdirSync(path.join(this.dir, id, 'out'), { recursive: true })
@@ -555,6 +555,9 @@ export class JobStore {
       pieces: pieces === true,
       // What it is for (settings pipeline.purpose): the files it leads with, and a cut outline for sheet.
       purpose: PURPOSES.includes(purpose) ? purpose : null,
+      // A cleanup cleaned unattended (CLEANUP.md K38, cloud/cleanpresets.js): the preset as it was when the scan came in,
+      // played by its first run; null: cleaned by hand.
+      ...(purpose === 'clean' && cleanPreset && typeof cleanPreset === 'object' ? { cleanPreset } : {}),
       // The scanner calibration it is corrected by (calibration.js): one of the settings' by its id, 'none', or not said: the one
       // new scans take as the job is added. Kept by id, so a calibration named or applied otherwise later holds for a run again.
       calibration: calibrationOf(calibration, this.settings?.get?.()?.calibration),
@@ -1218,7 +1221,7 @@ export class JobStore {
       // refused plainly now rather than failing part way with a full disk.
       checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
       const calibration = this.settings?.get?.()?.calibration?.list?.find((c) => c.id === job.calibration) ?? null
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run picked up from its checkpoint goes on with the hints, caliper readings and preparation it began with:

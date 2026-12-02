@@ -8,11 +8,17 @@
 // named after a preset gives its scans that preset's details (processed files
 // move to its own processed/), and a details file beside a scan — part.json
 // beside part.stl — gives that scan its own, over the folder's.
+// Scans to clean, not model (CLEANUP.md K39): a subfolder named Clean takes
+// them, each cleaned unattended with the cleanup preset Settings give
+// (cleaning.preset, else Standard), and a folder inside it named after a
+// cleanup preset (Clean/Fine detail) with that one. A details file can say
+// { "clean": "Draft" } for one scan too.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { ACCEPTED_EXT, MESH_EXT, CLOUD_EXT, ext, isPointText } from './meshprep.js'
 import { jobDetails, presetNamed, readDetailsFile } from './presets.js'
+import { presetNamed as cleanPresetNamed } from './cloud/cleanpresets.js'
 
 const STABLE_MS = 4000
 
@@ -25,22 +31,52 @@ export function freeName(dir, name) {
   return candidate
 }
 
-/** The folders an inbox watches: the folder, and each subfolder named after a preset. */
-function placesIn(folder, presets = []) {
-  const out = [folder]
-  if (!presets?.length) return out
+/** The folder for scans to clean, not model (CLEANUP.md K39): Clean, whatever its case. */
+const CLEAN_FOLDER = 'clean'
+
+/** The cleanup preset a scan in the Clean folder gets: Settings' (cleaning.preset), else Standard. */
+function cleanDefault(cleaning) {
+  return (cleaning?.preset && cleanPresetNamed(cleaning.presets, cleaning.preset)) || cleanPresetNamed([], 'standard')
+}
+
+/**
+ * The folders an inbox watches: [{ dir, preset, clean }] — the folder; each subfolder named after a preset (preset its
+ * name); Clean, and each folder in it named after a cleanup preset (clean: the cleanup preset, CLEANUP.md K39).
+ */
+export function placesIn(folder, presets = [], cleaning = null) {
+  const out = [{ dir: folder, preset: null, clean: null }]
+  let subs
   try {
-    for (const d of fs.readdirSync(folder, { withFileTypes: true })) if (d.isDirectory() && d.name.toLowerCase() !== 'processed' && presetNamed(presets, d.name)) out.push(path.join(folder, d.name))
+    subs = fs.readdirSync(folder, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name.toLowerCase() !== 'processed')
   } catch {
-    /* no folder */
+    return out
+  }
+  for (const d of subs) {
+    const dir = path.join(folder, d.name)
+    if (d.name.toLowerCase() === CLEAN_FOLDER) {
+      out.push({ dir, preset: null, clean: cleanDefault(cleaning) })
+      let inner = []
+      try {
+        inner = fs.readdirSync(dir, { withFileTypes: true }).filter((x) => x.isDirectory() && x.name.toLowerCase() !== 'processed')
+      } catch {
+        /* gone */
+      }
+      for (const x of inner) {
+        const c = cleanPresetNamed(cleaning?.presets, x.name)
+        if (c) out.push({ dir: path.join(dir, x.name), preset: null, clean: c })
+      }
+      continue
+    }
+    const p = presets?.length ? presetNamed(presets, d.name) : null
+    if (p) out.push({ dir, preset: p.name, clean: null })
   }
   return out
 }
 
 /** The scan files in an inbox folder and its preset subfolders now: each would become a job (a .txt only when it holds points). */
-export function scanFilesIn(folder, presets = []) {
+export function scanFilesIn(folder, presets = [], cleaning = null) {
   const out = []
-  for (const dir of placesIn(folder, presets)) {
+  for (const { dir } of placesIn(folder, presets, cleaning)) {
     let listed
     try {
       listed = fs.readdirSync(dir, { withFileTypes: true })
@@ -58,7 +94,7 @@ export function scanFilesIn(folder, presets = []) {
 }
 
 /** How many scans an inbox folder holds now (PLAN COST-3): asked about before it is watched, as each would be a run. */
-export const scansWaiting = (folder, presets = []) => scanFilesIn(folder, presets).length
+export const scansWaiting = (folder, presets = [], cleaning = null) => scanFilesIn(folder, presets, cleaning).length
 
 export class Inbox {
   /**
@@ -66,9 +102,10 @@ export class Inbox {
    * away (held open elsewhere, the share read-only for them) are written down, so a restart does not build them again
    * (AUDIT-2026-11-30 J5); none: kept for this run alone.
    */
-  constructor({ jobs, folder, log = () => {}, intervalMs = 2000, presets = () => [], stateFile = null }) {
+  constructor({ jobs, folder, log = () => {}, intervalMs = 2000, presets = () => [], cleaning = () => null, stateFile = null }) {
     this.jobs = jobs
     this.presets = presets
+    this.cleaning = cleaning
     this.folder = folder
     this.log = log
     this.intervalMs = intervalMs
@@ -89,7 +126,7 @@ export class Inbox {
    */
   skipExisting() {
     let n = 0
-    for (const dir of placesIn(this.folder, this.presets() ?? [])) {
+    for (const { dir } of placesIn(this.folder, this.presets() ?? [], this.cleaning())) {
       let listed
       try {
         listed = fs.readdirSync(dir, { withFileTypes: true })
@@ -135,25 +172,12 @@ export class Inbox {
     return made
   }
 
-  /** The folders watched: the inbox, and each subfolder named after a preset, with that preset. */
+  /** The folders watched (placesIn): the inbox, each subfolder named after a preset, and Clean with its presets' folders. */
   #places() {
-    const out = [{ dir: this.folder, preset: null }]
-    const presets = this.presets() ?? []
-    if (!presets.length) return out
-    let subs
-    try {
-      subs = fs.readdirSync(this.folder, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name.toLowerCase() !== 'processed')
-    } catch {
-      return out
-    }
-    for (const d of subs) {
-      const p = presetNamed(presets, d.name)
-      if (p) out.push({ dir: path.join(this.folder, d.name), preset: p.name })
-    }
-    return out
+    return placesIn(this.folder, this.presets() ?? [], this.cleaning())
   }
 
-  #scanFolder({ dir, preset }, now) {
+  #scanFolder({ dir, preset, clean }, now) {
     let listed
     try {
       listed = fs.readdirSync(dir, { withFileTypes: true })
@@ -202,6 +226,8 @@ export class Inbox {
       if (!scan) continue
       const detailsFile = detailFiles.get(key) ?? null
       const details = this.#details(scan, detailsFile, preset)
+      // To clean, not model: its folder's cleanup preset, or the one its details file names (CLEANUP.md K39).
+      const cleanWith = details.clean ?? clean
       // An OBJ's textures may carry other names: take the image files the MTL names.
       const extra = []
       for (const mtl of files.filter((f) => ext(f) === 'mtl')) {
@@ -221,7 +247,7 @@ export class Inbox {
         this.#setAside(all)
         continue
       }
-      const job = this.jobs.create({ name: path.basename(scan), source: 'inbox', description: details.description, tolerance: details.tolerance })
+      const job = this.jobs.create({ name: path.basename(scan), source: 'inbox', description: details.description, tolerance: details.tolerance, ...(cleanWith ? { purpose: 'clean', cleanPreset: cleanWith } : {}) })
       if (details.preset) this.jobs.markPreset?.(job, details.preset)
       try {
         for (const f of all) fs.copyFileSync(f, this.jobs.inputPath(job.id, path.basename(f)))
@@ -249,7 +275,7 @@ export class Inbox {
       }
       // Remembered past a restart too (AUDIT-2026-11-30 J5): it was built, and paid for, again at every start.
       if (stuck.length) this.#remember(stuck)
-      this.log(`Inbox: ${path.basename(scan)} → job ${job.id}${details.preset ? ` (preset ${details.preset})` : ''}${detailsFile ? `, details from ${path.basename(detailsFile)}` : ''}`)
+      this.log(`Inbox: ${path.basename(scan)} → job ${job.id}${cleanWith ? ` (cleaned with ${cleanWith.name})` : ''}${details.preset ? ` (preset ${details.preset})` : ''}${detailsFile ? `, details from ${path.basename(detailsFile)}` : ''}`)
       this.jobs.start(job.id)
       made.push(job.id)
     }
@@ -318,6 +344,12 @@ export class Inbox {
     }
     const d = jobDetails(this.presets() ?? [], { preset: preset ?? undefined, ...given })
     if (d.unknown) this.log(`Inbox: ${path.basename(scan)} names the preset "${d.unknown}", which is not in Settings: its other details are used.`)
+    // { "clean": "<cleanup preset>" } (or true, for Settings' own): the scan cleaned, not modelled.
+    if (given.clean) {
+      const c = given.clean === true ? cleanDefault(this.cleaning()) : cleanPresetNamed(this.cleaning()?.presets, given.clean)
+      if (c) d.clean = c
+      else this.log(`Inbox: ${path.basename(scan)} names the cleanup preset "${String(given.clean).slice(0, 60)}", which is not in Settings: it is modelled as usual.`)
+    }
     return d
   }
 }

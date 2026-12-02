@@ -7,6 +7,22 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Clean the scan, phase 5: presets and many scans at once (CLEANUP.md K38
+  to K40).**
+  - **Cleanup presets:** Draft (thinned, meshed quickly, for a look),
+    Standard, and Fine detail (a light stray filter, the dots cut close, a
+    fine mesh), beside Tidy it up; Make the mesh follows the one chosen.
+    Engineer keeps a list as a preset of your own, for a scanner.
+  - **Clean it with:** by the drop, each scan is cleaned and meshed as it
+    comes in, several at once. The choice is remembered for each scanner
+    calibration.
+  - **The inbox:** scans saved into its `Clean` folder are cleaned, not
+    modelled; `Clean/<preset>` uses that preset; a details file can say
+    `{ "clean": "Draft" }`.
+  - **The command line:** `scan2cad --clean` and `--clean-with <preset>`,
+    the files beside each scan in `<scan name> clean`.
+  - **The guide:** two topics on cleaning, and the cleanup's keys in Help ›
+    Keyboard. Every text in the ten languages.
 - **Clean the scan, phase 4: the AI model's help (CLEANUP.md K32 to K36).**
   It only ever proposes steps; phases 1 to 3 work without it.
   - **Which is the part?** The model is shown pictures of the scan, drawn by

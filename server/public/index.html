@@ -68,6 +68,14 @@
       <option value="clean">Cleaning the scan, no CAD</option>
     </select></label>
     <p class="dim small purpose-note" id="purpose-note"></p>
+    <!-- Cleaned unattended with a preset (CLEANUP.md K38, K39): each scan dropped, the inbox's Clean folder, the command line. -->
+    <label class="row clean-with" id="next-clean-row" hidden>Clean it with <select id="next-clean">
+      <option value="">Myself, step by step</option>
+      <option value="draft">Draft</option>
+      <option value="standard">Standard cleanup</option>
+      <option value="fine">Fine detail</option>
+    </select></label>
+    <p class="dim small purpose-note" id="next-clean-note" hidden></p>
     <details class="next" id="next-details">
       <summary>Details for the next scan <span class="dim">(optional, helps the model)</span></summary>
       <div class="preset-row">
@@ -310,7 +318,10 @@
               <div id="cl-view-b" class="clean-view" hidden></div>
             </div>
             <aside class="clean-side">
-              <button type="button" id="cl-tidy" class="primary" title="Check the scan, then add the steps it calls for: the base, loose pieces, doubled layers, marker dots, stray points">Tidy it up</button>
+              <div class="row clean-preset">
+                <button type="button" id="cl-tidy" class="primary" title="Check the scan, then add the steps it calls for: the base, loose pieces, doubled layers, marker dots, stray points">Tidy it up</button>
+                <label class="small">Preset <select id="cl-preset" title="How it is tidied and meshed: Draft thins the points for a quick look, Fine detail keeps the most"></select></label>
+              </div>
               <p id="cl-tidy-note" class="dim small" hidden></p>
               <div id="cl-ai" class="clean-ai" hidden>
                 <h3>AI help</h3>
@@ -363,6 +374,9 @@
               <div class="eng clean-lists">
                 <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
                 <div class="row"><input id="cl-list-name" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
+                <div class="row clean-preset-keep"><input id="cl-preset-name" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" maxlength="60" placeholder="Its scanner (optional)"> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh's, kept as a preset for any scan">Keep as a preset</button></div>
+                <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
+                <p id="cl-preset-note" class="dim small" hidden></p>
               </div>
               <a id="cl-save" class="button primary" download hidden>Save the cleaned scan</a>
               <div class="clean-mesh">

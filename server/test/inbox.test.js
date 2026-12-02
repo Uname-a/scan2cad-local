@@ -20,10 +20,10 @@ function fakeJobs(dir) {
     created: [],
     removed: [],
     started: [],
-    create({ name }) {
+    create(spec) {
       const id = `j${this.created.length}`
       fs.mkdirSync(path.join(dir, id, 'input'), { recursive: true })
-      this.created.push({ id, name })
+      this.created.push({ id, ...spec })
       return { id }
     },
     inputPath: (id, n) => path.join(dir, id, 'input', n),
@@ -102,4 +102,44 @@ test('two parts of one name get a results folder each; a part keeps its own for 
   assert.equal(resultsFolder(to, 'bracket', rec('b')), b)
   // Another results folder set in Settings: a folder there.
   assert.equal(resultsFolder(path.join(tmp, 'elsewhere'), 'bracket', rec('a')), path.join(tmp, 'elsewhere', 'bracket'))
+})
+
+test('scans to clean (CLEANUP.md K39): Clean takes Settings’ cleanup preset, Clean/<preset> that one, a details file its own', async () => {
+  const folder = path.join(tmp, 'cleaning')
+  const put = (rel, text = 'solid x\nendsolid x\n') => {
+    fs.mkdirSync(path.dirname(path.join(folder, rel)), { recursive: true })
+    fs.writeFileSync(path.join(folder, rel), text)
+  }
+  put('Clean/a.stl')
+  put('Clean/Fine detail/b.stl')
+  put('Clean/MetroY rough/c.stl')
+  put('Clean/Nobody/d.stl')
+  put('e.stl')
+  put('e.json', JSON.stringify({ clean: 'draft', description: 'a bracket' }))
+  put('f.stl')
+  put('f.json', JSON.stringify({ clean: 'No such' }))
+  const cleaning = { preset: 'MetroY rough', presets: [{ name: 'MetroY rough', strays: 'strong' }], lastFor: [] }
+  const { scansWaiting } = await import('../src/inbox.js')
+  assert.equal(scansWaiting(folder, [], cleaning), 5, 'Clean/Nobody is no preset’s: not watched')
+  const jobs = fakeJobs(path.join(tmp, 'j-clean'))
+  const logs = []
+  const made = await looks(new Inbox({ jobs, folder, log: (m) => logs.push(m), cleaning: () => cleaning }))
+  assert.equal(made.length, 5)
+  const by = Object.fromEntries(jobs.created.map((j) => [j.name, j]))
+  assert.equal(by['a.stl'].purpose, 'clean')
+  assert.equal(by['a.stl'].cleanPreset.name, 'MetroY rough', 'Settings’ cleanup preset')
+  assert.equal(by['a.stl'].cleanPreset.strays, 'strong')
+  assert.equal(by['b.stl'].cleanPreset.name, 'Fine detail')
+  assert.equal(by['c.stl'].cleanPreset.name, 'MetroY rough')
+  assert.equal(by['e.stl'].cleanPreset.name, 'Draft')
+  assert.equal(by['e.stl'].description, 'a bracket')
+  assert.equal(by['f.stl'].purpose, undefined, 'a cleanup preset not there: modelled as usual')
+  assert.ok(logs.some((m) => /names the cleanup preset "No such"/.test(m)))
+  assert.ok(fs.existsSync(path.join(folder, 'Clean', 'Fine detail', 'processed', 'b.stl')), 'moved to its own processed/')
+  assert.ok(fs.existsSync(path.join(folder, 'Clean', 'Nobody', 'd.stl')), 'left where it is')
+  // With no cleanup preset set in Settings, Clean takes Standard.
+  put('Clean/g.stl')
+  const jobs2 = fakeJobs(path.join(tmp, 'j-clean2'))
+  await looks(new Inbox({ jobs: jobs2, folder, cleaning: () => ({ preset: '', presets: [] }) }))
+  assert.equal(jobs2.created.find((j) => j.name === 'g.stl').cleanPreset.name, 'Standard')
 })

@@ -629,18 +629,57 @@ keeps them here. Spend counts against the run's limit.
 - The panel says where the pictures go, and when a model cannot see them.
 - Each call's spend is counted on the part and the month. A paid model is
   refused once the month's limit is reached.
-- A model set up as your own agent sends you to `scan2cad_clean` instead. No product read for
-this plan offers AI cleanup of an already-fused cloud: theirs is all at
-capture, in texture, or for bodies.
+- A model set up as your own agent sends you to `scan2cad_clean` instead.
+
+No product read for this plan offers AI cleanup of an already-fused cloud:
+theirs is all at capture, in texture, or for bodies.
 
 ### Phase 5 · Ease of use
 
 - **K38 · Presets · Both · S · P2.** Draft, Standard, Fine detail, and your
   own, kept per scanner. Asked for on Revopoint's forum.
+  **Done (1 December):**
+  - **What a preset is** (cloud/cleanpresets.js): what to do with what the
+    scan check finds — the base, loose pieces, doubled layers and dots each
+    taken or left, the dots' offset — the stray filter's strength (or the
+    check's), smoothing, thinning to a distance, and the mesh: closed or
+    open, quick or fine, repair, holes filled up to a size.
+  - **Built in:** Draft (medium strays, thinned to 0.4 mm, a quick mesh),
+    Standard (the one click as it was), Fine detail (light strays, dots cut
+    0.3 mm past their edge, a fine mesh, holes filled to 3 mm).
+  - **Beside Tidy it up**, a preset to tidy with; Make the mesh follows it.
+    Engineer keeps the list as a preset of yours ("Keep as a preset"), named
+    for a scanner; what a preset cannot hold (a selection, thinning by a
+    share) is said.
+  - **Per scanner:** the scanner is the drop's scanner calibration; the
+    preset last used with it is offered for it again (Settings
+    `cleaning.lastFor`). Not read from the file: scanners' exports do not
+    say which scanner made them.
 - **K39 · Many at once · Both · M · P2.** The Inbox, `scan2cad --clean`, and
   Select in the window. Revo Scan 6 took batch processing out.
+  **Done (1 December):**
+  - **A preset played unattended:** a cleanup made with a preset checks the
+    scan at its first run and plays the preset's steps, then its mesh (one
+    undo, by the app); after that it is the list's, changed by hand.
+    Several scans in one cleanup wait to be aligned.
+  - **In the window:** "Clean it with" by the drop, when cleaning: each scan
+    dropped or chosen is a cleanup of its own, cleaned as it comes in.
+    "Myself, step by step" keeps the old way.
+  - **The inbox:** a `Clean` folder in it takes scans to clean with Settings'
+    preset (Standard by default); `Clean/<preset name>` with that one; a
+    details file beside a scan can say `{ "clean": "Draft" }`.
+  - **The command line:** `scan2cad --clean` and `--clean-with <preset>`; the
+    files in `<scan name> clean`, the points kept and the mesh's triangles
+    said.
+  - On the plate on its table, played unattended with a points-only preset:
+    the table taken whole, over 95 % of the part kept (test
+    cleanpresets.test.js).
 - **K40 · The guide and the languages · Simple · M · P2.** A guide topic; the
   page in the app's ten languages.
+  **Done (1 December):** two guide topics, "Cleaning a scan, no CAD" and
+  "Many scans at once, and cleanup presets"; Revo Scan's keys as the cleanup
+  has them in Help › Keyboard; every text of the cleanup in the app's ten
+  languages.
 
 ## Parity with Revo Scan 6.4.5
 

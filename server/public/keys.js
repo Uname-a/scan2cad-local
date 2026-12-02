@@ -17,6 +17,24 @@ export const SHORTCUTS = [
   ['F1', mark('the guide')],
 ]
 
+/** The keys of "Clean the scan" (clean/workspace.js, CLEANUP.md K9, K28): Revo Scan's, where they mean the same. */
+export const CLEAN_SHORTCUTS = [
+  ['V', mark('turn the view')],
+  ['M', mark('select with a rectangle')],
+  ['U', mark('select with a lasso')],
+  ['L', mark('select with a polygon (Enter closes it)')],
+  ['B', mark('select with a brush')],
+  ['P', mark('select a piece by a click')],
+  ['C', mark('the cutting plane')],
+  [mark('Delete'), mark('delete what is selected')],
+  [mark('Esc'), mark('clear the selection')],
+  [mark('Ctrl + A'), mark('select everything')],
+  [mark('Ctrl + Shift + I'), mark('invert the selection')],
+  [mark('Ctrl + Shift + T'), mark('select through, or what is seen only')],
+  [mark('Ctrl + Z / Ctrl + Y'), mark('undo or redo a step')],
+  [mark('Arrows, Page Up / Down'), mark('a scan being moved: along X and Y, up and down (Shift ten times, Alt a tenth); Enter keeps it')],
+]
+
 /**
  * What a key pressed asks for, or null: 'open', 'save', 'settings', 'search',
  * 'guide', 'up', 'down', 'first', 'last' or 'delete'. where: typing (in a

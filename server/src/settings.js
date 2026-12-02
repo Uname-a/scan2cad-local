@@ -16,6 +16,7 @@ import { writeFileAtomic } from './atomic.js'
 import { LANGUAGES } from '../public/i18n.js'
 import { DEFAULT_STYLE, styleName } from '../public/navstyles.js'
 import { keptCalibrations } from './calibration.js'
+import { keptLastFor, keptPresets } from './cloud/cleanpresets.js'
 import { KINDS as PRINTER_KINDS, MAX_PRINTERS, cleanAddress, keptPrinters, newPrinterId } from './printers.js'
 
 /** A job's model turns: at most 70, which bounds what one part can cost. */
@@ -87,6 +88,10 @@ export const DEFAULTS = {
   /** Details saved under a name (AUDIT F4), picked for the next scan, or by the inbox (a subfolder of the preset's
    *  name, or a details file naming it): [{ name, material, process, tolerance, description }] (presets.js). */
   presets: [],
+  /** Cleaning a scan (CLEANUP.md K38, cloud/cleanpresets.js): preset, the cleanup preset a scan dropped for cleaning is
+   *  cleaned with unattended ('' for by hand, step by step; a built-in id or one of yours); presets, your own; lastFor,
+   *  the preset last used with each scanner, offered for it again: [{ scanner, preset }]. */
+  cleaning: { preset: '', presets: [], lastFor: [] },
   /** Scanner calibrations (calibration.js), each read off a scan of the printed calibration part, and the one new scans
    *  take unless they say otherwise (its id, '' for none). */
   calibration: { use: '', list: [] },
@@ -177,6 +182,7 @@ const PATTERNS = {
 }
 const LENGTHS = {
   'report.company': 120,
+  'cleaning.preset': 60,
   'updates.feed': 500,
 }
 
@@ -200,6 +206,8 @@ const LISTS = {
     return [...out.values()].slice(-100)
   },
   'calibration.list': keptCalibrations,
+  'cleaning.presets': keptPresets,
+  'cleaning.lastFor': keptLastFor,
   printers: keptPrinters,
   presets: (v) => {
     const seen = new Set()
@@ -542,6 +550,7 @@ export class Settings {
       engine: { consent: d.engine.consent, token: d.engine.token },
       inbox: d.inbox,
       presets: d.presets,
+      cleaning: d.cleaning,
       calibration: d.calibration,
       printers: d.printers,
       report: d.report,

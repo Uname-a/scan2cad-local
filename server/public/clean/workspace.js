@@ -15,9 +15,9 @@ import * as THREE from 'three'
 import { OrbitControls } from '../vendor/three/OrbitControls.js'
 import { STLLoader } from '../vendor/three/STLLoader.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
-import { $, api, esc } from '../app/core.js'
-import { t, tn } from '../i18n.js'
-import { fail } from '../ui.js'
+import { $, api, esc, state } from '../app/core.js'
+import { mark, t, tn } from '../i18n.js'
+import { fail, notify } from '../ui.js'
 import { spanOf } from './attrs.js'
 
 /** How many points the view holds: an even sample of a larger cloud. */
@@ -1369,6 +1369,74 @@ async function checkScan() {
   }
 }
 
+// ---------------------------------------------------------------- presets (CLEANUP.md K38)
+
+/** [id, label, the name the service gives it]: Standard's label is its own text, "Standard" being the app's word for a norm. */
+const PRESETS_BUILT_IN = [
+  ['draft', mark('Draft'), 'Draft'],
+  ['standard', mark('Standard cleanup'), 'Standard'],
+  ['fine', mark('Fine detail'), 'Fine detail'],
+]
+/** The cleanup presets in the list: the built-in ones, then yours (Settings cleaning.presets). */
+function showPresets(pick = null) {
+  const own = state?.settings?.cleaning?.presets ?? []
+  const was = pick ?? $('#cl-preset').value
+  $('#cl-preset').innerHTML = `${PRESETS_BUILT_IN.map(([id, label]) => `<option value="${id}">${esc(t(label))}</option>`).join('')}${own.map((p) => `<option value="${esc(p.name)}">${esc(p.scanner ? `${p.name} (${p.scanner})` : p.name)}</option>`).join('')}`
+  // By its id or name: a built-in one's name as the service gives it, in English.
+  const n = String(was ?? '').toLowerCase()
+  const id = PRESETS_BUILT_IN.find(([, , name]) => name.toLowerCase() === n)?.[0] ?? n
+  const match = [...$('#cl-preset').options].find((o) => o.value.toLowerCase() === id)
+  $('#cl-preset').value = match?.value ?? 'standard'
+  $('#cl-preset-del').hidden = !own.some((p) => p.name === $('#cl-preset').value)
+}
+
+/** The preset a cleanup opens with: the one it came in with, else the one scans dropped for cleaning take, else Standard. */
+const presetOfJob = () => job?.cleanPreset || state?.settings?.cleaning?.preset || 'standard'
+
+/** What the run did with the job's preset, said above the steps. */
+function showPlayed() {
+  const p = view.preset
+  if (!p) return
+  $('#cl-tidy-note').hidden = false
+  $('#cl-tidy-note').textContent = p.played ? [t('Cleaned with {name} as it came in', { name: presetWords(p.name) }), ...(p.found ?? []).map((w) => checkWord(w))].join(' · ') : t('Several scans: align them, then Tidy it up with {name}.', { name: presetWords(p.name) })
+}
+const presetWords = (name) => {
+  const b = PRESETS_BUILT_IN.find(([, , n]) => n === name)
+  return b ? t(b[1]) : name
+}
+
+async function keepPreset() {
+  const name = $('#cl-preset-name').value.trim()
+  if (!name) return notify(t('Give the preset a name.'), { bad: true })
+  try {
+    const r = await post('preset', { name, scanner: $('#cl-preset-scanner').value.trim() })
+    if (state?.settings) state.settings.cleaning = { ...state.settings.cleaning, presets: r.presets }
+    showPresets(r.preset.name)
+    document.dispatchEvent(new Event('clean-presets'))
+    $('#cl-preset-name').value = ''
+    const LEFT = { delete: () => t('selections'), keep: () => t('selections'), simplify: () => t('thinning by a share'), merge: () => t('merging scans') }
+    const left = [...new Set(r.left.map((op) => (op.startsWith('mesh ') ? (MOP_WORDS[op.slice(5)]?.() ?? op) : (LEFT[op]?.() ?? op))))]
+    $('#cl-preset-note').hidden = false
+    $('#cl-preset-note').textContent = left.length ? t('Kept as {name}, but for what a preset cannot hold: {left}.', { name: r.preset.name, left: left.join(', ') }) : t('Kept as {name}.', { name: r.preset.name })
+  } catch (err) {
+    fail(err)
+  }
+}
+
+async function deletePreset() {
+  const name = $('#cl-preset').value
+  const c = state?.settings?.cleaning ?? {}
+  const presets = (c.presets ?? []).filter((p) => p.name !== name)
+  try {
+    await api('/api/settings', { method: 'POST', body: JSON.stringify({ cleaning: { presets } }) })
+    if (state?.settings) state.settings.cleaning = { ...c, presets }
+    showPresets('standard')
+    document.dispatchEvent(new Event('clean-presets'))
+  } catch (err) {
+    fail(err)
+  }
+}
+
 async function tidy() {
   $('#cl-tidy').disabled = true
   $('#cl-tidy-note').hidden = false
@@ -1376,7 +1444,7 @@ async function tidy() {
   try {
     let check = null
     await changed(
-      post('tidy').then((v) => {
+      post('tidy', { preset: $('#cl-preset').value }).then((v) => {
         check = v.check
         return v
       }),
@@ -1553,10 +1621,23 @@ function showWhat() {
 const meshPost = (body) => changed(post('mesh', body))
 const addMeshStep = (op, params) => changed(post('meshsteps', { op, params }))
 
+/** How the preset chosen makes the mesh: { method, quality }. */
+function presetMesh() {
+  const v = $('#cl-preset').value
+  const own = (state?.settings?.cleaning?.presets ?? []).find((p) => p.name === v)
+  return own ? { method: own.method, quality: own.quality } : { method: 'closed', quality: v === 'fine' ? 'fine' : 'quick' }
+}
+
 function makeMesh() {
   const v = view.mesh
+  // Simple's first mesh as the preset makes it; Engineer's as chosen, and a mesh made already as it was made.
+  if (!v.current && document.body.dataset.level !== 'engineer') {
+    const m = presetMesh()
+    $('#cl-mesh-method').value = m.method
+    $('#cl-mesh-quality').value = m.quality
+  }
   if (v.current && !v.stale && JSON.stringify(v.steps) === JSON.stringify(view.mesh.steps) && v.method === $('#cl-mesh-method').value && v.quality === $('#cl-mesh-quality').value) return changed(post('remesh'))
-  return meshPost({ wanted: true, method: $('#cl-mesh-method').value, quality: $('#cl-mesh-quality').value, defaults: true })
+  return meshPost({ wanted: true, method: $('#cl-mesh-method').value, quality: $('#cl-mesh-quality').value, defaults: true, preset: $('#cl-preset').value })
 }
 
 function stopMeshEditing() {
@@ -1701,6 +1782,11 @@ function init() {
   }
   $('#cl-op-cancel').onclick = stopEditing
   $('#cl-tidy').onclick = tidy
+  $('#cl-preset').onchange = () => {
+    $('#cl-preset-del').hidden = !(state?.settings?.cleaning?.presets ?? []).some((p) => p.name === $('#cl-preset').value)
+  }
+  $('#cl-preset-keep').onclick = keepPreset
+  $('#cl-preset-del').onclick = deletePreset
   $('#cl-find-pieces').onclick = () => {
     $('#cl-colour').value = 'piece'
     colourBy = 'piece'
@@ -1916,6 +2002,10 @@ export async function showClean(j) {
     proposal = null
     gaps = null
     $('#cl-ai-out').innerHTML = ''
+    $('#cl-tidy-note').hidden = true
+    $('#cl-preset-note').hidden = true
+    showPresets(presetOfJob())
+    showPlayed()
     showAi()
     stopMove()
     showProposal()

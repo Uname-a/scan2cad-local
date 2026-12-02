@@ -74,7 +74,11 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     - Ask in words, a second look at doubtful places, an assistant that
       cleans step by step; your own agent's `scan2cad_clean`.
     - Off by one switch; the page says where the pictures go.
-  - Ease of use (phase 5) is next.
+  - Phase 5, ease of use:
+    - Cleanup presets (Draft, Standard, Fine detail, your own per scanner).
+    - Many at once: "Clean it with" by the drop, the inbox's Clean folder,
+      `scan2cad --clean`.
+    - The guide's topics and the cleanup's keys in Help › Keyboard.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment

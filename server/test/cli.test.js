@@ -148,3 +148,56 @@ test('a preset, the built-in route alone, and JSON lines for scripts', async () 
   assert.equal(parseArgs(['a.stl']).route, 'app')
   assert.throws(() => parseArgs(['a.stl', '--route', 'cloud']), /--route takes app or builtin/)
 })
+
+test('--clean: each scan cleaned with the cleanup preset Settings choose, its files beside it in "<scan> clean"', async () => {
+  const { parseArgs } = await import('../bin/scan2cad.mjs')
+  assert.deepEqual([parseArgs(['a.stl', '--clean']).clean, parseArgs(['a.stl', '--clean']).cleanWith], [true, null])
+  assert.deepEqual([parseArgs(['a.stl', '--clean-with', 'fine']).clean, parseArgs(['a.stl', '--clean-with', 'fine']).cleanWith], [true, 'fine'])
+  const dir = scratch()
+  const scan = path.join(dir, 'bracket.ply')
+  fs.writeFileSync(scan, 'ply\nformat ascii 1.0\nelement vertex 0\nend_header\n')
+  const asked = []
+  const server = http.createServer((req, res) => {
+    const p = new URL(req.url, 'http://x').pathname
+    const send = (b, type = 'application/json') => {
+      res.writeHead(200, { 'content-type': type })
+      res.end(type === 'application/json' ? JSON.stringify(b) : b)
+    }
+    // No engine consent: cleaning reads nothing to an AI model.
+    if (p === '/api/state') return send({ settings: { engine: { consent: false }, cleaning: { preset: 'fine', presets: [{ name: 'Mine' }] } } })
+    if (p === '/api/jobs') {
+      let body = ''
+      req.on('data', (c) => (body += c))
+      return req.on('end', () => {
+        asked.push(JSON.parse(body))
+        send({ id: 'c1' })
+      })
+    }
+    if (p.includes('/files/')) return req.resume().on('end', () => send({ ok: true }))
+    if (p.endsWith('/start')) return send({ ok: true })
+    if (p === '/api/jobs/c1') return send({ job: { id: 'c1', status: 'done', result: { clean: { points: 1000, kept: 800, steps: 4, mesh: { triangles: 1500 } } } }, result: null, files: [{ name: 'bracket.ply_clean.ply' }, { name: 'bracket.ply_mesh.stl' }] })
+    if (p.startsWith('/api/jobs/c1/out/')) return send(Buffer.from('data'), 'application/octet-stream')
+    res.writeHead(404)
+    res.end()
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  fs.writeFileSync(path.join(dir, 'control.json'), JSON.stringify({ url: `http://127.0.0.1:${server.address().port}/`, token: 't' }))
+  try {
+    const { result, out } = await withEnv({ SCANLOCAL_USER_DATA: dir }, () => quietly(() => main([scan, '--clean'])))
+    assert.equal(result, 0, out.join('\n'))
+    assert.equal(asked[0].purpose, 'clean')
+    assert.equal(asked[0].cleanPreset, 'Fine detail', 'Settings’ cleanup preset')
+    assert.ok(fs.existsSync(path.join(dir, 'bracket clean', 'bracket.ply_clean.ply')))
+    assert.ok(out.some((l) => /bracket\.ply: cleaned — 800 of 1,000 points kept, a mesh of 1,500 triangles/.test(l)), out.join('\n'))
+    assert.ok(out.some((l) => /All 1 cleaned/.test(l)))
+    const mine = await withEnv({ SCANLOCAL_USER_DATA: dir }, () => quietly(() => main([scan, '--clean-with', 'mine', '--quiet'])))
+    assert.equal(mine.result, 0)
+    assert.equal(asked[1].cleanPreset, 'Mine')
+    const none = await withEnv({ SCANLOCAL_USER_DATA: dir }, () => quietly(() => main([scan, '--clean-with', 'Shiny'])))
+    assert.equal(none.result, 2)
+    assert.ok(none.out.some((l) => /no cleanup preset named "Shiny": draft, standard, fine, or Mine/.test(l)), none.out.join('\n'))
+    assert.equal(asked.length, 2, 'nothing sent for an unknown preset')
+  } finally {
+    server.close()
+  }
+})

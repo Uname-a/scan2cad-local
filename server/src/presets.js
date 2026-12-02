@@ -65,6 +65,8 @@ export function readDetailsFile(file) {
   if (d === null || typeof d !== 'object' || Array.isArray(d)) return { error: 'not an object of details' }
   const out = {}
   for (const k of ['preset', 'material', 'process', 'description']) if (typeof d[k] === 'string') out[k] = d[k]
+  // To clean, not model (CLEANUP.md K39): a cleanup preset's name, or true for Settings' own.
+  if ((typeof d.clean === 'string' && d.clean.trim()) || d.clean === true) out.clean = d.clean
   if (typeof d.tolerance === 'number' || (typeof d.tolerance === 'string' && d.tolerance.trim())) out.tolerance = Number(d.tolerance)
   return out
 }

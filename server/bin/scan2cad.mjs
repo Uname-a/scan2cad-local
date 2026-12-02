@@ -8,13 +8,14 @@
 //   scan2cad <scan | folder | pattern> ... [--out <folder>] [--tolerance <mm>]
 //            [--units mm|cm|in] [--broken whole|piece] [--description <text>]
 //            [--scanner-coordinates | --squared] [--no-wait] [--quiet]
+//   scan2cad --clean [--clean-with <preset>] <scan | folder | pattern> ... [--out <folder>]
 //   scan2cad diagnostics [<job id>] [--out <file>] [--no-pictures]
 //   scan2cad queue [pause | resume | at <HH:MM> | move <job id> up|down|top|bottom|<n>]
 //   scan2cad pause <job id> | resume <job id>
 //   scan2cad cleanup [--days <n>] [--with <kinds>] [--without <kinds>] [--dry-run]
 //
 // Each scan's files land in <out>/<scan name>/, by default a folder beside the
-// scan named "<scan name> CAD", or "… (2)" and on when that one holds files already. Exit code 0 when every scan came out as a part,
+// scan named "<scan name> CAD" ("<scan name> clean" with --clean), or "… (2)" and on when that one holds files already. Exit code 0 when every scan came out as a part,
 // 1 when one did not, 2 when nothing could run.
 
 import fs from 'node:fs'
@@ -50,6 +51,13 @@ const HELP = `scan2cad — scans to CAD through Scan2CAD Local
                         where they share surface and merged before modelling
   --preset <name>       a preset's details (material, process, tolerance, its
                         description), as saved in the app
+  --clean               clean each scan, nothing modelled: the table, loose
+                        bits, doubled layers, marker dots and stray points
+                        taken, then a mesh made and mended, as the app's
+                        cleanup preset says (Standard unless Settings choose
+                        another); the files go to "<scan name> clean"
+  --clean-with <name>   clean with this cleanup preset: draft, standard,
+                        fine, or one of your own (implies --clean)
   --route app|builtin   how the part is built: the app's AI model as set up
                         (app, the default), or the built-in route alone, no AI
                         model and nothing spent (builtin)
@@ -89,7 +97,7 @@ note first. When it is not running it is started without a window, and closed
 again when the scans are done.`
 
 export function parseArgs(argv) {
-  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', scanFrame: null, pieces: false, preset: null, route: 'app', json: false, wait: true, quiet: false, help: false }
+  const o = { inputs: [], out: null, tolerance: null, units: null, broken: null, description: '', scanFrame: null, pieces: false, preset: null, clean: false, cleanWith: null, route: 'app', json: false, wait: true, quiet: false, help: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const val = () => {
@@ -114,6 +122,11 @@ export function parseArgs(argv) {
     else if (a === '--squared') o.scanFrame = false
     else if (a === '--pieces') o.pieces = true
     else if (a === '--preset') o.preset = val()
+    else if (a === '--clean') o.clean = true
+    else if (a === '--clean-with') {
+      o.cleanWith = val()
+      o.clean = true
+    }
     else if (a === '--route') {
       o.route = val()
       if (!['app', 'builtin'].includes(o.route)) throw new Error('--route takes app or builtin')
@@ -554,7 +567,8 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
   const queued = []
   try {
     const state = await api.get('/api/state')
-    if (!state.settings?.engine?.consent) {
+    // Cleaning reads nothing to an AI model: the engine's note is for modelling.
+    if (!o.clean && !state.settings?.engine?.consent) {
       console.error('scan2cad: open Scan2CAD Local once and accept the engine\'s note (what the AI model reads goes to the model you chose), then run this again.')
       return 2
     }
@@ -562,18 +576,31 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       console.error(`scan2cad: no preset named "${o.preset}" in the app${state.settings?.presets?.length ? `: it has ${state.settings.presets.map((p) => p.name).join(', ')}` : ''}.`)
       return 2
     }
+    // Cleaning (CLEANUP.md K39): the preset named, else the one Settings choose, else Standard; refused here when the app
+    // has none of that name, before any scan is sent.
+    let cleanPreset = null
+    if (o.clean) {
+      const builtIn = { draft: 'Draft', standard: 'Standard', fine: 'Fine detail', 'fine detail': 'Fine detail' }
+      const own = state.settings?.cleaning?.presets ?? []
+      const want = (o.cleanWith ?? state.settings?.cleaning?.preset) || 'standard'
+      cleanPreset = builtIn[want.trim().toLowerCase()] ?? own.find((p) => p.name.toLowerCase() === want.trim().toLowerCase())?.name ?? null
+      if (!cleanPreset) {
+        console.error(`scan2cad: no cleanup preset named "${want}": draft, standard, fine${own.length ? `, or ${own.map((p) => p.name).join(', ')}` : ''}.`)
+        return 2
+      }
+    }
     // Every scan queued first: the app runs them one after another while this waits.
     const jobs = []
     // Pieces of one part: one job holding every scan given, merged in the app (server pieces.js).
     const pieces = o.pieces && scans.length > 1
     for (const scan of pieces ? scans.slice(0, 1) : scans) {
       const name = pieces ? `${path.basename(scan)} and ${scans.length - 1} more piece${scans.length === 2 ? '' : 's'}` : path.basename(scan)
-      const job = await api.post('/api/jobs', { name, description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame, pieces, ...(o.preset ? { preset: o.preset } : {}), ...(o.route === 'builtin' ? { route: 'builtin' } : {}) })
+      const job = await api.post('/api/jobs', { name, description: o.description, tolerance: o.tolerance, units: o.units, broken: o.broken, scanFrame: o.scanFrame, pieces, ...(o.preset ? { preset: o.preset } : {}), ...(o.route === 'builtin' ? { route: 'builtin' } : {}), ...(o.clean ? { purpose: 'clean', cleanPreset } : {}) })
       queued.push(job.id)
       for (const f of (pieces ? scans : [scan]).flatMap((one) => filesOf(one))) await api.putFile(`/api/jobs/${job.id}/files/${encodeURIComponent(path.basename(f))}`, f)
       await api.post(`/api/jobs/${job.id}/start`)
       jobs.push({ scan, id: job.id, last: '', t0: Date.now() })
-      say(`Queued ${path.basename(scan)}`)
+      say(`Queued ${path.basename(scan)}${o.clean ? ` to clean (${cleanPreset})` : ''}`)
     }
     if (!o.wait) {
       say(`${jobs.length} scan${jobs.length === 1 ? '' : 's'} queued in Scan2CAD Local.`)
@@ -587,7 +614,7 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
         const st = s.job?.status
         if (st !== j.last && st === 'running') {
           j.t0 = Date.now()
-          say(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: modelling…`)
+          say(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${o.clean ? 'cleaning' : 'modelling'}…`)
         }
         j.last = st
         if (DONE.has(st)) break
@@ -595,22 +622,25 @@ export async function main(argv = process.argv.slice(2), { stop = new AbortContr
       }
       const r = s.result ?? {}
       const st = s.job.status
-      const ok = ['done', 'target_reached', 'not_done', 'changed'].includes(st) && s.files?.some((f) => /\.step$/i.test(f.name))
+      // A cleanup came out when its cleaned points are there; a part, when its STEP is.
+      const ok = ['done', 'target_reached', 'not_done', 'changed'].includes(st) && s.files?.some((f) => (o.clean ? /_clean\.ply$/i : /\.step$/i).test(f.name))
       const base = path.basename(j.scan, path.extname(j.scan))
       // A folder that holds nothing yet: another scan's files, or an earlier run's, are left as they are (freeFolder).
-      const dest = s.files?.length ? freeFolder(o.out ? path.join(path.resolve(o.out), base) : path.join(path.dirname(j.scan), `${base} CAD`)) : null
+      const dest = s.files?.length ? freeFolder(o.out ? path.join(path.resolve(o.out), base) : path.join(path.dirname(j.scan), `${base} ${o.clean ? 'clean' : 'CAD'}`)) : null
       if (s.files?.length) {
         fs.mkdirSync(dest, { recursive: true })
         for (const f of s.files) fs.writeFileSync(path.join(dest, f.name), await api.get(`/api/jobs/${j.id}/out/${encodeURIComponent(f.name)}`))
       }
-      const score = r.review?.withinT != null ? ` — ${r.review.withinT} % within ±${r.tolerance?.T} mm` : ''
+      const c = r.clean ?? s.job?.result?.clean
+      const score = c ? ` — ${c.kept.toLocaleString('en')} of ${c.points.toLocaleString('en')} points kept${c.mesh ? `, a mesh of ${(c.mesh.triangles ?? 0).toLocaleString('en')} triangles` : ''}` : r.review?.withinT != null ? ` — ${r.review.withinT} % within ±${r.tolerance?.T} mm` : ''
       const why = st === 'failed' ? `: ${s.job.error ?? 'see its log in the app'}` : ''
       const seconds = r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000
-      if (o.json) console.log(JSON.stringify({ scan: j.scan, job: j.id, status: st, withinT: r.review?.withinT ?? null, tolerance: r.tolerance?.T ?? null, route: r.route ?? null, seconds: Math.round(seconds), error: st === 'failed' ? (s.job.error ?? null) : null, folder: s.files?.length ? dest : null, files: (s.files ?? []).map((f) => f.name) }))
-      else console.log(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${WORDS[st] ?? st}${score}${why} (${clock(r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000)})${s.files?.length ? ` → ${dest}` : ''}`)
+      if (o.json) console.log(JSON.stringify({ scan: j.scan, job: j.id, status: st, ...(c ? { kept: c.kept, points: c.points, triangles: c.mesh?.triangles ?? null } : {}), withinT: r.review?.withinT ?? null, tolerance: r.tolerance?.T ?? null, route: r.route ?? null, seconds: Math.round(seconds), error: st === 'failed' ? (s.job.error ?? null) : null, folder: s.files?.length ? dest : null, files: (s.files ?? []).map((f) => f.name) }))
+      else console.log(`[${k + 1}/${jobs.length}] ${path.basename(j.scan)}: ${o.clean && st === 'done' ? 'cleaned' : (WORDS[st] ?? st)}${score}${why} (${clock(r.started && r.finished ? (Date.parse(r.finished) - Date.parse(r.started)) / 1000 : (Date.now() - j.t0) / 1000)})${s.files?.length ? ` → ${dest}` : ''}`)
       if (!ok) failed++
     }
-    say(failed ? `${jobs.length - failed} of ${jobs.length} came out as parts.` : `All ${jobs.length} came out as parts.`)
+    const as = o.clean ? 'cleaned' : 'came out as parts'
+    say(failed ? `${jobs.length - failed} of ${jobs.length} ${as}.` : `All ${jobs.length} ${as}.`)
     return failed ? 1 : 0
   } catch (err) {
     if (signal.aborted) {

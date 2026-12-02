@@ -14,6 +14,7 @@ import { PROVIDERS } from '../providers.js'
 import { apart } from './work.js'
 import { buildMesh } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
+import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
 const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.formats, m.cloudFormats, m.wanted, m.steps])
@@ -36,6 +37,22 @@ const stamp = (file) => {
 
 /** The settings, whether ctx holds the store or the values. */
 const settingsOf = (ctx) => (typeof ctx.settings?.get === 'function' ? ctx.settings.get() : ctx.settings) ?? {}
+
+/**
+ * A preset's steps added to a cleanup's lists (CLEANUP.md K38): the cloud's from what the check found, the mesh's
+ * settings and steps where it wants a mesh — all made by the app, one undo. Returns the state, not yet played.
+ */
+export function withPreset(state, check, preset, holeMm = 8) {
+  let next = state
+  for (const { op, params } of stepsFor(check, preset)) next = { ...addStep(next, { op, params, by: 'app' }).state, undo: next.undo }
+  const m = meshFor(preset, holeMm)
+  if (m.settings.wanted) {
+    next = meshSettings(next, m.settings)
+    // The mesh's own steps only where it has none: those already there were chosen.
+    if (!next.mesh.steps.length) for (const st of m.steps) next = { ...addStep(next, { ...st, by: 'app', list: 'mesh' }).state, undo: next.undo }
+  }
+  return { ...next, undo: [...state.undo, snapshot(state)].slice(-MAX_UNDO), redo: [] }
+}
 
 /**
  * The queue's run of a clean job: its scans read (again only where a file changed or was added), the list of steps
@@ -69,6 +86,25 @@ export async function runClean(spec, ctx) {
   if (!same || !resultIsFor(dir, state) || !fs.existsSync(out)) {
     stage('steps', 40)
     state.current = await apart('replay', { jobDir: dir, state, ply: out }, { log, signal })
+  }
+  // Cleaned unattended (CLEANUP.md K38: the inbox, the command line, several dropped at once): the job's preset played
+  // once, at its first run; changed after by hand, it is not played again.
+  if (spec.cleanPreset && !state.preset) {
+    const p = spec.cleanPreset
+    if (state.scans.length > 1) {
+      log(`Several scans: the preset ${p.name} is not played until they are aligned. Align them, then Tidy it up.`)
+      state.preset = { name: p.name, at: new Date().toISOString(), played: false, why: 'several scans' }
+    } else {
+      stage('tidy', 55)
+      writeState(dir, state)
+      const check = await apart('check', { jobDir: dir }, { signal })
+      const holeMm = Number(settingsOf(ctx).pipeline?.fillHolesUnderMm) || 8
+      const next = withPreset(state, check, p, holeMm)
+      next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
+      next.preset = { name: p.name, at: new Date().toISOString(), played: true, found: check.words }
+      log(`Cleaned with the preset ${p.name}${check.words.length ? `: ${check.words.join(', ')}` : ''}`)
+      state = next
+    }
   }
   writeState(dir, state)
   const written = [path.basename(out)]
@@ -196,15 +232,46 @@ export class CleanJobs {
    * Doctor's repair, and the holes under the size Settings give filled with tangent patches — a larger opening is
    * listed, never closed without asking.
    */
-  meshSettings(id, { defaults = false, fillHolesMm = 8, ...body } = {}) {
+  meshSettings(id, { defaults = false, fillHolesMm = 8, preset = null, ...body } = {}) {
+    // A preset's mesh (CLEANUP.md K38): its holes' size and its repair, in place of the app's.
+    const p = preset ? this.#preset(preset) : null
     return this.change(id, (s) => {
       let next = meshSettings(s, body)
       if (defaults && !next.mesh.steps.length) {
-        next = addStep(next, { op: 'repair', params: { patch: 'tangent' }, by: 'app', list: 'mesh' }).state
-        next = { ...addStep(next, { op: 'fillHoles', params: { size: fillHolesMm, patch: 'tangent' }, by: 'app', list: 'mesh' }).state, undo: next.undo }
+        const steps = p ? meshFor({ ...p, mesh: true }, fillHolesMm).steps : meshFor(null, fillHolesMm).steps
+        // One undo for them all: the first step's.
+        steps.forEach((st, i) => {
+          const added = addStep(next, { ...st, by: 'app', list: 'mesh' }).state
+          next = i ? { ...added, undo: next.undo } : added
+        })
       }
       return next
     })
+  }
+
+  /** A cleanup preset by name (cleanpresets.js), among the built-in ones and yours; refused when there is none. */
+  #preset(name) {
+    const p = presetNamed(this.jobs.settings?.get?.()?.cleaning?.presets, name)
+    if (!p) throw Object.assign(new Error(`No cleanup preset named "${String(name).slice(0, 60)}".`), { status: 400 })
+    return p
+  }
+
+  /**
+   * The cleanup's list as it stands kept as a preset of yours (CLEANUP.md K38), for this scanner: one of that name
+   * replaced. Returns { preset, left: what a preset cannot hold, presets: yours now }.
+   */
+  async savePreset(id, { name, scanner = '' } = {}) {
+    this.#job(id, { idle: false })
+    const settings = this.jobs.settings
+    if (!settings?.update) throw Object.assign(new Error('Presets are kept in Settings, and there are none here.'), { status: 409 })
+    const { preset, left } = presetFromState(readState(this.#dir(id)), { name, scanner })
+    if (!preset) throw Object.assign(new Error(presetNamed([], name) ? 'That name is a built-in preset’s: give it another.' : 'Give the preset a name.'), { status: 400 })
+    const c = settings.get().cleaning ?? {}
+    const others = (c.presets ?? []).filter((p) => p.name.toLowerCase() !== preset.name.toLowerCase())
+    if (others.length >= MAX_OWN_PRESETS) throw Object.assign(new Error(`At most ${MAX_OWN_PRESETS} presets of your own: delete one first.`), { status: 409 })
+    const presets = keptPresets([...others, preset])
+    await settings.update({ cleaning: { presets, lastFor: rememberFor(c.lastFor, preset.scanner, preset.name) } })
+    return { preset, left, presets }
   }
 
   /**
@@ -437,15 +504,18 @@ export class CleanJobs {
    * One click (CLEANUP.md K14, ahead of K23): the scan checked, and the steps it calls for added together — one change,
    * one undo — made by the app. Returns the cleanup, with check: what the check found.
    */
-  async tidy(id) {
+  async tidy(id, { preset = null } = {}) {
+    // With a preset (CLEANUP.md K38): what the check found, done as the preset says, smoothing and thinning too; its
+    // mesh is left to Make the mesh. Without: the check's steps as they are.
+    const p = preset ? this.#preset(preset) : null
     const check = await this.analyse(id, 'check')
     const view = await this.change(id, (s) => {
       let next = s
-      for (const { op, params } of check.steps) next = { ...addStep(next, { op, params, by: 'app' }).state, undo: next.undo }
+      for (const { op, params } of p ? stepsFor(check, p) : check.steps) next = { ...addStep(next, { op, params, by: 'app' }).state, undo: next.undo }
       // One undo for the lot: the lists as they were before the first.
       return { ...next, undo: [...s.undo, snapshot(s)].slice(-50) }
     })
-    return { ...view, check }
+    return { ...view, check, preset: p?.name ?? null }
   }
 
   /** The first max points of the result (an even sample), or, with box, the first max inside it. */

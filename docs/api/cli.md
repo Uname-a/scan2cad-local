@@ -39,6 +39,8 @@ it.
 | `--squared` | Export on the part's axes instead. With neither, as the app's settings say. |
 | `--pieces` | The scans are pieces of one part (its top and its underside, say): one job, each placed on the largest where they share surface and merged before modelling. |
 | `--preset <name>` | A preset's details (material, process, tolerance, description), as saved in the app. An unknown name is refused, with the presets there are. |
+| `--clean` | Clean each scan, nothing modelled: the table, loose bits, doubled layers, marker dots and stray points taken, then a mesh made and mended, as the app's cleanup preset says (the one Settings choose for scans dropped to clean, else Standard). The files go to `<scan name> clean`. The engine's note need not have been accepted: nothing goes to an AI model. |
+| `--clean-with <preset>` | Clean with this cleanup preset: `draft`, `standard`, `fine`, or one of yours by its name. Implies `--clean`. An unknown name is refused, with the presets there are. |
 | `--route app\|builtin` | `app` (the default): the app's AI model as set up. `builtin`: the built-in route alone, no AI model and nothing spent. |
 | `--json` | One line of JSON per scan, for scripts (below). Nothing else is printed. |
 | `--no-wait` | Queue the scans in the app and return at once. |
@@ -58,6 +60,14 @@ where its files went:
 The outcome words are `met`, `target reached`, `not done`, `changed`,
 `failed` (with why), `cancelled`, `waiting for its axes`, `cut short when the
 app stopped` and `paused`.
+
+With `--clean`, a scan that came out says `cleaned`, with the points kept and
+the mesh's triangles:
+
+```
+[1/1] bracket.ply: cleaned — 41,880 of 52,113 points kept, a mesh of 83,402 triangles (0:38) → D:\scans\bracket clean
+All 1 cleaned.
+```
 
 ### `--json`
 
@@ -79,14 +89,15 @@ One line per scan, as it finishes:
 | `error` | Why it failed, or null. |
 | `folder` | Where its files were copied, or null when it has none. |
 | `files` | Their names. |
+| `kept`, `points`, `triangles` | With `--clean`: the points kept, read and the mesh's triangles (null without one). |
 
 ### Exit codes
 
 | Code | |
 |---|---|
-| 0 | Every scan came out as a part (one of the four statuses with a part, and a STEP). With `--no-wait`: all were queued. |
+| 0 | Every scan came out as a part (one of the four statuses with a part, and a STEP), or with `--clean` was cleaned (its cleaned points written). With `--no-wait`: all were queued. |
 | 1 | At least one did not. |
-| 2 | Nothing could run: a bad option, no scans found, the app not reachable or the engine's note not accepted, an unknown preset. |
+| 2 | Nothing could run: a bad option, no scans found, the app not reachable or the engine's note not accepted, an unknown preset or cleanup preset. |
 | 130 | Stopped with Ctrl+C (or Ctrl+Break, or the console closing). An app `scan2cad` started is closed, its scans kept to pick up in the app; in an app already running they run on. |
 
 ## The queue

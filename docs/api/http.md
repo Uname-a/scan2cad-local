@@ -106,6 +106,7 @@ is the job's summary.
 | `route` | `"builtin"` | The built-in route alone: no AI model, nothing spent, whatever Settings say. |
 | `purpose` | `cad` \| `print` \| `inspect` \| `sheet` \| `clean` | What the part is for: the files it leads with, and a cut outline for sheet. `clean`: the scan cleaned, nothing modelled ([a cleanup](#a-cleanup)). |
 | `calibration` | string | A scanner calibration's id, or `"none"`. Left out: the one Settings use for new scans. |
+| `cleanPreset` | string | With `purpose: "clean"`: a cleanup preset (`draft`, `standard`, `fine`, or one of yours by its name, Settings `cleaning.presets`). Its first run checks the scan and plays the preset's steps, then makes its mesh: the scan cleaned unattended. One with several scans waits until they are aligned. An unknown name is refused (400). |
 | `preset`, `material`, `process` | string | A preset's details, with a material and process over it (`presets.js`): they give the description and, unless `tolerance` is given, the tolerance. |
 
 ### `PUT /api/jobs/{id}/files/{name}`
@@ -390,7 +391,7 @@ dots, colours, raw, words, steps }`, `steps` the ones `…/clean/tidy` adds.
 ### `POST /api/jobs/{id}/clean/mesh`
 
 How the mesh is made and written: `{ method, quality, formats, cloudFormats,
-wanted, defaults }`, each left out kept as it is.
+wanted, defaults, preset }`, each left out kept as it is.
 
 | Field | | |
 |---|---|---|
@@ -400,6 +401,7 @@ wanted, defaults }`, each left out kept as it is.
 | `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd` | The cloud's files; PLY always. |
 | `wanted` | boolean | Make the mesh. |
 | `defaults` | true | A mesh with no steps gets the app's: Mesh Doctor's repair, and the holes under Settings' size filled with tangent patches. |
+| `preset` | string | With `defaults`: the cleanup preset's repair and hole size in place of the app's. |
 
 Where a mesh is wanted and any of these, or the mesh's steps, change, the job
 runs again in the queue: its scans and the cloud's steps as they are, the mesh
@@ -506,7 +508,20 @@ overlap, gap }] }`, `overlap` a scan's share within `gate` of the others.
 ### `POST /api/jobs/{id}/clean/tidy`
 
 The scan checked and the steps it calls for added together, by the app: one
-change, one undo. Answer: the cleanup, with `check`.
+change, one undo. With `{ preset }`, a cleanup preset (as for `cleanPreset`
+above), what the check found is done as the preset says: what it switches
+off left, the stray points at its strength, its smoothing and thinning added
+last. Answer: the cleanup, with `check` and `preset` (its name, or null).
+
+### `POST /api/jobs/{id}/clean/preset`
+
+The list as it stands kept as a cleanup preset of yours: `{ name, scanner? }`.
+Each kind of step the list has, with its numbers, and the mesh's settings,
+repair and hole size. A preset of that name is replaced; a built-in preset's
+name is refused. Kept in Settings `cleaning.presets` (30 at most), and
+remembered as the scanner's in `cleaning.lastFor`. Answer: `{ preset, left,
+presets }`, `left` the steps a preset cannot hold (a selection, thinning by
+a share, a mesh step other than repair and fill).
 
 ### `PATCH /api/jobs/{id}/clean/scans/{k}`
 

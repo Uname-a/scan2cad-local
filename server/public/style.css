@@ -790,6 +790,13 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 /* The AI model's help (CLEANUP.md phase 4): its actions, what it proposes, a picture to answer by. */
 .clean-ai, .clean-ai-acts, .clean-ai-out { display: grid; gap: 6px; }
 .clean-ai .row { flex-wrap: wrap; }
+/* Tidy it up and its preset (CLEANUP.md K38): one line, the button kept whole; the preset's name and choice side by side. */
+.clean-preset { flex-wrap: wrap; align-items: center; gap: 6px; }
+.clean-preset > button { white-space: nowrap; }
+.clean-preset label { display: inline-flex; align-items: center; gap: 4px; margin: 0; min-width: 0; }
+.clean-preset-keep { flex-wrap: wrap; gap: 4px; }
+.clean-preset-keep input { flex: 1 1 8em; min-width: 0; }
+.clean-with select { max-width: 100%; }
 .clean-ai input[type=text], #cl-ai-text { flex: 1 1 10em; min-width: 0; }
 .clean-ai-out img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
 .clean-ai-out table { width: 100%; border-collapse: collapse; font-size: 0.85em; }

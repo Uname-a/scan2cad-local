@@ -143,7 +143,10 @@ over its defaults.
 
 **Inbox:** anything saved into `Documents/Scan2CAD/Inbox` is processed by
 itself. Point Revo Scan's export folder there. An OBJ with its MTL and
-textures counts as one scan.
+textures counts as one scan. Scans saved into a folder named `Clean` inside
+it are cleaned instead of modelled, with the cleanup preset Settings choose
+(Standard by default), and those in `Clean/Fine detail` (any preset's name)
+with that preset. `scan2cad --clean` does the same from the command line.
 
 **Sections:** under the 3D view, the part cut across X, Y or Z (a quarter,
 the middle, three quarters of the way): its outline over the scan cut at the

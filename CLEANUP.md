@@ -234,7 +234,13 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   lies under it. Also a plane from three picked points, and walls and
   background by distance. Each cluster is scored as part, base, loose, fixture
   or unknown, with a confidence; K33 builds on the score.
-  **Done (1 December), but for walls and background:**
+  **Done (1 December):**
+  - **Walls and background** (`far`, "Remove what is far from the part"):
+    every point further than a distance (10 mm by default) from the part —
+    the largest piece, or the piece a point names — goes; the part and what
+    comes within the distance stay. Measured to the part thinned to a
+    quarter of the distance. A wall 40 mm behind the plate: all of it taken,
+    none of the plate, a block 3–6 mm beside it kept.
   - `base` (clusters.js findBase): RANSAC on an even sample, three flats in
     turn. The base is the one with everything else on one side, running out
     past it on three sides by 2 mm or 3 %.
@@ -290,12 +296,12 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
 - **K12 · Simplify · Both · S · P1.** Uniform, to a point distance, a ratio or
   a count; or geometric, which keeps points at edges and curves (Revo's two
   methods, 40 % by default there).
-  **Done (1 December), but for a count:**
+  **Done (1 December):**
   - `simplify` (filters.js): one point a cell, the first in the cloud's
     order, so the result stays an even sample. Geometric halves the cell
     where the surface bends.
-  - A share removed is met within 1 % by searching the cell; a point
-    distance is used as given.
+  - A share removed, or a count of points kept, is met within 1 % by
+    searching the cell; a point distance is used as given.
 - **K13 · Marker dots on the cloud · Both · M · P1, a must.**
   - Found three ways, any that apply: by colour or intensity (the bright disc
     in its dark ring), by shape (a flat disc proud of the surface round it,
@@ -312,8 +318,11 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     left, holes left, and markers coming back after a re-mesh.
   - Dots on the table or fixture, not on the part, go with K7 and K8 and punch
     no holes in the part.
-  **Done (1 December), but for intensity:**
+  **Done (1 December):**
   - Built in dots.js.
+  - **By intensity,** where a scan has no colour: the intensity stretched
+    from its 1st to its 99th percentile is the brightness, so any scanner's
+    range reads the same. On the test plate, every dot found by it.
   - **By shape:** the mesh's own finder (markers.js), looking for a
     sticker's inner and outer size, since the sticker stands proud to its
     rim. It runs on an even thinning of about 8 points a mm².
@@ -346,8 +355,10 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     scan is raw. Its words are shown.
   - The steps it calls for (base, isolate, overlap, markers, strays light)
     are what Simple's **Tidy it up** adds, all in one undo.
-  - Raw against processed only sets the strays' strength so far. "Too
-    noisy to fix" is not said yet.
+  - Raw against processed sets the strays' strength: medium on a raw scan
+    (or a noisy one), light on one already processed.
+  - **Too noisy to fix** is said where the scatter passes ±0.1 mm, with what
+    to do (closer, slower, spray); the steps are still offered.
   - On the 257,850-point plate: check 5 s; Tidy took the table, 180 speck
     points, the 2,133-point doubled layer and 6 dots, leaving 49,570.
   - On 2,155,110 points: read 3 s, check 19 s, Tidy 49 s (overlap 12 s,
@@ -596,13 +607,13 @@ out, and only ever proposes lines in the list of steps.
 - **K34 · Ask in words · Both · M · P2.** "Take off the clamp on the left",
   "that hole at the top is real, leave it open", "smooth only the flat face".
   Each becomes a line in the list.
-  **Done (1 December), but for "only the flat face":**
+  **Done (1 December):**
   - The model is given the operations and their numbers, the selection
     shapes, the list as it stands, the pieces and the mesh's holes.
   - Its steps are checked as any step is and shown before they are kept;
     those that do not check are said.
-  - The smoothing step has no selection yet, so "smooth only the flat face"
-    is answered that it cannot.
+  - The smoothing step takes a selection ("Only the selection" in the form),
+    so "smooth only the flat face" becomes a smoothing of that place.
 - **K35 · A cleanup assistant, and tools for your own agent · Agent · L · P2.**
   The steps as tools (`cleanup_state`, `cleanup_render`, `cleanup_apply`,
   `cleanup_undo`, `cleanup_finish`) for the app's model, within the turn and
@@ -619,10 +630,15 @@ out, and only ever proposes lines in the list of steps.
   cannot class, dots marked doubtful, a region both smooth and noisy: the
   model sees a close-up and says which it is and why. The answer is shown as
   a suggestion.
-  **Done (1 December), but for smooth-and-noisy regions:**
+  **Done (1 December):**
   - The doubtful dots and the mesh's open rims are numbered on close-ups.
+  - So are patches both smooth and noisy: points scattering off their
+    plane past three times the scan's noise, over an area that is filled
+    (an edge, an outline or a bore's rim is a band round nothing, and is
+    left out).
   - Each answer is a suggestion with its step: a dot added or left, a hole
-    filled or left open.
+    filled or left open, a patch smoothed there only (noise) or left
+    (texture).
 - **K37 · Click to select an object · Engineer · L · P3, a trial.** A local
   segmentation model (Segment Anything 2, Apache licence) on pictures of the
   cloud, its mask carried back onto the points. Tried only if K33 leaves

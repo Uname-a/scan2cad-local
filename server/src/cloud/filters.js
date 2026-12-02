@@ -87,7 +87,7 @@ function voxelKeep(cloud, cell, mask = new Uint8Array(cloud.count), only = null)
  * ground, and half that spacing where the surface bends (edges, rounds, small features). With ratio (0–1: the share
  * to remove) in place of spacing, the spacing is found that removes about that share.
  */
-export function simplifyMask(cloud, { method = 'uniform', spacing = null, ratio = null } = {}) {
+export function simplifyMask(cloud, { method = 'uniform', spacing = null, ratio = null, count = null } = {}) {
   const n = cloud.count
   let bends = null
   if (method === 'geometric') {
@@ -104,8 +104,10 @@ export function simplifyMask(cloud, { method = 'uniform', spacing = null, ratio 
     return voxelKeep(cloud, cell / 2, mask, bends)
   }
   if (spacing > 0) return { mask: keepAt(spacing), spacing }
-  // A share to remove: the cell found by halving the step, from the spacing a surface thinned that much would have.
-  const want = Math.round(n * (1 - Math.min(0.99, Math.max(0, ratio ?? 0.4))))
+  // A count to keep (CLEANUP.md K12), or a share to remove: the cell found by halving the step, from the spacing a
+  // surface thinned that much would have.
+  const want = count > 0 ? Math.min(n, Math.round(count)) : Math.round(n * (1 - Math.min(0.99, Math.max(0, ratio ?? 0.4))))
+  if (want >= n) return { mask: new Uint8Array(n).fill(1), spacing: 0 }
   const base = spacingOf(cloud.positions, n)
   let lo = base * 0.5
   let hi = base / Math.sqrt(Math.max(0.01, want / n)) * 3
@@ -130,7 +132,7 @@ export function simplifyMask(cloud, { method = 'uniform', spacing = null, ratio 
  * strength (0–1), never further than limit (mm); where the surface bends (an edge, a corner) by less, so edges stay
  * sharp. New positions, the rest as they were. Returns { positions, maxMove, medianMove }.
  */
-export function smoothPoints(cloud, { strength = 0.5, limit = 0.05, k = 12, keepEdges = true } = {}) {
+export function smoothPoints(cloud, { strength = 0.5, limit = 0.05, k = 12, keepEdges = true, only = null } = {}) {
   const n = cloud.count
   const P = cloud.positions
   const sp = spacingOf(P, n)
@@ -141,6 +143,8 @@ export function smoothPoints(cloud, { strength = 0.5, limit = 0.05, k = 12, keep
   const moves = new Float32Array(n)
   const fits = localFits(cloud, grid, k)
   for (let i = 0; i < n; i++) {
+    // A selection given: the points outside it stay where they are.
+    if (only && !only[i]) continue
     const m = grid.knn(i, k, idx, d2)
     if (m < 3) continue
     let cx = P[3 * i]

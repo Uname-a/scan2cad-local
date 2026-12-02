@@ -2209,5 +2209,11 @@
   "The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.": "테이블, 떨어진 조각, 마커, 흩어진 점을 없애고 메시로 만듭니다. 여러 개를 한 번에 놓으면 각각 정리합니다.",
   "Turn a scan into a CAD part": "스캔을 CAD 부품으로 만들기",
   "What to do with a scan": "스캔으로 할 일",
-  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "왼쪽 위 '스캔에서 CAD로' 옆의 '스캔 정리'를 고르세요. '정리하기'는 테이블, 떨어진 조각, 겹친 층, 마커, 흩어진 점을 없애고, '메시 만들기'는 남은 것으로 메시를 만들어 고칩니다. 각 단계는 목록의 한 줄입니다. 끄거나, 값을 바꾸거나, 되돌리면 나머지 단계가 다시 실행됩니다. '엔지니어'에는 모든 도구가 있습니다: 선택, 절단면, 메시 전용 단계, 여러 스캔의 정렬과 병합. AI 모델을 설정하면 '어느 것이 부품?'이 부품을 클램프나 테이블과 구별합니다. 정리한 점이나 메시를 저장하거나 '이 부품 모델링'을 고르세요."
+  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "왼쪽 위 '스캔에서 CAD로' 옆의 '스캔 정리'를 고르세요. '정리하기'는 테이블, 떨어진 조각, 겹친 층, 마커, 흩어진 점을 없애고, '메시 만들기'는 남은 것으로 메시를 만들어 고칩니다. 각 단계는 목록의 한 줄입니다. 끄거나, 값을 바꾸거나, 되돌리면 나머지 단계가 다시 실행됩니다. '엔지니어'에는 모든 도구가 있습니다: 선택, 절단면, 메시 전용 단계, 여러 스캔의 정렬과 병합. AI 모델을 설정하면 '어느 것이 부품?'이 부품을 클램프나 테이블과 구별합니다. 정리한 점이나 메시를 저장하거나 '이 부품 모델링'을 고르세요.",
+  "Farther than, mm": "이보다 먼 것(mm)",
+  "Only the selection": "선택 영역만",
+  "Or to a count of points": "또는 점 개수까지",
+  "Remove what is far from the part": "부품에서 먼 것 없애기",
+  "Select where to smooth first.": "먼저 매끄럽게 할 곳을 선택하세요.",
+  "too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.": "노이즈가 너무 커서 고칠 수 없습니다: 흩어짐 {mm} mm는 부품에 요구되는 ±0.1 mm보다 큽니다. 더 가까이, 더 천천히, 또는 스캔 스프레이를 뿌리고 다시 스캔하세요."
 }

@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { drawView, letterOf, picturesOf, sheetOf } from '../src/cloud/pictures.js'
-import { askInWords, checkProposed, lookItems, prepareForAi, runAssistant, secondLook, whichIsPart } from '../src/cloud/aiclean.js'
+import { askInWords, checkProposed, lookItems, prepareForAi, roughPatches, runAssistant, secondLook, whichIsPart } from '../src/cloud/aiclean.js'
 import { readState } from '../src/cloud/clean.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPng } from '../src/thumbnail.js'
@@ -152,6 +152,25 @@ test('a second look: an open hole and its close-up; the answer a suggestion with
   assert.equal(h.step, null)
   const fill = await secondLook({ llm: scripted([call('judge', { items: [{ n, is: 'fill', sure: 0.8 }] })]), look })
   assert.deepEqual(fill.items.find((i) => i.what === 'hole').step, { list: 'mesh', op: 'fillHoles', params: { holes: [1], patch: 'tangent' } })
+})
+
+test('smooth and noisy patches (K36): a rough patch on a flat face found, the edges not; noise smoothed there only', async () => {
+  const clean = rawCloud(diff(box([0, 0, 0], [60, 40, 8]), cyl('z', [20, 20, 0], 4, -1, 9)), { spacing: 0.4, seed: 7, table: null, noise: 0.01 })
+  assert.deepEqual(roughPatches(clean), [], 'edges and the bore are lines, not patches')
+  // A patch 12 mm across on the top face, its points scattered ±0.2 mm.
+  const P = Float32Array.from(clean.positions)
+  let seed = 3
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5
+  for (let i = 0; i < clean.count; i++) if (Math.abs(P[3 * i + 2] - 8) < 0.05 && Math.hypot(P[3 * i] - 45, P[3 * i + 1] - 20) < 6) P[3 * i + 2] += 0.4 * rnd()
+  const rough = roughPatches({ ...clean, positions: P })
+  assert.equal(rough.length, 1, JSON.stringify(rough))
+  assert.ok(Math.hypot(rough[0].at[0] - 45, rough[0].at[1] - 20) < 2 && rough[0].radius > 3 && rough[0].radius < 9, JSON.stringify(rough[0]))
+  const look = { items: [{ what: 'rough', at: rough[0].at, radius: rough[0].radius, half: 8 }], images: [] }
+  const r = await secondLook({ llm: scripted([call('judge', { items: [{ n: 1, is: 'noise', sure: 0.8, why: 'a speckle the scanner left' }] })], { vision: false }), look })
+  assert.deepEqual(r.items[0].step.params.selection, { kind: 'sphere', centre: rough[0].at, radius: rough[0].radius })
+  assert.deepEqual(checkProposed([r.items[0].step]).refused, [], 'a step the list takes')
+  const keep = await secondLook({ llm: scripted([call('judge', { items: [{ n: 1, is: 'texture', sure: 0.7 }] })], { vision: false }), look })
+  assert.equal(keep.items[0].step, null)
 })
 
 test('the assistant: looks, applies, finishes; stopped by its turns or its spend', async () => {

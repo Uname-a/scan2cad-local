@@ -2209,5 +2209,11 @@
   "The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.": "去掉桌面、零散碎块、标记点和离散点，并生成网格。一次拖入多个时，会逐个清理。",
   "Turn a scan into a CAD part": "把扫描变成 CAD 零件",
   "What to do with a scan": "如何处理扫描",
-  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "在左上角“扫描转 CAD”旁选择“清理扫描”。“一键整理”会去掉桌面、零散碎块、重叠层、标记点和离散点；“生成网格”把剩下的部分生成网格并修复。每一步都是列表中的一行：关闭它、修改其数值或撤销它，其余步骤会重新执行。“工程师”拥有全部工具：选择、剖切平面、网格自身的步骤，以及多个扫描的对齐与合并。设置了 AI 模型后，“哪一块是零件？”能把零件与夹具或桌面区分开。保存清理后的点或网格，或选择“为此零件建模”。"
+  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "在左上角“扫描转 CAD”旁选择“清理扫描”。“一键整理”会去掉桌面、零散碎块、重叠层、标记点和离散点；“生成网格”把剩下的部分生成网格并修复。每一步都是列表中的一行：关闭它、修改其数值或撤销它，其余步骤会重新执行。“工程师”拥有全部工具：选择、剖切平面、网格自身的步骤，以及多个扫描的对齐与合并。设置了 AI 模型后，“哪一块是零件？”能把零件与夹具或桌面区分开。保存清理后的点或网格，或选择“为此零件建模”。",
+  "Farther than, mm": "远于（mm）",
+  "Only the selection": "仅选区",
+  "Or to a count of points": "或精简到一定点数",
+  "Remove what is far from the part": "去掉远离零件的部分",
+  "Select where to smooth first.": "请先选择要平滑的位置。",
+  "too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.": "噪声太大，无法修复：离散 {mm} mm，超过零件要求的 ±0.1 mm。请更近、更慢地或喷上扫描喷剂后重新扫描。"
 }

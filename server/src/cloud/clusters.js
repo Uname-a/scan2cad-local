@@ -157,6 +157,53 @@ export function isolationMask(cloud, { gap = null, rate = 15, keep = [], remove 
   return { mask, pieces: comp.sizes.length, gap: g, removed: out.map((o, k) => (o ? k : -1)).filter((k) => k >= 0) }
 }
 
+/**
+ * Walls and background (CLEANUP.md K8): what lies further than `distance` (mm) from the part, taken away. The part is
+ * the largest piece (pieces joined within `gap`, as isolation joins them), or the piece a point in `keep` is on; it
+ * stays whole, and so does whatever comes within `distance` of it (a clamp against it, a speck beside it: other
+ * steps' work). Distances are measured to the part thinned to points a quarter of `distance` apart, so they are true
+ * to that. Returns { mask (1: taken away), part (its points), gap }.
+ */
+export function farMask(cloud, { distance = 10, gap = null, keep = [] } = {}) {
+  const n = cloud.count
+  const P = cloud.positions
+  const sp = spacingOf(P, n)
+  const g = gap > 0 ? gap : Math.max(4 * sp, 0.5)
+  const comp = components(cloud, g)
+  const named = pieceAt(cloud, comp.labels, keep, Math.max(5, 10 * sp)).filter((k) => k >= 0)
+  const part = named.length ? new Set(named) : new Set([0])
+  // The part thinned: one point a cell a quarter of the distance wide.
+  const cell = Math.max(distance / 4, sp)
+  const seen = new Set()
+  const pts = []
+  let partCount = 0
+  for (let i = 0; i < n; i++) {
+    if (!part.has(comp.labels[i])) continue
+    partCount++
+    const key = `${Math.floor(P[3 * i] / cell)},${Math.floor(P[3 * i + 1] / cell)},${Math.floor(P[3 * i + 2] / cell)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    pts.push(P[3 * i], P[3 * i + 1], P[3 * i + 2])
+  }
+  const mask = new Uint8Array(n)
+  if (!pts.length) return { mask, part: 0, gap: g }
+  const thin = Float32Array.from(pts)
+  const grid = new Grid(thin, thin.length / 3, distance)
+  const r2 = distance * distance
+  for (let i = 0; i < n; i++) {
+    if (part.has(comp.labels[i])) continue
+    const x = P[3 * i]
+    const y = P[3 * i + 1]
+    const z = P[3 * i + 2]
+    let near = false
+    grid.near(x, y, z, distance, (j) => {
+      if (!near && (thin[3 * j] - x) ** 2 + (thin[3 * j + 1] - y) ** 2 + (thin[3 * j + 2] - z) ** 2 <= r2) near = true
+    })
+    if (!near) mask[i] = 1
+  }
+  return { mask, part: partCount, gap: g }
+}
+
 // ---------------------------------------------------------------- K8: the base
 
 /** A seeded random source (mulberry32): the same plane found every time the list is played. */

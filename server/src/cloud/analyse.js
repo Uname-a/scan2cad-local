@@ -49,6 +49,9 @@ export function analyseDots(jobDir, { sizes, find } = {}) {
  * colours, raw (a raw scan's signs: doubled layers, uneven spacing), words: [what it says], steps: [{ op, params }] —
  * the steps one click adds }.
  */
+/** Scatter (mm) past which a scan is said to be too noisy to fix: the design spec's ±0.1 mm. */
+export const TOO_NOISY = 0.1
+
 export function checkCloud(jobDir) {
   const whole = readCloud(resultFile(jobDir))
   const c = prefix(whole, 400000)
@@ -96,8 +99,13 @@ export function checkCloud(jobDir) {
     words.push(`${dots.length} marker dot${dots.length === 1 ? '' : 's'}`)
     steps.push({ op: 'markers', params: { sizes: [...new Set(dots.map((d) => d.d))] } })
   }
-  // Stray points last and light: the pieces apart have gone by then, and what is left is single stragglers.
-  steps.push({ op: 'strays', params: { strength: noise > 0.05 ? 'medium' : 'light' } })
+  // Stray points last: the pieces apart have gone by then, and what is left is single stragglers. Light on a scan
+  // already processed; medium on a raw one, whose passes leave more of them, or a noisy one.
+  steps.push({ op: 'strays', params: { strength: raw || noise > 0.05 ? 'medium' : 'light' } })
+  // Too noisy to fix (CLEANUP.md K14): scatter past the ±0.1 mm a part is held to cannot be smoothed away within the
+  // smoothing's limit (half of it). Said, with what to do; the steps are still offered.
+  const tooNoisy = noise > TOO_NOISY
+  if (tooNoisy) words.push(`too noisy to fix: ${noise.toFixed(2)} mm of scatter, more than the ±0.1 mm a part is held to`)
   return {
     points: whole.count,
     sampled: c.count,
@@ -110,6 +118,7 @@ export function checkCloud(jobDir) {
     dots: dots.length,
     colours: Boolean(whole.colors),
     raw,
+    tooNoisy,
     words,
     steps,
   }

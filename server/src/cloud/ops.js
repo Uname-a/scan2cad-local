@@ -10,7 +10,7 @@
 import { checkSelection, countSet, selectionMask } from './select.js'
 import { pick } from './store.js'
 import { STRAY_SIGMA, overlapMask, simplifyMask, smoothPoints, strayPoints } from './filters.js'
-import { baseMask, findBase, isolationMask } from './clusters.js'
+import { baseMask, farMask, findBase, isolationMask } from './clusters.js'
 import { DOT_SIZES, dotAt, findDotsOffBase, takeDots } from './dots.js'
 import { mergeMask } from './merge.js'
 
@@ -145,6 +145,22 @@ export const OPS = {
     },
   },
 
+  // K8: walls and background, far from the part.
+  far: {
+    words: 'Remove what is far from the part',
+    check: (p) => ({
+      distance: num(p?.distance, 0.5, 1000, 10, 'Farther than'),
+      gap: num(p?.gap, 0.01, 50, null, 'Gap'),
+      keep: points(p?.keep, 10, 'The part'),
+      note: noteOf(p),
+    }),
+    apply(cloud, p) {
+      const r = farMask(cloud, p)
+      const { cloud: out, removed } = without(cloud, r.mask)
+      return { cloud: out, did: { removed, part: r.part, gap: r3(r.gap) } }
+    },
+  },
+
   // K10: a surface seen twice, a little apart.
   overlap: {
     words: 'Remove overlapping layers',
@@ -159,9 +175,10 @@ export const OPS = {
   // K11: the scatter evened out, no point moved further than the limit.
   smooth: {
     words: 'Smooth the points',
-    check: (p) => ({ strength: num(p?.strength, 0, 1, 0.5, 'Strength'), limit: num(p?.limit, 0.001, 1, 0.05, 'Moved at most'), keepEdges: p?.keepEdges !== false, note: noteOf(p) }),
+    // Only where a selection holds, when one is given (CLEANUP.md K34: "smooth only the flat face").
+    check: (p) => ({ strength: num(p?.strength, 0, 1, 0.5, 'Strength'), limit: num(p?.limit, 0.001, 1, 0.05, 'Moved at most'), keepEdges: p?.keepEdges !== false, selection: p?.selection ? checkSelection(p.selection) : null, note: noteOf(p) }),
     apply(cloud, p) {
-      const r = smoothPoints(cloud, p)
+      const r = smoothPoints(cloud, { ...p, only: p.selection ? selectionMask(p.selection, cloud) : null })
       return { cloud: { ...cloud, positions: r.positions }, did: { removed: 0, moved: { max: r3(r.maxMove), median: +r.medianMove.toFixed(4) } } }
     },
   },
@@ -172,7 +189,9 @@ export const OPS = {
     check(p) {
       const method = p?.method === 'geometric' ? 'geometric' : 'uniform'
       const spacing = num(p?.spacing, 0.01, 50, null, 'Point distance')
-      return { method, spacing, ratio: spacing ? null : num(p?.ratio, 0, 0.99, 0.4, 'Share removed'), note: noteOf(p) }
+      // A count of points to keep (CLEANUP.md K12), when no distance is given.
+      const count = spacing ? null : num(p?.count, 100, 1e9, null, 'Points to keep')
+      return { method, spacing, count: count === null ? null : Math.round(count), ratio: spacing || count ? null : num(p?.ratio, 0, 0.99, 0.4, 'Share removed'), note: noteOf(p) }
     },
     apply(cloud, p) {
       const r = simplifyMask(cloud, p)

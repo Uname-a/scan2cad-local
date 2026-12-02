@@ -15,7 +15,8 @@
 
 import { readCloud } from './store.js'
 import { resultFile } from './clean.js'
-import { scorePieces } from './clusters.js'
+import { components, scorePieces } from './clusters.js'
+import { eigen3, gridFor, localFits, spacingOf } from './grid.js'
 import { findDotsOffBase } from './dots.js'
 import { OPS, checkStep } from './ops.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
@@ -42,7 +43,8 @@ const OP_SCHEMA = {
   base: 'tolerance (mm), above (mm) — the table it stood on, found by itself',
   overlap: 'distance (mm) — a surface seen twice, a little apart',
   markers: 'sizes: [inner diameters, mm], offset (mm), fill, reject: [centres], add: [{ centre, d }] — marker dots',
-  smooth: 'strength (0–1), limit (mm), keepEdges — the points evened out',
+  smooth: 'strength (0–1), limit (mm), keepEdges, selection (optional: only there) — the points evened out',
+  far: 'distance (mm), keep: [a point on the part] — walls and background further than that from the part',
   simplify: 'method: uniform | geometric, ratio (share removed) or spacing (mm)',
   merge: 'cell (mm) — scans placed on one another, the better seen kept where they overlap',
 }
@@ -57,7 +59,7 @@ const MESH_SCHEMA = {
   mirror: 'plane, offset, mode: whole | symmetric, keep',
   flip: '— every triangle turned over',
 }
-const SELECTIONS = `A selection (for delete and keep) is one of: { kind: "box", min: [x,y,z], max: [x,y,z] }; { kind: "sphere", centre: [x,y,z], radius }; { kind: "plane", point, normal } (the side the normal points to); { kind: "piece", point } (the piece a point on it is in, as the pieces are lettered: give the piece's "point on it", never its box's centre, which may be in the air); { kind: "scan", scan: k }; { kind: "many", parts: [selection …], op: "or" }; any may carry invert: true. Places are points in mm, never point numbers.`
+const SELECTIONS = `A selection (for delete, keep, and smooth to smooth only there) is one of: { kind: "box", min: [x,y,z], max: [x,y,z] }; { kind: "sphere", centre: [x,y,z], radius }; { kind: "plane", point, normal } (the side the normal points to); { kind: "piece", point } (the piece a point on it is in, as the pieces are lettered: give the piece's "point on it", never its box's centre, which may be in the air); { kind: "scan", scan: k }; { kind: "many", parts: [selection …], op: "or" }; any may carry invert: true. Places are points in mm, never point numbers.`
 
 // ---------------------------------------------------------------- what the cloud holds
 
@@ -337,6 +339,78 @@ const LOOK_TOOL = {
  * holes not filled, each with a close-up. Returns { items: [{ what ('dot' | 'hole'), at, d?, number?, across? }],
  * images: [PNG] }.
  */
+/**
+ * Patches both smooth and noisy (CLEANUP.md K36): where the points scatter off their local plane well past the scan's
+ * own noise, over an area — an edge or a corner scatters too, but along a line round nothing, and is left out. Each
+ * is a texture of the part (leave it) or the scanner's noise (smooth only there): for the model to say. On the first
+ * `sample` points (an even sample). Returns [{ at (its middle), radius, points }], the largest first, at most `max`.
+ */
+export function roughPatches(cloud, { sample = 200000, max = 3 } = {}) {
+  const n = Math.min(cloud.count, sample)
+  if (n < 2000) return []
+  const c = { count: n, positions: cloud.positions.subarray(0, n * 3) }
+  const sp = spacingOf(c.positions, n)
+  const fits = localFits(c, gridFor(c, sp), 12)
+  const sc = Array.from(fits.scatter).filter(Number.isFinite).sort((a, b) => a - b)
+  const median = sc[Math.floor(sc.length / 2)] ?? 0
+  const over = Math.max(3 * median, 0.03)
+  const rough = new Uint8Array(n)
+  for (let i = 0; i < n; i++) if (fits.scatter[i] > over && Number.isFinite(fits.scatter[i])) rough[i] = 1
+  const comp = components(c, 3 * sp, rough)
+  const P = c.positions
+  const out = []
+  for (let k = 0; k < comp.sizes.length && out.length < max; k++) {
+    if (comp.sizes[k] < 150) break
+    const idx = []
+    for (let i = 0; i < n; i++) if (comp.labels[i] === k) idx.push(i)
+    const m = [0, 0, 0]
+    for (const i of idx) for (let a = 0; a < 3; a++) m[a] += P[3 * i + a] / idx.length
+    // Filled, not hollow: seen across its own plane, a patch covers most of its footprint, where an edge or an outline
+    // covers a band round an empty middle. Cells two spacings wide, against the ellipse its points span; a patch from
+    // 60 % of it.
+    const cov = [0, 0, 0, 0, 0, 0]
+    for (const i of idx) {
+      const d = [P[3 * i] - m[0], P[3 * i + 1] - m[1], P[3 * i + 2] - m[2]]
+      cov[0] += d[0] * d[0]
+      cov[1] += d[0] * d[1]
+      cov[2] += d[0] * d[2]
+      cov[3] += d[1] * d[1]
+      cov[4] += d[1] * d[2]
+      cov[5] += d[2] * d[2]
+    }
+    const { vectors } = eigen3(cov)
+    // The two widest directions (eigenvalues ascending: the last two vectors).
+    const ax = vectors[2]
+    const ay = vectors[1]
+    const cell = 2 * sp
+    const cells = new Set()
+    let lo = [Infinity, Infinity]
+    let hi = [-Infinity, -Infinity]
+    let r = 0
+    for (const i of idx) {
+      const d = [P[3 * i] - m[0], P[3 * i + 1] - m[1], P[3 * i + 2] - m[2]]
+      const u = d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2]
+      const v = d[0] * ay[0] + d[1] * ay[1] + d[2] * ay[2]
+      cells.add(`${Math.floor(u / cell)},${Math.floor(v / cell)}`)
+      lo = [Math.min(lo[0], u), Math.min(lo[1], v)]
+      hi = [Math.max(hi[0], u), Math.max(hi[1], v)]
+      r = Math.max(r, Math.hypot(...d))
+    }
+    const footprint = (Math.PI / 4) * Math.max(cell, hi[0] - lo[0]) * Math.max(cell, hi[1] - lo[1])
+    if (cells.size * cell * cell < 0.6 * footprint) continue
+    // And points round its middle, which a small ring (a bore's rim) has none of: within a third of its narrower half.
+    const near = 0.35 * Math.min(hi[0] - lo[0], hi[1] - lo[1]) / 2
+    let mid = 0
+    for (const i of idx) {
+      const d = [P[3 * i] - m[0], P[3 * i + 1] - m[1], P[3 * i + 2] - m[2]]
+      if (Math.hypot(d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2], d[0] * ay[0] + d[1] * ay[1] + d[2] * ay[2]) < near) mid++
+    }
+    if (mid < 0.03 * idx.length) continue
+    out.push({ at: m.map((v) => +v.toFixed(2)), radius: +r.toFixed(2), points: idx.length })
+  }
+  return out
+}
+
 export function lookItems(jobDir, state) {
   const whole = readCloud(resultFile(jobDir))
   const items = []
@@ -346,6 +420,7 @@ export function lookItems(jobDir, state) {
     /* no dots to doubt */
   }
   for (const h of (state.mesh?.current?.holes?.list ?? []).filter((x) => !x.fill).slice(0, 8 - items.length)) items.push({ what: 'hole', at: h.centre, number: h.number, across: h.across, half: Math.max(3, h.across * 0.8) })
+  for (const r of roughPatches(whole, { max: Math.max(0, Math.min(3, 10 - items.length)) })) items.push({ what: 'rough', at: r.at, radius: r.radius, half: Math.max(4, r.radius * 1.3) })
   const n = Math.min(whole.count, 600000)
   const cloud = { count: n, positions: whole.positions.subarray(0, n * 3), colors: whole.colors?.subarray(0, n * 3) ?? null }
   const images = items.map((it, i) => picturesOf(cloud, { views: [], focus: { min: it.at.map((v) => v - it.half), max: it.at.map((v) => v + it.half), labels: [{ text: String(i + 1), at: it.at }] } }).find((p) => p.name === 'close').png)
@@ -360,7 +435,13 @@ export function lookItems(jobDir, state) {
 export async function secondLook({ llm, look, signal, spend = () => {} }) {
   const { items, images } = look
   if (!items.length) return { items: [] }
-  const lines = items.map((it, i) => (it.what === 'dot' ? `${i + 1}: a round mark ${it.d} mm across at (${it.at.map(r1).join(', ')}) — a scanner's marker dot (is: "marker") or a feature of the part (is: "feature")?` : `${i + 1}: an open hole in the mesh, ${r1(it.across)} mm across at (${it.at.map(r1).join(', ')}) — a gap the scan missed, to fill (is: "fill"), or a real opening of the part (is: "open")?`))
+  const lines = items.map((it, i) =>
+    it.what === 'dot'
+      ? `${i + 1}: a round mark ${it.d} mm across at (${it.at.map(r1).join(', ')}) — a scanner's marker dot (is: "marker") or a feature of the part (is: "feature")?`
+      : it.what === 'rough'
+        ? `${i + 1}: a patch about ${r1(2 * it.radius)} mm across at (${it.at.map(r1).join(', ')}) where the points scatter more than round it — a texture of the part, knurling or a cast or printed surface, to leave (is: "texture"), or the scanner's noise, to smooth there only (is: "noise")?`
+        : `${i + 1}: an open hole in the mesh, ${r1(it.across)} mm across at (${it.at.map(r1).join(', ')}) — a gap the scan missed, to fill (is: "fill"), or a real opening of the part (is: "open")?`,
+  )
   const a = await askModel(
     llm,
     {
@@ -379,6 +460,7 @@ export async function secondLook({ llm, look, signal, spend = () => {} }) {
       const is = String(m.is ?? '').toLowerCase()
       let step = null
       if (it.what === 'dot') step = is === 'marker' ? { list: 'cloud', op: 'markers', params: { add: [{ centre: it.at, d: it.d }] } } : is === 'feature' ? { list: 'cloud', op: 'markers', params: { reject: [it.at] } } : null
+      else if (it.what === 'rough') step = is === 'noise' ? { list: 'cloud', op: 'smooth', params: { strength: 0.7, selection: { kind: 'sphere', centre: it.at, radius: it.radius }, note: 'scanner noise there' } } : null
       else if (is === 'fill') step = { list: 'mesh', op: 'fillHoles', params: { holes: [it.number], patch: 'tangent' } }
       return { n: i + 1, what: it.what, at: it.at, number: it.number ?? null, is: is || 'unknown', sure: Math.max(0, Math.min(1, Number(m.sure) || 0)), why: String(m.why ?? '').slice(0, 300), step }
     }),

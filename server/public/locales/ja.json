@@ -2209,5 +2209,11 @@
   "The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.": "テーブル、離れた破片、マーカー、浮いた点を取り除き、メッシュにします。複数を同時にドロップすると、それぞれをクリーンアップします。",
   "Turn a scan into a CAD part": "スキャンを CAD 部品にする",
   "What to do with a scan": "スキャンをどうするか",
-  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "左上で「スキャンから CAD」の隣の「スキャンをクリーンアップ」を選びます。「きれいにする」はテーブル、離れた破片、二重の層、マーカー、浮いた点を取り除き、「メッシュを作る」は残りをメッシュにして修復します。各手順はリストの 1 行です。オフにしたり、値を変えたり、元に戻したりすると、残りの手順がやり直されます。「エンジニア」にはすべてのツールがあります：選択、切断面、メッシュ専用の手順、複数スキャンの位置合わせと統合。AI モデルを設定していれば、「どれが部品？」が部品をクランプやテーブルと見分けます。クリーンにした点やメッシュを保存するか、「この部品をモデル化」を選びます。"
+  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "左上で「スキャンから CAD」の隣の「スキャンをクリーンアップ」を選びます。「きれいにする」はテーブル、離れた破片、二重の層、マーカー、浮いた点を取り除き、「メッシュを作る」は残りをメッシュにして修復します。各手順はリストの 1 行です。オフにしたり、値を変えたり、元に戻したりすると、残りの手順がやり直されます。「エンジニア」にはすべてのツールがあります：選択、切断面、メッシュ専用の手順、複数スキャンの位置合わせと統合。AI モデルを設定していれば、「どれが部品？」が部品をクランプやテーブルと見分けます。クリーンにした点やメッシュを保存するか、「この部品をモデル化」を選びます。",
+  "Farther than, mm": "これより遠い（mm）",
+  "Only the selection": "選択範囲のみ",
+  "Or to a count of points": "または点の数まで",
+  "Remove what is far from the part": "部品から離れたものを取り除く",
+  "Select where to smooth first.": "先に平滑化する場所を選択してください。",
+  "too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.": "ノイズが多すぎて直せません：ばらつき {mm} mm は、部品に求める ±0.1 mm を超えています。もっと近く、ゆっくり、またはスキャンスプレーを使ってスキャンし直してください。"
 }

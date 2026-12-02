@@ -1083,6 +1083,7 @@ const OP_WORDS = {
   smooth: () => t('Smooth the points'),
   simplify: () => t('Simplify'),
   merge: () => t('Merge the scans'),
+  far: () => t('Remove what is far from the part'),
 }
 const opWords = (s) => (s.params?.note ? s.params.note : s.op === 'delete' && s.params?.selection?.kind === 'plane' ? t('Delete beyond a plane') : (OP_WORDS[s.op]?.() ?? s.op))
 
@@ -1179,13 +1180,20 @@ const FIELDS = {
     ['strength', () => t('Strength, 0 to 1'), 'number', { min: 0, max: 1, step: 0.1, value: 0.5 }],
     ['limit', () => t('Move a point at most, mm'), 'number', { min: 0.001, max: 1, step: 0.01, value: 0.05 }],
     ['keepEdges', () => t('Keep edges sharp'), 'check', { value: true }],
+    // Only where the selection is (CLEANUP.md K34): the selection on the view as the step is added.
+    ['onlySel', () => t('Only the selection'), 'check', { value: false }],
   ],
   simplify: [
     ['method', () => t('Method'), 'select', [['uniform', () => t('uniform')], ['geometric', () => t('geometric, keeping detail')]]],
     ['ratio', () => t('Remove, %'), 'number', { min: 0, max: 99, step: 1, value: 40 }],
     ['spacing', () => t('Or to a point distance, mm'), 'number', { min: 0.01, max: 50, step: 0.01, auto: true }],
+    ['count', () => t('Or to a count of points'), 'number', { min: 100, max: 1000000000, step: 1000, auto: true }],
   ],
   merge: [['cell', () => t('Cell size, mm'), 'number', { min: 0.05, max: 20, step: 0.05, auto: true }]],
+  far: [
+    ['distance', () => t('Farther than, mm'), 'number', { min: 0.5, max: 1000, step: 1, value: 10 }],
+    ['gap', () => t('Gap, mm'), 'number', { min: 0.01, max: 50, step: 0.05, auto: true }],
+  ],
 }
 
 /** The form for an operation, filled from a step's numbers (or the defaults): the cloud's form, or another's. */
@@ -1219,7 +1227,8 @@ function readFields(op, defs = FIELDS, box = '#cl-op-fields') {
     else if (el.value !== '') out[k] = k === 'ratio' ? Number(el.value) / 100 : Number(el.value)
   }
   // A point distance given wins over a share to remove; for the mesh, a tolerance or a count wins over a share.
-  if (op === 'simplify' && out.spacing) delete out.ratio
+  if (op === 'simplify' && (out.spacing || out.count)) delete out.ratio
+  if (op === 'simplify' && out.spacing) delete out.count
   if (op === 'msimplify' && (out.tolerance || out.triangles)) delete out.ratio
   return out
 }
@@ -1239,7 +1248,7 @@ function editStep(id) {
   if (!s || !FIELDS[s.op]) return
   editing = id
   $('#cl-op').value = s.op
-  showFields(s.op, s.params)
+  showFields(s.op, s.op === 'smooth' ? { ...s.params, onlySel: Boolean(s.params?.selection) } : s.params)
   $('#cl-op-add').textContent = t('Change the step')
   $('#cl-op-cancel').hidden = false
   for (const li of document.querySelectorAll('#cl-steps li')) li.classList.toggle('picked', li.dataset.step === id)
@@ -1354,6 +1363,7 @@ function checkWord(w) {
   if ((m = w.match(/^(\d+) pieces? apart from the part$/))) return tn(Number(m[1]), '{n} piece apart from the part', '{n} pieces apart from the part')
   if ((m = w.match(/^([\d.]+) % of it seen twice, a little apart$/))) return t('{pct} % of it seen twice, a little apart', { pct: m[1] })
   if ((m = w.match(/^(\d+) marker dots?$/))) return tn(Number(m[1]), '{n} marker dot', '{n} marker dots')
+  if ((m = w.match(/^too noisy to fix: ([\d.]+) mm of scatter/))) return t('too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.', { mm: m[1] })
   return w
 }
 
@@ -1776,6 +1786,13 @@ function init() {
     const op = $('#cl-op').value
     const params = readFields(op)
     const id = editing
+    // Smoothing only the selection: the one on the view, else (a step changed) the one it had.
+    if ('onlySel' in params) {
+      const had = id ? view.steps.find((x) => x.id === id)?.params?.selection : null
+      if (params.onlySel && !sel && !had) return notify(t('Select where to smooth first.'), { bad: true })
+      if (params.onlySel) params.selection = sel ?? had
+      delete params.onlySel
+    }
     stopEditing()
     if (id) changed(api(`/api/jobs/${job.id}/clean/steps/${id}`, { method: 'PATCH', body: JSON.stringify({ params }) }))
     else addStep(op, params)

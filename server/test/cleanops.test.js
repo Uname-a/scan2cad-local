@@ -9,10 +9,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { LABEL, rawCloud, writeCloudPly } from '../bench/rawclouds.js'
-import { box, cyl, diff } from '../bench/shapes.js'
+import { box, cyl, diff, union } from '../bench/shapes.js'
 import { Grid, spacingOf } from '../src/cloud/grid.js'
 import { overlapMask, simplifyMask, smoothPoints, strayPoints } from '../src/cloud/filters.js'
-import { baseMask, components, findBase, isolationMask, scorePieces } from '../src/cloud/clusters.js'
+import { baseMask, components, farMask, findBase, isolationMask, scorePieces } from '../src/cloud/clusters.js'
 import { findDots, takeDots } from '../src/cloud/dots.js'
 import { OPS, checkStep } from '../src/cloud/ops.js'
 import { countSet, selectionMask } from '../src/cloud/select.js'
@@ -154,6 +154,12 @@ test('simplify: to a share, evenly or keeping detail where the surface bends', (
   assert.ok(nearRim(g.mask) > nearRim(u.mask), `${nearRim(g.mask)} vs ${nearRim(u.mask)}`)
   // By point distance.
   assert.ok(simplifyMask(c, { spacing: 1 }).spacing === 1)
+  // To a count of points (K12): met within 1 %; more than there are, all kept.
+  const keptOf = (m) => m.reduce((x, v) => x + v, 0)
+  const to = simplifyMask(c, { count: 5000 })
+  assert.ok(Math.abs(keptOf(to.mask) - 5000) <= 50, `${keptOf(to.mask)} kept`)
+  assert.equal(keptOf(simplifyMask(c, { count: c.count + 10 }).mask), c.count)
+  assert.deepEqual([checkStep('simplify', { count: 5000, ratio: 0.3 }).count, checkStep('simplify', { count: 5000 }).ratio, checkStep('simplify', { spacing: 1, count: 5 }).count], [5000, null, null])
 })
 
 test('marker dots: raised stickers found by shape and colour and filled flat; removal holes filled; a drilled hole left', () => {
@@ -180,6 +186,12 @@ test('marker dots: raised stickers found by shape and colour and filled flat; re
   assert.ok(hd.every((d) => near(d.centre, [20, 20, 8]) > 6), 'not the bore')
   // A clean plate: no dots.
   assert.equal(findDots(rawCloud(plate, { spacing: 0.3, seed: 6, table: null })).dots.length, 0)
+  // No colour, but an intensity (K13): the same dots, by it, whatever its range (here 0 to 65535).
+  const lumaOf = (C, i) => 0.299 * C[3 * i] + 0.587 * C[3 * i + 1] + 0.114 * C[3 * i + 2]
+  const intensity = Float32Array.from({ length: c.count }, (_, i) => lumaOf(c.colors, i) * 257)
+  const byI = findDots({ ...c, colors: null, intensity }).dots
+  for (const m of c.truth.markers) assert.ok(byI.some((d) => near(d.centre, m.centre) < 1 && d.d === m.d && d.how.includes('intensity')), `the ${m.d} mm dot at ${m.centre}, by intensity`)
+  assert.equal(byI.length, c.truth.markers.length)
 })
 
 test('the operations check their numbers, and each says what it did', () => {
@@ -195,6 +207,43 @@ test('the operations check their numbers, and each says what it did', () => {
   assert.ok(r.did.found && r.did.removed > 0 && r.did.plane.normal[2] > 0.99)
   const s = OPS.smooth.apply(messy, checkStep('smooth', { limit: 0.02 }))
   assert.ok(s.did.moved.max <= 0.02 && s.cloud.count === messy.count)
+})
+
+test('walls and background far from the part go; what is near it, and the part, stay (K8)', () => {
+  // The plate, a wall 40 mm behind it, and a block 3 to 6 mm beside it (kept: within the distance).
+  const scene = rawCloud(union(plate, box([0, 80, 0], [60, 82, 15]), box([63, 10, 0], [66, 20, 5])), { spacing: 0.6, seed: 8, table: null })
+  const P = scene.positions
+  const where = (i) => (P[3 * i + 1] > 70 ? 'wall' : P[3 * i] > 62 ? 'block' : 'plate')
+  const r = farMask(scene, { distance: 10 })
+  const n = { wall: [0, 0], block: [0, 0], plate: [0, 0] }
+  for (let i = 0; i < scene.count; i++) {
+    n[where(i)][1]++
+    if (r.mask[i]) n[where(i)][0]++
+  }
+  assert.deepEqual([n.wall[0], n.block[0], n.plate[0]], [n.wall[1], 0, 0], JSON.stringify(n))
+  // The part named by a point on it: the wall kept as the part, the plate 40 mm off it taken.
+  const w = farMask(scene, { distance: 10, keep: [[30, 81, 10]] })
+  let plateTaken = 0
+  for (let i = 0; i < scene.count; i++) if (w.mask[i] && where(i) === 'plate') plateTaken++
+  assert.equal(plateTaken, n.plate[1])
+  assert.equal(checkStep('far', {}).distance, 10)
+  assert.throws(() => checkStep('far', { distance: 0 }), /0.5 to 1000/)
+})
+
+test('smoothing only a selection: the points outside it do not move (K34)', () => {
+  const c = rawCloud(plate, { spacing: 0.5, seed: 9, table: null, noise: 0.05 })
+  const selection = { kind: 'box', min: [0, 0, 7], max: [30, 40, 9] }
+  const r = OPS.smooth.apply(c, checkStep('smooth', { strength: 1, selection }))
+  const inside = selectionMask(selection, c)
+  let movedOut = 0
+  let movedIn = 0
+  for (let i = 0; i < c.count; i++) {
+    const moved = [0, 1, 2].some((a) => r.cloud.positions[3 * i + a] !== c.positions[3 * i + a])
+    if (moved && !inside[i]) movedOut++
+    if (moved && inside[i]) movedIn++
+  }
+  assert.equal(movedOut, 0)
+  assert.ok(movedIn > 100)
 })
 
 test('selections: a piece by a point on it; a selection grown and shrunk', () => {
@@ -235,4 +284,22 @@ test('one click on a job: the scan checked, its steps added together and undone 
   const pieces = await clean.analyse('j', 'pieces', { first: 1000 })
   assert.equal(pieces.first.length, 1000)
   assert.equal(pieces.pieces[0].kind, 'part')
+})
+
+test('the scan check: too noisy to fix is said, and a clean scan is not (K14)', async () => {
+  const check = async (name, opts) => {
+    const dir = path.join(tmp, name)
+    fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+    fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+    writeCloudPly(path.join(dir, 'input', 'p.ply'), rawCloud(plate, { spacing: 0.5, seed: 12, table: null, ...opts }))
+    await runClean({ dir, name }, { log: () => {}, stage: () => {} })
+    return new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name }), dirOf: () => dir, log: () => {} }).analyse('j', 'check')
+  }
+  const noisy = await check('noisy', { noise: 0.25 })
+  assert.equal(noisy.tooNoisy, true, JSON.stringify(noisy))
+  assert.ok(noisy.words.some((w) => /^too noisy to fix: [\d.]+ mm of scatter/.test(w)))
+  assert.equal(noisy.steps.at(-1).params.strength, 'medium')
+  const fine = await check('fine', { noise: 0.01 })
+  assert.equal(fine.tooNoisy, false)
+  assert.ok(!fine.words.some((w) => /too noisy/.test(w)))
 })

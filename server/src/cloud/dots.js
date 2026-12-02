@@ -65,6 +65,26 @@ const sizeFor = (d, sizes) => {
   return Math.abs(s - d) <= s / 3 ? s : null
 }
 
+/**
+ * Intensity as grey colours: stretched from its 1st to its 99th percentile to 0–255, so a scanner's own range (0–1,
+ * 0–255, 0–65535, or any other) reads the same.
+ */
+export function greyOf(intensity, n) {
+  const step = Math.max(1, Math.floor(n / 50000))
+  const s = []
+  for (let i = 0; i < n; i += step) if (Number.isFinite(intensity[i])) s.push(intensity[i])
+  s.sort((a, b) => a - b)
+  const lo = s[Math.floor(s.length * 0.01)] ?? 0
+  const hi = s[Math.floor(s.length * 0.99)] ?? 1
+  const span = hi > lo ? hi - lo : 1
+  const out = new Uint8Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    const v = Math.round(Math.min(1, Math.max(0, (intensity[i] - lo) / span)) * 255)
+    out[3 * i] = out[3 * i + 1] = out[3 * i + 2] = v
+  }
+  return out
+}
+
 /** White discs of a sticker's size: [{ centre, normal, d, how: 'colour', ring (share of its ring dark), score }]. */
 function byColour(cloud, grid, normals, sizes, spacing) {
   const C = cloud.colors
@@ -245,7 +265,10 @@ export function findDots(cloud, { sizes = DOT_SIZES, find = ['shape', 'colour', 
   // By colour first: a sticker is printed white in a black ring, and where the scan has its colour that finds them
   // all at little cost. The shape search then looks only round what colour found, to confirm it; with no colour, or
   // too few found by it (a grey scan, colour washed out), it looks everywhere.
-  const byCol = find.includes('colour') && sub.colors ? byColour(sub, grid, normals, sizes, spacing) : []
+  // With no colour but an intensity (a scanner that writes how bright each point came back, CLEANUP.md K13), the
+  // intensity is the brightness: a sticker's white disc returns the most light, its black ring the least.
+  const grey = !sub.colors && sub.intensity ? greyOf(sub.intensity, sub.count) : null
+  const byCol = find.includes('colour') && (sub.colors || grey) ? byColour(grey ? { ...sub, colors: grey } : sub, grid, normals, sizes, spacing).map((d) => (grey ? { ...d, how: 'intensity' } : d)) : []
   found.push(...byCol)
   if (find.includes('shape')) {
     // A sticker is one piece, its dark ring printed on it: what stands proud is its outer size. Both sizes looked for,
@@ -295,7 +318,7 @@ export function findDots(cloud, { sizes = DOT_SIZES, find = ['shape', 'colour', 
   // Doubtful: by colour alone with no dark ring, a lone sticker of its size.
   for (const k of kept) {
     const alone = kept.filter((x) => x.d === k.d).length < 2
-    k.doubtful = (k.how === 'colour' && k.ring < 0.3) || alone
+    k.doubtful = ((k.how === 'colour' || k.how === 'intensity') && k.ring < 0.3) || alone
     k.centre = k.centre.map((x) => +x.toFixed(3))
     k.normal = k.normal.map((x) => +x.toFixed(4))
   }

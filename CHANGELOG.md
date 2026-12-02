@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Banana Scan moved to e5354fb** (pull request 61): filling holes no longer
+  doubles edges, so Mesh Doctor's repair leaves a cleaned scan's mesh with no
+  faults. On the test plate, 487 faults to 0 (14 were left before), in 12 s
+  rather than 35 to 50.
 - **Clean the scan, phase 5: presets and many scans at once (CLEANUP.md K38
   to K40).**
   - **Cleanup presets:** Draft (thinned, meshed quickly, for a look),

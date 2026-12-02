@@ -408,6 +408,8 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   - On the plate, one repair took 487 faults to 14 (12 non-manifold edges,
     2 doubled triangles). A second repair left the same 14; it took 35–50 s.
     This was sent to the Banana Scan session to look into.
+  - Fixed in Banana Scan PR 61, pinned 1 December (e5354fb): the same plate
+    repairs from 487 faults to 0 in 12 s; the Draft plate from 163 to 0.
 - **K21 · Cut and close, mirror, scale, flip · Engineer · S · P3.** The
   engine's tools given controls. A cut at a height that closes the cut is
   asked for on Creality's forum.

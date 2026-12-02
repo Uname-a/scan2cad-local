@@ -297,13 +297,79 @@ export function findBase(cloud, { tolerance = null, sample = 200000, seed = 7 } 
  * The points a base takes: those within its tolerance of the plane, and everything beyond it, away from the part;
  * plus, above it, anything within `above` mm (putty, the fuzz where the part meets it). A byte a point.
  */
-export function baseMask(cloud, { point, normal, tolerance, above = 0 }) {
+export function baseMask(cloud, { point, normal, tolerance, above = 0, keepWalls = true, spacing = null }) {
   const P = cloud.positions
   const d = normal[0] * point[0] + normal[1] * point[1] + normal[2] * point[2]
   const top = tolerance + Math.max(0, above)
   const mask = new Uint8Array(cloud.count)
-  for (let i = 0; i < cloud.count; i++) if (normal[0] * P[3 * i] + normal[1] * P[3 * i + 1] + normal[2] * P[3 * i + 2] - d <= top) mask[i] = 1
+  let taken = 0
+  for (let i = 0; i < cloud.count; i++) if (normal[0] * P[3 * i] + normal[1] * P[3 * i + 1] + normal[2] * P[3 * i + 2] - d <= top) {
+    mask[i] = 1
+    taken++
+  }
+  // Raised on purpose (above), the band is what was asked for.
+  if (!keepWalls || above > 0 || !taken || taken === cloud.count) return mask
+  keepWallFeet(cloud, mask, { normal, d, top, spacing })
   return mask
+}
+
+/**
+ * The part's own walls where they stand on the base, given back to it (the base step shaved a part's foot: 553 points
+ * of the bracket in the AI model's trial, the bottom 0.1 mm of every side). A point in the band is the part's when the
+ * part carries straight on above it: the points just over the band, seen down the plane's normal, mark where the walls
+ * stand, and a point of the band within a cell or so of one (cells a quarter of the point spacing) stays. The table
+ * round the foot lies beside the walls, not under them, so it goes; a strip of it about half a spacing wide stays with
+ * the foot. Only what stands within twelve spacings of the base marks a wall: the table under an overhang higher
+ * than that still goes.
+ */
+function keepWallFeet(cloud, mask, { normal, d, top, spacing }) {
+  const P = cloud.positions
+  const n = cloud.count
+  const sp = spacing > 0 ? spacing : spacingOf(P, n)
+  if (!(sp > 0)) return
+  // Two directions in the plane.
+  const [nx, ny, nz] = normal
+  const ref = Math.abs(nx) < 0.9 ? [1, 0, 0] : [0, 1, 0]
+  let u = [ny * ref[2] - nz * ref[1], nz * ref[0] - nx * ref[2], nx * ref[1] - ny * ref[0]]
+  const lu = Math.hypot(...u)
+  u = u.map((x) => x / lu)
+  const v = [ny * u[2] - nz * u[1], nz * u[0] - nx * u[2], nx * u[1] - ny * u[0]]
+  // Cells a quarter spacing wide, a point's own and the eight round it looked at: a wall's points fall on both sides
+  // of a cell's edge with the noise, and the table half a spacing out is not reached.
+  const cell = 0.25 * sp
+  const OFF = 2 ** 25
+  const W = 2 ** 26
+  const ij = (i) => {
+    const x = P[3 * i]
+    const y = P[3 * i + 1]
+    const z = P[3 * i + 2]
+    return [Math.floor((u[0] * x + u[1] * y + u[2] * z) / cell) + OFF, Math.floor((v[0] * x + v[1] * y + v[2] * z) / cell) + OFF]
+  }
+  // A cell's number: its two indices, offset to stay positive, in one float (exact below 2^53).
+  const key = (i) => {
+    const [a, b] = ij(i)
+    return a * W + b
+  }
+  const slab = top + 12 * sp
+  const walls = new Set()
+  for (let i = 0; i < n; i++) {
+    if (mask[i]) continue
+    const h = nx * P[3 * i] + ny * P[3 * i + 1] + nz * P[3 * i + 2] - d
+    if (h <= slab) walls.add(key(i))
+  }
+  if (!walls.size) return
+  for (let i = 0; i < n; i++) {
+    if (!mask[i]) continue
+    const [a, b] = ij(i)
+    for (let da = -1; da <= 1 && mask[i]; da++) {
+      for (let db = -1; db <= 1; db++) {
+        if (walls.has((a + da) * W + b + db)) {
+          mask[i] = 0
+          break
+        }
+      }
+    }
+  }
 }
 
 /**

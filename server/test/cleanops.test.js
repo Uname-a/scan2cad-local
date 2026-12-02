@@ -77,7 +77,23 @@ test('the base: found as the flat that runs out past the rest, taken with nothin
   assert.ok(b.tolerance < 0.2, `${b.tolerance}`)
   const t = tally(messy, baseMask(messy, b))
   assert.ok(t.table[0] / t.table[1] > 0.995, `table ${t.table}`)
-  assert.ok(t.part[0] / t.part[1] < 0.01, `part ${t.part}`)
+  // The part's foot kept: its walls carry on above the band (the bottom 0.1 mm of every side went before).
+  const flat = tally(messy, baseMask(messy, { ...b, keepWalls: false }))
+  assert.ok(t.part[0] <= 2 && flat.part[0] > 5, `part ${t.part}, ${flat.part} by the plane alone`)
+  // What of the table stays lies against a foot (the plate's or the clamp's): within a spacing, along the table, of
+  // something standing on it. A speck hanging low may keep the odd point under it, which isolation takes after.
+  const P = messy.positions
+  const m = baseMask(messy, b)
+  const standing = []
+  for (let i = 0; i < messy.count; i++) if ((messy.labels[i] === LABEL.part || messy.labels[i] === LABEL.clamp) && P[3 * i + 2] < 3) standing.push(i)
+  const left = []
+  for (let i = 0; i < messy.count; i++) if (messy.labels[i] === LABEL.table && !m[i]) {
+    let near = Infinity
+    for (const j of standing) near = Math.min(near, Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1]))
+    left.push(near)
+  }
+  assert.ok(left.length < t.table[1] * 0.005, `${left.length} of the table left`)
+  assert.ok(left.filter((d) => d > 0.5).length <= 2, `the farthest ${Math.max(...left)} mm from a foot`)
   // A part alone, its top face larger than anything: no base.
   assert.equal(findBase(rawCloud(plate, { spacing: 0.5, seed: 3, table: null })), null)
   // The pieces scored: the part largest (the clamp against it is joined to it: touching, they are one piece to a

@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Remove the base no longer shaves the part's foot.** The band taken with
+  the table kept the bottom 0.1 mm of every wall standing on it; now a point
+  where the part carries on straight above stays. On the test scenes, none
+  of the part is taken (up to 528 points before); the table still goes, but
+  for a strip under 0.15 mm wide round each foot.
 - **Two modes, side by side: Scan to CAD and Clean a scan.** Two tiles at
   the top left, each saying what it does, take the place of "Cleaning the
   scan, no CAD" in the "What is it for?" list. The drop's words, the choices

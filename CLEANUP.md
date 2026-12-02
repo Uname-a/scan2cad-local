@@ -241,7 +241,7 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   - The band taken is four times its own scatter: 0.10 mm here.
   - It took the whole table (114,849 points) and 81 of the part's 23,454,
     the bottom 0.1 mm of its sides.
-  - **The foot kept (2 December):** a point in the band stays where the part
+  - **The foot kept (1 December):** a point in the band stays where the part
     carries straight on above it — the points up to twelve spacings over the
     band, seen down the plane's normal, mark where the walls stand, on cells
     a quarter spacing wide. On the AI trial's scene the step took 181 of the
@@ -560,7 +560,7 @@ OpenRouter, $0.037 in all), on test scenes, not yet on your own scans:
   - It removed the table, saw it had shaved 553 points off the bracket's
     foot, undid that, and kept the bracket alone (29,224 points, all of it).
   - So the base step trims a part standing on the table; worth a look in
-    phase 1 (K8). Fixed 2 December: see K8.
+    phase 1 (K8). Fixed 1 December: see K8.
 
 Phases 1 to 3 work with no model at all. AI adds judgement where rules run
 out, and only ever proposes lines in the list of steps.

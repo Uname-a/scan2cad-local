@@ -100,8 +100,7 @@ applyMouseStyle()
 $('#next-frame').checked = state.settings?.pipeline?.keepScanFrame === true
 $('#next-hide').checked = state.settings?.privacy?.hideNames === true
 $('#next-agent').checked = state.settings?.pipeline?.ownAgent === true
-$('#next-purpose').value = state.settings?.pipeline?.purpose ?? 'cad'
-showPurpose()
+showPurpose(state.settings?.pipeline?.purpose ?? 'cad')
 offerWhatsNew()
 connect()
 setInterval(() => api('/api/state').then((s) => (setState(s), liveState(s), renderHeader(), renderSetup())).catch(() => {}), 10000)

@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Two modes, side by side: Scan to CAD and Clean a scan.** Two tiles at
+  the top left, each saying what it does, take the place of "Cleaning the
+  scan, no CAD" in the "What is it for?" list. The drop's words, the choices
+  under it ("What is it for?" or "Clean it with") and the page shown before a
+  part is opened follow the mode, which is remembered. In a narrow window
+  they are one small switch beside New scan. The arrow keys move between
+  them.
 - **Banana Scan moved to e5354fb** (pull request 61): filling holes no longer
   doubles edges, so Mesh Doctor's repair leaves a cleaned scan's mesh with no
   faults. On the test plate, 487 faults to 0 (14 were left before), in 12 s

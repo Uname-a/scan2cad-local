@@ -79,6 +79,8 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     - Many at once: "Clean it with" by the drop, the inbox's Clean folder,
       `scan2cad --clean`.
     - The guide's topics and the cleanup's keys in Help › Keyboard.
+    - Scan to CAD and Clean a scan as two modes at the top left, not a
+      choice in a list.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment

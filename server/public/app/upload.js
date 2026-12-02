@@ -74,10 +74,11 @@ export async function submitFiles(fileList) {
   // A STEP beside scans is the CAD part to check them against (server inspect.js): it goes with the scan of its
   // name, or with every scan when it is the only one. A STEP alone is a scan, as before.
   const isCad = (f) => /\.(step|stp)$/i.test(f.name)
-  const cads = all.some((f) => !isCad(f)) ? all.filter(isCad) : []
+  // Cleaning, a STEP beside the scans is not a part to check them against: it is left out.
+  const cads = purposeNow() !== 'clean' && all.some((f) => !isCad(f)) ? all.filter(isCad) : []
   const scans = cads.length ? all.filter((f) => !isCad(f)) : all
   const cadFor = (scan) => cads.find((c) => base(c.name) === base(scan.name)) ?? (cads.length === 1 ? cads[0] : null)
-  const purpose = $('#next-purpose').value
+  const purpose = purposeNow()
   if (purpose === 'inspect' && !scans.some(cadFor)) {
     notify(t('To check a scan against its CAD part, drop the STEP of the part with the scan.'), { bad: true })
     return
@@ -169,13 +170,84 @@ const PURPOSE_NOTES = {
   print: mark('A 3MF to open in your slicer first, threads loosened to print, with the STEP beside it.'),
   inspect: mark('Drop the STEP of the part with its scan: the scan is checked against it, pass or fail, with a deviation map and a report.'),
   sheet: mark('The outline to cut, as a DXF of lines and arcs for a laser or waterjet, from a part of one thickness; a bent sheet’s blank, its bend lines marked.'),
-  clean: mark('The scan cleaned, nothing modelled: select what is not the part and delete it, every step kept in a list you can change. Tick "These scans are one part, scanned in pieces" to clean several scans together.'),
 }
-export function showPurpose() {
-  const p = $('#next-purpose').value
-  $('#purpose-note').textContent = PURPOSE_NOTES[p] ? t(PURPOSE_NOTES[p]) : ''
-  $('#next-clean-row').hidden = p !== 'clean'
+
+// The app's two modes (the tiles at the top of the side): Scan to CAD, its purpose chosen under it, or Clean a scan
+// (purpose 'clean'). Switching back to CAD takes up the CAD purpose last chosen.
+let mode = 'cad'
+/** What the next scans are for: 'clean' in the cleaning mode, else the CAD purpose chosen. */
+export const purposeNow = () => (mode === 'clean' ? 'clean' : $('#next-purpose').value)
+const DROP_WORDS = {
+  cad: {
+    title: mark('Drop a scan here'),
+    what: mark('A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick'),
+    more: mark('With a STEP of the part beside it, the scan is checked against the CAD part instead'),
+    compact: mark('New scan'),
+  },
+  clean: {
+    title: mark('Drop a scan to clean'),
+    what: mark('A point cloud (PLY, ASC, XYZ, PTS, PCD, PTX, LAS, E57) or a mesh (STL, OBJ, 3MF), raw or already processed; or click to pick'),
+    more: mark('The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.'),
+    compact: mark('New scan to clean'),
+  },
+}
+
+/**
+ * The page as the mode has it: the tiles, the drop's words, and under it the CAD purpose or the cleanup preset.
+ * initial: the purpose Settings hold, at the page's start.
+ */
+export function showPurpose(initial) {
+  if (initial !== undefined) {
+    mode = initial === 'clean' ? 'clean' : 'cad'
+    if (initial !== 'clean' && [...$('#next-purpose').options].some((o) => o.value === initial)) $('#next-purpose').value = initial
+  }
+  for (const b of document.querySelectorAll('#mode [data-mode]')) {
+    const on = b.dataset.mode === mode
+    b.setAttribute('aria-checked', String(on))
+    b.tabIndex = on ? 0 : -1
+  }
+  const w = DROP_WORDS[mode]
+  $('#drop-title').textContent = t(w.title)
+  $('#drop-what').textContent = t(w.what)
+  $('#drop-more').textContent = t(w.more)
+  $('#drop-new').textContent = t(w.compact)
+  $('#drop').setAttribute('aria-label', mode === 'clean' ? t('Add a scan to clean') : t('Add a scan'))
+  document.body.dataset.mode = mode
+  const p = purposeNow()
+  $('#purpose-row').hidden = mode === 'clean'
+  $('#purpose-note').hidden = mode === 'clean'
+  $('#purpose-note').textContent = mode === 'clean' ? '' : PURPOSE_NOTES[p] ? t(PURPOSE_NOTES[p]) : ''
+  $('#next-clean-row').hidden = mode !== 'clean'
   showCleanPresets()
+}
+
+/** The purpose kept in Settings, as the next scans take it. */
+function savePurpose() {
+  const purpose = purposeNow()
+  api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { purpose } }) })
+    .then((v) => {
+      if (state.settings) state.settings.pipeline = { ...state.settings.pipeline, purpose }
+      return v
+    })
+    .catch(fail)
+}
+
+function setMode(m) {
+  if (m === mode) return
+  mode = m
+  showPurpose()
+  savePurpose()
+}
+$('#mode').onclick = (e) => {
+  const b = e.target.closest('[data-mode]')
+  if (b) setMode(b.dataset.mode)
+}
+// A radio group's keys: the arrows move between the two, and take the one moved to.
+$('#mode').onkeydown = (e) => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+  e.preventDefault()
+  setMode(mode === 'cad' ? 'clean' : 'cad')
+  $(`#mode [data-mode="${mode}"]`).focus()
 }
 
 // Cleaned unattended with a preset (CLEANUP.md K38, K39; server cloud/cleanpresets.js): the built-in ones and yours,
@@ -239,12 +311,7 @@ document.addEventListener('clean-presets', () => {
 })
 $('#next-purpose').onchange = () => {
   showPurpose()
-  api('/api/settings', { method: 'POST', body: JSON.stringify({ pipeline: { purpose: $('#next-purpose').value } }) })
-    .then((v) => {
-      if (state.settings) state.settings.pipeline = { ...state.settings.pipeline, purpose: $('#next-purpose').value }
-      return v
-    })
-    .catch(fail)
+  savePurpose()
 }
 
 const drop = $('#drop')

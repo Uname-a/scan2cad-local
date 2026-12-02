@@ -46,15 +46,26 @@
 
 <div class="app">
   <aside class="side">
+    <!-- The app's two modes (pipeline.purpose 'clean' or not): a scan made into a CAD part, or a scan cleaned and meshed. -->
+    <div class="mode" id="mode" role="radiogroup" aria-label="What to do with a scan">
+      <button type="button" class="mode-opt" role="radio" data-mode="cad" aria-checked="true" title="Turn a scan into a CAD part">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 0v18m8-13.5L12 12 4 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span class="mode-t"><b>Scan to CAD</b><span class="mode-d">A STEP part to edit, print or check</span></span>
+      </button>
+      <button type="button" class="mode-opt" role="radio" data-mode="clean" aria-checked="false" title="Clean a point cloud or mesh, then mesh it">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4l1.6 4.4L16 10l-4.4 1.6L10 16l-1.6-4.4L4 10l4.4-1.6L10 4zm8 9l.8 2.2L21 16l-2.2.8L18 19l-.8-2.2L15 16l2.2-.8L18 13z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span class="mode-t"><b>Clean a scan</b><span class="mode-d">Fix a point cloud and mesh it, no CAD</span></span>
+      </button>
+    </div>
     <label id="drop" class="drop" tabindex="0" role="button" aria-label="Add a scan">
       <input id="file" type="file" multiple hidden accept=".stl,.ply,.obj,.3mf,.step,.stp,.mtl,.png,.jpg,.jpeg,.asc,.xyz,.pts,.pcd,.ptx,.las,.laz,.e57">
       <span class="drop-inner">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <b>Drop a scan here</b>
-        <span class="dim small">A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick</span>
-        <span class="dim small">With a STEP of the part beside it, the scan is checked against the CAD part instead</span>
+        <b id="drop-title">Drop a scan here</b>
+        <span class="dim small" id="drop-what">A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick</span>
+        <span class="dim small" id="drop-more">With a STEP of the part beside it, the scan is checked against the CAD part instead</span>
       </span>
-      <span class="drop-compact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>New scan</span>
+      <span class="drop-compact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="drop-new">New scan</span></span>
     </label>
     <!-- A narrow window (under 860 px): the side is one row, New scan and Parts; Parts opens the rest over the page. -->
     <button type="button" id="side-toggle" class="side-toggle" aria-expanded="false" aria-controls="side-body"><span>Parts</span> <span id="side-count" class="dim"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -65,7 +76,6 @@
       <option value="print">Printing a copy</option>
       <option value="inspect">Checking against its CAD part</option>
       <option value="sheet">Cutting from sheet</option>
-      <option value="clean">Cleaning the scan, no CAD</option>
     </select></label>
     <p class="dim small purpose-note" id="purpose-note"></p>
     <!-- Cleaned unattended with a preset (CLEANUP.md K38, K39): each scan dropped, the inbox's Clean folder, the command line. -->
@@ -188,10 +198,18 @@
     </section>
 
     <div id="empty" class="empty">
+      <!-- What the mode does (the tiles at the top of the side), said where nothing is open yet. -->
+      <div class="empty-clean">
+        <h2>Scan in, clean mesh out</h2>
+        <p>Drop a point cloud or a mesh, raw or from Revo Scan. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step can be changed or undone, and nothing is modelled.</p>
+        <p class="dim small">Choose “Clean it with” on the left to have each scan cleaned and meshed as it comes in, several at once.</p>
+      </div>
+      <div class="empty-cad">
       <h2>Scan in, STEP out</h2>
       <p data-i18n-html>Drop a scan exported from Revo Scan. Each one is checked and repaired, aligned, then rebuilt as a solid: planes, extrusions, cylinders, fillets. The model fills gaps the scanner missed, using the part's own symmetry and patterns, and labels them <i>inferred</i>. You get a STEP, a printable STL, deviation maps and an honest report.</p>
       <p><button type="button" id="try-sample" class="primary">Try it with a sample part</button></p>
       <p class="dim small">A machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.</p>
+      </div>
     </div>
 
     <article id="detail" class="detail" hidden>

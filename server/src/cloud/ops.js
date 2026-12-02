@@ -10,7 +10,7 @@
 import { checkSelection, countSet, selectionMask } from './select.js'
 import { pick } from './store.js'
 import { STRAY_SIGMA, overlapMask, simplifyMask, smoothPoints, strayPoints } from './filters.js'
-import { baseMask, farMask, findBase, isolationMask } from './clusters.js'
+import { baseMask, farMask, findBase, fitPlane, isolationMask } from './clusters.js'
 import { DOT_SIZES, dotAt, findDotsOffBase, takeDots } from './dots.js'
 import { mergeMask } from './merge.js'
 
@@ -201,6 +201,58 @@ export const OPS = {
         }
       }
       return { cloud: { ...cloud, positions: out, normals }, did: { removed: 0, scaled: f.map(r3), about: c.map(r3) } }
+    },
+  },
+
+  // K28: the part's axes: a flat of it made the base (XY, the part on +Z) and a point of it the origin.
+  place: {
+    words: 'Set the axes',
+    check(p) {
+      if (!isPoint(p?.flat)) throw new Error('The axes: a point on the flat to lie on XY.')
+      return { flat: p.flat.map(Number), origin: isPoint(p?.origin) ? p.origin.map(Number) : null, reach: num(p?.reach, 0.5, 50, 4, 'Flat round it, mm'), note: noteOf(p) }
+    },
+    apply(cloud, p) {
+      const P = cloud.positions
+      const n = cloud.count
+      // The flat: a plane fitted to the points round the place given, the part's side (where most points lie) up.
+      const near = []
+      const r2 = p.reach * p.reach
+      for (let i = 0; i < n; i++) if ((P[3 * i] - p.flat[0]) ** 2 + (P[3 * i + 1] - p.flat[1]) ** 2 + (P[3 * i + 2] - p.flat[2]) ** 2 <= r2) near.push(i)
+      if (near.length < 6) throw new Error('Too few points round the place given for a flat: pick it on the face.')
+      const plane = fitPlane(P, near)
+      let nrm = plane.normal
+      let above = 0
+      for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 50000))) above += Math.sign((P[3 * i] - plane.point[0]) * nrm[0] + (P[3 * i + 1] - plane.point[1]) * nrm[1] + (P[3 * i + 2] - plane.point[2]) * nrm[2])
+      if (above < 0) nrm = nrm.map((x) => -x)
+      // The turn taking the flat's normal to +Z (Rodrigues), the least turn that does.
+      const [ax, ay, az] = nrm
+      const c = az
+      const R = c < -0.999999 ? [1, 0, 0, 0, -1, 0, 0, 0, -1] : (() => {
+        const k = 1 / (1 + c)
+        // v = n × z = (ay, -ax, 0)
+        const vx = ay
+        const vy = -ax
+        // R = I + [v]× + [v]×² / (1 + c): rows.
+        return [1 - k * vy * vy, k * vx * vy, vy, k * vx * vy, 1 - k * vx * vx, -vx, -vy, vx, c]
+      })()
+      const turn = (x, y, z) => [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z]
+      // The origin: the point given, else the flat's own (where it was picked), put on z = 0 there.
+      const o = turn(...(p.origin ?? p.flat))
+      const base = turn(...plane.point)
+      const shift = [-o[0], -o[1], -base[2]]
+      const out = new Float32Array(P.length)
+      for (let i = 0; i < n; i++) {
+        const q = turn(P[3 * i], P[3 * i + 1], P[3 * i + 2])
+        out[3 * i] = q[0] + shift[0]
+        out[3 * i + 1] = q[1] + shift[1]
+        out[3 * i + 2] = q[2] + shift[2]
+      }
+      let normals = cloud.normals
+      if (normals) {
+        normals = new Float32Array(normals.length)
+        for (let i = 0; i < n; i++) normals.set(turn(cloud.normals[3 * i], cloud.normals[3 * i + 1], cloud.normals[3 * i + 2]), 3 * i)
+      }
+      return { cloud: { ...cloud, positions: out, normals }, did: { removed: 0, normal: nrm.map((x) => +x.toFixed(5)), turned: +((Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI).toFixed(2), shift: shift.map(r3) } }
     },
   },
 

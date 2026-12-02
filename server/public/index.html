@@ -326,6 +326,7 @@
             <label>Right <select id="cl-pane-b"></select></label>
             <span class="dim small">Click a point in each, in turn, to pick matching pairs: three or more, spread over the part.</span>
             <span id="cl-pairs-errors" class="small"></span>
+            <label class="check" title="A pick near a marker dot or a round hole's rim lands on its centre"><input type="checkbox" id="cl-pairs-snap" checked> Snap to dots and holes</label>
             <label class="check"><input type="checkbox" id="cl-pairs-fine" checked> Fit closely after</label>
             <button type="button" id="cl-pairs-align" class="primary" disabled>Align the left onto the right</button>
             <button type="button" id="cl-pairs-clear">Clear the pairs</button>
@@ -471,6 +472,7 @@
                 <div id="cl-op-fields" class="clean-fields"></div>
                 <div class="row"><button type="button" id="cl-op-add" class="primary">Add the step</button> <button type="button" id="cl-op-cancel" hidden>Cancel</button></div>
                 <button type="button" data-cl-tool="base3" aria-pressed="false" title="Click three points on the table or turntable the part stood on">Pick the base: three points</button>
+                <button type="button" data-cl-tool="axes" aria-pressed="false" title="Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin">Set the axes: a flat, then the origin</button>
               </div>
               <div class="eng clean-find">
                 <h3>Find</h3>

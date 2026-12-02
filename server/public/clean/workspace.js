@@ -52,6 +52,8 @@ let dots = null
 let addedDots = []
 /** Three points picked on the base, as they are picked. */
 let basePicks = []
+/** The part's axes being picked (CLEANUP.md K28): the flat, then the origin. */
+let axesPicks = []
 /** The step whose numbers the form shows to change, or null for a new one. */
 let editing = null
 
@@ -492,6 +494,16 @@ function placeClick(e) {
     showDots()
     return
   }
+  if (tool === 'axes') {
+    axesPicks.push(at)
+    marker(at, spacingNow() * 4, axesPicks.length === 1 ? 0x22a06b : 0xd9534f, 'axes')
+    if (axesPicks.length < 2) return notify(t('The flat is picked: now click the point to be the origin.'))
+    const [flat, origin] = axesPicks
+    axesPicks = []
+    clearMarkers('axes')
+    setTool('orbit')
+    return addStep('place', { flat, origin })
+  }
   if (tool === 'base3') {
     basePicks.push(at)
     marker(at, spacingNow() * 4, 0x2f81f7, 'base')
@@ -518,7 +530,7 @@ function placeClick(e) {
 
 function initDrawing() {
   const c = $('#cl-draw')
-  const clicks = new Set(['piece', 'dot', 'base3', 'bridge'])
+  const clicks = new Set(['piece', 'dot', 'base3', 'bridge', 'axes'])
   let downAt = null
   c.addEventListener('pointerdown', (e) => {
     if (tool === 'orbit' || split) return
@@ -599,6 +611,10 @@ function setTool(name) {
     basePicks = []
     clearMarkers('base')
   }
+  if (name !== 'axes') {
+    axesPicks = []
+    clearMarkers('axes')
+  }
   if (name !== 'bridge') {
     bridgePicks = []
     clearMarkers('bridge')
@@ -660,6 +676,7 @@ function toggleSplit() {
     makePane(other, $('#cl-view-b'))
     other.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(other, e))
     other.renderer.domElement.addEventListener('pointerup', (e) => pickEnd(other, e))
+    other.renderer.domElement.addEventListener('pointermove', (e) => pickMove(other, e))
     build()
   }
   const opts = view.scans.map((s) => `<option value="${s.k}">${esc(s.name)}</option>`).join('')
@@ -675,29 +692,91 @@ function toggleSplit() {
   paint()
 }
 
-/** A click (not a drag) in a pane picks the scan's point under it: the next pair's point there. */
+/**
+ * A click (not a drag) in a pane picks the scan's point under it: the next pair's point there, snapped to a marker
+ * dot's or a round hole's centre near it (CLEANUP.md K26). A picked point pressed and dragged moves along the scan.
+ */
 const downAt = new Map()
+let dragging = null
+/** The scan's point under the pointer in a pane, or null. */
+function paneHit(p, e) {
+  const r = p.renderer.domElement.getBoundingClientRect()
+  const ray = new THREE.Raycaster()
+  ray.params.Points.threshold = (view.scans[0]?.spacing || 0.5) * 2
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), p.camera)
+  const hits = ray.intersectObjects(p.layers.filter((l) => l.points.visible).map((l) => l.points)).sort((a, b) => a.distanceToRay - b.distanceToRay || a.distance - b.distance)
+  return hits[0]?.point ?? null
+}
+/** The picked point in a pane within a few pixels of the pointer: its number in the list, or -1. */
+function pickUnder(p, e) {
+  const r = p.renderer.domElement.getBoundingClientRect()
+  let best = -1
+  let bestD = 12
+  p.marks.children.forEach((m, i) => {
+    const s = m.position.clone().project(p.camera)
+    const d = Math.hypot(((s.x + 1) / 2) * r.width + r.left - e.clientX, ((1 - s.y) / 2) * r.height + r.top - e.clientY)
+    if (d < bestD) {
+      bestD = d
+      best = i
+    }
+  })
+  return best
+}
+/** A picked point snapped where the service finds a dot or a rim near it: moved there, the pairs checked again. */
+function snapPick(p, list, i) {
+  if (!$('#cl-pairs-snap').checked) return
+  const at = list[i]
+  post('snap', { point: at })
+    .then((r) => {
+      if (!r.snap || list[i] !== at) return
+      list[i] = r.snap.at
+      p.marks.children[i]?.position.set(...r.snap.at)
+      $('#cl-pairs-errors').textContent = r.snap.kind === 'dot' ? t('Snapped to a marker dot’s centre') : t('Snapped to a hole’s centre, {mm} mm across', { mm: r.snap.d })
+      pairsChanged()
+    })
+    .catch(() => {})
+}
 function pickStart(p, e) {
   downAt.set(p, [e.clientX, e.clientY])
+  if (!split) return
+  const i = pickUnder(p, e)
+  if (i < 0) return
+  // A picked point pressed: dragged along the scan, the view held still meanwhile.
+  dragging = { p, i, list: p === main ? pairs.a : pairs.b }
+  p.controls.enabled = false
+  p.renderer.domElement.setPointerCapture(e.pointerId)
+}
+function pickMove(p, e) {
+  if (dragging?.p !== p) return
+  const at = paneHit(p, e)
+  if (!at) return
+  dragging.list[dragging.i] = at.toArray()
+  p.marks.children[dragging.i]?.position.copy(at)
 }
 function pickEnd(p, e) {
   const d = downAt.get(p)
+  if (dragging?.p === p) {
+    const { list, i } = dragging
+    dragging = null
+    p.controls.enabled = true
+    snapPick(p, list, i)
+    status()
+    pairsChanged()
+    return
+  }
   if (!split || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 4) return
-  const r = p.renderer.domElement.getBoundingClientRect()
-  const ray = new THREE.Raycaster()
+  const hit = paneHit(p, e)
+  if (!hit) return
   const spacing = view.scans[0]?.spacing || 0.5
-  ray.params.Points.threshold = spacing * 2
-  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), p.camera)
-  const hits = ray.intersectObjects(p.layers.filter((l) => l.points.visible).map((l) => l.points)).sort((a, b) => a.distanceToRay - b.distanceToRay || a.distance - b.distance)
-  if (!hits.length) return
   const list = p === main ? pairs.a : pairs.b
-  list.push(hits[0].point.toArray())
+  list.push(hit.toArray())
   const dot = new THREE.Mesh(new THREE.SphereGeometry(spacing * 2.5, 12, 8), new THREE.MeshBasicMaterial({ color: PALETTE[(list.length - 1) % PALETTE.length].map((v) => Math.round(v * 255)).reduce((s, v) => s * 256 + v, 0), depthTest: false }))
-  dot.position.copy(hits[0].point)
+  dot.position.copy(hit)
   dot.renderOrder = 3
   p.marks.add(dot)
   status()
   pairsChanged()
+  snapPick(p, list, list.length - 1)
 }
 
 function clearPairs() {
@@ -1085,6 +1164,7 @@ const OP_WORDS = {
   merge: () => t('Merge the scans'),
   far: () => t('Remove what is far from the part'),
   scale: () => t('Scale'),
+  place: () => t('Set the axes'),
 }
 const opWords = (s) => (s.params?.note ? s.params.note : s.op === 'delete' && s.params?.selection?.kind === 'plane' ? t('Delete beyond a plane') : (OP_WORDS[s.op]?.() ?? s.op))
 
@@ -1096,6 +1176,7 @@ function didWords(s, d) {
   if (s.op === 'base' && d.did?.found === false) return t('no base found')
   if (s.op === 'smooth') return t('moved at most {mm} mm', { mm: d.did?.moved?.max ?? 0 })
   if (s.op === 'scale') return `× ${(d.did?.scaled ?? []).join(' × ')}`
+  if (s.op === 'place') return t('turned {deg}°, moved to its origin', { deg: d.did?.turned ?? 0 })
   if (s.op === 'markers') return t('{dots} dots, {filled} points laid where they were', { dots: d.did?.taken ?? 0, filled: fmt(d.did?.filled ?? 0) })
   return t('−{n} points', { n: fmt(d.did?.removed ?? d.before - d.after) })
 }
@@ -1808,6 +1889,7 @@ function init() {
   initDrawing()
   main.renderer.domElement.addEventListener('pointerdown', (e) => pickStart(main, e))
   main.renderer.domElement.addEventListener('pointerup', (e) => pickEnd(main, e))
+  main.renderer.domElement.addEventListener('pointermove', (e) => pickMove(main, e))
   main.controls.addEventListener('end', maybeDetail)
   requestAnimationFrame(frame)
   for (const b of document.querySelectorAll('[data-cl-tool]')) b.onclick = () => setTool(b.dataset.clTool)

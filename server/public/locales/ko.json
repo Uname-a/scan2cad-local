@@ -2270,5 +2270,14 @@
   "{n} small gap": {"other":"작은 틈 {n}개"},
   "{n} side not scanned": {"other":"스캔되지 않은 면 {n}개"},
   "{n} other opening": {"other":"기타 개구부 {n}개"},
-  "{n} fault left": {"other":"결함 {n}개 남음"}
+  "{n} fault left": {"other":"결함 {n}개 남음"},
+  "A pick near a marker dot or a round hole's rim lands on its centre": "마커나 둥근 구멍 가장자리 근처를 클릭하면 그 중심에 맞춥니다",
+  "Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin": "부품의 평평한 면을 클릭하세요: 그 면이 XY에 놓이고 부품은 그 위에 놓입니다. 그다음 원점이 될 점을 클릭하세요",
+  "Set the axes": "축 설정",
+  "Set the axes: a flat, then the origin": "축 설정: 평평한 면, 그다음 원점",
+  "Snap to dots and holes": "마커와 구멍에 스냅",
+  "Snapped to a hole’s centre, {mm} mm across": "지름 {mm} mm 구멍의 중심에 스냅했습니다",
+  "Snapped to a marker dot’s centre": "마커 중심에 스냅했습니다",
+  "The flat is picked: now click the point to be the origin.": "면을 골랐습니다: 이제 원점이 될 점을 클릭하세요.",
+  "turned {deg}°, moved to its origin": "{deg}° 회전, 원점으로 옮김"
 }

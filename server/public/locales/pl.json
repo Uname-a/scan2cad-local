@@ -2390,5 +2390,14 @@
   "{n} small gap": {"one":"{n} mała luka","few":"{n} małe luki","many":"{n} małych luk","other":"{n} małej luki"},
   "{n} side not scanned": {"one":"{n} niezeskanowana strona","few":"{n} niezeskanowane strony","many":"{n} niezeskanowanych stron","other":"{n} niezeskanowanej strony"},
   "{n} other opening": {"one":"{n} inny otwór","few":"{n} inne otwory","many":"{n} innych otworów","other":"{n} innego otworu"},
-  "{n} fault left": {"one":"pozostała {n} wada","few":"pozostały {n} wady","many":"pozostało {n} wad","other":"pozostało {n} wady"}
+  "{n} fault left": {"one":"pozostała {n} wada","few":"pozostały {n} wady","many":"pozostało {n} wad","other":"pozostało {n} wady"},
+  "A pick near a marker dot or a round hole's rim lands on its centre": "Kliknięcie blisko znacznika albo krawędzi okrągłego otworu trafia w jego środek",
+  "Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin": "Kliknij płaską ścianę części: trafi na XY, część nad nią. Potem kliknij punkt, który ma być początkiem układu",
+  "Set the axes": "Ustaw osie",
+  "Set the axes: a flat, then the origin": "Ustaw osie: płaska ściana, potem początek układu",
+  "Snap to dots and holes": "Przyciągaj do znaczników i otworów",
+  "Snapped to a hole’s centre, {mm} mm across": "Przyciągnięto do środka otworu o średnicy {mm} mm",
+  "Snapped to a marker dot’s centre": "Przyciągnięto do środka znacznika",
+  "The flat is picked: now click the point to be the origin.": "Ściana wybrana: teraz kliknij punkt, który ma być początkiem układu.",
+  "turned {deg}°, moved to its origin": "obrócono o {deg}°, przesunięto do początku układu"
 }

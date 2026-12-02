@@ -490,6 +490,13 @@ export class CleanJobs {
     return { json: r, html: reportHtml(r, { lang: languageOf(this.jobs.settings?.get?.() ?? {}) }) }
   }
 
+  /** Where a pick should land (CLEANUP.md K26): a marker dot's or a round rim's centre near it, or null. */
+  snap(id, point) {
+    this.#job(id, { idle: false })
+    if (!Array.isArray(point) || point.length !== 3 || !point.every((v) => Number.isFinite(Number(v)))) throw Object.assign(new Error('Snap: a point, x y z.'), { status: 400 })
+    return apart('snap', { jobDir: this.#dir(id), point: point.map(Number) })
+  }
+
   /** Pictures of the cleaned cloud for an agent (K32): the lettered sheet and the pieces' table; with focus a close-up. */
   async pictures(id, focus = null) {
     this.#job(id, { idle: false })

@@ -529,30 +529,38 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   three or more, refused if they lie in a line. The preview moves from the
   third pair on, each pair shows its own error, a point can be dragged, and
   picks snap to hole centres and markers. A fine fit after it is optional.
-  **Done (1 December), but for dragging and snapping:**
+  **Done (1 December):**
   - Side by side: the left scan is moved onto the right.
   - Pairs are coloured in order, refused along a line. Each pair's gap is
     shown from the third pair on.
   - Fit closely after is optional; it is kept only where it lays more of the
     scan on the others.
-  - Not done: a picked point cannot be dragged, and picks do not snap to
-    hole centres or markers.
+  - **A picked point is dragged** along the scan (pressed, the view held
+    still), and **picks snap** to a marker dot's centre or a round hole's
+    rim's centre near them (snap.js: the dot finder, else a circle fitted
+    to the edge points round the click), "Snap to dots and holes". On the
+    plate, a click 1.6 mm off its Ø8 bore landed on its centre in 0.3 s.
 - **K27 · Marker alignment · Engineer · M · P2.** K13's dots matched between
   scans by the distances among them, automatically or by picking three marker
   pairs; a Revopoint global-marker PLY read in. Creality and Shining have
   this; Revo Scan 6 dropped it and its users miss it.
-  **Done (1 December), automatic only:** each scan's dots are found on its
-  points as read (before a step takes them away). The scans are placed one
-  by one, by the distances among the dots, with three in common at least.
-  Not done: picking three marker pairs by hand (three points does that on
-  any surface), and reading a global-marker PLY.
+  **Done (1 December), but for the global-marker file:** each scan's dots are
+  found on its points as read (before a step takes them away). The scans are
+  placed one by one, by the distances among the dots, with three in common
+  at least. Three marker pairs picked by hand: three points with snapping,
+  each pick landing on its dot's centre. Not done: reading Revopoint's
+  global-marker file, whose layout is not published: a sample export is
+  wanted (decision 4).
 - **K28 · Nudge, and the part's axes · Both · S · P2.** Arrow keys, the gizmo
   and typed values, as Revo's Transform Model. Fit a flat and make it the
   base, pick the origin: the axes check, opened to a cleanup job.
-  **Done (1 December), but for the part's axes (Engineer):** the gizmo
-  (move or turn) about the scan's middle; the arrow keys and Page Up/Down
-  (Shift ten times, Alt a tenth); a typed move and turn; Enter keeps, Esc
-  cancels. Not done: a flat made the base, and the origin picked.
+  **Done (1 December):** the gizmo (move or turn) about the scan's middle;
+  the arrow keys and Page Up/Down (Shift ten times, Alt a tenth); a typed
+  move and turn; Enter keeps, Esc cancels. **Set the axes** (Engineer): a
+  click on a flat face, then on the origin, adds a step (`place`) that
+  turns the scan so the face lies on XY with the part above it, and moves
+  the origin to 0. On the plate turned 30°, its top face to within 0.1 mm
+  of XY.
 - **K29 · What you approve is what you get · Both · S · P1.** The merge uses
   the previewed pose and aligns nothing again. A colour map of the gap
   between scans, and the overlap share, live. Revo Scan's merge re-aligns on

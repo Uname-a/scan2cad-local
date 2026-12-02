@@ -2310,5 +2310,14 @@
   "{n} small gap": {"one":"{n} kleine Lücke","other":"{n} kleine Lücken"},
   "{n} side not scanned": {"one":"{n} nicht gescannte Seite","other":"{n} nicht gescannte Seiten"},
   "{n} other opening": {"one":"{n} andere Öffnung","other":"{n} andere Öffnungen"},
-  "{n} fault left": {"one":"{n} Fehler bleibt","other":"{n} Fehler bleiben"}
+  "{n} fault left": {"one":"{n} Fehler bleibt","other":"{n} Fehler bleiben"},
+  "A pick near a marker dot or a round hole's rim lands on its centre": "Ein Klick nahe einem Markerpunkt oder dem Rand eines runden Lochs landet in dessen Mitte",
+  "Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin": "Klicken Sie auf eine ebene Fläche des Teils: Sie kommt auf XY, das Teil darüber. Klicken Sie dann auf den Punkt, der der Ursprung wird",
+  "Set the axes": "Achsen festlegen",
+  "Set the axes: a flat, then the origin": "Achsen festlegen: eine Fläche, dann der Ursprung",
+  "Snap to dots and holes": "An Punkten und Löchern einrasten",
+  "Snapped to a hole’s centre, {mm} mm across": "In die Mitte eines Lochs gerastet, {mm} mm Durchmesser",
+  "Snapped to a marker dot’s centre": "In die Mitte eines Markerpunkts gerastet",
+  "The flat is picked: now click the point to be the origin.": "Die Fläche ist gewählt: Klicken Sie jetzt auf den Punkt, der der Ursprung wird.",
+  "turned {deg}°, moved to its origin": "um {deg}° gedreht, auf seinen Ursprung verschoben"
 }

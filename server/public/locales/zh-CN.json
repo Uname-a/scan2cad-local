@@ -2270,5 +2270,14 @@
   "{n} small gap": {"other":"{n} 个小缺口"},
   "{n} side not scanned": {"other":"{n} 个未扫描面"},
   "{n} other opening": {"other":"{n} 个其他开口"},
-  "{n} fault left": {"other":"剩余 {n} 个缺陷"}
+  "{n} fault left": {"other":"剩余 {n} 个缺陷"},
+  "A pick near a marker dot or a round hole's rim lands on its centre": "在标记点或圆孔边缘附近点击，会落在其中心",
+  "Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin": "点击零件的一个平面：它会放到 XY 上，零件在其上方。然后点击作为原点的点",
+  "Set the axes": "设定坐标轴",
+  "Set the axes: a flat, then the origin": "设定坐标轴：先选平面，再选原点",
+  "Snap to dots and holes": "吸附到标记点和孔",
+  "Snapped to a hole’s centre, {mm} mm across": "已吸附到直径 {mm} mm 的孔的中心",
+  "Snapped to a marker dot’s centre": "已吸附到标记点中心",
+  "The flat is picked: now click the point to be the origin.": "平面已选好：现在点击作为原点的点。",
+  "turned {deg}°, moved to its origin": "旋转 {deg}°，移到其原点"
 }

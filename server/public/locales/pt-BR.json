@@ -2350,5 +2350,14 @@
   "{n} small gap": {"one":"{n} pequena falha","many":"{n} pequenas falhas","other":"{n} pequenas falhas"},
   "{n} side not scanned": {"one":"{n} lado não escaneado","many":"{n} lados não escaneados","other":"{n} lados não escaneados"},
   "{n} other opening": {"one":"{n} outra abertura","many":"{n} outras aberturas","other":"{n} outras aberturas"},
-  "{n} fault left": {"one":"{n} defeito restante","many":"{n} defeitos restantes","other":"{n} defeitos restantes"}
+  "{n} fault left": {"one":"{n} defeito restante","many":"{n} defeitos restantes","other":"{n} defeitos restantes"},
+  "A pick near a marker dot or a round hole's rim lands on its centre": "Um clique perto de um marcador ou da borda de um furo redondo cai no seu centro",
+  "Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin": "Clique numa face plana da peça: ela vai para XY, com a peça acima. Depois clique no ponto que será a origem",
+  "Set the axes": "Definir os eixos",
+  "Set the axes: a flat, then the origin": "Definir os eixos: uma face plana, depois a origem",
+  "Snap to dots and holes": "Encaixar em marcadores e furos",
+  "Snapped to a hole’s centre, {mm} mm across": "Encaixado no centro de um furo de {mm} mm",
+  "Snapped to a marker dot’s centre": "Encaixado no centro de um marcador",
+  "The flat is picked: now click the point to be the origin.": "A face foi escolhida: agora clique no ponto que será a origem.",
+  "turned {deg}°, moved to its origin": "girado {deg}°, levado à sua origem"
 }

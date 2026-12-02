@@ -2270,5 +2270,14 @@
   "{n} small gap": {"other":"小さな隙間 {n} 個"},
   "{n} side not scanned": {"other":"スキャンされていない面 {n} 個"},
   "{n} other opening": {"other":"その他の開口 {n} 個"},
-  "{n} fault left": {"other":"不具合が {n} 個残っています"}
+  "{n} fault left": {"other":"不具合が {n} 個残っています"},
+  "A pick near a marker dot or a round hole's rim lands on its centre": "マーカーや丸穴の縁の近くをクリックすると、その中心に合わせます",
+  "Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin": "部品の平らな面をクリック：その面が XY に、部品はその上になります。次に原点にする点をクリック",
+  "Set the axes": "軸を設定",
+  "Set the axes: a flat, then the origin": "軸を設定：平らな面、次に原点",
+  "Snap to dots and holes": "マーカーと穴にスナップ",
+  "Snapped to a hole’s centre, {mm} mm across": "直径 {mm} mm の穴の中心にスナップしました",
+  "Snapped to a marker dot’s centre": "マーカーの中心にスナップしました",
+  "The flat is picked: now click the point to be the origin.": "面を選びました。次に原点にする点をクリックしてください。",
+  "turned {deg}°, moved to its origin": "{deg}° 回転し、原点へ移動"
 }

@@ -1092,7 +1092,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset)(?:\/([\w-]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report)(?:\/([\w-]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1128,6 +1128,13 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         if (part === 'tidy' && m === 'POST') {
           const b = await readJson(req)
           return send(res, 200, await cleaning.tidy(id, { preset: typeof b.preset === 'string' && b.preset ? b.preset : null }))
+        }
+        // The report as it stands (CLEANUP.md K22): the page to print, or ?json for its data.
+        if (part === 'report' && m === 'GET') {
+          const r = cleaning.report(id)
+          if (url.searchParams.has('json')) return send(res, 200, r.json)
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" })
+          return res.end(r.html)
         }
         // The list as it stands kept as a cleanup preset of yours (CLEANUP.md K38).
         if (part === 'preset' && m === 'POST') {

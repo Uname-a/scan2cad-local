@@ -102,6 +102,7 @@
   "About {cost} a part with {model}: its price times a typical part (none run here yet)": "About {cost} a part with {model}: its price times a typical part (none run here yet)",
   "About {cost} a part with {model}: its price times what past parts used": "About {cost} a part with {model}: its price times what past parts used",
   "Access code": "Access code",
+  "Accuracy": "Accuracy",
   "Across": "Across",
   "Across X": "Across X",
   "Across Y": "Across Y",
@@ -332,6 +333,7 @@
   "Clean-up": "Clean-up",
   "Clean-up takes": "Clean-up takes",
   "Cleaned": "Cleaned",
+  "Cleaned scan: {name}": "Cleaned scan: {name}",
   "Cleaned with {name} as it came in": "Cleaned with {name} as it came in",
   "Cleaned: {points} points read, {kept} now.": "Cleaned: {points} points read, {kept} now.",
   "Cleaning a scan, no CAD": "Cleaning a scan, no CAD",
@@ -732,6 +734,7 @@
   "Leave out": "Leave out",
   "Leave the sketch without its changes?": "Leave the sketch without its changes?",
   "Left": "Left",
+  "Left open:": "Left open:",
   "Left: the scan to move. Right: the scan to put it on. Click the same place in each, three times or more.": "Left: the scan to move. Right: the scan to put it on. Click the same place in each, three times or more.",
   "Length": "Length",
   "Let go": "Let go",
@@ -758,6 +761,7 @@
   "Made": "Made",
   "Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.": "Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.",
   "Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.": "Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.",
+  "Made up rather than scanned: {dots} points where marker dots were, {holes} holes filled, {drawn} mm² drawn across where nothing was scanned.": "Made up rather than scanned: {dots} points where marker dots were, {holes} holes filled, {drawn} mm² drawn across where nothing was scanned.",
   "Make a mesh of the cleaned points, then mend it": "Make a mesh of the cleaned points, then mend it",
   "Make it": "Make it",
   "Make it an outline": "Make it an outline",
@@ -794,6 +798,7 @@
     "one": "Mesh Doctor: {n} fault ({kinds}).",
     "other": "Mesh Doctor: {n} faults ({kinds})."
   },
+  "Mesh step": "Mesh step",
   "Mesh steps": "Mesh steps",
   "Mesh:": "Mesh:",
   "Met": "Met",
@@ -866,7 +871,9 @@
   "No scan among these files. Drop an STL, PLY, OBJ or 3MF.": "No scan among these files. Drop an STL, PLY, OBJ or 3MF.",
   "No scan running": "No scan running",
   "No slicer’s printer chosen yet: it is asked at each print.": "No slicer’s printer chosen yet: it is asked at each print.",
+  "No step moved a point: what is kept lies where it was scanned.": "No step moved a point: what is kept lies where it was scanned.",
   "No steps yet: select what is not the part, then Delete.": "No steps yet: select what is not the part, then Delete.",
+  "No steps: the scan as read.": "No steps: the scan as read.",
   "No update address: set one below, or ask whoever gave you the app for it.": "No update address: set one below, or ask whoever gave you the app for it.",
   "No update address: set one under Settings → Updates, or ask whoever gave you the app for it.": "No update address: set one under Settings → Updates, or ask whoever gave you the app for it.",
   "No, take it away": "No, take it away",
@@ -1018,6 +1025,7 @@
   "Point": "Point",
   "Point Revo Scan's export folder here. Each scan saved into it is processed automatically.": "Point Revo Scan's export folder here. Each scan saved into it is processed automatically.",
   "Point at the part": "Point at the part",
+  "Points": "Points",
   "Points:": "Points:",
   "Polygon": "Polygon",
   "Prepare": "Prepare",
@@ -1270,6 +1278,7 @@
   "Smooth here": "Smooth here",
   "Smooth the mesh": "Smooth the mesh",
   "Smooth the points": "Smooth the points",
+  "Smoothing moved no point more than {mm} mm.": "Smoothing moved no point more than {mm} mm.",
   "Solid": "Solid",
   "Something went wrong while {stage}.": "Something went wrong while {stage}.",
   "Spend limit per run, $": "Spend limit per run, $",
@@ -1294,6 +1303,7 @@
   "Starting…": "Starting…",
   "Starting… (the first start takes a few seconds)": "Starting… (the first start takes a few seconds)",
   "Stay": "Stay",
+  "Step": "Step",
   "Steps": "Steps",
   "Still open: {what}.": "Still open: {what}.",
   "Stop running that program": "Stop running that program",
@@ -1435,6 +1445,7 @@
   "The record is long: only its last part is shown.": "The record is long: only its last part is shown.",
   "The record keeps the first {kept}; all {sent} were sent.": "The record keeps the first {kept}; all {sent} were sent.",
   "The record keeps the first {kept}; more may have been sent.": "The record keeps the first {kept}; more may have been sent.",
+  "The report": "The report",
   "The results as a table (CSV): name, share within tolerance, rms, cost, time and model": "The results as a table (CSV): name, share within tolerance, rms, cost, time and model",
   "The rules": "The rules",
   "The rules and the AI model agree on:": "The rules and the AI model agree on:",
@@ -1448,6 +1459,7 @@
   "The scan engine stopped answering.": "The scan engine stopped answering.",
   "The scan is not cut here: change the height of the cut.": "The scan is not cut here: change the height of the cut.",
   "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).": "The scan is shrunk by it before measuring: sprayed parts scan fat by the coat (often 0.01–0.04 mm).",
+  "The scan was scaled on purpose.": "The scan was scaled on purpose.",
   "The scan's points coloured by the face each lies on: flat faces and round ones, as the app reads them.": "The scan's points coloured by the face each lies on: flat faces and round ones, as the app reads them.",
   "The scan, aligned: the part is being modelled on it.": "The scan, aligned: the part is being modelled on it.",
   "The scan: what is marked is left out": "The scan: what is marked is left out",
@@ -1618,6 +1630,7 @@
   "What is it for?": "What is it for?",
   "What is it?": "What is it?",
   "What is made of it": "What is made of it",
+  "What it did": "What it did",
   "What it is": "What it is",
   "What stays on this computer": "What stays on this computer",
   "What the brush and the lasso do": "What the brush and the lasso do",
@@ -1627,6 +1640,7 @@
   "What the model assumed": "What the model assumed",
   "What to do with a scan": "What to do with a scan",
   "What to measure": "What to measure",
+  "What was read, every step and what it did, what is made up rather than scanned, and the mesh: to read or print": "What was read, every step and what it did, what is made up rather than scanned, and the mesh: to read or print",
   "What was sent": "What was sent",
   "What was sent to the AI model": "What was sent to the AI model",
   "What was sent to the AI model…": "What was sent to the AI model…",
@@ -1757,6 +1771,7 @@
   "check the key to list its models": "check the key to list its models",
   "checked against a CAD part": "checked against a CAD part",
   "checking the scan": "checking the scan",
+  "cleaned with the preset {name}": "cleaned with the preset {name}",
   "clear the selection": "clear the selection",
   "closed": "closed",
   "closing the point cloud": "closing the point cloud",
@@ -1893,6 +1908,7 @@
   "no": "no",
   "no base found": "no base found",
   "no colour": "no colour",
+  "no faults": "no faults",
   "no frontier model in this list ({models} do this best)": "no frontier model in this list ({models} do this best)",
   "no scan near (amber with Inferred on)": "no scan near (amber with Inferred on)",
   "no suitable GPU: models run on the CPU, {gb} for a model": "no suitable GPU: models run on the CPU, {gb} for a model",
@@ -1924,6 +1940,7 @@
   "offset": "offset",
   "ok": "ok",
   "one side onto the other": "one side onto the other",
+  "open": "open",
   "open edges": "open edges",
   "open where not scanned": "open where not scanned",
   "open: {n} rim": {
@@ -1947,6 +1964,7 @@
   "peg": "peg",
   "pick from the list or type a model id": "pick from the list or type a model id",
   "piece": "piece",
+  "placed on the others": "placed on the others",
   "plane {id}": "plane {id}",
   "playing the steps": "playing the steps",
   "putty": "putty",
@@ -1960,6 +1978,7 @@
   "reads pictures": "reads pictures",
   "ready": "ready",
   "recommended for this computer": "recommended for this computer",
+  "reduced to triangles about {mm} mm, at most {max} mm off": "reduced to triangles about {mm} mm, at most {max} mm off",
   "repairing the scan": "repairing the scan",
   "report, as text": "report, as text",
   "revolve": "revolve",
@@ -2001,6 +2020,7 @@
   "small gaps": "small gaps",
   "small holes": "small holes",
   "small pieces": "small pieces",
+  "smoothed for {detail} detail": "smoothed for {detail} detail",
   "solid {mm3} mm³": "solid {mm3} mm³",
   "spacing": "spacing",
   "split": "split",
@@ -2122,6 +2142,7 @@
   "{gpu} for a model on the GPU, {cpu} on the CPU": "{gpu} for a model on the GPU, {cpu} on the CPU",
   "{h} h {m} min": "{h} h {m} min",
   "{in} tokens in, {out} out": "{in} tokens in, {out} out",
+  "{kept} of {of} points kept.": "{kept} of {of} points kept.",
   "{k}k context": "{k}k context",
   "{missing} % / {extra} % of the volume": "{missing} % / {extra} % of the volume",
   "{mm} mm across": "{mm} mm across",
@@ -2157,6 +2178,10 @@
   "{n} angle off by more than ±{deg}° (see \"Angles\")": {
     "one": "{n} angle off by more than ±{deg}° (see \"Angles\")",
     "other": "{n} angles off by more than ±{deg}° (see \"Angles\")"
+  },
+  "{n} bore end": {
+    "one": "{n} bore end",
+    "other": "{n} bore ends"
   },
   "{n} bore end left open": {
     "one": "{n} bore end left open",
@@ -2195,6 +2220,10 @@
     "one": "{n} face: {measured} measured, {partial} partial, {inferred} inferred",
     "other": "{n} faces: {measured} measured, {partial} partial, {inferred} inferred"
   },
+  "{n} fault left": {
+    "one": "{n} fault left",
+    "other": "{n} faults left"
+  },
   "{n} filled": {
     "one": "{n} filled",
     "other": "{n} filled"
@@ -2219,6 +2248,10 @@
     "other": "{n} marker dots"
   },
   "{n} marker dots matched, {mm} mm apart": "{n} marker dots matched, {mm} mm apart",
+  "{n} marker hole": {
+    "one": "{n} marker hole",
+    "other": "{n} marker holes"
+  },
   "{n} model that can use tools": {
     "one": "{n} model that can use tools",
     "other": "{n} models that can use tools"
@@ -2239,6 +2272,10 @@
   "{n} opening left open: fill it only where the part has no opening there.": {
     "one": "{n} opening left open: fill it only where the part has no opening there.",
     "other": "{n} openings left open: fill each only where the part has no opening there."
+  },
+  "{n} other opening": {
+    "one": "{n} other opening",
+    "other": "{n} other openings"
   },
   "{n} part": {
     "one": "{n} part",
@@ -2289,6 +2326,14 @@
   "{n} selected": {
     "one": "{n} selected",
     "other": "{n} selected"
+  },
+  "{n} side not scanned": {
+    "one": "{n} side not scanned",
+    "other": "{n} sides not scanned"
+  },
+  "{n} small gap": {
+    "one": "{n} small gap",
+    "other": "{n} small gaps"
   },
   "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {
     "one": "{n} thread {mm} mm looser to print — the STEP keeps them nominal",

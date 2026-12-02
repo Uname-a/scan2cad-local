@@ -14,6 +14,8 @@ import { PROVIDERS } from '../providers.js'
 import { apart } from './work.js'
 import { buildMesh } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
+import { languageOf } from '../locale.js'
+import { reportHtml, reportOf, writeReport } from './cleanreport.js'
 import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
@@ -128,6 +130,13 @@ export async function runClean(spec, ctx) {
     const c = r.current
     log(`The mesh: ${(c.triangles ?? 0).toLocaleString('en')} triangles, ${c.closed ? 'closed' : `open (${c.holes.count} rim${c.holes.count === 1 ? '' : 's'})`}${c.doctor?.faults ? `, ${c.doctor.faults} faults left` : ''}`)
     mesh = { triangles: c.triangles, closed: c.closed, holes: c.holes.count, faults: c.doctor?.faults ?? null, files: c.files }
+  }
+  // The report (CLEANUP.md K22): JSON, and a page printed to PDF by the engine's browser where it runs, else HTML.
+  const printPdf = ctx.engine && typeof ctx.engine.printPdf === 'function' ? (f) => ctx.engine.printPdf(f) : null
+  try {
+    written.push(...(await writeReport(path.join(dir, 'out'), readState(dir), { name: spec.name, lang: languageOf(settingsOf(ctx)), printPdf, log })))
+  } catch (err) {
+    log(`The report was not written: ${err.message}`)
   }
   return { status: 'done', clean: { scans: state.scans.length, points: total, kept: state.current.count, steps: state.steps.filter((s) => s.enabled).length, file: path.basename(out), files: written, mesh } }
 }
@@ -467,6 +476,18 @@ export class CleanJobs {
       for (const st of ok) next = { ...addStep(next, { op: st.op, params: st.params, by: 'ai', list: st.list }).state, undo: next.undo }
       return { ...next, undo: [...s.undo, snapshot(s)].slice(-MAX_UNDO) }
     }).then((v) => ({ ...v, refused }))
+  }
+
+  /**
+   * The report as it stands (CLEANUP.md K22), for the page to open and print: { html, json }. A run writes it beside
+   * the cleaned scan; this one follows every step changed since.
+   */
+  report(id) {
+    const job = this.#job(id, { idle: false })
+    const state = readState(this.#dir(id))
+    if (!state.scans.length) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
+    const r = reportOf(state, { name: job.name })
+    return { json: r, html: reportHtml(r, { lang: languageOf(this.jobs.settings?.get?.() ?? {}) }) }
   }
 
   /** Pictures of the cleaned cloud for an agent (K32): the lettered sheet and the pieces' table; with focus a close-up. */

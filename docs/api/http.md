@@ -398,7 +398,7 @@ wanted, defaults, preset }`, each left out kept as it is.
 | `method` | `closed` \| `open` | `closed`: the engine's wrap, or where it cannot settle (a side never scanned), the surface the points' normals close, drawn across that side. `open`: that surface, left open where nothing was scanned. |
 | `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points. |
 | `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb` | The mesh's files; STL always. |
-| `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd` | The cloud's files; PLY always. |
+| `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd`, `e57` | The cloud's files; PLY always. |
 | `wanted` | boolean | Make the mesh. |
 | `defaults` | true | A mesh with no steps gets the app's: Mesh Doctor's repair, and the holes under Settings' size filled with tangent patches. |
 | `preset` | string | With `defaults`: the cleanup preset's repair and hole size in place of the app's. |
@@ -490,6 +490,15 @@ reached for a paid model.
 | `look` | | A second look (K36) at doubtful marker dots and open mesh holes: `{ items: [{ n, what, at, number, is, sure, why, step }] }`, `step` what to add for it, or null. |
 | `assist` | `{ ask? }` | The assistant (K35): the model works the list with the cleanup's tools until it finishes, the turn limit (Settings' steps, 40 at most) or the spend limit. `{ summary, turns, changes, stoppedBy, spent, view }`. Its steps are in the list, by `ai`, each undoable. |
 | `apply` | `{ steps: [{ list?, op, params }] }` | The steps kept, added by `ai`, together, one undo. Answer: the cleanup, with `refused`. |
+
+### `GET /api/jobs/{id}/clean/report`
+
+The cleanup's report as its steps stand (CLEANUP.md K22): a page to print,
+or with `?json` its data — `{ name, made, preset, scans, steps: [{ op, by,
+enabled, removed, moved, dots, error }], result: { points, of }, moved: {
+max, scaled }, inferred: { dotPoints, holesFilled, drawnAcross }, mesh }`.
+Each run writes it beside the cleaned scan too, as `{name}_clean_report.json`
+and a PDF (HTML where the engine's browser cannot print).
 
 ### `GET /api/jobs/{id}/clean/pictures`
 

@@ -24,7 +24,7 @@ export function sources() {
       .filter((f) => f.endsWith('.js') && f !== 'i18n.js')
       .map((f) => path.join(pub, dir, f)),
   )
-  const more = [...['inspection.js', 'report.js', 'scancheck.js'].map((f) => path.join(SERVER_DIR, 'src', f)), ...['main.cjs', 'updates.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
+  const more = [...['inspection.js', 'report.js', 'scancheck.js', 'cloud/cleanreport.js'].map((f) => path.join(SERVER_DIR, 'src', f)), ...['main.cjs', 'updates.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
   return { html: ['index.html', 'setup.html'].map((f) => path.join(pub, f)), js: [...js, ...more] }
 }
 

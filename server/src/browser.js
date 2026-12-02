@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import { BROWSER_PROFILE } from './config.js'
 
 const CANDIDATES = [
@@ -247,13 +248,16 @@ export class BrowserHost {
    */
   async printPdf(file) {
     if (!(await this.alive())) throw new Error('the browser is not running')
-    const url = `file:///${file.replace(/\\/g, '/').replace(/^\/+/, '')}`
+    // Made a URL by the platform's rules: a space, a # or a % in the path encoded.
+    const url = pathToFileURL(path.resolve(file)).href
     const { targetId } = await this.cdp.send('Target.createTarget', { url })
     try {
       return await this.#inPage({ targetId }, async (send) => {
+        // Loaded: the file itself, not the blank page a new tab starts on, which is "complete" at once and printed
+        // blank (a cleanup's report came out an empty page).
         for (let i = 0; i < 100; i++) {
-          const s = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true })
-          if (s?.result?.value === 'complete') break
+          const s = await send('Runtime.evaluate', { expression: "location.protocol === 'file:' && document.readyState === 'complete'", returnByValue: true })
+          if (s?.result?.value === true) break
           await sleep(100)
         }
         const out = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true }, 60000)

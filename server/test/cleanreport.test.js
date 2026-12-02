@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// A cleanup's report (CLEANUP.md K22): every step and what it did, how far
+// points moved, what is made up rather than scanned, the mesh; written as
+// JSON and as a page printed to PDF, or kept as HTML where it cannot be.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { reportFiles, reportHtml, reportOf, writeReport } from '../src/cloud/cleanreport.js'
+import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
+import { readState } from '../src/cloud/clean.js'
+import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
+import { box, cyl, diff } from '../bench/shapes.js'
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-cleanreport-'))
+const plate = diff(box([0, 0, 0], [60, 40, 8]), cyl('z', [20, 20, 0], 4, -1, 9))
+
+test('a cleanup’s report: its steps and what each did, the points moved, what is made up, written at its run', async () => {
+  const dir = path.join(tmp, 'job')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'plate.ply'), rawCloud(plate, { spacing: 0.4, seed: 3, table: 'table', specks: 4, markers: [{ d: 6, n: 2 }] }))
+  await runClean({ dir, name: 'plate' }, { log: () => {}, stage: () => {} })
+  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'plate' }), dirOf: () => dir, log: () => {} })
+  await clean.addStep('j', { op: 'base', params: {} })
+  await clean.addStep('j', { op: 'markers', params: {} })
+  await clean.addStep('j', { op: 'smooth', params: { strength: 0.5, limit: 0.03 } })
+  const r = reportOf(readState(dir), { name: 'plate' })
+  assert.deepEqual(r.steps.map((s) => s.op), ['base', 'markers', 'smooth'])
+  assert.ok(r.steps[0].removed > 1000, JSON.stringify(r.steps[0]))
+  assert.equal(r.steps[1].dots.taken, 2)
+  assert.ok(r.inferred.dotPoints > 0 && r.inferred.dotPoints === r.steps[1].dots.filled)
+  assert.ok(r.moved.max > 0 && r.moved.max <= 0.03, `${r.moved.max}`)
+  assert.equal(r.result.of, readState(dir).scans[0].count)
+  // The page: in English, and in another language.
+  const html = reportHtml(r)
+  assert.match(html, /Cleaned scan: plate/)
+  assert.match(html, /Smoothing moved no point more than 0\.0[0-3]\d* mm/)
+  assert.match(reportHtml(r, { lang: 'de' }), /<html lang="de">/)
+  // Over the service's route: the page and its data, as the steps stand.
+  assert.equal(clean.report('j').json.steps.length, 3)
+  // A run writes it: here with no engine to print, so as HTML beside the JSON.
+  const run = await runClean({ dir, name: 'plate' }, { log: () => {}, stage: () => {} })
+  const f = reportFiles('plate')
+  assert.ok(run.clean.files.includes(f.json) && run.clean.files.includes(f.html), run.clean.files.join())
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out', f.json), 'utf8')).steps.length, 3)
+})
+
+test('printed to PDF where it can be; kept as HTML where printing fails', async () => {
+  const out = path.join(tmp, 'out')
+  fs.mkdirSync(out, { recursive: true })
+  const state = { scans: [{ name: 's.ply', count: 10, units: 'mm', pose: null }], steps: [], current: { count: 10, steps: [] }, mesh: { steps: [], current: null } }
+  let printed = null
+  let files = await writeReport(out, state, { name: 's', printPdf: async (f) => ((printed = f), Buffer.from('%PDF-1.4')) })
+  assert.deepEqual(files, ['s_clean_report.json', 's_clean_report.pdf'])
+  assert.ok(printed.endsWith('s_clean_report.html') && !fs.existsSync(printed), 'the page printed, then put away')
+  const lines = []
+  files = await writeReport(out, state, { name: 's', printPdf: async () => Promise.reject(new Error('no browser')), log: (l) => lines.push(l) })
+  assert.deepEqual(files, ['s_clean_report.json', 's_clean_report.html'])
+  assert.ok(!fs.existsSync(path.join(out, 's_clean_report.pdf')), 'no PDF of an older list left')
+  assert.match(lines[0], /not printed to PDF \(no browser\)/)
+})

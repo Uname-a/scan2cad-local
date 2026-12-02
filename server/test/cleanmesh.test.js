@@ -96,7 +96,7 @@ test('the mesh list beside the cloud list: one undo for either, settings checked
   const old = undo({ ...s, undo: [[]] })
   assert.equal(old.steps.length, 0)
   assert.equal(old.mesh.steps.length, 1)
-  assert.throws(() => meshSettings(s, { method: 'spiky' }), /closed or open/)
+  assert.throws(() => meshSettings(s, { method: 'spiky' }), /closed, open, or as scanned/)
   assert.throws(() => meshSettings(s, { formats: ['dwg'] }), /Mesh formats/)
   const m = meshSettings(s, { formats: ['obj'], cloudFormats: ['pcd'], wanted: true })
   assert.deepEqual(m.mesh.formats, ['stl', 'obj'])

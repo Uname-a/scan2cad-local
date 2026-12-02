@@ -8,9 +8,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { stlCorners } from '../verify.js'
+import { writeE57 } from './e57write.js'
 
 /** The cloud formats a cleanup writes, and the mesh formats. */
-export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd']
+export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd', 'e57']
 export const MESH_FORMATS = ['stl', '3mf', 'obj', 'ply', 'glb']
 
 /** fn(fd) writing to a name beside file, then renamed over it. */
@@ -85,6 +86,18 @@ export function writeCloudAs(file, c, format) {
         fs.writeSync(fd, buf, 0, m * stride)
       }
     })
+    return
+  }
+  if (format === 'e57') {
+    // E57 (CLEANUP.md K22): written beside and moved in place, as the others are.
+    const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`)
+    try {
+      writeE57(tmp, c, { name: path.basename(file, '.e57') })
+      fs.renameSync(tmp, file)
+    } catch (err) {
+      fs.rmSync(tmp, { force: true })
+      throw err
+    }
     return
   }
   throw new Error(`Not a cloud format this writes: ${format}`)

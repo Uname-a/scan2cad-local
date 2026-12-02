@@ -456,14 +456,25 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   ASC, PTS, PCD, E57. Mesh: STL, PLY, OBJ, 3MF, GLB. The report as PDF and
   JSON: the steps, the counts, the movement, what is inferred. **Model this
   part** starts a normal run from the cleaned scan.
-  **Done (1 December), but for E57 and the report:**
-  - The mesh as STL, 3MF, OBJ, PLY or GLB; the cloud as PLY, XYZ, ASC, PTS
-    or PCD. Each is read back the same by the app's own readers in the
+  **Done (1 December):**
+  - The mesh as STL, 3MF, OBJ, PLY or GLB; the cloud as PLY, XYZ, ASC, PTS,
+    PCD or E57. Each is read back the same by the app's own readers in the
     tests.
+  - **E57** (e57write.js, no library): pages with their CRC-32C, one
+    compressed vector, x y z as micrometre integers in metres, colour and
+    intensity where the cloud has them; written page by page (2 million
+    points in half a second). Checked by the app's own reader, not yet by
+    another program's.
   - **Model this part** makes a new part for CAD from the mesh (where one
     was made from the points as they are) or the cleaned points, and starts
     it in the queue.
-  - Not done: E57 out, and the report as PDF and JSON.
+  - **The report** (cleanreport.js), written at each run beside the cleaned
+    scan: JSON, and a page printed to PDF by the engine's browser (HTML
+    where it cannot print). The scans, every step and what it did, how far
+    any point was moved, what is made up rather than scanned (dots filled,
+    holes filled, sides drawn across), the mesh. "The report" opens it as
+    the steps stand. Printing waited for the file itself, not the blank
+    page a new tab starts on (the inspection report too).
 - **K23 · One click · Simple · M · P1.** The whole of phases 1 and 2 with the
   defaults K14 picked, the before-and-after view and the list of lines.
   **Done (1 December), but for before-and-after:** Simple's **Make the mesh**

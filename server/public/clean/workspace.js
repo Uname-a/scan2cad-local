@@ -1119,6 +1119,9 @@ function showSteps() {
   const out = job.outputs?.find?.((f) => /_clean\.ply$/i.test(f))
   $('#cl-save').hidden = !out
   if (out) $('#cl-save').href = `/api/jobs/${job.id}/out/${encodeURIComponent(out)}`
+  // The report as it stands (CLEANUP.md K22), opened beside the app to read or print.
+  $('#cl-report').hidden = !out
+  if (out) $('#cl-report').href = `/api/jobs/${job.id}/clean/report`
 }
 
 function showScans() {

@@ -45,6 +45,7 @@ const OP_SCHEMA = {
   markers: 'sizes: [inner diameters, mm], offset (mm), fill, reject: [centres], add: [{ centre, d }] — marker dots',
   smooth: 'strength (0–1), limit (mm), keepEdges, selection (optional: only there) — the points evened out',
   far: 'distance (mm), keep: [a point on the part] — walls and background further than that from the part',
+  scale: 'factor, or factors: [x, y, z]; about: centre | origin — the scan made larger or smaller',
   simplify: 'method: uniform | geometric, ratio (share removed) or spacing (mm)',
   merge: 'cell (mm) — scans placed on one another, the better seen kept where they overlap',
 }

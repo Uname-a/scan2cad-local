@@ -6,6 +6,8 @@
 // engine explicitly: a size left to its panel would carry over from one scan
 // to the next.
 
+import { HOLE_KINDS, holesToFill } from './holeclass.js'
+
 const NO = Symbol('none')
 
 function num(v, lo, hi, dflt, what) {
@@ -45,18 +47,31 @@ export const MESH_OPS = {
       if (holes !== null && (!Array.isArray(holes) || !holes.length || holes.length > 500 || !holes.every((h) => Number.isInteger(h) && h > 0))) throw new Error('Holes: their numbers, 1 or more.')
       const at = p?.at === undefined || p?.at === null ? null : point(p.at, 'At')
       if (holes && at) throw new Error('Fill holes by their numbers or at a place, not both.')
-      return { size: num(p?.size, 0.01, 1000, holes || at ? null : 8, 'Holes up to, mm'), patch: patchOf(p?.patch), holes, at, note: noteOf(p) }
+      // CLEANUP.md K16: all of one kind, and whether a fill by size takes bores' ends too (it leaves them open).
+      const kind = p?.kind === undefined || p?.kind === null ? null : String(p.kind)
+      if (kind && !HOLE_KINDS.includes(kind)) throw new Error(`Kind: ${HOLE_KINDS.join(', ')}.`)
+      if (kind && (holes || at)) throw new Error('Fill holes of a kind, by their numbers or at a place: one of them.')
+      return { size: num(p?.size, 0.01, 1000, holes || at || kind ? null : 8, 'Holes up to, mm'), patch: patchOf(p?.patch), holes, at, kind, bores: p?.bores === true, note: noteOf(p) }
     },
-    async apply({ call }, p) {
-      const args = { patch: p.patch, ...(p.holes ? { holes: p.holes } : p.at ? { at: p.at, size: p.size ?? 1000 } : { size: p.size }) }
+    async apply({ call, holes: classed }, p) {
+      // By size or by kind, where the holes can be told apart: the numbers of those to fill, bores' ends left open.
+      let numbers = p.holes
+      let keptOpen = []
+      if (!numbers && !p.at && classed && (p.kind || !p.bores)) {
+        const list = await classed()
+        numbers = holesToFill(list, { size: p.size, kind: p.kind, bores: p.bores })
+        if (!p.kind) keptOpen = list.filter((h) => h.kind === 'bore' && h.across <= p.size).map((h) => h.number)
+        if (!numbers.length) return { filled: 0, keptOpen }
+      }
+      const args = { patch: p.patch, ...(numbers ? { holes: numbers } : p.at ? { at: p.at, size: p.size ?? 1000 } : { size: p.size }) }
       const r = await call('mesh_fill_holes', args).catch((err) => {
         // No hole of that size: nothing to fill, not a failure.
         if (/no hole/i.test(err.message)) return NO
         throw err
       })
-      if (r === NO) return { filled: 0 }
+      if (r === NO) return { filled: 0, keptOpen }
       const e = reportOf(r)
-      return { filled: e?.filled ?? e?.holes ?? null }
+      return { filled: e?.filled ?? e?.holes ?? null, keptOpen }
     },
   },
   // K16: a strip across a large hole, from one place on its rim to another.
@@ -104,9 +119,12 @@ export const MESH_OPS = {
     async apply({ call, mesh }, p) {
       const maxTriangles = p.triangles ?? (p.ratio ? Math.max(4, Math.round(mesh.triangles * (1 - p.ratio))) : undefined)
       // A tolerance the spec allows when none is given: half of ±0.1 mm.
-      await call('mesh_reduce', { tolerance: p.tolerance ?? 0.05, ...(maxTriangles ? { maxTriangles } : {}) })
+      const r = (await call('mesh_reduce', { tolerance: p.tolerance ?? 0.05, ...(maxTriangles ? { maxTriangles } : {}) }))?.json?.reduced ?? null
       await call('mesh_apply_reduced', {})
-      return { maxTriangles: maxTriangles ?? null, tolerance: p.tolerance ?? 0.05 }
+      // What it cost (CLEANUP.md K19): how far the reduced mesh strays from the one it was made of, shown with the
+      // step — the largest, and within what 99.9 % of it lies.
+      const r3 = (v) => (Number.isFinite(v) ? +v.toFixed(3) : null)
+      return { maxTriangles: maxTriangles ?? null, tolerance: p.tolerance ?? 0.05, from: r?.fromTriangles ?? null, to: r?.triangles ?? null, deviation: r ? { max: r3(r.max), p999: r3(r.p999), rms: r3(r.rms), within: r.withinTolerance ?? null } : null }
     },
   },
   // Pieces of the mesh smaller across than a size.

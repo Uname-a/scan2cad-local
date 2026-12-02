@@ -17,7 +17,7 @@ import { classifyInputs } from '../meshprep.js'
 import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
-const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.formats, m.cloudFormats, m.wanted, m.steps])
+const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.detail, m.size, m.formats, m.cloudFormats, m.wanted, m.steps])
 
 /** The file a cleaned scan is written to, in the job's out/. */
 export const cleanedName = (name) => `${String(name || 'scan').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100)}_clean.ply`

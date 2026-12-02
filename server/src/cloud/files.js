@@ -91,6 +91,18 @@ export function writeCloudAs(file, c, format) {
 }
 
 /** An STL's triangles with their corners joined: { positions (Float32Array), triangles (Uint32Array), count }. */
+/** An STL's surface area, mm². */
+export function stlArea(stlFile) {
+  const c = stlCorners(fs.readFileSync(stlFile))
+  let a = 0
+  for (let i = 0; i + 8 < c.length; i += 9) {
+    const u = [c[i + 3] - c[i], c[i + 4] - c[i + 1], c[i + 5] - c[i + 2]]
+    const v = [c[i + 6] - c[i], c[i + 7] - c[i + 1], c[i + 8] - c[i + 2]]
+    a += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2
+  }
+  return a
+}
+
 export function indexedMesh(stlFile) {
   const corners = stlCorners(fs.readFileSync(stlFile))
   const n = corners.length / 3

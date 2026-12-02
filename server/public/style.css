@@ -816,6 +816,12 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-preset > button { white-space: nowrap; }
 .clean-preset label { display: inline-flex; align-items: center; gap: 4px; margin: 0; min-width: 0; }
 .clean-preset-keep { flex-wrap: wrap; gap: 4px; }
+/* Holes by kind (CLEANUP.md K16): a dot of the colour they are ringed in on the view. */
+.hole-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; flex: none; }
+.clean-kinds { flex-wrap: wrap; gap: 4px; }
+#cl-mesh-holes li { display: flex; align-items: center; gap: 6px; }
+#cl-mesh-holes li > span:not(.hole-dot) { flex: 1; min-width: 0; }
+#cl-mesh-holes .hole-dot { margin-right: 0; }
 .clean-preset-keep input { flex: 1 1 8em; min-width: 0; }
 .clean-with select { max-width: 100%; }
 .clean-ai input[type=text], #cl-ai-text { flex: 1 1 10em; min-width: 0; }

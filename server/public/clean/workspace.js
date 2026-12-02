@@ -1084,6 +1084,7 @@ const OP_WORDS = {
   simplify: () => t('Simplify'),
   merge: () => t('Merge the scans'),
   far: () => t('Remove what is far from the part'),
+  scale: () => t('Scale'),
 }
 const opWords = (s) => (s.params?.note ? s.params.note : s.op === 'delete' && s.params?.selection?.kind === 'plane' ? t('Delete beyond a plane') : (OP_WORDS[s.op]?.() ?? s.op))
 
@@ -1094,6 +1095,7 @@ function didWords(s, d) {
   if (d.error) return t('not applied: {why}', { why: d.error })
   if (s.op === 'base' && d.did?.found === false) return t('no base found')
   if (s.op === 'smooth') return t('moved at most {mm} mm', { mm: d.did?.moved?.max ?? 0 })
+  if (s.op === 'scale') return `× ${(d.did?.scaled ?? []).join(' × ')}`
   if (s.op === 'markers') return t('{dots} dots, {filled} points laid where they were', { dots: d.did?.taken ?? 0, filled: fmt(d.did?.filled ?? 0) })
   return t('−{n} points', { n: fmt(d.did?.removed ?? d.before - d.after) })
 }
@@ -1190,6 +1192,10 @@ const FIELDS = {
     ['count', () => t('Or to a count of points'), 'number', { min: 100, max: 1000000000, step: 1000, auto: true }],
   ],
   merge: [['cell', () => t('Cell size, mm'), 'number', { min: 0.05, max: 20, step: 0.05, auto: true }]],
+  scale: [
+    ['factor', () => t('Factor'), 'number', { min: 0.001, max: 1000, step: 0.001, value: 1 }],
+    ['about', () => t('About'), 'select', [['centre', () => t('its middle')], ['origin', () => t('the origin')]]],
+  ],
   far: [
     ['distance', () => t('Farther than, mm'), 'number', { min: 0.5, max: 1000, step: 1, value: 10 }],
     ['gap', () => t('Gap, mm'), 'number', { min: 0.01, max: 50, step: 0.05, auto: true }],
@@ -1537,6 +1543,13 @@ function meshDidWords(s, d) {
   if (!d) return ''
   if (d.error) return t('not applied: {why}', { why: d.error })
   if (s.op === 'repair' && d.did?.before !== null && d.did?.before !== undefined) return t('{before} faults, {after} left', { before: fmt(d.did.before), after: fmt(d.did.after ?? 0) })
+  // What simplifying cost (CLEANUP.md K19): how far it strays from the mesh it was made of; past ±0.1 mm, said so.
+  if (s.op === 'simplify' && d.did?.deviation) {
+    const dv = d.did.deviation
+    const w = t('{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)', { from: fmt(d.did.from ?? 0), to: fmt(d.did.to ?? 0), max: dv.max, p999: dv.p999 })
+    return dv.max > 0.1 ? `${w} · ${t('past ±0.1 mm')}` : w
+  }
+  if (s.op === 'fillHoles' && d.did?.keptOpen?.length) return `${tn(d.did.filled ?? 0, '{n} filled', '{n} filled', { n: fmt(d.did.filled ?? 0) })} · ${tn(d.did.keptOpen.length, '{n} bore end left open', '{n} bore ends left open')}`
   return d.triangles ? tn(d.triangles, '{n} triangle after', '{n} triangles after', { n: fmt(d.triangles) }) : ''
 }
 
@@ -1557,6 +1570,8 @@ function showMeshPanel() {
   const c = m.current
   $('#cl-mesh-method').value = m.method
   $('#cl-mesh-quality').value = m.quality
+  $('#cl-mesh-detail').value = m.detail ?? 'high'
+  $('#cl-mesh-size').value = m.size ?? ''
   for (const b of document.querySelectorAll('[data-mformat]')) b.checked = m.formats.includes(b.dataset.mformat)
   for (const b of document.querySelectorAll('[data-cformat]')) b.checked = m.cloudFormats.includes(b.dataset.cformat)
   $('#cl-mesh-make').textContent = c ? t('Make the mesh again') : t('Make the mesh')
@@ -1564,16 +1579,20 @@ function showMeshPanel() {
   $('#cl-mesh-note').hidden = !c && !m.stale
   $('#cl-mesh-note').textContent = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
-  // The openings left open (larger than the fill took): each to fill on asking.
+  // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
+  // or all of a kind.
   const left = (c?.holes?.list ?? []).filter((h) => !h.fill)
   $('#cl-mesh-holes-box').hidden = !left.length
   $('#cl-mesh-holes-note').textContent = left.length ? tn(left.length, '{n} opening left open: fill it only where the part has no opening there.', '{n} openings left open: fill each only where the part has no opening there.') : ''
+  const kinds = [...new Set(left.map((h) => h.kind).filter(Boolean))]
+  $('#cl-mesh-kinds').innerHTML = kinds.map((k) => `<button type="button" class="small" data-kind="${k}"><span class="hole-dot" style="background:${HOLE_COLOURS[k]}"></span>${esc(t('Fill the {kind}', { kind: HOLE_WORDS[k]?.() ?? k }))}</button>`).join('')
   $('#cl-mesh-holes').innerHTML = left
     .slice(0, 30)
-    .map((h) => `<li data-hole="${h.number}"><span>${esc(t('{mm} mm across', { mm: Number(h.across).toPrecision(3) }))}</span> <button type="button" data-fill>${esc(t('Fill it'))}</button></li>`)
+    .map((h) => `<li data-hole="${h.number}"><span class="hole-dot" style="background:${HOLE_COLOURS[h.kind] ?? HOLE_COLOURS.unscanned}"></span><span>${esc(t('{mm} mm across', { mm: Number(h.across).toPrecision(3) }))}${h.kind ? ` · ${esc(HOLE_ONE[h.kind]?.() ?? h.kind)}` : ''}</span> <button type="button" data-fill>${esc(t('Fill it'))}</button></li>`)
     .join('')
+  showHoleRings()
   const faults = c?.doctor?.faults ?? 0
   $('#cl-mesh-doctor').hidden = !c?.doctor
   $('#cl-mesh-faults').textContent = c?.doctor ? (faults ? tn(faults, 'Mesh Doctor: {n} fault ({kinds}).', 'Mesh Doctor: {n} faults ({kinds}).', { n: fmt(faults), kinds: faultWords(c.doctor.kinds) }) : t('Mesh Doctor: no faults.')) : ''
@@ -1606,6 +1625,7 @@ async function loadMesh() {
     if (meshObj) main.scene.remove(meshObj)
     meshObj = null
     meshShown = null
+    showHoleRings()
     return
   }
   if (meshShown === key) return showWhat()
@@ -1617,6 +1637,7 @@ async function loadMesh() {
   meshObj = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xb8c4d0, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }))
   main.scene.add(meshObj)
   meshShown = key
+  showHoleRings()
   if (!view.mesh.stale) $('#cl-show').value = 'mesh'
   showWhat()
 }
@@ -1625,7 +1646,36 @@ async function loadMesh() {
 function showWhat() {
   const what = meshObj ? $('#cl-show').value : 'points'
   if (meshObj) meshObj.visible = what !== 'points'
+  if (holeRings) holeRings.visible = Boolean(meshObj?.visible)
   for (const l of main.layers) l.points.visible = what !== 'mesh' && view.scans.find((s) => s.k === l.k)?.visible !== false
+}
+
+// Holes by kind (CLEANUP.md K16): their colours on the view and in the list, and their words.
+const HOLE_COLOURS = { bore: '#d4a017', marker: '#3b82f6', gap: '#22a06b', unscanned: '#d9534f' }
+const HOLE_WORDS = { bore: () => t('bore ends'), marker: () => t('marker holes'), gap: () => t('small gaps'), unscanned: () => t('sides not scanned') }
+const HOLE_ONE = { bore: () => t('a bore’s end, kept open'), marker: () => t('a marker hole'), gap: () => t('a small gap'), unscanned: () => t('a side not scanned') }
+let holeRings = null
+
+/** Each hole of the mesh ringed on the view in its kind's colour: those filled (green) and those left open. */
+function showHoleRings() {
+  if (holeRings) main.scene.remove(holeRings)
+  holeRings = null
+  const list = view?.mesh?.current?.holes?.list ?? []
+  if (!list.length || !meshObj) return
+  holeRings = new THREE.Group()
+  for (const h of list) {
+    const n = new THREE.Vector3(...(h.normal ?? [0, 0, 1])).normalize()
+    const r = Math.max(0.3, h.across / 2)
+    const pts = []
+    for (let k = 0; k <= 48; k++) pts.push(new THREE.Vector3(Math.cos((k / 48) * Math.PI * 2) * r, Math.sin((k / 48) * Math.PI * 2) * r, 0))
+    const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: h.fill ? '#22a06b' : (HOLE_COLOURS[h.kind] ?? HOLE_COLOURS.unscanned), depthTest: false }))
+    ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n)
+    ring.position.set(...h.centre)
+    ring.renderOrder = 10
+    holeRings.add(ring)
+  }
+  holeRings.visible = meshObj.visible
+  main.scene.add(holeRings)
 }
 
 const meshPost = (body) => changed(post('mesh', body))
@@ -1646,8 +1696,10 @@ function makeMesh() {
     $('#cl-mesh-method').value = m.method
     $('#cl-mesh-quality').value = m.quality
   }
-  if (v.current && !v.stale && JSON.stringify(v.steps) === JSON.stringify(view.mesh.steps) && v.method === $('#cl-mesh-method').value && v.quality === $('#cl-mesh-quality').value) return changed(post('remesh'))
-  return meshPost({ wanted: true, method: $('#cl-mesh-method').value, quality: $('#cl-mesh-quality').value, defaults: true, preset: $('#cl-preset').value })
+  const detail = $('#cl-mesh-detail').value
+  const size = $('#cl-mesh-size').value === '' ? null : Number($('#cl-mesh-size').value)
+  if (v.current && !v.stale && v.method === $('#cl-mesh-method').value && v.quality === $('#cl-mesh-quality').value && (v.detail ?? 'high') === detail && (v.size ?? null) === size) return changed(post('remesh'))
+  return meshPost({ wanted: true, method: $('#cl-mesh-method').value, quality: $('#cl-mesh-quality').value, detail, size, defaults: true, preset: $('#cl-preset').value })
 }
 
 function stopMeshEditing() {
@@ -1685,6 +1737,10 @@ function initMesh() {
   $('#cl-mesh-holes').onclick = (e) => {
     const li = e.target.closest('[data-hole]')
     if (li && e.target.matches('[data-fill]')) addMeshStep('fillHoles', { holes: [Number(li.dataset.hole)], patch: 'tangent' })
+  }
+  $('#cl-mesh-kinds').onclick = (e) => {
+    const b = e.target.closest('[data-kind]')
+    if (b) addMeshStep('fillHoles', { kind: b.dataset.kind, patch: 'tangent' })
   }
   for (const b of document.querySelectorAll('[data-mformat], [data-cformat]')) {
     b.onchange = () =>

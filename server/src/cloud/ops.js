@@ -161,6 +161,49 @@ export const OPS = {
     },
   },
 
+  // K21: the scan made larger or smaller, by one factor or one an axis, about its middle or the origin.
+  scale: {
+    words: 'Scale',
+    check(p) {
+      const axes = p?.factors === undefined || p?.factors === null ? null : p.factors
+      if (axes !== null && (!Array.isArray(axes) || axes.length !== 3 || !axes.every((f) => Number(f) >= 0.001 && Number(f) <= 1000))) throw new Error('Factors: three, one an axis, 0.001 to 1000 each.')
+      const factor = axes ? null : num(p?.factor, 0.001, 1000, 1, 'Factor')
+      const about = p?.about === 'origin' ? 'origin' : 'centre'
+      return { factor, factors: axes ? axes.map(Number) : null, about, note: noteOf(p) }
+    },
+    apply(cloud, p) {
+      const f = p.factors ?? [p.factor, p.factor, p.factor]
+      const P = cloud.positions
+      const n = cloud.count
+      // About the middle of its box, or the origin.
+      const c = [0, 0, 0]
+      if (p.about === 'centre' && n) {
+        for (let a = 0; a < 3; a++) {
+          let lo = Infinity
+          let hi = -Infinity
+          for (let i = 0; i < n; i++) {
+            lo = Math.min(lo, P[3 * i + a])
+            hi = Math.max(hi, P[3 * i + a])
+          }
+          c[a] = (lo + hi) / 2
+        }
+      }
+      const out = new Float32Array(P.length)
+      for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) out[3 * i + a] = c[a] + (P[3 * i + a] - c[a]) * f[a]
+      // Normals: unchanged by one factor; by factors an axis, turned as the surface is (by the inverse) and made unit again.
+      let normals = cloud.normals
+      if (normals && !(f[0] === f[1] && f[1] === f[2])) {
+        normals = new Float32Array(normals.length)
+        for (let i = 0; i < n; i++) {
+          const v = [cloud.normals[3 * i] / f[0], cloud.normals[3 * i + 1] / f[1], cloud.normals[3 * i + 2] / f[2]]
+          const l = Math.hypot(...v) || 1
+          for (let a = 0; a < 3; a++) normals[3 * i + a] = v[a] / l
+        }
+      }
+      return { cloud: { ...cloud, positions: out, normals }, did: { removed: 0, scaled: f.map(r3), about: c.map(r3) } }
+    },
+  },
+
   // K10: a surface seen twice, a little apart.
   overlap: {
     words: 'Remove overlapping layers',

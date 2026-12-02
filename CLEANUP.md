@@ -371,7 +371,7 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   as a triangle size in mm, and a detail-or-noise level as Revo's Low, Medium,
   High. The two methods the app has are first measured on K5's clouds against
   a reference before a third is added (decision 1).
-  **Done (1 December), but for the size, the levels and the measuring:**
+  **Done (1 December), but for the measuring (decision 1):**
   - **Closed:** splats, then Banana Scan's wrap. Where the wrap cannot
     settle (a side never scanned), the surface the points' normals close is
     drawn across that side, as a modelling run does.
@@ -381,8 +381,14 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     make it again.
   - On the 257,850-point plate, closed by its normals: 139,708 triangles,
     2,607 mm² drawn across the open bottom.
-  - Not done: the triangle size in mm, the Low/Medium/High level, and the
-    two methods measured against a reference (decision 1 is still open).
+  - **Detail, high, medium or low** (Revo's levels): below high, the
+    scanner's noise smoothed off the mesh (over 1.5 or 3 spacings, 0.03 or
+    0.05 mm at most), edges kept.
+  - **A triangle size in mm:** the mesh reduced to as many triangles as that
+    size makes of its area, with what it strayed; a mesh already coarser is
+    said so. On the plate, 1 mm: 83,974 → 5,972 triangles, at most 0.065 mm
+    off, its triangles about 1.3 mm. The mesh's note gives their size.
+  - Not done: the two methods measured against a reference (decision 1).
 - **K16 · Holes, told apart · Both · M + Engine · P1.** Every hole listed and
   classed: marker hole, small gap, bore end (left open, as now), a side not
   scanned, the edge of an open sheet. Fill by size limit (diameter or
@@ -391,7 +397,7 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   colours what will be filled and what skipped before it is done. A large
   opening is never closed without asking; Revo Scan closing a foot's whole
   sole is the complaint this answers.
-  **Done (1 December), but for the classes and the colours:**
+  **Done (1 December):**
   - **Fill holes** by a size limit, by rim numbers from the list, or at a
     clicked place; tangent (Banana Scan PR 59), curved or flat.
   - **Bridge:** two clicks on a rim lay a strip across, to fill each half
@@ -399,8 +405,16 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   - **The list of rims:** each hole with its width, perimeter, centre and
     whether it is filled, with **Fill it** on each. A larger opening is
     listed, never closed without asking.
-  - Not done: the holes are not yet classed (marker hole, bore end, unscanned
-    side, sheet edge), and the view does not colour them before filling.
+  - **Holes told apart** (holeclass.js): a bore's end (round, a wall going
+    in from its rim, along the face's normal or the points' own axis where
+    no face surrounds it), a marker's hole (round, 2.5–14 mm, no wall), a
+    small gap, a side not scanned. The edge of an open sheet is a side not
+    scanned here.
+  - A fill by size leaves bores' ends open unless asked; "Fill the …" fills
+    all of one kind. The list gives each its kind; the view rings each in
+    its colour, green where the fill takes it.
+  - On the plate meshed open: its Ø8 bore's end kept open, the unscanned
+    bottom listed.
 - **K17 · Marker dots on a mesh · Both · S · P1.** For a scan that arrives as
   a mesh: today's removal, with K13's sizes, offset and list.
   **Done by K13:** a cleanup job turns a mesh into points on import, so its
@@ -413,9 +427,12 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   kept as spheres; bump size, limit and keep-edges in Engineer.
 - **K19 · Mesh simplify · Both · S · P2.** By tolerance (exists), by ratio, by
   triangle count; the deviation it costs shown before it is kept.
-  **Done (1 December), but for the deviation:** by ratio, tolerance or
-  triangle count, reduced and applied on the engine. The deviation is not
-  shown before it is kept.
+  **Done (1 December):** by ratio, tolerance or triangle count, reduced and
+  applied on the engine. The step's line says what it cost: triangles before
+  and after, how far the mesh strays at most and within what 99.9 % of it
+  lies, and "past ±0.1 mm" where it does. It is said as the step is played,
+  and the step can then be switched off or undone; it is not tried apart
+  first.
 - **K20 · Mesh check and repair · Both · M + Engine · P2.** Revo 6.4.5's Mesh
   Doctor: edges shared by more than two triangles, doubled and zero-area
   triangles, flipped faces, small holes, small pieces, each with its count;
@@ -431,8 +448,10 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
 - **K21 · Cut and close, mirror, scale, flip · Engineer · S · P3.** The
   engine's tools given controls. A cut at a height that closes the cut is
   asked for on Creality's forum.
-  **Done (1 December), but for scale:** cut on a plane at an offset, keeping
-  either side, the cut closed or not; mirror, whole or symmetric; flip.
+  **Done (1 December):** cut on a plane at an offset, keeping either side,
+  the cut closed or not; mirror, whole or symmetric; flip. **Scale** is a
+  step on the cloud's list (by one factor or one an axis, about the scan's
+  middle or the origin), so the mesh is made from the scaled points.
 - **K22 · Save · Both · M · P1.** Cloud: PLY (binary, colour, normals), XYZ,
   ASC, PTS, PCD, E57. Mesh: STL, PLY, OBJ, 3MF, GLB. The report as PDF and
   JSON: the steps, the counts, the movement, what is inferred. **Model this

@@ -50,7 +50,7 @@ function fakeEngine({ triangles = 1000, rims = [], doctor = null } = {}) {
 }
 
 test('mesh steps: their numbers checked, every size given to the engine', async () => {
-  assert.deepEqual(checkMeshStep('fillHoles', {}), { size: 8, patch: 'tangent', holes: null, at: null, note: null })
+  assert.deepEqual(checkMeshStep('fillHoles', {}), { size: 8, patch: 'tangent', holes: null, at: null, kind: null, bores: false, note: null })
   assert.throws(() => checkMeshStep('fillHoles', { holes: [1], at: [0, 0, 0] }), /not both/)
   assert.throws(() => checkMeshStep('fillHoles', { patch: 'wavy' }), /tangent/)
   assert.throws(() => checkMeshStep('repair', { kinds: ['everything'] }), /Kinds/)
@@ -76,7 +76,7 @@ test('mesh steps: their numbers checked, every size given to the engine', async 
   assert.deepEqual(e.calls[5], ['mesh_cut', { plane: 'XY', offset: 2, keep: 'plus', cap: true }])
   // A fill with nothing to fill is no failure.
   const none = { call: async () => Promise.reject(new Error('failed: No hole in the scan is smaller than that.')), mesh: {} }
-  assert.deepEqual(await MESH_OPS.fillHoles.apply(none, checkMeshStep('fillHoles', {})), { filled: 0 })
+  assert.deepEqual(await MESH_OPS.fillHoles.apply(none, checkMeshStep('fillHoles', {})), { filled: 0, keptOpen: [] })
 })
 
 test('the mesh list beside the cloud list: one undo for either, settings checked, kept lists hold both', () => {
@@ -165,7 +165,8 @@ test('a mesh built on the engine: made open by the normals, its steps played in 
   assert.equal(r.raw.made, true)
   assert.match(r.raw.how, /open where it was not scanned/)
   const tools = engine.calls.map((c) => c[0])
-  assert.deepEqual(tools.filter((t) => t.startsWith('mesh_') && !['mesh_inspect'].includes(t)), ['mesh_repair', 'mesh_fill_holes', 'mesh_fill_holes_preview', 'mesh_doctor', 'mesh_export', 'mesh_export'])
+  // The fill by size looks at the holes first (CLEANUP.md K16): the only one, 22 mm across, is past 8 mm, so none is filled.
+  assert.deepEqual(tools.filter((t) => t.startsWith('mesh_') && !['mesh_inspect'].includes(t)), ['mesh_repair', 'mesh_fill_holes_preview', 'mesh_fill_holes_preview', 'mesh_doctor', 'mesh_export', 'mesh_export'])
   assert.equal(r.current.holes.count, 1)
   assert.equal(r.current.holes.list[0].fill, false, 'a large opening listed, not filled')
   assert.deepEqual(r.current.doctor, { faults: 3, kinds: { nonManifoldEdges: 3 } })

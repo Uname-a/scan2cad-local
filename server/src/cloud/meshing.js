@@ -19,11 +19,12 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { cleanDir, writePly } from './clean.js'
 import { readCloud, readHeader } from './store.js'
-import { MESH_OPS } from './meshops.js'
-import { writeMeshAs } from './files.js'
+import { MESH_OPS, checkMeshStep } from './meshops.js'
+import { stlArea, writeMeshAs } from './files.js'
 import { closeCloudApart, cloudToSplatsApart } from '../cloudwork.js'
 import { wrapCloud } from '../pipeline.js'
 import { whole } from '../spilled.js'
+import { apart } from './work.js'
 
 /** Meshing's quality: how many of the cloud's points it is made from at most, and the closing grid's cells. */
 export const QUALITY = { quick: { points: 600_000, cells: 2e6 }, fine: { points: 3_000_000, cells: 8e6 } }
@@ -78,11 +79,6 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
 }
 
 /**
- * The mesh made and its steps played: returns what the job keeps as state.mesh.current — { triangles, closed, open,
- * volume, holes: { count, list: [{ number, across, perimeter, centre, fill }] }, doctor: { faults, kinds }, steps:
- * [{ id, did, error, ms }], files, how, at } — and the raw mesh's record (state.mesh.raw).
- */
-/**
  * The engine's page, started a second time when the first start fails: a cleanup run unattended (the inbox, the
  * command line, several dropped at once) otherwise ends failed with its points cleaned, as one did when the browser
  * never answered on its pipe. The browser that did not answer is closed first, as it holds the profile the next one
@@ -99,6 +95,48 @@ export async function startEngine(engine, { log = () => {}, signal } = {}) {
   }
 }
 
+/** The detail levels (CLEANUP.md K15, Revo's Low, Medium, High): the smoothing a level gives the mesh, in spacings. */
+export const DETAIL = { high: null, medium: { size: 1.5, limit: 0.03 }, low: { size: 3, limit: 0.05 } }
+
+/** A triangle's average edge for a mesh of this area and count: an equilateral one's, mm. */
+export const edgeOf = (area, triangles) => (triangles > 0 ? Math.sqrt((4 * area) / (Math.sqrt(3) * triangles)) : null)
+
+/**
+ * The mesh as made shaped as asked (CLEANUP.md K15): below High detail, the scanner's noise smoothed off it (edges
+ * kept); with a triangle size, reduced to as many triangles as that size makes of its area — coarser only: a mesh
+ * already coarser is said so. Returns { detail, size, from, to, edge, said } or null where nothing was asked.
+ */
+async function shapeMesh({ ctx, mesh, area, log }) {
+  const level = DETAIL[mesh.detail ?? 'high']
+  const size = mesh.size > 0 ? mesh.size : null
+  if (!level && !size) return null
+  const out = { detail: mesh.detail ?? 'high', size, from: ctx.mesh.triangles, to: ctx.mesh.triangles, said: null }
+  if (level) {
+    const sp = ctx.mesh.spacing || 0.3
+    await MESH_OPS.smooth.apply(ctx, checkMeshStep('smooth', { size: +(level.size * sp).toFixed(3), limit: level.limit, keepEdges: true }))
+    log(`Detail ${mesh.detail}: the mesh smoothed over ${(level.size * sp).toFixed(2)} mm, ${level.limit} mm at most`)
+  }
+  if (size) {
+    const want = Math.max(4, Math.round(area / ((Math.sqrt(3) / 4) * size * size)))
+    if (want < 0.95 * ctx.mesh.triangles) {
+      const did = await MESH_OPS.simplify.apply(ctx, checkMeshStep('simplify', { triangles: want }))
+      out.to = did.to ?? want
+      out.deviation = did.deviation
+      log(`Triangles about ${size} mm: ${ctx.mesh.triangles.toLocaleString('en')} → ${out.to.toLocaleString('en')}`)
+    } else {
+      out.said = 'coarser already'
+      log(`Triangles about ${size} mm asked, but the mesh is coarser already (about ${edgeOf(area, ctx.mesh.triangles).toFixed(2)} mm): Fine quality makes it finer`)
+    }
+  }
+  return out
+}
+
+/**
+ * The mesh made and its steps played: returns what the job keeps as state.mesh.current — { triangles, closed, open,
+ * volume, edge (a triangle's average edge, mm), holes: { count, list: [{ number, across, perimeter, centre, fill }] },
+ * doctor: { faults, kinds }, shaped, steps: [{ id, did, error, ms }], files, how, at } — and the raw mesh's record
+ * (state.mesh.raw).
+ */
 export async function buildMesh({ dir, name, mesh, engine, settings, signal, log = () => {}, stage = () => {} }) {
   const call = async (tool, args) => whole(await engine.call(tool, args, { signal }))
   const tryCall = async (tool, args) => {
@@ -122,11 +160,24 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   stage('mend', 80)
   const steps = []
   let edited = false
+  const area = stlArea(rawFile(dir))
+  // The mesh's holes as it stands, each classed (CLEANUP.md K16): bore, marker, gap or unscanned.
+  const fillUnder = settings?.holeSize ?? 8
+  const classed = async () => {
+    const all = (await tryCall('mesh_fill_holes_preview', { size: 1000 }))?.json?.list
+    if (!Array.isArray(all) || !all.length) return []
+    return apart('holeClasses', { jobDir: dir, holes: all.map((r) => ({ number: r.number, across: r.across, perimeter: r.perimeter, centre: r.centre })), fillUnder }, { signal })
+  }
+  const shaped = await shapeMesh({ ctx: { call, mesh: { spacing, triangles: now.triangles ?? 0 } }, mesh, area, log })
+  if (shaped && (shaped.detail !== 'high' || shaped.to !== shaped.from)) {
+    edited = true
+    now = await inspect(settings?.holeSize ?? 8)
+  }
   for (const step of mesh.steps ?? []) {
     if (!step.enabled) continue
     const t = Date.now()
     try {
-      const did = await MESH_OPS[step.op].apply({ call, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
+      const did = await MESH_OPS[step.op].apply({ call, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, step.params)
       edited = true
       now = await inspect(settings?.holeSize ?? 8)
       steps.push({ id: step.id, did, triangles: now.triangles ?? null, ms: Date.now() - t })
@@ -140,6 +191,17 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   stage('meshread', 90)
   const preview = (await tryCall('mesh_fill_holes_preview', { size: settings?.holeSize ?? 8 }))?.json ?? null
   const rims = Array.isArray(preview?.list) ? preview.list : []
+  // Each classed, with the way its rim faces, for the list and the view's colours; a bore's end is never a fill.
+  let holeKinds = new Map()
+  if (rims.length) {
+    try {
+      const c = await apart('holeClasses', { jobDir: dir, holes: rims.slice(0, 200).map((r) => ({ number: r.number, across: r.across, perimeter: r.perimeter, centre: r.centre })), fillUnder }, { signal })
+      holeKinds = new Map(c.map((h) => [h.number, h]))
+    } catch (err) {
+      if (err.code === 'cancelled' || signal?.aborted) throw err
+      log(`The holes could not be told apart: ${err.message}`)
+    }
+  }
   const doctor = (await tryCall('mesh_doctor', { holePerimeter: 10, pieceSize: 3, limit: 20 }))?.json ?? null
   const kinds = {}
   for (const k of ['nonManifoldEdges', 'nonManifoldVertices', 'duplicateTriangles', 'degenerateTriangles', 'flippedTriangles', 'smallHoles', 'smallPieces']) if (doctor?.[k]) kinds[k] = doctor[k].count ?? 0
@@ -170,7 +232,15 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       closed: now.open === 0,
       open: now.open ?? null,
       volume: now.volume ?? null,
-      holes: { count: rims.length, list: rims.slice(0, 200).map((r) => ({ number: r.number, across: r.across, perimeter: r.perimeter, centre: r.centre, fill: r.fill })) },
+      edge: edgeOf(area, now.triangles) === null ? null : +edgeOf(area, now.triangles).toFixed(3),
+      shaped,
+      holes: {
+        count: rims.length,
+        list: rims.slice(0, 200).map((r) => {
+          const k = holeKinds.get(r.number)
+          return { number: r.number, across: r.across, perimeter: r.perimeter, centre: r.centre, fill: Boolean(r.fill) && k?.kind !== 'bore', kind: k?.kind ?? null, normal: k?.normal ?? null }
+        }),
+      },
       doctor: doctor ? { faults: doctor.faults ?? Object.values(kinds).reduce((a, b) => a + b, 0), kinds } : null,
       steps,
       files,

@@ -46,7 +46,7 @@ export const resultFile = (jobDir) => path.join(jobDir, CLEAN_DIR, RESULT)
  * The mesh's part of a cleanup (meshing.js, CLEANUP.md phase 2): how it is made (closed or open, quick or fine), the
  * formats written, whether it is wanted, its own list of steps, and what the last run made of it.
  */
-export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
+export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high', size: null, formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
 
 /** A job's cleanup as it stands: { scans, steps, undo, redo, saved, current, mesh }; an empty one before its scans are read. */
 export function readState(jobDir) {
@@ -337,7 +337,7 @@ export function redo(state) {
 }
 
 /** How the mesh is made and written, and whether it is wanted: { method, quality, formats, cloudFormats, wanted }. */
-export function meshSettings(state, { method, quality, formats, cloudFormats, wanted } = {}) {
+export function meshSettings(state, { method, quality, detail, size, formats, cloudFormats, wanted } = {}) {
   const m = { ...state.mesh }
   if (method !== undefined) {
     if (!['closed', 'open'].includes(method)) throw new Error('A mesh is made closed or open.')
@@ -346,6 +346,15 @@ export function meshSettings(state, { method, quality, formats, cloudFormats, wa
   if (quality !== undefined) {
     if (!['quick', 'fine'].includes(quality)) throw new Error('A mesh is made quick or fine.')
     m.quality = quality
+  }
+  // CLEANUP.md K15: the detail kept against the scanner's noise (Revo's Low, Medium, High), and a triangle size.
+  if (detail !== undefined) {
+    if (!['high', 'medium', 'low'].includes(detail)) throw new Error('Detail: high, medium or low.')
+    m.detail = detail
+  }
+  if (size !== undefined) {
+    if (size !== null && size !== '' && !(Number(size) >= 0.05 && Number(size) <= 100)) throw new Error('Triangle size: 0.05 to 100 mm, or none.')
+    m.size = size === null || size === '' ? null : Number(size)
   }
   if (formats !== undefined) {
     if (!Array.isArray(formats) || !formats.every((f) => MESH_FORMATS.includes(f))) throw new Error(`Mesh formats: ${MESH_FORMATS.join(', ')}.`)

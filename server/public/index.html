@@ -408,6 +408,12 @@
                     <option value="quick">quick</option>
                     <option value="fine">fine</option>
                   </select></label>
+                  <label title="How much of the scanner's noise is smoothed off the mesh: high keeps every detail, low smooths the most">Detail <select id="cl-mesh-detail">
+                    <option value="high">high</option>
+                    <option value="medium">medium</option>
+                    <option value="low">low</option>
+                  </select></label>
+                  <label title="The mesh reduced to triangles about this size; empty, as made">Triangles, mm <input id="cl-mesh-size" type="number" min="0.05" max="100" step="0.05" placeholder="as made"></label>
                 </div>
                 <button type="button" id="cl-mesh-make" class="primary" title="Make a mesh of the cleaned points, then mend it">Make the mesh</button>
                 <button type="button" id="cl-model" title="A new part for CAD, modelled from the cleaned scan">Model this part</button>
@@ -415,6 +421,7 @@
                 <ul id="cl-mesh-files" class="clean-list"></ul>
                 <div id="cl-mesh-holes-box" hidden>
                   <p id="cl-mesh-holes-note" class="small"></p>
+                  <div id="cl-mesh-kinds" class="row clean-kinds"></div>
                   <ul id="cl-mesh-holes" class="clean-list"></ul>
                 </div>
                 <div id="cl-mesh-doctor" class="eng" hidden>
@@ -457,6 +464,7 @@
                   <option value="smooth">Smooth the points</option>
                   <option value="simplify">Simplify</option>
                   <option value="merge">Merge the scans</option>
+                  <option value="scale">Scale</option>
                 </select></label>
                 <div id="cl-op-fields" class="clean-fields"></div>
                 <div class="row"><button type="button" id="cl-op-add" class="primary">Add the step</button> <button type="button" id="cl-op-cancel" hidden>Cancel</button></div>

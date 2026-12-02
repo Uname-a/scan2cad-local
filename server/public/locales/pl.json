@@ -2361,5 +2361,7 @@
   "the origin": "początek układu",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "{from} → {to} trójkątów, odchyla się najwyżej o {max} mm (99,9 % w granicach {p999} mm)",
   "{n} bore end left open": {"one":"{n} koniec otworu zostawiony otwarty","few":"{n} końce otworów zostawione otwarte","many":"{n} końców otworów zostawionych otwartych","other":"{n} końca otworu zostawione otwarte"},
-  "{n} filled": {"one":"{n} wypełniony","few":"{n} wypełnione","many":"{n} wypełnionych","other":"{n} wypełnione"}
+  "{n} filled": {"one":"{n} wypełniony","few":"{n} wypełnione","many":"{n} wypełnionych","other":"{n} wypełnione"},
+  "A scan that came as a mesh keeps its own triangles, less what the steps took away": "Skan, który przyszedł jako siatka, zachowuje własne trójkąty, bez tego, co usunęły kroki",
+  "as scanned": "jak zeskanowano"
 }

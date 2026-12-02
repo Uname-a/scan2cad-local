@@ -11,13 +11,20 @@
 //   normals close, drawn across that side (closecloud.js), as the run does.
 // - open: the surface the points' normals close (closecloud.js), where
 //   nothing was scanned left open.
+// - scan (CLEANUP.md K24): a scan that came as a mesh keeps its own
+//   triangles, those whose three corners the cloud's steps kept, so a mesh
+//   cleaned is that mesh less what was taken away; what was taken leaves
+//   holes for the mesh's steps to fill. Every scan must be a mesh, and the
+//   steps must not have moved its points (smoothing, scaling).
 // The mesh made from the cloud is kept (clean/mesh-raw.stl) with what it was
 // made from, so a change to the mesh's steps alone does not make it again.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { cleanDir, writePly } from './clean.js'
+import { applyPose, cleanDir, readState, writePly } from './clean.js'
+import { scanTriangles } from '../scanfile.js'
+import { MM_PER } from '../units.js'
 import { readCloud, readHeader } from './store.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { stlArea, writeMeshAs } from './files.js'
@@ -28,7 +35,7 @@ import { apart } from './work.js'
 
 /** Meshing's quality: how many of the cloud's points it is made from at most, and the closing grid's cells. */
 export const QUALITY = { quick: { points: 600_000, cells: 2e6 }, fine: { points: 3_000_000, cells: 8e6 } }
-export const METHODS = ['closed', 'open']
+export const METHODS = ['closed', 'open', 'scan']
 
 const RAW = 'mesh-raw.stl'
 const rawFile = (dir) => path.join(cleanDir(dir), RAW)
@@ -47,6 +54,11 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
   const key = rawKey(dir, mesh)
   const file = rawFile(dir)
   if (raw?.key === key && fs.existsSync(file)) return { ...raw, made: false }
+  if (mesh.method === 'scan') {
+    const kept = keptTriangles(dir)
+    log(`The mesh as scanned: ${kept.how}`)
+    return { key, file: RAW, how: kept.how, made: true }
+  }
   const q = QUALITY[mesh.quality] ?? QUALITY.quick
   // The cloud as a PLY for the cloud readers, then as splats (normals from it, or estimated and turned out).
   const ply = path.join(cleanDir(dir), 'mesh-in.ply')
@@ -76,6 +88,54 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
   } finally {
     for (const f of [ply, splats]) fs.rmSync(f, { force: true })
   }
+}
+
+/**
+ * The scans' own triangles, those whose three corners are points of the cleaned cloud still, written to
+ * clean/mesh-raw.stl (CLEANUP.md K24). A corner is matched by its exact position: read, put in mm and placed as the
+ * scans were, it lands on the very same numbers as its point, unless a step moved it. Returns { how, kept, of }.
+ */
+export function keptTriangles(dir) {
+  const state = readState(dir)
+  const result = readCloud(path.join(cleanDir(dir), 'result.s2cc'))
+  // The cleaned points by their exact positions.
+  const bits = new Uint32Array(result.positions.buffer, result.positions.byteOffset, result.count * 3)
+  const here = new Set()
+  for (let i = 0; i < result.count; i++) here.add(`${bits[3 * i]},${bits[3 * i + 1]},${bits[3 * i + 2]}`)
+  const tris = []
+  let of = 0
+  for (const s of state.scans) {
+    const file = path.join(dir, 'input', s.name)
+    const read = fs.existsSync(file) ? scanTriangles(file) : null
+    if (!read) throw new Error(`${s.name} is a point cloud, not a mesh: "as scanned" keeps a mesh's own triangles, so every scan must be one. Make it closed or open instead.`)
+    // As the scan was read (clean.js readScanFile): float32, times its units, then placed.
+    const P = Float32Array.from(read.positions)
+    const k = MM_PER[s.units] ?? 1
+    if (k !== 1) for (let i = 0; i < P.length; i++) P[i] *= k
+    applyPose({ positions: P, count: P.length / 3, normals: null }, s.pose)
+    const b = new Uint32Array(P.buffer)
+    const has = (v) => here.has(`${b[3 * v]},${b[3 * v + 1]},${b[3 * v + 2]}`)
+    const T = read.triangles
+    of += T.length / 3
+    for (let t = 0; t + 2 < T.length; t += 3) if (has(T[t]) && has(T[t + 1]) && has(T[t + 2])) tris.push(P[3 * T[t]], P[3 * T[t] + 1], P[3 * T[t] + 2], P[3 * T[t + 1]], P[3 * T[t + 1] + 1], P[3 * T[t + 1] + 2], P[3 * T[t + 2]], P[3 * T[t + 2] + 1], P[3 * T[t + 2] + 2])
+  }
+  const kept = tris.length / 9
+  if (of && kept < 0.01 * of) throw new Error(`Only ${kept} of the scan's ${of} triangles kept: a step moved its points (smoothing, scaling, a scan moved). Make the mesh closed or open instead, or take those steps off.`)
+  // Written as a binary STL, each triangle's normal from its corners.
+  const buf = Buffer.alloc(84 + kept * 50)
+  buf.writeUInt32LE(kept, 80)
+  for (let t = 0; t < kept; t++) {
+    const o = 84 + t * 50
+    const c = tris.slice(9 * t, 9 * t + 9)
+    const u = [c[3] - c[0], c[4] - c[1], c[5] - c[2]]
+    const v = [c[6] - c[0], c[7] - c[1], c[8] - c[2]]
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    const l = Math.hypot(...n) || 1
+    for (let a = 0; a < 3; a++) buf.writeFloatLE(n[a] / l, o + 4 * a)
+    for (let a = 0; a < 9; a++) buf.writeFloatLE(c[a], o + 12 + 4 * a)
+  }
+  fs.writeFileSync(rawFile(dir), buf)
+  return { how: `the scan's own triangles, ${kept.toLocaleString('en')} of ${of.toLocaleString('en')} kept`, kept, of }
 }
 
 /**

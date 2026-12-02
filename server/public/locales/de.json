@@ -2281,5 +2281,7 @@
   "the origin": "den Ursprung",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "{from} → {to} Dreiecke, weicht höchstens {max} mm ab (99,9 % innerhalb {p999} mm)",
   "{n} bore end left open": {"one":"{n} Bohrungsende offen gelassen","other":"{n} Bohrungsenden offen gelassen"},
-  "{n} filled": {"one":"{n} gefüllt","other":"{n} gefüllt"}
+  "{n} filled": {"one":"{n} gefüllt","other":"{n} gefüllt"},
+  "A scan that came as a mesh keeps its own triangles, less what the steps took away": "Ein Scan, der als Netz kam, behält seine eigenen Dreiecke, ohne das, was die Schritte weggenommen haben",
+  "as scanned": "wie gescannt"
 }

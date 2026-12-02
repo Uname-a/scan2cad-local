@@ -149,6 +149,140 @@ export function scanPoints(file, max = 600_000) {
   return out
 }
 
+/**
+ * A mesh scan's triangles, its corners in the order scanPoints reads them (CLEANUP.md K24: a cleanup keeping a mesh's
+ * own triangles): { positions (as scanPoints, all of them), triangles (three corner numbers each) }. STL: each corner
+ * its own, triangle i the corners 3i to 3i+2. OBJ: its vertices, its faces fanned into triangles. 3MF: each model's
+ * vertices after the last's, its triangles. Null for a file that is not a mesh.
+ */
+export function scanTriangles(file) {
+  const e = ext(file)
+  if (e === 'stl') {
+    const P = stlCorners(fs.readFileSync(file))
+    const n = P.length / 3
+    const T = new Uint32Array(n - (n % 3))
+    for (let i = 0; i < T.length; i++) T[i] = i
+    return { positions: P, triangles: T }
+  }
+  if (e === 'obj') {
+    const nums = []
+    const tri = []
+    eachLine(file, (l) => {
+      if (/^v[ \t]/.test(l)) {
+        const w = l.trim().split(/\s+/)
+        nums.push(Number(w[1]), Number(w[2]), Number(w[3]))
+      } else if (/^f[ \t]/.test(l)) {
+        const count = nums.length / 3
+        const idx = l.trim().split(/\s+/).slice(1).map((w) => {
+          const k = parseInt(w, 10)
+          return k < 0 ? count + k : k - 1
+        })
+        for (let i = 1; i + 1 < idx.length; i++) tri.push(idx[0], idx[i], idx[i + 1])
+      }
+    })
+    return { positions: Float64Array.from(nums), triangles: Uint32Array.from(tri) }
+  }
+  if (e === '3mf') {
+    const nums = []
+    const tri = []
+    for (const m of models3mf(unzip(fs.readFileSync(file)))) {
+      const text = m.data.toString('latin1')
+      const unit = UNIT_MM[text.match(/<(?:\w+:)?model\b[^>]*\sunit="(\w+)"/)?.[1] ?? 'millimeter'] ?? 1
+      const base = nums.length / 3
+      for (const [tag] of text.matchAll(VERTEX)) nums.push(attr(tag, 'x') * unit, attr(tag, 'y') * unit, attr(tag, 'z') * unit)
+      for (const [tag] of text.matchAll(/<(?:\w+:)?triangle\b[^>]*>/g)) tri.push(base + attr(tag, 'v1'), base + attr(tag, 'v2'), base + attr(tag, 'v3'))
+    }
+    return { positions: Float64Array.from(nums), triangles: Uint32Array.from(tri) }
+  }
+  if (e === 'ply') return plyTriangles(file)
+  return null
+}
+
+/**
+ * A PLY mesh's triangles: its vertices as the point reader reads them (readPointCloud, in the file's order), its faces
+ * fanned into triangles. ASCII or binary, either byte order; elements other than vertex and face skipped. Null for a
+ * PLY with no faces (a point cloud).
+ */
+function plyTriangles(file) {
+  const buf = fs.readFileSync(file)
+  const headEnd = buf.indexOf('end_header')
+  if (headEnd < 0) return null
+  const dataAt = buf.indexOf(10, headEnd) + 1
+  const lines = buf.subarray(0, headEnd).toString('latin1').split(/\r?\n/)
+  const format = lines.find((l) => l.startsWith('format '))?.split(/\s+/)[1]
+  const elements = []
+  for (const l of lines) {
+    const w = l.trim().split(/\s+/)
+    if (w[0] === 'element') elements.push({ name: w[1], count: Number(w[2]), props: [] })
+    else if (w[0] === 'property' && elements.length) elements.at(-1).props.push(w[1] === 'list' ? { list: true, countType: w[2], type: w[3], name: w[4] } : { type: w[1], name: w[2] })
+  }
+  const face = elements.find((x) => x.name === 'face')
+  if (!face || !face.count) return null
+  const positions = readPointCloud(file).positions
+  const tri = []
+  const fan = (idx) => {
+    for (let k = 1; k + 1 < idx.length; k++) tri.push(idx[0], idx[k], idx[k + 1])
+  }
+  if (format === 'ascii') {
+    const rows = buf.subarray(dataAt).toString('latin1').split(/\r?\n/)
+    let r = 0
+    for (const el of elements) {
+      for (let k = 0; k < el.count; k++, r++) {
+        if (el !== face) continue
+        const w = rows[r].trim().split(/\s+/).map(Number)
+        fan(w.slice(1, 1 + w[0]))
+      }
+    }
+    return { positions, triangles: Uint32Array.from(tri) }
+  }
+  const le = format !== 'binary_big_endian'
+  const SIZE = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, ushort: 2, uint16: 2, int: 4, int32: 4, uint: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 }
+  const read = (type, at) => {
+    switch (type) {
+      case 'char':
+      case 'int8':
+        return buf.readInt8(at)
+      case 'uchar':
+      case 'uint8':
+        return buf.readUInt8(at)
+      case 'short':
+      case 'int16':
+        return le ? buf.readInt16LE(at) : buf.readInt16BE(at)
+      case 'ushort':
+      case 'uint16':
+        return le ? buf.readUInt16LE(at) : buf.readUInt16BE(at)
+      case 'int':
+      case 'int32':
+        return le ? buf.readInt32LE(at) : buf.readInt32BE(at)
+      case 'uint':
+      case 'uint32':
+        return le ? buf.readUInt32LE(at) : buf.readUInt32BE(at)
+      default:
+        throw new Error(`A PLY face's numbers as ${type}: not read`)
+    }
+  }
+  let at = dataAt
+  for (const el of elements) {
+    for (let k = 0; k < el.count; k++) {
+      for (const pr of el.props) {
+        if (!pr.list) {
+          at += SIZE[pr.type]
+          continue
+        }
+        const n = read(pr.countType, at)
+        at += SIZE[pr.countType]
+        if (el === face && (pr.name === 'vertex_indices' || pr.name === 'vertex_index')) {
+          const idx = []
+          for (let q = 0; q < n; q++) idx.push(read(pr.type, at + q * SIZE[pr.type]))
+          fan(idx)
+        }
+        at += n * SIZE[pr.type]
+      }
+    }
+  }
+  return { positions, triangles: Uint32Array.from(tri) }
+}
+
 const PLY_BYTES = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, ushort: 2, uint16: 2, int: 4, int32: 4, uint: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 }
 
 function stretchPly(src, dst, k) {

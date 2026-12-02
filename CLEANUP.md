@@ -477,13 +477,18 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   with its own pose, colour, show or hide, and a lock. A pose can be copied,
   saved, and used again on a finer export of the same scan. Revopoint's forum
   calls a kept alignment one of its most requested features.
-  **Done (1 December), but for meshes kept as meshes:**
+  **Done (1 December):**
   - Each scan has a pose, a colour, show or hide, and a lock. A pose can be
     copied and pasted (Engineer).
   - Kept lists hold the poses by the scans' file names, so a list used on
     another export of the same scans places them again. A file read again
     under the same name keeps its pose.
-  - A mesh is still read as its vertices, as in phase 0.
+  - A mesh is read as its vertices, as in phase 0, and can be **kept as
+    scanned** (the mesh's "as scanned"): its own triangles, less those a
+    step took a corner of, each corner found again by its exact position.
+    STL, OBJ, 3MF and PLY (ASCII or binary). Refused for a point cloud, or
+    where a step moved the points (smoothing, scaling); what was taken
+    leaves holes for the mesh's fill.
 - **K25 · Automatic alignment · Both · L · P1.** A rough fit by shape, then a
   fine fit, on all the scans together with the error spread over them, not
   pair by pair. It reports overlap, the fit's error and whether the answer is

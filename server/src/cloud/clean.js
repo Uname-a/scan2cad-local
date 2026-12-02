@@ -340,7 +340,7 @@ export function redo(state) {
 export function meshSettings(state, { method, quality, detail, size, formats, cloudFormats, wanted } = {}) {
   const m = { ...state.mesh }
   if (method !== undefined) {
-    if (!['closed', 'open'].includes(method)) throw new Error('A mesh is made closed or open.')
+    if (!['closed', 'open', 'scan'].includes(method)) throw new Error('A mesh is made closed, open, or as scanned.')
     m.method = method
   }
   if (quality !== undefined) {

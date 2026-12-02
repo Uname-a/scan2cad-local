@@ -2321,5 +2321,7 @@
   "the origin": "a origem",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "{from} → {to} triângulos, desvia no máximo {max} mm (99,9 % dentro de {p999} mm)",
   "{n} bore end left open": {"one":"{n} ponta de furo deixada aberta","many":"{n} pontas de furo deixadas abertas","other":"{n} pontas de furo deixadas abertas"},
-  "{n} filled": {"one":"{n} preenchido","many":"{n} preenchidos","other":"{n} preenchidos"}
+  "{n} filled": {"one":"{n} preenchido","many":"{n} preenchidos","other":"{n} preenchidos"},
+  "A scan that came as a mesh keeps its own triangles, less what the steps took away": "Um escaneamento que veio como malha mantém seus próprios triângulos, menos o que os passos tiraram",
+  "as scanned": "como escaneado"
 }

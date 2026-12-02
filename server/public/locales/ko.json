@@ -2241,5 +2241,7 @@
   "the origin": "원점",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "삼각형 {from} → {to}, 최대 {max} mm 벗어남 (99.9 %가 {p999} mm 이내)",
   "{n} bore end left open": {"other":"구멍 끝 {n}개 열어 둠"},
-  "{n} filled": {"other":"{n}개 메움"}
+  "{n} filled": {"other":"{n}개 메움"},
+  "A scan that came as a mesh keeps its own triangles, less what the steps took away": "메시로 들어온 스캔은 단계에서 없앤 부분을 빼고 자기 삼각형을 그대로 유지합니다",
+  "as scanned": "스캔한 그대로"
 }

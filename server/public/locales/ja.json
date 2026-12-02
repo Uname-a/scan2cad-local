@@ -2241,5 +2241,7 @@
   "the origin": "原点",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "三角形 {from} → {to}、ずれは最大 {max} mm（99.9 % が {p999} mm 以内）",
   "{n} bore end left open": {"other":"{n} 個の穴の端を開けたまま"},
-  "{n} filled": {"other":"{n} 個を埋めた"}
+  "{n} filled": {"other":"{n} 個を埋めた"},
+  "A scan that came as a mesh keeps its own triangles, less what the steps took away": "メッシュで届いたスキャンは、手順で取り除いた部分を除いて自分の三角形を保ちます",
+  "as scanned": "スキャンのまま"
 }

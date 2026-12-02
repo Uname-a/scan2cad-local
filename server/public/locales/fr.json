@@ -2321,5 +2321,7 @@
   "the origin": "l'origine",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "{from} → {to} triangles, s'écarte d'au plus {max} mm (99,9 % à moins de {p999} mm)",
   "{n} bore end left open": {"one":"{n} bout d'alésage laissé ouvert","many":"{n} bouts d'alésage laissés ouverts","other":"{n} bouts d'alésage laissés ouverts"},
-  "{n} filled": {"one":"{n} comblé","many":"{n} comblés","other":"{n} comblés"}
+  "{n} filled": {"one":"{n} comblé","many":"{n} comblés","other":"{n} comblés"},
+  "A scan that came as a mesh keeps its own triangles, less what the steps took away": "Un scan arrivé en maillage garde ses propres triangles, moins ce que les étapes ont retiré",
+  "as scanned": "tel que scanné"
 }

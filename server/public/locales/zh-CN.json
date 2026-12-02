@@ -2241,5 +2241,7 @@
   "the origin": "原点",
   "{from} → {to} triangles, strays at most {max} mm (99.9 % within {p999} mm)": "三角形 {from} → {to}，偏离最多 {max} mm（99.9 % 在 {p999} mm 以内）",
   "{n} bore end left open": {"other":"{n} 个孔端口保持开放"},
-  "{n} filled": {"other":"已填补 {n} 个"}
+  "{n} filled": {"other":"已填补 {n} 个"},
+  "A scan that came as a mesh keeps its own triangles, less what the steps took away": "以网格形式传来的扫描保留它自己的三角形，减去各步骤去掉的部分",
+  "as scanned": "保持扫描原样"
 }

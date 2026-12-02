@@ -155,6 +155,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   }
   L.push('', `## ${t('How it was built')}`, '')
   if (f?.summary && r.seedKept) L.push(`The AI model's part ${r.seedKept.model !== null ? `fitted the scan less well (${n(r.seedKept.model, 1)} % against ${n(r.seedKept.seed, 1)} %)` : 'was no closed solid'}, so the built-in route's part it started from is kept. The model's own summary, not borne out by the part: "${f.summary}"`, '')
+  else if (f?.summary && r.routeKept?.lost) L.push(`The AI model's part fitted ${n(r.routeKept.model, 1)} % of the scan, but could not be put back after the built-in route's part was built to compare, so the built-in route's part${r.routeKept.route >= 0 ? ` (${n(r.routeKept.route, 1)} %)` : ''} is exported. The model's own summary, of a part not exported: "${f.summary}"`, '')
   else if (f?.summary && r.routeKept) L.push(`The AI model's part fitted the scan less well than the built-in route's (${n(r.routeKept.model, 1)} % against ${n(r.routeKept.route, 1)} %), so the built-in route's part is kept. The model's own summary, not borne out by the part: "${f.summary}"`, '')
   else if (f?.summary && madeByRoute) L.push(`The AI model left no closed solid, so the part was built by the built-in route below. The model's own summary, not borne out by the part: "${f.summary}"`, '')
   else if (f?.summary) L.push(f.summary, '')

@@ -523,17 +523,31 @@ export function featureWrapped(tool, args) {
 
 const isXyz = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
 
+/** Whether a JSON schema takes a value of numbers and lists of them as it is (oneOf/anyOf read; a $ref is not, so no). */
+export function schemaTakes(s, v) {
+  if (!s || typeof s !== 'object') return false
+  if ([...(s.oneOf ?? []), ...(s.anyOf ?? [])].some((a) => schemaTakes(a, v))) return true
+  if (Array.isArray(v)) return s.type === 'array' && (s.minItems ?? 0) <= v.length && v.length <= (s.maxItems ?? Infinity) && (!s.items || v.every((x) => schemaTakes(s.items, x)))
+  if (typeof v === 'number') return s.type === 'number' || s.type === 'integer'
+  return false
+}
+
 /**
  * A call's arguments with the slips smaller models make put right, where they can be meant one way only (Gemma 4 12B,
  * 1 Dec: 18 of 140 calls refused for these): a place given as bare coordinates, at: [x, y, z] (and a list of them),
  * read as { point: [x, y, z] } — a place is always an object, so the list cannot be one of places; a sketch given as
  * the JSON text of one read as it; and a feature at the top of reverse_feature_add's input (featureWrapped).
- * Exported for its tests.
+ * schema: the tool's input schema. Where its `at` takes the coordinates as given — reverse_freeform_body's and
+ * reverse_note_add's are [x, y, z] — they are left so: rewritten, every right call to them was refused "input.at:
+ * expected a list", and GPT-6.1 gave up the freeform route on the moulded cap (1 Dec). Exported for its tests.
  */
-export function argsRepaired(tool, args) {
+export function argsRepaired(tool, args, schema = null) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return args
   let out = args
-  if (isXyz(out.at)) out = { ...out, at: { point: out.at } }
+  const asGiven = schemaTakes(schema?.properties?.at, out.at)
+  if (asGiven) {
+    /* the tool takes it so */
+  } else if (isXyz(out.at)) out = { ...out, at: { point: out.at } }
   else if (Array.isArray(out.at) && out.at.length && out.at.every(isXyz)) out = { ...out, at: out.at.map((p) => ({ point: p })) }
   out = featureWrapped(tool, out)
   const f = out.feature
@@ -584,7 +598,7 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
   if (name === 'banana') {
     const given = bananaCall(args)
     const tool = callableTool(given.tool, engine)
-    const targs = argsRepaired(tool, given.args)
+    const targs = argsRepaired(tool, given.args, engine.tools?.get(tool)?.inputSchema)
     // Smaller models often call one of their own tools through banana: run it as meant.
     if (tool === 'banana_tools' || tool === 'banana_batch') return engineTool({ engine, job, signal, name: tool, args: targs, fit })
     if (tool === 'finish') return { content: 'finish is a tool of its own: call finish { status, summary, … } directly.', isError: true }
@@ -612,7 +626,7 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
     for (const c of calls) {
       if (!c || typeof c !== 'object') return { content: 'Each call in banana_batch is { "tool": "…", "arguments": { … } }.', isError: true }
       const tool = typeof c.tool === 'string' ? callableTool(c.tool.trim(), engine) : c.tool
-      const call = confineCall(tool, argsRepaired(tool, argumentsOf(c.arguments)), job.dir, engine.tools?.get(tool))
+      const call = confineCall(tool, argsRepaired(tool, argumentsOf(c.arguments), engine.tools?.get(tool)?.inputSchema), job.dir, engine.tools?.get(tool))
       if (call.refused) return { content: `Call to ${c.tool}: ${call.refused}`, isError: true }
       checked.push({ tool, arguments: call.args })
     }
@@ -628,6 +642,9 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
   }
 return { content: `Unknown tool ${name}.`, isError: true }
 }
+
+/** A finish far short of the target is sent back while at least this many turns are left: a quarter of the budget, 10 at least. */
+export const stayLeft = (maxSteps) => Math.max(10, Math.ceil(maxSteps / 4))
 
 /**
  * Run the agent. Returns { finish, steps, usage, error? }.
@@ -692,6 +709,8 @@ export async function runAgent(opts) {
   let stoppedBy = null
   // The second opinion's key refused (secondOpinion): passed on for the report.
   let reviewerError = null
+  // Once per run: a finish not met is sent back with its open verdict, or, far short of the target with stayLeft turns or
+  // more to go, to try another way.
   let verdictPassed = false
   let reviewed = false
   let callNo = 0
@@ -1036,7 +1055,14 @@ export async function runAgent(opts) {
       if (finish && !opts.instruction && !verdictPassed && finish.status !== 'met' && maxSteps - usage.turns >= 3) {
         verdictPassed = true
         const target = (await engine.call('reverse_body_review', { picture: false, places: 3 }, { signal }).catch(() => null))?.json?.target
-        if (target && target.met === false && Number(target.got) >= Number(target.target) && target.next) {
+        const left = maxSteps - usage.turns
+        // Given up far short of the target with turns to spare: sent back once to try another way. GPT-6.1 finished the
+        // moulded cap of 1 Dec at 15 % with 23 of its 70 turns left, a route the guides give for the shell untried.
+        if (target && target.met === false && Number(target.got) < Number(target.target) && left >= stayLeft(maxSteps)) {
+          log(`The model finished at ${target.got} % of ${target.target} % with ${left} turns left: asking it to try another way`)
+          finish = null
+          say(`The part fits ${target.got} % of the scan within tolerance, the plan's target ${target.target} %, and ${left} of your turns are left — too many to stop on. Do not polish what is there: change the route for what misses most. Read the review's worst places, then the scan-to-cad guide's §4a for this archetype and its Fallbacks, and build it another way — for a surface no profile follows, \`reverse_freeform_body\` between planes, slab by slab. Keep the better part: review each try, and history_undo one that does worse. Then review again and call finish once more.`)
+        } else if (target && target.met === false && Number(target.got) >= Number(target.target) && target.next) {
           log(`Target reached (${target.got} % ≥ ${target.target} %) but the verdict is open: asking the model to close it`)
           finish = null
           say(`The score meets the plan's target (${target.got} % ≥ ${target.target} %), but the verdict is still open:

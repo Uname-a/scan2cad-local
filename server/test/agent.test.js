@@ -196,6 +196,33 @@ test('a finish with the target reached but the verdict open is sent back once wi
   assert.equal(r.usage.turns, 3)
 })
 
+test('a finish far short of the target with a quarter of the turns left is sent back once to try another way', async () => {
+  const { stayLeft } = await import('../src/agent.js')
+  assert.equal(stayLeft(70), 18)
+  assert.equal(stayLeft(20), 10)
+  const run = async (maxSteps) => {
+    const engine = fakeEngine()
+    const base = engine.call
+    // The moulded cap: 15.3 % against a 75 % target.
+    engine.call = async (name, args) => (name === 'reverse_body_review' && args?.places === 3 ? { text: '', images: [], json: { target: { target: 75, got: 15.3, met: false, next: 'score under target' } } } : base(name, args))
+    const llm = scriptedLlm([
+      { calls: [{ id: 'f1', name: 'finish', args: { status: 'not_done', summary: 'first' } }] },
+      { calls: [{ id: 'p', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] },
+      { calls: [{ id: 'f2', name: 'finish', args: { status: 'not_done', summary: 'second' } }] },
+    ])
+    const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps })
+    return { r, sentBack: (llm.seen[1] ?? []).find((m) => m.role === 'user' && /too many to stop on/.test(m.content?.[0]?.text ?? '')) }
+  }
+  const early = await run(40)
+  assert.equal(early.r.finish.summary, 'second', 'the first finish was sent back, the second kept')
+  assert.match(early.sentBack.content[0].text, /15\.3 % .* target 75 %, and 39 of your turns are left/)
+  assert.match(early.sentBack.content[0].text, /reverse_freeform_body/)
+  // Near the end of the budget: the finish stands.
+  const late = await run(10)
+  assert.equal(late.r.finish.summary, 'first')
+  assert.equal(late.sentBack, undefined)
+})
+
 test('the wrap-up warning leaves room: at 70 turns it comes with at least 10 left', async () => {
   const engine = fakeEngine()
   const llm = scriptedLlm([{ calls: [{ id: 'x', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] }])

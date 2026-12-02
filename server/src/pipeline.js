@@ -27,7 +27,7 @@ import { draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
-import { chamferEdges, cutThreads, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
+import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
@@ -40,7 +40,7 @@ import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
 import { referenceOf, placeOnReference, inspectVerdict } from './inspect.js'
-import { readRegions, regionsNote } from './regions.js'
+import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
 import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
@@ -364,10 +364,10 @@ async function runJob(job, ctx) {
   }
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
-  const call = async (tool, args) => whole(await engine.call(tool, args, { signal }))
-  const tryCall = async (tool, args, { quiet = false, refused = null } = {}) => {
+  const call = async (tool, args, { timeoutMs } = {}) => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) }))
+  const tryCall = async (tool, args, { quiet = false, refused = null, timeoutMs } = {}) => {
     try {
-      return await call(tool, args)
+      return await call(tool, args, { timeoutMs })
     } catch (err) {
       if (err.code === 'cancelled') throw err
       refused?.(err)
@@ -897,7 +897,10 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   let route = 'profile'
   // The built-in route's part as the model's start (settings pipeline.seedFromRoute): not for a run picked up, nor a broken part.
   // What the app reads off the scan by itself, for the model to check rather than find (scanFacts); a reading that fails is left out.
-  const regionsText = (external || llm) && !resume ? regionsNote(readJsonIf(job.dir, 'regions.json')) : ''
+  const regionsRead = (external || llm) && !resume ? readJsonIf(job.dir, 'regions.json') : null
+  // A mostly freeform scan: where its slabs can be cut, read beforehand (three section stacks, a second or two).
+  const cutsText = regionsRead && mostlyFreeform(regionsRead) && bounds ? cutsNote(await closedCuts({ tryCall, bounds })) : ''
+  const regionsText = [regionsRead ? regionsNote(regionsRead) : '', cutsText].filter(Boolean).join('\n')
   const factsNote = [(external || llm) && !resume ? scanFactsNote(await scanFacts({ dir: job.dir, bounds, signal }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null)))) : '', regionsText].filter(Boolean).join('\n\n')
   const seedNote = (external || llm) && !resume && !job.broken && s.pipeline?.seedFromRoute === true ? await seedFromRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, cadExport: Boolean(qa?.tessellation?.cad) }) : ''
   if (external) {
@@ -1008,7 +1011,7 @@ ${resumeNote(resume)}` : opening}`
     log('No LLM set up: using the deterministic profile route')
   }
 
-  if (route === 'agent' && !(await keepBetterOfSeed({ tryCall, T: tol.T, result, log }))) {
+  if (route === 'agent' && !(await keepBetterOfSeed({ tryCall, call, signal, T: tol.T, result, log }))) {
     const routeArgs = { engine, bounds, call, signal, dir: job.dir, broken: job.broken, cadExport: Boolean(qa?.tessellation?.cad) }
     if (await keepBetterOfRoute({ tryCall, T: tol.T, result, log, routeArgs })) route = 'agent+profile'
   }
@@ -1319,12 +1322,13 @@ export async function runEdit(job, request, ctx) {
   if (!fs.existsSync(from)) throw new Error(request.revert ? 'This part has not been changed: there is no earlier version to go back to.' : request.fromEngine ? 'The part as edited in Banana Scan was not saved: open it there again.' : 'This job has no Banana Scan project to change.')
   // Warnings of the export are made again; the run's own stay.
   result.warnings = (result.warnings ?? []).filter((w) => !/^The STL/.test(w) && !/off by more than ±[\d.]+°: the part is not met/.test(w))
-  const call = async (tool, args) => whole(await engine.call(tool, args, { signal }))
-  const tryCall = async (tool, args, { quiet = false } = {}) => {
+  const call = async (tool, args, { timeoutMs } = {}) => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) }))
+  const tryCall = async (tool, args, { quiet = false, refused = null, timeoutMs } = {}) => {
     try {
-      return await call(tool, args)
+      return await call(tool, args, { timeoutMs })
     } catch (err) {
       if (err.code === 'cancelled') throw err
+      refused?.(err)
       if (!quiet || err.code === 'timeout') result.warnings.push(`${tool}: ${err.message}`)
       log(`${tool} refused: ${err.message}`)
       return null
@@ -1698,6 +1702,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   return result
 }
 
+export const DEVIATION_LIMIT_MS = 10 * 60 * 1000
+
 /**
  * The finished part against the scan, as readings the results page colours:
  * Banana Scan measures the scan against the bodies (Compare in Deviation, in
@@ -1708,7 +1714,11 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
  * the page needs to read them, or null when the engine could not measure.
  */
 export async function deviationReadings({ dir, T, tryCall, log = () => {} }) {
-  const compared = await tryCall('reverse_body_compare_in_deviation', { tolerance: T }, { quiet: true })
+  // A part of freeform bodies (millions of triangles) once took 35 min here: past the limit the colours are left out.
+  let late = false
+  const refused = (e) => (late ||= e?.code === 'timeout')
+  const compared = await tryCall('reverse_body_compare_in_deviation', { tolerance: T }, { quiet: true, refused, timeoutMs: DEVIATION_LIMIT_MS })
+  if (late) log(`Deviation colours: the scan against the part took past ${DEVIATION_LIMIT_MS / 60000} min; left out`)
   if (!compared) return null
   const out = { tolerance: T }
   for (const side of ['scan', 'reference']) {
@@ -1882,17 +1892,25 @@ export function improveInstruction(r) {
  * After a run that started from the built-in route's part (seedFromRoute): the better of the model's part and the
  * one it was given. A weaker model can spend its turns and leave less than it started from — features refused, the
  * seed cleared and nothing built (Qwen3 30B A3B, 30 Nov) — and its part was exported all the same. The model's part
- * is kept when it fits the scan within ±T at least as well; else the seed's checkpoint is restored and said so.
+ * is kept when it fits the scan within ±T at least as well; else the seed is put back (markPart) and said so.
  * Returns whether the seed was put back.
  */
-export async function keepBetterOfSeed({ tryCall, T, result, log }) {
+export async function keepBetterOfSeed({ tryCall, call, signal, T, result, log }) {
   const seed = result.seeded
-  if (seed?.checkpoint === undefined) return false
+  if (!seed?.mark) return false
+  try {
+    return await seedOrModel({ tryCall, call, signal, T, result, log, seed })
+  } finally {
+    dropMark(seed.mark)
+  }
+}
+
+async function seedOrModel({ tryCall, call, signal, T, result, log, seed }) {
   const check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
   const body = (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
   const within = body ? (compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1) : -1
   if (body && within >= seed.withinT) return false
-  if (!(await tryCall('history_restore', { checkpoint: seed.checkpoint }, { quiet: true }))) return false
+  if (!(await backToMark(seed.mark, { tryCall, call, log, signal }))) return false
   result.seedKept = { model: body && within >= 0 ? within : null, seed: seed.withinT }
   const why = body && within >= 0 ? `fits ${within} % of the scan within ±${T} mm, the built-in route's part it started from ${seed.withinT} %` : `left no closed solid`
   log(`The model's part ${why}: the built-in route's part is kept`)
@@ -1917,30 +1935,88 @@ export async function keepBetterOfRoute({ tryCall, T, result, log, routeArgs }) 
   if (!(check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)) return false
   const model = compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)?.withinT
   if (!Number.isFinite(model) || model >= MODEL_POOR) return false
-  const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
-  if (mark === undefined) return false
+  const mark = await markPart({ tryCall, dir: routeArgs.dir, name: 'model-part' })
+  if (!mark) return false
   log(`The model's part fits ${model} % of the scan within ±${T} mm: building the built-in route's part to compare`)
   const scratch = { warnings: [] }
   let profile = null
   try {
-    if (await tryCall('reverse_feature_clear', {}, { quiet: true })) profile = await profileRoute({ ...routeArgs, tryCall, log, T, result: scratch })
+    try {
+      if (await tryCall('reverse_feature_clear', {}, { quiet: true })) profile = await profileRoute({ ...routeArgs, tryCall, log, T, result: scratch })
+    } catch (err) {
+      if (err.code === 'cancelled') throw err
+      log(`The built-in route made no part to compare: ${err.message}`)
+    }
+    const route = profile ? (compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1) : -1
+    if (!(route > model)) {
+      if (await backToMark(mark, { tryCall, call: routeArgs.call, log, signal: routeArgs.signal })) {
+        log(`The built-in route's part fits ${route < 0 ? 'no better' : `${route} %`}: the model's part is kept`)
+        return false
+      }
+      // Neither the history nor the saved project brought it back: what the route left stands, and is said to.
+      log(`The model's part (${model} %) could not be put back: the built-in route's part${route < 0 ? '' : ` (${route} %)`} stands in its place`)
+      result.warnings.push(`The AI model's part fitted ${model} % of the scan within ±${T} mm but could not be put back after the built-in route's was built to compare; the route's part${route < 0 ? '' : `, ${route} %,`} is exported in its place.`)
+      result.routeKept = { model, route, lost: true }
+      if (profile) Object.assign(result, (({ warnings, ...made }) => made)(scratch))
+      return true
+    }
+    const { warnings, ...made } = scratch
+    Object.assign(result, made)
+    result.warnings.push(...warnings)
+    result.routeKept = { model, route }
+    log(`The built-in route's part fits ${route} % of the scan within ±${T} mm, the model's ${model} %: the route's part is kept`)
+    result.warnings.push(`The AI model's part fitted ${model} % of the scan within ±${T} mm: the built-in route's part, ${route} %, is kept in its place.`)
+    return true
+  } finally {
+    dropMark(mark)
+  }
+}
+
+/**
+ * A place in the session to come back to after a run of changes: a history checkpoint, and the project saved beside it
+ * in the job's folder. The engine's undo history holds 64 steps (Banana Scan historyStore LIMIT) and the built-in route
+ * or a model's turns make more, so a checkpoint alone was gone by the time it was wanted: on the moulded cap of 1 Dec the
+ * model's part (11.7 %) was lost and the route's (2.4 %) exported, the log saying the model's was kept.
+ * { checkpoint, file } or null when neither could be made.
+ */
+export async function markPart({ tryCall, dir, name }) {
+  const checkpoint = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+  const file = dir ? path.join(dir, `${name}.bananascan`) : null
+  const saved = file ? Boolean(await tryCall('project_save', { path: file }, { quiet: true })) : false
+  if (checkpoint === undefined && !saved) return null
+  return { checkpoint, file: saved ? file : null }
+}
+
+/** Back to a mark: by the history while it still reaches, else its saved project opened again. Whether it is back. */
+export async function backToMark(mark, { tryCall, call, log = () => {}, signal }) {
+  if (mark.checkpoint !== undefined && (await tryCall('history_restore', { checkpoint: mark.checkpoint }, { quiet: true }))) return true
+  if (!mark.file || !call) return false
+  try {
+    await call('session_reset', { discard: true })
+    await call('project_load', { path: mark.file, discard: true })
   } catch (err) {
     if (err.code === 'cancelled') throw err
-    log(`The built-in route made no part to compare: ${err.message}`)
-  }
-  const route = profile ? (compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1) : -1
-  if (!(route > model)) {
-    await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
-    log(`The built-in route's part fits ${route < 0 ? 'no better' : `${route} %`}: the model's part is kept`)
+    log(`The project saved before could not be opened again: ${err.message}`)
     return false
   }
-  const { warnings, ...made } = scratch
-  Object.assign(result, made)
-  result.warnings.push(...warnings)
-  result.routeKept = { model, route }
-  log(`The built-in route's part fits ${route} % of the scan within ±${T} mm, the model's ${model} %: the route's part is kept`)
-  result.warnings.push(`The AI model's part fitted ${model} % of the scan within ±${T} mm: the built-in route's part, ${route} %, is kept in its place.`)
+  // Opened: the part is back, though its features build again — freeform bodies are fitted to the scan anew, minutes
+  // each (the moulded cap's took past 5 min, 1 Dec, and the route's part was said to stand while the model's was built).
+  try {
+    await waitForBodies(call, { log, signal, busyMs: REOPEN_LIMIT_MS })
+    log('Put back from the project saved before (the undo history no longer reached that far)')
+  } catch (err) {
+    if (err.code === 'cancelled') throw err
+    log(`Put back from the project saved before, its part still building: ${err.message}`)
+  }
   return true
+}
+
+/** How long a part opened again from its saved project may take to build, ms. */
+export const REOPEN_LIMIT_MS = 15 * 60 * 1000
+
+/** A mark's saved project removed once it is no longer wanted. */
+export function dropMark(mark) {
+  if (mark?.file) fs.rmSync(mark.file, { force: true })
 }
 
 /**
@@ -1951,7 +2027,7 @@ export async function keepBetterOfRoute({ tryCall, T, result, log, routeArgs }) 
  * model's opening message carries, '' when there is no part to start from.
  */
 export async function seedFromRoute({ tryCall, log, result, T, signal, ...rest }) {
-  const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+  const mark = await markPart({ tryCall, dir: rest.dir, name: 'before-seed' })
   const scratch = { warnings: [] }
   let profile = null
   try {
@@ -1963,16 +2039,20 @@ export async function seedFromRoute({ tryCall, log, result, T, signal, ...rest }
   const score = profile ? compareScore((await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json) : null
   const within = score?.withinT ?? -1
   if (!profile || profile.beyond || within < SEED_MIN) {
-    if (profile && mark) await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    // Taken off whole: put back by the mark, else cleared, so the model is never told it starts from the scan alone
+    // with the route's part still in the tree.
+    if (profile && !(mark && (await backToMark(mark, { tryCall, call: rest.call, log, signal })))) await tryCall('reverse_feature_clear', {}, { quiet: true })
+    dropMark(mark)
     if (profile) log(`The built-in route's part fits ${within} % of the scan within ±${T} mm: the model starts from the scan alone`)
     return ''
   }
+  dropMark(mark)
   const holes = profile.holes?.kept ? (profile.holes.drilled ?? 0) : 0
   const rounds = profile.fillets?.length ?? 0
   result.seeded = { kept: profile.kept, withinT: within, holes, rounds, parameters: profile.dimensions?.parameters?.length ?? 0 }
   // Where to come back to when the model leaves less than it was given (keepBetterOfSeed): not written with the result.
-  const seedMark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
-  if (seedMark !== undefined) Object.defineProperty(result.seeded, 'checkpoint', { value: seedMark, enumerable: false })
+  const seedMark = await markPart({ tryCall, dir: rest.dir, name: 'seed-part' })
+  if (seedMark) Object.defineProperty(result.seeded, 'mark', { value: seedMark, enumerable: false })
   log(`The model starts from the built-in route's part: ${profile.kept}, ${within} % of the scan within ±${T} mm`)
   return [
     `The part's tree already holds the app's built-in route's part (no AI model): ${profile.kept}${holes ? `, ${holes} hole${holes === 1 ? '' : 's'} drilled` : ''}${rounds ? `, ${rounds} round${rounds === 1 ? '' : 's'}` : ''}, its sketches dimensioned and its lengths as parameters — ${within} % of the scan within ±${T} mm.`,
@@ -2724,7 +2804,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // A part beyond the profiles — cast, moulded, freeform — laid out in surfaces over the whole scan (details.js): kept
   // where the cells close into a solid that fits the scan better than every profile; else taken off.
   if (beyond && !signal?.aborted) {
-    const surf = await surfaceBody({ tryCall, scoreOf, T, at: bounds.min.map((v, k) => (v + bounds.max[k]) / 2), log })
+    const surf = await surfaceBody({ tryCall, scoreOf, T, at: bounds.min.map((v, k) => (v + bounds.max[k]) / 2), bounds, log })
     if (surf.body && surf.withinT > options[0].withinT) {
       for (const t of tried) {
         if (madeOf.has(t.axis)) await takeOff(madeOf.get(t.axis))
@@ -2745,8 +2825,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       }
       return result.profile
     }
-    if (surf.body) await tryCall('reverse_feature_remove', { feature: surf.feature, detail: 'none' }, { quiet: true })
-    result.surfacesTried = surf.body ? { withinT: surf.withinT, cells: surf.cells } : { why: surf.why }
+    if (surf.body) for (const feature of surf.features ?? [surf.feature]) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+    result.surfacesTried = surf.body ? { withinT: surf.withinT, cells: surf.cells, ...(surf.slabs ? { slabs: surf.slabs } : {}) } : { why: surf.why }
   }
   const combine = (o, name) => {
     const [first, ...rest] = o.axes

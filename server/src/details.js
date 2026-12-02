@@ -219,7 +219,7 @@ export async function cutThreads({ tryCall, body, had = [], log = () => {}, max 
  * Kept only where the cells close into a solid; else taken off. Returns {
  * body, feature, withinT, rms, cells } or { closed: false, why }.
  */
-export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, log = () => {}, name = 'Surfaces' }) {
+export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds = null, log = () => {}, name = 'Surfaces', now = Date.now }) {
   // First by the shape of the whole scan (reverse.freeform.body): where that is closed and has no hole through it, it closes.
   if (at) {
     const made = (await tryCall('reverse_freeform_body', { at, tolerance: T, tries: 2, name }, { quiet: true }))?.json
@@ -229,6 +229,18 @@ export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, log = 
       return { body: name, feature: name, withinT, rms, cells: made.faces ?? null }
     }
     if (made) await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+    // Refused whole — a moulded cover's clip windows are holes through it — so in slabs across its length, joined.
+    const slabs = bounds ? await slabBody({ tryCall, bounds, T, name, log, now }) : null
+    if (slabs) {
+      const { withinT, rms, several } = await scoreOf(name, { quiet: true })
+      if (several) {
+        for (const feature of [name, ...slabs.names]) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+        log(`Surfaces in ${slabs.pieces} slabs joined into ${several} solids, not one: left off`)
+        return { closed: false, why: `its slabs joined into ${several} solids` }
+      }
+      log(`Surfaces fitted in ${slabs.pieces} slabs across ${'XYZ'[slabs.axis]}, joined into a closed solid: ${withinT}% of the scan within tolerance`)
+      return { body: name, feature: name, features: [name, ...slabs.names], withinT, rms, cells: slabs.faces, slabs: slabs.pieces }
+    }
   }
   const bodiesNow = async () => (await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []
   const before = new Set((await bodiesNow()).map((b) => b.name))
@@ -245,6 +257,126 @@ export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, log = 
   const { withinT, rms } = await scoreOf(body.name, { quiet: true })
   log(`Surfaces laid out over the scan${cells ? ` in ${cells} cells` : ''}, sewn into a solid: ${withinT}% of the scan within tolerance`)
   return { body: body.name, feature: name, withinT, rms, cells }
+}
+
+/** A slab is halved while refused down to this share of the part's length; the slabs together get this long, ms. */
+export const SLAB_MIN_SHARE = 1 / 16
+export const SLAB_TIME_MS = 12 * 60 * 1000
+/** Each slab's cap is carried this far into its neighbour, mm, so the joined slabs overlap. */
+const SLAB_SINK = 0.5
+
+/**
+ * A whole scan's freeform body in slabs along one axis (reverse.freeform.body between two parallel planes each: the
+ * engine refuses a cut that does not close in the region, so never planes across two axes), every slab refused — a hole
+ * through it, a ring — cut in two again at the closed section nearest its middle, the slabs then joined into one solid
+ * named `name`. The moulded car cap of 1 Dec, a 3 mm shell with clips: refused whole, its middle band alone came out
+ * 63.6 % within ±0.1 mm in one call where the AI model's fitted skin made 12 %; its clip ends, loops along the slabs'
+ * axis, no slab opens, so it is left to the model. { pieces, axis, faces, names } or null, nothing left behind, where a
+ * span no closed cut makes, or time runs out.
+ */
+export async function slabBody({ tryCall, bounds, T, name, log = () => {}, now = Date.now, budgetMs = SLAB_TIME_MS }) {
+  // Cut only where the scan's section closes: a plane across an unscanned patch is refused, so the axis is the one whose
+  // sections close most often, the longest of those alike. The cap's closed across Z but at its clip; across X, its
+  // longest side, not over a 43 mm patch the scanner missed.
+  const closes = await closedCuts({ tryCall, bounds })
+  if (!closes) return null
+  const { axis, at: cuts } = closes
+  const [lo, hi] = [bounds.min[axis], bounds.max[axis]]
+  const least = (hi - lo) * SLAB_MIN_SHARE
+  // The closing cut nearest a span's middle, at least `least` from both its ends.
+  const cutIn = (a, b) => cuts.filter((c) => c - a >= least && b - c >= least).sort((p, q) => Math.abs(p - (a + b) / 2) - Math.abs(q - (a + b) / 2))[0]
+  const until = now() + budgetMs
+  const made = []
+  const takeBack = async () => {
+    for (const m of made) await tryCall('reverse_feature_remove', { feature: m.name, detail: 'none' }, { quiet: true })
+    return null
+  }
+  // From one end to the other, each span tried whole, then cut in two: [a, b] along the axis, the part's own ends left
+  // open. The whole was refused already (surfaceBody): cut first.
+  const middle = cutIn(lo, hi)
+  if (middle === undefined) return null
+  const todo = [[lo, middle], [middle, hi]]
+  while (todo.length) {
+    if (now() > until) return (log(`Surfaces in slabs: out of time after ${made.length}`), takeBack())
+    const [a, b] = todo.shift()
+    const piece = await slab({ tryCall, axis, a, b, ends: [lo, hi], bounds, T, name: `${name} ${made.length + 1}` })
+    if (piece) {
+      made.push(piece)
+      continue
+    }
+    const c = cutIn(a, b)
+    if (c === undefined) return (log(`Surfaces in slabs across ${'XYZ'[axis]}: none made between ${r2(a)} and ${r2(b)}, and no closed section to cut it at`), takeBack())
+    todo.unshift([a, c], [c, b])
+  }
+  if (made.length < 2) return takeBack()
+  const [first, ...rest] = made.map((m) => m.name)
+  const joined = await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name, op: 'join', body: first, tool: rest }, detail: 'none' }, { quiet: true })
+  if (!joined || (joined.json?.status ?? 'ok') !== 'ok') {
+    if (joined) await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+    log(`Surfaces in slabs: the ${made.length} slabs would not join`)
+    return takeBack()
+  }
+  return { pieces: made.length, axis, faces: made.reduce((n, m) => n + (m.faces ?? 0), 0), names: made.map((m) => m.name) }
+}
+
+/** Sections read across each axis to find where cuts close. */
+const CUT_SAMPLES = 32
+
+/**
+ * Where the scan can be cut into slabs: { axis, at: offsets along it whose section closes (every chain closed), axes:
+ * [{ axis, at, step }] each axis's } for the axis with the most such, the longer side where alike; null when no axis has one.
+ */
+export async function closedCuts({ tryCall, bounds }) {
+  const size = [0, 1, 2].map((k) => bounds.max[k] - bounds.min[k])
+  let best = null
+  const axes = []
+  for (const axis of [0, 1, 2]) {
+    const step = size[axis] / (CUT_SAMPLES + 1)
+    const offsets = Array.from({ length: CUT_SAMPLES }, (_, i) => r2(bounds.min[axis] + step * (i + 1)))
+    const read = (await tryCall('reverse_section_stack', { plane: ['YZ', 'XZ', 'XY'][axis], offsets, maxChains: 8, pieces: false }, { quiet: true }))?.json
+    const at = (read?.levels ?? []).filter((l) => l.chains?.length && !l.leftOut && l.chains.every((c) => c.closed)).map((l) => l.offset)
+    axes.push({ axis, at, step })
+    if (!best || at.length > best.at.length || (at.length === best.at.length && size[axis] > size[best.axis])) best = { axis, at }
+  }
+  return best?.at.length ? { ...best, axes } : null
+}
+
+/**
+ * For the AI model's brief: where a cut across each axis closes, as ranges ("across Z at 15.9 to 112.4 mm"). The model
+ * on the cap of 1 Dec cut across X, its longest side, and was refused a dozen times on the patch the scanner missed.
+ */
+export function cutsNote(cuts) {
+  if (!cuts?.axes) return ''
+  const runs = ({ at, step }) => {
+    const out = []
+    for (const v of at) {
+      const last = out.at(-1)
+      if (last && v - last[1] <= step * 1.5) last[1] = v
+      else out.push([v, v])
+    }
+    return out.map(([a, b]) => (a === b ? `${r2(a)}` : `${r2(a)} to ${r2(b)}`)).join(', ')
+  }
+  const said = cuts.axes.map((a) => `across ${'XYZ'[a.axis]} ${a.at.length ? `at ${runs(a)} mm` : 'nowhere'}`).join('; ')
+  return `- Where a plane cuts the scan in closed loops (a freeform slab's planes must, else it is refused "open where plane … cuts it"): ${said}. Slab along ${'XYZ'[cuts.axis]}.`
+}
+
+/** One slab between a and b along the axis: { name, faces } or null, taken off where it is not a valid closed solid. */
+async function slab({ tryCall, axis, a, b, ends, bounds, T, name }) {
+  const along = (s) => [0, 1, 2].map((k) => (k === axis ? s : 0))
+  const planes = [
+    ...(a > ends[0] ? [{ point: along(a), normal: along(1) }] : []),
+    ...(b < ends[1] ? [{ point: along(b), normal: along(-1) }] : []),
+  ]
+  // A point of the scan in the slab's middle third: the region is the piece of the scan that holds it.
+  const third = (b - a) / 3
+  const box = { min: bounds.min.map((v, k) => (k === axis ? a + third : v - 1)), max: bounds.max.map((v, k) => (k === axis ? b - third : v + 1)) }
+  const q = (await tryCall('scan_query', { box, limit: 1, fields: 'all' }, { quiet: true }))?.json
+  const at = q?.points?.[0]
+  if (!at) return null
+  const made = (await tryCall('reverse_freeform_body', { at, planes, sink: planes.length ? SLAB_SINK : 0, tolerance: T, tries: 3, name, detail: 'none' }, { quiet: true }))?.json
+  if (made?.closed && made.valid !== false) return { name, faces: made.faces ?? null }
+  if (made) await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+  return null
 }
 
 /** Two round faces on one axis and of one radius (within 2 %, 0.05 mm at least): one thread's faces. */

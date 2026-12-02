@@ -180,6 +180,29 @@ test('argsRepaired: bare coordinates read as a point, a sketch given as JSON tex
   assert.deepEqual(argsRepaired('reverse_feature_add', { kind: 'extrude', sketchId: 's', at: [0, 0, 1] }), { feature: { kind: 'extrude', sketchId: 's', at: { point: [0, 0, 1] } } })
 })
 
+test('argsRepaired leaves at as given where the tool takes coordinates: reverse_freeform_body was refused every right call (1 Dec)', () => {
+  // The engine's own shapes: reverse_freeform_body's at is [x, y, z]; element_fit's a place; a pattern's heights or points.
+  const bare = { type: 'object', properties: { at: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } } }
+  const place = { type: 'object', properties: { at: { oneOf: [{ type: 'object', properties: { point: { type: 'array' } } }, { type: 'array', items: { type: 'object' } }] } } }
+  const heights = { type: 'object', properties: { at: { type: 'array', items: { oneOf: [{ type: 'number' }, { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }] }, minItems: 1 } } }
+  const call = { at: [4.80872, 2.96019, 62.7013], planes: [{ point: [0, 0, 20], normal: [0, 0, 1] }] }
+  assert.equal(argsRepaired('reverse_freeform_body', call, bare), call)
+  assert.deepEqual(argsRepaired('element_fit', { at: [1, 2, 3] }, place).at, { point: [1, 2, 3] })
+  assert.deepEqual(argsRepaired('scan_pattern', { at: [[1, 2, 3], [4, 5, 6]] }, heights).at, [[1, 2, 3], [4, 5, 6]])
+  // Four numbers where the tool takes three: not its shape, so read as before.
+  assert.deepEqual(argsRepaired('reverse_freeform_body', { at: [1, 2, 3] }, { properties: { at: { type: 'array', items: { type: 'number' }, minItems: 4 } } }).at, { point: [1, 2, 3] })
+})
+
+test('the app\'s agent sends reverse_freeform_body its coordinates as the model gave them, alone or in a batch', async () => {
+  const engine = fakeEngine(['element_fit', 'bananascan_batch'], () => ({ text: 'ok', json: {} }))
+  engine.tools.set('reverse_freeform_body', { name: 'reverse_freeform_body', description: 'A closed solid fitted to a region.', inputSchema: { type: 'object', properties: { at: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } }, required: ['at'] } })
+  const job = { dir: os.tmpdir() }
+  await engineTool({ engine, job, name: 'banana', args: { tool: 'reverse_freeform_body', arguments: { at: [1, 2, 3] } } })
+  assert.deepEqual(engine.calls.at(-1), { name: 'reverse_freeform_body', args: { at: [1, 2, 3] } })
+  await engineTool({ engine, job, name: 'banana_batch', args: { calls: [{ tool: 'reverse_freeform_body', arguments: { at: [1, 2, 3] } }, { tool: 'element_fit', arguments: { at: [4, 5, 6] } }] } })
+  assert.deepEqual(engine.calls.at(-1).args.calls.map((c) => c.arguments.at), [[1, 2, 3], { point: [4, 5, 6] }])
+})
+
 test('bananaCall: the tool named inside its arguments is taken from there, as Gemma 4 12B gave it', async () => {
   assert.deepEqual(bananaCall({ tool: 'guide_read', arguments: { topic: 'model' } }), { tool: 'guide_read', args: { topic: 'model' } })
   assert.deepEqual(bananaCall({ arguments: { tool: 'guide_read' }, tools: [] }), { tool: 'guide_read', args: {} })

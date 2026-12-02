@@ -3,7 +3,7 @@
 // round ones from scan_segment's answer, and each scan point given its face.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBeSphere, cylinderAxis, facetedRounds, fittedFace, roundOnCone, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
+import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBeSphere, cylinderAxis, facetedRounds, fittedFace, mostlyFreeform, roundOnCone, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
 import { regionList, regionLabels, labelCounts } from '../public/regions.js'
 
 // A strip of a round surface: its middle on the cylinder at angle a, its normal out (a boss) or in (a bore).
@@ -54,7 +54,20 @@ test('scan_segment’s answer as faces: flat ones, round ones merged, slivers an
   assert.match(note, /Flat faces: 2; the largest: 3400 mm² facing \[0, 0, -1\] at \[0, 0, 0\]/)
   assert.match(note, /Round: a bore Ø6\.6 along \[0, 0, 1\] through \[32, 17, 0\] mm \(60 mm² seen\)/)
   assert.match(note, /Freeform: 1 curved surface with no one axis, 12 mm² in all/)
+  // A little freeform beside the flat faces: no route said.
+  assert.doesNotMatch(note, /reverse_freeform_body/)
   assert.equal(regionsNote({ faces: [], rounds: [], freeform: [] }), '')
+})
+
+test('a scan mostly freeform (the moulded cap: 16,400 mm² freeform, 40 small flat faces): the brief says to build it in freeform slabs', () => {
+  const flat = Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, kind: 'plane', area: 120, normal: [0, -1, 0], point: [0, 37, i] }))
+  const cap = { faces: flat, rounds: [], freeform: [{ id: 'f1', kind: 'freeform', area: 16391.6 }] }
+  assert.equal(mostlyFreeform(cap), true)
+  assert.match(regionsNote(cap), /`reverse_freeform_body` fits a region's skins, wall and rim together in one call: give it parallel planes where the scan's sections close/)
+  // Half freeform, half flat; or too little of it to matter.
+  assert.equal(mostlyFreeform({ ...cap, freeform: [{ area: 4800 }] }), false)
+  assert.equal(mostlyFreeform({ faces: [], rounds: [], freeform: [{ area: 1500 }] }), false)
+  assert.equal(mostlyFreeform(null), false)
 })
 
 test('a bend read as flat strips side by side is one round face, its outside and its inside each; flanges stay flat', () => {

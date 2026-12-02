@@ -124,11 +124,17 @@ export function signedDistances(points, polygons) {
 export async function cutSections({ tryCall, bounds, T, log = () => {} }) {
   if (!bounds) return []
   const cuts = []
+  // One cut that times out says the page is stuck on this part: the moulded cap's 4.4 M-triangle freeform body (1 Dec)
+  // timed out nine times over, 36 minutes, where the rest are seconds. The sections stop there.
+  let stuck = false
+  const timedOut = (e) => (stuck ||= e?.code === 'timeout' || /did not answer within|did not finish in/.test(String(e?.message ?? '')))
   for (const [plane, { axis }] of Object.entries(PLANES)) {
     const view = PLANES[plane]
     for (const level of LEVELS) {
+      if (stuck) break
       const offset = bounds.min[axis] + ((bounds.max[axis] - bounds.min[axis]) * level) / 100
-      const body = (await tryCall('reverse_body_section', { plane, offsets: [offset] }, { quiet: true }))?.json
+      const body = (await tryCall('reverse_body_section', { plane, offsets: [offset] }, { quiet: true, refused: timedOut }))?.json
+      if (stuck) log(`Sections: a cut of the part took past the page's time; the rest are left out`)
       const lv = body?.levels?.[0]
       if (!lv?.chains?.length) continue
       // The engine's sheet (its origin and axes on the plane) to the view's axes, absolute.

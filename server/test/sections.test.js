@@ -82,6 +82,23 @@ test('the sections cut from the engine\'s answers: nine planes, scan points in t
   assert.equal(mid.stats.withinT, 100)
 })
 
+test('a cut of the part that times out stops the sections: one wait, not nine (the moulded cap, 1 Dec)', async () => {
+  const asked = []
+  const logs = []
+  const tryCall = async (name, args, opts = {}) => {
+    asked.push(name)
+    if (name === 'reverse_body_section') {
+      opts.refused?.(Object.assign(new Error('The Banana Scan page did not answer within 240 s'), { code: 'timeout' }))
+      return null
+    }
+    return null
+  }
+  const out = await cutSections({ tryCall, bounds: { min: [-20, -10, 0], max: [20, 10, 6] }, T: 0.1, log: (m) => logs.push(m) })
+  assert.deepEqual(out, [])
+  assert.deepEqual(asked, ['reverse_body_section'])
+  assert.match(logs.join('\n'), /the rest are left out/)
+})
+
 test('a piece moved from the engine\'s sheet to the view\'s axes: a mirrored sheet turns an arc\'s way round', async () => {
   const { sheetToView } = await import('../src/sections.js')
   // The engine's sheet for XZ: u along z, v along x, its origin at y = 3; the view: x across, z up.

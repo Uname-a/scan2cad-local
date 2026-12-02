@@ -179,6 +179,76 @@ test('surfaces laid out over the scan: kept when they close into a solid, taken 
   assert.deepEqual(removed, ['Surfaces'])
 })
 
+test('a freeform body refused whole is made in slabs cut where sections close, a refused slab cut again, the slabs joined', async () => {
+  const { surfaceBody } = await import('../src/details.js')
+  // A cover 148 across X, 130 along Z, a window through it between Z 7 and 18: a slab holding it whole is refused. Its
+  // sections across X are open (a patch not scanned), across Y missing, across Z closed: so Z, though not the longest.
+  const bounds = { min: [-74, -41, 0], max: [74, 41, 130] }
+  const run = async ({ joins = true, several = 0 } = {}) => {
+    const fits = []
+    const removed = []
+    let added = null
+    const tryCall = async (name, args) => {
+      if (name === 'reverse_section_stack') return { json: { levels: args.offsets.map((offset) => ({ offset, chains: args.plane === 'YZ' ? [{ closed: false }] : args.plane === 'XY' ? [{ closed: true }, { closed: true }] : [] })) } }
+      if (name === 'scan_query') return { json: { points: [[0, 30, (args.box.min[2] + args.box.max[2]) / 2]] } }
+      if (name === 'reverse_freeform_body') {
+        if (!args.planes) return null // the whole scan: refused, a hole through it
+        const zs = args.planes.map((p) => p.point[2])
+        const [a, b] = [args.planes.find((p) => p.normal[2] > 0)?.point[2] ?? 0, args.planes.find((p) => p.normal[2] < 0)?.point[2] ?? 130]
+        fits.push({ name: args.name, a, b, zs, sink: args.sink })
+        if (a < 7 && b > 18) return null
+        return { json: { closed: true, valid: true, faces: 10 } }
+      }
+      if (name === 'reverse_feature_add') return ((added = args.feature), joins ? { json: { status: 'ok' } } : null)
+      if (name === 'reverse_feature_remove') removed.push(args.feature)
+      return null
+    }
+    const scoreOf = async () => ({ withinT: 63.6, rms: 0.35, ...(several ? { several } : {}) })
+    return { got: await surfaceBody({ tryCall, scoreOf, T: 0.1, at: [0, 0, 65], bounds }), fits, removed, added }
+  }
+  const { got, fits, added } = await run()
+  // Every cut at a sampled section (130 / 33 apart), across Z; the slabs made run end to end over the part, none holding the window.
+  const step = 130 / 33
+  for (const f of fits) for (const z of f.zs) assert.ok(Math.abs(z / step - Math.round(z / step)) < 0.01, `${z} is a sampled section`)
+  const made = fits.filter((f) => !(f.a < 7 && f.b > 18)).sort((p, q) => p.a - q.a)
+  assert.equal(made[0].a, 0)
+  assert.equal(made.at(-1).b, 130)
+  for (let i = 1; i < made.length; i++) assert.equal(made[i].a, made[i - 1].b)
+  // The window's slab was refused and cut again; the part's own ends get no plane; each cut is sunk half a millimetre.
+  assert.ok(fits.length > made.length)
+  assert.equal(made[0].zs.length, 1)
+  assert.equal(made.at(-1).sink, 0.5)
+  const names = made.map((_, i) => `Surfaces ${i + 1}`)
+  assert.deepEqual(added, { kind: 'boolean', name: 'Surfaces', op: 'join', body: 'Surfaces 1', tool: names.slice(1) })
+  assert.deepEqual(got, { body: 'Surfaces', feature: 'Surfaces', features: ['Surfaces', ...names], withinT: 63.6, rms: 0.35, cells: 10 * made.length, slabs: made.length })
+  // Joined into several solids: every slab taken off again.
+  const split = await run({ several: 2 })
+  assert.equal(split.got.closed, false)
+  assert.deepEqual(split.removed, ['Surfaces', ...names])
+  // Would not join: the slabs taken off, and on to the laid-out network.
+  const apart = await run({ joins: false })
+  assert.deepEqual(apart.removed.slice(0, names.length), names)
+  assert.equal(apart.got.closed, false)
+})
+
+test('cuts only where every chain of the section closes; no axis with one, no slabs', async () => {
+  const { closedCuts } = await import('../src/details.js')
+  const bounds = { min: [0, 0, 0], max: [100, 50, 50] }
+  const tryCall = async (name, args) => ({ json: { levels: args.offsets.map((offset) => ({ offset, chains: args.plane === 'XZ' && offset > 20 ? [{ closed: true }] : [{ closed: true }, { closed: false }] })) } })
+  const got = await closedCuts({ tryCall, bounds })
+  assert.equal(got.axis, 1)
+  assert.ok(got.at.length > 0 && got.at.every((y) => y > 20))
+  assert.equal(await closedCuts({ tryCall: async () => null, bounds }), null)
+})
+
+test('the brief says where cuts close, axis by axis, as ranges', async () => {
+  const { cutsNote } = await import('../src/details.js')
+  // The cap: across X open over the patch the scanner missed, across Z all but the clip's end.
+  const note = cutsNote({ axis: 2, at: [], axes: [{ axis: 0, at: [-70, -65, -60, -5, 0, 5, 10], step: 5 }, { axis: 1, at: [], step: 2.5 }, { axis: 2, at: [2, 5, 14, 17, 20], step: 3 }] })
+  assert.match(note, /across X at -70 to -60, -5 to 10 mm; across Y nowhere; across Z at 2 to 5, 14 to 20 mm\. Slab along Z\./)
+  assert.equal(cutsNote(null), '')
+})
+
 test('one thread per axis and size: faces along one shank read once, the face found again after each thread', async () => {
   const { sameAxis } = await import('../src/details.js')
   const shank = (index, z) => ({ index, kind: 'cylinder', radius: 5, axis: [0, 0, 1], center: [0, 0, z] })

@@ -470,6 +470,27 @@ export function regionsNote(r) {
   const lines = ["The scan's faces as the app segmented them (checks, not facts):"]
   if (r.faces.length) lines.push(`- Flat faces: ${r.faces.length}; the largest: ${r.faces.slice(0, 6).map((f) => `${r2(f.area)} mm² facing ${v(f.normal)} at ${v(f.point)}`).join('; ')}.`)
   for (const c of r.rounds.slice(0, 12)) lines.push(`- Round: ${roundWords(c)} mm (${r2(c.area)} mm² seen).`)
-  if (r.freeform.length) lines.push(`- Freeform: ${r.freeform.length} curved surface${r.freeform.length === 1 ? '' : 's'} with no one axis, ${r2(r.freeform.reduce((s, f) => s + f.area, 0))} mm² in all.`)
+  const free = r.freeform.reduce((s, f) => s + f.area, 0)
+  if (r.freeform.length) lines.push(`- Freeform: ${r.freeform.length} curved surface${r.freeform.length === 1 ? '' : 's'} with no one axis, ${r2(free)} mm² in all.`)
+  if (mostlyFreeform(r)) lines.push(FREEFORM_ROUTE)
   return lines.join('\n')
 }
+
+/** Freeform surface at least this many times the flat and round faces' area, and this much of it, mm²: the brief says how to make it. */
+const FREEFORM_SHARE = 2
+const FREEFORM_LEAST = 2000
+
+/** Whether most of the scan's surface is freeform: a moulded cover's skin, a fairing, a handle. */
+export function mostlyFreeform(r) {
+  const free = (r?.freeform ?? []).reduce((s, f) => s + f.area, 0)
+  const rest = [...(r?.faces ?? []), ...(r?.rounds ?? [])].reduce((s, f) => s + f.area, 0)
+  return free >= FREEFORM_LEAST && free >= FREEFORM_SHARE * rest
+}
+
+/**
+ * The route to tell the model where most of the scan is freeform. On the moulded car cap of 1 Dec (a 3 mm shell, 16,400
+ * mm² of freeform skin) the model fitted one skin and thickened it, 12 % within ±0.1 mm, while one reverse_freeform_body
+ * call on the middle band made 63.6 %.
+ */
+export const FREEFORM_ROUTE =
+  '- Most of the surface is freeform: profiles and one fitted skin will not follow it. `reverse_freeform_body` fits a region\'s skins, wall and rim together in one call: give it parallel planes where the scan\'s sections close (said below) and build it slab by slab, each cap sunk 0.5 mm into the next, then join the slabs. Planes across two axes at once are refused. A slab refused for a hole through it (a clip window) is cut again by a parallel plane through the hole; a loop that runs along the slabs\' axis no such cut opens: leave that end to profiles or lofts. On a 3 mm moulded cover one such slab came out 63.6 % within ±0.1 mm, where a fitted skin thickened came out 12 %. Then the openings, clips and ribs the slabs smoothed over.'

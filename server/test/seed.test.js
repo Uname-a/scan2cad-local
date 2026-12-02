@@ -4,7 +4,7 @@
 // (improveInstruction).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SEED_MIN, improveInstruction, seedFromRoute } from '../src/pipeline.js'
+import { SEED_MIN, improveInstruction, seedFromRoute, deviationReadings, DEVIATION_LIMIT_MS } from '../src/pipeline.js'
 
 test('improving a built-in part: what it was made of and its fit said, its numbers kept', () => {
   const said = improveInstruction({ route: 'profile', tolerance: { T: 0.1 }, review: { withinT: 84.7 }, profile: { kept: 'Z levels', holes: { kept: true, drilled: 2 }, fillets: [{ radius: 1 }] } })
@@ -55,7 +55,7 @@ test('after a seeded run, the better of the model’s part and the seed: the see
       return null
     }
     const result = { warnings: [], seeded: { kept: 'Y levels', withinT: 94.1 } }
-    Object.defineProperty(result.seeded, 'checkpoint', { value: 12, enumerable: false })
+    Object.defineProperty(result.seeded, 'mark', { value: { checkpoint: 12, file: null }, enumerable: false })
     const logs = []
     const back = await keepBetterOfSeed({ tryCall, T: 0.1, result, log: (m) => logs.push(m) })
     return { back, calls, result, logs }
@@ -67,7 +67,7 @@ test('after a seeded run, the better of the model’s part and the seed: the see
   assert.deepEqual(worse.calls.at(-1), ['history_restore', { checkpoint: 12 }])
   assert.deepEqual(worse.result.seedKept, { model: 80, seed: 94.1 })
   assert.match(worse.result.warnings[0], /fits 80 % of the scan within ±0\.1 mm, the built-in route's part it started from 94\.1 %: the built-in route's part it started from is kept/)
-  assert.doesNotMatch(JSON.stringify(worse.result), /checkpoint/)
+  assert.doesNotMatch(JSON.stringify(worse.result), /checkpoint|mark/)
   // No solid left at all: put back.
   const none = await run({ bodies: [], within: 0 })
   assert.equal(none.back, true)
@@ -120,4 +120,94 @@ test('after a run from the scan alone, a poor part of the model’s: the built-i
   const stuck = await run({ bodies: solid, within: 1.1, clear: false })
   assert.equal(stuck.kept, false)
   assert.equal(stuck.calls.at(-1), 'history_restore')
+})
+
+test('a mark outlives the undo history: past 64 steps the project saved beside it is opened again', async () => {
+  const fs = await import('node:fs')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const { keepBetterOfRoute, markPart, backToMark, dropMark } = await import('../src/pipeline.js')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-mark-'))
+  try {
+    // The history still reaches: restored by it, nothing reopened.
+    const calls = []
+    const tryCall = async (name, args) => {
+      calls.push(name)
+      if (name === 'history_checkpoint') return { json: { checkpoint: 'cp3' } }
+      if (name === 'project_save') return (fs.writeFileSync(args.path, 'p'), { json: { ok: true } })
+      if (name === 'history_restore') return { json: { ok: true } }
+      return null
+    }
+    const mark = await markPart({ tryCall, dir, name: 'model-part' })
+    assert.deepEqual(mark, { checkpoint: 'cp3', file: path.join(dir, 'model-part.bananascan') })
+    const called = []
+    assert.equal(await backToMark(mark, { tryCall, call: async (n) => called.push(n) }), true)
+    assert.deepEqual(called, [])
+    dropMark(mark)
+    assert.equal(fs.existsSync(mark.file), false)
+
+    // The 1 Dec cap: the route's steps pushed the checkpoint out; the model's part is opened again from its project.
+    const steps = []
+    const lost = async (name, args) => {
+      steps.push(name)
+      if (name === 'reverse_body_check') return { json: { bodies: [{ closed: true, solids: 1 }] } }
+      if (name === 'reverse_body_compare') return { json: { within: 11.7, read: 100, far: { count: 0 } } }
+      if (name === 'history_checkpoint') return { json: { checkpoint: 'cp9' } }
+      if (name === 'project_save') return (fs.writeFileSync(args.path, 'p'), { json: { ok: true } })
+      if (name === 'reverse_feature_clear') return { json: { removed: 3 } }
+      return null // history_restore refused
+    }
+    const loaded = []
+    const call = async (name, args) => {
+      loaded.push([name, args?.path])
+      if (name === 'bananascan_wait') return { json: { state: 'idle' } }
+      if (name === 'reverse_body_check') return { json: { bodies: [{ closed: true, solids: 1 }] } }
+      return { json: {} }
+    }
+    const logs = []
+    const result = { warnings: [] }
+    const kept = await keepBetterOfRoute({ tryCall: lost, T: 0.1, result, log: (m) => logs.push(m), routeArgs: { bounds: null, dir, call } })
+    assert.equal(kept, false)
+    assert.ok(steps.includes('history_restore'))
+    assert.deepEqual(loaded.slice(0, 2), [['session_reset', undefined], ['project_load', path.join(dir, 'model-part.bananascan')]])
+    assert.ok(logs.some((m) => /model's part is kept/.test(m)), logs.join(' | '))
+    assert.equal(result.routeKept, undefined)
+    assert.deepEqual(fs.readdirSync(dir), [], 'the saved project is removed after')
+
+    // Opened again but still building past the wait (freeform bodies are fitted anew): back all the same, and said so.
+    const slow = async (name) => {
+      if (name === 'bananascan_wait') throw Object.assign(new Error('The page was still building the part after 900 s'), { code: 'busy' })
+      return { json: {} }
+    }
+    const slowLogs = []
+    assert.equal(await backToMark({ checkpoint: 'gone', file: path.join(dir, 'x.bananascan') }, { tryCall: async () => null, call: slow, log: (m) => slowLogs.push(m) }), true)
+    assert.match(slowLogs.join('\n'), /its part still building/)
+
+    // Neither way back: said so, not called kept.
+    const nowhere = { warnings: [] }
+    const failing = async (name) => {
+      if (name === 'project_load') throw new Error('no such file')
+      return { json: {} }
+    }
+    assert.equal(await keepBetterOfRoute({ tryCall: lost, T: 0.1, result: nowhere, log: () => {}, routeArgs: { bounds: null, dir, call: failing } }), true)
+    assert.equal(nowhere.routeKept.lost, true)
+    assert.match(nowhere.warnings[0], /could not be put back/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('the deviation colours are left out when the compare runs past its limit', async () => {
+  const calls = []
+  const logs = []
+  const tryCall = async (tool, args, opts = {}) => {
+    calls.push({ tool, opts })
+    opts.refused?.(Object.assign(new Error('Job j1 still running after 10 min'), { code: 'timeout' }))
+    return null
+  }
+  const out = await deviationReadings({ dir: '.', T: 0.1, tryCall, log: (m) => logs.push(m) })
+  assert.equal(out, null)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].opts.timeoutMs, DEVIATION_LIMIT_MS)
+  assert.match(logs.join(' | '), /took past 10 min; left out/)
 })

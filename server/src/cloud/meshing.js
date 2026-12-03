@@ -140,7 +140,8 @@ async function closedByNormals({ cloud, file, cells, call, tryCall, log, signal 
   const t2 = Date.now()
   if (had) await tryCall('mesh_repair', { holePerimeter: 10, pieceSize: 3 })
   const t3 = Date.now()
-  const after = (await tryCall('mesh_doctor', { holePerimeter: 10, pieceSize: 3, limit: 0 }))?.json ?? null
+  // Nothing found, nothing changed: the first check stands (CLEANUP.md K45).
+  const after = had ? ((await tryCall('mesh_doctor', { holePerimeter: 10, pieceSize: 3, limit: 0 }))?.json ?? null) : before
   const ins = (await call('mesh_inspect', { pieceSize: 3, holeSize: 8 }))?.json ?? {}
   // Where the time goes, and what Mesh Doctor found (CLEANUP.md K45).
   const kindsOf = (d) => Object.entries(d ?? {}).filter(([, k]) => k?.count > 0).map(([n, k]) => `${k.count} ${n}`).join(', ')

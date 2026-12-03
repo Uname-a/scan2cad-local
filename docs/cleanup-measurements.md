@@ -888,6 +888,43 @@ and the report takes it from there. A mesh made before reads it from its
 words, in either wording. Tests in cleanmesh.test.js and
 cleanreport.test.js.
 
+<a id="k45"></a>
+
+## K45 · Quick is quick again
+
+**Done (3 December).** The closed mesh's log now says where its time goes.
+The cap (12a751e2) at Quick, before:
+
+- Closed in 20.2 s; opened and checked in 5.7 s (20 degenerate triangles,
+  282 small pieces); mended in 13.4 s; checked again in 3.9 s.
+
+The pieces were crumbs under 3 mm across, apart from the skin (5,506
+triangles). The degenerate ones were clusters of vertices within 0.0001 mm
+of one another: where the surface passes through a grid node, every cell
+round it put its vertex on that node. Now, in `closecloud.js`:
+
+- crumbs under 3 mm are taken (`withoutCrumbs`, never the largest piece);
+- a vertex is held 1 % of a cell inside its own cell (0.005 mm at the cap's
+  0.51 mm cell);
+- each quad is cut along the diagonal that leaves the better triangles;
+- and in `meshing.js`, a mesh with no faults is not checked again.
+
+After: "Closed in 40.1 s; opened and checked in 6.0 s, no faults; checked
+again in 0.3 s". By Mesh Doctor's own rule the cap's surface has no
+degenerate triangle left. Quick and closed, bench run `k45` against the
+last:
+
+| Scan | Before | After | Faults |
+|---|---|---|---|
+| Cap (12a751e2) | 96.0 % | 96.2 % | 0 |
+| 63920be9 | 93.1 % | 93.3 % | 0 |
+| e529f51d | 87.7 % | 88.2 % | 0 |
+| Merge_05 | 90.1 % | 93.7 % | 0 |
+
+The closing on the cap took 18.9 to 19.1 s in this process each time, and
+20.2, 36.1 and 40.1 s in the app's worker as other work shared the
+machine: that, not the mending, now sets Quick's time.
+
 <a id="k46"></a>
 
 ## K46 · A bench on the Revo scans

@@ -86,7 +86,7 @@ what the review of 2 December found.
 | K42 The plan brought up to date | built |  |
 | K43 Decisions 1 and 2 settled | to do |  |
 | K44 The accuracy rule and mesh simplify agree | built |  |
-| K45 Quick is quick again | to do |  |
+| K45 Quick is quick again | built | the closing's own time varies with the machine's load |
 | K46 A bench on the Revo scans | built |  |
 | K47 A part of known size, scanned | to do |  |
 | K48 The guessed surface marked on the mesh | built | 3MF's colour; "Model this part" carrying it; colour by distance |
@@ -105,7 +105,6 @@ what the review of 2 December found.
 
 **Open problems,** in one place:
 
-- **Wrong now:** Quick takes 75 s on the cap (K45).
 - **Not measured:** sizes on a real part of known size (K47); clouds without
   normals (K50); 20 million points past reading, and the view's frame rate
   (K51); the dot finder on real scans (K52).
@@ -353,7 +352,7 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   **Built (1 December).** Closed (the normals' surface, mended; the wrap where
   it cannot be) and open, Quick and Fine, detail and triangle size. Closed at
   Fine lies 95.4 % within ±0.1 mm on Merge_05, Revo Scan's own mesh 95.6 %;
-  Quick closes on 15 million cells. Open: K45, K48, K60.
+  Quick closes on 15 million cells. Open: K60.
   [Figures](docs/cleanup-measurements.md#k15).
 - **K16 · Holes, told apart · Both · M + Engine · P1.** Every hole listed and
   classed: marker hole, small gap, bore end (left open, as now), a side not
@@ -602,6 +601,18 @@ In three groups: what is wrong now, what is missing, what could be better.
   - A closed mesh is reduced by tolerance by default (K19), for files of
     15 and 33 MB.
   - Aim: Quick's mesh on the cap in 40 s or less, at the 96.0 % it has now.
+  **Built (3 December).** The faults were 282 crumbs (pieces apart from the
+  skin, under 3 mm across) and 20 triangles with no area, where the surface
+  passed through a grid node and the cells round it all put their vertex on
+  it. Each crumb is now taken where the surface is made, each vertex held a
+  hundredth of a cell inside its own cell, and each quad cut along its
+  better diagonal (`closecloud.js`): Mesh Doctor finds nothing, so there is
+  no mending and no second check. On the cap the steps after closing take
+  6 s where they took 23. The cap at Quick lies 96.2 % within ±0.1 mm;
+  63920be9 93.3 %, e529f51d 88.2 %, Merge_05 93.7 %, none worse. The
+  closing itself took 19 to 40 s on the cap as the machine was busy (19 s
+  every time on its own), so the whole mesh is 30 to 50 s.
+  [Figures](docs/cleanup-measurements.md#k45).
 
 **Missing**
 

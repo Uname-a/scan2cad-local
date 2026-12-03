@@ -152,7 +152,7 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     if (i === 0 || j === 0 || k === 0 || i === nx - 1 || j === ny - 1 || k === nz - 1) f[gi(i, j, k)] = R
   }
-  const mesh = manifoldMesh(surfaceNets(f, dims, o, h))
+  const mesh = withoutCrumbs(manifoldMesh(surfaceNets(f, dims, o, h)))
   // Surface drawn where there were no points: its triangles' area, a vertex or more far from any.
   const far = (v) => best[gi(...[0, 1, 2].map((a) => Math.min(dims[a] - 1, Math.max(0, Math.round((mesh.positions[3 * v + a] - o[a]) / h)))))] === Infinity
   let inferredArea = 0
@@ -166,6 +166,63 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
     inferredArea += Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]) / 2
   }
   return { ...mesh, cell: h, spacing, inferredArea, ...scannedOf(mesh, { P, N, n, h, spacing }) }
+}
+
+/** The size under which a piece of the skin apart from the rest is a crumb: Mesh Doctor's own (meshing.js pieceSize). */
+export const CRUMB_MM = 3
+
+/**
+ * The skin without its crumbs: pieces apart from the rest (no vertex shared) whose box is under CRUMB_MM across, never
+ * the largest. Each is closed on its own, so taking it leaves no hole; left, Mesh Doctor found hundreds on a part
+ * (282 on the cap) and spent 13 s mending them (CLEANUP.md K45). Returns the mesh with { crumbs: how many went }.
+ */
+export function withoutCrumbs(mesh, size = CRUMB_MM) {
+  const { positions: Q, triangles: T } = mesh
+  const nV = Q.length / 3
+  const nT = T.length / 3
+  const par = new Int32Array(nV)
+  for (let i = 0; i < nV; i++) par[i] = i
+  const find = (x) => {
+    while (par[x] !== x) x = par[x] = par[par[x]]
+    return x
+  }
+  for (let t = 0; t < nT; t++) {
+    const r = find(T[3 * t])
+    par[find(T[3 * t + 1])] = r
+    par[find(T[3 * t + 2])] = r
+  }
+  const lo = new Map()
+  const hi = new Map()
+  const count = new Map()
+  for (let t = 0; t < nT; t++) {
+    const r = find(T[3 * t])
+    count.set(r, (count.get(r) ?? 0) + 1)
+    if (!lo.has(r)) {
+      lo.set(r, [Infinity, Infinity, Infinity])
+      hi.set(r, [-Infinity, -Infinity, -Infinity])
+    }
+    const l = lo.get(r)
+    const u = hi.get(r)
+    for (let k = 0; k < 3; k++) for (let a = 0; a < 3; a++) {
+      const x = Q[3 * T[3 * t + k] + a]
+      if (x < l[a]) l[a] = x
+      if (x > u[a]) u[a] = x
+    }
+  }
+  let biggest = -1
+  for (const [r, n] of count) if (biggest < 0 || n > count.get(biggest)) biggest = r
+  const crumb = new Set()
+  for (const [r, l] of lo) if (r !== biggest && Math.hypot(hi.get(r)[0] - l[0], hi.get(r)[1] - l[1], hi.get(r)[2] - l[2]) < size) crumb.add(r)
+  if (!crumb.size) return { ...mesh, crumbs: 0 }
+  const kept = new Uint32Array(T.length)
+  let n = 0
+  for (let t = 0; t < nT; t++) {
+    if (crumb.has(find(T[3 * t]))) continue
+    kept[n++] = T[3 * t]
+    kept[n++] = T[3 * t + 1]
+    kept[n++] = T[3 * t + 2]
+  }
+  return { ...mesh, triangles: kept.slice(0, n), crumbs: crumb.size }
 }
 
 /** How far past the last points, in their spacing, the skin goes on at an opening's rim. */
@@ -288,6 +345,9 @@ function scannedOf({ positions: Q, triangles: T }, { P, N, n, h, spacing }, { mi
 }
 
 /** Surface nets on a grid of signed values (negative inside): a vertex per cell the surface crosses, a quad per crossed grid edge. */
+/** How far inside its cell a surface-nets vertex is held, in cells. */
+const INSET = 0.01
+
 export function surfaceNets(f, [nx, ny, nz], o, h) {
   const gi = (i, j, k) => (k * ny + j) * nx + i
   const cx = nx - 1, cy = ny - 1, cz = nz - 1
@@ -314,13 +374,28 @@ export function surfaceNets(f, [nx, ny, nz], o, h) {
       m++
     }
     cellVert[ci(i, j, k)] = pos.length / 3
-    pos.push(o[0] + (i + sx / m) * h, o[1] + (j + sy / m) * h, o[2] + (k + sz / m) * h)
+    // Held a hair inside its own cell: where the surface passes through a grid node, the cells round it all put their
+    // vertex on it, and their triangles had no area, faults Mesh Doctor spent 14 s mending (CLEANUP.md K45). A
+    // hundredth of a cell moves none further than that.
+    const inside = (x) => Math.min(1 - INSET, Math.max(INSET, x))
+    pos.push(o[0] + (i + inside(sx / m)) * h, o[1] + (j + inside(sy / m)) * h, o[2] + (k + inside(sz / m)) * h)
   }
   const tris = []
+  // A triangle's shape: its area over its longest edge squared (0 for a sliver).
+  const shape = (a, b, c) => {
+    const ux = pos[3 * b] - pos[3 * a], uy = pos[3 * b + 1] - pos[3 * a + 1], uz = pos[3 * b + 2] - pos[3 * a + 2]
+    const vx = pos[3 * c] - pos[3 * a], vy = pos[3 * c + 1] - pos[3 * a + 1], vz = pos[3 * c + 2] - pos[3 * a + 2]
+    const wx = vx - ux, wy = vy - uy, wz = vz - uz
+    const L = Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, wx * wx + wy * wy + wz * wz)
+    return L > 0 ? Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2 / L : 0
+  }
+  // Each quad cut along the diagonal that leaves the better triangles: the other could leave a sliver, a fault Mesh
+  // Doctor then mends (CLEANUP.md K45).
   const quad = (a, b, c, d, flip) => {
     if (a < 0 || b < 0 || c < 0 || d < 0) return
-    if (flip) tris.push(a, d, c, a, c, b)
-    else tris.push(a, b, c, a, c, d)
+    if (flip) [b, d] = [d, b]
+    if (Math.min(shape(a, b, c), shape(a, c, d)) >= Math.min(shape(a, b, d), shape(b, c, d))) tris.push(a, b, c, a, c, d)
+    else tris.push(a, b, d, b, c, d)
   }
   for (let k = 1; k < cz; k++) for (let j = 1; j < cy; j++) for (let i = 0; i < cx; i++) {
     const a = f[gi(i, j, k)], b = f[gi(i + 1, j, k)]

@@ -1890,6 +1890,7 @@
   "invert the selection": "invert the selection",
   "it chose ±{T} mm": "it chose ±{T} mm",
   "its colour": "its colour",
+  "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:": "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:",
   "its middle": "its middle",
   "keep this fit": "keep this fit",
   "kept encrypted by {vault}": "kept encrypted by {vault}",

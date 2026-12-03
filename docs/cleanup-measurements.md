@@ -947,6 +947,26 @@ across are as with Revo's normals. Guessing them costs 3 to 18 s of the
 whole. The worst point moved by 0.08 mm on Merge_05 (0.67 to 0.75 mm), the
 only figure that moved by more than the run-to-run noise.
 
+<a id="k59"></a>
+
+## K59 · A part moved on its mat
+
+**Done (3 December).** After a marker fit, the share of each placed scan
+(40,000 points sampled) within three spacings of the others as placed:
+
+| Pair | Markers matched | Apart | On the others | Said moved |
+|---|---|---|---|---|
+| Cap, turned over (8651cd4d onto 12a751e2) | 99 (with the marker frame) | 0.043 mm | 4.6 % | yes |
+| Merge_01 (18fd38ae onto 5789711c) | 29 | 0.007 mm | 55 % | no |
+| Synthetic, the part slid 60 mm (test) | all | 0 | 12 % | yes |
+| Synthetic, from marker files (test) | all | 0 | 87 % | no |
+
+Fits Revo Scan made itself share 87 to 90 %; scans of two sides of a part
+left where it was share less, as Merge_01's 55 %. The line is drawn at 20 %.
+Merge_05's two scans (2e8df7b4, 3c369296) share too few markers to be
+placed by them at all. In the page, "Align automatically" from the note
+placed the cap's other scan 54 % on the first, 0.32 mm apart.
+
 <a id="k46"></a>
 
 ## K46 · A bench on the Revo scans

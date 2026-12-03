@@ -470,7 +470,11 @@ Answer, for `auto` and `markers`: `{ scans: [{ k, name, placed, fixed, from,
 overlap, rms, matched?, ambiguous, why, delta, pose }] }`; for `pairs`: `{ k,
 delta, pose, errors, rms, fine: { overlap, rms, used } }`. `delta` moves the
 scan from where it stands, `pose` is where it would stand; `why` is
-`ambiguous`, `conflict`, `little`, `empty` or `markers`. Keep it with `…/poses`.
+`ambiguous`, `conflict`, `little`, `empty` or `markers`. For `markers`, each
+scan placed and not held still also has `onOthers`, the share of it within
+three spacings of the other placed scans, and `moved`, true under 0.2: its
+markers fit but the part was likely moved on its mat (CLEANUP.md K59). Keep
+it with `…/poses`.
 
 ### `POST /api/jobs/{id}/clean/poses`
 

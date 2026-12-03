@@ -218,11 +218,52 @@ export function alignMarkers(jobDir, state, { sizes = DOT_SIZES, which = null, l
     if (!best) break
     Object.assign(out[best.i], { placed: true, T: best.f.T, matched: best.f.matched, rms: best.f.rms, why: null, ambiguous: false })
   }
+  // Markers place the mat, not the part (K59): each scan placed by them, how much of it lies on the others.
+  const on = onOthers(jobDir, state, chosen, out)
   return {
     frame,
     bad: files.bad,
-    scans: out.map((o, i) => ({ k: o.k, name: o.name, dots: o.dots, listed: o.listed, placed: o.placed, fixed: o.fixed, matched: o.matched, rms: r4(o.rms), ambiguous: o.ambiguous, why: o.placed ? null : o.why ?? 'markers', delta: pose6(o.T), pose: pose6(compose(o.T, chosen[i].pose)) })),
+    scans: out.map((o, i) => ({ k: o.k, name: o.name, dots: o.dots, listed: o.listed, placed: o.placed, fixed: o.fixed, matched: o.matched, rms: r4(o.rms), ambiguous: o.ambiguous, why: o.placed ? null : o.why ?? 'markers', delta: pose6(o.T), pose: pose6(compose(o.T, chosen[i].pose)), onOthers: on[i], moved: on[i] !== null && on[i] < MOVED_UNDER })),
   }
+}
+
+/** Under this share of a scan on the others after a marker fit, the part was moved on its mat (CLEANUP.md K59). */
+export const MOVED_UNDER = 0.2
+
+/**
+ * For each scan placed by markers and not held still, the share of its points (a sample) within three spacings of the
+ * other placed scans' as they would be placed; null for the others. On the Revo scans, the cap turned over between
+ * scans matched its markers and lay 4.6 % on the other scan; Merge_01's two scans, the part left where it was, 55 %.
+ */
+function onOthers(jobDir, state, chosen, out) {
+  const res = out.map(() => null)
+  const placed = out.map((o, i) => i).filter((i) => out[i].placed)
+  if (placed.length < 2 || !out.some((o) => o.placed && !o.fixed)) return res
+  const pts = byScan(alignInput(jobDir, state), state.scans, 40000)
+  const posed = (i) => {
+    const d = pts[state.scans.indexOf(chosen[i])]
+    const P = new Float32Array(d.n * 3)
+    for (let j = 0; j < d.n; j++) P.set(applyTo16(out[i].T, [d.P[3 * j], d.P[3 * j + 1], d.P[3 * j + 2]]), 3 * j)
+    return P
+  }
+  const all = new Map(placed.map((i) => [i, posed(i)]))
+  for (const i of placed) {
+    if (out[i].fixed) continue
+    const me = all.get(i)
+    const n = me.length / 3
+    const others = placed.filter((j) => j !== i).map((j) => all.get(j))
+    const Q = new Float32Array(others.reduce((a, q) => a + q.length, 0))
+    let o = 0
+    for (const q of others) {
+      Q.set(q, o)
+      o += q.length
+    }
+    if (n < 50 || Q.length < 150) continue
+    const gate = 3 * (spacingOf(me, n) || 0.2)
+    const grid = new Grid(Q, Q.length / 3, Math.max(gate, 1e-4))
+    res[i] = r4(measure(me, n, [...IDENTITY], Q, null, grid, gate).overlap)
+  }
+  return res
 }
 
 const applyTo16 = (m, [x, y, z]) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]

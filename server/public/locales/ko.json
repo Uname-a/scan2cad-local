@@ -2305,5 +2305,6 @@
   "Meshing and aligning in a cleanup": "정리에서 메시 만들기와 정렬",
   "A closed mesh is drawn across what the scanner did not see, a guess the report gives in mm²; an open mesh leaves those places open. Quick is for a look, Fine for the most detail. Several scans are aligned by their shape, by three points picked on each, or by marker dots: drop Revo Scan’s marker files (.mkf) with the scans and its markers are used. A scan not placed for certain is shown with its best fit: tick “keep this fit” if it is right, or use three points.": "닫힌 메시는 스캐너가 보지 못한 곳까지 면을 채웁니다. 이는 추측이며 보고서에 mm²로 표시됩니다. 열린 메시는 그런 곳을 열어 둡니다. 빠르게는 한번 보기용, 정밀은 가장 세밀하게 만듭니다. 여러 스캔은 형태, 각 스캔에서 고른 세 점 또는 마커로 정렬합니다. Revo Scan의 마커 파일(.mkf)을 스캔과 함께 끌어 놓으면 그 마커가 사용됩니다. 확실히 배치되지 않은 스캔은 가장 좋은 맞춤으로 표시됩니다. 맞으면 \"이 정렬 유지\"를 체크하고, 아니면 세 점을 사용하세요.",
   "{pct} % made up rather than scanned, in amber": "{pct} %는 스캔이 아닌 추측, 호박색",
-  "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.": "표면의 {pct} %는 스캔이 아닌 추측: PLY, OBJ, GLB에서는 호박색, STL과 3MF에는 색이 없습니다."
+  "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.": "표면의 {pct} %는 스캔이 아닌 추측: PLY, OBJ, GLB에서는 호박색, STL과 3MF에는 색이 없습니다.",
+  "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:": "마커는 맞지만 다른 스캔과 겹치는 부분은 {pct} %뿐입니다. 스캔 사이에 부품이 매트 위에서 움직였을 수 있습니다. 형상으로 정렬해 보세요:"
 }

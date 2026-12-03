@@ -15,6 +15,7 @@ import { addStep, readState, saveList, setPoses, undo, useList, writeState } fro
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { pick, shuffled } from '../src/cloud/store.js'
 import { readMarkerFile, writeMarkerFile } from '../src/cloud/markerfile.js'
+import { MOVED_UNDER } from '../src/cloud/align.js'
 import { poseOf, rawPieces, rawViews, writeCloudPly } from '../bench/rawclouds.js'
 import { box, cyl, diff, union } from '../bench/shapes.js'
 
@@ -189,6 +190,8 @@ test('Revo Scan marker files: a scan’s own list by its name; two sharing two m
   assert.equal(p.frame.on, 1)
   const top = p.scans.find((s) => s.k === 0)
   assert.ok(top.placed && !top.fixed && top.matched >= 20, JSON.stringify(top))
+  // It lies on the other scan as it should: not moved on the mat (K59).
+  assert.ok(top.onOthers > 0.5 && !top.moved, JSON.stringify(top))
   assert.ok(missBy(invert(top.delta), truth) < 0.1, `missed by ${missBy(invert(top.delta), truth)} mm`)
   // The top locked: the frame placed where it stands, the underside on it.
   await clean.changeScan('j', 0, { locked: true })
@@ -286,4 +289,28 @@ test('a job: two scans of a part, aligned as a proposal, kept, merged; the gaps 
   assert.ok(pr.fine?.used, JSON.stringify(pr.fine))
   assert.ok(missBy(pr.delta, truth) < 0.1, `missed by ${missBy(pr.delta, truth)} mm`)
   writeState(dir, readState(dir))
+})
+
+test('a part moved on its mat between scans: the markers fit, the part does not lie on the other, and it is said (CLEANUP.md K59)', async () => {
+  const dir = path.join(tmp, 'mkf-moved')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  const truth = VIEWS.poses[2]
+  const { scans } = rawViews(PART, [VIEWS.dirs[0], VIEWS.dirs[2]], [VIEWS.poses[0], truth], { spacing: 0.8, seed: 5 })
+  // The part slid 60 mm along the mat before the second scan; the mat did not move.
+  const slid = applyTo(truth, 60, 0, 0).map((x, a) => x - applyTo(truth, 0, 0, 0)[a])
+  for (let i = 0; i < scans[1].count; i++) for (let a = 0; a < 3; a++) scans[1].positions[3 * i + a] += slid[a]
+  writeCloudPly(path.join(dir, 'input', 'a_top.ply'), scans[0])
+  writeCloudPly(path.join(dir, 'input', 'b_under.ply'), scans[1])
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const mat = Array.from({ length: 90 }, () => [-120 + 300 * rnd(), -130 + 300 * rnd(), -0.5])
+  fs.writeFileSync(path.join(dir, 'input', 'a_top.mkf'), writeMarkerFile(mat.map((q) => applyTo(VIEWS.poses[0], ...q))))
+  fs.writeFileSync(path.join(dir, 'input', 'b_under.mkf'), writeMarkerFile(mat.map((q) => applyTo(truth, ...q))))
+  await runClean({ dir, name: 'part' }, { log: () => {}, stage: () => {} })
+  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'part' }), dirOf: () => dir, log: () => {} })
+  const p = await clean.align('j', { how: 'markers' })
+  const placed = p.scans.find((s) => !s.fixed)
+  assert.ok(placed.placed && placed.matched >= 20, JSON.stringify(placed))
+  assert.ok(placed.onOthers < MOVED_UNDER && placed.moved, JSON.stringify(placed))
 })

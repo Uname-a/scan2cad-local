@@ -839,7 +839,11 @@ function placedWords(s) {
     const pairsSay = t('the pairs {mm} mm apart at most', { mm: worst.toFixed(2) })
     return s.fine?.used ? `${pairsSay}; ${t('fitted closely: {pct} % on the others, {mm} mm apart', { pct: Math.round(s.fine.overlap * 100), mm: mm3(s.fine.rms) })}` : pairsSay
   }
-  if (s.matched) return `${t('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })}${s.listed ? ` ${t('(from its marker file)')}` : ''}`
+  if (s.matched) {
+    const said = `${t('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })}${s.listed ? ` ${t('(from its marker file)')}` : ''}`
+    // K59: markers place the mat, not the part; a part turned over on it fits its markers and lies off the others.
+    return s.moved ? `${said}; ${t('its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:', { pct: Math.round((s.onOthers ?? 0) * 100) })}` : said
+  }
   return t('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.overlap ?? 0) * 100), mm: mm3(s.rms) })
 }
 
@@ -855,7 +859,8 @@ function showProposal() {
   $('#cl-align-list').innerHTML = proposal.scans
     .map((s) => {
       const doubt = !s.placed && s.doubt ? ` <label class="small check"><input type="checkbox" data-doubt="${s.k}" ${proposal.kept?.has(s.k) ? 'checked' : ''}> ${esc(t('keep this fit'))}</label>` : ''
-      return `<li class="${s.placed ? '' : s.doubt ? 'doubt' : 'off'}"><i class="swatch" style="background:rgb(${swatchOf(s.k)})"></i> ${esc(s.name ?? '')} <span class="dim small">${esc(placedWords(s))}</span>${doubt}</li>`
+      const byShape = s.moved ? ` <button type="button" class="small" data-byshape="${s.k}">${esc(t('Align automatically'))}</button>` : ''
+      return `<li class="${s.moved || (!s.placed && s.doubt) ? 'doubt' : s.placed ? '' : 'off'}"><i class="swatch" style="background:rgb(${swatchOf(s.k)})"></i> ${esc(s.name ?? '')} <span class="dim small">${esc(placedWords(s))}</span>${doubt}${byShape}</li>`
     })
     .join('')
   keepReady()
@@ -2098,6 +2103,9 @@ function init() {
   }
   $('#cl-pairs-align').onclick = () => align('pairs', { move: Number($('#cl-pane-a').value), pairs: pairsNow(), fine: $('#cl-pairs-fine').checked })
   $('#cl-align-keep').onclick = keepProposal
+  $('#cl-align-list').addEventListener('click', (e) => {
+    if (e.target.closest('button[data-byshape]')) align('auto')
+  })
   $('#cl-align-list').addEventListener('change', (e) => {
     const k = e.target?.dataset?.doubt
     if (k === undefined || !proposal?.kept) return

@@ -100,7 +100,7 @@ what the review of 2 December found.
 | K56 Shipping it | checked | the version, installer and release are yours |
 | K57 The thin L turned over | built | a 1 mm sheet placed 1 mm off |
 | K58 Alignment steady whatever the sample | to do |  |
-| K59 A part moved on its mat, said | to do |  |
+| K59 A part moved on its mat, said | built | the cap turned over: 5 % on the other, said |
 | K60 A grid only near the surface | to do |  |
 
 **Open problems,** in one place:
@@ -110,8 +110,7 @@ what the review of 2 December found.
   real scans (K52).
 - **Alignment:** a 1 mm sheet seen from both sides placed 1 mm off, its two
   faces laid as one (K57); a pair's fit depends on the points sampled (K58);
-  a part moved on its mat placed wrong by its markers (K59); a fit offered
-  for a thin part is often far off (K57).
+  a fit offered for a thin part is often far off (K57).
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
@@ -777,6 +776,13 @@ In three groups: what is wrong now, what is missing, what could be better.
   the other scan. After a marker fit, the share of the scan on the others
   is read; where it is low the page says the part was moved on the mat, and
   the fit by shape is offered in its place.
+  **Done (3 December).** After a marker fit each scan placed carries
+  `onOthers`, the share of it within three spacings of the others, and
+  `moved` under 0.2. On the Revo scans: the cap turned over, 4.6 %, said;
+  Merge_01's pair, the part left where it was, 55 %, not said. The page
+  shows the scan in amber with "Align automatically" beside it, which laid
+  the cap 54 % on the other by its shape
+  ([measurements](docs/cleanup-measurements.md#k59)).
 - **K60 · A grid only near the surface · Both · L · P2.** The closing grid
   is laid over the part's whole box, 12 bytes a cell, so a thin shell and a
   large part get a coarse cell (K15, K51). Cells kept only within a few

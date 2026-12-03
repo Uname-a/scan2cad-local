@@ -988,6 +988,71 @@ shell dipped into such a brick without crossing those corners; the app
 then fell back to the unmended mesh. Read at every brick's corners, a
 brick not kept is wholly one side by construction, and none was left open.
 
+<a id="k51"></a>
+
+## K51 · Large clouds and large parts
+
+**Done (3 December).** A part 300 × 200 × 100 mm (a box with a boss, a
+bore and a notch, from the bench's shapes), seen from two sides that both
+see its top. Each view is 10 million points with normals, 0.05 mm apart
+with 0.02 mm of noise: 20.1 million in all. Run in one process on one
+machine at low priority, memory sampled every 0.1 s (scratch run
+`k51/run.mjs`, the cleanup's own functions, not through the page):
+
+| Stage | Seconds | Peak memory |
+|---|---|---|
+| Reading both scans | 4.2 | 1.1 GB |
+| Laid out, no steps | 1.6 | 2.4 GB |
+| The scan check (it offered isolate and strays) | 34.5 | 2.4 GB |
+| Tidy: isolate | 29 | 3.5 GB |
+| Tidy: stray points | 310 | 3.5 GB |
+| Alignment by shape | 6.6 | 2.0 GB |
+| The merge (14.6 million left) | 44 | 3.1 GB |
+| Tidy and the merge played together | 384 | 3.1 GB |
+| Quick: thinned to 414,000, closed | 7.6 + 18.8 | 0.8 GB |
+| Fine: thinned to 2.09 million, closed | 31.4 + 157.8 | 2.7 GB |
+
+- **Memory:** 3.5 GB at most, well within 16 GB.
+- **The view:** 600,000 of the 20.1 million points shown, zoomed in or
+  not, so its speed does not depend on the scan's size. They come in one
+  request of 7.8 MB in 85 ms. The view draws at 144 frames a second, the
+  display's own rate, on canvases of 418 × 895 and 1,283 × 718. Through
+  the app, the two files were read 10.1 s after upload.
+- **Stray points are the slow step:** 7.6 s on a million points, 53 on 4
+  million and 152 on 10 (6, 10 and 12 µs a point). Past a million points
+  the grid's table no longer fits the processor's cache, and in the
+  cloud's shuffled order every point missed it. Asking cell by cell
+  (d3b7cba) gives the same mask, and 10 million took 116 s. Laying the
+  points out by cell would take the rest; not done.
+- **A scan's spacing:** the import read it off a sample of 200,000
+  points, which gave the sample's own spacing: 0.50 mm for these scans'
+  0.05, and 1.2 to 3 times the true figure on Revo scans (0.574 mm for
+  0.193 on 59c08636, 2 million points). It sets the smoothing's default
+  size, how far the made-up marks reach, and the page's pick and grow
+  sizes. Now read against every point (2daaf0a, d3b7cba), it is within
+  0.5 % of the full median on six Revo scans:
+
+  | Scan | Points | Before | Now | Every point |
+  |---|---|---|---|---|
+  | fc8168ec | 892,930 | 0.250 | 0.183 | 0.184 |
+  | 63920be9 | 636,941 | 0.345 | 0.245 | 0.244 |
+  | Cap (12a751e2) | 485,536 | 0.305 | 0.235 | 0.236 |
+  | e529f51d | 295,468 | 0.153 | 0.123 | 0.123 |
+  | b33f7c38 | 1,625,164 | 0.289 | 0.151 | 0.151 |
+  | 59c08636 | 2,012,614 | 0.574 | 0.193 | 0.193 |
+
+- **What a large part loses in meshing:** Fine kept 2.09 million of the
+  14.6 million points and closed them on a 0.34 mm grid; Quick kept
+  414,000 on a 0.86 mm grid. Before K60 the grid over the part's box gave
+  about 0.6 mm at Fine. The mesh's note now says both where they apply:
+  "made from 2,090,512 of its 14,627,543 points", and the grid's cell with
+  the thinned points' spacing where the cell is over 1.6 spacings.
+- **Alignment:** this part's two views were refused as ambiguous, its
+  best fit 586 mm off, so the merge was timed with the true pose. That is
+  the part, not its size: the same views at eight scales from a quarter
+  to twice the size were refused at five and placed at three. The
+  refusal was right; telling such a part's sides apart is left open.
+
 <a id="k52"></a>
 
 ## K52 · Revo's markers, from its marker files

@@ -90,8 +90,11 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
     const cloud = await cloudToSplatsApart(ply, splats, { log, signal, maxPoints: q.points })
     let how
     let drawnAcross = null
+    // The closing grid, where the cloud was closed by its normals: what a large part loses is said from it (K51).
+    let grid = null
     if (mesh.method === 'open') {
       const closed = await closeCloudApart(cloud.data, file, { signal, cells: q.cells })
+      grid = closed
       how = `closed by its normals, open where it was not scanned (${closed.openArea.toFixed(0)} mm² open, ${closed.inferredArea.toFixed(0)} mm² drawn across)`
       drawnAcross = closed.inferredArea
     } else {
@@ -99,6 +102,7 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
       const byNormals = await closedByNormals({ cloud, file, cells: q.cells, call, tryCall, log, signal })
       how = byNormals.how
       drawnAcross = byNormals.how ? byNormals.drawnAcross : null
+      grid = byNormals.how ? byNormals.grid : null
       if (!how) {
         await call('scan_open', { path: splats, discard: true, units: 'mm' })
         try {
@@ -110,14 +114,28 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
           log(`${err.message.split(':')[0]}. Closed by its normals, as it is`)
           how = `closed by its normals, ${byNormals.words}, not mended`
           drawnAcross = byNormals.drawnAcross
+          grid = byNormals.grid
         }
       }
     }
+    how += lostWords(cloud, grid)
     log(`The mesh made from the cloud: ${how}`)
     return { key, file: RAW, how, drawnAcross: drawnAcross === null ? null : Math.round(drawnAcross), made: true }
   } finally {
     for (const f of [ply, splats]) fs.rmSync(f, { force: true })
   }
+}
+
+/**
+ * What a large part loses (CLEANUP.md K51), for the mesh's note: the points it was made from where thinned to the
+ * quality's count, and the closing grid's cell where wider than its 1.5 spacings (the cells kept ran short). '' where
+ * neither. 14.6 million points of a part 300 mm long closed at Fine from 2.1 million, on a 0.34 mm grid.
+ */
+export function lostWords({ points, read }, grid = null) {
+  const said = []
+  if (read > points) said.push(`made from ${points.toLocaleString('en')} of its ${read.toLocaleString('en')} points`)
+  if (grid && grid.cell > 1.6 * grid.spacing) said.push(`on a ${grid.cell.toFixed(2)} mm grid for points ${grid.spacing.toFixed(2)} mm apart`)
+  return said.length ? `; ${said.join(', ')}` : ''
 }
 
 /** Mesh Doctor's faults in all, from its answer: its own count, else its kinds' counts added. */
@@ -152,13 +170,13 @@ async function closedByNormals({ cloud, file, cells, call, tryCall, log, signal 
   const left = faultsOf(after)
   if (left === null || left > 0 || ins.open !== 0) {
     log(`Closed by its normals, but ${after ? `${left} fault(s) and ${ins.open ?? '?'} open edge(s)` : 'not checked'} left after mending: wrapped instead`)
-    return { how: null, words, drawnAcross: closed.inferredArea }
+    return { how: null, words, drawnAcross: closed.inferredArea, grid: closed }
   }
   if (had) {
     await call('mesh_use_edited', {})
     await call('export_stl', { path: file })
   }
-  return { how: `closed by its normals, ${words}${had ? `, ${had} fault(s) mended` : ''}`, words, drawnAcross: closed.inferredArea }
+  return { how: `closed by its normals, ${words}${had ? `, ${had} fault(s) mended` : ''}`, words, drawnAcross: closed.inferredArea, grid: closed }
 }
 
 

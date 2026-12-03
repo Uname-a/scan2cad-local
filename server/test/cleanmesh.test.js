@@ -11,7 +11,7 @@ import path from 'node:path'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { addStep, meshSettings, readState, redo, saveList, undo, useList, writeState } from '../src/cloud/clean.js'
 import { writeCloudAs, writeMeshAs, indexedMesh } from '../src/cloud/files.js'
-import { buildMesh, madeUpFile, startEngine } from '../src/cloud/meshing.js'
+import { buildMesh, lostWords, madeUpFile, startEngine } from '../src/cloud/meshing.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPointCloud } from '../src/pointcloud.js'
 import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
@@ -322,4 +322,10 @@ test('the engine started a second time when the first start fails; not for conse
   const cancelled = engineFailingOnce(new Error('gone'))
   await assert.rejects(startEngine(cancelled, { signal: stop.signal }), /gone/)
   assert.equal(cancelled.starts, 1)
+})
+
+test('what a large part loses, said in the mesh note (K51)', () => {
+  assert.equal(lostWords({ points: 300000, read: 300000 }, { cell: 0.3, spacing: 0.2 }), '')
+  assert.equal(lostWords({ points: 2090512, read: 14627543 }, null), '; made from 2,090,512 of its 14,627,543 points')
+  assert.equal(lostWords({ points: 2090512, read: 14627543 }, { cell: 0.3412, spacing: 0.15 }), '; made from 2,090,512 of its 14,627,543 points, on a 0.34 mm grid for points 0.15 mm apart')
 })

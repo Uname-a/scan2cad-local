@@ -92,7 +92,7 @@ what the review of 2 December found.
 | K48 The guessed surface marked on the mesh | built | 3MF's colour; "Model this part" carrying it; colour by distance |
 | K49 An audit of the cleanup's code | done; P1s fixed | C1, C2, C8, F5–F10 |
 | K50 Clouds without normals, measured | built | the same within 0.2 points |
-| K51 Large clouds and large parts, measured | to do |  |
+| K51 Large clouds and large parts, measured | built | 20 million points in 3.5 GB, the view at 144 frames a second |
 | K52 Marker files for dots and holes | built | Revo's discs taken from its files; the hole half not built |
 | K53 Colour on the mesh | built | the 3MF and the view |
 | K54 A page to pick pairs for mesh pieces | to do |  |
@@ -105,12 +105,15 @@ what the review of 2 December found.
 
 **Open problems,** in one place:
 
-- **Not measured:** sizes on a real part of known size (K47); 20 million
-  points past reading, and the view's frame rate (K51).
+- **Not measured:** sizes on a real part of known size (K47).
+- **Slow:** stray points on 20 million points, about 4 minutes; past a
+  million points the grid no longer fits the processor's cache (K51).
 - **Alignment:** a 1 mm sheet seen from both sides placed 1 mm off, its two
   faces laid as one (K57); a fit offered for a thin part is often far off
   (K57); the cup, nearly round, has its samples disagree under one seed of
-  four and is offered rather than placed (K58).
+  four and is offered rather than placed (K58); a box-like part 300 mm
+  long, seen from two sides, refused as ambiguous at five of eight scales,
+  its best fit far off (K51).
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
@@ -695,6 +698,20 @@ In three groups: what is wrong now, what is missing, what could be better.
     part's box: a part 300 × 200 × 100 mm gets cells of about 0.6 mm at
     Fine. What a large part loses is measured, and said in the mesh's note.
   - See K60 for the grid.
+
+  **Done (3 December).** A part 300 × 200 × 100 mm in two scans of 10
+  million points each, 20.1 million in all, through every stage: 3.5 GB at
+  most, well within the 16 GB aimed at. Reading 4.2 s, the check
+  35 s, alignment 6.6 s, the merge 44 s, Quick's mesh 26 s and Fine's
+  189 s; stray points the slow one, 310 s. The view holds 600,000 points
+  whatever the scan, loads them in 85 ms and draws at 144 frames a second
+  (the display's rate). Found on the way and fixed: a scan's spacing was
+  read off a sample and came out 1.2 to 3 times too wide on large scans,
+  which set the smoothing's size and the made-up marks' reach; stray
+  points asked cell by cell, a quarter quicker. The mesh's note now says
+  how many points it was made from and the grid's cell where coarser than
+  the points: Fine on this part, 2.1 of 14.6 million points on a 0.34 mm
+  grid. [Figures](docs/cleanup-measurements.md#k51).
 - **K52 · Marker files for dots and holes · Both · M · P2.** Only
   `align.js` reads Revo's marker files. They also say where every marker
   was.

@@ -487,11 +487,38 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     Closed holds the part's shape but rounds off what is under 2 mm. A
     finer wrap, or the open surface closed where it is open, would be the
     next step.
-  - **Closed by the normals where the part was seen all round (2 December).**
-    The surface the points' normals close (the open mesh's, drawn across
-    what is open) is now the closed mesh where it draws less than 3 % of
-    itself (`meshing.js` DRAWN_MAX; Merge_05 1.5 %), checked and mended by
-    Mesh Doctor; else the wrap, as before. The grid's surface had edges four
+  - **Closed by the normals (2 December).** The surface the points'
+    normals close (the open mesh's, drawn across what is open) is now the
+    closed mesh, checked and mended by Mesh Doctor; the wrap only where that
+    cannot be mended to a closed skin with no faults. First only where it
+    drew under 3 % of itself; then tried on six of Revo's scans not seen
+    all round (22 to 49 % drawn across), cleaned with Standard, at Quick.
+    The wrap settled on two, and lay worse on both:
+
+    | Scan | The wrap | The normals' surface |
+    |---|---|---|
+    | Cup (fc8168ec) | 6,876 triangles, 79.5 % within ±0.1 mm, its inner groove bridged | 361,624, 100 % |
+    | Cap (12a751e2) | 28,486, 67.4 %, 5 % of the points over 9 mm off (the shell's inside bridged) | 362,690, 91.1 % |
+
+    On the other four it did not settle, and the normals' surface, unmended,
+    was the mesh already. So the share is no longer a rule. The six again,
+    the normals' surface first:
+
+    | Scan | Drawn across | Faults mended | Triangles | Within ±0.1 mm | Median |
+    |---|---|---|---|---|---|
+    | Cup (fc8168ec) | 27.7 % | 412 | 352,116 | 100 % | 0.006 mm |
+    | 63920be9 | 28.7 % | 39 | 79,280 | 88.1 % | 0.014 mm |
+    | 823b16bf | 49.1 % | 210 | 196,450 | 99.9 % | 0.007 mm |
+    | 476792f2 (thin shell) | 29.7 % | 13 | 165,884 | 95.3 % | 0.021 mm |
+    | e529f51d | 26.5 % | 6 | 79,908 | 80.1 % | 0.031 mm |
+    | Cap (12a751e2) | 21.9 % | 168 | 359,932 | 91.1 % | 0.012 mm |
+
+    Each closed with no faults left. What is drawn across is a guess, as
+    the wrap's bridges were: 14 to 48 % of each mesh lies over 1 mm from
+    any point. Their first run with this change failed at the end: the
+    Standard preset's repair found nothing left to mend and made no edited
+    copy, and the mesh was written from the edited copy all the same. Now a
+    mesh no step changed is written as made (`meshing.js`). The grid's surface had edges four
     triangles share where two sides of a thin wall meet in one cell (1,758
     on Merge_05 at Fine), which Mesh Doctor could mend only by cutting holes:
     now each is paired round the edge and its corners given a copy for each

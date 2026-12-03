@@ -4,17 +4,19 @@
 // steps played on it in Banana Scan, then read back (its triangles, whether it
 // is closed, its holes each as fill or skip, Mesh Doctor's faults) and
 // written out in the formats chosen.
-// - closed: a part scanned all round (the surface its normals close draws
-//   across under DRAWN_MAX of it) is that surface (closecloud.js), its
-//   faults mended by Mesh Doctor: it lies on the points as the open mesh
-//   does. Else each point a small triangle in its tangent plane, wrapped by
-//   the engine into one closed skin at the narrowest gap that holds
-//   (pipeline.js wrapCloud), as a modelling run meshes a cloud. The wrap's
-//   ball is ten spacings or more across, so it rounds off what is narrower
-//   (Merge_05, 2 December: 85 % of the points within ±0.1 mm, against 95 %
-//   closed by the normals). Where the wrap cannot settle (a side never
-//   scanned lets its ball inside), the surface the normals close, drawn
-//   across that side, as the run does.
+// - closed: the surface the points' normals close (closecloud.js), drawn
+//   across what was not scanned, its faults mended by Mesh Doctor: it lies
+//   on the points as the open mesh does. Only where it cannot be mended to
+//   a closed skin with no faults, each point a small triangle in its tangent
+//   plane, wrapped by the engine into one closed skin at the narrowest gap
+//   that holds (pipeline.js wrapCloud), as a modelling run meshes a cloud;
+//   where that cannot settle either, the surface as it is. The wrap came
+//   first until 2 December, but its ball is ten spacings or more across and
+//   rounds off and bridges what is narrower: on Merge_05 85 % of the points
+//   within ±0.1 mm against 95 % closed by the normals at Fine, on the cup
+//   (fc8168ec, 28 % not seen) 79.5 % against 100 %, its inner groove bridged;
+//   and on Revo's scans among marker blocks, not seen all round, it did not
+//   settle at all, so the normals' surface was the mesh already.
 // - open: the surface the points' normals close (closecloud.js), where
 //   nothing was scanned left open.
 // - scan (CLEANUP.md K24): a scan that came as a mesh keeps its own
@@ -44,8 +46,6 @@ import { apart } from './work.js'
  * closed at a 0.51 mm cell, 95.4 % of its points within ±0.1 mm, against 90.1 % at Quick's 0.75 mm.
  */
 export const QUALITY = { quick: { points: 600_000, cells: 8e6 }, fine: { points: 3_000_000, cells: 3e7 } }
-/** The share of a closed mesh drawn across what was not scanned, at most, for the normals' surface to be the mesh. */
-export const DRAWN_MAX = 0.03
 export const METHODS = ['closed', 'open', 'scan']
 
 const RAW = 'mesh-raw.stl'
@@ -82,8 +82,9 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
       const closed = await closeCloudApart(cloud.data, file, { signal, cells: q.cells })
       how = `closed by its normals, open where it was not scanned (${closed.openArea.toFixed(0)} mm² open, ${closed.inferredArea.toFixed(0)} mm² drawn across)`
     } else {
-      // Scanned all round: the normals' surface, mended; else the wrap.
-      how = await closedByNormals({ cloud, file, cells: q.cells, call, tryCall, log, signal })
+      // The normals' surface, mended; else the wrap; else that surface as it is (still in file).
+      const byNormals = await closedByNormals({ cloud, file, cells: q.cells, call, tryCall, log, signal })
+      how = byNormals.how
       if (!how) {
         await call('scan_open', { path: splats, discard: true, units: 'mm' })
         try {
@@ -92,9 +93,8 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
           how = `one closed skin, gaps under ${w.gap} mm bridged`
         } catch (err) {
           if (signal?.aborted || err.code === 'cancelled') throw err
-          log(`${err.message.split(':')[0]}. Closing it by its normals instead`)
-          const closed = await closeCloudApart(cloud.data, file, { signal, all: true, cells: q.cells })
-          how = `closed by its normals, ${closed.inferredArea.toFixed(0)} mm² drawn across where it was not scanned`
+          log(`${err.message.split(':')[0]}. Closed by its normals, as it is`)
+          how = `closed by its normals, ${byNormals.words}, not mended`
         }
       }
     }
@@ -109,19 +109,16 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
 const faultsOf = (d) => (d ? d.faults ?? Object.values(d).reduce((n, k) => n + (Number.isFinite(k?.count) ? k.count : 0), 0) : null)
 
 /**
- * A part scanned all round closed by its points' normals (closecloud.js), into file: where the surface drawn across
- * what was not scanned is under DRAWN_MAX of it, that surface is opened in the engine and its faults mended by Mesh
- * Doctor (a grid's surface has edges three or four triangles share where two sides of a thin wall meet in one cell),
- * and kept if it comes out closed with none left. Returns its words, or null for the wrap to write file again.
+ * The cloud closed by its points' normals (closecloud.js), into file, every triangle kept (drawn across what was not
+ * scanned too), then opened in the engine and its faults mended by Mesh Doctor, kept if it comes out closed with none
+ * left. Returns { how (its words, or null where it is not kept), words (how much was drawn across) }; file holds the
+ * surface as made where it is not kept.
  */
 async function closedByNormals({ cloud, file, cells, call, tryCall, log, signal }) {
   const closed = await closeCloudApart(cloud.data, file, { signal, all: true, cells })
   const area = stlArea(file)
   const drawn = area > 0 ? closed.inferredArea / area : 1
-  if (drawn > DRAWN_MAX) {
-    log(`Closed by its normals, ${(100 * drawn).toFixed(1)} % would be drawn across what was not scanned: wrapped instead`)
-    return null
-  }
+  const words = `${closed.inferredArea.toFixed(0)} mm² (${(100 * drawn).toFixed(1)} %) drawn across where it was not scanned`
   await call('scan_open', { path: file, discard: true, units: 'mm' })
   const before = (await tryCall('mesh_doctor', { holePerimeter: 10, pieceSize: 3, limit: 0 }))?.json ?? null
   const had = faultsOf(before)
@@ -131,13 +128,13 @@ async function closedByNormals({ cloud, file, cells, call, tryCall, log, signal 
   const left = faultsOf(after)
   if (left === null || left > 0 || ins.open !== 0) {
     log(`Closed by its normals, but ${after ? `${left} fault(s) and ${ins.open ?? '?'} open edge(s)` : 'not checked'} left after mending: wrapped instead`)
-    return null
+    return { how: null, words }
   }
   if (had) {
     await call('mesh_use_edited', {})
     await call('export_stl', { path: file })
   }
-  return `closed by its normals, ${closed.inferredArea.toFixed(0)} mm² (${(100 * drawn).toFixed(1)} %) drawn across where it was not scanned${had ? `, ${had} fault(s) mended` : ''}`
+  return { how: `closed by its normals, ${words}${had ? `, ${had} fault(s) mended` : ''}`, words }
 }
 
 /**
@@ -282,8 +279,16 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   const base = String(name || 'scan').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100)
   const files = []
   const stl = path.join(out, `${base}_clean_mesh.stl`)
-  if (edited) await call('mesh_export', { part: 'edited', path: stl, format: 'stl' })
-  else fs.copyFileSync(rawFile(dir), stl)
+  // A step that found nothing to do (a repair with no faults, holes none) made no edited copy: then the mesh as made.
+  if (edited) {
+    try {
+      await call('mesh_export', { part: 'edited', path: stl, format: 'stl' })
+    } catch (err) {
+      if (err.code === 'cancelled' || !/no edited copy/i.test(err.message)) throw err
+      edited = false
+    }
+  }
+  if (!edited) fs.copyFileSync(rawFile(dir), stl)
   files.push(path.basename(stl))
   for (const format of mesh.formats ?? []) {
     if (format === 'stl') continue

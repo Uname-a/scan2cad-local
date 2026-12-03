@@ -206,6 +206,28 @@ test('a closed mesh of a part seen all round: the surface its normals close, men
   assert.ok(stuck.calls.some((c) => c[0] === 'mesh_wrap'))
 })
 
+test('steps that found nothing to do: the mesh as made is written, there being no edited copy', async () => {
+  const dir = path.join(tmp, 'nothing')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.6, seed: 6, table: null }))
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  let s = meshSettings(readState(dir), { method: 'open', wanted: true })
+  s = addStep(s, { op: 'repair', params: {}, list: 'mesh' }).state
+  writeState(dir, s)
+  // As Banana Scan answers: a repair with nothing to mend refused, and so no edited copy to export.
+  const engine = fakeEngine()
+  const call = engine.call
+  engine.call = async (tool, args) => {
+    if (tool === 'mesh_repair') throw new Error('invalid_state: Nothing to repair of the kinds named.')
+    if (tool === 'mesh_export' && args.part === 'edited') throw new Error('invalid_state: There is no edited copy — the first edit makes one.')
+    return call(tool, args)
+  }
+  const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine, settings: { spacing: 0.6 }, log: () => {} })
+  assert.deepEqual(r.current.steps.map((x) => x.did), [{ fixed: 0 }])
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'out', 'block_clean_mesh.stl')), fs.readFileSync(path.join(dir, 'clean', 'mesh-raw.stl')))
+})
+
 test('a job: the mesh asked for in one click gets the app’s steps and goes in the queue; the cloud changed makes it stale', async () => {
   const dir = path.join(tmp, 'job')
   fs.mkdirSync(path.join(dir, 'input'), { recursive: true })

@@ -33,10 +33,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   (CloudCompare, pye57) unless it lay round the origin, as a scan seldom
   does. Checked with pye57: every point read back within half a micrometre.
 - **A closed mesh as close to the scan as an open one.** Clean a scan's
-  closed mesh of a part scanned all round is now the surface its points
-  close, mended, where it was a wrap rounded to the size of its ball: on a
-  part scanned from both sides, 95.4 % of the points within ±0.1 mm at Fine
-  (Revo Scan's own mesh: 95.6 %), where the wrap had 85 %. Fine quality now
+  closed mesh is now the surface its points close, mended, where it was a
+  wrap rounded to the size of its ball: on a part scanned from both sides,
+  95.4 % of the points within ±0.1 mm at Fine (Revo Scan's own mesh:
+  95.6 %), where the wrap had 85 %; on a ring scanned from one side, 100 %
+  where the wrap had 79.5 % and bridged its inner groove. Fine quality now
   makes a finer mesh than Quick, open or closed (it made the same), and the
   mesh no longer has edges three or four triangles share where two sides of
   a thin wall meet: Quick's open mesh had over a thousand such faults. The

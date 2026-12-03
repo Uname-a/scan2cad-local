@@ -5,17 +5,17 @@ Reference objects to make yourself, for checking the scanner's accuracy
 (`CAPTURE.md`, items Y86, Y87 and Y90): balls on a stiff bar. What is measured
 is the distance between the balls' centres.
 
-Two designs are in here. The one to buy for is two bars with a ball on each
-end, about 160 and 510 mm between centres, made as CNC Kitchen made his: see
-"How CNC Kitchen did it", "The two bars with a ball on each end" and the
-"Buying list". The earlier one, a single bar with three balls on posts (100,
-400 and 500 mm), is what the drawing shows.
+**What is made:** two bars, each a white ceramic ball of 20 mm on each end of
+a carbon-fibre tube, 150 and 450 mm between centres. They lie on saddles on a
+flat plate that carries the marker dots, and the whole kit packs into one
+rugged case. Bars, plate and case are to cost under $200 (your limit of 2
+December). Made as CNC Kitchen made his bars, to this plan's figures.
 
-Written 2 December 2026. It has not been made or scanned yet; the sizes
-are a design, and the first bar will show what to change. The body is
-carbon fibre, by your choice of that day.
+Written and redrawn on 2 December 2026. Nothing has been made or scanned yet;
+the sizes are a design, and the first bar will show what to change. The
+earlier design, one bar with three balls on posts, is kept at the end.
 
-![The calibration bar](calibration-bar.svg)
+![The two bars, the marker plate, the seat and the case](calibration-bar.svg)
 
 ## Why it is made this way
 
@@ -23,20 +23,19 @@ carbon fibre, by your choice of that day.
   of points go into each centre, so it is known far better than any one
   point, and a thin even coat of scanning spray does not move it.
 - **A short and a long length.** The stated accuracy grows with length (0.015
-  + 0.04 mm × L): 0.021 mm is allowed at 160 mm and 0.035 at 510. A short and
+  + 0.04 mm × L): 0.021 mm is allowed at 150 mm and 0.033 at 450. A short and
   a long length together tell a scale error from an error that piles up along
-  a scan. Two bars give them, or one bar with three balls (100, 400 and 500
-  mm: 0.019, 0.031 and 0.035).
+  a scan.
 - **Carbon fibre, because it hardly grows with warmth.** Over 500 mm, for
   each degree: carbon-fibre tube about 0.001 mm or less, steel 0.006 mm,
   aluminium 0.012 mm. The whole allowance at 500 mm is 0.035 mm.
-- **The ball rests on metal, not on glue.** Each ball sits on the sharp
-  edge of a round bore, touching it all the way round. Epoxy fills the
-  bore and holds the ball there; it does not decide where the ball is, so
+- **The ball rests on an edge, not on glue.** Each ball sits on the sharp
+  inner edge of the tube's end, touching it all the way round. Epoxy inside
+  the tube holds the ball there; it does not decide where the ball is, so
   nothing moves as the glue ages.
-- **Held at one point only.** The bar is fixed to its plate at one
-  support and merely rests on the other. A plate that grows or bends
-  cannot then stretch or bend the bar.
+- **Held at one point only.** A bar is gripped on one saddle and merely rests
+  on the other. A plate that grows or bends cannot then stretch or bend the
+  bar.
 - **The spacings need not be exact.** Within a millimetre is plenty. The
   true values are measured once the bar is finished; they are what the
   app is given.
@@ -55,9 +54,20 @@ spheres, 25 mm among the sizes, on a threaded shaft, with a certificate of
 diameter and roundness. Hexagon sells matt white ones for laser scanners;
 ZEISS's are made for touch probes, so ask about the finish before buying any.
 
-**Not ceramic bearing balls.** Those are polished to a mirror: the laser comes
-back as one bright glint and is lost everywhere else. The dark ones (silicon
-nitride) are the worst of all.
+**Ceramic bearing balls are polished, and that is the risk.** They are rounder
+than any reference sphere (grade 25 is round within 0.0006 mm) and cost a
+small part of the price, but they shine: the laser throws one bright glint off
+them, and the dark ones (silicon nitride) give little else. White ones still
+send back plenty of light scattered from within, so they may read well bare;
+CNC Kitchen scanned glossy ones.
+
+**Under $200, polished white balls it is, on trial.** Certified matt spheres
+cost more each than the whole limit. So the buying list asks for white ceramic
+bearing balls, matt if they can be had at the price and polished if not. The
+trial: the scanner must read each ball's true diameter and roundness, which
+the ball's grade gives to 0.0025 mm. A ball that does not gets a thin, even
+coat of scanning spray at each check. Matt reference spheres stay on the list
+as the later betterment.
 
 **A certificate for the balls is not one for the bar.** It gives each ball's
 diameter and roundness, so the app can check the size it reads for a ball
@@ -87,12 +97,12 @@ asked about, what CNC Kitchen did, and what the buying list is for.
 | | Balls on the ends | Balls on posts, as drawn |
 |---|---|---|
 | Making | Easiest: no lathe. The ball sits on the tube's own inner edge | Three posts to turn |
-| What is seen of each ball | 94 % | 94 % |
+| What is seen of each ball | 93 % | 94 % |
 | Lengths from one bar | One, so two bars are made | Three |
 | Reflections | The tube's end is straight behind the ball: the tube is thinner than the ball and sanded matt, and no glue shows outside it | The post and the tube are below the ball: the same care |
 | Knocks | The balls stick out at the ends | The balls stand above the bar |
 | Warmth | No metal in the line between the balls at all | Posts stand across the line, so the same |
-| Held in any attitude | Yes, on a tripod by its housing | Only by tilting its plate |
+| Tilted | By propping its plate | By propping its plate |
 
 ## How CNC Kitchen did it
 
@@ -134,35 +144,53 @@ spray adds a layer that can be thicker than the errors he measured.
 | His way | Here |
 |---|---|
 | A ball glued on each end of a carbon-fibre rod | Taken. The ball rests on the tube's own inner edge, so the epoxy holds it and does not place it |
-| Markers on a housing round the bar, and a tripod thread | Taken. It lets the bar be held in any attitude, which the seven positions of the accuracy check (Y86) need and a flat plate cannot give. The housing grips the tube at its middle only |
-| Two bars, about 150 and 250 mm | Two bars, about 160 and 510 mm. The scanner's stated error grows with length, so a long bar is needed to test it. Both lengths are chosen to fall inside a micrometer's range |
-| Valued by hand over the balls | Taken as a fourth way of giving the bar its length, with micrometers at a known temperature. Calipers read to 0.02 or 0.03 mm, which is as coarse as the error looked for (0.021 mm at 160 mm, 0.035 at 510), so a bar valued with calipers cannot tell the scanner's error from its own |
+| Markers on a housing round the bar, and a tripod thread | Not taken. The dots go on a flat plate the bars lie on: see "A flat sheet for the dots" |
+| Two bars, about 150 and 250 mm | Two bars, 150 and 450 mm. The scanner's stated error grows with length, so a long bar is needed to test it; 450 is the longest that lies corner to corner in a common case. Both lengths over the balls fall inside a micrometer's range |
+| Valued by hand over the balls | Taken as a fourth way of giving the bar its length, with micrometers at a known temperature. Calipers read to 0.02 or 0.03 mm, which is as coarse as the error looked for (0.021 mm at 150 mm, 0.033 at 450), so a bar valued with calipers cannot tell the scanner's error from its own |
 | Glossy black balls on one bar, matt white on the other | Matt white only, for the reasons in the section above |
 | Every mode, several days, several attitudes | Taken; it is what Y86 does |
 | Frayed edges on the MetroY's balls | The fit leaves out the belt next to the tube and throws out stray points (Y86) |
 
-## The two bars with a ball on each end
+## The two bars, and the plate they lie on
 
-What the buying list below is for. No lathe is needed. The drawing at the top
-still shows the earlier bar with three balls on posts; these two have not been
-drawn.
+What the drawing shows and the buying list is for. No lathe and no printer are
+needed.
 
 | | Bar S | Bar L |
 |---|---|---|
-| Between the ball centres, about | 160 mm | 510 mm |
-| Allowed by the scanner's stated accuracy | 0.021 mm | 0.035 mm |
-| Length over both balls, with 25.4 mm balls | 185.4 mm | 535.4 mm |
-| Micrometer that takes it | 175 to 200 mm | 525 to 550 mm |
-| Tube cut to, with a 12 mm bore and 25.4 mm balls | 137.6 mm | 487.6 mm |
+| Between the ball centres | 150 mm | 450 mm |
+| Allowed by the scanner's stated accuracy | 0.021 mm | 0.033 mm |
+| Length over both balls (20 mm balls) | 170 mm | 470 mm |
+| Micrometer that would take it, later | 150 to 175 mm | 450 to 475 mm |
+| Tube cut to, with a 10 mm bore | 132.7 mm | 432.7 mm |
+| Tube cut to, with an 8 mm bore | 131.7 mm | 431.7 mm |
+| Saddles | One, 40 wide, in the middle | Two, 20 wide, 100 mm in from each end of the tube |
 
 A ball of radius R on the inner edge of a tube whose bore has radius r sits
-with its centre √(R² − r²) beyond the tube's end: 11.2 mm for a 25.4 mm ball
-on a 12 mm bore, and 94 % of the ball stays in view. So the tube is cut to the
-centre distance wanted less twice that. Work it out again from the balls and
-the tube that arrive. Within a millimetre is enough; the true lengths are
-measured afterwards.
+with its centre √(R² − r²) beyond the tube's end: 8.7 mm for a 20 mm ball on a
+10 mm bore (93 % of the ball in view), 9.2 mm on an 8 mm bore (96 %). The tube
+is cut to the centre distance wanted less twice that. Work it out again from
+the balls and the tube that arrive. Within a millimetre is enough; the true
+lengths are measured afterwards.
 
-**Making them.**
+**The plate**, 420 × 300 mm, with everything on it measured from its top left
+corner as drawn:
+
+| What | Where, in mm (across, down) | Size |
+|---|---|---|
+| Bar L, ball centres | (27, 19) and (393, 281): corner to corner | 50 above the plate |
+| Bar S, ball centres | (230, 60) and (380, 60) | 50 above the plate |
+| Bar L's saddles | On its line, 100 mm in from each end of the tube | 20 along the bar, 36 across |
+| Bar S's saddle | (305, 60) | 40 along the bar, 36 across |
+| Four blocks | (60, 120), (60, 225), (140, 262), (305, 150) | 30 × 30, and 20, 30, 40 and 50 high |
+| Dots | About 45 on the plate and one on each block | 40 to 60 apart, scattered, none within 15 of a ball |
+
+The saddles and blocks are wood offcuts, or printed if you have a printer:
+nothing to buy. Each saddle has a V cut in its top that carries the tube with
+its axis 50 mm above the plate, which leaves every ball 40 mm clear of the
+plate. They are glued or screwed to the plate and painted matt black with it.
+
+**Making it.**
 
 1. Cut each tube a millimetre long with a fine saw or an abrasive disc. Wear a
    dust mask: carbon dust is bad to breathe.
@@ -179,181 +207,284 @@ measured afterwards.
    fillet there shines and spoils the fit. Turn the tube over and do the other
    end the same way.
 7. Leave the bars a week in the room where they will be used.
-8. Print the housing in matt black, in two halves that grip the tube over 30
-   mm at its middle and clear it by half a millimetre everywhere else, with a
-   tripod thread in the middle and flat faces at several angles for the dots.
-   It ends at least 40 mm short of each ball, which leaves about 55 mm on bar
-   S and up to 400 mm on bar L. Bar S can also simply lie on the marker plate,
-   on two soft pads. The housing has not been drawn yet.
-9. Stick the dots on the housing: scattered, not in rows, on every face.
-10. Give the bars their lengths, as under "Giving the bar its lengths".
+8. Cut the plate to 420 × 300 mm. Make the saddles and blocks, fix them where
+   the table says, and paint plate, saddles and blocks matt black unless the
+   panel is matt black already.
+9. Stick the dots: scattered, never in rows, one on top of each block.
+10. Lay each bar on its saddles. Bar L gets a rubber band over the tube at one
+    saddle only; at the other it just lies. Bar S gets a band at its one
+    saddle.
+11. Scribe a name on each tube: BAR-S, BAR-L.
+12. Give the bars their lengths, as under "Giving the bar its lengths".
+
+## A flat sheet for the dots, and whether it should be carbon fibre
+
+Your question of 2 December: would a flat sheet of carbon fibre holding the
+tracking points, like the one in Revopoint's measuring kit, work best?
+
+**A flat sheet: yes.** It does better than the housing round the bar that CNC
+Kitchen printed, which was in the last version of these notes.
+
+- Tracking wants its dots spread wide and not in a line. Dots on a slim
+  housing lie nearly along one line, which is the layout the plan's own marker
+  check (Y66) warns against. A sheet of 420 × 300 mm spreads them across the
+  scanner's whole view.
+- The bars stay bare: nothing grips the tube but a band, and nothing stands
+  near a ball.
+- One plate serves both bars, and any small part scanned afterwards.
+- What a sheet lacks is height: all its dots lie in one plane, which is weak
+  when the scanner looks along the plate. The four raised blocks answer that.
+- What is given up is holding a bar at any angle on a tripod. With a scanner
+  held in the hand that matters little, since the scanner goes round the bar.
+  For a tilted bar, prop the plate.
+
+**Carbon fibre for it: no.**
+
+- In Revopoint's ball plate (two matt steel balls of 25.4 mm, 97 mm apart, on
+  a carbon-fibre base of 190 × 90 × 60 mm, about $450 to $500) the balls are
+  fixed to the base. The base sets the distance between them, so it must not
+  grow with warmth. That is why it is carbon fibre.
+- Here the tube sets the distance. The sheet only has to keep the dots still
+  for the few minutes of one scan, and any stiff, flat sheet does that.
+- A carbon-fibre sheet of this size was not priced; by my reckoning it would
+  take a third to a half of the $200 by itself. It also comes glossy, which is
+  the reflection worry over again.
+- So the plate is aluminium composite panel, 3 mm, matt black: the
+  sign-makers' panel with two thin aluminium skins on a plastic core. It is
+  flat, stiff, light and cheap. Plywood or MDF of 12 mm painted matt black
+  does as well, and is heavier.
+
+A plate with the balls fixed to it, as Revopoint's has, would be a different
+object: the plate itself must then be carbon fibre and the balls need posts.
+It is not what is drawn here and would not come in under $200.
+
+## The case
+
+So that a rugged case can be bought before anything is made. Section 5 of the
+drawing shows it packed.
+
+| | |
+|---|---|
+| What goes in | The plate with its saddles and blocks fixed (420 × 300, 62 high); bar L (470 over the balls); bar S (170); dots and a cloth |
+| Inside, at least | 450 × 320 × 130 mm (17.8 × 12.6 × 5.2 in), measured between the walls at their narrowest |
+| Shell | Hard moulded plastic, with a rubber seal in the lid and a pressure valve; sold as watertight and dust-tight (IP67 where a rating is given) |
+| Foam | Cubed ("pick and pluck") foam for the full depth of the base, in two layers or more, and convoluted foam in the lid |
+| One that fits, seen 2 December | Harbor Freight's Apache 4800, listed inside as 17⅞ × 12⅞ × 6⅛ in (454 × 327 × 156 mm), at about $60 new. Check that foam comes with it |
+| Roomier, and dearer | Cases of the Pelican 1550 size (about 468 × 356 × 193 mm inside) |
+
+**How it is packed**, from the bottom up, 130 mm in all:
+
+1. Base foam, 10 mm.
+2. The bar layer, 30 mm. Bar L lies corner to corner and bar S beside it. Each
+   tube lies in a slot 20 mm wide; round each ball the foam is plucked away to
+   a pocket 40 mm across, so that the foam holds the tube and nothing touches
+   a ball.
+3. A foam sheet, 10 mm.
+4. The plate, saddles and blocks upward, 62 mm.
+5. The lid's foam, pressing lightly on the saddles and blocks.
+
+In a deeper case, fill the spare depth with foam so the plate cannot lift. The
+bars never travel on their saddles.
+
+## What it costs: under $200
+
+Your limit of 2 December. Each line has a cap for the buying agent; the caps
+add up to $185 and leave $15 over.
+
+| | What | Cap, delivered | Price seen 2 December |
+|---|---|---|---|
+| B1 | 4 white ceramic balls, 20 mm, grade 25 | $50 | None found: the one price I could not confirm |
+| B2 | 2 pultruded carbon-fibre tubes, 12 mm, 1 m | $30 | $14.99 each for 12 × 8 mm |
+| B3 | Epoxy | $10 | Not looked up |
+| B4 | Aluminium composite panel for the plate | $20 | Not looked up |
+| B5 | Rugged case with foam | $65 | $59.99 before delivery |
+| B6 | Abrasive paper, alcohol, matt black paint | $10 | Not looked up |
+| | Saddles and blocks | $0 | Wood offcuts, or printed |
+| | Marker dots | $0 | From the scanner's box |
+| | **In all** | **$185** | |
+
+**What $200 does not buy**, and what follows from that:
+
+- No micrometers and no laboratory. So the bars' lengths are given by the
+  scanner itself (the first way below), and the kit proves two things: that
+  the scanner has not changed since that day, and whether this app's points
+  are as good as Revo Scan's. It does not prove "within the stated accuracy"
+  for a length.
+- The balls' size is known all the same, from their grade, to 0.0025 mm. So
+  the diameter the scanner reads for a ball is checked against a true value
+  from the first day.
+- No certified matt spheres. The balls are polished white ceramic, on trial as
+  said above. If they glint, a can of scanning spray is about $30 more and
+  takes the total a little over the limit: say whether to buy it then.
+- The first step beyond: a micrometer of 150 to 175 mm and one of 0 to 25 mm
+  give bar S a length tied to a certified one (the fourth way below). They are
+  in group B of the buying list, to be priced and not bought.
 
 ## Buying list
 
-Written to be handed to a buying agent as it stands. It is for the two bars
-with a ball on each end.
+Written to be handed to a buying agent as it stands.
 
 - **For the agent.** Every line under "Must" has to hold. If one cannot be
-  met, report back; do not buy a substitute.
+  met, or a price cap cannot be kept, report back; do not buy a substitute.
 - For each item report the seller, the exact product name and number, the
-  price with delivery, the delivery time, and whether a certificate or data
-  sheet comes with it.
-- Group A is needed to make the bars. Group B is needed to give them their
-  lengths with micrometers. Group C is optional: report prices, and buy only
-  when told to.
+  price with delivery and tax, the delivery time, and any certificate or data
+  sheet.
+- **Group A is to be bought, and must come to under $200 in all.** Groups B
+  and C are to be priced only: buy nothing from them until told to.
 - Sizes are in millimetres; inch sizes are given where a seller is likely to
   list them so.
 
-**Group A: to make the bars**
+**Group A: buy. Under $200 in all**
 
-### B1 · Balls: matt white ceramic
+### B1 · Balls: white ceramic, 20 mm
 
-- **How many:** 4. Better 7: two more for the gauge-block way (B13) and one
-  spare. All in one order, from one batch.
+- **How many:** 4. A fifth as a spare if the cap allows.
+- **Price cap, delivered:** $50 for four.
 - **Must:**
-  - Material: aluminium oxide (alumina, Al₂O₃, 99 % or purer) or zirconia
-    (ZrO₂). White, solid, the same material right through.
-  - Finish: matt. Sellers also write matte, satin, diffuse, "for optical
-    scanning" or "for laser scanners". The seller states the finish in
-    writing.
-  - Diameter: 25.4 mm (1 inch). 30 mm is accepted. All the balls the same
-    size. If only 25.0 mm can be had, report back: it sits at the very end of
-    both micrometers' ranges.
-  - Roundness (sphericity): 0.003 mm or better, stated by the seller.
-  - Diameter: each ball's own measured diameter given to 0.001 mm on a
-    certificate, or a diameter tolerance of ±0.0025 mm or tighter.
+  - Material: aluminium oxide (alumina, Al₂O₃, 99 % or purer), white or ivory.
+    Zirconia (ZrO₂), white, is accepted.
+  - Diameter 20 mm. All the balls from one lot.
+  - A precision ball, grade 25 or better (G25, G16, G10, G5) to ISO 3290 or
+    ABMA: round within 0.0006 mm, diameter within ±0.0025 mm. The grade is
+    stated in the listing.
   - A plain ball: no hole, no thread, no shaft.
-- **Prefer:** A calibration certificate from an accredited laboratory (ISO/IEC
-  17025), with the temperature it was measured at.
-- **Refuse:** Polished ceramic bearing balls, whatever their grade: they are
-  mirrors. Silicon nitride (dark grey or black). Glass, plastic, resin, hollow
-  or painted balls.
-- **Search words:** "matte ceramic calibration sphere 25.4 mm", "matt ceramic
-  reference sphere optical scanner", "3D scanner calibration sphere ceramic
-  matte", "laser scanner qualification sphere matt white", "Keramik
-  Referenzkugel matt".
-- **Note:** If matt ceramic balls can only be had on a threaded shaft, report
-  them with the shaft's thread and length; do not buy them unasked, since the
-  tube ends would then need threaded inserts. If no matt ceramic ball meets
-  every line, the fallback is a matt (bead-blasted) stainless steel ball,
-  grade 440C, 25.4 mm, roundness 0.003 mm or better. Report it; do not buy it
-  unasked.
+- **Prefer:** A matt or satin finish, if any seller offers one at this price.
+  The seller's data sheet or lot certificate.
+- **Refuse:** Grinding or milling balls ("grinding media", sold by the
+  kilogram, 92 % or 95 % alumina): they are not round. Silicon nitride (dark
+  grey or black). Glass, plastic, resin, hollow or painted balls. Any ball
+  with no grade stated.
+- **Search words:** "20mm alumina ceramic ball G25", "Al2O3 ceramic bearing
+  ball 20mm grade 25", "20mm zirconia ceramic ball G10", "ceramic precision
+  ball 20 mm".
+- **Note:** If 20 mm cannot be had under the cap, report the price of 19.05 mm
+  (¾ inch) and of 15 mm balls of the same kind; do not buy them unasked, since
+  the tube lengths change with the ball.
 
 ### B2 · Carbon-fibre tube
 
-- **How many:** 2 lengths of 1000 mm (one is for practice cuts and as a
-  spare). At least one.
+- **How many:** 2 lengths of 1000 mm. Both bars come out of one; the second is
+  for a spoilt cut.
+- **Price cap, delivered:** $30 for two.
 - **Must:**
   - Pultruded: every fibre running lengthwise. The seller says "pultruded" or
     "unidirectional".
-  - Round. Bore (inner diameter) 12.0 mm; 12.0 to 12.7 mm (½ inch) is
-    accepted.
-  - Outer diameter 16 mm; 15.8 to 18 mm is accepted (⅝ inch is 15.9 mm).
-  - Wall 1.5 mm or thicker.
-  - Straight within 0.5 mm over 500 mm, and the bore round within 0.1 mm,
-    where the seller states them. If not stated, ask.
-- **Prefer:** A matt or sanded finish. A stated figure for how much it grows
-  with warmth along its length.
+  - Round. Outer diameter 12 mm; 11 to 14 mm is accepted.
+  - Bore (inner diameter) 10 mm; 8 to 10 mm is accepted.
+  - Each length 1000 mm, or one length of 500 mm or more with one of 150 mm or
+    more.
+- **Prefer:** Straightness and bore stated by the seller. A matt or sanded
+  finish.
 - **Refuse:** Roll-wrapped tube and woven ("3K", "twill") tube: they grow more
-  with warmth. Fibreglass, "carbon look", telescopic or tapered tube.
-- **Search words:** "pultruded carbon fiber tube 16mm x 12mm", "pultruded
-  carbon fibre tube 16 12 1000mm", "pultruded carbon tube 0.625 OD 0.5 ID".
+  with warmth. Solid rod. Fibreglass, "carbon look", telescopic or tapered
+  tube.
+- **Search words:** "pultruded carbon fiber tube 12mm x 10mm 1000mm",
+  "pultruded carbon fiber tube 12mm 8mm", "pultruded carbon tube 0.5 inch".
 
 ### B3 · Epoxy
 
-- **How many:** One pack of 30 to 50 ml. If it is a twin cartridge, with its
-  gun and three mixing nozzles.
+- **How many:** One pack of 25 ml or more.
+- **Price cap, delivered:** $10.
 - **Must:**
-  - Two-part structural epoxy that cures at room temperature.
+  - Two-part epoxy that cures at room temperature.
   - Working time 30 minutes or longer.
-  - Its data sheet names ceramics and carbon-fibre or epoxy composites among
-    what it bonds.
   - At least six months left before its use-by date.
-- **Prefer:** Examples that meet this: 3M Scotch-Weld DP460, Loctite EA
-  E-120HP, Araldite 2011 (sold in tubes as Araldite Standard).
-- **Refuse:** Five-minute epoxy, superglue, polyurethane glue, flexible or
-  rubber-toughened sealants, UV resin.
+- **Prefer:** Examples that meet this: Devcon 2 Ton Epoxy, J-B Weld Original,
+  Araldite Standard, 3M Scotch-Weld DP460.
+- **Refuse:** Five-minute epoxy, superglue, polyurethane glue, flexible
+  sealants, UV resin.
 
-### B4 · Marker dots
+### B4 · Plate: aluminium composite panel
 
-- **How many:** 500 or more.
+- **How many:** 1 sheet, from which 420 × 300 mm can be cut. 12 × 18 inches
+  (305 × 457 mm) is the smallest stock size that does.
+- **Price cap, delivered:** $20.
 - **Must:**
-  - Revopoint's own marker dots for the MetroY scanners, the same size as the
-    sheet in the scanner's box. These notes call them 6 mm: check the box
-    before ordering.
-  - Adhesive, not magnetic.
-- **Refuse:** Mixed sizes in one pack; dots made for another maker's scanner.
-- **Search words:** "Revopoint marker points MetroY", "Revopoint reflective
-  markers".
+  - Aluminium composite panel (also sold as ACM, ACP or Dibond): aluminium
+    skins on a plastic core.
+  - 3 mm thick (⅛ inch).
+  - Flat, not rolled for posting.
+- **Prefer:** Matt black on one face at least. Cut to 420 × 300 mm by the
+  seller.
+- **Refuse:** Acrylic, foam board, corrugated plastic, hardboard; any
+  carbon-fibre sheet (not needed, and over the cap).
+- **Search words:** "aluminum composite panel 3mm matte black 12x18", "ACM
+  sign panel 3mm black", "Dibond 3mm black sheet".
 
-### B5 · Tripod thread inserts
+### B5 · Rugged case
 
-- **How many:** 5.
+- **How many:** 1.
+- **Price cap, delivered:** $65.
 - **Must:**
-  - Brass heat-set insert for plastic, thread ¼ inch-20 UNC (the camera tripod
-    thread).
-  - 10 mm long or shorter.
-- **Search words:** "1/4-20 heat set insert brass".
-- **Note:** Only wanted if the housing is printed.
+  - Inside, at the narrowest: 450 mm long or more, 320 mm wide or more, 130 mm
+    deep or more with the lid shut (17.8 × 12.6 × 5.2 in). The seller's inside
+    sizes, not the outside ones.
+  - Hard moulded shell; lid with a rubber seal; pressure valve; sold as
+    watertight and dust-tight.
+  - Comes with cubed ("pick and pluck") foam for the full depth of the base,
+    in two layers or more, and foam in the lid. If the foam is sold apart, its
+    price counts inside the cap.
+- **Prefer:** An IP67 rating stated. Two latches or more, and holes for a
+  padlock.
+- **Refuse:** Soft cases; aluminium-framed "flight" cases with thin board
+  walls; long gun cases (far too large); any case sold with no foam and none
+  to be had.
+- **Search words:** "Apache 4800 weatherproof protective case", "waterproof
+  hard case pick and pluck foam 18 x 13 x 6 interior", "hard camera case foam
+  interior 18 inch IP67".
+- **Note:** One that fits, seen on 2 December: Harbor Freight's Apache 4800,
+  listed inside as 17⅞ × 12⅞ × 6⅛ in, at $59.99 before delivery. Confirm the
+  inside sizes and that the foam is included.
 
-### B6 · Filament for the housing
+### B6 · Small things
 
-- **How many:** 1 spool of 1 kg, 1.75 mm.
+- **How many:** One of each unless said. Leave out anything already owned.
+- **Price cap, delivered:** $10 for the lot.
 - **Must:**
-  - PETG or ASA, black, with a matt finish as printed.
-- **Refuse:** Glossy, silk, glitter and carbon-filled filaments.
-- **Note:** Only wanted if you print the housing and have none. Say if you
-  have no printer: the bars can lie on the marker plate, and Bar L be propped
-  at an angle.
+  - Wet-and-dry abrasive paper, grits 240 and 400, 2 sheets each.
+  - Isopropyl alcohol, 90 % or purer, a small bottle.
+  - Matt (flat) black spray paint, 1 can.
+- **Note:** Also wanted, and likely owned: a 2 mm drill bit, a dust mask, a
+  scrap of soft foam for the plugs, rubber bands, wood offcuts for the saddles
+  and blocks.
 
-### B7 · Small things
+**Group B: price only. To give the bars their lengths with micrometers**
 
-- **How many:** One of each unless said.
-- **Must:**
-  - Wet-and-dry abrasive paper, grits 240 and 400, 5 sheets each.
-  - Isopropyl alcohol, 99 % or purer, 250 ml; lint-free wipes; nitrile gloves.
-  - Dust mask, FFP2 or N95, 2.
-  - Drill bit, 2 mm.
-  - Closed-cell foam cord ("backer rod"), 13 mm (½ inch), 1 m: for the plugs.
-
-**Group B: to give the bars their lengths**
-
-### B8 · Micrometer for the balls, 25 to 50 mm
+### B7 · Micrometer for the balls, 0 to 25 mm
 
 - **How many:** 1.
 - **Must:**
-  - Outside micrometer, range 25 to 50 mm (1 to 2 inch).
+  - Outside micrometer, range 0 to 25 mm (0 to 1 inch).
   - Reads to 0.001 mm, on a scale or a display.
   - The maker's stated greatest error is ±0.002 mm or less.
   - Flat anvils faced with carbide; a ratchet or friction thimble.
-  - Its 25 mm setting standard comes with it.
 - **Prefer:** A calibration certificate. Makers of known standing, such as
   Mitutoyo, Mahr, Tesa or Starrett; a cheaper make is accepted if its stated
   error meets the line above.
 - **Refuse:** Calipers of any kind. Micrometers with ball, point, blade or
   disc anvils.
-- **Search words:** "outside micrometer 25-50mm 0.001mm".
+- **Search words:** "outside micrometer 0-25mm 0.001mm".
 
-### B9 · Micrometer for bar S, 175 to 200 mm
+### B8 · Micrometer for bar S, 150 to 175 mm
 
 - **How many:** 1.
 - **Must:**
-  - Outside micrometer, range 175 to 200 mm (7 to 8 inch).
+  - Outside micrometer, range 150 to 175 mm (6 to 7 inch).
   - Reads to 0.001 mm, or to 0.01 mm with a vernier to 0.001.
   - The maker's stated greatest error is ±0.005 mm or less.
   - Flat anvils; a ratchet or friction thimble.
-  - Its 175 mm setting rod comes with it.
+  - Its 150 mm setting rod comes with it.
 - **Prefer:** A calibration certificate; heat-insulating grips on the frame.
 - **Refuse:** Calipers; micrometers with anything but flat anvils.
-- **Search words:** "outside micrometer 175-200mm".
+- **Search words:** "outside micrometer 150-175mm", "outside micrometer 6-7
+  inch".
 
-### B10 · Micrometer for bar L, 525 to 550 mm
+### B9 · Micrometer for bar L, 450 to 475 mm
 
-- **How many:** 1. Report the price before buying: it is the dearest thing on
-  the list.
+- **How many:** 1.
 - **Must:**
-  - Outside micrometer, range 525 to 550 mm. One with interchangeable anvils
-    covering 500 to 600 mm is accepted.
+  - Outside micrometer, range 450 to 475 mm (18 to 19 inch). One with
+    interchangeable anvils covering 400 to 500 mm is accepted.
   - The maker's stated greatest error is ±0.010 mm or less (±0.012 mm for the
     interchangeable kind).
   - Flat anvils; a ratchet or friction thimble; heat-insulating grips.
@@ -361,12 +492,12 @@ with a ball on each end.
 - **Prefer:** A calibration certificate.
 - **Refuse:** Calipers and height gauges of this length: their error is
   several times too large.
-- **Search words:** "outside micrometer 525-550mm", "outside micrometer
-  500-600mm interchangeable anvil".
-- **Note:** The other way to value bar L is to send it to a laboratory (B16),
-  which is better and may cost no more.
+- **Search words:** "outside micrometer 450-475mm", "outside micrometer
+  400-500mm interchangeable anvil".
+- **Note:** The dearest thing here. The other way to value bar L is a
+  laboratory (B14).
 
-### B11 · Thermometer
+### B10 · Thermometer
 
 - **How many:** 1.
 - **Must:**
@@ -376,29 +507,9 @@ with a ball on each end.
 - **Refuse:** Infra-red (non-contact) thermometers.
 - **Search words:** "digital thermometer probe 0.1C accuracy 0.3".
 
-### B12 · V-blocks
+**Group C: price only. Later betterments**
 
-- **How many:** 1 matched pair.
-- **Must:**
-  - Steel, sold as a matched pair.
-  - Take a 16 mm round.
-- **Search words:** "V block matched pair".
-- **Note:** To lay a bar on while it is measured.
-
-**Group C: optional. Report prices; buy only when told to**
-
-### B13 · Gauge block, 100 mm
-
-- **How many:** 1, with 2 more balls of B1.
-- **Must:**
-  - Steel, 100 mm.
-  - Grade 1 or better to ISO 3650 (or grade AS-1 or better to ASME B89.1.9).
-  - Its own calibration certificate, with its measured length.
-- **Refuse:** Blocks sold without a certificate; worn second-hand blocks.
-- **Search words:** "gauge block 100mm grade 1 certificate".
-- **Note:** For the second way of giving the bars their lengths.
-
-### B14 · Scanning spray
+### B11 · Scanning spray
 
 - **How many:** 1 can.
 - **Must:**
@@ -406,22 +517,43 @@ with a ball on each end.
   - The maker states the layer's thickness, and it is 0.015 mm or thinner.
 - **Refuse:** Chalk and developer sprays that must be washed off.
 - **Search words:** "sublimating 3D scanning spray layer thickness".
-- **Note:** Only needed if the balls glint or read small.
+- **Note:** The first thing to buy from this group, if the balls glint or read
+  small.
 
-### B15 · A case
+### B12 · Matt ceramic reference spheres
 
-- **How many:** 1.
+- **How many:** 4, of 20 mm, or of 25 or 25.4 mm (the tubes are then cut
+  afresh).
 - **Must:**
-  - Inner length 580 mm or more; foam that can be cut to hold both bars with
-    nothing touching a ball.
+  - Aluminium oxide or zirconia, white, with a matt finish stated in writing
+    (also sold as matte, satin, diffuse, "for optical scanning").
+  - Roundness 0.003 mm or better, and each ball's measured diameter on a
+    certificate.
+  - Plain. If they can only be had on a threaded shaft, report the thread and
+    length.
+- **Prefer:** A certificate from a laboratory accredited to ISO/IEC 17025.
+- **Search words:** "matte ceramic calibration sphere", "matt ceramic
+  reference sphere optical scanner", "laser scanner qualification sphere matt
+  white", "Keramik Referenzkugel matt".
 
-### B16 · A quote from a calibration laboratory
+### B13 · Gauge block, 100 mm, with two more balls of B1
 
-- **How many:** Quotes only, from two laboratories.
+- **How many:** 1 block, 2 balls.
+- **Must:**
+  - Steel, 100 mm, grade 1 or better to ISO 3650 (or AS-1 or better to ASME
+    B89.1.9).
+  - Its own calibration certificate, with its measured length.
+- **Refuse:** Blocks sold without a certificate; worn second-hand blocks.
+- **Search words:** "gauge block 100mm grade 1 certificate".
+- **Note:** For the second way of giving the bars their lengths.
+
+### B14 · A quote from a calibration laboratory
+
+- **How many:** Quotes from two laboratories.
 - **Must:**
   - Accredited to ISO/IEC 17025 for length.
   - Measures the distance between the centres of the two balls on each of two
-    bars (about 160 and 510 mm), and each ball's diameter and roundness.
+    bars (150 and 450 mm), and each ball's diameter and roundness.
   - Stated uncertainty of the centre distance 0.003 mm or better (k = 2).
   - The certificate states the temperature of the measurement.
 - **Search words:** "ISO 17025 CMM calibration ball bar sphere centre
@@ -429,7 +561,7 @@ with a ball on each end.
 - **Note:** Ask the price, the time it takes, and how the bars should be
   packed.
 
-### B17 · A bought bar, in place of making one
+### B15 · A bought bar, in place of making one
 
 - **How many:** Prices and answers only.
 - **Must:**
@@ -439,17 +571,19 @@ with a ball on each end.
     a bought bar proves no more than a home-made one.
 - **Search words:** "ball bar 3D scanner matte calibration", "650mm matte ball
   bar".
-- **Note:** One seen on 2 December: Einstar's (Shining 3D) 650 mm matte ball
-  bar, listed with 38.1 mm balls of 440C steel, roundness 0.003 mm or better,
-  centres 650 ± 0.5 mm. That ± is how it is built, not how well it is known.
+- **Note:** Seen on 2 December: Einstar's (Shining 3D) 650 mm matte ball bar,
+  listed with 38.1 mm balls of 440C steel, roundness 0.003 mm or better,
+  centres 650 ± 0.5 mm; that ± is how it is built, not how well it is known.
   Revopoint's own ball plate, with its file of measured values, covers one
-  length of 97 mm.
+  length of 97 mm at about $450 to $500.
 
 ## The earlier bar with posts: parts
 
+![The earlier bar, three balls on posts](calibration-bar-posts.svg)
+
 This section and the two after it, "The post and its seat" and "Making it",
-are for the single bar with three balls on posts that the drawing shows. From
-"Giving the bar its lengths" on, the notes hold for both designs.
+are for the single bar with three balls on posts in the drawing just above.
+From "Giving the bar its lengths" on, the notes hold for both designs.
 
 | | Part | Notes |
 |---|---|---|
@@ -573,21 +707,22 @@ ties the bar to a certified length, here the micrometers' own setting rods.
 
 1. Bars, micrometers and room at 20 °C, within a degree, for four hours. Read
    the thermometer laid against the micrometer's frame. The carbon bar does
-   not grow with warmth but the steel micrometer does, by 0.006 mm for each
-   degree at 535 mm: take that off, or add it, for each degree away from 20.
+   not grow with warmth but the steel micrometer does, by 0.005 mm for each
+   degree at 470 mm: take that off, or add it, for each degree away from 20.
 2. Check each micrometer on its own setting rod first.
 3. Each ball's diameter with the small micrometer, in five directions. The
    mean is its diameter; the spread shows how round it is.
-4. The length over both balls: the bar on the V-blocks, the micrometer's flat
+4. The length over both balls: the bar on its saddles, the micrometer's flat
    anvils on the two balls, rocked gently until the largest reading is found,
    closed with the ratchet. Five times, taking the micrometer off between.
 5. The centre distance is that length less half of each ball's diameter.
 
 How well this knows a bar, by my reckoning from the micrometers' allowed
-errors and a careful hand: about 0.007 mm for bar S and 0.015 mm for bar L.
-Against the 0.021 and 0.035 mm the scanner is allowed, that is three to one
-and a little over two to one: enough to say "within the stated accuracy" to
-that margin, and no finer. A laboratory does five times better.
+errors and a careful hand: about 0.007 mm for bar S and 0.013 mm for bar L.
+Against the 0.021 and 0.033 mm the scanner is allowed, that is three to one
+and two and a half to one: enough to say "within the stated accuracy" to that
+margin, and no finer. A laboratory does four or five times better. The
+micrometers are not within the $200: see group B of the buying list.
 
 Revopoint also sells its ball plate separately, with its measured values
 in a file. It covers one length of 97 mm, and can stand in for the
@@ -610,9 +745,9 @@ For each reference object, kept by name:
 
 | | |
 |---|---|
-| Name | BAR-S, BAR-L (or BAR-01) |
-| Kind | Ball bar, two balls or three |
-| Ball diameter | 25.4 mm, or each ball's own from its certificate |
+| Name | BAR-S, BAR-L |
+| Kind | Ball bar, two balls |
+| Ball diameter | 20 mm, or each ball's own if measured |
 | Centre distances | A to B, B to C, A to C, in mm to 0.001 |
 | How well they are known | ± mm |
 | Known from | The scanner itself, a gauge block, micrometers, or a lab |

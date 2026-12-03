@@ -8,7 +8,7 @@ window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
 What the work must do, as numbered requirements with how each is shown to
-be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-94).
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-96).
 
 ## The short version
 
@@ -524,20 +524,25 @@ for what it lacked.
   values and how good they are, and how Revopoint arrives at each stated
   figure.
 - **Y90 · The calibration bars, made here · You · M · P1.** For you to make,
-  from `docs/calibration-bar.md`: the buying list, the making, and the four
-  ways their lengths get known.
-  - Two bars, each with a matt white ceramic ball on each end of a
-    carbon-fibre tube, about 160 and 510 mm between centres: a short and a
-    long length. Made as CNC Kitchen made his (looked up 2 December), to this
-    plan's figures. The earlier single bar with three balls on posts, drawn
-    that day, stays in the notes.
+  from `docs/calibration-bar.md`: the drawing, the buying list, the making,
+  the case, and the four ways their lengths get known.
+  - Two bars, each with a white ceramic ball of 20 mm on each end of a
+    carbon-fibre tube, 150 and 450 mm between centres: a short and a long
+    length. Made as CNC Kitchen made his (looked up 2 December), to this
+    plan's figures. The earlier single bar with three balls on posts stays at
+    the end of the notes.
   - Each ball rests on the tube's own inner edge; epoxy only holds it there.
-  - The markers ride on a housing that grips the bar at its middle and carries
-    a tripod thread, so the bar can be held in any attitude.
+  - The bars lie on saddles on a flat plate of 420 × 300 mm that carries the
+    dots. The plate is aluminium composite, not carbon fibre: the tube sets
+    the length, the plate only holds the dots still for one scan.
+  - Bars, plate and a rugged case come to under $200, your limit of 2
+    December. That buys no micrometer and no certified matt sphere: the balls
+    are polished white ceramic on trial, and the lengths are first given by
+    the scanner itself.
   - The balls' reflections are the worry: a glint, light sinking in, light
     bouncing off what is near. What is done about each is in the bar's notes.
-  Then their lengths are given by the first way, or over the balls with
-  micrometers, with the app's Measure page until Y86 is built.
+  Then their lengths are given by the first way, with the app's Measure
+  page until Y86 is built.
 - **Y9 · The lists checked against the programs · Engineer · S · P2.** Revo
   Scan 6.4.5 and Revo Measure Basic walked through with the scanner on, and
   both parity tables below corrected row by row.
@@ -1333,3 +1338,7 @@ happens.
   [Raptor Pro against MetroY Pro, 2026](https://www.cnckitchen.com/blog/creality-raptor-pro-vs-revopoint-metro-y-pro),
   [ten scanning tips, 2024](https://www.cnckitchen.com/blog/3d-scanning-tips-creality-raptor);
   [Einstar's 650 mm matte ball bar](https://eu.einstar.com/products/650mm-matte-ball-bar).
+- Revopoint's ball plate, read 2 December:
+  [the ball plate](https://www.revopoint3d.com/products/ball-plate).
+  The case and tube prices in the bar's notes are from search listings of
+  that day and are for the buying agent to confirm.

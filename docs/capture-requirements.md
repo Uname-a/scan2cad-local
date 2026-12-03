@@ -96,7 +96,7 @@ You, 2 Dec: "Make sure it can match the scanners stated accuracy".
 |---|---|---|---|---|
 | REQ-37 | Reach the scanner's stated accuracy of one frame: 0.015 mm | Must | A precision ball and the board's flat, single shots | Y85, Y86 |
 | REQ-38 | Reach its stated repeatability of one frame: 0.01 mm | Must | The same, thirty times | Y85, Y86 |
-| REQ-39 | Reach its stated accuracy over a volume: 0.015 + 0.04 mm × L (L in metres), so 0.019 mm at 100 mm, 0.031 at 400, 0.035 at 500 | Must | The calibration bars' lengths, in seven positions | Y64, Y86, Y90 |
+| REQ-39 | Reach its stated accuracy over a volume: 0.015 + 0.04 mm × L (L in metres), so 0.021 mm at 150 mm and 0.033 at 450 | Must | The calibration bars' lengths, in seven positions | Y64, Y86, Y90 |
 | REQ-40 | Fuse down to the scanner's stated 0.05 mm point distance | Must | Fine detail of a known size | Y19 |
 | REQ-41 | Be no worse than Revo Scan on the same scanner, the same object, the same day, beyond what repeating a scan varies by | Must | Y8's yardstick, scanned both ways | Y8, Y86 |
 | REQ-42 | Mark a route's scans "trial", in the window and on every report, until REQ-37 to REQ-41 are shown for it | Must | The mark is there, and goes only on a passed check | Y86, Y89 |
@@ -136,20 +136,22 @@ two, made by you. The making and the buying list are in
 
 | Id | The calibration bar must | Value | Why |
 |---|---|---|---|
-| REQ-55 | Give a short and a long length | Two bars with a ball on each end, centres about 160 and 510 mm apart, each within ±1 mm; or one bar with three balls, 100, 400 and 500 mm apart | The stated error grows with length; the true values are measured afterwards |
-| REQ-56 | Use precision balls | Ø25 or 25.4 mm, round within 0.003 mm: a reference sphere with its certificate, or a bearing ball of grade 25 or better | The centre is found from the surface; an out-of-round ball moves it |
-| REQ-57 | Have balls the laser reads cleanly | Matt all over: matt white ceramic reference spheres first, or bead-blasted stainless steel, or an even coat of scanning spray. Not polished ceramic, not plastic, not printed | Gloss gives a glint and gaps; blue laser light sinks into plastic |
-| REQ-58 | Leave each ball in view | At least 90 % of its surface clear (94 % on a Ø12 edge); on posts, centre at least 40 mm above the bar | A ball fitted from a small cap is poorly known |
-| REQ-59 | Seat each ball on the body, not on glue | On an edge, touching all round: the tube's own inner edge, or a Ø12 bore in a metal post. Epoxy holds, it does not place | Glue creeps as it ages |
+| REQ-55 | Give a short and a long length | Two bars with a ball on each end, centres 150 and 450 mm apart, each within ±1 mm | The stated error grows with length; the true values are measured afterwards |
+| REQ-56 | Use precision balls | Ø20 mm (up to 25.4), round within 0.003 mm: a bearing ball of grade 25 or better, or a reference sphere with its certificate | The centre is found from the surface; an out-of-round ball moves it |
+| REQ-57 | Have balls the laser reads cleanly | Matt for choice. A polished white ceramic ball is accepted on trial: the scanner must read its true diameter and roundness (REQ-94), or it gets an even coat of scanning spray at each check. Not dark, not plastic, not printed | Gloss gives a glint and gaps; blue laser light sinks into plastic |
+| REQ-58 | Leave each ball in view | At least 90 % of its surface clear (93 % for a 20 mm ball on a Ø10 edge), and 40 mm clear of the plate | A ball fitted from a small cap is poorly known |
+| REQ-59 | Seat each ball on the body, not on glue | On the tube's own inner edge, touching all round. Epoxy holds, it does not place | Glue creeps as it ages |
 | REQ-60 | Hardly change with warmth | Carbon-fibre tube, your choice of 2 December: at most 0.001 mm per degree over 500 mm, so its temperature need not be read at a check | The whole allowance at 500 mm is 0.035 mm |
-| REQ-61 | Be stiff | Round tube 16 × 12 mm for balls on the ends; square tube 25 × 25 mm, wall 2 mm, for posts; or stiffer: sag under its own weight below 0.005 mm | Sag tilts the balls and moves the centres |
-| REQ-62 | Be held without strain | Gripped at one place only: the middle of its housing; or fixed at one support and resting free on the other | What holds it must not stretch or bend it |
-| REQ-63 | Not move against its markers during a scan | Markers on a housing gripped to the bar, or the bar on a stiff matt plate of about 700 × 250 mm | Tracking rests on the markers |
+| REQ-61 | Be stiff | Pultruded round tube, Ø12 with a bore of 8 to 10 mm, or stiffer, carried on saddles 100 mm in from its ends: sag under its own weight below 0.005 mm | Sag tilts the balls and moves the centres |
+| REQ-62 | Be held without strain | Gripped at one saddle only; at the other it merely rests | What holds it must not stretch or bend it |
+| REQ-63 | Not move against its markers during a scan | On saddles fixed to a stiff, flat, matt plate of 420 × 300 mm that carries the dots. Aluminium composite does; carbon fibre is not needed, since the plate sets no length | Tracking rests on the markers |
 | REQ-64 | Carry markers the scanner can use | 6 mm dots, 40 to 60 mm apart, scattered, none in rows, none on a ball or within 15 mm of one; four raised 20 to 50 mm | See REQ-32 |
 | REQ-65 | Be stable before it is valued | A week after bonding, in the room it is used in | Epoxy settles for days |
 | REQ-66 | Have its lengths repeat | Five scans within 0.005 mm of each other | More means something moves |
-| REQ-67 | Carry a name, and on a three-ball bar an arrow from A to C | Engraved or scribed | So its values are never given to another bar |
+| REQ-67 | Carry a name | Scribed on the tube: BAR-S, BAR-L | So its values are never given to another bar |
 | REQ-93 | Have nothing glossy near a ball | Tube, shafts or posts, and plate matt; each ball at least 40 mm clear of everything but its own tube, shaft or post | Laser light bounced off a neighbour puts false points on the ball. Your worry of 2 December |
+| REQ-95 | Cost under $200 | Bars, plate and rugged case together, delivered. Micrometers, certified spheres and a laboratory are outside it | You, 2 Dec: "Cost needs to be under 200$" |
+| REQ-96 | Pack into one rugged case | Inside at least 450 × 320 × 130 mm; hard shell, sealed lid, cubed foam; the bars in their own foam layer with nothing touching a ball | You, 2 Dec: "Include design so I can buy a rugged case for it" |
 
 **How well its lengths must be known, for what claim** (REQ-45):
 
@@ -157,7 +159,7 @@ two, made by you. The making and the buying list are in
 |---|---|---|
 | The scanner itself, straight after a calibration that passed | The scanner's own error | "Unchanged since", "as good as Revo Scan" |
 | A certified 100 mm gauge block with a ball on each end face, scanned beside it | 0.005 to 0.01 mm at 500 mm | "Within the stated accuracy", to that margin |
-| Micrometers over the balls, at a known temperature | 0.007 mm at 160 mm, 0.015 mm at 510 mm (my reckoning) | "Within the stated accuracy", to that margin |
+| Micrometers over the balls, at a known temperature | 0.007 mm at 150 mm, 0.013 mm at 450 mm (my reckoning) | "Within the stated accuracy", to that margin |
 | A calibration lab, with a certificate | 0.003 mm or better | "Within the stated accuracy" |
 
 ## 8 · Lines not crossed

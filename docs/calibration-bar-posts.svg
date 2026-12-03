@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 670" font-family="Segoe UI, Arial, sans-serif" font-size="12">
+  <title>Calibration bar: three balls on a carbon-fibre tube</title>
+  <rect width="900" height="670" fill="#ffffff"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 1 L10 5 L0 9 z" fill="#1f4e79"/>
+    </marker>
+    <g id="pb">
+      <rect x="-17.5" y="149" width="35" height="21" fill="#c9ced6" stroke="#111"/>
+      <rect x="-11.2" y="128" width="22.4" height="21" fill="#c9ced6" stroke="#111"/>
+      <circle cx="0" cy="112.3" r="17.8" fill="#eef1f5" stroke="#111" stroke-width="1.2"/>
+      <line x1="-5" y1="112.3" x2="5" y2="112.3" stroke="#b00020"/>
+      <line x1="0" y1="107.3" x2="0" y2="117.3" stroke="#b00020"/>
+    </g>
+    <g id="dot"><circle r="3.4" fill="#111"/><circle r="1.7" fill="#fff"/></g>
+  </defs>
+
+  <!-- ===================== side view, 1.4 px per mm ===================== -->
+  <text x="60" y="22" font-size="14" font-weight="600" fill="#111">Side view</text>
+  <text x="130" y="22" fill="#555">sizes in mm; the three spacings are nominal, ±1 is fine: the true values are measured afterwards</text>
+
+  <!-- dimensions between ball centres -->
+  <g stroke="#1f4e79" fill="none" stroke-width="1">
+    <line x1="102" y1="92" x2="102" y2="40"/>
+    <line x1="242" y1="92" x2="242" y2="62"/>
+    <line x1="802" y1="92" x2="802" y2="40"/>
+    <line x1="102" y1="68" x2="242" y2="68" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="242" y1="68" x2="802" y2="68" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="102" y1="46" x2="802" y2="46" marker-start="url(#a)" marker-end="url(#a)"/>
+  </g>
+  <g fill="#1f4e79" text-anchor="middle">
+    <text x="172" y="63">100</text>
+    <text x="522" y="63">400</text>
+    <text x="452" y="41">500</text>
+  </g>
+
+  <!-- tube -->
+  <rect x="60" y="170" width="784" height="35" fill="#3b3b3b" stroke="#111"/>
+  <text x="452" y="192" text-anchor="middle" fill="#fff">carbon-fibre square tube 25 × 25, wall 2, 560 long</text>
+
+  <!-- posts and balls -->
+  <use href="#pb" x="102"/>
+  <use href="#pb" x="242"/>
+  <use href="#pb" x="802"/>
+  <g font-size="14" font-weight="600" text-anchor="middle" fill="#111">
+    <text x="78" y="106">A</text>
+    <text x="266" y="106">B</text>
+    <text x="826" y="106">C</text>
+  </g>
+
+  <!-- supports and plate -->
+  <path d="M225 205 l-12 22 h24 z" fill="#7a7a7a" stroke="#111"/>
+  <path d="M679 205 l-12 22 h24 z" fill="#fff" stroke="#111"/>
+  <circle cx="679" cy="231" r="4" fill="#fff" stroke="#111"/>
+  <circle cx="669" cy="231" r="4" fill="#fff" stroke="#111"/>
+  <circle cx="689" cy="231" r="4" fill="#fff" stroke="#111"/>
+  <rect x="20" y="235" width="864" height="12" fill="#d8c7a3" stroke="#111"/>
+  <text x="225" y="262" text-anchor="middle" fill="#111">fixed support</text>
+  <text x="679" y="262" text-anchor="middle" fill="#111">sliding support</text>
+  <text x="452" y="262" text-anchor="middle" fill="#555">plate carrying the marker dots</text>
+
+  <!-- overall and support positions -->
+  <g stroke="#1f4e79" fill="none" stroke-width="1">
+    <line x1="60" y1="210" x2="60" y2="296"/>
+    <line x1="844" y1="210" x2="844" y2="296"/>
+    <line x1="60" y1="290" x2="844" y2="290" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="225" y1="266" x2="225" y2="278"/>
+    <line x1="679" y1="266" x2="679" y2="278"/>
+    <line x1="60" y1="274" x2="225" y2="274" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="679" y1="274" x2="844" y2="274" marker-start="url(#a)" marker-end="url(#a)"/>
+  </g>
+  <g fill="#1f4e79" text-anchor="middle">
+    <text x="452" y="305">560</text>
+    <text x="142" y="286">118</text>
+    <text x="762" y="286">118</text>
+  </g>
+  <!-- ball offsets from the ends -->
+  <g stroke="#1f4e79" fill="none" stroke-width="1">
+    <line x1="60" y1="150" x2="60" y2="166"/>
+    <line x1="60" y1="158" x2="102" y2="158" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="844" y1="150" x2="844" y2="166"/>
+    <line x1="802" y1="158" x2="844" y2="158" marker-start="url(#a)" marker-end="url(#a)"/>
+  </g>
+  <text x="46" y="152" text-anchor="middle" fill="#1f4e79">30</text>
+  <text x="858" y="152" text-anchor="middle" fill="#1f4e79">30</text>
+
+  <line x1="20" y1="322" x2="880" y2="322" stroke="#ccc"/>
+
+  <!-- ===================== seat detail, 5 px per mm ===================== -->
+  <text x="40" y="346" font-size="14" font-weight="600" fill="#111">The seat, cut through (5 : 1)</text>
+
+  <!-- post, cut: metal either side of the bore and the vent -->
+  <g fill="#c9ced6" stroke="#111" stroke-width="1.2">
+    <path d="M140 470 H150 V490 H172.5 V620 H117.5 V545 H140 z"/>
+    <path d="M220 470 H210 V490 H187.5 V620 H242.5 V545 H220 z"/>
+  </g>
+  <line x1="100" y1="620" x2="260" y2="620" stroke="#111" stroke-width="1.2"/>
+  <!-- epoxy in the bore, under the ball -->
+  <path d="M150 470 A63.5 63.5 0 0 0 210 470 V490 H150 z" fill="#f2d16b"/>
+  <!-- ball -->
+  <circle cx="180" cy="414" r="63.5" fill="#eef1f5" stroke="#111" stroke-width="1.4"/>
+  <line x1="170" y1="414" x2="190" y2="414" stroke="#b00020"/>
+  <line x1="180" y1="404" x2="180" y2="424" stroke="#b00020"/>
+  <!-- where ball and post touch -->
+  <circle cx="150" cy="470" r="3.2" fill="#b00020"/>
+  <circle cx="210" cy="470" r="3.2" fill="#b00020"/>
+
+  <!-- detail dimensions -->
+  <g stroke="#1f4e79" fill="none" stroke-width="1">
+    <line x1="52" y1="470" x2="134" y2="470"/>
+    <line x1="52" y1="545" x2="112" y2="545"/>
+    <line x1="52" y1="620" x2="96" y2="620"/>
+    <line x1="60" y1="470" x2="60" y2="545" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="60" y1="545" x2="60" y2="620" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="117.5" y1="624" x2="117.5" y2="648"/>
+    <line x1="242.5" y1="624" x2="242.5" y2="648"/>
+    <line x1="117.5" y1="642" x2="242.5" y2="642" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="248" y1="414" x2="290" y2="414"/>
+    <line x1="226" y1="470" x2="290" y2="470"/>
+    <line x1="282" y1="414" x2="282" y2="470" marker-start="url(#a)" marker-end="url(#a)"/>
+    <line x1="110" y1="512" x2="139" y2="512"/>
+  </g>
+  <g fill="#1f4e79">
+    <text x="180" y="658" text-anchor="middle">Ø25</text>
+    <text x="106" y="516" text-anchor="end">Ø16</text>
+    <text x="288" y="446">11.2</text>
+    <text x="52" y="512" text-anchor="end">15</text>
+    <text x="52" y="587" text-anchor="end">15</text>
+  </g>
+  <g fill="#111">
+    <text x="258" y="362">ball Ø25.4, matt:</text>
+    <text x="258" y="378">its centre is what</text>
+    <text x="258" y="394">is measured</text>
+    <text x="318" y="476">the ball rests on the</text>
+    <text x="318" y="492">bore's edge, metal to</text>
+    <text x="318" y="508">metal, all round</text>
+    <line x1="314" y1="472" x2="215" y2="470" stroke="#b00020"/>
+    <text x="318" y="536">epoxy fills the bore:</text>
+    <text x="318" y="552">it holds the ball,</text>
+    <text x="318" y="568">it does not place it</text>
+    <line x1="314" y1="532" x2="200" y2="483" stroke="#111"/>
+    <text x="318" y="596" fill="#555">bore Ø12, 4 deep,</text>
+    <text x="318" y="612" fill="#555">edge sharp, burr off;</text>
+    <text x="318" y="628" fill="#555">Ø3 vent down the middle</text>
+    <line x1="314" y1="624" x2="188" y2="600" stroke="#888"/>
+  </g>
+
+  <!-- ===================== plan view, 0.55 px per mm ===================== -->
+  <text x="560" y="346" font-size="14" font-weight="600" fill="#111">From above, on its plate</text>
+  <rect x="490" y="372" width="385" height="138" fill="#2b2b2b" stroke="#111"/>
+  <rect x="528.5" y="434" width="308" height="14" fill="#555" stroke="#000"/>
+  <circle cx="545" cy="441" r="7" fill="#eef1f5" stroke="#000"/>
+  <circle cx="600" cy="441" r="7" fill="#eef1f5" stroke="#000"/>
+  <circle cx="820" cy="441" r="7" fill="#eef1f5" stroke="#000"/>
+  <rect x="587" y="430" width="13" height="22" fill="none" stroke="#f2d16b" stroke-width="1.5"/>
+  <rect x="765" y="430" width="13" height="22" fill="none" stroke="#f2d16b" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <!-- markers, scattered on purpose -->
+  <g>
+    <use href="#dot" x="505" y="388"/><use href="#dot" x="538" y="405"/><use href="#dot" x="572" y="384"/>
+    <use href="#dot" x="611" y="399"/><use href="#dot" x="640" y="381"/><use href="#dot" x="668" y="412"/>
+    <use href="#dot" x="703" y="390"/><use href="#dot" x="731" y="408"/><use href="#dot" x="766" y="383"/>
+    <use href="#dot" x="797" y="401"/><use href="#dot" x="838" y="389"/><use href="#dot" x="860" y="418"/>
+    <use href="#dot" x="512" y="470"/><use href="#dot" x="549" y="493"/><use href="#dot" x="579" y="468"/>
+    <use href="#dot" x="622" y="488"/><use href="#dot" x="651" y="465"/><use href="#dot" x="690" y="497"/>
+    <use href="#dot" x="722" y="472"/><use href="#dot" x="757" y="490"/><use href="#dot" x="790" y="466"/>
+    <use href="#dot" x="829" y="484"/><use href="#dot" x="858" y="462"/><use href="#dot" x="503" y="430"/>
+    <use href="#dot" x="866" y="447"/>
+  </g>
+  <!-- raised blocks -->
+  <g fill="#8a8a8a" stroke="#000">
+    <rect x="556" y="410" width="14" height="14"/><rect x="690" y="415" width="14" height="14"/>
+    <rect x="630" y="454" width="14" height="14"/><rect x="806" y="456" width="14" height="14"/>
+  </g>
+  <use href="#dot" x="563" y="417"/><use href="#dot" x="697" y="422"/><use href="#dot" x="637" y="461"/><use href="#dot" x="813" y="463"/>
+  <g fill="#111">
+    <text x="490" y="528">plate about 700 × 250, matt and stiff</text>
+    <text x="490" y="546">dots 40 to 60 apart, scattered, never in rows</text>
+    <text x="490" y="564">four raised blocks with a dot each, 20 to 50 high</text>
+    <text x="490" y="582">no dot on a ball or within 15 of one</text>
+    <text x="490" y="606"><tspan fill="#a07900" font-weight="600">solid box</tspan>: the bar is held here</text>
+    <text x="490" y="624"><tspan fill="#a07900" font-weight="600">dashed box</tspan>: here it only rests, free to slide</text>
+  </g>
+</svg>

@@ -981,7 +981,7 @@ core.
     named dimensions yet (Y48 and Y94 bring those).
   - **Tested** in `test/inspect.test.js`, `test/cleanpresets.test.js` and
     `test/holeclass.test.js`. Not run through the engine.
-- **Y107 · A record behind every report · Both · M · P1.** An inspection
+- **Y107 · A record behind every report · Both · M · P1 · done 3 December.** An inspection
   report or an accuracy check has to be something that can be made again. Kept
   beside each, as a plain file: the scan and a fingerprint of its file; the
   scanner, its firmware, and the route the scan came by, with Revo Scan's
@@ -996,6 +996,25 @@ core.
     newer calibration, a plan since edited, a check since failed.
   - The pieces exist in Y52, Y86 and Y89; this ties them into one record.
     Nothing is sent anywhere.
+  - **Built:** every finished run writes `<part>_record.json` beside its
+    reports (`server/src/record.js`): the job's own files (the scan, the CAD
+    part, a marker list) with their sizes and SHA-256; the route (scanner
+    add-on, dropped, inbox, command line, AI agent); the scanner as its
+    capture says, with Revo Scan's version; the calibration and its date;
+    the scanner's last check and its error (Y89); the cleanup before
+    modelling and the preset; the preparation; the fit onto the CAD part;
+    the tolerance; the figures the report prints; the app's version and the
+    engine's pin and page version; who (the company the reports carry) and
+    when; and the report's own fingerprint. Firmware, temperature, trim,
+    plan and trial are there as null until something gives them (Y87, Y49,
+    licensing); nothing is guessed.
+  - **What has changed behind it:** `GET /api/jobs/<id>/record` reads the
+    record again and says what has changed: a file of the job, a newer
+    calibration of the same scanner (or the one used gone), another version
+    of the app. The part's page shows it under the verdict.
+  - **Tested** in `test/record.test.js`: the same run gives the same record
+    and the same report bytes; a figure changed gives another fingerprint;
+    each change is found. The route tried on a scratch service.
 
 ### Phase 2 · Own fusion from Revo Scan's frames
 

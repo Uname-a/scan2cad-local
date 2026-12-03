@@ -2390,5 +2390,9 @@
   "every point moved, at most {mm} mm": "すべての点が移動、最大 {mm} mm",
   "no check of the scanner on record": "スキャナーのチェック記録なし",
   "smoothed for {detail} detail, moved at most {mm} mm": "{detail} の詳細度に合わせて平滑化、最大 {mm} mm 移動",
-  "the scanner ±{e} mm by its last check ({date})": "スキャナー ±{e} mm（前回のチェック、{date}）"
+  "the scanner ±{e} mm by its last check ({date})": "スキャナー ±{e} mm（前回のチェック、{date}）",
+  "Since this report was made: {what}.": "このレポートの作成以降：{what}。",
+  "a file of the part has changed": "パーツのファイルが変更されました",
+  "made with another version of the app": "別のバージョンのアプリで作成",
+  "the scanner has a newer calibration, or the one used is gone": "スキャナーに新しい校正があるか、使った校正がなくなりました"
 }

@@ -2390,5 +2390,9 @@
   "every point moved, at most {mm} mm": "모든 점 이동, 최대 {mm} mm",
   "no check of the scanner on record": "스캐너 점검 기록 없음",
   "smoothed for {detail} detail, moved at most {mm} mm": "{detail} 디테일에 맞춰 평활화, 최대 {mm} mm 이동",
-  "the scanner ±{e} mm by its last check ({date})": "스캐너 ±{e} mm(마지막 점검, {date})"
+  "the scanner ±{e} mm by its last check ({date})": "스캐너 ±{e} mm(마지막 점검, {date})",
+  "Since this report was made: {what}.": "이 보고서를 만든 뒤: {what}.",
+  "a file of the part has changed": "부품의 파일이 바뀌었습니다",
+  "made with another version of the app": "다른 버전의 앱으로 만들었습니다",
+  "the scanner has a newer calibration, or the one used is gone": "스캐너에 더 새로운 보정이 있거나 사용한 보정이 없어졌습니다"
 }

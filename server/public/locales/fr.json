@@ -2470,5 +2470,9 @@
   "every point moved, at most {mm} mm": "chaque point déplacé, de {mm} mm au plus",
   "no check of the scanner on record": "aucun contrôle du scanner enregistré",
   "smoothed for {detail} detail, moved at most {mm} mm": "lissé pour le détail {detail}, déplacé de {mm} mm au plus",
-  "the scanner ±{e} mm by its last check ({date})": "le scanner ±{e} mm selon son dernier contrôle ({date})"
+  "the scanner ±{e} mm by its last check ({date})": "le scanner ±{e} mm selon son dernier contrôle ({date})",
+  "Since this report was made: {what}.": "Depuis que ce rapport a été fait : {what}.",
+  "a file of the part has changed": "un fichier de la pièce a changé",
+  "made with another version of the app": "fait avec une autre version de l’app",
+  "the scanner has a newer calibration, or the one used is gone": "le scanner a un étalonnage plus récent, ou celui utilisé n’existe plus"
 }

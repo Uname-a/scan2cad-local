@@ -41,6 +41,7 @@ import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { makeScannerBridge } from './capture/bridge.js'
+import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
@@ -407,6 +408,17 @@ export async function startService({ pageHost = null, pageName = null, port = PO
   const sliced = new Map()
   const slicingNow = new Set()
 
+  /** Files' fingerprints by path, kept while their size and time stand (a record's files, read again on each look). */
+  const prints = new Map()
+  const fingerprintKept = async (file) => {
+    const st = fs.statSync(file)
+    const had = prints.get(file)
+    if (had && had.size === st.size && had.mtime === st.mtimeMs) return had.sha256
+    const sha256 = await fingerprint(file)
+    if (prints.size > 500) prints.clear()
+    prints.set(file, { size: st.size, mtime: st.mtimeMs, sha256 })
+    return sha256
+  }
   /** Calibrations read and not yet saved, by id: the last ten. */
   const measuredCalibrations = new Map()
   const clients = new Set()
@@ -1069,6 +1081,24 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       } catch (err) {
         return send(res, 400, { error: err.message })
       }
+    }
+    // The record behind the part's reports (record.js, CAPTURE.md Y107), and what has changed behind them since:
+    // { record, changed: [{ kind, words }] }; { record: null } for a part with none.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/record$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const out = path.join(jobs.dirOf(j.id), 'out')
+      const name = fs.existsSync(out) ? fs.readdirSync(out).find((f) => f.endsWith('_record.json')) : null
+      const record = name ? readRecord(path.join(out, name)) : null
+      if (!record) return send(res, 200, { record: null, changed: [] })
+      const input = path.join(jobs.dirOf(j.id), 'input')
+      const files = new Map()
+      for (const f of record.files ?? []) {
+        const file = path.join(input, path.basename(String(f.name)))
+        files.set(f.name, fs.existsSync(file) ? await fingerprintKept(file) : null)
+      }
+      return send(res, 200, { record, file: name, changed: changedSince(record, { calibrations: settings.get().calibration?.list ?? [], files, app: APP_VERSION }) })
     }
     // Every file the part has, in one zip (zip.js), named after the part.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/zip$/)

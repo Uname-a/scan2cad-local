@@ -62,6 +62,23 @@ export async function select(id, { keepSide = false } = {}) {
   setDetail(d)
   $('#detail').classList.remove('loading')
   renderDetail()
+  showBehind(id)
+}
+
+/**
+ * What has changed behind a finished part's reports since they were made (the service's record, CAPTURE.md Y107): a
+ * newer calibration, a file of the job changed, another version of the app. Nothing shown where nothing has.
+ */
+async function showBehind(id) {
+  const box = $('#d-behind')
+  box.hidden = true
+  if (!FINISHED.includes(state?.jobs.find((x) => x.id === id)?.status)) return
+  const r = await api(`/api/jobs/${id}/record`).catch(() => null)
+  if (selected !== id || !r?.changed?.length) return
+  const said = { file: t('a file of the part has changed'), calibration: t('the scanner has a newer calibration, or the one used is gone'), app: t('made with another version of the app') }
+  box.textContent = t('Since this report was made: {what}.', { what: [...new Set(r.changed.map((c) => said[c.kind] ?? c.kind))].join('; ') })
+  box.title = r.changed.map((c) => c.words).join(String.fromCharCode(10))
+  box.hidden = false
 }
 
 /** The part shown has changes under Features (numbers, sketches drawn) not sent to be made. */

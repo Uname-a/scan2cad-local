@@ -71,6 +71,8 @@ import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model
 import { languageOf, languageName } from './locale.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
+import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
+import { reportBrand } from './settings.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -894,6 +896,7 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
   if (placed.fit.ambiguous) result.warnings.push('More than one way round fits the scan onto the CAD part nearly as well (a symmetric part): check the deviation map is not of the part turned.')
   return finishPart({
     dir: job.dir,
+    job,
     outDir,
     base,
     T: tol.T,
@@ -1135,6 +1138,7 @@ ${resumeNote(resume)}` : opening}`
   // The agent's verdict counts only when the score agrees with it.
   return finishPart({
     dir: job.dir,
+    job,
     outDir,
     base,
     T: tol.T,
@@ -1512,7 +1516,7 @@ export async function runEdit(job, request, ctx) {
   // A change by hand can claim the plan's verdict only where the review says so. Back to the part as built, it is
   // judged as the build judged it (builtMet): the built-in route's part never claims it (AUDIT-2026-11-30 J10).
   const isMet = request.revert ? (target) => builtMet(result, target) : (target) => target?.met === true
-  return finishPart({ dir: job.dir, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet })
+  return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), isMet })
 }
 
 /**
@@ -1543,7 +1547,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -1777,7 +1781,54 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   dropEmptyWork(outDir)
   writeJson(dir, 'result.json', result)
   writeReport(path.join(outDir, `${base}_REPORT.md`), result, { lang })
+  await writeRunRecord({ job, dir, outDir, base, result, tryCall, log })
   return result
+}
+
+/** The app's version, as its package says. */
+const APP_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version ?? null
+  } catch {
+    return null
+  }
+})()
+
+/** The engine commit the app is pinned to (engine.json beside the checkout or the installed app), or null. */
+function enginePin() {
+  for (const at of ['../../engine.json', '../../ENGINE.json']) {
+    try {
+      return JSON.parse(fs.readFileSync(new URL(at, import.meta.url), 'utf8')).commit ?? null
+    } catch {
+      /* the next */
+    }
+  }
+  return null
+}
+
+/**
+ * The record behind the reports (record.js, CAPTURE.md Y107): <base>_record.json beside them, with the job's own
+ * files fingerprinted, the report's too. Said in the log where it cannot be written; the run goes on.
+ */
+async function writeRunRecord({ job, dir, outDir, base, result, tryCall, log }) {
+  try {
+    const input = path.join(dir, 'input')
+    const own = (fs.existsSync(input) ? fs.readdirSync(input) : []).filter((f) => !madeByRun(f) && !f.startsWith('.')).map((f) => path.join(input, f)).filter((f) => fs.statSync(f).isFile())
+    const reportFile = path.join(outDir, `${base}_REPORT.md`)
+    const status = (await tryCall('bananascan_status', {}, { quiet: true }))?.json
+    const record = recordOf({
+      job: job ?? {},
+      result,
+      files: await filesOf(own),
+      report: { file: path.basename(reportFile), sha256: await fingerprint(reportFile) },
+      versions: { app: APP_VERSION, engine: { pin: enginePin(), page: status?.page?.version ?? null } },
+      who: reportBrand()?.company || null,
+    })
+    writeRecord(path.join(outDir, recordName(base)), record)
+    log(`The record behind the report: ${recordName(base)}, ${record.files.length} file${record.files.length === 1 ? '' : 's'} fingerprinted`)
+  } catch (err) {
+    log(`The record behind the report could not be written: ${err.message}`)
+  }
 }
 
 export const DEVIATION_LIMIT_MS = 10 * 60 * 1000

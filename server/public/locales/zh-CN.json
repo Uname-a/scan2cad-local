@@ -2390,5 +2390,9 @@
   "every point moved, at most {mm} mm": "每个点都被移动，最多 {mm} mm",
   "no check of the scanner on record": "没有扫描仪的检查记录",
   "smoothed for {detail} detail, moved at most {mm} mm": "按 {detail} 细节平滑，最多移动 {mm} mm",
-  "the scanner ±{e} mm by its last check ({date})": "扫描仪 ±{e} mm（上次检查，{date}）"
+  "the scanner ±{e} mm by its last check ({date})": "扫描仪 ±{e} mm（上次检查，{date}）",
+  "Since this report was made: {what}.": "自此报告生成以来：{what}。",
+  "a file of the part has changed": "零件的某个文件已更改",
+  "made with another version of the app": "由另一版本的应用生成",
+  "the scanner has a newer calibration, or the one used is gone": "扫描仪有更新的校准，或所用的校准已不存在"
 }

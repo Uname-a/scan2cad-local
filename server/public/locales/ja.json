@@ -2426,5 +2426,17 @@
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "フレーム {first}〜{last}（{n} 件）は他のフレームの面から {mm} mm ずれていました：面上に再配置、{after} mm。",
   "{n} frames from {first} to {last} left out: they land on nothing the other frames saw.": "フレーム {first}〜{last}（{n} 件）を除外：他のフレームが見たものに何も重なりません。",
   "{n} frames from {first} to {last} left out: they lie up to {mm} mm off the other frames' surface and could not be placed on it.": "フレーム {first}〜{last}（{n} 件）を除外：他のフレームの面から最大 {mm} mm ずれており、面上に再配置できませんでした。",
-  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "フレーム {first}〜{last}（{n} 件）を除外：{nothing} 件は他のフレームが見たものに何も重ならず、残り {off} 件はその面から最大 {mm} mm ずれていて面上に再配置できませんでした。"
+  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "フレーム {first}〜{last}（{n} 件）を除外：{nothing} 件は他のフレームが見たものに何も重ならず、残り {off} 件はその面から最大 {mm} mm ずれていて面上に再配置できませんでした。",
+  "And {n} more, in the points CSV beside this report.": "ほか {n} 点は、このレポートの横の点の CSV にあります。",
+  "Deviation, mm": "偏差、mm",
+  "From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.": "{file} から：各点は、その法線に沿って点を通る直線とスキャンが交わる位置で読み取ります。外向きの偏差が +。",
+  "Named points": "名前付きの点",
+  "Nominal (x, y, z mm)": "公称値（x, y, z mm）",
+  "no scan there": "そこにスキャンなし",
+  "outside": "範囲外",
+  "{n} named points: {in} within their tolerance": "名前付きの点 {n} 点：公差内 {in} 点",
+  "{n} outside it ({names})": "範囲外 {n} 点（{names}）",
+  "{n} the scanner's error could take either way": "スキャナーの誤差でどちらにも転び得るもの {n} 点",
+  "{n} with no scan there to read": "読み取るスキャンがないもの {n} 点",
+  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "名前付きの点の CSV（見出し name, x, y, z、必要なら nx, ny, nz, tol）を一緒に置くと、各点もそれぞれの公差でスキャンから読み取ります。"
 }

@@ -13,6 +13,7 @@ import { sectionSvg } from './sections.js'
 import { mark } from '../public/i18n.js'
 import { checkWords } from './scancheck.js'
 import { surenessWords } from './sureness.js'
+import { pointsWords } from './points.js'
 import { translatorFor } from './locale.js'
 import { reportBrand } from './settings.js'
 import { LOOSER_FACTOR } from './looser.js'
@@ -205,6 +206,18 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
       for (const p of pairs) H.push(`<tr><td>${esc(`${what(p.a)} ${REL[p.relation]} ${what(p.b)}`)}</td><td class="n">${deg(p.offDeg)}</td><td class="n">${deg(p.scanOffDeg)}</td><td class="${p.verdict === 'off' ? 'warning' : ''}">${esc(word[p.verdict])}</td></tr>`)
       H.push('</tbody></table>')
     }
+  }
+
+  // Named points (points.js, CAPTURE.md Y48): each read off the scan along its normal, against its own tolerance.
+  const pts = r.inspect?.points
+  if (pts?.points?.length) {
+    const word = { in: t('within'), out: t('outside'), untold: t('cannot be told'), none: t('no scan there') }
+    const SHOWN = 60
+    H.push(`<h2>${esc(t('Named points'))}</h2><p class="note">${esc(pointsWords(pts, t))}. ${esc(t('From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.', { file: pts.file }))}</p>`)
+    H.push(`<table><thead><tr><th>${esc(t('Point'))}</th><th>${esc(t('Nominal (x, y, z mm)'))}</th><th class="n">${esc(t('Deviation, mm'))}</th><th class="n">±</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)
+    for (const p of pts.points.slice(0, SHOWN)) H.push(`<tr><td>${esc(p.name)}</td><td>${at(p.nominal)}</td><td class="n">${p.deviationMm == null ? '—' : num(p.deviationMm, 3)}</td><td class="n">${num(p.tolMm, 3)}</td><td class="${p.verdict === 'out' ? 'warning' : ''}">${esc(word[p.verdict])}</td></tr>`)
+    H.push('</tbody></table>')
+    if (pts.points.length > SHOWN) H.push(`<p class="note">${esc(t('And {n} more, in the points CSV beside this report.', { n: pts.points.length - SHOWN }))}</p>`)
   }
 
   // Sizes against standards.

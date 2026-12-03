@@ -40,7 +40,7 @@ import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
-import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
+import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck, withPoints } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
@@ -74,6 +74,7 @@ import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
 import { reportBrand } from './settings.js'
+import { isPointsList, measurePoints, pointsCsv, readPointsList } from './points.js'
 
 const AXES = [
   { axis: 'x', plane: 'YZ', i: 0 },
@@ -366,8 +367,9 @@ async function runJob(job, ctx) {
   const { engine, settings, log, stage, signal } = ctx
   const event = ctx.event ?? (() => {})
   const s = settings.get()
-  // A cloud model chosen with no key to call it (AUDIT Q4): stopped before anything is done or cleared.
-  requireModel(settings, log)
+  // A cloud model chosen with no key to call it (AUDIT Q4): stopped before anything is done or cleared. Not a check
+  // against a CAD part: it models nothing, so it needs no model.
+  if (job.purpose !== 'inspect') requireModel(settings, log)
   const inputDir = path.join(job.dir, 'input')
   const outDir = path.join(job.dir, 'out')
   fs.mkdirSync(outDir, { recursive: true })
@@ -429,15 +431,26 @@ async function runJob(job, ctx) {
   // stopped partway): the cloud is meshed again, and they are not taken for a mesh the user dropped.
   removeCloudMade(inputDir)
   removeCalibrated(job.dir)
-  const files = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
+  const dropped = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
+  // A list of named points (points.js, CAPTURE.md Y48) is not a scan: kept apart, read once the scan lies on the CAD part.
+  const lists = dropped.filter(isPointsList)
+  const files = dropped.filter((f) => !lists.includes(f))
   // A STEP beside the scan is the part as drawn: the scan is checked against it, not modelled (inspect.js).
   const ref = job.inspect === false ? null : referenceOf(files, (f) => fs.statSync(f).size)
   const picked = classifyInputs(ref ? ref.rest : files)
+  let namedPoints = null
   if (ref) {
     result.inspect = { reference: path.basename(ref.reference) }
     log(`Checking the scan against ${result.inspect.reference}, the CAD part dropped with it`)
     if (ref.others.length) result.warnings.push(`More than one STEP came with the scan: checked against ${result.inspect.reference}, the largest; ${ref.others.join(', ')} left out.`)
-  }
+    if (lists.length) {
+      const list = readPointsList(fs.readFileSync(lists[0], 'utf8'))
+      namedPoints = { file: path.basename(lists[0]), points: list.points }
+      log(`${list.points.length} named points to read, from ${namedPoints.file}${list.skipped.length ? `; ${list.skipped.length} lines left out (line ${list.skipped[0].line}: ${list.skipped[0].why})` : ''}`)
+      if (list.skipped.length) result.warnings.push(`${list.skipped.length} lines of ${namedPoints.file} were left out: line ${list.skipped[0].line}, ${list.skipped[0].why}${list.skipped.length > 1 ? ', and others' : ''}.`)
+      if (lists.length > 1) result.warnings.push(`More than one list of points came with the scan: ${namedPoints.file} read, ${lists.slice(1).map((f) => path.basename(f)).join(', ')} left out.`)
+    }
+  } else if (lists.length) result.warnings.push(`${lists.map((f) => path.basename(f)).join(', ')} left out: named points are read only against a CAD part, dropped with the scan as a STEP.`)
   let scanFile = picked.mesh
   // A part scanned in pieces: the largest opened, the others merged into it (pieces.js).
   const pieces = job.pieces && picked.meshes.length > 1 ? piecesOf(picked.meshes) : []
@@ -898,7 +911,7 @@ async function runJob(job, ctx) {
   }
 
   result.tolerance = tol
-  if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile: ref.reference })
+  if (ref) return inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile: ref.reference, namedPoints })
   // The checkpoint: what the run knows so far and the prepared scan's project, to pick up from if the app stops.
   writeCheckpoint(job.dir, { result, qa, inspect, align, bounds, tol, turns: 0, usage: null }, path.join(outDir, `${base}_prep.bananascan`))
   let kept = false
@@ -918,7 +931,7 @@ async function runJob(job, ctx) {
  * coordinates, the part brought in as the body, then the run's own review and reports, without exports
  * of the part (it is the person's own). Pass or fail at the tolerance.
  */
-async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile }) {
+async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, stage, tol, base, outDir, refFile, namedPoints = null }) {
   stage('model', 40)
   const placed = await placeOnReference({ refFile, T: tol.T, call, tryCall, log })
   result.inspect = { ...result.inspect, fit: placed.fit }
@@ -941,6 +954,7 @@ async function inspectAndFinish({ engine, s, job, result, call, tryCall, log, st
     stage,
     lang: languageOf(s),
     inspectOnly: true,
+    namedPoints,
     isMet: () => false,
   })
 }
@@ -1580,7 +1594,7 @@ export async function followRealignment({ dir, result, tryCall, log = () => {} }
   return true
 }
 
-export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null }) {
+export async function finishPart({ dir, outDir, base, cad = base, T, givenT = false, result, call, tryCall, log, stage, exportStl = true, printOptions = {}, isMet, printPdf = null, inScanFrame = false, lang = 'en', inspectOnly = false, purpose = null, job = null, namedPoints = null }) {
   // A replacement piece (broken.js): the whole part is what is held against
   // the scan; the piece is exported as the part, the whole beside it.
   const pc = result.broken?.piece ? result.broken : null
@@ -1793,6 +1807,15 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       if (got?.measured) shares = { low: T - check.errorMm > 0 ? got.within[at[0]] : 0, high: got.within[at.at(-1)] }
     }
     result.inspect = { ...result.inspect, check, verdict: inspectVerdict({ review: result.review, T, check, shares }) }
+    // Named points (Y48): each read off the scan, judged at its own tolerance with the scanner's error; a point outside
+    // it fails the part, one the error could take either way leaves a pass untold. Kept beside the report as a CSV too.
+    if (namedPoints?.points.length) {
+      const pts = await measurePoints(namedPoints.points, { call, T, e: check?.errorMm ?? 0 })
+      result.inspect.points = { file: namedPoints.file, ...pts }
+      result.inspect.verdict = withPoints(result.inspect.verdict, pts)
+      fs.writeFileSync(path.join(outDir, `${base}_points.csv`), pointsCsv(pts.points))
+      log(`Named points: ${pts.in} of ${pts.points.length} within their tolerance${pts.out ? `, ${pts.out} outside` : ''}${pts.untold ? `, ${pts.untold} cannot be told` : ''}${pts.none ? `, ${pts.none} with no scan there` : ''}`)
+    }
     result.status = result.inspect.verdict?.pass ? 'done' : 'not_done'
     log(check ? `The scanner's last check: its calibration "${check.name}" of ${check.date}, an error of about ±${check.errorMm} mm over this part` : 'No check of the scanner on record: the verdict takes it to read true')
     if (result.inspect.verdict?.untold) log(result.inspect.verdict.words)

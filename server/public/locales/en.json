@@ -159,6 +159,7 @@
     "one": "And {n} joined end.",
     "other": "And {n} joined ends."
   },
+  "And {n} more, in the points CSV beside this report.": "And {n} more, in the points CSV beside this report.",
   "Angle": "Angle",
   "Angle: three points, at the middle one": "Angle: three points, at the middle one",
   "Angles": "Angles",
@@ -466,6 +467,7 @@
   "Deviation map": "Deviation map",
   "Deviation, 95 % of points": "Deviation, 95 % of points",
   "Deviation, RMS": "Deviation, RMS",
+  "Deviation, mm": "Deviation, mm",
   "Deviation: the part against the scan": "Deviation: the part against the scan",
   "Diameter": "Diameter",
   "Discard": "Discard",
@@ -611,6 +613,7 @@
   "From the scan's outline there": "From the scan's outline there",
   "From the underside to the flat top of the tower": "From the underside to the flat top of the tower",
   "From your scanners": "From your scanners",
+  "From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.": "From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.",
   "From {software}": "From {software}",
   "Fuse again at": "Fuse again at",
   "Fusing {name} again from its frames: copying them first": "Fusing {name} again from its frames: copying them first",
@@ -882,6 +885,7 @@
   "NOT watertight": "NOT watertight",
   "Name": "Name",
   "Name the STEP, STL and 3MF": "Name the STEP, STL and 3MF",
+  "Named points": "Named points",
   "Nearest standard": "Nearest standard",
   "Needs a look": "Needs a look",
   "Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.": "Needs a look: {pct} % of the scan within ±{T} mm. The red and blue areas show where it differs.",
@@ -928,6 +932,7 @@
   "No, take it away": "No, take it away",
   "Noise (median / p90)": "Noise (median / p90)",
   "Noise: {median} mm median, {p90} mm at the 90th percentile.": "Noise: {median} mm median, {p90} mm at the 90th percentile.",
+  "Nominal (x, y, z mm)": "Nominal (x, y, z mm)",
   "None": "None",
   "None of these parts has a STEP.": "None of these parts has a STEP.",
   "Not added, they do not check: {list}": "Not added, they do not check: {list}",
@@ -1754,6 +1759,7 @@
   "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.": "Where the system has a tray. A scan running or waiting always keeps the app running until it is done.",
   "Which is the part?": "Which is the part?",
   "Whole scan": "Whole scan",
+  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.",
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "With a STEP of the part beside it, the scan is checked against the CAD part instead",
   "With the tools it may call: {tools}.": "With the tools it may call: {tools}.",
   "Within T": "Within T",
@@ -2034,6 +2040,7 @@
   "no faults": "no faults",
   "no frontier model in this list ({models} do this best)": "no frontier model in this list ({models} do this best)",
   "no scan near (amber with Inferred on)": "no scan near (amber with Inferred on)",
+  "no scan there": "no scan there",
   "no suitable GPU: models run on the CPU, {gb} for a model": "no suitable GPU: models run on the CPU, {gb} for a model",
   "none": "none",
   "none built in": "none built in",
@@ -2079,6 +2086,7 @@
   "opening the scan": "opening the scan",
   "or drag it into your CAD program": "or drag it into your CAD program",
   "outline to cut, for laser or waterjet": "outline to cut, for laser or waterjet",
+  "outside": "outside",
   "pan": "pan",
   "parallel to": "parallel to",
   "partly measured: {backed} % within ±T, {inferred} % no scan": "partly measured: {backed} % within ±T, {inferred} % no scan",
@@ -2411,6 +2419,7 @@
     "one": "{n} more waiting",
     "other": "{n} more waiting"
   },
+  "{n} named points: {in} within their tolerance": "{n} named points: {in} within their tolerance",
   "{n} of 7 balls read, {rms} mm RMS from where the calipers put them.": "{n} of 7 balls read, {rms} mm RMS from where the calipers put them.",
   "{n} of the {total} points here": "{n} of the {total} points here",
   "{n} of {of} points marked ({pct} %)": "{n} of {of} points marked ({pct} %)",
@@ -2428,6 +2437,7 @@
     "one": "{n} other opening",
     "other": "{n} other openings"
   },
+  "{n} outside it ({names})": "{n} outside it ({names})",
   "{n} part": {
     "one": "{n} part",
     "other": "{n} parts"
@@ -2487,6 +2497,7 @@
     "one": "{n} small gap",
     "other": "{n} small gaps"
   },
+  "{n} the scanner's error could take either way": "{n} the scanner's error could take either way",
   "{n} thread {mm} mm looser to print — the STEP keeps them nominal": {
     "one": "{n} thread {mm} mm looser to print — the STEP keeps them nominal",
     "other": "{n} threads {mm} mm looser to print — the STEP keeps them nominal"
@@ -2504,6 +2515,7 @@
     "one": "{n} turn",
     "other": "{n} turns"
   },
+  "{n} with no scan there to read": "{n} with no scan there to read",
   "{n} working file": {
     "one": "{n} working file",
     "other": "{n} working files"

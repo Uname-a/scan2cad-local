@@ -2466,5 +2466,17 @@
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "{n} Frames von {first} bis {last} lagen {mm} mm neben der Fläche der anderen Frames: neu darauf platziert, {after} mm.",
   "{n} frames from {first} to {last} left out: they land on nothing the other frames saw.": "{n} Frames von {first} bis {last} weggelassen: Sie treffen nichts, was die anderen Frames sahen.",
   "{n} frames from {first} to {last} left out: they lie up to {mm} mm off the other frames' surface and could not be placed on it.": "{n} Frames von {first} bis {last} weggelassen: Sie liegen bis zu {mm} mm neben der Fläche der anderen Frames und ließen sich nicht darauf platzieren.",
-  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "{n} Frames von {first} bis {last} weggelassen: {nothing} treffen nichts, was die anderen Frames sahen, die übrigen {off} liegen bis zu {mm} mm neben deren Fläche und ließen sich nicht darauf platzieren."
+  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "{n} Frames von {first} bis {last} weggelassen: {nothing} treffen nichts, was die anderen Frames sahen, die übrigen {off} liegen bis zu {mm} mm neben deren Fläche und ließen sich nicht darauf platzieren.",
+  "And {n} more, in the points CSV beside this report.": "Und {n} weitere in der Punkte-CSV neben diesem Bericht.",
+  "Deviation, mm": "Abweichung, mm",
+  "From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.": "Aus {file}: Jeder Punkt wird dort gelesen, wo der Scan die Linie durch ihn entlang seiner Normalen trifft; Abweichung nach außen +.",
+  "Named points": "Benannte Punkte",
+  "Nominal (x, y, z mm)": "Nennmaß (x, y, z mm)",
+  "no scan there": "kein Scan dort",
+  "outside": "außerhalb",
+  "{n} named points: {in} within their tolerance": "{n} benannte Punkte: {in} innerhalb ihrer Toleranz",
+  "{n} outside it ({names})": "{n} außerhalb ({names})",
+  "{n} the scanner's error could take either way": "{n}, die der Fehler des Scanners in beide Richtungen kippen könnte",
+  "{n} with no scan there to read": "{n} ohne Scan an der Stelle",
+  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "Mit einer CSV benannter Punkte daneben (Kopfzeile name, x, y, z, bei Bedarf nx, ny, nz und tol) wird auch jeder Punkt vom Scan abgelesen, gegen seine eigene Toleranz."
 }

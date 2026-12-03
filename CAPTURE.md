@@ -1508,6 +1508,24 @@ requests, made under its own rules.
   by typed coordinates, or from a CSV list of points, each with nominal,
   actual and deviation; and the deviation of chosen CAD faces alone with
   their own tolerance.
+  - **Built 3 December, the CSV list** (`server/src/points.js`): a CSV or
+    TXT dropped with the scan and the STEP whose header names a point and
+    x, y, z (nx, ny, nz and tol if wanted) is read once the scan lies in the
+    part's coordinates. Each point: the scan's vertices round it, facing its
+    way, fitted with a small plane (the ball widened from 1 mm to 4 mm where
+    the scan is thin); the actual point where the line through the nominal
+    along its normal meets it; the deviation along the normal, outward +;
+    their scatter as how sure. Judged at its own tolerance with the
+    scanner's error as the part is (Y89): a point outside fails the part,
+    one the error could take either way leaves a pass "cannot be told". The
+    inspection PDF and the part's report have a table of them, the record
+    the counts, and `<part>_points.csv` beside the report every point with
+    its actual place. A CSV with no name column is still a point cloud.
+  - **Tested** on made-up vertices (`test/points.test.js`) and the engine's
+    answer read in its source; not yet run through the engine (this
+    worktree has none, and the main checkout's would share the app's port).
+    Still to do: a label by a click on the scan and typed coordinates in the
+    window, and the deviation of chosen CAD faces alone.
 - **Y49 · Measuring plans · Both · L · P1.** What was measured on one part
   saved as a plan and run on every next scan of it: from a folder, from the
   Inbox, or as each scan lands from the scanner (Y11), with a stop after a

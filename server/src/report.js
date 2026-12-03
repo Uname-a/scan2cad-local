@@ -17,6 +17,7 @@ import { checkWords } from './scancheck.js'
 import { mark } from '../public/i18n.js'
 import { captureWords } from './capture/words.js'
 import { surenessWords } from './sureness.js'
+import { pointsWords } from './points.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
@@ -53,6 +54,15 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   // Checked against a CAD part (inspect.js): the verdict in words, the STEP, and how the scan sat on it.
   if (r.inspect) {
     if (iv) L.push(iv.words, '')
+    // Named points (Y48), each with its deviation and verdict; every one in the points CSV.
+    const pts = r.inspect.points
+    if (pts?.points?.length) {
+      const word = { in: t('within'), out: t('outside'), untold: t('cannot be told'), none: t('no scan there') }
+      L.push(`${pointsWords(pts, t)}.`, '', `| ${t('Point')} | ${t('Nominal (x, y, z mm)')} | ${t('Deviation, mm')} | ± | ${t('Verdict')} |`, '| --- | --- | ---: | ---: | --- |')
+      for (const p of pts.points.slice(0, 60)) L.push(`| ${p.name.replace(/\|/g, '/')} | ${p.nominal.map((v) => n(v, 3)).join(', ')} | ${p.deviationMm == null ? '—' : n(p.deviationMm, 3)} | ${n(p.tolMm, 3)} | ${word[p.verdict]} |`)
+      if (pts.points.length > 60) L.push('', t('And {n} more, in the points CSV beside this report.', { n: pts.points.length - 60 }))
+      L.push('')
+    }
     // The scanner's last check and its error (CAPTURE.md Y89).
     const ck = r.inspect.check
     L.push(ck ? t("The scanner's last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.", { name: ck.name, date: ck.date ?? '—', u: n(ck.uPct, 3), rms: n(ck.rmsMm, 3), e: n(ck.errorMm, 3) }) : t('No check of the scanner is on record: the verdict takes it to read true.'), '')

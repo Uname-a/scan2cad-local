@@ -2426,5 +2426,17 @@
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "프레임 {first}~{last}({n}개)은(는) 다른 프레임의 표면에서 {mm} mm 벗어나 있었습니다: 표면 위에 다시 배치, {after} mm.",
   "{n} frames from {first} to {last} left out: they land on nothing the other frames saw.": "프레임 {first}~{last}({n}개) 제외: 다른 프레임이 본 것과 전혀 겹치지 않습니다.",
   "{n} frames from {first} to {last} left out: they lie up to {mm} mm off the other frames' surface and could not be placed on it.": "프레임 {first}~{last}({n}개) 제외: 다른 프레임의 표면에서 최대 {mm} mm 벗어나 있으며 표면 위에 다시 배치할 수 없었습니다.",
-  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "프레임 {first}~{last}({n}개) 제외: {nothing}개는 다른 프레임이 본 것과 전혀 겹치지 않고, 나머지 {off}개는 그 표면에서 최대 {mm} mm 벗어나 있어 표면 위에 다시 배치할 수 없었습니다."
+  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "프레임 {first}~{last}({n}개) 제외: {nothing}개는 다른 프레임이 본 것과 전혀 겹치지 않고, 나머지 {off}개는 그 표면에서 최대 {mm} mm 벗어나 있어 표면 위에 다시 배치할 수 없었습니다.",
+  "And {n} more, in the points CSV beside this report.": "나머지 {n}개는 이 보고서 옆의 점 CSV에 있습니다.",
+  "Deviation, mm": "편차, mm",
+  "From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.": "{file}에서: 각 점은 법선을 따라 그 점을 지나는 직선과 스캔이 만나는 곳에서 읽으며, 바깥쪽 편차가 +입니다.",
+  "Named points": "이름 있는 점",
+  "Nominal (x, y, z mm)": "공칭 (x, y, z mm)",
+  "no scan there": "그곳에 스캔 없음",
+  "outside": "벗어남",
+  "{n} named points: {in} within their tolerance": "이름 있는 점 {n}개: 공차 안 {in}개",
+  "{n} outside it ({names})": "벗어남 {n}개 ({names})",
+  "{n} the scanner's error could take either way": "스캐너 오차로 어느 쪽이든 될 수 있는 것 {n}개",
+  "{n} with no scan there to read": "읽을 스캔이 없는 것 {n}개",
+  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "이름 있는 점 CSV(머리글 name, x, y, z, 필요하면 nx, ny, nz, tol)를 옆에 두면 각 점도 자기 공차로 스캔에서 읽습니다."
 }

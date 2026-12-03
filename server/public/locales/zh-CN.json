@@ -2426,5 +2426,17 @@
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "帧 {first} 至 {last}（共 {n} 帧）偏离其他帧的表面 {mm} mm：已重新放置到表面上，{after} mm。",
   "{n} frames from {first} to {last} left out: they land on nothing the other frames saw.": "帧 {first} 至 {last}（共 {n} 帧）已排除：它们与其他帧看到的内容毫无重合。",
   "{n} frames from {first} to {last} left out: they lie up to {mm} mm off the other frames' surface and could not be placed on it.": "帧 {first} 至 {last}（共 {n} 帧）已排除：它们偏离其他帧的表面最多 {mm} mm，且无法重新放置到表面上。",
-  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "帧 {first} 至 {last}（共 {n} 帧）已排除：其中 {nothing} 帧与其他帧看到的内容毫无重合，其余 {off} 帧偏离该表面最多 {mm} mm，且无法重新放置到表面上。"
+  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "帧 {first} 至 {last}（共 {n} 帧）已排除：其中 {nothing} 帧与其他帧看到的内容毫无重合，其余 {off} 帧偏离该表面最多 {mm} mm，且无法重新放置到表面上。",
+  "And {n} more, in the points CSV beside this report.": "另有 {n} 个点，见本报告旁的点 CSV。",
+  "Deviation, mm": "偏差，mm",
+  "From {file}: each point read where the scan meets the line through it along its normal; deviation outward +.": "来自 {file}：每个点在扫描与沿其法线穿过该点的直线相交处读取；向外偏差为 +。",
+  "Named points": "命名点",
+  "Nominal (x, y, z mm)": "名义值（x, y, z mm）",
+  "no scan there": "该处无扫描",
+  "outside": "超差",
+  "{n} named points: {in} within their tolerance": "{n} 个命名点：{in} 个在其公差内",
+  "{n} outside it ({names})": "{n} 个超差（{names}）",
+  "{n} the scanner's error could take either way": "{n} 个可能因扫描仪误差而两可",
+  "{n} with no scan there to read": "{n} 个该处无扫描可读",
+  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "旁边放一个命名点 CSV（表头 name, x, y, z，需要时加 nx, ny, nz 和 tol），每个点也会按其自身公差从扫描中读取。"
 }

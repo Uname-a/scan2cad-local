@@ -90,6 +90,7 @@ export function recordOf({ job = {}, result = {}, files = [], report = null, ver
       bands: result.bands ? { ideal: result.bands.ideal?.pct ?? null, tolerable: result.bands.tolerable?.pct ?? null, T: result.bands.T?.pct ?? null } : null,
       angles: result.angles ? { off: result.angles.off ?? 0, limitDeg: result.angles.limitDeg ?? null } : null,
       // How sure the scan itself was (CAPTURE.md Y20), where it was fused from a scanner's frames.
+      points: result.inspect?.points ? { file: result.inspect.points.file, count: result.inspect.points.points.length, in: result.inspect.points.in, out: result.inspect.points.out, untold: result.inspect.points.untold, none: result.inspect.points.none } : null,
       sureness: result.sureness ? { medianMm: result.sureness.medianMm, p95Mm: result.sureness.p95Mm, onePct: result.sureness.onePct, unsureMm: result.sureness.unsure?.limitMm ?? null, unsurePct: result.sureness.unsure?.pct ?? null } : null,
     },
     versions: { app: versions.app ?? null, engine: versions.engine ?? null },

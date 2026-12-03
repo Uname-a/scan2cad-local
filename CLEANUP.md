@@ -8,7 +8,8 @@ yet; it is the list and the order.
 
 **As it stands (2 December):** K1 to K36 and K38 to K40 are built, K37 is not
 started. The plan was read whole against the code on 2 December; what that
-found, to mend and to add, is phase 6 (K41 to K60). None of phase 6 is built.
+found, to mend and to add, is phase 6 (K41 to K60). Of phase 6, K41 is
+built.
 
 ## The short version
 
@@ -1045,7 +1046,8 @@ theirs is all at capture, in texture, or for bodies.
 
 ### Phase 6 · After the review of 2 December
 
-The plan read whole against the code (`dev`, 1d480e1). Nothing here is built.
+The plan read whole against the code (`dev`, 1d480e1). K41 is built; the
+rest is not.
 In three groups: what is wrong now, what is missing, what could be better.
 
 **Wrong now**
@@ -1057,6 +1059,11 @@ In three groups: what is wrong now, what is missing, what could be better.
   a number, not read out of words, and a test holds the report to the mesh's
   own figure. This is the guessed surface the accuracy rule says must be
   shown.
+  **Done (2 December):** the mesh keeps the area as a number (`drawnAcross`
+  in its record, mm²; null for the wrap, whose bridges are not measured),
+  and the report takes it from there. A mesh made before reads it from its
+  words, in either wording. Tests in cleanmesh.test.js and
+  cleanreport.test.js.
 - **K42 · The plan brought up to date · S · P1.**
   - The header says nothing is built.
   - K5, phase 1 and phase 4 say your own scans are still to come; they came

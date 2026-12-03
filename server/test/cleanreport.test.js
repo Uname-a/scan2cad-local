@@ -47,6 +47,17 @@ test('a cleanup’s report: its steps and what each did, the points moved, what 
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out', f.json), 'utf8')).steps.length, 3)
 })
 
+test('the area drawn across where nothing was scanned: the mesh’s own figure, else read from either wording', () => {
+  const state = (current) => ({ scans: [{ k: 0, name: 'cap.ply', count: 10 }], steps: [], current: { steps: [] }, mesh: { steps: [], current } })
+  // Kept as a number by the mesh (CLEANUP.md K41).
+  assert.equal(reportOf(state({ how: 'closed by its normals, 1234 mm² (21.9 %) drawn across where it was not scanned', drawnAcross: 1234 })).inferred.drawnAcross, 1234)
+  // A mesh made before the number was kept: its words, the closed mesh's (with its share) and the open one's.
+  assert.equal(reportOf(state({ how: 'closed by its normals, 2607 mm² (12.5 %) drawn across where it was not scanned, 168 fault(s) mended' })).inferred.drawnAcross, 2607)
+  assert.equal(reportOf(state({ how: 'closed by its normals, open where it was not scanned (529 mm² open, 88 mm² drawn across)' })).inferred.drawnAcross, 88)
+  // The wrap's bridges are not measured: none said.
+  assert.equal(reportOf(state({ how: 'one closed skin, gaps under 6.2 mm bridged', drawnAcross: null })).inferred.drawnAcross, 0)
+})
+
 test('printed to PDF where it can be; kept as HTML where printing fails', async () => {
   const out = path.join(tmp, 'out')
   fs.mkdirSync(out, { recursive: true })

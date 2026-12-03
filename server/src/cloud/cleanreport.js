@@ -44,7 +44,9 @@ export function reportOf(state, { name = 'scan' } = {}) {
   const moved = steps.filter((s) => s.enabled && s.moved).reduce((m, s) => Math.max(m, s.moved.max ?? 0), 0)
   const scaled = steps.some((s) => s.enabled && s.op === 'scale')
   const c = state.mesh?.current
-  const drawn = Number(/(\d+) mm² drawn across/.exec(c?.how ?? '')?.[1] ?? 0)
+  // The mesh's own figure; a mesh made before it was kept, from its words (either wording: "N mm² drawn across",
+  // "N mm² (x %) drawn across").
+  const drawn = c?.drawnAcross ?? Number(/(\d+) mm²(?: \([\d.]+ %\))? drawn across/.exec(c?.how ?? '')?.[1] ?? 0)
   const meshDid = new Map((c?.steps ?? []).map((s) => [s.id, s]))
   const meshSteps = (state.mesh?.steps ?? []).map((s) => {
     const d = meshDid.get(s.id)

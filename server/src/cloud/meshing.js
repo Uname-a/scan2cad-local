@@ -63,7 +63,8 @@ function rawKey(dir, mesh) {
 
 /**
  * The cloud made a mesh, into clean/mesh-raw.stl, unless the one there was made from the same: { file, triangles,
- * how (words), made (true when made now) }. call/tryCall: the engine's, its page reset.
+ * how (words), drawnAcross (mm² drawn across what was not scanned, for the report; null where not known, as for the
+ * wrap's bridges), made (true when made now) }. call/tryCall: the engine's, its page reset.
  */
 async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
   const key = rawKey(dir, mesh)
@@ -72,7 +73,7 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
   if (mesh.method === 'scan') {
     const kept = keptTriangles(dir)
     log(`The mesh as scanned: ${kept.how}`)
-    return { key, file: RAW, how: kept.how, made: true }
+    return { key, file: RAW, how: kept.how, drawnAcross: 0, made: true }
   }
   const q = QUALITY[mesh.quality] ?? QUALITY.quick
   // The cloud as a PLY for the cloud readers, then as splats (normals from it, or estimated and turned out).
@@ -82,13 +83,16 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
     writePly(ply, readCloud(path.join(cleanDir(dir), 'result.s2cc')))
     const cloud = await cloudToSplatsApart(ply, splats, { log, signal, maxPoints: q.points })
     let how
+    let drawnAcross = null
     if (mesh.method === 'open') {
       const closed = await closeCloudApart(cloud.data, file, { signal, cells: q.cells })
       how = `closed by its normals, open where it was not scanned (${closed.openArea.toFixed(0)} mm² open, ${closed.inferredArea.toFixed(0)} mm² drawn across)`
+      drawnAcross = closed.inferredArea
     } else {
       // The normals' surface, mended; else the wrap; else that surface as it is (still in file).
       const byNormals = await closedByNormals({ cloud, file, cells: q.cells, call, tryCall, log, signal })
       how = byNormals.how
+      drawnAcross = byNormals.how ? byNormals.drawnAcross : null
       if (!how) {
         await call('scan_open', { path: splats, discard: true, units: 'mm' })
         try {
@@ -99,11 +103,12 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
           if (signal?.aborted || err.code === 'cancelled') throw err
           log(`${err.message.split(':')[0]}. Closed by its normals, as it is`)
           how = `closed by its normals, ${byNormals.words}, not mended`
+          drawnAcross = byNormals.drawnAcross
         }
       }
     }
     log(`The mesh made from the cloud: ${how}`)
-    return { key, file: RAW, how, made: true }
+    return { key, file: RAW, how, drawnAcross: drawnAcross === null ? null : Math.round(drawnAcross), made: true }
   } finally {
     for (const f of [ply, splats]) fs.rmSync(f, { force: true })
   }
@@ -115,7 +120,8 @@ const faultsOf = (d) => (d ? d.faults ?? Object.values(d).reduce((n, k) => n + (
 /**
  * The cloud closed by its points' normals (closecloud.js), into file, every triangle kept (drawn across what was not
  * scanned too), then opened in the engine and its faults mended by Mesh Doctor, kept if it comes out closed with none
- * left. Returns { how (its words, or null where it is not kept), words (how much was drawn across) }; file holds the
+ * left. Returns { how (its words, or null where it is not kept), words (how much was drawn across), drawnAcross (mm²)
+ * }; file holds the
  * surface as made where it is not kept.
  */
 async function closedByNormals({ cloud, file, cells, call, tryCall, log, signal }) {
@@ -132,13 +138,13 @@ async function closedByNormals({ cloud, file, cells, call, tryCall, log, signal 
   const left = faultsOf(after)
   if (left === null || left > 0 || ins.open !== 0) {
     log(`Closed by its normals, but ${after ? `${left} fault(s) and ${ins.open ?? '?'} open edge(s)` : 'not checked'} left after mending: wrapped instead`)
-    return { how: null, words }
+    return { how: null, words, drawnAcross: closed.inferredArea }
   }
   if (had) {
     await call('mesh_use_edited', {})
     await call('export_stl', { path: file })
   }
-  return { how: `closed by its normals, ${words}${had ? `, ${had} fault(s) mended` : ''}`, words }
+  return { how: `closed by its normals, ${words}${had ? `, ${had} fault(s) mended` : ''}`, words, drawnAcross: closed.inferredArea }
 }
 
 /**
@@ -207,7 +213,8 @@ async function shapeMesh({ ctx, mesh, area, log }) {
 /**
  * The mesh made and its steps played: returns what the job keeps as state.mesh.current — { triangles, closed, open,
  * volume, edge (a triangle's average edge, mm), holes: { count, list: [{ number, across, perimeter, centre, fill }] },
- * doctor: { faults, kinds }, shaped, steps: [{ id, did, error, ms }], files, how, at } — and the raw mesh's record
+ * doctor: { faults, kinds }, shaped, steps: [{ id, did, error, ms }], files, how, drawnAcross (mm², or null), at } —
+ * and the raw mesh's record
  * (state.mesh.raw).
  */
 export async function buildMesh({ dir, name, mesh, engine, settings, signal, log = () => {}, stage = () => {} }) {
@@ -326,6 +333,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       steps,
       files,
       how: raw.how,
+      drawnAcross: raw.drawnAcross ?? null,
       at: new Date().toISOString(),
     },
   }

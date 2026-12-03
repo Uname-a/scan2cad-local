@@ -195,6 +195,10 @@ test('a closed mesh of a part seen all round: the surface its normals close, men
   clean.call = async (tool, args) => (tool === 'mesh_doctor' && doctors++ === 0 ? (clean.calls.push([tool, args]), { json: { faults: 4, nonManifoldEdges: { count: 4 } } }) : call(tool, args))
   const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine: clean, settings: { spacing: 0.6 }, log: () => {} })
   assert.match(r.raw.how, /^closed by its normals, \d+ mm² \([\d.]+ %\) drawn across where it was not scanned, 4 fault\(s\) mended$/)
+  // The area drawn across kept as a number, the same as its words, for the report (CLEANUP.md K41).
+  assert.equal(typeof r.current.drawnAcross, 'number')
+  assert.equal(r.current.drawnAcross, Number(/(\d+) mm²/.exec(r.raw.how)[1]))
+  assert.equal(r.raw.drawnAcross, r.current.drawnAcross)
   const tools = clean.calls.map((c) => c[0])
   assert.ok(tools.includes('mesh_repair') && tools.includes('mesh_use_edited'))
   assert.ok(!tools.includes('mesh_wrap'), 'the wrap not tried')

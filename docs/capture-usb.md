@@ -250,9 +250,9 @@ otherwise or switched off.
 | Bytes | Holds |
 | --- | --- |
 | 4–7 | a value different in every frame, like a check value |
-| 8 | most likely the last button pressed (`73` after + presses, `8b` after a session ending on −; to be confirmed per button); zero until a first press |
-| 9 | **1 while a button is held**, 0 otherwise |
-| 12–15 | the scanner's clock (ms, little-endian) at the last press or release |
+| 8 | **the last button pressed**, as a Linux key code: start `0x72`, + `0x73`, M `0x9e`, − `0x8b`; zero until a first press |
+| 9 | **1 while that button is held**, 0 once released |
+| 12–15 | the time of that press or release (ms, little-endian; a clock of its own, not bytes 20–23) |
 | 18 | the line set: 00 and 01 in turn in cross mode (the two line families), 02 seen in single line, 04 after a session |
 | 20–23 | the scanner's clock in milliseconds since it started (little-endian) |
 
@@ -295,9 +295,28 @@ bytes 12–15. The clock there agrees with the computer's to a few ms (a
 press of 104 ms against 97 ms seen; the next one 4,250 ms later against
 4,256 ms). Byte 8 stayed `73` through all eight; the frame ends held
 nothing. So the scanner's buttons can be read by anything that streams the
-depth camera, without Revo Scan and without sending anything. Which code
-belongs to which button is still to be read, one button at a time. (The
-first such watch, at 16:54, most likely ran before the presses.) Revo Scan
+depth camera, without Revo Scan and without sending anything. (The first
+such watch, at 16:54, most likely ran before the presses.)
+
+Read one button at a time (17:21, each pressed three or four times, in
+order): byte 8 is the button, and its values are the scanner's Linux key
+codes — the buttons are ordinary keys to its system, and each key event is
+copied into the frame header:
+
+| Button | Byte 8 | Linux key of that number |
+| --- | --- | --- |
+| start | `0x72` (114) | KEY_VOLUMEDOWN |
+| + | `0x73` (115) | KEY_VOLUMEUP |
+| M | `0x9e` (158) | KEY_BACK |
+| − | `0x8b` (139) | KEY_MENU |
+
+Each press shows as one run of frames with byte 9 at 1 (0.1–0.2 s for a
+tap), byte 8 keeps the last button afterwards, and bytes 12–15 step at
+every press and release (their difference is the hold time, to the ms).
+A press shorter than one frame (11 ms at 89 a second) could fall between
+frames; the change of bytes 12–15 still shows it. Reading a press is
+therefore: byte 9 rising, or bytes 12–15 changing, with byte 8 saying
+which button. Revo Scan
 6.4.5 itself crashed (an access violation in its window library) about two
 seconds after its second mode change by +; the scanner was unharmed.
 

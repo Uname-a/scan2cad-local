@@ -666,10 +666,10 @@ a last one.
     `0xb08` the brightness; full-field sets 800×600 on both cameras. The
     scanner sends nothing unasked on HID, not even its buttons (each
     pressed 33 times, HID silent): **the buttons ride in the depth camera's
-    frame header** (byte 9 is 1 while held, bytes 12–15 the scanner's clock
-    at the press, byte 8 likely the button), readable with nothing sent;
-    which code is which button is still to be read. Live temperature not
-    yet found. The one command sent from here, with your go-ahead
+    frame header** (byte 8 the button as a Linux key code — start `0x72`,
+    + `0x73`, M `0x9e`, − `0x8b`; byte 9 is 1 while held; bytes 12–15 the
+    time of the press or release), readable with nothing sent. Live
+    temperature not yet found. The one command sent from here, with your go-ahead
     (`0x483`, taken for a read), stops the picture stream; the camera
     opened again streams unharmed. The
     scanner keeps the last mode after Revo Scan closes (88.8 frames a

@@ -32,6 +32,7 @@ Routes (`bridge.js`):
 GET  /api/scanners                          { addons: [each brand's status], scans: [the scans of the brands switched on] }
 GET  /api/scanners/<id>/preview/<project>   the project's picture (only one the watcher has read)
 POST /api/scanners/<id>/take                { project, rel, start, ...a dropped scan's details } → the job
+POST /api/scanners/<id>/take                { pieces: [{ project, rel }], ... } → one job of two to eight scans, the pieces of one part
 POST /api/scanners/<id>/scan                { details, whole } → its program started (unless open) and its next scan waited for
 POST /api/scanners/<id>/scan/stop           the waiting stopped
 ```
@@ -56,6 +57,8 @@ Each brand lives in `server/src/capture/brands/<id>/`. Its `index.js` exports on
 | `companions(project, scan, purpose)` | Other files that go into the job beside the scan, as `[from, as]`. Revopoint sends its marker list, named after the scan, when the purpose is a clean. |
 | `modeWords(capture, t)` | The brand's own name for its mode, or `null`. The core already says "laser lines" or "full-field". |
 | `ownWords(capture, t)` | The program's own settings (`capture.own`) as short phrases for the report. |
+| `markersOf(project)` *(optional)* | The markers the project's scan saw, `[[x, y, z]]` in mm in the scan's frame. Used to place the pieces of a part scanned in pieces (`capture/pieces.js`). |
+| `frameOf(project)` *(optional)* | The marker frame the scan was made on (a global-marker frame), `[[x, y, z]]` in mm, or `null`. |
 | `openFrames` *(optional)* | Opens the frames the program saved, for the app's own fusion (`fuse.js`). |
 | `program` *(optional)* | The maker's program, for "Scan with …" (`program.js`): `{ name, file, registered, folders(env) }`. `name` is as its installer lists it, `file` is its .exe's name, `registered` is a pattern for its name in Windows' list of installed programs, and `folders` gives where it installs by default. The core finds it, starts it on its own, and waits for its next scan. Windows only. |
 

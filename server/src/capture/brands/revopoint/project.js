@@ -159,6 +159,36 @@ export function readProject(dir) {
   }
 }
 
+/**
+ * A global-marker project's marker frame (K27: GlobalMarkers/<id>/fuse.mkf, every marker of a mat or a part measured
+ * once), where there is one in it: its path, or null. Not yet seen in a project here; read only when it is there.
+ */
+export function globalFrameIn(dir) {
+  let ids
+  try {
+    ids = fs.readdirSync(path.join(dir, 'GlobalMarkers')).sort()
+  } catch {
+    return null
+  }
+  for (const id of ids) {
+    const file = inside(dir, `GlobalMarkers/${id}/fuse.mkf`)
+    if (file && stat(file)?.isFile()) return file
+  }
+  return null
+}
+
+/** A marker file's markers, [[x, y, z]] in mm, or null where there is none or it is not one. */
+export function markerList(file) {
+  if (!file) return null
+  try {
+    const st = fs.statSync(file)
+    if (!st.isFile() || st.size > 4 * 1024 * 1024) return null
+    return readMarkerFile(fs.readFileSync(file))
+  } catch {
+    return null
+  }
+}
+
 /** Every project in folder: { projects (newest edit first), unreadable (folders with a .revox that could not be read) }. */
 export function listProjects(folder) {
   let dirs

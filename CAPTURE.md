@@ -825,9 +825,31 @@ core.
   - **Not yet: the turntable.** Which field says a scan was made on the table
     is not known until Y5, with the scanner; the base is still found by the
     cleanup's own check (K8).
-- **Y14 · A part scanned in pieces · Both · M · P1.** Several scans of one
+- **Y14 · A part scanned in pieces · Both · M · P1 · done 3 December.** Several scans of one
   group become one pieces job, placed by their marker files or the global
   marker frame where there is one (K27), by shape where not.
+  - **A group** is what the person ticks: Revo Scan 6 keeps no groups on disk
+    (one scan to a project, a merge a project of its own). Each scan in the
+    list beside the drop has "A piece"; from two ticked, "Clean together" and
+    "Model as one part" (two to eight, of one program).
+  - **To make a part:** one pieces job (`pieces.js`), the largest scan first.
+    `capture/pieces.js` places each other scan on it by the markers both saw
+    (three at least, by the distances among them, K27's `fitDots`), else
+    through a marker frame both fit (six at least), and gives the run point
+    pairs from them; scans of one project are left as their files stand;
+    the rest are placed by shape, as any pieces job is. A cloud ticked stands
+    for its project's mesh, since the run merges pieces as meshes; a project
+    with no mesh is refused with what to do.
+  - **To clean:** one cleanup with every scan and each one's marker list
+    (renamed with it), and a global-marker frame where one is in the project,
+    aligned there by markers or shape (K27).
+  - **The brand gives** `markersOf(project)` and `frameOf(project)`, marker
+    positions only; Revopoint reads its `marker_framework.mkf` and a
+    `GlobalMarkers/<id>/fuse.mkf` (not yet seen in a project here).
+  - **Tested** in `test/revo.test.js` (placing by shared markers and by a
+    frame, left to shape without; the take's names, pairs and refusals).
+    Tried in the window on two Merge_05 scans: one cleanup made, Revo's
+    projects unchanged. Not run through the engine.
 - **Y15 · The raw scan, not only the fused one · Engineer · S · P2.**
   `raw_preview.ply` taken as the cloud to clean, for those who want this
   app's own overlap and marker handling in place of Revo's.

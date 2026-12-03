@@ -2371,5 +2371,13 @@
   "When the scan you are waiting for is ready": "기다리는 스캔이 준비되면",
   "{software} is already open: scan there, and the scan comes here.": "{software}이(가) 이미 열려 있습니다. 그곳에서 스캔하면 스캔이 여기로 옵니다.",
   "Waiting for {software}: the next scan fused there is checked against {file}.": "{software} 대기 중: 그곳에서 다음에 융합된 스캔을 {file}와(과) 대조해 검사합니다.",
-  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "{software} 대기 중: 그곳에서 다음에 융합된 스캔을 여기서 정리하고 모델링합니다."
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "{software} 대기 중: 그곳에서 다음에 융합된 스캔을 여기서 정리하고 모델링합니다.",
+  "A piece": "조각",
+  "Clean together": "함께 정리",
+  "Eight pieces at most.": "조각은 최대 8개입니다.",
+  "Model as one part": "하나의 부품으로 모델링",
+  "The pieces of one part come from one program: untick the others first.": "한 부품의 조각은 한 프로그램에서 가져옵니다. 먼저 다른 항목의 체크를 해제하세요.",
+  "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "조각으로 나눠 스캔한 부품의 스캔을 두 개 이상 체크하면 하나로 정리하거나 모델링합니다.",
+  "Untick": "체크 해제",
+  "{n} scans as the pieces of one part": "한 부품의 조각인 스캔 {n}개"
 }

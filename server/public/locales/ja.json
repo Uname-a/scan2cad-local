@@ -2371,5 +2371,13 @@
   "When the scan you are waiting for is ready": "待っているスキャンができたとき",
   "{software} is already open: scan there, and the scan comes here.": "{software} はすでに開いています。そこでスキャンすると、スキャンはここに届きます。",
   "Waiting for {software}: the next scan fused there is checked against {file}.": "{software} を待っています：そこで次に融合されたスキャンを {file} と照合します。",
-  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "{software} を待っています：そこで次に融合されたスキャンをここでクリーンアップしてモデル化します。"
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "{software} を待っています：そこで次に融合されたスキャンをここでクリーンアップしてモデル化します。",
+  "A piece": "分割の一部",
+  "Clean together": "まとめてクリーンアップ",
+  "Eight pieces at most.": "分割は最大 8 個です。",
+  "Model as one part": "1 つのパーツとしてモデル化",
+  "The pieces of one part come from one program: untick the others first.": "1 つのパーツの分割スキャンは 1 つのプログラムから取ります：先にほかのチェックを外してください。",
+  "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "分割してスキャンしたパーツのスキャンを 2 つ以上チェックすると、1 つとしてクリーンアップまたはモデル化できます。",
+  "Untick": "チェックを外す",
+  "{n} scans as the pieces of one part": "1 つのパーツの分割としての {n} 個のスキャン"
 }

@@ -2491,5 +2491,13 @@
   "When the scan you are waiting for is ready": "Gdy skan, na który czekasz, jest gotowy",
   "{software} is already open: scan there, and the scan comes here.": "{software} jest już otwarty: skanuj tam, a skan trafi tutaj.",
   "Waiting for {software}: the next scan fused there is checked against {file}.": "Oczekiwanie na {software}: następny scalony tam skan zostanie sprawdzony względem {file}.",
-  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "Oczekiwanie na {software}: następny scalony tam skan zostanie tutaj oczyszczony i zamodelowany."
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "Oczekiwanie na {software}: następny scalony tam skan zostanie tutaj oczyszczony i zamodelowany.",
+  "A piece": "Fragment",
+  "Clean together": "Oczyść razem",
+  "Eight pieces at most.": "Najwyżej osiem fragmentów.",
+  "Model as one part": "Modeluj jako jedną część",
+  "The pieces of one part come from one program: untick the others first.": "Fragmenty jednej części pochodzą z jednego programu: najpierw odznacz pozostałe.",
+  "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "Zaznacz dwa lub więcej skanów części skanowanej we fragmentach, aby oczyścić je lub zamodelować jako jeden.",
+  "Untick": "Odznacz",
+  "{n} scans as the pieces of one part": "Skany jako fragmenty jednej części: {n}"
 }

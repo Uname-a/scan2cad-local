@@ -33,6 +33,7 @@ const { ProjectWatch } = await import('../src/capture/watch.js')
 const revopoint = brandOf('revopoint')
 const { captureWords } = await import('../src/capture/words.js')
 const { writeMarkerFile } = await import('../src/cloud/markerfile.js')
+const { piecePairsByMarkers } = await import('../src/capture/pieces.js')
 
 /** A marker list as Revo Scan writes it, each marker's radius (mm) at byte 92 of its record. */
 function markerFile(n = 4, radius = 3) {
@@ -649,4 +650,103 @@ test('"Scan with …": the program started once, its next scan of the kind wante
   data = { ...data, addons: { acme: false } }
   await assert.rejects(bridge.scan('acme', {}), (e) => e.status === 403)
   assert.equal(opened.length, 1, 'started once in all')
+})
+
+// Marker positions of a made-up mat: irregular, so no two distances among them match by chance.
+const mat = (() => {
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  return Array.from({ length: 12 }, () => [rnd() * 90, rnd() * 60, rnd() * 4])
+})()
+/** A pose turning about z by a and moving by t, and a point through it. */
+const turn = (a, t) => [Math.cos(a), Math.sin(a), 0, 0, -Math.sin(a), Math.cos(a), 0, 0, 0, 0, 1, 0, t[0], t[1], t[2], 1]
+const through = (m, [x, y, z]) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]
+const near = (a, b, tol = 1e-3) => a.every((v, i) => Math.abs(v - b[i]) < tol)
+
+test('a part scanned in pieces: each placed on the first by shared markers, or a frame both fit, else left to shape', () => {
+  // The first sees the mat as it stands; the second, turned over and moved, sees the same markers in its own frame.
+  const T = turn(1.1, [40, -12, 5])
+  const inv = turn(-1.1, [0, 0, 0])
+  const back = (p) => through(inv, [p[0] - 40, p[1] + 12, p[2] - 5])
+  const first = { name: 'top.ply', project: 'a', markers: mat.slice(0, 8) }
+  const second = { name: 'under.ply', project: 'b', markers: mat.slice(2, 10).map(back) }
+  let r = piecePairsByMarkers([first, second])
+  assert.deepEqual(r.placed.map((p) => p.by), ['first', 'markers'])
+  assert.equal(r.placed[1].matched, 6)
+  const pairs = r.pairs['under.ply']
+  assert.ok(pairs.length >= 3)
+  for (const { other, mesh } of pairs) assert.ok(near(through(T, other), mesh), 'each pair: the same place on both')
+
+  // Two markers in common only, but both fit the frame measured once: placed through it.
+  const frame = mat.map((p) => through(turn(0.4, [3, 4, 0]), p))
+  const left = { name: 'left.ply', project: 'a', markers: mat.slice(0, 7) }
+  const right = { name: 'right.ply', project: 'c', markers: mat.slice(5, 12).map(back) }
+  r = piecePairsByMarkers([left, right], frame)
+  assert.deepEqual(r.placed.map((p) => p.by), ['first', 'frame'])
+  for (const { other, mesh } of r.pairs['right.ply']) assert.ok(near(through(T, other), mesh, 1e-2))
+  // Without the frame: left to shape. Of one project: placed as its file stands. No markers: shape.
+  assert.deepEqual(piecePairsByMarkers([left, right]).placed.map((p) => p.by), ['first', 'shape'])
+  assert.equal(piecePairsByMarkers([left, right]).pairs, null)
+  assert.deepEqual(piecePairsByMarkers([left, { name: 'b.ply', project: 'a', markers: null }, { name: 'c.ply', project: 'x', markers: null }]).placed.map((p) => p.by), ['first', 'project', 'shape'])
+})
+
+test('several scans taken as the pieces of one part: one job, the largest first, placed by their markers', async () => {
+  const folder = tempDir('s2c-acme-pieces-')
+  const T = turn(1.1, [40, -12, 5])
+  const inv = turn(-1.1, [0, 0, 0])
+  const back = (p) => through(inv, [p[0] - 40, p[1] + 12, p[2] - 5])
+  const project = (id, name, scans, markers) => {
+    const dir = path.join(folder, id)
+    fs.mkdirSync(dir)
+    for (const s of scans) fs.writeFileSync(path.join(dir, s.file), ply(s.points))
+    fs.writeFileSync(path.join(dir, 'acme.json'), JSON.stringify({ name, version: 2, markers, scans: scans.map((s) => ({ kind: s.kind, name: s.name, file: s.file, points: s.points })) }))
+  }
+  project('top', 'Top', [{ kind: 'mesh', name: 'Mesh', file: 'mesh.ply', points: 30 }], mat.slice(0, 8))
+  project('under', 'Under', [{ kind: 'cloud', name: 'Fused', file: 'cloud.ply', points: 9 }, { kind: 'mesh', name: 'Mesh', file: 'mesh.ply', points: 20 }], mat.slice(2, 10).map(back))
+  project('side', 'Side', [{ kind: 'cloud', name: 'Fused', file: 'cloud.ply', points: 9 }], null)
+  const brand = checkBrand({ ...acme, markersOf: (p) => JSON.parse(fs.readFileSync(path.join(p.dir, 'acme.json'), 'utf8')).markers ?? null, frameOf: () => null })
+
+  const data = { addons: { acme: true }, scanners: { acme: { watch: true, folder: '' } }, calibration: { list: [] }, cleaning: {} }
+  const settings = { get: () => data, update: () => {} }
+  const jobsDir = tempDir('s2c-acme-pieces-jobs-')
+  const made = []
+  const pairsOf = new Map()
+  const jobs = {
+    dirOf: (id) => path.join(jobsDir, id),
+    inputPath: (id, as) => (fs.mkdirSync(path.join(jobsDir, id, 'input'), { recursive: true }), path.join(jobsDir, id, 'input', as)),
+    remove: () => {},
+    start: (id) => ({ ...made.find((j) => j.id === id), status: 'queued' }),
+    summary: (j) => j,
+    setPiecePairs: (id, pairs) => pairsOf.set(id, pairs),
+  }
+  const makeJob = (body) => {
+    const job = { id: `job-${made.length + 1}`, name: body.name, purpose: body.purpose, pieces: body.pieces }
+    made.push(job)
+    return job
+  }
+  const bridge = makeScannerBridge({ settings, jobs, makeJob, brands: [brand], folders: { acme: folder }, intervalMs: 60_000 })
+  after(() => bridge.stop())
+  bridge.apply()
+  bridge.watches.get('acme').look()
+  const input = (id) => fs.readdirSync(path.join(jobsDir, id, 'input')).sort()
+
+  // To model: the cloud picked stands for its project's mesh; both mesh.ply, the second named after its project.
+  const job = await bridge.take('acme', { purpose: 'cad', pieces: [{ project: 'under', rel: 'cloud.ply' }, { project: 'top', rel: 'mesh.ply' }] })
+  assert.deepEqual([job.name, job.pieces, job.status], ['Top + Under · 2 pieces', true, 'queued'])
+  assert.deepEqual(input(job.id), ['Under mesh.ply', 'mesh.ply'])
+  const pairs = pairsOf.get(job.id)['Under mesh.ply']
+  for (const { other, mesh } of pairs) assert.ok(near(through(T, other), mesh))
+
+  // To clean: the scans as picked, in one cleanup; nothing placed here, the cleanup aligns them.
+  const c = await bridge.take('acme', { purpose: 'clean', pieces: [{ project: 'under', rel: 'cloud.ply' }, { project: 'side', rel: 'cloud.ply' }] })
+  assert.equal(c.pieces, false)
+  assert.deepEqual(input(c.id), ['Side cloud.ply', 'cloud.ply'])
+  assert.equal(pairsOf.has(c.id), false)
+
+  // Refused: a cloud with no mesh to model from, one scan, the same scan twice, a scan gone.
+  await assert.rejects(bridge.take('acme', { purpose: 'cad', pieces: [{ project: 'side', rel: 'cloud.ply' }, { project: 'top', rel: 'mesh.ply' }] }), (e) => e.status === 400 && /Side has no mesh yet/.test(e.message))
+  await assert.rejects(bridge.take('acme', { purpose: 'cad', pieces: [{ project: 'top', rel: 'mesh.ply' }] }), (e) => e.status === 400)
+  await assert.rejects(bridge.take('acme', { purpose: 'clean', pieces: [{ project: 'top', rel: 'mesh.ply' }, { project: 'top', rel: 'mesh.ply' }] }), (e) => e.status === 400 && /twice/.test(e.message))
+  await assert.rejects(bridge.take('acme', { purpose: 'clean', pieces: [{ project: 'top', rel: 'mesh.ply' }, { project: 'gone', rel: 'x.ply' }] }), (e) => e.status === 404)
+  assert.equal(made.length, 2)
 })

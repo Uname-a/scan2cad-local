@@ -7,7 +7,7 @@
 import path from 'node:path'
 import { mark } from '../../../../public/i18n.js'
 import { openFrames } from './frames.js'
-import { defaultProjectsFolder, ID, KNOWN_VERSIONS, markerSizeIn, readProject, revoxIn } from './project.js'
+import { defaultProjectsFolder, globalFrameIn, ID, KNOWN_VERSIONS, markerList, markerSizeIn, readProject, revoxIn } from './project.js'
 
 /** @type {import('../../addons.js').Brand} */
 export default {
@@ -22,8 +22,15 @@ export default {
   readProject,
   markerSize: (project) => (project.markers ? markerSizeIn(project.markers) : null),
   // To clean, the project's marker list goes in under the scan's own name, so the cleanup takes it as that scan's
-  // (cloud/markerfile.js).
-  companions: (project, scan, purpose) => (purpose === 'clean' && project.markers ? [[project.markers, `${path.basename(scan.file, path.extname(scan.file))}.mkf`]] : []),
+  // (cloud/markerfile.js); a global-marker project's frame with it, under a name of no scan's, which makes it the frame.
+  companions: (project, scan, purpose) => {
+    if (purpose !== 'clean') return []
+    const frame = globalFrameIn(project.dir)
+    return [...(project.markers ? [[project.markers, `${path.basename(scan.file, path.extname(scan.file))}.mkf`]] : []), ...(frame ? [[frame, 'global-markers.mkf']] : [])]
+  },
+  // A part scanned in pieces (CAPTURE.md Y14): the markers each scan saw, and the frame it was scanned on.
+  markersOf: (project) => markerList(project.markers),
+  frameOf: (project) => markerList(globalFrameIn(project.dir)),
   modeWords: (c, t) => (Number.isInteger(c.modeCode) ? t(mark('line type {n}'), { n: c.modeCode }) : null),
   ownWords: (c, t) => [c.own?.accuracy != null ? t(mark('accuracy {n}'), { n: c.own.accuracy }) : null, c.own?.surface != null ? t(mark('surface {n}'), { n: c.own.surface }) : null].filter(Boolean),
   openFrames,

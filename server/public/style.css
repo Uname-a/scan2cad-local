@@ -201,6 +201,9 @@ body[data-mode="clean"] .empty-cad, body:not([data-mode="clean"]) .empty-clean {
 .scan-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
 .scan-acts button { padding: 2px 8px; }
 #scanners-more { align-self: flex-start; margin-left: var(--s1); }
+/* Scans ticked as the pieces of one part (CAPTURE.md Y14). */
+.scan-pick { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: var(--fs-xs); white-space: nowrap; }
+.scan-pieces { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin: 0 var(--s1); font-size: var(--fs-s); }
 /* "Scan with …" and the waiting for its scan (CAPTURE.md Y12). */
 .scan-go { display: flex; flex-direction: column; gap: var(--s1); margin: 0 var(--s1); }
 .scan-go:empty { display: none; }

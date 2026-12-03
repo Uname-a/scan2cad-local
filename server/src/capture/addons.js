@@ -51,6 +51,10 @@ import revopoint from './brands/revopoint/index.js'
  *   of the project that go into the job with the scan, [from, as]
  * @property {(capture: object, t: Function) => string | null} modeWords  the brand's own name for its mode
  * @property {(capture: object, t: Function) => string[]} ownWords  the program's settings in capture.own, in words
+ * @property {(project: Project) => number[][] | null} [markersOf]  the markers its scan saw, [[x, y, z]] mm in the
+ *   scan's frame: optional, for a part scanned in pieces (pieces.js, CAPTURE.md Y14)
+ * @property {(project: Project) => number[][] | null} [frameOf]  the marker frame it was scanned on (a global-marker
+ *   frame), [[x, y, z]] mm: optional, the same
  * @property {Function} [openFrames]  the frames the program saved, for fusion (fuse.js): optional
  * @property {Program} [program]  the maker's program, for "Scan with …" (program.js, CAPTURE.md Y12): optional
  *
@@ -70,7 +74,7 @@ export function checkBrand(b) {
   for (const k of ['name', 'software', 'about']) if (typeof b[k] !== 'string' || !b[k]) throw new Error(`The scanner add-on "${b.id}" has no ${k}.`)
   if (!Array.isArray(b.knownVersions)) throw new Error(`The scanner add-on "${b.id}" has no knownVersions.`)
   for (const k of NEEDS) if (typeof b[k] !== 'function') throw new Error(`The scanner add-on "${b.id}" has no ${k}().`)
-  if (b.openFrames !== undefined && typeof b.openFrames !== 'function') throw new Error(`The scanner add-on "${b.id}": openFrames must be a function.`)
+  for (const k of ['openFrames', 'markersOf', 'frameOf']) if (b[k] !== undefined && typeof b[k] !== 'function') throw new Error(`The scanner add-on "${b.id}": ${k} must be a function.`)
   if (b.program !== undefined) {
     const p = b.program
     if (!p || typeof p.name !== 'string' || !/^[\w .()-]+\.exe$/i.test(p.file ?? '') || !(p.registered instanceof RegExp) || typeof p.folders !== 'function') throw new Error(`The scanner add-on "${b.id}": program needs a name, a file (an .exe's name), registered (a pattern) and folders().`)

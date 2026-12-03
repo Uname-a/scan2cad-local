@@ -2371,5 +2371,13 @@
   "When the scan you are waiting for is ready": "您等待的扫描就绪时",
   "{software} is already open: scan there, and the scan comes here.": "{software} 已经打开：在那里扫描，扫描会来到这里。",
   "Waiting for {software}: the next scan fused there is checked against {file}.": "正在等待 {software}：在那里融合的下一个扫描将与 {file} 对照检查。",
-  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "正在等待 {software}：在那里融合的下一个扫描将在这里清理并建模。"
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "正在等待 {software}：在那里融合的下一个扫描将在这里清理并建模。",
+  "A piece": "一个分块",
+  "Clean together": "一起清理",
+  "Eight pieces at most.": "最多八个分块。",
+  "Model as one part": "作为一个零件建模",
+  "The pieces of one part come from one program: untick the others first.": "一个零件的分块来自同一个程序：请先取消勾选其他的。",
+  "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "勾选分块扫描的同一零件的两个或更多扫描，可将其作为一个整体清理或建模。",
+  "Untick": "取消勾选",
+  "{n} scans as the pieces of one part": "{n} 个扫描作为一个零件的分块"
 }

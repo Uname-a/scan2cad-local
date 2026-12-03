@@ -2451,5 +2451,13 @@
   "When the scan you are waiting for is ready": "Quando la scansione che attendi è pronta",
   "{software} is already open: scan there, and the scan comes here.": "{software} è già aperto: scansiona lì e la scansione arriva qui.",
   "Waiting for {software}: the next scan fused there is checked against {file}.": "In attesa di {software}: la prossima scansione fusa lì viene controllata rispetto a {file}.",
-  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "In attesa di {software}: la prossima scansione fusa lì viene pulita e modellata qui."
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "In attesa di {software}: la prossima scansione fusa lì viene pulita e modellata qui.",
+  "A piece": "Un pezzo",
+  "Clean together": "Pulisci insieme",
+  "Eight pieces at most.": "Al massimo otto pezzi.",
+  "Model as one part": "Modella come un unico pezzo",
+  "The pieces of one part come from one program: untick the others first.": "I pezzi di un unico oggetto vengono da un solo programma: togli prima la spunta agli altri.",
+  "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "Spunta due o più scansioni di un oggetto scansionato a pezzi per pulirle o modellarle come una sola.",
+  "Untick": "Togli le spunte",
+  "{n} scans as the pieces of one part": "{n} scansioni come pezzi di un unico oggetto"
 }

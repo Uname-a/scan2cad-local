@@ -31,7 +31,8 @@
 //
 //   GET  /api/scanners                            { addons: [each brand's status], scans: [the enabled brands' scans] }
 //   GET  /api/scanners/<brand>/preview/<project>  the project's picture
-//   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job
+//   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job;
+//                                                  { pieces: [{ project, rel }], ... }: several scans of one part (Y14)
 //   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
 //
@@ -42,6 +43,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { checkRoom } from '../disk.js'
 import { BRANDS } from './addons.js'
+import { piecePairsByMarkers } from './pieces.js'
 import { findProgram, isRunning, openProgram } from './program.js'
 import { ProjectWatch } from './watch.js'
 
@@ -207,27 +209,36 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
    */
   async function take(brand, body, { cleanFirst = false } = {}) {
     if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
+    if (Array.isArray(body.pieces)) return takePieces(brand, body)
     const found = watches.get(brand.id).find(body.project, body.rel)
     if (!found) throw Object.assign(new Error(`That scan is no longer in ${brand.software}'s projects.`), { status: 404 })
     const { project, scan } = found
     const name = `${project.name} · ${scan.name}`
     const cal = forScanner(brand, project.scanner, body)
-    const capture = {
-      from: brand.id,
-      software: brand.software,
-      version: project.version || null,
-      kind: scan.kind,
-      spacing: scan.kind === 'cloud' ? scan.spacing : null,
-      edge: scan.kind === 'mesh' ? scan.spacing : null,
-      ...project.settings,
-      markers: Boolean(project.markers),
-      markerMm: brand.markerSize(project),
-      calibration: cal.how,
-    }
-    const job = makeJob({ ...body, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture, cleanFirst: cleanFirst === true })
-    const files = [[scan.file, path.basename(scan.file)], ...brand.companions(project, scan, job.purpose)]
+    const job = makeJob({ ...body, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: captureOf(brand, project, scan, cal), cleanFirst: cleanFirst === true })
+    await copyIn(brand, job, [[scan.file, path.basename(scan.file)], ...brand.companions(project, scan, job.purpose)], 'the scan')
+    log(`${brand.software}: ${name} taken into job ${job.id}${job.purpose ? ` (${job.purpose})` : ''}`)
+    return body.start === false ? job : jobs.start(job.id)
+  }
+
+  /** What a job keeps of the scan it was taken from (capture.js keptCapture does the checking). */
+  const captureOf = (brand, project, scan, cal) => ({
+    from: brand.id,
+    software: brand.software,
+    version: project.version || null,
+    kind: scan.kind,
+    spacing: scan.kind === 'cloud' ? scan.spacing : null,
+    edge: scan.kind === 'mesh' ? scan.spacing : null,
+    ...project.settings,
+    markers: Boolean(project.markers),
+    markerMm: brand.markerSize(project),
+    calibration: cal.how,
+  })
+
+  /** Files copied into a draft job, [from, as]; the draft taken away again where they cannot be. */
+  async function copyIn(brand, job, files, what) {
     try {
-      checkRoom(jobs.dirOf(job.id), files.reduce((s, [f]) => s + fs.statSync(f).size, 0), { what: 'a copy of the scan' })
+      checkRoom(jobs.dirOf(job.id), files.reduce((s, [f]) => s + fs.statSync(f).size, 0), { what: `a copy of ${what}` })
       for (const [f, as] of files) await fs.promises.copyFile(f, jobs.inputPath(job.id, as))
     } catch (err) {
       try {
@@ -235,9 +246,79 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       } catch {
         /* the draft's folder stays; nothing runs */
       }
-      throw Object.assign(new Error(err.code === 'disk-full' ? err.message : `The scan could not be copied from ${brand.software}'s project: ${err.message}`), { status: err.code === 'disk-full' ? 507 : 500 })
+      throw Object.assign(new Error(err.code === 'disk-full' ? err.message : `${what === 'the scan' ? 'The scan' : 'The scans'} could not be copied from ${brand.software}'s project: ${err.message}`), { status: err.code === 'disk-full' ? 507 : 500 })
     }
-    log(`${brand.software}: ${name} taken into job ${job.id}${job.purpose ? ` (${job.purpose})` : ''}`)
+  }
+
+  /**
+   * Several scans of one part made into one job (CAPTURE.md Y14), body.pieces: [{ project, rel }], two to eight. To
+   * clean, all of them in one cleanup with each one's markers (and a marker frame), to be aligned there (K27). To make a
+   * part, a pieces job (pieces.js): merged before it is modelled, each placed on the largest by the markers they share
+   * or the frame both fit, by shape where neither (capture/pieces.js); a cloud as its project's mesh, since pieces are
+   * merged as meshes. The calibration and capture are the largest's.
+   */
+  async function takePieces(brand, body) {
+    const list = body.pieces
+    if (list.length < 2 || list.length > 8) throw Object.assign(new Error('Two to eight scans to take as the pieces of one part.'), { status: 400 })
+    const watch = watches.get(brand.id)
+    const got = list.map((x) => watch.find(x?.project, x?.rel))
+    if (got.some((g) => !g)) throw Object.assign(new Error(`One of those scans is no longer in ${brand.software}'s projects.`), { status: 404 })
+    const clean = body.purpose === 'clean'
+    // To make a part, pieces are merged as meshes: a cloud stands for its project's mesh, the same scan in the same frame.
+    if (!clean) {
+      for (const [i, g] of got.entries()) {
+        if (g.scan.kind !== 'cloud') continue
+        const mesh = g.project.scans.find((x) => x.kind === 'mesh')
+        if (!mesh) throw Object.assign(new Error(`${g.project.name} has no mesh yet: make one in ${brand.software}, or clean the scans together first (the cleanup places clouds by their markers).`), { status: 400 })
+        got[i] = { ...g, scan: mesh }
+      }
+    }
+    const keys = new Set(got.map((g) => `${g.project.id}/${g.scan.rel}`))
+    if (keys.size < got.length) throw Object.assign(new Error('The same scan was given twice.'), { status: 400 })
+    // The largest first: the one the run opens and places the others on (pieces.js piecesOf).
+    got.sort((a, b) => b.scan.bytes - a.scan.bytes)
+    // Each under a name of its own, the stem told apart: the run tells pieces by it.
+    const stems = new Set()
+    const named = got.map((g) => {
+      const base = path.basename(g.scan.file)
+      let as = base
+      for (let i = 2; stems.has(path.parse(as).name.toLowerCase()); i++) as = `${g.project.name.replace(/[^\w .()-]/g, '_').slice(0, 40)}${i > 2 ? ` ${i - 1}` : ''} ${base}`
+      stems.add(path.parse(as).name.toLowerCase())
+      return { ...g, as }
+    })
+    const first = named[0]
+    const projects = [...new Set(named.map((g) => g.project.name))]
+    const name = `${projects.slice(0, 3).join(' + ')}${projects.length > 3 ? ' …' : ''} · ${named.length} pieces`
+    const cal = forScanner(brand, first.project.scanner, body)
+    const job = makeJob({ ...body, pieces: !clean, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: captureOf(brand, first.project, first.scan, cal) })
+    // A companion named after its scan's file is renamed with it; the others (a frame) go once.
+    const files = []
+    const given = new Set()
+    for (const g of named) {
+      const stem = path.parse(path.basename(g.scan.file)).name
+      files.push([g.scan.file, g.as])
+      for (const [f, as] of clean ? brand.companions(g.project, g.scan, 'clean') : []) {
+        const own = as.startsWith(stem) ? `${path.parse(g.as).name}${as.slice(stem.length)}` : as
+        if (!given.has(own.toLowerCase())) files.push([f, own])
+        given.add(own.toLowerCase())
+      }
+    }
+    await copyIn(brand, job, files, 'the scans')
+    if (!clean) {
+      const read = (fn, project) => {
+        try {
+          return fn?.(project) ?? null
+        } catch {
+          return null
+        }
+      }
+      const frame = named.map((g) => read(brand.frameOf, g.project)).find((f) => f?.length >= 3) ?? null
+      const { pairs, placed } = piecePairsByMarkers(named.map((g) => ({ name: g.as, project: g.project.id, markers: read(brand.markersOf, g.project) })), frame)
+      if (pairs) jobs.setPiecePairs(job.id, pairs)
+      const how = { first: 'the one the others are placed on', project: 'in the same project, placed as its file stands', markers: 'placed by its markers', frame: 'placed by the marker frame', shape: 'to be placed by shape' }
+      for (const p of placed) log(`${brand.software}: ${p.name}: ${how[p.by]}${p.matched ? ` (${p.matched} markers, ${p.rms} mm RMS)` : ''}`)
+    }
+    log(`${brand.software}: ${named.length} scans taken into job ${job.id} as the pieces of one part${job.purpose ? ` (${job.purpose})` : ''}`)
     return body.start === false ? job : jobs.start(job.id)
   }
 

@@ -30,6 +30,9 @@ const MANY = 12
 let scans = []
 let addons = []
 let all = false
+/** Scans ticked as the pieces of one part (Y14): key → the scan, all of one add-on. */
+const picked = new Map()
+const keyOf = (s) => `${s.addon}/${s.project.id}/${s.rel}`
 /** The STEP picked at a whole press to check against a part (Y41): { addon, file }, until its scan lands. */
 let heldStep = null
 
@@ -104,13 +107,24 @@ export function renderScans() {
           <button type="button" class="small" data-scan="clean" data-i="${i}">${esc(t('Clean it'))}</button>
           <button type="button" class="small" data-scan="model" data-i="${i}">${esc(t('Model it'))}</button>
           <button type="button" class="small ghost" data-scan="inspect" data-i="${i}">${esc(t('Inspect it'))}</button>
+          <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one.'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
       </li>`
     })
     .join('')
+  renderPieces()
   const more = $('#scanners-more')
   more.hidden = scans.length <= FEW
   more.textContent = all ? t('Show fewer') : t('Show all ({n})', { n: Math.min(scans.length, MANY) })
+}
+
+/** The scans ticked, kept to those still listed; the bar shown from two. */
+function renderPieces() {
+  const listed = new Set(scans.map(keyOf))
+  for (const k of [...picked.keys()]) if (!listed.has(k)) picked.delete(k)
+  const bar = $('#scanners-pieces')
+  bar.hidden = picked.size < 2
+  if (!bar.hidden) $('#scanners-pieces-n').textContent = t('{n} scans as the pieces of one part', { n: picked.size })
 }
 
 /** The details the next scan dropped would have, for a scan taken from a scanner's program. */
@@ -166,6 +180,50 @@ async function inspectWith(s, file) {
     if (job) await api(`/api/jobs/${job.id}?forever`, { method: 'DELETE' }).catch(() => {})
     await refresh()
     fail(err)
+  }
+}
+
+$('#scanners-list').onchange = (e) => {
+  const box = e.target.closest('input[data-pick]')
+  const s = box && scans.slice(0, all ? MANY : FEW)[Number(box.dataset.pick)]
+  if (!s) return
+  // The pieces of one part come from one program.
+  if (box.checked && [...picked.values()].some((x) => x.addon !== s.addon)) {
+    box.checked = false
+    return notify(t('The pieces of one part come from one program: untick the others first.'), { bad: true })
+  }
+  if (box.checked && picked.size >= 8) {
+    box.checked = false
+    return notify(t('Eight pieces at most.'), { bad: true })
+  }
+  if (box.checked) picked.set(keyOf(s), s)
+  else picked.delete(keyOf(s))
+  renderPieces()
+}
+
+$('#scanners-pieces').onclick = async (e) => {
+  const b = e.target.closest('button[data-pieces]')
+  if (!b) return
+  if (b.dataset.pieces === 'none') {
+    picked.clear()
+    return renderScans()
+  }
+  const list = [...picked.values()]
+  if (list.length < 2) return
+  if (!state.settings?.engine?.consent) return notify(t('Start the engine first, then take the scan from {software}.', { software: list[0].software }), { bad: true })
+  const cad = purposeNow() === 'clean' ? $('#next-purpose').value : purposeNow()
+  const purpose = b.dataset.pieces === 'clean' ? 'clean' : cad === 'inspect' ? 'cad' : cad
+  b.disabled = true
+  try {
+    const job = await api(`/api/scanners/${encodeURIComponent(list[0].addon)}/take`, { method: 'POST', body: JSON.stringify({ ...details(purpose), pieces: list.map((s) => ({ project: s.project.id, rel: s.rel })), start: true }) })
+    picked.clear()
+    renderScans()
+    await refresh()
+    select(job.id)
+  } catch (err) {
+    fail(err)
+  } finally {
+    b.disabled = false
   }
 }
 

@@ -518,7 +518,25 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     any point. Their first run with this change failed at the end: the
     Standard preset's repair found nothing left to mend and made no edited
     copy, and the mesh was written from the edited copy all the same. Now a
-    mesh no step changed is written as made (`meshing.js`). The grid's surface had edges four
+    mesh no step changed is written as made (`meshing.js`).
+  - **Quick's grid made finer (2 December).** The two furthest from
+    ±0.1 mm at Quick did much better at Fine, and the cell, not the time
+    closing, was what held them back. Closed, the share of the points within
+    ±0.1 mm at 8e6 cells (Quick until then), 1.5e7 and 3e7 (Fine):
+
+    | Scan | 8e6 | 1.5e7 | 3e7 |
+    |---|---|---|---|
+    | e529f51d | 80.1 % | 87.7 % | 92.5 % |
+    | Cap (12a751e2) | 91.1 % | 96.0 % | 98.0 % |
+    | 63920be9 | 88.1 % | 93.1 % | 96.7 % |
+    | Closing (all three) | 4–14 s | 7–21 s | 8–29 s |
+
+    A coarse cell also fills a thin shell solid: of the cap's mesh, 29 % lay
+    over 1 mm from any point at 8e6, 16 % at 1.5e7, 5 % at 3e7. Quick is now
+    1.5e7 cells (about 180 MB while it is drawn; Fine 360 MB, kept). In the
+    app the cap at Quick: closed, no faults, 644,624 triangles, 96.0 %; its
+    mesh took 75 s where it took about 35, the job 125 s against 65, most of
+    it Mesh Doctor on twice the triangles. The grid's surface had edges four
     triangles share where two sides of a thin wall meet in one cell (1,758
     on Merge_05 at Fine), which Mesh Doctor could mend only by cutting holes:
     now each is paired round the edge and its corners given a copy for each

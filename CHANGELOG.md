@@ -37,7 +37,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   wrap rounded to the size of its ball: on a part scanned from both sides,
   95.4 % of the points within ±0.1 mm at Fine (Revo Scan's own mesh:
   95.6 %), where the wrap had 85 %; on a ring scanned from one side, 100 %
-  where the wrap had 79.5 % and bridged its inner groove. Fine quality now
+  where the wrap had 79.5 % and bridged its inner groove. Quick quality
+  meshes on a grid twice as fine as before: on Revo scans 5 to 8 points
+  more within ±0.1 mm, and a thin shell no longer filled solid, for about
+  twice the meshing time. Fine quality now
   makes a finer mesh than Quick, open or closed (it made the same), and the
   mesh no longer has edges three or four triangles share where two sides of
   a thin wall meet: Quick's open mesh had over a thousand such faults. The

@@ -35,6 +35,10 @@ Nothing here is built yet; it is the list, the order and the questions.
 - **A gate before the large spend.** Phase 0 is about a week with the
   scanner plugged in, ending in a written go or no-go for routes 2 and 3 on
   measured facts, with a lawyer's read in hand.
+- **The graphics card does the heavy work**, on any maker's card, not only
+  NVIDIA's as with Revo Scan's laser modes: finding the laser lines,
+  placing the markers, fusing the frames, drawing the growing cloud. Every
+  step has a slower twin on the processor, so no card is ever required.
 - **All three connections**: cable, the scanner's own hotspot (Host), and
   the scanner as a device on your network (Client). The bridge has them
   from the first day, since Revo Scan makes the connection. Route 3 builds
@@ -78,6 +82,8 @@ Nothing here is built yet; it is the list, the order and the questions.
   Metro detail comes from the Revo Metro manual.
 - The sizes are guesses for work nobody has published doing: reading a
   34-line laser cross in two cameras to a few hundredths of a millimetre.
+- There is one graphics card to try on here, an RTX 5070 Ti with 16 GB.
+  What a client's smaller card manages is an estimate until one is tried.
 - Nothing here is legal advice. Where the law matters it is a decision for
   you with a lawyer (decision 1).
 
@@ -127,6 +133,7 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 | Scan to part | The pipeline, with or without an AI model | `pipeline.js`, `agent.js` |
 | Inspection | A STEP beside the scan: fitted, coloured by deviation, pass or fail, a PDF | `inspect.js`, `inspection.js` (B3) |
 | Measuring | Fits, constructions, dimensions, form and orientation tolerances, 3-2-1 alignment, sections, wall thickness | Banana Scan |
+| The graphics card known | Each card's maker, name and memory, free memory, and "GPU, CPU or Auto" for local models | `hardware.js`, `localModels.js` |
 | A helper program in the installer | llama-server, pinned by hash, started by the app | `scripts/fetch-llama.mjs`, `desktop/main.cjs` |
 
 ## What is missing
@@ -139,7 +146,9 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 4. A connection to the scanner, on any of the three ways, and its settings.
 5. A live view while scanning, and the scanner's buttons, turntable and
    calibration.
-6. Of Revo Measure: four tolerance checks, slots, RPS and local alignment,
+6. Any use of the graphics card for the app's own sums: today it draws the
+   view and runs a local AI model, and every cloud step is on the processor.
+7. Of Revo Measure: four tolerance checks, slots, RPS and local alignment,
    deviation labels, a few report formats, and measuring plans that run on
    every new scan.
 
@@ -151,6 +160,7 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 | What the app reads | `.revox`, PLY, `.mkf`: plain or already read | `frames.dataset` and `param/`: Revopoint's own containers | The scanner's cameras and control channel |
 | What you get | Scan, then clean, mesh, model and inspect with no export and one click | Your own point distance, frames dropped, sureness per point, a second opinion on Revo's fusion | One program. Linux. Live advice while scanning |
 | USB, Host, Client | All three, at once | All three | Each built here |
+| Graphics card | Not needed | Speeds the fusion | Needed for the full 90 frames a second |
 | Depends on | Nothing | Phase 0 (Y6), decision 1 | Phase 0, decisions 1 and 2 |
 | Size | About two weeks | About a month, if the file is readable | Months; see phase 3 |
 | Can it break | A Revo Scan update can move a file | An update can change the frames file | A firmware update can change the device |
@@ -180,15 +190,59 @@ taken apart here.
 - **Route 3's device work runs in a helper program**, not in the service:
   two cameras at up to 90 frames a second do not belong in Node. It ships
   in the installer the way llama-server does, pinned, and talks to the
-  service on a local pipe. Whether the line finding runs there on the
-  graphics card or in the engine window is settled in phase 0 by measuring
-  it.
+  service on a local pipe. It does its sums on the graphics card (next
+  section).
 - **Other scanners later.** The device interface names nothing of
   Revopoint's. A Creality or an Einstar would be another carrier; none is
   in this plan.
 
 My own design choices here, not yours: a helper program for the device, the
 `recorded` carrier, and scans arriving as cleanup jobs.
+
+## The graphics card
+
+Your instruction of 2 December: plan on GPU acceleration. So the card is
+not an afterthought to be fitted later; each heavy step below is designed
+for it from the start.
+
+| Work | On the card | Stays on the processor |
+|---|---|---|
+| Laser lines found in both pictures (Y28) | All of it: 2 pictures × up to 90 a second | |
+| Lines matched, points worked out (Y29) | The matching and a first position | The last step to millimetres, in double precision |
+| Markers found and placed (Y30) | Finding the dots in the pictures | Placing the frame, solving the markers together |
+| Frames fused, live and afterwards (Y19, Y31) | Binning points into cells, averaging, the count and scatter per cell | Writing the cloud |
+| Full-field patterns read (Y32) | All of it | |
+| The cloud drawn while it grows (Y31) | All of it, as now | |
+| Cleanup's slow steps (Y57) | Neighbour searches, normals, the fit of scan onto scan | The list of steps, the files |
+| A local AI model | As now | As now |
+
+- **Any maker's card.** The sums are written once, as WebGPU compute
+  programs (WGSL), and run on NVIDIA, AMD and Intel cards, on Windows and
+  Linux, through the system's own graphics layer. Nothing of NVIDIA's is
+  shipped: Revo Scan carries about 2 GB of CUDA libraries and uses no
+  other maker's card for laser scanning.
+- **Two places run them.** The device helper, next to the cameras, so a
+  frame goes from the cable to the card without passing through the
+  window; and the service's hidden window for work on saved frames and
+  clouds. The same programs in both.
+- **A twin on the processor for every step**, giving the same answer
+  within a stated tolerance. It is what the tests run, what a computer
+  with no usable card falls back to (slower, at a lower frame rate, said
+  plainly), and what proves the card's result.
+- **Precision.** A card works in single precision, good to about seven
+  digits. Positions are kept relative to the frame and the cell, never as
+  large coordinates, and the last step to millimetres is done in double
+  precision. Y54 measures what that costs and what is lost; the bar is
+  that card and processor agree to 0.001 mm.
+- **Memory shared with a local AI model.** Scanning and a local model both
+  want the card. `hardware.js` already plans a model by the free memory;
+  the same reading sets what scanning may take, and a model is not loaded
+  while a live scan runs (Y56).
+- **"GPU, CPU or Auto"**, the setting local models already have, covers the
+  scanning sums too, with the card named and its use shown.
+
+My own design choices here: WebGPU over CUDA, and a processor twin for
+every step. Decision 8 asks you about the first.
 
 ## The items
 
@@ -201,7 +255,8 @@ Banana Scan pull request first) and priority.
 
 About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
 There is no Y1: a letter to Revopoint was taken out on 2 December, and the
-other items keep their numbers.
+other items keep their numbers. Y54 to Y57 were added the same day, with
+the graphics card.
 
 - **Y2 · A lawyer's read · You · S · P1.** Three questions: reading your own
   projects' frames file; watching what your own scanner and Revo Scan say
@@ -240,9 +295,16 @@ other items keep their numbers.
 - **Y9 · The lists checked against the programs · Engineer · S · P2.** Revo
   Scan 6.4.5 and Revo Measure Basic walked through with the scanner on, and
   both parity tables below corrected row by row.
+- **Y54 · The card measured · Engineer · M · P1.** A trial of the line
+  finding on Y4's sample frames, on this computer's card: pictures a second
+  in the helper and in the hidden window, what it costs to bring a frame
+  from the camera to the card, how far single precision strays from
+  double, and whether the hidden window gets the card at all on Windows
+  and on Linux. It settles where each step runs and whether 90 frames a
+  second is in reach.
 - **Y10 · Go or no-go · Both · S · P1.** One page: what the scanner gives,
-  what the lawyer said, what routes 2 and 3 would cost now
-  that it is known, and a recommendation.
+  what the card manages, what the lawyer said, what routes 2 and 3 would
+  cost now that it is known, and a recommendation.
 
 ### Phase 1 · The bridge
 
@@ -284,10 +346,15 @@ Only if Y6 says the file is readable and decision 1 allows it.
 - **Y18 · The frames reader · Engineer · M · P1.** Frames, poses, markers
   and calibration out of a project, from a copy or a read-only snapshot, in
   pieces so a 560 MB scan needs no 560 MB of memory.
+- **Y55 · The sums on the card · Engineer · M · P1.** One layer in
+  `server/src/capture/gpu/`: the compute programs, a processor twin beside
+  each, the card chosen through `hardware.js`, "GPU, CPU or Auto", and a
+  test that holds the two to the same answer. Built here because fusion is
+  its first user; route 3 runs the same programs in the helper.
 - **Y19 · Fusion at any point distance · Both · L · P1.** The frames placed
-  by their poses and fused at the distance asked, 0.05 mm upward, into the
-  cleanup's cloud. Each point keeps how many frames saw it, from what
-  angle, and how far they disagreed.
+  by their poses and fused on the card at the distance asked, 0.05 mm
+  upward, into the cleanup's cloud. Each point keeps how many frames saw
+  it, from what angle, and how far they disagreed.
 - **Y20 · Sureness shown and used · Both · M · P1.** The cloud coloured by
   that disagreement; the scan check and the inspection report say where the
   scan itself is unsure, in mm, instead of treating every point alike. The
@@ -316,6 +383,10 @@ laser cross scan on markers over the cable (Y23 to Y31).
   or by a typed address. The network's name, password, region and mode set
   from the app. A warning in Host that the PC has no internet meanwhile;
   frame rate and lost frames shown, since Wi-Fi drops them.
+- **Y56 · The card shared · Both · S · P1.** What a live scan may take of
+  the card's memory, read from what is free; a local AI model held back
+  while scanning and loaded again after; a plain word when the card is too
+  small and the processor takes over.
 - **Y25 · If the scanner asks who is calling · Engineer · S · P1.** Revo
   Scan's licence says the program verifies the scanner. If the scanner in
   turn needs an answer from Revopoint's program before it works, the app
@@ -333,7 +404,7 @@ laser cross scan on markers over the cable (Y23 to Y31).
   or fail in mm. Recalibrating (two cameras, light planes) stays in Revo
   Scan until Y38.
 - **Y28 · Laser lines found · Engineer · L · P1.** Each line's centre in
-  each camera to a fraction of a pixel, on the graphics card, at the
+  each camera to a fraction of a pixel, on the graphics card (Y55), at the
   scanner's full rate, on shiny and dark surfaces alike.
 - **Y29 · Lines matched and measured · Engineer · XL · P1.** Which line in
   the left picture is which in the right: 34 crossing, 15 parallel, or one;
@@ -390,6 +461,11 @@ laser cross scan on markers over the cable (Y23 to Y31).
   has not been seen", "this face reads noisy: shiny? try the spray", "these
   holes are deeper than the cross lines reach: single line". B5's advice,
   moved to where it can still be acted on.
+- **Y57 · The cleanup on the card · Engineer · L · P2.** The cleanup's
+  slowest steps moved onto Y55's layer where measuring shows a gain:
+  neighbour searches (strays, overlap, smoothing), normals, and the fit of
+  one scan onto another. Each keeps its processor twin and its figures in
+  `CLEANUP.md` must not move.
 - **Y43 · For an outside agent · Agent · S · P3.** `scan2cad_scans` and
   `scan2cad_scan` beside the other MCP tools: list what the scanner has
   made, start a turntable scan and wait for it. Forum users ask for this
@@ -463,6 +539,7 @@ Revo Scan does it and the bridge inherits it.
 | Real-time fusion on global markers | Revo | Y31 |
 | Base removal while scanning | Revo | Y36 |
 | Scanner buttons | Revo | Y34 |
+| Graphics card: NVIDIA only for laser modes; CPU or GPU compute mode | Revo | Any maker's card, Y55, Y56 |
 | Templates | Revo; carried by Y13 | Y39 |
 | Key frames edit, raw data edit | Revo | Y21 (route 2) |
 | Fusion: point distance, fast or high quality | Revo | Y19 (route 2) |
@@ -474,8 +551,8 @@ Revo Scan does it and the bridge inherits it.
 
 **Beyond it**: a scan taken over with no export; sureness per point (Y20);
 measuring plans run on every scan (Y49); advice while scanning (Y42);
-frames dropped and fused again as steps (Y21); Linux (route 3); an agent
-that can start a scan (Y43).
+frames dropped and fused again as steps (Y21); laser scanning on AMD and
+Intel cards (Y55); Linux (route 3); an agent that can start a scan (Y43).
 
 ## Parity with Revo Measure 2026.0.3
 
@@ -545,6 +622,10 @@ that can start a scan (Y43).
 - **Against Revo Scan on the same frames.** Route 2 fuses exactly what Revo
   Scan fused, so the two clouds can be laid over each other; route 3 scans
   the same part on the same markers. The bar is decision 3.
+- **Card against processor.** The tests run the processor twins, so they
+  need no card and stay as light as now. One further test, run on a
+  computer with a card, holds each card step to its twin within 0.001 mm;
+  it is run before any release that touches Y55's layer.
 - **The reference bench must not score lower** for parts that came through
   any of this than for the same scan dropped as a file.
 - Tests one file at a time and light on the processor, as now.
@@ -555,8 +636,9 @@ that can start a scan (Y43).
    (phase 1). Phase 5 can start the same day; it shares nothing with the
    rest.
 2. **Y10**, the go or no-go.
-3. **Phase 2** if the frames file is readable. It also gives route 3 its
-   test data and its yardstick, so it comes first even if route 3 is a go.
+3. **Phase 2** if the frames file is readable, beginning with the card's
+   layer (Y55). It also gives route 3 its test data and its yardstick, so
+   it comes first even if route 3 is a go.
 4. **Phase 3**, cable first, the laser cross first, then Wi-Fi, then the
    other modes.
 5. **Phase 4** alongside: Y41 as soon as the bridge works.
@@ -581,6 +663,11 @@ that can start a scan (Y43).
 6. **Linux.** Route 3 is the only way to scan on Linux. Is that worth
    carrying from the start (Y23 on both), or Windows first?
 7. **The name.** "Scan" is used here for the new place in the window.
+8. **Which cards.** Proposed: any maker's, through WebGPU, with the
+   processor as the fallback. The other way is NVIDIA's CUDA: likely
+   faster on NVIDIA cards, nothing at all on AMD or Intel, and about 2 GB
+   more in the installer. I would go to CUDA only if Y54 shows 90 frames a
+   second cannot be had without it.
 
 ## Sources
 

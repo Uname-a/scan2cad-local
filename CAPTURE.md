@@ -291,10 +291,13 @@ for the card from the start.
   50 series needs a recent CUDA, and recent CUDA has dropped the oldest
   cards, so there is a floor to choose.
 - **A twin on the processor for every step**, giving the same answer
-  within a stated tolerance. The helper built without CUDA is the twin. It
-  is what the tests run, what a computer with no NVIDIA card falls back to
-  (slower, at a lower frame rate, said plainly), and what proves the
-  card's result.
+  within a stated tolerance. It is what the tests run, what a computer
+  with no NVIDIA card falls back to (slower, at a lower frame rate, said
+  plainly), and what proves the card's result. Changed 3 December, my
+  choice: for work on saved frames the twin is the service's own code
+  (fusion's is `Cells` in `fuse.js`), not the helper built without CUDA,
+  so the tests run anywhere with nothing built. Route 3's live work, too
+  heavy for the service, may still put its twin in the helper.
 - **Precision.** CUDA has double precision on the card, so nothing is
   given up: pictures are worked in single precision where a fraction of a
   pixel is all that is wanted, and positions in millimetres in double. The
@@ -825,6 +828,19 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   the cameras to the same program. It is built by a script on Windows and
   Linux and pinned by its hash, as llama-server is, and what it adds to the
   installer's size is stated.
+  - **Begun 3 December**, for fusion: the helper
+    `native/capture-helper/s2c-capture.cu`, our own CUDA (a hash table of
+    cells on the card, sums in double, the table grown as it fills, the
+    cells sorted on the way home). It is built by
+    `scripts/build-capture-helper.mjs` for Turing to Blackwell cards, with
+    the CUDA runtime linked in, so only the driver is needed: 1.1 MB.
+    `server/src/capture/compute.js` streams it the frames and chooses GPU,
+    CPU or Auto (the card asked of the helper itself, not `hardware.js`).
+    `test/compute.test.js` holds it to the processor: the same cells and
+    frame counts, sums to 1e-9, clouds to 0.001 mm.
+  - **Not yet:** the setting in the window, the helper in the installer
+    and pinned by its hash, the Linux build (written, untried), and what
+    a live scan may take of the card (Y56).
 - **Y19 · Fusion at any point distance · Both · L · P1.** The frames placed by
   their poses and fused on the card at the distance asked, 0.05 mm upward,
   into the cleanup's cloud. Each point keeps how many frames saw it, from what
@@ -833,6 +849,25 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   disagree by tenths of a millimetre, the frames are first placed on each
   other (Y63, Y64), and the result is held to Revo Scan's cloud of the same
   frames.
+  - **Built 3 December**, on the processor first, then on the card, as you
+    asked: `server/src/capture/fuse.js`. Each point a cell's weighted mean,
+    with how many frames saw it, their angle to it and the scatter along
+    its normal; the cleanup's cloud file now keeps those three. A distance
+    too fine for the memory is refused before it runs out. Tested on
+    made-up frames (`test/fuse.test.js`) and tried on the four real copies
+    with `scripts/capture-fuse.mjs`.
+  - **Against Revo Scan's own cloud**, at its own distance: every one of
+    its points has one of ours near. Ours seen by four frames or more lie
+    0.012 to 0.013 mm from its surface (laser) and 0.032 mm (full-field);
+    seen by one frame, 0.06 and 0.13 mm. The half-size depth mode is
+    0.26 mm off and says why, until Y63 and Y64.
+  - **What 0.05 mm gives:** only what the frames hold. The laser copy's
+    points are sparser than 0.05 mm, so there each cell holds one point
+    and nothing is averaged.
+  - **Speed:** about 4 s for 2 million points on either; the card bins
+    in 0.4 s, but the processor's binning is barely slower, and the
+    normals, on the processor either way, are most of the time.
+  - **Not yet in the window**: it arrives with the bridge (Y11 to Y17).
 - **Y20 · Sureness shown and used · Both · M · P1.** The cloud coloured by
   that disagreement; the scan check and the inspection report say where the
   scan itself is unsure, in mm, instead of treating every point alike. The

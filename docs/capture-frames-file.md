@@ -8,8 +8,8 @@ read; every file opened was a copy in a scratch folder. Nothing of Revopoint's
 programs was opened.
 
 The probe that reads it and makes the test below is
-`scripts/capture-frames-probe.mjs`. It is not shipped; Y18's reader is to be
-written from this page.
+`scripts/capture-frames-probe.mjs`. It is not shipped. Y18's reader, written
+from this page, is `server/src/capture/frames.js` (3 December).
 
 ## The answer
 

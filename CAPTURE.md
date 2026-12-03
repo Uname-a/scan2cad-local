@@ -787,9 +787,27 @@ the exception: they drive the turntable, not the scanner, and wait on Y100.
 Y6 found the file readable on 2 December, and decision 1 allows it.
 What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
 
-- **Y18 · The frames reader · Engineer · M · P1.** Frames, poses, markers
-  and calibration out of a project, from a copy or a read-only snapshot, in
-  pieces so a 560 MB scan needs no 560 MB of memory.
+- **Y18 · The frames reader · Engineer · M · P1 · done 3 December.** Frames,
+  poses, markers and calibration out of a project, from a copy or a read-only
+  snapshot, in pieces so a 560 MB scan needs no 560 MB of memory.
+  - **Built** in `server/src/capture/frames.js`, with no new package: Node's
+    own SQLite (`node:sqlite`, in Electron 45's Node 24). `openFrames` checks
+    the disk first (`checkRoom`), copies the frames file into a work folder,
+    sets its header back and opens the copy read-only. One frame is read at
+    a time; `close()` deletes the copy. It gives the camera from `Pl.bin`,
+    each frame's pose, laser points with weights or depth turned into points
+    (full and half size), the frame's markers and the global markers.
+  - **Refuses plainly**, with the code `frames-unreadable`: another header, a
+    file version other than 2, a missing frames file, a blob cut short, a
+    count that does not match its length, a camera file of the wrong size.
+  - **Tested** in `server/test/frames.test.js` on made-up projects: a plane
+    put into depth and laser frames through three poses comes back within
+    0.012 mm; the project folder is unchanged and the work folder empty
+    after; a full disk is said before anything is copied.
+  - **On the four real copies** (the probe now uses this reader), the same
+    as Y6: 0.050 mm full-field, 0.030 mm laser type 2, 0.032 mm type 7, and
+    0.29 mm for the half-size depth mode.
+  - Not yet in the window: nothing calls it but the probe until Y19.
 - **Y55 · The sums on the card · Engineer · L · P1.** The helper program with
   its CUDA kernels and, built without CUDA, the processor twin; the service's
   side of the pipe in `server/src/capture/compute.js`; the card chosen through

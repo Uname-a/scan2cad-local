@@ -645,6 +645,16 @@ a last one.
   announces itself), what the system's network tables show, how the mode
   and the network's name are changed. What travels inside the connection is
   looked at too, as decision 1 allows.
+  - **Cable, headers seen (3 December)** with Windows' own USB tracing, no
+    driver installed (`docs/capture-usb.md`, "What Revo Scan sends";
+    `scripts/capture-usb-trace.ps1`, `scripts/capture-usb-trace-read.mjs`).
+    Revo Scan never touches the extension unit and sends no vendor request:
+    connecting, every mode change, colour, brightness and the buttons all go
+    as 1 KB HID messages (it pulls some 97 KB on connecting, then polls about
+    once a second). Windows keeps no bytes, so what the messages say still
+    needs a capture of the bytes (USBPcap, decided by you first: its last
+    release, from 2020, has a kernel fix merged but not released, and one
+    crash report on Windows 11). Host and Client not yet looked at.
 - **Y100 · The turntable seen · Engineer · S · P1.** With the table switched
   on and nothing sent to it: the name it announces over Bluetooth and the
   services it lists (what any Bluetooth scanning app shows), which of its two

@@ -52,8 +52,9 @@ both cameras**:
 - `{c2211a6d-787e-3c4a-ac06-7e434b676f9a}`, 14 controls, bitmap
   `11111111 01000101 11100001` (control 1 first).
 
-That unit is where the scanner's own settings (exposure, laser, projector,
-the stacked picture chosen) are most likely set. Which control does what is
+That unit looked the likeliest place for the scanner's own settings
+(exposure, laser, projector, the stacked picture chosen); Y7 later found that
+Revo Scan never uses it, and sends them over the HID channel instead. Which control does what is
 not known and is not read here: reading a control is a request to the
 scanner, and it waits for decision 1's watching of what Revo Scan sends (Y7).
 
@@ -125,6 +126,40 @@ second (ffmpeg) was refused: "device already in use". So the app and Revo
 Scan cannot both have the scanner (Y104). **Windows' camera privacy
 switches** were all on here (for the user, for desktop programs, for the
 computer; no policy set); they were read and left as they were.
+
+## What Revo Scan sends, by its headers (Y7, cable)
+
+On 3 December 2026 a Revo Scan 6 session was traced with Windows' own USB
+tracing (`scripts/capture-usb-trace.ps1`, read with
+`scripts/capture-usb-trace-read.mjs`), with nothing installed. You went
+through connecting, the cross preview, parallel, single line, full-field,
+colour on and off, brightness up and down, and the four buttons. Windows'
+tracing keeps every control request's setup packet and each message's
+length, direction and time, **but not the bytes**.
+
+- **No extension-unit setting and no vendor request.** The 14 extension-unit
+  controls of Y3 were never touched. Apart from the standard ones (each
+  stream's probe and commit, the alternate setting, the USB 3 power states)
+  and four standard colour-camera controls read once (two camera-terminal
+  ones, exposure among them, and white balance), **everything Revo Scan asks
+  of the scanner goes over the HID channel**, in 1,024-byte messages: about
+  160 out, about 120 back, in 4 minutes.
+- **On connecting** it reads three string descriptors (the maker's name, the
+  product's, and one more, most likely the serial), then takes about 97
+  messages (some 97 KB) from the scanner in under a second: most likely its
+  calibration and settings.
+- **Each mode change is a short exchange of messages** (16 out, none back,
+  for two of them), with no change to the stream. Two changes stopped the
+  depth stream and started it again with a fresh probe and commit: changes
+  of the picture type, as Y4 found for Y16.
+- **Colour on** starts the colour camera's stream; it has no other switch.
+- **Once streaming with colour**, a regular exchange about once a second
+  (4 to 8 out, 2 back) ran to the end: most likely status polled (the
+  buttons, the temperature).
+
+So the modes, the laser, the light, the buttons and the temperature all live
+in the HID messages, and **their bytes are what is missing**. Windows'
+tracing cannot give them.
 
 ## What it means for the plan
 

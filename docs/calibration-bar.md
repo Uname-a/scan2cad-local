@@ -1,10 +1,15 @@
 <!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
 # The calibration bar
 
-A reference object to make yourself, for checking the scanner's accuracy
-(`CAPTURE.md`, items Y86, Y87 and Y90). Three balls on a stiff bar. What
-is measured is the distance between the balls' centres: 100, 400 and
-500 mm.
+Reference objects to make yourself, for checking the scanner's accuracy
+(`CAPTURE.md`, items Y86, Y87 and Y90): balls on a stiff bar. What is measured
+is the distance between the balls' centres.
+
+Two designs are in here. The one to buy for is two bars with a ball on each
+end, about 160 and 510 mm between centres, made as CNC Kitchen made his: see
+"How CNC Kitchen did it", "The two bars with a ball on each end" and the
+"Buying list". The earlier one, a single bar with three balls on posts (100,
+400 and 500 mm), is what the drawing shows.
 
 Written 2 December 2026. It has not been made or scanned yet; the sizes
 are a design, and the first bar will show what to change. The body is
@@ -17,10 +22,11 @@ carbon fibre, by your choice of that day.
 - **Balls, because a centre is found from the whole surface.** Thousands
   of points go into each centre, so it is known far better than any one
   point, and a thin even coat of scanning spray does not move it.
-- **Three balls, so one bar gives three lengths.** The stated accuracy
-  grows with length (0.015 + 0.04 mm × L): 0.019 mm is allowed at 100 mm,
-  0.031 at 400 and 0.035 at 500. A short and a long length together tell
-  a scale error from an error that piles up along a scan.
+- **A short and a long length.** The stated accuracy grows with length (0.015
+  + 0.04 mm × L): 0.021 mm is allowed at 160 mm and 0.035 at 510. A short and
+  a long length together tell a scale error from an error that piles up along
+  a scan. Two bars give them, or one bar with three balls (100, 400 and 500
+  mm: 0.019, 0.031 and 0.035).
 - **Carbon fibre, because it hardly grows with warmth.** Over 500 mm, for
   each degree: carbon-fibre tube about 0.001 mm or less, steel 0.006 mm,
   aluminium 0.012 mm. The whole allowance at 500 mm is 0.035 mm.
@@ -56,7 +62,7 @@ nitride) are the worst of all.
 **A certificate for the balls is not one for the bar.** It gives each ball's
 diameter and roundness, so the app can check the size it reads for a ball
 against a true value. The distance between the centres is still unknown until
-it is given in one of the three ways below.
+it is given in one of the ways below.
 
 **The worries, and what is done about each.** How much each matters on this
 scanner is not known until it is tried. The tell is what the app reads for
@@ -75,25 +81,375 @@ belt of points next to its shaft and the plate, throws out points that do not
 belong and counts them, and reports each ball's diameter and roundness. A ball
 that reads wrong is named, and the check does not count it.
 
-**On the ends of the rod, or on posts as drawn?** Not decided; the drawing
-still shows posts.
+**On the ends of the rod, or on posts as drawn?** On the ends: it is what you
+asked about, what CNC Kitchen did, and what the buying list is for.
 
 | | Balls on the ends | Balls on posts, as drawn |
 |---|---|---|
-| Making | Easier: no lathe. An insert with a thread is bonded into each end of a round tube and the ball's shaft screws in, shoulder to shoulder, with thread lock | Three posts to turn |
-| What is seen of each ball | Nearly all of it | 94 % |
-| Lengths from one bar | One | Three |
-| Reflections | The rod's end is straight behind the ball: a thin matt shaft of 20 mm or more between them | The post and the tube are below the ball: the same care |
+| Making | Easiest: no lathe. The ball sits on the tube's own inner edge | Three posts to turn |
+| What is seen of each ball | 94 % | 94 % |
+| Lengths from one bar | One, so two bars are made | Three |
+| Reflections | The tube's end is straight behind the ball: the tube is thinner than the ball and sanded matt, and no glue shows outside it | The post and the tube are below the ball: the same care |
 | Knocks | The balls stick out at the ends | The balls stand above the bar |
-| Warmth | Two short steel shafts in line add about 0.001 mm per degree | The same order |
+| Warmth | No metal in the line between the balls at all | Posts stand across the line, so the same |
+| Held in any attitude | Yes, on a tripod by its housing | Only by tilting its plate |
 
-What I would make: balls A and C on the ends of a round carbon-fibre tube, 500
-mm between centres, and ball B on a short post or a collar 100 mm from A. That
-keeps the three lengths, which is what tells a wrong scale from an error that
-piles up along a scan. A ball on a shaft needs no bored seat; its post gets a
-thread and a flat shoulder.
+## How CNC Kitchen did it
 
-## Parts
+Looked up on 2 December at your asking. Stefan Hermann of CNC Kitchen tested a
+Creality Raptor Pro against a Revopoint MetroY Pro with ball bars he made
+himself (article of 6 September 2026), and a Raptor two years before with a
+cruder one (14 September 2024). Both articles are in the plan's sources.
+
+**What he made.**
+
+- In 2024: two 10 mm bearing balls with a carbon-fibre rod between them.
+- In 2026: two bars. Each is two precision ceramic balls glued with epoxy onto
+  the ends of a carbon-fibre rod, the centres roughly 150 and 250 mm apart.
+  Round each rod is a printed housing covered in marker dots, so the markers
+  travel with the bar. His photographs show a tripod thread in the middle of
+  the housing and a bar being scanned on a tripod. One bar in them has glossy
+  black balls and the other matt white ones; he does not say which read
+  better. His diagram is drawn with 20 mm balls.
+
+**How he gave a bar its length.** By hand: the diameter of each ball, and the
+length over both balls. The centre distance is that length less half of each
+diameter; his example is 277.91 − 10 − 10 = 257.91 mm. In 2024 he used
+calipers. The 2026 article does not say which tool.
+
+**How he tested.** Each bar scanned several times with each scanner, in every
+mode (parallel lines, cross lines, full-field), on different days and in
+different attitudes. Each scan exported as a mesh, a sphere fitted to each
+ball in his own program ScanRuler (GOM Inspect in 2024), and the distance
+between the two centres read off.
+
+**What he found.** The Raptor Pro: all readings but one inside its maker's
+figure, about ±0.02 mm from his reference. The MetroY Pro: within ±0.03 mm,
+with two readings on the short bar a little outside its maker's figure. He
+shows frayed edges on a ball scanned with the MetroY, and notes that scanning
+spray adds a layer that can be thicker than the errors he measured.
+
+**What is taken from it here, and what is done differently.**
+
+| His way | Here |
+|---|---|
+| A ball glued on each end of a carbon-fibre rod | Taken. The ball rests on the tube's own inner edge, so the epoxy holds it and does not place it |
+| Markers on a housing round the bar, and a tripod thread | Taken. It lets the bar be held in any attitude, which the seven positions of the accuracy check (Y86) need and a flat plate cannot give. The housing grips the tube at its middle only |
+| Two bars, about 150 and 250 mm | Two bars, about 160 and 510 mm. The scanner's stated error grows with length, so a long bar is needed to test it. Both lengths are chosen to fall inside a micrometer's range |
+| Valued by hand over the balls | Taken as a fourth way of giving the bar its length, with micrometers at a known temperature. Calipers read to 0.02 or 0.03 mm, which is as coarse as the error looked for (0.021 mm at 160 mm, 0.035 at 510), so a bar valued with calipers cannot tell the scanner's error from its own |
+| Glossy black balls on one bar, matt white on the other | Matt white only, for the reasons in the section above |
+| Every mode, several days, several attitudes | Taken; it is what Y86 does |
+| Frayed edges on the MetroY's balls | The fit leaves out the belt next to the tube and throws out stray points (Y86) |
+
+## The two bars with a ball on each end
+
+What the buying list below is for. No lathe is needed. The drawing at the top
+still shows the earlier bar with three balls on posts; these two have not been
+drawn.
+
+| | Bar S | Bar L |
+|---|---|---|
+| Between the ball centres, about | 160 mm | 510 mm |
+| Allowed by the scanner's stated accuracy | 0.021 mm | 0.035 mm |
+| Length over both balls, with 25.4 mm balls | 185.4 mm | 535.4 mm |
+| Micrometer that takes it | 175 to 200 mm | 525 to 550 mm |
+| Tube cut to, with a 12 mm bore and 25.4 mm balls | 137.6 mm | 487.6 mm |
+
+A ball of radius R on the inner edge of a tube whose bore has radius r sits
+with its centre √(R² − r²) beyond the tube's end: 11.2 mm for a 25.4 mm ball
+on a 12 mm bore, and 94 % of the ball stays in view. So the tube is cut to the
+centre distance wanted less twice that. Work it out again from the balls and
+the tube that arrive. Within a millimetre is enough; the true lengths are
+measured afterwards.
+
+**Making them.**
+
+1. Cut each tube a millimetre long with a fine saw or an abrasive disc. Wear a
+   dust mask: carbon dust is bad to breathe.
+2. Sand each end flat and square, on abrasive paper laid on a flat surface,
+   the tube held upright against a square block, down to length.
+3. Leave the inner edge sharp. Take off loose fibres with fine paper and no
+   more: this edge is where the ball rests.
+4. Drill a 2 mm hole through one wall near the middle, so air can leave when
+   the second ball goes on. Sand the whole tube matt and wipe it with alcohol.
+5. Push a plug of foam 8 mm down each end, so the epoxy stays at the end.
+6. Stand the tube upright. A little epoxy inside the end, the ball set on the
+   edge and turned a quarter to seat it, then left under its own weight for a
+   day. Wipe away at once any epoxy that comes out round the ball: a glue
+   fillet there shines and spoils the fit. Turn the tube over and do the other
+   end the same way.
+7. Leave the bars a week in the room where they will be used.
+8. Print the housing in matt black, in two halves that grip the tube over 30
+   mm at its middle and clear it by half a millimetre everywhere else, with a
+   tripod thread in the middle and flat faces at several angles for the dots.
+   It ends at least 40 mm short of each ball, which leaves about 55 mm on bar
+   S and up to 400 mm on bar L. Bar S can also simply lie on the marker plate,
+   on two soft pads. The housing has not been drawn yet.
+9. Stick the dots on the housing: scattered, not in rows, on every face.
+10. Give the bars their lengths, as under "Giving the bar its lengths".
+
+## Buying list
+
+Written to be handed to a buying agent as it stands. It is for the two bars
+with a ball on each end.
+
+- **For the agent.** Every line under "Must" has to hold. If one cannot be
+  met, report back; do not buy a substitute.
+- For each item report the seller, the exact product name and number, the
+  price with delivery, the delivery time, and whether a certificate or data
+  sheet comes with it.
+- Group A is needed to make the bars. Group B is needed to give them their
+  lengths with micrometers. Group C is optional: report prices, and buy only
+  when told to.
+- Sizes are in millimetres; inch sizes are given where a seller is likely to
+  list them so.
+
+**Group A: to make the bars**
+
+### B1 · Balls: matt white ceramic
+
+- **How many:** 4. Better 7: two more for the gauge-block way (B13) and one
+  spare. All in one order, from one batch.
+- **Must:**
+  - Material: aluminium oxide (alumina, Al₂O₃, 99 % or purer) or zirconia
+    (ZrO₂). White, solid, the same material right through.
+  - Finish: matt. Sellers also write matte, satin, diffuse, "for optical
+    scanning" or "for laser scanners". The seller states the finish in
+    writing.
+  - Diameter: 25.4 mm (1 inch). 30 mm is accepted. All the balls the same
+    size. If only 25.0 mm can be had, report back: it sits at the very end of
+    both micrometers' ranges.
+  - Roundness (sphericity): 0.003 mm or better, stated by the seller.
+  - Diameter: each ball's own measured diameter given to 0.001 mm on a
+    certificate, or a diameter tolerance of ±0.0025 mm or tighter.
+  - A plain ball: no hole, no thread, no shaft.
+- **Prefer:** A calibration certificate from an accredited laboratory (ISO/IEC
+  17025), with the temperature it was measured at.
+- **Refuse:** Polished ceramic bearing balls, whatever their grade: they are
+  mirrors. Silicon nitride (dark grey or black). Glass, plastic, resin, hollow
+  or painted balls.
+- **Search words:** "matte ceramic calibration sphere 25.4 mm", "matt ceramic
+  reference sphere optical scanner", "3D scanner calibration sphere ceramic
+  matte", "laser scanner qualification sphere matt white", "Keramik
+  Referenzkugel matt".
+- **Note:** If matt ceramic balls can only be had on a threaded shaft, report
+  them with the shaft's thread and length; do not buy them unasked, since the
+  tube ends would then need threaded inserts. If no matt ceramic ball meets
+  every line, the fallback is a matt (bead-blasted) stainless steel ball,
+  grade 440C, 25.4 mm, roundness 0.003 mm or better. Report it; do not buy it
+  unasked.
+
+### B2 · Carbon-fibre tube
+
+- **How many:** 2 lengths of 1000 mm (one is for practice cuts and as a
+  spare). At least one.
+- **Must:**
+  - Pultruded: every fibre running lengthwise. The seller says "pultruded" or
+    "unidirectional".
+  - Round. Bore (inner diameter) 12.0 mm; 12.0 to 12.7 mm (½ inch) is
+    accepted.
+  - Outer diameter 16 mm; 15.8 to 18 mm is accepted (⅝ inch is 15.9 mm).
+  - Wall 1.5 mm or thicker.
+  - Straight within 0.5 mm over 500 mm, and the bore round within 0.1 mm,
+    where the seller states them. If not stated, ask.
+- **Prefer:** A matt or sanded finish. A stated figure for how much it grows
+  with warmth along its length.
+- **Refuse:** Roll-wrapped tube and woven ("3K", "twill") tube: they grow more
+  with warmth. Fibreglass, "carbon look", telescopic or tapered tube.
+- **Search words:** "pultruded carbon fiber tube 16mm x 12mm", "pultruded
+  carbon fibre tube 16 12 1000mm", "pultruded carbon tube 0.625 OD 0.5 ID".
+
+### B3 · Epoxy
+
+- **How many:** One pack of 30 to 50 ml. If it is a twin cartridge, with its
+  gun and three mixing nozzles.
+- **Must:**
+  - Two-part structural epoxy that cures at room temperature.
+  - Working time 30 minutes or longer.
+  - Its data sheet names ceramics and carbon-fibre or epoxy composites among
+    what it bonds.
+  - At least six months left before its use-by date.
+- **Prefer:** Examples that meet this: 3M Scotch-Weld DP460, Loctite EA
+  E-120HP, Araldite 2011 (sold in tubes as Araldite Standard).
+- **Refuse:** Five-minute epoxy, superglue, polyurethane glue, flexible or
+  rubber-toughened sealants, UV resin.
+
+### B4 · Marker dots
+
+- **How many:** 500 or more.
+- **Must:**
+  - Revopoint's own marker dots for the MetroY scanners, the same size as the
+    sheet in the scanner's box. These notes call them 6 mm: check the box
+    before ordering.
+  - Adhesive, not magnetic.
+- **Refuse:** Mixed sizes in one pack; dots made for another maker's scanner.
+- **Search words:** "Revopoint marker points MetroY", "Revopoint reflective
+  markers".
+
+### B5 · Tripod thread inserts
+
+- **How many:** 5.
+- **Must:**
+  - Brass heat-set insert for plastic, thread ¼ inch-20 UNC (the camera tripod
+    thread).
+  - 10 mm long or shorter.
+- **Search words:** "1/4-20 heat set insert brass".
+- **Note:** Only wanted if the housing is printed.
+
+### B6 · Filament for the housing
+
+- **How many:** 1 spool of 1 kg, 1.75 mm.
+- **Must:**
+  - PETG or ASA, black, with a matt finish as printed.
+- **Refuse:** Glossy, silk, glitter and carbon-filled filaments.
+- **Note:** Only wanted if you print the housing and have none. Say if you
+  have no printer: the bars can lie on the marker plate, and Bar L be propped
+  at an angle.
+
+### B7 · Small things
+
+- **How many:** One of each unless said.
+- **Must:**
+  - Wet-and-dry abrasive paper, grits 240 and 400, 5 sheets each.
+  - Isopropyl alcohol, 99 % or purer, 250 ml; lint-free wipes; nitrile gloves.
+  - Dust mask, FFP2 or N95, 2.
+  - Drill bit, 2 mm.
+  - Closed-cell foam cord ("backer rod"), 13 mm (½ inch), 1 m: for the plugs.
+
+**Group B: to give the bars their lengths**
+
+### B8 · Micrometer for the balls, 25 to 50 mm
+
+- **How many:** 1.
+- **Must:**
+  - Outside micrometer, range 25 to 50 mm (1 to 2 inch).
+  - Reads to 0.001 mm, on a scale or a display.
+  - The maker's stated greatest error is ±0.002 mm or less.
+  - Flat anvils faced with carbide; a ratchet or friction thimble.
+  - Its 25 mm setting standard comes with it.
+- **Prefer:** A calibration certificate. Makers of known standing, such as
+  Mitutoyo, Mahr, Tesa or Starrett; a cheaper make is accepted if its stated
+  error meets the line above.
+- **Refuse:** Calipers of any kind. Micrometers with ball, point, blade or
+  disc anvils.
+- **Search words:** "outside micrometer 25-50mm 0.001mm".
+
+### B9 · Micrometer for bar S, 175 to 200 mm
+
+- **How many:** 1.
+- **Must:**
+  - Outside micrometer, range 175 to 200 mm (7 to 8 inch).
+  - Reads to 0.001 mm, or to 0.01 mm with a vernier to 0.001.
+  - The maker's stated greatest error is ±0.005 mm or less.
+  - Flat anvils; a ratchet or friction thimble.
+  - Its 175 mm setting rod comes with it.
+- **Prefer:** A calibration certificate; heat-insulating grips on the frame.
+- **Refuse:** Calipers; micrometers with anything but flat anvils.
+- **Search words:** "outside micrometer 175-200mm".
+
+### B10 · Micrometer for bar L, 525 to 550 mm
+
+- **How many:** 1. Report the price before buying: it is the dearest thing on
+  the list.
+- **Must:**
+  - Outside micrometer, range 525 to 550 mm. One with interchangeable anvils
+    covering 500 to 600 mm is accepted.
+  - The maker's stated greatest error is ±0.010 mm or less (±0.012 mm for the
+    interchangeable kind).
+  - Flat anvils; a ratchet or friction thimble; heat-insulating grips.
+  - Its setting rods come with it.
+- **Prefer:** A calibration certificate.
+- **Refuse:** Calipers and height gauges of this length: their error is
+  several times too large.
+- **Search words:** "outside micrometer 525-550mm", "outside micrometer
+  500-600mm interchangeable anvil".
+- **Note:** The other way to value bar L is to send it to a laboratory (B16),
+  which is better and may cost no more.
+
+### B11 · Thermometer
+
+- **How many:** 1.
+- **Must:**
+  - Digital, reads to 0.1 °C.
+  - Stated accuracy ±0.3 °C or better near 20 °C.
+  - A probe on a lead that can be laid against the micrometer's frame.
+- **Refuse:** Infra-red (non-contact) thermometers.
+- **Search words:** "digital thermometer probe 0.1C accuracy 0.3".
+
+### B12 · V-blocks
+
+- **How many:** 1 matched pair.
+- **Must:**
+  - Steel, sold as a matched pair.
+  - Take a 16 mm round.
+- **Search words:** "V block matched pair".
+- **Note:** To lay a bar on while it is measured.
+
+**Group C: optional. Report prices; buy only when told to**
+
+### B13 · Gauge block, 100 mm
+
+- **How many:** 1, with 2 more balls of B1.
+- **Must:**
+  - Steel, 100 mm.
+  - Grade 1 or better to ISO 3650 (or grade AS-1 or better to ASME B89.1.9).
+  - Its own calibration certificate, with its measured length.
+- **Refuse:** Blocks sold without a certificate; worn second-hand blocks.
+- **Search words:** "gauge block 100mm grade 1 certificate".
+- **Note:** For the second way of giving the bars their lengths.
+
+### B14 · Scanning spray
+
+- **How many:** 1 can.
+- **Must:**
+  - The kind that vanishes by itself (sublimating).
+  - The maker states the layer's thickness, and it is 0.015 mm or thinner.
+- **Refuse:** Chalk and developer sprays that must be washed off.
+- **Search words:** "sublimating 3D scanning spray layer thickness".
+- **Note:** Only needed if the balls glint or read small.
+
+### B15 · A case
+
+- **How many:** 1.
+- **Must:**
+  - Inner length 580 mm or more; foam that can be cut to hold both bars with
+    nothing touching a ball.
+
+### B16 · A quote from a calibration laboratory
+
+- **How many:** Quotes only, from two laboratories.
+- **Must:**
+  - Accredited to ISO/IEC 17025 for length.
+  - Measures the distance between the centres of the two balls on each of two
+    bars (about 160 and 510 mm), and each ball's diameter and roundness.
+  - Stated uncertainty of the centre distance 0.003 mm or better (k = 2).
+  - The certificate states the temperature of the measurement.
+- **Search words:** "ISO 17025 CMM calibration ball bar sphere centre
+  distance".
+- **Note:** Ask the price, the time it takes, and how the bars should be
+  packed.
+
+### B17 · A bought bar, in place of making one
+
+- **How many:** Prices and answers only.
+- **Must:**
+  - Two matt balls on a bar, centres 150 mm apart or more.
+  - It comes with the measured distance between the centres and how well that
+    is known, from a named laboratory. Ask the seller in writing: without it,
+    a bought bar proves no more than a home-made one.
+- **Search words:** "ball bar 3D scanner matte calibration", "650mm matte ball
+  bar".
+- **Note:** One seen on 2 December: Einstar's (Shining 3D) 650 mm matte ball
+  bar, listed with 38.1 mm balls of 440C steel, roundness 0.003 mm or better,
+  centres 650 ± 0.5 mm. That ± is how it is built, not how well it is known.
+  Revopoint's own ball plate, with its file of measured values, covers one
+  length of 97 mm.
+
+## The earlier bar with posts: parts
+
+This section and the two after it, "The post and its seat" and "Making it",
+are for the single bar with three balls on posts that the drawing shows. From
+"Giving the bar its lengths" on, the notes hold for both designs.
 
 | | Part | Notes |
 |---|---|---|
@@ -161,7 +517,8 @@ the post, and 94 % of its surface stays in view.
 
 A bar made at home is stable, but nobody yet knows how long it is.
 Calipers read to about 0.02 mm, which is coarser than what is being
-checked. There are three ways, each proving more than the one before.
+checked. There are four ways. The first three each prove more than the one
+before; the fourth stands beside the second.
 
 **1. By the scanner itself. No outside help; do this first.**
 
@@ -209,6 +566,29 @@ with a certificate giving the three centre distances and how well they
 are known. This is the full proof. Ask for the temperature it was
 measured at.
 
+**4. Over the balls, with micrometers. CNC Kitchen's way, done finer.**
+
+For the bars with a ball on each end. It stands beside the second way: it also
+ties the bar to a certified length, here the micrometers' own setting rods.
+
+1. Bars, micrometers and room at 20 °C, within a degree, for four hours. Read
+   the thermometer laid against the micrometer's frame. The carbon bar does
+   not grow with warmth but the steel micrometer does, by 0.006 mm for each
+   degree at 535 mm: take that off, or add it, for each degree away from 20.
+2. Check each micrometer on its own setting rod first.
+3. Each ball's diameter with the small micrometer, in five directions. The
+   mean is its diameter; the spread shows how round it is.
+4. The length over both balls: the bar on the V-blocks, the micrometer's flat
+   anvils on the two balls, rocked gently until the largest reading is found,
+   closed with the ratchet. Five times, taking the micrometer off between.
+5. The centre distance is that length less half of each ball's diameter.
+
+How well this knows a bar, by my reckoning from the micrometers' allowed
+errors and a careful hand: about 0.007 mm for bar S and 0.015 mm for bar L.
+Against the 0.021 and 0.035 mm the scanner is allowed, that is three to one
+and a little over two to one: enough to say "within the stated accuracy" to
+that margin, and no finer. A laboratory does five times better.
+
 Revopoint also sells its ball plate separately, with its measured values
 in a file. It covers one length of 97 mm, and can stand in for the
 setting piece of the second way.
@@ -230,12 +610,12 @@ For each reference object, kept by name:
 
 | | |
 |---|---|
-| Name | BAR-01 |
-| Kind | Ball bar, three balls |
+| Name | BAR-S, BAR-L (or BAR-01) |
+| Kind | Ball bar, two balls or three |
 | Ball diameter | 25.4 mm, or each ball's own from its certificate |
 | Centre distances | A to B, B to C, A to C, in mm to 0.001 |
 | How well they are known | ± mm |
-| Known from | The scanner itself, a gauge block, or a lab |
+| Known from | The scanner itself, a gauge block, micrometers, or a lab |
 | Material of the bar | Carbon fibre |
 | Date, and temperature then | |
 

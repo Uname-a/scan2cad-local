@@ -523,22 +523,21 @@ for what it lacked.
   came with the scanner: its certificate if any, the board's measured
   values and how good they are, and how Revopoint arrives at each stated
   figure.
-- **Y90 · The calibration bar, made here · You · M · P1.** For you to
-  make, from `docs/calibration-bar.md` (drawn 2 December): the drawing,
-  the parts, the making, and the three ways its lengths get known.
-  - Three 25.4 mm matt precision balls on a carbon-fibre tube, 100, 400
-    and 500 mm between centres, so one bar gives a short, a middle and a
-    long length.
-  - Each ball rests on the edge of a bore in its post, metal to metal;
-    epoxy only holds it there.
-  - The bar is held to its marker plate at one point and rests free at
-    the other, so the plate cannot strain it.
-  - Matt white ceramic reference spheres are the first choice of ball. Their
-    reflections are the worry: a glint, light sinking in, light bouncing off
-    what is near. What is done about each, and whether the balls go on the
-    rod's ends, is in the bar's notes.
-  Then its lengths are given by the first of the three ways, with the
-  app's Measure page until Y86 is built.
+- **Y90 · The calibration bars, made here · You · M · P1.** For you to make,
+  from `docs/calibration-bar.md`: the buying list, the making, and the four
+  ways their lengths get known.
+  - Two bars, each with a matt white ceramic ball on each end of a
+    carbon-fibre tube, about 160 and 510 mm between centres: a short and a
+    long length. Made as CNC Kitchen made his (looked up 2 December), to this
+    plan's figures. The earlier single bar with three balls on posts, drawn
+    that day, stays in the notes.
+  - Each ball rests on the tube's own inner edge; epoxy only holds it there.
+  - The markers ride on a housing that grips the bar at its middle and carries
+    a tripod thread, so the bar can be held in any attitude.
+  - The balls' reflections are the worry: a glint, light sinking in, light
+    bouncing off what is near. What is done about each is in the bar's notes.
+  Then their lengths are given by the first way, or over the balls with
+  micrometers, with the app's Measure page until Y86 is built.
 - **Y9 · The lists checked against the programs · Engineer · S · P2.** Revo
   Scan 6.4.5 and Revo Measure Basic walked through with the scanner on, and
   both parity tables below corrected row by row.
@@ -604,8 +603,8 @@ Needs nothing from phase 0 but Y5, and can start beside it.
   - **Reference objects kept by name**: the board, your bar, a gauge
     block, each with its values, how well they are known and where from
     (the scanner itself, a gauge block, a lab), its material and the
-    date. A wizard gives a new bar its length in the first or second
-    way.
+    date. A wizard gives a new bar its length in the first, second or
+    fourth way.
   - **The report says what the check can prove.** With a bar valued by
     the scanner: "unchanged since" and "as good as Revo Scan". Only with
     a certified length behind it: "within the stated accuracy".
@@ -1330,3 +1329,7 @@ happens.
   [Hexagon, matt white ceramic spheres, one sold for laser scanners](https://shop.hexagonmi.com/emea/en_AT/EUR/c/cmm-artefacts),
   [laser range measurement of marble: light sinking in shifts the reading](https://www.prip.tuwien.ac.at/legacy/oldwww.prip.tuwien.ac.at/cvch07/download/download/lectures/An%20Assessment%20of%20Laser%20Range%20Measurement%20of%20Marble/index.pdf).
   No figure was found for ceramic balls under a blue laser.
+- CNC Kitchen's home-made ball bars, read 2 December:
+  [Raptor Pro against MetroY Pro, 2026](https://www.cnckitchen.com/blog/creality-raptor-pro-vs-revopoint-metro-y-pro),
+  [ten scanning tips, 2024](https://www.cnckitchen.com/blog/3d-scanning-tips-creality-raptor);
+  [Einstar's 650 mm matte ball bar](https://eu.einstar.com/products/650mm-matte-ball-bar).

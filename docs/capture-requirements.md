@@ -183,6 +183,26 @@ are the values it must meet.
 | REQ-82 | Be testable with no scanner on the desk: recorded and made-up scans | Derived | Must | Y59, Y85 |
 | REQ-83 | Not lower the reference bench's scores for a scan that came through any of this | Standing rule | Must | |
 
+## 10 · Added from a look over the plan
+
+On 2 December I listed what the plan lacked and you said to add it. None
+is in your own words, so each is "Derived"; say if one should go.
+
+| Id | The app must | Weight | Shown by | Items |
+|---|---|---|---|---|
+| REQ-84 | Show where a scan is too thin, noisy or incomplete for the model, and take a further scan of only those places into the same scan, rebuilding the model only there | Should | A scan with a patch cut out comes back whole after one further scan | Y91 |
+| REQ-85 | Give every measured dimension its own ±, from its points, their scatter, how much of the feature was seen and the scanner's last check, and use it for "cannot be told" (REQ-44) | Should | On made-up scans the stated ± covers the true value 95 times in 100 | Y94 |
+| REQ-86 | Chart each dimension across parts of one kind, and warn of drift before a part fails | Should | Thirty made-up parts with a drift put in: the warning comes before the first failure | Y92 |
+| REQ-87 | Run a repeatability study on the user's own part: several scans, several people, the scatter as a share of each tolerance | Should | A worked example of the published method gives the same figures | Y93 |
+| REQ-88 | Propose a marker layout before scanning, from the part's size or its STEP | Should | A proposed layout passes the check of REQ-32 | Y95 |
+| REQ-89 | Take scans from other Revopoint scanners through the bridge, and list the models known to work | Later: needs projects from other models | A project of each listed model read and modelled | Y96 |
+| REQ-90 | Make a fault report on request, with no scan data or serial number unless ticked and never a password, and send nothing by itself | Should | The file read through; the network watched while it is made | Y97 |
+| REQ-91 | Lead a first scan in the window, and let it be practised with no scanner | Should | Someone new to scanning completes a scan from it alone | Y98 |
+| REQ-92 | Keep recorded frames within a set limit without ever clearing by itself, and keep the Wi-Fi password only in the system's credential store | Must | The limit reached: the app asks. The password searched for in settings, logs and a fault report: not found | Y99 |
+
+What could go wrong, with what is done in each case, is in `CAPTURE.md`
+under "What could go wrong, and what then".
+
 ## Still to be decided
 
 These change a requirement's figure or weight. The numbers are the

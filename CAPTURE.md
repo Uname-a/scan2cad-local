@@ -8,7 +8,7 @@ window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
 What the work must do, as numbered requirements with how each is shown to
-be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-83).
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-92).
 
 ## The short version
 
@@ -481,7 +481,8 @@ About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
 There is no Y1: a letter to Revopoint was taken out on 2 December, and the
 other items keep their numbers. Added the same day: Y54 to Y58 with the
 graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs,
-Y84 to Y90 with accuracy.
+Y84 to Y90 with accuracy, Y91 to Y99 from a look over the finished plan
+for what it lacked.
 
 - **Y2 · A lawyer's read · You · S · P1.** Three questions: reading your own
   projects' frames file; watching what your own scanner and Revo Scan say
@@ -580,6 +581,15 @@ Needs nothing from phase 0 but Y5, and can start beside it.
   "this Revo Scan version writes a project this app does not know yet"
   rather than guessing. A test holds one saved project of each version
   seen.
+- **Y96 · Other Revopoint scanners, by the bridge · Both · M · P2 · needs
+  projects from other models.** The bridge reads what Revo Scan 6 writes, so
+  it should take a scan from any scanner Revo Scan 6 drives, not only this
+  one. Tried on projects from other models as they can be had (a client's, or
+  one you are given), read-only as always. The app then lists the models it
+  has seen work, and for any other says so plainly (Y17) and carries on with
+  what is plainly there. Scans kept by the older Revo Metro program are looked
+  at in the same way: whether its projects can be read at all is not yet
+  known. Routes 2 and 3 stay with the MetroY Ultra.
 - **Y86 · The accuracy check · Both · M · P1.** A guided check on a scan
   of a reference object, from any route: ball spacing, ball size and
   form, flatness, a length. For a bar, seven positions through the
@@ -813,6 +823,14 @@ second half of Y78 and for Y83.
   come, with no cap on their number. A crash, a pulled cable or a power
   cut loses nothing: the scan opens again where it stopped and resumes
   (Y68).
+- **Y99 · Disk and passwords kept in hand · Both · S · P1.** Recorded frames
+  are large: Revo Scan's own, for 73 scans, take 11.8 GB here. The frames of
+  Y72 are packed without loss, their folder and its size are shown, and a
+  limit can be set. When it is reached the app asks which scans' frames to let
+  go, oldest first, and never clears by itself. A scan whose frames are gone
+  keeps its cloud and says it can no longer be fused afresh. The Wi-Fi
+  password of Y24 is kept in Windows' own credential store, never in a
+  settings file, a log or a fault report (Y97).
 - **Y73 · Enough here, more there · Both · M · P1.** The growing cloud
   coloured by whether it has enough data for the point distance asked,
   and by how squarely it was seen; holes and thin places hinted while
@@ -866,6 +884,21 @@ second half of Y78 and for Y83.
   has not been seen", "this face reads noisy: shiny? try the spray", "these
   holes are deeper than the cross lines reach: single line". B5's advice,
   moved to where it can still be acted on.
+- **Y91 · Scan again where the model asks · Both · L · P1.** The step back
+  that only one program can take. When the part is modelled and reviewed
+  against the scan, each place where the two disagree is sorted: the scan is
+  thin, noisy or missing there, or the model is wrong there. The first kind is
+  shown on the part as "scan this again", with the side to scan it from and
+  the mode that suits it. With the bridge, the next scan of the part that
+  lands is joined to the first by its markers or its shape (Y14) and only
+  those places are taken from it. Driving the scanner, the scanner finds its
+  place on the old scan (Y60) and adds to it. The model is then rebuilt there,
+  not from the start. Tried first on scans with a patch cut out on purpose.
+- **Y95 · Where the markers go · Both · M · P2.** Before scanning, from the
+  part's size or its STEP: how many dots, how far apart, where raised ones are
+  needed, and whether the marker mat or a frame round the part serves better
+  than dots on it, shown as a picture to work from. By Y66's rules, so a
+  layout made this way passes Y66's check. It serves the bridge too.
 - **Y57 · The cleanup on the card · Engineer · L · P2.** The cleanup's
   slowest steps moved onto Y55's layer where measuring shows a gain:
   neighbour searches (strays, overlap, smoothing), normals, and the fit of
@@ -883,6 +916,18 @@ second half of Y78 and for Y83.
 - **Y44 · A phone as a second screen · Simple · M · P3 · needs decision 5.**
   What Revo Mirror does. The service listens on this computer only, on
   purpose; opening it to the network is a security decision first.
+- **Y97 · A fault report to send · Both · S · P2.** When connecting, tracking
+  or a scan fails: one file made on request, holding the app's and Revo Scan's
+  versions, the scanner's model and firmware, the kind of connection, frame
+  rates and losses, the tracking log, the card and its driver, and the last
+  errors. No scan data and no serial number unless ticked, never a password,
+  and nothing is sent by the app itself: the client sends the file as they
+  choose.
+- **Y98 · The first scan, led · Simple · M · P2.** A walk through a first scan
+  in the window: warming up, the markers (Y95), distance and speed, when it is
+  enough (Y73), what to do when tracking is lost. It can be practised with no
+  scanner, on a recorded scan played back, which also shows the app to a
+  client who has no scanner on the desk. In the app's nine languages.
 
 ### Phase 5 · Measuring, against Revo Measure
 
@@ -908,6 +953,28 @@ requests, made under its own rules.
   Inbox, or as each scan lands from the scanner (Y11), with a stop after a
   count or a time, a history, and what to do with a part that fails. With
   the bridge this is scanner to report with nothing clicked.
+- **Y94 · Each dimension with its own ± · Both · L · P1 · part of it Engine.**
+  A hole seen over a quarter of its circle is known worse than one seen all
+  round, and Y89 knows only the scanner's error as a whole. Each fitted
+  feature gets its own ±, from how many points it has, how they scatter, how
+  much of the feature was seen, and the scanner's last check (Y86); a
+  dimension's ± follows from its features'. It is shown beside every value and
+  on the report, and it is this ± that decides "cannot be told". The fits'
+  share is a Banana Scan pull request. Held to the truth on made-up scans: the
+  stated ± must cover the true value 95 times in 100.
+- **Y92 · Parts of one kind, charted · Both · M · P2 · after Y49.** Y49 runs
+  one plan on every next part and keeps a history. Added to it: each dimension
+  charted across the parts with its limits, a warning when values drift
+  towards a limit before any part fails, the usual capability figures (Cp,
+  Cpk) once there are thirty parts, and the lot as CSV. A part is told from
+  the next by a typed or scanned number, or counted.
+- **Y93 · A repeatability study · Engineer · M · P2 · after Y49.** How far the
+  whole chain, scanner, person and app, can be trusted on your own part, not
+  on a reference object: the same parts scanned several times by several
+  people under one plan, and for each dimension how much of its tolerance the
+  scatter takes, split into repeat and person, by the published method (gauge
+  R&R). Under a tenth is good; over three tenths is not fit for that
+  dimension, and the report says so. Works on scans from any route.
 - **Y50 · Features read off the CAD part · Both · M · P2.** Every plane,
   cylinder, cone, sphere, circle and slot of the STEP offered as a nominal
   feature at once, each measured on the scan.
@@ -1079,9 +1146,30 @@ means it works on a scan however it arrived.
   computer's NVIDIA card, holds each CUDA step to its twin within
   0.001 mm; it is run before any release that touches Y55's layer. No
   other maker's card is tested, so none is claimed.
+- **The additions.** Y94's ± on made-up scans, where the truth is known; Y93
+  against a worked example of the published method, to the same figures; Y91
+  on scans with a patch cut out; Y95's layouts through Y66's check.
 - **The reference bench must not score lower** for parts that came through
   any of this than for the same scan dropped as a file.
 - Tests one file at a time and light on the processor, as now.
+
+## What could go wrong, and what then
+
+Gathered from the rest of the plan on 2 December, each with what is done if it
+happens.
+
+| What | Where it would show | What then |
+|---|---|---|
+| The frames file cannot be read, or decision 1 is no | Y6 | Route 2 is dropped and the bridge stands. Route 3 records its own test scans, and keeps Revo Scan's clouds, not its frames, as its yardstick |
+| The scanner wants an answer only Revopoint's program can give | Y25 | Route 3 stops; nothing is forged. The bridge and route 2 stand |
+| A Revo Scan update changes what it writes, or locks it | Y17, on the first scan after the update | The app says so and reads nothing by guess. The reader is brought up to the new version if that is still plainly readable. You keep the installer of the last version known to work |
+| A firmware update changes how the scanner talks | On connecting (Y23, Y40) | The app names the firmware it knows and falls back to the bridge. It never writes firmware, forward or back |
+| Our own reading of the pictures falls short of the stated accuracy | Y85 beforehand, Y86 after | That route's scans stay "trial". Measuring goes through the bridge; the route serves reverse engineering, where less is needed |
+| Tracking does not reach its bar | Y59's bench | Route 3 is offered for marker scanning only, or not at all. Y71's mending of Revo Scan's own scans keeps its worth |
+| The lawyer's read says no | Y2 | The bridge, on files that are plainly readable, is the least exposed and is asked about first. Routes 2 and 3 stay on this computer or stop; nothing built on them goes to a client |
+| One scanner, one card and one person to test with | | Claims are kept to what was tried: this scanner model, NVIDIA cards with the processor twin for the rest, and Y96's list of models. Work goes on without the scanner, on recorded scans |
+| Route 3 is months of work and may not be finished | Y10, and each phase's end | Each phase ends in something usable. The bridge with phases 4 and 5 is already scanner to part and report in one window |
+| Revopoint brings out its own way in for Metro scanners | | It is taken as one more carrier beside Y23's, if its terms allow the app to go to clients |
 
 ## The order
 
@@ -1098,6 +1186,10 @@ means it works on a scan however it arrived.
    (Y59 to Y68) until it meets its bar, and only then Wi-Fi, the other
    modes and the items from other programs.
 5. **Phase 4** alongside: Y41 as soon as the bridge works.
+6. **The additions of 2 December (Y91 to Y99):** Y96 and Y99 with the bridge;
+   Y94, then Y92 and Y93, in phase 5 once Y49 runs; Y91 and Y95 once Y41
+   works; Y97 and Y98 before the app goes to the first client with scanning in
+   it.
 
 ## Decisions for you
 

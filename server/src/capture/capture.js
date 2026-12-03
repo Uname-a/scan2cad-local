@@ -42,7 +42,8 @@ const word = (v, n) => (typeof v === 'string' && v.trim() && v.length <= n && !/
  * edge (a mesh's edge length, mm), mode (MODES), modeCode (the brand's own number for it), halfDepth (depth kept at
  * half size), own ({ name: a number or a short word }: the program's settings the brand names in the report),
  * markers, globalMarkers, markerMm (the stickers' inner diameter), calibration (how the scanner's calibration was
- * chosen: 'kept' for the scanner, 'learnt', 'another' scanner's, or none) }. Never a serial. null for anything else.
+ * chosen: 'kept' for the scanner, 'learnt', 'another' scanner's, or none), fused (made again here from the program's
+ * saved frames, CAPTURE.md Y19) }. Never a serial. null for anything else.
  */
 export function keptCapture(c) {
   if (c === null || typeof c !== 'object' || !BRAND_ID.test(c.from ?? '')) return null
@@ -69,5 +70,6 @@ export function keptCapture(c) {
     globalMarkers: c.globalMarkers === true,
     markerMm: mm(c.markerMm, 1, 10),
     calibration: ['kept', 'learnt', 'another'].includes(c.calibration) ? c.calibration : null,
+    fused: c.fused === true,
   }
 }

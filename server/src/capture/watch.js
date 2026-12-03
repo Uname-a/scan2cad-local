@@ -133,7 +133,7 @@ export class ProjectWatch {
   }
 
   /**
-   * The scans known, newest first, as the window shows them: [{ project: { id, name, version, known, preview },
+   * The scans known, newest first, as the window shows them: [{ project: { id, name, version, known, preview, frames },
    * kind, name, rel, count, faces, spacing, bytes, mtime, fresh }]. Scans still being written are left out.
    */
   list({ limit = 30 } = {}) {
@@ -142,7 +142,7 @@ export class ProjectWatch {
       for (const s of project.scans) {
         if (!this.known.has(s.file)) continue
         out.push({
-          project: { id: project.id, name: project.name, version: project.version, known: project.known, preview: Boolean(project.preview) },
+          project: { id: project.id, name: project.name, version: project.version, known: project.known, preview: Boolean(project.preview), frames: Boolean(project.framesBytes) },
           kind: s.kind,
           name: s.name,
           rel: s.rel,

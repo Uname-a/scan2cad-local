@@ -10,6 +10,12 @@
 // while off nothing of its brand is watched, the window shows nothing of it,
 // and its routes refuse.
 //
+// Taken with fuse: { spacing } (Y19), the scan is made again from the frames
+// its program saved, fused here at the point distance asked (fuse.js, on the
+// graphics card where there is one): each point keeps how many frames saw it,
+// from what angle and how far they disagreed (Y20). Only for a brand that reads
+// its program's frames (openFrames) and a project that kept them.
+//
 // A scan taken carries what it was made with (capture.js keptCapture): its
 // point distance, its marker stickers' size, the scan's mode and the program's
 // settings for the report, and its scanner's own calibration and that
@@ -32,17 +38,21 @@
 //   GET  /api/scanners                            { addons: [each brand's status], scans: [the enabled brands' scans] }
 //   GET  /api/scanners/<brand>/preview/<project>  the project's picture
 //   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job;
-//                                                  { pieces: [{ project, rel }], ... }: several scans of one part (Y14)
+//                                                  { pieces: [{ project, rel }], ... }: several scans of one part (Y14);
+//                                                  { fuse: { spacing }, ... }: fused again from its frames (Y19)
 //   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
 //
 // A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error? }; the waiting started
-// or stopped as { type: 'scanner-waiting', addon }.
+// or stopped as { type: 'scanner-waiting', addon }; a fusion's progress as { type: 'scan-fusing', addon, project,
+// done, total }, ended by one with end: true.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { checkRoom } from '../disk.js'
 import { BRANDS } from './addons.js'
+import { chooseCells } from './compute.js'
+import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly } from './fuse.js'
 import { piecePairsByMarkers } from './pieces.js'
 import { findProgram, isRunning, openProgram } from './program.js'
 import { ProjectWatch } from './watch.js'
@@ -52,10 +62,11 @@ const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Se
 /**
  * settings: the app's (addons, scanners, calibration, cleaning); jobs: the job store; makeJob(body, extra): a draft job
  * from the details a dropped scan has, as POST /api/jobs makes one, with extra (source, capture) given to the store
- * as they are (throws { status, message } when refused); broadcast(msg); log(line). brands, folders and program: for
- * tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place of program.js).
+ * as they are (throws { status, message } when refused); broadcast(msg); log(line). brands, folders, program and
+ * cells: for tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place of
+ * program.js; the binning fusion uses, compute.js chooseCells by default).
  */
-export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram } } = {}) {
+export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = () => chooseCells('auto') } = {}) {
   const byId = new Map(brands.map((brand) => [brand.id, brand]))
   const enabled = (id) => settings.get().addons?.[id] === true
   const own = (id) => settings.get().scanners?.[id] ?? {}
@@ -142,11 +153,14 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
     })
 
-  /** The scans of every brand switched on and watched, newest first, each with its add-on's id and program. */
+  /**
+   * The scans of every brand switched on and watched, newest first, each with its add-on's id and program, and whether
+   * it can be fused again from its project's frames (fusable).
+   */
   const scans = ({ limit = 30 } = {}) =>
     brands
       .filter((brand) => enabled(brand.id) && watches.get(brand.id).running)
-      .flatMap((brand) => watches.get(brand.id).list({ limit }).map((s) => ({ ...s, addon: brand.id, software: brand.software })))
+      .flatMap((brand) => watches.get(brand.id).list({ limit }).map((s) => ({ ...s, addon: brand.id, software: brand.software, fusable: Boolean(brand.openFrames && s.project.frames) })))
       .sort((a, b) => b.mtime - a.mtime)
       .slice(0, limit)
   const view = () => ({ addons: status(), scans: scans() })
@@ -213,10 +227,84 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     const found = watches.get(brand.id).find(body.project, body.rel)
     if (!found) throw Object.assign(new Error(`That scan is no longer in ${brand.software}'s projects.`), { status: 404 })
     const { project, scan } = found
+    if (body.fuse != null) return takeFused(brand, project, scan, body, { cleanFirst })
     const name = `${project.name} · ${scan.name}`
     const cal = forScanner(brand, project.scanner, body)
     const job = makeJob({ ...body, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: captureOf(brand, project, scan, cal), cleanFirst: cleanFirst === true })
     await copyIn(brand, job, [[scan.file, path.basename(scan.file)], ...brand.companions(project, scan, job.purpose)], 'the scan')
+    log(`${brand.software}: ${name} taken into job ${job.id}${job.purpose ? ` (${job.purpose})` : ''}`)
+    return body.start === false ? job : jobs.start(job.id)
+  }
+
+  /** A fusion running for each brand: one at a time, since each copies its project's frames and fills the memory. */
+  const fusing = new Set()
+
+  /**
+   * A project's scan made again from the frames its program saved (Y19), fused at fuse.spacing mm, and taken in as a
+   * cloud that keeps how sure each point is (Y20). The project is only read: the brand's reader works from a copy in
+   * the job's folder, deleted after. The draft is taken away again where the fusion fails.
+   */
+  async function takeFused(brand, project, scan, body, { cleanFirst }) {
+    const spacing = Number(body.fuse?.spacing)
+    if (!(spacing >= MIN_SPACING && spacing <= MAX_SPACING)) throw Object.assign(new Error(`A point distance from ${MIN_SPACING} to ${MAX_SPACING} mm, to fuse the scan again.`), { status: 400 })
+    if (!brand.openFrames) throw Object.assign(new Error(`This app cannot read the frames ${brand.software} saves.`), { status: 400 })
+    if (!project.framesBytes) throw Object.assign(new Error(`${project.name} kept no frames to fuse again: ${brand.software} keeps them only while the project's cache is kept.`), { status: 400 })
+    if (fusing.has(brand.id)) throw Object.assign(new Error(`A scan of ${brand.software}'s is being fused already: wait for it to finish.`), { status: 409 })
+    fusing.add(brand.id)
+    const mm = Number(spacing.toPrecision(3))
+    // Named with its own point distance, as Revo Scan names a cloud, "(0.2mm)": the scan's, which a name is read for, left out.
+    const own = path.basename(scan.file, path.extname(scan.file)).replace(/\s*\(\s*\d+(?:\.\d+)?\s*mm\s*\)/gi, '').trim()
+    const stem = `${own || project.name} again (${mm}mm)`.replace(/[^\w .()-]/g, '_')
+    const name = `${project.name} · fused at ${mm} mm`
+    let job = null
+    try {
+      const cal = forScanner(brand, project.scanner, body)
+      const { fuse: _fuse, ...rest } = body
+      const fused = { ...scan, kind: 'cloud', file: `${stem}.ply`, spacing: mm }
+      job = makeJob({ ...rest, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: { ...captureOf(brand, project, fused, cal), fused: true }, cleanFirst: cleanFirst === true })
+      checkRoom(jobs.dirOf(job.id), project.framesBytes, { what: "a copy of the scan's frames" })
+      const use = await cells()
+      let told = 0
+      const say = (msg) => broadcast({ type: 'scan-fusing', addon: brand.id, project: project.name, ...msg })
+      log(`${brand.software}: fusing ${project.name}'s frames at ${mm} mm, on the ${use.where === 'gpu' ? 'graphics card' : 'processor'}`)
+      const workDir = path.join(jobs.dirOf(job.id), 'fusing')
+      let out
+      try {
+        say({ done: 0, total: null })
+        out = await fuseFrames(project.dir, {
+          open: brand.openFrames,
+          spacing: mm,
+          workDir,
+          makeCells: use.makeCells,
+          onProgress: ({ done, total }) => {
+            if (Date.now() - told < 1000) return
+            told = Date.now()
+            say({ done, total })
+          },
+        })
+      } finally {
+        fs.rmSync(workDir, { recursive: true, force: true })
+        say({ end: true })
+      }
+      const { cloud, info } = out
+      fs.writeFileSync(jobs.inputPath(job.id, `${stem}.ply`), fusedPly(cloud))
+      for (const w of info.warnings) log(`${brand.software}: ${w}`)
+      log(`${brand.software}: ${info.frames} frames, ${info.points.toLocaleString('en')} points, fused into ${cloud.count.toLocaleString('en')} at ${mm} mm in ${(info.ms / 1000).toFixed(1)} s`)
+      // The marker list goes with it under the fused file's name, as with the scan's own (companions).
+      const companions = brand.companions(project, { ...scan, file: path.join(project.dir, `${stem}.ply`) }, job.purpose)
+      if (companions.length) await copyIn(brand, job, companions, 'the scan')
+    } catch (err) {
+      if (job) {
+        try {
+          jobs.remove(job.id)
+        } catch {
+          /* the draft's folder stays; nothing runs */
+        }
+      }
+      throw err.status ? err : Object.assign(new Error(err.code === 'disk-full' ? err.message : `The scan could not be fused again: ${err.message}`), { status: err.code === 'disk-full' ? 507 : ['fuse-too-fine', 'fuse-refused', 'frames-unreadable'].includes(err.code) ? 400 : 500 })
+    } finally {
+      fusing.delete(brand.id)
+    }
     log(`${brand.software}: ${name} taken into job ${job.id}${job.purpose ? ` (${job.purpose})` : ''}`)
     return body.start === false ? job : jobs.start(job.id)
   }

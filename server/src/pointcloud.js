@@ -174,6 +174,12 @@ export function colourBytes(raw, n, { bits = null } = {}) {
 }
 
 const COLOUR_NAMES = [['red', 'green', 'blue'], ['r', 'g', 'b'], ['diffuse_red', 'diffuse_green', 'diffuse_blue']]
+/** A cloud fused from a scanner's frames (capture/fuse.js fusedPly, CAPTURE.md Y19): its sureness, a number a point. */
+const SURENESS = [
+  ['frames', Uint16Array],
+  ['angle', Float32Array],
+  ['scatter', Float32Array],
+]
 const INTENSITY_NAMES = ['intensity', 'scalar_intensity', 'scalar_Intensity', 'Intensity', 'reflectance', 'scalar_Reflectance']
 
 const PLY_TYPES = {
@@ -228,6 +234,8 @@ function readPly(src, head) {
   const normals = nset ? new Float32Array(n * 3) : null
   const colours = cset ? new Float32Array(n * 3) : null
   const intensity = iat >= 0 ? new Float32Array(n) : null
+  // The sureness, where the file is a fused cloud: [name, its property's place, its array].
+  const sure = SURENESS.map(([name, Type]) => [name, idx(name), Type]).filter(([, at]) => at >= 0).map(([name, at, Type]) => [name, at, new Type(n)])
   // An integer colour type says its range (uchar 0–255, ushort 0–65535); a float's is read off its values.
   const ctype = cset ? PLY_TYPES[v.props[cset[0]].type] : null
   const cbits = ctype && !/Float/.test(ctype[0]) ? ctype[1] * 8 : null
@@ -248,6 +256,7 @@ function readPly(src, head) {
         if (normals) for (let a = 0; a < 3; a++) normals[i * 3 + a] = Number(f[nset[a]])
         if (colours) for (let a = 0; a < 3; a++) colours[i * 3 + a] = Number(f[cset[a]])
         if (intensity) intensity[i] = Number(f[iat])
+        for (const [, at, a] of sure) a[i] = Number(f[at])
         return ++i < n
       })
     }
@@ -288,6 +297,7 @@ function readPly(src, head) {
     const gn = nset?.map(getter)
     const gc = cset?.map(getter)
     const gi = iat >= 0 ? getter(iat) : null
+    const gs = sure.map(([, at]) => [getter(at), offs[at]])
     for (let i = 0; i < n; ) {
       if (!s.need(stride)) throw short()
       const dv = s.view
@@ -297,11 +307,12 @@ function readPly(src, head) {
         if (normals) for (let a = 0; a < 3; a++) normals[i * 3 + a] = dv[gn[a]](off + offs[nset[a]], little)
         if (colours) for (let a = 0; a < 3; a++) colours[i * 3 + a] = dv[gc[a]](off + offs[cset[a]], little)
         if (intensity) intensity[i] = dv[gi](off + offs[iat], little)
+        for (let k = 0; k < sure.length; k++) sure[k][2][i] = dv[gs[k][0]](off + gs[k][1], little)
       }
       s.at += m * stride
     }
   } else throw new Error(`Unsupported PLY format ${format}`)
-  return { positions, normals: usableNormals(normals, n), colors: colourBytes(colours, n, { bits: cbits }), intensity, count: n, format: `ply ${format}` }
+  return { positions, normals: usableNormals(normals, n), colors: colourBytes(colours, n, { bits: cbits }), intensity, ...Object.fromEntries(sure.map(([name, , a]) => [name, a])), count: n, format: `ply ${format}` }
 }
 
 const TEXT_SEP = /[\s,;]+/
@@ -678,6 +689,7 @@ export function finiteOnly(cloud) {
   const Q = q ? new Float32Array(m * 3) : null
   const C = c ? new Uint8Array(m * 3) : null
   const S = s ? new Float32Array(m) : null
+  const more = SURENESS.filter(([name]) => cloud[name]).map(([name, Type]) => [name, new Type(m)])
   let j = 0
   for (let i = 0; i < n; i++) {
     if (!(Number.isFinite(p[3 * i]) && Number.isFinite(p[3 * i + 1]) && Number.isFinite(p[3 * i + 2]))) continue
@@ -687,9 +699,10 @@ export function finiteOnly(cloud) {
       if (C) C[3 * j + a] = c[3 * i + a]
     }
     if (S) S[j] = s[i]
+    for (const [name, a] of more) a[j] = cloud[name][i]
     j++
   }
-  return { ...cloud, positions: P, normals: Q, colors: C, intensity: S, count: m }
+  return { ...cloud, positions: P, normals: Q, colors: C, intensity: S, ...Object.fromEntries(more), count: m }
 }
 
 // ---------------------------------------------------------------- geometry

@@ -2474,5 +2474,12 @@
   "Since this report was made: {what}.": "Desde que este relatório foi feito: {what}.",
   "a file of the part has changed": "um arquivo da peça mudou",
   "made with another version of the app": "feito com outra versão do app",
-  "the scanner has a newer calibration, or the one used is gone": "o scanner tem uma calibração mais nova, ou a usada não existe mais"
+  "the scanner has a newer calibration, or the one used is gone": "o scanner tem uma calibração mais nova, ou a usada não existe mais",
+  "A point distance from 0.05 to 10 mm, to fuse the scan again.": "Uma distância entre pontos de 0,05 a 10 mm, para fundir o escaneamento de novo.",
+  "Fuse again at": "Fundir de novo a",
+  "Fusing {name} again from its frames: copying them first": "Fundindo {name} de novo a partir dos quadros: copiando-os primeiro",
+  "Fusing {name} again from its frames: {done} of {total}": "Fundindo {name} de novo a partir dos quadros: {done} de {total}",
+  "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "Refeito aqui a partir dos quadros salvos pelo {software}, na distância entre pontos dada: cada ponto guarda quantos quadros o viram e o quanto divergiram.",
+  "Point distance, mm": "Distância entre pontos, mm",
+  "fused again here from {software}'s saved frames at {mm} mm": "fundido de novo aqui a partir dos quadros salvos pelo {software} a {mm} mm"
 }

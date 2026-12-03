@@ -1089,7 +1089,18 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   - **Speed:** about 4 s for 2 million points on either; the card bins
     in 0.4 s, but the processor's binning is barely slower, and the
     normals, on the processor either way, are most of the time.
-  - **Not yet in the window**: it arrives with the bridge (Y11 to Y17).
+  - **In the window, 3 December**: a Revo Scan cloud whose project kept
+    its frames has "Fuse again at [ ] mm" beside Clean it, Model it and
+    Inspect it. Ticked, the scan is made again here from the frames at
+    that distance, on the graphics card where there is one, and taken in
+    as a cloud that keeps how sure each point is; the fusion's progress
+    shows above the list, and the report says the scan was fused again
+    here. The project is only read: the frames are copied into the job's
+    folder and the copy deleted after. A merged project's frames file,
+    which holds no frames, is not offered.
+  - **Tried** in the window on the cap's project: 2,722 laser frames,
+    21.4 million points, fused at 0.2 mm into 5.5 million on the card in
+    27 s and opened in a cleanup; Revo Scan's projects unchanged.
 - **Y20 · Sureness shown and used · Both · M · P1.** The cloud coloured by
   that disagreement; the scan check and the inspection report say where the
   scan itself is unsure, in mm, instead of treating every point alike. The

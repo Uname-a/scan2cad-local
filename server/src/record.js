@@ -73,7 +73,7 @@ export function recordOf({ job = {}, result = {}, files = [], report = null, ver
     trial: null,
     files,
     route: ROUTES[job.source] ?? job.source ?? null,
-    scanner: capture ? { ...pick(capture, ['from', 'software', 'version', 'kind', 'mode', 'modeCode', 'spacing', 'edge', 'markerMm', 'calibration']), firmware: null } : null,
+    scanner: capture ? { ...pick(capture, ['from', 'software', 'version', 'kind', 'mode', 'modeCode', 'spacing', 'edge', 'markerMm', 'calibration', 'fused']), firmware: null } : null,
     temperature: null,
     calibration: result.calibration ? pick(result.calibration, ['id', 'name', 'date', 'apply', 'factors', 'uPct', 'rmsMm', 'calipers']) : null,
     check: result.inspect?.check ?? null,

@@ -2514,5 +2514,12 @@
   "Since this report was made: {what}.": "Od czasu sporządzenia tego raportu: {what}.",
   "a file of the part has changed": "zmienił się plik części",
   "made with another version of the app": "sporządzony inną wersją aplikacji",
-  "the scanner has a newer calibration, or the one used is gone": "skaner ma nowszą kalibrację albo użytej już nie ma"
+  "the scanner has a newer calibration, or the one used is gone": "skaner ma nowszą kalibrację albo użytej już nie ma",
+  "A point distance from 0.05 to 10 mm, to fuse the scan again.": "Odstęp punktów od 0,05 do 10 mm, aby ponownie scalić skan.",
+  "Fuse again at": "Scal ponownie przy",
+  "Fusing {name} again from its frames: copying them first": "Ponowne scalanie {name} z jego klatek: najpierw kopiowanie",
+  "Fusing {name} again from its frames: {done} of {total}": "Ponowne scalanie {name} z jego klatek: {done} z {total}",
+  "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "Utworzony tu ponownie z klatek zapisanych przez {software}, przy podanym odstępie punktów: każdy punkt zachowuje, ile klatek go widziało i jak bardzo się różniły.",
+  "Point distance, mm": "Odstęp punktów, mm",
+  "fused again here from {software}'s saved frames at {mm} mm": "scalono tu ponownie z klatek zapisanych przez {software} przy {mm} mm"
 }

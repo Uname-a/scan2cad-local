@@ -2394,5 +2394,12 @@
   "Since this report was made: {what}.": "このレポートの作成以降：{what}。",
   "a file of the part has changed": "パーツのファイルが変更されました",
   "made with another version of the app": "別のバージョンのアプリで作成",
-  "the scanner has a newer calibration, or the one used is gone": "スキャナーに新しい校正があるか、使った校正がなくなりました"
+  "the scanner has a newer calibration, or the one used is gone": "スキャナーに新しい校正があるか、使った校正がなくなりました",
+  "A point distance from 0.05 to 10 mm, to fuse the scan again.": "スキャンを再融合するには、点間隔を 0.05～10 mm で指定してください。",
+  "Fuse again at": "再融合の点間隔",
+  "Fusing {name} again from its frames: copying them first": "{name} をフレームから再融合中：まずフレームをコピーしています",
+  "Fusing {name} again from its frames: {done} of {total}": "{name} をフレームから再融合中：{total} 中 {done}",
+  "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "{software} が保存したフレームから、指定した点間隔でここで作り直します。各点には、それを捉えたフレーム数とフレーム間のずれが残ります。",
+  "Point distance, mm": "点間隔（mm）",
+  "fused again here from {software}'s saved frames at {mm} mm": "{software} が保存したフレームからここで {mm} mm で再融合"
 }

@@ -2394,5 +2394,12 @@
   "Since this report was made: {what}.": "이 보고서를 만든 뒤: {what}.",
   "a file of the part has changed": "부품의 파일이 바뀌었습니다",
   "made with another version of the app": "다른 버전의 앱으로 만들었습니다",
-  "the scanner has a newer calibration, or the one used is gone": "스캐너에 더 새로운 보정이 있거나 사용한 보정이 없어졌습니다"
+  "the scanner has a newer calibration, or the one used is gone": "스캐너에 더 새로운 보정이 있거나 사용한 보정이 없어졌습니다",
+  "A point distance from 0.05 to 10 mm, to fuse the scan again.": "스캔을 다시 융합하려면 점 간격을 0.05~10 mm로 지정하세요.",
+  "Fuse again at": "다시 융합, 점 간격",
+  "Fusing {name} again from its frames: copying them first": "{name}을(를) 프레임에서 다시 융합하는 중: 먼저 프레임을 복사합니다",
+  "Fusing {name} again from its frames: {done} of {total}": "{name}을(를) 프레임에서 다시 융합하는 중: {total}개 중 {done}개",
+  "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "{software}이(가) 저장한 프레임에서 지정한 점 간격으로 여기서 다시 만듭니다. 각 점에는 그것을 본 프레임 수와 프레임 간 차이가 남습니다.",
+  "Point distance, mm": "점 간격, mm",
+  "fused again here from {software}'s saved frames at {mm} mm": "{software}이(가) 저장한 프레임에서 여기서 {mm} mm로 다시 융합"
 }

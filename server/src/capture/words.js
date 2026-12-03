@@ -22,7 +22,8 @@ export function captureWords(c, t) {
   if (c.globalMarkers) parts.push(t(mark('on a global marker frame')))
   else if (c.markers && c.markerMm) parts.push(t(mark('on markers of {mm} mm'), { mm: n(c.markerMm) }))
   else if (c.markers) parts.push(t(mark('on markers')))
-  if (c.spacing) parts.push(t(mark('fused at {mm} mm'), { mm: n(c.spacing) }))
+  if (c.spacing && c.fused) parts.push(t(mark("fused again here from {software}'s saved frames at {mm} mm"), { software, mm: n(c.spacing) }))
+  else if (c.spacing) parts.push(t(mark('fused at {mm} mm'), { mm: n(c.spacing) }))
   if (c.edge) parts.push(t(mark('meshed at {mm} mm'), { mm: n(c.edge) }))
   const own = brand?.ownWords(c, t) ?? []
   if (own.length) parts.push(t(mark("{software}'s own settings: {list}"), { software, list: own.join(', ') }))

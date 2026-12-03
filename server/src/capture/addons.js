@@ -32,6 +32,7 @@ import revopoint from './brands/revopoint/index.js'
  * @property {boolean} known   a version the brand has read before; another is read where it can be, and marked
  * @property {string | null} preview  a PNG picture of it
  * @property {string | null} markers  its marker list, where the brand has one
+ * @property {number | null} [framesBytes]  the size of the frames it saved, where the brand reads them (openFrames)
  * @property {string | null} scanner  scannerKey(brand id, serial): never the serial
  * @property {{ mode: string | null, modeCode: number | null, halfDepth: boolean, own: object, globalMarkers: boolean }} settings
  * @property {Scan[]} scans  newest first, only files that are there

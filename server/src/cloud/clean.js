@@ -104,7 +104,7 @@ export function importScans(jobDir, files, { units = null, log = () => {} } = {}
     // Shuffled once, here: any first N of it are an even sample, and every step after keeps the order (store.js pick).
     const cloud = { ...pick(read, { order: shuffled(read.count, k + 1) }), format: read.format }
     const header = writeCloud(scanFile(jobDir, k), cloud, { source: path.basename(file), shuffled: true })
-    log(`${path.basename(file)}: ${cloud.count.toLocaleString('en')} points (${cloud.format}, ${u.units}: ${u.from})${cloud.colors ? ', with colour' : ''}${cloud.intensity ? ', with intensity' : ''}`)
+    log(`${path.basename(file)}: ${cloud.count.toLocaleString('en')} points (${cloud.format}, ${u.units}: ${u.from})${cloud.colors ? ', with colour' : ''}${cloud.intensity ? ', with intensity' : ''}${cloud.scatter ? ', with how sure each point is' : ''}`)
     return {
       k,
       name: path.basename(file),
@@ -116,6 +116,7 @@ export function importScans(jobDir, files, { units = null, log = () => {} } = {}
       spacing: Number(spacing.toPrecision(4)),
       colors: Boolean(cloud.colors),
       intensity: Boolean(cloud.intensity),
+      sureness: Boolean(cloud.scatter),
       normals: Boolean(cloud.normals),
       pose: [...IDENTITY],
       visible: true,
@@ -488,7 +489,7 @@ export function resultIsFor(jobDir, state) {
 
 // ---------------------------------------------------------------- writing it out
 
-/** The result as a binary PLY: x y z, then normals, colour and intensity where it has them. Returns the points written. */
+/** The result as a binary PLY: x y z, then normals, colour, intensity and sureness where it has them. Returns the points written. */
 export function writeResultPly(jobDir, file) {
   return writePly(file, readCloud(resultFile(jobDir)))
 }
@@ -503,8 +504,11 @@ export function writePly(file, c) {
   if (c.normals) props.push('property float nx', 'property float ny', 'property float nz')
   if (c.colors) props.push('property uchar red', 'property uchar green', 'property uchar blue')
   if (c.intensity) props.push('property float intensity')
+  // A fused cloud's sureness (CAPTURE.md Y19, Y20), named as capture/fuse.js fusedPly names it, so the run reads it.
+  const sure = c.frames && c.angle && c.scatter
+  if (sure) props.push('property ushort frames', 'property float angle', 'property float scatter')
   const head = Buffer.from(`ply\nformat binary_little_endian 1.0\ncomment Scan2CAD Local: cleaned scan, mm\nelement vertex ${c.count}\n${props.join('\n')}\nend_header\n`, 'latin1')
-  const stride = 12 + (c.normals ? 12 : 0) + (c.colors ? 3 : 0) + (c.intensity ? 4 : 0)
+  const stride = 12 + (c.normals ? 12 : 0) + (c.colors ? 3 : 0) + (c.intensity ? 4 : 0) + (sure ? 10 : 0)
   const per = 1_000_000
   const body = Buffer.alloc(Math.min(per, Math.max(1, c.count)) * stride)
   const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`)
@@ -519,7 +523,15 @@ export function writePly(file, c) {
         for (let a = 0; a < 3; a++, o += 4) body.writeFloatLE(c.positions[3 * i + a], o)
         if (c.normals) for (let a = 0; a < 3; a++, o += 4) body.writeFloatLE(c.normals[3 * i + a], o)
         if (c.colors) for (let a = 0; a < 3; a++, o += 1) body[o] = c.colors[3 * i + a]
-        if (c.intensity) body.writeFloatLE(c.intensity[i], o)
+        if (c.intensity) {
+          body.writeFloatLE(c.intensity[i], o)
+          o += 4
+        }
+        if (sure) {
+          body.writeUInt16LE(c.frames[i], o)
+          body.writeFloatLE(c.angle[i], o + 2)
+          body.writeFloatLE(c.scatter[i], o + 6)
+        }
       }
       fs.writeSync(fd, body, 0, m * stride)
     }

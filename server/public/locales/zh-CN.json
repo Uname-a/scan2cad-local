@@ -2394,5 +2394,12 @@
   "Since this report was made: {what}.": "自此报告生成以来：{what}。",
   "a file of the part has changed": "零件的某个文件已更改",
   "made with another version of the app": "由另一版本的应用生成",
-  "the scanner has a newer calibration, or the one used is gone": "扫描仪有更新的校准，或所用的校准已不存在"
+  "the scanner has a newer calibration, or the one used is gone": "扫描仪有更新的校准，或所用的校准已不存在",
+  "A point distance from 0.05 to 10 mm, to fuse the scan again.": "点距为 0.05 至 10 mm，才能重新融合扫描。",
+  "Fuse again at": "重新融合，点距",
+  "Fusing {name} again from its frames: copying them first": "正在从帧重新融合 {name}：先复制帧",
+  "Fusing {name} again from its frames: {done} of {total}": "正在从帧重新融合 {name}：{done} / {total}",
+  "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "在这里根据 {software} 保存的帧按给定点距重新生成：每个点都保留看到它的帧数以及这些帧之间的偏差。",
+  "Point distance, mm": "点距（mm）",
+  "fused again here from {software}'s saved frames at {mm} mm": "在这里根据 {software} 保存的帧以 {mm} mm 重新融合"
 }

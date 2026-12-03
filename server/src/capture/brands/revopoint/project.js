@@ -143,6 +143,8 @@ export function readProject(dir) {
     edited: revoTime(j.edit_time) ?? revoxStat?.mtimeMs ?? null,
     preview: stat(preview)?.isFile() ? preview : null,
     markers: stat(markers)?.isFile() ? markers : null,
+    // The frames Revo Scan saved (Y18), for this app's own fusion (Y19): their file's size, or null where none were kept.
+    framesBytes: framesIn(dir),
     scanMode: j.scan?.scan_mode ?? null,
     lineType: j.scan?.used_line_type ?? null,
     // What the scan was made with, for the cleanup and the report (Y13): Revo Scan's own numbers where their names
@@ -157,6 +159,15 @@ export function readProject(dir) {
     scanner: scannerKey(ID, j.scan?.scanner_sn),
     scans,
   }
+}
+
+/**
+ * The size of the frames file Revo Scan saved in a project (cache/frames.dataset), or null where there is none or it
+ * holds only its empty tables: a merged project (Merge_XX) keeps one of 20 KB with no frame in it.
+ */
+export function framesIn(dir) {
+  const st = stat(path.join(dir, 'cache', 'frames.dataset'))
+  return st?.isFile() && st.size > 64 * 1024 ? st.size : null
 }
 
 /**

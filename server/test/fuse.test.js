@@ -11,6 +11,8 @@ import path from 'node:path'
 import { Cells, cellsToCloud, fuseFrames, fusedPly, writeFused, MIN_SPACING } from '../src/capture/fuse.js'
 import { openFrames } from '../src/capture/brands/revopoint/frames.js'
 import { readCloud } from '../src/cloud/store.js'
+import { writePly } from '../src/cloud/clean.js'
+import { readPointCloud } from '../src/pointcloud.js'
 import { poseOf, offPlane, depthBlob, pointsBlob, makeProject, snapshot, tempDir, removeMade } from './revoproject.js'
 
 after(removeMade)
@@ -137,4 +139,17 @@ test('a fused cloud is written as a cleanup cloud and a PLY, keeping frames, ang
   assert.match(ply.subarray(0, end).toString('latin1'), new RegExp(`element vertex ${cloud.count}\n[\\s\\S]*property ushort frames\nproperty float angle\nproperty float scatter\nend_header`))
   assert.equal(ply.length - end, cloud.count * 34)
   assert.equal(ply.readUInt16LE(end + 24), cloud.frames[0])
+
+  // Read back as any scan is (pointcloud.js), the sureness comes with it, and the cleanup writes it on (Y20).
+  fs.writeFileSync(path.join(out, 'fused.ply'), ply)
+  const read = readPointCloud(path.join(out, 'fused.ply'))
+  for (const k of ['frames', 'angle', 'scatter']) assert.deepEqual([...read[k]], [...cloud[k]], `${k} read back`)
+  writePly(path.join(out, 'cleaned.ply'), { ...read, colors: null })
+  const again = readPointCloud(path.join(out, 'cleaned.ply'))
+  for (const k of ['frames', 'angle', 'scatter']) assert.deepEqual([...again[k]], [...cloud[k]], `${k} written on by the cleanup`)
+  assert.deepEqual([...again.positions], [...read.positions])
+  // A cloud without it: none made up.
+  assert.equal(readPointCloud(path.join(out, 'fused.ply')).intensity, null)
+  writePly(path.join(out, 'plain.ply'), { count: read.count, positions: read.positions })
+  assert.equal(readPointCloud(path.join(out, 'plain.ply')).scatter, undefined)
 })

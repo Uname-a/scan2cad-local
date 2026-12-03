@@ -59,7 +59,7 @@ Each brand lives in `server/src/capture/brands/<id>/`. Its `index.js` exports on
 | `ownWords(capture, t)` | The program's own settings (`capture.own`) as short phrases for the report. |
 | `markersOf(project)` *(optional)* | The markers the project's scan saw, `[[x, y, z]]` in mm in the scan's frame. Used to place the pieces of a part scanned in pieces (`capture/pieces.js`). |
 | `frameOf(project)` *(optional)* | The marker frame the scan was made on (a global-marker frame), `[[x, y, z]]` in mm, or `null`. |
-| `openFrames` *(optional)* | Opens the frames the program saved, for the app's own fusion (`fuse.js`). |
+| `openFrames` *(optional)* | Opens the frames the program saved, for the app's own fusion (`fuse.js`): a scan is then offered "Fuse again at [ ] mm" in the window wherever its project gives `framesBytes`, the size of a frames file with frames in it. |
 | `program` *(optional)* | The maker's program, for "Scan with …" (`program.js`): `{ name, file, registered, folders(env) }`. `name` is as its installer lists it, `file` is its .exe's name, `registered` is a pattern for its name in Windows' list of installed programs, and `folders` gives where it installs by default. The core finds it, starts it on its own, and waits for its next scan. Windows only. |
 
 `readProject` gives `settings: { mode, modeCode, halfDepth, own, globalMarkers }`:

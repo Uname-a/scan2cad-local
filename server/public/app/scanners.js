@@ -11,6 +11,10 @@
 // when the scan waited for lands, the window comes forward with it, or the
 // job the service took it straight into is opened.
 //
+// Where the program kept a project's frames, a cloud can be fused again here
+// at a point distance of your own (Y19), down to 0.05 mm: each point then
+// keeps how sure it is (Y20). The fusion's progress is shown above the list.
+//
 // In Simple the same button takes the scan all the way (Y41): the next scan
 // fused there, cloud or mesh, is cleaned, meshed and modelled by the choices
 // already made under "What is it for?". The one question asked is the STEP,
@@ -107,6 +111,7 @@ export function renderScans() {
           <button type="button" class="small" data-scan="clean" data-i="${i}">${esc(t('Clean it'))}</button>
           <button type="button" class="small" data-scan="model" data-i="${i}">${esc(t('Model it'))}</button>
           <button type="button" class="small ghost" data-scan="inspect" data-i="${i}">${esc(t('Inspect it'))}</button>
+          ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"> ${esc(t('Fuse again at'))} <input type="number" data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(s.spacing ?? 0.1))}" aria-label="${esc(t('Point distance, mm'))}"> mm</label>` : ''}
           <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one.'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
       </li>`
@@ -139,8 +144,16 @@ function details(purpose) {
   }
 }
 
+/** The row's "Fuse again at" (Y19): { spacing } when ticked, else null. */
+function fuseOf(i) {
+  const box = $('#scanners-list').querySelector(`input[data-fuse="${i}"]`)
+  if (!box?.checked) return null
+  return { spacing: Number($('#scanners-list').querySelector(`input[data-fuse-mm="${i}"]`)?.value) }
+}
+
+/** A scan taken: s.fuse, where given, has it fused again from its project's frames first. */
 async function take(s, purpose, { start = true } = {}) {
-  const job = await api(`/api/scanners/${encodeURIComponent(s.addon)}/take`, { method: 'POST', body: JSON.stringify({ ...details(purpose), project: s.project.id, rel: s.rel, start }) })
+  const job = await api(`/api/scanners/${encodeURIComponent(s.addon)}/take`, { method: 'POST', body: JSON.stringify({ ...details(purpose), project: s.project.id, rel: s.rel, start, ...(s.fuse ? { fuse: s.fuse } : {}) }) })
   await refresh()
   select(job.id)
   return job
@@ -233,15 +246,17 @@ $('#scanners-list').onclick = async (e) => {
   const s = scans.slice(0, all ? MANY : FEW)[Number(b.dataset.i)]
   if (!s) return
   if (!state.settings?.engine?.consent) return notify(t('Start the engine first, then take the scan from {software}.', { software: s.software }), { bad: true })
+  const fuse = fuseOf(b.dataset.i)
+  if (fuse && !(fuse.spacing >= 0.05 && fuse.spacing <= 10)) return notify(t('A point distance from 0.05 to 10 mm, to fuse the scan again.'), { bad: true })
   if (b.dataset.scan === 'inspect') {
-    inspecting = s
+    inspecting = { ...s, fuse }
     return $('#scanners-step').click()
   }
   // Modelling: the CAD purpose chosen under "What is it for?" (checking against a part is "Inspect it").
   const cad = purposeNow() === 'clean' ? $('#next-purpose').value : purposeNow()
   b.disabled = true
   try {
-    await take(s, b.dataset.scan === 'clean' ? 'clean' : cad === 'inspect' ? 'cad' : cad)
+    await take({ ...s, fuse }, b.dataset.scan === 'clean' ? 'clean' : cad === 'inspect' ? 'cad' : cad)
   } catch (err) {
     fail(err)
   } finally {
@@ -314,6 +329,14 @@ export async function onScanLanded({ scan, wanted, whole, job, error }) {
   } else if (error) fail(new Error(t('The scan from {software} could not be taken: {error}', { software: scan.software, error })))
   else notify(t('A new scan from {software}: {name}', { software: scan.software, name }))
   loadScans()
+}
+
+/** A fusion's progress (the service's { type: 'scan-fusing' }), shown above the list until it ends. */
+export function onFusing({ project, done, total, end }) {
+  const p = $('#scanners-fusing')
+  p.hidden = Boolean(end)
+  if (end) return
+  p.textContent = total ? t('Fusing {name} again from its frames: {done} of {total}', { name: project, done: number(done), total: number(total) }) : t('Fusing {name} again from its frames: copying them first', { name: project })
 }
 
 // Read at the start, and again now and then for scans taken away or an add-on switched in Settings.

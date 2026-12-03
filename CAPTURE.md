@@ -8,7 +8,7 @@ window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
 What the work must do, as numbered requirements with how each is shown to
-be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-107).
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-108).
 
 ## The short version
 
@@ -41,8 +41,9 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-107).
   (Y106) and a lawyer's read in hand if it has come.
 - **Added up, it is a year's work for one person**, at the least: some 43
   weeks for the first-priority items, 25 of them in driving the scanner. The
-  bridge, the accuracy check and the turntable are about five of those weeks,
-  and are useful without the rest.
+  bridge, the accuracy check and the turntable are about six of those weeks,
+  and are useful without the rest. In money the decided spend is under $200,
+  and phase 0 asks about eight hours of you at the scanner.
 - **The graphics card does the heavy work, on NVIDIA's CUDA**: finding the
   laser lines, placing the markers, fusing the frames. Every step has a
   slower twin on the processor, so a computer with no NVIDIA card still
@@ -516,7 +517,8 @@ There is no Y1: a letter to Revopoint was taken out on 2 December, and the
 other items keep their numbers. Added the same day: Y54 to Y58 with the
 graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs, Y84
 to Y90 with accuracy, Y91 to Y99 from a look over the finished plan for what
-it lacked, and Y100 to Y106 from a second look, with the turntable.
+it lacked, Y100 to Y106 from a second look, with the turntable, and Y107 from
+a last one.
 
 - **Y2 · A lawyer's read · You · S · P1.** Four questions: reading your own
   projects' frames file; watching what your own scanner and Revo Scan say
@@ -753,6 +755,21 @@ the exception: they drive the turntable, not the scanner, and wait on Y100.
   inspection report states the scanner's last check and its error, and a
   dimension closer to its limit than that error is reported as "cannot
   be told", not pass or fail.
+- **Y107 · A record behind every report · Both · M · P1.** An inspection
+  report or an accuracy check has to be something that can be made again. Kept
+  beside each, as a plain file: the scan and a fingerprint of its file; the
+  scanner, its firmware, and the route the scan came by, with Revo Scan's
+  version; the calibration in force and its date; the last accuracy check, its
+  error, and any trim applied (Y87); the cleanup steps as they ran; the
+  alignment; the measuring plan as it stood (Y49); the app's and the engine's
+  versions; who, when, and the temperature where known; and "trial" where it
+  applies.
+  - **The same scan and record give the same report**, to the figures printed,
+    and a test holds that.
+  - **A report says what has changed behind it** when it is opened later: a
+    newer calibration, a plan since edited, a check since failed.
+  - The pieces exist in Y52, Y86 and Y89; this ties them into one record.
+    Nothing is sent anywhere.
 
 ### Phase 2 · Own fusion from Revo Scan's frames
 
@@ -931,10 +948,11 @@ Built in this order, straight after Y30, before any other scanning mode.
   markers and shape together, and shows where a marker is needed, where
   other programs slide. Laser scanning with no markers at all (Creality's
   Raptor does it) is looked at after this, not promised.
-- **Y70 · The turntable tracked · Both · M · P2.** The table's axis found
-  once; only what turns with it counts, so a still background cannot mislead;
-  a part that slips is caught as in Y67. The angle the table itself reports
-  (Y101) helps the search; the markers decide.
+- **Y70 · The turntable tracked · Both · M · P2.** The table's two axes found
+  once, the one it turns about and the one it tilts about; only what moves
+  with the table counts, so a still background cannot mislead; a part that
+  slips is caught as in Y67. The angles the table itself reports (Y101) help
+  the search; the markers decide.
 
 *The rest of Revo Scan's scanning*
 
@@ -1021,9 +1039,10 @@ second half of Y78 and for Y83.
 - **Y80 · Global markers looked after · Engineer · S · P2.** A marker
   deleted, the origin set on the marker frame, a mat or a fixture's
   markers kept by name and reused in later scans.
-- **Y81 · Large parts · Engineer · XL · P3.** Coded targets and a scale
-  bar photographed with the scanner's own cameras, for a frame that
-  holds over metres.
+- **Y81 · Large parts · Engineer · XL · P3.** Coded targets and a scale bar
+  photographed with the scanner's own cameras, for a frame that holds over
+  metres. The calibration bars of Y90 serve as the scale bars, each as good as
+  the way its length was given.
 - **Y82 · Edges and holes of sheet metal · Engineer · XL · P3.** A cut
   edge or a punched hole measured from the camera pictures, where a
   laser line rounds it off. Scantech and Shining sell this as a module.
@@ -1367,7 +1386,8 @@ means it works on a scan however it arrived.
   reach, held by Revo Scan, Bluetooth switched off on the computer, the
   connection lost in the middle of a programme. Y103 on made-up parts with a
   side known to be unseen.
-- **The second look's other items.** Y104 with Revo Scan started and closed
+- **The second look's other items.** Y107 by a report made again from its
+  record, to the same figures. Y104 with Revo Scan started and closed
   while the app runs; Y105 with the helper stopped by force, the laser
   watched; Y106 against Revo Scan's own points of the same frames.
 - **The reference bench must not score lower** for parts that came through
@@ -1417,9 +1437,10 @@ happens.
    Y94, then Y92 and Y93, in phase 5 once Y49 runs; Y91 and Y95 once Y41
    works; Y97 and Y98 before the app goes to the first client with scanning in
    it.
-7. **The second look of 2 December (Y100 to Y106):** each is placed above.
-   Y100 in phase 0; Y101 and Y102 as soon as it is done; Y106 before Y10; Y104
-   and Y105 with the first scan the app drives; Y103 after Y102 and Y73.
+7. **The second look of 2 December (Y100 to Y107):** each is placed above.
+   Y100 in phase 0; Y101 and Y102 as soon as it is done; Y106 before Y10; Y107
+   with the first inspection report that comes through the bridge; Y104 and
+   Y105 with the first scan the app drives; Y103 after Y102 and Y73.
 
 ## When each phase counts as done
 
@@ -1442,18 +1463,61 @@ those only you can do, are counted apart and not in the days.
 | Phase | Items | First priority | Its days, at least | All days, at least | Engine | Yours |
 |---|---|---|---|---|---|---|
 | 0 · Find out | 14 | 11 | 23 | 24 | 0 | 2 |
-| 1 · The bridge | 14 | 9 | 25 | 34 | 0 | 0 |
+| 1 · The bridge | 15 | 10 | 28 | 37 | 0 | 0 |
 | 2 · Own fusion | 7 | 5 | 21 | 29 | 0 | 0 |
 | 3 · Driving the scanner | 47 | 27 | 123 | 230 | 0 | 0 |
 | 4 · One flow | 11 | 2 | 8 | 37 | 0 | 0 |
 | 5 · Measuring | 12 | 3 | 13 | 27 | 3 | 0 |
-| **All** | **105** | **57** | **213** | **381** | **3** | **2** |
+| **All** | **106** | **58** | **216** | **384** | **3** | **2** |
 
 So the first-priority items alone are some 43 weeks of one person's work, and
-everything about 76, before anything goes wrong. The sizes are guesses, and
-"or more" stands behind every L and XL. Phases 0 and 1 are about 5 weeks each
-and can run side by side; driving the scanner is 25 weeks of first-priority
-work by itself. That is what Y10 decides on.
+everything about 77, before anything goes wrong. The sizes are guesses, and
+"or more" stands behind every L and XL. Phase 0 is about 5 weeks and phase 1
+about 6, and they can run side by side; driving the scanner is 25 weeks of
+first-priority work by itself. That is what Y10 decides on.
+
+## What it costs in money
+
+The plan adds up weeks; this is the money, as far as it is known on 2
+December. Little of it is firm.
+
+| What | About | How firm |
+|---|---|---|
+| The two bars, their plate and the case (Y90) | Up to $185 | The price caps of the buying list. The balls' price is not confirmed |
+| Scanning spray, only if the balls glint | $30 | My estimate |
+| The lawyer's read (Y2) | Not known | To be asked for as a fixed price for four questions. The one unknown that matters |
+| A way to "within the stated accuracy" (decision 10): micrometers over the balls, a gauge block with two more balls, or a lab | Not priced | The buying list asks for the prices. By my estimate the two large micrometers alone are more than the whole kit |
+| Revopoint's own ball plate, for comparison | $449 to $499 | Listings read 2 December. It covers 97 mm |
+| The CUDA toolkit (Y54) | Nothing | A free download from NVIDIA |
+| Bluetooth for the turntable | Nothing here | This computer has it. A client's computer without it needs a USB adapter, a few dollars |
+| A card of another maker (Y58); other Revopoint scanners (Y96) | Nothing planned | Tried only on what you or a client already have |
+| Code signing, licensing | Not counted | On hold |
+
+So the spend that is decided is under $200, and the rest is time.
+
+## What needs your hands, and when
+
+I cannot hold the scanner, so part of the work is yours. It is listed here so
+that the scanner's time can be booked in a few sittings. The times are my
+guesses.
+
+| When | What you do | About | For |
+|---|---|---|---|
+| Sitting 1, phase 0 | Plug the scanner in by its cable, switch it on and leave it so. Find the papers that came with it (a certificate, the board's values) and photograph its labels | 20 minutes; it then stays plugged in for the day | Y3, Y4, Y9, Y84, Y105 |
+| Sitting 1 | Switch the turntable on beside the computer, connect it in Revo Scan once, then let it go | 20 minutes | Y100 |
+| Sitting 1 | A short scan in Revo Scan in each mode: cross, parallel, single line, full-field, turntable; once on markers and once on global markers | 1.5 hours | Y5 |
+| Sitting 1 | The scanner on its battery grip: once on its own hotspot, once on your network | 30 minutes | Y7 |
+| Sitting 2, phase 0 | After ten minutes' warm-up, the calibration board scanned five times in each laser mode | 2 hours | Y8 |
+| Any day | Send the lawyer the four questions; say yes or no to the CUDA download; answer the open decisions, the first above all |  | Y2, Y54 |
+| When the parts have come | Make the two bars and their plate, then leave them a week | An evening | Y90 |
+| Sitting 3 | The bars on their plate scanned five times in each laser mode, then once in each of seven positions | 3 hours | Y8, Y86 |
+| Phase 2 | Scans made badly on purpose in Revo Scan: a hand over the cameras, a fast sweep, out of range, a marker moved, the part turned over | 1.5 hours | Y59, Y71 |
+| With the turntable connected | Stay by the table, a part on it, while each row of its parity table is tried | 1 hour | Y101, Y102 |
+| Phase 3 | The scanner on the desk for weeks, and someone in the room whenever the laser is on | Throughout | Y23 onward, Y105 |
+
+So phase 0 asks about eight hours of you at the scanner, in three sittings,
+besides making the bars. Everything else in it I can do with the scanner left
+plugged in.
 
 ## Decisions for you
 

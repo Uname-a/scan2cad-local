@@ -229,11 +229,13 @@ words; the rest are "Derived", so say if one should go.
 | REQ-103 | Have the laser on only while a preview or a scan runs and the window shows it; off when the connection is lost or the helper stops; and never switched on by an outside agent without a person's leave for that session | Derived: once the app drives the scanner the laser is its to answer for | Must | The helper stopped by force with the laser on: it goes out | Y105 |
 | REQ-104 | Say when the cable's port is too slow, show the grip's battery where the scanner gives it, and keep the computer awake while a scan runs | Derived | Should | The scanner on a USB 2 port: the app says so | Y23, Y24, Y72 |
 | REQ-106 | Do with the turntable everything Revo Scan 6 and the table's users' own tools do with it, in code of our own: turning and tilting by hand, speeds, zero and stop, the angle read back, the ready-made and the listed programmes, the automatic turntable scan with a shot at each stop and its several exposures. Not matched, by your word of 2 December ("Leave it out"): pressing Revo Scan's capture key at each stop | You, 2 Dec: "Write our own code but keep features in parity" | Must; the last two with the direct route | Every row of the table "Parity for the turntable" in `CAPTURE.md` tried on the real table | Y101, Y102, Y33 |
+| REQ-108 | Keep, with every inspection report and accuracy check, a record from which it can be made again: the scan and its fingerprint, the scanner and its calibration, the last check and any trim, the cleanup steps, the alignment, the measuring plan, the versions, who and when; and say on a report opened later what has changed behind it | You, 2 Dec: "Add all 4", of my list of that day | Must | A report made again from its record gives the figures printed; a calibration renewed since is named on it | Y107 |
 
-Two things of the second look are steps of the work, not things the app must
-do, and are in `CAPTURE.md` only: the least certain step tried on real frames
-before the go or no-go (Y106), and the items' sizes added up, about 43 weeks
-for the first-priority items.
+Some of what the looks over the plan added are steps of the work, not things
+the app must do, and are in `CAPTURE.md` only: the least certain step tried on
+real frames before the go or no-go (Y106); the items' sizes added up, about 43
+weeks for the first-priority items; what it costs in money; and what needs
+your hands, about eight hours at the scanner in phase 0.
 
 ## Still to be decided
 

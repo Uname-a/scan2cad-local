@@ -258,11 +258,14 @@ const STEPS_TOOL = {
   },
 }
 
-/** The cleanup as the model is told it: its scans, steps, the result's size, the mesh's holes. */
-export function stateLines(state) {
+/**
+ * The cleanup as the model is told it: its scans, steps, the result's size, the mesh's holes. hideNames: each scan
+ * named "scan k", not by its file (Settings' "Keep names out of what the AI model reads").
+ */
+export function stateLines(state, { hideNames = false } = {}) {
   const lines = []
   const b = state.current?.bounds
-  lines.push(`Scans: ${state.scans.map((s) => `${s.k}: ${s.name}, ${s.count.toLocaleString('en')} points`).join('; ')}.`)
+  lines.push(`Scans: ${state.scans.map((s) => `${s.k}: ${hideNames ? `scan ${s.k}` : s.name}, ${s.count.toLocaleString('en')} points`).join('; ')}.`)
   if (b) lines.push(`The cleaned cloud: ${state.current.count.toLocaleString('en')} points, from (${b.min.map(r1).join(', ')}) to (${b.max.map(r1).join(', ')}) mm.`)
   lines.push(state.steps.length ? 'Its steps:' : 'No steps yet.')
   const did = new Map((state.current?.steps ?? []).map((s) => [s.id, s]))
@@ -307,13 +310,13 @@ export function checkProposed(list) {
  * Ask in words (K34): an instruction ("take off the clamp on the left", "that hole at the top is real, leave it open")
  * made into steps by the model, checked. Returns { steps, refused, answer }.
  */
-export async function askInWords({ llm, prep, state, text, signal, spend = () => {} }) {
+export async function askInWords({ llm, prep, state, text, signal, spend = () => {}, hideNames = false }) {
   const facts = prep.facts
   const a = await askModel(
     llm,
     {
       system: `You turn a person's words about cleaning a 3D scan into steps in its list. ${seeing(llm)} Only steps from the list below; places in mm, as the pieces' points and the views show them (z is up). Where nothing in the list does what is asked, propose no step and say so in the answer. A hole asked to be left open: no step fills it — say that the mesh's fill leaves it, if it is over the size filled.\n\n${OPS_TEXT()}`,
-      text: [`The person asks: ${String(text).slice(0, 2000)}`, '', ...stateLines(state), '', 'Its pieces:', ...pieceLines(facts), 'Call propose_steps once.'].join('\n'),
+      text: [`The person asks: ${String(text).slice(0, 2000)}`, '', ...stateLines(state, { hideNames }), '', 'Its pieces:', ...pieceLines(facts), 'Call propose_steps once.'].join('\n'),
       images: [{ png: prep.sheet }],
       tool: STEPS_TOOL,
       signal,

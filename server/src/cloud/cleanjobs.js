@@ -405,7 +405,9 @@ export class CleanJobs {
       spent += Number(u.cost) || 0
       this.jobs.addSpend?.(id, u)
     }
-    return { job, jobDir, state, llm: m.llm, room, spend, log, spent: () => spent }
+    // "Keep names out of what the AI model reads": the scans as scan 0, scan 1 (AUDIT-2026-11-30 C4).
+    const hideNames = job.hideNames ?? this.jobs.settings?.get?.()?.privacy?.hideNames === true
+    return { job, jobDir, state, llm: m.llm, room, spend, log, spent: () => spent, hideNames }
   }
 
   /** Which of these is the part? (K33): the model's labels beside the rules', with the steps both agree on. */
@@ -424,7 +426,7 @@ export class CleanJobs {
     const r = await this.#aiReady(id)
     r.log(`Asking ${r.llm.label}: ${String(text).slice(0, 200)}`)
     const prep = await apart('aiPrepare', { jobDir: r.jobDir, closeups: false })
-    const out = await askInWords({ llm: r.llm, prep, state: r.state, text, spend: r.spend })
+    const out = await askInWords({ llm: r.llm, prep, state: r.state, text, spend: r.spend, hideNames: r.hideNames })
     return { ...out, model: r.llm.label }
   }
 
@@ -448,7 +450,7 @@ export class CleanJobs {
     const maxTurns = Math.max(3, Math.min(40, Number(s.llm?.maxSteps) || 30))
     r.log(`The cleanup assistant (${r.llm.label}) starts${ask ? `: ${String(ask).slice(0, 200)}` : ''}`)
     const on = {
-      state: async () => stateLines(readState(r.jobDir)).join('\n'),
+      state: async () => stateLines(readState(r.jobDir), { hideNames: r.hideNames }).join('\n'),
       render: async (focus) => {
         const x = await apart('aiRender', { jobDir: r.jobDir, focus })
         return { text: x.lines.join('\n'), images: x.pngs }

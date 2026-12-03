@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { drawView, letterOf, picturesOf, sheetOf } from '../src/cloud/pictures.js'
-import { askInWords, checkProposed, lookItems, prepareForAi, roughPatches, runAssistant, secondLook, whichIsPart } from '../src/cloud/aiclean.js'
+import { askInWords, checkProposed, lookItems, prepareForAi, roughPatches, runAssistant, secondLook, stateLines, whichIsPart } from '../src/cloud/aiclean.js'
 import { readState } from '../src/cloud/clean.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPng } from '../src/thumbnail.js'
@@ -225,4 +225,12 @@ test('a job: the AI help off by its switch; proposals kept together as one undo,
   assert.equal(v.refused.length, 1)
   const u = await clean.undo('j')
   assert.equal(u.steps.length, before)
+})
+
+test('names kept out of what the model reads: the scans as scan 0, scan 1 (AUDIT-2026-11-30 C4)', () => {
+  const state = { scans: [{ k: 0, name: 'acme-bracket-rev3.ply', count: 10 }, { k: 1, name: 'acme-bracket-back.ply', count: 20 }], steps: [], current: null }
+  assert.match(stateLines(state).join('\n'), /acme-bracket-rev3\.ply/)
+  const hidden = stateLines(state, { hideNames: true }).join('\n')
+  assert.doesNotMatch(hidden, /acme/)
+  assert.match(hidden, /0: scan 0, 10 points; 1: scan 1, 20 points/)
 })

@@ -8,7 +8,7 @@ window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
 What the work must do, as numbered requirements with how each is shown to
-be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-106).
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-107).
 
 ## The short version
 
@@ -75,9 +75,9 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-106).
 - **The turntable too.** Revopoint's two-axis turntable talks to the computer
   over Bluetooth, apart from the scanner. Its users have published how it is
   driven. By your decision of 2 December the app drives it with code of our
-  own, and does with it everything Revo Scan and those users' tools do, early
-  and even while Revo Scan does the scanning (Y100 to Y103, the turntable's
-  parity table).
+  own and matches what Revo Scan and those users' tools do with it, early and
+  even while Revo Scan does the scanning (Y100 to Y103, the turntable's parity
+  table).
 - **Measuring is mostly here already.** Against Revo Measure's list the
   engine has the fits, the deviation map, sections, wall thickness and 8 of
   its 11 tolerance checks. The gaps are a phase of their own that needs no
@@ -703,11 +703,11 @@ the exception: they drive the turntable, not the scanner, and wait on Y100.
     the table, Revo Scan records on the markers, and the app says when to
     start and when to finish. Not tried yet: it is the first thing done with
     Y101.
-  - **A shot at each stop, in Revo Scan.** One user's tool presses Revo Scan's
-    capture key at each stop, or at the start and end of a steady turn. For
-    parity the app can do the same: that one key, switched on by you and off
-    otherwise, with Revo Scan in front, and the app says when it is not. It is
-    the only thing the app ever does in Revo Scan's window.
+  - **No shot at each stop while Revo Scan scans.** One user's tool gets one
+    by pressing Revo Scan's capture key. By your decision of 2 December the
+    app does not: it never works Revo Scan's window. With the bridge, Revo
+    Scan records through a steady turn or through the stops; a shot at each
+    stop comes when the app drives the scanner (Y33).
   - **For photographs**: the wait at each stop, with a tone (Y76), so a camera
     can be worked by hand. The app triggers no camera.
   - **With nothing scanning**: the table runs its programme by itself, as its
@@ -1207,10 +1207,11 @@ in the table further down.
 ## Parity for the turntable
 
 Your decision of 2 December: our own code, and features in parity. Read as:
-nothing Revo Scan 6 or the table's users' own tools do with it is left out.
-The users' tools were read on 2 December and not run: the web controller, the
-Android app as its makers describe it, and RevoPI as its maker describes it.
-Revo Scan's column is from its manuals and forum, checked row by row in Y9.
+what Revo Scan 6 and the table's users' own tools do with it is matched, but
+for the rows marked out. The users' tools were read on 2 December and not run:
+the web controller, the Android app as its makers describe it, and RevoPI as
+its maker describes it. Revo Scan's column is from its manuals and forum,
+checked row by row in Y9.
 
 | What is done with the table | Who has it | Here |
 |---|---|---|
@@ -1225,7 +1226,7 @@ Revo Scan's column is from its manuals and forum, checked row by row in Y9.
 | One click: a full turn at each of three tilts | The web controller, the Android app | Y102, ready-made |
 | Turned in steps with a wait at each; pause, go on, stop; one step forward or back | The web controller | Y102 |
 | Rounds from a list: tilt, step, count, waits, speed, back to zero or to the round's start, the tilt put back | RevoPI; Revo Scan 5, since removed | Y102 |
-| A shot in Revo Scan at each stop, or start and finish round a steady turn | RevoPI, by pressing Revo Scan's capture key | Y102, switched on by you; Y33 with Revo Scan not running |
+| A shot at each stop, or start and finish round a steady turn | RevoPI, by pressing Revo Scan's capture key | Y33, with the app driving the scanner. Out while Revo Scan scans, by your decision of 2 December: no key is pressed in Revo Scan |
 | A wait at each stop for a photograph | The Android app, the web controller | Y102, with a tone. No camera is triggered, as there |
 | The table run with nothing scanning | The users' tools | Y101, Y102 |
 | Automatic turntable scan; start and pause from the scanner's buttons | Revo Scan 6 | Y33; with the bridge, Revo Scan's own |
@@ -1318,8 +1319,9 @@ means it works on a scan however it arrived.
 - **Anything of Revopoint's taken apart, loaded or shipped**; its scrambled
   parameter table read; the scanner's or the turntable's firmware written;
   getting into the scanner's own system by any side door.
-- **Revo Scan's window worked for you**, beyond the one capture key of Y102,
-  which you switch on. The app starts Revo Scan and reads what it writes.
+- **Revo Scan's keys and buttons pressed for you**, as one user's turntable
+  tool does, by your decision of 2 December. The app starts Revo Scan and
+  reads what it writes; it does not work its window.
 - **Code from the users' turntable project.** It is under the GPL, which does
   not go with this app; only the facts it shows are used, by decision 11.
 - **Certified measuring.** Revopoint had Revo Measure's algorithms
@@ -1490,9 +1492,12 @@ work by itself. That is what Y10 decides on.
 11. **The turntable on its users' published commands. Decided, 2 December:**
     yes, in your words "Write our own code but keep features in parity". So
     the commands its users published are tried on your table (Y100); the code
-    is ours, none of theirs; and nothing Revo Scan or those users' tools do
-    with the table is left out (the turntable's parity table). Still mine, not
-    yours: clients wait on the lawyer's read for this as for the rest (Y2).
+    is ours, none of theirs; and what Revo Scan or those users' tools do with
+    the table is matched (the turntable's parity table). One row is left out
+    by your word the same day: Revo Scan's capture key is not pressed for you,
+    so a shot at each stop waits for the app driving the scanner. Still mine,
+    not yours: clients wait on the lawyer's read for this as for the rest
+    (Y2).
 
 ## Sources
 

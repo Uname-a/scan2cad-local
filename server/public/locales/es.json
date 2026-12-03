@@ -2379,5 +2379,22 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "no colocado: menos de seis marcadores en común con el marco de marcadores y los demás (entre los muchos de una alfombrilla, algunos coinciden por azar).",
   "the marker mat": "la alfombrilla de marcadores",
   "the marker mat round the part": "la alfombrilla de marcadores alrededor de la pieza",
-  "the marker mat round the part, in {n} pieces": "la alfombrilla de marcadores alrededor de la pieza, en {n} trozos"
+  "the marker mat round the part, in {n} pieces": "la alfombrilla de marcadores alrededor de la pieza, en {n} trozos",
+  "A new scan from Revo Scan: {name}": "Un escaneo nuevo de Revo Scan: {name}",
+  "Clean it": "Limpiar",
+  "Each cloud or mesh Revo Scan 6 fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.": "Se muestra cada nube o malla que fusiona Revo Scan 6, con Limpiar, Modelar e Inspeccionar: sin exportar nada. Los proyectos solo se leen, nunca se modifican.",
+  "From Revo Scan": "Desde Revo Scan",
+  "Inspect it": "Inspeccionar",
+  "Model it": "Modelar",
+  "New": "Nuevo",
+  "Not found: {folder}": "No encontrado: {folder}",
+  "Revo Scan's projects": "Proyectos de Revo Scan",
+  "Revo Scan's projects folder": "Carpeta de proyectos de Revo Scan",
+  "Saved by Revo Scan {version}, a version this app has not seen yet: read where it can be.": "Guardado por Revo Scan {version}, una versión que esta aplicación aún no conoce: se lee donde se puede.",
+  "Show Revo Scan's new scans beside the drop": "Mostrar los escaneos nuevos de Revo Scan junto a la zona de arrastre",
+  "Show all ({n})": "Mostrar todos ({n})",
+  "Show fewer": "Mostrar menos",
+  "Start the engine first, then take the scan from Revo Scan.": "Inicie primero el motor y después tome el escaneo de Revo Scan.",
+  "That is not a STEP file.": "No es un archivo STEP.",
+  "where Revo Scan keeps them": "donde Revo Scan los guarda"
 }

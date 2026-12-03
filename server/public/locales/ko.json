@@ -2299,5 +2299,22 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "배치하지 않음: 마커 프레임 및 다른 스캔과 공통인 마커가 6개 미만입니다(매트의 많은 마커 중 몇 개는 우연히 일치합니다).",
   "the marker mat": "마커 매트",
   "the marker mat round the part": "부품 주위의 마커 매트",
-  "the marker mat round the part, in {n} pieces": "부품 주위의 마커 매트, {n}조각"
+  "the marker mat round the part, in {n} pieces": "부품 주위의 마커 매트, {n}조각",
+  "A new scan from Revo Scan: {name}": "Revo Scan의 새 스캔: {name}",
+  "Clean it": "정리",
+  "Each cloud or mesh Revo Scan 6 fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.": "Revo Scan 6이 융합한 모든 포인트 클라우드와 메시가 목록에 나타나며, 정리·모델링·검사를 바로 할 수 있습니다. 내보내기가 필요 없습니다. 프로젝트는 읽기만 하고 절대 바꾸지 않습니다.",
+  "From Revo Scan": "Revo Scan에서",
+  "Inspect it": "검사",
+  "Model it": "모델링",
+  "New": "새 스캔",
+  "Not found: {folder}": "찾을 수 없음: {folder}",
+  "Revo Scan's projects": "Revo Scan 프로젝트",
+  "Revo Scan's projects folder": "Revo Scan 프로젝트 폴더",
+  "Saved by Revo Scan {version}, a version this app has not seen yet: read where it can be.": "Revo Scan {version}에서 저장됨. 이 앱이 아직 모르는 버전이므로 읽을 수 있는 부분만 읽습니다.",
+  "Show Revo Scan's new scans beside the drop": "Revo Scan의 새 스캔을 놓기 영역 옆에 표시",
+  "Show all ({n})": "모두 보기 ({n})",
+  "Show fewer": "간단히 보기",
+  "Start the engine first, then take the scan from Revo Scan.": "먼저 엔진을 시작한 다음 Revo Scan에서 스캔을 가져오세요.",
+  "That is not a STEP file.": "STEP 파일이 아닙니다.",
+  "where Revo Scan keeps them": "Revo Scan이 보관하는 위치"
 }

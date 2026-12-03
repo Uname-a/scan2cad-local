@@ -8,6 +8,7 @@ import { onLocalProgress } from './localmodels.js'
 import { addLogLine } from './log.js'
 import { renderJobs } from './parts.js'
 import { renderQueue } from './queue.js'
+import { onRevoScan } from './revo.js'
 import { renderSteps } from './run.js'
 import { showEngine } from './updates.js'
 
@@ -71,6 +72,7 @@ export function connect() {
     else if (msg.type === 'local-progress') onLocalProgress(msg)
     else if (msg.type === 'engine-log' && /connected|closed|exited/i.test(msg.line)) refresh()
     else if (msg.type === 'engine-update') showEngine(msg.state)
+    else if (msg.type === 'revo') onRevoScan(msg.scan)
   }
   es.onerror = async () => {
     es.close()

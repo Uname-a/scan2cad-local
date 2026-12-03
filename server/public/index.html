@@ -70,6 +70,13 @@
     <!-- A narrow window (under 860 px): the side is one row, New scan and Parts; Parts opens the rest over the page. -->
     <button type="button" id="side-toggle" class="side-toggle" aria-expanded="false" aria-controls="side-body"><span>Parts</span> <span id="side-count" class="dim"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="side-body" id="side-body">
+    <!-- Revo Scan's scans (CAPTURE.md Y11, app/revo.js): what Revo Scan 6 has fused, read from its projects, never written. -->
+    <section class="revo" id="revo" hidden>
+      <h2 class="list-h">From Revo Scan</h2>
+      <ul class="revo-list" id="revo-list"></ul>
+      <button type="button" class="link small" id="revo-more" hidden></button>
+      <input type="file" id="revo-step" accept=".step,.stp" hidden>
+    </section>
     <!-- What the scans are for (ROADMAP C1): one question, remembered; it sets the files each part leads with. -->
     <label class="purpose row" id="purpose-row">What is it for? <select id="next-purpose">
       <option value="cad">Editing in CAD</option>
@@ -878,6 +885,10 @@
       <label>Inbox folder <span class="inline"><input id="i-folder" placeholder="default"><button type="button" id="i-browse" class="ghost nowrap" hidden>Browse…</button></span></label>
       <label>Copy each finished part to <span class="inline"><input id="i-results" placeholder="nowhere: the parts stay in the app"><button type="button" id="i-results-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Each part the inbox makes, its STEP, STL, report and the rest, copied to a folder of its own there as it finishes, and again after a change.</small></label>
       <p class="dim small">Point Revo Scan's export folder here. Each scan saved into it is processed automatically.</p>
+      <h3>Revo Scan's projects</h3>
+      <label class="row check"><input type="checkbox" id="r-watch"> <span>Show Revo Scan's new scans beside the drop</span></label>
+      <label>Revo Scan's projects folder <span class="inline"><input id="r-folder" placeholder="where Revo Scan keeps them"><button type="button" id="r-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Each cloud or mesh Revo Scan 6 fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.</small></label>
+      <p class="dim small" id="r-status"></p>
       <label id="i-close-wrap" hidden>When the window closes while the inbox is on <select id="i-close">
         <option value="ask">Ask</option>
         <option value="tray">Keep running in the tray, the inbox watched</option>

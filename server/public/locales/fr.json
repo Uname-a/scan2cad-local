@@ -2379,5 +2379,22 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "non placé : moins de six marqueurs en commun avec le repère de marqueurs et les autres (parmi les nombreux marqueurs d’un tapis, quelques-uns concordent par hasard).",
   "the marker mat": "le tapis de marqueurs",
   "the marker mat round the part": "le tapis de marqueurs autour de la pièce",
-  "the marker mat round the part, in {n} pieces": "le tapis de marqueurs autour de la pièce, en {n} morceaux"
+  "the marker mat round the part, in {n} pieces": "le tapis de marqueurs autour de la pièce, en {n} morceaux",
+  "A new scan from Revo Scan: {name}": "Un nouveau scan de Revo Scan : {name}",
+  "Clean it": "Nettoyer",
+  "Each cloud or mesh Revo Scan 6 fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.": "Chaque nuage ou maillage fusionné par Revo Scan 6 est listé, avec Nettoyer, Modéliser et Contrôler : aucun export nécessaire. Les projets sont seulement lus, jamais modifiés.",
+  "From Revo Scan": "Depuis Revo Scan",
+  "Inspect it": "Contrôler",
+  "Model it": "Modéliser",
+  "New": "Nouveau",
+  "Not found: {folder}": "Introuvable : {folder}",
+  "Revo Scan's projects": "Projets de Revo Scan",
+  "Revo Scan's projects folder": "Dossier des projets de Revo Scan",
+  "Saved by Revo Scan {version}, a version this app has not seen yet: read where it can be.": "Enregistré par Revo Scan {version}, une version que cette application ne connaît pas encore : lu là où c’est possible.",
+  "Show Revo Scan's new scans beside the drop": "Afficher les nouveaux scans de Revo Scan à côté de la zone de dépôt",
+  "Show all ({n})": "Tout afficher ({n})",
+  "Show fewer": "Afficher moins",
+  "Start the engine first, then take the scan from Revo Scan.": "Démarrez d’abord le moteur, puis prenez le scan depuis Revo Scan.",
+  "That is not a STEP file.": "Ce n’est pas un fichier STEP.",
+  "where Revo Scan keeps them": "là où Revo Scan les range"
 }

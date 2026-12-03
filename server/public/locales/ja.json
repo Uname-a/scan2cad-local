@@ -2299,5 +2299,22 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "配置できません: マーカーフレームや他のスキャンと共通のマーカーが6個未満です(マットの多数のマーカーの中では、数個は偶然一致します)。",
   "the marker mat": "マーカーマット",
   "the marker mat round the part": "部品の周りのマーカーマット",
-  "the marker mat round the part, in {n} pieces": "部品の周りのマーカーマット({n} 個に分かれています)"
+  "the marker mat round the part, in {n} pieces": "部品の周りのマーカーマット({n} 個に分かれています)",
+  "A new scan from Revo Scan: {name}": "Revo Scan からの新しいスキャン：{name}",
+  "Clean it": "クリーンアップ",
+  "Each cloud or mesh Revo Scan 6 fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.": "Revo Scan 6 が融合した点群やメッシュはすべて一覧に表示され、クリーンアップ・モデリング・検査ができます。エクスポートは不要です。プロジェクトは読み取るだけで、変更されることはありません。",
+  "From Revo Scan": "Revo Scan から",
+  "Inspect it": "検査",
+  "Model it": "モデリング",
+  "New": "新規",
+  "Not found: {folder}": "見つかりません：{folder}",
+  "Revo Scan's projects": "Revo Scan のプロジェクト",
+  "Revo Scan's projects folder": "Revo Scan のプロジェクトフォルダー",
+  "Saved by Revo Scan {version}, a version this app has not seen yet: read where it can be.": "Revo Scan {version} で保存されています。このアプリがまだ知らないバージョンです。読める範囲で読み取ります。",
+  "Show Revo Scan's new scans beside the drop": "Revo Scan の新しいスキャンをドロップ欄の横に表示する",
+  "Show all ({n})": "すべて表示（{n}）",
+  "Show fewer": "表示を減らす",
+  "Start the engine first, then take the scan from Revo Scan.": "先にエンジンを起動してから、Revo Scan のスキャンを取り込んでください。",
+  "That is not a STEP file.": "STEP ファイルではありません。",
+  "where Revo Scan keeps them": "Revo Scan が保存している場所"
 }

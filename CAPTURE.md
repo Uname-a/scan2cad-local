@@ -648,11 +648,35 @@ a last one.
 Needs nothing from phase 0 but Y5, and can start beside it. Y101 and Y102 are
 the exception: they drive the turntable, not the scanner, and wait on Y100.
 
-- **Y11 · Revo Scan's projects watched · Both · M · P1.** The projects
+- **Y11 · Revo Scan's projects watched · Both · M · P1 · done 3 December.** The projects
   folder (found by itself, changeable in Settings) is watched. A newly
   fused cloud or mesh is offered in the window with its picture, name,
   point count and point distance: "Clean it", "Model it", "Inspect it".
   Read-only, always; a project is never written to.
+  - **Built** in `server/src/capture/`: `revoproject.js` reads a project's
+    `.revox` (its clouds and meshes, newest first, the point distance from
+    the name or the project's settings, the picture, the marker file), and
+    refuses any file path that leads out of the project. `watch.js` looks
+    at the folder every 3 seconds, reading only the `.revox` times; what is
+    there at the first look is listed but not new, and a scan added later is
+    offered once its file has held still for 4 seconds. `bridge.js` gives
+    the window `GET /api/revo`, the project's picture, and
+    `POST /api/revo/take`, which copies the scan (and, to clean it, the
+    marker file) into a new job, after checking the disk.
+  - **In the window**: "From Revo Scan" under the drop, three scans at
+    first, twelve with "Show all", a new one marked and said. "Inspect it"
+    asks for the STEP of the part first. Settings › Inbox has the switch
+    and the folder. The new texts are in all ten languages.
+  - **Tested** in `server/test/revo.test.js` on made-up projects: paths
+    that lead out refused, a scan still being written not offered until it
+    holds still, a take that copies the right files, refusals answered, and
+    the project unchanged after.
+  - **On the real folder** (read-only): 73 projects, 111 scans (55 clouds,
+    56 meshes), each with its count and distance, read in 93 ms; a later
+    look takes 22 ms. A cloud taken from the window into a clean job, the
+    project's files the same before and after.
+  - Not yet: the scan's settings carried into the cleanup (Y13), the
+    "Scan" button (Y12), the unknown-version message's test project (Y17).
 - **Y12 · "Scan" starts Revo Scan · Simple · S · P1.** The button opens Revo
   Scan 6 (found where its installer registered it) and the app waits beside
   it. When a fusion lands the app comes forward with it. Set to "always",

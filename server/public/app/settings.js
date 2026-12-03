@@ -15,6 +15,7 @@ import { loadLocal, localData, renderLocal } from './localmodels.js'
 import { cleanupRules, fillCleanup, loadStorage } from './storage.js'
 import { trackChanges } from './tree.js'
 import { fillUpdates, loadUpdates } from './updates.js'
+import { loadRevo } from './revo.js'
 import { applyMouseStyle, mouseStyle, showMouseStyle } from './view.js'
 
 // Settings › AI model, "Add to Claude Desktop" (server mcpb.js): in the desktop app the extension is made and opened in
@@ -129,6 +130,12 @@ export function openSettings(tab = 'model') {
   $('#i-results').value = s.inbox.results ?? ''
   $('#i-results-browse').hidden = !window.scan2cad?.pickFolder
   $('#i-close').value = s.ui?.onClose ?? 'ask'
+  // Revo Scan's projects (CAPTURE.md Y11): watched unless switched off, the folder where Revo Scan keeps them unless set.
+  $('#r-watch').checked = s.revo?.watch !== false
+  $('#r-folder').value = s.revo?.folder ?? ''
+  if (state.revo?.defaultFolder) $('#r-folder').placeholder = state.revo.defaultFolder
+  $('#r-browse').hidden = !window.scan2cad?.pickFolder
+  $('#r-status').textContent = state.revo?.watching && !state.revo.found ? t('Not found: {folder}', { folder: state.revo.folder }) : ''
   $('#i-close-wrap').hidden = !desktop
   $('#s-mouse').innerHTML = Object.entries(MOUSE_STYLES).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join('')
   $('#s-mouse').value = mouseStyle()
@@ -161,6 +168,12 @@ $('#i-results-browse').onclick = async () => {
   if (!f) return
   $('#i-results').value = f
   $('#i-results').dispatchEvent(new Event('input', { bubbles: true }))
+}
+$('#r-browse').onclick = async () => {
+  const f = await window.scan2cad?.pickFolder?.($('#r-folder').value.trim() || state.revo?.defaultFolder)
+  if (!f) return
+  $('#r-folder').value = f
+  $('#r-folder').dispatchEvent(new Event('input', { bubbles: true }))
 }
 $('#i-browse').onclick = async () => {
   const f = await window.scan2cad?.pickFolder?.($('#i-folder').value.trim() || state.inbox.folder)
@@ -274,6 +287,7 @@ export function collectSettings() {
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim(), results: $('#i-results').value.trim() },
+    revo: { watch: $('#r-watch').checked, folder: $('#r-folder').value.trim() },
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },
@@ -404,6 +418,7 @@ async function saveSettings() {
   showProviderFields()
   snapshot = collectSettings()
   loadUpdates().catch(() => {})
+  loadRevo()
   if (detail) trackChanges()
   return view
 }

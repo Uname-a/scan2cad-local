@@ -2379,5 +2379,22 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "non posizionata: meno di sei marker in comune con il riferimento di marker e le altre (tra i tanti di un tappetino, alcuni coincidono per caso).",
   "the marker mat": "il tappetino di marker",
   "the marker mat round the part": "il tappetino di marker intorno al pezzo",
-  "the marker mat round the part, in {n} pieces": "il tappetino di marker intorno al pezzo, in {n} parti"
+  "the marker mat round the part, in {n} pieces": "il tappetino di marker intorno al pezzo, in {n} parti",
+  "A new scan from Revo Scan: {name}": "Una nuova scansione da Revo Scan: {name}",
+  "Clean it": "Pulisci",
+  "Each cloud or mesh Revo Scan 6 fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.": "Ogni nuvola o mesh fusa da Revo Scan 6 è elencata, con Pulisci, Modella e Ispeziona: nessuna esportazione. I progetti vengono solo letti, mai modificati.",
+  "From Revo Scan": "Da Revo Scan",
+  "Inspect it": "Ispeziona",
+  "Model it": "Modella",
+  "New": "Nuova",
+  "Not found: {folder}": "Non trovata: {folder}",
+  "Revo Scan's projects": "Progetti di Revo Scan",
+  "Revo Scan's projects folder": "Cartella dei progetti di Revo Scan",
+  "Saved by Revo Scan {version}, a version this app has not seen yet: read where it can be.": "Salvato da Revo Scan {version}, una versione che questa app non conosce ancora: letto dove possibile.",
+  "Show Revo Scan's new scans beside the drop": "Mostra le nuove scansioni di Revo Scan accanto all’area di rilascio",
+  "Show all ({n})": "Mostra tutte ({n})",
+  "Show fewer": "Mostra meno",
+  "Start the engine first, then take the scan from Revo Scan.": "Avvia prima il motore, poi prendi la scansione da Revo Scan.",
+  "That is not a STEP file.": "Non è un file STEP.",
+  "where Revo Scan keeps them": "dove Revo Scan li conserva"
 }

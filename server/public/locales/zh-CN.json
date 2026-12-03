@@ -2299,5 +2299,22 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "未放置: 与标记点框架及其他扫描的共同标记点少于六个(标记垫的众多标记点中,有几个会偶然吻合)。",
   "the marker mat": "标记垫",
   "the marker mat round the part": "零件周围的标记垫",
-  "the marker mat round the part, in {n} pieces": "零件周围的标记垫,分为 {n} 块"
+  "the marker mat round the part, in {n} pieces": "零件周围的标记垫,分为 {n} 块",
+  "A new scan from Revo Scan: {name}": "来自 Revo Scan 的新扫描：{name}",
+  "Clean it": "清理",
+  "Each cloud or mesh Revo Scan 6 fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.": "Revo Scan 6 融合的每个点云或网格都会列出，可直接清理、建模和检测：无需导出。项目只读取，从不更改。",
+  "From Revo Scan": "来自 Revo Scan",
+  "Inspect it": "检测",
+  "Model it": "建模",
+  "New": "新",
+  "Not found: {folder}": "未找到：{folder}",
+  "Revo Scan's projects": "Revo Scan 的项目",
+  "Revo Scan's projects folder": "Revo Scan 的项目文件夹",
+  "Saved by Revo Scan {version}, a version this app has not seen yet: read where it can be.": "由 Revo Scan {version} 保存，这是本应用尚未见过的版本：尽量读取。",
+  "Show Revo Scan's new scans beside the drop": "在拖放区旁显示 Revo Scan 的新扫描",
+  "Show all ({n})": "全部显示（{n}）",
+  "Show fewer": "收起",
+  "Start the engine first, then take the scan from Revo Scan.": "请先启动引擎，再从 Revo Scan 取用扫描。",
+  "That is not a STEP file.": "这不是 STEP 文件。",
+  "where Revo Scan keeps them": "Revo Scan 存放项目的位置"
 }

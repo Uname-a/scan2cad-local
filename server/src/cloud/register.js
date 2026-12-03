@@ -989,7 +989,10 @@ function joined(list, gate, which = 'dense') {
 /**
  * Several scans fitted together (K25). scans: as prepareScan made them, each in the frame it stands in now; fixed:
  * the indices held still (the largest where none). Returns one entry a scan: { T (the move from where it stands),
- * placed, fixed, from (the index it was first placed on), overlap (its share on the others), rms, ambiguous, why }.
+ * placed, fixed, from (the index it was first placed on), overlap (its share on the others), rms, ambiguous, why,
+ * doubt }. doubt, for one not placed because its best fit passes through the others or another is nearly as good:
+ * that fit, made fine on the placed ones, for the person to look at and keep or not — { T, from, overlap, rms,
+ * inside }; null otherwise.
  */
 export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
   const n = scans.length
@@ -1010,7 +1013,7 @@ export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
     }
   }
   // From those held still, along the pairs that share most: each scan placed once, on one already placed.
-  const out = scans.map((_, i) => ({ T: [...IDENTITY], placed: held.has(i), fixed: held.has(i), from: null, overlap: 0, rms: null, ambiguous: false, why: null }))
+  const out = scans.map((_, i) => ({ T: [...IDENTITY], placed: held.has(i), fixed: held.has(i), from: null, overlap: 0, rms: null, ambiguous: false, why: null, doubt: null }))
   for (;;) {
     let best = null
     for (const e of edges) {
@@ -1061,6 +1064,33 @@ export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
     const m = measure(d.P, d.n, out[i].T, u.P, u.N, u.grid, gate)
     out[i].overlap = m.overlap
     out[i].rms = Number.isFinite(m.rms) ? m.rms : null
+  }
+  // A scan refused for a doubt, not for too little in common: its best fit on a placed one, made fine on all of them,
+  // offered to be looked at. On real scans the doubt is often the scanners' own (one sees a rim rounded, the other a
+  // sharp corner: a right fit read 8 % inside), and the person sees in the view which it is.
+  for (let i = 0; i < n; i++) {
+    if (out[i].placed || (out[i].why !== 'conflict' && out[i].why !== 'ambiguous')) continue
+    let e = null
+    for (const x of edges) {
+      const other = x.i === i ? x.j : x.j === i ? x.i : -1
+      if (other < 0 || !out[other].placed || x.overlap < MIN_OVERLAP) continue
+      if (!e || x.overlap > e.overlap) e = x
+    }
+    if (!e) continue
+    const on = e.i === i ? e.j : e.i
+    let T = e.i === i ? compose(out[on].T, e.T) : compose(out[on].T, invert(e.T))
+    const others = out.map((o, k) => ({ scan: scans[k], T: o.T, k })).filter((x) => out[x.k].placed)
+    const vg = 2 * v
+    const uv = joined(others, vg, 'vox')
+    T = icp(scans[i].vox.P, scans[i].vox.n, T, uv.P, uv.N, uv.grid, [2 * v, 1.5 * v, v], { iters: 10 }).T
+    const gate = Math.max(4 * scans[i].dense.spacing, 0.5 * v)
+    const ud = joined(others, gate)
+    const d = scans[i].dense
+    T = icp(d.P, d.n, T, ud.P, ud.N, ud.grid, [gate, gate / 2], { iters: 10 }).T
+    const mg = Math.max(3 * scans[i].dense.spacing, 0.3 * v)
+    const um = joined(others, mg)
+    const m = measure(d.P, d.n, T, um.P, um.N, um.grid, mg)
+    out[i].doubt = { T, from: on, overlap: m.overlap, rms: Number.isFinite(m.rms) ? m.rms : null, inside: e.inside }
   }
   return out
 }

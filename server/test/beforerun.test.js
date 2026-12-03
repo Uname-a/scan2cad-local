@@ -92,6 +92,26 @@ test('a cloud among marker blocks: the blocks and the two on their mat taken, th
   assert.match(describeCleaned(r).step, /marker blocks and loose pieces \(/)
 })
 
+test('a part standing off its table on something unseen: the base trusted where the marker blocks stand on it', () => {
+  // fc8168ec: the cup 14.3 mm over the turntable, the blocks on it. Here the part raised 14 mm over the table.
+  const sc = blockScene(cyl('z', [0, 0, 0], 25, 0, 30), { spacing: 0.5, seed: 3, chain: 0, ring: 75 })
+  const P = []
+  for (let i = 0; i < sc.count; i++) P.push(sc.positions[3 * i], sc.positions[3 * i + 1], sc.positions[3 * i + 2] + (sc.labels[i] === LABEL.part ? 14 : 0))
+  const L = [...sc.labels.subarray(0, sc.count)]
+  for (let x = -130; x < 130; x += 0.8) for (let y = -130; y < 130; y += 0.8) {
+    P.push(x, y, -0.05)
+    L.push(LABEL.table)
+  }
+  const file = path.join(tmp, 'standing off.ply')
+  writeCloudPly(file, { positions: Float32Array.from(P), count: L.length })
+  const log = []
+  const r = cleanForRun({ file, workDir: path.join(tmp, 'work-off'), out: path.join(tmp, 's2c-cleaned-standing off.ply') }, (l) => log.push(l))
+  assert.equal(r.used, true, r.why)
+  assert.ok(r.found.some((w) => /^4 marker blocks round the part$/.test(w)), JSON.stringify(r.found))
+  assert.ok(log.some((l) => /stands 14\.\d mm off the base, but the marker blocks stand on it/.test(l)), log.join(' | '))
+  assert.equal(r.kept, L.filter((l) => l === LABEL.part).length)
+})
+
 /** Sheets, n × n squares of h mm (0.3 unless said), at [x, y, z] each, as a binary STL: the triangles of each. */
 function sheets(file, list) {
   const v = []

@@ -14,6 +14,7 @@ import { mergeMask } from '../src/cloud/merge.js'
 import { addStep, readState, saveList, setPoses, undo, useList, writeState } from '../src/cloud/clean.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { pick, shuffled } from '../src/cloud/store.js'
+import { readMarkerFile, writeMarkerFile } from '../src/cloud/markerfile.js'
 import { poseOf, rawPieces, rawViews, writeCloudPly } from '../bench/rawclouds.js'
 import { box, cyl, diff, union } from '../bench/shapes.js'
 
@@ -79,6 +80,24 @@ test('by shape: turned over and a little askew, put back right: the best fit tri
   assert.ok(missBy(out[1].T, truth) < 0.05, `placed wrong, by ${missBy(out[1].T, truth)} mm`)
 })
 
+test('by shape: a fit refused for a doubt is still offered, made fine, for the person to judge; never placed', () => {
+  // The thin plate turned over (seed 2): its best fit passes through the other, so it is not placed, but the fit is
+  // there to be looked at. Too little in common offers nothing.
+  const thin = union(box([0, 0, 0], [70, 30, 2.5]), box([0, 0, 0], [6, 30, 15]))
+  const truth = poseOf([166, 22, 60], [10, -12, 40])
+  const { pieces } = rawPieces(thin, { spacing: 0.6, seed: 2, pose: truth })
+  const sh = pieces.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  assert.equal(out[1].placed, false)
+  assert.ok(['conflict', 'ambiguous'].includes(out[1].why), out[1].why)
+  assert.ok(out[1].doubt && isRigid(out[1].doubt.T), 'no fit offered')
+  assert.equal(out[1].doubt.from, 0)
+  assert.ok(out[1].doubt.overlap > 0.1 && out[1].doubt.rms < 0.5, JSON.stringify({ ...out[1].doubt, T: undefined }))
+  assert.ok(out[1].T.every((x, i) => x === IDENTITY[i]), 'moved though not placed')
+  assert.equal(out[0].doubt, null)
+})
+
 test('by shape: the far side of a thin plate, over the near side, is not read as passing inside it', () => {
   // A 2.5 mm plate with a wall at one end, its top scanned and its bottom: at the true pose the top lies 2.5 mm behind
   // the bottom's surface, facing the other way — the part as it is (read 43 % inside before).
@@ -113,6 +132,56 @@ test('by marker dots: matched by the distances among them, a dot missing on one'
   assert.ok(f.rms < 0.05)
   assert.ok(missBy(f.T, truth) < 0.1)
   assert.equal(fitDots(seen.slice(0, 2), dots), null)
+})
+
+test('Revo Scan marker files: a scan’s own list by its name; two sharing two markers placed through the mat’s frame', async () => {
+  const dir = path.join(tmp, 'mkf')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  const truth = VIEWS.poses[2]
+  const { scans } = rawViews(PART, [VIEWS.dirs[0], VIEWS.dirs[2]], [VIEWS.poses[0], truth], { spacing: 0.8, seed: 5 })
+  writeCloudPly(path.join(dir, 'input', 'a_top.ply'), scans[0])
+  writeCloudPly(path.join(dir, 'input', 'b_under.ply'), scans[1])
+  // A mat of 90 markers round the part; the top saw its left side, the underside its right, two in common.
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const mat = Array.from({ length: 90 }, () => [-120 + 300 * rnd(), -130 + 300 * rnd(), -0.5])
+  const mid = mat.filter((p) => p[0] > 25 && p[0] < 35).slice(0, 2)
+  const jitter = (p, i) => p.map((x, a) => x + (((i * 7 + a * 3) % 5) - 2) * 0.01)
+  const left = [...mat.filter((p) => p[0] < 25), ...mid].map((p, i) => jitter(applyTo(VIEWS.poses[0], ...p), i))
+  const right = [...mat.filter((p) => p[0] > 35), ...mid].map((p, i) => jitter(applyTo(truth, ...p), i))
+  assert.ok(left.length > 20 && right.length > 20 && mid.length === 2)
+  fs.writeFileSync(path.join(dir, 'input', 'a_top.mkf'), writeMarkerFile(left))
+  fs.writeFileSync(path.join(dir, 'input', 'B_UNDER.mkf'), writeMarkerFile(right))
+  fs.writeFileSync(path.join(dir, 'input', 'notes.mkf'), Buffer.from('not markers'))
+  assert.deepEqual(readMarkerFile(writeMarkerFile(left)), left)
+  await runClean({ dir, name: 'part' }, { log: () => {}, stage: () => {} })
+  assert.equal(readState(dir).scans.length, 2, 'a marker file is not a scan')
+  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'part' }), dirOf: () => dir, log: () => {} })
+  // Two markers in common: not placed.
+  let p = await clean.align('j', { how: 'markers' })
+  assert.deepEqual(p.bad, ['notes.mkf'])
+  assert.equal(p.frame, null)
+  assert.ok(p.scans.every((s) => s.listed))
+  assert.equal(p.scans.find((s) => !s.fixed).placed, false)
+  // The mat measured on its own, in a frame of its own (a global-marker project's fuse.mkf): each fitted onto it.
+  const own = poseOf([30, -60, 145], [200, 40, -15])
+  fs.writeFileSync(path.join(dir, 'input', 'fuse.mkf'), writeMarkerFile(mat.map((q) => applyTo(own, ...q))))
+  p = await clean.align('j', { how: 'markers' })
+  assert.ok(p.frame?.used && p.frame.name === 'fuse.mkf' && p.frame.markers === 90, JSON.stringify(p.frame))
+  // Nothing locked: the frame on the scan that fits it best, held still (the underside, with more markers); the top
+  // placed on the underside.
+  assert.equal(p.frame.on, 1)
+  const top = p.scans.find((s) => s.k === 0)
+  assert.ok(top.placed && !top.fixed && top.matched >= 20, JSON.stringify(top))
+  assert.ok(missBy(invert(top.delta), truth) < 0.1, `missed by ${missBy(invert(top.delta), truth)} mm`)
+  // The top locked: the frame placed where it stands, the underside on it.
+  await clean.changeScan('j', 0, { locked: true })
+  p = await clean.align('j', { how: 'markers' })
+  assert.equal(p.frame.on, 0)
+  const under = p.scans.find((s) => s.k === 1)
+  assert.ok(under.placed && !under.fixed && under.matched >= 20, JSON.stringify(under))
+  assert.ok(missBy(under.delta, truth) < 0.1, `missed by ${missBy(under.delta, truth)} mm`)
 })
 
 test('merge: where two scans hold one surface the better seen stays; beyond the overlap nothing goes', () => {

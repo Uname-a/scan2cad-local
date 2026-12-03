@@ -2288,5 +2288,16 @@
   "cleaning the scan": "스캔 정리 중",
   "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(스캔 정리와 같이, 놓여 있던 받침대나 턴테이블, 이중 레이어, 점군의 떠 있는 조각을 찾은 곳에서만 먼저 없앱니다. 매끄럽게 하거나 줄이지 않으며, 없앤 것은 보고서에 나옵니다.)",
   "a marker block": "마커 블록",
-  "{n} marker block round the part": {"other":"부품 주위의 마커 블록 {n}개"}
+  "{n} marker block round the part": {"other":"부품 주위의 마커 블록 {n}개"},
+  "keep this fit": "이 정렬 유지",
+  "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "확실하지 않음: 표시된 최적 정렬은 거의 비슷하게 좋은 두 정렬 중 하나입니다(돌려도 같아 보이는 부품). 확인한 뒤 유지하려면 체크하거나, 세 점으로 정렬하세요.",
+  "not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.": "확실하지 않음: 표시된 최적 정렬이 일부 지점에서 다른 스캔을 관통합니다(이 스캔의 {pct} %). 두 스캔이 모서리를 다르게 볼 때도, 정렬이 틀렸을 때도 이렇게 됩니다. 확인한 뒤 유지하려면 체크하거나, 세 점으로 정렬하세요.",
+  "(from its marker file)": "(마커 파일에서)",
+  "Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.": "마커 프레임 {name}(마커 {n}개)과 스캔끼리 모두 맞췄습니다. 마커가 위치를 정하는 것은 매트입니다: 스캔 사이에 매트 위에서 움직인 부품은 잘못 배치됩니다.",
+  "Not read as Revo Scan marker files: {names}.": "Revo Scan 마커 파일로 읽지 못함: {names}.",
+  "The marker frame {name} was left out: no scan held still fits it.": "마커 프레임 {name}은(는) 제외했습니다: 고정한 스캔 중 맞는 것이 없습니다.",
+  "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "배치하지 않음: 마커 프레임 및 다른 스캔과 공통인 마커가 6개 미만입니다(매트의 많은 마커 중 몇 개는 우연히 일치합니다).",
+  "the marker mat": "마커 매트",
+  "the marker mat round the part": "부품 주위의 마커 매트",
+  "the marker mat round the part, in {n} pieces": "부품 주위의 마커 매트, {n}조각"
 }

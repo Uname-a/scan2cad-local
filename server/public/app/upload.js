@@ -101,7 +101,8 @@ export async function submitFiles(fileList) {
   const failed = []
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
     // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
-    const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp)$/i.test(f.name)
+    // Cleaning, Revo Scan's marker lists (.mkf) go too, for marker alignment (server cloud/markerfile.js).
+    const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp)$/i.test(f.name) || (purpose === 'clean' && /\.mkf$/i.test(f.name))
     const group = pieces ? files.filter((f) => scans.includes(f) || sidecar(f)) : [scan, ...files.filter((f) => !scans.includes(f) && sidecar(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
     const cad = cadFor(scan)
     if (cad) group.push(cad)

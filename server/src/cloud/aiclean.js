@@ -88,7 +88,7 @@ export function piecesForAi(jobDir, { sample = 400000 } = {}) {
   return {
     cloud,
     base: s.base ? { point: s.base.point, normal: s.base.normal, tolerance: s.base.tolerance } : null,
-    pieces: big.map((p, i) => ({ k: p.k, letter: letterOf(i), count: p.count, size: p.max.map((v, a) => r1(v - p.min[a])), min: p.min, max: p.max, centre: p.centre, at: at.get(p.k) ?? p.centre, kind: p.kind, sure: p.sure })),
+    pieces: big.map((p, i) => ({ k: p.k, letter: letterOf(i), count: p.count, size: p.max.map((v, a) => r1(v - p.min[a])), min: p.min, max: p.max, centre: p.centre, at: at.get(p.k) ?? p.centre, kind: p.kind, ...(p.mat ? { mat: true } : {}), sure: p.sure })),
     specks: { count: specks.length, points: specks.reduce((a, p) => a + p.count, 0), at: specks.slice(0, 200).map((p) => at.get(p.k) ?? p.centre) },
     spacing: s.spacing,
     labels: s.labels.subarray(0, n),
@@ -138,7 +138,7 @@ export function renderForAi(jobDir, focus = null) {
 
 /** The rules' table of pieces, as lines for the model. */
 function pieceLines(facts) {
-  const lines = facts.pieces.map((p) => `${p.letter}: ${p.count.toLocaleString('en')} points, ${p.size.join(' × ')} mm, its box's centre (${p.centre.map(r1).join(', ')}), a point on it (${p.at.map(r1).join(', ')}); the rules say ${p.kind === 'marker' ? 'a marker block' : p.kind} (sure ${+Number(p.sure).toFixed(2)})`)
+  const lines = facts.pieces.map((p) => `${p.letter}: ${p.count.toLocaleString('en')} points, ${p.size.join(' × ')} mm, its box's centre (${p.centre.map(r1).join(', ')}), a point on it (${p.at.map(r1).join(', ')}); the rules say ${p.kind === 'marker' ? (p.mat ? 'the marker mat (a piece of it)' : 'a marker block') : p.kind} (sure ${+Number(p.sure).toFixed(2)})`)
   if (facts.specks.count) lines.push(`Not lettered: ${facts.specks.count} specks, ${facts.specks.points.toLocaleString('en')} points together.`)
   lines.push(facts.base ? `Grey: a flat the rules found under it all, taken for the table (normal ${facts.base.normal.map((v) => v.toFixed(2)).join(', ')}).` : 'The rules found no table under it.')
   return lines

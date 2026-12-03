@@ -99,13 +99,31 @@ export function checkCloud(jobDir) {
   }
   // Marker blocks (clusters.js markerPieces) go whatever their size, by a point on each; the part, smaller than a
   // chain of them perhaps, is kept by a point on it.
-  const blocks = pieces.pieces.filter((p) => p.kind === 'marker')
+  const markers = pieces.pieces.filter((p) => p.kind === 'marker')
+  const blocks = markers.filter((p) => !p.mat)
+  const mat = markers.length - blocks.length
   const loose = pieces.pieces.filter((p) => p.kind !== 'part' && p.kind !== 'marker').length
   if (blocks.length) words.push(`${blocks.length} marker block${blocks.length === 1 ? '' : 's'} round the part`)
+  if (mat) words.push(mat === 1 ? 'the marker mat round the part' : `the marker mat round the part, in ${mat} pieces`)
+  // How near the blocks come to the base, mm: they stand on it, so the base is real even where the part stands off it
+  // on something the scan did not see (beforerun.js). null without both.
+  let blocksOnBase = null
+  if (blocks.length && pieces.base) {
+    const ks = new Set(blocks.map((p) => p.k))
+    const { point, normal } = pieces.base
+    const P = c.positions
+    blocksOnBase = Infinity
+    for (let i = 0; i < c.count; i++) {
+      if (!ks.has(pieces.labels[i])) continue
+      const h = Math.abs((P[3 * i] - point[0]) * normal[0] + (P[3 * i + 1] - point[1]) * normal[1] + (P[3 * i + 2] - point[2]) * normal[2])
+      if (h < blocksOnBase) blocksOnBase = h
+    }
+    blocksOnBase = +blocksOnBase.toFixed(3)
+  }
   if (loose) words.push(`${loose} piece${loose === 1 ? '' : 's'} apart from the part`)
-  if (blocks.length || loose) {
-    const at = pointsOf(c, pieces.labels, [0, ...blocks.map((p) => p.k)])
-    steps.push({ op: 'isolate', params: { rate: 15, ...(blocks.length ? { keep: [at.get(0)], remove: blocks.slice(0, 50).map((p) => at.get(p.k)) } : {}) } })
+  if (markers.length || loose) {
+    const at = pointsOf(c, pieces.labels, [0, ...markers.map((p) => p.k)])
+    steps.push({ op: 'isolate', params: { rate: 15, ...(markers.length ? { keep: [at.get(0)], remove: markers.slice(0, 50).map((p) => at.get(p.k)) } : {}) } })
   }
   if (doubled > 0.002) {
     words.push(`${(doubled * 100).toFixed(1)} % of it seen twice, a little apart`)
@@ -131,6 +149,8 @@ export function checkCloud(jobDir) {
     doubled: +doubled.toFixed(4),
     base: pieces.base ? { point: pieces.base.point.map((v) => +v.toFixed(3)), normal: pieces.base.normal.map((v) => +v.toFixed(4)) } : null,
     pieces: pieces.pieces.length,
+    blocks: blocks.length,
+    blocksOnBase,
     dots: dots.length,
     colours: Boolean(whole.colors),
     raw,

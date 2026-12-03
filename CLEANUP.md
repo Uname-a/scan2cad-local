@@ -265,6 +265,46 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     marker. Turntable rims and the stands round a part (seven projects) are
     not blocks and stay, as before. The bench's 8 parts and 12 real scans
     are unchanged.
+  - **The misses mended (2 December):**
+    - **63920be9**, two of four blocks missed, and a strip of the mat left with
+      the part (40 % of what was left). The scan stands tilted, so the box on
+      the axes read the blocks 40 and 53 mm across, and spikes trailing off
+      their edges added to that. Where there is a base, a block is now measured
+      on it: its height, and its footprint turned to its narrowest, each
+      without the outermost 5 % of its points. Without a base it is measured
+      as before: trimmed so, 823b16bf's part (45 mm, on a bit of mat) read as
+      a block.
+    - **Also on the base, among blocks found:**
+      - a sheet lying within 2 mm of the base everywhere is the mat (here
+        29,069 points, 0.6–1.1 mm up);
+      - a small flat piece seen on a face or two, standing on the base clear
+        of the part's box, is a block.
+    - The one-click cleanup now keeps 71,535 points of 636,941 (the part
+      58,508; a block 40.0 mm across, at the limit, is taken now and would not
+      be a shade larger), where it kept 99,599.
+    - **fac429a2**, the mat's printed lattice (the scanner sees the lines,
+      not the white) in 746 pieces round a shoe, 15,000 points of it kept
+      before modelling. **The mat in pieces:** three or more flat pieces in one
+      plane the part does not lie on (under 5 % of it) are the mat. A plate's
+      own pieces lie in its plane and stay. Before modelling it now keeps the
+      shoe alone, 191,412 points.
+    - **fc8168ec**, cleaned before modelling but not used: its cup stands 14.3
+      mm over the turntable on something the scan did not see, and the base
+      guard trusts no base the part does not reach. Where two marker blocks
+      or more stand on the base (within 5 mm), it is trusted, and the log
+      says so. Now used: the cup alone, 92,175 of 892,930 points.
+    - The check names the mat apart from the blocks ("the marker mat round
+      the part, in N pieces"), as do the pieces list and the AI help.
+    - **On all 46 Revo scans with clouds,** before and after: five change.
+      - 63920be9 and fac429a2, as above.
+      - Three more have a few small pieces taken as mat: 476792f2's lattice
+        patch away from the part, and 3 and 2 small pieces on b33f7c38 and
+        adf9b15e.
+      - No part piece changed anywhere. The real model, asked (phase 4),
+        called each mat piece background or marker.
+    - **Still:** a part about 40 mm across with flat facets reads as a block
+      in a base's frame. Then all the pieces read as blocks and none is taken
+      (a test holds this).
 - **K8 · Base and surroundings, by rule · Both · M · P1.** The table or
   turntable is the large flat the part stands on: fitted, removed with what
   lies under it. Also a plane from three picked points, and walls and
@@ -431,6 +471,22 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     on it (its bottom unscanned), so closed was the normals' surface drawn
     across, which also strays at the scanned faces' edges. One test part;
     the wrap itself, on a part scanned all round, is not yet measured.
+  - **The wrap on a part scanned all round (2 December):** Merge_05, Revo's
+    merged cloud of a part scanned from both sides, 374,022 points. The
+    wrap settles: one closed skin, gaps under 6.2 mm bridged, no faults. But
+    its cell sets the detail, triangles about 1.8 mm, the same at Quick and
+    Fine (the cloud is under both caps). Each mesh measured against the
+    cloud:
+
+    | Mesh | Triangles | Within ±0.1 mm | Median | 95 % within |
+    |---|---|---|---|---|
+    | Closed (the wrap) | 37,468 | 85.0 % | 0.029 mm | 0.52 mm |
+    | Open | 303,072 (529 mm² open) | 90.1 % | 0.013 mm | 0.16 mm |
+    | Revo Scan's own | 1,402,351 | 95.6 % | 0.008 mm | 0.088 mm |
+
+    Closed holds the part's shape but rounds off what is under 2 mm. A
+    finer wrap, or the open surface closed where it is open, would be the
+    next step.
 - **K16 · Holes, told apart · Both · M + Engine · P1.** Every hole listed and
   classed: marker hole, small gap, bore end (left open, as now), a side not
   scanned, the edge of an open sheet. Fill by size limit (diameter or
@@ -612,7 +668,22 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
       D-shaped plate was placed wrong. The page already says to align first.
     - **The spacing** comes from the largest scan: the cup's turntable made
       its points 2.3 mm apart, and one pair fitted 62 % in common one run
-      and 7 % the next, by which points were sampled.
+      and 7 % the next, by which points were sampled. **Tried (2 December)**
+      from the smallest scan instead, 1.39 mm on the cup: its third scan,
+      placed before, came out ambiguous, and the cap's offered fit (below)
+      went wrong, 0.85 mm off Revo's. The other merges did not change. Left
+      as it was.
+  - **A refused fit offered (2 December).** A scan refused for a doubt (its
+    best fit passes through the others, or another is nearly as good) is no
+    longer left where it stood with nothing to look at. Its best fit is made
+    fine on the scans placed and shown in place, marked "not placed for
+    certain", with why, its share on the others and its gap, and a box,
+    "keep this fit". Keep takes it only if ticked; it is never placed by
+    itself. Of the merges' refusals, the fit offered was right in each:
+    - the D-shaped plate, 0.08 mm from Revo's merge on average (0.14 at
+      worst), 87 % on the other at 0.20 mm;
+    - the cap, 0.28 mm (0.40);
+    - the cup's ambiguous scan, 0.19 mm (0.75).
 - **K26 · Three-point alignment · Both · M · P1.** Two panes, numbered pairs,
   three or more, refused if they lie in a line. The preview moves from the
   third pair on, each pair shows its own error, a point can be dragged, and
@@ -639,6 +710,36 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   each pick landing on its dot's centre. Not done: reading Revopoint's
   global-marker file, whose layout is not published: a sample export is
   wanted (decision 4).
+  **Revo Scan's marker files read (2 December).**
+  - **Why they are needed:** Revo Scan cuts the dots out of the points it
+    fuses. On nine of its scans the dot finder found none at all, so on Revo
+    scans marker alignment works from Revo's own lists or not at all.
+  - **The layout:** the global-marker file (`GlobalMarkers/<id>/fuse.mkf` in a
+    global-marker project; the library project `GlobalMarkerLibrary` in the
+    copies is empty, tx22's holds 150 markers) has the same layout as each
+    scan's `marker_framework.mkf`. That is an int32 3, the count, then 104
+    bytes a marker: its centre and its normal, as doubles first
+    (`markerfile.js`).
+  - **In a cleanup:** an `.mkf` dropped with the scans goes with the scan of
+    its base name (`cap2.mkf` with `cap2.ply`), and gives that scan's markers
+    in place of the dots found on its points. An `.mkf` of no scan's name is
+    the frame. It is placed first, on the locked scans or on the scan that
+    fits it best (held still), and every scan is fitted onto it as well as
+    onto the others. So two scans need no markers in common with each other.
+    On a frame, six markers in common are asked, not three. The page says
+    which frame was used, which scans' markers came from their file, and
+    that markers place the mat, not the part.
+  - **Measured:** 46 Revo scans' own lists fitted onto tx22's frame. The
+    nine made on that mat matched 28 to 95 of its markers at 0.03–0.09 mm.
+    The rest matched 3 to 7 by chance at 0.2–0.4 mm, some not ambiguous:
+    hence the six.
+  - **Merge_04 (cap2 and cap):** cap placed through the frame and by the two
+    lists directly agree to 0.014 mm, from 41–45 markers each at 0.06 mm rms.
+    But only 3 % of cap lies on Revo's merge from there. The cap was turned
+    over on the mat between the scans, so the markers place the mat right
+    and the part wrong, as with the D-shaped plate above.
+  - **A Revopoint global-marker PLY** (the plan's wording) was not among the
+    copies; not read.
 - **K28 · Nudge, and the part's axes · Both · S · P2.** Arrow keys, the gizmo
   and typed values, as Revo's Transform Model. Fit a flat and make it the
   base, pick the origin: the axes check, opened to a cleanup job.
@@ -680,6 +781,20 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   cleanup, scans are placed by K25 and K26 instead.
 
 ### Phase 4 · AI
+
+**On your own scans (2 December):** "which is the part?" with the same model
+on five Revo scans, $0.042 in all (5–17 s each):
+- **In every one, the part found,** and every piece the rules call marker
+  blocks or the mat called marker or background. On 63920be9 and 823b16bf
+  the model agreed with every piece.
+- **476792f2:** a thin curved shell, the part, with a round piece under it.
+  The rules call the piece a fixture; the model was unsure (0.4), so it is
+  asked. The model called four small islands on the shell's ragged edge
+  part, where the rules say fixture, and those are asked too.
+- **e529f51d:** the turntable's rim, "not known" to the rules, called the
+  table (0.83), and asked.
+- **fac429a2:** each of the mat's lattice pieces called background, "a thin
+  patch of the marker mat … including circular target patches".
 
 **Built 1 December, then tried with a real model** (OpenAI GPT-6.1 Sol on
 OpenRouter, $0.037 in all), on test scenes, not yet on your own scans:
@@ -944,12 +1059,14 @@ has.
    marker blocks (K7) and the setting below; with the code before the
    blocks, the setting took over 2 % in 13 of 98 clouds and meshes (12
    scans), each looked at: tables, turntable plates, marker discs, the
-   table seen through a plate's holes and specks, nothing of a part. It
-   misses a sparse lattice of mat lines (fac429a2), which stays with the
-   part. With the blocks found, fc8168ec's cloud is not used: its cup is
-   kept alone but stands 14.3 mm off the turntable's plane (on something
-   the scan did not see), and the base guard trusts no base the part does
-   not reach; the run goes on with the scan as it is.
+   table seen through a plate's holes and specks, nothing of a part. At
+   first it missed a sparse lattice of mat lines (fac429a2), which stayed
+   with the part, and fc8168ec's cloud was not used: its cup stands 14.3 mm
+   off the turntable's plane (on something the scan did not see), and the
+   base guard trusted no base the part does not reach. **Both mended
+   (2 December, K7):** the lattice's pieces are found as the mat, and a
+   base the marker blocks stand on is trusted though the part stands off
+   it; fc8168ec's cloud is now cleaned to 92,175 points.
 5. **Cleanup for ordinary runs.** Whether phases 1 and 2 also run ahead of
    CAD modelling once the bench shows no loss. Recommended: yes, behind a
    setting. **Yes (2 December), built:** Settings › Pipeline, "Clean the scan

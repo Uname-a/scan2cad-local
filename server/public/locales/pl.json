@@ -2408,5 +2408,16 @@
   "cleaning the scan": "czyszczenie skanu",
   "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(jak Oczyść skan: najpierw usuwany jest stół lub obrotnica, na których stała część, podwójne warstwy i pływające drobiny chmury punktów, tam gdzie zostaną znalezione. Nic nie jest wygładzane ani przerzedzane; to, co usunięto, jest wymienione w raporcie.)",
   "a marker block": "blok z markerami",
-  "{n} marker block round the part": {"one":"{n} blok z markerami wokół części","few":"{n} bloki z markerami wokół części","many":"{n} bloków z markerami wokół części","other":"{n} bloku z markerami wokół części"}
+  "{n} marker block round the part": {"one":"{n} blok z markerami wokół części","few":"{n} bloki z markerami wokół części","many":"{n} bloków z markerami wokół części","other":"{n} bloku z markerami wokół części"},
+  "keep this fit": "zachowaj to dopasowanie",
+  "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "niepewne położenie: najlepsze dopasowanie, pokazane, jest jednym z dwóch niemal równie dobrych (część wygląda tak samo po obróceniu). Sprawdź je: zaznacz, aby je zachować, albo użyj trzech punktów.",
+  "not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.": "niepewne położenie: najlepsze dopasowanie, pokazane, miejscami przechodzi przez pozostałe skany ({pct} % skanu). Tak bywa, gdy dwa skany widzą krawędź inaczej, ale też przy złym dopasowaniu. Sprawdź je: zaznacz, aby je zachować, albo użyj trzech punktów.",
+  "(from its marker file)": "(z jego pliku znaczników)",
+  "Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.": "Dopasowane do układu znaczników {name} ({n} znaczników) i do siebie nawzajem. Znaczniki ustalają położenie maty: część przesunięta na niej między skanami zostanie położona źle.",
+  "Not read as Revo Scan marker files: {names}.": "Nie odczytano jako plików znaczników Revo Scan: {names}.",
+  "The marker frame {name} was left out: no scan held still fits it.": "Pominięto układ znaczników {name}: żaden unieruchomiony skan do niego nie pasuje.",
+  "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "nie umieszczono: mniej niż sześć wspólnych znaczników z układem znaczników i pozostałymi (spośród wielu znaczników maty kilka pasuje przypadkiem).",
+  "the marker mat": "mata ze znacznikami",
+  "the marker mat round the part": "mata ze znacznikami wokół części",
+  "the marker mat round the part, in {n} pieces": "mata ze znacznikami wokół części, w {n} kawałkach"
 }

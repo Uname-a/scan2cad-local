@@ -13,6 +13,8 @@ export const MESH_EXT = new Set(['stl', 'ply', 'obj', '3mf', 'step', 'stp'])
 export const CLOUD_EXT = new Set(['asc', 'xyz', 'pts', 'pcd', 'ptx', 'txt', 'las', 'laz', 'e57'])
 export const SIDECAR_EXT = new Set(['mtl', 'png', 'jpg', 'jpeg', 'bmp', 'webp'])
 export const ACCEPTED_EXT = new Set([...MESH_EXT, ...CLOUD_EXT, ...SIDECAR_EXT])
+/** Revo Scan's marker lists (cloud/markerfile.js): taken into a job beside its scans, for a cleanup's marker alignment. */
+export const MARKER_EXT = new Set(['mkf'])
 
 export const ext = (f) => path.extname(f).slice(1).toLowerCase()
 

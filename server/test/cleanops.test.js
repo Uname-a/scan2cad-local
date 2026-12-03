@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { LABEL, blockScene, rawCloud, writeCloudPly } from '../bench/rawclouds.js'
-import { box, cyl, diff, union } from '../bench/shapes.js'
+import { LABEL, blockScene, moved, poseOf, rawCloud, writeCloudPly } from '../bench/rawclouds.js'
+import { box, cyl, diff, rng, union } from '../bench/shapes.js'
 import { Grid, spacingOf } from '../src/cloud/grid.js'
 import { overlapMask, simplifyMask, smoothPoints, strayPoints } from '../src/cloud/filters.js'
 import { BLOCK_MAX, baseMask, components, farMask, findBase, isolationMask, scorePieces } from '../src/cloud/clusters.js'
@@ -273,6 +273,66 @@ test('marker blocks: a set of them, and two joined by their mat, told from the p
   }
   // No blocks round a part on its table: nothing is.
   assert.equal(scorePieces(rawCloud(plate, { spacing: 0.5, seed: 4, clamp: true, specks: 5 })).pieces.filter((p) => p.kind === 'marker').length, 0)
+})
+
+/** Clouds put together: positions and labels; normals only where every one has them. */
+function joinClouds(...cs) {
+  const count = cs.reduce((n, c) => n + c.count, 0)
+  const positions = new Float32Array(3 * count)
+  const labels = new Int32Array(count)
+  let at = 0
+  for (const c of cs) {
+    positions.set(c.positions.subarray(0, 3 * c.count), 3 * at)
+    labels.set(c.labels.subarray(0, c.count), at)
+    at += c.count
+  }
+  return { positions, labels, count }
+}
+
+/**
+ * Flat patches w × w mm, points `spacing` apart, at each of `at` ([x, y, z] corners) in the plane through them,
+ * labelled; with lines, only a lattice of lines `lines` mm apart (a mat's printed grid, the white between unseen).
+ */
+function patches(at, { w = 14, spacing = 0.5, label = LABEL.block, seed = 5, axes = [[1, 0, 0], [0, 1, 0]], lines = 0 } = {}) {
+  const r = rng(seed)
+  const P = []
+  const onLine = (u, v) => !lines || u % lines < 0.6 || v % lines < 0.6
+  for (const c of at) for (let u = 0; u < w; u += spacing) for (let v = 0; v < w; v += spacing) {
+    if (!onLine(u, v)) continue
+    const j = [(r() - 0.5) * 0.2 * spacing, (r() - 0.5) * 0.2 * spacing]
+    P.push(...[0, 1, 2].map((a) => c[a] + (u + j[0]) * axes[0][a] + (v + j[1]) * axes[1][a]))
+  }
+  return { positions: Float32Array.from(P), labels: new Int32Array(P.length / 3).fill(label), count: P.length / 3 }
+}
+
+test('the marker mat: in pieces in a plane of its own, taken; a plate’s own pieces in its plane, kept; blocks on a tilted base', () => {
+  const part = rawCloud(cyl('z', [0, 0, 0], 20, 0, 30), { spacing: 0.5, seed: 6, table: null })
+  // A lattice of the mat's lines, seen in four pieces off to one side, upright (a plane the part is not on).
+  const side = [[60, -30, 0], [60, -10, 5], [60, 8, -6], [60, 25, 2]]
+  const sc = joinClouds(part, patches(side, { axes: [[0, 1, 0], [0, 0, 1]], lines: 3 }))
+  const s = scorePieces(sc)
+  assert.equal(s.pieces[0].kind, 'part')
+  const mat = s.pieces.filter((p) => p.kind === 'marker')
+  assert.equal(mat.length, 4, JSON.stringify(s.pieces.slice(0, 6)))
+  assert.ok(mat.every((p) => p.mat))
+  // A plate with three bits of its own top face apart from it: they lie in its plane, and stay as they were.
+  const plateCloud = rawCloud(box([0, 0, 0], [60, 40, 3]), { spacing: 0.5, seed: 7, table: null })
+  const own = scorePieces(joinClouds(plateCloud, patches([[70, 0, 3], [70, 20, 3], [-25, 10, 3]], { w: 10, label: LABEL.part })))
+  assert.equal(own.pieces.filter((p) => p.kind === 'marker').length, 0, JSON.stringify(own.pieces.slice(0, 5)))
+  // Blocks on a table, the whole tilted 35° and 20°: measured on the table, each is found.
+  const onTable = (radius) => {
+    const blocks = blockScene(cyl('z', [0, 0, 0], radius, 0, 30), { spacing: 0.5, seed: 3, chain: 0, ring: 75 })
+    const table = patches([[-130, -130, -0.05]], { w: 260, spacing: 0.8, label: LABEL.table })
+    const tilted = moved(joinClouds(blocks, table), poseOf([35, 20, 0], [0, 0, 0]))
+    return scorePieces({ positions: tilted.positions, count: tilted.count })
+  }
+  const t = onTable(25)
+  assert.ok(t.base, 'the table found')
+  assert.equal(t.pieces.filter((p) => p.kind === 'marker' && !p.mat).length, 4, JSON.stringify(t.pieces.slice(0, 6)))
+  assert.equal(t.pieces[0].kind, 'part')
+  assert.ok(t.pieces[0].count > 1.5 * t.pieces[1].count)
+  // A part 40 mm across, faceted as the scan sees a cylinder, reads as a block too: then none is taken.
+  assert.equal(onTable(20).pieces.filter((p) => p.kind === 'marker').length, 0)
 })
 
 test('selections: a piece by a point on it; a selection grown and shrunk', () => {

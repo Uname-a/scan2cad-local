@@ -2288,5 +2288,16 @@
   "cleaning the scan": "スキャンをクリーンアップ中",
   "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "（スキャンをクリーンアップと同じく、置いていた台やターンテーブル、二重になった層、点群の浮いている小片を、見つかった所だけ先に取り除きます。平滑化や間引きはしません。取り除いたものはレポートに記載されます。）",
   "a marker block": "マーカーブロック",
-  "{n} marker block round the part": {"other":"部品の周りのマーカーブロック {n} 個"}
+  "{n} marker block round the part": {"other":"部品の周りのマーカーブロック {n} 個"},
+  "keep this fit": "この位置合わせを使う",
+  "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "確定できません: 表示中の最良の位置合わせは、ほぼ同じくらい良い2つのうちの1つです(回すと同じに見える部品)。確認して、使う場合はチェックを入れるか、3点で合わせてください。",
+  "not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.": "確定できません: 表示中の最良の位置合わせは、ところどころ他のスキャンを突き抜けています(このスキャンの {pct} %)。2つのスキャンでエッジの見え方が違う場合にも、位置合わせが誤っている場合にも起こります。確認して、使う場合はチェックを入れるか、3点で合わせてください。",
+  "(from its marker file)": "(マーカーファイルから)",
+  "Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.": "マーカーフレーム {name}({n} 個のマーカー)とスキャン同士の両方に合わせました。マーカーが位置を決めるのはマットです: スキャンの間にマット上で動いた部品は、誤った位置になります。",
+  "Not read as Revo Scan marker files: {names}.": "Revo Scan のマーカーファイルとして読めませんでした: {names}。",
+  "The marker frame {name} was left out: no scan held still fits it.": "マーカーフレーム {name} は使いませんでした: 固定したスキャンのどれにも合いません。",
+  "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "配置できません: マーカーフレームや他のスキャンと共通のマーカーが6個未満です(マットの多数のマーカーの中では、数個は偶然一致します)。",
+  "the marker mat": "マーカーマット",
+  "the marker mat round the part": "部品の周りのマーカーマット",
+  "the marker mat round the part, in {n} pieces": "部品の周りのマーカーマット({n} 個に分かれています)"
 }

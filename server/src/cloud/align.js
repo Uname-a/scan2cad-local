@@ -11,8 +11,9 @@ import { readCloud } from './store.js'
 import { OPS } from './ops.js'
 import { applyPose, loadScans, pointsInBox, resultFile, scanFile } from './clean.js'
 import { Grid, spacingOf } from './grid.js'
-import { IDENTITY, compose, fitAll, fitDots, fitOnto, measure, pairsPose, prepareScan, voxelFor } from './register.js'
+import { IDENTITY, compose, fitAll, fitDots, fitOnto, invert, measure, pairsPose, prepareScan, voxelFor } from './register.js'
 import { DOT_SIZES, findDotsOffBase } from './dots.js'
+import { markerFilesIn } from './markerfile.js'
 
 /** At most this many points of a scan go into its fit: an even sample. */
 const PER_SCAN = 300_000
@@ -60,7 +61,9 @@ const pose6 = (m) => m.map((x) => +x.toFixed(9))
 /**
  * Automatic alignment (K25): the scans asked (their k; all shown ones by default) fitted together by shape, the locked
  * ones held still (the largest where none is). Returns { scans: [{ k, name, placed, fixed, from, overlap, rms,
- * ambiguous, why, delta, pose }], spacing }: delta the move from where it stands, pose where it would stand.
+ * ambiguous, why, delta, pose, doubt }], spacing }: delta the move from where it stands, pose where it would stand.
+ * doubt, for a scan not placed for a doubt (its fit passes through the others, or another is nearly as good): that
+ * fit, { from, overlap, rms, inside, delta, pose }, shown for the person to keep or not; null otherwise.
  */
 export function alignAuto(jobDir, state, { which = null, log = () => {} } = {}) {
   const chosen = state.scans.map((s, idx) => ({ s, idx })).filter(({ s }) => (which ? which.includes(s.k) : s.visible !== false))
@@ -79,9 +82,11 @@ export function alignAuto(jobDir, state, { which = null, log = () => {} } = {}) 
   const fits = fitAll(prepared, { fixed, log })
   const out = used.map(({ s }, i) => {
     const f = fits[i]
-    return { k: s.k, name: s.name, placed: f.placed, fixed: f.fixed, from: f.from === null ? null : used[f.from].s.k, overlap: r4(f.overlap), rms: r4(f.rms), ambiguous: f.ambiguous, why: f.why, delta: pose6(f.T), pose: pose6(compose(f.T, s.pose)) }
+    const d = f.doubt
+    const doubt = d ? { from: used[d.from].s.k, overlap: r4(d.overlap), rms: r4(d.rms), inside: r4(d.inside), delta: pose6(d.T), pose: pose6(compose(d.T, s.pose)) } : null
+    return { k: s.k, name: s.name, placed: f.placed, fixed: f.fixed, from: f.from === null ? null : used[f.from].s.k, overlap: r4(f.overlap), rms: r4(f.rms), ambiguous: f.ambiguous, why: f.why, delta: pose6(f.T), pose: pose6(compose(f.T, s.pose)), doubt }
   })
-  for (const { s } of empty) out.push({ k: s.k, name: s.name, placed: false, fixed: false, from: null, overlap: 0, rms: null, ambiguous: false, why: 'empty', delta: [...IDENTITY], pose: s.pose })
+  for (const { s } of empty) out.push({ k: s.k, name: s.name, placed: false, fixed: false, from: null, overlap: 0, rms: null, ambiguous: false, why: 'empty', delta: [...IDENTITY], pose: s.pose, doubt: null })
   return { scans: out, spacing: r4(v) }
 }
 
@@ -134,39 +139,89 @@ export function alignPairs(jobDir, state, { move, pairs, fine = true }) {
 }
 
 /**
- * Marker alignment (K27): each scan's marker dots found on its points as read (before any step took them away), in
- * the frame it stands in, and the scans placed one by one on those already placed — the locked, or the one with most
- * dots — by the distances among their dots. Returns { scans: [{ k, name, dots, placed, fixed, matched, rms, ambiguous,
- * why, delta, pose }] }.
+ * On a marker frame, this many markers in common at least. Three can match by chance among the hundred and more of a
+ * mat: a Revo scan of another setup matched 3 to 7 of a mat's 150 markers at 0.2–0.4 mm, some not ambiguous; scans
+ * made on it matched 28 to 95.
+ */
+const FRAME_MIN = 6
+
+/**
+ * Marker alignment (K27): each scan's marker dots — from Revo Scan's list for it (its .mkf, by the scan's name;
+ * Revo Scan cuts the dots out of the points it fuses), else found on its points as read (before any step took them
+ * away) — in the frame it stands in, and the scans placed one by one on those already placed — the locked, or the
+ * one with most dots — by the distances among their dots. With a marker frame (an .mkf of no scan's name: a global-
+ * marker project's fuse.mkf), the frame is placed first, on the locked scans or on the scan that fits it best, and
+ * the others are fitted onto it as well as onto each other, FRAME_MIN markers in common at least. Returns { scans:
+ * [{ k, name, dots, listed, placed, fixed, matched, rms, ambiguous, why, delta, pose }], frame: { name, markers, used,
+ * on } | null, bad: [marker files not read] }.
  */
 export function alignMarkers(jobDir, state, { sizes = DOT_SIZES, which = null, log = () => {} } = {}) {
   const chosen = state.scans.filter((s) => (which ? which.includes(s.k) : s.visible !== false))
   if (chosen.length < 2) throw new Error('Two scans at least, shown, to align.')
+  const files = markerFilesIn(jobDir, state.scans)
+  for (const name of files.bad) log(`${name}: not a Revo Scan marker file, left out`)
   const dots = chosen.map((s) => {
+    const listed = files.byScan.get(s.k)
+    if (listed) {
+      log(`${s.name}: ${listed.length} marker${listed.length === 1 ? '' : 's'}, from its marker file`)
+      return listed.map((c) => applyTo16(s.pose, c))
+    }
     const cloud = applyPose(readCloud(scanFile(jobDir, s.k)), s.pose)
     const found = findDotsOffBase(cloud, { sizes }).dots.filter((d) => !d.doubtful)
     log(`${s.name}: ${found.length} marker dot${found.length === 1 ? '' : 's'}`)
     return found.map((d) => d.centre)
   })
-  const out = chosen.map((s, i) => ({ k: s.k, name: s.name, dots: dots[i].length, placed: false, fixed: false, matched: 0, rms: null, ambiguous: false, why: null, T: [...IDENTITY] }))
+  const out = chosen.map((s, i) => ({ k: s.k, name: s.name, dots: dots[i].length, listed: files.byScan.has(s.k), placed: false, fixed: false, matched: 0, rms: null, ambiguous: false, why: null, T: [...IDENTITY] }))
   let start = chosen.map((s, i) => (s.locked ? i : -1)).filter((i) => i >= 0)
+  // The frame placed first, where the scans held still stand, or on the scan that fits it best, which is then held.
+  let frameDots = []
+  const frame = files.frame ? { name: files.frame.name, markers: files.frame.markers.length, used: false, on: null } : null
+  if (frame) {
+    const F = files.frame.markers
+    const good = (f) => f && !f.ambiguous && f.matched >= FRAME_MIN
+    let T = null
+    if (start.length) {
+      const f = fitDots(F, start.flatMap((i) => dots[i]))
+      if (good(f)) T = f.T
+    } else {
+      let best = null
+      for (let i = 0; i < dots.length; i++) {
+        const f = fitDots(dots[i], F)
+        if (good(f) && (!best || f.matched > best.f.matched)) best = { i, f }
+      }
+      if (best) {
+        start = [best.i]
+        T = invert(best.f.T)
+      }
+    }
+    if (T) {
+      frameDots = F.map((c) => applyTo16(T, c))
+      Object.assign(frame, { used: true, on: chosen[start[0]].k })
+    }
+    log(T ? `The marker frame ${frame.name}: ${F.length} markers, placed on ${chosen[start[0]].name}` : `The marker frame ${frame.name}: ${F.length} markers, but no scan held still fits it (${FRAME_MIN} in common at least): left out`)
+  }
   if (!start.length) start = [dots.reduce((b, d, i) => (d.length > dots[b].length ? i : b), 0)]
   for (const i of start) Object.assign(out[i], { placed: true, fixed: true })
   for (;;) {
-    const placedDots = out.flatMap((o, i) => (o.placed ? dots[i].map((c) => applyTo16(o.T, c)) : []))
+    const placedDots = [...frameDots, ...out.flatMap((o, i) => (o.placed ? dots[i].map((c) => applyTo16(o.T, c)) : []))]
     let best = null
     for (let i = 0; i < out.length; i++) {
       if (out[i].placed) continue
-      const f = fitDots(dots[i], placedDots)
+      let f = fitDots(dots[i], placedDots)
+      // Among a frame's many markers a few match by chance: more are asked.
+      const few = Boolean(f && frameDots.length && f.matched < FRAME_MIN)
+      if (few) f = null
       if (f && !f.ambiguous && (!best || f.matched > best.f.matched)) best = { i, f }
-      if (!f) out[i].why = 'markers'
+      if (!f) out[i].why = few ? 'frame' : 'markers'
       else if (f.ambiguous) Object.assign(out[i], { why: 'ambiguous', ambiguous: true })
     }
     if (!best) break
     Object.assign(out[best.i], { placed: true, T: best.f.T, matched: best.f.matched, rms: best.f.rms, why: null, ambiguous: false })
   }
   return {
-    scans: out.map((o, i) => ({ k: o.k, name: o.name, dots: o.dots, placed: o.placed, fixed: o.fixed, matched: o.matched, rms: r4(o.rms), ambiguous: o.ambiguous, why: o.placed ? null : o.why ?? 'markers', delta: pose6(o.T), pose: pose6(compose(o.T, chosen[i].pose)) })),
+    frame,
+    bad: files.bad,
+    scans: out.map((o, i) => ({ k: o.k, name: o.name, dots: o.dots, listed: o.listed, placed: o.placed, fixed: o.fixed, matched: o.matched, rms: r4(o.rms), ambiguous: o.ambiguous, why: o.placed ? null : o.why ?? 'markers', delta: pose6(o.T), pose: pose6(compose(o.T, chosen[i].pose)) })),
   }
 }
 

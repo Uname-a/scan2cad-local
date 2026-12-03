@@ -46,7 +46,9 @@ export const LEAST_KEPT = 0.01
 /**
  * A part stands on its base: what is kept reaches down to within this of the base's plane, mm, or the base is not
  * trusted and the run goes on with the scan as it is, as with the setting off. A flat part with a loose piece 20 mm
- * above it was read as a table under a small part; a plate on its table reached down to 0.2 mm of it.
+ * above it was read as a table under a small part; a plate on its table reached down to 0.2 mm of it. Where two marker
+ * blocks or more stand on it (within this too), the base is real though the part does not reach it: fc8168ec's cup
+ * stood 14.3 mm over its turntable, on something the scan did not see.
  */
 export const BASE_REACH = 5
 
@@ -100,7 +102,9 @@ export function cleanForRun({ file, workDir, out, units = null, mesh = false }, 
     const plane = steps.find((s) => s.plane)?.plane
     if (plane) {
       const gap = nearestTo(result, plane)
-      if (gap > BASE_REACH) return unused(`what it took for a base is ${gap.toFixed(1)} mm from the rest, which does not stand on it: maybe a flat part`)
+      const blocksStand = check.blocks >= 2 && check.blocksOnBase !== null && check.blocksOnBase <= BASE_REACH
+      if (gap > BASE_REACH && !blocksStand) return unused(`what it took for a base is ${gap.toFixed(1)} mm from the rest, which does not stand on it: maybe a flat part`)
+      if (gap > BASE_REACH) log(`The part stands ${gap.toFixed(1)} mm off the base, but the marker blocks stand on it: the base taken`)
     }
     if (!mesh) return { ...base, used: true }
     const t = keptTrianglesOf({ scans, result, fileOf: () => file, out })

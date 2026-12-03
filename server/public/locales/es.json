@@ -2368,5 +2368,16 @@
   "cleaning the scan": "limpiando el escaneo",
   "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(como Limpiar un escaneo: primero se quitan la mesa o plataforma giratoria sobre la que estaba, las capas dobles y las partículas sueltas de una nube de puntos, donde las encuentra. Nada se suaviza ni se aligera; lo quitado figura en el informe.)",
   "a marker block": "un bloque de marcadores",
-  "{n} marker block round the part": {"one":"{n} bloque de marcadores alrededor de la pieza","many":"{n} bloques de marcadores alrededor de la pieza","other":"{n} bloques de marcadores alrededor de la pieza"}
+  "{n} marker block round the part": {"one":"{n} bloque de marcadores alrededor de la pieza","many":"{n} bloques de marcadores alrededor de la pieza","other":"{n} bloques de marcadores alrededor de la pieza"},
+  "keep this fit": "conservar esta alineación",
+  "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "colocación dudosa: su mejor alineación, mostrada, es una de dos casi igual de buenas (una pieza que se ve igual girada). Revísela: márquela para conservarla, o use tres puntos.",
+  "not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.": "colocación dudosa: su mejor alineación, mostrada, atraviesa los otros en algunos sitios ({pct} % del escaneo). Lo hacen dos escaneos que ven un borde de forma distinta, y también una alineación errónea. Revísela: márquela para conservarla, o use tres puntos.",
+  "(from its marker file)": "(de su archivo de marcadores)",
+  "Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.": "Ajustados sobre el marco de marcadores {name} ({n} marcadores) y entre sí. Los marcadores colocan la alfombrilla: una pieza movida sobre ella entre escaneos queda mal colocada.",
+  "Not read as Revo Scan marker files: {names}.": "No leídos como archivos de marcadores de Revo Scan: {names}.",
+  "The marker frame {name} was left out: no scan held still fits it.": "Se dejó fuera el marco de marcadores {name}: ningún escaneo fijo encaja en él.",
+  "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "no colocado: menos de seis marcadores en común con el marco de marcadores y los demás (entre los muchos de una alfombrilla, algunos coinciden por azar).",
+  "the marker mat": "la alfombrilla de marcadores",
+  "the marker mat round the part": "la alfombrilla de marcadores alrededor de la pieza",
+  "the marker mat round the part, in {n} pieces": "la alfombrilla de marcadores alrededor de la pieza, en {n} trozos"
 }

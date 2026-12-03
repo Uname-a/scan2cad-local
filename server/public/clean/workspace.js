@@ -802,6 +802,12 @@ const WHY = {
   little: () => t('not placed: too little in common with the others (a tenth of it at least).'),
   empty: () => t('not placed: no points left in it.'),
   markers: () => t('not placed: fewer than three marker dots in common.'),
+  frame: () => t('not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).'),
+}
+/** A scan not placed for a doubt, its best fit shown in its place (align.js doubt): why, and that it is for the person to judge. */
+const DOUBT = {
+  conflict: (d) => t('not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.', { pct: Math.max(1, Math.round((d.inside ?? 0) * 100)) }),
+  ambiguous: () => t('not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.'),
 }
 
 const swatchOf = (k) => PALETTE[k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
@@ -826,13 +832,14 @@ const mm3 = (v) => (v === null || v === undefined ? '–' : Number(v).toFixed(3)
 /** A placed scan's result, in a few words. */
 function placedWords(s) {
   if (s.fixed) return t('held still')
+  if (!s.placed && s.doubt && DOUBT[s.why]) return `${DOUBT[s.why](s.doubt)} ${t('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.doubt.overlap ?? 0) * 100), mm: mm3(s.doubt.rms) })}`
   if (!s.placed) return WHY[s.why]?.() ?? t('not placed')
   if (s.errors) {
     const worst = Math.max(...s.errors)
     const pairsSay = t('the pairs {mm} mm apart at most', { mm: worst.toFixed(2) })
     return s.fine?.used ? `${pairsSay}; ${t('fitted closely: {pct} % on the others, {mm} mm apart', { pct: Math.round(s.fine.overlap * 100), mm: mm3(s.fine.rms) })}` : pairsSay
   }
-  if (s.matched) return t('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })
+  if (s.matched) return `${t('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })}${s.listed ? ` ${t('(from its marker file)')}` : ''}`
   return t('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.overlap ?? 0) * 100), mm: mm3(s.rms) })
 }
 
@@ -845,9 +852,20 @@ function showProposal() {
     previewMoves(null)
     return
   }
-  $('#cl-align-list').innerHTML = proposal.scans.map((s) => `<li class="${s.placed ? '' : 'off'}"><i class="swatch" style="background:rgb(${swatchOf(s.k)})"></i> ${esc(s.name ?? '')} <span class="dim small">${esc(placedWords(s))}</span></li>`).join('')
-  $('#cl-align-keep').disabled = !proposal.scans.some((s) => s.placed && !s.fixed)
-  previewMoves(Object.fromEntries(proposal.scans.filter((s) => s.placed).map((s) => [s.k, s.delta])))
+  $('#cl-align-list').innerHTML = proposal.scans
+    .map((s) => {
+      const doubt = !s.placed && s.doubt ? ` <label class="small check"><input type="checkbox" data-doubt="${s.k}" ${proposal.kept?.has(s.k) ? 'checked' : ''}> ${esc(t('keep this fit'))}</label>` : ''
+      return `<li class="${s.placed ? '' : s.doubt ? 'doubt' : 'off'}"><i class="swatch" style="background:rgb(${swatchOf(s.k)})"></i> ${esc(s.name ?? '')} <span class="dim small">${esc(placedWords(s))}</span>${doubt}</li>`
+    })
+    .join('')
+  keepReady()
+  // A doubtful fit shown where it would stand, as the placed ones are: to be judged by eye.
+  previewMoves(Object.fromEntries(proposal.scans.filter((s) => s.placed || s.doubt).map((s) => [s.k, s.placed ? s.delta : s.doubt.delta])))
+}
+
+/** Keep is ready once a scan would move: a placed one, or a doubtful fit ticked. */
+function keepReady() {
+  $('#cl-align-keep').disabled = !proposal || !proposal.scans.some((s) => (s.placed && !s.fixed) || (s.doubt && proposal.kept?.has(s.k)))
 }
 
 /** A proposal asked of the service ('auto', 'pairs', 'markers'), shown on the view, nothing kept. */
@@ -860,13 +878,17 @@ async function align(how, body = {}) {
   for (const b of buttons) $(b).disabled = true
   try {
     const r = await post('align', { how, ...body })
-    proposal = how === 'pairs' ? { how, scans: [{ ...r, name: scanOf(r.k)?.name, placed: true, fixed: false }] } : { how, scans: r.scans }
+    proposal = how === 'pairs' ? { how, scans: [{ ...r, name: scanOf(r.k)?.name, placed: true, fixed: false }] } : { how, scans: r.scans, kept: new Set() }
     if (split) toggleSplit()
     if (colourBy !== 'scan') {
       colourBy = 'scan'
       $('#cl-colour').value = 'scan'
     }
-    note.textContent = t('Where each scan would stand, shown: look it over, then keep it or discard it. Nothing changes until you keep it.')
+    const said = [t('Where each scan would stand, shown: look it over, then keep it or discard it. Nothing changes until you keep it.')]
+    // Revo Scan's marker files (server cloud/markerfile.js): the frame they were fitted on, or why it was not.
+    if (r.frame) said.push(r.frame.used ? t('Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.', { name: r.frame.name, n: r.frame.markers }) : t('The marker frame {name} was left out: no scan held still fits it.', { name: r.frame.name }))
+    if (r.bad?.length) said.push(t('Not read as Revo Scan marker files: {names}.', { names: r.bad.join(', ') }))
+    note.textContent = said.join(' ')
     showProposal()
     paint()
   } catch (err) {
@@ -881,7 +903,11 @@ async function align(how, body = {}) {
 /** The proposal kept: the placed scans' poses, one change, one undo. The merge uses these, not a fit made again. */
 function keepProposal() {
   if (!proposal) return
-  const poses = Object.fromEntries(proposal.scans.filter((s) => s.placed && !s.fixed).map((s) => [s.k, s.pose]))
+  const poses = Object.fromEntries([
+    ...proposal.scans.filter((s) => s.placed && !s.fixed).map((s) => [s.k, s.pose]),
+    // The doubtful fits the person ticked, after looking.
+    ...proposal.scans.filter((s) => !s.placed && s.doubt && proposal.kept?.has(s.k)).map((s) => [s.k, s.doubt.pose]),
+  ])
   proposal = null
   showProposal()
   changed(post('poses', { poses }))
@@ -1378,7 +1404,7 @@ function showPieces() {
   $('#cl-found').innerHTML = shown
     .map((p) => {
       const c = PALETTE[p.k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')
-      return `<li data-piece="${p.k}"><i class="swatch" style="background:rgb(${c})"></i> <span class="clean-kind ${p.kind}">${esc(KIND[p.kind]?.() ?? p.kind)}</span> <span class="dim small">${esc(tn(p.count, '{n} point', '{n} points', { n: fmt(p.count) }))}</span></li>`
+      return `<li data-piece="${p.k}"><i class="swatch" style="background:rgb(${c})"></i> <span class="clean-kind ${p.kind}">${esc(p.mat ? t('the marker mat') : KIND[p.kind]?.() ?? p.kind)}</span> <span class="dim small">${esc(tn(p.count, '{n} point', '{n} points', { n: fmt(p.count) }))}</span></li>`
     })
     .join('')
 }
@@ -1454,6 +1480,8 @@ function checkWord(w) {
   let m
   if (w === 'a base the part stood on') return t('a base the part stood on')
   if ((m = w.match(/^(\d+) marker blocks? round the part$/))) return tn(Number(m[1]), '{n} marker block round the part', '{n} marker blocks round the part')
+  if (w === 'the marker mat round the part') return t('the marker mat round the part')
+  if ((m = w.match(/^the marker mat round the part, in (\d+) pieces$/))) return t('the marker mat round the part, in {n} pieces', { n: m[1] })
   if ((m = w.match(/^(\d+) pieces? apart from the part$/))) return tn(Number(m[1]), '{n} piece apart from the part', '{n} pieces apart from the part')
   if ((m = w.match(/^([\d.]+) % of it seen twice, a little apart$/))) return t('{pct} % of it seen twice, a little apart', { pct: m[1] })
   if ((m = w.match(/^(\d+) marker dots?$/))) return tn(Number(m[1]), '{n} marker dot', '{n} marker dots')
@@ -2054,6 +2082,13 @@ function init() {
   }
   $('#cl-pairs-align').onclick = () => align('pairs', { move: Number($('#cl-pane-a').value), pairs: pairsNow(), fine: $('#cl-pairs-fine').checked })
   $('#cl-align-keep').onclick = keepProposal
+  $('#cl-align-list').addEventListener('change', (e) => {
+    const k = e.target?.dataset?.doubt
+    if (k === undefined || !proposal?.kept) return
+    if (e.target.checked) proposal.kept.add(Number(k))
+    else proposal.kept.delete(Number(k))
+    keepReady()
+  })
   $('#cl-align-drop').onclick = () => {
     proposal = null
     showProposal()

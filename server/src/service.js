@@ -43,7 +43,7 @@ import { Inbox, scansWaiting } from './inbox.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
-import { ACCEPTED_EXT, ext } from './meshprep.js'
+import { ACCEPTED_EXT, MARKER_EXT, ext } from './meshprep.js'
 import { readPointCloud } from './pointcloud.js'
 import { packReadings, readDeviationPly } from './deviation.js'
 import { planEdits } from './model.js'
@@ -1063,7 +1063,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       const j = jobs.get(mm[1])
       if (!j) return send(res, 404, { error: 'No such job' })
       const name = decodePart(mm[2])
-      if (!ACCEPTED_EXT.has(ext(name))) return send(res, 415, { error: `Not a scan file: ${name}` })
+      if (!ACCEPTED_EXT.has(ext(name)) && !(MARKER_EXT.has(ext(name)) && j.purpose === 'clean')) return send(res, 415, { error: `Not a scan file: ${name}` })
       if (Number(req.headers['content-length'] || 0) > maxUpload) return send(res, 413, { error: 'File too large' })
       const target = jobs.inputPath(j.id, name)
       const tmp = path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`)

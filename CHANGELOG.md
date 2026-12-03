@@ -22,7 +22,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   part"), its one click takes them, the pieces list marks each, and the
   setting above takes them before a run models the part. Tried on 73 Revo
   Scan projects: every piece carrying Revo Scan's own markers in four scans
-  was found, and nothing else anywhere.
+  was found, and nothing else anywhere. The marker mat is found too, where
+  it scanned as one sheet round the part or as a sparse lattice of pieces
+  ("the marker mat round the part, in 4 pieces"), and blocks scanned off on
+  their own. A part standing off its table or turntable on something the
+  scan did not see no longer has the table left in when the marker blocks
+  stand on it.
+- **Revo Scan's marker files read.** Drop a scan's `.mkf` beside it in
+  Clean a scan (cap2.mkf with cap2.ply) and markers align it though Revo
+  Scan cut its dots out of the points. A global-marker project's
+  `fuse.mkf` (any `.mkf` of no scan's name) is the frame: each scan is
+  fitted onto it, so two scans need no markers in common. The alignment
+  note says which markers came from files and whether the frame was used.
+- **A refused fit offered.** A scan aligning by shape refuses for a doubt
+  is shown at its best fit, marked "not placed for certain" with why, and
+  a "keep this fit" box takes it; it is never placed by itself. On Revo
+  Scan's merges the fit offered was right each time (0.08–0.28 mm from
+  Revo's own on average).
 - **Aligning scans by shape: a part turned over between scans.** A thin
   part's far side, behind the near side and facing the other way, is no
   longer read as one scan passing through the other (a 2.5 mm plate's true

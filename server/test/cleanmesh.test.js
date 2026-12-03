@@ -121,6 +121,15 @@ test('the cloud written as XYZ, ASC, PTS and PCD, each read back the same by the
     assert.deepEqual([...r.colors.subarray(30, 36)], [...c.colors.subarray(30, 36)], format)
     if (format === 'pts') assert.ok(Math.abs(r.intensity[40] - 4) < 1e-6)
   }
+  // OBJ as Revo Scan writes a cloud (CLEANUP.md K55): vertices only, each with its colour as 0–1.
+  const obj = path.join(tmp, 'c.obj')
+  writeCloudAs(obj, c, 'obj')
+  const v = fs.readFileSync(obj, 'utf8').split('\n').filter((l) => l.startsWith('v '))
+  assert.equal(v.length, n)
+  assert.ok(!/^f /m.test(fs.readFileSync(obj, 'utf8')), 'no faces')
+  const w = v[77].split(' ').slice(1).map(Number)
+  assert.ok(Math.abs(w[1] - c.positions[3 * 77 + 1]) < 1e-5)
+  assert.deepEqual(w.slice(3).map((x) => Math.round(x * 255)), [...c.colors.subarray(3 * 77, 3 * 77 + 3)])
 })
 
 test('the mesh written as OBJ, PLY and GLB from its STL: corners joined, the same triangles', () => {

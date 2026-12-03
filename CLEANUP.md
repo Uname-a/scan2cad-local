@@ -63,7 +63,7 @@ what the review of 2 December found.
 | K19 Mesh simplify | built | K44 |
 | K20 Mesh check and repair | built |  |
 | K21 Cut and close, mirror, scale, flip | built |  |
-| K22 Save | built | cloud as OBJ (K55) |
+| K22 Save | built |  |
 | K23 One click | built |  |
 | K24 Several scans in one job | built |  |
 | K25 Automatic alignment | built | K57, K58 |
@@ -96,7 +96,7 @@ what the review of 2 December found.
 | K52 Marker files for dots and holes | to do |  |
 | K53 Colour on the mesh | built | the 3MF and the view |
 | K54 A page to pick pairs for mesh pieces | to do |  |
-| K55 A cloud as OBJ | to do |  |
+| K55 A cloud as OBJ | built |  |
 | K56 Shipping it | checked | the version, installer and release are yours |
 | K57 The thin L turned over | built | a 1 mm sheet placed 1 mm off |
 | K58 Alignment steady whatever the sample | to do |  |
@@ -116,8 +116,8 @@ what the review of 2 December found.
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
   marks in "Model this part", and the mesh coloured by its distance from
-  the cloud (K48, K53); a page for pieces' pairs (K54), a cloud as OBJ
-  (K55), a Revopoint global-marker PLY (K27, never seen).
+  the cloud (K48, K53); a page for pieces' pairs (K54), a Revopoint
+  global-marker PLY (K27, never seen).
 - **Before shipping:** what the audit left open (K49: C1, C2, F5, F6); the version,
   the installer and its release, yours to set going (K56).
 - **Yours to decide:** decisions 1 and 2 (K43) and 7 (K47).
@@ -397,7 +397,7 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   part** starts a normal run from the cleaned scan.
   **Built (1 December).** The mesh as STL, 3MF, OBJ, PLY or GLB, the cloud as
   PLY, XYZ, ASC, PTS, PCD or E57 (read by libE57Format too); Model this part;
-  the report as JSON and PDF. A cloud as OBJ: K55.
+  the report as JSON and PDF. A cloud as OBJ too since 3 December (K55).
   [Figures](docs/cleanup-measurements.md#k22).
 - **K23 · One click · Simple · M · P1.** The whole of phases 1 and 2 with the
   defaults K14 picked, the before-and-after view and the list of lines.
@@ -711,6 +711,9 @@ In three groups: what is wrong now, what is missing, what could be better.
   the API only. "Scanned in pieces" gets K26's two panes.
 - **K55 · A cloud as OBJ · Both · S · P3.** Revo Scan writes a cloud as
   OBJ; the parity table points at K22, which does not.
+  **Built (3 December).** OBJ among the cloud's files (the page's Points
+  row, `cloudFormats`): its vertices only, each with its colour as 0–1, as
+  Revo Scan and CloudCompare write and read them.
 - **K56 · Shipping it · M · P1.** The plan ends at the code.
   - The engine in an installed app must hold Banana Scan's pull requests 59
     to 61 (tangent fill, bridges, Mesh Doctor). The last engine package was
@@ -806,7 +809,7 @@ Post-processing only. "Have" means in the app before this plan.
 | Two-point measure | Have: distance, angle, circle |
 | Texture, texture capture, 3DGS | Out. Point colour is kept (K2) |
 | Import STL, OBJ, PLY | Have. `.revox` out: undocumented |
-| Export cloud PLY, OBJ, ASC; mesh PLY, OBJ, STL, GLTF, 3MF, FBX | K22 (GLB for GLTF). A cloud as OBJ: K55. FBX out |
+| Export cloud PLY, OBJ, ASC; mesh PLY, OBJ, STL, GLTF, 3MF, FBX | K22 (GLB for GLTF), the cloud as OBJ (K55). FBX out |
 
 **Beyond it**, from the other programs and from users: steps that can be
 changed after the fact (none has it); click a cluster to keep it; base removal

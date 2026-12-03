@@ -12,7 +12,7 @@ import { writeE57 } from './e57write.js'
 import { MADE_UP_RGB, SCANNED_RGB, madeUpVertices, nearestColours } from './madeup.js'
 
 /** The cloud formats a cleanup writes, and the mesh formats. */
-export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd', 'e57']
+export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd', 'e57', 'obj']
 export const MESH_FORMATS = ['stl', '3mf', 'obj', 'ply', 'glb']
 
 /** fn(fd) writing to a name beside file, then renamed over it. */
@@ -58,6 +58,12 @@ export function writeCloudAs(file, c, format) {
   const C = c.colors
   if (format === 'xyz' || format === 'asc') {
     writeLines(file, c.count, (i) => `${f6(P[3 * i])} ${f6(P[3 * i + 1])} ${f6(P[3 * i + 2])}${C ? ` ${C[3 * i]} ${C[3 * i + 1]} ${C[3 * i + 2]}` : ''}`)
+    return
+  }
+  if (format === 'obj') {
+    // OBJ, as Revo Scan writes a cloud (CLEANUP.md K55): its vertices only, the colour after each as 0–1.
+    const c3 = (x) => (x / 255).toFixed(3)
+    writeLines(file, c.count, (i) => `v ${f6(P[3 * i])} ${f6(P[3 * i + 1])} ${f6(P[3 * i + 2])}${C ? ` ${c3(C[3 * i])} ${c3(C[3 * i + 1])} ${c3(C[3 * i + 2])}` : ''}`, '# Scan2CAD Local: cleaned scan, mm, points only')
     return
   }
   if (format === 'pts') {

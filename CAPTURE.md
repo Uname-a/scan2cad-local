@@ -676,6 +676,15 @@ a last one.
     second in parallel). Proposed lines before route 3 sends anything: only
     commands seen from Revo Scan, nothing written under `/data`, the
     activation file never touched.
+  - **Commands still to find (3 December)**, listed in `docs/capture-usb.md`
+    against the CloudClean MetroY notes. Their "direction" value is our
+    frame-header byte 18, and their unmapped `05 05` codes are our
+    "one-letter" commands. So `05 05` most likely sets a property and `06 05`
+    reads one. Still unknown: the cold start-up, accuracy and speed, surface
+    presets, HDR, auto exposure, tracking mode, firmware version, motion
+    sensor, colour alone, full-field's format, Linux Y16 and Wi-Fi. One more
+    Revo Scan session under USBPcap, started from the scanner switched off,
+    covers all but Wi-Fi.
 - **Y100 · The turntable seen · Engineer · S · P1.** With the table switched
   on and nothing sent to it: the name it announces over Bluetooth and the
   services it lists (what any Bluetooth scanning app shows), which of its two

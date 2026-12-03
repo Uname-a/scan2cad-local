@@ -424,6 +424,87 @@ under `/data`; never read or touch the activation file. The scanner streams
 without any answer from the program (Y4), so no authorisation needs
 answering.
 
+## The commands still to find (3 December 2026)
+
+Read against the MetroY notes in github.com/pranch555/CloudClean, in two
+files:
+
+- `docs/metroy-protocol.md`, from USB captures, already used above.
+- `docs/revo-metro-internals.md`. Its author took apart Revopoint's Revo
+  Metro program, its libraries, and its scrambled settings files, which we
+  decided not to do ourselves.
+
+Facts were taken from both, never code, and nothing in the second file has
+been checked on our scanner. Anything built on it waits for the lawyer
+before it reaches a client, like the rest of route 3. In the tables below,
+"theirs" marks what comes from those notes.
+
+**Two of their open questions are answered here.**
+
+- *Which family a cross-mode frame belongs to.* Their program reads a
+  "direction" value: 0 and 1 for the two cross families, 2 single line, 4
+  parallel, 15 a fill-light (marker) frame. They did not find where it
+  travels on USB. It is our frame-header **byte 18**, which reads 00 and 01
+  in turn in cross, 02 in single line, and 04 after the parallel session.
+- *Their `05 05` codes 102, 103, 111 and 113, never mapped.* These are our
+  "one-letter" commands: `f` = 102, `g` = 103, `o` = 111, `q` = 113, and
+  `t` = 116 and `w` = 119 besides. We read them as letters, but they are
+  numbers in the same slot. Both kinds carry the fields 256, code, 1, and
+  `05 05` adds a value. So `05 05` most likely **sets** a scanner property
+  and `06 05` **reads** one. The temperature, code `0x13` (19), is one of
+  these readings. (Inferred: no names are known for these codes.)
+
+**Already known and seen on our scanner** (from Revo Scan 6's own traffic,
+above): the three laser patterns (`0x3001`), the laser brightness (`0xb08`,
+`0x48d`), the fill light (`0xb07`), gain (`0x903`), frame time and exposure
+(`0x910` with `0x911`), the depth range (`0x707`), the return-trip scan
+(`0x488`, theirs), laser on and off (`0xb04`), stopping the stream
+(`0x483`), Revo Scan's full-field sequence, colour on (`SetCmd s 0x104`,
+`0x484`), the temperature, and the files it reads. The buttons need no
+command at all.
+
+**Named in their notes, not yet seen from Revo Scan 6 on ours:**
+
+| Command (theirs) | What they say it does | For |
+| --- | --- | --- |
+| `0xa00 1`, `0x701 1`, `0xb01 1` | start or resume the stream; their start-up order after a reset, without which the laser comes back dim | Y23, Y26 |
+| `0xb10 5 15 0 1 2 4` | the frame-type sequence, including fill-light frames (15) | Y30 (markers on their own frames) |
+| `0x912` | auto exposure: off, frame rate, quality, near | Y26 |
+| `0x913` | the depth picture's region, in % | Y36 |
+| `0x914`, `0x916` | HDR: off, reflective, dark, mixed, and its levels | Y35, Y102 (several exposures per stop) |
+| `0x705`, `0x706` | background and gradient thresholds | Y32 (full-field) |
+| `0xa04`, `0xa05` | multi-frame fusion (double exposure); fringe pattern | Y32 |
+| `0xb06` | fill-light exposure times | Y26, Y30 |
+| `0x48d v 1/2/3` | the laser brightness of each laser separately | Y35 |
+| `0x481`, `0x484`, `0x487` | soft trigger | Y33 (a shot per turntable stop) |
+| `0x48b` | digital zoom | none planned |
+| `0x3010 0x17 1/0`, `0x48c` | enter or leave the laser-line group | Y32 (switching modes) |
+| `0x4a0 …` | raw bytes to the laser driver | never: too close to the hardware |
+| `SetCmd s 0x101`–`0x103` | depth format change, texture pair | Y37 |
+| Revo Metro's presets (general, dark, reflective; accuracy and fast) | exposure, gain, laser and fill-light values per mode | Y35 |
+
+**Not known by anyone yet** (for each, the cheapest way to find it):
+
+| What | For | How to find it |
+| --- | --- | --- |
+| Revo Scan 6's **full start-up from a cold scanner** (switched off and on first), and what fails without it | Y23 | a Revo Scan session under USBPcap from power-on |
+| **Accuracy against speed mode**, and the **surface presets** (normal, dark, reflective) as Revo Scan 6 sends them | Y35 | the same session, each switched in turn |
+| **HDR** on the Ultra, and **auto exposure** on and off | Y26, Y35 | the same session |
+| **Marker against feature tracking**, and the fill-light frames | Y30, Y32 | the same session |
+| **The depth range slider** sends only `0x707`, or more | Y36 | the same session |
+| **Firmware version**: the file or code Revo Scan reads it from | Y40 | the same session: look at the `00 05` reads and `06 05` codes on connect |
+| **The motion sensor's answers** (`04 01` `imu&get_IMUStatus`, `get_IMUVersion`), and whether motion rides in the frames as key presses do | Y65 | read the answers in that session; then the frame header while the scanner is moved, nothing sent |
+| **The colour camera's stream on its own** (does `SetCmd s 0x104 1` alone start it?) | Y26, Y37 | the colour part of that session, then one try from here with a go-ahead |
+| **Full-field**: its picture format, the blue projector's calibration (`/data/camparam_blue/`, theirs), and what `zx_misc` selects | Y32 | the full-field part of that session (the file read only, nothing written) |
+| **Why the Y16 types stop on Linux** after one go (theirs) | Y23, Y58 | on the Steam Deck, with and without the start-up |
+| **The fan**: never seen in any answer | Y88 | the `06 05` codes read on connect; else left |
+| **Wi-Fi, Host and Client**: the whole network protocol | Y24 | a separate watch of the PC's network while Revo Scan connects by Wi-Fi |
+
+So one more Revo Scan 6 session under USBPcap would cover nearly every
+row: started with the scanner switched off, then each setting switched in
+turn. Only Wi-Fi needs a watch of its own. As before, nothing from these
+lists is sent from here without a go-ahead for that command.
+
 ## What it means for the plan
 
 - Route 3 needs no driver of its own on Windows: the pictures come as UVC

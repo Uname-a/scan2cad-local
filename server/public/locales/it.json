@@ -2381,5 +2381,7 @@
   "the marker mat round the part": "il tappetino di marker intorno al pezzo",
   "the marker mat round the part, in {n} pieces": "il tappetino di marker intorno al pezzo, in {n} parti",
   "reduced past ±0.1 mm, as asked": "ridotto oltre ±0,1 mm, come richiesto",
-  "at most {mm} mm off": "al massimo {mm} mm di scarto"
+  "at most {mm} mm off": "al massimo {mm} mm di scarto",
+  "Meshing and aligning in a cleanup": "Mesh e allineamento in una pulizia",
+  "A closed mesh is drawn across what the scanner did not see, a guess the report gives in mm²; an open mesh leaves those places open. Quick is for a look, Fine for the most detail. Several scans are aligned by their shape, by three points picked on each, or by marker dots: drop Revo Scan’s marker files (.mkf) with the scans and its markers are used. A scan not placed for certain is shown with its best fit: tick “keep this fit” if it is right, or use three points.": "Una mesh chiusa viene tesa su ciò che lo scanner non ha visto, un’ipotesi che il rapporto indica in mm²; una mesh aperta lascia aperti quei punti. Veloce serve per un’occhiata, Fine per il massimo dettaglio. Più scansioni si allineano per forma, per tre punti scelti su ciascuna o per i marker: trascina i file dei marker di Revo Scan (.mkf) insieme alle scansioni e i suoi marker vengono usati. Una scansione non posizionata con certezza viene mostrata con il suo allineamento migliore: spunta «mantieni questo allineamento» se è giusto, oppure usa tre punti."
 }

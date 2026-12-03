@@ -2381,5 +2381,7 @@
   "the marker mat round the part": "le tapis de marqueurs autour de la pièce",
   "the marker mat round the part, in {n} pieces": "le tapis de marqueurs autour de la pièce, en {n} morceaux",
   "reduced past ±0.1 mm, as asked": "réduit au-delà de ±0,1 mm, comme demandé",
-  "at most {mm} mm off": "au plus {mm} mm d’écart"
+  "at most {mm} mm off": "au plus {mm} mm d’écart",
+  "Meshing and aligning in a cleanup": "Mailler et aligner dans un nettoyage",
+  "A closed mesh is drawn across what the scanner did not see, a guess the report gives in mm²; an open mesh leaves those places open. Quick is for a look, Fine for the most detail. Several scans are aligned by their shape, by three points picked on each, or by marker dots: drop Revo Scan’s marker files (.mkf) with the scans and its markers are used. A scan not placed for certain is shown with its best fit: tick “keep this fit” if it is right, or use three points.": "Un maillage fermé est tendu sur ce que le scanner n’a pas vu, une supposition que le rapport donne en mm² ; un maillage ouvert laisse ces endroits ouverts. Rapide sert à un premier coup d’œil, Fine au plus de détail. Plusieurs scans sont alignés par leur forme, par trois points choisis sur chacun ou par les pastilles : déposez les fichiers de marqueurs de Revo Scan (.mkf) avec les scans et ses marqueurs sont utilisés. Un scan qui n’est pas placé avec certitude est montré avec son meilleur ajustement : cochez « garder cet alignement » s’il est juste, ou prenez trois points."
 }

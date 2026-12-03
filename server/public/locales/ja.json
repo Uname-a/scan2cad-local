@@ -2301,5 +2301,7 @@
   "the marker mat round the part": "部品の周りのマーカーマット",
   "the marker mat round the part, in {n} pieces": "部品の周りのマーカーマット({n} 個に分かれています)",
   "reduced past ±0.1 mm, as asked": "指定どおり ±0.1 mm を超えて削減",
-  "at most {mm} mm off": "最大 {mm} mm のずれ"
+  "at most {mm} mm off": "最大 {mm} mm のずれ",
+  "Meshing and aligning in a cleanup": "クリーンアップでのメッシュ化と位置合わせ",
+  "A closed mesh is drawn across what the scanner did not see, a guess the report gives in mm²; an open mesh leaves those places open. Quick is for a look, Fine for the most detail. Several scans are aligned by their shape, by three points picked on each, or by marker dots: drop Revo Scan’s marker files (.mkf) with the scans and its markers are used. A scan not placed for certain is shown with its best fit: tick “keep this fit” if it is right, or use three points.": "閉じたメッシュは、スキャナーが見ていない所にも面を張ります。これは推測で、レポートに mm² で示されます。開いたメッシュはそうした所を開いたままにします。「速い」は確認用、「高精細」は最も細かく作ります。複数のスキャンは、形状、それぞれで選んだ 3 点、またはマーカーで位置合わせします。Revo Scan のマーカーファイル（.mkf）をスキャンと一緒にドロップすると、そのマーカーが使われます。確実に配置できなかったスキャンは最も良い合わせ方で表示されます。正しければ「この位置合わせを使う」にチェックを入れるか、3 点を使ってください。"
 }

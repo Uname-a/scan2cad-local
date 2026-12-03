@@ -97,7 +97,7 @@ what the review of 2 December found.
 | K53 Colour on the mesh | to do |  |
 | K54 A page to pick pairs for mesh pieces | to do |  |
 | K55 A cloud as OBJ | to do |  |
-| K56 Shipping it | to do |  |
+| K56 Shipping it | checked | the version, installer and release are yours |
 | K57 The thin L turned over | built | a 1 mm sheet placed 1 mm off |
 | K58 Alignment steady whatever the sample | to do |  |
 | K59 A part moved on its mat, said | to do |  |
@@ -118,8 +118,8 @@ what the review of 2 December found.
 - **Not there:** the guessed surface marked on the mesh (K48), colour on the
   mesh (K53), a page for pieces' pairs (K54), a cloud as OBJ (K55), a
   Revopoint global-marker PLY (K27, never seen).
-- **Before shipping:** an audit of the cleanup's code (K49); the engine,
-  the release, the guide and the languages (K56).
+- **Before shipping:** an audit of the cleanup's code (K49); the version,
+  the installer and its release, yours to set going (K56).
 - **Yours to decide:** decisions 1 and 2 (K43) and 7 (K47).
 
 ## What it rests on
@@ -687,6 +687,20 @@ In three groups: what is wrong now, what is missing, what could be better.
   - The guide's two topics read against the app as it is now (the closed
     mesh, Quick's time, refused fits offered, marker files).
   - The ten languages' texts added since 1 December.
+  **Checked (2 December).**
+  - **The engine:** no package is needed. The cleanup ships only with a new
+    app, and the installer builds from the pin only (`engine.json`, at
+    e5354fb since 1 December, PRs 59 to 61 in it). The last release, 0.11.7,
+    has e3df7e8 and no cleanup.
+  - **The guide:** the two topics still hold. A third, "Meshing and aligning
+    in a cleanup", says what a closed mesh draws across, Quick and Fine, the
+    three ways to align, Revo Scan's marker files, and a fit offered "not
+    placed for certain"; in the ten languages, seen in the app's Guide.
+  - **The languages:** every text since 1 December is in the ten (the
+    translations' test passes).
+  - **Yours:** the version (0.11.7 now; main takes version changes only),
+    the installer, and its GitHub release with the changelog's Unreleased
+    entries under it.
 
 **Could be better**
 

@@ -102,7 +102,7 @@ public static class MfCam {
     var l = new List<string>(); IMFMediaType t; Ok(r.GetNativeMediaType(First, type, out t), "type " + type);
     Ok(r.SetCurrentMediaType(First, IntPtr.Zero, t), "set type");
     l.Add("reading " + Describe(t));
-    FileStream hf = Heads > 0 ? new FileStream(Path.Combine(outDir, tag + "-heads.bin"), FileMode.Create) : null;
+    FileStream hf = Heads > 0 ? new FileStream(Path.Combine(outDir, tag + "-heads.bin"), FileMode.Create, FileAccess.Write, FileShare.Read, 1) : null;
     var sw = Stopwatch.StartNew(); int got = 0, empty = 0; long firstTs = -1, lastTs = 0; var sizes = new Dictionary<int, int>(); double firstMs = -1;
     while (sw.ElapsedMilliseconds < seconds * 1000L) {
       int actual, flags; long ts; IMFSample s;

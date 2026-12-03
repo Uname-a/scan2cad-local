@@ -232,7 +232,7 @@ Shell commands get no answer over HID. The `06 05` ones are echoed back.
 | Colour on | `SetCmd s 0x104 1`, `0x484 1`, then every 3 s `t`, `o`, `SetCmd s 0x104 0` and `1`: the colour camera taking a picture between laser frames, most likely; `0x911 6000` |
 | Brightness up, down | `0xb08` 218 → 237 → 218 |
 | Buttons | after "start", `0xb04 1`; after **M**, Revo Scan sent `0x3001 11` (parallel): M changes the mode, by way of Revo Scan |
-| All along | `echo s 0x483 >/dev/rk_preisp` (a register read, no value) every second or two, and `0xb01` and `0xb05` set to 0 |
+| Before each stream stop, and around starts | `echo s 0x483 >/dev/rk_preisp` (no value), with `0xb01` and `0xb05` set to 0: it **stops the picture stream** (below) |
 
 Which register is which is read from the order of your steps, not from any
 document: `0x3001` is the laser pattern (7 cross, 11 parallel, 9 single
@@ -249,14 +249,28 @@ otherwise or switched off.
 | Bytes | Holds |
 | --- | --- |
 | 4–7 | a value different in every frame, like a check value |
-| 8–15 | zero before Revo Scan's session; after it `8b 00 00 00 1c 17 ad ac` in every frame: most likely the answer to the last register read (`0x483`) |
+| 8–15 | zero before Revo Scan's session; after it `8b 00 00 00 1c 17 ad ac` in every frame: something its session set, not yet known |
 | 18 | the line set: 00 and 01 in turn in cross mode, 04 after the session |
 | 20–23 | the scanner's clock in milliseconds since it started (little-endian) |
 
-So the buttons and the temperature most likely come back the same way: Revo
-Scan reads a register (`0x483`) and the answer rides in the pictures' header.
-Seeing it needs that read sent, which is driving the scanner (route 3), not
-watching it.
+**The first command sent from here (3 December 2026).** With your go-ahead,
+`0x483` was sent twice, by `scripts/capture-scanner-send.ps1` (which can
+send nothing but that one command), in the frame Revo Scan uses, while the
+depth camera streamed. It was taken for a register read, and is not one:
+**the picture stream stopped** at the first send and sent nothing more;
+opened again, the camera streamed at once (89 a second), unharmed. In Revo
+Scan's session it comes just before each stream stop, never on its own as a
+poll.
+
+**The buttons are still not found.** A minute of streaming with the buttons
+pressed, the whole first row of every frame kept (3,200 bytes) and the HID
+channel listened to, showed no button: nothing on HID, and no byte of the
+row stepping with a press (only the clock). Yet Revo Scan reacted to M (it
+switched to parallel). So the scanner most likely reports its buttons only
+once Revo Scan has set something up, perhaps by one of the short binary
+commands (`05 05`, `06 05`), whose answers carry a few bytes not yet read.
+The temperature is in the same state: `calibTemperature.json` is read on
+connecting, but no live reading has been seen.
 
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as

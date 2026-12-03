@@ -236,8 +236,9 @@ Shell commands get no answer over HID. The `06 05` ones are echoed back.
 
 Which register is which is read from the order of your steps, not from any
 document: `0x3001` is the laser pattern (7 cross, 11 parallel, 9 single
-line), `0xb08` the brightness, `zx_misc` most likely the laser and projector
-power. The rest is not yet known.
+line), `0xb08` the brightness. `zx_misc` was taken for the laser's power;
+others' notes (below, "What others found") name `0xb04` the laser on/off,
+`0x48d` its brightness, and more, and leave `zx_misc` unknown.
 
 **The mode stays.** After Revo Scan closed, the depth camera, opened as in Y4,
 ran at **88.8 frames a second** (not 29.5) with a new mark in its pictures:
@@ -252,7 +253,7 @@ otherwise or switched off.
 | 8 | most likely the last button pressed (`73` after + presses, `8b` after a session ending on −; to be confirmed per button); zero until a first press |
 | 9 | **1 while a button is held**, 0 otherwise |
 | 12–15 | the scanner's clock (ms, little-endian) at the last press or release |
-| 18 | the line set: 00 and 01 in turn in cross mode, 04 after the session |
+| 18 | the line set: 00 and 01 in turn in cross mode (the two line families), 02 seen in single line, 04 after a session |
 | 20–23 | the scanner's clock in milliseconds since it started (little-endian) |
 
 **The first command sent from here (3 December 2026).** With your go-ahead,
@@ -299,6 +300,42 @@ belongs to which button is still to be read, one button at a time. (The
 first such watch, at 16:54, most likely ran before the presses.) Revo Scan
 6.4.5 itself crashed (an access violation in its window library) about two
 seconds after its second mode change by +; the scanner was unharmed.
+
+**What others found (searched 3 December 2026).** Several people have
+taken other Revopoint models apart over USB, and their notes agree with
+ours: the same `5a5a5a5a` frame, the same shell commands to
+`/dev/rk_preisp`, the same `2207:110c` device, so the Metro series and its
+cousins share one command set. Facts only were taken from them; no code.
+
+- *MetroY Ultra notes* (github.com/pranch555/CloudClean,
+  `docs/metroy-protocol.md`, no licence given; Revo Metro captured with
+  USBPcap in September 2026). New to us: `0xb04` 1/0 is the **laser
+  projector on/off** (seen to light and drop the stripes), `0xb07` the
+  infrared fill light for the markers (0–255), `0x910` the frame time and
+  `0x911` the exposure (µs), `0x903` the analogue gain (`0x10` per 1×),
+  `0x48d` the laser brightness, `0x707` the depth range in mm. The
+  "YUY2 1600×1200" picture is really **8-bit grey 1600×2400, the left
+  camera on top and the right below**. In cross mode frames alternate
+  between the two line families, and the byte saying which was not found
+  there: it is most likely our byte 18. **Their warnings:** `0x910` sent
+  alone stalled the stream until the scanner's watchdog reset it (send it
+  with `0x911` in one command); four writes chained in one command made
+  the scanner drop off the bus; after a reset the laser comes back dim
+  until the start-up settings are sent again.
+- *MINI* (github.com/bcrute/revoscan-linux, `docs/dsp-protocol.md`, no
+  licence given): from the scanner's own log lines, `0x483` is
+  `id_msg_proj_stop_trigger_t` — **stop the projector trigger**, which is
+  what we saw it do — and `0x484` fires one trigger, `0x485` catches a
+  frame. `0xb04` is the laser enable there too.
+- *INSPIRE 2* (github.com/vybesforge/revopointinspire2-forge, Apache-2.0)
+  and *POP 4* (github.com/radimklaska/All3DScan, MIT): the same frame and
+  registers; `0xb04` again the pattern projector.
+
+None of them mentions the physical buttons or a live temperature, so the
+frame-header buttons above are new. (A MetroX repository offering patched
+copies of Revo Scan was not opened.) In Revo Scan's session above, the
+`0xb04 1` it sent every few seconds is it keeping the laser on, and
+`zx_misc`, taken for the laser's power, is unknown again.
 
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as

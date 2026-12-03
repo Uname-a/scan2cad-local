@@ -377,8 +377,9 @@ centres.
   help. For rule 1, a certified gauge block of about 100 mm is the cheap
   step (a single block with its certificate, two more balls and a
   micrometer: a block's mirror faces cannot be scanned, so balls are
-  held against them), a lab measurement the full one. Revopoint also sells its ball plate separately, with its values
-  in a file; it covers 97 mm.
+  held against them), a lab measurement the full one. Revopoint also
+  sells its ball plate separately, with its values in a file; it covers
+  97 mm.
 - B2's printed part read with calipers is good to about 0.02 mm and
   cannot check any of this.
 

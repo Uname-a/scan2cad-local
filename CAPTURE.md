@@ -357,8 +357,10 @@ for the card from the start.
     not claimed from them.
   - Memory is shared, so the scan's part of it is read from what is free,
     as Y56 does for a card.
-  - It has one USB-C port. The scanner on its cable needs a powered
-    USB-C hub or dock with a USB 3 port, or the scanner's Wi-Fi.
+  - It has one USB-C port. The scanner on its cable goes through your
+    powered USB-C hub with a USB 3 port (you have one, 3 December); Y23
+    reads the port's speed through it as on any computer. The scanner's
+    Wi-Fi is the other way.
   - SteamOS keeps its system files read-only. The helper and the app run
     from your home folder (an AppImage, the Linux build's form), and
     nothing is installed into the system.
@@ -1700,7 +1702,7 @@ December. Little of it is firm.
 | Revopoint's own ball plate, for comparison | $449 to $499 | Listings read 2 December. It covers 97 mm |
 | The CUDA toolkit (Y54) | Nothing | A free download from NVIDIA |
 | Bluetooth for the turntable | Nothing here | This computer has it. A client's computer without it needs a USB adapter, a few dollars |
-| An AMD chip to measure Y58 on | Nothing | Your Steam Deck. A powered USB-C hub with a USB 3 port, to plug the scanner into it, if you have none: a few tens of dollars |
+| An AMD chip to measure Y58 on | Nothing | Your Steam Deck, and your powered USB-C hub with a USB 3 port for the scanner (both in hand, 3 December) |
 | A desktop AMD card, for its speed | Not planned | Only if a client needs a desktop AMD card's figures |
 | An Intel card; other Revopoint scanners (Y96) | Nothing planned | Tried only on what you or a client already have |
 | Code signing, licensing | Not counted | On hold |

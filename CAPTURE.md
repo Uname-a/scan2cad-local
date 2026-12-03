@@ -599,12 +599,28 @@ a last one.
     The HID channel is a plain 1 KB message each way, labelled a bar-code
     reader. Only the standard descriptor request Windows makes at plug-in
     was sent; no vendor request, no picture, no string (the serial).
-- **Y4 · The cameras opened as cameras · Engineer · S · P1.** What each one
+- **Y4 · The cameras opened as cameras · Engineer · S · P1 · done 3 December.** What each one
   gives with no command sent: a picture or nothing, at what rate, and what the
   depth camera's frames hold (the two cameras side by side, stacked pictures,
   or depth already worked out). A few frames kept as samples. Also whether a
   second program can open a camera while Revo Scan has it, and whether
   Windows' camera privacy switch keeps a program from the pictures (Y104).
+  - **Found** (`docs/capture-usb.md`, "Opened as cameras"; read again with
+    `scripts/capture-camera-probe.ps1`; frames in `testdata/capture/y4`,
+    outside git): the laser comes on as soon as the depth camera streams,
+    with no command. The depth camera's types all hold 8-bit grey pictures,
+    whatever their labels say. YUY2 is the stereo pair in the cross mode, the
+    two line sets taking turns, at 29.5 frames a second (not the 5 it
+    states). The Y16 types are evenly lit pairs with no lines, plus two empty
+    pictures, at 2.6 to 4.2 a second. A change of type takes about 12 s.
+    Parallel, single line, full-field and the colour camera do not come
+    without a command, and neither do the buttons (pressed: nothing on HID,
+    no change in the pictures) or the temperature and fan. Those wait for
+    what Revo Scan sends, seen in Y7, and each mode is tried in turn once it
+    is known (asked for 3 December: cross, parallel, full-field and colour,
+    with the buttons and temperature/fan). A second program is refused
+    while one streams. The privacy switches were on here and were left
+    alone.
 - **Y5 · What Revo Scan writes, and when · Engineer · S · P1.** A scan in
   each mode (cross, parallel, single line, full-field, turntable; markers
   and global markers) with the project folder watched: when the frames file

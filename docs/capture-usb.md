@@ -67,6 +67,65 @@ report descriptor (33 bytes) puts it on the bar-code usage page (0x8C), usages
 message channel, 1 KB each way, and most likely where Revo Scan's commands to
 the scanner go. Route 3 would speak on it; what it carries is Y7's and Y23's.
 
+## Opened as cameras (Y4)
+
+On 3 December 2026, with someone in the room, the cameras were opened as an
+ordinary program opens a webcam: through Media Foundation (Windows' own camera
+interface) and DirectShow (ffmpeg), and the HID channel listened to with a
+handle opened for reading only. **No vendor request and no HID message was sent.**
+Read again with `scripts/capture-camera-probe.ps1`; sample frames are kept
+outside git in `testdata/capture/y4` (they show the desk).
+
+- **The laser comes on as soon as the depth camera streams.** No command is
+  needed, and it stops with the stream. A program that opens the depth camera
+  switches on the laser: Y105's rule applies from the very first preview.
+- **The rates in the descriptor are not the real ones.** Every type says 5 a
+  second; YUY2 runs at 29.3 to 29.6 a second, measured by the samples' own
+  timestamps over 85 s.
+- **"YUY2" and "Y16" are labels, not what the bytes hold.** Every type carries
+  8-bit grey pictures packed end to end: YUY2 1600×1200 is two 1600×1200
+  pictures, Y16 1600×3600 is six. The samples' sizes match exactly.
+- **A change of type takes about 12 s** before the first picture (11.5 to
+  12.4 s, every time). Opening the same type as last time takes about 0.55 s.
+
+| Type | What it holds | Rate measured |
+| --- | --- | --- |
+| YUY2 1600×1200 | The stereo pair, left above right, **laser lines**: two crossing line sets that take turns frame by frame, both cameras on the same set in the same frame. That is the cross mode, each set about 15 times a second | 29.3 to 29.6 a second |
+| YUY2 800×600 | The same pair at half size | 29.5 a second |
+| Y16 800×600 | Two pictures, both empty (all zero) | 4.2 a second |
+| Y16 800×1200 | Four: two empty, then a pair lit evenly (no lines) | 4.1 a second |
+| Y16 800×1800 | Six: two empty, the evenly lit pair, then a second pair dimmer and lit from another side | 2.6 a second |
+| Y16 1600×1200 | Two pictures, both empty | 2.7 a second |
+| Y16 1600×2400 | Four, as 800×1200 at full size | 3.1 a second |
+| Y16 1600×3600 | Six, as 800×1800 at full size | 3.1 a second |
+
+The evenly lit pairs show the markers bright and no line or pattern at full
+size: most likely the light used for marker tracking or texture. The two empty
+pictures leading every Y16 type are a place kept for something the scanner
+fills only when told to (a projected pattern, or depth worked out on the
+scanner). **Parallel lines, the single line and the full-field blue structured
+light did not appear in any type**: choosing them takes a command.
+
+**The colour camera sends no picture** without a command: its NV12 and MJPG
+types open but nothing arrives in 40 s (Media Foundation), and DirectShow gets
+empty samples about once a second.
+
+**The buttons report nothing unasked.** Start, +, M and − were pressed twice,
+in that order, while the HID channel was listened to and the depth camera
+streamed: no HID report came, the stream ran on without a gap, and the
+pictures kept a frame every 2 s showed no change of line set or brightness.
+The presses most likely travel as UVC button events on the cameras' interrupt
+endpoints, which Windows' own camera driver keeps, or the scanner sends them
+only once Revo Scan has switched them on. Watching the traffic (Y7) tells
+which. **Temperature and the fan** were not seen either: reading them is a
+request to the scanner, so they wait for Y7 too.
+
+**One program at a time.** While one program streamed the depth camera, a
+second (ffmpeg) was refused: "device already in use". So the app and Revo
+Scan cannot both have the scanner (Y104). **Windows' camera privacy
+switches** were all on here (for the user, for desktop programs, for the
+computer; no policy set); they were read and left as they were.
+
 ## What it means for the plan
 
 - Route 3 needs no driver of its own on Windows: the pictures come as UVC
@@ -74,4 +133,9 @@ the scanner go. Route 3 would speak on it; what it carries is Y7's and Y23's.
   ordinary program. On Linux the same: `uvcvideo` and `hidraw` (Y58, Y23).
 - The cable is SuperSpeed, so a USB 2 port or hub would not carry the larger
   stacked pictures: the app should say so when it finds the scanner on one.
-- The colour camera is plain MJPEG, which any camera library reads.
+- The cross mode's pictures are free to read with no command: Y106 and Y54
+  can start on the kept frames. Every other mode, the colour camera, the
+  buttons and the temperature need the commands Revo Scan sends, seen first
+  (Y7).
+- The depth camera and the laser are one switch: opening the camera to look
+  is switching the laser on.

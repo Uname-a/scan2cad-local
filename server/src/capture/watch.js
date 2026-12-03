@@ -159,6 +159,12 @@ export class ProjectWatch {
     return out.slice(0, limit)
   }
 
+  /** A listed project read afresh, or null. */
+  project(projectId) {
+    if (!this.folder || typeof projectId !== 'string' || !/^[\w.-]+$/.test(projectId) || projectId.startsWith('.') || !this.projects.has(projectId)) return null
+    return this.brand.readProject(path.join(this.folder, projectId))
+  }
+
   /** A project and one of its scans, read afresh: { project, scan }, or null when either is not there (or not listed). */
   find(projectId, rel) {
     if (!this.folder || typeof projectId !== 'string' || !/^[\w.-]+$/.test(projectId) || projectId.startsWith('.')) return null

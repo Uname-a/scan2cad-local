@@ -2412,5 +2412,19 @@
   "The frames that saw the scan disagree by more than {mm} mm over {pct} % of it, most at {where} mm: the scan is least sure there, and so is anything read there.": "스캔을 본 프레임들이 스캔의 {pct} %에서 {mm} mm 넘게 어긋나며, 특히 {where} mm에서 그렇습니다. 그곳에서 스캔의 확실성이 가장 낮고, 그곳에서 읽는 값도 마찬가지입니다.",
   "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "이 스캔에는 각 점의 확실성이 남아 있지 않습니다. 여기서 프레임으로 다시 융합한 스캔에만 남습니다.",
   "how sure": "확실성",
-  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "스캔의 {pct} %는 한 프레임만 보았습니다. 그 점들의 위치를 다른 프레임이 확인하지 않았습니다. 더 큰 점 간격으로 다시 융합하거나 그 부분을 다시 스캔하세요."
+  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "스캔의 {pct} %는 한 프레임만 보았습니다. 그 점들의 위치를 다른 프레임이 확인하지 않았습니다. 더 큰 점 간격으로 다시 융합하거나 그 부분을 다시 스캔하세요.",
+  "Check its frames": "프레임 확인",
+  "Checking {name}'s frames: copying them first": "{name}의 프레임 확인 중: 먼저 복사",
+  "Checking {name}'s frames: {done} of {total}": "{name}의 프레임 확인 중: {total}개 중 {done}개",
+  "Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out.": "스캔을 다시 융합하기 전에 {software}이(가) 저장한 각 프레임을 다른 프레임이 본 것과 대조합니다. 잘못 배치되었거나 아무것도 담지 않은 프레임은 다시 배치하거나 제외하도록 제안됩니다.",
+  "Frame {first} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "프레임 {first}은(는) 다른 프레임의 표면에서 {mm} mm 벗어나 있었습니다: 표면 위에 다시 배치, {after} mm.",
+  "Frame {first} left out: it lands on nothing the other frames saw.": "프레임 {first} 제외: 다른 프레임이 본 것과 전혀 겹치지 않습니다.",
+  "Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it.": "프레임 {first} 제외: 다른 프레임의 표면에서 {mm} mm 벗어나 있으며 표면 위에 다시 배치할 수 없었습니다.",
+  "its frames mended first: {left} left out, {placed} placed again": "먼저 프레임 수리: {left}개 제외, {placed}개 다시 배치",
+  "{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:": "프레임 {n}개 확인. 좋은 프레임은 {mm} mm 안에서 일치합니다. 다시 융합하면 체크한 단계가 스캔을 수리합니다:",
+  "{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.": "프레임 {n}개 확인. {mm} mm 안에서 일치하며 모두 다른 프레임과 겹칩니다: 수리할 것이 없습니다.",
+  "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "프레임 {first}~{last}({n}개)은(는) 다른 프레임의 표면에서 {mm} mm 벗어나 있었습니다: 표면 위에 다시 배치, {after} mm.",
+  "{n} frames from {first} to {last} left out: they land on nothing the other frames saw.": "프레임 {first}~{last}({n}개) 제외: 다른 프레임이 본 것과 전혀 겹치지 않습니다.",
+  "{n} frames from {first} to {last} left out: they lie up to {mm} mm off the other frames' surface and could not be placed on it.": "프레임 {first}~{last}({n}개) 제외: 다른 프레임의 표면에서 최대 {mm} mm 벗어나 있으며 표면 위에 다시 배치할 수 없었습니다.",
+  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "프레임 {first}~{last}({n}개) 제외: {nothing}개는 다른 프레임이 본 것과 전혀 겹치지 않고, 나머지 {off}개는 그 표면에서 최대 {mm} mm 벗어나 있어 표면 위에 다시 배치할 수 없었습니다."
 }

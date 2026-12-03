@@ -16,6 +16,11 @@
 // from what angle and how far they disagreed (Y20). Only for a brand that reads
 // its program's frames (openFrames) and a project that kept them.
 //
+// Before it is fused again, a project's frames can be checked (Y71, mend.js): those that land on nothing
+// the others saw, or lie off them (placed wrongly), are found and proposed as steps, to leave them out or
+// place them again. The check is kept for the project as it stands; the take names the steps switched on
+// (fuse.mend), and fusion takes only those. A step switched off is a step undone.
+//
 // A scan taken carries what it was made with (capture.js keptCapture): its
 // point distance, its marker stickers' size, the scan's mode and the program's
 // settings for the report, and its scanner's own calibration and that
@@ -39,20 +44,25 @@
 //   GET  /api/scanners/<brand>/preview/<project>  the project's picture
 //   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job;
 //                                                  { pieces: [{ project, rel }], ... }: several scans of one part (Y14);
-//                                                  { fuse: { spacing }, ... }: fused again from its frames (Y19)
+//                                                  { fuse: { spacing }, ... }: fused again from its frames (Y19);
+//                                                  fuse.mend: [step ids], by the project's last check (Y71)
+//   POST /api/scanners/<brand>/check              { project } → its frames checked: { project, frames, spreadMm, offLimitMm,
+//                                                  steps: [{ id, kind, count, first, last, why, say }] }
 //   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
 //
 // A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error? }; the waiting started
 // or stopped as { type: 'scanner-waiting', addon }; a fusion's progress as { type: 'scan-fusing', addon, project,
-// done, total }, ended by one with end: true.
+// done, total }, ended by one with end: true; a check's the same, with checking: true.
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { checkRoom } from '../disk.js'
 import { BRANDS } from './addons.js'
 import { chooseCells } from './compute.js'
 import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly } from './fuse.js'
+import { checkFrames, mendingOf } from './mend.js'
 import { piecePairsByMarkers } from './pieces.js'
 import { findProgram, isRunning, openProgram } from './program.js'
 import { ProjectWatch } from './watch.js'
@@ -236,8 +246,80 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return body.start === false ? job : jobs.start(job.id)
   }
 
-  /** A fusion running for each brand: one at a time, since each copies its project's frames and fills the memory. */
+  /** A fusion or a check running for each brand: one at a time, since each copies its project's frames and fills the memory. */
   const fusing = new Set()
+  /** Each project's last check (Y71): `${brand}/${project}` → { stamp, result }, good while the project stands as it was. */
+  const checks = new Map()
+  const stampOf = (brand, project) => `${watches.get(brand.id).projects.get(project.id)?.stampMtime ?? ''}/${project.framesBytes}`
+  const projectOf = (brand, id) => watches.get(brand.id).project(id)
+  /** A check as the window is given it: the steps without their poses. */
+  const checkView = (project, r) => ({
+    project: project.id,
+    frames: r.frames,
+    spreadMm: r.spreadMm,
+    offLimitMm: r.offLimitMm,
+    steps: r.steps.map((s) => ({ id: s.id, kind: s.kind, count: s.frames.length, first: s.frames[0], last: s.frames.at(-1), why: s.why, say: s.say })),
+  })
+
+  /**
+   * A project's frames checked (Y71) before it is fused again: each frame against what the others saw, read from a copy
+   * in the system's temporary folder, deleted after. Kept for the take; asked again of a project unchanged, the same.
+   */
+  async function checkProject(brand, body) {
+    if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
+    const project = projectOf(brand, body?.project)
+    if (!project) throw Object.assign(new Error(`That project is no longer in ${brand.software}'s projects.`), { status: 404 })
+    if (!brand.openFrames) throw Object.assign(new Error(`This app cannot read the frames ${brand.software} saves.`), { status: 400 })
+    if (!project.framesBytes) throw Object.assign(new Error(`${project.name} kept no frames to check: ${brand.software} keeps them only while the project's cache is kept.`), { status: 400 })
+    const key = `${brand.id}/${project.id}`
+    const stamp = stampOf(brand, project)
+    const had = checks.get(key)
+    if (had?.stamp === stamp) return checkView(project, had.result)
+    if (fusing.has(brand.id)) throw Object.assign(new Error(`A scan of ${brand.software}'s is being fused or checked already: wait for it to finish.`), { status: 409 })
+    fusing.add(brand.id)
+    const say = (msg) => broadcast({ type: 'scan-fusing', addon: brand.id, project: project.name, checking: true, ...msg })
+    let workDir = null
+    try {
+      workDir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-check-'))
+      let told = 0
+      say({ done: 0, total: null })
+      log(`${brand.software}: checking ${project.name}'s frames`)
+      const r = await checkFrames(project.dir, {
+        open: brand.openFrames,
+        workDir,
+        onProgress: ({ done, total }) => {
+          if (Date.now() - told < 1000) return
+          told = Date.now()
+          say({ done, total })
+        },
+      })
+      const left = r.steps.filter((s) => s.kind === 'leave-out').reduce((n, s) => n + s.frames.length, 0)
+      const placed = r.steps.filter((s) => s.kind === 'place-again').reduce((n, s) => n + s.frames.length, 0)
+      log(`${brand.software}: ${project.name}: ${r.frames} frames checked, spread ${r.spreadMm} mm; ${r.steps.length ? `${r.steps.length} steps proposed, ${left} frames to leave out, ${placed} to place again` : 'every frame lies on the others'}`)
+      checks.set(key, { stamp, result: r })
+      return checkView(project, r)
+    } catch (err) {
+      throw err.status ? err : Object.assign(new Error(err.code === 'disk-full' ? err.message : `The frames could not be checked: ${err.message}`), { status: err.code === 'disk-full' ? 507 : ['mend-refused', 'frames-unreadable'].includes(err.code) ? 400 : 500 })
+    } finally {
+      if (workDir) fs.rmSync(workDir, { recursive: true, force: true })
+      say({ end: true })
+      fusing.delete(brand.id)
+    }
+  }
+
+  /** The steps a take names (fuse.mend), from the project's check as it stands: { skip, poses, left, placed }, or null for none. */
+  function mendingFor(brand, project, ids) {
+    if (ids == null) return null
+    if (!Array.isArray(ids) || ids.length > 10000 || ids.some((x) => typeof x !== 'string')) throw Object.assign(new Error('The steps to mend by, as the check named them.'), { status: 400 })
+    if (!ids.length) return null
+    const had = checks.get(`${brand.id}/${project.id}`)
+    if (!had || had.stamp !== stampOf(brand, project)) throw Object.assign(new Error(`Check ${project.name}'s frames again: ${brand.software}'s project has changed since, or was not checked.`), { status: 409 })
+    const want = new Set(ids)
+    const chosen = had.result.steps.filter((s) => want.has(s.id))
+    if (chosen.length !== want.size) throw Object.assign(new Error('A step named is not one the check proposed.'), { status: 400 })
+    const frames = (kind) => chosen.filter((s) => s.kind === kind).reduce((n, s) => n + s.frames.length, 0)
+    return { ...mendingOf(chosen), left: frames('leave-out'), placed: frames('place-again') }
+  }
 
   /**
    * A project's scan made again from the frames its program saved (Y19), fused at fuse.spacing mm, and taken in as a
@@ -249,24 +331,25 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!(spacing >= MIN_SPACING && spacing <= MAX_SPACING)) throw Object.assign(new Error(`A point distance from ${MIN_SPACING} to ${MAX_SPACING} mm, to fuse the scan again.`), { status: 400 })
     if (!brand.openFrames) throw Object.assign(new Error(`This app cannot read the frames ${brand.software} saves.`), { status: 400 })
     if (!project.framesBytes) throw Object.assign(new Error(`${project.name} kept no frames to fuse again: ${brand.software} keeps them only while the project's cache is kept.`), { status: 400 })
-    if (fusing.has(brand.id)) throw Object.assign(new Error(`A scan of ${brand.software}'s is being fused already: wait for it to finish.`), { status: 409 })
+    const mending = mendingFor(brand, project, body.fuse?.mend)
+    if (fusing.has(brand.id)) throw Object.assign(new Error(`A scan of ${brand.software}'s is being fused or checked already: wait for it to finish.`), { status: 409 })
     fusing.add(brand.id)
     const mm = Number(spacing.toPrecision(3))
     // Named with its own point distance, as Revo Scan names a cloud, "(0.2mm)": the scan's, which a name is read for, left out.
     const own = path.basename(scan.file, path.extname(scan.file)).replace(/\s*\(\s*\d+(?:\.\d+)?\s*mm\s*\)/gi, '').trim()
     const stem = `${own || project.name} again (${mm}mm)`.replace(/[^\w .()-]/g, '_')
-    const name = `${project.name} · fused at ${mm} mm`
+    const name = `${project.name} · fused at ${mm} mm${mending ? ', mended' : ''}`
     let job = null
     try {
       const cal = forScanner(brand, project.scanner, body)
       const { fuse: _fuse, ...rest } = body
       const fused = { ...scan, kind: 'cloud', file: `${stem}.ply`, spacing: mm }
-      job = makeJob({ ...rest, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: { ...captureOf(brand, project, fused, cal), fused: true }, cleanFirst: cleanFirst === true })
+      job = makeJob({ ...rest, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: { ...captureOf(brand, project, fused, cal), fused: true, ...(mending ? { mended: { left: mending.left, placed: mending.placed } } : {}) }, cleanFirst: cleanFirst === true })
       checkRoom(jobs.dirOf(job.id), project.framesBytes, { what: "a copy of the scan's frames" })
       const use = await cells()
       let told = 0
       const say = (msg) => broadcast({ type: 'scan-fusing', addon: brand.id, project: project.name, ...msg })
-      log(`${brand.software}: fusing ${project.name}'s frames at ${mm} mm, on the ${use.where === 'gpu' ? 'graphics card' : 'processor'}`)
+      log(`${brand.software}: fusing ${project.name}'s frames at ${mm} mm, on the ${use.where === 'gpu' ? 'graphics card' : 'processor'}${mending ? `, ${mending.left} frames left out and ${mending.placed} placed again` : ''}`)
       const workDir = path.join(jobs.dirOf(job.id), 'fusing')
       let out
       try {
@@ -276,6 +359,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
           spacing: mm,
           workDir,
           makeCells: use.makeCells,
+          ...(mending ? { skip: mending.skip, poses: mending.poses } : {}),
           onProgress: ({ done, total }) => {
             if (Date.now() - told < 1000) return
             told = Date.now()
@@ -458,6 +542,14 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
       return true
     }
+    if (m[2] === 'check' && req.method === 'POST') {
+      try {
+        send(res, 200, await checkProject(brand, await readJson(req)))
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
+      return true
+    }
     if (m[2] === 'scan' && req.method === 'POST') {
       try {
         send(res, 200, await startScan(brand, await readJson(req)))
@@ -475,5 +567,5 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return true
   }
 
-  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => watches.forEach((w) => w.stop()) }
+  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => watches.forEach((w) => w.stop()) }
 }

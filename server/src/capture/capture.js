@@ -36,6 +36,9 @@ export const code = (v) => (Number.isInteger(v) && v >= 0 && v < 1e6 ? v : null)
 const mm = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null)
 const word = (v, n) => (typeof v === 'string' && v.trim() && v.length <= n && !/[\u0000-\u001f<>]/.test(v) ? v.trim() : null)
 
+/** A count of frames, a whole number up to a million, else 0. */
+const count = (v) => (Number.isInteger(v) && v >= 0 && v <= 1e6 ? v : 0)
+
 /**
  * What a job keeps of the scan it was taken from (CAPTURE.md Y13), every field checked: { from (the add-on's id),
  * software (its maker's program, as named), version, kind ('cloud' | 'mesh'), spacing (a cloud's point distance, mm),
@@ -43,7 +46,8 @@ const word = (v, n) => (typeof v === 'string' && v.trim() && v.length <= n && !/
  * half size), own ({ name: a number or a short word }: the program's settings the brand names in the report),
  * markers, globalMarkers, markerMm (the stickers' inner diameter), calibration (how the scanner's calibration was
  * chosen: 'kept' for the scanner, 'learnt', 'another' scanner's, or none), fused (made again here from the program's
- * saved frames, CAPTURE.md Y19) }. Never a serial. null for anything else.
+ * saved frames, CAPTURE.md Y19), mended (its frames mended first, Y71: { left, placed }, how many frames left out and
+ * placed again) }. Never a serial. null for anything else.
  */
 export function keptCapture(c) {
   if (c === null || typeof c !== 'object' || !BRAND_ID.test(c.from ?? '')) return null
@@ -71,5 +75,6 @@ export function keptCapture(c) {
     markerMm: mm(c.markerMm, 1, 10),
     calibration: ['kept', 'learnt', 'another'].includes(c.calibration) ? c.calibration : null,
     fused: c.fused === true,
+    mended: c.fused === true && c.mended && typeof c.mended === 'object' ? { left: count(c.mended.left), placed: count(c.mended.placed) } : null,
   }
 }

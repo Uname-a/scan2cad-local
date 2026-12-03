@@ -1136,6 +1136,29 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   first use of the tracking work, on real scans, before the app drives
   anything. The first case is in hand: in a laser scan read for Y6, 21 of 714
   frames land on nothing Revo Scan kept.
+  - **Built 3 December**: `server/src/capture/mend.js`, for every brand that
+    reads its program's frames. "Check its frames" beside "Fuse again" fuses
+    every frame coarsely (1 mm cells), then looks a sample of each frame's
+    points up on what the others saw. A frame landing on nothing they saw is
+    proposed to be left out; one lying off their surface by more than four
+    times the scan's own spread (and 0.1 mm) is placed again on it, point to
+    plane, or left out where it cannot be. Frames of one kind within three of
+    each other are one step, said in words under the scan's row, each
+    ticked; fused again, the steps ticked mend the scan, and a step unticked
+    is undone. The check is kept for the project as it stands: changed in
+    Revo Scan, it must be checked again. The job keeps how many frames were
+    left out and placed again, and the reports say so. The project is only
+    read.
+  - **Tested** on made-up frames (`test/mend.test.js`: one stored shifted
+    and turned is placed back within a few hundredths of the part, two of
+    something else are left out, and the fused scan lies on the part again)
+    and in the window on three real laser scans: the cap, 2,722 frames
+    checked in 9 s, 21 steps (60 frames left out, 15 placed again from about
+    0.15 mm off to 0.025 mm); the others 5,383 and 5,619 frames in 13 and
+    20 s. The cap fused mended at 0.5 mm in 7 s on the graphics card. Still
+    to do: the bench scans Revo Scan gets wrong on purpose (phase 2's list),
+    to see the check finds what is known to be wrong. Depth frames (full
+    field) are checked the same way but not yet tried on a real scan.
 
 ### Phase 3 · Driving the scanner
 

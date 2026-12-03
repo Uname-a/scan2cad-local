@@ -209,7 +209,8 @@ export async function openFrames(projectDir, { workDir, checkDisk = checkRoom } 
   const copy = path.join(dir, 'frames.sqlite')
   let db
   try {
-    fs.copyFileSync(source, copy)
+    // Off the service's thread: the file runs to gigabytes.
+    await fs.promises.copyFile(source, copy)
     const cfd = fs.openSync(copy, 'r+')
     try {
       fs.writeSync(cfd, Buffer.from(SQLITE_HEADER, 'latin1'), 0, 16, 0)

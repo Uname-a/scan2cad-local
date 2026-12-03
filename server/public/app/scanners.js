@@ -14,6 +14,9 @@
 // Where the program kept a project's frames, a cloud can be fused again here
 // at a point distance of your own (Y19), down to 0.05 mm: each point then
 // keeps how sure it is (Y20). The fusion's progress is shown above the list.
+// Its frames can be checked first (Y71): those that land on nothing the
+// others saw, or lie off them, are listed under the row as steps, each ticked;
+// fused again, the steps ticked mend the scan, and a step unticked is undone.
 //
 // In Simple the same button takes the scan all the way (Y41): the next scan
 // fused there, cloud or mesh, is cleaned, meshed and modelled by the choices
@@ -34,9 +37,14 @@ const MANY = 12
 let scans = []
 let addons = []
 let all = false
+/** The scans as last drawn, in their rows' order. */
+let lastShown = []
 /** Scans ticked as the pieces of one part (Y14): key → the scan, all of one add-on. */
 const picked = new Map()
 const keyOf = (s) => `${s.addon}/${s.project.id}/${s.rel}`
+/** Each project's frames checked (Y71): `${addon}/${project}` → { result, off: the step ids unticked }. */
+const checked = new Map()
+const projectKey = (s) => `${s.addon}/${s.project.id}`
 /** The STEP picked at a whole press to check against a part (Y41): { addon, file }, until its scan lands. */
 let heldStep = null
 
@@ -95,7 +103,15 @@ export function renderScans() {
   renderGo(on)
   const programs = [...new Set((scans.length ? scans : on).map((s) => s.software))]
   $('#scanners-h').textContent = programs.length === 1 ? t('From {software}', { software: programs[0] }) : t('From your scanners')
-  const shown = scans.slice(0, all ? MANY : FEW)
+  // "Fuse again" as it was ticked and typed, kept through the list drawn again.
+  const fusing = new Map()
+  const before = scans.slice(0, all ? MANY : FEW)
+  for (const box of $('#scanners-list').querySelectorAll('input[data-fuse]')) {
+    const was = lastShown[Number(box.dataset.fuse)]
+    if (was) fusing.set(keyOf(was), { on: box.checked, mm: $('#scanners-list').querySelector(`input[data-fuse-mm="${box.dataset.fuse}"]`)?.value })
+  }
+  const shown = before
+  lastShown = shown
   $('#scanners-list').innerHTML = shown
     .map((s, i) => {
       const odd = s.project.known ? '' : ` title="${esc(t('Saved by {software} {version}, a version this app has not seen yet: read where it can be.', { software: s.software, version: s.project.version || '?' }))}"`
@@ -111,9 +127,11 @@ export function renderScans() {
           <button type="button" class="small" data-scan="clean" data-i="${i}">${esc(t('Clean it'))}</button>
           <button type="button" class="small" data-scan="model" data-i="${i}">${esc(t('Model it'))}</button>
           <button type="button" class="small ghost" data-scan="inspect" data-i="${i}">${esc(t('Inspect it'))}</button>
-          ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"> ${esc(t('Fuse again at'))} <input type="number" data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(s.spacing ?? 0.1))}" aria-label="${esc(t('Point distance, mm'))}"> mm</label>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> mm</label>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out.', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
           <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one.'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
+        ${s.fusable && s.kind === 'cloud' ? mendBox(s, i) : ''}
       </li>`
     })
     .join('')
@@ -121,6 +139,20 @@ export function renderScans() {
   const more = $('#scanners-more')
   more.hidden = scans.length <= FEW
   more.textContent = all ? t('Show fewer') : t('Show all ({n})', { n: Math.min(scans.length, MANY) })
+}
+
+/** A project's check under its row (Y71): what it found, and each step proposed, ticked unless unticked. */
+function mendBox(s, i) {
+  const c = checked.get(projectKey(s))
+  if (!c) return ''
+  const r = c.result
+  const head = r.steps.length
+    ? t('{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:', { n: number(r.frames), mm: number(r.spreadMm) })
+    : t('{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.', { n: number(r.frames), mm: number(r.spreadMm) })
+  const steps = r.steps
+    .map((x) => `<li><label><input type="checkbox" data-step="${esc(x.id)}" data-i="${i}"${c.off.has(x.id) ? '' : ' checked'}> ${esc(x.say ? t(x.say.key, x.say.vars) : x.why)}</label></li>`)
+    .join('')
+  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}</div>`
 }
 
 /** The scans ticked, kept to those still listed; the bar shown from two. */
@@ -144,11 +176,34 @@ function details(purpose) {
   }
 }
 
-/** The row's "Fuse again at" (Y19): { spacing } when ticked, else null. */
+/** The row's "Fuse again at" (Y19): { spacing, mend: the steps ticked where its frames were checked } when ticked, else null. */
 function fuseOf(i) {
   const box = $('#scanners-list').querySelector(`input[data-fuse="${i}"]`)
   if (!box?.checked) return null
-  return { spacing: Number($('#scanners-list').querySelector(`input[data-fuse-mm="${i}"]`)?.value) }
+  const s = scans.slice(0, all ? MANY : FEW)[Number(i)]
+  const c = s && checked.get(projectKey(s))
+  const mend = c ? c.result.steps.filter((x) => !c.off.has(x.id)).map((x) => x.id) : null
+  return { spacing: Number($('#scanners-list').querySelector(`input[data-fuse-mm="${i}"]`)?.value), ...(mend?.length ? { mend } : {}) }
+}
+
+/** "Check its frames" (Y71): the project's frames checked, the steps shown under the row, and "Fuse again" ticked. */
+async function checkFrames(b) {
+  const s = scans.slice(0, all ? MANY : FEW)[Number(b.dataset.check)]
+  if (!s) return
+  b.disabled = true
+  try {
+    const result = await api(`/api/scanners/${encodeURIComponent(s.addon)}/check`, { method: 'POST', body: JSON.stringify({ project: s.project.id }) })
+    const had = checked.get(projectKey(s))
+    checked.set(projectKey(s), { result, off: had ? new Set([...had.off].filter((id) => result.steps.some((x) => x.id === id))) : new Set() })
+    // "Fuse again" ticked where there is something to mend: mending is for fusing.
+    const fuse = $('#scanners-list').querySelector(`input[data-fuse="${b.dataset.check}"]`)
+    if (fuse && result.steps.length) fuse.checked = true
+    renderScans()
+  } catch (err) {
+    fail(err)
+  } finally {
+    b.disabled = false
+  }
 }
 
 /** A scan taken: s.fuse, where given, has it fused again from its project's frames first. */
@@ -197,6 +252,14 @@ async function inspectWith(s, file) {
 }
 
 $('#scanners-list').onchange = (e) => {
+  const step = e.target.closest('input[data-step]')
+  if (step) {
+    const s = scans.slice(0, all ? MANY : FEW)[Number(step.dataset.i)]
+    const c = s && checked.get(projectKey(s))
+    if (c && step.checked) c.off.delete(step.dataset.step)
+    else if (c) c.off.add(step.dataset.step)
+    return
+  }
   const box = e.target.closest('input[data-pick]')
   const s = box && scans.slice(0, all ? MANY : FEW)[Number(box.dataset.pick)]
   if (!s) return
@@ -241,6 +304,8 @@ $('#scanners-pieces').onclick = async (e) => {
 }
 
 $('#scanners-list').onclick = async (e) => {
+  const check = e.target.closest('button[data-check]')
+  if (check) return checkFrames(check)
   const b = e.target.closest('button[data-scan]')
   if (!b) return
   const s = scans.slice(0, all ? MANY : FEW)[Number(b.dataset.i)]
@@ -331,12 +396,13 @@ export async function onScanLanded({ scan, wanted, whole, job, error }) {
   loadScans()
 }
 
-/** A fusion's progress (the service's { type: 'scan-fusing' }), shown above the list until it ends. */
-export function onFusing({ project, done, total, end }) {
+/** A fusion's or a check's progress (the service's { type: 'scan-fusing' }), shown above the list until it ends. */
+export function onFusing({ project, done, total, end, checking }) {
   const p = $('#scanners-fusing')
   p.hidden = Boolean(end)
   if (end) return
-  p.textContent = total ? t('Fusing {name} again from its frames: {done} of {total}', { name: project, done: number(done), total: number(total) }) : t('Fusing {name} again from its frames: copying them first', { name: project })
+  if (checking) p.textContent = total ? t("Checking {name}'s frames: {done} of {total}", { name: project, done: number(done), total: number(total) }) : t("Checking {name}'s frames: copying them first", { name: project })
+  else p.textContent = total ? t('Fusing {name} again from its frames: {done} of {total}', { name: project, done: number(done), total: number(total) }) : t('Fusing {name} again from its frames: copying them first', { name: project })
 }
 
 // Read at the start, and again now and then for scans taken away or an add-on switched in Settings.

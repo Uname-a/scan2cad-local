@@ -208,6 +208,11 @@ body[data-mode="clean"] .empty-cad, body:not([data-mode="clean"]) .empty-clean {
 .scan-fuse { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); white-space: nowrap; }
 .scan-fuse input[type="number"] { width: 5.5em; padding: 1px 4px; }
 #scanners-fusing { margin: 0 var(--s1); }
+.scan-mend { grid-column: 1 / -1; font-size: var(--fs-xs); }
+.scan-mend p { margin: 4px 0 2px; }
+.scan-steps { list-style: none; margin: 0; padding: 0; max-height: 12em; overflow: auto; }
+.scan-steps label { display: flex; gap: 6px; align-items: flex-start; padding: 1px 0; }
+.scan-steps input { margin-top: 2px; }
 /* What has changed behind a part's reports since they were made (CAPTURE.md Y107). */
 .behind { margin: 2px 0 0; color: var(--warn); }
 /* "Scan with …" and the waiting for its scan (CAPTURE.md Y12). */

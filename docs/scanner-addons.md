@@ -19,6 +19,7 @@ All of it is in `server/src/capture/`, and none of it names a brand:
 | Report words | `words.js` | "Scanned with …" in the part's report and the cleanup's, in the report's language. The brand adds only its own mode name and its program's settings. |
 | Its program | `program.js` | Finds a maker's program in Windows' list of installed programs, else its default folder, tells whether it is running, and starts it as a person would. The bridge's "Scan with …" waits for its next scan and brings the window forward, or takes the scan straight in (`scanners.<id>.go`). Pressed whole (Simple), any scan is taken straight in and cleaned before it is modelled. |
 | Fusion | `fuse.js`, `compute.js` | The app's own fusion from saved frames, on the processor or the graphics card. Used only when the brand gives `openFrames`. |
+| Mending | `mend.js` | The frames checked against each other before they are fused again (CAPTURE.md Y71): frames placed wrongly, or of nothing, proposed as steps to place again or leave out. The bridge keeps each project's check (`POST /api/scanners/<brand>/check`) and fuses by the steps the take names (`fuse.mend`). Used only when the brand gives `openFrames`. |
 
 The window side is shared too:
 
@@ -59,7 +60,7 @@ Each brand lives in `server/src/capture/brands/<id>/`. Its `index.js` exports on
 | `ownWords(capture, t)` | The program's own settings (`capture.own`) as short phrases for the report. |
 | `markersOf(project)` *(optional)* | The markers the project's scan saw, `[[x, y, z]]` in mm in the scan's frame. Used to place the pieces of a part scanned in pieces (`capture/pieces.js`). |
 | `frameOf(project)` *(optional)* | The marker frame the scan was made on (a global-marker frame), `[[x, y, z]]` in mm, or `null`. |
-| `openFrames` *(optional)* | Opens the frames the program saved, for the app's own fusion (`fuse.js`): a scan is then offered "Fuse again at [ ] mm" in the window wherever its project gives `framesBytes`, the size of a frames file with frames in it. |
+| `openFrames` *(optional)* | Opens the frames the program saved, for the app's own fusion (`fuse.js`): a scan is then offered "Fuse again at [ ] mm" and "Check its frames" in the window wherever its project gives `framesBytes`, the size of a frames file with frames in it. Each frame's `id` must stay the same from one opening to the next: the check's steps name frames by it. |
 | `program` *(optional)* | The maker's program, for "Scan with …" (`program.js`): `{ name, file, registered, folders(env) }`. `name` is as its installer lists it, `file` is its .exe's name, `registered` is a pattern for its name in Windows' list of installed programs, and `folders` gives where it installs by default. The core finds it, starts it on its own, and waits for its next scan. Windows only. |
 
 `readProject` gives `settings: { mode, modeCode, halfDepth, own, globalMarkers }`:

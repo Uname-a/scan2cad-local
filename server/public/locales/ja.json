@@ -2412,5 +2412,19 @@
   "The frames that saw the scan disagree by more than {mm} mm over {pct} % of it, most at {where} mm: the scan is least sure there, and so is anything read there.": "スキャンを捉えたフレームは、スキャンの {pct} % で {mm} mm を超えてずれており、特に {where} mm で大きくずれています。そこではスキャンの確かさが最も低く、そこで読み取る値も同様です。",
   "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "このスキャンには各点の確かさが残っていません。残るのは、ここでフレームから再融合したスキャンだけです。",
   "how sure": "確かさ",
-  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "スキャンの {pct} % は 1 フレームだけが捉えました。その点の位置を確かめた別のフレームはありません。より大きな点間隔で再融合するか、その箇所をもう一度スキャンしてください。"
+  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "スキャンの {pct} % は 1 フレームだけが捉えました。その点の位置を確かめた別のフレームはありません。より大きな点間隔で再融合するか、その箇所をもう一度スキャンしてください。",
+  "Check its frames": "フレームを確認",
+  "Checking {name}'s frames: copying them first": "{name} のフレームを確認中：まずコピー",
+  "Checking {name}'s frames: {done} of {total}": "{name} のフレームを確認中：{total} 中 {done}",
+  "Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out.": "スキャンを再融合する前に、{software} が保存した各フレームを他のフレームが見たものと照合します。誤って配置されたフレームや何も捉えていないフレームは、再配置または除外を提案します。",
+  "Frame {first} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "フレーム {first} は他のフレームの面から {mm} mm ずれていました：面上に再配置、{after} mm。",
+  "Frame {first} left out: it lands on nothing the other frames saw.": "フレーム {first} を除外：他のフレームが見たものに何も重なりません。",
+  "Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it.": "フレーム {first} を除外：他のフレームの面から {mm} mm ずれており、面上に再配置できませんでした。",
+  "its frames mended first: {left} left out, {placed} placed again": "先にフレームを修復：{left} 件除外、{placed} 件再配置",
+  "{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:": "{n} フレームを確認。良いフレームは {mm} mm で一致しています。再融合すると、チェックした手順でスキャンを修復します：",
+  "{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.": "{n} フレームを確認。{mm} mm で一致し、すべて他のフレームに重なっています：修復するものはありません。",
+  "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "フレーム {first}〜{last}（{n} 件）は他のフレームの面から {mm} mm ずれていました：面上に再配置、{after} mm。",
+  "{n} frames from {first} to {last} left out: they land on nothing the other frames saw.": "フレーム {first}〜{last}（{n} 件）を除外：他のフレームが見たものに何も重なりません。",
+  "{n} frames from {first} to {last} left out: they lie up to {mm} mm off the other frames' surface and could not be placed on it.": "フレーム {first}〜{last}（{n} 件）を除外：他のフレームの面から最大 {mm} mm ずれており、面上に再配置できませんでした。",
+  "{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it.": "フレーム {first}〜{last}（{n} 件）を除外：{nothing} 件は他のフレームが見たものに何も重ならず、残り {off} 件はその面から最大 {mm} mm ずれていて面上に再配置できませんでした。"
 }

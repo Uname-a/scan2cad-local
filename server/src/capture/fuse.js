@@ -27,6 +27,10 @@ export const MAX_SPACING = 10
 /** About what a cell costs while binning: its sums, key and table slots. */
 export const BYTES_PER_CELL = 140
 
+/** Frames read between pauses that let the service's thread answer (on the processor the binning never waits). */
+export const YIELD_EVERY = 25
+/** A pause until the service's other work has run: a macrotask, not a microtask. */
+export const breathe = () => new Promise((resolve) => setImmediate(resolve))
 const fail = (message, code = 'fuse-refused') => Object.assign(new Error(message), { code })
 
 // Cell coordinates are packed in 21 bits each (±1,048,575 cells): at 0.05 mm,
@@ -77,6 +81,17 @@ export class Cells {
 
   #hash(x, y, z) {
     return (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & this.mask
+  }
+
+  /** The index of cell (x, y, z), or -1 where no point fell in it. */
+  at(x, y, z) {
+    let h = this.#hash(x, y, z)
+    for (;;) {
+      const c = this.slots[h]
+      if (c < 0) return -1
+      if (this.key[3 * c] === x && this.key[3 * c + 1] === y && this.key[3 * c + 2] === z) return c
+      h = (h + 1) & this.mask
+    }
   }
 
   /** The index of cell (x, y, z), made when new. */
@@ -236,11 +251,12 @@ export function cellsAllowed(free = os.freemem()) {
  * (addons.js Brand openFrames: Revopoint's, brands/revopoint/frames.js). The project is only read: the brand's reader
  * works from a copy in workDir, deleted after (Y18). open: that reader, required. Options: every (each every-th frame), from (an index into the
  * frames), minWeight (cells with less are left out), maxCells, onProgress({ done, total, cells }), signal (an
- * AbortSignal), makeCells (the binning: the processor's by default).
+ * AbortSignal), makeCells (the binning: the processor's by default), and the mending's steps (mend.js, CAPTURE.md
+ * Y71): skip (a Set of frame ids left out) and poses (a Map of frame id → the pose it is placed by instead).
  * Returns { cloud, info: { spacing, kind, frames, points, cells, ms, binMs (reading and binning), warnings } }.
  */
 export async function fuseFrames(projectDir, opts = {}) {
-  const { open, spacing, every = 1, from = 0, workDir, minWeight = 0, onProgress, signal, checkDisk } = opts
+  const { open, spacing, every = 1, from = 0, workDir, minWeight = 0, onProgress, signal, checkDisk, skip = null, poses = null } = opts
   if (typeof open !== 'function') throw new Error("fuseFrames needs the brand's frame reader (open).")
   if (!(spacing >= MIN_SPACING && spacing <= MAX_SPACING)) throw fail(`A point distance of ${spacing} mm: fusion takes ${MIN_SPACING} to ${MAX_SPACING} mm.`)
   const t0 = Date.now()
@@ -263,14 +279,16 @@ export async function fuseFrames(projectDir, opts = {}) {
         if (kind === 'depth' && camera && f.width < camera.width && !warnings.length) {
           warnings.push(`These frames keep depth at ${f.width} × ${f.height}, whose stored poses disagree by tenths of a millimetre (Y6); until the frames are placed on each other (Y63, Y64) this cloud is no better than they are.`)
         }
-        const n = f.points.length / 3
+        const n = skip?.has(f.id) ? 0 : f.points.length / 3
         if (n) {
-          await cells.add(f.points, f.weights ?? null, f.pose, used)
+          await cells.add(f.points, f.weights ?? null, poses?.get(f.id) ?? f.pose, used)
           used++
           points += n
         }
         done++
         onProgress?.({ done, total, cells: cells.count })
+        // On the processor nothing here waits: let the service answer and send the progress now and then.
+        if (done % YIELD_EVERY === 0) await breathe()
       }
       if (!used) throw fail('None of these frames has both a pose and points: there is nothing to fuse.')
       sums = await cells.sums()

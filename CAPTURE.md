@@ -370,13 +370,14 @@ centres.
 | How the bar's length is known | What it then proves |
 |---|---|
 | **1. By the scanner itself**, in Revo Scan, right after a fresh calibration that passed on the board | Change over time, and our routes against Revo Scan (rule 2). Not rule 1: the scanner cannot check itself |
-| **2. Tied to a certified gauge block** scanned beside it, and the bar reading the same length in every position through the volume | Rule 1 to about 0.005 to 0.01 mm at 500 mm: the scale from the block, the evenness from the bar |
+| **2. Tied to a certified gauge block** with a ball held on each end face, scanned beside it, and the bar reading the same length in every position through the volume | Rule 1 to about 0.005 to 0.01 mm at 500 mm: the scale from the block, the evenness from the bar |
 | **3. Measured once by a calibration lab** or on a measuring machine, with a certificate | Rule 1 in full |
 
 - So the bar serves rule 2 from the day it is made, with no outside
   help. For rule 1, a certified gauge block of about 100 mm is the cheap
-  step (a single block with its certificate), a lab measurement the full
-  one. Revopoint also sells its ball plate separately, with its values
+  step (a single block with its certificate, two more balls and a
+  micrometer: a block's mirror faces cannot be scanned, so balls are
+  held against them), a lab measurement the full one. Revopoint also sells its ball plate separately, with its values
   in a file; it covers 97 mm.
 - B2's printed part read with calipers is good to about 0.02 mm and
   cannot check any of this.
@@ -517,21 +518,18 @@ Y84 to Y90 with accuracy.
   came with the scanner: its certificate if any, the board's measured
   values and how good they are, and how Revopoint arrives at each stated
   figure.
-- **Y90 · The calibration bar, made here · You · M · P1.** A drawing and
-  a parts list in `docs/`, for you to make:
-  - Two balls about 500 mm apart, and a third about 100 mm from one end,
-    so one bar gives a short, a middle and a long length.
-  - Balls of 25.4 mm (the size Revopoint's plate uses), precision grade,
-    matt: ceramic, or steel bead-blasted, or sprayed.
-  - The bar itself of carbon-fibre tube, which hardly grows with warmth.
-    Steel grows 0.006 mm over 500 mm for each degree, aluminium twice
-    that, so their temperature has to be typed in (Y88).
-  - Balls seated and bonded so nothing can shift; the bar resting on two
-    points; an engraved name.
-  - Fixed to a plate or frame that carries the marker dots, since bar and
-    markers must not move against each other during a scan.
-  Then its length is given by one of the three ways in the accuracy
-  section, starting with the first.
+- **Y90 · The calibration bar, made here · You · M · P1.** For you to
+  make, from `docs/calibration-bar.md` (drawn 2 December): the drawing,
+  the parts, the making, and the three ways its lengths get known.
+  - Three 25.4 mm matt precision balls on a carbon-fibre tube, 100, 400
+    and 500 mm between centres, so one bar gives a short, a middle and a
+    long length.
+  - Each ball rests on the edge of a bore in its post, metal to metal;
+    epoxy only holds it there.
+  - The bar is held to its marker plate at one point and rests free at
+    the other, so the plate cannot strain it.
+  Then its lengths are given by the first of the three ways, with the
+  app's Measure page until Y86 is built.
 - **Y9 · The lists checked against the programs · Engineer · S · P2.** Revo
   Scan 6.4.5 and Revo Measure Basic walked through with the scanner on, and
   both parity tables below corrected row by row.

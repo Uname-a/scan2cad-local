@@ -361,9 +361,10 @@ may choose between the laser and the full-field projector.
 **The lights around the buttons flash the whole time the depth camera
 streams from here** (with nothing sent; seen 3 December 2026, 17:21).
 Under Revo Scan they are steady while it sits in its menu, connected but
-not capturing. So flashing may simply mean "streaming" (the laser on);
-whether they also flash while Revo Scan previews or scans is still to be
-seen, and what sets them is not yet known.
+not capturing, and they flash while it scans. So the flashing is the
+scanner's own sign that it is streaming (the laser on), set by the scanner
+itself: nothing has to be sent for it, and our own scans will show the
+same lights as Revo Scan's.
 
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as

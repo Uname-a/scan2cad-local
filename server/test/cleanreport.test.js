@@ -58,6 +58,21 @@ test('the area drawn across where nothing was scanned: the mesh’s own figure, 
   assert.equal(reportOf(state({ how: 'one closed skin, gaps under 6.2 mm bridged', drawnAcross: null })).inferred.drawnAcross, 0)
 })
 
+test('a reduction past ±0.1 mm, as asked: done, and said in the report (CLEANUP.md K44)', () => {
+  const state = (current, steps) => ({ scans: [{ k: 0, name: 'cap.ply', count: 10 }], steps: [], current: { steps: [] }, mesh: { steps, current } })
+  const simplify = { id: 's1', op: 'simplify', params: { ratio: 0.9 }, enabled: true, by: 'person' }
+  const past = reportOf(state({ how: 'x', steps: [{ id: 's1', did: { deviation: { max: 0.142 } } }], shaped: { size: 2, from: 10, to: 4, deviation: { max: 0.18 } }, files: [], holes: { list: [] } }, [simplify]))
+  assert.deepEqual(past.pastSpec, [{ what: 'simplify', max: 0.142 }, { what: 'size', max: 0.18 }])
+  const html = reportHtml(past)
+  assert.match(html, /reduced past ±0\.1 mm, as asked<\/b>: at most 0\.18 mm off/)
+  assert.match(html, /at most 0\.142 mm off · reduced past ±0\.1 mm, as asked/)
+  // Within the spec: the cost said, nothing past.
+  const within = reportOf(state({ how: 'x', steps: [{ id: 's1', did: { deviation: { max: 0.04 } } }], files: [], holes: { list: [] } }, [simplify]))
+  assert.deepEqual(within.pastSpec, [])
+  assert.doesNotMatch(reportHtml(within), /past ±0\.1/)
+  assert.match(reportHtml(within), /at most 0\.04 mm off/)
+})
+
 test('printed to PDF where it can be; kept as HTML where printing fails', async () => {
   const out = path.join(tmp, 'out')
   fs.mkdirSync(out, { recursive: true })

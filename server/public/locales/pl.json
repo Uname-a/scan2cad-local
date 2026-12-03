@@ -2419,5 +2419,7 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "nie umieszczono: mniej niż sześć wspólnych znaczników z układem znaczników i pozostałymi (spośród wielu znaczników maty kilka pasuje przypadkiem).",
   "the marker mat": "mata ze znacznikami",
   "the marker mat round the part": "mata ze znacznikami wokół części",
-  "the marker mat round the part, in {n} pieces": "mata ze znacznikami wokół części, w {n} kawałkach"
+  "the marker mat round the part, in {n} pieces": "mata ze znacznikami wokół części, w {n} kawałkach",
+  "reduced past ±0.1 mm, as asked": "zredukowano ponad ±0,1 mm, zgodnie z prośbą",
+  "at most {mm} mm off": "najwyżej {mm} mm odchyłki"
 }

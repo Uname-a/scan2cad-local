@@ -2379,5 +2379,7 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "non placé : moins de six marqueurs en commun avec le repère de marqueurs et les autres (parmi les nombreux marqueurs d’un tapis, quelques-uns concordent par hasard).",
   "the marker mat": "le tapis de marqueurs",
   "the marker mat round the part": "le tapis de marqueurs autour de la pièce",
-  "the marker mat round the part, in {n} pieces": "le tapis de marqueurs autour de la pièce, en {n} morceaux"
+  "the marker mat round the part, in {n} pieces": "le tapis de marqueurs autour de la pièce, en {n} morceaux",
+  "reduced past ±0.1 mm, as asked": "réduit au-delà de ±0,1 mm, comme demandé",
+  "at most {mm} mm off": "au plus {mm} mm d’écart"
 }

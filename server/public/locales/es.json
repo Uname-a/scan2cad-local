@@ -2379,5 +2379,7 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "no colocado: menos de seis marcadores en común con el marco de marcadores y los demás (entre los muchos de una alfombrilla, algunos coinciden por azar).",
   "the marker mat": "la alfombrilla de marcadores",
   "the marker mat round the part": "la alfombrilla de marcadores alrededor de la pieza",
-  "the marker mat round the part, in {n} pieces": "la alfombrilla de marcadores alrededor de la pieza, en {n} trozos"
+  "the marker mat round the part, in {n} pieces": "la alfombrilla de marcadores alrededor de la pieza, en {n} trozos",
+  "reduced past ±0.1 mm, as asked": "reducido más allá de ±0,1 mm, como se pidió",
+  "at most {mm} mm off": "como mucho {mm} mm de desviación"
 }

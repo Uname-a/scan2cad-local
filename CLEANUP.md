@@ -85,7 +85,7 @@ what the review of 2 December found.
 | K41 The report's drawn-across figure | built |  |
 | K42 The plan brought up to date | built |  |
 | K43 Decisions 1 and 2 settled | to do |  |
-| K44 The accuracy rule and mesh simplify agree | to do |  |
+| K44 The accuracy rule and mesh simplify agree | built |  |
 | K45 Quick is quick again | to do |  |
 | K46 A bench on the Revo scans | built |  |
 | K47 A part of known size, scanned | to do |  |
@@ -105,8 +105,7 @@ what the review of 2 December found.
 
 **Open problems,** in one place:
 
-- **Wrong now:** the accuracy rule and mesh simplify disagree (K44); Quick
-  takes 75 s on the cap (K45).
+- **Wrong now:** Quick takes 75 s on the cap (K45).
 - **Not measured:** sizes on a real part of known size (K47); clouds without
   normals (K50); 20 million points past reading, and the view's frame rate
   (K51); the dot finder on real scans (K52).
@@ -202,10 +201,16 @@ applied to all points by the service, so a lasso on screen means the same on
 20 M points as on 500,000. Every step shows progress and can be stopped.
 Target: 20 M points on a 16 GB machine, the view above 30 frames a second.
 
-**The accuracy rule.** The design spec is ±0.1 mm. Any step that moves points
-(smoothing, hole filling, merging) has a cap on how far, reports the largest
-and the median movement, and the report marks filled areas as inferred, as the
-app already does. A step that would pass the cap stops and says so.
+**The accuracy rule.** The design spec is ±0.1 mm. A step that moves the
+surface of its own accord (smoothing the cloud or the mesh, the detail
+levels) has a cap under it, half the spec by default, never passes it, and
+reports how far it moved. What is made up rather than scanned (dots filled,
+holes filled, sides drawn across) is not moved but added, and the report
+says how much. A reduction whose size you give (simplify by a share, a count
+or a tolerance, or a triangle size) does what you asked, and where the mesh
+then strays past ±0.1 mm from the mesh it was made of, the step, the mesh's
+line and the report say "reduced past ±0.1 mm, as asked", with how far. A
+simplify given no tolerance holds to half the spec. (K44, 2 December.)
 
 ## The items
 
@@ -579,6 +584,13 @@ In three groups: what is wrong now, what is missing, what could be better.
   unless told to go past it, or the rule says which steps only warn. Every
   step that moves points or the mesh is read against the rule (smoothing,
   hole filling, simplify, the triangle size).
+  **Built (2 December).** The rule says which steps stop at a cap (those
+  that move the surface of their own accord) and which do what you sized and
+  say so (reductions). The report gives each simplify's largest stray and
+  says "reduced past ±0.1 mm, as asked" where a simplify or the triangle
+  size passes the spec, at the top of its accuracy part too; the mesh's line
+  on the page says it for the triangle size, as the step's line already did
+  for a simplify. Test in cleanreport.test.js.
 - **K45 · Quick is quick again · Both · M · P2.** "Quick, for a look" took
   75 s on the cap after its grid was made finer, most of it Mesh Doctor on
   twice the triangles (302 faults mended).

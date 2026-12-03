@@ -2299,5 +2299,7 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "배치하지 않음: 마커 프레임 및 다른 스캔과 공통인 마커가 6개 미만입니다(매트의 많은 마커 중 몇 개는 우연히 일치합니다).",
   "the marker mat": "마커 매트",
   "the marker mat round the part": "부품 주위의 마커 매트",
-  "the marker mat round the part, in {n} pieces": "부품 주위의 마커 매트, {n}조각"
+  "the marker mat round the part, in {n} pieces": "부품 주위의 마커 매트, {n}조각",
+  "reduced past ±0.1 mm, as asked": "요청대로 ±0.1 mm를 넘게 줄임",
+  "at most {mm} mm off": "최대 {mm} mm 벗어남"
 }

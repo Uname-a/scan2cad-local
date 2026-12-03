@@ -2299,5 +2299,7 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "配置できません: マーカーフレームや他のスキャンと共通のマーカーが6個未満です(マットの多数のマーカーの中では、数個は偶然一致します)。",
   "the marker mat": "マーカーマット",
   "the marker mat round the part": "部品の周りのマーカーマット",
-  "the marker mat round the part, in {n} pieces": "部品の周りのマーカーマット({n} 個に分かれています)"
+  "the marker mat round the part, in {n} pieces": "部品の周りのマーカーマット({n} 個に分かれています)",
+  "reduced past ±0.1 mm, as asked": "指定どおり ±0.1 mm を超えて削減",
+  "at most {mm} mm off": "最大 {mm} mm のずれ"
 }

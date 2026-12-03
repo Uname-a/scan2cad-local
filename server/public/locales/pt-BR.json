@@ -2379,5 +2379,7 @@
   "not placed: fewer than six markers in common with the marker frame and the others (a few match by chance among a mat’s many).": "não posicionado: menos de seis marcadores em comum com o quadro de marcadores e os outros (entre os muitos de um tapete, alguns coincidem por acaso).",
   "the marker mat": "o tapete de marcadores",
   "the marker mat round the part": "o tapete de marcadores em volta da peça",
-  "the marker mat round the part, in {n} pieces": "o tapete de marcadores em volta da peça, em {n} pedaços"
+  "the marker mat round the part, in {n} pieces": "o tapete de marcadores em volta da peça, em {n} pedaços",
+  "reduced past ±0.1 mm, as asked": "reduzido além de ±0,1 mm, como pedido",
+  "at most {mm} mm off": "no máximo {mm} mm de desvio"
 }

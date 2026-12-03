@@ -584,10 +584,21 @@ a last one.
   has no clause on taking the program apart, grants install, use, display
   and run only, and says the program checks the scanner's serial and works
   only with authorised scanners. The same lawyer as for the AGPL boundary.
-- **Y3 · The scanner's own description · Engineer · S · P1.** With the cable
+- **Y3 · The scanner's own description · Engineer · S · P1 · done 3 December.** With the cable
   in: every USB interface, each camera's picture formats, sizes and rates,
   the extension channels, the HID channel's report layout. Read with the
   system's own tools; nothing is sent to the scanner.
+  - **Found** (`docs/capture-usb.md`, read again with
+    `scripts/capture-usb-probe.ps1` and `scripts/capture-usb-parse.mjs`):
+    a USB 3.2 device at SuperSpeed, self-powered, on a Rockchip chip
+    (vendor 0x2207), firmware 5.10, all on Windows' own drivers. Two UVC
+    1.0 cameras: the depth camera gives YUY2 and 16-bit grey pictures
+    stacked one, two or three high (up to 1600×3600) at 5 a second, the
+    colour camera MJPEG 1600×1200 at 10; both carry the same vendor
+    extension unit {c2211a6d-787e-3c4a-ac06-7e434b676f9a} of 14 controls.
+    The HID channel is a plain 1 KB message each way, labelled a bar-code
+    reader. Only the standard descriptor request Windows makes at plug-in
+    was sent; no vendor request, no picture, no string (the serial).
 - **Y4 · The cameras opened as cameras · Engineer · S · P1.** What each one
   gives with no command sent: a picture or nothing, at what rate, and what the
   depth camera's frames hold (the two cameras side by side, stacked pictures,

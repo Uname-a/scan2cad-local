@@ -366,6 +366,23 @@ scanner's own sign that it is streaming (the laser on), set by the scanner
 itself: nothing has to be sent for it, and our own scans will show the
 same lights as Revo Scan's.
 
+**The live temperature is most likely the `06 05` query with code `0x13`**
+(read from the 17:06 Revo Scan recording; nothing sent from here). Revo
+Scan sends `13 00 00 00 01` and the scanner answers with a count, 4, and
+four little-endian values that read as thousandths of a degree:
+
+| When | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| on connecting | 44.375 °C | 27.984 °C | 28.704 °C | 28.343 °C |
+| 15 s into streaming | 47.777 °C | 28.138 °C | 28.704 °C | 28.343 °C |
+
+The first rose 3.4 °C once the stream ran (a chip, or the laser's
+driver), and the others sit by the 29.27 °C kept in
+`calibTemperature.json` from the calibration, which is what such a
+temperature would be compared with. Which sensor is which, and whether
+sending that query ourselves is safe, is still to be tried. No fan
+reading has been seen.
+
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as
 is. A wrong command could change or damage the scanner's own files, the

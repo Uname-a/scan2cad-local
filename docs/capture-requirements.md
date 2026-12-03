@@ -140,7 +140,7 @@ are the values it must meet.
 | REQ-57 | Have balls the laser reads cleanly | Matt and opaque: ceramic, bead-blasted stainless steel, or an even coat of scanning spray. Not plastic, not printed | Blue laser light sinks into plastic and glances off polish |
 | REQ-58 | Leave each ball in view | At least 90 % of its surface clear of the post (94 % as drawn), centre at least 40 mm above the bar | A ball fitted from a small cap is poorly known |
 | REQ-59 | Seat each ball on metal | On the edge of a Ø12 bore, touching all round; epoxy holds, it does not place | Glue creeps as it ages |
-| REQ-60 | Hardly change with warmth | Carbon-fibre tube: at most 0.001 mm per degree over 500 mm. Steel (0.006) or aluminium (0.012) only with its temperature read to 0.5 °C at each check | The whole allowance at 500 mm is 0.035 mm |
+| REQ-60 | Hardly change with warmth | Carbon-fibre tube, your choice of 2 December: at most 0.001 mm per degree over 500 mm, so its temperature need not be read at a check | The whole allowance at 500 mm is 0.035 mm |
 | REQ-61 | Be stiff | 25 × 25 mm square tube, wall 2 mm, or stiffer: sag under its own weight below 0.005 mm | Sag tilts the posts and moves the centres |
 | REQ-62 | Be held without strain | Fixed at one support, resting free on the other, about 118 mm from each end | A plate that grows must not stretch the bar |
 | REQ-63 | Not move against its markers during a scan | On a stiff matt plate of about 700 × 250 mm | Tracking rests on the markers |
@@ -197,4 +197,3 @@ decisions in `CAPTURE.md`.
 | 6 · Linux from the start? | REQ-80 |
 | 9 · The tracking figures: harder or easier? | REQ-22, REQ-26 to REQ-28 |
 | 10 · A certified gauge block or a lab measurement for the bar? | REQ-45 |
-| The bar's body: carbon fibre as drawn, or metal you have? | REQ-60 |

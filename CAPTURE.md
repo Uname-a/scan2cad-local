@@ -1126,10 +1126,10 @@ means it works on a scan however it arrived.
    counts as done.
 10. **Reference objects. Answered, 2 December:** the standard edition,
     with the board and no ball plate; you will make a calibration bar
-    (Y90). Still open: whether to add a certified gauge block of about
-    100 mm, or have the bar measured once by a lab. Without either, the
-    app can show "unchanged" and "as good as Revo Scan", not "within the
-    stated accuracy".
+    (Y90), its body of carbon fibre. Still open: whether to add a
+    certified gauge block of about 100 mm, or have the bar measured once
+    by a lab. Without either, the app can show "unchanged" and "as good
+    as Revo Scan", not "within the stated accuracy".
 
 ## Sources
 

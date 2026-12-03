@@ -7,7 +7,8 @@ is measured is the distance between the balls' centres: 100, 400 and
 500 mm.
 
 Written 2 December 2026. It has not been made or scanned yet; the sizes
-are a design, and the first bar will show what to change.
+are a design, and the first bar will show what to change. The body is
+carbon fibre, by your choice of that day.
 
 ![The calibration bar](calibration-bar.svg)
 
@@ -39,8 +40,8 @@ are a design, and the first bar will show what to change.
 | | Part | Notes |
 |---|---|---|
 | 3 | Ball, Ø25.4 mm (1 inch), grade 25 or better | Stainless (440C) or chrome steel bearing balls: round to under 0.001 mm and cheap. Matt ceramic reference balls are better and dearer. Not plastic, not printed: laser light sinks into them |
-| 1 | Carbon-fibre square tube, 25 × 25 mm, wall 2 mm, 560 mm long | Pultruded, the fibres running lengthwise. A round tube of 25 to 30 mm works if the posts are given a saddle. A ground steel bar works too, with a thermometer beside it |
-| 3 | Post, aluminium or steel, from Ø25 round bar, 30 long | Turned: see the seat below |
+| 1 | Carbon-fibre square tube, 25 × 25 mm, wall 2 mm, 560 mm long | Pultruded, the fibres running lengthwise. A round tube of 25 to 30 mm works if the posts are given a saddle. Not a woven, roll-wrapped tube: it grows more with warmth |
+| 3 | Post, stainless steel or anodised aluminium, from Ø25 round bar, 30 long | Turned: see the seat below. Bare aluminium touching carbon fibre corrodes in damp air |
 | | Slow-setting structural epoxy | A 24-hour kind, not five-minute |
 | 1 | Plate, about 700 × 250 mm | Stiff and matt: 18 mm plywood or MDF painted matt black, or aluminium |
 | 2 | Supports, about 20 mm high | One that holds the tube, one it only rests on |
@@ -81,7 +82,9 @@ the post, and 94 % of its surface stays in view.
    400 mm further still, on one face. Scribe an arrow from A to C and a
    name ("BAR-01").
 3. **Bond the posts** to that face at the three marks, bottoms flat on
-   the tube. Roughen and degrease both surfaces first. Sight along them
+   the tube. Roughen and degrease both surfaces first; on the tube, sand
+   lightly, only until the gloss is gone, and leave a film of epoxy
+   between post and tube all over. Sight along them
    so they stand in a line; within a millimetre is enough.
 4. **Bond the balls.** A little epoxy in each bore, the ball pressed down
    onto the edge and turned a quarter to seat it, then left alone with a
@@ -175,7 +178,7 @@ For each reference object, kept by name:
 | Centre distances | A to B, B to C, A to C, in mm to 0.001 |
 | How well they are known | ± mm |
 | Known from | The scanner itself, a gauge block, or a lab |
-| Material of the bar | Carbon fibre, steel or aluminium (for temperature) |
+| Material of the bar | Carbon fibre |
 | Date, and temperature then | |
 
 The accuracy check's report then says what that check can prove: with a

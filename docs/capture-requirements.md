@@ -50,7 +50,8 @@ Inventor, CATIA, NX, Creo, Solid Edge); IGES, on hold by your decision of
 | REQ-14 | Keep scanning when Wi-Fi drops frames, and show the frame rate and the loss | Derived, from users' reports of Wi-Fi halving the frame rate | Must | Tracking held with half the frames dropped at random (REQ-27) | Y24, Y65 |
 
 With the bridge (REQ-3) all three connections work from the first day,
-since Revo Scan makes the connection.
+since Revo Scan makes the connection. The turntable's own connection, over
+Bluetooth, is in section 11.
 
 ## 3 · Speed and the graphics card
 
@@ -141,7 +142,7 @@ two, made by you. The making and the buying list are in
 | REQ-57 | Have balls the laser reads cleanly | Matt for choice. A polished white ceramic ball is accepted on trial: the scanner must read its true diameter and roundness (REQ-94), or it gets an even coat of scanning spray at each check. Not dark, not plastic, not printed | Gloss gives a glint and gaps; blue laser light sinks into plastic |
 | REQ-58 | Leave each ball in view | At least 90 % of its surface clear (93 % for a 20 mm ball on a Ø10 edge), and 40 mm clear of the plate | A ball fitted from a small cap is poorly known |
 | REQ-59 | Seat each ball on the body, not on glue | On the tube's own inner edge, touching all round. Epoxy holds, it does not place | Glue creeps as it ages |
-| REQ-60 | Hardly change with warmth | Carbon-fibre tube, your choice of 2 December: at most 0.001 mm per degree over 500 mm, so its temperature need not be read at a check | The whole allowance at 500 mm is 0.035 mm |
+| REQ-60 | Hardly change with warmth | Carbon-fibre tube, your choice of 2 December: at most 0.001 mm per degree over 450 mm, so its temperature need not be read at a check | The whole allowance at 450 mm is 0.033 mm |
 | REQ-61 | Be stiff | Pultruded round tube, Ø12 with a bore of 8 to 10 mm, or stiffer, carried on saddles 100 mm in from its ends: sag under its own weight below 0.005 mm | Sag tilts the balls and moves the centres |
 | REQ-62 | Be held without strain | Gripped at one saddle only; at the other it merely rests | What holds it must not stretch or bend it |
 | REQ-63 | Not move against its markers during a scan | On saddles fixed to a stiff, flat, matt plate of 420 × 300 mm that carries the dots. Aluminium composite does; carbon fibre is not needed, since the plate sets no length | Tracking rests on the markers |
@@ -158,7 +159,7 @@ two, made by you. The making and the buying list are in
 | Known from | To about | Claim it supports |
 |---|---|---|
 | The scanner itself, straight after a calibration that passed | The scanner's own error | "Unchanged since", "as good as Revo Scan" |
-| A certified 100 mm gauge block with a ball on each end face, scanned beside it | 0.005 to 0.01 mm at 500 mm | "Within the stated accuracy", to that margin |
+| A certified 100 mm gauge block with a ball on each end face, scanned beside it | 0.005 to 0.01 mm at 450 mm | "Within the stated accuracy", to that margin |
 | Micrometers over the balls, at a known temperature | 0.007 mm at 150 mm, 0.013 mm at 450 mm (my reckoning) | "Within the stated accuracy", to that margin |
 | A calibration lab, with a certificate | 0.003 mm or better | "Within the stated accuracy" |
 
@@ -170,6 +171,7 @@ two, made by you. The making and the buying list are in
 | REQ-69 | Decode Revopoint's scrambled settings table | Derived: scrambled on purpose |
 | REQ-70 | Write firmware, or anything else, into the scanner | Derived |
 | REQ-71 | Forge an answer the scanner expects from Revopoint's program. If it asks for one, the direct route stops | Derived |
+| REQ-105 | Write firmware into the turntable, or take any code from its users' published controller, which is under the GPL. Only the facts it shows are used | Derived |
 | REQ-72 | Write to a Revo Scan project. They are read, on copies where the frames are concerned | Your rule of 2 December for the test scans |
 | REQ-73 | Depend on an answer from Revopoint. It is not asked | You, 2 Dec: "remove the write to revopoint task" |
 | REQ-74 | Go to a client built on what was learned by looking inside the frames file or the scanner's traffic, before a lawyer has read it | Derived: the app goes to clients |
@@ -208,6 +210,28 @@ is in your own words, so each is "Derived"; say if one should go.
 What could go wrong, with what is done in each case, is in `CAPTURE.md`
 under "What could go wrong, and what then".
 
+## 11 · The turntable, and a second look over the plan
+
+On 2 December you asked for the turntable's connection and for the whole plan
+to be looked over again for fixes, improvements and new features. REQ-97 is in
+your words; the rest are "Derived", so say if one should go.
+
+| Id | The app must | From | Weight | Shown by | Items |
+|---|---|---|---|---|---|
+| REQ-97 | Connect to Revopoint's dual-axis turntable over Bluetooth: found by name, picked from a list, joined again by itself the next time, and turned and tilted from the window | You, 2 Dec: "Add the ability to connect to the dual axis turntable revopoint includes" | Must, if decision 11 is yes | The table found, connected, turned and tilted from the app with Revo Scan not holding it; found again after the app is restarted | Y100, Y101 |
+| REQ-98 | Say plainly why the table cannot be had: switched off or out of reach, held by another program, or no Bluetooth on this computer or it is switched off; and find it again after a loss with no restart | Derived: it serves one program at a time, and not every PC has Bluetooth | Must | Each state brought about on purpose and the message read | Y101 |
+| REQ-99 | Never move the table unasked; keep Stop in reach and working at all times; end a programme when the connection is lost; keep to a tilt limit set per part | Derived: a loose part slides at 30° | Must | The connection cut in the middle of a programme: the table is not left running | Y101, Y79 |
+| REQ-100 | Run the table through a programme of rounds, each with its tilt, step or steady turn, stops, waits, speed and direction, kept by name; also while Revo Scan does the scanning | Derived: Revo Scan 5 lost this, and its users have asked for it since 2023 | Should | A programme of three rounds at three tilts run to its end, and the scan made meanwhile in Revo Scan taken over by the bridge | Y102, Y33 |
+| REQ-101 | Turn the table to where the scan is still thin or unseen, and say when only turning the part over will do | Derived: desk scanners for small parts do it | Should | A made-up part with one side unseen: the next round proposed shows that side | Y103 |
+| REQ-102 | Say which program has the scanner when it cannot be opened, and let go of it whenever the app is not scanning, so each scan can go by Revo Scan or by the app with the cable left in | Derived: the cameras serve one program at a time | Must | Revo Scan started and closed while the app runs: each gets the scanner in turn | Y4, Y104 |
+| REQ-103 | Have the laser on only while a preview or a scan runs and the window shows it; off when the connection is lost or the helper stops; and never switched on by an outside agent without a person's leave for that session | Derived: once the app drives the scanner the laser is its to answer for | Must | The helper stopped by force with the laser on: it goes out | Y105 |
+| REQ-104 | Say when the cable's port is too slow, show the grip's battery where the scanner gives it, and keep the computer awake while a scan runs | Derived | Should | The scanner on a USB 2 port: the app says so | Y23, Y24, Y72 |
+
+Two things of the second look are steps of the work, not things the app must
+do, and are in `CAPTURE.md` only: the least certain step tried on real frames
+before the go or no-go (Y106), and the items' sizes added up, about 42 weeks
+for the first-priority items.
+
 ## Still to be decided
 
 These change a requirement's figure or weight. The numbers are the
@@ -215,10 +239,11 @@ decisions in `CAPTURE.md`.
 
 | Decision | Touches |
 |---|---|
-| 1 · May phase 0 look inside the frames file and the scanner's traffic? | REQ-4, REQ-5 |
+| 1 · May phase 0 look inside the frames file and the scanner's traffic (and the turntable's, if its users' notes do not hold)? | REQ-4, REQ-5, REQ-97 |
 | 2 · The direct route with no word from Revopoint: go on, or stop at own fusion? | REQ-5 |
 | 4 · The Revo Measure items now, as their own work? | REQ-8 |
 | 5 · A phone as a second screen? | Not a requirement until asked |
 | 6 · Linux from the start? | REQ-80 |
 | 9 · The tracking figures: harder or easier? | REQ-22, REQ-26 to REQ-28 |
-| 10 · A certified gauge block or a lab measurement for the bar? | REQ-45 |
+| 10 · Micrometers, a certified gauge block or a lab measurement for the bars? | REQ-45 |
+| 11 · The turntable driven on its users' published commands? | REQ-97 to REQ-101 |

@@ -379,8 +379,16 @@ four little-endian values that read as thousandths of a degree:
 The first rose 3.4 °C once the stream ran (a chip, or the laser's
 driver), and the others sit by the 29.27 °C kept in
 `calibTemperature.json` from the calibration, which is what such a
-temperature would be compared with. Which sensor is which, and whether
-sending that query ourselves is safe, is still to be tried. No fan
+temperature would be compared with.
+
+Confirmed the same day (17:30), still with nothing sent: the HID channel
+listened to, read-only, while Revo Scan ran and showed **29 °C**. Revo
+Scan asks `0x13` **once a minute**, and the answers were 54.375, 29.117,
+29.429, 29.429 °C, then a minute later 55.000, 29.429, 29.794, 29.429 °C.
+Revo Scan's 29 °C is one of values 2–4 (the scanner's body and its
+cameras, most likely); value 1, 25 °C hotter and rising while streaming,
+is most likely the scanner's processor. Which of 2–4 Revo Scan shows, and
+whether sending the query ourselves is safe, is still to be tried. No fan
 reading has been seen.
 
 **What it means for driving the scanner.** The HID channel accepts any shell

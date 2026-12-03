@@ -149,7 +149,7 @@ public static class HidListen {
       var buf = new byte[1025];
       try { while (true) { int n = fs.Read(buf, 0, buf.Length); var sb = new StringBuilder();
         int last = n - 1; while (last > 0 && buf[last] == 0) last--;
-        for (int i = 0; i <= Math.Min(last, 63); i++) sb.Append(buf[i].ToString("x2")).Append(' ');
+        for (int i = 0; i <= Math.Min(last, 127); i++) sb.Append(buf[i].ToString("x2")).Append(' ');
         w.WriteLine(string.Format("{0,8:F3} s  {1} B, nonzero to byte {2}: {3}", sw.Elapsed.TotalSeconds, n, last, sb)); } }
       catch (Exception e) { w.WriteLine("read ended: " + e.Message); }
     }) { IsBackground = true };

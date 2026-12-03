@@ -8,7 +8,7 @@ window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
 What the work must do, as numbered requirements with how each is shown to
-be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-92).
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-94).
 
 ## The short version
 
@@ -533,6 +533,10 @@ for what it lacked.
     epoxy only holds it there.
   - The bar is held to its marker plate at one point and rests free at
     the other, so the plate cannot strain it.
+  - Matt white ceramic reference spheres are the first choice of ball. Their
+    reflections are the worry: a glint, light sinking in, light bouncing off
+    what is near. What is done about each, and whether the balls go on the
+    rod's ends, is in the bar's notes.
   Then its lengths are given by the first of the three ways, with the
   app's Measure page until Y86 is built.
 - **Y9 · The lists checked against the programs · Engineer · S · P2.** Revo
@@ -605,6 +609,12 @@ Needs nothing from phase 0 but Y5, and can start beside it.
   - **The report says what the check can prove.** With a bar valued by
     the scanner: "unchanged since" and "as good as Revo Scan". Only with
     a certified length behind it: "within the stated accuracy".
+  - **Reflections kept out of the ball fit.** The belt of points next to a
+    ball's shaft or post and the plate is left out; points that do not belong
+    are thrown out and counted; each ball's diameter and roundness are
+    reported, against its certificate where it has one. A ball that reads
+    small, or out of round, by more than the scanner's stated error is named,
+    and the check does not count it.
 - **Y87 · Accuracy trimmed · Engineer · M · P1.** From a check's scan, a
   correction of length per axis and over the volume, kept per scanner
   with its date, temperature and the object used, applied to that
@@ -1315,3 +1325,8 @@ happens.
 - Others' SDKs, for comparison:
   [Artec Scanning SDK](https://docs.artec3d.com/sdk/2.0),
   [Scantech](https://www.3d-scantech.com/faqs/)
+- Reference balls and their reflections, read 2 December:
+  [ZEISS, ceramic reference sphere on an M6 shaft](https://shop.metrology.zeiss.com/reference-sphere-dk-25-zid600332-8445-000),
+  [Hexagon, matt white ceramic spheres, one sold for laser scanners](https://shop.hexagonmi.com/emea/en_AT/EUR/c/cmm-artefacts),
+  [laser range measurement of marble: light sinking in shifts the reading](https://www.prip.tuwien.ac.at/legacy/oldwww.prip.tuwien.ac.at/cvch07/download/download/lectures/An%20Assessment%20of%20Laser%20Range%20Measurement%20of%20Marble/index.pdf).
+  No figure was found for ceramic balls under a blue laser.

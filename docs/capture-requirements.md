@@ -125,6 +125,7 @@ You, 2 Dec: "have a way to calibrate accuracy".
 | REQ-52 | Keep its calibrations on this computer per scanner, never write one into the scanner, and let an earlier one be gone back to | Must | Revo Scan works unchanged after a calibration here | Y38 |
 | REQ-53 | Take temperature into account: the scanner's against its calibration temperature, with a warning past ±2 °C; the part's own, brought back to 20 °C on reports | Should | A steel part measured warm reads as at 20 °C | Y88 |
 | REQ-54 | Time the warm-up and remind when a calibration is old | Must | The reminders appear | Y27 |
+| REQ-94 | Keep reflections out of a reference ball's fit: leave out the points next to its shaft and the plate, throw out and count the points that do not belong, report each ball's diameter and roundness against its certificate, and not count a ball that reads wrong by more than the scanner's stated error | Must | A scan of the bar with false points put in under a ball: the centre does not move, the ball is named | Y86 |
 
 ## 7 · The reference objects
 
@@ -136,8 +137,8 @@ are the values it must meet.
 | Id | The calibration bar must | Value | Why |
 |---|---|---|---|
 | REQ-55 | Have three balls in a line | Centres 100, 400 and 500 mm apart, each within ±1 mm | A short, a middle and a long length; the true values are measured afterwards |
-| REQ-56 | Use precision balls | Ø25.4 mm, grade 25 or better: round within 0.001 mm | The centre is found from the surface; an out-of-round ball moves it |
-| REQ-57 | Have balls the laser reads cleanly | Matt and opaque: ceramic, bead-blasted stainless steel, or an even coat of scanning spray. Not plastic, not printed | Blue laser light sinks into plastic and glances off polish |
+| REQ-56 | Use precision balls | Ø25 or 25.4 mm, round within 0.003 mm: a reference sphere with its certificate, or a bearing ball of grade 25 or better | The centre is found from the surface; an out-of-round ball moves it |
+| REQ-57 | Have balls the laser reads cleanly | Matt all over: matt white ceramic reference spheres first, or bead-blasted stainless steel, or an even coat of scanning spray. Not polished ceramic, not plastic, not printed | Gloss gives a glint and gaps; blue laser light sinks into plastic |
 | REQ-58 | Leave each ball in view | At least 90 % of its surface clear of the post (94 % as drawn), centre at least 40 mm above the bar | A ball fitted from a small cap is poorly known |
 | REQ-59 | Seat each ball on metal | On the edge of a Ø12 bore, touching all round; epoxy holds, it does not place | Glue creeps as it ages |
 | REQ-60 | Hardly change with warmth | Carbon-fibre tube, your choice of 2 December: at most 0.001 mm per degree over 500 mm, so its temperature need not be read at a check | The whole allowance at 500 mm is 0.035 mm |
@@ -148,6 +149,7 @@ are the values it must meet.
 | REQ-65 | Be stable before it is valued | A week after bonding, in the room it is used in | Epoxy settles for days |
 | REQ-66 | Have its lengths repeat | Five scans within 0.005 mm of each other | More means something moves |
 | REQ-67 | Carry a name, and an arrow from A to C | Engraved or scribed | So its values are never given to another bar |
+| REQ-93 | Have nothing glossy near a ball | Tube, shafts or posts, and plate matt; each ball at least 40 mm clear of everything but its own shaft or post | Laser light bounced off a neighbour puts false points on the ball. Your worry of 2 December |
 
 **How well its lengths must be known, for what claim** (REQ-45):
 

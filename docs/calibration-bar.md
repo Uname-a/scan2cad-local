@@ -35,11 +35,69 @@ carbon fibre, by your choice of that day.
   true values are measured once the bar is finished; they are what the
   app is given.
 
+## Ceramic balls, and reflections
+
+Added 2 December, on your question whether calibrated ceramic balls on the
+ends of a carbon-fibre rod would work best, and your worry about their
+reflections.
+
+**Yes, if they are the matt kind.** Matt white ceramic balls on a carbon-fibre
+body are what bought test bars for optical scanners are made of. Ceramic is
+hard, does not rust and hardly grows with warmth, and a matt white surface
+sends the laser back evenly from every side. They are sold as reference
+spheres, 25 mm among the sizes, on a threaded shaft, with a certificate of
+diameter and roundness. Hexagon sells matt white ones for laser scanners;
+ZEISS's are made for touch probes, so ask about the finish before buying any.
+
+**Not ceramic bearing balls.** Those are polished to a mirror: the laser comes
+back as one bright glint and is lost everywhere else. The dark ones (silicon
+nitride) are the worst of all.
+
+**A certificate for the balls is not one for the bar.** It gives each ball's
+diameter and roundness, so the app can check the size it reads for a ball
+against a true value. The distance between the centres is still unknown until
+it is given in one of the three ways below.
+
+**The worries, and what is done about each.** How much each matters on this
+scanner is not known until it is tried. The tell is what the app reads for
+each ball: its diameter against the certificate, and how round it comes out.
+
+| Worry | What it does | Kept out by |
+|---|---|---|
+| A glint, from any gloss on the ball | The laser line mirrors off one spot: a burnt-out patch, false points round it, gaps beside it | A matt finish and no other. A ball that still glints gets a thin even coat of scanning spray. Exposure set on the ball, not on the plate |
+| Light sinking in: white ceramic lets a little light through | The line glows just under the surface, so the ball reads a little small. Seen from all round, the centre hardly moves; seen from one side only, it can | Blue light sinks in less than red. Scan each ball from all round. If its diameter reads small against the certificate by more than the scanner's stated error, spray it |
+| Light bouncing between the ball and what is near it: the rod's end, the shaft or post, the plate | A second, fainter line on the underside of the ball or on the plate below it; false points that pull the fit | Nothing glossy near a ball. A carbon-fibre tube is glossy as bought: sand it matt or paint it matt black. Shaft, post and plate matt too. Each ball at least 40 mm clear of everything but its own shaft |
+| A white ball beside a black rod | An exposure right for the ball leaves the rod dark; one right for the rod burns out the ball | Expose for the ball. The rod need not be seen: the markers are on the plate |
+| Marker dots close by | A dot is far brighter than the ball and flares | None within 15 mm of a ball, as before |
+
+The app's side of it is in the plan (Y86): the fit of each ball leaves out the
+belt of points next to its shaft and the plate, throws out points that do not
+belong and counts them, and reports each ball's diameter and roundness. A ball
+that reads wrong is named, and the check does not count it.
+
+**On the ends of the rod, or on posts as drawn?** Not decided; the drawing
+still shows posts.
+
+| | Balls on the ends | Balls on posts, as drawn |
+|---|---|---|
+| Making | Easier: no lathe. An insert with a thread is bonded into each end of a round tube and the ball's shaft screws in, shoulder to shoulder, with thread lock | Three posts to turn |
+| What is seen of each ball | Nearly all of it | 94 % |
+| Lengths from one bar | One | Three |
+| Reflections | The rod's end is straight behind the ball: a thin matt shaft of 20 mm or more between them | The post and the tube are below the ball: the same care |
+| Knocks | The balls stick out at the ends | The balls stand above the bar |
+| Warmth | Two short steel shafts in line add about 0.001 mm per degree | The same order |
+
+What I would make: balls A and C on the ends of a round carbon-fibre tube, 500
+mm between centres, and ball B on a short post or a collar 100 mm from A. That
+keeps the three lengths, which is what tells a wrong scale from an error that
+piles up along a scan. A ball on a shaft needs no bored seat; its post gets a
+thread and a flat shoulder.
+
 ## Parts
 
 | | Part | Notes |
 |---|---|---|
-| 3 | Ball, Ø25.4 mm (1 inch), grade 25 or better | Stainless (440C) or chrome steel bearing balls: round to under 0.001 mm and cheap. Matt ceramic reference balls are better and dearer. Not plastic, not printed: laser light sinks into them |
+| 3 | Ball, Ø25 or 25.4 mm | First choice: matt white ceramic reference spheres on a threaded shaft, with a certificate (see above). Or stainless (440C) or chrome steel bearing balls, grade 25 or better: round to under 0.001 mm and cheap, made matt as in step 1. Not polished ceramic bearing balls, not plastic, not printed |
 | 1 | Carbon-fibre square tube, 25 × 25 mm, wall 2 mm, 560 mm long | Pultruded, the fibres running lengthwise. A round tube of 25 to 30 mm works if the posts are given a saddle. Not a woven, roll-wrapped tube: it grows more with warmth |
 | 3 | Post, stainless steel or anodised aluminium, from Ø25 round bar, 30 long | Turned: see the seat below. Bare aluminium touching carbon fibre corrodes in damp air |
 | | Slow-setting structural epoxy | A 24-hour kind, not five-minute |
@@ -174,7 +232,7 @@ For each reference object, kept by name:
 |---|---|
 | Name | BAR-01 |
 | Kind | Ball bar, three balls |
-| Ball diameter | 25.4 mm |
+| Ball diameter | 25.4 mm, or each ball's own from its certificate |
 | Centre distances | A to B, B to C, A to C, in mm to 0.001 |
 | How well they are known | ± mm |
 | Known from | The scanner itself, a gauge block, or a lab |

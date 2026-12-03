@@ -354,7 +354,14 @@ None of them mentions the physical buttons or a live temperature, so the
 frame-header buttons above are new. (A MetroX repository offering patched
 copies of Revo Scan was not opened.) In Revo Scan's session above, the
 `0xb04 1` it sent every few seconds is it keeping the laser on, and
-`zx_misc`, taken for the laser's power, is unknown again.
+`zx_misc`, taken for the laser's power, is unknown again. Revo Scan sets it
+to 0 on entering full-field and to 1 on going back to a laser mode, so it
+may choose between the laser and the full-field projector.
+
+**The lights around the buttons flash the whole time the depth camera
+streams from here** (with nothing sent; seen 3 December 2026, 17:21).
+Whether they stay steady under Revo Scan, and what sets them, is not yet
+known.
 
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as

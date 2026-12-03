@@ -161,6 +161,32 @@ So the modes, the laser, the light, the buttons and the temperature all live
 in the HID messages, and **their bytes are what is missing**. Windows'
 tracing cannot give them.
 
+## The bytes, with USBPcap
+
+With your go-ahead (3 December 2026), USBPcap 1.5.4.0 was installed: the
+official release, signed by its author (Tomasz Moń, Certum, timestamped),
+SHA-256 `87a7edf9bbbcf07b5f4373d9a192a6770d2ff3add7aa1e276e82e38582ccb622`.
+It is a filter driver on the USB hubs. Its last release is from 2020; a
+kernel-memory fix was merged in 2025 but never released, and one crash on
+Windows 11 was reported in 2026. Instead of restarting the computer, only the
+scanner's root hub was restarted (`pnputil /restart-device`), which also
+dropped the mouse and keyboard receiver on it for a moment. Other hubs join
+at the next restart. To take it off: `C:\Program Files\USBPcap\Uninstall.exe`,
+then restart.
+
+- `scripts/capture-usb-pcap.ps1 -Run` (admin) finds the scanner's hub and
+  address and records **that device only**, so the keyboard and mouse on the
+  same hub are never in the file. Each packet is cut at 1,100 bytes: a whole
+  HID message and every control request fit, while the pictures stay a
+  header each (0.4 MB for 3 s of streaming).
+- `scripts/capture-usb-pcap-read.mjs` reads it as a timeline: each control
+  request named, with its bytes; each HID message with its bytes; the
+  picture streams as transfers a second.
+
+Checked on the camera start: the stream settings read as format 1, frame 1,
+an interval of 0.2 s (the "5 a second" it states) and a frame of 3,840,000
+bytes.
+
 ## What it means for the plan
 
 - Route 3 needs no driver of its own on Windows: the pictures come as UVC

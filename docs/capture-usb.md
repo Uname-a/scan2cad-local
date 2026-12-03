@@ -249,7 +249,9 @@ otherwise or switched off.
 | Bytes | Holds |
 | --- | --- |
 | 4–7 | a value different in every frame, like a check value |
-| 8–15 | zero before Revo Scan's session; after it `8b 00 00 00 1c 17 ad ac` in every frame: something its session set, not yet known |
+| 8 | most likely the last button pressed (`73` after + presses, `8b` after a session ending on −; to be confirmed per button); zero until a first press |
+| 9 | **1 while a button is held**, 0 otherwise |
+| 12–15 | the scanner's clock (ms, little-endian) at the last press or release |
 | 18 | the line set: 00 and 01 in turn in cross mode, 04 after the session |
 | 20–23 | the scanner's clock in milliseconds since it started (little-endian) |
 
@@ -278,6 +280,25 @@ listened to for 155 seconds (camera closed) while every button was pressed
 does not send its buttons on its own, streaming or not. They must be asked
 for, or switched on, and only a Revo Scan session watched with USBPcap
 while the buttons are pressed can show how.
+
+**Found: the buttons ride in the depth camera's frame header** (3 December
+2026, 17:13). Revo Scan's session under USBPcap showed why the HID watch
+saw nothing: + changed the scan mode in Revo Scan (cross, parallel, single
+line) with no HID message from the scanner and nothing on the cameras'
+status endpoints (0x81, 0x83), so the press had to come with the pictures.
+The depth camera opened here, no command sent, every frame's first and last
+3,200 bytes kept for 90 seconds while + was pressed: eight presses, each
+one setting byte 9 to 1 for the frames while held (about 0.1 to 0.4 s) and
+writing the scanner's clock at the press, and again at the release, into
+bytes 12–15. The clock there agrees with the computer's to a few ms (a
+press of 104 ms against 97 ms seen; the next one 4,250 ms later against
+4,256 ms). Byte 8 stayed `73` through all eight; the frame ends held
+nothing. So the scanner's buttons can be read by anything that streams the
+depth camera, without Revo Scan and without sending anything. Which code
+belongs to which button is still to be read, one button at a time. (The
+first such watch, at 16:54, most likely ran before the presses.) Revo Scan
+6.4.5 itself crashed (an access violation in its window library) about two
+seconds after its second mode change by +; the scanner was unharmed.
 
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as

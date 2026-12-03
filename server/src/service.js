@@ -40,7 +40,7 @@ import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
 import { Inbox, scansWaiting } from './inbox.js'
-import { makeBridge } from './capture/bridge.js'
+import { makeScannerBridge } from './capture/bridge.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
 import { listModels, runsHere, testLlm } from './llm.js'
 import { sectionSvg, sectionDxf } from './sections.js'
@@ -377,7 +377,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
   if (openInbox && settings.get().inbox.enabled) startInbox()
 
   /**
-   * A draft job from the details a dropped scan has (POST /api/jobs) or a scan taken from Revo Scan (capture/bridge.js:
+   * A draft job from the details a dropped scan has (POST /api/jobs) or a scan taken through a scanner add-on (capture/bridge.js:
    * extra, its source and what it was made with, never from a request). Throws { status: 400 } for a cleanup preset
    * that is not there.
    */
@@ -391,7 +391,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       cleanPreset = cleanPresetNamed(settings.get().cleaning?.presets, b.cleanPreset)
       if (!cleanPreset) throw Object.assign(new Error(`No cleanup preset named "${b.cleanPreset.slice(0, 60)}".`), { status: 400 })
     }
-    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, ...(extra.source === 'revo' ? { source: 'revo', capture: extra.capture ?? null } : {}) }), d?.preset)
+    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, ...(extra.source === 'scanner' ? { source: 'scanner', capture: extra.capture ?? null } : {}) }), d?.preset)
   }
 
   // The slicers on this computer (slicing.js): the desktop app's own list, else the same search where it is at hand. slicing: for tests.
@@ -415,8 +415,9 @@ export async function startService({ pageHost = null, pageName = null, port = PO
     for (const c of clients) c.write(data)
   }
   jobs.on(broadcast)
-  // Revo Scan's projects watched, read-only (CAPTURE.md Y11): new scans offered in the window.
-  const bridge = makeBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog })
+  // The scanner add-ons switched on (capture/addons.js, CAPTURE.md Y11): their programs' projects watched, read-only,
+  // new scans offered in the window.
+  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog })
   if (openInbox) bridge.apply()
   // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
   // made again after a change. A copy that fails is logged, never the part. Only on the queue's one "finished" event
@@ -550,7 +551,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       llmLocal: Boolean(PROVIDERS[llm.provider]?.local) || isLocalUrl(base),
       engine: await engineState(),
       inbox: { folder: inbox.folder, running: Boolean(inbox.timer) },
-      revo: bridge.status(),
+      scanners: bridge.status(),
       queue: jobs.queueState(),
       dataDir: DATA_DIR,
       jobsDir: JOBS_DIR,
@@ -711,7 +712,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       if (r.cert) settings.keepPrinterCert(one.id, r.cert)
       return send(res, 200, { says: r.says, state: r.state ?? null })
     }
-    if (p.startsWith('/api/revo') && (await bridge.route(req, res, url, { send, readJson }))) return
+    if (p.startsWith('/api/scanners') && (await bridge.route(req, res, url, { send, readJson }))) return
     // The scans already in an inbox folder (PLAN COST-3): asked before the inbox is switched on or moved, as each would be a run.
     if (p === '/api/inbox/waiting' && m === 'GET') {
       // ?folder=: that one; ?default: the default inbox (the folder box left empty); neither: the one set.

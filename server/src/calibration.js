@@ -450,8 +450,8 @@ export function keptCalibration(x) {
     rms: num(x.rms, 0, 10) ? x.rms : 0,
     offAxisDeg: num(x.offAxisDeg, 0, 90) ? x.offAxisDeg : null,
     readings,
-    // The Revopoint scanner it belongs to (CAPTURE.md Y13): a key made from its serial (capture/revoproject.js
-    // scannerKey), never the serial. A scan taken from Revo Scan by that scanner is corrected by it.
+    // The scanner it belongs to (CAPTURE.md Y13): a key made from its brand and serial (capture/capture.js
+    // scannerKey), never the serial. A scan taken through a scanner add-on from that scanner is corrected by it.
     scanner: typeof x.scanner === 'string' && /^[0-9a-f]{16}$/.test(x.scanner) ? x.scanner : null,
   }
 }

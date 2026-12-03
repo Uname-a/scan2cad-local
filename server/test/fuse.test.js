@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Cells, cellsToCloud, fuseFrames, fusedPly, writeFused, MIN_SPACING } from '../src/capture/fuse.js'
+import { openFrames } from '../src/capture/brands/revopoint/frames.js'
 import { readCloud } from '../src/cloud/store.js'
 import { poseOf, offPlane, depthBlob, pointsBlob, makeProject, snapshot, tempDir, removeMade } from './revoproject.js'
 
@@ -44,7 +45,7 @@ test('a plane fused from depth frames lies on the plane at the distance asked', 
   const before = snapshot(project)
   for (const spacing of [0.5, 2]) {
     const seen = []
-    const { cloud, info } = await fuseFrames(project, { spacing, workDir, onProgress: (p) => seen.push(p.done) })
+    const { cloud, info } = await fuseFrames(project, { open: openFrames, spacing, workDir, onProgress: (p) => seen.push(p.done) })
     assert.deepEqual(seen, [1, 2, 3])
     assert.equal(info.frames, 3)
     assert.equal(info.kind, 'depth')
@@ -76,7 +77,7 @@ test('a plane fused from depth frames lies on the plane at the distance asked', 
 
 test('laser frames fuse too, and two frames that disagree show it as scatter', async () => {
   const project = makeProject({ kind: 'points', frames: POSES.map((pose) => ({ pose, blob: pointsBlob(pose, 400) })), lineType: 2 })
-  const { cloud, info } = await fuseFrames(project, { spacing: MIN_SPACING, workDir: tempDir('s2c-fuse-work-') })
+  const { cloud, info } = await fuseFrames(project, { open: openFrames, spacing: MIN_SPACING, workDir: tempDir('s2c-fuse-work-') })
   assert.equal(info.kind, 'points')
   assert.equal(info.points, 1200)
   for (let i = 0; i < cloud.count; i++) assert.ok(offPlane([cloud.positions[3 * i], cloud.positions[3 * i + 1], cloud.positions[3 * i + 2]]) < 0.001)
@@ -102,7 +103,7 @@ test('laser frames fuse too, and two frames that disagree show it as scatter', a
 
 test('half-size depth is fused with a warning that its poses disagree', async () => {
   const project = makeProject({ frames: POSES.map((pose) => ({ pose, blob: depthBlob(pose, 800, 600, 11) })), lineType: 64 })
-  const { info } = await fuseFrames(project, { spacing: 1, workDir: tempDir('s2c-fuse-work-') })
+  const { info } = await fuseFrames(project, { open: openFrames, spacing: 1, workDir: tempDir('s2c-fuse-work-') })
   assert.equal(info.warnings.length, 1)
   assert.match(info.warnings[0], /800 × 600.*Y63, Y64/)
 })
@@ -110,16 +111,16 @@ test('half-size depth is fused with a warning that its poses disagree', async ()
 test('a distance out of range, one too fine for the memory, and a cancel are refused, leaving nothing behind', async () => {
   const project = makeProject({ frames: POSES.map((pose) => ({ pose, blob: depthBlob(pose, 1600, 1200, 37) })) })
   const workDir = tempDir('s2c-fuse-work-')
-  await assert.rejects(fuseFrames(project, { spacing: 0.01, workDir }), (e) => e.code === 'fuse-refused' && /0.05 to 10 mm/.test(e.message))
-  await assert.rejects(fuseFrames(project, { spacing: 0.1, workDir, maxCells: 1000 }), (e) => e.code === 'fuse-too-fine' && /larger point distance/.test(e.message))
+  await assert.rejects(fuseFrames(project, { open: openFrames, spacing: 0.01, workDir }), (e) => e.code === 'fuse-refused' && /0.05 to 10 mm/.test(e.message))
+  await assert.rejects(fuseFrames(project, { open: openFrames, spacing: 0.1, workDir, maxCells: 1000 }), (e) => e.code === 'fuse-too-fine' && /larger point distance/.test(e.message))
   const stop = new AbortController()
-  await assert.rejects(fuseFrames(project, { spacing: 1, workDir, signal: stop.signal, onProgress: () => stop.abort() }), { code: 'cancelled' })
+  await assert.rejects(fuseFrames(project, { open: openFrames, spacing: 1, workDir, signal: stop.signal, onProgress: () => stop.abort() }), { code: 'cancelled' })
   assert.deepEqual(fs.readdirSync(workDir), [])
 })
 
 test('a fused cloud is written as a cleanup cloud and a PLY, keeping frames, angle and scatter', async () => {
   const project = makeProject({ kind: 'points', frames: POSES.map((pose) => ({ pose, blob: pointsBlob(pose, 300) })), lineType: 2 })
-  const { cloud } = await fuseFrames(project, { spacing: 0.2, workDir: tempDir('s2c-fuse-work-') })
+  const { cloud } = await fuseFrames(project, { open: openFrames, spacing: 0.2, workDir: tempDir('s2c-fuse-work-') })
   const out = tempDir('s2c-fuse-out-')
   const file = path.join(out, 'fused.s2cc')
   writeFused(file, cloud, { spacing: 0.2 })

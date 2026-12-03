@@ -1,0 +1,82 @@
+# Scanner add-ons: adding a brand
+
+The app takes scans straight from a scanner maker's own program through an
+**add-on**: Revopoint (Revo Scan 6) is the first. Each brand is its own
+add-on, off until someone switches it on in Settings › Add-ons. Nearly all
+of the work is shared, so a new brand needs only a reader for its program's
+projects.
+
+## What the core gives every brand
+
+All of it is in `server/src/capture/`, and none of it names a brand:
+
+| Part | File | What it does |
+| --- | --- | --- |
+| The registry | `addons.js` | The list of brands (`BRANDS`), each checked at start by `checkBrand`. Each brand's defaults: `addons.<id>` off, `scanners.<id>` = `{ watch: true, folder: '' }`. |
+| Watching | `watch.js` | `ProjectWatch` looks at the projects folder every 3 s and reads only each project's stamp file's time. A project is read again only when its stamp changes. A new scan is offered once its file has held still for 4 s. What is there at the first look is listed but not offered. |
+| The bridge | `bridge.js` | The routes, the window's list (newest first, across every brand switched on), the take into a job (after a disk check), the calibration tie and the `scan-landed` message. |
+| The record | `capture.js` | `keptCapture`: what a job keeps of its scan, every field checked. `scannerKey(brand, serial)`: the scanner as a one-way key. `inside(dir, rel)`: refuses any path that leads out of a project. |
+| Report words | `words.js` | "Scanned with …" in the part's report and the cleanup's, in the report's language. The brand adds only its own mode name and its program's settings. |
+| Fusion | `fuse.js`, `compute.js` | The app's own fusion from saved frames, on the processor or the graphics card. Used only when the brand gives `openFrames`. |
+
+The window side is shared too:
+
+- `public/app/scanners.js` draws the list beside the drop, with "Clean it", "Model it" and "Inspect it".
+- `public/app/settings.js` draws one block per brand in Settings › Add-ons from `state.scanners`: the switch, "Show {program}'s new scans", the folder and Browse.
+- `public/calibration.js` shows a calibration tied to a scanner and offers "Forget the scanner".
+
+Routes (`bridge.js`):
+
+```
+GET  /api/scanners                          { addons: [each brand's status], scans: [the scans of the brands switched on] }
+GET  /api/scanners/<id>/preview/<project>   the project's picture (only one the watcher has read)
+POST /api/scanners/<id>/take                { project, rel, start, ...a dropped scan's details } → the job
+```
+
+While a brand is off, its routes answer 403 and the window shows nothing of it.
+
+## What a brand gives
+
+Each brand lives in `server/src/capture/brands/<id>/`. Its `index.js` exports one object as its default (the `Brand` typedef in `addons.js`):
+
+| Field | What it is |
+| --- | --- |
+| `id` | Lower-case letters, digits and dashes (`BRAND_ID`). It is the settings key, a capture's `from`, the route segment and part of the scanner key. Never change it once released. |
+| `name` | The add-on's name in Settings, marked for translation: `mark('Revopoint scanner')`. |
+| `software` | The maker's program as it names itself, not translated: `'Revo Scan'`. |
+| `about` | One line for Settings, marked for translation. |
+| `knownVersions` | The project versions it has read. Another version is still read where it can be, and marked in the window. |
+| `defaultFolder(env, platform)` | Where the program keeps its projects, or `null`. |
+| `projectStamp(dir)` | The file in a folder that changes whenever the project is saved, or `null` when the folder is not a project. |
+| `readProject(dir)` | The project (`Project` typedef), or `null`. It only reads. Each scan's `file` must come through `inside()`. |
+| `markerSize(project)` | The marker stickers' inner diameter in mm, or `null`. |
+| `companions(project, scan, purpose)` | Other files that go into the job beside the scan, as `[from, as]`. Revopoint sends its marker list, named after the scan, when the purpose is a clean. |
+| `modeWords(capture, t)` | The brand's own name for its mode, or `null`. The core already says "laser lines" or "full-field". |
+| `ownWords(capture, t)` | The program's own settings (`capture.own`) as short phrases for the report. |
+| `openFrames` *(optional)* | Opens the frames the program saved, for the app's own fusion (`fuse.js`). |
+
+`readProject` gives `settings: { mode, modeCode, halfDepth, own, globalMarkers }`:
+
+- `mode` is one of the core's `MODES` (`'laser'`, `'full-field'`) or `null`.
+- `modeCode` is the program's own number for its mode.
+- `own` holds up to 8 small numbers or short words.
+
+The core adds `from`, `software`, `version`, `kind`, `spacing`/`edge`, `markers`, `markerMm` and `calibration`. `keptCapture` keeps nothing else.
+
+## Steps
+
+1. Make `server/src/capture/brands/<id>/` with its reader(s) and an `index.js` as above.
+2. Add it to `BRANDS` in `addons.js`. Settings and the window pick it up from there.
+3. Run `node scripts/i18n-extract.mjs` (it reads all of `src/capture`), turn `public/locales/en.json` back to CRLF, and translate the new texts into every language.
+4. Test it the way `server/test/revo.test.js` tests the made-up "Acme" brand. Use made-up projects, never a person's own.
+5. Try it in the window on a copy of real projects: the add-on off at first, then on, then a scan taken, with the program's projects unchanged after.
+
+## Rules every brand keeps
+
+- **Off by default.** Nothing of a brand is watched, listed or served until its add-on is switched on. Anything new it brings to the window goes behind the same switch.
+- **Read-only.** A maker's projects folder is never written to, moved or locked. The take copies files into the job.
+- **The serial is a key only.** A scanner's serial goes through `scannerKey(id, serial)` and nowhere else. It is never kept, logged, shown or sent to the window.
+- **Paths stay inside.** Any file a project names comes through `inside()`.
+- **The maker's own program is left alone.** Read only what it writes to disk. Never load, ship or take apart its files.
+- **Texts marked.** Anything shown in the window or a report is marked for translation, except the program's own name.
+- **Moves with the computer, not the settings file.** `addons` and `scanners` stay on the computer they were set on (`settingsio.js`).

@@ -63,8 +63,8 @@ export function analyseDots(jobDir, { sizes, find } = {}) {
  * the steps one click adds }.
  */
 /**
- * What the scan was made with, where it was taken from Revo Scan (the job's capture, CAPTURE.md Y13): its point
- * distance and its marker stickers' size. null otherwise.
+ * What the scan was made with, where it was taken through a scanner add-on (the job's capture, capture/capture.js,
+ * CAPTURE.md Y13): its point distance and its marker stickers' size. null otherwise.
  */
 function captureOf(jobDir) {
   try {
@@ -103,16 +103,16 @@ export function checkCloud(jobDir) {
     onPart[i] = 1
     partCount++
   }
-  // The stickers' size Revo Scan's marker list records, where there is one: looked for at that size alone.
+  // The stickers' size the scanner program's marker list records, where there is one: looked for at that size alone.
   const capture = captureOf(jobDir)
   const sizes = capture?.markerMm ? { sizes: [capture.markerMm] } : {}
   const dots = partCount > 100 ? findDots(pick(c, { mask: onPart }), sizes).dots : findDots(c, { ctx, ...sizes }).dots
   const raw = doubled > 0.01 || uneven > 1.2
   const words = []
   const steps = []
-  // The point distance Revo Scan fused it at, said where the points read otherwise (thinned or filled since).
+  // The point distance its program fused it at, said where the points read otherwise (thinned or filled since).
   const stated = capture?.spacing
-  if (stated && (spacing > 1.5 * stated || spacing < stated / 1.5)) words.push(`fused by Revo Scan at ${stated} mm, its points now about ${+spacing.toPrecision(2)} mm apart`)
+  if (stated && (spacing > 1.5 * stated || spacing < stated / 1.5)) words.push(`fused by ${capture.software || 'its scanner program'} at ${stated} mm, its points now about ${+spacing.toPrecision(2)} mm apart`)
   if (pieces.base) {
     words.push('a base the part stood on')
     steps.push({ op: 'base', params: {} })

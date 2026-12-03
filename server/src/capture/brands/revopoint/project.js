@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The Revopoint add-on's reader (brands/revopoint, docs/scanner-addons.md).
 // Revo Scan 6's projects, read (CAPTURE.md Y11, the bridge): each project is a
 // folder in Revo Scan's Projects folder holding <name>.revox (plain JSON),
 // its fused clouds in pointclouds/, its meshes in meshs/, preview.png and,
@@ -10,10 +11,13 @@
 // another version is still read where its fields are plainly there, and marked
 // as not known (Y17 says so in the window).
 
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { readMarkerFile } from '../cloud/markerfile.js'
+import { readMarkerFile } from '../../../cloud/markerfile.js'
+import { code, inside, scannerKey } from '../../capture.js'
+
+/** The add-on's id, shared by everything of it (settings, captures, routes, the scanner's key). */
+export const ID = 'revopoint'
 
 /** The .revox versions seen and read; another is read where it can be, and marked. */
 export const KNOWN_VERSIONS = ['6.0', '6.1']
@@ -24,18 +28,6 @@ export const KNOWN_VERSIONS = ['6.0', '6.1']
  * each number is waits on Y5, with the scanner.
  */
 const LINE_KIND = { 2: 'laser', 4: 'laser', 6: 'laser', 7: 'laser', 512: 'laser', 1024: 'laser', 16: 'full-field', 64: 'full-field', 4096: 'full-field', 16384: 'full-field' }
-
-/**
- * The scanner a project was made with, as a key that cannot be turned back into its serial: the serial itself is
- * never kept, logged or shown by this app (CAPTURE.md Y13). null where the project names none.
- */
-export function scannerKey(serial) {
-  const sn = typeof serial === 'string' ? serial.trim() : ''
-  return sn ? crypto.createHash('sha256').update(`revopoint-scanner:${sn}`).digest('hex').slice(0, 16) : null
-}
-
-/** A small whole number Revo Scan wrote, or null. */
-const code = (v) => (Number.isInteger(v) && v >= 0 && v < 1e6 ? v : null)
 
 /**
  * The marker size a project's marker list records (marker_framework.mkf): the median of the radius each marker
@@ -63,14 +55,6 @@ export function markerSizeIn(file) {
 export function defaultProjectsFolder(env = process.env, platform = process.platform) {
   if (platform !== 'win32' || !env.APPDATA) return null
   return path.join(env.APPDATA, 'Revopoint', 'RevoScan6', 'Projects')
-}
-
-/** rel taken inside dir, or null where it would lead out of it (an absolute path, a "..") or is not text. */
-export function inside(dir, rel) {
-  if (typeof rel !== 'string' || !rel || path.isAbsolute(rel) || /^[a-zA-Z]:/.test(rel)) return null
-  const base = path.resolve(dir)
-  const full = path.resolve(base, rel)
-  return full.startsWith(base + path.sep) ? full : null
 }
 
 /** The point distance a Revo Scan name carries, "Fused 1119_1 (0.30mm)" → 0.3, else null. */
@@ -165,13 +149,12 @@ export function readProject(dir) {
     // are not yet known, and the scanner only as a key.
     settings: {
       mode: LINE_KIND[code(j.scan?.used_line_type)] ?? null,
-      lineType: code(j.scan?.used_line_type),
+      modeCode: code(j.scan?.used_line_type),
       halfDepth: code(j.scan?.depth_width) === 800,
-      accuracy: code(j.param_template?.scanAccuracy),
-      surface: code(j.scan?.surface_type ?? j.param_template?.surfaceType),
+      own: { accuracy: code(j.param_template?.scanAccuracy), surface: code(j.scan?.surface_type ?? j.param_template?.surfaceType) },
       globalMarkers: j.is_global_marker_based_scan === true,
     },
-    scanner: scannerKey(j.scan?.scanner_sn),
+    scanner: scannerKey(ID, j.scan?.scanner_sn),
     scans,
   }
 }
@@ -196,32 +179,3 @@ export function listProjects(folder) {
   return { projects, unreadable }
 }
 
-const MODES = ['laser', 'full-field']
-const mm = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null)
-
-/**
- * What a job keeps of the scan it was taken from (CAPTURE.md Y13), every field checked: { from: 'revo', version, kind,
- * spacing (a cloud's point distance, mm), edge (a mesh's edge length, mm), mode, lineType, halfDepth, accuracy,
- * surface (Revo Scan's own numbers), markers, globalMarkers, markerMm (the stickers' inner diameter), calibration
- * (how the scanner's calibration was chosen: 'kept' for the scanner, 'learnt', 'another' scanner's, left out) }.
- * Never the scanner's serial. null for anything else.
- */
-export function keptCapture(c) {
-  if (c === null || typeof c !== 'object' || c.from !== 'revo') return null
-  return {
-    from: 'revo',
-    version: typeof c.version === 'string' && /^[\w.-]{1,12}$/.test(c.version) ? c.version : null,
-    kind: c.kind === 'mesh' ? 'mesh' : 'cloud',
-    spacing: mm(c.spacing, 0.005, 20),
-    edge: mm(c.edge, 0.005, 20),
-    mode: MODES.includes(c.mode) ? c.mode : null,
-    lineType: code(c.lineType),
-    halfDepth: c.halfDepth === true,
-    accuracy: code(c.accuracy),
-    surface: code(c.surface),
-    markers: c.markers === true,
-    globalMarkers: c.globalMarkers === true,
-    markerMm: mm(c.markerMm, 1, 10),
-    calibration: ['kept', 'learnt', 'another'].includes(c.calibration) ? c.calibration : null,
-  }
-}

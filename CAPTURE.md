@@ -656,12 +656,28 @@ the window, and the bridge's routes refuse. It is not carried by a settings
 file taken to another computer. Everything of this plan that reaches the
 window goes behind the same switch.
 
+**Other brands later** (your word of 3 December: "prepare for possibly other
+brands of scanners to have their own addons that share as much as the core
+logic as possible"). The capture code is split into a core that names no
+brand and one folder per brand. The core does the watching, the window's
+list, the take into a job, the record a job keeps, the scanner's own
+calibration, the report's words and fusion. Revopoint lives in
+`server/src/capture/brands/revopoint/`: its project reader, its frame
+reader, and an `index.js` that tells the core what it needs. Settings ›
+Add-ons draws one block for each brand the core has. A brand's settings are
+`addons.<id>` and `scanners.<id>`, its routes `/api/scanners/<id>/…`. A
+scanner's key includes the brand, so two makers' scanners never meet.
+`docs/scanner-addons.md` says how to add a brand and the rules each keeps,
+and `server/test/revo.test.js` runs a made-up second brand through the same
+core.
+
 - **Y11 · Revo Scan's projects watched · Both · M · P1 · done 3 December.** The projects
   folder (found by itself, changeable in Settings) is watched. A newly
   fused cloud or mesh is offered in the window with its picture, name,
   point count and point distance: "Clean it", "Model it", "Inspect it".
   Read-only, always; a project is never written to.
-  - **Built** in `server/src/capture/`: `revoproject.js` reads a project's
+  - **Built** in `server/src/capture/`: `revoproject.js` (now
+    `brands/revopoint/project.js`) reads a project's
     `.revox` (its clouds and meshes, newest first, the point distance from
     the name or the project's settings, the picture, the marker file), and
     refuses any file path that leads out of the project. `watch.js` looks
@@ -669,7 +685,8 @@ window goes behind the same switch.
     there at the first look is listed but not new, and a scan added later is
     offered once its file has held still for 4 seconds. `bridge.js` gives
     the window `GET /api/revo`, the project's picture, and
-    `POST /api/revo/take`, which copies the scan (and, to clean it, the
+    `POST /api/revo/take` (now `/api/scanners` and
+    `/api/scanners/revopoint/…`), which copies the scan (and, to clean it, the
     marker file) into a new job, after checking the disk.
   - **In the window**: "From Revo Scan" under the drop, three scans at
     first, twelve with "Show all", a new one marked and said. "Inspect it"

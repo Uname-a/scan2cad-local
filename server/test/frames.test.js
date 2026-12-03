@@ -9,7 +9,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { openFrames, readCamera, decodeDepth, decodePoints, placePoints } from '../src/capture/frames.js'
+import { openFrames, readCamera, decodeDepth, decodePoints, placePoints } from '../src/capture/brands/revopoint/frames.js'
 import { CAM, CAM_FULL, poseOf, offPlane, depthBlob, pointsBlob, makeProject, snapshot, tempDir, removeMade } from './revoproject.js'
 
 after(removeMade)

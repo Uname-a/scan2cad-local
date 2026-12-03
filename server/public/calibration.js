@@ -31,7 +31,7 @@ export function initCalibration(shared) {
   $('#cal-use').onchange = () => use($('#cal-use').value).catch(fail)
   $('#cal-list').onchange = (e) => e.target.matches('select') && change(e.target.dataset.id, e.target.value).catch(fail)
   $('#cal-list').onclick = (e) => {
-    // A calibration kept for a Revopoint scanner (CAPTURE.md Y13): the scanner forgotten, the calibration kept.
+    // A calibration kept for one scanner through its add-on (CAPTURE.md Y13): the scanner forgotten, the calibration kept.
     const loose = e.target.closest('button[data-forget]')?.dataset.forget
     if (loose) return forgetScanner(loose).catch(fail)
     const id = e.target.closest('button[data-id]')?.dataset.id
@@ -64,7 +64,7 @@ export function renderCalibrations() {
   $('#cal-use').innerHTML = options('')
   $('#cal-use').value = def
   $('#cal-list').innerHTML = list
-    .map((c) => `<li><b>${esc(c.name)}</b> · ${esc(c.created.slice(0, 10))} <span class="dim">${esc(factors(c))}</span>${c.scanner ? ` <span class="dim">· ${esc(t('for one Revopoint scanner'))}</span> <button type="button" class="link" data-forget="${esc(c.id)}">${esc(t('Forget the scanner'))}</button>` : ''} ${c.canAxes ? `<select data-id="${esc(c.id)}" aria-label="${esc(t('Apply'))}">${applyOptions(c)}</select>` : ''} <button type="button" class="link danger" data-id="${esc(c.id)}">${esc(t('Remove'))}</button></li>`)
+    .map((c) => `<li><b>${esc(c.name)}</b> · ${esc(c.created.slice(0, 10))} <span class="dim">${esc(factors(c))}</span>${c.scanner ? ` <span class="dim">· ${esc(t('for one scanner'))}</span> <button type="button" class="link" data-forget="${esc(c.id)}">${esc(t('Forget the scanner'))}</button>` : ''} ${c.canAxes ? `<select data-id="${esc(c.id)}" aria-label="${esc(t('Apply'))}">${applyOptions(c)}</select>` : ''} <button type="button" class="link danger" data-id="${esc(c.id)}">${esc(t('Remove'))}</button></li>`)
     .join('')
 }
 

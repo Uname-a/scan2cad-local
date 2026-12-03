@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// The bridge to Revo Scan (CAPTURE.md Y11): its projects read (paths that lead
-// out refused), watched (a new scan offered only once its file holds still),
-// and a scan taken into a job by the service, the project left as it was. The
-// Revopoint add-on off until switched on; what a scan was made with carried
-// into the job and the reports, and its scanner's calibration (Y13).
+// The Revopoint scanner add-on (CAPTURE.md Y11, Y13): Revo Scan's projects read
+// (paths that lead out refused), watched (a new scan offered only once its file
+// holds still), and a scan taken into a job by the service, the project left as
+// it was. The add-on off until switched on; what a scan was made with carried
+// into the job and the reports, and its scanner's calibration. And the core
+// every brand shares (capture/addons.js): a brand checked at start, and a
+// made-up second brand served by it with no Revopoint code.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -23,8 +25,12 @@ Object.assign(process.env, {
   APPDATA: path.join(root, 'appdata'),
 })
 
-const { defaultProjectsFolder, inside, keptCapture, listProjects, markerSizeIn, readProject, scannerKey, spacingInName } = await import('../src/capture/revoproject.js')
-const { RevoWatch } = await import('../src/capture/watch.js')
+const { defaultProjectsFolder, listProjects, markerSizeIn, readProject, spacingInName } = await import('../src/capture/brands/revopoint/project.js')
+const { inside, keptCapture, scannerKey } = await import('../src/capture/capture.js')
+const { BRANDS, brandOf, checkBrand } = await import('../src/capture/addons.js')
+const { makeScannerBridge } = await import('../src/capture/bridge.js')
+const { ProjectWatch } = await import('../src/capture/watch.js')
+const revopoint = brandOf('revopoint')
 const { captureWords } = await import('../src/capture/words.js')
 const { writeMarkerFile } = await import('../src/cloud/markerfile.js')
 
@@ -132,7 +138,7 @@ test('watched: what is there is listed, not new; a scan added is offered once it
   const clouds = [{ file: 'pointclouds/a.ply', name: 'First' }]
   const dir = project(folder, 'p1', { clouds, at })
   const landed = []
-  const w = new RevoWatch({ folder, onScan: (s) => landed.push(s), stableMs: 4000 })
+  const w = new ProjectWatch({ brand: revopoint, folder, onScan: (s) => landed.push(s), stableMs: 4000 })
   let t = 1_000_000
   assert.deepEqual(w.look(t), [])
   assert.equal(w.found, true)
@@ -185,23 +191,30 @@ test('what a scan was made with: read, kept on a job without the serial, and sai
   const folder = tempDir('s2c-revo-c-')
   const dir = project(folder, 'p', { clouds: [{ file: 'pointclouds/a.ply', name: 'Fused (0.30mm)' }], markers: true, sn: 'SN-TEST-0001', lineType: 2 })
   const p = readProject(dir)
-  assert.deepEqual(p.settings, { mode: 'laser', lineType: 2, halfDepth: false, accuracy: 1, surface: 2, globalMarkers: false })
-  assert.equal(p.scanner, scannerKey('SN-TEST-0001'))
+  assert.deepEqual(p.settings, { mode: 'laser', modeCode: 2, halfDepth: false, own: { accuracy: 1, surface: 2 }, globalMarkers: false })
+  assert.equal(p.scanner, scannerKey('revopoint', 'SN-TEST-0001'))
   assert.match(p.scanner, /^[0-9a-f]{16}$/)
-  assert.notEqual(scannerKey('SN-TEST-0002'), p.scanner)
-  assert.equal(scannerKey(''), null)
+  assert.notEqual(scannerKey('revopoint', 'SN-TEST-0002'), p.scanner)
+  assert.notEqual(scannerKey('acme', 'SN-TEST-0001'), p.scanner, "another maker's scanner of the same serial is another")
+  assert.equal(scannerKey('revopoint', ''), null)
+  assert.equal(scannerKey('Not An Id', 'SN-TEST-0001'), null)
   assert.equal(JSON.stringify(p).includes('SN-TEST-0001'), false, 'the serial is not kept')
   assert.equal(markerSizeIn(p.markers), 6)
   assert.equal(markerSizeIn(path.join(dir, 'preview.png')), null)
 
-  const c = keptCapture({ from: 'revo', version: '6.1', kind: 'cloud', spacing: 0.3, ...p.settings, markers: true, markerMm: 6, calibration: 'learnt', serial: 'SN-TEST-0001', extra: 1 })
-  assert.deepEqual(Object.keys(c).sort(), ['accuracy', 'calibration', 'edge', 'from', 'globalMarkers', 'halfDepth', 'kind', 'lineType', 'markerMm', 'markers', 'mode', 'spacing', 'surface', 'version'])
-  assert.equal(keptCapture({ from: 'elsewhere' }), null)
-  assert.equal(keptCapture({ from: 'revo', mode: 'x', spacing: -1, version: '../..' }).mode, null)
+  const c = keptCapture({ from: 'revopoint', software: 'Revo Scan', version: '6.1', kind: 'cloud', spacing: 0.3, ...p.settings, markers: true, markerMm: 6, calibration: 'learnt', serial: 'SN-TEST-0001', extra: 1 })
+  assert.deepEqual(Object.keys(c).sort(), ['calibration', 'edge', 'from', 'globalMarkers', 'halfDepth', 'kind', 'markerMm', 'markers', 'mode', 'modeCode', 'own', 'software', 'spacing', 'version'])
+  assert.deepEqual(c.own, { accuracy: 1, surface: 2 })
+  assert.equal(keptCapture({ from: 'Not An Id' }), null)
+  assert.equal(keptCapture(null), null)
+  const odd = keptCapture({ from: 'revopoint', mode: 'x', spacing: -1, version: '../..', software: '<b>x</b>', own: { a: 'fine', b: { deep: 1 }, '../c': 1, d: -1, e: 'x'.repeat(40) } })
+  assert.deepEqual([odd.mode, odd.spacing, odd.version, odd.software, odd.own], [null, null, null, null, { a: 'fine' }])
 
   const en = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k]))
   assert.equal(captureWords(c, en), "Revo Scan 6.1; laser lines (line type 2); on markers of 6 mm; fused at 0.3 mm; Revo Scan's own settings: accuracy 1, surface 2; the calibration chosen kept for its scanner from now on")
   assert.equal(captureWords(null, en), null)
+  // A capture of an older job, or one with less in it: what there is, said.
+  assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'mesh', edge: 0.5 }), en), 'Revo Scan; meshed at 0.5 mm')
 })
 
 test('the add-on: off by default, nothing shown or taken; on, scans taken with their settings and their scanner\'s calibration', async () => {
@@ -223,43 +236,49 @@ test('the add-on: off by default, nothing shown or taken; on, scans taken with t
   assert.equal((await call('POST', '/api/queue', { paused: true })).status, 200)
 
   // Off until switched on: nothing watched, listed, shown or taken.
-  let r = await call('GET', '/api/revo')
-  assert.equal(r.body.enabled, false)
-  assert.equal(r.body.watching, false)
+  let r = await call('GET', '/api/scanners')
+  assert.deepEqual(
+    r.body.addons.map((a) => [a.id, a.software, a.enabled, a.watching]),
+    [['revopoint', 'Revo Scan', false, false]],
+  )
   assert.deepEqual(r.body.scans, [])
-  assert.equal((await call('GET', '/api/state')).body.revo.enabled, false)
-  assert.equal((await call('GET', '/api/revo/preview/20261203120000')).status, 403)
-  r = await call('POST', '/api/revo/take', { project: '20261203120000', rel: 'pointclouds/f.ply', purpose: 'clean' })
+  const state = (await call('GET', '/api/state')).body
+  assert.equal(state.scanners[0].enabled, false)
+  assert.deepEqual(state.settings.addons, { revopoint: false })
+  assert.deepEqual(state.settings.scanners, { revopoint: { watch: true, folder: '' } })
+  assert.equal((await call('GET', '/api/scanners/revopoint/preview/20261203120000')).status, 403)
+  r = await call('POST', '/api/scanners/revopoint/take', { project: '20261203120000', rel: 'pointclouds/f.ply', purpose: 'clean' })
   assert.equal(r.status, 403)
-  assert.match(r.body.error, /Settings › Add-ons/)
-  assert.equal((await call('GET', '/api/state')).body.settings.addons.revopoint, false)
+  assert.match(r.body.error, /Revopoint scanner add-on is off.*Settings › Add-ons/)
+  assert.equal((await call('GET', '/api/scanners/nobody/preview/x')).status, 404)
 
   // Switched on, with a calibration new scans take and Fine detail last used with it.
   const cal = { id: 'cal-0a0b0c0d0e', name: 'Metro', created: '2026-12-01T00:00:00.000Z', uniform: { factor: 1.001, u: 0.01 } }
   r = await call('POST', '/api/settings', { addons: { revopoint: true }, calibration: { use: cal.id, list: [cal] }, cleaning: { lastFor: [{ scanner: 'Metro', preset: 'fine' }] } })
   assert.equal(r.status, 200)
-  r = await call('GET', '/api/revo')
-  assert.equal(r.body.enabled, true)
-  assert.equal(r.body.watching, true)
-  assert.equal(r.body.found, true)
+  r = await call('GET', '/api/scanners')
   assert.deepEqual(
-    r.body.scans.filter((s) => s.project.name === 'Cap').map((s) => [s.kind, s.rel, s.count]),
+    r.body.addons.map((a) => [a.enabled, a.watching, a.found]),
+    [[true, true, true]],
+  )
+  assert.deepEqual(
+    r.body.scans.filter((s) => s.project.name === 'Cap').map((s) => [s.addon, s.software, s.kind, s.rel, s.count]),
     [
-      ['cloud', 'pointclouds/f.ply', 11],
-      ['mesh', 'meshs/m.ply', 3],
+      ['revopoint', 'Revo Scan', 'cloud', 'pointclouds/f.ply', 11],
+      ['revopoint', 'Revo Scan', 'mesh', 'meshs/m.ply', 3],
     ],
   )
   assert.equal(JSON.stringify(r.body).includes(dir), false, 'no paths sent to the window')
   assert.equal(JSON.stringify(r.body).includes('SN-TEST'), false, 'no serial sent to the window')
-  r = await call('GET', '/api/revo/preview/20261203120000')
+  r = await call('GET', '/api/scanners/revopoint/preview/20261203120000')
   assert.equal(r.status, 200)
   assert.equal(r.body, 'not really a png')
-  assert.equal((await call('GET', '/api/revo/preview/..')).status, 404)
-  assert.equal((await call('GET', '/api/revo/preview/nope')).status, 404)
+  assert.equal((await call('GET', '/api/scanners/revopoint/preview/..')).status, 404)
+  assert.equal((await call('GET', '/api/scanners/revopoint/preview/nope')).status, 404)
 
   // Taken to clean: the cloud, and the marker list under the scan's own name; what it was made with kept; the
   // calibration new scans take kept for its scanner, and its last preset played.
-  r = await call('POST', '/api/revo/take', { project: '20261203120000', rel: 'pointclouds/f.ply', purpose: 'clean', start: false })
+  r = await call('POST', '/api/scanners/revopoint/take', { project: '20261203120000', rel: 'pointclouds/f.ply', purpose: 'clean', start: false })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   assert.equal(r.body.name, 'Cap · Fused (0.30mm)')
   const jobDir = path.join(root, 'jobs', r.body.id)
@@ -267,18 +286,18 @@ test('the add-on: off by default, nothing shown or taken; on, scans taken with t
   const jobText = fs.readFileSync(path.join(jobDir, 'job.json'), 'utf8')
   assert.equal(jobText.includes('SN-TEST'), false, 'no serial in the job')
   let job = JSON.parse(jobText)
-  assert.equal(job.source, 'revo')
+  assert.equal(job.source, 'scanner')
   assert.equal(job.calibration, cal.id)
   assert.equal(job.cleanPreset?.id, 'fine')
   assert.deepEqual(
-    { mode: job.capture.mode, lineType: job.capture.lineType, spacing: job.capture.spacing, markers: job.capture.markers, markerMm: job.capture.markerMm, accuracy: job.capture.accuracy, surface: job.capture.surface, calibration: job.capture.calibration },
-    { mode: 'laser', lineType: 2, spacing: 0.3, markers: true, markerMm: 6, accuracy: 1, surface: 2, calibration: 'learnt' },
+    { from: job.capture.from, software: job.capture.software, mode: job.capture.mode, modeCode: job.capture.modeCode, spacing: job.capture.spacing, markers: job.capture.markers, markerMm: job.capture.markerMm, own: job.capture.own, calibration: job.capture.calibration },
+    { from: 'revopoint', software: 'Revo Scan', mode: 'laser', modeCode: 2, spacing: 0.3, markers: true, markerMm: 6, own: { accuracy: 1, surface: 2 }, calibration: 'learnt' },
   )
   let kept = (await call('GET', '/api/state')).body.settings.calibration.list
-  assert.equal(kept[0].scanner, scannerKey('SN-TEST-0001'))
+  assert.equal(kept[0].scanner, scannerKey('revopoint', 'SN-TEST-0001'))
 
   // Again, with no calibration chosen: the scanner's own is taken.
-  r = await call('POST', '/api/revo/take', { project: '20261203120000', rel: 'meshs/m.ply', purpose: 'cad', calibration: 'none' })
+  r = await call('POST', '/api/scanners/revopoint/take', { project: '20261203120000', rel: 'meshs/m.ply', purpose: 'cad', calibration: 'none' })
   assert.equal(r.status, 200)
   assert.equal(r.body.status, 'queued')
   job = JSON.parse(fs.readFileSync(path.join(root, 'jobs', r.body.id, 'job.json'), 'utf8'))
@@ -288,7 +307,7 @@ test('the add-on: off by default, nothing shown or taken; on, scans taken with t
   assert.deepEqual(fs.readdirSync(path.join(root, 'jobs', r.body.id, 'input')), ['m.ply'])
 
   // Another scanner's scan: that calibration is not its own, so none.
-  r = await call('POST', '/api/revo/take', { project: '20261203130000', rel: 'pointclouds/o.ply', purpose: 'cad' })
+  r = await call('POST', '/api/scanners/revopoint/take', { project: '20261203130000', rel: 'pointclouds/o.ply', purpose: 'cad' })
   assert.equal(r.status, 200)
   job = JSON.parse(fs.readFileSync(path.join(root, 'jobs', r.body.id, 'job.json'), 'utf8'))
   assert.equal(job.calibration, null)
@@ -302,26 +321,174 @@ test('the add-on: off by default, nothing shown or taken; on, scans taken with t
   assert.equal(kept[0].apply, 'uniform')
 
   // Refused: a scan not there, a path that leads out, a preset that is not.
-  assert.equal((await call('POST', '/api/revo/take', { project: '20261203120000', rel: 'pointclouds/none.ply' })).status, 404)
-  assert.equal((await call('POST', '/api/revo/take', { project: '..', rel: 'Projects/20261203120000/pointclouds/f.ply' })).status, 404)
-  assert.equal((await call('POST', '/api/revo/take', { project: '20261203120000', rel: '../20261203120000/pointclouds/f.ply' })).status, 404)
-  assert.equal((await call('POST', '/api/revo/take', { project: '20261203120000', rel: 'pointclouds/f.ply', purpose: 'clean', cleanPreset: 'No such', calibration: 'none' })).status, 400)
-  // A job made by hand cannot pass itself off as one from Revo Scan.
-  r = await call('POST', '/api/jobs', { name: 'x', source: 'revo', capture: { from: 'revo', mode: 'laser' } })
+  const take = (body) => call('POST', '/api/scanners/revopoint/take', body)
+  assert.equal((await take({ project: '20261203120000', rel: 'pointclouds/none.ply' })).status, 404)
+  assert.equal((await take({ project: '..', rel: 'Projects/20261203120000/pointclouds/f.ply' })).status, 404)
+  assert.equal((await take({ project: '20261203120000', rel: '../20261203120000/pointclouds/f.ply' })).status, 404)
+  assert.equal((await take({ project: '20261203120000', rel: 'pointclouds/f.ply', purpose: 'clean', cleanPreset: 'No such', calibration: 'none' })).status, 400)
+  // A job made by hand cannot pass itself off as one from a scanner.
+  r = await call('POST', '/api/jobs', { name: 'x', source: 'scanner', capture: { from: 'revopoint', mode: 'laser' } })
   job = JSON.parse(fs.readFileSync(path.join(root, 'jobs', r.body.id, 'job.json'), 'utf8'))
   assert.equal(job.source, 'upload')
   assert.equal(job.capture, undefined)
 
   // Watching switched off, then the add-on: nothing listed.
-  assert.equal((await call('POST', '/api/settings', { revo: { watch: false } })).status, 200)
-  r = await call('GET', '/api/revo')
-  assert.equal(r.body.watching, false)
+  assert.equal((await call('POST', '/api/settings', { scanners: { revopoint: { watch: false } } })).status, 200)
+  r = await call('GET', '/api/scanners')
+  assert.equal(r.body.addons[0].watching, false)
   assert.deepEqual(r.body.scans, [])
-  assert.equal((await call('POST', '/api/settings', { addons: { revopoint: false }, revo: { watch: true } })).status, 200)
-  r = await call('GET', '/api/revo')
-  assert.equal(r.body.enabled, false)
-  assert.equal(r.body.watching, false)
+  assert.equal((await call('POST', '/api/settings', { addons: { revopoint: false }, scanners: { revopoint: { watch: true } } })).status, 200)
+  r = await call('GET', '/api/scanners')
+  assert.deepEqual([r.body.addons[0].enabled, r.body.addons[0].watching], [false, false])
 
   assert.deepEqual(snapshot(dir), before, 'the project as it was')
   assert.ok(fs.existsSync(other))
+})
+
+test('a brand is checked when the app starts: what it lacks said plainly', () => {
+  assert.deepEqual(
+    BRANDS.map((b) => b.id),
+    ['revopoint'],
+  )
+  assert.equal(checkBrand(revopoint), revopoint)
+  const good = { ...revopoint, id: 'acme' }
+  assert.throws(() => checkBrand({ ...good, id: 'Acme Corp' }), /lower-case letters/)
+  assert.throws(() => checkBrand({ ...good, software: '' }), /"acme" has no software/)
+  assert.throws(() => checkBrand({ ...good, readProject: undefined }), /"acme" has no readProject\(\)/)
+  assert.throws(() => checkBrand({ ...good, openFrames: 'no' }), /openFrames must be a function/)
+  assert.equal(checkBrand({ ...good, openFrames: undefined }).id, 'acme', 'fusion from frames is optional')
+})
+
+/**
+ * A made-up second maker, "Acme", whose program keeps each project as a folder with acme.json naming its scans:
+ * everything else (watching, the list, the routes, the take, the calibration tie, the capture) is the core's.
+ */
+const acme = checkBrand({
+  id: 'acme',
+  name: 'Acme scanner',
+  software: 'Acme Studio',
+  about: 'Acme Studio scans taken straight into the app',
+  knownVersions: ['2'],
+  defaultFolder: () => null,
+  projectStamp: (dir) => (fs.existsSync(path.join(dir, 'acme.json')) ? 'acme.json' : null),
+  readProject(dir) {
+    let j
+    try {
+      j = JSON.parse(fs.readFileSync(path.join(dir, 'acme.json'), 'utf8'))
+    } catch {
+      return null
+    }
+    const scans = (j.scans ?? [])
+      .map((s) => ({ s, file: inside(dir, s.file) }))
+      .filter(({ file }) => file && fs.existsSync(file))
+      .map(({ s, file }) => ({ kind: s.kind, name: s.name, rel: s.file, file, count: s.points ?? null, faces: null, spacing: s.spacing ?? null, bytes: fs.statSync(file).size, mtime: fs.statSync(file).mtimeMs }))
+    return {
+      id: path.basename(dir),
+      dir,
+      name: j.name,
+      version: String(j.version),
+      known: this.knownVersions.includes(String(j.version)),
+      preview: null,
+      markers: null,
+      scanner: scannerKey('acme', j.serial),
+      settings: { mode: j.mode === 'blue' ? 'laser' : null, modeCode: null, halfDepth: false, own: { exposure: j.exposure }, globalMarkers: false },
+      scans,
+    }
+  },
+  markerSize: () => null,
+  companions: () => [],
+  modeWords: () => null,
+  ownWords: (c) => (c.own?.exposure ? [`exposure ${c.own.exposure}`] : []),
+})
+
+test('a second brand served by the same core, with none of the first one\'s code', async () => {
+  const folder = tempDir('s2c-acme-')
+  const dir = path.join(folder, 'part-1')
+  fs.mkdirSync(dir)
+  fs.writeFileSync(path.join(dir, 'cloud.ply'), ply(4))
+  fs.writeFileSync(path.join(dir, 'acme.json'), JSON.stringify({ name: 'Hinge', version: 2, serial: 'ACME-TEST-1', mode: 'blue', exposure: 'auto', scans: [{ kind: 'cloud', name: 'Fused', file: 'cloud.ply', points: 4, spacing: 0.1 }] }))
+  const before = snapshot(dir)
+
+  const cal = { id: 'cal-acme', name: 'Bench', created: '2026-12-01T00:00:00.000Z' }
+  let data = { addons: { revopoint: false, acme: false }, scanners: { acme: { watch: true, folder: '' } }, calibration: { use: cal.id, list: [cal] }, cleaning: {} }
+  const settings = { get: () => data, update: (p) => (data = { ...data, ...p, calibration: { ...data.calibration, ...p.calibration } }) }
+  const jobsDir = tempDir('s2c-acme-jobs-')
+  const made = []
+  const jobs = {
+    dirOf: (id) => path.join(jobsDir, id),
+    inputPath: (id, as) => (fs.mkdirSync(path.join(jobsDir, id, 'input'), { recursive: true }), path.join(jobsDir, id, 'input', as)),
+    remove: () => {},
+    start: (id) => ({ ...made.find((j) => j.id === id), status: 'queued' }),
+    summary: (j) => j,
+  }
+  const makeJob = (body, extra) => {
+    const job = { id: `job-${made.length + 1}`, name: body.name, purpose: body.purpose, calibration: body.calibration, source: extra.source, capture: keptCapture(extra.capture) }
+    made.push(job)
+    return job
+  }
+  const said = []
+  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [revopoint, acme], folders: { revopoint: null, acme: folder } })
+  after(() => bridge.stop())
+
+  // Off: neither watched, nothing listed, the take refused.
+  bridge.apply()
+  assert.deepEqual(
+    bridge.status().map((a) => [a.id, a.software, a.enabled, a.watching]),
+    [
+      ['revopoint', 'Revo Scan', false, false],
+      ['acme', 'Acme Studio', false, false],
+    ],
+  )
+  await assert.rejects(bridge.take('acme', { project: 'part-1', rel: 'cloud.ply' }), (e) => e.status === 403 && /Acme scanner add-on is off/.test(e.message))
+
+  // Acme switched on alone: its scans listed under its name, Revopoint's still off.
+  data = { ...data, addons: { revopoint: false, acme: true } }
+  bridge.apply()
+  assert.deepEqual(
+    bridge.status().map((a) => [a.id, a.enabled, a.watching, a.found]),
+    [
+      ['revopoint', false, false, false],
+      ['acme', true, true, true],
+    ],
+  )
+  assert.deepEqual(
+    bridge.view().scans.map((s) => [s.addon, s.software, s.project.name, s.name, s.spacing]),
+    [['acme', 'Acme Studio', 'Hinge', 'Fused', 0.1]],
+  )
+
+  // Taken: the file copied, the capture kept in the core's shape, the calibration tied to Acme's scanner key.
+  const job = await bridge.take('acme', { project: 'part-1', rel: 'cloud.ply', purpose: 'cad' })
+  assert.equal(job.status, 'queued')
+  assert.equal(job.name, 'Hinge · Fused')
+  assert.deepEqual(fs.readdirSync(path.join(jobsDir, job.id, 'input')), ['cloud.ply'])
+  assert.equal(job.source, 'scanner')
+  assert.deepEqual(
+    [job.capture.from, job.capture.software, job.capture.version, job.capture.mode, job.capture.spacing, job.capture.own, job.capture.calibration],
+    ['acme', 'Acme Studio', '2', 'laser', 0.1, { exposure: 'auto' }, 'learnt'],
+  )
+  assert.equal(data.calibration.list[0].scanner, scannerKey('acme', 'ACME-TEST-1'))
+  assert.equal(JSON.stringify(made).includes('ACME-TEST'), false, 'no serial kept')
+
+  // Its routes: the same as every brand's.
+  const res = () => {
+    const r = { status: 0, body: null }
+    return r
+  }
+  const send = (r, status, body) => Object.assign(r, { status, body })
+  let r = res()
+  assert.equal(await bridge.route({ method: 'GET' }, r, new URL('http://x/api/scanners'), { send }), true)
+  assert.deepEqual(
+    r.body.addons.map((a) => a.id),
+    ['revopoint', 'acme'],
+  )
+  r = res()
+  await bridge.route({ method: 'GET' }, r, new URL('http://x/api/scanners/revopoint/preview/x'), { send })
+  assert.equal(r.status, 403, 'Revopoint still off')
+  r = res()
+  await bridge.route({ method: 'GET' }, r, new URL('http://x/api/scanners/acme/preview/part-1'), { send })
+  assert.equal(r.status, 404, 'a project with no picture')
+  assert.equal(await bridge.route({ method: 'GET' }, res(), new URL('http://x/api/other'), { send }), false)
+
+  assert.deepEqual(snapshot(dir), before, "Acme's project as it was")
+  assert.deepEqual(said, [], 'nothing landed while watched')
 })

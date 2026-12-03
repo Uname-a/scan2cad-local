@@ -121,7 +121,7 @@ export async function runClean(spec, ctx) {
   let mesh = null
   if (state.mesh.wanted) {
     if (!ctx.engine) throw new Error('A mesh is made on the engine, and there is none here.')
-    // A scan's own distance; else the one Revo Scan fused it at (CAPTURE.md Y13); else 0.3 mm.
+    // A scan's own distance; else the one its scanner's program fused it at (CAPTURE.md Y13); else 0.3 mm.
     const spacing = Math.min(...state.scans.map((x) => x.spacing || spec.capture?.spacing || 0.3))
     const holeSize = Number(settingsOf(ctx).pipeline?.fillHolesUnderMm) || 8
     const r = await buildMesh({ dir, name: spec.name, mesh: state.mesh, engine: ctx.engine, settings: { spacing, holeSize }, signal, log, stage })

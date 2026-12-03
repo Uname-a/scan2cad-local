@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The Revopoint scanner add-on (docs/scanner-addons.md): what the core needs
+// from Revopoint and Revo Scan 6, and nothing more. Its readers are beside it:
+// project.js (the projects Revo Scan keeps) and frames.js (the frames it
+// saves, for this app's own fusion, CAPTURE.md Y18 and Y19).
+
+import path from 'node:path'
+import { mark } from '../../../../public/i18n.js'
+import { openFrames } from './frames.js'
+import { defaultProjectsFolder, ID, KNOWN_VERSIONS, markerSizeIn, readProject, revoxIn } from './project.js'
+
+/** @type {import('../../addons.js').Brand} */
+export default {
+  id: ID,
+  name: mark('Revopoint scanner'),
+  software: 'Revo Scan',
+  about: mark("Revo Scan 6's scans taken straight into the app, with what each was scanned with: its point distance, its markers, its scanner's calibration"),
+  knownVersions: KNOWN_VERSIONS,
+  defaultFolder: defaultProjectsFolder,
+  // A folder is a project when it holds a .revox; that file changes whenever Revo Scan saves the project.
+  projectStamp: revoxIn,
+  readProject,
+  markerSize: (project) => (project.markers ? markerSizeIn(project.markers) : null),
+  // To clean, the project's marker list goes in under the scan's own name, so the cleanup takes it as that scan's
+  // (cloud/markerfile.js).
+  companions: (project, scan, purpose) => (purpose === 'clean' && project.markers ? [[project.markers, `${path.basename(scan.file, path.extname(scan.file))}.mkf`]] : []),
+  modeWords: (c, t) => (Number.isInteger(c.modeCode) ? t(mark('line type {n}'), { n: c.modeCode }) : null),
+  ownWords: (c, t) => [c.own?.accuracy != null ? t(mark('accuracy {n}'), { n: c.own.accuracy }) : null, c.own?.surface != null ? t(mark('surface {n}'), { n: c.own.surface }) : null].filter(Boolean),
+  openFrames,
+}

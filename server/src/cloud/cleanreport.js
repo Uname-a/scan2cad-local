@@ -58,7 +58,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     name,
     made: new Date().toISOString(),
     preset: state.preset?.played ? state.preset.name : null,
-    // What a scan taken from Revo Scan was made with (CAPTURE.md Y13).
+    // What a scan taken through a scanner add-on was made with (CAPTURE.md Y13).
     capture: capture ?? null,
     scans: state.scans.map((s) => ({ name: s.name, points: s.count, format: s.format, units: s.units, unitsFrom: s.unitsFrom, placed: Array.isArray(s.pose) && s.pose.some((v, i) => v !== [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1][i]) })),
     steps,

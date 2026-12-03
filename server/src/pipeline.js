@@ -373,7 +373,7 @@ async function runJob(job, ctx) {
   }
   const base = safeName(job.name)
   const result = { id: job.id, name: job.name, started: new Date().toISOString(), stages: {}, prep: [], warnings: [] }
-  // What a scan taken from Revo Scan was made with (CAPTURE.md Y13), for the report.
+  // What a scan taken through a scanner add-on was made with (CAPTURE.md Y13), for the report.
   if (job.capture) result.capture = job.capture
   const call = async (tool, args, { timeoutMs } = {}) => whole(await engine.call(tool, args, { signal, ...(timeoutMs ? { timeoutMs } : {}) }))
   const tryCall = async (tool, args, { quiet = false, refused = null, timeoutMs } = {}) => {

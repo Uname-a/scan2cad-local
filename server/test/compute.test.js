@@ -9,6 +9,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { Cells, fuseFrames } from '../src/capture/fuse.js'
+import { openFrames } from '../src/capture/brands/revopoint/frames.js'
 import { cardCells, cardInfo, chooseCells, helperPath } from '../src/capture/compute.js'
 import { Grid } from '../src/cloud/grid.js'
 import { poseOf, depthBlob, pointsBlob, makeProject, tempDir, removeMade } from './revoproject.js'
@@ -88,8 +89,8 @@ test('a project fused on the card and on the processor gives the same cloud to 0
     makeProject({ kind: 'points', frames: poses.map((pose) => ({ pose, blob: pointsBlob(pose, 500) })), lineType: 2 }),
   ]) {
     const workDir = tempDir('s2c-compute-work-')
-    const cpu = await fuseFrames(project, { spacing: 0.2, workDir, makeCells: (await chooseCells('cpu')).makeCells })
-    const gpu = await fuseFrames(project, { spacing: 0.2, workDir, makeCells: (await chooseCells('gpu', { helper })).makeCells })
+    const cpu = await fuseFrames(project, { open: openFrames, spacing: 0.2, workDir, makeCells: (await chooseCells('cpu')).makeCells })
+    const gpu = await fuseFrames(project, { open: openFrames, spacing: 0.2, workDir, makeCells: (await chooseCells('gpu', { helper })).makeCells })
     assert.equal(gpu.cloud.count, cpu.cloud.count)
     // The card's cells come back in another order: each matched to the processor's nearest point. Two cells' means
     // either side of an edge can round to one float32 position, so any processor point as near counts as the twin.

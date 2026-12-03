@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// The scanner add-ons: one for each brand of scanner, each off until switched
+// on in Settings › Add-ons (settings addons.<id>). Everything a brand shares
+// with the others lives in the core beside this file: the watching of its
+// program's projects folder (watch.js), the window's list and the taking of a
+// scan into a job (bridge.js), the record a job keeps of the scan (capture.js),
+// the reports' words for it (words.js), the scanner's own calibration, and
+// fusion from saved frames (fuse.js, compute.js). A brand brings only what is
+// its own, in brands/<id>/: how its program's projects are read. Adding one is
+// written up in docs/scanner-addons.md.
+
+import { BRAND_ID } from './capture.js'
+import revopoint from './brands/revopoint/index.js'
+
+/**
+ * @typedef {object} Scan  One cloud or mesh in a project.
+ * @property {'cloud' | 'mesh'} kind
+ * @property {string} name   as the program names it
+ * @property {string} rel    its path in the project, with forward slashes (what the window sends back to take it)
+ * @property {string} file   its whole path, always inside the project (capture.js inside)
+ * @property {number | null} count    points (a cloud) or vertices (a mesh)
+ * @property {number | null} faces    a mesh's triangles
+ * @property {number | null} spacing  a cloud's point distance, a mesh's edge length, mm
+ * @property {number} bytes
+ * @property {number} mtime
+ *
+ * @typedef {object} Project  One project of the program, read.
+ * @property {string} id       its folder's name in the projects folder
+ * @property {string} dir
+ * @property {string} name
+ * @property {string} version  the program's own version of the project file, '' where it gives none
+ * @property {boolean} known   a version the brand has read before; another is read where it can be, and marked
+ * @property {string | null} preview  a PNG picture of it
+ * @property {string | null} markers  its marker list, where the brand has one
+ * @property {string | null} scanner  scannerKey(brand id, serial): never the serial
+ * @property {{ mode: string | null, modeCode: number | null, halfDepth: boolean, own: object, globalMarkers: boolean }} settings
+ * @property {Scan[]} scans  newest first, only files that are there
+ *
+ * @typedef {object} Brand  What a brand's add-on gives the core (brands/<id>/index.js).
+ * @property {string} id        BRAND_ID: settings addons.<id> and scanners.<id>, captures' from, /api/scanners/<id>/
+ * @property {string} name      the add-on in Settings, marked for translation: "Revopoint scanner"
+ * @property {string} software  its maker's program as it names itself, not translated: "Revo Scan"
+ * @property {string} about     the add-on's line in Settings, marked for translation
+ * @property {string[]} knownVersions  the project versions it has read
+ * @property {(env?: object, platform?: string) => string | null} defaultFolder  where the program keeps its projects
+ * @property {(dir: string) => string | null} projectStamp  the file in a folder whose change means the project
+ *   changed (the watcher reads only its time), or null: the folder is not a project
+ * @property {(dir: string) => Project | null} readProject  only reads; null where it is not one
+ * @property {(project: Project) => number | null} markerSize  the stickers' inner diameter, mm
+ * @property {(project: Project, scan: Scan, purpose: string | null) => [string, string][]} companions  other files
+ *   of the project that go into the job with the scan, [from, as]
+ * @property {(capture: object, t: Function) => string | null} modeWords  the brand's own name for its mode
+ * @property {(capture: object, t: Function) => string[]} ownWords  the program's settings in capture.own, in words
+ * @property {Function} [openFrames]  the frames the program saved, for fusion (fuse.js): optional
+ */
+
+const NEEDS = ['defaultFolder', 'projectStamp', 'readProject', 'markerSize', 'companions', 'modeWords', 'ownWords']
+
+/** A brand's add-on as the core takes it: refused at start with what is missing, so a new brand fails plainly. */
+export function checkBrand(b) {
+  if (!b || typeof b !== 'object') throw new Error('A scanner add-on must be an object.')
+  if (!BRAND_ID.test(b.id ?? '')) throw new Error(`A scanner add-on's id must be lower-case letters, digits and dashes: "${b.id}".`)
+  for (const k of ['name', 'software', 'about']) if (typeof b[k] !== 'string' || !b[k]) throw new Error(`The scanner add-on "${b.id}" has no ${k}.`)
+  if (!Array.isArray(b.knownVersions)) throw new Error(`The scanner add-on "${b.id}" has no knownVersions.`)
+  for (const k of NEEDS) if (typeof b[k] !== 'function') throw new Error(`The scanner add-on "${b.id}" has no ${k}().`)
+  if (b.openFrames !== undefined && typeof b.openFrames !== 'function') throw new Error(`The scanner add-on "${b.id}": openFrames must be a function.`)
+  return b
+}
+
+/** Every brand this app has an add-on for, in the order Settings lists them. A new brand is added here. */
+export const BRANDS = [revopoint].map(checkBrand)
+if (new Set(BRANDS.map((b) => b.id)).size !== BRANDS.length) throw new Error('Two scanner add-ons share an id.')
+
+export const brandOf = (id) => BRANDS.find((b) => b.id === id) ?? null
+
+/** The settings' defaults for them: every add-on off; each brand watched, in its program's own folder, once on. */
+export const addonDefaults = () => Object.fromEntries(BRANDS.map((b) => [b.id, false]))
+export const scannerDefaults = () => Object.fromEntries(BRANDS.map((b) => [b.id, { watch: true, folder: '' }]))

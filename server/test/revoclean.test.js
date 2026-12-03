@@ -19,7 +19,7 @@ import { box } from '../bench/shapes.js'
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-revoclean-'))
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))
 
-const capture = { from: 'revo', version: '6.1', kind: 'cloud', spacing: 0.2, edge: null, mode: 'laser', lineType: 2, halfDepth: false, accuracy: 1, surface: 2, markers: true, globalMarkers: false, markerMm: 6, calibration: null }
+const capture = { from: 'revopoint', software: 'Revo Scan', version: '6.1', kind: 'cloud', spacing: 0.2, edge: null, mode: 'laser', modeCode: 2, halfDepth: false, own: { accuracy: 1, surface: 2 }, markers: true, globalMarkers: false, markerMm: 6, calibration: null }
 
 async function job(name, withCapture) {
   const dir = path.join(tmp, name)

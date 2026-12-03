@@ -24,7 +24,9 @@ export function sources() {
       .filter((f) => f.endsWith('.js') && f !== 'i18n.js')
       .map((f) => path.join(pub, dir, f)),
   )
-  const more = [...['inspection.js', 'report.js', 'scancheck.js', 'cloud/cleanreport.js', 'capture/words.js'].map((f) => path.join(SERVER_DIR, 'src', f)), ...['main.cjs', 'updates.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
+  // The scanner add-ons (src/capture): the core's words and each brand's own, wherever its files are.
+  const capture = fs.readdirSync(path.join(SERVER_DIR, 'src', 'capture'), { recursive: true }).map(String).filter((f) => f.endsWith('.js')).map((f) => path.join(SERVER_DIR, 'src', 'capture', f))
+  const more = [...['inspection.js', 'report.js', 'scancheck.js', 'cloud/cleanreport.js'].map((f) => path.join(SERVER_DIR, 'src', f)), ...capture, ...['main.cjs', 'updates.cjs'].map((f) => path.join(SERVER_DIR, '..', 'desktop', f))].filter((f) => fs.existsSync(f))
   return { html: ['index.html', 'setup.html'].map((f) => path.join(pub, f)), js: [...js, ...more] }
 }
 

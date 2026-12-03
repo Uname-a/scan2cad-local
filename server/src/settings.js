@@ -18,6 +18,7 @@ import { DEFAULT_STYLE, styleName } from '../public/navstyles.js'
 import { keptCalibrations } from './calibration.js'
 import { keptLastFor, keptPresets } from './cloud/cleanpresets.js'
 import { KINDS as PRINTER_KINDS, MAX_PRINTERS, cleanAddress, keptPrinters, newPrinterId } from './printers.js'
+import { addonDefaults, scannerDefaults } from './capture/addons.js'
 
 /** A job's model turns: at most 70, which bounds what one part can cost. */
 export const MAX_STEPS = 70
@@ -85,12 +86,13 @@ export const DEFAULTS = {
   },
   /** results: a folder each part the inbox made is copied to as it finishes, <results>/<scan name>/; '' for none (service.js). */
   inbox: { enabled: true, folder: '', results: '' },
-  /** Add-ons, each off until switched on in Settings › Add-ons; while off, nothing of it is shown or run. revopoint: the
-   *  Revopoint scanner (CAPTURE.md: the bridge to Revo Scan, and what follows it). */
-  addons: { revopoint: false },
-  /** Revo Scan 6's projects watched (capture/bridge.js, CAPTURE.md Y11), with addons.revopoint on: watch, on unless
-   *  switched off; folder, '' for where Revo Scan keeps them (%APPDATA%/Revopoint/RevoScan6/Projects). Only ever read. */
-  revo: { watch: true, folder: '' },
+  /** Add-ons, each off until switched on in Settings › Add-ons; while off, nothing of it is shown or run. One for each
+   *  brand of scanner (capture/addons.js BRANDS): { revopoint: false, … }. */
+  addons: addonDefaults(),
+  /** Each scanner brand's program's projects (capture/bridge.js, CAPTURE.md Y11), with its add-on on: watch, on unless
+   *  switched off; folder, '' for where its program keeps them (Revo Scan: %APPDATA%/Revopoint/RevoScan6/Projects).
+   *  Only ever read. */
+  scanners: scannerDefaults(),
   /** Details saved under a name (AUDIT F4), picked for the next scan, or by the inbox (a subfolder of the preset's
    *  name, or a details file naming it): [{ name, material, process, tolerance, description }] (presets.js). */
   presets: [],
@@ -546,7 +548,7 @@ export class Settings {
   /**
    * Settings back to how the app came (PLAN UX-9), but for what the person set up and would have to do again: the
    * keys and their addresses, the AI model chosen and where it runs, whether one is used, the engine's consent, the
-   * inbox, the add-ons and Revo Scan's projects folder, the presets, the scanner calibrations, the report's name and logo, the language and level, and the setup. Returns the public view.
+   * inbox, the add-ons and each scanner program's projects folder, the presets, the scanner calibrations, the report's name and logo, the language and level, and the setup. Returns the public view.
    */
   reset() {
     const d = this.data
@@ -557,7 +559,7 @@ export class Settings {
       engine: { consent: d.engine.consent, token: d.engine.token },
       inbox: d.inbox,
       addons: d.addons,
-      revo: d.revo,
+      scanners: d.scanners,
       presets: d.presets,
       cleaning: d.cleaning,
       calibration: d.calibration,

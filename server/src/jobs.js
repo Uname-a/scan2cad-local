@@ -31,7 +31,7 @@ import { checkRoom } from './disk.js'
 import { monthRefusal, monthSpend, recordSpend } from './cost.js'
 import { PROVIDERS } from './providers.js'
 import { runsHere } from './llm.js'
-import { keptCapture } from './capture/revoproject.js'
+import { keptCapture } from './capture/capture.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -579,7 +579,7 @@ export class JobStore {
       progress: 0,
       created: new Date().toISOString(),
       source,
-      // What a scan taken from Revo Scan was made with (capture/revoproject.js keptCapture, CAPTURE.md Y13), for the
+      // What a scan taken through a scanner add-on was made with (capture/capture.js keptCapture, CAPTURE.md Y13), for the
       // cleanup and the report.
       ...(keptCapture(capture) ? { capture: keptCapture(capture) } : {}),
     }

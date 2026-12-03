@@ -20,9 +20,9 @@ export const MAX_BYTES = 2 * LOGO_MAX_BYTES + 1_000_000
  * What stays on its own computer, as paths into DEFAULTS. And what would switch on spending, sending or deleting
  * without a word (AUDIT-2026-11-30 S7): the inbox on or off (each scan in it a run), the clean-up, which names are
  * hidden from the model, and the prices the spend limits are reckoned with. The add-ons too: each is switched on by
- * the person on the computer it runs on (and Revo Scan's projects folder is a path of this computer).
+ * the person on the computer it runs on (and each scanner program's projects folder is a path of this computer).
  */
-const STAYS = new Set(['keys', 'engine', 'setup', 'inbox.folder', 'inbox.results', 'inbox.enabled', 'addons', 'revo.folder','updates.feed', 'report.logo', 'fallback.cloudOk', 'calibration.use', 'ui.language', 'printers', 'cleanup', 'privacy', 'prices'])
+const STAYS = new Set(['keys', 'engine', 'setup', 'inbox.folder', 'inbox.results', 'inbox.enabled', 'addons', 'scanners', 'updates.feed', 'report.logo', 'fallback.cloudOk', 'calibration.use', 'ui.language', 'printers', 'cleanup', 'privacy', 'prices'])
 /** Lists put together by name, not replaced: this computer's own stay beside the ones read in, which win. */
 const KEYED = {
   presets: (p) => String(p?.name ?? '').toLowerCase(),

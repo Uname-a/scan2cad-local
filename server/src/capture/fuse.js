@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// Fusion at any point distance (CAPTURE.md Y19): the frames Revo Scan saved,
-// placed by their poses and binned into cells of the distance asked, 0.05 mm
-// upward. Each cell becomes one point: the weighted mean of what fell in it,
-// with how many frames saw it, the angle they saw it from, and how far its
-// points scattered along its normal (the sureness Y20 shows).
+// Fusion at any point distance (CAPTURE.md Y19), shared by every scanner
+// add-on: the frames a scanner program saved, read by its brand (addons.js
+// Brand openFrames: Revopoint's for now), placed by their poses and binned
+// into cells of the distance asked, 0.05 mm upward. Each cell becomes one
+// point: the weighted mean of what fell in it, with how many frames saw it,
+// the angle they saw it from, and how far its points scattered along its
+// normal (the sureness Y20 shows).
 //
 // Two steps, split as "The graphics card" in CAPTURE.md splits them:
 //  1. Binning (Cells): every point of every frame into its cell, summed. This
@@ -16,7 +18,6 @@
 // a distance too fine for the memory there is is refused before it runs out.
 
 import os from 'node:os'
-import { openFrames } from './frames.js'
 import { gridFor, localFits } from '../cloud/grid.js'
 import { pick, shuffled, writeCloud } from '../cloud/store.js'
 
@@ -231,17 +232,19 @@ export function cellsAllowed(free = os.freemem()) {
 }
 
 /**
- * A Revo Scan 6 project's saved frames fused into one cloud at `spacing` mm. The project is only read: its frames are
- * copied into workDir and the copy deleted after (Y18). Options: every (each every-th frame), from (an index into the
+ * A project's saved frames fused into one cloud at `spacing` mm, for any scanner add-on whose brand can read them
+ * (addons.js Brand openFrames: Revopoint's, brands/revopoint/frames.js). The project is only read: the brand's reader
+ * works from a copy in workDir, deleted after (Y18). open: that reader, required. Options: every (each every-th frame), from (an index into the
  * frames), minWeight (cells with less are left out), maxCells, onProgress({ done, total, cells }), signal (an
  * AbortSignal), makeCells (the binning: the processor's by default).
  * Returns { cloud, info: { spacing, kind, frames, points, cells, ms, binMs (reading and binning), warnings } }.
  */
 export async function fuseFrames(projectDir, opts = {}) {
-  const { spacing, every = 1, from = 0, workDir, minWeight = 0, onProgress, signal, checkDisk } = opts
+  const { open, spacing, every = 1, from = 0, workDir, minWeight = 0, onProgress, signal, checkDisk } = opts
+  if (typeof open !== 'function') throw new Error("fuseFrames needs the brand's frame reader (open).")
   if (!(spacing >= MIN_SPACING && spacing <= MAX_SPACING)) throw fail(`A point distance of ${spacing} mm: fusion takes ${MIN_SPACING} to ${MAX_SPACING} mm.`)
   const t0 = Date.now()
-  const r = await openFrames(projectDir, checkDisk ? { workDir, checkDisk } : { workDir })
+  const r = await open(projectDir, checkDisk ? { workDir, checkDisk } : { workDir })
   try {
     const { kind, ids, camera } = r.info
     if (!kind) throw fail('These saved frames hold neither laser points nor depth: there is nothing to fuse.')

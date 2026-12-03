@@ -187,20 +187,21 @@ body[data-mode="clean"] .empty-cad, body:not([data-mode="clean"]) .empty-clean {
 .purpose-note:empty { display: none; }
 @media (max-width: 860px), (max-height: 640px) { .purpose-note { display: none; } }
 .inbox { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Revo Scan's scans beside the drop (app/revo.js, CAPTURE.md Y11). */
-.revo { flex: none; display: flex; flex-direction: column; gap: var(--s1); }
-.revo .list-h { margin: 0 var(--s1); }
-.revo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
-.revo-item { display: grid; grid-template-columns: 44px 1fr; gap: 2px var(--s2); align-items: center; padding: var(--s1); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
-.revo-item.fresh { border-color: var(--accent); }
-.revo-pic { width: 44px; height: 44px; border-radius: 4px; object-fit: cover; background: var(--soft); }
-.revo-t { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-s); }
-.revo-n, .revo-s, .revo-c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.revo-new { color: var(--accent); font-weight: 600; font-size: var(--fs-xs); }
-.revo-odd { color: var(--warn); font-weight: 600; }
-.revo-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
-.revo-acts button { padding: 2px 8px; }
-#revo-more { align-self: flex-start; margin-left: var(--s1); }
+/* The scanner add-ons' scans beside the drop (app/scanners.js, CAPTURE.md Y11). */
+.scanners { flex: none; display: flex; flex-direction: column; gap: var(--s1); }
+.scanners .list-h { margin: 0 var(--s1); }
+.scan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.scan-item { display: grid; grid-template-columns: 44px 1fr; gap: 2px var(--s2); align-items: center; padding: var(--s1); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.scan-item.fresh { border-color: var(--accent); }
+.scan-pic { width: 44px; height: 44px; border-radius: 4px; object-fit: cover; background: var(--soft); }
+.scan-t { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-s); }
+.scan-n, .scan-s, .scan-c, .scan-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-new { color: var(--accent); font-weight: 600; font-size: var(--fs-xs); }
+.scan-odd { color: var(--warn); font-weight: 600; }
+.scan-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.scan-acts button { padding: 2px 8px; }
+#scanners-more { align-self: flex-start; margin-left: var(--s1); }
+.addon-list { display: flex; flex-direction: column; gap: var(--s3); }
 /* An add-on's own settings, shown once it is switched on (Settings › Add-ons). */
 .addon-more { margin-left: 26px; padding-left: var(--s3); border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: var(--s2); }
 .addon-more h3 { margin: 0; }

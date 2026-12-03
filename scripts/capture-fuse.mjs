@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fuseFrames, fusedPly } from '../server/src/capture/fuse.js'
+import { openFrames } from '../server/src/capture/brands/revopoint/frames.js'
 import { chooseCells } from '../server/src/capture/compute.js'
 import { Grid } from '../server/src/cloud/grid.js'
 
@@ -74,6 +75,7 @@ let last = 0
 const use = await chooseCells(opt('--compute', 'auto'))
 try {
   const { cloud, info } = await fuseFrames(dir, {
+    open: openFrames,
     spacing,
     makeCells: use.makeCells,
     every: Number(opt('--every', 1)),

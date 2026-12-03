@@ -15,7 +15,7 @@ import { loadLocal, localData, renderLocal } from './localmodels.js'
 import { cleanupRules, fillCleanup, loadStorage } from './storage.js'
 import { trackChanges } from './tree.js'
 import { fillUpdates, loadUpdates } from './updates.js'
-import { loadRevo } from './revo.js'
+import { loadScans } from './scanners.js'
 import { applyMouseStyle, mouseStyle, showMouseStyle } from './view.js'
 
 // Settings › AI model, "Add to Claude Desktop" (server mcpb.js): in the desktop app the extension is made and opened in
@@ -130,15 +130,7 @@ export function openSettings(tab = 'model') {
   $('#i-results').value = s.inbox.results ?? ''
   $('#i-results-browse').hidden = !window.scan2cad?.pickFolder
   $('#i-close').value = s.ui?.onClose ?? 'ask'
-  // The add-ons (settings addons), each off until switched on; the Revopoint scanner's own settings shown only once it is.
-  $('#a-revo').checked = s.addons?.revopoint === true
-  $('#a-revo-more').hidden = !$('#a-revo').checked
-  // Revo Scan's projects (CAPTURE.md Y11): watched unless switched off, the folder where Revo Scan keeps them unless set.
-  $('#r-watch').checked = s.revo?.watch !== false
-  $('#r-folder').value = s.revo?.folder ?? ''
-  if (state.revo?.defaultFolder) $('#r-folder').placeholder = state.revo.defaultFolder
-  $('#r-browse').hidden = !window.scan2cad?.pickFolder
-  $('#r-status').textContent = state.revo?.watching && !state.revo.found ? t('Not found: {folder}', { folder: state.revo.folder }) : ''
+  fillAddons(s)
   $('#i-close-wrap').hidden = !desktop
   $('#s-mouse').innerHTML = Object.entries(MOUSE_STYLES).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join('')
   $('#s-mouse').value = mouseStyle()
@@ -172,15 +164,45 @@ $('#i-results-browse').onclick = async () => {
   $('#i-results').value = f
   $('#i-results').dispatchEvent(new Event('input', { bubbles: true }))
 }
-$('#a-revo').addEventListener('change', () => {
-  $('#a-revo-more').hidden = !$('#a-revo').checked
-})
-$('#r-browse').onclick = async () => {
-  const f = await window.scan2cad?.pickFolder?.($('#r-folder').value.trim() || state.revo?.defaultFolder)
-  if (!f) return
-  $('#r-folder').value = f
-  $('#r-folder').dispatchEvent(new Event('input', { bubbles: true }))
+
+/**
+ * The add-ons (settings addons, CAPTURE.md Y13), each off until switched on: one block per scanner brand the service
+ * has (state.scanners, capture/addons.js), its program's own settings shown only once it is. Its projects watched
+ * unless switched off, in the folder where its program keeps them unless set.
+ */
+function fillAddons(s) {
+  $('#a-list').innerHTML = (state.scanners ?? [])
+    .map((a) => {
+      const own = s.scanners?.[a.id] ?? {}
+      const software = a.software
+      const missing = a.watching && !a.found ? t('Not found: {folder}', { folder: a.folder }) : ''
+      return `<div class="addon" data-addon="${esc(a.id)}">
+        <label class="row check"><input type="checkbox" data-a="on"${s.addons?.[a.id] === true ? ' checked' : ''}> <span>${esc(t(a.name))} <small class="dim">(${esc(t(a.about))})</small></span></label>
+        <div class="addon-more"${s.addons?.[a.id] === true ? '' : ' hidden'}>
+          <h3>${esc(t("{software}'s projects", { software }))}</h3>
+          <label class="row check"><input type="checkbox" data-a="watch"${own.watch !== false ? ' checked' : ''}> <span>${esc(t("Show {software}'s new scans beside the drop", { software }))}</span></label>
+          <label>${esc(t("{software}'s projects folder", { software }))} <span class="inline"><input data-a="folder" value="${esc(own.folder ?? '')}" placeholder="${esc(a.defaultFolder || t('where {software} keeps them', { software }))}"><button type="button" data-a="browse" class="ghost nowrap"${window.scan2cad?.pickFolder ? '' : ' hidden'}>${esc(t('Browse…'))}</button></span> <small class="dim">${esc(t('Each cloud or mesh {software} fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.', { software }))}</small></label>
+          <p class="dim small">${esc(missing)}</p>
+        </div>
+      </div>`
+    })
+    .join('')
 }
+const addonBlocks = () => [...document.querySelectorAll('#a-list [data-addon]')]
+$('#a-list').addEventListener('change', (e) => {
+  if (e.target.dataset.a !== 'on') return
+  e.target.closest('[data-addon]').querySelector('.addon-more').hidden = !e.target.checked
+})
+$('#a-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a="browse"]')
+  if (!b) return
+  const block = b.closest('[data-addon]')
+  const input = block.querySelector('[data-a="folder"]')
+  const f = await window.scan2cad?.pickFolder?.(input.value.trim() || state.scanners?.find((a) => a.id === block.dataset.addon)?.defaultFolder)
+  if (!f) return
+  input.value = f
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+})
 $('#i-browse').onclick = async () => {
   const f = await window.scan2cad?.pickFolder?.($('#i-folder').value.trim() || state.inbox.folder)
   if (!f) return
@@ -293,8 +315,8 @@ export function collectSettings() {
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim(), results: $('#i-results').value.trim() },
-    addons: { revopoint: $('#a-revo').checked },
-    revo: { watch: $('#r-watch').checked, folder: $('#r-folder').value.trim() },
+    addons: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, b.querySelector('[data-a="on"]').checked])),
+    scanners: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, { watch: b.querySelector('[data-a="watch"]').checked, folder: b.querySelector('[data-a="folder"]').value.trim() }])),
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },
@@ -425,7 +447,7 @@ async function saveSettings() {
   showProviderFields()
   snapshot = collectSettings()
   loadUpdates().catch(() => {})
-  loadRevo()
+  loadScans()
   if (detail) trackChanges()
   return view
 }

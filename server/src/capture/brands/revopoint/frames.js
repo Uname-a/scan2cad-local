@@ -23,8 +23,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { checkRoom } from '../disk.js'
-import { readMarkerFile } from '../cloud/markerfile.js'
+import { checkRoom } from '../../../disk.js'
+import { readMarkerFile } from '../../../cloud/markerfile.js'
 
 const OWN_HEADER = 'RPAlgo_file_sys\0'
 const SQLITE_HEADER = 'SQLite format 3\0'

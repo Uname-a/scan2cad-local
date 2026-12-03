@@ -60,7 +60,7 @@ Bluetooth, is in section 11.
 | REQ-15 | Do its heavy sums on the graphics card | You, 2 Dec: "plan on using gpu acceleration" | Must | Each step in the table "The graphics card" runs on the card | Y54, Y55 |
 | REQ-16 | Use NVIDIA cards through CUDA | You, 2 Dec: "focus on cuda … I only have access to nvidia gpus" | Must | Built and measured on an RTX 5070 Ti | Y54, Y55 |
 | REQ-17 | Work on a computer with no usable NVIDIA card, slower, and say so | Derived: clients' computers vary | Must | Every step's processor twin gives the card's answer within 0.001 mm | Y55, Y56 |
-| REQ-18 | Use AMD cards too; Intel's if possible | You, 2 Dec: "if possible allow any makers card"; 3 Dec: needed, "there is no native support for Linux or amd" | Must for AMD, claimed only once measured on an AMD card; Intel later | The same test as REQ-17, on an AMD card, on Windows and Linux | Y58 |
+| REQ-18 | Use AMD cards too; Intel's if possible | You, 2 Dec: "if possible allow any makers card"; 3 Dec: needed, "there is no native support for Linux or amd" | Must for AMD, claimed only once measured on an AMD card; Intel later | The same test as REQ-17, on an AMD chip: your Steam Deck, on Linux | Y58 |
 | REQ-19 | Keep up with the scanner: 90 frames a second on the card | Derived, from the scanner's stated speed | Should; the figure is fixed by Y54 | Pictures a second through the whole chain, on a recorded scan | Y54, Y28 to Y31 |
 | REQ-20 | Share the card with a local AI model without either failing | Derived: the app already runs models on the card | Must | A live scan started with a model loaded | Y56 |
 

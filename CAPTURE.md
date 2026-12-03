@@ -49,8 +49,8 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-108).
   laser lines, placing the markers, fusing the frames. Every step has a
   slower twin on the processor, so a computer with no NVIDIA card still
   works. AMD cards are needed too (your word of 3 December) and come next to
-  NVIDIA's; they can be written here but not tried until an AMD card is at
-  hand. Intel cards only if it can be done.
+  NVIDIA's. They are tried on your Steam Deck, whose AMD chip has its
+  graphics built in, under Linux. Intel cards only if it can be done.
 - **Scanning straight into the app is needed, for Linux and AMD cards.**
   Revo Scan runs only on Windows and its laser modes want an NVIDIA card,
   so route 3 is the only way to scan with this scanner on Linux, or at full
@@ -134,7 +134,10 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-108).
   34-line laser cross in two cameras to a few hundredths of a millimetre.
 - There are only NVIDIA cards to try on: here an RTX 5070 Ti with 16 GB,
   driver 617.14. What a smaller NVIDIA card manages is an estimate until
-  one is tried, and nothing can be claimed for an AMD or Intel card.
+  one is tried. For AMD there is your Steam Deck (said 3 December), not
+  yet tried: a small AMD chip with its graphics built in, so it shows
+  whether the AMD path is right, not how fast a desktop AMD card is.
+  Nothing can be claimed for an Intel card.
 - The CUDA toolkit is not on this computer yet. Installing it is the first
   step of Y54.
 - Nothing here is legal advice. Where the law matters it is a decision for
@@ -339,6 +342,28 @@ for the card from the start.
   part its dimensions is worse than a slow one. Until then AMD computers
   use the processor twin, and the app says so. Intel cards stay "if
   possible".
+- **The AMD machine is your Steam Deck** (3 December). Its chip (AMD's
+  "Van Gogh") has the processor and the graphics on one chip, sharing one
+  16 GB memory, and it runs SteamOS, which is Linux. So it serves twice:
+  Y58's AMD path, and route 3 on Linux (Y23). What it does and does not
+  show:
+  - Vulkan runs on it through SteamOS's own drivers; games use it every
+    day. AMD's own list for HIP (ROCm) does not name its chip, so whether
+    HIP runs there is the first thing tried. If it does not, the Deck
+    settles the choice for Vulkan.
+  - Its graphics are small beside a desktop card, so its figures check
+    that the card's answers match the processor twin's (the 0.001 mm
+    bar), and give the low end of speed. A desktop AMD card's speed is
+    not claimed from them.
+  - Memory is shared, so the scan's part of it is read from what is free,
+    as Y56 does for a card.
+  - It has one USB-C port. The scanner on its cable needs a powered
+    USB-C hub or dock with a USB 3 port, or the scanner's Wi-Fi.
+  - SteamOS keeps its system files read-only. The helper and the app run
+    from your home folder (an AppImage, the Linux build's form), and
+    nothing is installed into the system.
+  - The AMD path on Windows is not tried on the Deck unless Windows is put
+    on it, which is not asked for.
 
 My own design choices here: our own kernels in place of NVIDIA's libraries,
 a processor twin for every step, and holding the other makers' path back
@@ -1270,15 +1295,15 @@ second half of Y78 and for Y83.
   neighbour searches (strays, overlap, smoothing), normals, and the fit of
   one scan onto another, asked of the helper over the pipe. Each keeps its
   processor twin and its figures in `CLEANUP.md` must not move.
-- **Y58 · AMD cards, and Intel's if possible · Engineer · L · P1 · needs an
-  AMD card to try on.** The same steps for AMD cards, as a third filling of
+- **Y58 · AMD cards, and Intel's if possible · Engineer · L · P1 · tried on
+  your Steam Deck.** The same steps for AMD cards, as a third filling of
   Y55's interface, on Windows and Linux, through HIP or Vulkan compute
-  (chosen at the start by trying both on the card). Raised from P3 on 3
-  December: you said it is needed, since Revo Scan gives AMD cards nothing
-  for laser modes. Written whenever it suits, but not claimed until it is
-  measured on an AMD card, yours, a client's or bought, and held to the
-  processor twin by the same test as CUDA. Intel cards after, only if it can
-  be done.
+  (chosen at the start by trying both on the Deck; Vulkan if HIP does not
+  run on its chip). Raised from P3 on 3 December: you said it is needed,
+  since Revo Scan gives AMD cards nothing for laser modes. Not claimed until
+  it is measured on the Deck and held to the processor twin by the same test
+  as CUDA. Its speed figures are the Deck's; a desktop AMD card's are
+  measured when one is at hand. Intel cards after, only if it can be done.
 - **Y43 · For an outside agent · Agent · S · P3.** `scan2cad_scans` and
   `scan2cad_scan` beside the other MCP tools: list what the scanner has made,
   start a turntable scan and wait for it. Forum users ask for this for robot
@@ -1675,7 +1700,8 @@ December. Little of it is firm.
 | Revopoint's own ball plate, for comparison | $449 to $499 | Listings read 2 December. It covers 97 mm |
 | The CUDA toolkit (Y54) | Nothing | A free download from NVIDIA |
 | Bluetooth for the turntable | Nothing here | This computer has it. A client's computer without it needs a USB adapter, a few dollars |
-| An AMD card to measure Y58 on | Not priced | Needed before AMD cards are claimed: yours, a client's, or bought. None is here |
+| An AMD chip to measure Y58 on | Nothing | Your Steam Deck. A powered USB-C hub with a USB 3 port, to plug the scanner into it, if you have none: a few tens of dollars |
+| A desktop AMD card, for its speed | Not planned | Only if a client needs a desktop AMD card's figures |
 | An Intel card; other Revopoint scanners (Y96) | Nothing planned | Tried only on what you or a client already have |
 | Code signing, licensing | Not counted | On hold |
 
@@ -1700,6 +1726,7 @@ guesses.
 | Phase 2 | Scans made badly on purpose in Revo Scan: a hand over the cameras, a fast sweep, out of range, a marker moved, the part turned over | 1.5 hours | Y59, Y71 |
 | With the turntable connected | Stay by the table, a part on it, while each row of its parity table is tried | 1 hour | Y101, Y102 |
 | Phase 3 | The scanner on the desk for weeks, and someone in the room whenever the laser is on | Throughout | Y23 onward, Y105 |
+| When Y58 and Linux are tried | The Steam Deck in desktop mode on the network, so the app and the helper can be copied to it and run; later the scanner plugged into it through a hub | An hour to set up, then as tried | Y58, Y23 |
 
 So phase 0 asks about eight hours of you at the scanner, in three sittings,
 besides making the bars. Everything else in it I can do with the scanner left

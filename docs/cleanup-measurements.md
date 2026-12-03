@@ -925,6 +925,28 @@ The closing on the cap took 18.9 to 19.1 s in this process each time, and
 20.2, 36.1 and 40.1 s in the app's worker as other work shared the
 machine: that, not the mending, now sets Quick's time.
 
+<a id="k50"></a>
+
+## K50 · Clouds without normals
+
+**Done (3 December).** The same four scans, Quick and closed, run `k45`
+with their normals and run `k50-no-normals` with them taken off before
+upload (`bench/revo.mjs --no-normals`, as an XYZ export brings none), so
+the cleanup guessed them:
+
+| Scan | Within ±0.1 mm | 95th percentile, mm | Drawn across, mm² | Faults | Seconds |
+|---|---|---|---|---|---|
+| Cap (12a751e2) | 96.2 → 96.1 % | 0.089 → 0.089 | 13,800 → 13,779 | 0 → 0 | 118 → 136 |
+| 63920be9 | 93.3 → 93.3 % | 0.113 → 0.113 | 3,880 → 3,876 | 0 → 0 | 21 → 24 |
+| e529f51d | 88.2 → 88.4 % | 0.141 → 0.140 | 5,113 → 5,063 | 0 → 0 | 39 → 48 |
+| Merge_05 | 93.7 → 93.7 % | 0.115 → 0.115 | 756 → 808 | 0 → 0 | 60 → 69 |
+
+The cap is a thin moulded shell, where a guessed normal turned the wrong
+way would close the wrong side; it did not: its figures and the area drawn
+across are as with Revo's normals. Guessing them costs 3 to 18 s of the
+whole. The worst point moved by 0.08 mm on Merge_05 (0.67 to 0.75 mm), the
+only figure that moved by more than the run-to-run noise.
+
 <a id="k46"></a>
 
 ## K46 · A bench on the Revo scans

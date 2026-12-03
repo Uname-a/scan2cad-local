@@ -91,7 +91,7 @@ what the review of 2 December found.
 | K47 A part of known size, scanned | to do |  |
 | K48 The guessed surface marked on the mesh | built | 3MF's colour; "Model this part" carrying it; colour by distance |
 | K49 An audit of the cleanup's code | done; P1s fixed | C1, C2, C8, F5–F10 |
-| K50 Clouds without normals, measured | to do |  |
+| K50 Clouds without normals, measured | built | the same within 0.2 points |
 | K51 Large clouds and large parts, measured | to do |  |
 | K52 Marker files for dots and holes | to do |  |
 | K53 Colour on the mesh | built | the 3MF and the view |
@@ -105,9 +105,9 @@ what the review of 2 December found.
 
 **Open problems,** in one place:
 
-- **Not measured:** sizes on a real part of known size (K47); clouds without
-  normals (K50); 20 million points past reading, and the view's frame rate
-  (K51); the dot finder on real scans (K52).
+- **Not measured:** sizes on a real part of known size (K47); 20 million
+  points past reading, and the view's frame rate (K51); the dot finder on
+  real scans (K52).
 - **Alignment:** a 1 mm sheet seen from both sides placed 1 mm off, its two
   faces laid as one (K57); a pair's fit depends on the points sampled (K58);
   a part moved on its mat placed wrong by its markers (K59); a fit offered
@@ -680,6 +680,12 @@ In three groups: what is wrong now, what is missing, what could be better.
   held against the same scans with them: within ±0.1 mm, faults, and thin
   walls most of all, where a normal turned the wrong way closes the wrong
   side.
+  **Done (3 December).** `bench/revo.mjs --no-normals` takes the normals out
+  of each scan before it goes in. The four scans at Quick, closed, came out
+  as with their normals: within ±0.1 mm the same to 0.2 points, no faults,
+  the area drawn across the same to 7 %, and the cap's thin shell closed on
+  the right side. Guessing the normals cost 3 to 18 s
+  ([measurements](docs/cleanup-measurements.md#k50)).
 - **K51 · Large clouds and large parts, measured · L · P2.** The target is
   20 million points on 16 GB and the view over 30 frames a second. Measured
   so far at 20 million: reading, a step and a selection.

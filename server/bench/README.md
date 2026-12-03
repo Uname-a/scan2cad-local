@@ -136,7 +136,9 @@ node bench/revo.mjs --compare ../testdata/bench-results/revo-<a>.json ../testdat
   95th percentile, the share of the mesh lying over 1 mm from any point
   (drawn across what was not scanned, or a thin wall filled solid), the
   triangles, faults left, the area drawn across, and the time. With no scan
-  named, the six of K15 and Merge_05.
+  named, the six of K15 and Merge_05. `--no-normals` takes each scan's
+  normals out before it goes in, as an XYZ export brings none, so the
+  cleanup guesses them (K50).
 - **align**, in its own process: each merge's sources aligned by the app's
   own alignment, then each fitted closely onto Revo's merged cloud: how far
   that moved it, and the share of it on the merge.

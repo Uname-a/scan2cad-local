@@ -4,7 +4,7 @@
 // on a real scan can be made again and a change read against the last run.
 //
 //   node bench/revo.mjs mesh [--port 8470] [--token <api token>] [--preset standard]
-//                            [--quality quick,fine] [--method closed,open] [--label <name>] [scan ...]
+//                            [--quality quick,fine] [--method closed,open] [--label <name>] [--no-normals] [scan ...]
 //   node bench/revo.mjs align [--label <name>] [merge ...]
 //   node bench/revo.mjs --compare <results.json> <results.json> ...
 //
@@ -42,12 +42,16 @@ const DONE = new Set(['done', 'failed', 'cancelled'])
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function args(argv) {
-  const o = { what: null, port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, preset: 'standard', quality: ['quick'], method: ['closed'], label: null, timeout: 20, names: [], compare: null }
+  const o = { what: null, port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, preset: 'standard', quality: ['quick'], method: ['closed'], label: null, timeout: 20, names: [], compare: null, normals: true }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--compare') {
       o.compare = argv.slice(i + 1)
       break
+    }
+    if (a === '--no-normals') {
+      o.normals = false
+      continue
     }
     if (a.startsWith('--')) {
       const v = argv[++i]
@@ -114,7 +118,7 @@ async function meshBench(o) {
   const eng = await api.post('/api/engine/start', { consent: true }).catch((e) => ({ ok: false, error: e.message }))
   if (eng.ok === false) throw new Error(`The engine did not start: ${eng.error}`)
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'revo-bench-'))
-  const run = { what: 'mesh', label: o.label, started: new Date().toISOString(), preset: o.preset, scans: [] }
+  const run = { what: 'mesh', label: o.label, started: new Date().toISOString(), preset: o.preset, normals: o.normals, scans: [] }
   const file = resultFile('mesh', o.label)
   try {
     for (const id of o.names.length ? o.names : SCANS) {
@@ -127,7 +131,8 @@ async function meshBench(o) {
         const j = await api.post('/api/jobs', { purpose: 'clean', name: `Revo bench · ${id}`, cleanPreset: o.preset })
         const jid = j.id ?? j.job?.id
         rec.job = jid
-        await api.put(`/api/jobs/${jid}/files/${encodeURIComponent(`${id}.ply`)}`, fs.readFileSync(src))
+        // --no-normals: the scan as an export without them would come (CLEANUP.md K50).
+        await api.put(`/api/jobs/${jid}/files/${encodeURIComponent(`${id}.ply`)}`, o.normals ? fs.readFileSync(src) : withoutNormals(fs.readFileSync(src)))
         await api.post(`/api/jobs/${jid}/start`)
         let s = await settled(api, jid, undefined, o.timeout)
         rec.cleaned = { seconds: Math.round((Date.now() - t0) / 1000), points: s.clean.scans.reduce((n, x) => n + x.count, 0), kept: s.clean.current?.count ?? null, steps: s.clean.steps.filter((x) => x.enabled).map((x) => x.op) }
@@ -249,6 +254,38 @@ async function alignBench(o) {
     fs.writeFileSync(file, JSON.stringify(run, null, 2) + '\n')
   }
   console.log(`Written: ${file}`)
+}
+
+/** A binary PLY point cloud (its vertices only) with its nx, ny and nz taken out, every other property kept. */
+function withoutNormals(buf) {
+  const end = buf.indexOf('end_header')
+  const dataAt = buf.indexOf(10, end) + 1
+  const lines = buf.subarray(0, end).toString('latin1').split(/\r?\n/)
+  if (!lines.some((l) => /^format binary_little_endian/.test(l))) throw new Error('Not a little-endian binary PLY')
+  const els = lines.filter((l) => l.startsWith('element '))
+  if (els.length !== 1 || !els[0].startsWith('element vertex ')) throw new Error('Not a point cloud alone')
+  const n = Number(els[0].split(/\s+/)[2])
+  const SIZE = { char: 1, uchar: 1, int8: 1, uint8: 1, short: 2, ushort: 2, int16: 2, uint16: 2, int: 4, uint: 4, int32: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 }
+  const props = lines.filter((l) => l.startsWith('property ')).map((l) => {
+    const [, type, name] = l.trim().split(/\s+/)
+    if (!SIZE[type]) throw new Error(`A property ${l}: not read`)
+    return { type, name, size: SIZE[type], line: l }
+  })
+  const row = props.reduce((a, p) => a + p.size, 0)
+  const keep = []
+  let off = 0
+  for (const p of props) {
+    if (!['nx', 'ny', 'nz'].includes(p.name)) keep.push({ off, size: p.size })
+    off += p.size
+  }
+  const out = Buffer.alloc(n * keep.reduce((a, k) => a + k.size, 0))
+  let w = 0
+  for (let i = 0; i < n; i++) for (const k of keep) {
+    buf.copy(out, w, dataAt + i * row + k.off, dataAt + i * row + k.off + k.size)
+    w += k.size
+  }
+  const head = `${lines.filter((l) => l.trim() && !(l.startsWith('property ') && /\s(nx|ny|nz)$/.test(l.trim()))).join('\n')}\nend_header\n`
+  return Buffer.concat([Buffer.from(head, 'latin1'), out])
 }
 
 function resultFile(what, label) {

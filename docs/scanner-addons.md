@@ -68,9 +68,14 @@ Revopoint's `device` (`brands/revopoint/device.js`) runs a small helper,
 `s2c-revopoint`, because Node cannot open a Windows HID path. The helper's
 source is in `native/revopoint-hid/`, and `node scripts/build-revopoint-hid.mjs`
 builds it into `native/revopoint-hid/build/`. It uses MSVC on Windows and cc
-on Linux, where it reads hidraw. The server looks for it in
-`S2C_REVOPOINT_HELPER`, then beside the app's resources, then in that build
-folder. If it is missing, the add-on works as before with no temperature,
+on Linux, where it reads hidraw. The installers carry it in
+`resources/revopoint-hid/`. The build scripts and the installers workflow
+build it first, and `desktop/build/after-pack.cjs` refuses an installer
+without it, or with one older than its source. The server looks for it in
+`S2C_REVOPOINT_HELPER`, then in the app's resources, then in that build
+folder. On Linux, `/dev/hidraw*` is open to root only unless a udev rule
+gives the scanner to the person at the computer. No rule is shipped yet, so
+there the helper finds no scanner it may open. If it is missing, the add-on works as before with no temperature,
 and the log says so once. The helper passes the server only what it is
 there for: the temperature answers and the calibration temperature. It
 drops everything else the scanner sends.

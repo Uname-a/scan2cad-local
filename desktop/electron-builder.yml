@@ -85,6 +85,10 @@ win:
     - from: ../vendor/llama/win-x64
       to: llama
       filter: ["llama-server.exe", "llama-server-impl.dll", "llama.dll", "llama-common.dll", "mtmd.dll", "ggml*.dll", "libomp.dll", "LICENSE*", "BUILD.json"]
+    # The Revopoint add-on's helper (CAPTURE.md Y88): node scripts/build-revopoint-hid.mjs first; after-pack.cjs checks it came.
+    - from: ../native/revopoint-hid/build
+      to: revopoint-hid
+      filter: ["s2c-revopoint.exe"]
   target:
     - target: nsis
       arch: [x64]
@@ -104,6 +108,9 @@ linux:
     - from: ../vendor/llama/linux-x64
       to: llama
       filter: ["llama-server", "*.so", "*.so.*", "LICENSE*", "BUILD.json"]
+    - from: ../native/revopoint-hid/build
+      to: revopoint-hid
+      filter: ["s2c-revopoint"]
   target:
     - AppImage
     - deb

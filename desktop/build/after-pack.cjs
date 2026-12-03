@@ -4,6 +4,7 @@
 //   (electron-builder leaves node_modules out of extraResources whatever the
 //   filter says, and both run from resources/ as plain Node), never dropping a
 //   package's licence or notice file;
+// - check the Revopoint add-on's helper came (resources/revopoint-hid);
 // - list every bundled package with its version and licence
 //   (resources/THIRD-PARTY-NOTICES.txt);
 // - ship Banana Scan's complete source for the exact commit built
@@ -62,10 +63,28 @@ function git(...args) {
 // The same filter for an engine package (scripts/engine-package.mjs), so it holds what the installer would.
 exports.keep = keep
 
+// The Revopoint add-on's helper (CAPTURE.md Y88), built by scripts/build-revopoint-hid.mjs and copied in by
+// electron-builder.yml. Without it the add-on works but reads no temperature, so a build without it, or with one
+// older than its source, is refused rather than shipped quietly short.
+function checkRevopointHelper(resources, platform) {
+  if (platform !== 'win32' && platform !== 'linux') return
+  const exe = platform === 'win32' ? 's2c-revopoint.exe' : 's2c-revopoint'
+  const shipped = path.join(resources, 'revopoint-hid', exe)
+  const built = path.join(root, 'native', 'revopoint-hid', 'build', exe)
+  const source = path.join(root, 'native', 'revopoint-hid', 's2c-revopoint.c')
+  if (!fs.existsSync(shipped)) throw new Error(`The Revopoint helper is not in the build (${shipped}): run node scripts/build-revopoint-hid.mjs first.`)
+  if (fs.existsSync(built) && fs.statSync(built).mtimeMs < fs.statSync(source).mtimeMs) {
+    throw new Error('The Revopoint helper is older than its source: run node scripts/build-revopoint-hid.mjs again.')
+  }
+  if (platform === 'linux') fs.chmodSync(shipped, 0o755)
+}
+exports.checkRevopointHelper = checkRevopointHelper
+
 exports.default = async function afterPack(context) {
   const resources = context.electronPlatformName === 'darwin'
     ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
     : path.join(context.appOutDir, 'resources')
+  checkRevopointHelper(resources, context.electronPlatformName)
 
   // Banana Scan's source must be the source of what ships.
   const dirty = git('status', '--porcelain', '--untracked-files=no').toString().trim()

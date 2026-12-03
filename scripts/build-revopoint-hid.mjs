@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // Builds the Revopoint add-on's control-channel helper (CAPTURE.md Y88) from
 // native/revopoint-hid/s2c-revopoint.c into native/revopoint-hid/build/, and
-// prints its size and SHA-256 (to be pinned once it is shipped). Needs, on
-// Windows, the Visual Studio C++ build tools; on Linux, a C compiler (cc).
+// prints its size and SHA-256. The installers carry it (electron-builder.yml;
+// after-pack.cjs refuses a build without it). Needs, on Windows, the Visual
+// Studio C++ build tools; on Linux, a C compiler (cc).
 //
 //   node scripts/build-revopoint-hid.mjs
 

@@ -1023,8 +1023,10 @@ core.
     temperature when Revo Scan was seen reading it, and with a warning past
     2 °C. Tried live: 29.1 °C. Still to do: the ball plate check's
     temperatures from the project file, and the part's own material and
-    temperature. The helper is not yet in the installer, and its Linux half
-    has not been tried.
+    temperature. The helper is in the installers (`resources/revopoint-hid`;
+    a build without it is refused), tried by packing an app on Windows. Its
+    Linux half has not been tried, and it needs a udev rule to open the
+    scanner without root.
 - **Y89 · Nothing of ours costs accuracy · Both · M · P1 · done 3 December.** A "measuring"
   cleanup preset that moves no point: no smoothing, no thinning, nothing
   filled. Every step that does move points says by how much. Each

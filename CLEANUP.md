@@ -549,7 +549,7 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   pair by pair. It reports overlap, the fit's error and whether the answer is
   ambiguous (a symmetric part), and refuses rather than guess. Revo Scan
   takes up to 9 scans and needs 10 % overlap; match both.
-  **Done (1 December), not yet measured on real scans:**
+  **Done (1 December); measured on real scans 2 December (below):**
   - **The rough fit:** each scan thinned to about 8,000 points (5,000 past
     four scans) and described (FPFH). The distinctive points are matched
     both ways and fitted by RANSAC.
@@ -569,6 +569,50 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     ambiguous. So is a box turned over between two scans that share only its
     plain sides: its edges match the turned-over way, and that fit
     contradicts the other. Three points place it.
+  - **Measured on real scans (2 December)**, Revo Scan 6's five merges in
+    `testdata/revo` (Merge_01–05: two or three scans each, the sources
+    among the copies). Revo's own poses (the merge's `merge_depends`) are in
+    a frame it does not write out, so the truth was each source fitted
+    closely onto the merge's own cloud from the app's pose. Where the app
+    placed a scan it was right:
+    - Merge_05 (two large scans): within 0.03 mm of Revo's merge on average,
+      0.05 mm at worst.
+    - Merge_01: 89 % in common at 0.13 mm; Revo's merge sits 0.6 mm from it,
+      with no more of the scan on the merge either way, so which is nearer
+      is not settled.
+    - Merge_03 (a cup on its turntable, three scans): one placed within 0.13
+      mm; one refused as ambiguous (the cup is nearly round).
+    - **Refused though right:** Merge_02 (a D-shaped plate 40 mm across and
+      4 mm thick, top and bottom; 90 % in common, 0.12 mm from Revo's) and
+      Merge_04 (the cap; 0.6 mm from Revo's after the fine fit): 8 % and 2.2
+      % contradict the other. The two scans see the rim differently, one
+      rounded, the other a sharp corner. Loosening the 2 % (counting only
+      points deeper than three voxels, or leaving out bends) let flipped thin
+      parts through on test scenes, so it stays; three points place them.
+    - **Changed:** the far side of a thin wall (behind the other's surface,
+      facing the other way) no longer counts as passing inside: a 2.5 mm
+      plate's true pose read 43 % inside and could not be found. Where the
+      best fit contradicts the other, it is tried turned half round each of
+      the scan's axes: a block turned over between scans goes back right in
+      3 tries of 4 (none before). Tried after every fit, the turns made
+      near-symmetric parts doubtful and once took a worse fit, so they are
+      not. The five merges place exactly as before.
+    - **Still wrong:** a thin L (a 2.5 mm plate with a wall at one end)
+      turned over is placed wrong in 1 try of 4, 135 mm off, as before: its
+      top lands on its bottom.
+    - **Markers:** Revo's `marker_framework.mkf` (int32 3, the count, then
+      104 bytes a marker: position, normal, as doubles first) places a part
+      only if it stayed among its markers. The D-shaped plate was turned
+      over between its scans: 71 markers matched at 0.2 mm, and the part
+      came out 2.5 mm off.
+    - **Cleaning first:** each scan cleaned alone changed nothing here (the
+      cup's turntable stayed, refused by the base guard, and the others had
+      nothing to take). The scans cleaned together before aligning did harm:
+      doubled layers took the overlap between unaligned scans, and the
+      D-shaped plate was placed wrong. The page already says to align first.
+    - **The spacing** comes from the largest scan: the cup's turntable made
+      its points 2.3 mm apart, and one pair fitted 62 % in common one run
+      and 7 % the next, by which points were sampled.
 - **K26 · Three-point alignment · Both · M · P1.** Two panes, numbered pairs,
   three or more, refused if they lie in a line. The preview moves from the
   third pair on, each pair shows its own error, a point can be dragged, and

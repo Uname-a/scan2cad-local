@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { IDENTITY, applyTo, compose, fitAll, fitDots, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
+import { IDENTITY, MAX_INSIDE, applyTo, compose, fitAll, fitDots, intrusion, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
 import { mergeMask } from '../src/cloud/merge.js'
 import { addStep, readState, saveList, setPoses, undo, useList, writeState } from '../src/cloud/clean.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
@@ -66,6 +66,33 @@ test('by shape: a part turned over, sharing only its sides, is put back right or
   const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
   if (out[1].placed) assert.ok(missBy(out[1].T, truth) < 0.05, `placed wrong, by ${missBy(out[1].T, truth)} mm`)
   else assert.ok(['conflict', 'ambiguous', 'little'].includes(out[1].why), out[1].why)
+})
+
+test('by shape: turned over and a little askew, put back right: the best fit tried turned half round as well', () => {
+  // Its edges alone match it best turned end for end; turned back half round, the whole of it fits.
+  const truth = poseOf([173, 11, 30], [5, -12, 40])
+  const { pieces } = rawPieces(PART, { spacing: 0.6, seed: 1, pose: truth })
+  const sh = pieces.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  assert.ok(out[1].placed, `not placed: ${out[1].why}`)
+  assert.ok(missBy(out[1].T, truth) < 0.05, `placed wrong, by ${missBy(out[1].T, truth)} mm`)
+})
+
+test('by shape: the far side of a thin plate, over the near side, is not read as passing inside it', () => {
+  // A 2.5 mm plate with a wall at one end, its top scanned and its bottom: at the true pose the top lies 2.5 mm behind
+  // the bottom's surface, facing the other way — the part as it is (read 43 % inside before).
+  const thin = union(box([0, 0, 0], [70, 30, 2.5]), box([0, 0, 0], [6, 30, 15]))
+  const truth = poseOf([152, 44, 120], [20, -12, 40])
+  const { pieces } = rawPieces(thin, { spacing: 0.6, seed: 4, pose: truth })
+  const sh = pieces.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const [top, under] = sh.map((c) => prepareScan(c.positions, c.count, v))
+  assert.ok(intrusion(top, truth, under, 1.5 * v, 6 * v) < MAX_INSIDE, `${intrusion(top, truth, under, 1.5 * v, 6 * v)}`)
+  // Passed through it instead (the top lowered through the plate to 2 mm below its bottom): read as out of place.
+  const through = truth.slice()
+  for (let a = 0; a < 3; a++) through[12 + a] -= 4.5 * truth[8 + a]
+  assert.ok(intrusion(top, through, under, 1.5 * v, 6 * v) > MAX_INSIDE, `${intrusion(top, through, under, 1.5 * v, 6 * v)}`)
 })
 
 test('by shape: a plain cylinder fits as well turned any way, and is refused rather than guessed', () => {

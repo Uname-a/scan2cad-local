@@ -23,6 +23,8 @@ export const MIN_OVERLAP = 0.1
 const AMBIGUOUS = 0.9
 /** A fit that passes more than this share of a scan inside the other is not the part as it is. */
 export const MAX_INSIDE = 0.02
+/** The best fit turned half round is taken in its place only where it scores this much more (fitTwo). */
+const TURN_BETTER = 0.05
 
 // ---------------------------------------------------------------- poses
 
@@ -441,7 +443,9 @@ export function nearEdges(P, N, n, grid, r) {
  * How much of a scan, placed by T, contradicts the other: lies near its surface but off it, across it — inside the
  * part, or out in front of it, where the other looked and saw nothing — away from its open edges, beyond which nothing
  * was seen either way. A placement that passes a scan through the part (one side turned onto the other) or stands
- * it in the air beside it puts points there; the true one does not.
+ * it in the air beside it puts points there; the true one does not. Except the far side of a thin wall: behind the
+ * other's surface and facing the other way, as a plate's top lies over its bottom, is the part as it is (a 2.5 mm
+ * plate's true pose read 43 % inside without this, and could not be found).
  */
 export function intrusion(src, T, dst, gate, reach, step = 1) {
   const S = src.vox
@@ -456,7 +460,15 @@ export function intrusion(src, T, dst, gate, reach, step = 1) {
     if (j < 0 || D.edge[j] || d[0] <= gate * gate) continue
     // Off its surface across it — inside the part, or out in front where it looked and saw nothing — not beside it.
     const off = (x - D.P[3 * j]) * D.N[3 * j] + (y - D.P[3 * j + 1]) * D.N[3 * j + 1] + (z - D.P[3 * j + 2]) * D.N[3 * j + 2]
-    if (Math.abs(off) > gate && off * off > 0.5 * d[0]) inside++
+    if (!(Math.abs(off) > gate && off * off > 0.5 * d[0])) continue
+    if (off < 0) {
+      const nx = S.N[3 * i]
+      const ny = S.N[3 * i + 1]
+      const nz = S.N[3 * i + 2]
+      const facing = (T[0] * nx + T[4] * ny + T[8] * nz) * D.N[3 * j] + (T[1] * nx + T[5] * ny + T[9] * nz) * D.N[3 * j + 1] + (T[2] * nx + T[6] * ny + T[10] * nz) * D.N[3 * j + 2]
+      if (facing < -0.5) continue
+    }
+    inside++
   }
   return seen ? inside / seen : 0
 }
@@ -875,10 +887,44 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
     if (picked.some((p) => apart(p.T, f.T, S.P, S.n) < 2 * v)) continue
     picked.push(f)
   }
-  const fine = picked.map((f) => judge(icp(more, nm, f.T, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10 }).T)).sort((x, y) => y.score - x.score || x.rms - y.rms)
+  const fined = picked.map((f) => judge(icp(more, nm, f.T, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10 }).T)).sort((x, y) => y.score - x.score || x.rms - y.rms)
+  // Where the best contradicts the other (passes inside it), the best turned half round each of the scan's own axes
+  // and fitted from there, its middle kept where the best put it, and laid on the other's middle: a part nearly the
+  // same turned end for end, matched by its edges alone, found the right way round. The matched points seldom offer
+  // that pose themselves. Only then, and taken only where clearly better: tried after every fit, on Revo's merges a
+  // turned fit nearly as good made a near-symmetric part's right fit doubtful, and one a little better (a cup's 17 %
+  // in common against 12 %) was wrong. Ranked on a thousand points, as the starts above; the best two told apart made
+  // fine.
+  const turned = []
+  if (fined.length && fined[0].inside > MAX_INSIDE) {
+    const ms = middleOf(S.P, S.n)
+    const md = middleOf(D.P, D.n)
+    const step = Math.max(1, Math.floor(S.n / 1000))
+    const quick = []
+    for (const M of halfTurns(S.P, S.n, ms)) {
+      const T = compose(fined[0].T, M)
+      const at = applyTo(T, ...ms)
+      const laid = T.slice()
+      for (let a = 0; a < 3; a++) laid[12 + a] += md[a] - at[a]
+      for (const [T0, gates] of [[T, [3 * v, 1.5 * v, v]], [laid, [10 * v, 5 * v, 3 * v, 1.5 * v, v]]]) {
+        const T1 = icp(few, nf, T0, D.P, D.N, dgrid, gates, { iters: 8 }).T
+        const m = measure(S.P, S.n, T1, D.P, D.N, dgrid, 1.5 * v, step)
+        quick.push({ T: T1, score: scoreOf(m.overlap, intrusion(src, T1, dst, 1.5 * v, 6 * v, step)) })
+      }
+    }
+    quick.sort((x, y) => y.score - x.score)
+    for (const q of quick) {
+      if (turned.length >= 2) break
+      if (turned.some((t) => apart(t.start, q.T, S.P, S.n) < 2 * v)) continue
+      turned.push({ start: q.T })
+    }
+    for (let k = 0; k < turned.length; k++) turned[k] = judge(icp(more, nm, turned[k].start, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10 }).T)
+  }
+  const better = turned.filter((t) => t.score > fined[0].score + TURN_BETTER)
+  const fine = [...fined, ...better].sort((x, y) => y.score - x.score || x.rms - y.rms)
   const best = fine[0]
   // Another fit, elsewhere, nearly as good: a part that looks the same turned (a symmetric one).
-  const other = fine.slice(1).find((f) => apart(f.T, best.T, S.P, S.n) > 5 * v)
+  const other = fine.slice(1).find((f) => !better.includes(f) && apart(f.T, best.T, S.P, S.n) > 5 * v)
   const second = other ? other.score : 0
   return {
     T: best.T,
@@ -888,6 +934,35 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
     ambiguous: Boolean(other && other.score >= AMBIGUOUS * best.score && other.inside <= MAX_INSIDE && other.rms <= 1.5 * best.rms),
     second,
   }
+}
+
+/** The mean of points. */
+function middleOf(P, n) {
+  const c = [0, 0, 0]
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) c[a] += P[3 * i + a] / n
+  return c
+}
+
+/** Half turns of points about each of their three axes (their spread's), through their middle c: three poses. */
+function halfTurns(P, n, c = middleOf(P, n)) {
+  const cov = [0, 0, 0, 0, 0, 0]
+  for (let i = 0; i < n; i++) {
+    const x = P[3 * i] - c[0]
+    const y = P[3 * i + 1] - c[1]
+    const z = P[3 * i + 2] - c[2]
+    cov[0] += x * x
+    cov[1] += x * y
+    cov[2] += x * z
+    cov[3] += y * y
+    cov[4] += y * z
+    cov[5] += z * z
+  }
+  return eigen3(cov.map((x) => x / n)).vectors.map((u) => {
+    // 2uuᵀ − I, and the middle kept where it is.
+    const R = [0, 1, 2].flatMap((col) => [0, 1, 2].map((row) => 2 * u[row] * u[col] - (row === col ? 1 : 0)))
+    const t = [0, 1, 2].map((row) => c[row] - (R[row] * c[0] + R[3 + row] * c[1] + R[6 + row] * c[2]))
+    return [R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, t[0], t[1], t[2], 1]
+  })
 }
 
 /** A fit's worth: the share of a scan it lays on the other, less twenty times the share it passes inside it. */

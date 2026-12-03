@@ -23,6 +23,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   setting above takes them before a run models the part. Tried on 73 Revo
   Scan projects: every piece carrying Revo Scan's own markers in four scans
   was found, and nothing else anywhere.
+- **Aligning scans by shape: a part turned over between scans.** A thin
+  part's far side, behind the near side and facing the other way, is no
+  longer read as one scan passing through the other (a 2.5 mm plate's true
+  pose read 43 % "inside", so it could never be found). And where the best
+  fit does pass through the other, it is tried turned half round as well: a
+  test block turned over goes back right in three tries of four, where all
+  were refused. Measured on five of Revo Scan's own merges: where the app
+  places a scan it agrees with Revo's merge, and nothing it placed before
+  changed.
 - **Clean the scan: every gap the plan had left.**
   - **The cloud:** remove what is far from the part (walls, background);
     simplify to a count of points; marker dots found by intensity; "too

@@ -46,12 +46,22 @@ function describe (s) {
 }
 
 // String descriptors are never printed (one is the serial), and any of them met again inside a message is masked.
+// They are gathered in a first pass over the whole file, since Revo Scan reads files that hold the serial (the
+// activation file among them) before it reads the descriptors. The activation file's own values are masked too.
 const secrets = []
+const KEYS = ['sn=', 'sign=', 'deviceID: '].map((k) => Buffer.from(k, 'latin1'))
 function mask (b) {
   const c = Buffer.from(b)
   for (const s of secrets) {
     for (const form of [Buffer.from(s, 'latin1'), Buffer.from(s, 'utf16le')]) {
       for (let i = c.indexOf(form); i >= 0; i = c.indexOf(form, i + 1)) c.fill(0x2a, i, i + form.length)
+    }
+  }
+  for (const k of KEYS) {
+    for (let i = c.indexOf(k); i >= 0; i = c.indexOf(k, i + 1)) {
+      let e = i + k.length
+      while (e < c.length && c[e] !== 0x0a && c[e] !== 0x00) e++
+      c.fill(0x2a, i + k.length, e)
     }
   }
   return c
@@ -71,6 +81,24 @@ function bytes (raw) {
 const buf = fs.readFileSync(file)
 if (buf.readUInt32LE(0) !== 0xa1b2c3d4) throw new Error('not a little-endian pcap file')
 if (buf.readUInt32LE(20) !== 249) throw new Error('not a USBPcap capture (link type 249)')
+// First pass: the string descriptors' text, so that it is masked wherever it comes, before them as well.
+{
+  const pending = new Map()
+  for (let o = 24; o + 16 <= buf.length;) {
+    const incl = buf.readUInt32LE(o + 8)
+    const p = buf.subarray(o + 16, o + 16 + incl)
+    o += 16 + incl
+    if (p.length < 28 || p[22] !== 2) continue
+    const irp = p.readBigUInt64LE(2)
+    const data = p.subarray(p.readUInt16LE(0))
+    if (p[27] === 0 && data.length >= 8) { pending.set(irp, data[0] === 0x80 && data[1] === 6 && data[3] === 3 && data[2] !== 0); continue }
+    if ((p[16] & 1) === 1 && pending.get(irp) && data.length > 2) {
+      const text = data.subarray(2, data[0]).toString('utf16le')
+      if (text.length >= 4 && !secrets.includes(text)) secrets.push(text)
+    }
+    if ((p[16] & 1) === 1) pending.delete(irp)
+  }
+}
 const lines = []
 const streams = new Map()
 const setups = new Map()

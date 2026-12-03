@@ -94,7 +94,7 @@ what the review of 2 December found.
 | K50 Clouds without normals, measured | to do |  |
 | K51 Large clouds and large parts, measured | to do |  |
 | K52 Marker files for dots and holes | to do |  |
-| K53 Colour on the mesh | to do |  |
+| K53 Colour on the mesh | built | the 3MF and the view |
 | K54 A page to pick pairs for mesh pieces | to do |  |
 | K55 A cloud as OBJ | to do |  |
 | K56 Shipping it | checked | the version, installer and release are yours |
@@ -114,10 +114,10 @@ what the review of 2 December found.
   for a thin part is often far off (K57).
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
-- **Not there:** the made-up marks in the 3MF and in "Model this part", and
-  the mesh coloured by its distance from the cloud (K48); colour on the
-  mesh (K53), a page for pieces' pairs (K54), a cloud as OBJ (K55), a
-  Revopoint global-marker PLY (K27, never seen).
+- **Not there:** the made-up marks and the points' colours in the 3MF, the
+  marks in "Model this part", and the mesh coloured by its distance from
+  the cloud (K48, K53); a page for pieces' pairs (K54), a cloud as OBJ
+  (K55), a Revopoint global-marker PLY (K27, never seen).
 - **Before shipping:** what the audit left open (K49: C1, C2, F5, F6); the version,
   the installer and its release, yours to set going (K56).
 - **Yours to decide:** decisions 1 and 2 (K43) and 7 (K47).
@@ -702,6 +702,11 @@ In three groups: what is wrong now, what is missing, what could be better.
   colour (K2); `meshing.js` gives the mesh none. Checked first; then each
   vertex takes the colour of the points nearest it, written in PLY, GLB,
   3MF and OBJ. Not texture, which stays out.
+  **Built (3 December).** Each vertex of the PLY, OBJ and GLB takes the
+  colour of the nearest cleaned point within the made-up reach
+  (`madeup.js` nearestColours); a vertex of a made-up triangle stays amber
+  (K48), one with no point near the scanned grey. Open: the 3MF (the engine
+  writes it) and the view, which shows the mesh grey and amber.
 - **K54 · A page to pick pairs for mesh pieces · Both · S · P3.** K31 is in
   the API only. "Scanned in pieces" gets K26's two panes.
 - **K55 · A cloud as OBJ · Both · S · P3.** Revo Scan writes a cloud as

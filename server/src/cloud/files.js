@@ -9,7 +9,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { stlCorners } from '../verify.js'
 import { writeE57 } from './e57write.js'
-import { MADE_UP_RGB, SCANNED_RGB, madeUpVertices } from './madeup.js'
+import { MADE_UP_RGB, SCANNED_RGB, madeUpVertices, nearestColours } from './madeup.js'
 
 /** The cloud formats a cleanup writes, and the mesh formats. */
 export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd', 'e57']
@@ -144,15 +144,19 @@ export function indexedMesh(stlFile) {
 /**
  * The mesh in an STL written as OBJ, PLY (binary) or GLB (binary glTF 2.0, millimetres as the file's metres say
  * nothing). madeUp: a flag a triangle, in the STL's order (madeup.js): each vertex then coloured, amber where made up
- * rather than scanned, grey elsewhere (CLEANUP.md K48).
+ * rather than scanned, grey elsewhere (CLEANUP.md K48). colours: { cloud, reach }, the cleaned points with their
+ * colours: each vertex then takes the nearest one's, made up still amber (K53).
  */
-export function writeMeshAs(stlFile, file, format, { madeUp = null } = {}) {
+export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = null } = {}) {
   const m = indexedMesh(stlFile)
   const P = m.positions
   const T = m.triangles
   const faces = T.length / 3
-  const marked = madeUp && madeUp.length === faces ? madeUpVertices(T, m.count, madeUp) : null
-  const rgb = (i) => (marked[i] ? MADE_UP_RGB : SCANNED_RGB)
+  const flags = madeUp && madeUp.length === faces ? madeUpVertices(T, m.count, madeUp) : null
+  const cols = colours ? nearestColours(P, m.count, colours.cloud, colours.reach) : null
+  // Coloured where either is known; a vertex made up is amber, else its point's colour, else the scanned grey.
+  const marked = flags || cols ? true : null
+  const rgb = (i) => (flags?.[i] ? MADE_UP_RGB : cols ? [cols[3 * i], cols[3 * i + 1], cols[3 * i + 2]] : SCANNED_RGB)
   if (format === 'obj') {
     writeBeside(file, (fd) => {
       fs.writeSync(fd, '# Scan2CAD Local: cleaned scan, mm\n')
@@ -172,7 +176,7 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null } = {}) {
     return { vertices: m.count, triangles: faces }
   }
   if (format === 'ply') {
-    const head = `ply\nformat binary_little_endian 1.0\ncomment Scan2CAD Local: cleaned scan, mm${marked ? '\ncomment amber where made up rather than scanned' : ''}\nelement vertex ${m.count}\nproperty float x\nproperty float y\nproperty float z\n${marked ? 'property uchar red\nproperty uchar green\nproperty uchar blue\n' : ''}element face ${faces}\nproperty list uchar uint vertex_indices\nend_header\n`
+    const head = `ply\nformat binary_little_endian 1.0\ncomment Scan2CAD Local: cleaned scan, mm${marked ? `\ncomment ${cols ? 'the points\' colours, ' : ''}amber where made up rather than scanned` : ''}\nelement vertex ${m.count}\nproperty float x\nproperty float y\nproperty float z\n${marked ? 'property uchar red\nproperty uchar green\nproperty uchar blue\n' : ''}element face ${faces}\nproperty list uchar uint vertex_indices\nend_header\n`
     writeBeside(file, (fd) => {
       fs.writeSync(fd, head)
       if (marked) {

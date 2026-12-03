@@ -305,7 +305,8 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   files.push(path.basename(stl))
   // What of it is made up rather than scanned (CLEANUP.md K48): kept for the view, and coloured in the files that
   // carry colour.
-  const madeUp = madeUpOf(stl, readCloud(path.join(cleanDir(dir), 'result.s2cc'), { only: ['positions'] }), { spacing })
+  const cleaned = readCloud(path.join(cleanDir(dir), 'result.s2cc'), { only: ['positions', 'colors'] })
+  const madeUp = madeUpOf(stl, cleaned, { spacing })
   fs.writeFileSync(madeUpFile(dir), madeUp.flags)
   for (const format of mesh.formats ?? []) {
     if (format === 'stl') continue
@@ -315,7 +316,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       else {
         await tryCall('export_stl', { path: f, format: '3mf' })
       }
-    } else writeMeshAs(stl, f, format, { madeUp: madeUp.flags })
+    } else writeMeshAs(stl, f, format, { madeUp: madeUp.flags, colours: { cloud: cleaned, reach: madeUp.reach } })
     if (fs.existsSync(f)) files.push(path.basename(f))
   }
   return {

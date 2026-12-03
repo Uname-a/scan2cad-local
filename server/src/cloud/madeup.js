@@ -58,6 +58,28 @@ export function madeUpOf(stlFile, cloud, { spacing }) {
   return { flags, area: made, share: total > 0 ? made / total : 0, reach }
 }
 
+/**
+ * Each vertex's colour from the nearest of the cleaned points within reach (CLEANUP.md K53): 3 bytes a vertex, the
+ * scanned grey where none is near. cloud: { positions, colors, count }; null where it has no colours.
+ */
+export function nearestColours(positions, count, cloud, reach) {
+  if (!cloud?.colors || !cloud.count) return null
+  const grid = new Grid(cloud.positions, cloud.count, reach)
+  const out = new Uint8Array(3 * count)
+  for (let i = 0; i < count; i++) {
+    let best = -1
+    let bd = Infinity
+    grid.near(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2], reach, (j, d2) => {
+      if (d2 < bd) {
+        bd = d2
+        best = j
+      }
+    })
+    for (let a = 0; a < 3; a++) out[3 * i + a] = best < 0 ? SCANNED_RGB[a] : cloud.colors[3 * best + a]
+  }
+  return out
+}
+
 /** A vertex made up where any triangle it is a corner of is: per vertex of an indexed mesh, from per-triangle flags. */
 export function madeUpVertices(triangles, count, flags) {
   const out = new Uint8Array(count)

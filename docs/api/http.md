@@ -415,7 +415,8 @@ kinds }, steps: [{ id, did, error? }], files, how, drawnAcross }`;
 is not measured (the wrap's bridges). `madeUp: { area, share, reach }`: what
 of the mesh is made up rather than scanned, each triangle whose middle lies
 further than `reach` mm from every cleaned point; the PLY, OBJ and GLB are
-coloured by it, amber made up and grey scanned.
+coloured by it, amber made up and grey scanned; where the points have colours,
+each scanned vertex takes its nearest point's.
 
 ### `GET /api/jobs/{id}/clean/madeup`
 

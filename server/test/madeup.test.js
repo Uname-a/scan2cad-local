@@ -144,3 +144,20 @@ test('the GLB gets a COLOR_0 that its buffer holds', () => withBox(({ dir, stl, 
   assert.ok(cols[3 * top] > 0.85 && cols[3 * top + 2] < 0.05)
   assert.ok(cols[3 * bottom] > 0.5 && cols[3 * bottom] < 0.65)
 }))
+
+test('a coloured scan: each vertex takes its nearest point’s colour, made up still amber (CLEANUP.md K53)', () => withBox(({ dir, stl, marks }) => {
+  const cloud = cloudWithoutTop()
+  // The bottom red, the sides blue.
+  cloud.colors = new Uint8Array(3 * cloud.count)
+  for (let i = 0; i < cloud.count; i++) cloud.colors.set(cloud.positions[3 * i + 2] === 0 ? [200, 30, 30] : [30, 30, 200], 3 * i)
+  const file = path.join(dir, 'mesh.ply')
+  writeMeshAs(stl, file, 'ply', { madeUp: marks.flags, colours: { cloud, reach: marks.reach } })
+  const { head, vertices } = readPly(file)
+  assert.match(head, /the points' colours, amber where made up/)
+  assert.deepEqual(at(vertices, 5, 5, 0).c, [200, 30, 30])
+  assert.deepEqual(at(vertices, 10, 5, 5).c, [30, 30, 200])
+  assert.deepEqual(at(vertices, 5, 5, 10).c, MADE_UP_RGB)
+  // A cloud with no colours: as before, grey and amber.
+  writeMeshAs(stl, file, 'ply', { madeUp: marks.flags, colours: { cloud: cloudWithoutTop(), reach: marks.reach } })
+  assert.deepEqual(at(readPly(file).vertices, 5, 5, 0).c, SCANNED_RGB)
+}))

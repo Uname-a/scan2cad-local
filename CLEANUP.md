@@ -101,7 +101,7 @@ what the review of 2 December found.
 | K57 The thin L turned over | built | a 1 mm sheet placed 1 mm off |
 | K58 Alignment steady whatever the sample | built | two or three samples, the fit they agree on |
 | K59 A part moved on its mat, said | built | the cap turned over: 5 % on the other, said |
-| K60 A grid only near the surface | to do |  |
+| K60 A grid only near the surface | built | Quick at 1.5 spacings: the cap 99.0 % within ±0.1 mm (96.2) |
 
 **Open problems,** in one place:
 
@@ -813,6 +813,19 @@ In three groups: what is wrong now, what is missing, what could be better.
   cells of the points would let the cell be 1.5 spacings on any part, in
   the memory Fine uses now. Measured on the cap (its shell 5 % filled at
   Fine) and on the largest Revo scan before it is kept.
+  **Done (3 December).** The grid is kept in bricks of 6 × 6 × 6 nodes
+  within reach of a point, or whose corners' winding number crosses a half
+  (a side drawn across), and each brick below one of those; every other
+  brick is one side whole. Near the surface is a few per cent of the box:
+  the cap at 0.35 mm, 6 million cells of 44 million; the largest Revo
+  scan (b33f7c38, 280 mm) at 0.17 mm, 72 million of 3,335 million. Quick
+  closed on the bench's four scans, against the last run: the cap 96.2 to
+  99.0 % within ±0.1 mm, 63920be9 93.3 to 99.1, e529f51d 88.2 to 100,
+  Merge_05 93.7 to 96.4; the mesh over 1 mm from any point 16 to 4 % on
+  the cap; no faults. Two to ten times the triangles, and the closing 7 to
+  47 s ([measurements](docs/cleanup-measurements.md#k60)). The first try
+  read the winding number at every second brick's corners and left a seam
+  open on 63920be9 (62 edges); read at every brick's, none.
 
 ## Parity with Revo Scan 6.4.5
 

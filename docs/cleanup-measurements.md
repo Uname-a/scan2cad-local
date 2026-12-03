@@ -947,6 +947,47 @@ across are as with Revo's normals. Guessing them costs 3 to 18 s of the
 whole. The worst point moved by 0.08 mm on Merge_05 (0.67 to 0.75 mm), the
 only figure that moved by more than the run-to-run noise.
 
+<a id="k60"></a>
+
+## K60 · A grid only near the surface
+
+**Done (3 December).** The closing grid, over the part's whole box at about
+12 bytes a cell, had to coarsen its cell to fit: the cap's points are
+0.24 mm apart and its cell was 0.51 mm at Quick. The cells near the points
+(bricks of 6 within two cells of one, and each brick below), at 1.5 and
+1 spacings:
+
+| Scan | Points | Cell | Whole box | Near the points | With the bricks below |
+|---|---|---|---|---|---|
+| Cap (12a751e2) | 485,536 | 0.35 mm | 44 M | 4.1 M (9 %) | 6.1 M |
+| | | 0.24 mm | 144 M | 9.8 M (7 %) | 14.5 M |
+| Merge_05 | 374,022 | 0.46 mm | 31 M | 2.7 M (9 %) | 3.8 M |
+| b33f7c38 (280 mm) | 2,880,632 | 0.17 mm | 3,335 M | 42.6 M (1.3 %) | 71.8 M |
+| 59c08636 (570 mm) | 2,012,614 | 0.29 mm | 2,018 M | 36.2 M (1.8 %) | 60.6 M |
+
+Kept so, the cell is 1.5 spacings on each of the bench's scans at Quick.
+Run `k60b` against `k45`, Quick and closed:
+
+| Scan | Cell, before → after | Within ±0.1 mm | Mesh over 1 mm | Triangles | Closing | Faults |
+|---|---|---|---|---|---|---|
+| Cap (12a751e2) | 0.51 → 0.35 mm | 96.2 → 99.0 % | 16.2 → 4.4 % | 645 k → 1,401 k | 34 s | 0 |
+| 63920be9 | 0.57 → 0.32 mm | 93.3 → 99.1 % | 34.5 → 21.9 % | 113 k → 337 k | 7.5 s | 0 |
+| e529f51d | – | 88.2 → 100 % | 40.1 → 8.3 % | 133 k → 1,381 k | 47 s | 0 |
+| Merge_05 | – | 93.7 → 96.4 % | 2.3 → 0.6 % | 445 k → 791 k | 25 s | 0 |
+
+The area drawn across moved by 8 % at most (the cap's 13,800 to 14,942
+mm²): the guess across a side never scanned, finer. Outside the app, the
+cap's closing took 35 s against 19.5 s on the whole box, 63920be9's 8.8 s
+against 5.3 s: the winding number is read at every brick's corners, and
+the surface is drawn node by node through a lookup.
+
+A first try read the winding number at the corners of every second brick
+in each direction, and took a brick's side from them where its own were
+not read. On 63920be9 that left a straight seam open, 62 edges, where the
+shell dipped into such a brick without crossing those corners; the app
+then fell back to the unmended mesh. Read at every brick's corners, a
+brick not kept is wholly one side by construction, and none was left open.
+
 <a id="k52"></a>
 
 ## K52 · Revo's markers, from its marker files

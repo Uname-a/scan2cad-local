@@ -41,10 +41,13 @@ import { whole } from '../spilled.js'
 import { apart } from './work.js'
 
 /**
- * Meshing's quality: how many of the cloud's points it is made from at most, and the closing grid's cells (closecloud.js
- * maxCells; its cell is 1.5 spacings where these allow, else as small as the part's box over the cells). A cell takes
- * about 12 bytes while the surface is drawn: 180 MB at Quick, 360 MB at Fine. Measured 2 December, closed, the share of
- * the points within ±0.1 mm at 8e6 (Quick until then), 1.5e7 and 3e7 cells, the closing 4–14, 7–21 and 8–29 s:
+ * Meshing's quality: how many of the cloud's points it is made from at most, and the closing grid's cells kept near the
+ * surface (closecloud.js maxCells, CLEANUP.md K60; its cell is 1.5 spacings where these allow, else grown till the
+ * cells kept fit). A cell takes about 12 bytes while the surface is drawn: 180 MB at Quick, 360 MB at Fine. With the
+ * grid kept only near the surface (3 December), every Revo scan of the bench closes at 1.5 spacings at Quick: the cap
+ * 99.0 % within ±0.1 mm, 63920be9 99.1 %, e529f51d 100 %, Merge_05 96.4 %. Before, over the part's whole box, measured
+ * 2 December, closed, the share of the points within ±0.1 mm at 8e6 (Quick until then), 1.5e7 and 3e7 cells, the
+ * closing 4–14, 7–21 and 8–29 s:
  * e529f51d 80.1, 87.7, 92.5 %; the cap (12a751e2) 91.1, 96.0, 98.0 %; 63920be9 88.1, 93.1, 96.7 %; Merge_05 90.1 % at
  * 8e6, 95.4 % at 3e7. A coarse cell also fills a thin shell solid: the cap's mesh 29 % over 1 mm from any point at 8e6,
  * 16 % at 1.5e7, 5 % at 3e7.

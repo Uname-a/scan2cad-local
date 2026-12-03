@@ -2369,5 +2369,7 @@
   "Waiting for {software}: the next scan fused there comes up here.": "{software}을(를) 기다리는 중: 그곳에서 다음에 융합된 스캔이 여기에 나타납니다.",
   "Waiting for {software}: the next scan fused there is taken straight in to clean.": "{software}을(를) 기다리는 중: 그곳에서 다음에 융합된 스캔을 바로 가져와 정리합니다.",
   "When the scan you are waiting for is ready": "기다리는 스캔이 준비되면",
-  "{software} is already open: scan there, and the scan comes here.": "{software}이(가) 이미 열려 있습니다. 그곳에서 스캔하면 스캔이 여기로 옵니다."
+  "{software} is already open: scan there, and the scan comes here.": "{software}이(가) 이미 열려 있습니다. 그곳에서 스캔하면 스캔이 여기로 옵니다.",
+  "Waiting for {software}: the next scan fused there is checked against {file}.": "{software} 대기 중: 그곳에서 다음에 융합된 스캔을 {file}와(과) 대조해 검사합니다.",
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "{software} 대기 중: 그곳에서 다음에 융합된 스캔을 여기서 정리하고 모델링합니다."
 }

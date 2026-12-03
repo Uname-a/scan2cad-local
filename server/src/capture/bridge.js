@@ -22,10 +22,17 @@
 // straight in with the details given when the button was pressed. The
 // program is only started: never sent a key, never driven.
 //
+// Pressed whole (Simple, Y41: { whole: true }), the wait takes the next scan
+// fused there whatever its kind, straight in whatever the setting says, and
+// a scan for a part is cleaned before it is modelled (job.cleanFirst): the
+// app cleans, meshes and models it by the choices already made. To check
+// against a part, the window asks for its STEP at the press and takes the
+// scan with it when it lands.
+//
 //   GET  /api/scanners                            { addons: [each brand's status], scans: [the enabled brands' scans] }
 //   GET  /api/scanners/<brand>/preview/<project>  the project's picture
 //   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job
-//   POST /api/scanners/<brand>/scan               { details: what a take would be given } → its program started, waited for
+//   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
 //
 // A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error? }; the waiting started
@@ -64,7 +71,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }),
     ]),
   )
-  /** Brands waited for after "Scan with …": id → { since, details }. One scan each; pressed again to wait again. */
+  /** Brands waited for after "Scan with …": id → { since, details, whole }. One scan each; pressed again to wait again. */
   const waits = new Map()
   /** Each brand's program found or not, looked for when its add-on is on and again on each press: id → { exe, dir } | null. */
   const found = new Map()
@@ -74,8 +81,13 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return p
   }
 
-  /** The kind of scan a wait is for: any, to clean (or when nothing was said); a mesh to model, the next step after fusing. */
-  const wants = (w, scan) => !w.details?.purpose || w.details.purpose === 'clean' || scan.kind === 'mesh'
+  /**
+   * The kind of scan a wait is for: any, to clean (or when nothing was said), or pressed whole (the app meshes it); a mesh
+   * to model, the next step after fusing.
+   */
+  const wants = (w, scan) => w.whole || !w.details?.purpose || w.details.purpose === 'clean' || scan.kind === 'mesh'
+  /** Whether a wait's scan is taken straight in: set so, or pressed whole; to check against a part, never (its STEP is the window's). */
+  const goes = (brand, w) => Boolean(w?.details) && w.details.purpose !== 'inspect' && (w.whole || own(brand.id).go === 'always')
 
   /** A scan that landed: said to the window; the one waited for brought forward, or taken straight in when set so. */
   async function landed(brand, project, scan) {
@@ -84,9 +96,9 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!w || !enabled(brand.id) || !wants(w, scan)) return broadcast({ type: 'scan-landed', scan: said })
     waits.delete(brand.id)
     // Checking against a part waits for its STEP, picked in the window: never taken straight in.
-    if (own(brand.id).go !== 'always' || !w.details || w.details.purpose === 'inspect') return broadcast({ type: 'scan-landed', scan: said, wanted: true })
+    if (!goes(brand, w)) return broadcast({ type: 'scan-landed', scan: said, wanted: true, ...(w.whole ? { whole: true } : {}) })
     try {
-      const job = await take(brand, { ...w.details, project: project.id, rel: scan.rel })
+      const job = await take(brand, { ...w.details, project: project.id, rel: scan.rel }, { cleanFirst: w.whole })
       broadcast({ type: 'scan-landed', scan: said, wanted: true, job: jobs.summary(job) })
     } catch (err) {
       log(`${brand.software}: the scan waited for could not be taken: ${err.message}`)
@@ -124,7 +136,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         watching: watch.running,
         // Its program, for "Scan with …": null where the brand names none; found, once looked for.
         program: brand.program ? { name: brand.program.name, found: found.has(brand.id) ? Boolean(found.get(brand.id)) : null } : null,
-        waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: own(brand.id).go === 'always' && w.details?.purpose !== 'inspect' } : null,
+        waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole } : null,
       }
     })
 
@@ -166,7 +178,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
 
   /**
    * "Scan with …": the brand's program started (unless it is running already) and its next scan waited for. details:
-   * what a take would be given, kept for a scan taken straight in. { opened, waiting }.
+   * what a take would be given, kept for a scan taken straight in; whole: the scan taken all the way to a part (Y41).
+   * { opened, waiting }.
    */
   async function startScan(brand, body) {
     if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
@@ -177,8 +190,9 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     const running = await program.running(brand.program.file).catch(() => false)
     if (!running) program.open(p)
     const details = body?.details && typeof body.details === 'object' && !Array.isArray(body.details) ? body.details : null
-    waits.set(brand.id, { since: Date.now(), details })
-    log(`${brand.software}: ${running ? 'already open' : 'started'}; waiting for its next scan${details?.purpose ? ` (${details.purpose})` : ''}`)
+    const whole = body?.whole === true
+    waits.set(brand.id, { since: Date.now(), details, whole })
+    log(`${brand.software}: ${running ? 'already open' : 'started'}; waiting for its next scan${details?.purpose ? ` (${details.purpose}${whole ? ', all the way' : ''})` : ''}`)
     broadcast({ type: 'scanner-waiting', addon: brand.id })
     return { opened: !running, waiting: status().find((a) => a.id === brand.id).waiting }
   }
@@ -187,8 +201,11 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     broadcast({ type: 'scanner-waiting', addon: brand.id })
   }
 
-  /** A brand's scan made into a job: its file and the brand's companions copied in; started unless start is false. */
-  async function take(brand, body) {
+  /**
+   * A brand's scan made into a job: its file and the brand's companions copied in; started unless start is false.
+   * cleanFirst: cleaned before it is modelled whatever Settings say (a scan taken whole, Y41).
+   */
+  async function take(brand, body, { cleanFirst = false } = {}) {
     if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
     const found = watches.get(brand.id).find(body.project, body.rel)
     if (!found) throw Object.assign(new Error(`That scan is no longer in ${brand.software}'s projects.`), { status: 404 })
@@ -207,7 +224,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       markerMm: brand.markerSize(project),
       calibration: cal.how,
     }
-    const job = makeJob({ ...body, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture })
+    const job = makeJob({ ...body, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture, cleanFirst: cleanFirst === true })
     const files = [[scan.file, path.basename(scan.file)], ...brand.companions(project, scan, job.purpose)]
     try {
       checkRoom(jobs.dirOf(job.id), files.reduce((s, [f]) => s + fs.statSync(f).size, 0), { what: 'a copy of the scan' })

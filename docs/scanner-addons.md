@@ -17,7 +17,7 @@ All of it is in `server/src/capture/`, and none of it names a brand:
 | The bridge | `bridge.js` | The routes, the window's list (newest first, across every brand switched on), the take into a job (after a disk check), the calibration tie and the `scan-landed` message. |
 | The record | `capture.js` | `keptCapture`: what a job keeps of its scan, every field checked. `scannerKey(brand, serial)`: the scanner as a one-way key. `inside(dir, rel)`: refuses any path that leads out of a project. |
 | Report words | `words.js` | "Scanned with …" in the part's report and the cleanup's, in the report's language. The brand adds only its own mode name and its program's settings. |
-| Its program | `program.js` | Finds a maker's program in Windows' list of installed programs, else its default folder, tells whether it is running, and starts it as a person would. The bridge's "Scan with …" waits for its next scan and brings the window forward, or takes the scan straight in (`scanners.<id>.go`). |
+| Its program | `program.js` | Finds a maker's program in Windows' list of installed programs, else its default folder, tells whether it is running, and starts it as a person would. The bridge's "Scan with …" waits for its next scan and brings the window forward, or takes the scan straight in (`scanners.<id>.go`). Pressed whole (Simple), any scan is taken straight in and cleaned before it is modelled. |
 | Fusion | `fuse.js`, `compute.js` | The app's own fusion from saved frames, on the processor or the graphics card. Used only when the brand gives `openFrames`. |
 
 The window side is shared too:
@@ -32,7 +32,7 @@ Routes (`bridge.js`):
 GET  /api/scanners                          { addons: [each brand's status], scans: [the scans of the brands switched on] }
 GET  /api/scanners/<id>/preview/<project>   the project's picture (only one the watcher has read)
 POST /api/scanners/<id>/take                { project, rel, start, ...a dropped scan's details } → the job
-POST /api/scanners/<id>/scan                { details } → its program started (unless open) and its next scan waited for
+POST /api/scanners/<id>/scan                { details, whole } → its program started (unless open) and its next scan waited for
 POST /api/scanners/<id>/scan/stop           the waiting stopped
 ```
 

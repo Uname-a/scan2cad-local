@@ -438,7 +438,8 @@ async function runJob(job, ctx) {
   const markFiles = picked.cloud && !picked.mesh ? [picked.cloud] : pieces.length > 1 ? [...pieces] : [scanFile]
   let pieceWarnings = []
   let cloud = null
-  // Cleaned before it is modelled, where Settings ask (CLEANUP.md decision 5, cloud/beforerun.js): only what is not
+  // Cleaned before it is modelled, where Settings ask (CLEANUP.md decision 5, cloud/beforerun.js) or the scan was taken
+  // whole from a scanner's program (job.cleanFirst, CAPTURE.md Y41): only what is not
   // the part taken away; a part in pieces, each piece before they are merged. A STEP is a drawing. The copy, in mm, is
   // what is opened or merged; a piece's copy keeps its name, by which it is told and its pairs are found.
   let cloudFile = picked.cloud
@@ -446,7 +447,7 @@ async function runJob(job, ctx) {
   /** A cleaned copy's file name → the piece's own, and its units as read. */
   const cleanedAs = new Map()
   const pieceName = (file) => cleanedAs.get(path.basename(file))?.name ?? path.basename(file)
-  const toClean = s.cleaning?.beforeRuns === true && job.purpose !== 'clean' ? (pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f)) : []
+  const toClean = (s.cleaning?.beforeRuns === true || job.cleanFirst === true) && job.purpose !== 'clean' ? (pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f)) : []
   if (toClean.length) {
     stage('cleanfirst', 3)
     result.cleaned = []

@@ -1294,9 +1294,26 @@ second half of Y78 and for Y83.
 
 ### Phase 4 · One flow
 
-- **Y41 · From scanner to part in Simple · Simple · M · P1.** One button:
+- **Y41 · From scanner to part in Simple · Simple · M · P1 · done 3 December
+  (Revo Scan's half; "here" waits for route 3).** One button:
   scan (in Revo Scan, or here), and the app cleans, meshes and models or
   inspects by the choices already made, asking at most one question.
+  - **Built** on Y12's button. In Simple, "Scan with Revo Scan" is pressed
+    whole (`POST /api/scanners/<id>/scan` with `whole: true`): the next scan
+    fused there, cloud or mesh, is taken straight in whatever "When the scan
+    you are waiting for is ready" says. To make a part, the job is cleaned
+    before it is modelled (`job.cleanFirst`, the same pass as Settings'
+    "clean before modelling", `cloud/beforerun.js`), and a cloud is meshed
+    by the run as any dropped cloud is. To clean, it goes in to clean with the
+    preset chosen. In Engineer the button stays as Y12 left it.
+  - **The one question** is the STEP, to check against a part: picked at the
+    press, held by the window, and sent with the scan when it lands (as
+    "Inspect it" does). If the window is reloaded meanwhile, the scan is only
+    brought forward and "Inspect it" asks again.
+  - **Tested** in `test/revo.test.js` (a cloud taken straight in to model and
+    marked to clean first under "offer"; whole to inspect, only brought
+    forward) and `test/beforerun.test.js` (the job field). Not tried with the
+    scanner.
 - **Y42 · Advice before the scanner is put down · Both · M · P2.** While the
   cloud grows (route 3) or as each scan lands (the bridge): "the underside
   has not been seen", "this face reads noisy: shiny? try the spray", "these

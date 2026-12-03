@@ -2369,5 +2369,7 @@
   "Waiting for {software}: the next scan fused there comes up here.": "{software} を待っています：そこで次に融合したスキャンがここに表示されます。",
   "Waiting for {software}: the next scan fused there is taken straight in to clean.": "{software} を待っています：そこで次に融合したスキャンはそのままクリーンアップ用に取り込まれます。",
   "When the scan you are waiting for is ready": "待っているスキャンができたとき",
-  "{software} is already open: scan there, and the scan comes here.": "{software} はすでに開いています。そこでスキャンすると、スキャンはここに届きます。"
+  "{software} is already open: scan there, and the scan comes here.": "{software} はすでに開いています。そこでスキャンすると、スキャンはここに届きます。",
+  "Waiting for {software}: the next scan fused there is checked against {file}.": "{software} を待っています：そこで次に融合されたスキャンを {file} と照合します。",
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "{software} を待っています：そこで次に融合されたスキャンをここでクリーンアップしてモデル化します。"
 }

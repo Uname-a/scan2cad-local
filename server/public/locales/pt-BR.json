@@ -2449,5 +2449,7 @@
   "Waiting for {software}: the next scan fused there comes up here.": "Esperando o {software}: o próximo escaneamento fundido lá aparece aqui.",
   "Waiting for {software}: the next scan fused there is taken straight in to clean.": "Esperando o {software}: o próximo escaneamento fundido lá é pego direto para limpar.",
   "When the scan you are waiting for is ready": "Quando o escaneamento que você espera estiver pronto",
-  "{software} is already open: scan there, and the scan comes here.": "O {software} já está aberto: escaneie lá, e o escaneamento vem para cá."
+  "{software} is already open: scan there, and the scan comes here.": "O {software} já está aberto: escaneie lá, e o escaneamento vem para cá.",
+  "Waiting for {software}: the next scan fused there is checked against {file}.": "Aguardando o {software}: o próximo escaneamento fundido lá é verificado contra {file}.",
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "Aguardando o {software}: o próximo escaneamento fundido lá é limpo e modelado aqui."
 }

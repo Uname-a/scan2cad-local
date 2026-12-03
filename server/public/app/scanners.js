@@ -10,8 +10,14 @@
 // "Scan with …" (Y12) starts the brand's program and the app waits beside it;
 // when the scan waited for lands, the window comes forward with it, or the
 // job the service took it straight into is opened.
+//
+// In Simple the same button takes the scan all the way (Y41): the next scan
+// fused there, cloud or mesh, is cleaned, meshed and modelled by the choices
+// already made under "What is it for?". The one question asked is the STEP,
+// to check against a part: picked at the press, sent with the scan when it
+// lands.
 
-import { $, api, esc, state } from './core.js'
+import { $, api, esc, level, state } from './core.js'
 import { nextDetails } from '../choices.js'
 import { t, tn } from '../i18n.js'
 import { fail, notify } from '../ui.js'
@@ -24,6 +30,8 @@ const MANY = 12
 let scans = []
 let addons = []
 let all = false
+/** The STEP picked at a whole press to check against a part (Y41): { addon, file }, until its scan lands. */
+let heldStep = null
 
 const number = (n) => new Intl.NumberFormat(document.documentElement.lang || undefined).format(n)
 
@@ -51,6 +59,11 @@ function line(s) {
 function waitWords(a) {
   const software = a.software
   const any = !a.waiting.purpose || a.waiting.purpose === 'clean'
+  if (a.waiting.whole && a.waiting.purpose === 'inspect') {
+    const step = heldStep?.addon === a.id ? heldStep.file.name : null
+    return step ? t('Waiting for {software}: the next scan fused there is checked against {file}.', { software, file: step }) : t('Waiting for {software}: the next scan fused there comes up here.', { software })
+  }
+  if (a.waiting.whole && !any) return t('Waiting for {software}: the next scan fused there is cleaned and modelled here.', { software })
   if (a.waiting.go) return any ? t('Waiting for {software}: the next scan fused there is taken straight in to clean.', { software }) : t('Waiting for {software}: the next mesh made there is taken straight in to model.', { software })
   return any ? t('Waiting for {software}: the next scan fused there comes up here.', { software }) : t('Waiting for {software}: the next mesh made there comes up here.', { software })
 }
@@ -121,13 +134,27 @@ async function take(s, purpose, { start = true } = {}) {
 
 /** Inspect: the STEP of the part picked, the scan taken without starting, the STEP sent, then started. */
 let inspecting = null
+/** The add-on whose whole press waits for its STEP to be picked (Y41). */
+let stepFor = null
 $('#scanners-step').onchange = async () => {
   const file = $('#scanners-step').files?.[0]
   $('#scanners-step').value = ''
   const s = inspecting
+  const addon = stepFor
   inspecting = null
-  if (!file || !s) return
+  stepFor = null
+  if (!file || (!s && !addon)) return
   if (!/\.(step|stp)$/i.test(file.name)) return notify(t('That is not a STEP file.'), { bad: true })
+  if (addon) {
+    heldStep = { addon, file }
+    const go = $('#scanners-go').querySelector(`button[data-go="${CSS.escape(addon)}"]`)
+    return go && goScan(go, 'inspect', true)
+  }
+  await inspectWith(s, file)
+}
+
+/** A scan checked against the STEP picked: taken without starting, the STEP sent, then started. */
+async function inspectWith(s, file) {
   let job = null
   try {
     job = await take(s, 'inspect', { start: false })
@@ -176,17 +203,32 @@ $('#scanners-go').onclick = async (e) => {
   const go = e.target.closest('button[data-go]')
   const stop = e.target.closest('button[data-stop]')
   if (stop) {
+    if (heldStep?.addon === stop.dataset.stop) heldStep = null
     await api(`/api/scanners/${encodeURIComponent(stop.dataset.stop)}/scan/stop`, { method: 'POST' }).catch(fail)
     return loadScans()
   }
   if (!go) return
   const a = addons.find((x) => x.id === go.dataset.go)
   if (!state.settings?.engine?.consent) return notify(t('Start the engine first, then take the scan from {software}.', { software: a?.software ?? '' }), { bad: true })
+  const purpose = purposeForScan()
+  // In Simple, all the way to a part; checking against one, its STEP first: the one question.
+  const whole = level() === 'simple'
+  if (whole && purpose === 'inspect') {
+    stepFor = go.dataset.go
+    return $('#scanners-step').click()
+  }
+  await goScan(go, purpose, whole)
+}
+
+/** The press itself: the program started and its scan waited for. */
+async function goScan(go, purpose, whole) {
+  const a = addons.find((x) => x.id === go.dataset.go)
   go.disabled = true
   try {
-    const r = await api(`/api/scanners/${encodeURIComponent(go.dataset.go)}/scan`, { method: 'POST', body: JSON.stringify({ details: details(purposeForScan()) }) })
+    const r = await api(`/api/scanners/${encodeURIComponent(go.dataset.go)}/scan`, { method: 'POST', body: JSON.stringify({ details: details(purpose), whole }) })
     if (!r.opened) notify(t('{software} is already open: scan there, and the scan comes here.', { software: a?.software ?? '' }))
   } catch (err) {
+    if (purpose === 'inspect') heldStep = null
     fail(err)
   } finally {
     go.disabled = false
@@ -198,10 +240,16 @@ $('#scanners-go').onclick = async (e) => {
  * A scan a scanner's program has just made (the service's { type: 'scan-landed' }): said, and the list read again.
  * The one waited for after "Scan with …": the window brought forward, and the job it was taken into opened.
  */
-export async function onScanLanded({ scan, wanted, job, error }) {
+export async function onScanLanded({ scan, wanted, whole, job, error }) {
   const name = `${scan.project.name} · ${scan.name}`
   if (wanted) window.scan2cad?.comeForward?.()
-  if (job) {
+  // Taken whole to check against a part: with the STEP picked at the press (Y41).
+  const step = wanted && whole && !job && heldStep?.addon === scan.addon ? heldStep.file : null
+  if (wanted && whole) heldStep = null
+  if (step) {
+    notify(t('Taken from {software}: {name}', { software: scan.software, name }))
+    await inspectWith(scan, step)
+  } else if (job) {
     notify(t('Taken from {software}: {name}', { software: scan.software, name }))
     await refresh()
     select(job.id)

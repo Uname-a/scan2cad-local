@@ -560,7 +560,7 @@ test('"Scan with …": the program started once, its next scan of the kind wante
     summary: (j) => ({ id: j.id, name: j.name, purpose: j.purpose, status: j.status }),
   }
   const makeJob = (body, extra) => {
-    const job = { id: `job-${made.length + 1}`, name: body.name, purpose: body.purpose, source: extra.source }
+    const job = { id: `job-${made.length + 1}`, name: body.name, purpose: body.purpose, source: extra.source, cleanFirst: extra.cleanFirst }
     made.push(job)
     return job
   }
@@ -620,6 +620,22 @@ test('"Scan with …": the program started once, its next scan of the kind wante
   m = await landed('mesh.ply')
   assert.deepEqual([m.wanted, m.job], [true, undefined])
   assert.equal(made.length, 1)
+
+  // Pressed whole (Simple, Y41), set to "offer": the next scan of any kind taken straight in to model, cleaned first.
+  data = { ...data, scanners: { acme: { watch: true, folder: '', go: 'offer' } } }
+  r = await bridge.scan('acme', { details: { purpose: 'cad' }, whole: true })
+  assert.deepEqual([r.waiting.purpose, r.waiting.go, r.waiting.whole], ['cad', true, true])
+  m = await landed('cloud.ply')
+  assert.deepEqual([m.wanted, m.job?.purpose, made.at(-1).cleanFirst], [true, 'cad', true])
+  assert.equal(made.at(-1).name, 'Clip · Fused')
+  // Not pressed whole: never cleaned first by the press.
+  assert.equal(made[0].cleanFirst, false)
+  // Whole, to check against a part: brought forward, marked whole, for the window to send with the STEP it holds.
+  await bridge.scan('acme', { details: { purpose: 'inspect' }, whole: true })
+  assert.equal(bridge.status()[0].waiting.go, false)
+  m = await landed('cloud.ply')
+  assert.deepEqual([m.wanted, m.whole, m.job], [true, true, undefined])
+  assert.equal(made.length, 2)
 
   // Stopped by hand; refused while the projects are not watched, or the add-on is off.
   const send = (res, status, body) => Object.assign(res, { status, body })

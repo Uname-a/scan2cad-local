@@ -2369,5 +2369,7 @@
   "Waiting for {software}: the next scan fused there comes up here.": "正在等待 {software}：那里融合的下一个扫描将显示在这里。",
   "Waiting for {software}: the next scan fused there is taken straight in to clean.": "正在等待 {software}：那里融合的下一个扫描将直接取用来清理。",
   "When the scan you are waiting for is ready": "您等待的扫描就绪时",
-  "{software} is already open: scan there, and the scan comes here.": "{software} 已经打开：在那里扫描，扫描会来到这里。"
+  "{software} is already open: scan there, and the scan comes here.": "{software} 已经打开：在那里扫描，扫描会来到这里。",
+  "Waiting for {software}: the next scan fused there is checked against {file}.": "正在等待 {software}：在那里融合的下一个扫描将与 {file} 对照检查。",
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "正在等待 {software}：在那里融合的下一个扫描将在这里清理并建模。"
 }

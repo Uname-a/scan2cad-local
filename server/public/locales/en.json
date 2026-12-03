@@ -1674,6 +1674,8 @@
   "Waiting for {software}: the next mesh made there comes up here.": "Waiting for {software}: the next mesh made there comes up here.",
   "Waiting for {software}: the next mesh made there is taken straight in to model.": "Waiting for {software}: the next mesh made there is taken straight in to model.",
   "Waiting for {software}: the next scan fused there comes up here.": "Waiting for {software}: the next scan fused there comes up here.",
+  "Waiting for {software}: the next scan fused there is checked against {file}.": "Waiting for {software}: the next scan fused there is checked against {file}.",
+  "Waiting for {software}: the next scan fused there is cleaned and modelled here.": "Waiting for {software}: the next scan fused there is cleaned and modelled here.",
   "Waiting for {software}: the next scan fused there is taken straight in to clean.": "Waiting for {software}: the next scan fused there is taken straight in to clean.",
   "Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.": "Waiting: the scan as aligned, X red · Y green · Z blue. Turn it with Up and Long side if they are wrong, then model.",
   "Warning:": "Warning:",

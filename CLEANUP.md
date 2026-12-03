@@ -8,8 +8,8 @@ yet; it is the list and the order.
 
 **As it stands (2 December):** K1 to K36 and K38 to K40 are built, K37 is not
 started. The plan was read whole against the code on 2 December; what that
-found, to mend and to add, is phase 6 (K41 to K60). Of phase 6, K41 is
-built.
+found, to mend and to add, is phase 6 (K41 to K60). Of phase 6, K41 and
+K46 are built.
 
 ## The short version
 
@@ -1046,8 +1046,8 @@ theirs is all at capture, in texture, or for bodies.
 
 ### Phase 6 · After the review of 2 December
 
-The plan read whole against the code (`dev`, 1d480e1). K41 is built; the
-rest is not.
+The plan read whole against the code (`dev`, 1d480e1). K41 and K46 are
+built; the rest is not.
 In three groups: what is wrong now, what is missing, what could be better.
 
 **Wrong now**
@@ -1113,6 +1113,22 @@ In three groups: what is wrong now, what is missing, what could be better.
   - It says so and stops where `testdata/revo` is not there (it is out of
     the repository).
   - One scan at a time, as the tests are.
+  **Done (2 December):** `server/bench/revo.mjs`, with `bench/cloudmesh.js`
+  measuring a mesh against its cloud; in `bench/README.md`.
+  - `mesh` drives a running app as the page does: a cleanup job a scan with
+    a preset, then each quality and way asked. `align` runs the app's own
+    alignment on each merge's sources and fits each scan onto Revo's merge.
+    `--compare` sets runs side by side.
+  - Results in `testdata/bench-results/revo-*.json`, each mesh with its
+    figures, faults, the area drawn across and the time.
+  - Tried in the scratch app, and it gives the figures this plan gives:
+    63920be9 93.1 % at Quick closed, 96.7 % at Fine; e529f51d 87.7 % at
+    Quick (K15); Merge_05 placed 0.03 mm from Revo's merge (0.05 at worst),
+    Merge_02's offered fit 0.08 mm (0.14) (K25).
+  - New from it, 63920be9: open, 92.5 % at Quick and 96.1 % at Fine with
+    1.4 % and 0.2 % of the mesh over 1 mm from any point; closed, 34.5 % and
+    23.4 %, what is drawn across. The area drawn across is now in the mesh's
+    record (K41): 3,814 mm² on 63920be9, 4,834 on e529f51d.
 - **K47 · A part of known size, scanned · M · P1.** The figures on real
   scans say how closely the mesh follows the points, not whether a size is
   right. Only the bench's plate has a true size (its bore read Ø7.99 for

@@ -115,3 +115,32 @@ or a change for the worse, from a good one.
 Places are in the scan file's own coordinates and units: `at` a point inside
 the solid (thickness), in the empty space (gap, a hole's axis) or on a
 boss's axis, `dir` / `axis` the direction to measure along or round.
+
+## The cleanup on real scans
+
+`bench/revo.mjs` measures "Clean the scan" on the Revo Scan 6 projects copied
+into `testdata/revo/` (out of the repository; it stops and says so where they
+are not there). Those scans have no true shape, so a mesh is measured against
+the cloud it was made from (`bench/cloudmesh.js`), and an alignment against
+Revo Scan's own merge (CLEANUP.md K46).
+
+```
+node bench/revo.mjs mesh --port 8631 --token <api token> --quality quick,fine --method closed,open 12a751e2 Merge_05
+node bench/revo.mjs align Merge_02 Merge_05
+node bench/revo.mjs --compare ../testdata/bench-results/revo-<a>.json ../testdata/bench-results/revo-<b>.json
+```
+
+- **mesh**, through a running app: each scan a cleanup job with the preset
+  (`--preset`, Standard by default), then meshed each way asked. For each
+  mesh: the share of the cloud's points within ±0.1 mm of it, the median and
+  95th percentile, the share of the mesh lying over 1 mm from any point
+  (drawn across what was not scanned, or a thin wall filled solid), the
+  triangles, faults left, the area drawn across, and the time. With no scan
+  named, the six of K15 and Merge_05.
+- **align**, in its own process: each merge's sources aligned by the app's
+  own alignment, then each fitted closely onto Revo's merged cloud: how far
+  that moved it, and the share of it on the merge.
+
+A scan is named by the start of its folder's name or a part of it. Results
+go to `testdata/bench-results/revo-*.json`. Each mesh takes a minute or two:
+run it on a quiet machine.

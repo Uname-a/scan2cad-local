@@ -395,8 +395,8 @@ wanted, defaults, preset }`, each left out kept as it is.
 
 | Field | | |
 |---|---|---|
-| `method` | `closed` \| `open` | `closed`: the engine's wrap, or where it cannot settle (a side never scanned), the surface the points' normals close, drawn across that side. `open`: that surface, left open where nothing was scanned. |
-| `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points. |
+| `method` | `closed` \| `open` | `closed`: the surface the points' normals close, drawn across what was not scanned and mended by Mesh Doctor; the engine's wrap where that cannot be mended to a closed skin with no faults. `open`: that surface, left open where nothing was scanned. |
+| `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points, on a closing grid of at most 15 or 30 million cells. |
 | `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb` | The mesh's files; STL always. |
 | `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd`, `e57` | The cloud's files; PLY always. |
 | `wanted` | boolean | Make the mesh. |
@@ -410,7 +410,9 @@ played on the engine, read back and written. Answer: the cleanup, with `queued`.
 The cleanup's `mesh` holds the settings, `steps`, `stale` (the cloud's steps
 changed since it was made) and `current`: `{ triangles, closed, open, holes: {
 count, list: [{ number, across, perimeter, centre, fill }] }, doctor: { faults,
-kinds }, steps: [{ id, did, error? }], files, how }`.
+kinds }, steps: [{ id, did, error? }], files, how, drawnAcross }`;
+`drawnAcross`: the mm² drawn across where nothing was scanned, null where it
+is not measured (the wrap's bridges).
 
 ### `POST /api/jobs/{id}/clean/meshsteps`, `PATCH` and `DELETE …/clean/meshsteps/{step}`
 

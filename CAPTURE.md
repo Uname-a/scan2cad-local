@@ -615,6 +615,15 @@ a last one.
   version, the oldest card and driver allowed, what must be shipped, the
   language the helper is written in (Rust or C++; both are on this
   computer), and whether 90 frames a second is in reach.
+  - **Toolkit installed 3 December**, with your go-ahead: CUDA 13.4.1, the
+    newest the driver (617.14) runs without a newer driver, and NVIDIA's
+    listed support for the Visual Studio 2026 Build Tools here (MSVC 14.51).
+    Taken from NVIDIA's own server; checksum and signature checked first.
+    Only the compiler, runtime, headers and checking tools went in: no
+    driver (13.x installers carry none), no Nsight, none of the big
+    libraries. A first program built for the card (`-arch=sm_120`) ran on
+    the RTX 5070 Ti (70 SMs, 16 GB) and matched the processor on a million
+    values to the last bit. The trial itself waits for Y4's frames.
 - **Y106 · The heart tried early · Engineer · L · P1 · by decision 1 · needs
   the scanner.** Y29, matching the laser lines between the two cameras, is the
   least certain item in the plan, and without this Y10 would be written with

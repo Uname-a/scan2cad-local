@@ -97,7 +97,7 @@ export function importScans(jobDir, files, { units = null, log = () => {} } = {}
   fs.mkdirSync(cleanDir(jobDir), { recursive: true })
   return files.map((file, k) => {
     const { cloud: read, units: u } = readScanFile(file, units)
-    const spacing = read.count > 1 ? medianSpacing(...sampleFor(read, 200000)) : 0
+    const spacing = spacingOf(read)
     // Shuffled once, here: any first N of it are an even sample, and every step after keeps the order (store.js pick).
     const cloud = { ...pick(read, { order: shuffled(read.count, k + 1) }), format: read.format }
     const header = writeCloud(scanFile(jobDir, k), cloud, { source: path.basename(file), shuffled: true })
@@ -119,6 +119,69 @@ export function importScans(jobDir, files, { units = null, log = () => {} } = {}
       locked: false,
     }
   })
+}
+
+/**
+ * The median distance from a point to its nearest other, read against every point (CLEANUP.md K51). A sample's own
+ * spacing is the sample's: on 10 million points one of 200,000 read 0.50 mm for 0.11, and Revo scans of 0.3 to 0.9
+ * million points 1.2 to 1.8 times their own. So 20,000 points of the cloud are each matched with their nearest of all
+ * the points, in cells about them only.
+ */
+export function spacingOf(cloud, { sample = 200000, queries = 20000 } = {}) {
+  const n = cloud.count
+  if (n < 2) return 0
+  if (n <= sample) return medianSpacing(cloud.positions, n)
+  const P = cloud.positions
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) {
+    const v = P[3 * i + a]
+    if (v < lo[a]) lo[a] = v
+    if (v > hi[a]) hi[a] = v
+  }
+  // The sample's spacing over the square root of how far it is thinned: the whole's, were the points even. Cells twice
+  // that, made wider while fewer than nine in ten of the points asked find another within reach.
+  const s0 = medianSpacing(...sampleFor(cloud, sample))
+  let cell = Math.max((2 * s0) / Math.sqrt(n / sample), Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 100000, 1e-6)
+  const step = n / queries
+  for (;;) {
+    const K = 131072
+    const keyOf = (x, y, z) => Math.floor((x - lo[0]) / cell) + 1 + K * (Math.floor((y - lo[1]) / cell) + 1 + K * (Math.floor((z - lo[2]) / cell) + 1))
+    const want = new Set()
+    for (let j = 0; j < queries; j++) {
+      const i = Math.floor(j * step)
+      const k = keyOf(P[3 * i], P[3 * i + 1], P[3 * i + 2])
+      for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) want.add(k + dx + K * (dy + K * dz))
+    }
+    const near = new Map()
+    for (let i = 0; i < n; i++) {
+      const k = keyOf(P[3 * i], P[3 * i + 1], P[3 * i + 2])
+      if (!want.has(k)) continue
+      const list = near.get(k)
+      if (list) list.push(i)
+      else near.set(k, [i])
+    }
+    const d = []
+    for (let j = 0; j < queries; j++) {
+      const i = Math.floor(j * step)
+      const [x, y, z] = [P[3 * i], P[3 * i + 1], P[3 * i + 2]]
+      const k = keyOf(x, y, z)
+      let best = Infinity
+      for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        for (const o of near.get(k + dx + K * (dy + K * dz)) ?? []) {
+          if (o === i) continue
+          const e = (P[3 * o] - x) ** 2 + (P[3 * o + 1] - y) ** 2 + (P[3 * o + 2] - z) ** 2
+          if (e < best) best = e
+        }
+      }
+      // One with none within reach counts as farther than any found: the median stays the median of all asked.
+      d.push(best <= cell * cell ? Math.sqrt(best) : Infinity)
+    }
+    d.sort((a, b) => a - b)
+    const found = d.findIndex((v) => v === Infinity)
+    if (found === -1 || found >= 0.9 * queries || cell >= s0) return Number.isFinite(d[d.length >> 1]) ? d[d.length >> 1] : s0
+    cell = Math.min(2 * cell, s0)
+  }
 }
 
 /** At most max points of a cloud, evenly picked: (positions, count), for a spacing read off a sample. */

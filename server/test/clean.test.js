@@ -8,12 +8,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { readPointCloud, thin, textColumns } from '../src/pointcloud.js'
+import { medianSpacing, readPointCloud, thin, textColumns } from '../src/pointcloud.js'
 import { lasFile, e57File } from './cloudfiles.js'
 import { concat, pick, readCloud, readHeader, shuffled, writeCloud } from '../src/cloud/store.js'
 import { checkSelection, countSet, selectionMask } from '../src/cloud/select.js'
 import { CleanJobs, cleanedName, packPoints, runClean } from '../src/cloud/cleanjobs.js'
-import { interleaved, readState, replay } from '../src/cloud/clean.js'
+import { interleaved, readState, replay, spacingOf } from '../src/cloud/clean.js'
 import { LABEL, poseOf, rawCloud, rawPieces, writeCloudPly } from '../bench/rawclouds.js'
 import { box, diff, cyl } from '../bench/shapes.js'
 
@@ -394,4 +394,20 @@ test('a cleanup job: its scans read, steps added, switched off, undone, kept by 
   const busy = new CleanJobs({ ...jobs, get: () => ({ id: 'j', purpose: 'clean', status: 'running' }) })
   await assert.rejects(busy.undo('j'), /being read/)
   assert.throws(() => new CleanJobs({ ...jobs, get: () => ({ id: 'j', purpose: 'cad' }) }).view('j'), /not a cleanup/)
+})
+
+test("a large scan's spacing read against every point, not a sample's own (K51)", () => {
+  // 1.6 million points 0.1 mm apart on a plane, in no order: a sample of 200,000 of them, one in eight, mostly lies
+  // farther than that from the next, as the import read before.
+  const side = 1265
+  const n = side * side
+  const order = shuffled(n, 3)
+  const P = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    P[3 * i] = (order[i] % side) * 0.1
+    P[3 * i + 1] = Math.floor(order[i] / side) * 0.1
+  }
+  const spacing = spacingOf({ positions: P, count: n })
+  assert.ok(Math.abs(spacing - 0.1) < 0.002, `spacing ${spacing}`)
+  assert.ok(medianSpacing(P.subarray(0, 600000), 200000) > 0.13)
 })

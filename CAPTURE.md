@@ -40,6 +40,13 @@ Nothing here is built yet; it is the list, the order and the questions.
   slower twin on the processor, so a computer with no NVIDIA card still
   works. Other makers' cards come after, if it can be done; there are only
   NVIDIA cards to build and try it on.
+- **The scanner's stated accuracy is the bar, and it has to be shown.**
+  0.015 mm a frame, 0.015 + 0.04 mm × L over a volume. No route's scans
+  count as more than a trial until they measure to that on certified
+  reference objects, and no worse than Revo Scan on the same scanner the
+  same day. The app gets its own accuracy check with a dated report, its
+  own calibration, and a correction from a certified object, the first
+  and last of them working from the first day with the bridge.
 - **Tracking comes first in route 3, and it mends itself.** The commonest
   complaints about every handheld scanner's program are a scan that loses
   its place, takes up again in the wrong one, and cannot be undone. Here a
@@ -273,6 +280,90 @@ My own design choices here: our own kernels in place of NVIDIA's libraries,
 a processor twin for every step, and holding the other makers' path back
 until it can be tried.
 
+## Accuracy: the scanner's figures matched, and shown
+
+Your instruction of 2 December: make sure it can match the scanner's
+stated accuracy, and have a way to calibrate accuracy.
+
+**The figures to match** (Revopoint's, for the MetroY Ultra):
+
+| | Stated | Checked here on |
+|---|---|---|
+| Accuracy of one frame | 0.015 mm | A certified sphere and a flat, single shots |
+| Precision of one frame (repeatability) | 0.01 mm | The same, thirty times |
+| Over a volume | 0.015 + 0.04 mm × L (L in metres) | Certified lengths: 0.019 mm allowed at the ball plate's 97 mm, 0.035 mm at 500 mm |
+| Fused point distance | Down to 0.05 mm | Fine detail of a known size |
+
+**What can and cannot be promised.** Nobody can promise beforehand that
+our own reading of the pictures reaches Revopoint's figures; they are
+the result of its calibration and its line finding. What the plan does
+promise is that nothing is called accurate until it has measured so:
+
+1. **Within the stated figure**, on certified reference objects.
+2. **No worse than Revo Scan** on the same scanner, the same object, the
+   same day, beyond what repeating the scan itself varies by.
+3. **Until both hold**, a route's scans are marked "trial" in the window
+   and on every report, and inspection verdicts from them say so.
+
+**Where each route stands.**
+
+- **The bridge.** The points are Revo Scan's, so the accuracy is the
+  scanner's own. The app's duty is to lose none of it (Y89) and to be
+  able to check and trim it (Y86, Y87).
+- **Own fusion.** Revo Scan's poses and calibration, our averaging. It
+  must come out no worse than Revo Scan's fused cloud of the same frames.
+- **Direct.** Everything is ours. It starts from the scanner's own
+  factory calibration (Y27), so Revopoint's calibration is inherited, not
+  redone; our line finding, matching and tracking are held to an error
+  budget (Y85) before the scanner is ever pointed at a part.
+
+**Where error comes from**, and where each share is measured:
+
+| Source | Measured |
+|---|---|
+| The calibration: cameras, their pose, the laser planes | Y27, Y38: residuals on the board |
+| A laser line's centre in the picture | Y85: made-up pictures with the true surface known |
+| Matching and working out the point | Y85 |
+| A marker's centre, and the scanner's place from them | Y85, Y59 |
+| Error piling up along a scan | Y64, on certified lengths |
+| Fusion: averaging frames | Y19, against the frames themselves |
+| Temperature: the scanner since calibration, and the part | Y88 |
+| Our cleanup afterwards | Y89 |
+
+**Calibrating accuracy: four ways, from light to full.**
+
+- **Check** (Y86). Scan a certified object, get the error and pass or
+  fail against the stated figure, with a dated report. Works on a scan
+  from any route, so with the bridge on the first day.
+- **Trim** (Y87). From the same scan, a small correction of length, per
+  axis and over the volume, kept for that scanner and applied to its
+  scans. What B2 does with a printed part and calipers, done with a
+  certified object.
+- **Temperature** (Y88). The scanner's temperature against the one it was
+  calibrated at; the part's own expansion brought back to 20 °C.
+- **Full calibration** (Y38). The board, the two cameras, the laser
+  planes. Now first priority in route 3. The result is kept on this
+  computer per scanner and never written into the scanner, so Revo Scan
+  goes on working as before, and an earlier calibration can be gone back
+  to.
+
+**What it takes.** A figure of 0.015 mm can only be checked against an
+object known several times better. Your board and, if you have the CMM
+Edition, the ball plate (two 25.4 mm spheres 97 mm apart, with its
+measured values in a file) are such objects. The ball plate checks one
+length of 97 mm; the "× L" part of the figure needs a longer certified
+length, a ball bar or gauge blocks of about 500 mm (decision 10). B2's
+printed part read with calipers is good to about 0.02 mm and cannot
+check any of this.
+
+**What is not known.** Revopoint does not say by which standard its
+figures are measured, so the checks here follow the published method for
+optical scanners (VDI/VDE 2634 part 3: sphere size and form, sphere
+spacing, flatness), and "matched" means the three rules above, not a
+certificate. On Revopoint's forum, owners report ball plate errors of
+0.012 and 0.02 mm, and one a 0.3 mm error on a part that the plate did
+not explain: a check on one short length is not the whole story.
+
 ## Tracking that holds, and mends itself
 
 Your instruction of 2 December: really focus on making tracking work
@@ -359,7 +450,8 @@ Banana Scan pull request first) and priority.
 About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
 There is no Y1: a letter to Revopoint was taken out on 2 December, and the
 other items keep their numbers. Added the same day: Y54 to Y58 with the
-graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs.
+graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs,
+Y84 to Y89 with accuracy.
 
 - **Y2 · A lawyer's read · You · S · P1.** Three questions: reading your own
   projects' frames file; watching what your own scanner and Revo Scan say
@@ -391,10 +483,16 @@ graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs.
   announces itself), what the system's network tables show, how the mode
   and the network's name are changed. What travels inside the connection is
   looked at only after decision 1.
-- **Y8 · The yardstick · Engineer · M · P1.** The Ultra's ball plate, the
-  B2 calibration part and a gauge block scanned in Revo Scan 6, three times
-  each: the figures Revo Scan itself reaches on this scanner, on this desk.
-  Every later claim is measured against them.
+- **Y8 · The yardstick · Engineer · M · P1.** The certified objects at
+  hand (the board, the ball plate, any gauge block or ball bar) scanned in
+  Revo Scan 6, five times each, in each laser mode: the figures Revo Scan
+  itself reaches on this scanner, on this desk, and how much they vary
+  from scan to scan. Every later claim is measured against them.
+- **Y84 · What the figures mean · Engineer · S · P1.** The papers that
+  came with the scanner: its certificate if any, the board's and the ball
+  plate's measured values and how good they are, and how Revopoint arrives
+  at each stated figure. Which edition you have, and which reference
+  objects (decision 10).
 - **Y9 · The lists checked against the programs · Engineer · S · P2.** Revo
   Scan 6.4.5 and Revo Measure Basic walked through with the scanner on, and
   both parity tables below corrected row by row.
@@ -441,6 +539,29 @@ Needs nothing from phase 0 but Y5, and can start beside it.
   "this Revo Scan version writes a project this app does not know yet"
   rather than guessing. A test holds one saved project of each version
   seen.
+- **Y86 · The accuracy check · Both · M · P1.** A guided check on a scan
+  of a certified object, from any route: sphere spacing, sphere size and
+  form, flatness, a length; the object's own values read from its file or
+  typed in; the error set against the scanner's stated figure, pass or
+  fail; a dated PDF, and a chart of the scanner's checks over time. A
+  reminder when the last check is old.
+- **Y87 · Accuracy trimmed · Engineer · M · P1.** From a check's scan, a
+  correction of length per axis and over the volume, kept per scanner
+  with its date, temperature and the object used, applied to that
+  scanner's scans and named on their reports. Refused when the object is
+  not good enough to justify it, or when the error is so large that the
+  scanner wants calibrating instead.
+- **Y88 · Temperature · Both · M · P2.** The scanner's temperature at
+  calibration and at each scan where it can be read (Revo Scan's project
+  file holds both for its ball plate check), with a warning past ±2 °C.
+  For inspection: the part's material and temperature typed in, and its
+  dimensions brought back to 20 °C on the report.
+- **Y89 · Nothing of ours costs accuracy · Both · M · P1.** A "measuring"
+  cleanup preset that moves no point: no smoothing, no thinning, nothing
+  filled. Every step that does move points says by how much. Each
+  inspection report states the scanner's last check and its error, and a
+  dimension closer to its limit than that error is reported as "cannot
+  be told", not pass or fail.
 
 ### Phase 2 · Own fusion from Revo Scan's frames
 
@@ -504,6 +625,13 @@ laser cross scan on markers over the cable (Y23 to Y31).
 
 *From pictures to points*
 
+- **Y85 · The error budget · Engineer · M · P1.** Before the scanner is
+  pointed at a part: made-up camera pictures of spheres, flats and steps,
+  drawn through the real calibration, with the true surface known. Each
+  step's share of the error measured on them (a line's centre in pixels,
+  a point in mm, a marker's centre, the scanner's place), with an
+  allowance for each that adds up to the stated figure. A step over its
+  allowance is not built on.
 - **Y26 · Previews and exposure · Both · M · P1.** The depth cameras and the
   colour camera live; exposure automatic or by hand, laser brightness,
   gain, white balance; the distance bar (200 to 400 mm, green in the
@@ -611,10 +739,14 @@ Built in this order, straight after Y30, before any other scanning mode.
   cleanup's own base finding (K8).
 - **Y37 · Colour · Both · M · P3.** The colour camera's picture onto the
   points. Texture maps stay out.
-- **Y38 · Calibrating here · Engineer · XL · P3.** The board's code read,
-  the two cameras and the light planes calibrated in five poses each, and
-  the ball plate check with its report. Until then: calibrate in Revo Scan,
-  and the app reads the result.
+- **Y38 · Calibrating here · Engineer · XL · P1.** The board's own
+  values read from its code; the two cameras and the laser planes
+  calibrated in five poses each, guided on the screen; the temperature
+  recorded; the residuals shown; and the accuracy check (Y86) run before
+  and after, so a calibration that made things worse is seen and can be
+  gone back from. Kept on this computer per scanner, never written into
+  the scanner. Until it meets the bar: calibrate in Revo Scan, and the
+  app reads the result (Y27).
 - **Y39 · Scan settings kept · Both · S · P2.** Mode, exposure, distances
   and the cleanup preset saved under a name, per scanner, as Revo Scan's
   templates.
@@ -750,7 +882,8 @@ Revo Scan does it and the bridge inherits it.
 | Firmware update | Revo | Out, on purpose |
 | Warm-up, accuracy check | Revo | Y27 |
 | Calibration: two cameras, light planes | Revo | Y38 |
-| Ball plate measurement (Ultra) | Revo | Y38 |
+| Accuracy trimmed from a certified object; temperature | Not there | Y87, Y88 (any route) |
+| Ball plate measurement (Ultra) | Revo; Y86 on its scan | Y86 |
 | Laser cross, parallel, single line | Revo | Y28, Y29 |
 | Full-field, continuous and single shot | Revo | Y32 |
 | Turntable auto scan, HDR | Revo | Y33 |
@@ -889,7 +1022,8 @@ means it works on a scan however it arrived.
   lengths, the gauge block's length and flatness.
 - **Against Revo Scan on the same frames.** Route 2 fuses exactly what Revo
   Scan fused, so the two clouds can be laid over each other; route 3 scans
-  the same part on the same markers. The bar is decision 3.
+  the same part on the same markers. The bar is in the accuracy section:
+  the stated figure on certified objects, and no worse than Revo Scan.
 - **Card against processor.** The tests run the processor twin, so they
   need no card and stay as light as now. One further test, run on this
   computer's NVIDIA card, holds each CUDA step to its twin within
@@ -902,7 +1036,8 @@ means it works on a scan however it arrived.
 ## The order
 
 1. **Now, side by side:** phase 0 with the scanner connected and the bridge
-   (phase 1). Phase 5 can start the same day; it shares nothing with the
+   (phase 1), the accuracy check and trim among its first items (Y86,
+   Y87, Y89). Phase 5 can start the same day; it shares nothing with the
    rest.
 2. **Y10**, the go or no-go.
 3. **Phase 2** if the frames file is readable, beginning with the card's
@@ -924,9 +1059,9 @@ means it works on a scan however it arrived.
 2. **Route 3 with no word from Revopoint.** Revopoint is not asked. Stop
    at route 2, or go on with route 3 on what phase 0 found, for your own
    use, with clients waiting on the lawyer. Not needed before Y10.
-3. **The bar for our own points.** Proposed: on Y8's objects, no worse than
-   1.5 times Revo Scan's own error, and inside the app's ±0.1 mm. Until a
-   route meets it, its scans are marked "trial" in the report.
+3. **The bar for our own points. Decided, 2 December:** the scanner's
+   stated accuracy, shown on certified objects, and no worse than Revo
+   Scan the same day. Until then a route's scans are marked "trial".
 4. **Phase 5 now?** It is Banana Scan work mostly, in its own repository.
    It could run as its own session beside this.
 5. **A phone as a second screen (Y44)?** It means the service answering on
@@ -939,6 +1074,11 @@ means it works on a scan however it arrived.
 9. **The bar for tracking.** The five figures in the tracking section are
    mine. Say if any should be harder or easier; they decide when tracking
    counts as done.
+10. **Reference objects.** Which edition of the scanner do you have, and
+    is the ball plate among it? And is a longer certified length (a ball
+    bar or gauge blocks of about 500 mm, with a certificate) worth
+    buying? Without one, the "× L" part of the stated figure can be
+    checked at 97 mm only.
 
 ## Sources
 
@@ -981,6 +1121,12 @@ means it works on a scan however it arrived.
   [MINI over Wi-Fi](https://github.com/HazenBabcock/revopoint-python),
   [POP 2 inside](https://github.com/frostworx/revopoint-pop2-linux-info),
   [Revo Scan 5's frames](http://c0de517e.blogspot.com/2023/09/notes-reversing-revopoint-scanner.html)
+- Accuracy:
+  [the ball plate](https://www.matterhackers.com/store/l/revopoint-accuracy-verification-ball-plate/sk/MNEA1M26),
+  [ball plate measurement, step by step](https://forum.revopoint3d.com/t/revopoint-metroy-ultra-3d-scanner-ball-plate-measurement-tutorial/42733),
+  [an owner's 0.02 mm](https://forum.revopoint3d.com/t/need-help-with-metro-y-ultra-cmm-scanner-accuracy/43389),
+  [an owner's struggle](https://forum.revopoint3d.com/t/struggling-with-accurate-measurements/42869),
+  [a review of the one-click check](https://3dvf.com/en/redaction/revopoint-metroy-ultra-3d-scanner-0-015mm-accuracy-one-click-verification/)
 - Tracking as users find it (Revopoint's forum):
   [no undo after a loss](https://forum.revopoint3d.com/t/how-to-delete-bad-data-after-lost-tracking/41903),
   [undo asked for](https://forum.revopoint3d.com/t/metrox-undo-button/31344),

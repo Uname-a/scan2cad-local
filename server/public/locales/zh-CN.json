@@ -2438,5 +2438,12 @@
   "{n} outside it ({names})": "{n} 个超差（{names}）",
   "{n} the scanner's error could take either way": "{n} 个可能因扫描仪误差而两可",
   "{n} with no scan there to read": "{n} 个该处无扫描可读",
-  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "旁边放一个命名点 CSV（表头 name, x, y, z，需要时加 nx, ny, nz 和 tol），每个点也会按其自身公差从扫描中读取。"
+  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "旁边放一个命名点 CSV（表头 name, x, y, z，需要时加 nx, ny, nz 和 tol），每个点也会按其自身公差从扫描中读取。",
+  "the scanner at {c} °C": "扫描仪 {c} °C",
+  "the scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: more than {limit} °C, so its accuracy may be off": "扫描仪 {c} °C，与校准时的 {cal} °C 相差 {d} °C：超过 {limit} °C，精度可能受影响",
+  "the scanner at {c} °C, calibrated at {cal} °C": "扫描仪 {c} °C，校准时 {cal} °C",
+  "Scanner at {c} °C": "扫描仪 {c} °C",
+  "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring": "扫描仪 {c} °C，与校准时的 {cal} °C 相差 {d} °C：测量前请等待温度稳定",
+  "Scanner at {c} °C, calibrated at {cal} °C": "扫描仪 {c} °C，校准时 {cal} °C",
+  "Read from the scanner once a minute, as {software} does.": "与 {software} 一样，每分钟从扫描仪读取一次。"
 }

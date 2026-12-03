@@ -60,6 +60,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { checkRoom } from '../disk.js'
 import { BRANDS } from './addons.js'
+import { DRIFT_C } from './capture.js'
 import { chooseCells } from './compute.js'
 import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly } from './fuse.js'
 import { checkFrames, mendingOf } from './mend.js'
@@ -76,7 +77,7 @@ const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Se
  * cells: for tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place of
  * program.js; the binning fusion uses, compute.js chooseCells by default).
  */
-export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = () => chooseCells('auto') } = {}) {
+export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = () => chooseCells('auto'), devices = true } = {}) {
   const byId = new Map(brands.map((brand) => [brand.id, brand]))
   const enabled = (id) => settings.get().addons?.[id] === true
   const own = (id) => settings.get().scanners?.[id] ?? {}
@@ -129,9 +130,28 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     }
   }
 
+  /** Each brand's scanner read while its add-on is on (Y88): id → the brand's DeviceLink. */
+  const links = new Map()
+  const linkFor = (brand) => {
+    if (devices && enabled(brand.id) && brand.device && !links.has(brand.id)) links.set(brand.id, brand.device.open({ running: () => (brand.program ? program.running(brand.program.file) : Promise.resolve(false)), log }))
+    else if (!enabled(brand.id) && links.has(brand.id)) {
+      links.get(brand.id).stop()
+      links.delete(brand.id)
+    }
+  }
+  /** The scanner's state for the window: connected, its temperature now and at calibration (°C), or null. */
+  const deviceOf = (brand) => {
+    const s = links.get(brand.id)?.state()
+    if (!s) return null
+    const now = s.reading?.scanner ?? null
+    const calibrated = s.calibration?.scanner ?? null
+    return { connected: s.connected, temperature: now, chip: s.reading?.chip ?? null, at: s.reading?.at ?? null, calibrated, calibratedOn: s.calibration?.date ?? null, drift: now !== null && calibrated !== null ? Math.round((now - calibrated) * 10) / 10 : null, limit: DRIFT_C }
+  }
+
   /** Settings as they are now: each brand's folder followed, its watching started or stopped. */
   const apply = () => {
     for (const brand of brands) {
+      linkFor(brand)
       const watch = watches.get(brand.id)
       const folder = folderOf(brand)
       if (folder !== watch.folder) watch.setFolder(folder)
@@ -160,6 +180,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         // Its program, for "Scan with …": null where the brand names none; found, once looked for.
         program: brand.program ? { name: brand.program.name, found: found.has(brand.id) ? Boolean(found.get(brand.id)) : null } : null,
         waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole } : null,
+        // The scanner itself, where the brand reads it (Y88): null while off or where it does not.
+        device: deviceOf(brand),
       }
     })
 
@@ -393,8 +415,16 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return body.start === false ? job : jobs.start(job.id)
   }
 
+  /** The scanner's temperature when the scan was made (its file's time), and at its calibration, where read (Y88). */
+  const temperatureOf = (brand, scan) => {
+    const link = links.get(brand.id)
+    const r = link?.at(scan.mtime)
+    return r ? { scanner: r.scanner, calibrated: link.state().calibration?.scanner ?? null } : null
+  }
+
   /** What a job keeps of the scan it was taken from (capture.js keptCapture does the checking). */
   const captureOf = (brand, project, scan, cal) => ({
+    temperature: temperatureOf(brand, scan),
     from: brand.id,
     software: brand.software,
     version: project.version || null,
@@ -567,5 +597,9 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return true
   }
 
-  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => watches.forEach((w) => w.stop()) }
+  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => {
+    watches.forEach((w) => w.stop())
+    links.forEach((l) => l.stop())
+    links.clear()
+  } }
 }

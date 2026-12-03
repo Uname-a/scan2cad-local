@@ -39,6 +39,17 @@ const word = (v, n) => (typeof v === 'string' && v.trim() && v.length <= n && !/
 /** A count of frames, a whole number up to a million, else 0. */
 const count = (v) => (Number.isInteger(v) && v >= 0 && v <= 1e6 ? v : 0)
 
+/** A temperature in °C, to a hundredth, or null. */
+const degrees = (v) => (typeof v === 'number' && Number.isFinite(v) && v > -40 && v < 150 ? Math.round(v * 100) / 100 : null)
+/** The scanner's temperature at the scan and at its calibration (CAPTURE.md Y88): { scanner, calibrated }, or null. */
+const temperatureOf = (t) => {
+  const scanner = t && typeof t === 'object' ? degrees(t.scanner) : null
+  return scanner === null ? null : { scanner, calibrated: degrees(t.calibrated) }
+}
+
+/** How far from its calibration's temperature a scanner may be before a scan is marked (CAPTURE.md Y88), °C. */
+export const DRIFT_C = 2
+
 /**
  * What a job keeps of the scan it was taken from (CAPTURE.md Y13), every field checked: { from (the add-on's id),
  * software (its maker's program, as named), version, kind ('cloud' | 'mesh'), spacing (a cloud's point distance, mm),
@@ -47,7 +58,8 @@ const count = (v) => (Number.isInteger(v) && v >= 0 && v <= 1e6 ? v : 0)
  * markers, globalMarkers, markerMm (the stickers' inner diameter), calibration (how the scanner's calibration was
  * chosen: 'kept' for the scanner, 'learnt', 'another' scanner's, or none), fused (made again here from the program's
  * saved frames, CAPTURE.md Y19), mended (its frames mended first, Y71: { left, placed }, how many frames left out and
- * placed again) }. Never a serial. null for anything else.
+ * placed again), temperature (the scanner's at the scan and at its calibration, °C, Y88: { scanner, calibrated }) }.
+ * Never a serial. null for anything else.
  */
 export function keptCapture(c) {
   if (c === null || typeof c !== 'object' || !BRAND_ID.test(c.from ?? '')) return null
@@ -76,5 +88,6 @@ export function keptCapture(c) {
     calibration: ['kept', 'learnt', 'another'].includes(c.calibration) ? c.calibration : null,
     fused: c.fused === true,
     mended: c.fused === true && c.mended && typeof c.mended === 'object' ? { left: count(c.mended.left), placed: count(c.mended.placed) } : null,
+    temperature: temperatureOf(c.temperature),
   }
 }

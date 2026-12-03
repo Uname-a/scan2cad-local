@@ -7,6 +7,7 @@
 import path from 'node:path'
 import { mark } from '../../../../public/i18n.js'
 import { openFrames } from './frames.js'
+import { openLink } from './device.js'
 import { defaultProjectsFolder, globalFrameIn, ID, KNOWN_VERSIONS, markerList, markerSizeIn, readProject, revoxIn } from './project.js'
 
 /** @type {import('../../addons.js').Brand} */
@@ -41,4 +42,6 @@ export default {
     registered: /^Revo Scan 6\b/i,
     folders: (env) => [env.ProgramFiles && path.win32.join(env.ProgramFiles, 'Revo Scan 6')].filter(Boolean),
   },
+  // The scanner's temperature once a minute, and its calibration's (CAPTURE.md Y88): device.js, through its helper.
+  device: { open: (opts) => openLink(opts) },
 }

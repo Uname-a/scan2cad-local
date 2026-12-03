@@ -2438,5 +2438,12 @@
   "{n} outside it ({names})": "範囲外 {n} 点（{names}）",
   "{n} the scanner's error could take either way": "スキャナーの誤差でどちらにも転び得るもの {n} 点",
   "{n} with no scan there to read": "読み取るスキャンがないもの {n} 点",
-  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "名前付きの点の CSV（見出し name, x, y, z、必要なら nx, ny, nz, tol）を一緒に置くと、各点もそれぞれの公差でスキャンから読み取ります。"
+  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "名前付きの点の CSV（見出し name, x, y, z、必要なら nx, ny, nz, tol）を一緒に置くと、各点もそれぞれの公差でスキャンから読み取ります。",
+  "the scanner at {c} °C": "スキャナー {c} °C",
+  "the scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: more than {limit} °C, so its accuracy may be off": "スキャナー {c} °C、校正時の {cal} °C から {d} °C 離れています: {limit} °C を超えているため、精度が落ちている可能性があります",
+  "the scanner at {c} °C, calibrated at {cal} °C": "スキャナー {c} °C、校正時 {cal} °C",
+  "Scanner at {c} °C": "スキャナー {c} °C",
+  "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring": "スキャナー {c} °C、校正時の {cal} °C から {d} °C 離れています: 測定の前に温度を落ち着かせてください",
+  "Scanner at {c} °C, calibrated at {cal} °C": "スキャナー {c} °C、校正時 {cal} °C",
+  "Read from the scanner once a minute, as {software} does.": "{software} と同じく、1 分ごとにスキャナーから読み取ります。"
 }

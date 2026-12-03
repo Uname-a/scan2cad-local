@@ -2518,5 +2518,12 @@
   "{n} outside it ({names})": "{n} fuera de ella ({names})",
   "{n} the scanner's error could take either way": "{n} que el error del escáner podría inclinar hacia cualquier lado",
   "{n} with no scan there to read": "{n} sin escaneo ahí que leer",
-  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "Con un CSV de puntos con nombre al lado (encabezado name, x, y, z, y nx, ny, nz y tol si se quiere), cada punto también se lee en el escaneo, con su propia tolerancia."
+  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "Con un CSV de puntos con nombre al lado (encabezado name, x, y, z, y nx, ny, nz y tol si se quiere), cada punto también se lee en el escaneo, con su propia tolerancia.",
+  "the scanner at {c} °C": "el escáner a {c} °C",
+  "the scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: more than {limit} °C, so its accuracy may be off": "el escáner a {c} °C, a {d} °C de los {cal} °C a los que se calibró: más de {limit} °C, así que su precisión puede verse afectada",
+  "the scanner at {c} °C, calibrated at {cal} °C": "el escáner a {c} °C, calibrado a {cal} °C",
+  "Scanner at {c} °C": "Escáner a {c} °C",
+  "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring": "Escáner a {c} °C, a {d} °C de los {cal} °C a los que se calibró: deje que se estabilice antes de medir",
+  "Scanner at {c} °C, calibrated at {cal} °C": "Escáner a {c} °C, calibrado a {cal} °C",
+  "Read from the scanner once a minute, as {software} does.": "Leído del escáner una vez por minuto, como lo hace {software}."
 }

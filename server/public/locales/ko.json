@@ -2438,5 +2438,12 @@
   "{n} outside it ({names})": "벗어남 {n}개 ({names})",
   "{n} the scanner's error could take either way": "스캐너 오차로 어느 쪽이든 될 수 있는 것 {n}개",
   "{n} with no scan there to read": "읽을 스캔이 없는 것 {n}개",
-  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "이름 있는 점 CSV(머리글 name, x, y, z, 필요하면 nx, ny, nz, tol)를 옆에 두면 각 점도 자기 공차로 스캔에서 읽습니다."
+  "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "이름 있는 점 CSV(머리글 name, x, y, z, 필요하면 nx, ny, nz, tol)를 옆에 두면 각 점도 자기 공차로 스캔에서 읽습니다.",
+  "the scanner at {c} °C": "스캐너 {c} °C",
+  "the scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: more than {limit} °C, so its accuracy may be off": "스캐너 {c} °C, 보정 당시의 {cal} °C와 {d} °C 차이: {limit} °C를 넘어 정확도가 떨어질 수 있습니다",
+  "the scanner at {c} °C, calibrated at {cal} °C": "스캐너 {c} °C, {cal} °C에서 보정됨",
+  "Scanner at {c} °C": "스캐너 {c} °C",
+  "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring": "스캐너 {c} °C, 보정 당시의 {cal} °C와 {d} °C 차이: 측정 전에 온도가 안정되도록 기다리세요",
+  "Scanner at {c} °C, calibrated at {cal} °C": "스캐너 {c} °C, {cal} °C에서 보정됨",
+  "Read from the scanner once a minute, as {software} does.": "{software}처럼 1분마다 스캐너에서 읽습니다."
 }

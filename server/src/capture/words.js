@@ -8,6 +8,7 @@
 
 import { mark } from '../../public/i18n.js'
 import { brandOf } from './addons.js'
+import { DRIFT_C } from './capture.js'
 
 /** The line for a job's capture (capture.js keptCapture), in the report's language (t from translatorFor), or null. */
 export function captureWords(c, t) {
@@ -31,5 +32,14 @@ export function captureWords(c, t) {
   if (c.calibration === 'kept') parts.push(t(mark("corrected by its scanner's own calibration")))
   else if (c.calibration === 'learnt') parts.push(t(mark('the calibration chosen kept for its scanner from now on')))
   else if (c.calibration === 'another') parts.push(t(mark("the calibration chosen is another scanner's, so none applied")))
+  // The scanner's temperature at the scan (Y88), against the one it was calibrated at where that is known.
+  const temp = c.temperature
+  if (temp?.scanner != null) {
+    const deg = (v) => String(+Number(v).toFixed(1))
+    const drift = temp.calibrated != null ? temp.scanner - temp.calibrated : null
+    if (drift === null) parts.push(t(mark('the scanner at {c} °C'), { c: deg(temp.scanner) }))
+    else if (Math.abs(drift) > DRIFT_C) parts.push(t(mark('the scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: more than {limit} °C, so its accuracy may be off'), { c: deg(temp.scanner), d: deg(Math.abs(drift)), cal: deg(temp.calibrated), limit: DRIFT_C }))
+    else parts.push(t(mark('the scanner at {c} °C, calibrated at {cal} °C'), { c: deg(temp.scanner), cal: deg(temp.calibrated) }))
+  }
   return parts.join('; ')
 }

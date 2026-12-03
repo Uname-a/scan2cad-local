@@ -83,17 +83,51 @@ function waitWords(a) {
   return any ? t('Waiting for {software}: the next scan fused there comes up here.', { software }) : t('Waiting for {software}: the next mesh made there comes up here.', { software })
 }
 
-/** "Scan with …" for each add-on on whose program is here, or the waiting for its scan. */
+/**
+ * The scanner's temperature now (Y88), read once a minute while it is connected, against the one it was calibrated
+ * at where that is known: marked when it is further from it than the limit, as its accuracy may then be off.
+ */
+function deviceLine(a) {
+  const d = a.device
+  if (!d?.connected || d.temperature == null) return ''
+  const deg = (v) => number(Math.round(v * 10) / 10)
+  const off = d.drift != null && Math.abs(d.drift) > d.limit
+  const words =
+    d.calibrated == null
+      ? t('Scanner at {c} °C', { c: deg(d.temperature) })
+      : off
+        ? t('Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring', { c: deg(d.temperature), d: deg(Math.abs(d.drift)), cal: deg(d.calibrated) })
+        : t('Scanner at {c} °C, calibrated at {cal} °C', { c: deg(d.temperature), cal: deg(d.calibrated) })
+  return `<p class="dim small scan-temp${off ? ' bad' : ''}" title="${esc(t('Read from the scanner once a minute, as {software} does.', { software: a.software }))}">${esc(words)}</p>`
+}
+
+/** "Scan with …" for each add-on on whose program is here, or the waiting for its scan; the scanner's temperature. */
 function renderGo(on) {
   $('#scanners-go').innerHTML = on
-    .filter((a) => a.program?.found || a.waiting)
-    .map((a) =>
-      a.waiting
-        ? `<p class="scan-wait" role="status"><span>${esc(waitWords(a))}</span> <button type="button" class="link small" data-stop="${esc(a.id)}">${esc(t('Stop waiting'))}</button></p>`
-        : `<button type="button" class="small" data-go="${esc(a.id)}">${esc(t('Scan with {software}', { software: a.software }))}</button>`,
+    .filter((a) => a.program?.found || a.waiting || a.device?.connected)
+    .map(
+      (a) =>
+        (a.waiting
+          ? `<p class="scan-wait" role="status"><span>${esc(waitWords(a))}</span> <button type="button" class="link small" data-stop="${esc(a.id)}">${esc(t('Stop waiting'))}</button></p>`
+          : a.program?.found
+            ? `<button type="button" class="small" data-go="${esc(a.id)}">${esc(t('Scan with {software}', { software: a.software }))}</button>`
+            : '') + deviceLine(a),
     )
     .join('')
 }
+
+// The temperature kept current: the add-ons asked again each minute while one has its scanner connected, and only
+// that part drawn again, so nothing typed in the list is touched.
+setInterval(async () => {
+  if (document.hidden || !addons.some((a) => a.enabled && a.device)) return
+  try {
+    addons = (await api('/api/scanners')).addons ?? addons
+  } catch {
+    return
+  }
+  const on = addons.filter((a) => a.enabled && a.watching)
+  if (!$('#scanners').hidden) renderGo(on)
+}, 60000)
 
 export function renderScans() {
   const box = $('#scanners')

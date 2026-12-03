@@ -19,3 +19,5 @@ testdata/
 
 # The graphics card helper, built by scripts/build-capture-helper.mjs (CAPTURE.md Y55)
 /native/capture-helper/build/
+# The Revopoint add-on's control-channel helper, built by scripts/build-revopoint-hid.mjs (CAPTURE.md Y88)
+/native/revopoint-hid/build/

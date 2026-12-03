@@ -62,6 +62,18 @@ Each brand lives in `server/src/capture/brands/<id>/`. Its `index.js` exports on
 | `frameOf(project)` *(optional)* | The marker frame the scan was made on (a global-marker frame), `[[x, y, z]]` in mm, or `null`. |
 | `openFrames` *(optional)* | Opens the frames the program saved, for the app's own fusion (`fuse.js`): a scan is then offered "Fuse again at [ ] mm" and "Check its frames" in the window wherever its project gives `framesBytes`, the size of a frames file with frames in it. Each frame's `id` must stay the same from one opening to the next: the check's steps name frames by it. |
 | `program` *(optional)* | The maker's program, for "Scan with …" (`program.js`): `{ name, file, registered, folders(env) }`. `name` is as its installer lists it, `file` is its .exe's name, `registered` is a pattern for its name in Windows' list of installed programs, and `folders` gives where it installs by default. The core finds it, starts it on its own, and waits for its next scan. Windows only. |
+| `device` *(optional)* | The scanner itself, on its cable: `{ open({ running, log }) }`, which returns a link `{ state(), at(time), stop() }` (the `Device` and `DeviceLink` typedefs). `running()` says whether the maker's program is open, so the link can stay quiet while it is. `state()` gives `{ connected, temperature, chip, at, calibrated, calibratedOn }` (°C, or `null` when not known), and `at(time)` gives the temperature reading nearest a scan's time. The bridge opens the link when the add-on is switched on and stops it when it is switched off. It shows the temperature under "Scan with …" (`device` in the brand's status), and keeps it with each scan taken (`temperature` in the record). |
+
+Revopoint's `device` (`brands/revopoint/device.js`) runs a small helper,
+`s2c-revopoint`, because Node cannot open a Windows HID path. The helper's
+source is in `native/revopoint-hid/`, and `node scripts/build-revopoint-hid.mjs`
+builds it into `native/revopoint-hid/build/`. It uses MSVC on Windows and cc
+on Linux, where it reads hidraw. The server looks for it in
+`S2C_REVOPOINT_HELPER`, then beside the app's resources, then in that build
+folder. If it is missing, the add-on works as before with no temperature,
+and the log says so once. The helper passes the server only what it is
+there for: the temperature answers and the calibration temperature. It
+drops everything else the scanner sends.
 
 `readProject` gives `settings: { mode, modeCode, halfDepth, own, globalMarkers }`:
 
@@ -69,7 +81,7 @@ Each brand lives in `server/src/capture/brands/<id>/`. Its `index.js` exports on
 - `modeCode` is the program's own number for its mode.
 - `own` holds up to 8 small numbers or short words.
 
-The core adds `from`, `software`, `version`, `kind`, `spacing`/`edge`, `markers`, `markerMm` and `calibration`. `keptCapture` keeps nothing else.
+The core adds `from`, `software`, `version`, `kind`, `spacing`/`edge`, `markers`, `markerMm`, `calibration` and, from a `device`, `temperature`. `keptCapture` keeps nothing else.
 
 ## Steps
 
@@ -86,5 +98,6 @@ The core adds `from`, `software`, `version`, `kind`, `spacing`/`edge`, `markers`
 - **The serial is a key only.** A scanner's serial goes through `scannerKey(id, serial)` and nowhere else. It is never kept, logged, shown or sent to the window.
 - **Paths stay inside.** Any file a project names comes through `inside()`.
 - **The maker's own program is left alone.** Read only what it writes to disk. Never load, ship or take apart its files. It may be started, as a person would start it, but never sent a key or driven.
+- **The scanner is sent only what its maker's program was seen sending,** with the same values and no more often. A device link sends nothing while that program is open. It never writes to the scanner, and it never reads its activation file or serial.
 - **Texts marked.** Anything shown in the window or a report is marked for translation, except the program's own name.
 - **Moves with the computer, not the settings file.** `addons` and `scanners` stay on the computer they were set on (`settingsio.js`).

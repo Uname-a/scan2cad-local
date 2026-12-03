@@ -204,7 +204,7 @@ test('what a scan was made with: read, kept on a job without the serial, and sai
   assert.equal(markerSizeIn(path.join(dir, 'preview.png')), null)
 
   const c = keptCapture({ from: 'revopoint', software: 'Revo Scan', version: '6.1', kind: 'cloud', spacing: 0.3, ...p.settings, markers: true, markerMm: 6, calibration: 'learnt', serial: 'SN-TEST-0001', extra: 1 })
-  assert.deepEqual(Object.keys(c).sort(), ['calibration', 'edge', 'from', 'fused', 'globalMarkers', 'halfDepth', 'kind', 'markerMm', 'markers', 'mended', 'mode', 'modeCode', 'own', 'software', 'spacing', 'version'])
+  assert.deepEqual(Object.keys(c).sort(), ['calibration', 'edge', 'from', 'fused', 'globalMarkers', 'halfDepth', 'kind', 'markerMm', 'markers', 'mended', 'mode', 'modeCode', 'own', 'software', 'spacing', 'temperature', 'version'])
   assert.deepEqual(c.own, { accuracy: 1, surface: 2 })
   assert.equal(keptCapture({ from: 'Not An Id' }), null)
   assert.equal(keptCapture(null), null)
@@ -441,7 +441,7 @@ test('a second brand served by the same core, with none of the first one\'s code
     return job
   }
   const said = []
-  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [revopoint, acme], folders: { revopoint: null, acme: folder } })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [revopoint, acme], folders: { revopoint: null, acme: folder }, devices: false })
   after(() => bridge.stop())
 
   // Off: neither watched, nothing listed, the take refused.
@@ -793,7 +793,7 @@ test("a scan fused again from its project's saved frames, at the distance asked,
   // The processor's binning; or, told so, one with room for ten points only, as on a computer short of memory.
   let tooFine = false
   const cells = async () => ({ where: 'cpu', makeCells: tooFine ? (spacing) => new Cells(spacing, { maxCells: 10 }) : undefined })
-  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [revopoint], folders: { revopoint: folder }, intervalMs: 60_000, cells })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [revopoint], folders: { revopoint: folder }, intervalMs: 60_000, cells, devices: false })
   after(() => bridge.stop())
   bridge.apply()
   bridge.watches.get('revopoint').look()
@@ -856,7 +856,7 @@ test("a project's frames checked before it is fused again; the steps chosen mend
     return job
   }
   const said = []
-  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [revopoint], folders: { revopoint: folder }, intervalMs: 60_000, cells: async () => ({ where: 'cpu' }) })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [revopoint], folders: { revopoint: folder }, intervalMs: 60_000, cells: async () => ({ where: 'cpu' }), devices: false })
   after(() => bridge.stop())
   bridge.apply()
   bridge.watches.get('revopoint').look()

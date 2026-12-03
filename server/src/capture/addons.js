@@ -58,6 +58,17 @@ import revopoint from './brands/revopoint/index.js'
  *   frame), [[x, y, z]] mm: optional, the same
  * @property {Function} [openFrames]  the frames the program saved, for fusion (fuse.js): optional
  * @property {Program} [program]  the maker's program, for "Scan with …" (program.js, CAPTURE.md Y12): optional
+ * @property {Device} [device]  the scanner itself, over its own channel (CAPTURE.md Y88): optional
+ *
+ * @typedef {object} Device  What the core reads of the scanner itself while its add-on is on.
+ * @property {(opts: { running: () => Promise<boolean>, log: Function }) => DeviceLink} open  started when the add-on
+ *   is switched on, stopped when it is off; running() says whether the maker's program is open
+ *
+ * @typedef {object} DeviceLink
+ * @property {() => { connected: boolean, reading: { at: number, scanner: number, chip?: number } | null, calibration: { scanner: number, date: string | null } | null }} state
+ *   the scanner's temperature now (°C, read at `at`, ms) and the one it was calibrated at, where known
+ * @property {(time: number) => { at: number, scanner: number } | null} at  the reading nearest a time, within ten minutes
+ * @property {() => void} stop
  *
  * @typedef {object} Program  Where a maker's program is found on Windows (the only system makers' programs run on here).
  * @property {string} name        as its installer lists it: "Revo Scan 6"
@@ -80,6 +91,7 @@ export function checkBrand(b) {
     const p = b.program
     if (!p || typeof p.name !== 'string' || !/^[\w .()-]+\.exe$/i.test(p.file ?? '') || !(p.registered instanceof RegExp) || typeof p.folders !== 'function') throw new Error(`The scanner add-on "${b.id}": program needs a name, a file (an .exe's name), registered (a pattern) and folders().`)
   }
+  if (b.device !== undefined && typeof b.device?.open !== 'function') throw new Error(`The scanner add-on "${b.id}": device needs open().`)
   return b
 }
 

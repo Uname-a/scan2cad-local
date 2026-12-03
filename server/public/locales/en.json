@@ -2565,5 +2565,12 @@
   "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan": "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan",
   "“Clean it with” by the drop cleans each scan as it comes in: Draft for a quick look, Standard, Fine detail for the most detail, or a preset of your own (Engineer: Keep as a preset, under the steps). The one chosen is remembered for each scanner calibration. A folder named Clean in the inbox does the same unattended, and a folder in it named after a preset (Fine detail, say) cleans with that one; so does scan2cad --clean on the command line.": "“Clean it with” by the drop cleans each scan as it comes in: Draft for a quick look, Standard, Fine detail for the most detail, or a preset of your own (Engineer: Keep as a preset, under the steps). The one chosen is remembered for each scanner calibration. A folder named Clean in the inbox does the same unattended, and a folder in it named after a preset (Fine detail, say) cleans with that one; so does scan2cad --clean on the command line.",
   "“{text}” at ({at})": "“{text}” at ({at})",
-  "−{n} points": "−{n} points"
+  "−{n} points": "−{n} points",
+  "the scanner at {c} °C": "the scanner at {c} °C",
+  "the scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: more than {limit} °C, so its accuracy may be off": "the scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: more than {limit} °C, so its accuracy may be off",
+  "the scanner at {c} °C, calibrated at {cal} °C": "the scanner at {c} °C, calibrated at {cal} °C",
+  "Scanner at {c} °C": "Scanner at {c} °C",
+  "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring": "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring",
+  "Scanner at {c} °C, calibrated at {cal} °C": "Scanner at {c} °C, calibrated at {cal} °C",
+  "Read from the scanner once a minute, as {software} does.": "Read from the scanner once a minute, as {software} does."
 }

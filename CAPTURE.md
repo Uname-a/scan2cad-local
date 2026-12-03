@@ -8,7 +8,7 @@ window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
 What the work must do, as numbered requirements with how each is shown to
-be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-105).
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-106).
 
 ## The short version
 
@@ -39,7 +39,7 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-105).
   scanner plugged in, ending in a written go or no-go for routes 2 and 3 on
   measured facts, with the least certain step tried on real frames first
   (Y106) and a lawyer's read in hand if it has come.
-- **Added up, it is a year's work for one person**, at the least: some 42
+- **Added up, it is a year's work for one person**, at the least: some 43
   weeks for the first-priority items, 25 of them in driving the scanner. The
   bridge, the accuracy check and the turntable are about five of those weeks,
   and are useful without the rest.
@@ -74,9 +74,10 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-105).
   them itself.
 - **The turntable too.** Revopoint's two-axis turntable talks to the computer
   over Bluetooth, apart from the scanner. Its users have published how it is
-  driven, so the app can connect to it early and run it through a programme of
-  turns and tilts, even while Revo Scan does the scanning (Y100 to Y103,
-  decision 11).
+  driven. By your decision of 2 December the app drives it with code of our
+  own, and does with it everything Revo Scan and those users' tools do, early
+  and even while Revo Scan does the scanning (Y100 to Y103, the turntable's
+  parity table).
 - **Measuring is mostly here already.** Against Revo Measure's list the
   engine has the fits, the deviation map, sections, wall thickness and 8 of
   its 11 tolerance checks. The gaps are a phase of their own that needs no
@@ -556,11 +557,12 @@ it lacked, and Y100 to Y106 from a second look, with the turntable.
   versions it is, whether Windows pairs it or a program connects to it
   directly, what Revo Scan shows and keeps about it, what happens when a
   second program asks for it, and whether the serial adapter Windows remembers
-  on this computer (a CH340) has anything to do with it. Then, with decision
-  11: one harmless question put to it, its angle, and one turn of a degree, to
-  see whether its users' notes hold for your table. If they do not, what Revo
-  Scan sends it is watched, under decision 1. This item also settles where the
-  Bluetooth link lives: the window or the helper.
+  on this computer (a CH340) has anything to do with it. Then, by decision 11:
+  one harmless question put to it, its angle, and one turn of a degree, to see
+  whether its users' notes hold for your table, and the limits it keeps
+  itself: its speeds, its tilt, what it answers. If the notes do not hold,
+  what Revo Scan sends it is watched, under decision 1. This item also settles
+  where the Bluetooth link lives: the window or the helper.
 - **Y8 · The yardstick · Engineer · M · P1.** The reference objects at
   hand (the board, the bars of Y90 once made, any gauge block) scanned in
   Revo Scan 6, five times each, in each laser mode: the figures Revo Scan
@@ -619,8 +621,7 @@ it lacked, and Y100 to Y106 from a second look, with the turntable.
 ### Phase 1 · The bridge
 
 Needs nothing from phase 0 but Y5, and can start beside it. Y101 and Y102 are
-the exception: they drive the turntable, not the scanner, and wait on Y100 and
-decision 11.
+the exception: they drive the turntable, not the scanner, and wait on Y100.
 
 - **Y11 · Revo Scan's projects watched · Both · M · P1.** The projects
   folder (found by itself, changeable in Settings) is watched. A newly
@@ -660,35 +661,57 @@ decision 11.
   what is plainly there. Scans kept by the older Revo Metro program are looked
   at in the same way: whether its projects can be read at all is not yet
   known. Routes 2 and 3 stay with the MetroY Ultra.
-- **Y101 · The turntable connected · Both · M · P1 · needs Y100, decision
-  11.** Revopoint's two-axis turntable found over Bluetooth by its name,
-  picked from a list, connected with one click, and joined again by itself the
-  next time. It uses the computer's own Bluetooth, whichever way the scanner
-  is connected.
+- **Y101 · The turntable connected · Both · M · P1 · needs Y100.** Revopoint's
+  two-axis turntable found over Bluetooth by its name, picked from a list,
+  connected with one click, and joined again by itself the next time. It uses
+  the computer's own Bluetooth, whichever way the scanner is connected.
+  Everything Revo Scan and the users' tools do with the table by hand is here
+  (the turntable's parity table).
   - **Its state in plain words**: connected; switched off or out of reach;
     held by another program (it serves one at a time, so Revo Scan or a phone
     must let go of it first); or this computer has no Bluetooth, or it is
     switched off, with what to do: a USB Bluetooth adapter serves.
-  - **By hand from the window**: turn, tilt, speed, back to zero, stop. Stop
-    is always in reach and always works. A lost connection ends the table's
-    programme at once; it is never left running blind.
+  - **Turning, by hand from the window**: by a typed angle either way, a full
+    turn, on until stopped, back to zero, stop; its speed and its direction.
+  - **Tilting**: by a typed angle, to 10, 20 or 30° either way with one click,
+    back to level, stop; its speed.
+  - **Keys** for turn and tilt, set to taste with the rest of Y79's. The angle
+    the table reports is shown.
+  - **Stop is always in reach and always works.** A lost connection ends the
+    table's programme at once; it is never left running blind.
   - **It never moves unasked** (Y79). A tilt limit can be set per part, since
     a loose part slides at 30°. Its firmware is never written.
   - **Lost and found again** with no restart; a programme waits at its stop
     and goes on when the table is back.
-  - **Our own code, written from the facts.** Nothing of the users' project is
-    copied: its licence, the GPL, does not go with this app.
+  - **Our own code, written from the facts**, by your decision of 2 December.
+    Nothing of the users' project is copied: its licence, the GPL, does not go
+    with this app.
   - Other tables, Revopoint's large one among them, would be further fillings
     of the same interface. None is promised.
-- **Y102 · The table's programme · Both · M · P1 · after Y101.** Rounds of
+- **Y102 · The table's programme · Both · L · P1 · after Y101.** Rounds of
   turns and tilts: for each round the tilt, a step angle or a steady turn, the
-  number of stops, the wait at each, the speed and the direction, kept by name
-  per part or fixture. Revo Scan 5 lost this and Revo Scan 6 has not brought
-  it back; its users have asked since 2023 and built their own.
+  number of stops, the wait at each and between rounds, the speed and the
+  direction, and where the table is left at the round's end: at zero, where
+  the round began, or where it stands, with the tilt put back or not. Kept by
+  name per part or fixture. Revo Scan 5 lost this and Revo Scan 6 has not
+  brought it back; its users have asked since 2023 and built their own.
+  - **Ready-made**: a full turn at each of three tilts with one click, as the
+    users' tools have; and a plain turn in steps.
+  - **While it runs**: pause, go on, stop, and one step forward or back by
+    hand.
   - **With the bridge** it runs while Revo Scan scans: the app turns and tilts
     the table, Revo Scan records on the markers, and the app says when to
-    start and when to finish. No key is pressed in Revo Scan for you. Not
-    tried yet: it is the first thing done with Y101.
+    start and when to finish. Not tried yet: it is the first thing done with
+    Y101.
+  - **A shot at each stop, in Revo Scan.** One user's tool presses Revo Scan's
+    capture key at each stop, or at the start and end of a steady turn. For
+    parity the app can do the same: that one key, switched on by you and off
+    otherwise, with Revo Scan in front, and the app says when it is not. It is
+    the only thing the app ever does in Revo Scan's window.
+  - **For photographs**: the wait at each stop, with a tone (Y76), so a camera
+    can be worked by hand. The app triggers no camera.
+  - **With nothing scanning**: the table runs its programme by itself, as its
+    users' tools let it.
   - Revo Scan's own automatic turntable mode needs the table for itself, so
     for each scan it is the one or the other.
   - **Driving the scanner** (Y33), each stop is a shot by itself.
@@ -1181,6 +1204,39 @@ Y71); the turntable run through a programme of turns and tilts, and turned
 to where the scan is thin (Y102, Y103); and the items from other programs
 in the table further down.
 
+## Parity for the turntable
+
+Your decision of 2 December: our own code, and features in parity. Read as:
+nothing Revo Scan 6 or the table's users' own tools do with it is left out.
+The users' tools were read on 2 December and not run: the web controller, the
+Android app as its makers describe it, and RevoPI as its maker describes it.
+Revo Scan's column is from its manuals and forum, checked row by row in Y9.
+
+| What is done with the table | Who has it | Here |
+|---|---|---|
+| Found over Bluetooth and picked from a list | Revo Scan 6; the web controller; the Android app | Y101 |
+| Turned by a typed angle either way; a full turn; on until stopped | The web controller, the Android app; Revo Scan by hand | Y101 |
+| Tilted by a typed angle; to 10, 20 or 30° either way with one click | The web controller; Revo Scan by hand, to ±30° | Y101 |
+| Back to zero, and stop, for the turn and for the tilt apart | The web controller | Y101 |
+| Turning speed (35 to 90 s a turn in Revo Scan; the controller's slider runs wider) and tilting speed | Revo Scan 6; the web controller | Y101, within what the table itself allows (Y100) |
+| Direction; step angle | Revo Scan 6; the users' tools | Y101, Y102 |
+| Keyboard keys for turn and tilt | The web controller (W, A, S, D) | Y101, with Y79's keys |
+| The table's angle read back | The web controller | Y101; used by Y70 |
+| One click: a full turn at each of three tilts | The web controller, the Android app | Y102, ready-made |
+| Turned in steps with a wait at each; pause, go on, stop; one step forward or back | The web controller | Y102 |
+| Rounds from a list: tilt, step, count, waits, speed, back to zero or to the round's start, the tilt put back | RevoPI; Revo Scan 5, since removed | Y102 |
+| A shot in Revo Scan at each stop, or start and finish round a steady turn | RevoPI, by pressing Revo Scan's capture key | Y102, switched on by you; Y33 with Revo Scan not running |
+| A wait at each stop for a photograph | The Android app, the web controller | Y102, with a tone. No camera is triggered, as there |
+| The table run with nothing scanning | The users' tools | Y101, Y102 |
+| Automatic turntable scan; start and pause from the scanner's buttons | Revo Scan 6 | Y33; with the bridge, Revo Scan's own |
+| Several exposures at each stop (HDR) | Revo Scan 6, on the Ultra | Y33 |
+| Worked from a phone | The Android app; the web controller on a phone | Out, with Y44 (decision 5) |
+
+**Beyond them**: the table's state said in plain words, and found again by
+itself; a tilt limit per part; programmes kept per part or fixture and run
+with a measuring plan (Y49); the table turned to where the scan is thin
+(Y103); and its angle used by the tracking (Y70).
+
 ## Parity with Revo Measure 2026.0.3
 
 "Have" means in the app or its engine today.
@@ -1262,12 +1318,10 @@ means it works on a scan however it arrived.
 - **Anything of Revopoint's taken apart, loaded or shipped**; its scrambled
   parameter table read; the scanner's or the turntable's firmware written;
   getting into the scanner's own system by any side door.
-- **Revo Scan's keys and buttons pressed for you**, as some users' turntable
-  tools do. The app starts Revo Scan and reads what it writes; it does not
-  work its window.
+- **Revo Scan's window worked for you**, beyond the one capture key of Y102,
+  which you switch on. The app starts Revo Scan and reads what it writes.
 - **Code from the users' turntable project.** It is under the GPL, which does
-  not go with this app; only the facts it shows are used, and only if decision
-  11 says so.
+  not go with this app; only the facts it shows are used, by decision 11.
 - **Certified measuring.** Revopoint had Revo Measure's algorithms
   evaluated by PTB. This app's are measured on its own bench. A shop that
   must show certified software needs to know that.
@@ -1305,7 +1359,8 @@ means it works on a scan however it arrived.
 - **The additions.** Y94's ± on made-up scans, where the truth is known; Y93
   against a worked example of the published method, to the same figures; Y91
   on scans with a patch cut out; Y95's layouts through Y66's check.
-- **The turntable.** Y101 and Y102 on the pretend table in the tests. On the
+- **The turntable.** Every row of its parity table tried on the real table.
+  Y101 and Y102 on the pretend table in the tests. On the
   real one, each state brought about on purpose: switched off, carried out of
   reach, held by Revo Scan, Bluetooth switched off on the computer, the
   connection lost in the middle of a programme. Y103 on made-up parts with a
@@ -1331,7 +1386,7 @@ happens.
 | Our own reading of the pictures falls short of the stated accuracy | Y85 beforehand, Y86 after | That route's scans stay "trial". Measuring goes through the bridge; the route serves reverse engineering, where less is needed |
 | Tracking does not reach its bar | Y59's bench | Route 3 is offered for marker scanning only, or not at all. Y71's mending of Revo Scan's own scans keeps its worth |
 | The early trial of the line matching fails, or no pictures can be had for it | Y106, before Y10 | Y10 says so. Route 3 is not begun on hope: it starts with that one step and stops after it if it fails. The bridge and route 2 stand |
-| Your turntable does not answer as its users' notes say, or decision 11 is no | Y100 | What Revo Scan sends it is watched, if decision 1 allows. Failing that the table stays Revo Scan's: its own turntable mode through the bridge, and stops turned by hand, tracked by Y70 |
+| Your turntable does not answer as its users' notes say | Y100 | What Revo Scan sends it is watched, if decision 1 allows. Failing that the table stays Revo Scan's: its own turntable mode through the bridge, and stops turned by hand, tracked by Y70 |
 | Revo Scan and the app want the scanner, or the table, at the same time | Y104, Y101 | One at a time, said plainly. The app lets go of both whenever it is not using them |
 | The lawyer's read says no | Y2 | The bridge, on files that are plainly readable, is the least exposed and is asked about first. Routes 2 and 3 stay on this computer or stop; nothing built on them goes to a client |
 | One scanner, one card and one person to test with | | Claims are kept to what was tried: this scanner model, NVIDIA cards with the processor twin for the rest, and Y96's list of models. Work goes on without the scanner, on recorded scans |
@@ -1342,9 +1397,9 @@ happens.
 
 1. **Now, side by side:** phase 0 with the scanner connected and the bridge
    (phase 1), the accuracy check and trim among its first items (Y86, Y87,
-   Y89). The turntable is looked at in the same days (Y100) and, if decision
-   11 says yes, connected and given its programme (Y101, Y102). Phase 5 can
-   start the same day; it shares nothing with the rest.
+   Y89). The turntable is looked at in the same days (Y100), then connected
+   and given its programme (Y101, Y102). Phase 5 can start the same day; it
+   shares nothing with the rest.
 2. **Y10**, the go or no-go, with the early trial of the line matching in it
    (Y106).
 3. **Phase 2** if the frames file is readable, beginning with the card's
@@ -1361,9 +1416,8 @@ happens.
    works; Y97 and Y98 before the app goes to the first client with scanning in
    it.
 7. **The second look of 2 December (Y100 to Y106):** each is placed above.
-   Y100 in phase 0; Y101 and Y102 as soon as it and decision 11 allow; Y106
-   before Y10; Y104 and Y105 with the first scan the app drives; Y103 after
-   Y102 and Y73.
+   Y100 in phase 0; Y101 and Y102 as soon as it is done; Y106 before Y10; Y104
+   and Y105 with the first scan the app drives; Y103 after Y102 and Y73.
 
 ## When each phase counts as done
 
@@ -1386,14 +1440,14 @@ those only you can do, are counted apart and not in the days.
 | Phase | Items | First priority | Its days, at least | All days, at least | Engine | Yours |
 |---|---|---|---|---|---|---|
 | 0 · Find out | 14 | 11 | 23 | 24 | 0 | 2 |
-| 1 · The bridge | 14 | 9 | 23 | 32 | 0 | 0 |
+| 1 · The bridge | 14 | 9 | 25 | 34 | 0 | 0 |
 | 2 · Own fusion | 7 | 5 | 21 | 29 | 0 | 0 |
 | 3 · Driving the scanner | 47 | 27 | 123 | 230 | 0 | 0 |
 | 4 · One flow | 11 | 2 | 8 | 37 | 0 | 0 |
 | 5 · Measuring | 12 | 3 | 13 | 27 | 3 | 0 |
-| **All** | **105** | **57** | **211** | **379** | **3** | **2** |
+| **All** | **105** | **57** | **213** | **381** | **3** | **2** |
 
-So the first-priority items alone are some 42 weeks of one person's work, and
+So the first-priority items alone are some 43 weeks of one person's work, and
 everything about 76, before anything goes wrong. The sizes are guesses, and
 "or more" stands behind every L and XL. Phases 0 and 1 are about 5 weeks each
 and can run side by side; driving the scanner is 25 weeks of first-priority
@@ -1433,13 +1487,12 @@ work by itself. That is what Y10 decides on.
     mm, or the bars measured once by a lab. Without one, the app can show
     "unchanged" and "as good as Revo Scan", not "within the stated accuracy".
     Also open: scanning spray bought now, or only if the balls glint.
-11. **The turntable on its users' published commands?** Revopoint has not
-    published how the table is driven. Its users have: a public project, shown
-    on Revopoint's own forum, drives it from a web page. I would try those
-    commands on your table (Y100), write our own code from the facts and use
-    none of theirs, for your own use now, with clients waiting on the lawyer
-    as for the rest (Y2). If no: the table is driven by Revo Scan only, and
-    the app's turntable items wait on route 3's own gates.
+11. **The turntable on its users' published commands. Decided, 2 December:**
+    yes, in your words "Write our own code but keep features in parity". So
+    the commands its users published are tried on your table (Y100); the code
+    is ours, none of theirs; and nothing Revo Scan or those users' tools do
+    with the table is left out (the turntable's parity table). Still mine, not
+    yours: clients wait on the lawyer's read for this as for the rest (Y2).
 
 ## Sources
 
@@ -1552,5 +1605,7 @@ work by itself. That is what Y10 decides on.
   [a user's controller run beside Revo Scan](https://forum.revopoint3d.com/t/revopi-wa-to-control-the-turntable-and-revoscan-simultaneously/25583),
   [stop and shoot asked for](https://forum.revopoint3d.com/t/dual-axis-turntable-with-autoshot-function/24040),
   [what Revo Scan 6 does with it](https://forum.revopoint3d.com/t/dual-axis-turntable-control-question/44050),
-  [the users' web controller, GPL-2.0, archived 29 November 2026](https://github.com/eXplOiD1/Revopoint-Dual-Axis-Turntable-webbased-Controller).
+  [the users' web controller, GPL-2.0, archived 29 November 2026](https://github.com/eXplOiD1/Revopoint-Dual-Axis-Turntable-webbased-Controller),
+  [the users' Android app](https://forum.revopoint3d.com/t/android-dual-axis-turntable-controller-app-v-5-8-android-5-1-to-13/17815),
+  [step, scan, step asked for](https://forum.revopoint3d.com/t/the-dual-axis-turn-table-does-revopoint-app-step-scan-step-scan/25567).
   How it is connected in Revo Scan is in the accessories page above.

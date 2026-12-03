@@ -34,7 +34,7 @@ Nothing here is built yet; it is the list, the order and the questions.
      on. Revopoint's own version of it is some forty libraries.
 - **A gate before the large spend.** Phase 0 is about a week with the
   scanner plugged in, ending in a written go or no-go for routes 2 and 3 on
-  measured facts, with Revopoint asked and a lawyer's read in hand.
+  measured facts, with a lawyer's read in hand.
 - **All three connections**: cable, the scanner's own hotspot (Host), and
   the scanner as a device on your network (Client). The bridge has them
   from the first day, since Revo Scan makes the connection. Route 3 builds
@@ -79,7 +79,7 @@ Nothing here is built yet; it is the list, the order and the questions.
 - The sizes are guesses for work nobody has published doing: reading a
   34-line laser cross in two cameras to a few hundredths of a millimetre.
 - Nothing here is legal advice. Where the law matters it is a decision for
-  you with a lawyer (decision 2).
+  you with a lawyer (decision 1).
 
 ## The scanner, as far as it is known
 
@@ -151,7 +151,7 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 | What the app reads | `.revox`, PLY, `.mkf`: plain or already read | `frames.dataset` and `param/`: Revopoint's own containers | The scanner's cameras and control channel |
 | What you get | Scan, then clean, mesh, model and inspect with no export and one click | Your own point distance, frames dropped, sureness per point, a second opinion on Revo's fusion | One program. Linux. Live advice while scanning |
 | USB, Host, Client | All three, at once | All three | Each built here |
-| Depends on | Nothing | Phase 0 (Y6), decision 2 | Phase 0, decisions 1 to 3 |
+| Depends on | Nothing | Phase 0 (Y6), decision 1 | Phase 0, decisions 1 and 2 |
 | Size | About two weeks | About a month, if the file is readable | Months; see phase 3 |
 | Can it break | A Revo Scan update can move a file | An update can change the frames file | A firmware update can change the device |
 | Windows, Linux | Windows (Revo Scan has no Linux) | Windows; frames copied over, anywhere | Both |
@@ -200,13 +200,9 @@ Banana Scan pull request first) and priority.
 ### Phase 0 · Find out, with the scanner connected
 
 About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
+There is no Y1: a letter to Revopoint was taken out on 2 December, and the
+other items keep their numbers.
 
-- **Y1 · Ask Revopoint · You · S · P1.** A letter to customer@revopoint3d.com:
-  is there an SDK or a licence for the MetroY Ultra; which streams it gives
-  (camera pictures, laser lines, calibration, poses); may a program built on
-  it go to clients; and, failing an SDK, will they say in writing that other
-  software may drive the scanner. I write the draft; you send it. Their
-  answer decides more than anything else here.
 - **Y2 · A lawyer's read · You · S · P1.** Three questions: reading your own
   projects' frames file; watching what your own scanner and Revo Scan say
   to each other in order to talk to the scanner yourself; and shipping the
@@ -227,7 +223,7 @@ About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
   and global markers) with the project folder watched: when the frames file
   grows, when `.revox` changes, when a fused cloud lands. The bridge is
   built on this.
-- **Y6 · The frames file · Engineer · M · P1 · needs decision 2.** On
+- **Y6 · The frames file · Engineer · M · P1 · needs decision 1.** On
   copies: what each table holds per frame and how large (a picture, laser
   points, a pose), whether the poses and calibration can be read as plain
   numbers, and whether the points of one frame placed by its pose land on
@@ -236,7 +232,7 @@ About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
   Client in turn: how the PC finds the scanner (its address, how it
   announces itself), what the system's network tables show, how the mode
   and the network's name are changed. What travels inside the connection is
-  looked at only after decision 2.
+  looked at only after decision 1.
 - **Y8 · The yardstick · Engineer · M · P1.** The Ultra's ball plate, the
   B2 calibration part and a gauge block scanned in Revo Scan 6, three times
   each: the figures Revo Scan itself reaches on this scanner, on this desk.
@@ -245,7 +241,7 @@ About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
   Scan 6.4.5 and Revo Measure Basic walked through with the scanner on, and
   both parity tables below corrected row by row.
 - **Y10 · Go or no-go · Both · S · P1.** One page: what the scanner gives,
-  what Revopoint and the lawyer said, what routes 2 and 3 would cost now
+  what the lawyer said, what routes 2 and 3 would cost now
   that it is known, and a recommendation.
 
 ### Phase 1 · The bridge
@@ -283,7 +279,7 @@ Needs nothing from phase 0 but Y5, and can start beside it.
 
 ### Phase 2 · Own fusion from Revo Scan's frames
 
-Only if Y6 says the file is readable and decision 2 allows it.
+Only if Y6 says the file is readable and decision 1 allows it.
 
 - **Y18 · The frames reader · Engineer · M · P1.** Frames, poses, markers
   and calibration out of a project, from a copy or a read-only snapshot, in
@@ -323,7 +319,7 @@ laser cross scan on markers over the cable (Y23 to Y31).
 - **Y25 · If the scanner asks who is calling · Engineer · S · P1.** Revo
   Scan's licence says the program verifies the scanner. If the scanner in
   turn needs an answer from Revopoint's program before it works, the app
-  does not forge one: route 3 waits for Revopoint (Y1).
+  does not forge one: route 3 stops there.
 
 *From pictures to points*
 
@@ -398,7 +394,7 @@ laser cross scan on markers over the cable (Y23 to Y31).
   `scan2cad_scan` beside the other MCP tools: list what the scanner has
   made, start a turntable scan and wait for it. Forum users ask for this
   for robot arms.
-- **Y44 · A phone as a second screen · Simple · M · P3 · needs decision 6.**
+- **Y44 · A phone as a second screen · Simple · M · P3 · needs decision 5.**
   What Revo Mirror does. The service listens on this computer only, on
   purpose; opening it to the network is a security decision first.
 
@@ -520,6 +516,8 @@ that can start a scan (Y43).
 
 ## Not in this plan
 
+- **Asking Revopoint for access or permission**, by your decision of
+  2 December. Their paid SDK does not cover this scanner in any case.
 - **Anything of Revopoint's taken apart, loaded or shipped**; its scrambled
   parameter table read; the scanner's firmware written; getting into the
   scanner's own system by any side door.
@@ -546,16 +544,16 @@ that can start a scan (Y43).
   lengths, the gauge block's length and flatness.
 - **Against Revo Scan on the same frames.** Route 2 fuses exactly what Revo
   Scan fused, so the two clouds can be laid over each other; route 3 scans
-  the same part on the same markers. The bar is decision 4.
+  the same part on the same markers. The bar is decision 3.
 - **The reference bench must not score lower** for parts that came through
   any of this than for the same scan dropped as a file.
 - Tests one file at a time and light on the processor, as now.
 
 ## The order
 
-1. **Now, side by side:** phase 0 with the scanner connected, the bridge
-   (phase 1), and the letter to Revopoint (Y1). Phase 5 can start the same
-   day; it shares nothing with the rest.
+1. **Now, side by side:** phase 0 with the scanner connected and the bridge
+   (phase 1). Phase 5 can start the same day; it shares nothing with the
+   rest.
 2. **Y10**, the go or no-go.
 3. **Phase 2** if the frames file is readable. It also gives route 3 its
    test data and its yardstick, so it comes first even if route 3 is a go.
@@ -565,26 +563,24 @@ that can start a scan (Y43).
 
 ## Decisions for you
 
-1. **Write to Revopoint (Y1)?** I would. A yes makes route 3 a matter of
-   weeks, not months, and a written no is worth knowing before the spend.
-2. **May phase 0 look inside?** Reading the frames file on copies (Y6),
+1. **May phase 0 look inside?** Reading the frames file on copies (Y6),
    and recording what the scanner and Revo Scan exchange on this computer
    (cable and Wi-Fi). Phase 0 up to there needs neither. I would do both
    for your own use now, and ship nothing built on them to a client before
    the lawyer has read it (Y2).
-3. **If Revopoint says no, or nothing?** Stop at route 2, or go on with
-   route 3 on what phase 0 found, for your own use, with clients waiting on
-   the lawyer. Not needed before Y10.
-4. **The bar for our own points.** Proposed: on Y8's objects, no worse than
+2. **Route 3 with no word from Revopoint.** Revopoint is not asked. Stop
+   at route 2, or go on with route 3 on what phase 0 found, for your own
+   use, with clients waiting on the lawyer. Not needed before Y10.
+3. **The bar for our own points.** Proposed: on Y8's objects, no worse than
    1.5 times Revo Scan's own error, and inside the app's ±0.1 mm. Until a
    route meets it, its scans are marked "trial" in the report.
-5. **Phase 5 now?** It is Banana Scan work mostly, in its own repository.
+4. **Phase 5 now?** It is Banana Scan work mostly, in its own repository.
    It could run as its own session beside this.
-6. **A phone as a second screen (Y44)?** It means the service answering on
+5. **A phone as a second screen (Y44)?** It means the service answering on
    the network. I would leave it out until asked for.
-7. **Linux.** Route 3 is the only way to scan on Linux. Is that worth
+6. **Linux.** Route 3 is the only way to scan on Linux. Is that worth
    carrying from the start (Y23 on both), or Windows first?
-8. **The name.** "Scan" is used here for the new place in the window.
+7. **The name.** "Scan" is used here for the new place in the window.
 
 ## Sources
 

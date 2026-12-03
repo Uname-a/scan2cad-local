@@ -1,0 +1,200 @@
+<!-- SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary -->
+# Scanning in the app: the requirements
+
+Written 2 December 2026, on the branch `revopoint-capture`. What the work
+planned in `CAPTURE.md` must do, as numbered requirements, each with how
+it is shown to be met and the plan items that answer it. The plan says how
+and in what order; this page says what, and when it counts as done.
+
+**How to read it.**
+
+- **From.** "You" with the date means you asked for it in those words.
+  "Derived" means I drew it from what you asked; say if one is wrong.
+- **Weight.** *Must*: the work is not done without it. *Should*: wanted,
+  and planned, but the rest stands without it. *Later*: kept in view, not
+  promised.
+- **Shown by.** The test or measurement that settles it. A figure marked
+  "proposed" is mine and waits on your word (the decisions at the end).
+- **Items.** The `Y` numbers in `CAPTURE.md`.
+
+Nothing here is built yet.
+
+## 1 · Purpose
+
+| Id | The app must | From | Weight | Shown by | Items |
+|---|---|---|---|---|---|
+| REQ-1 | Take a part from the scanner to a CAD part and an inspection report in one program, with no other program opened by hand and no file exported by hand | You, 2 Dec: "the full scan to cad in the same app" | Must | A part scanned, cleaned, meshed, modelled and inspected with the window never left | Y11, Y12, Y41 |
+| REQ-2 | Take its data straight from the Revopoint MetroY Ultra | You, 2 Dec: "direct data from device" | Must | Met in three steps, each a requirement below: REQ-3, REQ-4, REQ-5 | |
+| REQ-3 | Take over a scan from Revo Scan 6 the moment it is fused, read-only, with its settings and markers | Derived: the first step of REQ-2, and useful by itself | Must | A scan fused in Revo Scan appears in the window within seconds, with no export | Y5, Y11 to Y17 |
+| REQ-4 | Build the point cloud itself from the frames Revo Scan saved, at any point distance from 0.05 mm | Derived: the second step | Should, if the frames file is readable | The app's cloud laid over Revo Scan's from the same frames | Y6, Y18 to Y22, Y71 |
+| REQ-5 | Drive the scanner itself: connect, preview, laser and full-field modes, markers, a live cloud, the turntable | You, 2 Dec: "a cloud point capture and meshing software, that works with the Revopoint scanners" | Must, after the go or no-go of Y10 | A laser scan on markers made with Revo Scan not running | Y23 to Y40 |
+| REQ-6 | Clean and mesh what it captures | You, 2 Dec: "capture and meshing" | Must | Already built: `CLEANUP.md`, K1 to K40 | |
+| REQ-7 | Do what Revo Scan 6 does when scanning | You, 2 Dec: "employ all the features revoscan 6 has" | Must, but for the rows marked out | Every row of the table "Parity with Revo Scan 6.4.5: scanning" met or marked out with its reason | The table in `CAPTURE.md` |
+| REQ-8 | Do what Revo Measure does | You, 2 Dec: "and also revo measure" | Must, but for the rows marked out | Every row of the table "Parity with Revo Measure 2026.0.3" | Y45 to Y53 |
+| REQ-9 | Carry the features users of other makers' programs have or ask for | You, 2 Dec: "look for any other wanted feature from the compeditor's software that can be added" | Should | The table "Wanted in other programs, and added" | Y72 to Y83 |
+
+**Marked out of REQ-7 and REQ-8, with the reason:** firmware updates (this
+app never writes to the scanner); texture maps and 3D Gaussian splats;
+CAD formats that need a bought reader (Parasolid, ACIS, JT, SolidWorks,
+Inventor, CATIA, NX, Creo, Solid Edge); IGES, on hold by your decision of
+17 November; anything that is other scanners' hardware.
+
+## 2 · Connections
+
+| Id | The app must | From | Weight | Shown by | Items |
+|---|---|---|---|---|---|
+| REQ-10 | Connect to the scanner by USB cable | You, 2 Dec: "connect to the scanner via wired" | Must | Found when plugged in; lost and found again with no restart | Y3, Y23 |
+| REQ-11 | Connect over the scanner's own Wi-Fi network (Host, "AP mode") | You, 2 Dec: "ap modes" | Must | A scan made over the hotspot | Y7, Y24 |
+| REQ-12 | Connect to the scanner as a device on the local network (Client) | You, 2 Dec: "wifi client mode (the scanner is a device on the lan network)" | Must | The scanner found on the network by itself or by a typed address; a scan made with the PC keeping its internet | Y7, Y24 |
+| REQ-13 | Set the scanner's Wi-Fi mode, network name, password and region | Derived, from Revo Scan's own settings | Must | Each changed from the app and seen on the scanner | Y24 |
+| REQ-14 | Keep scanning when Wi-Fi drops frames, and show the frame rate and the loss | Derived, from users' reports of Wi-Fi halving the frame rate | Must | Tracking held with half the frames dropped at random (REQ-27) | Y24, Y65 |
+
+With the bridge (REQ-3) all three connections work from the first day,
+since Revo Scan makes the connection.
+
+## 3 · Speed and the graphics card
+
+| Id | The app must | From | Weight | Shown by | Items |
+|---|---|---|---|---|---|
+| REQ-15 | Do its heavy sums on the graphics card | You, 2 Dec: "plan on using gpu acceleration" | Must | Each step in the table "The graphics card" runs on the card | Y54, Y55 |
+| REQ-16 | Use NVIDIA cards through CUDA | You, 2 Dec: "focus on cuda … I only have access to nvidia gpus" | Must | Built and measured on an RTX 5070 Ti | Y54, Y55 |
+| REQ-17 | Work on a computer with no usable NVIDIA card, slower, and say so | Derived: clients' computers vary | Must | Every step's processor twin gives the card's answer within 0.001 mm | Y55, Y56 |
+| REQ-18 | Allow other makers' cards | You, 2 Dec: "if possible allow any makers card" | Later: needs such a card to try on | The same test as REQ-17, on that card | Y58 |
+| REQ-19 | Keep up with the scanner: 90 frames a second on the card | Derived, from the scanner's stated speed | Should; the figure is fixed by Y54 | Pictures a second through the whole chain, on a recorded scan | Y54, Y28 to Y31 |
+| REQ-20 | Share the card with a local AI model without either failing | Derived: the app already runs models on the card | Must | A live scan started with a model loaded | Y56 |
+
+## 4 · Tracking
+
+You, 2 Dec: "really focus on making tracking work smoothly and self
+healing". The figures are proposed (decision 9) and are measured on the
+tracking bench (Y59), which runs with no scanner.
+
+| Id | The app must | Weight | Shown by | Items |
+|---|---|---|---|---|
+| REQ-21 | Never put a frame in the cloud that it could not place | Must | No frame recorded while lost reaches the cloud, in any bench scan | Y61, Y62 |
+| REQ-22 | Find its place again anywhere on what is already scanned, not only where it was lost | Must | With four known markers in view, held again within 0.25 s, wherever on the part | Y60 |
+| REQ-23 | Never take up again in a wrong place; where two places fit equally, wait and say what would settle it | Must | No wrong place accepted in any bench scan, look-alike marker layouts among them | Y61, Y66 |
+| REQ-24 | Keep frames it cannot yet place, and place them when it can | Must | The far side of a part scanned before the two sides meet joins by itself | Y62 |
+| REQ-25 | Find misplaced frames afterwards and put them right or set them aside, each as a step that can be undone | Must | Bench scans with frames misplaced on purpose come out mended | Y63, Y71 |
+| REQ-26 | Not let error pile up along a scan | Must | Round a loop of one metre, the end meets the start within what Revo Scan reaches on this scanner | Y64 |
+| REQ-27 | Hold when frames are dropped, the hand moves fast, or the distance leaves its range | Must | Held with half the frames dropped at random | Y65 |
+| REQ-28 | Feel smooth: the view never jumps and follows the hand closely | Must | Under 50 ms from picture to point on the screen; no visible jump | Y65 |
+| REQ-29 | Let any stretch of frames be taken out and put back, in every mode, at any time | Must | A stretch removed after 10,000 frames, and restored | Y31, Y63 |
+| REQ-30 | Resume after a pause, after finishing, on another day, or after the program closed | Must | Each of the four tried on the bench | Y68, Y72 |
+| REQ-31 | Let the part be turned over and scanning go on | Must | Two sides joined by three shared markers, or by shape | Y68 |
+| REQ-32 | Check the marker layout and show what is wrong on the part | Must | Rows, look-alike groups, dots too close and too few each caught | Y66 |
+| REQ-33 | Notice a marker that moved or a part that slipped | Should | A dot moved mid-scan is dropped and named | Y67 |
+| REQ-34 | Know when a part's shape does not hold the pose, and say where a marker is needed | Should | A flat, a tube and a ball in full-field: no sliding accepted | Y69 |
+| REQ-35 | Track on the turntable without being misled by the still background | Should | A turntable scan with a cluttered background | Y70 |
+| REQ-36 | Lose nothing in a crash, a pulled cable or a power cut | Must | The program killed mid-scan; the scan opens again and resumes | Y72 |
+
+## 5 · Accuracy
+
+You, 2 Dec: "Make sure it can match the scanners stated accuracy".
+
+| Id | The app must | Weight | Shown by | Items |
+|---|---|---|---|---|
+| REQ-37 | Reach the scanner's stated accuracy of one frame: 0.015 mm | Must | A precision ball and the board's flat, single shots | Y85, Y86 |
+| REQ-38 | Reach its stated repeatability of one frame: 0.01 mm | Must | The same, thirty times | Y85, Y86 |
+| REQ-39 | Reach its stated accuracy over a volume: 0.015 + 0.04 mm × L (L in metres), so 0.019 mm at 100 mm, 0.031 at 400, 0.035 at 500 | Must | The calibration bar's three lengths, in seven positions | Y64, Y86, Y90 |
+| REQ-40 | Fuse down to the scanner's stated 0.05 mm point distance | Must | Fine detail of a known size | Y19 |
+| REQ-41 | Be no worse than Revo Scan on the same scanner, the same object, the same day, beyond what repeating a scan varies by | Must | Y8's yardstick, scanned both ways | Y8, Y86 |
+| REQ-42 | Mark a route's scans "trial", in the window and on every report, until REQ-37 to REQ-41 are shown for it | Must | The mark is there, and goes only on a passed check | Y86, Y89 |
+| REQ-43 | Lose no accuracy in its own steps: a "measuring" cleanup that moves no point, and every step that does move points saying by how much | Must | A scan of the bar measured before and after cleanup | Y89 |
+| REQ-44 | State on every inspection report the scanner's last check and its error, and report a dimension closer to its limit than that error as "cannot be told" | Must | A report with a dimension inside the error band | Y89 |
+| REQ-45 | Claim no more than the reference object can prove: "unchanged" and "as good as Revo Scan" with a bar known only from the scanner; "within the stated accuracy" only with a certified length behind it | Must | The report's wording for each kind of reference object | Y86 |
+
+Plainly: that our own reading of the pictures reaches these figures cannot
+be promised beforehand. What is promised is REQ-42: nothing is called
+accurate until it has measured so. Revopoint does not say by which
+standard its figures are measured; the checks follow the published method
+for optical scanners (VDI/VDE 2634 part 3).
+
+## 6 · Calibration
+
+You, 2 Dec: "have a way to calibrate accuracy".
+
+| Id | The app must | Weight | Shown by | Items |
+|---|---|---|---|---|
+| REQ-46 | Check accuracy on a scan of a reference object from any route: ball spacing, ball size and form, flatness, a length; pass or fail against the stated figure | Must | The check run on a Revo Scan scan of the bar | Y86 |
+| REQ-47 | Give a dated report of each check and keep the scanner's checks over time, with a reminder when the last is old | Must | A PDF, and a chart of several checks | Y86 |
+| REQ-48 | Keep reference objects by name: their values, how well they are known and where from, their material and date | Must | The bar and the board entered and used | Y86 |
+| REQ-49 | Correct a scanner's lengths from a check, per axis and over the volume, kept per scanner and named on reports; refused where the object is not good enough | Must | A scan made 0.02 % long on purpose comes out right | Y87 |
+| REQ-50 | Use the scanner's own factory calibration | Must | Read from the scanner, residuals on the board shown | Y27 |
+| REQ-51 | Calibrate the scanner itself: the board, the two cameras, the laser planes, guided, with the check run before and after | Must, in the direct route | A calibration made here passes REQ-37 to REQ-41 | Y38 |
+| REQ-52 | Keep its calibrations on this computer per scanner, never write one into the scanner, and let an earlier one be gone back to | Must | Revo Scan works unchanged after a calibration here | Y38 |
+| REQ-53 | Take temperature into account: the scanner's against its calibration temperature, with a warning past ±2 °C; the part's own, brought back to 20 °C on reports | Should | A steel part measured warm reads as at 20 °C | Y88 |
+| REQ-54 | Time the warm-up and remind when a calibration is old | Must | The reminders appear | Y27 |
+
+## 7 · The reference objects
+
+You, 2 Dec: "I only have the standard version but I can make a calibration
+bar". So the objects are the scanner's calibration board and a bar made by
+you. The bar's drawing and making are in `docs/calibration-bar.md`; these
+are the values it must meet.
+
+| Id | The calibration bar must | Value | Why |
+|---|---|---|---|
+| REQ-55 | Have three balls in a line | Centres 100, 400 and 500 mm apart, each within ±1 mm | A short, a middle and a long length; the true values are measured afterwards |
+| REQ-56 | Use precision balls | Ø25.4 mm, grade 25 or better: round within 0.001 mm | The centre is found from the surface; an out-of-round ball moves it |
+| REQ-57 | Have balls the laser reads cleanly | Matt and opaque: ceramic, bead-blasted stainless steel, or an even coat of scanning spray. Not plastic, not printed | Blue laser light sinks into plastic and glances off polish |
+| REQ-58 | Leave each ball in view | At least 90 % of its surface clear of the post (94 % as drawn), centre at least 40 mm above the bar | A ball fitted from a small cap is poorly known |
+| REQ-59 | Seat each ball on metal | On the edge of a Ø12 bore, touching all round; epoxy holds, it does not place | Glue creeps as it ages |
+| REQ-60 | Hardly change with warmth | Carbon-fibre tube: at most 0.001 mm per degree over 500 mm. Steel (0.006) or aluminium (0.012) only with its temperature read to 0.5 °C at each check | The whole allowance at 500 mm is 0.035 mm |
+| REQ-61 | Be stiff | 25 × 25 mm square tube, wall 2 mm, or stiffer: sag under its own weight below 0.005 mm | Sag tilts the posts and moves the centres |
+| REQ-62 | Be held without strain | Fixed at one support, resting free on the other, about 118 mm from each end | A plate that grows must not stretch the bar |
+| REQ-63 | Not move against its markers during a scan | On a stiff matt plate of about 700 × 250 mm | Tracking rests on the markers |
+| REQ-64 | Carry markers the scanner can use | 6 mm dots, 40 to 60 mm apart, scattered, none in rows, none on a ball or within 15 mm of one; four raised 20 to 50 mm | See REQ-32 |
+| REQ-65 | Be stable before it is valued | A week after bonding, in the room it is used in | Epoxy settles for days |
+| REQ-66 | Have its lengths repeat | Five scans within 0.005 mm of each other | More means something moves |
+| REQ-67 | Carry a name, and an arrow from A to C | Engraved or scribed | So its values are never given to another bar |
+
+**How well its lengths must be known, for what claim** (REQ-45):
+
+| Known from | To about | Claim it supports |
+|---|---|---|
+| The scanner itself, straight after a calibration that passed | The scanner's own error | "Unchanged since", "as good as Revo Scan" |
+| A certified 100 mm gauge block with a ball on each end face, scanned beside it | 0.005 to 0.01 mm at 500 mm | "Within the stated accuracy", to that margin |
+| A calibration lab, with a certificate | 0.003 mm or better | "Within the stated accuracy" |
+
+## 8 · Lines not crossed
+
+| Id | The app must not | From |
+|---|---|---|
+| REQ-68 | Ship, load or take apart any of Revopoint's program files | Derived: its licence grants install, use, display and run only |
+| REQ-69 | Decode Revopoint's scrambled settings table | Derived: scrambled on purpose |
+| REQ-70 | Write firmware, or anything else, into the scanner | Derived |
+| REQ-71 | Forge an answer the scanner expects from Revopoint's program. If it asks for one, the direct route stops | Derived |
+| REQ-72 | Write to a Revo Scan project. They are read, on copies where the frames are concerned | Your rule of 2 December for the test scans |
+| REQ-73 | Depend on an answer from Revopoint. It is not asked | You, 2 Dec: "remove the write to revopoint task" |
+| REQ-74 | Go to a client built on what was learned by looking inside the frames file or the scanner's traffic, before a lawyer has read it | Derived: the app goes to clients |
+| REQ-75 | Bring the engine (Banana Scan, AGPL) under any licence check, or put this work's code inside it | Standing rule |
+
+## 9 · The rest
+
+| Id | The app must | From | Weight | Items |
+|---|---|---|---|---|
+| REQ-76 | Bring every scan in as a cleanup job, whatever the route, so nothing after it changes | Derived | Must | Y11 |
+| REQ-77 | Keep every change to a scan as a step that can be switched off, changed and undone | Derived, from the cleanup's own rule | Must | Y21, Y63 |
+| REQ-78 | Stay one click for Simple, with every tool and number for Engineer | Derived, from the app's two levels | Must | Y41 |
+| REQ-79 | Say plainly when a Revo Scan version writes a project it does not know, and not guess | Derived | Must | Y17 |
+| REQ-80 | Run on Windows; on Linux for the direct route | Derived; decision 6 | Must; Linux should | Y23 |
+| REQ-81 | Have every new text in the app's nine languages | Standing rule | Must | |
+| REQ-82 | Be testable with no scanner on the desk: recorded and made-up scans | Derived | Must | Y59, Y85 |
+| REQ-83 | Not lower the reference bench's scores for a scan that came through any of this | Standing rule | Must | |
+
+## Still to be decided
+
+These change a requirement's figure or weight. The numbers are the
+decisions in `CAPTURE.md`.
+
+| Decision | Touches |
+|---|---|
+| 1 · May phase 0 look inside the frames file and the scanner's traffic? | REQ-4, REQ-5 |
+| 2 · The direct route with no word from Revopoint: go on, or stop at own fusion? | REQ-5 |
+| 4 · The Revo Measure items now, as their own work? | REQ-8 |
+| 5 · A phone as a second screen? | Not a requirement until asked |
+| 6 · Linux from the start? | REQ-80 |
+| 9 · The tracking figures: harder or easier? | REQ-22, REQ-26 to REQ-28 |
+| 10 · A certified gauge block or a lab measurement for the bar? | REQ-45 |
+| The bar's body: carbon fibre as drawn, or metal you have? | REQ-60 |

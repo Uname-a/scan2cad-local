@@ -7,6 +7,9 @@ and the whole way from scanner to CAD part and inspection report in one
 window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
+What the work must do, as numbered requirements with how each is shown to
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-83).
+
 ## The short version
 
 - **The back half exists.** Cleaning a cloud, meshing it, modelling the part

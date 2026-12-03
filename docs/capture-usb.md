@@ -187,6 +187,86 @@ Checked on the camera start: the stream settings read as format 1, frame 1,
 an interval of 0.2 s (the "5 a second" it states) and a frame of 3,840,000
 bytes.
 
+## What the HID messages say (Y7, cable, with USBPcap)
+
+The same Revo Scan session, repeated under USBPcap on 3 December 2026
+(connect, cross, parallel, single line, full-field, colour on and off,
+brightness up and down, the four buttons, close). The raw capture was
+deleted the same day, because it holds the scanner's activation file and
+serial. What follows is what was read from it.
+
+**The frame.** Every message, both ways, is 1,024 bytes:
+
+| Bytes | Holds |
+| --- | --- |
+| 0–3 | `5a 5a 5a 5a` |
+| 4–5 | the kind of message (below) |
+| 6–7 | `00 00` or `00 10` from Revo Scan; the scanner answers with a status here (`01 00`) |
+| 8–39 | from Revo Scan: whatever was in its memory (old pointers, scraps of its log text such as "SDK TRACE"): not cleared, so meaningless |
+| 40–43 | the payload's length, little-endian |
+| 44– | the payload; the scanner pads its answers with `ff` |
+
+**The kinds.** Revo Scan does not send settings as numbers: it works the
+scanner's own Linux, by text.
+
+| Kind (bytes 4–5) | What it does | Seen |
+| --- | --- | --- |
+| `00 05` | read a file on the scanner; the file comes back in 1 KB pieces | the calibration under `/data/camparam/` (`camparam.yaml` in OpenCV's format, `LC_RT.bin`, `Distort.bin`, `Pl.bin`, `camparamLR/Q.bin`, `mapparamL.bin`, `mapparamR.bin`, `Prgb.bin`, `metroExtra.bin`), `/data/brightnessGainMap.json`, `/data/camparam/calibTemperature.json`, `/data/deviceactive/activation`, `/data/rtnFile`, `/tmp/fpga.ing` |
+| `00 01` | write a file on the scanner | `/tmp/.longCmd.sh`, a script that copies the USB speed into `/tmp/webroot/.currentSpeed` |
+| `01 01` | run a shell command | `echo s <register> <value> > /dev/rk_preisp` (also `_1`, `_2`, one for each camera), `echo 0` or `1 >/dev/zx_misc`, `SetCmd s 0x104 0` or `1`, `mkdir /data/deviceactive`, `sync`, `sh /tmp/.longCmd.sh` |
+| `04 01` | ask the motion sensor | `imu&get_IMUStatus`, `imu&get_IMUVersion` |
+| `05 05`, `06 05` | short binary commands, one letter and a few bytes | `o`, `q`, `f` when a preview starts; `t` and `o` every 3 s with colour; `g`, `w` |
+
+Shell commands get no answer over HID. The `06 05` ones are echoed back.
+**The scanner sends nothing unasked**: no button, no temperature.
+
+**The modes and settings**, by what was sent at each of your steps:
+
+| Step | Sent |
+| --- | --- |
+| Preview on (any laser mode) | `0x707 200 600`, then `o`, `q`, `f`, then the mode and its settings |
+| Cross | `0x3001 7`; `0x48d 255`, `0xb08 218`, `0xb07 36`, `0x488 0`, `0x903 0x10`, `0x910 7000`, `0x911 200` |
+| Parallel | `0x3001 11`; `0x48d 200`, `0xb08 151`, `0xb07 17`, `0x488 1`, `0x903 0x20` |
+| Single line | `0x3001 9`; `0xb08 61`, `0xb07 36`, `0x488 0`, `0x903 0x10` |
+| Full-field | the picture stream restarted; `0x904 0`; `0x702 800 600` on each camera (`_1`, `_2`); `0x481 1`; `0xa05 1` and `0x705 5`, `0xa04 0` on each camera; `0x911 3000`; on leaving it, `echo 0 >/dev/zx_misc` (and `echo 1` on entering a laser mode again) |
+| Colour on | `SetCmd s 0x104 1`, `0x484 1`, then every 3 s `t`, `o`, `SetCmd s 0x104 0` and `1`: the colour camera taking a picture between laser frames, most likely; `0x911 6000` |
+| Brightness up, down | `0xb08` 218 → 237 → 218 |
+| Buttons | after "start", `0xb04 1`; after **M**, Revo Scan sent `0x3001 11` (parallel): M changes the mode, by way of Revo Scan |
+| All along | `echo s 0x483 >/dev/rk_preisp` (a register read, no value) every second or two, and `0xb01` and `0xb05` set to 0 |
+
+Which register is which is read from the order of your steps, not from any
+document: `0x3001` is the laser pattern (7 cross, 11 parallel, 9 single
+line), `0xb08` the brightness, `zx_misc` most likely the laser and projector
+power. The rest is not yet known.
+
+**The mode stays.** After Revo Scan closed, the depth camera, opened as in Y4,
+ran at **88.8 frames a second** (not 29.5) with a new mark in its pictures:
+the scanner keeps the last mode set (parallel, from the M press) until told
+otherwise or switched off.
+
+**The pictures carry a header** over the first pixels of each frame:
+
+| Bytes | Holds |
+| --- | --- |
+| 4–7 | a value different in every frame, like a check value |
+| 8–15 | zero before Revo Scan's session; after it `8b 00 00 00 1c 17 ad ac` in every frame: most likely the answer to the last register read (`0x483`) |
+| 18 | the line set: 00 and 01 in turn in cross mode, 04 after the session |
+| 20–23 | the scanner's clock in milliseconds since it started (little-endian) |
+
+So the buttons and the temperature most likely come back the same way: Revo
+Scan reads a register (`0x483`) and the answer rides in the pictures' header.
+Seeing it needs that read sent, which is driving the scanner (route 3), not
+watching it.
+
+**What it means for driving the scanner.** The HID channel accepts any shell
+command and file write on the scanner's Linux, so whatever is sent runs as
+is. A wrong command could change or damage the scanner's own files, the
+calibration among them. Lines proposed before route 3 sends anything: send
+only commands seen from Revo Scan, with the values it used; never write
+under `/data`; never read or touch the activation file. The scanner streams
+without any answer from the program (Y4), so no authorisation needs
+answering.
+
 ## What it means for the plan
 
 - Route 3 needs no driver of its own on Windows: the pictures come as UVC

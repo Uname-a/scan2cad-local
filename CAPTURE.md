@@ -655,6 +655,21 @@ a last one.
     needs a capture of the bytes (USBPcap, decided by you first: its last
     release, from 2020, has a kernel fix merged but not released, and one
     crash report on Windows 11). Host and Client not yet looked at.
+  - **Cable, bytes (3 December)** with USBPcap, installed with your
+    go-ahead (`scripts/capture-usb-pcap.ps1`, `capture-usb-pcap-read.mjs`;
+    scanner only, never the keyboard): the messages are text commands to the
+    scanner's Linux in a plain frame (`5a5a5a5a`, kind, length at byte 40,
+    payload at 44). Revo Scan reads the calibration files from
+    `/data/camparam/` (and `calibTemperature.json`), and runs
+    `echo s <register> <value> > /dev/rk_preisp` for every setting: register
+    `0x3001` is the pattern (7 cross, 11 parallel, 9 single line),
+    `0xb08` the brightness; full-field sets 800×600 on both cameras. The
+    scanner sends nothing unasked; the buttons and temperature most likely
+    answer a register read (`0x483`) inside the pictures' header. The
+    scanner keeps the last mode after Revo Scan closes (88.8 frames a
+    second in parallel). Proposed lines before route 3 sends anything: only
+    commands seen from Revo Scan, nothing written under `/data`, the
+    activation file never touched.
 - **Y100 · The turntable seen · Engineer · S · P1.** With the table switched
   on and nothing sent to it: the name it announces over Bluetooth and the
   services it lists (what any Bluetooth scanning app shows), which of its two

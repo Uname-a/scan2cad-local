@@ -45,8 +45,21 @@ function describe (s) {
   return `request type ${hex(s.bmRequestType)} ${hex(s.bRequest)} value ${hex(s.wValue, 4)} index ${hex(s.wIndex, 4)}`
 }
 
-/** The bytes up to the last one that is not zero, as hex in groups of 16. */
-function bytes (b) {
+// String descriptors are never printed (one is the serial), and any of them met again inside a message is masked.
+const secrets = []
+function mask (b) {
+  const c = Buffer.from(b)
+  for (const s of secrets) {
+    for (const form of [Buffer.from(s, 'latin1'), Buffer.from(s, 'utf16le')]) {
+      for (let i = c.indexOf(form); i >= 0; i = c.indexOf(form, i + 1)) c.fill(0x2a, i, i + form.length)
+    }
+  }
+  return c
+}
+
+/** The bytes up to the last one that is not zero, as hex in groups of 16 (string descriptors masked as 2a). */
+function bytes (raw) {
+  const b = mask(raw)
   let n = b.length
   while (n > 0 && b[n - 1] === 0) n--
   if (n === 0) return `(${b.length} B, all zero)`
@@ -97,7 +110,12 @@ for (let o = 24; o + 16 <= buf.length;) {
     const s = setups.get(irp)
     if (!s) continue
     if (stage === 1 && !(s.bmRequestType & 0x80) && data.length) lines.push(when + `control  ${describe(s)}, out ${bytes(data)}`)
-    if ((s.bmRequestType & 0x80) && done && data.length) lines.push(when + `control  ${describe(s)}, in ${bytes(data)}`)
+    const isString = s.bmRequestType === 0x80 && s.bRequest === 6 && (s.wValue >> 8) === 3 && (s.wValue & 0xff) !== 0
+    if (isString && done && data.length > 2) {
+      const text = data.subarray(2, data[0]).toString('utf16le')
+      if (text.length >= 4 && !secrets.includes(text)) secrets.push(text)
+      lines.push(when + `control  ${describe(s)}, in (${data.length} B, a string, not shown)`)
+    } else if ((s.bmRequestType & 0x80) && done && data.length) lines.push(when + `control  ${describe(s)}, in ${bytes(data)}`)
     if (done && status) lines.push(when + `control  ${describe(s)} failed, status ${hex(status, 8)}`)
     if (done) setups.delete(irp)
     continue

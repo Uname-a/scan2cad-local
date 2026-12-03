@@ -4,17 +4,18 @@
 # opened for reading only. Nothing is ever written to the scanner. Not shipped.
 #   .\scripts\capture-camera-probe.ps1 -Which mi_00 -List                       the depth camera's types
 #   .\scripts\capture-camera-probe.ps1 -Which mi_00 -Type 0 -Seconds 10 -Keep 5 -Every 30 -Out <folder>
+#   .\scripts\capture-camera-probe.ps1 -Which mi_00 -Type 0 -Seconds 60 -Heads 64 -Out <folder>   every frame's first 64 B
 #   .\scripts\capture-camera-probe.ps1 -Hid 60 -Out <folder>                    what the HID channel sends unasked
 # mi_00 is the depth camera, mi_02 the colour camera. THE LASER IS ON WHILE THE DEPTH CAMERA STREAMS: someone must be
 # in the room (Y105). Each run goes in a child process stopped after -Limit seconds, so a read that never returns
 # cannot hold the camera or the laser. Type changes take about 12 s before the first picture.
 param([string]$Which = 'mi_00', [switch]$List, [int]$Type = -1, [int]$Seconds = 4, [int]$Keep = 0, [int]$Every = 1,
-  [int]$Hid = 0, [string]$Out = $env:TEMP, [int]$Limit = 0, [switch]$Inner)
+  [int]$Hid = 0, [int]$Heads = 0, [string]$Out = $env:TEMP, [int]$Limit = 0, [switch]$Inner)
 New-Item -ItemType Directory -Force $Out | Out-Null
 if (-not $Inner) {
   if ($Limit -le 0) { $Limit = [Math]::Max($Seconds, $Hid) + 25 }
   $a = @('-NoProfile', '-File', "`"$PSCommandPath`"", '-Inner', '-Which', $Which, '-Type', $Type, '-Seconds', $Seconds,
-    '-Keep', $Keep, '-Every', $Every, '-Hid', $Hid, '-Out', "`"$Out`"") + $(if ($List) { @('-List') } else { @() })
+    '-Keep', $Keep, '-Every', $Every, '-Hid', $Hid, '-Heads', $Heads, '-Out', "`"$Out`"") + $(if ($List) { @('-List') } else { @() })
   $log = Join-Path $Out 'capture-camera-probe.log'
   $p = Start-Process pwsh -ArgumentList $a -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
   if (-not $p.WaitForExit($Limit * 1000)) { Stop-Process -Id $p.Id -Force; "stopped at the $Limit s limit" }
@@ -96,11 +97,12 @@ public static class MfCam {
     for (int i = 0; r.GetNativeMediaType(First, i, out t) >= 0; i++) l.Add(i + ": " + Describe(t));
     return l;
   }
-  public static int Every = 1;
+  public static int Every = 1; public static int Heads = 0;
   public static List<string> Read(IMFSourceReader r, int type, int seconds, int keep, string outDir, string tag) {
     var l = new List<string>(); IMFMediaType t; Ok(r.GetNativeMediaType(First, type, out t), "type " + type);
     Ok(r.SetCurrentMediaType(First, IntPtr.Zero, t), "set type");
     l.Add("reading " + Describe(t));
+    FileStream hf = Heads > 0 ? new FileStream(Path.Combine(outDir, tag + "-heads.bin"), FileMode.Create) : null;
     var sw = Stopwatch.StartNew(); int got = 0, empty = 0; long firstTs = -1, lastTs = 0; var sizes = new Dictionary<int, int>(); double firstMs = -1;
     while (sw.ElapsedMilliseconds < seconds * 1000L) {
       int actual, flags; long ts; IMFSample s;
@@ -109,10 +111,12 @@ public static class MfCam {
       if (s == null) { empty++; continue; }
       IMFMediaBuffer b; s.ConvertToContiguousBuffer(out b); IntPtr p; int max, cur; b.Lock(out p, out max, out cur);
       if (got % Every == 0 && got / Every < keep) { var bytes = new byte[cur]; Marshal.Copy(p, bytes, 0, cur); File.WriteAllBytes(Path.Combine(outDir, tag + "-" + got.ToString("D5") + "-" + sw.Elapsed.TotalSeconds.ToString("F1") + "s.raw"), bytes); }
+      if (hf != null) { var hb = new byte[Math.Min(Heads, cur)]; Marshal.Copy(p, hb, 0, hb.Length); var tb = BitConverter.GetBytes(sw.Elapsed.TotalSeconds); hf.Write(tb, 0, 8); hf.Write(hb, 0, hb.Length); }
       b.Unlock(); Marshal.ReleaseComObject(b); Marshal.ReleaseComObject(s);
       if (firstTs < 0) { firstTs = ts; firstMs = sw.Elapsed.TotalMilliseconds; } lastTs = ts; got++;
       int c; sizes.TryGetValue(cur, out c); sizes[cur] = c + 1;
     }
+    if (hf != null) hf.Close();
     double span = (lastTs - firstTs) / 1e7;
     l.Add(string.Format("{0} samples in {1:F1} s ({2:F1} a second by their timestamps), first after {3:F0} ms, {4} empty reads", got, sw.Elapsed.TotalSeconds, got > 1 ? (got - 1) / span : 0, firstMs, empty));
     foreach (var kv in sizes) l.Add("  " + kv.Value + " samples of " + kv.Key + " bytes");
@@ -156,5 +160,6 @@ if ($Hid -gt 0) {
   Get-Content $f
 } else {
   [MfCam]::Every = $Every
+  [MfCam]::Heads = $Heads
   [MfCam]::Run($Which, [bool]$List, $Type, $Seconds, $Keep, $Out)
 }

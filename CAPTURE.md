@@ -1014,6 +1014,17 @@ core.
   file holds both for its ball plate check), with a warning past ±2 °C.
   For inspection: the part's material and temperature typed in, and its
   dimensions brought back to 20 °C on the report.
+  - **The scanner's half, done 3 December.** With the Revopoint add-on on,
+    the scanner's temperature is read from the cable once a minute, as Revo
+    Scan does (`brands/revopoint/device.js` and the `s2c-revopoint` helper;
+    docs/capture-usb.md says what is sent and what is dropped). It is shown
+    under "Scan with Revo Scan" and kept with each scan taken, as the reading
+    nearest the scan's time. It is said on the report, with its calibration
+    temperature when Revo Scan was seen reading it, and with a warning past
+    2 °C. Tried live: 29.1 °C. Still to do: the ball plate check's
+    temperatures from the project file, and the part's own material and
+    temperature. The helper is not yet in the installer, and its Linux half
+    has not been tried.
 - **Y89 · Nothing of ours costs accuracy · Both · M · P1 · done 3 December.** A "measuring"
   cleanup preset that moves no point: no smoothing, no thinning, nothing
   filled. Every step that does move points says by how much. Each
@@ -1377,6 +1388,12 @@ Built in this order, straight after Y30, before any other scanning mode.
   moving the table too, as in Revo Scan.
 - **Y34 · The scanner's buttons · Simple · S · P2.** Start and pause on the
   back, plus and minus for the line type.
+  - **The reader, done 3 December; live with route 3.** The buttons come in
+    each depth frame's header, with nothing sent (docs/capture-usb.md):
+    `brands/revopoint/buttons.js` turns the headers into presses, and was
+    checked against the recorded presses (start, plus, mode and minus, each
+    counted right). It cannot be live until the app streams the depth camera
+    itself, because Revo Scan holds the camera while it runs.
 - **Y35 · Accuracy and surface settings · Both · M · P2.** High accuracy
   and high speed; normal, black, shiny metal: each a set of exposure and
   line-finding numbers found by trial on Y8's parts.

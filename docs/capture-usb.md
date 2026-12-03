@@ -401,6 +401,20 @@ while streaming. The scanner stayed connected and sent nothing else. So
 the temperature can be read at any time without Revo
 Scan, and reading it once a minute is what Revo Scan does.
 
+**In the app (Y88, 3 December).** A small helper, `s2c-revopoint`
+(`native/revopoint-hid/`, built by `scripts/build-revopoint-hid.mjs`),
+opens the HID channel, because Node cannot open a Windows HID path. It
+sends only that query, and only when asked on its input. It passes on only
+two things: answers to the query, and `calibTemperature.json` when Revo Scan
+reads it. Everything else the scanner sends, the activation file and the
+serial among them, is dropped inside the helper. With the Revopoint add-on
+on, the server asks once a minute while Revo Scan is closed. While Revo
+Scan is open it sends nothing and only listens to Revo Scan's own minute
+queries. The scanner's temperature shown is the mean of values 2–4, and
+value 1 is kept as the processor's. Tried on the scanner the same evening:
+29.1 °C shown beside "Scan with Revo Scan", with the processor at 46 °C. The
+Linux half of the helper (hidraw) is written but not yet tried.
+
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as
 is. A wrong command could change or damage the scanner's own files, the
@@ -418,8 +432,10 @@ answering.
 - The cable is SuperSpeed, so a USB 2 port or hub would not carry the larger
   stacked pictures: the app should say so when it finds the scanner on one.
 - The cross mode's pictures are free to read with no command: Y106 and Y54
-  can start on the kept frames. Every other mode, the colour camera, the
-  buttons and the temperature need the commands Revo Scan sends, seen first
-  (Y7).
+  can start on the kept frames. Every other mode and the colour camera
+  need the commands Revo Scan sends, seen first (Y7). The temperature is
+  read now (Y88). The buttons need nothing sent, but they are read from the
+  depth stream, so they wait for route 3 to stream (Y34; the reader is
+  `brands/revopoint/buttons.js`).
 - The depth camera and the laser are one switch: opening the camera to look
   is switching the laser on.

@@ -387,9 +387,19 @@ Scan asks `0x13` **once a minute**, and the answers were 54.375, 29.117,
 29.429, 29.429 °C, then a minute later 55.000, 29.429, 29.794, 29.429 °C.
 Revo Scan's 29 °C is one of values 2–4 (the scanner's body and its
 cameras, most likely); value 1, 25 °C hotter and rising while streaming,
-is most likely the scanner's processor. Which of 2–4 Revo Scan shows, and
-whether sending the query ourselves is safe, is still to be tried. No fan
-reading has been seen.
+is most likely the scanner's processor. Which of 2–4 Revo Scan shows is
+not known. No fan reading has been seen.
+
+**Sent from here (17:34, with your go-ahead), Revo Scan closed, camera
+closed:** `scripts/capture-scanner-send.ps1 -Command temp` sends exactly
+Revo Scan's query (`06 05`, length 256 at byte 40, then `0x13` and `1` as
+u32; bytes 8–39 zero, where Revo Scan leaves stale memory). Three sends 5 s
+apart were each answered within a few milliseconds, status `01`: 50.000,
+29.585, 29.950, 29.585 °C, then 50.000, 29.585, 30.160, 29.429, then
+49.444, 29.481, 29.950, 29.585 — value 1 cooling from the 55 °C it had
+while streaming. The scanner stayed connected and sent nothing else. So
+the temperature can be read at any time without Revo
+Scan, and reading it once a minute is what Revo Scan does.
 
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as

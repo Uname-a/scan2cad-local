@@ -2401,5 +2401,16 @@
   "Fusing {name} again from its frames: {done} of {total}": "正在从帧重新融合 {name}：{done} / {total}",
   "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "在这里根据 {software} 保存的帧按给定点距重新生成：每个点都保留看到它的帧数以及这些帧之间的偏差。",
   "Point distance, mm": "点距（mm）",
-  "fused again here from {software}'s saved frames at {mm} mm": "在这里根据 {software} 保存的帧以 {mm} mm 重新融合"
+  "fused again here from {software}'s saved frames at {mm} mm": "在这里根据 {software} 保存的帧以 {mm} mm 重新融合",
+  "({at}) mm, {mm} mm": "（{at}）mm，{mm} mm",
+  "How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.": "看到每个点的帧之间相差多少：蓝色为没有差异，红色为 {hi} 或更多（中位数 {median}）；灰色表示只有一帧看到该点。",
+  "How sure the scan is": "扫描的可靠程度",
+  "More than {limit} mm, a third of the tolerance, over {pct} % of it{where}.": "超过 {limit} mm（公差的三分之一）的部分占扫描的 {pct} %{where}。",
+  "No point of it was seen by two frames: how sure it is cannot be read.": "没有任何点被两帧看到：无法读出其可靠程度。",
+  "Nowhere more than {limit} mm, a third of the tolerance.": "任何地方都不超过 {limit} mm（公差的三分之一）。",
+  "The frames that saw each point disagreed by {median} mm at the median, {p95} mm at the 95th percentile; {one} % of it was seen by one frame only.": "看到每个点的帧之间的差异中位数为 {median} mm，第 95 百分位为 {p95} mm；扫描的 {one} % 只被一帧看到。",
+  "The frames that saw the scan disagree by more than {mm} mm over {pct} % of it, most at {where} mm: the scan is least sure there, and so is anything read there.": "看到扫描的帧在其 {pct} % 上相差超过 {mm} mm，主要在 {where} mm：扫描在那里最不可靠，在那里读出的任何数值也是如此。",
+  "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "此扫描未保留每个点的可靠程度：只有在这里根据其帧重新融合的扫描才会保留。",
+  "how sure": "可靠程度",
+  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "扫描的 {pct} % 只被一帧看到：没有其他帧核实这些点的位置。请以更大的点距重新融合，或重新扫描这些地方。"
 }

@@ -2441,5 +2441,16 @@
   "Fusing {name} again from its frames: {done} of {total}": "{name} wird aus seinen Frames neu fusioniert: {done} von {total}",
   "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "Hier neu erstellt aus den Frames, die {software} gespeichert hat, mit dem angegebenen Punktabstand: Jeder Punkt behält, wie viele Frames ihn sahen und wie weit sie voneinander abwichen.",
   "Point distance, mm": "Punktabstand, mm",
-  "fused again here from {software}'s saved frames at {mm} mm": "hier neu fusioniert aus den gespeicherten Frames von {software} mit {mm} mm"
+  "fused again here from {software}'s saved frames at {mm} mm": "hier neu fusioniert aus den gespeicherten Frames von {software} mit {mm} mm",
+  "({at}) mm, {mm} mm": "({at}) mm, {mm} mm",
+  "How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.": "Wie weit die Frames, die jeden Punkt sahen, voneinander abwichen: blau gar nicht, rot {hi} oder mehr (Median {median}); grau, wo nur ein Frame ihn sah.",
+  "How sure the scan is": "Wie sicher der Scan ist",
+  "More than {limit} mm, a third of the tolerance, over {pct} % of it{where}.": "Mehr als {limit} mm, ein Drittel der Toleranz, auf {pct} % davon{where}.",
+  "No point of it was seen by two frames: how sure it is cannot be read.": "Kein Punkt davon wurde von zwei Frames gesehen: Wie sicher er ist, lässt sich nicht ablesen.",
+  "Nowhere more than {limit} mm, a third of the tolerance.": "Nirgends mehr als {limit} mm, ein Drittel der Toleranz.",
+  "The frames that saw each point disagreed by {median} mm at the median, {p95} mm at the 95th percentile; {one} % of it was seen by one frame only.": "Die Frames, die jeden Punkt sahen, wichen im Median um {median} mm ab, beim 95. Perzentil um {p95} mm; {one} % davon sah nur ein Frame.",
+  "The frames that saw the scan disagree by more than {mm} mm over {pct} % of it, most at {where} mm: the scan is least sure there, and so is anything read there.": "Die Frames, die den Scan sahen, weichen auf {pct} % davon um mehr als {mm} mm ab, am meisten bei {where} mm: Dort ist der Scan am unsichersten, und alles, was dort abgelesen wird, ebenso.",
+  "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "Dieser Scan hält nicht fest, wie sicher jeder Punkt ist: Das tut nur ein hier aus seinen Frames neu fusionierter Scan.",
+  "how sure": "wie sicher",
+  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "{pct} % des Scans sah nur ein Frame: Kein anderer Frame hat geprüft, wo diese Punkte liegen. Fusionieren Sie ihn mit einem größeren Punktabstand neu, oder scannen Sie diese Stellen erneut."
 }

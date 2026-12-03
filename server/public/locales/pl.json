@@ -2521,5 +2521,16 @@
   "Fusing {name} again from its frames: {done} of {total}": "Ponowne scalanie {name} z jego klatek: {done} z {total}",
   "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "Utworzony tu ponownie z klatek zapisanych przez {software}, przy podanym odstępie punktów: każdy punkt zachowuje, ile klatek go widziało i jak bardzo się różniły.",
   "Point distance, mm": "Odstęp punktów, mm",
-  "fused again here from {software}'s saved frames at {mm} mm": "scalono tu ponownie z klatek zapisanych przez {software} przy {mm} mm"
+  "fused again here from {software}'s saved frames at {mm} mm": "scalono tu ponownie z klatek zapisanych przez {software} przy {mm} mm",
+  "({at}) mm, {mm} mm": "({at}) mm, {mm} mm",
+  "How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.": "Jak bardzo różniły się klatki, które widziały każdy punkt: niebieski wcale, czerwony {hi} lub więcej (mediana {median}); szary tam, gdzie widziała go tylko jedna klatka.",
+  "How sure the scan is": "Na ile skan jest pewny",
+  "More than {limit} mm, a third of the tolerance, over {pct} % of it{where}.": "Ponad {limit} mm, jedna trzecia tolerancji, na {pct} % skanu{where}.",
+  "No point of it was seen by two frames: how sure it is cannot be read.": "Żadnego punktu nie widziały dwie klatki: nie da się odczytać, na ile skan jest pewny.",
+  "Nowhere more than {limit} mm, a third of the tolerance.": "Nigdzie ponad {limit} mm, jedna trzecia tolerancji.",
+  "The frames that saw each point disagreed by {median} mm at the median, {p95} mm at the 95th percentile; {one} % of it was seen by one frame only.": "Klatki, które widziały każdy punkt, różniły się o {median} mm w medianie i o {p95} mm w 95. percentylu; {one} % skanu widziała tylko jedna klatka.",
+  "The frames that saw the scan disagree by more than {mm} mm over {pct} % of it, most at {where} mm: the scan is least sure there, and so is anything read there.": "Klatki, które widziały skan, różnią się o ponad {mm} mm na {pct} % skanu, najbardziej w {where} mm: tam skan jest najmniej pewny, podobnie jak wszystko, co się tam odczyta.",
+  "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "Ten skan nie przechowuje, na ile pewny jest każdy punkt: robi to tylko skan scalony tu ponownie z jego klatek.",
+  "how sure": "na ile pewny",
+  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "{pct} % skanu widziała tylko jedna klatka: żadna inna klatka nie sprawdziła, gdzie leżą te punkty. Scal go ponownie z większym odstępem punktów albo zeskanuj te miejsca jeszcze raz."
 }

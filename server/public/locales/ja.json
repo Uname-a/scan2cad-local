@@ -2401,5 +2401,16 @@
   "Fusing {name} again from its frames: {done} of {total}": "{name} をフレームから再融合中：{total} 中 {done}",
   "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "{software} が保存したフレームから、指定した点間隔でここで作り直します。各点には、それを捉えたフレーム数とフレーム間のずれが残ります。",
   "Point distance, mm": "点間隔（mm）",
-  "fused again here from {software}'s saved frames at {mm} mm": "{software} が保存したフレームからここで {mm} mm で再融合"
+  "fused again here from {software}'s saved frames at {mm} mm": "{software} が保存したフレームからここで {mm} mm で再融合",
+  "({at}) mm, {mm} mm": "（{at}）mm、{mm} mm",
+  "How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.": "各点を捉えたフレーム同士のずれ：青はずれなし、赤は {hi} 以上（中央値 {median}）。灰色は 1 フレームだけが捉えた点です。",
+  "How sure the scan is": "スキャンの確かさ",
+  "More than {limit} mm, a third of the tolerance, over {pct} % of it{where}.": "許容差の 3 分の 1 である {limit} mm を超えるのはスキャンの {pct} %{where}。",
+  "No point of it was seen by two frames: how sure it is cannot be read.": "2 フレーム以上が捉えた点がないため、確かさを読み取れません。",
+  "Nowhere more than {limit} mm, a third of the tolerance.": "許容差の 3 分の 1 である {limit} mm を超える箇所はありません。",
+  "The frames that saw each point disagreed by {median} mm at the median, {p95} mm at the 95th percentile; {one} % of it was seen by one frame only.": "各点を捉えたフレームのずれは中央値 {median} mm、95 パーセンタイル {p95} mm。スキャンの {one} % は 1 フレームだけが捉えました。",
+  "The frames that saw the scan disagree by more than {mm} mm over {pct} % of it, most at {where} mm: the scan is least sure there, and so is anything read there.": "スキャンを捉えたフレームは、スキャンの {pct} % で {mm} mm を超えてずれており、特に {where} mm で大きくずれています。そこではスキャンの確かさが最も低く、そこで読み取る値も同様です。",
+  "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "このスキャンには各点の確かさが残っていません。残るのは、ここでフレームから再融合したスキャンだけです。",
+  "how sure": "確かさ",
+  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "スキャンの {pct} % は 1 フレームだけが捉えました。その点の位置を確かめた別のフレームはありません。より大きな点間隔で再融合するか、その箇所をもう一度スキャンしてください。"
 }

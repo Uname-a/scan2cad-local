@@ -89,6 +89,8 @@ export function recordOf({ job = {}, result = {}, files = [], report = null, ver
       verdict: iv ? pick(iv, ['pass', 'untold', 'withinT', 'T', 'passPct', 'errorMm', 'lowPct', 'highPct']) : null,
       bands: result.bands ? { ideal: result.bands.ideal?.pct ?? null, tolerable: result.bands.tolerable?.pct ?? null, T: result.bands.T?.pct ?? null } : null,
       angles: result.angles ? { off: result.angles.off ?? 0, limitDeg: result.angles.limitDeg ?? null } : null,
+      // How sure the scan itself was (CAPTURE.md Y20), where it was fused from a scanner's frames.
+      sureness: result.sureness ? { medianMm: result.sureness.medianMm, p95Mm: result.sureness.p95Mm, onePct: result.sureness.onePct, unsureMm: result.sureness.unsure?.limitMm ?? null, unsurePct: result.sureness.unsure?.pct ?? null } : null,
     },
     versions: { app: versions.app ?? null, engine: versions.engine ?? null },
     report,

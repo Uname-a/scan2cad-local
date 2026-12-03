@@ -16,6 +16,7 @@ import { LOOSER_FACTOR } from './looser.js'
 import { checkWords } from './scancheck.js'
 import { mark } from '../public/i18n.js'
 import { captureWords } from './capture/words.js'
+import { surenessWords } from './sureness.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
@@ -124,6 +125,8 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   L.push('')
   L.push(`## ${t('Scan check')}`, '')
   L.push(`- ${t('Noise (median / p90)')}: ${n(r.qa?.noise?.median, 4)} / ${n(r.qa?.noise?.p90, 4)} mm`)
+  // How sure the scan itself is, where it was fused from a scanner's frames (sureness.js, CAPTURE.md Y20).
+  if (r.sureness) L.push(`- ${t('How sure the scan is')}: ${surenessWords(r.sureness, t, (v) => n(v, 4))}`)
   const sheet = r.qa?.sheet ? ` · ${moulded ? t('walls {mm} mm thick (built as a moulded part, not sheet metal)', { mm: n(r.qa.sheet) }) : t('sheet gauge {mm} mm', { mm: n(r.qa.sheet) })}` : ''
   L.push(`- ${t('Open rims')}: ${r.qa?.rims ?? '—'}${sheet}`)
   // scan_qa's own note on the two skins, as the engine wrote it; built moulded, said to be the part's walls.

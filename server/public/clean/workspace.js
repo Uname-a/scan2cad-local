@@ -139,7 +139,11 @@ function unpack(buf) {
     o += (count * 3 + 3) & ~3
   }
   const scan = flags & 2 ? new Uint8Array(buf, o, count) : null
-  return { count, total, positions, colors, scan }
+  if (scan) o += (count + 3) & ~3
+  // How sure each point is, a scan fused from a scanner's frames (CAPTURE.md Y20): the frames' scatter, how many saw it.
+  const scatter = flags & 4 ? new Float32Array(buf, o, count) : null
+  const frames = flags & 4 ? new Uint16Array(buf, o + count * 4, count) : null
+  return { count, total, positions, colors, scan, scatter, frames }
 }
 
 async function loadPoints(box = null) {
@@ -254,6 +258,26 @@ function baseColours() {
       .map((g) => `${view.scans.find((x) => x.k === g.k)?.name ?? g.k} ${Math.round(g.overlap * 100)} %`)
       .join(', ')
     $('#cl-legend').textContent = `${t('The gap to the nearest point of another scan: blue on it, red {mm} or more apart; grey where no other scan is near.', { mm: `${Number((2 * gaps.gate).toPrecision(2))} mm` })} ${on ? t('On the others: {list}.', { list: on }) : ''}`
+    return out
+  }
+  if (colourBy === 'sure') {
+    // How sure each point is (CAPTURE.md Y20): how far the frames that saw it disagreed, blue none, red the sample's
+    // 95th percentile or more; grey where one frame alone saw it, so nothing checked it.
+    if (!sample.scatter) {
+      for (let i = 0; i < n * 3; i++) out[i] = GREY[i % 3]
+      $('#cl-legend').textContent = t('This scan does not keep how sure each point is: only a scan fused again here from its frames does.')
+      return out
+    }
+    const seen = []
+    for (let i = 0; i < n; i++) if (sample.frames[i] >= 2) seen.push(sample.scatter[i])
+    seen.sort((a, b) => a - b)
+    const hi = Math.max(0.001, seen.length ? seen[Math.floor(0.95 * (seen.length - 1))] : 0.001)
+    for (let i = 0; i < n; i++) {
+      if (sample.frames[i] >= 2) ramp(sample.scatter[i] / hi, out, 3 * i)
+      else out.set(GREY, 3 * i)
+    }
+    const median = seen.length ? seen[Math.floor(0.5 * (seen.length - 1))] : null
+    $('#cl-legend').textContent = t('How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.', { hi: `${Number(hi.toPrecision(2))} mm`, median: median === null ? '—' : `${Number(median.toPrecision(2))} mm` })
     return out
   }
   if (colourBy === 'piece') {

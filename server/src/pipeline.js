@@ -30,7 +30,8 @@ import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
-import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
+import { surenessWarnings, unsureLimit } from './sureness.js'
 import { removeStrays } from './strays.js'
 import { ANGLE_LIMIT_DEG, elementsOf } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
@@ -41,7 +42,7 @@ import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
 import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
-import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
+import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
 import { fillScanHoles } from './holes.js'
 import { dimensionPart } from './dimensions.js'
 import { dropEmptyWork, dropWorkFile, partProvenance } from './provenance.js'
@@ -133,13 +134,18 @@ export function sheetMetal(qa) {
 /**
  * T from the user, the settings, or the scan: ±0.1 mm, the ideal, unless the
  * scan's own scatter is wider (3 σ of its noise, rounded up to 0.01 mm): then
- * that, and said. A sheet-metal guess widens nothing by itself.
+ * that, and said. A sheet-metal guess widens nothing by itself. A scan fused
+ * from a scanner's frames (sureness: sureness.js surenessOf, CAPTURE.md Y20)
+ * gives its scatter as the frames that saw each point disagreed, read rather
+ * than guessed from the mesh's roughness: that is taken where there is one.
  */
-export function chooseTolerance({ jobTolerance, defaultTolerance, qa }) {
+export function chooseTolerance({ jobTolerance, defaultTolerance, qa, sureness = null }) {
   const given = Number(jobTolerance) || Number(defaultTolerance)
   if (given > 0) return { T: given, why: 'given' }
-  const noise = Number(qa?.noise?.median) || 0
+  const fromFrames = Number.isFinite(sureness?.medianMm) && sureness.medianMm !== null
+  const noise = fromFrames ? sureness.medianMm : Number(qa?.noise?.median) || 0
   const three = Math.ceil(Number((3 * noise * 100).toFixed(6))) / 100
+  const own = fromFrames ? "the scan's own scatter, as the frames that saw each point disagreed, is" : "the scan's own scatter is"
   const gauge = sheetMetal(qa)
   const skins = qa?.sheet?.gauge?.p50
   const sheet = gauge
@@ -148,9 +154,9 @@ export function chooseTolerance({ jobTolerance, defaultTolerance, qa }) {
       ? `the two skins scan_qa found ${Number(skins.toFixed(2))} mm apart are thin walls, not sheet metal (${qa?.tessellation?.cad ? 'a CAD export' : 'an uneven or thick gauge'})`
       : ''
   if (three > IDEAL_T) {
-    return { T: three, widened: true, why: `wider than the ideal ±${IDEAL_T} mm: the scan's own scatter is ${Number(noise.toFixed(4))} mm (3 σ = ${three} mm), more than ±${IDEAL_T} mm can hold${sheet ? `; ${sheet}` : ''}` }
+    return { T: three, widened: true, why: `wider than the ideal ±${IDEAL_T} mm: ${own} ${Number(noise.toFixed(4))} mm (3 σ = ${three} mm), more than ±${IDEAL_T} mm can hold${sheet ? `; ${sheet}` : ''}`, ...(fromFrames ? { fromFrames: true } : {}) }
   }
-  return { T: IDEAL_T, why: `the ideal ±${IDEAL_T} mm; the scan's scatter (3 σ = ${three} mm) needs no more${sheet ? `; ${sheet}` : ''}` }
+  return { T: IDEAL_T, why: `the ideal ±${IDEAL_T} mm; the scan's scatter${fromFrames ? ', as the frames that saw each point disagreed,' : ''} (3 σ = ${three} mm) needs no more${sheet ? `; ${sheet}` : ''}`, ...(fromFrames ? { fromFrames: true } : {}) }
 }
 
 /** A JSON file the run wrote, or null. */
@@ -764,7 +770,23 @@ async function runJob(job, ctx) {
 
   // The tolerance the run will hold to, from the first reading of the scan:
   // the reduction holds a share of it, and the scan checks weigh what they find against it.
-  const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa })
+  // A cloud fused from a scanner's frames keeps how sure each point is (sureness.js, CAPTURE.md Y20): read off the
+  // service's thread, for the tolerance here and, once the part's axes are known, where the scan is unsure.
+  const sure = await openSurenessApart(cloudFile, { signal }).catch((err) => {
+    if (err.code === 'cancelled' || signal?.aborted) throw err
+    log(`How sure the scan is could not be read: ${err.message}`)
+    return null
+  })
+  const tol = chooseTolerance({ jobTolerance: job.tolerance, defaultTolerance: s.pipeline.defaultTolerance, qa, sureness: sure })
+  // Where the frames disagree by more than a third of the tolerance, in the scan's own coordinates until the axes are known.
+  let unsureAt = null
+  if (sure) {
+    try {
+      unsureAt = await sure.places(unsureLimit(tol.T))
+    } finally {
+      sure.close()
+    }
+  }
   // Reduced after the repairs (the marker dots and holes are read on the scan as
   // scanned) and before the alignment, which then votes the faces of the light
   // mesh, not millions of triangles (reduction.js, AUDIT O2, O4).
@@ -801,6 +823,13 @@ async function runJob(job, ctx) {
   // Where the file's coordinates now lie (hints.js): the hints, placed in any
   // earlier run's axes, follow the part into these.
   result.frame = frameOf(pose, mmPer, stretch)
+  if (sure) {
+    // How sure the scan is, its unsure places in these axes.
+    const { places: _p, close: _c, ...sum } = sure
+    const unsure = unsureAt && { ...unsureAt, places: unsureAt.places.map((p) => ({ ...p, at: toRun(p.at, result.frame).map((v) => Number(v.toFixed(1))) })) }
+    result.sureness = { ...sum, unsure }
+    log(`How sure the scan is: ${sum.onePct} % seen by one frame only; the others' frames disagree by ${sum.medianMm ?? '—'} mm at the median${unsure ? `, by more than ${unsure.limitMm} mm over ${unsure.pct} % of it` : ''}`)
+  }
   result.hints = hintsInRun(job.hints, result.frame).map((h) => ({ ...h, used: h.kind === 'ignore' ? ignored.includes(h.id) : null }))
   // Keep only the scan inside the box (Prepare the scan), in these axes: a turntable, putty or the table cut away.
   const box = boxInRun(job.prepare, result.frame)
@@ -833,6 +862,10 @@ async function runJob(job, ctx) {
   // skin from the scan's points and normals, faces out of parallel, a bowed face.
   forgetScanPoints(job.dir, { marked: Boolean(result.marked) })
   result.scanChecks = await checkScan({ dir: job.dir, qa, T: tol.T, tryCall, log })
+  for (const w of surenessWarnings(result.sureness)) {
+    log(`Scan check: ${w.text}`)
+    result.scanChecks.push(w)
+  }
   if (!result.marked && fs.existsSync(path.join(job.dir, 'scan-points.ply'))) noteScanPoints(job.dir, { frame: result.frame, scan: result.scanPrint })
   // The scan's faces (regions.js): flat and round, for the 3D view's Regions tool and the model's brief.
   const regions = await readRegions({ tryCall, log })

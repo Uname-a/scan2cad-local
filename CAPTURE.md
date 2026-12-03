@@ -1105,6 +1105,23 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   that disagreement; the scan check and the inspection report say where the
   scan itself is unsure, in mm, instead of treating every point alike. The
   part's tolerance reading takes it into account.
+  - **Built 3 December**: `server/src/sureness.js`, read in the scan worker.
+    In a cleanup, "Colour by: how sure" colours each point by how far the
+    frames that saw it disagreed, blue none to red at the 95th percentile,
+    grey where one frame alone saw it (nothing checked it). In a run, the
+    tolerance reading takes the scan's own scatter from its frames in place
+    of the guess from the mesh's roughness, and says so; the places where
+    the frames disagree by more than a third of the tolerance are found and
+    given in the part's axes. The scan check warns when that is 5 % of the
+    scan or more, or when half of it was seen by one frame only; the part's
+    report and the inspection report say how sure the scan is, with those
+    places in mm; the record keeps it (Y107). A scan without frames gives
+    none of this, and nothing is made up for it.
+  - **Tested** on a made-up plate (`test/sureness.test.js`) and seen in the
+    window on the cap fused at 0.2 mm: 42 % of its points seen by one frame
+    only (much of it the background a cleanup cuts), the rest's frames
+    disagreeing by 0.027 mm at the median. Not yet through a whole run with
+    the engine.
 - **Y21 · Frames edited · Engineer · M · P2.** A slider through the scan in
   time; a stretch of frames dropped (the moment the part was knocked); a
   region fused again finer. Revo Scan's Key Frames Edit, with the result

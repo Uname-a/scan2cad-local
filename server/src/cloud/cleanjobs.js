@@ -582,10 +582,11 @@ export class CleanJobs {
  * The points as bytes for the page: a little header (count, total, flags: 1 colour, 2 scan), then x y z as float32,
  * the colours as bytes (r g b), the scan of each as a byte, each part padded to 4 bytes.
  */
-export function packPoints({ count, total, positions, colors, scan }) {
+export function packPoints({ count, total, positions, colors, scan, frames, scatter }) {
   const pad4 = (n) => (n + 3) & ~3
-  const flags = (colors ? 1 : 0) | (scan ? 2 : 0)
-  const size = 12 + count * 12 + (colors ? pad4(count * 3) : 0) + (scan ? pad4(count) : 0)
+  const sure = Boolean(frames && scatter)
+  const flags = (colors ? 1 : 0) | (scan ? 2 : 0) | (sure ? 4 : 0)
+  const size = 12 + count * 12 + (colors ? pad4(count * 3) : 0) + (scan ? pad4(count) : 0) + (sure ? count * 4 + pad4(count * 2) : 0)
   const buf = Buffer.alloc(size)
   buf.writeUInt32LE(count, 0)
   buf.writeUInt32LE(total, 4)
@@ -597,6 +598,14 @@ export function packPoints({ count, total, positions, colors, scan }) {
     Buffer.from(colors.buffer, colors.byteOffset, count * 3).copy(buf, o)
     o += pad4(count * 3)
   }
-  if (scan) Buffer.from(scan.buffer, scan.byteOffset, count).copy(buf, o)
+  if (scan) {
+    Buffer.from(scan.buffer, scan.byteOffset, count).copy(buf, o)
+    o += pad4(count)
+  }
+  if (sure) {
+    Buffer.from(scatter.buffer, scatter.byteOffset, count * 4).copy(buf, o)
+    o += count * 4
+    Buffer.from(frames.buffer, frames.byteOffset, count * 2).copy(buf, o)
+  }
   return buf
 }

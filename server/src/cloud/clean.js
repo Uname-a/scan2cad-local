@@ -417,9 +417,12 @@ export function changeScan(state, k, { visible, locked } = {}) {
 
 // ---------------------------------------------------------------- reading the result
 
-/** The result's first max points (an even sample), for the 3D view: { count, total, positions, colors?, intensity?, scan?, bounds }. */
+/**
+ * The result's first max points (an even sample), for the 3D view: { count, total, positions, colors?, intensity?, scan?,
+ * frames?, scatter?, bounds } (frames and scatter: how sure each point is, a scan fused from its frames, CAPTURE.md Y20).
+ */
 export function samplePoints(jobDir, max) {
-  const c = readCloud(resultFile(jobDir), { first: max, only: ['positions', 'colors', 'intensity', 'scan'] })
+  const c = readCloud(resultFile(jobDir), { first: max, only: ['positions', 'colors', 'intensity', 'scan', 'frames', 'scatter'] })
   return { ...c, total: c.header.count, bounds: c.header.bounds }
 }
 

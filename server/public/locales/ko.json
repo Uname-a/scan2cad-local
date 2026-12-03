@@ -2401,5 +2401,16 @@
   "Fusing {name} again from its frames: {done} of {total}": "{name}을(를) 프레임에서 다시 융합하는 중: {total}개 중 {done}개",
   "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "{software}이(가) 저장한 프레임에서 지정한 점 간격으로 여기서 다시 만듭니다. 각 점에는 그것을 본 프레임 수와 프레임 간 차이가 남습니다.",
   "Point distance, mm": "점 간격, mm",
-  "fused again here from {software}'s saved frames at {mm} mm": "{software}이(가) 저장한 프레임에서 여기서 {mm} mm로 다시 융합"
+  "fused again here from {software}'s saved frames at {mm} mm": "{software}이(가) 저장한 프레임에서 여기서 {mm} mm로 다시 융합",
+  "({at}) mm, {mm} mm": "({at}) mm, {mm} mm",
+  "How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.": "각 점을 본 프레임들이 얼마나 어긋났는지: 파란색은 전혀 없음, 빨간색은 {hi} 이상(중앙값 {median}), 회색은 한 프레임만 본 점입니다.",
+  "How sure the scan is": "스캔의 확실성",
+  "More than {limit} mm, a third of the tolerance, over {pct} % of it{where}.": "공차의 3분의 1인 {limit} mm를 넘는 곳이 스캔의 {pct} %{where}.",
+  "No point of it was seen by two frames: how sure it is cannot be read.": "두 프레임 이상이 본 점이 없어 확실성을 읽을 수 없습니다.",
+  "Nowhere more than {limit} mm, a third of the tolerance.": "공차의 3분의 1인 {limit} mm를 넘는 곳이 없습니다.",
+  "The frames that saw each point disagreed by {median} mm at the median, {p95} mm at the 95th percentile; {one} % of it was seen by one frame only.": "각 점을 본 프레임들의 차이는 중앙값 {median} mm, 95번째 백분위수 {p95} mm이며, 스캔의 {one} %는 한 프레임만 보았습니다.",
+  "The frames that saw the scan disagree by more than {mm} mm over {pct} % of it, most at {where} mm: the scan is least sure there, and so is anything read there.": "스캔을 본 프레임들이 스캔의 {pct} %에서 {mm} mm 넘게 어긋나며, 특히 {where} mm에서 그렇습니다. 그곳에서 스캔의 확실성이 가장 낮고, 그곳에서 읽는 값도 마찬가지입니다.",
+  "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "이 스캔에는 각 점의 확실성이 남아 있지 않습니다. 여기서 프레임으로 다시 융합한 스캔에만 남습니다.",
+  "how sure": "확실성",
+  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "스캔의 {pct} %는 한 프레임만 보았습니다. 그 점들의 위치를 다른 프레임이 확인하지 않았습니다. 더 큰 점 간격으로 다시 융합하거나 그 부분을 다시 스캔하세요."
 }

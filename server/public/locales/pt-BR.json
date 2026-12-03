@@ -2481,5 +2481,16 @@
   "Fusing {name} again from its frames: {done} of {total}": "Fundindo {name} de novo a partir dos quadros: {done} de {total}",
   "Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.": "Refeito aqui a partir dos quadros salvos pelo {software}, na distância entre pontos dada: cada ponto guarda quantos quadros o viram e o quanto divergiram.",
   "Point distance, mm": "Distância entre pontos, mm",
-  "fused again here from {software}'s saved frames at {mm} mm": "fundido de novo aqui a partir dos quadros salvos pelo {software} a {mm} mm"
+  "fused again here from {software}'s saved frames at {mm} mm": "fundido de novo aqui a partir dos quadros salvos pelo {software} a {mm} mm",
+  "({at}) mm, {mm} mm": "({at}) mm, {mm} mm",
+  "How far the frames that saw each point disagreed: blue not at all, red {hi} or more (the median {median}); grey where one frame alone saw it.": "Quanto divergiram os quadros que viram cada ponto: azul nada, vermelho {hi} ou mais (mediana {median}); cinza onde um só quadro o viu.",
+  "How sure the scan is": "Quão seguro é o escaneamento",
+  "More than {limit} mm, a third of the tolerance, over {pct} % of it{where}.": "Mais de {limit} mm, um terço da tolerância, em {pct} % do escaneamento{where}.",
+  "No point of it was seen by two frames: how sure it is cannot be read.": "Nenhum ponto foi visto por dois quadros: não dá para ler quão seguro ele é.",
+  "Nowhere more than {limit} mm, a third of the tolerance.": "Em nenhum lugar mais de {limit} mm, um terço da tolerância.",
+  "The frames that saw each point disagreed by {median} mm at the median, {p95} mm at the 95th percentile; {one} % of it was seen by one frame only.": "Os quadros que viram cada ponto divergiram {median} mm na mediana e {p95} mm no percentil 95; {one} % dele foi visto por um só quadro.",
+  "The frames that saw the scan disagree by more than {mm} mm over {pct} % of it, most at {where} mm: the scan is least sure there, and so is anything read there.": "Os quadros que viram o escaneamento divergem mais de {mm} mm em {pct} % dele, sobretudo em {where} mm: ali o escaneamento é menos seguro, e tudo o que se lê ali também.",
+  "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "Este escaneamento não guarda quão seguro é cada ponto: só um escaneamento fundido de novo aqui a partir dos quadros guarda.",
+  "how sure": "quão seguro",
+  "{pct} % of the scan was seen by one frame only: no other frame checked where those points lie. Fuse it again at a larger point distance, or scan those places again.": "{pct} % do escaneamento foi visto por um só quadro: nenhum outro quadro conferiu onde esses pontos estão. Funda-o de novo com uma distância entre pontos maior, ou escaneie esses lugares de novo."
 }

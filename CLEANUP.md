@@ -78,13 +78,13 @@ what the review of 2 December found.
 | K34 Ask in words | built |  |
 | K35 A cleanup assistant, and tools for your own agent | built |  |
 | K36 A second look at doubtful places | built |  |
-| K37 Click to select an object | not started |  |
+| K37 Click to select an object | dropped | decision 2 (3 December): K33 finds the part |
 | K38 Presets | built |  |
 | K39 Many at once | built |  |
 | K40 The guide and the languages | built | read again (K56) |
 | K41 The report's drawn-across figure | built |  |
 | K42 The plan brought up to date | built |  |
-| K43 Decisions 1 and 2 settled | to do |  |
+| K43 Decisions 1 and 2 settled | settled | no third mesher; K37 dropped |
 | K44 The accuracy rule and mesh simplify agree | built |  |
 | K45 Quick is quick again | built | the closing's own time varies with the machine's load |
 | K46 A bench on the Revo scans | built |  |
@@ -121,7 +121,7 @@ what the review of 2 December found.
   the cloud (K48, K53); a Revopoint global-marker PLY (K27, never seen).
 - **Before shipping:** what the audit left open (K49: C1, C2, F5, F6); the version,
   the installer and its release, yours to set going (K56).
-- **Yours to decide:** decisions 1 and 2 (K43) and 7 (K47).
+- **Yours to decide:** decision 7 (K47).
 
 ## What it rests on
 
@@ -506,7 +506,8 @@ out, and only ever proposes lines in the list of steps.
   segmentation model (Segment Anything 2, Apache licence) on pictures of the
   cloud, its mask carried back onto the points. Tried only if K33 leaves
   misses (decision 2).
-  **Not started.** Not started: decision 2 (K43).
+  **Dropped (3 December, decision 2).** K33 found the part on each of five
+  of your scans; taken up again only if a scan turns up that K33 gets wrong.
   [Figures](docs/cleanup-measurements.md#k37).
 
 **The fences.** Off by one switch. With a cloud model, pictures of the part
@@ -580,6 +581,8 @@ In three groups: what is wrong now, what is missing, what could be better.
   - Decision 2 (K37, a local segmentation model) waits for K33 on real
     scans. On five of them the part was found in each (phase 4).
     Recommended: K37 dropped, unless a scan turns up that K33 gets wrong.
+  **Settled (3 December),** as recommended: no third way to mesh, and K37
+  dropped.
 - **K44 · The accuracy rule and mesh simplify agree · Both · S · P1.** The
   rule says a step that would pass the cap stops and says so. Mesh simplify
   (K19) says "past ±0.1 mm" and carries on. Either it stops at the cap
@@ -945,10 +948,13 @@ has.
    **To settle (review, 2 December, K43):** measured on your scans since
    (K15), closed by its normals at Fine matches Revo Scan's own mesh.
    Recommended now: not needed.
+   **Settled (3 December): not added.** Closed and open stay the two ways.
 2. **A local segmentation model (K37).** About 150 MB to 900 MB of weights and
    a runtime to ship. Recommended: wait for K33's results.
    **To settle (review, 2 December, K43):** K33 found the part on each of
    five of your scans (phase 4). Recommended now: K37 dropped.
+   **Settled (3 December): dropped,** unless a scan turns up that K33 gets
+   wrong.
 3. **Engine work.** Yes (1 December): two pull requests into Banana Scan,
    under the AGPL, for you to merge. They are set out as a session of their
    own (tangent fill and bridges for K16, the list of mesh defects for K20),

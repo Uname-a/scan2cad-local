@@ -845,7 +845,8 @@ says a placement from pairs as such; it said "by the shape" for any.
 
 ## K37 · Click to select an object
 
-**Not started:** decision 2 waits for K33's results on real scans.
+**Dropped (3 December, decision 2):** K33 found the part on each of five
+real scans (phase 4), so no segmentation model is shipped.
 
 <a id="k38"></a>
 

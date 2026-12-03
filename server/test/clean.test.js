@@ -13,7 +13,7 @@ import { lasFile, e57File } from './cloudfiles.js'
 import { concat, pick, readCloud, readHeader, shuffled, writeCloud } from '../src/cloud/store.js'
 import { checkSelection, countSet, selectionMask } from '../src/cloud/select.js'
 import { CleanJobs, cleanedName, packPoints, runClean } from '../src/cloud/cleanjobs.js'
-import { interleaved, readState, replay, spacingOf } from '../src/cloud/clean.js'
+import { importScans, interleaved, readState, replay } from '../src/cloud/clean.js'
 import { LABEL, poseOf, rawCloud, rawPieces, writeCloudPly } from '../bench/rawclouds.js'
 import { box, diff, cyl } from '../bench/shapes.js'
 
@@ -407,7 +407,10 @@ test("a large scan's spacing read against every point, not a sample's own (K51)"
     P[3 * i] = (order[i] % side) * 0.1
     P[3 * i + 1] = Math.floor(order[i] / side) * 0.1
   }
-  const spacing = spacingOf({ positions: P, count: n })
-  assert.ok(Math.abs(spacing - 0.1) < 0.002, `spacing ${spacing}`)
+  const dir = fs.mkdtempSync(path.join(tmp, 'spacing-'))
+  const ply = path.join(dir, 'plane.ply')
+  writeCloudPly(ply, { positions: P, count: n })
+  const [scan] = importScans(dir, [ply])
+  assert.ok(Math.abs(scan.spacing - 0.1) < 0.002, `spacing ${scan.spacing}`)
   assert.ok(medianSpacing(P.subarray(0, 600000), 200000) > 0.13)
 })

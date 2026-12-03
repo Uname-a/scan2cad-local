@@ -40,7 +40,7 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-108).
   scanner plugged in, ending in a written go or no-go for routes 2 and 3 on
   measured facts, with the least certain step tried on real frames first
   (Y106) and a lawyer's read in hand if it has come.
-- **Added up, it is a year's work for one person**, at the least: some 43
+- **Added up, it is a year's work for one person**, at the least: some 44
   weeks for the first-priority items, 25 of them in driving the scanner. The
   bridge, the accuracy check and the turntable are about six of those weeks,
   and are useful without the rest. In money the decided spend is under $200,
@@ -48,8 +48,14 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-108).
 - **The graphics card does the heavy work, on NVIDIA's CUDA**: finding the
   laser lines, placing the markers, fusing the frames. Every step has a
   slower twin on the processor, so a computer with no NVIDIA card still
-  works. Other makers' cards come after, if it can be done; there are only
-  NVIDIA cards to build and try it on.
+  works. AMD cards are needed too (your word of 3 December) and come next to
+  NVIDIA's; they can be written here but not tried until an AMD card is at
+  hand. Intel cards only if it can be done.
+- **Scanning straight into the app is needed, for Linux and AMD cards.**
+  Revo Scan runs only on Windows and its laser modes want an NVIDIA card,
+  so route 3 is the only way to scan with this scanner on Linux, or at full
+  speed with an AMD card. It is built for Windows and Linux together from
+  its first item.
 - **The scanner's stated accuracy is the bar, and it has to be shown.**
   0.015 mm a frame, 0.015 + 0.04 mm × L over a volume. No route's scans
   count as more than a trial until they measure to that on reference
@@ -209,11 +215,25 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 | What you get | Scan, then clean, mesh, model and inspect with no export and one click | Your own point distance, frames dropped, sureness per point, a second opinion on Revo's fusion | One program. Linux. Live advice while scanning |
 | USB, Host, Client | All three, at once | All three | Each built here |
 | The turntable | Revo Scan drives it; or this app does, while Revo Scan scans (Y101, Y102) | As the bridge | This app (Y101, Y33) |
-| Graphics card | Not needed | Speeds the fusion | Needed for the full 90 frames a second |
+| Graphics card | Not needed | Speeds the fusion | Needed for the full 90 frames a second: NVIDIA's or AMD's (Y58) |
 | Depends on | Nothing | Y6, done: the file is readable | Phase 0, decision 2 |
 | Size | About two weeks | About a month, if the file is readable | Months; see phase 3 |
 | Can it break | A Revo Scan update can move a file | An update can change the frames file | A firmware update can change the device |
-| Windows, Linux | Windows (Revo Scan has no Linux) | Windows; frames copied over, anywhere | Both |
+| Windows, Linux | Windows (Revo Scan has no Linux) | Windows; frames copied over, anywhere | Both, from the start |
+
+**Direct scanning is needed, for Linux and AMD cards** (your word of 3
+December: "this is needed to be planned because there is no native support
+for Linux or amd"). Revo Scan runs only on Windows, and Revopoint's pages
+say its laser modes use an NVIDIA card and not an AMD one. So route 3 is the
+only way this scanner can be used on Linux, or at full speed on a computer
+with an AMD card. Decision 6 is answered: route 3 is built and tested on
+Windows and Linux together from its first item (Y23), not Windows first.
+AMD cards are first priority (Y58). Two things do not change, and say so
+plainly. Route 3 still starts only after Y10 says go. And it stops if the
+scanner wants an answer only Revopoint's program can give (Y25). If either
+stops it, this app cannot scan on Linux. The bridge and route 2 still need
+Revo Scan on Windows to scan, though route 2's fusion and everything after
+it run on Linux and on AMD computers from the frames copied over.
 
 **Why not simply use Revopoint's libraries that are already installed.**
 Because the licence grants install, use, display and run, and "all other
@@ -308,12 +328,17 @@ for the card from the start.
   while a live scan runs (Y56).
 - **"GPU, CPU or Auto"**, the setting local models already have, covers the
   scanning sums too, with the card named and its use shown.
-- **Other makers' cards, if possible.** Every step sits behind one
+- **AMD cards, needed; Intel's if possible.** Every step sits behind one
   interface with two fillings, CUDA and the processor. A third, for AMD
-  and Intel cards, fits the same place (Y58). It is not promised: with no
-  such card here it could be written but not tried, and an untried path
-  that gives a part its dimensions is worse than a slow one. Until then
-  those computers use the processor twin.
+  cards, fits the same place (Y58), first priority since 3 December, on
+  Windows and Linux. Which way is chosen at Y58's start by trying both on
+  an AMD card: HIP, AMD's language that takes our CUDA kernels with few
+  changes, or Vulkan compute, which reaches every AMD card on both systems.
+  It can be written here, but it is not claimed until it is measured on an
+  AMD card against the processor twin, since an untried path that gives a
+  part its dimensions is worse than a slow one. Until then AMD computers
+  use the processor twin, and the app says so. Intel cards stay "if
+  possible".
 
 My own design choices here: our own kernels in place of NVIDIA's libraries,
 a processor twin for every step, and holding the other makers' path back
@@ -974,7 +999,7 @@ laser cross scan on markers over the cable (Y23 to Y31).
   last calibration date read, lost and found again without a restart. The
   port's speed is read: Revopoint asks for a USB 3 port, and on a slower one,
   or behind a weak hub, the app says so rather than scan badly. Windows and
-  Linux.
+  Linux, both from the start (decision 6), each tested on its own system.
 - **Y24 · Host and Client · Both · L · P1.** The same over Wi-Fi: the
   scanner's own hotspot, and the scanner on your network, found by itself or
   by a typed address. The network's name, password, region and mode set from
@@ -985,7 +1010,8 @@ laser cross scan on markers over the cable (Y23 to Y31).
 - **Y56 · The card shared · Both · S · P1.** What a live scan may take of
   the card's memory, read from what is free; a local AI model held back
   while scanning and loaded again after; a plain word when the card is too
-  small, its driver too old, or not NVIDIA's, and the processor takes over.
+  small, its driver too old, or neither NVIDIA's nor AMD's (Y58), and the
+  processor takes over.
 - **Y25 · If the scanner asks who is calling · Engineer · S · P1.** Revo
   Scan's licence says the program verifies the scanner. If the scanner in
   turn needs an answer from Revopoint's program before it works, the app
@@ -1244,11 +1270,15 @@ second half of Y78 and for Y83.
   neighbour searches (strays, overlap, smoothing), normals, and the fit of
   one scan onto another, asked of the helper over the pipe. Each keeps its
   processor twin and its figures in `CLEANUP.md` must not move.
-- **Y58 · Other makers' cards · Engineer · L · P3 · needs a card to try
-  on.** The same steps for AMD and Intel cards, as a third filling of
-  Y55's interface (through Vulkan or WebGPU compute; chosen then). Started
-  only when such a card is at hand to measure on, yours or a client's, and
-  held to the processor twin by the same test.
+- **Y58 · AMD cards, and Intel's if possible · Engineer · L · P1 · needs an
+  AMD card to try on.** The same steps for AMD cards, as a third filling of
+  Y55's interface, on Windows and Linux, through HIP or Vulkan compute
+  (chosen at the start by trying both on the card). Raised from P3 on 3
+  December: you said it is needed, since Revo Scan gives AMD cards nothing
+  for laser modes. Written whenever it suits, but not claimed until it is
+  measured on an AMD card, yours, a client's or bought, and held to the
+  processor twin by the same test as CUDA. Intel cards after, only if it can
+  be done.
 - **Y43 · For an outside agent · Agent · S · P3.** `scan2cad_scans` and
   `scan2cad_scan` beside the other MCP tools: list what the scanner has made,
   start a turntable scan and wait for it. Forum users ask for this for robot
@@ -1358,7 +1388,7 @@ Revo Scan does it and the bridge inherits it.
 | Real-time fusion on global markers | Revo | Y31 |
 | Base removal while scanning | Revo | Y36 |
 | Scanner buttons | Revo | Y34 |
-| Graphics card: NVIDIA only for laser modes; CPU or GPU compute mode | Revo | NVIDIA by CUDA, Y55, Y56; other makers' if possible, Y58 |
+| Graphics card: NVIDIA only for laser modes; CPU or GPU compute mode | Revo | NVIDIA by CUDA, Y55, Y56; AMD's too, Y58; Intel's if possible |
 | Templates | Revo; carried by Y13 | Y39 |
 | Key frames edit, raw data edit | Revo | Y21 (route 2) |
 | Fusion: point distance, fast or high quality | Revo | Y19 (route 2) |
@@ -1480,7 +1510,7 @@ means it works on a scan however it arrived.
 | The turntable programmed: rounds of turns and tilts | Revo Scan 5 (since removed); Revopoint users since 2023, with tools of their own | Y102 | The table connected; any |
 | A set routine, then only the places that scanned badly, then turned over | Desk scanners for small parts; a Revopoint user, for jewellery | Y103, Y91 | Driven; proposed scan by scan with the bridge |
 | An API, a robot | Polyga, Matter and Form, Creaform; Revopoint and Einstar users | Y43 | Driven |
-| Cards other than NVIDIA's; Linux | Revopoint users | Y58; route 3 | |
+| Cards other than NVIDIA's; Linux | Revopoint users, and you (3 December) | Y58, AMD first priority; route 3, Linux from the start | |
 | Laser scanning with no markers | Creality Raptor | Looked at after Y69 | Driven |
 | A screen, vibration or a laser pointer on the scanner | Creaform, Peel, ZEISS | Out: hardware | |
 | A tracker that watches the scanner, a touch probe | Creaform, Scantech, Revopoint Trackit | Out: hardware | |
@@ -1503,8 +1533,8 @@ means it works on a scan however it arrived.
 - Texture maps, 3D Gaussian splats, phone apps, other makers' scanners,
   CAD formats that need a bought reader.
 - Licensing, signing, updates, IGES and the Mac build: on hold as before.
-  The bridge would work on a Mac build unchanged; route 3 is planned for
-  Windows and Linux.
+  The bridge would work on a Mac build unchanged; route 3 is built for
+  Windows and Linux together.
 
 ## How it is tested
 
@@ -1603,15 +1633,16 @@ happens.
 | 0 · Find out | Y10 is written on measured facts: what the scanner gives with no command sent, what Revo Scan writes and when, the yardstick on the board, the card's figures, and the early trial's result or why it could not be run |
 | 1 · The bridge | A scan fused in Revo Scan is in the window within seconds and is a part or a report with one click; all 73 saved projects are read without a fault; the accuracy check gives a dated report on the board |
 | 2 · Own fusion | The app's cloud from a project's frames is no worse than Revo Scan's of the same frames on Y8's objects, at the point distance asked; card and processor agree to 0.001 mm; Y71 mends a bench scan Revo Scan got wrong |
-| 3 · Driving the scanner | First: a laser cross scan on markers over the cable with Revo Scan not running, tracking at its bar (decision 9), accurate by rules 1 and 2 or marked "trial". After that, each further mode by the same rules |
+| 3 · Driving the scanner | First: a laser cross scan on markers over the cable with Revo Scan not running, on Windows and on Linux, tracking at its bar (decision 9), accurate by rules 1 and 2 or marked "trial". After that, each further mode by the same rules |
 | 4 · One flow | In Simple, one button takes a part from the scanner to a CAD part or a report, with at most one question asked |
 | 5 · Measuring | Every row of the Revo Measure table reads "Have" or is marked out with its reason |
 
 ## How much work it is
 
 The sizes on the items, added up on 2 December so that the go or no-go has a
-figure to look at. Working days for one person, at the least each size can
-mean: S 1, M 3, L 5, XL 20. Items that wait on a Banana Scan pull request, and
+figure to look at, and again on 3 December when Y58 became first priority.
+Working days for one person, at the least each size can mean: S 1, M 3,
+L 5, XL 20. Items that wait on a Banana Scan pull request, and
 those only you can do, are counted apart and not in the days.
 
 | Phase | Items | First priority | Its days, at least | All days, at least | Engine | Yours |
@@ -1620,11 +1651,11 @@ those only you can do, are counted apart and not in the days.
 | 1 · The bridge | 15 | 10 | 28 | 37 | 0 | 0 |
 | 2 · Own fusion | 7 | 5 | 21 | 29 | 0 | 0 |
 | 3 · Driving the scanner | 47 | 27 | 123 | 230 | 0 | 0 |
-| 4 · One flow | 11 | 2 | 8 | 37 | 0 | 0 |
+| 4 · One flow | 11 | 3 | 13 | 37 | 0 | 0 |
 | 5 · Measuring | 12 | 3 | 13 | 27 | 3 | 0 |
-| **All** | **106** | **58** | **216** | **384** | **3** | **2** |
+| **All** | **106** | **59** | **221** | **384** | **3** | **2** |
 
-So the first-priority items alone are some 43 weeks of one person's work, and
+So the first-priority items alone are some 44 weeks of one person's work, and
 everything about 77, before anything goes wrong. The sizes are guesses, and
 "or more" stands behind every L and XL. Phase 0 is about 5 weeks and phase 1
 about 6, and they can run side by side; driving the scanner is 25 weeks of
@@ -1644,7 +1675,8 @@ December. Little of it is firm.
 | Revopoint's own ball plate, for comparison | $449 to $499 | Listings read 2 December. It covers 97 mm |
 | The CUDA toolkit (Y54) | Nothing | A free download from NVIDIA |
 | Bluetooth for the turntable | Nothing here | This computer has it. A client's computer without it needs a USB adapter, a few dollars |
-| A card of another maker (Y58); other Revopoint scanners (Y96) | Nothing planned | Tried only on what you or a client already have |
+| An AMD card to measure Y58 on | Not priced | Needed before AMD cards are claimed: yours, a client's, or bought. None is here |
+| An Intel card; other Revopoint scanners (Y96) | Nothing planned | Tried only on what you or a client already have |
 | Code signing, licensing | Not counted | On hold |
 
 So the spend that is decided is under $200, and the rest is time.
@@ -1692,11 +1724,12 @@ plugged in.
    It could run as its own session beside this.
 5. **A phone as a second screen (Y44)?** It means the service answering on
    the network. I would leave it out until asked for.
-6. **Linux.** Route 3 is the only way to scan on Linux. Is that worth
-   carrying from the start (Y23 on both), or Windows first?
+6. **Linux. Answered, 3 December:** needed, because Revo Scan has no Linux.
+   Route 3 is built and tested on Windows and Linux together from Y23.
 7. **The name.** "Scan" is used here for the new place in the window.
-8. **Which cards. Decided, 2 December:** CUDA first, on NVIDIA cards, which
-   are what you have; other makers' cards if possible (Y58), not promised.
+8. **Which cards. Decided, 2 December; changed 3 December:** CUDA first,
+   on NVIDIA cards, which are what you have; AMD cards needed too (Y58,
+   first priority), claimed once measured on one; Intel's if possible.
 9. **The bar for tracking.** The five figures in the tracking section are
    mine. Say if any should be harder or easier; they decide when tracking
    counts as done.

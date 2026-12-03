@@ -60,7 +60,7 @@ Bluetooth, is in section 11.
 | REQ-15 | Do its heavy sums on the graphics card | You, 2 Dec: "plan on using gpu acceleration" | Must | Each step in the table "The graphics card" runs on the card | Y54, Y55 |
 | REQ-16 | Use NVIDIA cards through CUDA | You, 2 Dec: "focus on cuda … I only have access to nvidia gpus" | Must | Built and measured on an RTX 5070 Ti | Y54, Y55 |
 | REQ-17 | Work on a computer with no usable NVIDIA card, slower, and say so | Derived: clients' computers vary | Must | Every step's processor twin gives the card's answer within 0.001 mm | Y55, Y56 |
-| REQ-18 | Allow other makers' cards | You, 2 Dec: "if possible allow any makers card" | Later: needs such a card to try on | The same test as REQ-17, on that card | Y58 |
+| REQ-18 | Use AMD cards too; Intel's if possible | You, 2 Dec: "if possible allow any makers card"; 3 Dec: needed, "there is no native support for Linux or amd" | Must for AMD, claimed only once measured on an AMD card; Intel later | The same test as REQ-17, on an AMD card, on Windows and Linux | Y58 |
 | REQ-19 | Keep up with the scanner: 90 frames a second on the card | Derived, from the scanner's stated speed | Should; the figure is fixed by Y54 | Pictures a second through the whole chain, on a recorded scan | Y54, Y28 to Y31 |
 | REQ-20 | Share the card with a local AI model without either failing | Derived: the app already runs models on the card | Must | A live scan started with a model loaded | Y56 |
 
@@ -186,7 +186,7 @@ two, made by you. The making and the buying list are in
 | REQ-77 | Keep every change to a scan as a step that can be switched off, changed and undone | Derived, from the cleanup's own rule | Must | Y21, Y63 |
 | REQ-78 | Stay one click for Simple, with every tool and number for Engineer | Derived, from the app's two levels | Must | Y41 |
 | REQ-79 | Say plainly when a Revo Scan version writes a project it does not know, and not guess | Derived | Must | Y17 |
-| REQ-80 | Run on Windows; on Linux for the direct route | Derived; decision 6 | Must; Linux should | Y23 |
+| REQ-80 | Run on Windows; on Linux for the direct route, from its first item | You, 3 Dec: "there is no native support for Linux"; decision 6 | Must, both | Y23 |
 | REQ-81 | Have every new text in the app's nine languages | Standing rule | Must | |
 | REQ-82 | Be testable with no scanner on the desk: recorded and made-up scans | Derived | Must | Y59, Y85 |
 | REQ-83 | Not lower the reference bench's scores for a scan that came through any of this | Standing rule | Must | |
@@ -247,6 +247,5 @@ decisions in `CAPTURE.md`.
 | 2 · The direct route with no word from Revopoint: go on, or stop at own fusion? | REQ-5 |
 | 4 · The Revo Measure items now, as their own work? | REQ-8 |
 | 5 · A phone as a second screen? | Not a requirement until asked |
-| 6 · Linux from the start? | REQ-80 |
 | 9 · The tracking figures: harder or easier? | REQ-22, REQ-26 to REQ-28 |
 | 10 · Micrometers, a certified gauge block or a lab measurement for the bars? | REQ-45 |

@@ -664,8 +664,9 @@ a last one.
     `echo s <register> <value> > /dev/rk_preisp` for every setting: register
     `0x3001` is the pattern (7 cross, 11 parallel, 9 single line),
     `0xb08` the brightness; full-field sets 800×600 on both cameras. The
-    scanner sends nothing unasked, and the buttons and live temperature are
-    not yet found. The one command sent from here, with your go-ahead
+    scanner sends nothing unasked, not even its buttons (each pressed 33
+    times, HID silent), and the buttons and live temperature are not yet
+    found: a Revo Scan session under USBPcap with presses is next. The one command sent from here, with your go-ahead
     (`0x483`, taken for a read), stops the picture stream; the camera
     opened again streams unharmed. The
     scanner keeps the last mode after Revo Scan closes (88.8 frames a

@@ -272,6 +272,13 @@ commands (`05 05`, `06 05`), whose answers carry a few bytes not yet read.
 The temperature is in the same state: `calibTemperature.json` is read on
 connecting, but no live reading has been seen.
 
+A second try the same day settled the unasked case: the HID channel alone
+listened to for 155 seconds (camera closed) while every button was pressed
+33 times in order — start, +, M, − — received nothing at all. The scanner
+does not send its buttons on its own, streaming or not. They must be asked
+for, or switched on, and only a Revo Scan session watched with USBPcap
+while the buttons are pressed can show how.
+
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as
 is. A wrong command could change or damage the scanner's own files, the

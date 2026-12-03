@@ -968,6 +968,45 @@ function halfTurns(P, n, c = middleOf(P, n)) {
 /** A fit's worth: the share of a scan it lays on the other, less twenty times the share it passes inside it. */
 const scoreOf = (overlap, inside) => overlap - 20 * inside
 
+/** What a second and third sample are drawn with, added to the pair's seed (fitSteady). */
+const SAMPLES = [0, 7919, 15838]
+
+/**
+ * One scan fitted onto another from two or three samples (CLEANUP.md K58). fitTwo's distinctive points and its draws
+ * are a sample: on Revo's merges one seed found nothing in common on the D-shaped plate where the others fitted it
+ * 0.005 mm off, and the cap's offered fit came out 6 mm off with one and under 0.7 with the rest. Two are fitted; a
+ * third where those two land apart. The fit two samples agree on is taken, not the best scored: the plate's right fit
+ * passes 8 % inside the other (its rim seen rounded in one scan, sharp in the other) and scores below a wrong one 23 %
+ * in common, which three of ten samples found. Where all three land apart, the best scored is taken and called
+ * ambiguous, for the person to judge. Returns fitTwo's answer with samples (how many were fitted), or null where the
+ * samples agree on nothing fitted.
+ */
+export function fitSteady(src, dst, { seed = 1 } = {}) {
+  const S = src.vox
+  const v = src.v
+  const same = (a, b) => (!a && !b) || Boolean(a && b && apart(a.T, b.T, S.P, S.n) < 2 * v)
+  const score = (f) => (f ? scoreOf(f.overlap, f.inside) : -Infinity)
+  const better = (a, b) => (score(b) > score(a) || (score(b) === score(a) && b && a && b.rms < a.rms) ? b : a)
+  const runs = []
+  for (const add of SAMPLES) {
+    if (runs.length === 2 && same(runs[0], runs[1])) break
+    runs.push(fitTwo(src, dst, { seed: seed + add }))
+  }
+  let pick = null
+  for (let x = 0; x < runs.length && !pick; x++) {
+    for (let y = x + 1; y < runs.length; y++) {
+      if (same(runs[x], runs[y])) {
+        pick = { f: better(runs[x], runs[y]) }
+        break
+      }
+    }
+  }
+  const agreed = Boolean(pick)
+  if (!pick) pick = { f: runs.reduce(better) }
+  if (!pick.f) return null
+  return { ...pick.f, ambiguous: pick.f.ambiguous || !agreed, samples: runs.length }
+}
+
 // ---------------------------------------------------------------- several scans
 
 /** Points (and normals) of several scans, each posed: one cloud and its grid. */
@@ -987,6 +1026,55 @@ function joined(list, gate, which = 'dense') {
 }
 
 /**
+ * Whether scan a, placed by T in b's frame, lies mostly (80 %) within b's extent: b's box along its own axes, grown by
+ * a tenth of its size each way (fitAll, K57).
+ */
+function within(a, T, b) {
+  const B = b.vox
+  const c = middleOf(B.P, B.n)
+  const cov = [0, 0, 0, 0, 0, 0]
+  for (let i = 0; i < B.n; i++) {
+    const x = B.P[3 * i] - c[0]
+    const y = B.P[3 * i + 1] - c[1]
+    const z = B.P[3 * i + 2] - c[2]
+    cov[0] += x * x
+    cov[1] += x * y
+    cov[2] += x * z
+    cov[3] += y * y
+    cov[4] += y * z
+    cov[5] += z * z
+  }
+  const axes = eigen3(cov.map((x) => x / B.n)).vectors
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  const along = (x, y, z, k) => (x - c[0]) * axes[k][0] + (y - c[1]) * axes[k][1] + (z - c[2]) * axes[k][2]
+  for (let i = 0; i < B.n; i++) {
+    for (let k = 0; k < 3; k++) {
+      const t = along(B.P[3 * i], B.P[3 * i + 1], B.P[3 * i + 2], k)
+      lo[k] = Math.min(lo[k], t)
+      hi[k] = Math.max(hi[k], t)
+    }
+  }
+  const grow = 0.1 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])
+  const A = a.vox
+  const step = Math.max(1, Math.floor(A.n / 2000))
+  let inside = 0
+  let seen = 0
+  for (let i = 0; i < A.n; i += step) {
+    seen++
+    const p = applyTo(T, A.P[3 * i], A.P[3 * i + 1], A.P[3 * i + 2])
+    if ([0, 1, 2].every((k) => {
+      const t = along(p[0], p[1], p[2], k)
+      return t >= lo[k] - grow && t <= hi[k] + grow
+    })) inside++
+  }
+  return inside >= 0.8 * seen
+}
+
+/** A pair's fit good enough to place a scan by: not doubtful, enough in common, passing through the other no more. */
+const passes = (e) => !e.ambiguous && e.overlap >= MIN_OVERLAP && e.inside <= MAX_INSIDE
+
+/**
  * Several scans fitted together (K25). scans: as prepareScan made them, each in the frame it stands in now; fixed:
  * the indices held still (the largest where none). Returns one entry a scan: { T (the move from where it stands),
  * placed, fixed, from (the index it was first placed on), overlap (its share on the others), rms, ambiguous, why,
@@ -994,7 +1082,7 @@ function joined(list, gate, which = 'dense') {
  * that fit, made fine on the placed ones, for the person to look at and keep or not — { T, from, overlap, rms,
  * inside }; null otherwise.
  */
-export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
+export function fitAll(scans, { fixed = [], log = () => {}, seed = 1 } = {}) {
   const n = scans.length
   if (!fixed.length) {
     let big = 0
@@ -1007,9 +1095,19 @@ export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
     for (let j = i + 1; j < n; j++) {
       if (held.has(i) && held.has(j)) continue
       const t0 = Date.now()
-      const f = fitTwo(scans[i], scans[j], { seed: 1 + i * 64 + j })
-      if (f) edges.push({ i, j, ...f })
-      log(`Scans ${i + 1} and ${j + 1}: ${f ? `${Math.round(f.overlap * 100)} % in common at ${f.rms.toFixed(3)} mm${f.inside > MAX_INSIDE ? `, but ${Math.round(f.inside * 100)} % of one passes inside the other` : ''}${f.ambiguous ? ', but another fit is nearly as good' : ''}` : 'nothing in common found'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+      const f = fitSteady(scans[i], scans[j], { seed: seed + i * 64 + j })
+      // A fit that lays the two scans side by side, each mostly outside the other's extent, checked the other way
+      // round (CLEANUP.md K57). A thin part turned over between scans (a plate with a wall at one end) can fit with
+      // its wall on the other's and its plate pointing the other way, where neither scan has anything near to
+      // contradict it: 135 mm off, and passed. Fitted the other way round, that fit is doubted or lands elsewhere:
+      // it is then doubted here too. Not every fit is checked so: the other way's search fails on right fits now and
+      // then (a turned part, a cup on Revo's merge), and two scans of one part seen from two sides each lie within
+      // the other's extent; two halves of a long part do not, and are checked.
+      const aside = f && passes(f) && !within(scans[i], f.T, scans[j]) && !within(scans[j], invert(f.T), scans[i])
+      const r = aside ? fitSteady(scans[j], scans[i], { seed: seed + j * 64 + i }) : null
+      const disagree = Boolean(r) && (!passes(r) || apart(invert(r.T), f.T, scans[i].vox.P, scans[i].vox.n) > 5 * scans[i].v)
+      if (f) edges.push({ i, j, ...f, ambiguous: f.ambiguous || disagree })
+      log(`Scans ${i + 1} and ${j + 1}: ${f ? `${Math.round(f.overlap * 100)} % in common at ${f.rms.toFixed(3)} mm${f.inside > MAX_INSIDE ? `, but ${Math.round(f.inside * 100)} % of one passes inside the other` : ''}${f.ambiguous ? ', but another fit is nearly as good' : ''}${disagree ? ', but fitted the other way round it lands elsewhere' : ''}` : 'nothing in common found'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
     }
   }
   // From those held still, along the pairs that share most: each scan placed once, on one already placed.

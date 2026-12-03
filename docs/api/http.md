@@ -359,7 +359,7 @@ in space, never point numbers.
 | `isolate` | `rate` (%, 15), `gap?` (mm), `keep?`, `remove?` (points) | Pieces apart from the rest under `rate` % of the largest; a piece holding a `keep` point stays, one holding a `remove` point goes. |
 | `base` | `tolerance?`, `above?` (mm); or `plane` `{ point, normal }`; or `points` (three on the base) and `towards` (a point on the part's side) | The table or turntable the part stood on, found or given, and everything beyond it. |
 | `overlap` | `distance?` (mm) | Where passes did not line up, the layer that does not carry the surface on. |
-| `markers` | `sizes` (inner diameters, mm; 6 and 3), `find` (`shape`, `colour`, `holes`), `offset` (mm, 0.5), `fill` (true), `reject` (centres), `add` (`[{ centre, d }]`) | Marker dots found, less those near a `reject` point, plus those added, cut out and the place filled. |
+| `markers` | `sizes` (inner diameters, mm; 6 and 3), `find` (`shape`, `colour`, `holes`), `offset` (mm, 0.5), `fill` (true), `reject` (centres), `add` (`[{ centre, d }]`), `files` (true) | Marker dots found, with those the scans' own Revo marker files list (`files`; Revo Scan leaves a flat disc 11 mm across in each one's place), less those near a `reject` point, plus those added, cut out and the place filled. |
 | `smooth` | `strength` (0–1, 0.5), `limit` (mm, 0.05), `keepEdges` (true) | Each point moved toward its neighbours' plane, never past `limit`. |
 | `simplify` | `method` (`uniform` \| `geometric`), `ratio` (share removed, 0.4) or `spacing` (mm) | One point a cell; `geometric` keeps twice as many where the surface bends. |
 | `merge` | `cell` (mm; four of the scans' spacings) | Scans placed on one another: in each cell where several hold the surface, the denser and less scattered kept, the others' points there taken out where it has one near enough to stand for them. Outside the overlap nothing goes. |
@@ -395,10 +395,10 @@ wanted, defaults, preset }`, each left out kept as it is.
 
 | Field | | |
 |---|---|---|
-| `method` | `closed` \| `open` | `closed`: the engine's wrap, or where it cannot settle (a side never scanned), the surface the points' normals close, drawn across that side. `open`: that surface, left open where nothing was scanned. |
-| `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points. |
+| `method` | `closed` \| `open` | `closed`: the surface the points' normals close, drawn across what was not scanned and mended by Mesh Doctor; the engine's wrap where that cannot be mended to a closed skin with no faults. `open`: that surface, left open where nothing was scanned. |
+| `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points, on a closing grid of at most 15 or 30 million cells. |
 | `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb` | The mesh's files; STL always. |
-| `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd`, `e57` | The cloud's files; PLY always. |
+| `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd`, `e57`, `obj` | The cloud's files; PLY always. |
 | `wanted` | boolean | Make the mesh. |
 | `defaults` | true | A mesh with no steps gets the app's: Mesh Doctor's repair, and the holes under Settings' size filled with tangent patches. |
 | `preset` | string | With `defaults`: the cleanup preset's repair and hole size in place of the app's. |
@@ -410,7 +410,19 @@ played on the engine, read back and written. Answer: the cleanup, with `queued`.
 The cleanup's `mesh` holds the settings, `steps`, `stale` (the cloud's steps
 changed since it was made) and `current`: `{ triangles, closed, open, holes: {
 count, list: [{ number, across, perimeter, centre, fill }] }, doctor: { faults,
-kinds }, steps: [{ id, did, error? }], files, how }`.
+kinds }, steps: [{ id, did, error? }], files, how, drawnAcross }`;
+`drawnAcross`: the mm² drawn across where nothing was scanned, null where it
+is not measured (the wrap's bridges). `madeUp: { area, share, reach }`: what
+of the mesh is made up rather than scanned, each triangle whose middle lies
+further than `reach` mm from every cleaned point; the PLY, OBJ and GLB are
+coloured by it, amber made up and grey scanned; where the points have colours,
+each scanned vertex takes its nearest point's.
+
+### `GET /api/jobs/{id}/clean/madeup`
+
+The made-up marks of the mesh last made, as `application/octet-stream`: a byte
+a triangle of its STL, in the STL's order, 1 where made up. Empty where no
+mesh was made since the marks were kept.
 
 ### `POST /api/jobs/{id}/clean/meshsteps`, `PATCH` and `DELETE …/clean/meshsteps/{step}`
 
@@ -458,7 +470,11 @@ Answer, for `auto` and `markers`: `{ scans: [{ k, name, placed, fixed, from,
 overlap, rms, matched?, ambiguous, why, delta, pose }] }`; for `pairs`: `{ k,
 delta, pose, errors, rms, fine: { overlap, rms, used } }`. `delta` moves the
 scan from where it stands, `pose` is where it would stand; `why` is
-`ambiguous`, `conflict`, `little`, `empty` or `markers`. Keep it with `…/poses`.
+`ambiguous`, `conflict`, `little`, `empty` or `markers`. For `markers`, each
+scan placed and not held still also has `onOthers`, the share of it within
+three spacings of the other placed scans, and `moved`, true under 0.2: its
+markers fit but the part was likely moved on its mat (CLEANUP.md K59). Keep
+it with `…/poses`.
 
 ### `POST /api/jobs/{id}/clean/poses`
 
@@ -545,6 +561,23 @@ place of its own search. `{ pairs: { "file name": [{ other: [x, y, z], mesh:
 [x, y, z] }, …] } }`, three to 50 a piece, spread over it; `other` in that
 piece's file's coordinates, `mesh` the same place on the first piece. `null`
 clears them. Answer: the job, with `piecePairs`.
+
+### `POST /api/jobs/{id}/pieces/place`
+
+The part's pieces opened in a cleanup of their own, to be placed by hand
+(CLEANUP.md K54): its scans as given, the first the largest as its run takes
+them. The one made before is given again while it is kept. Answer: the
+cleanup job, with `piecesFor: { job, name, first }`; the part then has
+`piecesClean`, the cleanup's id.
+
+### `POST /api/jobs/{id}/clean/pieces`
+
+On such a cleanup: the pieces' places as they stand there kept as the
+part's pairs (`POST /api/jobs/{id}/pieces`), four points spread over each
+piece and where its place puts them on the first, in mm, stretched by the
+part's calibration per axis where it has one. Answer: `{ part (the part's
+job), pieces: [{ name, moved }] }`, `moved` false for a piece left where its
+file put it.
 
 ### `GET /api/jobs/{id}/clean/points`
 

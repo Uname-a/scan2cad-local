@@ -47,6 +47,32 @@ test('a cleanup’s report: its steps and what each did, the points moved, what 
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out', f.json), 'utf8')).steps.length, 3)
 })
 
+test('the area drawn across where nothing was scanned: the mesh’s own figure, else read from either wording', () => {
+  const state = (current) => ({ scans: [{ k: 0, name: 'cap.ply', count: 10 }], steps: [], current: { steps: [] }, mesh: { steps: [], current } })
+  // Kept as a number by the mesh (CLEANUP.md K41).
+  assert.equal(reportOf(state({ how: 'closed by its normals, 1234 mm² (21.9 %) drawn across where it was not scanned', drawnAcross: 1234 })).inferred.drawnAcross, 1234)
+  // A mesh made before the number was kept: its words, the closed mesh's (with its share) and the open one's.
+  assert.equal(reportOf(state({ how: 'closed by its normals, 2607 mm² (12.5 %) drawn across where it was not scanned, 168 fault(s) mended' })).inferred.drawnAcross, 2607)
+  assert.equal(reportOf(state({ how: 'closed by its normals, open where it was not scanned (529 mm² open, 88 mm² drawn across)' })).inferred.drawnAcross, 88)
+  // The wrap's bridges are not measured: none said.
+  assert.equal(reportOf(state({ how: 'one closed skin, gaps under 6.2 mm bridged', drawnAcross: null })).inferred.drawnAcross, 0)
+})
+
+test('a reduction past ±0.1 mm, as asked: done, and said in the report (CLEANUP.md K44)', () => {
+  const state = (current, steps) => ({ scans: [{ k: 0, name: 'cap.ply', count: 10 }], steps: [], current: { steps: [] }, mesh: { steps, current } })
+  const simplify = { id: 's1', op: 'simplify', params: { ratio: 0.9 }, enabled: true, by: 'person' }
+  const past = reportOf(state({ how: 'x', steps: [{ id: 's1', did: { deviation: { max: 0.142 } } }], shaped: { size: 2, from: 10, to: 4, deviation: { max: 0.18 } }, files: [], holes: { list: [] } }, [simplify]))
+  assert.deepEqual(past.pastSpec, [{ what: 'simplify', max: 0.142 }, { what: 'size', max: 0.18 }])
+  const html = reportHtml(past)
+  assert.match(html, /reduced past ±0\.1 mm, as asked<\/b>: at most 0\.18 mm off/)
+  assert.match(html, /at most 0\.142 mm off · reduced past ±0\.1 mm, as asked/)
+  // Within the spec: the cost said, nothing past.
+  const within = reportOf(state({ how: 'x', steps: [{ id: 's1', did: { deviation: { max: 0.04 } } }], files: [], holes: { list: [] } }, [simplify]))
+  assert.deepEqual(within.pastSpec, [])
+  assert.doesNotMatch(reportHtml(within), /past ±0\.1/)
+  assert.match(reportHtml(within), /at most 0\.04 mm off/)
+})
+
 test('printed to PDF where it can be; kept as HTML where printing fails', async () => {
   const out = path.join(tmp, 'out')
   fs.mkdirSync(out, { recursive: true })
@@ -60,4 +86,12 @@ test('printed to PDF where it can be; kept as HTML where printing fails', async 
   assert.deepEqual(files, ['s_clean_report.json', 's_clean_report.html'])
   assert.ok(!fs.existsSync(path.join(out, 's_clean_report.pdf')), 'no PDF of an older list left')
   assert.match(lines[0], /not printed to PDF \(no browser\)/)
+})
+
+test('the share made up rather than scanned, and which files carry it (CLEANUP.md K48)', () => {
+  const state = (current) => ({ scans: [{ k: 0, name: 'cap.ply', count: 10 }], steps: [], current: { steps: [] }, mesh: { steps: [], current: { files: ['cap.stl'], ...current } } })
+  const r = reportOf(state({ how: 'closed by its normals', drawnAcross: 100, madeUp: { area: 120, share: 0.214, reach: 0.6 } }))
+  assert.equal(r.mesh.madeUp.share, 0.214)
+  assert.equal(reportOf(state({ how: 'closed by its normals' })).mesh.madeUp, null)
+  assert.match(reportHtml(r), /21\.4 % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB/)
 })

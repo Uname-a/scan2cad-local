@@ -839,7 +839,11 @@ function placedWords(s) {
     const pairsSay = t('the pairs {mm} mm apart at most', { mm: worst.toFixed(2) })
     return s.fine?.used ? `${pairsSay}; ${t('fitted closely: {pct} % on the others, {mm} mm apart', { pct: Math.round(s.fine.overlap * 100), mm: mm3(s.fine.rms) })}` : pairsSay
   }
-  if (s.matched) return `${t('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })}${s.listed ? ` ${t('(from its marker file)')}` : ''}`
+  if (s.matched) {
+    const said = `${t('{n} marker dots matched, {mm} mm apart', { n: s.matched, mm: mm3(s.rms) })}${s.listed ? ` ${t('(from its marker file)')}` : ''}`
+    // K59: markers place the mat, not the part; a part turned over on it fits its markers and lies off the others.
+    return s.moved ? `${said}; ${t('its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:', { pct: Math.round((s.onOthers ?? 0) * 100) })}` : said
+  }
   return t('{pct} % on the others, {mm} mm apart', { pct: Math.round((s.overlap ?? 0) * 100), mm: mm3(s.rms) })
 }
 
@@ -855,7 +859,8 @@ function showProposal() {
   $('#cl-align-list').innerHTML = proposal.scans
     .map((s) => {
       const doubt = !s.placed && s.doubt ? ` <label class="small check"><input type="checkbox" data-doubt="${s.k}" ${proposal.kept?.has(s.k) ? 'checked' : ''}> ${esc(t('keep this fit'))}</label>` : ''
-      return `<li class="${s.placed ? '' : s.doubt ? 'doubt' : 'off'}"><i class="swatch" style="background:rgb(${swatchOf(s.k)})"></i> ${esc(s.name ?? '')} <span class="dim small">${esc(placedWords(s))}</span>${doubt}</li>`
+      const byShape = s.moved ? ` <button type="button" class="small" data-byshape="${s.k}">${esc(t('Align automatically'))}</button>` : ''
+      return `<li class="${s.moved || (!s.placed && s.doubt) ? 'doubt' : s.placed ? '' : 'off'}"><i class="swatch" style="background:rgb(${swatchOf(s.k)})"></i> ${esc(s.name ?? '')} <span class="dim small">${esc(placedWords(s))}</span>${doubt}${byShape}</li>`
     })
     .join('')
   keepReady()
@@ -1427,7 +1432,7 @@ async function findDots() {
   }
 }
 
-const HOW = { shape: () => t('by its shape'), colour: () => t('by its colour'), hole: () => t('a hole left'), added: () => t('added by you') }
+const HOW = { shape: () => t('by its shape'), colour: () => t('by its colour'), hole: () => t('a hole left'), added: () => t('added by you'), file: () => t('from its marker file') }
 
 /** The dots found and added: listed, each to take or leave, and ringed in the view. */
 function showDots() {
@@ -1696,7 +1701,7 @@ function showMeshPanel() {
   $('#cl-mesh-note').hidden = !c && !m.stale
   $('#cl-mesh-note').textContent = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
   // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
   // or all of a kind.
@@ -1750,8 +1755,24 @@ async function loadMesh() {
   if (!res.ok) return
   const geometry = new STLLoader().parse(await res.arrayBuffer())
   geometry.computeVertexNormals()
+  // What is made up rather than scanned, in amber (CLEANUP.md K48): a byte a triangle, in the STL's order.
+  const marks = await fetch(`/api/jobs/${job.id}/clean/madeup`)
+    .then((r) => (r.ok ? r.arrayBuffer() : null))
+    .catch(() => null)
+  const tris = geometry.getAttribute('position').count / 3
+  const flags = marks && marks.byteLength === tris ? new Uint8Array(marks) : null
+  if (flags) {
+    const grey = new THREE.Color(0xb8c4d0)
+    const amber = new THREE.Color(0xf29e21)
+    const col = new Float32Array(9 * tris)
+    for (let t = 0; t < tris; t++) {
+      const c = flags[t] ? amber : grey
+      for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], 9 * t + 3 * k)
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  }
   if (meshObj) main.scene.remove(meshObj)
-  meshObj = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xb8c4d0, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }))
+  meshObj = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: flags ? 0xffffff : 0xb8c4d0, vertexColors: Boolean(flags), roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }))
   main.scene.add(meshObj)
   meshShown = key
   showHoleRings()
@@ -2083,6 +2104,9 @@ function init() {
   }
   $('#cl-pairs-align').onclick = () => align('pairs', { move: Number($('#cl-pane-a').value), pairs: pairsNow(), fine: $('#cl-pairs-fine').checked })
   $('#cl-align-keep').onclick = keepProposal
+  $('#cl-align-list').addEventListener('click', (e) => {
+    if (e.target.closest('button[data-byshape]')) align('auto')
+  })
   $('#cl-align-list').addEventListener('change', (e) => {
     const k = e.target?.dataset?.doubt
     if (k === undefined || !proposal?.kept) return

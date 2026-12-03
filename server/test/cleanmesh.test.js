@@ -11,11 +11,11 @@ import path from 'node:path'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { addStep, meshSettings, readState, redo, saveList, undo, useList, writeState } from '../src/cloud/clean.js'
 import { writeCloudAs, writeMeshAs, indexedMesh } from '../src/cloud/files.js'
-import { buildMesh, startEngine } from '../src/cloud/meshing.js'
+import { buildMesh, lostWords, madeUpFile, startEngine } from '../src/cloud/meshing.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPointCloud } from '../src/pointcloud.js'
 import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
-import { box } from '../bench/shapes.js'
+import { box, sampleSurface } from '../bench/shapes.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-cleanmesh-'))
 
@@ -121,6 +121,15 @@ test('the cloud written as XYZ, ASC, PTS and PCD, each read back the same by the
     assert.deepEqual([...r.colors.subarray(30, 36)], [...c.colors.subarray(30, 36)], format)
     if (format === 'pts') assert.ok(Math.abs(r.intensity[40] - 4) < 1e-6)
   }
+  // OBJ as Revo Scan writes a cloud (CLEANUP.md K55): vertices only, each with its colour as 0–1.
+  const obj = path.join(tmp, 'c.obj')
+  writeCloudAs(obj, c, 'obj')
+  const v = fs.readFileSync(obj, 'utf8').split('\n').filter((l) => l.startsWith('v '))
+  assert.equal(v.length, n)
+  assert.ok(!/^f /m.test(fs.readFileSync(obj, 'utf8')), 'no faces')
+  const w = v[77].split(' ').slice(1).map(Number)
+  assert.ok(Math.abs(w[1] - c.positions[3 * 77 + 1]) < 1e-5)
+  assert.deepEqual(w.slice(3).map((x) => Math.round(x * 255)), [...c.colors.subarray(3 * 77, 3 * 77 + 3)])
 })
 
 test('the mesh written as OBJ, PLY and GLB from its STL: corners joined, the same triangles', () => {
@@ -175,6 +184,64 @@ test('a mesh built on the engine: made open by the normals, its steps played in 
   // Asked again with only its steps changed: the mesh from the cloud kept, not made again.
   const again = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, raw: r.raw, steps: [] }, engine: fakeEngine(), settings: { spacing: 0.6 } })
   assert.equal(again.raw.made, false)
+})
+
+test('a closed mesh of a part seen all round: the surface its normals close, mended; the wrap where faults stay', async () => {
+  const dir = path.join(tmp, 'closed')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  // Every side scanned, its underside too, with normals out.
+  const all = sampleSurface(box([0, 0, 0], [20, 15, 6]), 0.6, 5)
+  const count = all.points.length
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), { positions: Float32Array.from(all.points.flat()), normals: Float32Array.from(all.normals.flat()), count }, { withNormals: true })
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  const s = meshSettings(readState(dir), { method: 'closed', wanted: true })
+  writeState(dir, s)
+  // Mesh Doctor finds faults, and none after the repair: kept, the wrap never tried.
+  let doctors = 0
+  const clean = fakeEngine()
+  const call = clean.call
+  clean.call = async (tool, args) => (tool === 'mesh_doctor' && doctors++ === 0 ? (clean.calls.push([tool, args]), { json: { faults: 4, nonManifoldEdges: { count: 4 } } }) : call(tool, args))
+  const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine: clean, settings: { spacing: 0.6 }, log: () => {} })
+  assert.match(r.raw.how, /^closed by its normals, \d+ mm² \([\d.]+ %\) drawn across where it was not scanned, 4 fault\(s\) mended$/)
+  // The area drawn across kept as a number, the same as its words, for the report (CLEANUP.md K41).
+  assert.equal(typeof r.current.drawnAcross, 'number')
+  assert.equal(r.current.drawnAcross, Number(/(\d+) mm²/.exec(r.raw.how)[1]))
+  assert.equal(r.raw.drawnAcross, r.current.drawnAcross)
+  // The made-up triangles marked, a byte each, beside the mesh (CLEANUP.md K48).
+  assert.ok(r.current.madeUp && r.current.madeUp.share >= 0 && r.current.madeUp.share <= 1)
+  assert.ok(fs.statSync(madeUpFile(dir)).size > 0)
+  const tools = clean.calls.map((c) => c[0])
+  assert.ok(tools.includes('mesh_repair') && tools.includes('mesh_use_edited'))
+  assert.ok(!tools.includes('mesh_wrap'), 'the wrap not tried')
+  // Faults left after the repair: the wrap instead.
+  const stuck = fakeEngine({ doctor: { faults: 3 } })
+  const lines = []
+  await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, quality: 'fine' }, engine: stuck, settings: { spacing: 0.6 }, log: (l) => lines.push(l) })
+  assert.ok(lines.some((l) => /3 fault\(s\) .* left after mending: wrapped instead/.test(l)), lines.join(String.fromCharCode(10)))
+  assert.ok(stuck.calls.some((c) => c[0] === 'mesh_wrap'))
+})
+
+test('steps that found nothing to do: the mesh as made is written, there being no edited copy', async () => {
+  const dir = path.join(tmp, 'nothing')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.6, seed: 6, table: null }))
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  let s = meshSettings(readState(dir), { method: 'open', wanted: true })
+  s = addStep(s, { op: 'repair', params: {}, list: 'mesh' }).state
+  writeState(dir, s)
+  // As Banana Scan answers: a repair with nothing to mend refused, and so no edited copy to export.
+  const engine = fakeEngine()
+  const call = engine.call
+  engine.call = async (tool, args) => {
+    if (tool === 'mesh_repair') throw new Error('invalid_state: Nothing to repair of the kinds named.')
+    if (tool === 'mesh_export' && args.part === 'edited') throw new Error('invalid_state: There is no edited copy — the first edit makes one.')
+    return call(tool, args)
+  }
+  const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine, settings: { spacing: 0.6 }, log: () => {} })
+  assert.deepEqual(r.current.steps.map((x) => x.did), [{ fixed: 0 }])
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'out', 'block_clean_mesh.stl')), fs.readFileSync(path.join(dir, 'clean', 'mesh-raw.stl')))
 })
 
 test('a job: the mesh asked for in one click gets the app’s steps and goes in the queue; the cloud changed makes it stale', async () => {
@@ -255,4 +322,10 @@ test('the engine started a second time when the first start fails; not for conse
   const cancelled = engineFailingOnce(new Error('gone'))
   await assert.rejects(startEngine(cancelled, { signal: stop.signal }), /gone/)
   assert.equal(cancelled.starts, 1)
+})
+
+test('what a large part loses, said in the mesh note (K51)', () => {
+  assert.equal(lostWords({ points: 300000, read: 300000 }, { cell: 0.3, spacing: 0.2 }), '')
+  assert.equal(lostWords({ points: 2090512, read: 14627543 }, null), '; made from 2,090,512 of its 14,627,543 points')
+  assert.equal(lostWords({ points: 2090512, read: 14627543 }, { cell: 0.3412, spacing: 0.15 }), '; made from 2,090,512 of its 14,627,543 points, on a 0.34 mm grid for points 0.15 mm apart')
 })

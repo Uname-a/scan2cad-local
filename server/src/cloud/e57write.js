@@ -156,7 +156,9 @@ export function writeE57(file, cloud, { name = 'scan' } = {}) {
   const C = cloud.colors
   const I = cloud.intensity
   const fields = [
-    { xml: (a) => `<cartesian${'XYZ'[a]} type="ScaledInteger" minimum="${min[a]}" maximum="${max[a]}" scale="${SCALE}" offset="0"/>` },
+    // A prototype's field holds a value as any node does; one left out reads as 0, which libE57Format (pye57,
+    // CloudCompare) refuses outside the field's own bounds, as a cloud not round the origin has them: its minimum.
+    { xml: (a) => `<cartesian${'XYZ'[a]} type="ScaledInteger" minimum="${min[a]}" maximum="${max[a]}" scale="${SCALE}" offset="0">${min[a]}</cartesian${'XYZ'[a]}>` },
   ]
   // Points a packet: as many as keep it under 64 kB.
   const pointBytes = (coordBits[0] + coordBits[1] + coordBits[2] + (C ? 24 : 0) + (I ? 32 : 0)) / 8

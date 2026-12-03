@@ -46,6 +46,14 @@ test('written and read back: positions to a micrometre, colour and intensity, th
   assert.equal(buf.length % 1024, 0)
   assert.equal(Number(buf.readBigUInt64LE(16)), buf.length, 'the header gives the file’s length')
   for (let p = 0; p < buf.length / 1024; p++) assert.equal(buf.readUInt32BE(p * 1024 + 1020), crc32c(buf.subarray(p * 1024, p * 1024 + 1020)), `page ${p}`)
+  // Each coordinate's field in the prototype holds a value within its own bounds: one left out reads as 0, which
+  // libE57Format (pye57, CloudCompare) refused, the cloud's z all above 0 (checked with pye57, 2 December).
+  const pages = Buffer.concat(Array.from({ length: buf.length / 1024 }, (_, p) => buf.subarray(p * 1024, p * 1024 + 1020))).toString('latin1')
+  for (const a of 'XYZ') {
+    const m = pages.match(new RegExp(`<cartesian${a} type="ScaledInteger" minimum="(-?\\d+)" maximum="(-?\\d+)"[^>]*>(-?\\d+)</cartesian${a}>`))
+    assert.ok(m, `cartesian${a} with a value`)
+    assert.ok(+m[1] <= +m[3] && +m[3] <= +m[2], m[0])
+  }
 })
 
 test('as one of the cleanup’s cloud formats; no colour, no intensity; an empty cloud', () => {

@@ -828,6 +828,7 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-align li.off .dim { color: var(--warn, #b45309); }
 .clean-align li.doubt .dim { color: var(--warn, #b45309); }
 .clean-align li.doubt label { display: block; margin-top: 2px; }
+.clean-align li.doubt button { margin-top: 2px; }
 .clean-move { border: 1px solid var(--line); border-radius: 6px; padding: var(--s2); }
 .clean-xyz label { display: inline-flex; align-items: center; gap: 4px; }
 .clean-xyz input { width: 5.5em; }

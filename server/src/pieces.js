@@ -89,7 +89,7 @@ export async function mergePieces({ others, unitsOf, call, tryCall, log, pairsOf
     const added = edit?.report?.added ?? 0
     const doubled = edit?.report?.doubled ?? 0
     log(
-      `Merged ${name}: placed ${placement.source === 'frame' ? 'where its file put it' : 'by the shape the two share'}, ${Math.round(placement.overlap * 100)} % of it on the scan at ${placement.rms} mm RMS; ${added.toLocaleString('en')} triangles added, ${doubled.toLocaleString('en')} left out where it doubled the scan${placement.ambiguous ? '. Another placement fitted nearly as well' : ''}`,
+      `Merged ${name}: placed ${placement.source === 'frame' ? 'where its file put it' : placement.source === 'points' ? 'from the points given for it' : 'by the shape the two share'}, ${Math.round(placement.overlap * 100)} % of it on the scan at ${placement.rms} mm RMS; ${added.toLocaleString('en')} triangles added, ${doubled.toLocaleString('en')} left out where it doubled the scan${placement.ambiguous ? '. Another placement fitted nearly as well' : ''}`,
     )
     done.push({ file: name, merged: true, source: placement.source, overlap: placement.overlap, rms: placement.rms, ambiguous: placement.ambiguous === true, added, doubled })
   }

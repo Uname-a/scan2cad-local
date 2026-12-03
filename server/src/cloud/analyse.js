@@ -8,9 +8,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pick, readCloud } from './store.js'
-import { resultFile } from './clean.js'
+import { readState, resultFile } from './clean.js'
 import { scorePieces } from './clusters.js'
-import { findDots, findDotsOffBase } from './dots.js'
+import { dotsFromFiles, findDots, findDotsOffBase } from './dots.js'
+import { markersPlaced } from './markerfile.js'
 import { overlapMask } from './filters.js'
 import { gridFor, localFits, spacingOf } from './grid.js'
 import { selectionMask } from './select.js'
@@ -51,17 +52,21 @@ export function analysePieces(jobDir, { first = 600000, box = null } = {}) {
   return { base: r.base, pieces: r.pieces.slice(0, 200), total: r.pieces.length, spacing: r.spacing, first: Uint16Array.from(out) }
 }
 
-/** The marker dots the result holds (dots.js findDots): { dots, spacing }. */
+/**
+ * The marker dots the result holds (dots.js findDots), with those the scans' marker files list (K52) where no markers
+ * step takes them already: { dots, spacing }.
+ */
 export function analyseDots(jobDir, { sizes, find } = {}) {
-  return findDotsOffBase(readCloud(resultFile(jobDir)), { ...(sizes ? { sizes } : {}), ...(find ? { find } : {}) })
+  const cloud = readCloud(resultFile(jobDir))
+  const found = findDotsOffBase(cloud, { ...(sizes ? { sizes } : {}), ...(find ? { find } : {}) })
+  const state = readState(jobDir)
+  if (state.steps.some((s) => s.enabled && s.op === 'markers' && s.params?.files !== false)) return found
+  const listed = dotsFromFiles(cloud, markersPlaced(jobDir, state.scans), found.spacing)
+  if (!listed.length) return found
+  const near = (a, b) => Math.hypot(a.centre[0] - b.centre[0], a.centre[1] - b.centre[1], a.centre[2] - b.centre[2]) < 0.6 * Math.max(a.d, b.d)
+  return { ...found, dots: [...listed, ...found.dots.filter((d) => !listed.some((l) => near(l, d)))] }
 }
 
-/**
- * The scan check, on an even sample of the result (its first 400,000 points): { points, spacing, noise (mm, the
- * median scatter off a local plane), doubled (share of points in doubled layers), base (found or not), pieces,
- * colours, raw (a raw scan's signs: doubled layers, uneven spacing), words: [what it says], steps: [{ op, params }] —
- * the steps one click adds }.
- */
 /**
  * What the scan was made with, where it was taken through a scanner add-on (the job's capture, capture/capture.js,
  * CAPTURE.md Y13): its point distance and its marker stickers' size. null otherwise.
@@ -77,6 +82,12 @@ function captureOf(jobDir) {
 /** Scatter (mm) past which a scan is said to be too noisy to fix: the design spec's ±0.1 mm. */
 export const TOO_NOISY = 0.1
 
+/**
+ * The scan check, on an even sample of the result (its first 400,000 points): { points, spacing, noise (mm, the
+ * median scatter off a local plane), doubled (share of points in doubled layers), base (found or not), pieces,
+ * colours, raw (a raw scan's signs: doubled layers, uneven spacing), words: [what it says], steps: [{ op, params }] —
+ * the steps one click adds }.
+ */
 export function checkCloud(jobDir) {
   const whole = readCloud(resultFile(jobDir))
   const c = prefix(whole, 400000)
@@ -106,7 +117,11 @@ export function checkCloud(jobDir) {
   // The stickers' size the scanner program's marker list records, where there is one: looked for at that size alone.
   const capture = captureOf(jobDir)
   const sizes = capture?.markerMm ? { sizes: [capture.markerMm] } : {}
-  const dots = partCount > 100 ? findDots(pick(c, { mask: onPart }), sizes).dots : findDots(c, { ctx, ...sizes }).dots
+  const partCloud = partCount > 100 ? pick(c, { mask: onPart }) : c
+  const dots = partCount > 100 ? findDots(partCloud, sizes).dots : findDots(c, { ctx, ...sizes }).dots
+  // The markers the scans' own files list on the part (K52): Revo Scan leaves a flat disc where each was, nothing to
+  // find. Those on the mat go with it.
+  const listed = dotsFromFiles(partCloud, markersPlaced(jobDir, readState(jobDir).scans), spacing).filter((l) => !dots.some((d) => Math.hypot(l.centre[0] - d.centre[0], l.centre[1] - d.centre[1], l.centre[2] - d.centre[2]) < 0.6 * Math.max(l.d, d.d)))
   const raw = doubled > 0.01 || uneven > 1.2
   const words = []
   const steps = []
@@ -149,9 +164,10 @@ export function checkCloud(jobDir) {
     words.push(`${(doubled * 100).toFixed(1)} % of it seen twice, a little apart`)
     steps.push({ op: 'overlap', params: {} })
   }
-  if (dots.length) {
-    words.push(`${dots.length} marker dot${dots.length === 1 ? '' : 's'}`)
-    steps.push({ op: 'markers', params: { sizes: [...new Set(dots.map((d) => d.d))] } })
+  if (dots.length || listed.length) {
+    const n = dots.length + listed.length
+    words.push(`${n} marker dot${n === 1 ? '' : 's'}`)
+    steps.push({ op: 'markers', params: dots.length ? { sizes: [...new Set(dots.map((d) => d.d))] } : {} })
   }
   // Stray points last: the pieces apart have gone by then, and what is left is single stragglers. Light on a scan
   // already processed; medium on a raw one, whose passes leave more of them, or a noisy one.
@@ -173,7 +189,7 @@ export function checkCloud(jobDir) {
     pieces: pieces.pieces.length,
     blocks: blocks.length,
     blocksOnBase,
-    dots: dots.length,
+    dots: dots.length + listed.length,
     colours: Boolean(whole.colors),
     raw,
     tooNoisy,

@@ -12,7 +12,7 @@ import { configureLlm, keyProblem } from '../pipeline.js'
 import { runsHere } from '../llm.js'
 import { PROVIDERS } from '../providers.js'
 import { apart } from './work.js'
-import { buildMesh } from './meshing.js'
+import { buildMesh, madeUpFile } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
 import { languageOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
@@ -148,6 +148,8 @@ export class CleanJobs {
   constructor(jobs) {
     this.jobs = jobs
     this.locks = new Map()
+    // The store asks before it runs a cleanup (jobs.js #cleanAtRest).
+    jobs.cleanBusy = (id) => this.locks.has(id)
   }
 
   /** The job, checked to be a clean job at rest (its run not under way). */
@@ -404,7 +406,9 @@ export class CleanJobs {
       spent += Number(u.cost) || 0
       this.jobs.addSpend?.(id, u)
     }
-    return { job, jobDir, state, llm: m.llm, room, spend, log, spent: () => spent }
+    // "Keep names out of what the AI model reads": the scans as scan 0, scan 1 (AUDIT-2026-11-30 C4).
+    const hideNames = job.hideNames ?? this.jobs.settings?.get?.()?.privacy?.hideNames === true
+    return { job, jobDir, state, llm: m.llm, room, spend, log, spent: () => spent, hideNames }
   }
 
   /** Which of these is the part? (K33): the model's labels beside the rules', with the steps both agree on. */
@@ -423,7 +427,7 @@ export class CleanJobs {
     const r = await this.#aiReady(id)
     r.log(`Asking ${r.llm.label}: ${String(text).slice(0, 200)}`)
     const prep = await apart('aiPrepare', { jobDir: r.jobDir, closeups: false })
-    const out = await askInWords({ llm: r.llm, prep, state: r.state, text, spend: r.spend })
+    const out = await askInWords({ llm: r.llm, prep, state: r.state, text, spend: r.spend, hideNames: r.hideNames })
     return { ...out, model: r.llm.label }
   }
 
@@ -447,7 +451,7 @@ export class CleanJobs {
     const maxTurns = Math.max(3, Math.min(40, Number(s.llm?.maxSteps) || 30))
     r.log(`The cleanup assistant (${r.llm.label}) starts${ask ? `: ${String(ask).slice(0, 200)}` : ''}`)
     const on = {
-      state: async () => stateLines(readState(r.jobDir)).join('\n'),
+      state: async () => stateLines(readState(r.jobDir), { hideNames: r.hideNames }).join('\n'),
       render: async (focus) => {
         const x = await apart('aiRender', { jobDir: r.jobDir, focus })
         return { text: x.lines.join('\n'), images: x.pngs }
@@ -489,6 +493,16 @@ export class CleanJobs {
     if (!state.scans.length) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
     const r = reportOf(state, { name: job.name, capture: job.capture ?? null })
     return { json: r, html: reportHtml(r, { lang: languageOf(this.jobs.settings?.get?.() ?? {}) }) }
+  }
+
+  /**
+   * What of the mesh is made up rather than scanned (CLEANUP.md K48): a byte a triangle of its STL, 1 where made up;
+   * empty where no mesh was made since this was kept.
+   */
+  madeUp(id) {
+    this.#job(id, { idle: false })
+    const f = madeUpFile(this.#dir(id))
+    return fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(0)
   }
 
   /** Where a pick should land (CLEANUP.md K26): a marker dot's or a round rim's centre near it, or null. */

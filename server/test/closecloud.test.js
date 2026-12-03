@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closeCloud, surfaceNets } from '../src/closecloud.js'
+import { closeCloud, manifoldMesh, surfaceNets, withoutCrumbs } from '../src/closecloud.js'
 import { box, cyl, diff, union, volumeOf } from '../bench/shapes.js'
 import { makeScan } from '../bench/parts.js'
 
@@ -107,4 +107,54 @@ test('surface nets close a grid of signed values outward', () => {
   const m = surfaceNets(f, [n, n, n], o, h)
   const v = volumeOf(m)
   assert.ok(Math.abs(v - (4 / 3) * Math.PI * 27) / v < 0.03, `${v}`)
+})
+
+test('two blocks meeting along an edge are made a manifold skin', () => {
+  // Grid nodes inside two blocks that meet only along a line: the faces round it are checkerboards, where surface nets
+  // gives edges four triangles share.
+  const n = [12, 12, 8]
+  const f = new Float32Array(n[0] * n[1] * n[2]).fill(1)
+  const inside = (i, j) => (i >= 2 && i <= 5 && j >= 2 && j <= 5) || (i >= 6 && i <= 9 && j >= 6 && j <= 9)
+  for (let k = 2; k <= 5; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) if (inside(i, j)) f[(k * n[1] + j) * n[0] + i] = -1
+  const raw = surfaceNets(f, n, [0, 0, 0], 1)
+  // Edges by how many triangles share them: by vertex, and with corners joined where they fall within 0.001 (as an
+  // STL is read).
+  const shared = ({ positions: Q, triangles: T }) => {
+    const ids = new Map()
+    const id = (v) => {
+      const k = [0, 1, 2].map((a) => Math.round(Q[3 * v + a] * 1000)).join()
+      if (!ids.has(k)) ids.set(k, ids.size)
+      return ids.get(k)
+    }
+    const W = Array.from(T, id)
+    const count = new Map()
+    for (let t = 0; t < W.length; t += 3) for (let a = 0; a < 3; a++) {
+      const [u, v] = [W[t + a], W[t + ((a + 1) % 3)]]
+      const e = u < v ? `${u},${v}` : `${v},${u}`
+      count.set(e, (count.get(e) ?? 0) + 1)
+    }
+    return [...count.values()].reduce((h, c) => ({ ...h, [c]: (h[c] ?? 0) + 1 }), {})
+  }
+  assert.ok(shared(raw)[4] > 0, 'the grid gives edges of four triangles here')
+  const m = manifoldMesh(raw)
+  assert.ok(m.split > 0)
+  assert.deepEqual(Object.keys(shared(m)), ['2'], JSON.stringify(shared(m)))
+  // The same solid, by its volume.
+  assert.ok(Math.abs(volumeOf(m) - volumeOf(raw)) < 0.01 * volumeOf(raw), `${volumeOf(m)} against ${volumeOf(raw)}`)
+})
+
+// A closed tetrahedron of edge e at a point, as a piece of its own.
+const tet = (at, e, base) => ({
+  P: [at, [at[0] + e, at[1], at[2]], [at[0], at[1] + e, at[2]], [at[0], at[1], at[2] + e]].flat(),
+  T: [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3].map((i) => i + base),
+})
+
+test('crumbs apart from the skin, under 3 mm across, are taken; the skin and larger pieces stay (CLEANUP.md K45)', () => {
+  const parts = [tet([0, 0, 0], 50, 0), tet([100, 0, 0], 1, 4), tet([200, 0, 0], 0.5, 8), tet([300, 0, 0], 5, 12)]
+  const mesh = { positions: Float64Array.from(parts.flatMap((p) => p.P)), triangles: Uint32Array.from(parts.flatMap((p) => p.T)) }
+  const out = withoutCrumbs(mesh)
+  assert.equal(out.crumbs, 2)
+  assert.deepEqual([...out.triangles], [...parts[0].T, ...parts[3].T])
+  // A skin alone, however small, is never a crumb.
+  assert.equal(withoutCrumbs({ positions: Float64Array.from(parts[2].P.map((x, i) => x)), triangles: Uint32Array.from(parts[0].T) }).crumbs, 0)
 })

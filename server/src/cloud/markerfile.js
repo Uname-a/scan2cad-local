@@ -24,17 +24,24 @@ import path from 'node:path'
 const RECORD = 104
 const HEAD = 8
 
-/** A Revo marker file's markers: [[x, y, z], ...] in mm. Throws on a file of another layout. */
-export function readMarkerFile(buf) {
+/** A Revo marker file's markers with their normals: [{ centre: [x, y, z] (mm), normal: [x, y, z] | null }]. Throws on a file of another layout. */
+export function readMarkers(buf) {
   if (buf.length < HEAD) throw new Error('Not a Revo Scan marker file: too short.')
   const n = buf.readInt32LE(4)
   if (n < 0 || buf.length !== HEAD + RECORD * n) throw new Error('Not a Revo Scan marker file: its length does not match its count.')
   const out = []
   for (let i = 0; i < n; i++) {
     const c = [0, 1, 2].map((a) => buf.readDoubleLE(HEAD + RECORD * i + 8 * a))
-    if (c.every(Number.isFinite)) out.push(c)
+    const m = [3, 4, 5].map((a) => buf.readDoubleLE(HEAD + RECORD * i + 8 * a))
+    const len = Math.hypot(...m)
+    if (c.every(Number.isFinite)) out.push({ centre: c, normal: m.every(Number.isFinite) && len > 0.5 ? m.map((x) => x / len) : null })
   }
   return out
+}
+
+/** A Revo marker file's markers: [[x, y, z], ...] in mm. Throws on a file of another layout. */
+export function readMarkerFile(buf) {
+  return readMarkers(buf).map((m) => m.centre)
 }
 
 /** A Revo marker file's bytes for markers [[x, y, z], ...] (normals up): for tests, and for the bench. */
@@ -76,6 +83,39 @@ export function markerFilesIn(jobDir, scans) {
     const scan = scans.find((s) => baseOf(s.name) === baseOf(name))
     if (scan) out.byScan.set(scan.k, markers)
     else if (!out.frame || markers.length > out.frame.markers.length) out.frame = { name, markers }
+  }
+  return out
+}
+
+/**
+ * Every marker the scans' own marker files list (not a frame's), where it stands with its scan's pose: [{ k, centre,
+ * normal }]. Revo Scan cuts its markers out of its points and lays a flat disc in their place (CLEANUP.md K52); these
+ * say where each disc is.
+ */
+export function markersPlaced(jobDir, scans) {
+  const dir = path.join(jobDir, 'input')
+  let names
+  try {
+    names = fs.readdirSync(dir).filter((f) => /\.mkf$/i.test(f) && !f.startsWith('.'))
+  } catch {
+    return []
+  }
+  const out = []
+  for (const name of names) {
+    const scan = scans.find((s) => baseOf(s.name) === baseOf(name))
+    if (!scan) continue
+    let markers
+    try {
+      markers = readMarkers(fs.readFileSync(path.join(dir, name)))
+    } catch {
+      continue
+    }
+    const m = scan.pose
+    for (const { centre: [x, y, z], normal } of markers) {
+      const centre = m ? [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]] : [x, y, z]
+      const turned = normal && m ? [m[0] * normal[0] + m[4] * normal[1] + m[8] * normal[2], m[1] * normal[0] + m[5] * normal[1] + m[9] * normal[2], m[2] * normal[0] + m[6] * normal[1] + m[10] * normal[2]] : normal
+      out.push({ k: scan.k, centre, normal: turned })
+    }
   }
   return out
 }

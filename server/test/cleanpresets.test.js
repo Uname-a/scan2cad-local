@@ -205,3 +205,11 @@ test('withPreset keeps a mesh’s own steps where it has some', () => {
   assert.equal(next.mesh.wanted, true)
   assert.equal(next.undo.length, 1)
 })
+
+test('a preset’s sizes under the steps’ 0.01 mm least are none, so its cleanup does not fail on them (K49 C6)', () => {
+  const p = keptPreset({ name: 'Tiny', simplify: 0.005, fillHolesMm: 0.004 })
+  assert.equal(p.simplify, 0)
+  assert.equal(p.fillHolesMm, 0)
+  assert.deepEqual(meshFor({ ...p, mesh: true }).steps.map((s) => s.op), p.repair ? ['repair'] : [])
+  assert.equal(keptPreset({ name: 'Ok', simplify: 0.02 }).simplify, 0.02)
+})

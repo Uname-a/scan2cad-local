@@ -15,6 +15,7 @@ import { lookItems, prepareForAi, renderForAi } from './aiclean.js'
 import { classifyHoles } from './holeclass.js'
 import { snapAt } from './snap.js'
 import { cleanForRun } from './beforerun.js'
+import { keptTriangles } from './kept.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -25,6 +26,7 @@ const TASKS = {
     return { result: r, transfer: buffersOf(r) }
   },
   snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point) }),
+  kept: ({ jobDir }) => ({ result: keptTriangles(jobDir) }),
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
   import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),
   replay: ({ jobDir, state, from, ply }, log) => ({ result: replay(jobDir, state, { log, from, ply }) }),

@@ -10,6 +10,7 @@ import zlib from 'node:zlib'
 import { PassThrough, Writable } from 'node:stream'
 import { JobStore, TRASH, TRASH_DAYS } from '../src/jobs.js'
 import { checkZipSize, streamZip, zipFiles } from '../src/zip.js'
+import { CleanJobs } from '../src/cloud/cleanjobs.js'
 import { SAMPLE, writeSample } from '../src/sample.js'
 
 const store = (dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-jobfiles-'))) => ({ dir, s: new JobStore({ dir, engine: null, settings: { get: () => ({}) }, runners: { run: async () => ({}), edit: async () => ({}) } }) })
@@ -172,4 +173,21 @@ test('the sample part: a binary STL of the plate, made on demand', async () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('a cleanup is not started while a change to its steps is playing (AUDIT-2026-11-30 C3)', async () => {
+  const { s } = store()
+  const clean = new CleanJobs(s)
+  const job = s.create({ name: 'plate', purpose: 'clean' })
+  fs.writeFileSync(path.join(s.dirOf(job.id), 'input', 'plate.xyz'), '0 0 0\n1 0 0\n0 1 0\n')
+  // A change under way: the cleanup's lock held.
+  let done
+  clean.locks.set(job.id, new Promise((r) => (done = r)))
+  assert.throws(() => s.start(job.id), (e) => e.status === 409 && /being played/.test(e.message))
+  assert.throws(() => s.rerunInUnits(job.id, 'in'), /being played/)
+  assert.notEqual(s.get(job.id).units, 'in', 'its units left as they were')
+  done()
+  clean.locks.delete(job.id)
+  assert.ok(['queued', 'running'].includes(s.start(job.id).status))
+  s.cancel(job.id)
 })

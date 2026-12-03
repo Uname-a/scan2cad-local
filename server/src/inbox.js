@@ -348,7 +348,11 @@ export class Inbox {
     if (given.clean) {
       const c = given.clean === true ? cleanDefault(this.cleaning()) : cleanPresetNamed(this.cleaning()?.presets, given.clean)
       if (c) d.clean = c
-      else this.log(`Inbox: ${path.basename(scan)} names the cleanup preset "${String(given.clean).slice(0, 60)}", which is not in Settings: it is modelled as usual.`)
+      else {
+        // Asked to be cleaned, it is cleaned: modelled, a name mistyped would start a paid run (K49 C7).
+        d.clean = cleanDefault(this.cleaning())
+        this.log(`Inbox: ${path.basename(scan)} names the cleanup preset "${String(given.clean).slice(0, 60)}", which is not in Settings: it is cleaned with ${d.clean?.name ? `"${d.clean.name}"` : 'the default'}.`)
+      }
     }
     return d
   }

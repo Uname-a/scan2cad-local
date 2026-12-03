@@ -9,7 +9,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { scanTriangles } from '../src/scanfile.js'
-import { keptTriangles } from '../src/cloud/meshing.js'
+import { keptTriangles } from '../src/cloud/kept.js'
+import { apart } from '../src/cloud/work.js'
 import { addStep, readState, replay, writeState } from '../src/cloud/clean.js'
 import { runClean } from '../src/cloud/cleanjobs.js'
 import { stlCorners } from '../src/verify.js'
@@ -89,6 +90,8 @@ test('a mesh scan cleaned and kept as scanned: its triangles less those a step t
     assert.equal(r.of, 800, kind)
     assert.equal(r.kept, 800 - gone, kind)
     assert.equal(fs.readFileSync(path.join(dir, 'clean', 'mesh-raw.stl')).readUInt32LE(80), r.kept)
+    // The same in the worker, as the mesh asks it (K49 F1, F3: off the service's own thread).
+    assert.deepEqual(await apart('kept', { jobDir: dir }), r)
   }
 })
 

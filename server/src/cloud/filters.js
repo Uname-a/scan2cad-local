@@ -35,7 +35,10 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
   let sum = 0
   let sum2 = 0
   let m = 0
-  for (let i = 0; i < n; i++) {
+  // Cell by cell (CLEANUP.md K51): the points of a cell ask after the same cells about them, still in the cache; in
+  // the cloud's own order, shuffled, every one missed it (10 million points 152 s, 116 so).
+  for (let t = 0; t < n; t++) {
+    const i = grid.order[t]
     const f = grid.knn(i, k, idx, d2, 4)
     if (f < k) {
       md[i] = Infinity

@@ -11,7 +11,7 @@ import { checkSelection, countSet, selectionMask } from './select.js'
 import { pick } from './store.js'
 import { STRAY_SIGMA, overlapMask, simplifyMask, smoothPoints, strayPoints } from './filters.js'
 import { baseMask, farMask, findBase, fitPlane, isolationMask } from './clusters.js'
-import { DOT_SIZES, dotAt, findDotsOffBase, takeDots } from './dots.js'
+import { DOT_SIZES, dotAt, dotsFromFiles, findDotsOffBase, takeDots } from './dots.js'
 import { mergeMask } from './merge.js'
 
 /** A step's note, as the person or the AI model wrote it: at most 200 characters. */
@@ -312,11 +312,18 @@ export const OPS = {
         fill: p?.fill !== false,
         reject: points(p?.reject, 200, 'Dots to leave'),
         add: add.map((a) => ({ centre: a.centre.map(Number), d: Number(a.d) })),
+        files: p?.files !== false,
         note: noteOf(p),
       }
     },
-    apply(cloud, p) {
-      const { dots, spacing } = findDotsOffBase(cloud, { sizes: p.sizes, find: p.find })
+    // ctx.markers: the scans' own marker files' markers, placed (markerfile.js markersPlaced; clean.js replay).
+    apply(cloud, p, ctx = {}) {
+      const found = findDotsOffBase(cloud, { sizes: p.sizes, find: p.find })
+      const { spacing } = found
+      // The markers the scans' files list (K52): Revo Scan leaves nothing of them to find. Each in place of a dot found
+      // on the same spot.
+      const listed = p.files !== false ? dotsFromFiles(cloud, ctx.markers, spacing) : []
+      const dots = [...listed, ...found.dots.filter((d) => !listed.some((l) => Math.hypot(l.centre[0] - d.centre[0], l.centre[1] - d.centre[1], l.centre[2] - d.centre[2]) < 0.6 * Math.max(l.d, d.d)))]
       // Those the person left alone (a dot within half its size of a place they rejected), and those they added.
       const taken = dots.filter((d) => !p.reject.some((r) => Math.hypot(r[0] - d.centre[0], r[1] - d.centre[1], r[2] - d.centre[2]) < 0.6 * d.d))
       for (const a of p.add) {
@@ -327,7 +334,7 @@ export const OPS = {
       const r = takeDots(cloud, taken, { offset: p.offset, fill: p.fill, spacing })
       return {
         cloud: r.cloud,
-        did: { removed: r.removed, filled: r.filled, found: dots.length, taken: r.done.length, dots: taken.map((d) => ({ centre: d.centre, d: d.d, how: d.how, doubtful: Boolean(d.doubtful) })) },
+        did: { removed: r.removed, filled: r.filled, found: dots.length, fromFiles: listed.length, taken: r.done.length, dots: taken.map((d) => ({ centre: d.centre, d: d.d, how: d.how, doubtful: Boolean(d.doubtful) })) },
       }
     },
   },

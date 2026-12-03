@@ -61,7 +61,10 @@ export function keptPreset(item) {
   const name = text(item.name, 60)
   if (!name || BUILT_IN.some((b) => b.name.toLowerCase() === name.toLowerCase() || b.id === name.toLowerCase())) return null
   const bool = (k) => (typeof item[k] === 'boolean' ? item[k] : PRESET_FIELDS[k])
-  const fill = item.fillHolesMm === null || item.fillHolesMm === undefined || item.fillHolesMm === '' ? null : clamp(item.fillHolesMm, 0, 1000, null)
+  // Under the steps' own least (0.01 mm) a value is none: kept, it made an unattended cleanup fail (K49 C6).
+  const fill0 = item.fillHolesMm === null || item.fillHolesMm === undefined || item.fillHolesMm === '' ? null : clamp(item.fillHolesMm, 0, 1000, null)
+  const fill = fill0 !== null && fill0 < 0.01 ? 0 : fill0
+  const simplify = clamp(item.simplify, 0, 50, 0)
   return {
     name,
     scanner: text(item.scanner, 60),
@@ -72,7 +75,7 @@ export function keptPreset(item) {
     markerOffset: clamp(item.markerOffset, 0, 3, 0.5),
     strays: STRAYS.includes(item.strays) ? item.strays : 'auto',
     smooth: clamp(item.smooth, 0, 1, 0),
-    simplify: clamp(item.simplify, 0, 50, 0),
+    simplify: simplify < 0.01 ? 0 : simplify,
     mesh: bool('mesh'),
     method: item.method === 'open' ? 'open' : 'closed',
     quality: item.quality === 'fine' ? 'fine' : 'quick',

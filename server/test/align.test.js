@@ -9,12 +9,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { IDENTITY, MAX_INSIDE, applyTo, compose, fitAll, fitDots, intrusion, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
+import { IDENTITY, MAX_INSIDE, applyTo, compose, fitAll, fitDots, fitSteady, fitTwo, intrusion, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
 import { mergeMask } from '../src/cloud/merge.js'
 import { addStep, readState, saveList, setPoses, undo, useList, writeState } from '../src/cloud/clean.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { pick, shuffled } from '../src/cloud/store.js'
 import { readMarkerFile, writeMarkerFile } from '../src/cloud/markerfile.js'
+import { MOVED_UNDER } from '../src/cloud/align.js'
 import { poseOf, rawPieces, rawViews, writeCloudPly } from '../bench/rawclouds.js'
 import { box, cyl, diff, union } from '../bench/shapes.js'
 
@@ -78,6 +79,21 @@ test('by shape: turned over and a little askew, put back right: the best fit tri
   const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
   assert.ok(out[1].placed, `not placed: ${out[1].why}`)
   assert.ok(missBy(out[1].T, truth) < 0.05, `placed wrong, by ${missBy(out[1].T, truth)} mm`)
+})
+
+test('by shape: a thin L turned over, its wall laid on the other and its plate pointing away, is refused, not placed wrong (CLEANUP.md K57)', () => {
+  // Seed 7 fitted it 135 mm off, passed: the two plates side by side, neither scan near enough the other's to
+  // contradict it. Fitted the other way round, that fit is doubted.
+  const thin = union(box([0, 0, 0], [70, 30, 2.5]), box([0, 0, 0], [6, 30, 15]))
+  const corners = [[0, 0, 0], [70, 30, 2.5], [70, 0, 0], [0, 30, 15]]
+  const truth = poseOf([166, 22, 60], [10, -12, 40])
+  const { pieces } = rawPieces(thin, { spacing: 0.6, seed: 7, pose: truth })
+  const sh = pieces.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  const miss = Math.max(...corners.map((p) => Math.hypot(...applyTo(compose(out[1].T, truth), ...p).map((x, a) => x - p[a]))))
+  if (out[1].placed) assert.ok(miss < 0.05, `placed wrong, by ${miss.toFixed(1)} mm`)
+  else assert.ok(['conflict', 'ambiguous'].includes(out[1].why), out[1].why)
 })
 
 test('by shape: a fit refused for a doubt is still offered, made fine, for the person to judge; never placed', () => {
@@ -174,6 +190,8 @@ test('Revo Scan marker files: a scan’s own list by its name; two sharing two m
   assert.equal(p.frame.on, 1)
   const top = p.scans.find((s) => s.k === 0)
   assert.ok(top.placed && !top.fixed && top.matched >= 20, JSON.stringify(top))
+  // It lies on the other scan as it should: not moved on the mat (K59).
+  assert.ok(top.onOthers > 0.5 && !top.moved, JSON.stringify(top))
   assert.ok(missBy(invert(top.delta), truth) < 0.1, `missed by ${missBy(invert(top.delta), truth)} mm`)
   // The top locked: the frame placed where it stands, the underside on it.
   await clean.changeScan('j', 0, { locked: true })
@@ -271,4 +289,41 @@ test('a job: two scans of a part, aligned as a proposal, kept, merged; the gaps 
   assert.ok(pr.fine?.used, JSON.stringify(pr.fine))
   assert.ok(missBy(pr.delta, truth) < 0.1, `missed by ${missBy(pr.delta, truth)} mm`)
   writeState(dir, readState(dir))
+})
+
+test('a part moved on its mat between scans: the markers fit, the part does not lie on the other, and it is said (CLEANUP.md K59)', async () => {
+  const dir = path.join(tmp, 'mkf-moved')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  const truth = VIEWS.poses[2]
+  const { scans } = rawViews(PART, [VIEWS.dirs[0], VIEWS.dirs[2]], [VIEWS.poses[0], truth], { spacing: 0.8, seed: 5 })
+  // The part slid 60 mm along the mat before the second scan; the mat did not move.
+  const slid = applyTo(truth, 60, 0, 0).map((x, a) => x - applyTo(truth, 0, 0, 0)[a])
+  for (let i = 0; i < scans[1].count; i++) for (let a = 0; a < 3; a++) scans[1].positions[3 * i + a] += slid[a]
+  writeCloudPly(path.join(dir, 'input', 'a_top.ply'), scans[0])
+  writeCloudPly(path.join(dir, 'input', 'b_under.ply'), scans[1])
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const mat = Array.from({ length: 90 }, () => [-120 + 300 * rnd(), -130 + 300 * rnd(), -0.5])
+  fs.writeFileSync(path.join(dir, 'input', 'a_top.mkf'), writeMarkerFile(mat.map((q) => applyTo(VIEWS.poses[0], ...q))))
+  fs.writeFileSync(path.join(dir, 'input', 'b_under.mkf'), writeMarkerFile(mat.map((q) => applyTo(truth, ...q))))
+  await runClean({ dir, name: 'part' }, { log: () => {}, stage: () => {} })
+  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'part' }), dirOf: () => dir, log: () => {} })
+  const p = await clean.align('j', { how: 'markers' })
+  const placed = p.scans.find((s) => !s.fixed)
+  assert.ok(placed.placed && placed.matched >= 20, JSON.stringify(placed))
+  assert.ok(placed.onOthers < MOVED_UNDER && placed.moved, JSON.stringify(placed))
+})
+
+test('a pair fitted from two samples at least, the fit they agree on taken (K58)', () => {
+  const { scans } = rawViews(PART, VIEWS.dirs.slice(0, 2), VIEWS.poses.slice(0, 2), { spacing: 0.6, seed: 9 })
+  const sh = scans.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const [a, b] = sh.map((c) => prepareScan(c.positions, c.count, v))
+  const f = fitSteady(a, b, { seed: 5 })
+  assert.ok(f && f.samples >= 2 && f.samples <= 3, `samples ${f?.samples}`)
+  assert.ok(!f.ambiguous && f.overlap > 0.3, `overlap ${f.overlap}`)
+  // The one taken is one of its samples, the same as the first where the first two agree.
+  const first = fitTwo(a, b, { seed: 5 })
+  if (f.samples === 2) assert.ok(Math.hypot(...[12, 13, 14].map((q) => f.T[q] - first.T[q])) < 2 * v)
 })

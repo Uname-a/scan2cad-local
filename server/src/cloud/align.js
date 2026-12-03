@@ -9,7 +9,7 @@
 
 import { readCloud } from './store.js'
 import { OPS } from './ops.js'
-import { applyPose, loadScans, pointsInBox, resultFile, scanFile } from './clean.js'
+import { applyPose, loadScans, pointsInBox, resultFile, scanFile, stepContext } from './clean.js'
 import { Grid, spacingOf } from './grid.js'
 import { IDENTITY, compose, fitAll, fitDots, fitOnto, invert, measure, pairsPose, prepareScan, voxelFor } from './register.js'
 import { DOT_SIZES, findDotsOffBase } from './dots.js'
@@ -26,10 +26,11 @@ export function alignInput(jobDir, state) {
   const merging = state.steps.some((s) => s.enabled && s.op === 'merge')
   if (!merging) return readCloud(resultFile(jobDir), { only: ['positions', 'normals', 'scan'] })
   let cloud = loadScans(jobDir, state.scans)
+  const ctx = stepContext(jobDir, state)
   for (const step of state.steps) {
     if (!step.enabled || step.op === 'merge') continue
     try {
-      cloud = OPS[step.op].apply(cloud, step.params).cloud
+      cloud = OPS[step.op].apply(cloud, step.params, ctx).cloud
     } catch {
       /* a step that cannot be applied is left out, as replay does */
     }
@@ -65,7 +66,7 @@ const pose6 = (m) => m.map((x) => +x.toFixed(9))
  * doubt, for a scan not placed for a doubt (its fit passes through the others, or another is nearly as good): that
  * fit, { from, overlap, rms, inside, delta, pose }, shown for the person to keep or not; null otherwise.
  */
-export function alignAuto(jobDir, state, { which = null, log = () => {} } = {}) {
+export function alignAuto(jobDir, state, { which = null, log = () => {}, seed = 1 } = {}) {
   const chosen = state.scans.map((s, idx) => ({ s, idx })).filter(({ s }) => (which ? which.includes(s.k) : s.visible !== false))
   if (chosen.length < 2) throw new Error('Two scans at least, shown, to align.')
   const cloud = alignInput(jobDir, state)
@@ -79,7 +80,7 @@ export function alignAuto(jobDir, state, { which = null, log = () => {} } = {}) 
   log(`Aligning ${used.length} scans by their shape, on points ${v.toFixed(2)} mm apart`)
   const prepared = used.map(({ idx }) => prepareScan(pts[idx].P, pts[idx].n, v))
   const fixed = used.map((u, i) => (u.s.locked ? i : -1)).filter((i) => i >= 0)
-  const fits = fitAll(prepared, { fixed, log })
+  const fits = fitAll(prepared, { fixed, log, seed })
   const out = used.map(({ s }, i) => {
     const f = fits[i]
     const d = f.doubt
@@ -218,11 +219,52 @@ export function alignMarkers(jobDir, state, { sizes = DOT_SIZES, which = null, l
     if (!best) break
     Object.assign(out[best.i], { placed: true, T: best.f.T, matched: best.f.matched, rms: best.f.rms, why: null, ambiguous: false })
   }
+  // Markers place the mat, not the part (K59): each scan placed by them, how much of it lies on the others.
+  const on = onOthers(jobDir, state, chosen, out)
   return {
     frame,
     bad: files.bad,
-    scans: out.map((o, i) => ({ k: o.k, name: o.name, dots: o.dots, listed: o.listed, placed: o.placed, fixed: o.fixed, matched: o.matched, rms: r4(o.rms), ambiguous: o.ambiguous, why: o.placed ? null : o.why ?? 'markers', delta: pose6(o.T), pose: pose6(compose(o.T, chosen[i].pose)) })),
+    scans: out.map((o, i) => ({ k: o.k, name: o.name, dots: o.dots, listed: o.listed, placed: o.placed, fixed: o.fixed, matched: o.matched, rms: r4(o.rms), ambiguous: o.ambiguous, why: o.placed ? null : o.why ?? 'markers', delta: pose6(o.T), pose: pose6(compose(o.T, chosen[i].pose)), onOthers: on[i], moved: on[i] !== null && on[i] < MOVED_UNDER })),
   }
+}
+
+/** Under this share of a scan on the others after a marker fit, the part was moved on its mat (CLEANUP.md K59). */
+export const MOVED_UNDER = 0.2
+
+/**
+ * For each scan placed by markers and not held still, the share of its points (a sample) within three spacings of the
+ * other placed scans' as they would be placed; null for the others. On the Revo scans, the cap turned over between
+ * scans matched its markers and lay 4.6 % on the other scan; Merge_01's two scans, the part left where it was, 55 %.
+ */
+function onOthers(jobDir, state, chosen, out) {
+  const res = out.map(() => null)
+  const placed = out.map((o, i) => i).filter((i) => out[i].placed)
+  if (placed.length < 2 || !out.some((o) => o.placed && !o.fixed)) return res
+  const pts = byScan(alignInput(jobDir, state), state.scans, 40000)
+  const posed = (i) => {
+    const d = pts[state.scans.indexOf(chosen[i])]
+    const P = new Float32Array(d.n * 3)
+    for (let j = 0; j < d.n; j++) P.set(applyTo16(out[i].T, [d.P[3 * j], d.P[3 * j + 1], d.P[3 * j + 2]]), 3 * j)
+    return P
+  }
+  const all = new Map(placed.map((i) => [i, posed(i)]))
+  for (const i of placed) {
+    if (out[i].fixed) continue
+    const me = all.get(i)
+    const n = me.length / 3
+    const others = placed.filter((j) => j !== i).map((j) => all.get(j))
+    const Q = new Float32Array(others.reduce((a, q) => a + q.length, 0))
+    let o = 0
+    for (const q of others) {
+      Q.set(q, o)
+      o += q.length
+    }
+    if (n < 50 || Q.length < 150) continue
+    const gate = 3 * (spacingOf(me, n) || 0.2)
+    const grid = new Grid(Q, Q.length / 3, Math.max(gate, 1e-4))
+    res[i] = r4(measure(me, n, [...IDENTITY], Q, null, grid, gate).overlap)
+  }
+  return res
 }
 
 const applyTo16 = (m, [x, y, z]) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]

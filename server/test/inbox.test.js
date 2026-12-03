@@ -133,7 +133,7 @@ test('scans to clean (CLEANUP.md K39): Clean takes Settings’ cleanup preset, C
   assert.equal(by['c.stl'].cleanPreset.name, 'MetroY rough')
   assert.equal(by['e.stl'].cleanPreset.name, 'Draft')
   assert.equal(by['e.stl'].description, 'a bracket')
-  assert.equal(by['f.stl'].purpose, undefined, 'a cleanup preset not there: modelled as usual')
+  assert.equal(by['f.stl'].cleanPreset.name, 'MetroY rough', 'a cleanup preset not there: cleaned with Settings’ own, not modelled (K49 C7)')
   assert.ok(logs.some((m) => /names the cleanup preset "No such"/.test(m)))
   assert.ok(fs.existsSync(path.join(folder, 'Clean', 'Fine detail', 'processed', 'b.stl')), 'moved to its own processed/')
   assert.ok(fs.existsSync(path.join(folder, 'Clean', 'Nobody', 'd.stl')), 'left where it is')

@@ -30,8 +30,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { cleanDir, readState, writePly } from './clean.js'
-import { keptTrianglesOf } from './kept.js'
+import { cleanDir, writePly } from './clean.js'
 import { readCloud, readHeader } from './store.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { stlArea, writeMeshAs } from './files.js'
@@ -74,7 +73,8 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
   const file = rawFile(dir)
   if (raw?.key === key && fs.existsSync(file)) return { ...raw, made: false }
   if (mesh.method === 'scan') {
-    const kept = keptTriangles(dir)
+    // In the worker: a scan's file read on the service's own thread could hold it (K49 F1, F3).
+    const kept = await apart('kept', { jobDir: dir }, { signal })
     log(`The mesh as scanned: ${kept.how}`)
     return { key, file: RAW, how: kept.how, drawnAcross: 0, made: true }
   }
@@ -128,16 +128,23 @@ const faultsOf = (d) => (d ? d.faults ?? Object.values(d).reduce((n, k) => n + (
  * surface as made where it is not kept.
  */
 async function closedByNormals({ cloud, file, cells, call, tryCall, log, signal }) {
+  const t0 = Date.now()
   const closed = await closeCloudApart(cloud.data, file, { signal, all: true, cells })
+  const t1 = Date.now()
   const area = stlArea(file)
   const drawn = area > 0 ? closed.inferredArea / area : 1
   const words = `${closed.inferredArea.toFixed(0)} mm² (${(100 * drawn).toFixed(1)} %) drawn across where it was not scanned`
   await call('scan_open', { path: file, discard: true, units: 'mm' })
   const before = (await tryCall('mesh_doctor', { holePerimeter: 10, pieceSize: 3, limit: 0 }))?.json ?? null
   const had = faultsOf(before)
+  const t2 = Date.now()
   if (had) await tryCall('mesh_repair', { holePerimeter: 10, pieceSize: 3 })
+  const t3 = Date.now()
   const after = (await tryCall('mesh_doctor', { holePerimeter: 10, pieceSize: 3, limit: 0 }))?.json ?? null
   const ins = (await call('mesh_inspect', { pieceSize: 3, holeSize: 8 }))?.json ?? {}
+  // Where the time goes, and what Mesh Doctor found (CLEANUP.md K45).
+  const kindsOf = (d) => Object.entries(d ?? {}).filter(([, k]) => k?.count > 0).map(([n, k]) => `${k.count} ${n}`).join(', ')
+  log(`Closed in ${((t1 - t0) / 1000).toFixed(1)} s; opened and checked in ${((t2 - t1) / 1000).toFixed(1)} s${had ? ` (${kindsOf(before)})` : ', no faults'}${had ? `; mended in ${((t3 - t2) / 1000).toFixed(1)} s` : ''}; checked again in ${((Date.now() - t3) / 1000).toFixed(1)} s`)
   const left = faultsOf(after)
   if (left === null || left > 0 || ins.open !== 0) {
     log(`Closed by its normals, but ${after ? `${left} fault(s) and ${ins.open ?? '?'} open edge(s)` : 'not checked'} left after mending: wrapped instead`)
@@ -150,15 +157,6 @@ async function closedByNormals({ cloud, file, cells, call, tryCall, log, signal 
   return { how: `closed by its normals, ${words}${had ? `, ${had} fault(s) mended` : ''}`, words, drawnAcross: closed.inferredArea }
 }
 
-/**
- * The scans' own triangles, those whose three corners are points of the cleaned cloud still, written to
- * clean/mesh-raw.stl (CLEANUP.md K24). A corner is matched by its exact position: read, put in mm and placed as the
- * scans were, it lands on the very same numbers as its point, unless a step moved it. Returns { how, kept, of }.
- */
-export function keptTriangles(dir) {
-  const state = readState(dir)
-  return keptTrianglesOf({ scans: state.scans, result: readCloud(path.join(cleanDir(dir), 'result.s2cc')), fileOf: (s) => path.join(dir, 'input', s.name), out: rawFile(dir) })
-}
 
 /**
  * The engine's page, started a second time when the first start fails: a cleanup run unattended (the inbox, the

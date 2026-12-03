@@ -5,9 +5,22 @@
 // worker cannot take in (it holds the engine's run).
 
 import fs from 'node:fs'
-import { applyPose } from './clean.js'
+import path from 'node:path'
+import { applyPose, cleanDir, readState } from './clean.js'
+import { readCloud } from './store.js'
 import { scanTriangles } from '../scanfile.js'
 import { MM_PER } from '../units.js'
+
+/**
+ * A cleanup's scans' own triangles, those whose three corners are points of the cleaned cloud still, written to
+ * clean/mesh-raw.stl (CLEANUP.md K24), as meshing.js's "as scanned" mesh asks, in the worker (work.js). Returns
+ * { how, kept, of }.
+ */
+export function keptTriangles(dir) {
+  const state = readState(dir)
+  const out = path.join(cleanDir(dir), 'mesh-raw.stl')
+  return keptTrianglesOf({ scans: state.scans, result: readCloud(path.join(cleanDir(dir), 'result.s2cc')), fileOf: (s) => path.join(dir, 'input', s.name), out })
+}
 
 /**
  * The scans' triangles whose three corners are among the cleaned points (result: a cloud as store.js reads it),

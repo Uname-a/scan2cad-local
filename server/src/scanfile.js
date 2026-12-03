@@ -13,14 +13,23 @@ import { ext } from './meshprep.js'
 
 const NUMBER = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?'
 
-/** The files of a zip, read whole: [{ name, data }]. Stored or deflated, no zip64. */
-export function unzip(buf) {
+/** The most a zip is unpacked to, all its files together (K49 F2: a few kB could unpack to gigabytes). */
+export const UNZIP_MAX = 1 << 30
+
+/**
+ * The files of a zip, read whole: [{ name, data }]. Stored or deflated, no zip64. only: a test of the name, for the
+ * files wanted (the others are not unpacked). Refused: two files on the same bytes, data past the file's end, and more
+ * than max unpacked in all.
+ */
+export function unzip(buf, { only = null, max = UNZIP_MAX } = {}) {
   let e = buf.length - 22
   while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--
   if (e < 0) throw new Error('Not a zip')
   const n = buf.readUInt16LE(e + 10)
   let at = buf.readUInt32LE(e + 16)
   const out = []
+  const seen = new Set()
+  let left = max
   for (let i = 0; i < n; i++) {
     if (at + 46 > buf.length || buf.readUInt32LE(at) !== 0x02014b50) throw new Error('The zip is damaged')
     const method = buf.readUInt16LE(at + 10)
@@ -28,13 +37,25 @@ export function unzip(buf) {
     const nameLen = buf.readUInt16LE(at + 28)
     const name = buf.toString('utf8', at + 46, at + 46 + nameLen)
     const local = buf.readUInt32LE(at + 42)
-    const from = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28)
-    const raw = buf.subarray(from, from + size)
-    if (!name.endsWith('/')) {
-      if (method !== 0 && method !== 8) throw new Error(`${name} is packed in a way not read here`)
-      out.push({ name, data: method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: 1 << 30 }) : Buffer.from(raw) })
-    }
     at += 46 + nameLen + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32)
+    if (name.endsWith('/') || (only && !only(name))) continue
+    if (seen.has(local)) throw new Error('The zip is damaged: two of its files on the same bytes')
+    seen.add(local)
+    if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) throw new Error('The zip is damaged')
+    const from = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28)
+    if (from + size > buf.length) throw new Error('The zip is damaged: a file runs past its end')
+    const raw = buf.subarray(from, from + size)
+    if (method !== 0 && method !== 8) throw new Error(`${name} is packed in a way not read here`)
+    let data
+    try {
+      data = method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, left) }) : Buffer.from(raw)
+    } catch (err) {
+      if (err?.code === 'ERR_BUFFER_TOO_LARGE' || err instanceof RangeError) throw new Error(`The zip unpacks to more than ${Math.round(max / 2 ** 20)} MB: not read`, { cause: err })
+      throw err
+    }
+    left -= data.length
+    if (left < 0) throw new Error(`The zip unpacks to more than ${Math.round(max / 2 ** 20)} MB: not read`)
+    out.push({ name, data })
   }
   return out
 }
@@ -130,7 +151,7 @@ export function scanPoints(file, max = 600_000) {
     P = Float64Array.from(nums)
   } else if (e === '3mf') {
     const nums = []
-    for (const m of models3mf(unzip(fs.readFileSync(file)))) {
+    for (const m of models3mf(unzip(fs.readFileSync(file), { only: (n) => /\.model$/i.test(n) }))) {
       const text = m.data.toString('latin1')
       const unit = UNIT_MM[text.match(/<(?:\w+:)?model\b[^>]*\sunit="(\w+)"/)?.[1] ?? 'millimeter'] ?? 1
       for (const [tag] of text.matchAll(VERTEX)) nums.push(attr(tag, 'x') * unit, attr(tag, 'y') * unit, attr(tag, 'z') * unit)
@@ -185,7 +206,7 @@ export function scanTriangles(file) {
   if (e === '3mf') {
     const nums = []
     const tri = []
-    for (const m of models3mf(unzip(fs.readFileSync(file)))) {
+    for (const m of models3mf(unzip(fs.readFileSync(file), { only: (n) => /\.model$/i.test(n) }))) {
       const text = m.data.toString('latin1')
       const unit = UNIT_MM[text.match(/<(?:\w+:)?model\b[^>]*\sunit="(\w+)"/)?.[1] ?? 'millimeter'] ?? 1
       const base = nums.length / 3
@@ -203,6 +224,9 @@ export function scanTriangles(file) {
  * fanned into triangles. ASCII or binary, either byte order; elements other than vertex and face skipped. Null for a
  * PLY with no faces (a point cloud).
  */
+/** The most corners a PLY face is read with: a scan's are three or four. */
+const MAX_CORNERS = 64
+
 function plyTriangles(file) {
   const buf = fs.readFileSync(file)
   const headEnd = buf.indexOf('end_header')
@@ -218,22 +242,55 @@ function plyTriangles(file) {
   }
   const face = elements.find((x) => x.name === 'face')
   if (!face || !face.count) return null
+  // Each count a whole number the file has room for (K49 F1: one too large looped for ever, on the service's thread).
+  for (const el of elements) {
+    if (!Number.isSafeInteger(el.count) || el.count < 0) throw new Error(`The PLY's ${el.name} count is not a count`)
+    if (el.props.length && el.count > buf.length - dataAt) throw new Error(`The PLY says ${el.count} ${el.name}s, more than it has room for`)
+  }
+  const vertex = elements.find((x) => x.name === 'vertex')
   const positions = readPointCloud(file).positions
-  const tri = []
-  const fan = (idx) => {
-    for (let k = 1; k + 1 < idx.length; k++) tri.push(idx[0], idx[k], idx[k + 1])
+  // A point not read (not a number) shifts every later one: the faces would land on the wrong corners (K49 F4).
+  if (vertex && positions.length !== 3 * vertex.count) throw new Error('Some of the PLY\'s vertices are not numbers: its triangles are not read')
+  const nV = positions.length / 3
+  let tri = new Uint32Array(1 << 16)
+  let nT = 0
+  const idx = new Float64Array(MAX_CORNERS)
+  const fan = (n) => {
+    // A scan's faces are triangles and quads; one of hundreds of corners would fan into millions (K49 F3).
+    for (let q = 0; q < n; q++) if (!(idx[q] >= 0 && idx[q] < nV)) throw new Error('A PLY face names a vertex it does not have')
+    for (let k = 1; k + 1 < n; k++) {
+      if (nT + 3 > tri.length) {
+        const more = new Uint32Array(2 * tri.length)
+        more.set(tri)
+        tri = more
+      }
+      tri[nT++] = idx[0]
+      tri[nT++] = idx[k]
+      tri[nT++] = idx[k + 1]
+    }
+  }
+  const corners = (n) => {
+    if (n > MAX_CORNERS) throw new Error(`A PLY face of ${n} corners: not read (at most ${MAX_CORNERS})`)
   }
   if (format === 'ascii') {
     const rows = buf.subarray(dataAt).toString('latin1').split(/\r?\n/)
     let r = 0
     for (const el of elements) {
+      if (el !== face) {
+        r += el.props.length ? el.count : 0
+        continue
+      }
+      if (r + el.count > rows.length) throw new Error('The PLY ends before its faces do')
       for (let k = 0; k < el.count; k++, r++) {
-        if (el !== face) continue
         const w = rows[r].trim().split(/\s+/).map(Number)
-        fan(w.slice(1, 1 + w[0]))
+        const n = w[0]
+        if (!Number.isInteger(n) || n < 0 || n + 1 > w.length) throw new Error('A PLY face could not be read')
+        corners(n)
+        for (let q = 0; q < n; q++) idx[q] = w[1 + q]
+        fan(n)
       }
     }
-    return { positions, triangles: Uint32Array.from(tri) }
+    return { positions, triangles: tri.slice(0, nT) }
   }
   const le = format !== 'binary_big_endian'
   const SIZE = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, ushort: 2, uint16: 2, int: 4, int32: 4, uint: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 }
@@ -262,25 +319,37 @@ function plyTriangles(file) {
     }
   }
   let at = dataAt
+  const short = () => new Error('The PLY ends before its elements do')
   for (const el of elements) {
+    if (!el.props.length) continue
+    for (const pr of el.props) if (!SIZE[pr.type] || (pr.list && !SIZE[pr.countType])) throw new Error(`A PLY property of type ${pr.list ? `${pr.countType} ${pr.type}` : pr.type}: not read`)
+    // An element of fixed size passed over at once; one with lists row by row, each row at least a byte.
+    if (!el.props.some((pr) => pr.list)) {
+      at += el.count * el.props.reduce((n, pr) => n + SIZE[pr.type], 0)
+      if (at > buf.length) throw short()
+      continue
+    }
     for (let k = 0; k < el.count; k++) {
       for (const pr of el.props) {
         if (!pr.list) {
           at += SIZE[pr.type]
           continue
         }
+        if (at + SIZE[pr.countType] > buf.length) throw short()
         const n = read(pr.countType, at)
         at += SIZE[pr.countType]
+        if (n < 0 || at + n * SIZE[pr.type] > buf.length) throw short()
         if (el === face && (pr.name === 'vertex_indices' || pr.name === 'vertex_index')) {
-          const idx = []
-          for (let q = 0; q < n; q++) idx.push(read(pr.type, at + q * SIZE[pr.type]))
-          fan(idx)
+          corners(n)
+          for (let q = 0; q < n; q++) idx[q] = read(pr.type, at + q * SIZE[pr.type])
+          fan(n)
         }
         at += n * SIZE[pr.type]
       }
+      if (at > buf.length) throw short()
     }
   }
-  return { positions, triangles: Uint32Array.from(tri) }
+  return { positions, triangles: tri.slice(0, nT) }
 }
 
 const PLY_BYTES = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, ushort: 2, uint16: 2, int: 4, int32: 4, uint: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 }

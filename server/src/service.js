@@ -1092,7 +1092,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup)(?:\/([\w-]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1201,8 +1201,8 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         if (part === 'undo' && m === 'POST') return send(res, 200, await cleaning.undo(id))
         if (part === 'redo' && m === 'POST') return send(res, 200, await cleaning.redo(id))
         if (part === 'lists' && !sub && m === 'POST') return send(res, 200, await cleaning.saveList(id, (await readJson(req)).name))
-        if (part === 'lists' && sub && m === 'POST') return send(res, 200, await cleaning.useList(id, decodeURIComponent(sub)))
-        if (part === 'lists' && sub && m === 'DELETE') return send(res, 200, await cleaning.forgetList(id, decodeURIComponent(sub)))
+        if (part === 'lists' && sub && m === 'POST') return send(res, 200, await cleaning.useList(id, decodePart(sub)))
+        if (part === 'lists' && sub && m === 'DELETE') return send(res, 200, await cleaning.forgetList(id, decodePart(sub)))
         if (part === 'scans' && sub && /^\d+$/.test(sub) && m === 'PATCH') {
           const b = await readJson(req)
           return send(res, 200, await cleaning.changeScan(id, Number(sub), { visible: b.visible, locked: b.locked }))

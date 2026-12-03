@@ -35,6 +35,7 @@ import { keptTrianglesOf } from './kept.js'
 import { readCloud, readHeader } from './store.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { stlArea, writeMeshAs } from './files.js'
+import { madeUpOf } from './madeup.js'
 import { closeCloudApart, cloudToSplatsApart } from '../cloudwork.js'
 import { wrapCloud } from '../pipeline.js'
 import { whole } from '../spilled.js'
@@ -54,6 +55,8 @@ export const METHODS = ['closed', 'open', 'scan']
 
 const RAW = 'mesh-raw.stl'
 const rawFile = (dir) => path.join(cleanDir(dir), RAW)
+/** Each triangle of the mesh written, 1 where made up rather than scanned (madeup.js, CLEANUP.md K48). */
+export const madeUpFile = (dir) => path.join(cleanDir(dir), 'mesh-madeup.bin')
 
 /** What a raw mesh is made from: the result as it stands and the way and quality asked. */
 function rawKey(dir, mesh) {
@@ -301,6 +304,10 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   }
   if (!edited) fs.copyFileSync(rawFile(dir), stl)
   files.push(path.basename(stl))
+  // What of it is made up rather than scanned (CLEANUP.md K48): kept for the view, and coloured in the files that
+  // carry colour.
+  const madeUp = madeUpOf(stl, readCloud(path.join(cleanDir(dir), 'result.s2cc'), { only: ['positions'] }), { spacing })
+  fs.writeFileSync(madeUpFile(dir), madeUp.flags)
   for (const format of mesh.formats ?? []) {
     if (format === 'stl') continue
     const f = path.join(out, `${base}_clean_mesh.${format}`)
@@ -309,7 +316,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       else {
         await tryCall('export_stl', { path: f, format: '3mf' })
       }
-    } else writeMeshAs(stl, f, format)
+    } else writeMeshAs(stl, f, format, { madeUp: madeUp.flags })
     if (fs.existsSync(f)) files.push(path.basename(f))
   }
   return {
@@ -334,6 +341,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       files,
       how: raw.how,
       drawnAcross: raw.drawnAcross ?? null,
+      madeUp: { area: Math.round(madeUp.area), share: +madeUp.share.toFixed(4), reach: +madeUp.reach.toFixed(3) },
       at: new Date().toISOString(),
     },
   }

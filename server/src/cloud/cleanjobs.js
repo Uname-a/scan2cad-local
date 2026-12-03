@@ -12,7 +12,7 @@ import { configureLlm, keyProblem } from '../pipeline.js'
 import { runsHere } from '../llm.js'
 import { PROVIDERS } from '../providers.js'
 import { apart } from './work.js'
-import { buildMesh } from './meshing.js'
+import { buildMesh, madeUpFile } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
 import { languageOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
@@ -488,6 +488,16 @@ export class CleanJobs {
     if (!state.scans.length) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
     const r = reportOf(state, { name: job.name })
     return { json: r, html: reportHtml(r, { lang: languageOf(this.jobs.settings?.get?.() ?? {}) }) }
+  }
+
+  /**
+   * What of the mesh is made up rather than scanned (CLEANUP.md K48): a byte a triangle of its STL, 1 where made up;
+   * empty where no mesh was made since this was kept.
+   */
+  madeUp(id) {
+    this.#job(id, { idle: false })
+    const f = madeUpFile(this.#dir(id))
+    return fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(0)
   }
 
   /** Where a pick should land (CLEANUP.md K26): a marker dot's or a round rim's centre near it, or null. */

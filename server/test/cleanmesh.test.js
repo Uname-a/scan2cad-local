@@ -11,7 +11,7 @@ import path from 'node:path'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { addStep, meshSettings, readState, redo, saveList, undo, useList, writeState } from '../src/cloud/clean.js'
 import { writeCloudAs, writeMeshAs, indexedMesh } from '../src/cloud/files.js'
-import { buildMesh, startEngine } from '../src/cloud/meshing.js'
+import { buildMesh, madeUpFile, startEngine } from '../src/cloud/meshing.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPointCloud } from '../src/pointcloud.js'
 import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
@@ -199,6 +199,9 @@ test('a closed mesh of a part seen all round: the surface its normals close, men
   assert.equal(typeof r.current.drawnAcross, 'number')
   assert.equal(r.current.drawnAcross, Number(/(\d+) mm²/.exec(r.raw.how)[1]))
   assert.equal(r.raw.drawnAcross, r.current.drawnAcross)
+  // The made-up triangles marked, a byte each, beside the mesh (CLEANUP.md K48).
+  assert.ok(r.current.madeUp && r.current.madeUp.share >= 0 && r.current.madeUp.share <= 1)
+  assert.ok(fs.statSync(madeUpFile(dir)).size > 0)
   const tools = clean.calls.map((c) => c[0])
   assert.ok(tools.includes('mesh_repair') && tools.includes('mesh_use_edited'))
   assert.ok(!tools.includes('mesh_wrap'), 'the wrap not tried')

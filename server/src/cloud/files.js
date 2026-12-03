@@ -9,6 +9,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { stlCorners } from '../verify.js'
 import { writeE57 } from './e57write.js'
+import { MADE_UP_RGB, SCANNED_RGB, madeUpVertices } from './madeup.js'
 
 /** The cloud formats a cleanup writes, and the mesh formats. */
 export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd', 'e57']
@@ -140,19 +141,26 @@ export function indexedMesh(stlFile) {
   return { positions: Float32Array.from(pos), triangles: tri, count: pos.length / 3 }
 }
 
-/** The mesh in an STL written as OBJ, PLY (binary) or GLB (binary glTF 2.0, millimetres as the file's metres say nothing). */
-export function writeMeshAs(stlFile, file, format) {
+/**
+ * The mesh in an STL written as OBJ, PLY (binary) or GLB (binary glTF 2.0, millimetres as the file's metres say
+ * nothing). madeUp: a flag a triangle, in the STL's order (madeup.js): each vertex then coloured, amber where made up
+ * rather than scanned, grey elsewhere (CLEANUP.md K48).
+ */
+export function writeMeshAs(stlFile, file, format, { madeUp = null } = {}) {
   const m = indexedMesh(stlFile)
   const P = m.positions
   const T = m.triangles
   const faces = T.length / 3
+  const marked = madeUp && madeUp.length === faces ? madeUpVertices(T, m.count, madeUp) : null
+  const rgb = (i) => (marked[i] ? MADE_UP_RGB : SCANNED_RGB)
   if (format === 'obj') {
     writeBeside(file, (fd) => {
       fs.writeSync(fd, '# Scan2CAD Local: cleaned scan, mm\n')
       const per = 200_000
       for (let at = 0; at < m.count; at += per) {
         const lines = []
-        for (let i = at; i < Math.min(m.count, at + per); i++) lines.push(`v ${f6(P[3 * i])} ${f6(P[3 * i + 1])} ${f6(P[3 * i + 2])}`)
+        // Colour after the position, as 0–1 (the extension MeshLab, Blender and CloudCompare read).
+        for (let i = at; i < Math.min(m.count, at + per); i++) lines.push(`v ${f6(P[3 * i])} ${f6(P[3 * i + 1])} ${f6(P[3 * i + 2])}${marked ? ` ${rgb(i).map((x) => (x / 255).toFixed(3)).join(' ')}` : ''}`)
         fs.writeSync(fd, `${lines.join('\n')}\n`)
       }
       for (let at = 0; at < faces; at += per) {
@@ -164,10 +172,20 @@ export function writeMeshAs(stlFile, file, format) {
     return { vertices: m.count, triangles: faces }
   }
   if (format === 'ply') {
-    const head = `ply\nformat binary_little_endian 1.0\ncomment Scan2CAD Local: cleaned scan, mm\nelement vertex ${m.count}\nproperty float x\nproperty float y\nproperty float z\nelement face ${faces}\nproperty list uchar uint vertex_indices\nend_header\n`
+    const head = `ply\nformat binary_little_endian 1.0\ncomment Scan2CAD Local: cleaned scan, mm${marked ? '\ncomment amber where made up rather than scanned' : ''}\nelement vertex ${m.count}\nproperty float x\nproperty float y\nproperty float z\n${marked ? 'property uchar red\nproperty uchar green\nproperty uchar blue\n' : ''}element face ${faces}\nproperty list uchar uint vertex_indices\nend_header\n`
     writeBeside(file, (fd) => {
       fs.writeSync(fd, head)
-      fs.writeSync(fd, Buffer.from(P.buffer, P.byteOffset, P.byteLength))
+      if (marked) {
+        const vb = Buffer.alloc(m.count * 15)
+        for (let i = 0; i < m.count; i++) {
+          for (let a = 0; a < 3; a++) vb.writeFloatLE(P[3 * i + a], 15 * i + 4 * a)
+          const c = rgb(i)
+          vb[15 * i + 12] = c[0]
+          vb[15 * i + 13] = c[1]
+          vb[15 * i + 14] = c[2]
+        }
+        fs.writeSync(fd, vb)
+      } else fs.writeSync(fd, Buffer.from(P.buffer, P.byteOffset, P.byteLength))
       const buf = Buffer.alloc(faces * 13)
       for (let f = 0; f < faces; f++) {
         buf[13 * f] = 3
@@ -188,27 +206,37 @@ export function writeMeshAs(stlFile, file, format) {
     }
     const posBytes = P.byteLength
     const idxBytes = T.byteLength
+    // COLOR_0 as floats, linear (glTF's colours are): the sRGB bytes turned back.
+    const lin = (x) => {
+      const s = x / 255
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    }
+    const col = marked ? new Float32Array(3 * m.count) : null
+    if (col) for (let i = 0; i < m.count; i++) rgb(i).forEach((x, a) => (col[3 * i + a] = lin(x)))
+    const colBytes = col ? col.byteLength : 0
     const json = {
       asset: { version: '2.0', generator: 'Scan2CAD Local' },
       scene: 0,
       scenes: [{ nodes: [0] }],
       // glTF is in metres: the millimetres scaled down by the node.
       nodes: [{ mesh: 0, scale: [0.001, 0.001, 0.001] }],
-      meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
-      buffers: [{ byteLength: posBytes + idxBytes }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, ...(col ? { COLOR_0: 2 } : {}) }, indices: 1 }] }],
+      buffers: [{ byteLength: posBytes + idxBytes + colBytes }],
       bufferViews: [
         { buffer: 0, byteOffset: 0, byteLength: posBytes, target: 34962 },
         { buffer: 0, byteOffset: posBytes, byteLength: idxBytes, target: 34963 },
+        ...(col ? [{ buffer: 0, byteOffset: posBytes + idxBytes, byteLength: colBytes, target: 34962 }] : []),
       ],
       accessors: [
         { bufferView: 0, componentType: 5126, count: m.count, type: 'VEC3', min, max },
         { bufferView: 1, componentType: 5125, count: T.length, type: 'SCALAR' },
+        ...(col ? [{ bufferView: 2, componentType: 5126, count: m.count, type: 'VEC3' }] : []),
       ],
     }
     let text = Buffer.from(JSON.stringify(json), 'utf8')
     const pad = (4 - (text.length % 4)) % 4
     text = Buffer.concat([text, Buffer.alloc(pad, 0x20)])
-    const binLen = posBytes + idxBytes
+    const binLen = posBytes + idxBytes + colBytes
     const total = 12 + 8 + text.length + 8 + binLen
     writeBeside(file, (fd) => {
       const h = Buffer.alloc(12)
@@ -227,6 +255,7 @@ export function writeMeshAs(stlFile, file, format) {
       fs.writeSync(fd, bh)
       fs.writeSync(fd, Buffer.from(P.buffer, P.byteOffset, posBytes))
       fs.writeSync(fd, Buffer.from(T.buffer, T.byteOffset, idxBytes))
+      if (col) fs.writeSync(fd, Buffer.from(col.buffer, col.byteOffset, colBytes))
     })
     return { vertices: m.count, triangles: faces }
   }

@@ -1695,7 +1695,7 @@ function showMeshPanel() {
   $('#cl-mesh-note').hidden = !c && !m.stale
   $('#cl-mesh-note').textContent = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
   // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
   // or all of a kind.
@@ -1749,8 +1749,24 @@ async function loadMesh() {
   if (!res.ok) return
   const geometry = new STLLoader().parse(await res.arrayBuffer())
   geometry.computeVertexNormals()
+  // What is made up rather than scanned, in amber (CLEANUP.md K48): a byte a triangle, in the STL's order.
+  const marks = await fetch(`/api/jobs/${job.id}/clean/madeup`)
+    .then((r) => (r.ok ? r.arrayBuffer() : null))
+    .catch(() => null)
+  const tris = geometry.getAttribute('position').count / 3
+  const flags = marks && marks.byteLength === tris ? new Uint8Array(marks) : null
+  if (flags) {
+    const grey = new THREE.Color(0xb8c4d0)
+    const amber = new THREE.Color(0xf29e21)
+    const col = new Float32Array(9 * tris)
+    for (let t = 0; t < tris; t++) {
+      const c = flags[t] ? amber : grey
+      for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], 9 * t + 3 * k)
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  }
   if (meshObj) main.scene.remove(meshObj)
-  meshObj = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xb8c4d0, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }))
+  meshObj = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: flags ? 0xffffff : 0xb8c4d0, vertexColors: Boolean(flags), roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }))
   main.scene.add(meshObj)
   meshShown = key
   showHoleRings()

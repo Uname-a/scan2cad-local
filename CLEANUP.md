@@ -89,7 +89,7 @@ what the review of 2 December found.
 | K45 Quick is quick again | to do |  |
 | K46 A bench on the Revo scans | built |  |
 | K47 A part of known size, scanned | to do |  |
-| K48 The guessed surface marked on the mesh | to do |  |
+| K48 The guessed surface marked on the mesh | built | 3MF's colour; "Model this part" carrying it; colour by distance |
 | K49 An audit of the cleanup's code | to do |  |
 | K50 Clouds without normals, measured | to do |  |
 | K51 Large clouds and large parts, measured | to do |  |
@@ -115,7 +115,8 @@ what the review of 2 December found.
   for a thin part is often far off (K57).
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
-- **Not there:** the guessed surface marked on the mesh (K48), colour on the
+- **Not there:** the made-up marks in the 3MF and in "Model this part", and
+  the mesh coloured by its distance from the cloud (K48); colour on the
   mesh (K53), a page for pieces' pairs (K54), a cloud as OBJ (K55), a
   Revopoint global-marker PLY (K27, never seen).
 - **Before shipping:** an audit of the cleanup's code (K49); the version,
@@ -637,6 +638,17 @@ In three groups: what is wrong now, what is missing, what could be better.
   - The mark goes out with the mesh where the format has a place for it
     (colour in PLY, GLB, 3MF and OBJ; STL has none, and the report says so).
   - "Model this part" carries it, so a run does not fit features to a guess.
+  **Built (2 December).** Each triangle is made up where its middle lies
+  further than a reach from every cleaned point: twice the spacing, or 1.2
+  triangles across where the mesh is the coarser (`cloud/madeup.js`). The
+  marks are kept beside the mesh, a byte a triangle
+  (`GET …/clean/madeup`); the view colours those triangles amber and the
+  mesh's line says the share ("43.1 % made up rather than scanned, in
+  amber" on 63920be9, Quick, closed: 5,283 mm², of which 3,814 drawn
+  across). The PLY, OBJ and GLB carry the colour, amber and grey; the
+  report gives the share and says the STL and 3MF carry none.
+  Open: the 3MF's colour (the engine writes it), "Model this part" carrying
+  the marks, and the mesh coloured by its distance from the cloud.
 - **K49 · An audit of the cleanup's code · M · P1.** The audit of
   30 November was written before any of this, and does not name it: 27
   files and about 8,500 lines in `server/src/cloud`, `public/clean`, the

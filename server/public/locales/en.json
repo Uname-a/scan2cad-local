@@ -2392,8 +2392,10 @@
     "one": "{n} working file",
     "other": "{n} working files"
   },
+  "{pct} % made up rather than scanned, in amber": "{pct} % made up rather than scanned, in amber",
   "{pct} % marked: at most {max} % can be left out. Take some of it back.": "{pct} % marked: at most {max} % can be left out. Take some of it back.",
   "{pct} % of it seen twice, a little apart": "{pct} % of it seen twice, a little apart",
+  "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.": "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.",
   "{pct} % of the part has no scan near it: the model filled it in.": "{pct} % of the part has no scan near it: the model filled it in.",
   "{pct} % of the scan": "{pct} % of the scan",
   "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).": "{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).",

@@ -1092,7 +1092,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap)(?:\/([\w-]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup)(?:\/([\w-]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1128,6 +1128,12 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         if (part === 'tidy' && m === 'POST') {
           const b = await readJson(req)
           return send(res, 200, await cleaning.tidy(id, { preset: typeof b.preset === 'string' && b.preset ? b.preset : null }))
+        }
+        // What of the mesh is made up rather than scanned (CLEANUP.md K48): a byte a triangle of its STL.
+        if (part === 'madeup' && m === 'GET') {
+          const body = cleaning.madeUp(id)
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+          return res.end(body)
         }
         // Where a pick should land (CLEANUP.md K26).
         if (part === 'snap' && m === 'POST') return send(res, 200, { snap: await cleaning.snap(id, (await readJson(req)).point) })

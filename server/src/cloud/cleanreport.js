@@ -74,7 +74,7 @@ export function reportOf(state, { name = 'scan' } = {}) {
     inferred: { dotPoints: steps.filter((s) => s.enabled && s.dots).reduce((n, s) => n + s.dots.filled, 0), holesFilled: filledHoles, drawnAcross: drawn },
     pastSpec,
     mesh: c
-      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), how: c.how ?? null, shaped: c.shaped ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale) }
+      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), how: c.how ?? null, shaped: c.shaped ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
       : null,
   }
 }
@@ -137,6 +137,7 @@ ${m ? `<h2>${H(t(mark('Mesh')))}</h2><p>${H(tn(m.triangles ?? 0, '{n} triangle',
 ${shapedWords ? `<p>${H(shapedWords)}</p>` : ''}
 ${Object.keys(m.holesLeft).length ? `<p>${H(t(mark('Left open:')))} ${Object.entries(m.holesLeft).map(([k, n]) => H((KIND[k] ?? KIND.unknown)(n))).join(', ')}</p>` : ''}
 ${m.steps.length ? `<table><tr><th>${H(t(mark('Mesh step')))}</th><th>${H(t(mark('Made')))}</th></tr>${m.steps.map((s) => `<tr><td>${H(t(s.words))}${s.enabled ? '' : ` (${H(t(mark('off')))})`}${s.error ? ` — ${H(s.error)}` : H(meshDid(s))}</td><td>${H(by[s.by] ?? s.by)}</td></tr>`).join('')}</table>` : ''}
+${m.madeUp ? `<p>${H(t(mark('{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.'), { pct: (100 * m.madeUp.share).toFixed(1) }))}</p>` : ''}
 <p class="dim">${H(m.files.join(', '))}</p>` : ''}
 </body></html>`
 }

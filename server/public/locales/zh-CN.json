@@ -2303,5 +2303,7 @@
   "reduced past ±0.1 mm, as asked": "按要求削减，超过 ±0.1 mm",
   "at most {mm} mm off": "最多偏离 {mm} mm",
   "Meshing and aligning in a cleanup": "清理中的网格化与对齐",
-  "A closed mesh is drawn across what the scanner did not see, a guess the report gives in mm²; an open mesh leaves those places open. Quick is for a look, Fine for the most detail. Several scans are aligned by their shape, by three points picked on each, or by marker dots: drop Revo Scan’s marker files (.mkf) with the scans and its markers are used. A scan not placed for certain is shown with its best fit: tick “keep this fit” if it is right, or use three points.": "封闭网格会在扫描仪没看到的地方也铺上面，这是推测，报告以 mm² 给出；开放网格则让这些地方保持开放。快速用于先看一眼，精细用于最多细节。多个扫描可按形状、按每个扫描上选取的三个点或按标记点对齐：把 Revo Scan 的标记文件（.mkf）和扫描一起拖入，就会使用其中的标记。未能确定放置的扫描会以其最佳对齐显示：如果正确，勾选“保留此对齐”，或改用三个点。"
+  "A closed mesh is drawn across what the scanner did not see, a guess the report gives in mm²; an open mesh leaves those places open. Quick is for a look, Fine for the most detail. Several scans are aligned by their shape, by three points picked on each, or by marker dots: drop Revo Scan’s marker files (.mkf) with the scans and its markers are used. A scan not placed for certain is shown with its best fit: tick “keep this fit” if it is right, or use three points.": "封闭网格会在扫描仪没看到的地方也铺上面，这是推测，报告以 mm² 给出；开放网格则让这些地方保持开放。快速用于先看一眼，精细用于最多细节。多个扫描可按形状、按每个扫描上选取的三个点或按标记点对齐：把 Revo Scan 的标记文件（.mkf）和扫描一起拖入，就会使用其中的标记。未能确定放置的扫描会以其最佳对齐显示：如果正确，勾选“保留此对齐”，或改用三个点。",
+  "{pct} % made up rather than scanned, in amber": "{pct} % 为推测而非扫描所得，以琥珀色显示",
+  "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.": "其表面 {pct} % 为推测而非扫描所得：在 PLY、OBJ 和 GLB 中以琥珀色显示；STL 和 3MF 不带颜色。"
 }

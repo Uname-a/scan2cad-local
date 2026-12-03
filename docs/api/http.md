@@ -412,7 +412,16 @@ changed since it was made) and `current`: `{ triangles, closed, open, holes: {
 count, list: [{ number, across, perimeter, centre, fill }] }, doctor: { faults,
 kinds }, steps: [{ id, did, error? }], files, how, drawnAcross }`;
 `drawnAcross`: the mm² drawn across where nothing was scanned, null where it
-is not measured (the wrap's bridges).
+is not measured (the wrap's bridges). `madeUp: { area, share, reach }`: what
+of the mesh is made up rather than scanned, each triangle whose middle lies
+further than `reach` mm from every cleaned point; the PLY, OBJ and GLB are
+coloured by it, amber made up and grey scanned.
+
+### `GET /api/jobs/{id}/clean/madeup`
+
+The made-up marks of the mesh last made, as `application/octet-stream`: a byte
+a triangle of its STL, in the STL's order, 1 where made up. Empty where no
+mesh was made since the marks were kept.
 
 ### `POST /api/jobs/{id}/clean/meshsteps`, `PATCH` and `DELETE …/clean/meshsteps/{step}`
 

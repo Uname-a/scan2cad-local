@@ -152,7 +152,7 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     if (i === 0 || j === 0 || k === 0 || i === nx - 1 || j === ny - 1 || k === nz - 1) f[gi(i, j, k)] = R
   }
-  const mesh = surfaceNets(f, dims, o, h)
+  const mesh = manifoldMesh(surfaceNets(f, dims, o, h))
   // Surface drawn where there were no points: its triangles' area, a vertex or more far from any.
   const far = (v) => best[gi(...[0, 1, 2].map((a) => Math.min(dims[a] - 1, Math.max(0, Math.round((mesh.positions[3 * v + a] - o[a]) / h)))))] === Infinity
   let inferredArea = 0
@@ -335,6 +335,155 @@ export function surfaceNets(f, [nx, ny, nz], o, h) {
     if (a < 0 !== b < 0) quad(cellVert[ci(i - 1, j - 1, k)], cellVert[ci(i, j - 1, k)], cellVert[ci(i, j, k)], cellVert[ci(i - 1, j, k)], !(a < 0))
   }
   return { positions: Float64Array.from(pos), triangles: Uint32Array.from(tris) }
+}
+
+/**
+ * A grid's surface made manifold. Surface nets puts one vertex in a cell however the surface crosses it, so where two
+ * sides of a thin wall, or two parts of the skin, meet in one cell, an edge is four triangles' and a vertex two fans'
+ * (Merge_05 at a 0.51 mm cell: 1,758 such edges), which Mesh Doctor counts as faults and mends by cutting holes. Here
+ * each such edge's four triangles are paired round it, two by two, so that each pair closes off a wedge of the
+ * outside (the skin carries on past the place on either side), and every vertex is given a copy for each fan of
+ * triangles that meet at it across ordinary edges. An STL has no vertices of its own, its corners joined where they
+ * fall on the same spot, so a copy is moved nudge of the way to its own fan's middle, to stay apart. An edge of three triangles, or
+ * five or more, is left as it is. Returns { positions, triangles, split: the edges paired }.
+ */
+export function manifoldMesh({ positions: Q, triangles: T }, nudge = 0.1) {
+  const tn = T.length / 3
+  const next = (c) => c - (c % 3) + ((c % 3) + 1) % 3
+  // Each edge's half-edges, a corner c being the edge from T[c] to T[next(c)].
+  const edges = new Map()
+  for (let c = 0; c < 3 * tn; c++) {
+    const u = T[c], v = T[next(c)]
+    const e = u < v ? u * 4294967296 + v : v * 4294967296 + u
+    const l = edges.get(e)
+    if (l) l.push(c)
+    else edges.set(e, [c])
+  }
+  const parent = Int32Array.from({ length: 3 * tn }, (_, c) => c)
+  const root = (c) => {
+    while (parent[c] !== c) c = parent[c] = parent[parent[c]]
+    return c
+  }
+  const join = (a, b) => {
+    a = root(a)
+    b = root(b)
+    if (a !== b) parent[b] = a
+  }
+  // Two triangles joined across an edge they run along either way: the corners at each end are one vertex.
+  const link = (c1, c2) => {
+    join(c1, next(c2))
+    join(next(c1), c2)
+  }
+  const sub = (a, b) => [Q[3 * a] - Q[3 * b], Q[3 * a + 1] - Q[3 * b + 1], Q[3 * a + 2] - Q[3 * b + 2]]
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  // Which way the triangles face: out where the skin's signed volume is positive.
+  let vol = 0
+  for (let t = 0; t < tn; t++) vol += dot([Q[3 * T[3 * t]], Q[3 * T[3 * t] + 1], Q[3 * T[3 * t] + 2]], cross(sub(T[3 * t + 1], T[3 * t]), sub(T[3 * t + 2], T[3 * t])))
+  const out = vol >= 0 ? 1 : -1
+  let split = 0
+  // Each edge paired: a corner of its first pair, and the second pair's two.
+  const pairs = []
+  for (const l of edges.values()) {
+    if (l.length === 2) {
+      if (T[l[0]] === T[next(l[1])]) link(l[0], l[1])
+      continue
+    }
+    if (l.length !== 4) continue
+    // Round the edge, by the angle of each triangle's third corner about it.
+    const u = Math.min(T[l[0]], T[next(l[0])])
+    const v = Math.max(T[l[0]], T[next(l[0])])
+    const d = sub(v, u)
+    const dl = Math.hypot(...d) || 1
+    const ax = d.map((x) => x / dl)
+    const off = (c) => {
+      const r = sub(T[next(next(c))], u)
+      const s = dot(r, ax)
+      return [r[0] - s * ax[0], r[1] - s * ax[1], r[2] - s * ax[2]]
+    }
+    const e1 = off(l[0])
+    const e1l = Math.hypot(...e1) || 1
+    const b1 = e1.map((x) => x / e1l)
+    const b2 = cross(ax, b1)
+    const round = l.map((c) => {
+      const r = off(c)
+      return { c, a: Math.atan2(dot(r, b2), dot(r, b1)), fwd: T[c] === u }
+    }).sort((p, q) => p.a - q.a)
+    // Paired with a neighbour round the edge that runs it the other way: of the two ways, the one that can (two
+    // sheets crossing alternate, so either can), else the one whose wedges are the outside.
+    const can = [0, 1].filter((f) => round[f].fwd !== round[f + 1].fwd && round[(f + 2) % 4].fwd !== round[(f + 3) % 4].fwd)
+    if (!can.length) continue
+    let first = can[0]
+    if (can.length === 2) {
+      // The wedge from round[0] to round[1]: outside where round[0] faces into it.
+      const mid = (round[0].a + round[1].a) / 2
+      const bis = [0, 1, 2].map((k) => Math.cos(mid) * b1[k] + Math.sin(mid) * b2[k])
+      const c0 = round[0].c
+      const n0 = cross(sub(T[next(c0)], T[c0]), sub(T[next(next(c0))], T[c0]))
+      first = out * dot(n0, bis) > 0 ? 0 : 1
+    }
+    link(round[first].c, round[first + 1].c)
+    link(round[(first + 2) % 4].c, round[(first + 3) % 4].c)
+    pairs.push(round[first].c, round[(first + 2) % 4].c, round[(first + 3) % 4].c)
+    split++
+  }
+  // A vertex for each set of corners joined; a vertex of several, each copy nudged towards its own triangles.
+  const id = new Int32Array(3 * tn).fill(-1)
+  const copies = new Map()
+  let count = 0
+  const at = []
+  for (let c = 0; c < 3 * tn; c++) {
+    const r = root(c)
+    if (id[r] < 0) {
+      id[r] = count++
+      at.push(T[c])
+      copies.set(T[c], (copies.get(T[c]) ?? 0) + 1)
+    }
+  }
+  const P = new Float64Array(3 * count)
+  const pull = new Float64Array(3 * count)
+  const fan = new Uint32Array(count)
+  for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) P[3 * i + k] = Q[3 * at[i] + k]
+  const tris = new Uint32Array(3 * tn)
+  for (let c = 0; c < 3 * tn; c++) {
+    const i = id[root(c)]
+    tris[c] = i
+    if (copies.get(T[c]) > 1) {
+      const t = c - (c % 3)
+      fan[i]++
+      for (let k = 0; k < 3; k++) pull[3 * i + k] += (Q[3 * T[t] + k] + Q[3 * T[t + 1] + k] + Q[3 * T[t + 2] + k]) / 3 - Q[3 * T[c] + k]
+    }
+  }
+  for (let i = 0; i < count; i++) {
+    if (copies.get(at[i]) < 2) continue
+    for (let k = 0; k < 3; k++) P[3 * i + k] += (nudge * pull[3 * i + k]) / fan[i]
+  }
+  // An edge paired whose ends are still one vertex each (the skin goes on round them, so no copy parts it): the second
+  // pair's edge split at its middle, nudged towards that pair's triangles, so the two pairs no longer share an edge.
+  const more = []
+  const mids = []
+  for (let j = 0; j < pairs.length; j += 3) {
+    const [a, b1, b2] = [pairs[j], pairs[j + 1], pairs[j + 2]]
+    const x = tris[b1], y = tris[next(b1)]
+    if (!((tris[a] === x && tris[next(a)] === y) || (tris[a] === y && tris[next(a)] === x))) continue
+    const w1 = tris[next(next(b1))], w2 = tris[next(next(b2))]
+    const m = count + mids.length / 3
+    const mid = [0, 1, 2].map((k) => (P[3 * x + k] + P[3 * y + k]) / 2)
+    mids.push(...mid.map((v, k) => v + nudge * ((P[3 * w1 + k] + P[3 * w2 + k]) / 2 - v)))
+    // x→y in b1's triangle, y→x in b2's: each made two, through m.
+    tris[next(b1)] = m
+    more.push(m, y, w1)
+    tris[next(b2)] = m
+    more.push(m, x, w2)
+  }
+  if (!mids.length) return { positions: P, triangles: tris, split }
+  const all = new Float64Array(P.length + mids.length)
+  all.set(P)
+  all.set(mids, P.length)
+  const allT = new Uint32Array(tris.length + more.length)
+  allT.set(tris)
+  allT.set(more, tris.length)
+  return { positions: all, triangles: allT, split }
 }
 
 /** A mesh as a binary STL. */

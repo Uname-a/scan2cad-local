@@ -15,7 +15,7 @@ import { buildMesh, startEngine } from '../src/cloud/meshing.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPointCloud } from '../src/pointcloud.js'
 import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
-import { box } from '../bench/shapes.js'
+import { box, sampleSurface } from '../bench/shapes.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-cleanmesh-'))
 
@@ -175,6 +175,35 @@ test('a mesh built on the engine: made open by the normals, its steps played in 
   // Asked again with only its steps changed: the mesh from the cloud kept, not made again.
   const again = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, raw: r.raw, steps: [] }, engine: fakeEngine(), settings: { spacing: 0.6 } })
   assert.equal(again.raw.made, false)
+})
+
+test('a closed mesh of a part seen all round: the surface its normals close, mended; the wrap where faults stay', async () => {
+  const dir = path.join(tmp, 'closed')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  // Every side scanned, its underside too, with normals out.
+  const all = sampleSurface(box([0, 0, 0], [20, 15, 6]), 0.6, 5)
+  const count = all.points.length
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), { positions: Float32Array.from(all.points.flat()), normals: Float32Array.from(all.normals.flat()), count }, { withNormals: true })
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  const s = meshSettings(readState(dir), { method: 'closed', wanted: true })
+  writeState(dir, s)
+  // Mesh Doctor finds faults, and none after the repair: kept, the wrap never tried.
+  let doctors = 0
+  const clean = fakeEngine()
+  const call = clean.call
+  clean.call = async (tool, args) => (tool === 'mesh_doctor' && doctors++ === 0 ? (clean.calls.push([tool, args]), { json: { faults: 4, nonManifoldEdges: { count: 4 } } }) : call(tool, args))
+  const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine: clean, settings: { spacing: 0.6 }, log: () => {} })
+  assert.match(r.raw.how, /^closed by its normals, \d+ mm² \([\d.]+ %\) drawn across where it was not scanned, 4 fault\(s\) mended$/)
+  const tools = clean.calls.map((c) => c[0])
+  assert.ok(tools.includes('mesh_repair') && tools.includes('mesh_use_edited'))
+  assert.ok(!tools.includes('mesh_wrap'), 'the wrap not tried')
+  // Faults left after the repair: the wrap instead.
+  const stuck = fakeEngine({ doctor: { faults: 3 } })
+  const lines = []
+  await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, quality: 'fine' }, engine: stuck, settings: { spacing: 0.6 }, log: (l) => lines.push(l) })
+  assert.ok(lines.some((l) => /3 fault\(s\) .* left after mending: wrapped instead/.test(l)), lines.join(String.fromCharCode(10)))
+  assert.ok(stuck.calls.some((c) => c[0] === 'mesh_wrap'))
 })
 
 test('a job: the mesh asked for in one click gets the app’s steps and goes in the queue; the cloud changed makes it stale', async () => {

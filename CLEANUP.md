@@ -487,6 +487,28 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     Closed holds the part's shape but rounds off what is under 2 mm. A
     finer wrap, or the open surface closed where it is open, would be the
     next step.
+  - **Closed by the normals where the part was seen all round (2 December).**
+    The surface the points' normals close (the open mesh's, drawn across
+    what is open) is now the closed mesh where it draws less than 3 % of
+    itself (`meshing.js` DRAWN_MAX; Merge_05 1.5 %), checked and mended by
+    Mesh Doctor; else the wrap, as before. The grid's surface had edges four
+    triangles share where two sides of a thin wall meet in one cell (1,758
+    on Merge_05 at Fine), which Mesh Doctor could mend only by cutting holes:
+    now each is paired round the edge and its corners given a copy for each
+    side (`closecloud.js` manifoldMesh), so none is left. And the quality's
+    grid is now used (it was not): Quick as before, Fine 3.75 times the
+    cells. On Merge_05, against its cloud:
+
+    | Mesh | Triangles | Within ±0.1 mm | Median | 95 % within | Faults |
+    |---|---|---|---|---|---|
+    | Closed, Quick (was the wrap) | 305,998 | 90.1 % | 0.013 mm | 0.15 mm | 0 |
+    | Closed, Fine | 656,858 | 95.4 % | 0.010 mm | 0.094 mm | 0 |
+    | Open, Fine | 657,688 | 95.4 % | 0.010 mm | 0.094 mm | 59 (54 specks) |
+    | Revo Scan's own | 1,402,351 | 95.6 % | 0.008 mm | 0.088 mm | |
+
+    The files are larger for it (a closed mesh at Quick 15 MB, at Fine 33 MB,
+    where the wrap's was 2 MB); a triangle size makes them smaller. Before,
+    the open mesh at Quick had 1,028 faults.
 - **K16 · Holes, told apart · Both · M + Engine · P1.** Every hole listed and
   classed: marker hole, small gap, bore end (left open, as now), a side not
   scanned, the edge of an open sheet. Fill by size limit (diameter or
@@ -562,7 +584,14 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     compressed vector, x y z as micrometre integers in metres, colour and
     intensity where the cloud has them; written page by page (2 million
     points in half a second). Checked by the app's own reader, not yet by
-    another program's.
+    another program's. **Checked with pye57 (libE57Format, the library
+    CloudCompare reads E57 with), 2 December:** a cloud not round the origin
+    (any Revo scan) was refused: a coordinate's field in the prototype was
+    written without a value, which the library takes as 0, outside the
+    field's bounds. Each now holds its minimum. Read back since: a cloud
+    with colour and intensity, one without, one 12 to 34 m from the origin,
+    an empty one and Merge_05 (374,022 points), every point within
+    0.0005 mm, colours and intensity exact.
   - **Model this part** makes a new part for CAD from the mesh (where one
     was made from the points as they are) or the cleaned points, and starts
     it in the queue.
@@ -672,7 +701,15 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
       from the smallest scan instead, 1.39 mm on the cup: its third scan,
       placed before, came out ambiguous, and the cap's offered fit (below)
       went wrong, 0.85 mm off Revo's. The other merges did not change. Left
-      as it was.
+      as it was. **Tried again (2 December)** from the median scan, and
+      between the largest and the smallest (their geometric mean): on the
+      cup both leave the third scan ambiguous, as the smallest did, and the
+      median put Merge_01's second scan 1.6 mm off Revo's where it is
+      0.6 mm; the mean placed the D-shaped plate's second scan 0.4 mm off,
+      a quarter of it on Revo's merge, where the fit offered now is 0.08 mm
+      off. The cup's turntable coarsens the others, but at the coarser
+      spacing the cup's third scan is placed; no rule tried did better. Left
+      as it is.
   - **A refused fit offered (2 December).** A scan refused for a doubt (its
     best fit passes through the others, or another is nearly as good) is no
     longer left where it stood with nothing to look at. Its best fit is made
@@ -790,7 +827,12 @@ on five Revo scans, $0.042 in all (5–17 s each):
 - **476792f2:** a thin curved shell, the part, with a round piece under it.
   The rules call the piece a fixture; the model was unsure (0.4), so it is
   asked. The model called four small islands on the shell's ragged edge
-  part, where the rules say fixture, and those are asked too.
+  part, where the rules say fixture, and those are asked too. **Looked at
+  (2 December), left asked:** each is about 1.2 % of the part, 0.9 to
+  1.7 mm from it (the pieces are joined at 0.85 mm), but only 11 to 44 % of
+  each lies within 5 mm of the shell, and the largest is a disc tilted off
+  its surface: nothing says they are the shell's own. A rule calling such
+  pieces part would be a guess either way, so the question stays.
 - **e529f51d:** the turntable's rim, "not known" to the rules, called the
   table (0.83), and asked.
 - **fac429a2:** each of the mat's lattice pieces called background, "a thin

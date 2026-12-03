@@ -6,6 +6,10 @@ already processed in a scanner's own program, fix it, turn it into a mesh and
 fix that, with no CAD modelling unless you ask for it. Nothing here is built
 yet; it is the list and the order.
 
+**As it stands (2 December):** K1 to K36 and K38 to K40 are built, K37 is not
+started. The plan was read whole against the code on 2 December; what that
+found, to mend and to add, is phase 6 (K41 to K60). None of phase 6 is built.
+
 ## The short version
 
 - **A new purpose, "Clean the scan"**, beside print, CAD, check and sheet. Drop
@@ -1039,6 +1043,169 @@ theirs is all at capture, in texture, or for bodies.
   has them in Help › Keyboard; every text of the cleanup in the app's ten
   languages.
 
+### Phase 6 · After the review of 2 December
+
+The plan read whole against the code (`dev`, 1d480e1). Nothing here is built.
+In three groups: what is wrong now, what is missing, what could be better.
+
+**Wrong now**
+
+- **K41 · The report's drawn-across figure · Both · S · P1.** The report
+  says 0 mm² drawn across for a closed mesh. The closed mesh's words changed
+  on 2 December ("N mm² (27.7 %) drawn across") and `cleanreport.js` still
+  looks for "N mm² drawn across", so it finds nothing. The area is passed as
+  a number, not read out of words, and a test holds the report to the mesh's
+  own figure. This is the guessed surface the accuracy rule says must be
+  shown.
+- **K42 · The plan brought up to date · S · P1.**
+  - The header says nothing is built.
+  - K5, phase 1 and phase 4 say your own scans are still to come; they came
+    on 2 December (decision 4).
+  - The parity table says what the app had before the work ("have, at two
+    fixed sizes", "have brush, lasso, box"): each row says what is built.
+  - A table at the top, one row an item: built or not, and what is open on
+    it. One list of the open problems (those this phase names, and each
+    "Still" and "Not done" in the items).
+  - The measurements moved to `docs/cleanup-measurements.md`, each item
+    keeping its outcome in a line or two.
+- **K43 · Decisions 1 and 2 settled · S · P1.** Both wait on results that
+  are in.
+  - Decision 1 still recommends a third way to mesh. Closed by its normals
+    at Fine now lies 95.4 % within ±0.1 mm on Merge_05, Revo Scan's own mesh
+    95.6 %. Recommended: not needed, closed.
+  - Decision 2 (K37, a local segmentation model) waits for K33 on real
+    scans. On five of them the part was found in each (phase 4).
+    Recommended: K37 dropped, unless a scan turns up that K33 gets wrong.
+- **K44 · The accuracy rule and mesh simplify agree · Both · S · P1.** The
+  rule says a step that would pass the cap stops and says so. Mesh simplify
+  (K19) says "past ±0.1 mm" and carries on. Either it stops at the cap
+  unless told to go past it, or the rule says which steps only warn. Every
+  step that moves points or the mesh is read against the rule (smoothing,
+  hole filling, simplify, the triangle size).
+- **K45 · Quick is quick again · Both · M · P2.** "Quick, for a look" took
+  75 s on the cap after its grid was made finer, most of it Mesh Doctor on
+  twice the triangles (302 faults mended).
+  - What kinds those faults are is read first.
+  - Those the surface's own making causes are mended where it is made
+    (`closecloud.js`), so Mesh Doctor only checks.
+  - A closed mesh is reduced by tolerance by default (K19), for files of
+    15 and 33 MB.
+  - Aim: Quick's mesh on the cap in 40 s or less, at the 96.0 % it has now.
+
+**Missing**
+
+- **K46 · A bench on the Revo scans · M · P1.** Nothing in `server/bench`
+  or the tests reads `testdata/revo`. Every figure on a real scan in this
+  plan came from scripts in a temporary folder, which a restart clears, so
+  none can be made again.
+  - `server/bench/revo.mjs`: the scans cleaned, meshed open and closed at
+    Quick and Fine, the merges aligned; each mesh against its cloud (within
+    ±0.1 mm, median, 95 %, the share over 1 mm from any point, faults,
+    time).
+  - Its figures kept in a file, so a change is read against the last run.
+  - It says so and stops where `testdata/revo` is not there (it is out of
+    the repository).
+  - One scan at a time, as the tests are.
+- **K47 · A part of known size, scanned · M · P1.** The figures on real
+  scans say how closely the mesh follows the points, not whether a size is
+  right. Only the bench's plate has a true size (its bore read Ø7.99 for
+  Ø8). A part with measured sizes (a gauge block, a ground pin, a bored
+  plate, or the ball bar being made for the capture plan) is scanned,
+  cleaned with each preset and meshed; its sizes are read off the result
+  and held to the spec, ±0.1 mm and ±0.5°. Needs your part and its sizes
+  (decision 7).
+- **K48 · The guessed surface marked on the mesh · Both · M · P1.** Of a
+  closed mesh, 14 to 48 % is drawn across what was not scanned, and filled
+  holes and dots are made up too. The report gives areas; the mesh says
+  nothing.
+  - Each triangle is marked scanned or made up, by its distance from the
+    points.
+  - The view colours it, and colours the mesh by its distance from the
+    cloud.
+  - The mark goes out with the mesh where the format has a place for it
+    (colour in PLY, GLB, 3MF and OBJ; STL has none, and the report says so).
+  - "Model this part" carries it, so a run does not fit features to a guess.
+- **K49 · An audit of the cleanup's code · M · P1.** The audit of
+  30 November was written before any of this, and does not name it: 27
+  files and about 8,500 lines in `server/src/cloud`, `public/clean`, the
+  routes under `/api/jobs/{id}/clean`, the inbox's `Clean` folder,
+  `scan2cad --clean`, `scan2cad_clean` over MCP, and what reads files a
+  stranger made (`markerfile.js`, the colour readers, mesh import) or
+  writes them (`e57write.js`). The same heads as that audit, its findings
+  added to it.
+- **K50 · Clouds without normals, measured · S · P2.** The closed mesh
+  rests on the normals, and every Revo scan brings its own. The Revo scans
+  with their normals taken off (as an XYZ export has none) are meshed, and
+  held against the same scans with them: within ±0.1 mm, faults, and thin
+  walls most of all, where a normal turned the wrong way closes the wrong
+  side.
+- **K51 · Large clouds and large parts, measured · L · P2.** The target is
+  20 million points on 16 GB and the view over 30 frames a second. Measured
+  so far at 20 million: reading, a step and a selection.
+  - The check, Tidy, alignment, the merge and the mesh at 20 million (Tidy
+    took 49 s on 2.2 million).
+  - The view's frames a second, never measured.
+  - Meshing takes 3 million points at most and its grid is bounded over the
+    part's box: a part 300 × 200 × 100 mm gets cells of about 0.6 mm at
+    Fine. What a large part loses is measured, and said in the mesh's note.
+  - See K60 for the grid.
+- **K52 · Marker files for dots and holes · Both · M · P2.** Only
+  `align.js` reads Revo's marker files. They also say where every marker
+  was.
+  - A marker on the part marks its hole as a marker's hole (K13, K16), in
+    place of telling it by its shape.
+  - The dot finder measured on the real scans against them: found, missed,
+    wrong. So far it is measured on the bench's plate only, and on nine
+    Revo scans it found none.
+- **K53 · Colour on the mesh · Both · S · P3.** The points keep their
+  colour (K2); `meshing.js` gives the mesh none. Checked first; then each
+  vertex takes the colour of the points nearest it, written in PLY, GLB,
+  3MF and OBJ. Not texture, which stays out.
+- **K54 · A page to pick pairs for mesh pieces · Both · S · P3.** K31 is in
+  the API only. "Scanned in pieces" gets K26's two panes.
+- **K55 · A cloud as OBJ · Both · S · P3.** Revo Scan writes a cloud as
+  OBJ; the parity table points at K22, which does not.
+- **K56 · Shipping it · M · P1.** The plan ends at the code.
+  - The engine in an installed app must hold Banana Scan's pull requests 59
+    to 61 (tangent fill, bridges, Mesh Doctor). The last engine package was
+    built on 30 November, before they were pinned: checked, and a new one
+    made.
+  - The version, the installer and its release; the changelog's Unreleased
+    entries under it.
+  - The guide's two topics read against the app as it is now (the closed
+    mesh, Quick's time, refused fits offered, marker files).
+  - The ten languages' texts added since 1 December.
+
+**Could be better**
+
+- **K57 · The thin L turned over · Both · M · P1.** A 2.5 mm plate with a
+  wall at one end, turned over between scans, is placed 135 mm off in 1 try
+  of 4, and is not refused. It is the one wrong answer the alignment gives
+  without a doubt said; every other is refused or offered. Either placed
+  right, or refused: a fit whose two scans face the same way over most of
+  what they share, on a thin part, is the turned-over one.
+- **K58 · Alignment steady whatever the sample · Both · M · P2.** One pair
+  fitted 62 % in common with one sample of points and 7 % with another. The
+  spacing comes from the largest scan; from the smallest, the median and
+  between, each did worse somewhere (K25).
+  - Not tried: a spacing for each pair, from the two scans fitted.
+  - Not tried: the base taken out of each scan before it is described (the
+    cup's turntable is what coarsens the others).
+  - A fit made from two or three samples, and called doubtful where they
+    disagree.
+- **K59 · A part moved on its mat, said · Both · S · P2.** Markers place
+  the mat, not the part: the cap and the D-shaped plate were turned over
+  between scans, the markers matched at 0.06 mm, and 3 % of the cap lay on
+  the other scan. After a marker fit, the share of the scan on the others
+  is read; where it is low the page says the part was moved on the mat, and
+  the fit by shape is offered in its place.
+- **K60 · A grid only near the surface · Both · L · P2.** The closing grid
+  is laid over the part's whole box, 12 bytes a cell, so a thin shell and a
+  large part get a coarse cell (K15, K51). Cells kept only within a few
+  cells of the points would let the cell be 1.5 spacings on any part, in
+  the memory Fine uses now. Measured on the cap (its shell 5 % filled at
+  Fine) and on the largest Revo scan before it is kept.
+
 ## Parity with Revo Scan 6.4.5
 
 Post-processing only. "Have" means in the app today.
@@ -1110,6 +1277,9 @@ nobody documents.
 3. **Phase 3**: several scans.
 4. **Phase 4**: AI, K32 and K33 first.
 5. **Phase 5** alongside, as each phase lands.
+6. **Phase 6**, after the review: K41 first (a wrong figure in the report),
+   then K46 (so what follows can be measured again), K42 to K44, K57, K49,
+   K47 and K48, K56; the rest as they are wanted.
 
 Engine pull requests wanted along the way: tangent fill and bridges (K16), a
 list of mesh defects by kind (K20). K18's brush and K31 use what the engine
@@ -1124,8 +1294,13 @@ has.
    out 72 % within ±0.1 mm on the plate against open's 96 %. Recommended
    now: a third, closed way is worth it for parts not scanned all round;
    confirm on one of your scans first.
+   **To settle (review, 2 December, K43):** measured on your scans since
+   (K15), closed by its normals at Fine matches Revo Scan's own mesh.
+   Recommended now: not needed.
 2. **A local segmentation model (K37).** About 150 MB to 900 MB of weights and
    a runtime to ship. Recommended: wait for K33's results.
+   **To settle (review, 2 December, K43):** K33 found the part on each of
+   five of your scans (phase 4). Recommended now: K37 dropped.
 3. **Engine work.** Yes (1 December): two pull requests into Banana Scan,
    under the AGPL, for you to merge. They are set out as a session of their
    own (tangent fill and bridges for K16, the list of mesh defects for K20),
@@ -1193,6 +1368,10 @@ has.
      points and modelled the 65 mm shell alone; before, the scan it opened
      was the whole 176 mm ring of blocks and mat.
 6. **The name.** "Clean the scan" is used here.
+7. **A part of known size (K47).** One part whose sizes you have measured
+   another way (a gauge block, a ground pin, a bored plate, or the ball bar
+   for the capture plan), scanned as you would scan any part, with its
+   sizes. Without it the ±0.1 mm is shown only on made-up scans.
 
 ## Sources
 

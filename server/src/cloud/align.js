@@ -65,7 +65,7 @@ const pose6 = (m) => m.map((x) => +x.toFixed(9))
  * doubt, for a scan not placed for a doubt (its fit passes through the others, or another is nearly as good): that
  * fit, { from, overlap, rms, inside, delta, pose }, shown for the person to keep or not; null otherwise.
  */
-export function alignAuto(jobDir, state, { which = null, log = () => {} } = {}) {
+export function alignAuto(jobDir, state, { which = null, log = () => {}, seed = 1 } = {}) {
   const chosen = state.scans.map((s, idx) => ({ s, idx })).filter(({ s }) => (which ? which.includes(s.k) : s.visible !== false))
   if (chosen.length < 2) throw new Error('Two scans at least, shown, to align.')
   const cloud = alignInput(jobDir, state)
@@ -79,7 +79,7 @@ export function alignAuto(jobDir, state, { which = null, log = () => {} } = {}) 
   log(`Aligning ${used.length} scans by their shape, on points ${v.toFixed(2)} mm apart`)
   const prepared = used.map(({ idx }) => prepareScan(pts[idx].P, pts[idx].n, v))
   const fixed = used.map((u, i) => (u.s.locked ? i : -1)).filter((i) => i >= 0)
-  const fits = fitAll(prepared, { fixed, log })
+  const fits = fitAll(prepared, { fixed, log, seed })
   const out = used.map(({ s }, i) => {
     const f = fits[i]
     const d = f.doubt

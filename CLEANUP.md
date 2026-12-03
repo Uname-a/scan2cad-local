@@ -99,7 +99,7 @@ what the review of 2 December found.
 | K55 A cloud as OBJ | built |  |
 | K56 Shipping it | checked | the version, installer and release are yours |
 | K57 The thin L turned over | built | a 1 mm sheet placed 1 mm off |
-| K58 Alignment steady whatever the sample | to do |  |
+| K58 Alignment steady whatever the sample | built | two or three samples, the fit they agree on |
 | K59 A part moved on its mat, said | built | the cap turned over: 5 % on the other, said |
 | K60 A grid only near the surface | to do |  |
 
@@ -109,8 +109,9 @@ what the review of 2 December found.
   points past reading, and the view's frame rate (K51); the dot finder on
   real scans (K52).
 - **Alignment:** a 1 mm sheet seen from both sides placed 1 mm off, its two
-  faces laid as one (K57); a pair's fit depends on the points sampled (K58);
-  a fit offered for a thin part is often far off (K57).
+  faces laid as one (K57); a fit offered for a thin part is often far off
+  (K57); the cup, nearly round, has its samples disagree under one seed of
+  four and is offered rather than placed (K58).
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
@@ -770,6 +771,16 @@ In three groups: what is wrong now, what is missing, what could be better.
     cup's turntable is what coarsens the others).
   - A fit made from two or three samples, and called doubtful where they
     disagree.
+  **Done (3 December).** Each pair is fitted from two samples, a third
+  where they land apart, and the fit two agree on is taken; where all three
+  land apart, the best is offered, not placed. The best-scored sample was
+  tried first and was wrong: the D-shaped plate's right fit reads 8 %
+  inside the other and scores below a wrong one. Over four seeds the plate
+  is now right each time (two of four before), the cap's offered fit 1.2 mm
+  off at worst (6 mm), Merge_05 and Merge_01 unchanged; the cup under one
+  seed offers its scans where it placed one. Aligning takes 30 to 60 % longer
+  ([measurements](docs/cleanup-measurements.md#k58)). The spacing for each
+  pair and the base taken out first are not tried.
 - **K59 · A part moved on its mat, said · Both · S · P2.** Markers place
   the mat, not the part: the cap and the D-shaped plate were turned over
   between scans, the markers matched at 0.06 mm, and 3 % of the cap lay on

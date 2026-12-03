@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { IDENTITY, MAX_INSIDE, applyTo, compose, fitAll, fitDots, intrusion, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
+import { IDENTITY, MAX_INSIDE, applyTo, compose, fitAll, fitDots, fitSteady, fitTwo, intrusion, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
 import { mergeMask } from '../src/cloud/merge.js'
 import { addStep, readState, saveList, setPoses, undo, useList, writeState } from '../src/cloud/clean.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
@@ -313,4 +313,17 @@ test('a part moved on its mat between scans: the markers fit, the part does not 
   const placed = p.scans.find((s) => !s.fixed)
   assert.ok(placed.placed && placed.matched >= 20, JSON.stringify(placed))
   assert.ok(placed.onOthers < MOVED_UNDER && placed.moved, JSON.stringify(placed))
+})
+
+test('a pair fitted from two samples at least, the fit they agree on taken (K58)', () => {
+  const { scans } = rawViews(PART, VIEWS.dirs.slice(0, 2), VIEWS.poses.slice(0, 2), { spacing: 0.6, seed: 9 })
+  const sh = scans.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const [a, b] = sh.map((c) => prepareScan(c.positions, c.count, v))
+  const f = fitSteady(a, b, { seed: 5 })
+  assert.ok(f && f.samples >= 2 && f.samples <= 3, `samples ${f?.samples}`)
+  assert.ok(!f.ambiguous && f.overlap > 0.3, `overlap ${f.overlap}`)
+  // The one taken is one of its samples, the same as the first where the first two agree.
+  const first = fitTwo(a, b, { seed: 5 })
+  if (f.samples === 2) assert.ok(Math.hypot(...[12, 13, 14].map((q) => f.T[q] - first.T[q])) < 2 * v)
 })

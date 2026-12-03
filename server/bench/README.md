@@ -141,7 +141,8 @@ node bench/revo.mjs --compare ../testdata/bench-results/revo-<a>.json ../testdat
   cleanup guesses them (K50).
 - **align**, in its own process: each merge's sources aligned by the app's
   own alignment, then each fitted closely onto Revo's merged cloud: how far
-  that moved it, and the share of it on the merge.
+  that moved it, and the share of it on the merge. `--seed n` moves the
+  seeds its samples are drawn with, to see how steady a fit is (K58).
 
 A scan is named by the start of its folder's name or a part of it. Results
 go to `testdata/bench-results/revo-*.json`. Each mesh takes a minute or two:

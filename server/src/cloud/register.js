@@ -968,6 +968,45 @@ function halfTurns(P, n, c = middleOf(P, n)) {
 /** A fit's worth: the share of a scan it lays on the other, less twenty times the share it passes inside it. */
 const scoreOf = (overlap, inside) => overlap - 20 * inside
 
+/** What a second and third sample are drawn with, added to the pair's seed (fitSteady). */
+const SAMPLES = [0, 7919, 15838]
+
+/**
+ * One scan fitted onto another from two or three samples (CLEANUP.md K58). fitTwo's distinctive points and its draws
+ * are a sample: on Revo's merges one seed found nothing in common on the D-shaped plate where the others fitted it
+ * 0.005 mm off, and the cap's offered fit came out 6 mm off with one and under 0.7 with the rest. Two are fitted; a
+ * third where those two land apart. The fit two samples agree on is taken, not the best scored: the plate's right fit
+ * passes 8 % inside the other (its rim seen rounded in one scan, sharp in the other) and scores below a wrong one 23 %
+ * in common, which three of ten samples found. Where all three land apart, the best scored is taken and called
+ * ambiguous, for the person to judge. Returns fitTwo's answer with samples (how many were fitted), or null where the
+ * samples agree on nothing fitted.
+ */
+export function fitSteady(src, dst, { seed = 1 } = {}) {
+  const S = src.vox
+  const v = src.v
+  const same = (a, b) => (!a && !b) || Boolean(a && b && apart(a.T, b.T, S.P, S.n) < 2 * v)
+  const score = (f) => (f ? scoreOf(f.overlap, f.inside) : -Infinity)
+  const better = (a, b) => (score(b) > score(a) || (score(b) === score(a) && b && a && b.rms < a.rms) ? b : a)
+  const runs = []
+  for (const add of SAMPLES) {
+    if (runs.length === 2 && same(runs[0], runs[1])) break
+    runs.push(fitTwo(src, dst, { seed: seed + add }))
+  }
+  let pick = null
+  for (let x = 0; x < runs.length && !pick; x++) {
+    for (let y = x + 1; y < runs.length; y++) {
+      if (same(runs[x], runs[y])) {
+        pick = { f: better(runs[x], runs[y]) }
+        break
+      }
+    }
+  }
+  const agreed = Boolean(pick)
+  if (!pick) pick = { f: runs.reduce(better) }
+  if (!pick.f) return null
+  return { ...pick.f, ambiguous: pick.f.ambiguous || !agreed, samples: runs.length }
+}
+
 // ---------------------------------------------------------------- several scans
 
 /** Points (and normals) of several scans, each posed: one cloud and its grid. */
@@ -1043,7 +1082,7 @@ const passes = (e) => !e.ambiguous && e.overlap >= MIN_OVERLAP && e.inside <= MA
  * that fit, made fine on the placed ones, for the person to look at and keep or not — { T, from, overlap, rms,
  * inside }; null otherwise.
  */
-export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
+export function fitAll(scans, { fixed = [], log = () => {}, seed = 1 } = {}) {
   const n = scans.length
   if (!fixed.length) {
     let big = 0
@@ -1056,7 +1095,7 @@ export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
     for (let j = i + 1; j < n; j++) {
       if (held.has(i) && held.has(j)) continue
       const t0 = Date.now()
-      const f = fitTwo(scans[i], scans[j], { seed: 1 + i * 64 + j })
+      const f = fitSteady(scans[i], scans[j], { seed: seed + i * 64 + j })
       // A fit that lays the two scans side by side, each mostly outside the other's extent, checked the other way
       // round (CLEANUP.md K57). A thin part turned over between scans (a plate with a wall at one end) can fit with
       // its wall on the other's and its plate pointing the other way, where neither scan has anything near to
@@ -1065,7 +1104,7 @@ export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
       // then (a turned part, a cup on Revo's merge), and two scans of one part seen from two sides each lie within
       // the other's extent; two halves of a long part do not, and are checked.
       const aside = f && passes(f) && !within(scans[i], f.T, scans[j]) && !within(scans[j], invert(f.T), scans[i])
-      const r = aside ? fitTwo(scans[j], scans[i], { seed: 1 + j * 64 + i }) : null
+      const r = aside ? fitSteady(scans[j], scans[i], { seed: seed + j * 64 + i }) : null
       const disagree = Boolean(r) && (!passes(r) || apart(invert(r.T), f.T, scans[i].vox.P, scans[i].vox.n) > 5 * scans[i].v)
       if (f) edges.push({ i, j, ...f, ambiguous: f.ambiguous || disagree })
       log(`Scans ${i + 1} and ${j + 1}: ${f ? `${Math.round(f.overlap * 100)} % in common at ${f.rms.toFixed(3)} mm${f.inside > MAX_INSIDE ? `, but ${Math.round(f.inside * 100)} % of one passes inside the other` : ''}${f.ambiguous ? ', but another fit is nearly as good' : ''}${disagree ? ', but fitted the other way round it lands elsewhere' : ''}` : 'nothing in common found'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)

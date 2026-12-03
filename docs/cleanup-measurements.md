@@ -947,6 +947,31 @@ across are as with Revo's normals. Guessing them costs 3 to 18 s of the
 whole. The worst point moved by 0.08 mm on Merge_05 (0.67 to 0.75 mm), the
 only figure that moved by more than the run-to-run noise.
 
+<a id="k58"></a>
+
+## K58 · Alignment steady whatever the sample
+
+**Done (3 December).** `bench/revo.mjs align --seed n` moves the seeds the
+fit draws its sample with. The five merges under seeds 1, 1001, 2001 and
+3001, each scan's distance from Revo's merge (o: offered, not placed):
+
+| Merge | Before | One sample, best scored | Two or three, agreed |
+|---|---|---|---|
+| Merge_05 | 0.032 each | 0.032 each | 0.032 each |
+| Merge_01 | 0.61 each | 0.61 each | 0.61 each |
+| Merge_02, plate | o 0.005; nothing; o 0.005; o 0.40 (25 % on it) | the same | o 0.005 each |
+| Merge_04, cap | o 0.28; o 0.66; o 0.31; o 6.0 | o 0.28; o 0.66; o 1.23; o 0.28 | o 0.28; o 0.66; o 1.23; o 0.28 |
+| Merge_03, cup, scan 2 | 0.13; 0.11; 0.10; 0.12 | the same | 0.13; 0.10; 0.10; o 0.12 |
+
+Ten samples of the plate's pair alone: six found the right fit (91 % in
+common, 8 % inside the other, as its rim is seen differently), three a
+wrong one (23 % in common, 0.2 % inside) that scores higher, one nothing.
+So the best scored is not taken: the fit two samples agree on (within two
+spacings) is. Under seed 3001 the cup's three samples land apart; its scan
+2 is offered where it was placed, and its scan 1, offered before, is left
+with too little in common with the scan held still. Aligning took 7 s a
+merge for 5 before.
+
 <a id="k59"></a>
 
 ## K59 · A part moved on its mat

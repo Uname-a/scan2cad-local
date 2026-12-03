@@ -5,7 +5,7 @@
 //
 //   node bench/revo.mjs mesh [--port 8470] [--token <api token>] [--preset standard]
 //                            [--quality quick,fine] [--method closed,open] [--label <name>] [--no-normals] [scan ...]
-//   node bench/revo.mjs align [--label <name>] [merge ...]
+//   node bench/revo.mjs align [--label <name>] [--seed 1] [merge ...]
 //   node bench/revo.mjs --compare <results.json> <results.json> ...
 //
 // mesh: through a running app, as the page works. Each scan is a cleanup job
@@ -42,7 +42,7 @@ const DONE = new Set(['done', 'failed', 'cancelled'])
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function args(argv) {
-  const o = { what: null, port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, preset: 'standard', quality: ['quick'], method: ['closed'], label: null, timeout: 20, names: [], compare: null, normals: true }
+  const o = { what: null, port: 8470, token: process.env.SCANLOCAL_API_TOKEN ?? null, preset: 'standard', quality: ['quick'], method: ['closed'], label: null, seed: 1, timeout: 20, names: [], compare: null, normals: true }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--compare') {
@@ -57,7 +57,7 @@ function args(argv) {
       const v = argv[++i]
       if (v === undefined) throw new Error(`${a} needs a value`)
       if (a === '--quality' || a === '--method') o[a.slice(2)] = v.split(',')
-      else if (a === '--port' || a === '--timeout') o[a.slice(2)] = Number(v)
+      else if (a === '--port' || a === '--timeout' || a === '--seed') o[a.slice(2)] = Number(v)
       else if (['--token', '--preset', '--label'].includes(a)) o[a.slice(2)] = v
       else throw new Error(`Not known: ${a}`)
     } else if (!o.what) o.what = a
@@ -203,7 +203,7 @@ async function alignBench(o) {
     }
     return { mean: +(sum / n).toFixed(3), max: +mx.toFixed(3) }
   }
-  const run = { what: 'align', label: o.label, started: new Date().toISOString(), merges: [] }
+  const run = { what: 'align', label: o.label, seed: o.seed, started: new Date().toISOString(), merges: [] }
   const file = resultFile('align', o.label)
   const merges = fs.readdirSync(REVO).filter((d) => /Merge_/.test(d) && (!o.names.length || o.names.some((p) => d.startsWith(p) || d.includes(p))))
   for (const md of merges) {
@@ -218,7 +218,7 @@ async function alignBench(o) {
       const t0 = Date.now()
       let res
       try {
-        res = alignAuto(dir, state, { log: () => {} })
+        res = alignAuto(dir, state, { log: () => {}, seed: o.seed })
       } catch (e) {
         res = { error: e.message, scans: [] }
       }

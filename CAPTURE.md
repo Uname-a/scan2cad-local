@@ -31,7 +31,8 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-108).
      reads only your own files.
   2. **Own fusion.** The app builds the cloud itself from the frames Revo
      Scan saved: any point distance, bad frames dropped, a reading of how
-     sure each point is. Only if the frames file turns out readable.
+     sure each point is. The frames file was found readable on 2 December
+     (Y6).
   3. **Direct.** The app drives the scanner: connect, preview, laser modes,
      markers, live cloud, turntable. The largest thing this app has taken
      on. Revopoint's own version of it is some forty libraries.
@@ -209,7 +210,7 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 | USB, Host, Client | All three, at once | All three | Each built here |
 | The turntable | Revo Scan drives it; or this app does, while Revo Scan scans (Y101, Y102) | As the bridge | This app (Y101, Y33) |
 | Graphics card | Not needed | Speeds the fusion | Needed for the full 90 frames a second |
-| Depends on | Nothing | Phase 0 (Y6) | Phase 0, decision 2 |
+| Depends on | Nothing | Y6, done: the file is readable | Phase 0, decision 2 |
 | Size | About two weeks | About a month, if the file is readable | Months; see phase 3 |
 | Can it break | A Revo Scan update can move a file | An update can change the frames file | A firmware update can change the device |
 | Windows, Linux | Windows (Revo Scan has no Linux) | Windows; frames copied over, anywhere | Both |
@@ -543,11 +544,20 @@ a last one.
   and global markers) with the project folder watched: when the frames file
   grows, when `.revox` changes, when a fused cloud lands. The bridge is
   built on this.
-- **Y6 · The frames file · Engineer · M · P1 · allowed by decision 1.** On
-  copies: what each table holds per frame and how large (a picture, laser
-  points, a pose), whether the poses and calibration can be read as plain
-  numbers, and whether the points of one frame placed by its pose land on
-  Revo Scan's fused cloud. That last test is route 2's go or no-go.
+- **Y6 · The frames file · Engineer · M · P1 · done 2 December.** On copies:
+  what each table holds per frame and how large (a picture, laser points, a
+  pose), whether the poses and calibration can be read as plain numbers, and
+  whether the points of one frame placed by its pose land on Revo Scan's fused
+  cloud. That last test is route 2's go or no-go.
+  - **Found** (`docs/capture-frames-file.md`, the probe
+    `scripts/capture-frames-probe.mjs`): plain SQLite under another name;
+    poses as plain doubles, the camera model as plain floats. Laser frames are
+    kept as points already worked out, full-field frames as depth; no camera
+    pictures are kept. Frames placed by their poses land on Revo Scan's cloud
+    a median 0.03 mm (laser) and 0.05 mm (full-size depth) from its surface.
+    **Route 2 is a go** for those. Depth kept at half size does not agree
+    frame with frame on its stored poses (0.18 to 0.47 mm), so that mode needs
+    our own placing first.
 - **Y7 · The three connections seen · Engineer · M · P1.** Cable, Host and
   Client in turn: how the PC finds the scanner (its address, how it
   announces itself), what the system's network tables show, how the mode
@@ -605,16 +615,17 @@ a last one.
   version, the oldest card and driver allowed, what must be shipped, the
   language the helper is written in (Rust or C++; both are on this
   computer), and whether 90 frames a second is in reach.
-- **Y106 · The heart tried early · Engineer · L · P1 · by decision 1.**
-  Y29, matching the laser lines between the two cameras, is the least certain
-  item in the plan, and without this Y10 would be written with it untried. So
-  before Y10, as a trial to be thrown away: the two cameras' pictures of a
-  handful of frames (from the frames file if Y6 finds pictures in it, else
-  from Y4), with the scanner's calibration from the project's `param` files;
-  the lines found, matched and measured for single frames; and the points laid
-  over what Revo Scan made of the same frames. It need be neither fast nor
-  tidy. If no pictures can be had without driving the scanner, Y10 says so,
-  and the trial becomes route 3's first step, with a stop after it.
+- **Y106 · The heart tried early · Engineer · L · P1 · by decision 1 · needs
+  the scanner.** Y29, matching the laser lines between the two cameras, is the
+  least certain item in the plan, and without this Y10 would be written with
+  it untried. So before Y10, as a trial to be thrown away: the two cameras'
+  pictures of a handful of frames, with the scanner's calibration from the
+  project's `param` files; the lines found, matched and measured for single
+  frames; and the points laid over what Revo Scan made of the same scene. It
+  need be neither fast nor tidy. Y6 found no pictures in the frames file, so
+  they come from Y4, with the scanner plugged in. If none can be had without
+  driving the scanner, Y10 says so, and the trial becomes route 3's first
+  step, with a stop after it.
 - **Y10 · Go or no-go · Both · S · P1.** One page: what the scanner gives,
   what the card manages, how the early trial of the line matching went (Y106),
   what the lawyer said if the answer has come, what routes 2 and 3 would cost
@@ -773,7 +784,8 @@ the exception: they drive the turntable, not the scanner, and wait on Y100.
 
 ### Phase 2 · Own fusion from Revo Scan's frames
 
-Only if Y6 says the file is readable. Decision 1 allows it.
+Y6 found the file readable on 2 December, and decision 1 allows it.
+What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
 
 - **Y18 · The frames reader · Engineer · M · P1.** Frames, poses, markers
   and calibration out of a project, from a copy or a read-only snapshot, in
@@ -786,10 +798,14 @@ Only if Y6 says the file is readable. Decision 1 allows it.
   the cameras to the same program. It is built by a script on Windows and
   Linux and pinned by its hash, as llama-server is, and what it adds to the
   installer's size is stated.
-- **Y19 · Fusion at any point distance · Both · L · P1.** The frames placed
-  by their poses and fused on the card at the distance asked, 0.05 mm
-  upward, into the cleanup's cloud. Each point keeps how many frames saw
-  it, from what angle, and how far they disagreed.
+- **Y19 · Fusion at any point distance · Both · L · P1.** The frames placed by
+  their poses and fused on the card at the distance asked, 0.05 mm upward,
+  into the cleanup's cloud. Each point keeps how many frames saw it, from what
+  angle, and how far they disagreed. Laser frames come as points, full-field
+  frames as depth (Y6). For the half-size depth mode, whose stored poses
+  disagree by tenths of a millimetre, the frames are first placed on each
+  other (Y63, Y64), and the result is held to Revo Scan's cloud of the same
+  frames.
 - **Y20 · Sureness shown and used · Both · M · P1.** The cloud coloured by
   that disagreement; the scan check and the inspection report say where the
   scan itself is unsure, in mm, instead of treating every point alike. The
@@ -801,12 +817,13 @@ Only if Y6 says the file is readable. Decision 1 allows it.
 - **Y22 · The poses checked · Engineer · L · P3.** The marker positions
   solved again over all frames and compared with Revo Scan's own: how far
   the two differ is a reading of the scan's trustworthiness.
-- **Y71 · Revo Scan's scans mended · Both · L · P1.** The mending pass
-  (Y63) run on a Revo Scan project's frames: those placed wrongly, the
-  doubled layers and shifted copies users report, are found, placed again
-  or left out, and the scan fused again. Each change is a step that can
-  be undone. The first use of the tracking work, on real scans, before
-  the app drives anything.
+- **Y71 · Revo Scan's scans mended · Both · L · P1.** The mending pass (Y63)
+  run on a Revo Scan project's frames: those placed wrongly, the doubled
+  layers and shifted copies users report, are found, placed again or left out,
+  and the scan fused again. Each change is a step that can be undone. The
+  first use of the tracking work, on real scans, before the app drives
+  anything. The first case is in hand: in a laser scan read for Y6, 21 of 714
+  frames land on nothing Revo Scan kept.
 
 ### Phase 3 · Driving the scanner
 
@@ -1401,7 +1418,7 @@ happens.
 
 | What | Where it would show | What then |
 |---|---|---|
-| The frames file cannot be read | Y6 | Route 2 is dropped and the bridge stands. Route 3 records its own test scans, and keeps Revo Scan's clouds, not its frames, as its yardstick |
+| The frames file cannot be read (it can: Y6, 2 December), or a Revo Scan update changes it | Y6, Y17 | Route 2 is dropped and the bridge stands. Route 3 records its own test scans, and keeps Revo Scan's clouds, not its frames, as its yardstick |
 | The scanner wants an answer only Revopoint's program can give | Y25 | Route 3 stops; nothing is forged. The bridge and route 2 stand |
 | A Revo Scan update changes what it writes, or locks it | Y17, on the first scan after the update | The app says so and reads nothing by guess. The reader is brought up to the new version if that is still plainly readable. You keep the installer of the last version known to work |
 | A firmware update changes how the scanner talks | On connecting (Y23, Y40) | The app names the firmware it knows and falls back to the bridge. It never writes firmware, forward or back |

@@ -98,7 +98,7 @@ what the review of 2 December found.
 | K54 A page to pick pairs for mesh pieces | to do |  |
 | K55 A cloud as OBJ | to do |  |
 | K56 Shipping it | to do |  |
-| K57 The thin L turned over | to do |  |
+| K57 The thin L turned over | built | a 1 mm sheet placed 1 mm off |
 | K58 Alignment steady whatever the sample | to do |  |
 | K59 A part moved on its mat, said | to do |  |
 | K60 A grid only near the surface | to do |  |
@@ -109,9 +109,10 @@ what the review of 2 December found.
 - **Not measured:** sizes on a real part of known size (K47); clouds without
   normals (K50); 20 million points past reading, and the view's frame rate
   (K51); the dot finder on real scans (K52).
-- **Alignment:** a thin L turned over placed 135 mm off, not refused (K57);
-  a pair's fit depends on the points sampled (K58); a part moved on its mat
-  placed wrong by its markers (K59).
+- **Alignment:** a 1 mm sheet seen from both sides placed 1 mm off, its two
+  faces laid as one (K57); a pair's fit depends on the points sampled (K58);
+  a part moved on its mat placed wrong by its markers (K59); a fit offered
+  for a thin part is often far off (K57).
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the guessed surface marked on the mesh (K48), colour on the
@@ -695,6 +696,15 @@ In three groups: what is wrong now, what is missing, what could be better.
   without a doubt said; every other is refused or offered. Either placed
   right, or refused: a fit whose two scans face the same way over most of
   what they share, on a thin part, is the turned-over one.
+  **Built (2 December).** A fit that lays the two scans side by side, each
+  mostly outside the other's extent, is fitted the other way round as well,
+  and doubted where that way doubts it or lands elsewhere. Of 16 tries of
+  the thin L at three poses, none is placed wrong now (2 were, 135 mm off);
+  one is placed, 0.03 mm off. The five Revo merges place exactly as before.
+  Found on the way: a 1 mm sheet seen from both sides is placed 1 mm off, its
+  two faces laid as one; and the fit offered for a thin L refused is often
+  40 to 135 mm off. Test in align.test.js.
+  [Figures](docs/cleanup-measurements.md#k57).
 - **K58 · Alignment steady whatever the sample · Both · M · P2.** One pair
   fitted 62 % in common with one sample of points and 7 % with another. The
   spacing comes from the largest scan; from the smallest, the median and

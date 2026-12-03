@@ -987,6 +987,55 @@ function joined(list, gate, which = 'dense') {
 }
 
 /**
+ * Whether scan a, placed by T in b's frame, lies mostly (80 %) within b's extent: b's box along its own axes, grown by
+ * a tenth of its size each way (fitAll, K57).
+ */
+function within(a, T, b) {
+  const B = b.vox
+  const c = middleOf(B.P, B.n)
+  const cov = [0, 0, 0, 0, 0, 0]
+  for (let i = 0; i < B.n; i++) {
+    const x = B.P[3 * i] - c[0]
+    const y = B.P[3 * i + 1] - c[1]
+    const z = B.P[3 * i + 2] - c[2]
+    cov[0] += x * x
+    cov[1] += x * y
+    cov[2] += x * z
+    cov[3] += y * y
+    cov[4] += y * z
+    cov[5] += z * z
+  }
+  const axes = eigen3(cov.map((x) => x / B.n)).vectors
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  const along = (x, y, z, k) => (x - c[0]) * axes[k][0] + (y - c[1]) * axes[k][1] + (z - c[2]) * axes[k][2]
+  for (let i = 0; i < B.n; i++) {
+    for (let k = 0; k < 3; k++) {
+      const t = along(B.P[3 * i], B.P[3 * i + 1], B.P[3 * i + 2], k)
+      lo[k] = Math.min(lo[k], t)
+      hi[k] = Math.max(hi[k], t)
+    }
+  }
+  const grow = 0.1 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])
+  const A = a.vox
+  const step = Math.max(1, Math.floor(A.n / 2000))
+  let inside = 0
+  let seen = 0
+  for (let i = 0; i < A.n; i += step) {
+    seen++
+    const p = applyTo(T, A.P[3 * i], A.P[3 * i + 1], A.P[3 * i + 2])
+    if ([0, 1, 2].every((k) => {
+      const t = along(p[0], p[1], p[2], k)
+      return t >= lo[k] - grow && t <= hi[k] + grow
+    })) inside++
+  }
+  return inside >= 0.8 * seen
+}
+
+/** A pair's fit good enough to place a scan by: not doubtful, enough in common, passing through the other no more. */
+const passes = (e) => !e.ambiguous && e.overlap >= MIN_OVERLAP && e.inside <= MAX_INSIDE
+
+/**
  * Several scans fitted together (K25). scans: as prepareScan made them, each in the frame it stands in now; fixed:
  * the indices held still (the largest where none). Returns one entry a scan: { T (the move from where it stands),
  * placed, fixed, from (the index it was first placed on), overlap (its share on the others), rms, ambiguous, why,
@@ -1008,8 +1057,18 @@ export function fitAll(scans, { fixed = [], log = () => {} } = {}) {
       if (held.has(i) && held.has(j)) continue
       const t0 = Date.now()
       const f = fitTwo(scans[i], scans[j], { seed: 1 + i * 64 + j })
-      if (f) edges.push({ i, j, ...f })
-      log(`Scans ${i + 1} and ${j + 1}: ${f ? `${Math.round(f.overlap * 100)} % in common at ${f.rms.toFixed(3)} mm${f.inside > MAX_INSIDE ? `, but ${Math.round(f.inside * 100)} % of one passes inside the other` : ''}${f.ambiguous ? ', but another fit is nearly as good' : ''}` : 'nothing in common found'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+      // A fit that lays the two scans side by side, each mostly outside the other's extent, checked the other way
+      // round (CLEANUP.md K57). A thin part turned over between scans (a plate with a wall at one end) can fit with
+      // its wall on the other's and its plate pointing the other way, where neither scan has anything near to
+      // contradict it: 135 mm off, and passed. Fitted the other way round, that fit is doubted or lands elsewhere:
+      // it is then doubted here too. Not every fit is checked so: the other way's search fails on right fits now and
+      // then (a turned part, a cup on Revo's merge), and two scans of one part seen from two sides each lie within
+      // the other's extent; two halves of a long part do not, and are checked.
+      const aside = f && passes(f) && !within(scans[i], f.T, scans[j]) && !within(scans[j], invert(f.T), scans[i])
+      const r = aside ? fitTwo(scans[j], scans[i], { seed: 1 + j * 64 + i }) : null
+      const disagree = Boolean(r) && (!passes(r) || apart(invert(r.T), f.T, scans[i].vox.P, scans[i].vox.n) > 5 * scans[i].v)
+      if (f) edges.push({ i, j, ...f, ambiguous: f.ambiguous || disagree })
+      log(`Scans ${i + 1} and ${j + 1}: ${f ? `${Math.round(f.overlap * 100)} % in common at ${f.rms.toFixed(3)} mm${f.inside > MAX_INSIDE ? `, but ${Math.round(f.inside * 100)} % of one passes inside the other` : ''}${f.ambiguous ? ', but another fit is nearly as good' : ''}${disagree ? ', but fitted the other way round it lands elsewhere' : ''}` : 'nothing in common found'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
     }
   }
   // From those held still, along the pairs that share most: each scan placed once, on one already placed.

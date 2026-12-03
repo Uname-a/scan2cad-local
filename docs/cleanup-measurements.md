@@ -1011,3 +1011,37 @@ it; fc8168ec's cloud is now cleaned to 92,175 points.
   points and modelled the 65 mm shell alone; before, the scan it opened
   was the whole 176 mm ring of blocks and mat.
 
+<a id="k57"></a>
+
+## K57 · The thin L turned over
+
+**Built (2 December).** The thin L of the alignment tests (a 70 × 30 mm plate
+2.5 mm thick, a 6 mm wall 15 mm high at one end) scanned top and bottom,
+turned over between the scans, eight seeds at the tests' pose:
+
+- **Before:** six refused for passing through the other (their offered fits
+  2.5 to 79 mm off); seeds 7 and 8 placed 134.8 mm off. The wall lay on the
+  other scan's wall and the plate pointed the other way, 39 % in common,
+  1.6 % passing inside: neither scan had anything near the other's plate to
+  contradict it.
+- **What tells it:** fitted the other way round (scan 1 onto scan 0 where
+  the app fits 0 onto 1), seed 7's best fit passes through the other, seed
+  8's lands 70 mm away. Normals back to back did not tell it: the wrong fit
+  has none, and a 1 mm sheet's true pose has 58 %.
+- **The cost of checking every fit so:** the other way's search fails on
+  right fits too. On the tests' turned part, 3 of 8 seeds disagreed with a
+  right fit; checking every fit refused the turned-and-askew test scene and
+  Merge_03's third scan, both right. So only a fit laying the scans side by
+  side (each under 80 % within the other's box along its own axes, grown a
+  tenth) is checked: two scans of one part from two sides each lie within
+  the other's extent.
+- **After:** the eight seeds all refused; at two more poses (170°, −15°,
+  10° and 185°, 30°, 120°, four seeds each) one placed 0.03 mm off, the rest
+  refused. The five Revo merges place exactly as before (`bench/revo.mjs
+  align`, runs before-k57 and after-k57b). The alignment tests pass.
+- **Seen on the way:** an L whose plate is 1 mm thick, seen from both sides,
+  is placed 1.0 mm off on every seed: its two faces, closer than the fit's
+  gate, are laid as one. And the fit offered for a refused thin L is mostly
+  wrong (40, 75, 79 and 135 mm off): it is offered as not placed for
+  certain, but it is not a good guess.
+

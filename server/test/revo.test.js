@@ -245,7 +245,7 @@ test('the add-on: off by default, nothing shown or taken; on, scans taken with t
   const state = (await call('GET', '/api/state')).body
   assert.equal(state.scanners[0].enabled, false)
   assert.deepEqual(state.settings.addons, { revopoint: false })
-  assert.deepEqual(state.settings.scanners, { revopoint: { watch: true, folder: '' } })
+  assert.deepEqual(state.settings.scanners, { revopoint: { watch: true, folder: '', go: 'offer' } })
   assert.equal((await call('GET', '/api/scanners/revopoint/preview/20261203120000')).status, 403)
   r = await call('POST', '/api/scanners/revopoint/take', { project: '20261203120000', rel: 'pointclouds/f.ply', purpose: 'clean' })
   assert.equal(r.status, 403)
@@ -341,6 +341,13 @@ test('the add-on: off by default, nothing shown or taken; on, scans taken with t
   r = await call('GET', '/api/scanners')
   assert.deepEqual([r.body.addons[0].enabled, r.body.addons[0].watching], [false, false])
 
+  // "Scan with …"'s choice: one of its words, else its default, as every such setting.
+  assert.equal((await call('POST', '/api/settings', { scanners: { revopoint: { go: 'always' } } })).status, 200)
+  assert.equal((await call('GET', '/api/state')).body.settings.scanners.revopoint.go, 'always')
+  await call('POST', '/api/settings', { scanners: { revopoint: { go: 'whenever' } } })
+  assert.equal((await call('GET', '/api/state')).body.settings.scanners.revopoint.go, 'offer')
+  r = await call('GET', '/api/scanners')
+  assert.equal(r.body.addons[0].waiting, null)
   assert.deepEqual(snapshot(dir), before, 'the project as it was')
   assert.ok(fs.existsSync(other))
 })
@@ -491,4 +498,139 @@ test('a second brand served by the same core, with none of the first one\'s code
 
   assert.deepEqual(snapshot(dir), before, "Acme's project as it was")
   assert.deepEqual(said, [], 'nothing landed while watched')
+})
+
+test("a maker's program found where its installer registered it, else its own folder; only on Windows", async () => {
+  const { findProgram, isRunning, readReg, registeredFolders } = await import('../src/capture/program.js')
+  const listing = [
+    'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{A}',
+    '    DisplayName    REG_SZ    Revo Scan 6',
+    '',
+    'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{B}',
+    '    DisplayName    REG_SZ    Revo Scan 60 Pro',
+    '',
+    'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{C}',
+    '    DisplayName    REG_SZ    Something Else',
+    '',
+    'End of search: 3 match(es) found.',
+  ].join('\r\n')
+  assert.deepEqual(readReg(listing)['HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{C}'], { DisplayName: 'Something Else' })
+  const asked = []
+  const run = async (cmd, args) => {
+    asked.push(args.join(' '))
+    if (args.includes('/s')) return args[1].startsWith('HKLM\\SOFTWARE\\Microsoft') ? listing : ''
+    return args[1].endsWith('{A}') ? `\r\n${args[1].replace('HKLM', 'HKEY_LOCAL_MACHINE')}\r\n    InstallLocation    REG_SZ    D:\\Apps\\Revo Scan 6\\\r\n` : ''
+  }
+  const program = revopoint.program
+  // The {A} key as reg prints it, with its root spelled out.
+  const run2 = async (cmd, args) => (args.includes('/s') ? run(cmd, args) : run(cmd, [args[0], args[1].replace('HKEY_LOCAL_MACHINE', 'HKLM'), ...args.slice(2)]))
+  assert.deepEqual(await registeredFolders(program.registered, { run: run2 }), ['D:\\Apps\\Revo Scan 6'])
+  assert.ok(asked.every((a) => a.startsWith('query ')), 'only read')
+
+  const env = { ProgramFiles: 'C:\\Program Files' }
+  const at = (...files) => (f) => files.includes(f)
+  assert.deepEqual(await findProgram(program, { platform: 'win32', env, run: run2, exists: at('D:\\Apps\\Revo Scan 6\\RevoScan6.exe') }), { exe: 'D:\\Apps\\Revo Scan 6\\RevoScan6.exe', dir: 'D:\\Apps\\Revo Scan 6' })
+  assert.deepEqual(await findProgram(program, { platform: 'win32', env, run: async () => '', exists: at('C:\\Program Files\\Revo Scan 6\\RevoScan6.exe') }), { exe: 'C:\\Program Files\\Revo Scan 6\\RevoScan6.exe', dir: 'C:\\Program Files\\Revo Scan 6' })
+  assert.equal(await findProgram(program, { platform: 'win32', env, run: async () => '', exists: () => false }), null)
+  assert.equal(await findProgram(program, { platform: 'linux', env, run: async () => listing, exists: () => true }), null, 'Revo Scan has no Linux build')
+
+  assert.equal(await isRunning('RevoScan6.exe', { platform: 'win32', run: async () => '"RevoScan6.exe","4242","Console","1","300,000 K"\r\n' }), true)
+  assert.equal(await isRunning('RevoScan6.exe', { platform: 'win32', run: async () => 'INFO: No tasks are running which match the specified criteria.\r\n' }), false)
+  assert.throws(() => checkBrand({ ...revopoint, id: 'acme', program: { name: 'X', file: '../x.bat', registered: /x/, folders: () => [] } }), /program needs/)
+})
+
+test('"Scan with …": the program started once, its next scan of the kind wanted brought forward, or taken straight in', async () => {
+  const folder = tempDir('s2c-acme-scan-')
+  const dir = path.join(folder, 'part-2')
+  fs.mkdirSync(dir)
+  fs.writeFileSync(path.join(dir, 'cloud.ply'), ply(4))
+  fs.writeFileSync(path.join(dir, 'mesh.ply'), ply(3))
+  fs.writeFileSync(path.join(dir, 'acme.json'), JSON.stringify({ name: 'Clip', version: 2, scans: [{ kind: 'cloud', name: 'Fused', file: 'cloud.ply', points: 4, spacing: 0.1 }, { kind: 'mesh', name: 'Mesh', file: 'mesh.ply', spacing: 0.2 }] }))
+  const brand = checkBrand({ ...acme, program: { name: 'Acme Studio 2', file: 'AcmeStudio.exe', registered: /^Acme Studio 2\b/, folders: () => [] } })
+
+  let data = { addons: { acme: true }, scanners: { acme: { watch: true, folder: '', go: 'offer' } }, calibration: { list: [] }, cleaning: {} }
+  const settings = { get: () => data, update: (p) => (data = { ...data, ...p }) }
+  const jobsDir = tempDir('s2c-acme-scan-jobs-')
+  const made = []
+  const jobs = {
+    dirOf: (id) => path.join(jobsDir, id),
+    inputPath: (id, as) => (fs.mkdirSync(path.join(jobsDir, id, 'input'), { recursive: true }), path.join(jobsDir, id, 'input', as)),
+    remove: () => {},
+    start: (id) => ({ ...made.find((j) => j.id === id), status: 'queued' }),
+    summary: (j) => ({ id: j.id, name: j.name, purpose: j.purpose, status: j.status }),
+  }
+  const makeJob = (body, extra) => {
+    const job = { id: `job-${made.length + 1}`, name: body.name, purpose: body.purpose, source: extra.source }
+    made.push(job)
+    return job
+  }
+  const said = []
+  let installed = null
+  let running = false
+  const opened = []
+  const program = { find: async () => installed, running: async () => running, open: (p) => opened.push(p.exe) }
+  const bridge = makeScannerBridge({ settings, jobs, makeJob, broadcast: (m) => said.push(m), brands: [brand], folders: { acme: folder }, intervalMs: 60_000, program })
+  after(() => bridge.stop())
+  bridge.apply()
+  const watch = bridge.watches.get('acme')
+  watch.look()
+  const scan = (rel) => watch.find('part-2', rel)
+  const landed = async (rel) => {
+    const f = scan(rel)
+    await bridge.landed(brand, f.project, f.scan)
+    return said.at(-1)
+  }
+
+  // Not installed: said plainly, nothing started.
+  await assert.rejects(bridge.scan('acme', { details: { purpose: 'cad' } }), (e) => e.status === 404 && /Acme Studio 2 is not installed/.test(e.message))
+  assert.equal(bridge.status()[0].program.found, false)
+
+  // Installed: started once, the waiting told to the window.
+  installed = { exe: 'C:\\Acme\\AcmeStudio.exe', dir: 'C:\\Acme' }
+  let r = await bridge.scan('acme', { details: { purpose: 'cad' } })
+  assert.equal(r.opened, true)
+  assert.deepEqual(opened, ['C:\\Acme\\AcmeStudio.exe'])
+  assert.deepEqual(r.waiting && [r.waiting.purpose, r.waiting.go], ['cad', false])
+  assert.equal(said.at(-1).type, 'scanner-waiting')
+  assert.equal(bridge.status()[0].program.found, true)
+
+  // To model: the cloud fused first is only listed; the mesh made after is the one waited for, brought forward.
+  assert.equal((await landed('cloud.ply')).wanted, undefined)
+  assert.ok(bridge.status()[0].waiting, 'still waiting for the mesh')
+  let m = await landed('mesh.ply')
+  assert.deepEqual([m.type, m.wanted, m.job, m.scan.kind], ['scan-landed', true, undefined, 'mesh'])
+  assert.equal(bridge.status()[0].waiting, null, 'one scan a press')
+  assert.equal((await landed('mesh.ply')).wanted, undefined, 'not waited for any more')
+
+  // Set to "always", the program already open: not started again; to clean, the next scan of any kind taken straight in.
+  data = { ...data, scanners: { acme: { watch: true, folder: '', go: 'always' } } }
+  running = true
+  r = await bridge.scan('acme', { details: { purpose: 'clean', name: 'ignored' } })
+  assert.equal(r.opened, false)
+  assert.equal(opened.length, 1)
+  assert.equal(r.waiting.go, true)
+  m = await landed('cloud.ply')
+  assert.equal(m.wanted, true)
+  assert.deepEqual([m.job.name, m.job.purpose, m.job.status], ['Clip · Fused', 'clean', 'queued'])
+  assert.deepEqual(fs.readdirSync(path.join(jobsDir, m.job.id, 'input')), ['cloud.ply'])
+
+  // To check against a part: only brought forward, since its STEP is picked in the window.
+  await bridge.scan('acme', { details: { purpose: 'inspect' } })
+  assert.equal(bridge.status()[0].waiting.go, false)
+  m = await landed('mesh.ply')
+  assert.deepEqual([m.wanted, m.job], [true, undefined])
+  assert.equal(made.length, 1)
+
+  // Stopped by hand; refused while the projects are not watched, or the add-on is off.
+  const send = (res, status, body) => Object.assign(res, { status, body })
+  await bridge.scan('acme', {})
+  const res = {}
+  await bridge.route({ method: 'POST' }, res, new URL('http://x/api/scanners/acme/scan/stop'), { send })
+  assert.deepEqual([res.status, bridge.status()[0].waiting], [200, null])
+  data = { ...data, scanners: { acme: { watch: false, folder: '', go: 'always' } } }
+  bridge.apply()
+  await assert.rejects(bridge.scan('acme', {}), (e) => e.status === 409 && /Show Acme Studio's new scans/.test(e.message))
+  data = { ...data, addons: { acme: false } }
+  await assert.rejects(bridge.scan('acme', {}), (e) => e.status === 403)
+  assert.equal(opened.length, 1, 'started once in all')
 })

@@ -2421,5 +2421,18 @@
   "line type {n}": "tipo de línea {n}",
   "full-field": "campo completo",
   "full-field, depth at half size": "campo completo, profundidad a media resolución",
-  "From your scanners": "De sus escáneres"
+  "From your scanners": "De sus escáneres",
+  "After “Scan with {software}”, beside the drop: to clean, the next scan fused; to model, the next mesh. Taken straight in, it goes as chosen under “What is it for?” when you pressed the button; to check against a part it is only shown, since the STEP is picked first.": "Tras «Escanear con {software}», junto a la zona de arrastre: para limpiar, el siguiente escaneo fusionado; para modelar, la siguiente malla. Tomado directamente, sigue lo elegido en «¿Para qué es?» al pulsar el botón; para comprobar contra una pieza solo se muestra, ya que primero se elige el STEP.",
+  "Bring the app forward and show it": "Traer la app al frente y mostrarlo",
+  "Bring the app forward and take it straight in": "Traer la app al frente y tomarlo directamente",
+  "Scan with {software}": "Escanear con {software}",
+  "Stop waiting": "Dejar de esperar",
+  "Taken from {software}: {name}": "Tomado de {software}: {name}",
+  "The scan from {software} could not be taken: {error}": "No se pudo tomar el escaneo de {software}: {error}",
+  "Waiting for {software}: the next mesh made there comes up here.": "Esperando a {software}: la siguiente malla que se cree allí aparece aquí.",
+  "Waiting for {software}: the next mesh made there is taken straight in to model.": "Esperando a {software}: la siguiente malla que se cree allí se toma directamente para modelar.",
+  "Waiting for {software}: the next scan fused there comes up here.": "Esperando a {software}: el siguiente escaneo que se fusione allí aparece aquí.",
+  "Waiting for {software}: the next scan fused there is taken straight in to clean.": "Esperando a {software}: el siguiente escaneo que se fusione allí se toma directamente para limpiar.",
+  "When the scan you are waiting for is ready": "Cuando el escaneo que espera esté listo",
+  "{software} is already open: scan there, and the scan comes here.": "{software} ya está abierto: escanee allí y el escaneo llegará aquí."
 }

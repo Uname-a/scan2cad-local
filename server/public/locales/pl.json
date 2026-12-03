@@ -2461,5 +2461,18 @@
   "line type {n}": "typ linii {n}",
   "full-field": "pełne pole",
   "full-field, depth at half size": "pełne pole, głębia w połowie rozdzielczości",
-  "From your scanners": "Z Twoich skanerów"
+  "From your scanners": "Z Twoich skanerów",
+  "After “Scan with {software}”, beside the drop: to clean, the next scan fused; to model, the next mesh. Taken straight in, it goes as chosen under “What is it for?” when you pressed the button; to check against a part it is only shown, since the STEP is picked first.": "Po „Skanuj w {software}”, obok pola upuszczania: do oczyszczenia następny scalony skan; do modelowania następna siatka. Wzięty od razu, idzie dalej tak, jak wybrano w „Do czego służy?” w chwili naciśnięcia przycisku; do sprawdzenia względem części jest tylko pokazany, bo najpierw wybiera się plik STEP.",
+  "Bring the app forward and show it": "Przenieś aplikację na wierzch i pokaż go",
+  "Bring the app forward and take it straight in": "Przenieś aplikację na wierzch i weź go od razu",
+  "Scan with {software}": "Skanuj w {software}",
+  "Stop waiting": "Przestań czekać",
+  "Taken from {software}: {name}": "Wzięty z {software}: {name}",
+  "The scan from {software} could not be taken: {error}": "Nie udało się wziąć skanu z {software}: {error}",
+  "Waiting for {software}: the next mesh made there comes up here.": "Czekam na {software}: następna utworzona tam siatka pojawi się tutaj.",
+  "Waiting for {software}: the next mesh made there is taken straight in to model.": "Czekam na {software}: następna utworzona tam siatka zostanie od razu wzięta do modelowania.",
+  "Waiting for {software}: the next scan fused there comes up here.": "Czekam na {software}: następny scalony tam skan pojawi się tutaj.",
+  "Waiting for {software}: the next scan fused there is taken straight in to clean.": "Czekam na {software}: następny scalony tam skan zostanie od razu wzięty do oczyszczenia.",
+  "When the scan you are waiting for is ready": "Gdy skan, na który czekasz, jest gotowy",
+  "{software} is already open: scan there, and the scan comes here.": "{software} jest już otwarty: skanuj tam, a skan trafi tutaj."
 }

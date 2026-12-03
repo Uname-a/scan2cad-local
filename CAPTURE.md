@@ -753,12 +753,47 @@ core.
     56 meshes), each with its count and distance, read in 93 ms; a later
     look takes 22 ms. A cloud taken from the window into a clean job, the
     project's files the same before and after.
-  - Not yet: the scan's settings carried into the cleanup (Y13), the
-    "Scan" button (Y12), the unknown-version message's test project (Y17).
-- **Y12 · "Scan" starts Revo Scan · Simple · S · P1.** The button opens Revo
+  - Not yet: the scan's settings carried into the cleanup (Y13, done since),
+    the "Scan" button (Y12, done since), the unknown-version message's test
+    project (Y17).
+- **Y12 · "Scan" starts Revo Scan · Simple · S · P1 · done 3 December.** The button opens Revo
   Scan 6 (found where its installer registered it) and the app waits beside
   it. When a fusion lands the app comes forward with it. Set to "always",
   the scan goes straight on with no click.
+  - **Built** for every brand, in the core: `server/src/capture/program.js`
+    finds a maker's program in Windows' list of installed programs (`reg
+    query`, read only), else its default folder, and starts it on its own, as
+    a person would. A brand only names it (`program` in its `index.js`;
+    Revopoint's: "Revo Scan 6", `RevoScan6.exe`). Revo Scan has no Linux
+    build, so there is no button on Linux. `bridge.js` adds
+    `POST /api/scanners/<id>/scan` and `…/scan/stop`.
+  - **How it behaves.** "Scan with Revo Scan" sits under "From Revo Scan"
+    once the add-on is on and the program is found. Pressed, it starts
+    Revo Scan, or only waits if Revo Scan is already open (it is never
+    started twice). The window says what it waits for, with "Stop waiting".
+    To clean, that is the next scan fused, cloud or mesh. To model, it is
+    the next mesh, since a fused cloud comes first and meshing is the next
+    step there. One scan per press. When it lands, the desktop window comes
+    to the front: Windows lets a program in the back only flash its button,
+    so the window is put on top for a moment.
+  - **"Always"** is Settings › Add-ons › "When the scan you are waiting for
+    is ready" (`scanners.<id>.go`: 'offer' or 'always'). Set to "always",
+    the service takes the scan straight in with the details given when the
+    button was pressed, and the window opens its job. Checking against a
+    part is only shown, since its STEP is picked first.
+  - The app never presses Revo Scan's keys or works its window (REQ-107);
+    it only starts it. The texts are in all ten languages.
+  - **Tested** in `server/test/revo.test.js`: the registry read and the
+    default folder, Linux refused, and running told apart. On the made-up
+    brand: not installed said plainly, started once, a cloud passed by
+    while a mesh is waited for, one scan per press, "always" taking it,
+    inspect only shown, stop, and refusals.
+  - **Tried in the window** on the real projects folder: Revo Scan 6 found
+    where its installer put it (`reg query` in about a third of a second),
+    the button shown, the waiting line, and the Settings choice saved. The
+    button was not pressed, so Revo Scan was not started; the projects were
+    unchanged. Not tried yet: a real press, a fusion landing while waiting,
+    and the window coming forward in the desktop app.
 - **Y13 · The scan's settings carried · Both · S · P1 · done 3 December, but
   the turntable.** From `.revox`: the
   point distance into the cleanup's sizes, the marker diameter into marker

@@ -2341,5 +2341,18 @@
   "line type {n}": "라인 유형 {n}",
   "full-field": "전체 영역",
   "full-field, depth at half size": "전체 영역, 깊이는 절반 크기",
-  "From your scanners": "내 스캐너에서"
+  "From your scanners": "내 스캐너에서",
+  "After “Scan with {software}”, beside the drop: to clean, the next scan fused; to model, the next mesh. Taken straight in, it goes as chosen under “What is it for?” when you pressed the button; to check against a part it is only shown, since the STEP is picked first.": "“{software}로 스캔” 후 놓기 영역 옆에 표시됩니다. 정리하려면 다음에 융합된 스캔, 모델링하려면 다음 메시입니다. 바로 가져오면 버튼을 눌렀을 때 “용도는?”에서 고른 대로 진행됩니다. 부품과 대조할 때는 STEP을 먼저 고르므로 표시만 됩니다.",
+  "Bring the app forward and show it": "앱을 앞으로 가져와 보여 주기",
+  "Bring the app forward and take it straight in": "앱을 앞으로 가져와 바로 가져오기",
+  "Scan with {software}": "{software}로 스캔",
+  "Stop waiting": "그만 기다리기",
+  "Taken from {software}: {name}": "{software}에서 가져옴: {name}",
+  "The scan from {software} could not be taken: {error}": "{software}의 스캔을 가져오지 못했습니다: {error}",
+  "Waiting for {software}: the next mesh made there comes up here.": "{software}을(를) 기다리는 중: 그곳에서 다음에 만든 메시가 여기에 나타납니다.",
+  "Waiting for {software}: the next mesh made there is taken straight in to model.": "{software}을(를) 기다리는 중: 그곳에서 다음에 만든 메시를 바로 가져와 모델링합니다.",
+  "Waiting for {software}: the next scan fused there comes up here.": "{software}을(를) 기다리는 중: 그곳에서 다음에 융합된 스캔이 여기에 나타납니다.",
+  "Waiting for {software}: the next scan fused there is taken straight in to clean.": "{software}을(를) 기다리는 중: 그곳에서 다음에 융합된 스캔을 바로 가져와 정리합니다.",
+  "When the scan you are waiting for is ready": "기다리는 스캔이 준비되면",
+  "{software} is already open: scan there, and the scan comes here.": "{software}이(가) 이미 열려 있습니다. 그곳에서 스캔하면 스캔이 여기로 옵니다."
 }

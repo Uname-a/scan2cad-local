@@ -18,7 +18,7 @@ import { DEFAULT_STYLE, styleName } from '../public/navstyles.js'
 import { keptCalibrations } from './calibration.js'
 import { keptLastFor, keptPresets } from './cloud/cleanpresets.js'
 import { KINDS as PRINTER_KINDS, MAX_PRINTERS, cleanAddress, keptPrinters, newPrinterId } from './printers.js'
-import { addonDefaults, scannerDefaults } from './capture/addons.js'
+import { addonDefaults, scannerChoices, scannerDefaults } from './capture/addons.js'
 
 /** A job's model turns: at most 70, which bounds what one part can cost. */
 export const MAX_STEPS = 70
@@ -91,7 +91,7 @@ export const DEFAULTS = {
   addons: addonDefaults(),
   /** Each scanner brand's program's projects (capture/bridge.js, CAPTURE.md Y11), with its add-on on: watch, on unless
    *  switched off; folder, '' for where its program keeps them (Revo Scan: %APPDATA%/Revopoint/RevoScan6/Projects).
-   *  Only ever read. */
+   *  Only ever read. go: a scan waited for with "Scan with …" (Y12) shown to take ('offer') or taken straight in. */
   scanners: scannerDefaults(),
   /** Details saved under a name (AUDIT F4), picked for the next scan, or by the inbox (a subfolder of the preset's
    *  name, or a details file naming it): [{ name, material, process, tolerance, description }] (presets.js). */
@@ -182,6 +182,8 @@ const CHOICES = {
   'pipeline.purpose': ['cad', 'print', 'inspect', 'sheet', 'clean'],
   'pipeline.stepSchema': ['AP214', 'AP242'],
   'updates.channel': ['stable', 'beta'],
+  // A scan waited for with "Scan with …" (capture/bridge.js, CAPTURE.md Y12): shown, or taken straight in.
+  ...scannerChoices(),
 }
 /** The settings that are text of a set form, or a set length at most. */
 const PATTERNS = {

@@ -2341,5 +2341,18 @@
   "line type {n}": "线型 {n}",
   "full-field": "全场",
   "full-field, depth at half size": "全场，深度为一半尺寸",
-  "From your scanners": "来自您的扫描仪"
+  "From your scanners": "来自您的扫描仪",
+  "After “Scan with {software}”, beside the drop: to clean, the next scan fused; to model, the next mesh. Taken straight in, it goes as chosen under “What is it for?” when you pressed the button; to check against a part it is only shown, since the STEP is picked first.": "点击“用 {software} 扫描”后，显示在拖放区旁：清理时为下一个融合的扫描，建模时为下一个网格。直接取用时，按您点击按钮时“用途？”中的选择继续；对照零件检测时只显示，因为需要先选择 STEP。",
+  "Bring the app forward and show it": "将应用调到前台并显示",
+  "Bring the app forward and take it straight in": "将应用调到前台并直接取用",
+  "Scan with {software}": "用 {software} 扫描",
+  "Stop waiting": "停止等待",
+  "Taken from {software}: {name}": "已从 {software} 取用：{name}",
+  "The scan from {software} could not be taken: {error}": "无法取用来自 {software} 的扫描：{error}",
+  "Waiting for {software}: the next mesh made there comes up here.": "正在等待 {software}：那里生成的下一个网格将显示在这里。",
+  "Waiting for {software}: the next mesh made there is taken straight in to model.": "正在等待 {software}：那里生成的下一个网格将直接取用来建模。",
+  "Waiting for {software}: the next scan fused there comes up here.": "正在等待 {software}：那里融合的下一个扫描将显示在这里。",
+  "Waiting for {software}: the next scan fused there is taken straight in to clean.": "正在等待 {software}：那里融合的下一个扫描将直接取用来清理。",
+  "When the scan you are waiting for is ready": "您等待的扫描就绪时",
+  "{software} is already open: scan there, and the scan comes here.": "{software} 已经打开：在那里扫描，扫描会来到这里。"
 }

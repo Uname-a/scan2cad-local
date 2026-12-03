@@ -182,6 +182,11 @@ function fillAddons(s) {
           <h3>${esc(t("{software}'s projects", { software }))}</h3>
           <label class="row check"><input type="checkbox" data-a="watch"${own.watch !== false ? ' checked' : ''}> <span>${esc(t("Show {software}'s new scans beside the drop", { software }))}</span></label>
           <label>${esc(t("{software}'s projects folder", { software }))} <span class="inline"><input data-a="folder" value="${esc(own.folder ?? '')}" placeholder="${esc(a.defaultFolder || t('where {software} keeps them', { software }))}"><button type="button" data-a="browse" class="ghost nowrap"${window.scan2cad?.pickFolder ? '' : ' hidden'}>${esc(t('Browse…'))}</button></span> <small class="dim">${esc(t('Each cloud or mesh {software} fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.', { software }))}</small></label>
+          ${
+            a.program
+              ? `<label>${esc(t('When the scan you are waiting for is ready'))} <select data-a="go"><option value="offer"${own.go !== 'always' ? ' selected' : ''}>${esc(t('Bring the app forward and show it'))}</option><option value="always"${own.go === 'always' ? ' selected' : ''}>${esc(t('Bring the app forward and take it straight in'))}</option></select> <small class="dim">${esc(t('After “Scan with {software}”, beside the drop: to clean, the next scan fused; to model, the next mesh. Taken straight in, it goes as chosen under “What is it for?” when you pressed the button; to check against a part it is only shown, since the STEP is picked first.', { software }))}</small></label>`
+              : ''
+          }
           <p class="dim small">${esc(missing)}</p>
         </div>
       </div>`
@@ -316,7 +321,7 @@ export function collectSettings() {
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim(), results: $('#i-results').value.trim() },
     addons: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, b.querySelector('[data-a="on"]').checked])),
-    scanners: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, { watch: b.querySelector('[data-a="watch"]').checked, folder: b.querySelector('[data-a="folder"]').value.trim() }])),
+    scanners: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, { watch: b.querySelector('[data-a="watch"]').checked, folder: b.querySelector('[data-a="folder"]').value.trim(), ...(b.querySelector('[data-a="go"]') ? { go: b.querySelector('[data-a="go"]').value } : {}) }])),
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },

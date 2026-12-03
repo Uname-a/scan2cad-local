@@ -2421,5 +2421,18 @@
   "line type {n}": "tipo di linea {n}",
   "full-field": "campo pieno",
   "full-field, depth at half size": "campo pieno, profondità a metà risoluzione",
-  "From your scanners": "Dai tuoi scanner"
+  "From your scanners": "Dai tuoi scanner",
+  "After “Scan with {software}”, beside the drop: to clean, the next scan fused; to model, the next mesh. Taken straight in, it goes as chosen under “What is it for?” when you pressed the button; to check against a part it is only shown, since the STEP is picked first.": "Dopo «Scansiona con {software}», accanto all’area di rilascio: per pulire, la prossima scansione fusa; per modellare, la prossima mesh. Presa subito, prosegue come scelto in «A cosa serve?» quando hai premuto il pulsante; per il controllo rispetto a un pezzo viene solo mostrata, perché prima si sceglie lo STEP.",
+  "Bring the app forward and show it": "Porta l’app in primo piano e mostrala",
+  "Bring the app forward and take it straight in": "Porta l’app in primo piano e prendila subito",
+  "Scan with {software}": "Scansiona con {software}",
+  "Stop waiting": "Smetti di attendere",
+  "Taken from {software}: {name}": "Presa da {software}: {name}",
+  "The scan from {software} could not be taken: {error}": "Impossibile prendere la scansione da {software}: {error}",
+  "Waiting for {software}: the next mesh made there comes up here.": "In attesa di {software}: la prossima mesh creata lì compare qui.",
+  "Waiting for {software}: the next mesh made there is taken straight in to model.": "In attesa di {software}: la prossima mesh creata lì viene presa subito per modellarla.",
+  "Waiting for {software}: the next scan fused there comes up here.": "In attesa di {software}: la prossima scansione fusa lì compare qui.",
+  "Waiting for {software}: the next scan fused there is taken straight in to clean.": "In attesa di {software}: la prossima scansione fusa lì viene presa subito per pulirla.",
+  "When the scan you are waiting for is ready": "Quando la scansione che attendi è pronta",
+  "{software} is already open: scan there, and the scan comes here.": "{software} è già aperto: scansiona lì e la scansione arriva qui."
 }

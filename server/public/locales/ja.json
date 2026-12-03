@@ -2341,5 +2341,18 @@
   "line type {n}": "ライン種別 {n}",
   "full-field": "フルフィールド",
   "full-field, depth at half size": "フルフィールド、深度は半分のサイズ",
-  "From your scanners": "お使いのスキャナーから"
+  "From your scanners": "お使いのスキャナーから",
+  "After “Scan with {software}”, beside the drop: to clean, the next scan fused; to model, the next mesh. Taken straight in, it goes as chosen under “What is it for?” when you pressed the button; to check against a part it is only shown, since the STEP is picked first.": "「{software} でスキャン」の後、ドロップ欄の横に表示されます。クリーンアップなら次に融合したスキャン、モデリングなら次のメッシュです。そのまま取り込む場合は、ボタンを押したときに「用途は？」で選んでいた内容で進みます。部品との照合では、先に STEP を選ぶため表示だけになります。",
+  "Bring the app forward and show it": "アプリを前面に出して表示する",
+  "Bring the app forward and take it straight in": "アプリを前面に出してそのまま取り込む",
+  "Scan with {software}": "{software} でスキャン",
+  "Stop waiting": "待つのをやめる",
+  "Taken from {software}: {name}": "{software} から取り込みました：{name}",
+  "The scan from {software} could not be taken: {error}": "{software} のスキャンを取り込めませんでした：{error}",
+  "Waiting for {software}: the next mesh made there comes up here.": "{software} を待っています：そこで次に作られたメッシュがここに表示されます。",
+  "Waiting for {software}: the next mesh made there is taken straight in to model.": "{software} を待っています：そこで次に作られたメッシュはそのままモデリング用に取り込まれます。",
+  "Waiting for {software}: the next scan fused there comes up here.": "{software} を待っています：そこで次に融合したスキャンがここに表示されます。",
+  "Waiting for {software}: the next scan fused there is taken straight in to clean.": "{software} を待っています：そこで次に融合したスキャンはそのままクリーンアップ用に取り込まれます。",
+  "When the scan you are waiting for is ready": "待っているスキャンができたとき",
+  "{software} is already open: scan there, and the scan comes here.": "{software} はすでに開いています。そこでスキャンすると、スキャンはここに届きます。"
 }

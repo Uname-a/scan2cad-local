@@ -1088,6 +1088,18 @@ handle('updates-cancel-restart', () => {
   return updateView()
 })
 handle('show-engine', () => engineWin?.show())
+// The scan waited for after "Scan with …" has landed (CAPTURE.md Y12): the window brought up over the scanner's
+// program. Windows lets a program in the back only flash its button, so the window is put on top for a moment.
+handle('come-forward', () => {
+  if (!mainWin || setupMode) return false
+  if (mainWin.isMinimized()) mainWin.restore()
+  mainWin.show()
+  mainWin.setAlwaysOnTop(true)
+  mainWin.focus()
+  mainWin.setAlwaysOnTop(false)
+  mainWin.flashFrame(!mainWin.isFocused())
+  return true
+})
 handle('hide-engine', () => engineWin?.hide())
 
 // No window of the app asks for a camera, a microphone, the location or the

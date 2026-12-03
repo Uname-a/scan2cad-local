@@ -17,6 +17,7 @@ All of it is in `server/src/capture/`, and none of it names a brand:
 | The bridge | `bridge.js` | The routes, the window's list (newest first, across every brand switched on), the take into a job (after a disk check), the calibration tie and the `scan-landed` message. |
 | The record | `capture.js` | `keptCapture`: what a job keeps of its scan, every field checked. `scannerKey(brand, serial)`: the scanner as a one-way key. `inside(dir, rel)`: refuses any path that leads out of a project. |
 | Report words | `words.js` | "Scanned with …" in the part's report and the cleanup's, in the report's language. The brand adds only its own mode name and its program's settings. |
+| Its program | `program.js` | Finds a maker's program in Windows' list of installed programs, else its default folder, tells whether it is running, and starts it as a person would. The bridge's "Scan with …" waits for its next scan and brings the window forward, or takes the scan straight in (`scanners.<id>.go`). |
 | Fusion | `fuse.js`, `compute.js` | The app's own fusion from saved frames, on the processor or the graphics card. Used only when the brand gives `openFrames`. |
 
 The window side is shared too:
@@ -31,6 +32,8 @@ Routes (`bridge.js`):
 GET  /api/scanners                          { addons: [each brand's status], scans: [the scans of the brands switched on] }
 GET  /api/scanners/<id>/preview/<project>   the project's picture (only one the watcher has read)
 POST /api/scanners/<id>/take                { project, rel, start, ...a dropped scan's details } → the job
+POST /api/scanners/<id>/scan                { details } → its program started (unless open) and its next scan waited for
+POST /api/scanners/<id>/scan/stop           the waiting stopped
 ```
 
 While a brand is off, its routes answer 403 and the window shows nothing of it.
@@ -54,6 +57,7 @@ Each brand lives in `server/src/capture/brands/<id>/`. Its `index.js` exports on
 | `modeWords(capture, t)` | The brand's own name for its mode, or `null`. The core already says "laser lines" or "full-field". |
 | `ownWords(capture, t)` | The program's own settings (`capture.own`) as short phrases for the report. |
 | `openFrames` *(optional)* | Opens the frames the program saved, for the app's own fusion (`fuse.js`). |
+| `program` *(optional)* | The maker's program, for "Scan with …" (`program.js`): `{ name, file, registered, folders(env) }`. `name` is as its installer lists it, `file` is its .exe's name, `registered` is a pattern for its name in Windows' list of installed programs, and `folders` gives where it installs by default. The core finds it, starts it on its own, and waits for its next scan. Windows only. |
 
 `readProject` gives `settings: { mode, modeCode, halfDepth, own, globalMarkers }`:
 
@@ -77,6 +81,6 @@ The core adds `from`, `software`, `version`, `kind`, `spacing`/`edge`, `markers`
 - **Read-only.** A maker's projects folder is never written to, moved or locked. The take copies files into the job.
 - **The serial is a key only.** A scanner's serial goes through `scannerKey(id, serial)` and nowhere else. It is never kept, logged, shown or sent to the window.
 - **Paths stay inside.** Any file a project names comes through `inside()`.
-- **The maker's own program is left alone.** Read only what it writes to disk. Never load, ship or take apart its files.
+- **The maker's own program is left alone.** Read only what it writes to disk. Never load, ship or take apart its files. It may be started, as a person would start it, but never sent a key or driven.
 - **Texts marked.** Anything shown in the window or a report is marked for translation, except the program's own name.
 - **Moves with the computer, not the settings file.** `addons` and `scanners` stay on the computer they were set on (`settingsio.js`).

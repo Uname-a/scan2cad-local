@@ -15,16 +15,27 @@
 // settings for the report, and its scanner's own calibration and that
 // calibration's last cleanup preset.
 //
+// "Scan with …" (Y12) starts the brand's own program, as a person would, and
+// the app waits beside it for the scan the person is making. When a scan of
+// the kind wanted lands (any, to clean; a mesh, to model), the window comes
+// forward with it, or, set to 'always' (scanners.<id>.go), it is taken
+// straight in with the details given when the button was pressed. The
+// program is only started: never sent a key, never driven.
+//
 //   GET  /api/scanners                            { addons: [each brand's status], scans: [the enabled brands' scans] }
 //   GET  /api/scanners/<brand>/preview/<project>  the project's picture
 //   POST /api/scanners/<brand>/take               { project, rel, start, ...the details a dropped scan has } → the job
+//   POST /api/scanners/<brand>/scan               { details: what a take would be given } → its program started, waited for
+//   POST /api/scanners/<brand>/scan/stop          the waiting stopped
 //
-// A scan that lands is told to the window as { type: 'scan-landed', scan }.
+// A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error? }; the waiting started
+// or stopped as { type: 'scanner-waiting', addon }.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { checkRoom } from '../disk.js'
 import { BRANDS } from './addons.js'
+import { findProgram, isRunning, openProgram } from './program.js'
 import { ProjectWatch } from './watch.js'
 
 const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Settings › Add-ons.`
@@ -32,10 +43,10 @@ const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Se
 /**
  * settings: the app's (addons, scanners, calibration, cleaning); jobs: the job store; makeJob(body, extra): a draft job
  * from the details a dropped scan has, as POST /api/jobs makes one, with extra (source, capture) given to the store
- * as they are (throws { status, message } when refused); broadcast(msg); log(line). brands and folders: for tests
- * (other add-ons; { id: folder } in place of each program's own).
+ * as they are (throws { status, message } when refused); broadcast(msg); log(line). brands, folders and program: for
+ * tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place of program.js).
  */
-export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs } = {}) {
+export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram } } = {}) {
   const byId = new Map(brands.map((brand) => [brand.id, brand]))
   const enabled = (id) => settings.get().addons?.[id] === true
   const own = (id) => settings.get().scanners?.[id] ?? {}
@@ -49,10 +60,39 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         folder: folderOf(brand),
         log,
         intervalMs,
-        onScan: ({ project, scan }) => broadcast({ type: 'scan-landed', scan: { addon: brand.id, software: brand.software, project: { id: project.id, name: project.name }, kind: scan.kind, name: scan.name, rel: scan.rel } }),
+        onScan: ({ project, scan }) => landed(brand, project, scan),
       }),
     ]),
   )
+  /** Brands waited for after "Scan with …": id → { since, details }. One scan each; pressed again to wait again. */
+  const waits = new Map()
+  /** Each brand's program found or not, looked for when its add-on is on and again on each press: id → { exe, dir } | null. */
+  const found = new Map()
+  const lookFor = async (brand) => {
+    const p = brand.program ? await program.find(brand.program).catch(() => null) : null
+    found.set(brand.id, p)
+    return p
+  }
+
+  /** The kind of scan a wait is for: any, to clean (or when nothing was said); a mesh to model, the next step after fusing. */
+  const wants = (w, scan) => !w.details?.purpose || w.details.purpose === 'clean' || scan.kind === 'mesh'
+
+  /** A scan that landed: said to the window; the one waited for brought forward, or taken straight in when set so. */
+  async function landed(brand, project, scan) {
+    const said = { addon: brand.id, software: brand.software, project: { id: project.id, name: project.name }, kind: scan.kind, name: scan.name, rel: scan.rel }
+    const w = waits.get(brand.id)
+    if (!w || !enabled(brand.id) || !wants(w, scan)) return broadcast({ type: 'scan-landed', scan: said })
+    waits.delete(brand.id)
+    // Checking against a part waits for its STEP, picked in the window: never taken straight in.
+    if (own(brand.id).go !== 'always' || !w.details || w.details.purpose === 'inspect') return broadcast({ type: 'scan-landed', scan: said, wanted: true })
+    try {
+      const job = await take(brand, { ...w.details, project: project.id, rel: scan.rel })
+      broadcast({ type: 'scan-landed', scan: said, wanted: true, job: jobs.summary(job) })
+    } catch (err) {
+      log(`${brand.software}: the scan waited for could not be taken: ${err.message}`)
+      broadcast({ type: 'scan-landed', scan: said, wanted: true, error: err.message })
+    }
+  }
 
   /** Settings as they are now: each brand's folder followed, its watching started or stopped. */
   const apply = () => {
@@ -62,6 +102,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       if (folder !== watch.folder) watch.setFolder(folder)
       if (enabled(brand.id) && own(brand.id).watch !== false && folder) watch.start()
       else watch.stop()
+      if (!watch.running) waits.delete(brand.id)
+      if (enabled(brand.id) && brand.program && !found.has(brand.id)) lookFor(brand)
     }
   }
 
@@ -69,7 +111,21 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   const status = () =>
     brands.map((brand) => {
       const watch = watches.get(brand.id)
-      return { id: brand.id, name: brand.name, software: brand.software, about: brand.about, enabled: enabled(brand.id), folder: watch.folder, defaultFolder: defaultOf(brand), found: watch.found, watching: watch.running }
+      const w = waits.get(brand.id)
+      return {
+        id: brand.id,
+        name: brand.name,
+        software: brand.software,
+        about: brand.about,
+        enabled: enabled(brand.id),
+        folder: watch.folder,
+        defaultFolder: defaultOf(brand),
+        found: watch.found,
+        watching: watch.running,
+        // Its program, for "Scan with …": null where the brand names none; found, once looked for.
+        program: brand.program ? { name: brand.program.name, found: found.has(brand.id) ? Boolean(found.get(brand.id)) : null } : null,
+        waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: own(brand.id).go === 'always' && w.details?.purpose !== 'inspect' } : null,
+      }
     })
 
   /** The scans of every brand switched on and watched, newest first, each with its add-on's id and program. */
@@ -106,6 +162,29 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     settings.update({ calibration: { list: list.map((c) => (c.id === chosen.id ? { ...c, scanner: key } : c)) } })
     log(`${brand.software}: the calibration "${chosen.name}" kept for this scan's scanner from now on`)
     return { calibration: chosen.id, cleanPreset: preset(chosen), how: 'learnt' }
+  }
+
+  /**
+   * "Scan with …": the brand's program started (unless it is running already) and its next scan waited for. details:
+   * what a take would be given, kept for a scan taken straight in. { opened, waiting }.
+   */
+  async function startScan(brand, body) {
+    if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
+    if (!brand.program) throw Object.assign(new Error(`${brand.software} cannot be started from this app.`), { status: 404 })
+    if (!watches.get(brand.id).running) throw Object.assign(new Error(`Switch on "Show ${brand.software}'s new scans" in Settings › Add-ons first: the app learns of a scan there.`), { status: 409 })
+    const p = await lookFor(brand)
+    if (!p) throw Object.assign(new Error(`${brand.program.name} is not installed on this computer, or not where its installer put it.`), { status: 404 })
+    const running = await program.running(brand.program.file).catch(() => false)
+    if (!running) program.open(p)
+    const details = body?.details && typeof body.details === 'object' && !Array.isArray(body.details) ? body.details : null
+    waits.set(brand.id, { since: Date.now(), details })
+    log(`${brand.software}: ${running ? 'already open' : 'started'}; waiting for its next scan${details?.purpose ? ` (${details.purpose})` : ''}`)
+    broadcast({ type: 'scanner-waiting', addon: brand.id })
+    return { opened: !running, waiting: status().find((a) => a.id === brand.id).waiting }
+  }
+  const stopWaiting = (brand) => {
+    waits.delete(brand.id)
+    broadcast({ type: 'scanner-waiting', addon: brand.id })
   }
 
   /** A brand's scan made into a job: its file and the brand's companions copied in; started unless start is false. */
@@ -149,6 +228,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   async function route(req, res, url, { send, readJson }) {
     const p = url.pathname
     if (p === '/api/scanners' && req.method === 'GET') {
+      // Programs not yet looked for are looked for first, so the window knows whether to offer "Scan with …".
+      await Promise.all(brands.filter((b) => enabled(b.id) && b.program && !found.has(b.id)).map(lookFor))
       send(res, 200, view())
       return true
     }
@@ -191,9 +272,22 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
       return true
     }
+    if (m[2] === 'scan' && req.method === 'POST') {
+      try {
+        send(res, 200, await startScan(brand, await readJson(req)))
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
+      return true
+    }
+    if (m[2] === 'scan/stop' && req.method === 'POST') {
+      stopWaiting(brand)
+      send(res, 200, { waiting: null })
+      return true
+    }
     send(res, 404, { error: 'Unknown API' })
     return true
   }
 
-  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), route, stop: () => watches.forEach((w) => w.stop()) }
+  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => watches.forEach((w) => w.stop()) }
 }

@@ -201,6 +201,11 @@ body[data-mode="clean"] .empty-cad, body:not([data-mode="clean"]) .empty-clean {
 .scan-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
 .scan-acts button { padding: 2px 8px; }
 #scanners-more { align-self: flex-start; margin-left: var(--s1); }
+/* "Scan with …" and the waiting for its scan (CAPTURE.md Y12). */
+.scan-go { display: flex; flex-direction: column; gap: var(--s1); margin: 0 var(--s1); }
+.scan-go:empty { display: none; }
+.scan-go > button { align-self: flex-start; }
+.scan-wait { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s2); margin: 0; font-size: var(--fs-s); }
 .addon-list { display: flex; flex-direction: column; gap: var(--s3); }
 /* An add-on's own settings, shown once it is switched on (Settings › Add-ons). */
 .addon-more { margin-left: 26px; padding-left: var(--s3); border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: var(--s2); }

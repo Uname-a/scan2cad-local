@@ -6,6 +6,10 @@
 // the app is open comes to the top marked new, and is said. The same list for
 // every brand; the service only reads the programs' projects (server
 // capture/bridge.js, capture/addons.js).
+//
+// "Scan with …" (Y12) starts the brand's program and the app waits beside it;
+// when the scan waited for lands, the window comes forward with it, or the
+// job the service took it straight into is opened.
 
 import { $, api, esc, state } from './core.js'
 import { nextDetails } from '../choices.js'
@@ -18,6 +22,7 @@ import { purposeNow } from './upload.js'
 const FEW = 3
 const MANY = 12
 let scans = []
+let addons = []
 let all = false
 
 const number = (n) => new Intl.NumberFormat(document.documentElement.lang || undefined).format(n)
@@ -25,9 +30,12 @@ const number = (n) => new Intl.NumberFormat(document.documentElement.lang || und
 /** The list as the service has it now, drawn. */
 export async function loadScans() {
   try {
-    scans = (await api('/api/scanners')).scans ?? []
+    const r = await api('/api/scanners')
+    scans = r.scans ?? []
+    addons = r.addons ?? []
   } catch {
     scans = []
+    addons = []
   }
   renderScans()
 }
@@ -39,11 +47,33 @@ function line(s) {
   return [count, s.spacing && !named ? `${number(s.spacing)} mm` : ''].filter(Boolean).join(' · ')
 }
 
+/** What is waited for: to clean, the next scan fused (cloud or mesh); to model, the next mesh, the step after fusing. */
+function waitWords(a) {
+  const software = a.software
+  const any = !a.waiting.purpose || a.waiting.purpose === 'clean'
+  if (a.waiting.go) return any ? t('Waiting for {software}: the next scan fused there is taken straight in to clean.', { software }) : t('Waiting for {software}: the next mesh made there is taken straight in to model.', { software })
+  return any ? t('Waiting for {software}: the next scan fused there comes up here.', { software }) : t('Waiting for {software}: the next mesh made there comes up here.', { software })
+}
+
+/** "Scan with …" for each add-on on whose program is here, or the waiting for its scan. */
+function renderGo(on) {
+  $('#scanners-go').innerHTML = on
+    .filter((a) => a.program?.found || a.waiting)
+    .map((a) =>
+      a.waiting
+        ? `<p class="scan-wait" role="status"><span>${esc(waitWords(a))}</span> <button type="button" class="link small" data-stop="${esc(a.id)}">${esc(t('Stop waiting'))}</button></p>`
+        : `<button type="button" class="small" data-go="${esc(a.id)}">${esc(t('Scan with {software}', { software: a.software }))}</button>`,
+    )
+    .join('')
+}
+
 export function renderScans() {
   const box = $('#scanners')
-  box.hidden = !scans.length
+  const on = addons.filter((a) => a.enabled && a.watching)
+  box.hidden = !scans.length && !on.length
   if (box.hidden) return
-  const programs = [...new Set(scans.map((s) => s.software))]
+  renderGo(on)
+  const programs = [...new Set((scans.length ? scans : on).map((s) => s.software))]
   $('#scanners-h').textContent = programs.length === 1 ? t('From {software}', { software: programs[0] }) : t('From your scanners')
   const shown = scans.slice(0, all ? MANY : FEW)
   $('#scanners-list').innerHTML = shown
@@ -139,9 +169,44 @@ $('#scanners-more').onclick = () => {
   renderScans()
 }
 
-/** A scan a scanner's program has just made (the service's { type: 'scan-landed' }): said, and the list read again. */
-export function onScanLanded(scan) {
-  notify(t('A new scan from {software}: {name}', { software: scan.software, name: `${scan.project.name} · ${scan.name}` }))
+/** What the scan waited for is for: to clean, or the CAD purpose chosen under "What is it for?". */
+const purposeForScan = () => (purposeNow() === 'clean' ? 'clean' : $('#next-purpose').value)
+
+$('#scanners-go').onclick = async (e) => {
+  const go = e.target.closest('button[data-go]')
+  const stop = e.target.closest('button[data-stop]')
+  if (stop) {
+    await api(`/api/scanners/${encodeURIComponent(stop.dataset.stop)}/scan/stop`, { method: 'POST' }).catch(fail)
+    return loadScans()
+  }
+  if (!go) return
+  const a = addons.find((x) => x.id === go.dataset.go)
+  if (!state.settings?.engine?.consent) return notify(t('Start the engine first, then take the scan from {software}.', { software: a?.software ?? '' }), { bad: true })
+  go.disabled = true
+  try {
+    const r = await api(`/api/scanners/${encodeURIComponent(go.dataset.go)}/scan`, { method: 'POST', body: JSON.stringify({ details: details(purposeForScan()) }) })
+    if (!r.opened) notify(t('{software} is already open: scan there, and the scan comes here.', { software: a?.software ?? '' }))
+  } catch (err) {
+    fail(err)
+  } finally {
+    go.disabled = false
+    loadScans()
+  }
+}
+
+/**
+ * A scan a scanner's program has just made (the service's { type: 'scan-landed' }): said, and the list read again.
+ * The one waited for after "Scan with …": the window brought forward, and the job it was taken into opened.
+ */
+export async function onScanLanded({ scan, wanted, job, error }) {
+  const name = `${scan.project.name} · ${scan.name}`
+  if (wanted) window.scan2cad?.comeForward?.()
+  if (job) {
+    notify(t('Taken from {software}: {name}', { software: scan.software, name }))
+    await refresh()
+    select(job.id)
+  } else if (error) fail(new Error(t('The scan from {software} could not be taken: {error}', { software: scan.software, error })))
+  else notify(t('A new scan from {software}: {name}', { software: scan.software, name }))
   loadScans()
 }
 

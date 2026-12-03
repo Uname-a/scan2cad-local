@@ -52,6 +52,13 @@ import revopoint from './brands/revopoint/index.js'
  * @property {(capture: object, t: Function) => string | null} modeWords  the brand's own name for its mode
  * @property {(capture: object, t: Function) => string[]} ownWords  the program's settings in capture.own, in words
  * @property {Function} [openFrames]  the frames the program saved, for fusion (fuse.js): optional
+ * @property {Program} [program]  the maker's program, for "Scan with …" (program.js, CAPTURE.md Y12): optional
+ *
+ * @typedef {object} Program  Where a maker's program is found on Windows (the only system makers' programs run on here).
+ * @property {string} name        as its installer lists it: "Revo Scan 6"
+ * @property {string} file        its program file's name: "RevoScan6.exe"
+ * @property {RegExp} registered  matches its name in Windows' list of installed programs
+ * @property {(env: object) => string[]} folders  where it installs by default, tried after the registered ones
  */
 
 const NEEDS = ['defaultFolder', 'projectStamp', 'readProject', 'markerSize', 'companions', 'modeWords', 'ownWords']
@@ -64,6 +71,10 @@ export function checkBrand(b) {
   if (!Array.isArray(b.knownVersions)) throw new Error(`The scanner add-on "${b.id}" has no knownVersions.`)
   for (const k of NEEDS) if (typeof b[k] !== 'function') throw new Error(`The scanner add-on "${b.id}" has no ${k}().`)
   if (b.openFrames !== undefined && typeof b.openFrames !== 'function') throw new Error(`The scanner add-on "${b.id}": openFrames must be a function.`)
+  if (b.program !== undefined) {
+    const p = b.program
+    if (!p || typeof p.name !== 'string' || !/^[\w .()-]+\.exe$/i.test(p.file ?? '') || !(p.registered instanceof RegExp) || typeof p.folders !== 'function') throw new Error(`The scanner add-on "${b.id}": program needs a name, a file (an .exe's name), registered (a pattern) and folders().`)
+  }
   return b
 }
 
@@ -73,6 +84,12 @@ if (new Set(BRANDS.map((b) => b.id)).size !== BRANDS.length) throw new Error('Tw
 
 export const brandOf = (id) => BRANDS.find((b) => b.id === id) ?? null
 
-/** The settings' defaults for them: every add-on off; each brand watched, in its program's own folder, once on. */
+/**
+ * The settings' defaults for them: every add-on off; each brand watched, in its program's own folder, once on; and a
+ * scan waited for with "Scan with …" (go) shown to take with a click ('offer'), or taken straight in ('always').
+ */
 export const addonDefaults = () => Object.fromEntries(BRANDS.map((b) => [b.id, false]))
-export const scannerDefaults = () => Object.fromEntries(BRANDS.map((b) => [b.id, { watch: true, folder: '' }]))
+export const scannerDefaults = () => Object.fromEntries(BRANDS.map((b) => [b.id, { watch: true, folder: '', go: 'offer' }]))
+export const GO = ['offer', 'always']
+/** Their settings that are one of a few words, as settings.js CHOICES has them. */
+export const scannerChoices = () => Object.fromEntries(BRANDS.map((b) => [`scanners.${b.id}.go`, GO]))

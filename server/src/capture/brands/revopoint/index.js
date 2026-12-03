@@ -27,4 +27,11 @@ export default {
   modeWords: (c, t) => (Number.isInteger(c.modeCode) ? t(mark('line type {n}'), { n: c.modeCode }) : null),
   ownWords: (c, t) => [c.own?.accuracy != null ? t(mark('accuracy {n}'), { n: c.own.accuracy }) : null, c.own?.surface != null ? t(mark('surface {n}'), { n: c.own.surface }) : null].filter(Boolean),
   openFrames,
+  // "Scan with Revo Scan" (CAPTURE.md Y12): where its installer registered it, else its default folder.
+  program: {
+    name: 'Revo Scan 6',
+    file: 'RevoScan6.exe',
+    registered: /^Revo Scan 6\b/i,
+    folders: (env) => [env.ProgramFiles && path.win32.join(env.ProgramFiles, 'Revo Scan 6')].filter(Boolean),
+  },
 }

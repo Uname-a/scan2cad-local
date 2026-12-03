@@ -209,7 +209,7 @@ last row holds for it, is the first thing phase 0 finds out (Y3, Y4).
 | USB, Host, Client | All three, at once | All three | Each built here |
 | The turntable | Revo Scan drives it; or this app does, while Revo Scan scans (Y101, Y102) | As the bridge | This app (Y101, Y33) |
 | Graphics card | Not needed | Speeds the fusion | Needed for the full 90 frames a second |
-| Depends on | Nothing | Phase 0 (Y6), decision 1 | Phase 0, decisions 1 and 2 |
+| Depends on | Nothing | Phase 0 (Y6) | Phase 0, decision 2 |
 | Size | About two weeks | About a month, if the file is readable | Months; see phase 3 |
 | Can it break | A Revo Scan update can move a file | An update can change the frames file | A firmware update can change the device |
 | Windows, Linux | Windows (Revo Scan has no Linux) | Windows; frames copied over, anywhere | Both |
@@ -543,7 +543,7 @@ a last one.
   and global markers) with the project folder watched: when the frames file
   grows, when `.revox` changes, when a fused cloud lands. The bridge is
   built on this.
-- **Y6 · The frames file · Engineer · M · P1 · needs decision 1.** On
+- **Y6 · The frames file · Engineer · M · P1 · allowed by decision 1.** On
   copies: what each table holds per frame and how large (a picture, laser
   points, a pose), whether the poses and calibration can be read as plain
   numbers, and whether the points of one frame placed by its pose land on
@@ -552,7 +552,7 @@ a last one.
   Client in turn: how the PC finds the scanner (its address, how it
   announces itself), what the system's network tables show, how the mode
   and the network's name are changed. What travels inside the connection is
-  looked at only after decision 1.
+  looked at too, as decision 1 allows.
 - **Y100 · The turntable seen · Engineer · S · P1.** With the table switched
   on and nothing sent to it: the name it announces over Bluetooth and the
   services it lists (what any Bluetooth scanning app shows), which of its two
@@ -605,7 +605,7 @@ a last one.
   version, the oldest card and driver allowed, what must be shipped, the
   language the helper is written in (Rust or C++; both are on this
   computer), and whether 90 frames a second is in reach.
-- **Y106 · The heart tried early · Engineer · L · P1 · needs decision 1.**
+- **Y106 · The heart tried early · Engineer · L · P1 · by decision 1.**
   Y29, matching the laser lines between the two cameras, is the least certain
   item in the plan, and without this Y10 would be written with it untried. So
   before Y10, as a trial to be thrown away: the two cameras' pictures of a
@@ -773,7 +773,7 @@ the exception: they drive the turntable, not the scanner, and wait on Y100.
 
 ### Phase 2 · Own fusion from Revo Scan's frames
 
-Only if Y6 says the file is readable and decision 1 allows it.
+Only if Y6 says the file is readable. Decision 1 allows it.
 
 - **Y18 · The frames reader · Engineer · M · P1.** Frames, poses, markers
   and calibration out of a project, from a copy or a read-only snapshot, in
@@ -1401,14 +1401,14 @@ happens.
 
 | What | Where it would show | What then |
 |---|---|---|
-| The frames file cannot be read, or decision 1 is no | Y6 | Route 2 is dropped and the bridge stands. Route 3 records its own test scans, and keeps Revo Scan's clouds, not its frames, as its yardstick |
+| The frames file cannot be read | Y6 | Route 2 is dropped and the bridge stands. Route 3 records its own test scans, and keeps Revo Scan's clouds, not its frames, as its yardstick |
 | The scanner wants an answer only Revopoint's program can give | Y25 | Route 3 stops; nothing is forged. The bridge and route 2 stand |
 | A Revo Scan update changes what it writes, or locks it | Y17, on the first scan after the update | The app says so and reads nothing by guess. The reader is brought up to the new version if that is still plainly readable. You keep the installer of the last version known to work |
 | A firmware update changes how the scanner talks | On connecting (Y23, Y40) | The app names the firmware it knows and falls back to the bridge. It never writes firmware, forward or back |
 | Our own reading of the pictures falls short of the stated accuracy | Y85 beforehand, Y86 after | That route's scans stay "trial". Measuring goes through the bridge; the route serves reverse engineering, where less is needed |
 | Tracking does not reach its bar | Y59's bench | Route 3 is offered for marker scanning only, or not at all. Y71's mending of Revo Scan's own scans keeps its worth |
 | The early trial of the line matching fails, or no pictures can be had for it | Y106, before Y10 | Y10 says so. Route 3 is not begun on hope: it starts with that one step and stops after it if it fails. The bridge and route 2 stand |
-| Your turntable does not answer as its users' notes say | Y100 | What Revo Scan sends it is watched, if decision 1 allows. Failing that the table stays Revo Scan's: its own turntable mode through the bridge, and stops turned by hand, tracked by Y70 |
+| Your turntable does not answer as its users' notes say | Y100 | What Revo Scan sends it is watched, as decision 1 allows. Failing that the table stays Revo Scan's: its own turntable mode through the bridge, and stops turned by hand, tracked by Y70 |
 | Revo Scan and the app want the scanner, or the table, at the same time | Y104, Y101 | One at a time, said plainly. The app lets go of both whenever it is not using them |
 | The lawyer's read says no | Y2 | The bridge, on files that are plainly readable, is the least exposed and is asked about first. Routes 2 and 3 stay on this computer or stop; nothing built on them goes to a client |
 | One scanner, one card and one person to test with | | Claims are kept to what was tried: this scanner model, NVIDIA cards with the processor twin for the rest, and Y96's list of models. Work goes on without the scanner, on recorded scans |
@@ -1521,12 +1521,13 @@ plugged in.
 
 ## Decisions for you
 
-1. **May phase 0 look inside?** Reading the frames file on copies (Y6), and
-   recording what the scanner and Revo Scan exchange on this computer (cable
-   and Wi-Fi; and what Revo Scan sends the turntable over Bluetooth, if its
-   users' notes do not hold for yours). Phase 0 up to there needs neither. I
-   would do both for your own use now, and ship nothing built on them to a
-   client before the lawyer has read it (Y2).
+1. **May phase 0 look inside? Decided, 2 December: yes, for your own use.**
+   The frames file is read on copies (Y6), and what the scanner and Revo Scan
+   exchange on this computer is recorded (cable and Wi-Fi; and what Revo Scan
+   sends the turntable over Bluetooth, if its users' notes do not hold for
+   yours). Nothing built on either goes to a client before the lawyer has read
+   it (Y2). The lines further up stand as before: nothing of Revopoint's
+   programs is taken apart, and its scrambled settings table stays unread.
 2. **Route 3 with no word from Revopoint.** Revopoint is not asked. Stop
    at route 2, or go on with route 3 on what phase 0 found, for your own
    use, with clients waiting on the lawyer. Not needed before Y10.

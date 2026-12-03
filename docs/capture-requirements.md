@@ -175,7 +175,7 @@ two, made by you. The making and the buying list are in
 | REQ-107 | Press Revo Scan's keys or buttons for the user. It is started and its files are read; its window is not worked | You, 2 Dec: "Leave it out", of the capture key pressed at each turntable stop |
 | REQ-72 | Write to a Revo Scan project. They are read, on copies where the frames are concerned | Your rule of 2 December for the test scans |
 | REQ-73 | Depend on an answer from Revopoint. It is not asked | You, 2 Dec: "remove the write to revopoint task" |
-| REQ-74 | Go to a client built on what was learned by looking inside the frames file or the scanner's traffic, before a lawyer has read it | Derived: the app goes to clients |
+| REQ-74 | Go to a client built on what was learned by looking inside the frames file or the scanner's traffic, before a lawyer has read it | Derived: the app goes to clients. You allowed the looking itself on 2 December, for your own use (decision 1) |
 | REQ-75 | Bring the engine (Banana Scan, AGPL) under any licence check, or put this work's code inside it | Standing rule |
 
 ## 9 · The rest
@@ -244,7 +244,6 @@ decisions in `CAPTURE.md`.
 
 | Decision | Touches |
 |---|---|
-| 1 · May phase 0 look inside the frames file and the scanner's traffic (and the turntable's, if its users' notes do not hold)? | REQ-4, REQ-5, REQ-97, REQ-106 |
 | 2 · The direct route with no word from Revopoint: go on, or stop at own fusion? | REQ-5 |
 | 4 · The Revo Measure items now, as their own work? | REQ-8 |
 | 5 · A phone as a second screen? | Not a requirement until asked |

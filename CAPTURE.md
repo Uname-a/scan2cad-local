@@ -42,11 +42,13 @@ Nothing here is built yet; it is the list, the order and the questions.
   NVIDIA cards to build and try it on.
 - **The scanner's stated accuracy is the bar, and it has to be shown.**
   0.015 mm a frame, 0.015 + 0.04 mm × L over a volume. No route's scans
-  count as more than a trial until they measure to that on certified
-  reference objects, and no worse than Revo Scan on the same scanner the
-  same day. The app gets its own accuracy check with a dated report, its
-  own calibration, and a correction from a certified object, the first
-  and last of them working from the first day with the bridge.
+  count as more than a trial until they measure to that on reference
+  objects of known size, and no worse than Revo Scan on the same scanner
+  the same day. You have the standard edition and will make a calibration
+  bar; the plan says how to make one and how its length gets known. The
+  app gets its own accuracy check with a dated report, its own
+  calibration, and a correction from a reference object, the first and
+  last of them working from the first day with the bridge.
 - **Tracking comes first in route 3, and it mends itself.** The commonest
   complaints about every handheld scanner's program are a scan that loses
   its place, takes up again in the wrong one, and cannot be undone. Here a
@@ -289,9 +291,9 @@ stated accuracy, and have a way to calibrate accuracy.
 
 | | Stated | Checked here on |
 |---|---|---|
-| Accuracy of one frame | 0.015 mm | A certified sphere and a flat, single shots |
+| Accuracy of one frame | 0.015 mm | A precision ball and the board's flat, single shots |
 | Precision of one frame (repeatability) | 0.01 mm | The same, thirty times |
-| Over a volume | 0.015 + 0.04 mm × L (L in metres) | Certified lengths: 0.019 mm allowed at the ball plate's 97 mm, 0.035 mm at 500 mm |
+| Over a volume | 0.015 + 0.04 mm × L (L in metres) | The bar's lengths: 0.019 mm allowed at 100 mm, 0.035 mm at 500 mm |
 | Fused point distance | Down to 0.05 mm | Fine detail of a known size |
 
 **What can and cannot be promised.** Nobody can promise beforehand that
@@ -299,7 +301,8 @@ our own reading of the pictures reaches Revopoint's figures; they are
 the result of its calibration and its line finding. What the plan does
 promise is that nothing is called accurate until it has measured so:
 
-1. **Within the stated figure**, on certified reference objects.
+1. **Within the stated figure**, on reference objects whose size is
+   known well enough (below).
 2. **No worse than Revo Scan** on the same scanner, the same object, the
    same day, beyond what repeating the scan itself varies by.
 3. **Until both hold**, a route's scans are marked "trial" in the window
@@ -348,13 +351,35 @@ promise is that nothing is called accurate until it has measured so:
   to.
 
 **What it takes.** A figure of 0.015 mm can only be checked against an
-object known several times better. Your board and, if you have the CMM
-Edition, the ball plate (two 25.4 mm spheres 97 mm apart, with its
-measured values in a file) are such objects. The ball plate checks one
-length of 97 mm; the "× L" part of the figure needs a longer certified
-length, a ball bar or gauge blocks of about 500 mm (decision 10). B2's
-printed part read with calipers is good to about 0.02 mm and cannot
-check any of this.
+object known several times better, to about 0.003 to 0.005 mm. You have
+the standard edition: the calibration board, whose own values come with
+it, and no ball plate. You will make a calibration bar (Y90): two or
+three balls on a stiff bar, measured by the distance between the balls'
+centres.
+
+**Why a ball bar works, and what it cannot do alone.**
+
+- A ball's centre is found from thousands of points all round it, so it
+  is known far better than any one point, and a coat of scanning spray
+  does not move it. That is why makers and the standard use balls.
+- A bar made here is stable, but its true length is not known. Calipers
+  read to about 0.02 mm and a micrometer does not reach round a ball. So
+  the bar's length has to come from somewhere, and how good the check is
+  depends on where:
+
+| How the bar's length is known | What it then proves |
+|---|---|
+| **1. By the scanner itself**, in Revo Scan, right after a fresh calibration that passed on the board | Change over time, and our routes against Revo Scan (rule 2). Not rule 1: the scanner cannot check itself |
+| **2. Tied to a certified gauge block** scanned beside it, and the bar reading the same length in every position through the volume | Rule 1 to about 0.005 to 0.01 mm at 500 mm: the scale from the block, the evenness from the bar |
+| **3. Measured once by a calibration lab** or on a measuring machine, with a certificate | Rule 1 in full |
+
+- So the bar serves rule 2 from the day it is made, with no outside
+  help. For rule 1, a certified gauge block of about 100 mm is the cheap
+  step (a single block with its certificate), a lab measurement the full
+  one. Revopoint also sells its ball plate separately, with its values
+  in a file; it covers 97 mm.
+- B2's printed part read with calipers is good to about 0.02 mm and
+  cannot check any of this.
 
 **What is not known.** Revopoint does not say by which standard its
 figures are measured, so the checks here follow the published method for
@@ -451,7 +476,7 @@ About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
 There is no Y1: a letter to Revopoint was taken out on 2 December, and the
 other items keep their numbers. Added the same day: Y54 to Y58 with the
 graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs,
-Y84 to Y89 with accuracy.
+Y84 to Y90 with accuracy.
 
 - **Y2 · A lawyer's read · You · S · P1.** Three questions: reading your own
   projects' frames file; watching what your own scanner and Revo Scan say
@@ -483,16 +508,30 @@ Y84 to Y89 with accuracy.
   announces itself), what the system's network tables show, how the mode
   and the network's name are changed. What travels inside the connection is
   looked at only after decision 1.
-- **Y8 · The yardstick · Engineer · M · P1.** The certified objects at
-  hand (the board, the ball plate, any gauge block or ball bar) scanned in
+- **Y8 · The yardstick · Engineer · M · P1.** The reference objects at
+  hand (the board, the bar of Y90, any gauge block) scanned in
   Revo Scan 6, five times each, in each laser mode: the figures Revo Scan
   itself reaches on this scanner, on this desk, and how much they vary
   from scan to scan. Every later claim is measured against them.
 - **Y84 · What the figures mean · Engineer · S · P1.** The papers that
-  came with the scanner: its certificate if any, the board's and the ball
-  plate's measured values and how good they are, and how Revopoint arrives
-  at each stated figure. Which edition you have, and which reference
-  objects (decision 10).
+  came with the scanner: its certificate if any, the board's measured
+  values and how good they are, and how Revopoint arrives at each stated
+  figure.
+- **Y90 · The calibration bar, made here · You · M · P1.** A drawing and
+  a parts list in `docs/`, for you to make:
+  - Two balls about 500 mm apart, and a third about 100 mm from one end,
+    so one bar gives a short, a middle and a long length.
+  - Balls of 25.4 mm (the size Revopoint's plate uses), precision grade,
+    matt: ceramic, or steel bead-blasted, or sprayed.
+  - The bar itself of carbon-fibre tube, which hardly grows with warmth.
+    Steel grows 0.006 mm over 500 mm for each degree, aluminium twice
+    that, so their temperature has to be typed in (Y88).
+  - Balls seated and bonded so nothing can shift; the bar resting on two
+    points; an engraved name.
+  - Fixed to a plate or frame that carries the marker dots, since bar and
+    markers must not move against each other during a scan.
+  Then its length is given by one of the three ways in the accuracy
+  section, starting with the first.
 - **Y9 · The lists checked against the programs · Engineer · S · P2.** Revo
   Scan 6.4.5 and Revo Measure Basic walked through with the scanner on, and
   both parity tables below corrected row by row.
@@ -540,11 +579,20 @@ Needs nothing from phase 0 but Y5, and can start beside it.
   rather than guessing. A test holds one saved project of each version
   seen.
 - **Y86 · The accuracy check · Both · M · P1.** A guided check on a scan
-  of a certified object, from any route: sphere spacing, sphere size and
-  form, flatness, a length; the object's own values read from its file or
-  typed in; the error set against the scanner's stated figure, pass or
-  fail; a dated PDF, and a chart of the scanner's checks over time. A
+  of a reference object, from any route: ball spacing, ball size and
+  form, flatness, a length. For a bar, seven positions through the
+  scanner's volume, as the published method lays down, and the spread
+  between them. The error set against the scanner's stated figure, pass
+  or fail; a dated PDF, and a chart of the scanner's checks over time; a
   reminder when the last check is old.
+  - **Reference objects kept by name**: the board, your bar, a gauge
+    block, each with its values, how well they are known and where from
+    (the scanner itself, a gauge block, a lab), its material and the
+    date. A wizard gives a new bar its length in the first or second
+    way.
+  - **The report says what the check can prove.** With a bar valued by
+    the scanner: "unchanged since" and "as good as Revo Scan". Only with
+    a certified length behind it: "within the stated accuracy".
 - **Y87 · Accuracy trimmed · Engineer · M · P1.** From a check's scan, a
   correction of length per axis and over the volume, kept per scanner
   with its date, temperature and the object used, applied to that
@@ -1074,11 +1122,12 @@ means it works on a scan however it arrived.
 9. **The bar for tracking.** The five figures in the tracking section are
    mine. Say if any should be harder or easier; they decide when tracking
    counts as done.
-10. **Reference objects.** Which edition of the scanner do you have, and
-    is the ball plate among it? And is a longer certified length (a ball
-    bar or gauge blocks of about 500 mm, with a certificate) worth
-    buying? Without one, the "× L" part of the stated figure can be
-    checked at 97 mm only.
+10. **Reference objects. Answered, 2 December:** the standard edition,
+    with the board and no ball plate; you will make a calibration bar
+    (Y90). Still open: whether to add a certified gauge block of about
+    100 mm, or have the bar measured once by a lab. Without either, the
+    app can show "unchanged" and "as good as Revo Scan", not "within the
+    stated accuracy".
 
 ## Sources
 

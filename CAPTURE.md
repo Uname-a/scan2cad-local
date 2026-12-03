@@ -35,10 +35,11 @@ Nothing here is built yet; it is the list, the order and the questions.
 - **A gate before the large spend.** Phase 0 is about a week with the
   scanner plugged in, ending in a written go or no-go for routes 2 and 3 on
   measured facts, with a lawyer's read in hand.
-- **The graphics card does the heavy work**, on any maker's card, not only
-  NVIDIA's as with Revo Scan's laser modes: finding the laser lines,
-  placing the markers, fusing the frames, drawing the growing cloud. Every
-  step has a slower twin on the processor, so no card is ever required.
+- **The graphics card does the heavy work, on NVIDIA's CUDA**: finding the
+  laser lines, placing the markers, fusing the frames. Every step has a
+  slower twin on the processor, so a computer with no NVIDIA card still
+  works. Other makers' cards come after, if it can be done; there are only
+  NVIDIA cards to build and try it on.
 - **All three connections**: cable, the scanner's own hotspot (Host), and
   the scanner as a device on your network (Client). The bridge has them
   from the first day, since Revo Scan makes the connection. Route 3 builds
@@ -82,8 +83,11 @@ Nothing here is built yet; it is the list, the order and the questions.
   Metro detail comes from the Revo Metro manual.
 - The sizes are guesses for work nobody has published doing: reading a
   34-line laser cross in two cameras to a few hundredths of a millimetre.
-- There is one graphics card to try on here, an RTX 5070 Ti with 16 GB.
-  What a client's smaller card manages is an estimate until one is tried.
+- There are only NVIDIA cards to try on: here an RTX 5070 Ti with 16 GB,
+  driver 617.14. What a smaller NVIDIA card manages is an estimate until
+  one is tried, and nothing can be claimed for an AMD or Intel card.
+- The CUDA toolkit is not on this computer yet. Installing it is the first
+  step of Y54.
 - Nothing here is legal advice. Where the law matters it is a decision for
   you with a lawyer (decision 1).
 
@@ -187,11 +191,11 @@ taken apart here.
 - **A scan arrives as a cleanup job.** Whatever the route, the result is the
   `.s2cc` cloud the cleanup already works on, with its markers, its poses
   and the scanner's name. Nothing downstream changes.
-- **Route 3's device work runs in a helper program**, not in the service:
-  two cameras at up to 90 frames a second do not belong in Node. It ships
-  in the installer the way llama-server does, pinned, and talks to the
-  service on a local pipe. It does its sums on the graphics card (next
-  section).
+- **The heavy sums and route 3's device work run in a helper program**,
+  not in the service: CUDA cannot run in Node, and two cameras at up to 90
+  frames a second do not belong there. It ships in the installer the way
+  llama-server does, and talks to the service on a local pipe. Route 2 is
+  its first user, for fusion; route 3 adds the cameras (next section).
 - **Other scanners later.** The device interface names nothing of
   Revopoint's. A Creality or an Einstar would be another carrier; none is
   in this plan.
@@ -201,48 +205,62 @@ My own design choices here, not yours: a helper program for the device, the
 
 ## The graphics card
 
-Your instruction of 2 December: plan on GPU acceleration. So the card is
-not an afterthought to be fitted later; each heavy step below is designed
-for it from the start.
+Your instructions of 2 December: plan on GPU acceleration; focus on CUDA;
+allow any maker's card if possible; you have only NVIDIA cards. So CUDA is
+what is built, measured and promised, and each heavy step below is designed
+for the card from the start.
 
 | Work | On the card | Stays on the processor |
 |---|---|---|
 | Laser lines found in both pictures (Y28) | All of it: 2 pictures × up to 90 a second | |
-| Lines matched, points worked out (Y29) | The matching and a first position | The last step to millimetres, in double precision |
+| Lines matched, points worked out (Y29) | All of it, the last step in double precision | |
 | Markers found and placed (Y30) | Finding the dots in the pictures | Placing the frame, solving the markers together |
 | Frames fused, live and afterwards (Y19, Y31) | Binning points into cells, averaging, the count and scatter per cell | Writing the cloud |
 | Full-field patterns read (Y32) | All of it | |
-| The cloud drawn while it grows (Y31) | All of it, as now | |
 | Cleanup's slow steps (Y57) | Neighbour searches, normals, the fit of scan onto scan | The list of steps, the files |
-| A local AI model | As now | As now |
+| The cloud drawn while it grows (Y31) | As now, in the window | |
+| A local AI model | As now (llama.cpp on Vulkan) | As now |
 
-- **Any maker's card.** The sums are written once, as WebGPU compute
-  programs (WGSL), and run on NVIDIA, AMD and Intel cards, on Windows and
-  Linux, through the system's own graphics layer. Nothing of NVIDIA's is
-  shipped: Revo Scan carries about 2 GB of CUDA libraries and uses no
-  other maker's card for laser scanning.
-- **Two places run them.** The device helper, next to the cameras, so a
-  frame goes from the cable to the card without passing through the
-  window; and the service's hidden window for work on saved frames and
-  clouds. The same programs in both.
+- **CUDA, in the helper program.** CUDA cannot run in the window or in the
+  service, so the helper of the last section does the sums for every
+  route: next to the cameras for route 3, and asked by the service over
+  the local pipe for saved frames and clouds. One program, one set of
+  kernels, Windows and Linux.
+- **Our own kernels, so little to ship.** The installer carries NVIDIA's
+  small CUDA runtime, which its licence lets programs pass on, and nothing
+  else of NVIDIA's unless a step proves to need one of its libraries. Revo
+  Scan's 2 GB is mostly neural-network libraries this plan does not use.
+  The card's driver must be recent enough; the app says so in plain words
+  when it is not.
+- **Which NVIDIA cards.** Set in Y54: the CUDA version built against, the
+  oldest card and driver it allows, and the memory a scan needs. The RTX
+  50 series needs a recent CUDA, and recent CUDA has dropped the oldest
+  cards, so there is a floor to choose.
 - **A twin on the processor for every step**, giving the same answer
-  within a stated tolerance. It is what the tests run, what a computer
-  with no usable card falls back to (slower, at a lower frame rate, said
-  plainly), and what proves the card's result.
-- **Precision.** A card works in single precision, good to about seven
-  digits. Positions are kept relative to the frame and the cell, never as
-  large coordinates, and the last step to millimetres is done in double
-  precision. Y54 measures what that costs and what is lost; the bar is
-  that card and processor agree to 0.001 mm.
+  within a stated tolerance. The helper built without CUDA is the twin. It
+  is what the tests run, what a computer with no NVIDIA card falls back to
+  (slower, at a lower frame rate, said plainly), and what proves the
+  card's result.
+- **Precision.** CUDA has double precision on the card, so nothing is
+  given up: pictures are worked in single precision where a fraction of a
+  pixel is all that is wanted, and positions in millimetres in double. The
+  bar is that card and processor agree to 0.001 mm.
 - **Memory shared with a local AI model.** Scanning and a local model both
   want the card. `hardware.js` already plans a model by the free memory;
   the same reading sets what scanning may take, and a model is not loaded
   while a live scan runs (Y56).
 - **"GPU, CPU or Auto"**, the setting local models already have, covers the
   scanning sums too, with the card named and its use shown.
+- **Other makers' cards, if possible.** Every step sits behind one
+  interface with two fillings, CUDA and the processor. A third, for AMD
+  and Intel cards, fits the same place (Y58). It is not promised: with no
+  such card here it could be written but not tried, and an untried path
+  that gives a part its dimensions is worse than a slow one. Until then
+  those computers use the processor twin.
 
-My own design choices here: WebGPU over CUDA, and a processor twin for
-every step. Decision 8 asks you about the first.
+My own design choices here: our own kernels in place of NVIDIA's libraries,
+a processor twin for every step, and holding the other makers' path back
+until it can be tried.
 
 ## The items
 
@@ -255,7 +273,7 @@ Banana Scan pull request first) and priority.
 
 About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
 There is no Y1: a letter to Revopoint was taken out on 2 December, and the
-other items keep their numbers. Y54 to Y57 were added the same day, with
+other items keep their numbers. Y54 to Y58 were added the same day, with
 the graphics card.
 
 - **Y2 · A lawyer's read · You · S · P1.** Three questions: reading your own
@@ -295,13 +313,13 @@ the graphics card.
 - **Y9 · The lists checked against the programs · Engineer · S · P2.** Revo
   Scan 6.4.5 and Revo Measure Basic walked through with the scanner on, and
   both parity tables below corrected row by row.
-- **Y54 · The card measured · Engineer · M · P1.** A trial of the line
-  finding on Y4's sample frames, on this computer's card: pictures a second
-  in the helper and in the hidden window, what it costs to bring a frame
-  from the camera to the card, how far single precision strays from
-  double, and whether the hidden window gets the card at all on Windows
-  and on Linux. It settles where each step runs and whether 90 frames a
-  second is in reach.
+- **Y54 · The card measured · Engineer · M · P1.** The CUDA toolkit
+  installed here (a download from NVIDIA, with your go-ahead), then a trial
+  of the line finding on Y4's sample frames on this computer's card:
+  pictures a second, what it costs to bring a frame from the camera to the
+  card, and the card's answer against the processor's. It fixes the CUDA
+  version, the oldest card and driver allowed, what must be shipped, and
+  whether 90 frames a second is in reach.
 - **Y10 · Go or no-go · Both · S · P1.** One page: what the scanner gives,
   what the card manages, what the lawyer said, what routes 2 and 3 would
   cost now that it is known, and a recommendation.
@@ -346,11 +364,12 @@ Only if Y6 says the file is readable and decision 1 allows it.
 - **Y18 · The frames reader · Engineer · M · P1.** Frames, poses, markers
   and calibration out of a project, from a copy or a read-only snapshot, in
   pieces so a 560 MB scan needs no 560 MB of memory.
-- **Y55 · The sums on the card · Engineer · M · P1.** One layer in
-  `server/src/capture/gpu/`: the compute programs, a processor twin beside
-  each, the card chosen through `hardware.js`, "GPU, CPU or Auto", and a
-  test that holds the two to the same answer. Built here because fusion is
-  its first user; route 3 runs the same programs in the helper.
+- **Y55 · The sums on the card · Engineer · L · P1.** The helper program
+  with its CUDA kernels and, built without CUDA, the processor twin; the
+  service's side of the pipe in `server/src/capture/compute.js`; the card
+  chosen through `hardware.js`; "GPU, CPU or Auto"; and a test that holds
+  card and twin to the same answer. Built here because fusion is its first
+  user; route 3 adds the cameras to the same program.
 - **Y19 · Fusion at any point distance · Both · L · P1.** The frames placed
   by their poses and fused on the card at the distance asked, 0.05 mm
   upward, into the cleanup's cloud. Each point keeps how many frames saw
@@ -386,7 +405,7 @@ laser cross scan on markers over the cable (Y23 to Y31).
 - **Y56 · The card shared · Both · S · P1.** What a live scan may take of
   the card's memory, read from what is free; a local AI model held back
   while scanning and loaded again after; a plain word when the card is too
-  small and the processor takes over.
+  small, its driver too old, or not NVIDIA's, and the processor takes over.
 - **Y25 · If the scanner asks who is calling · Engineer · S · P1.** Revo
   Scan's licence says the program verifies the scanner. If the scanner in
   turn needs an answer from Revopoint's program before it works, the app
@@ -464,8 +483,13 @@ laser cross scan on markers over the cable (Y23 to Y31).
 - **Y57 · The cleanup on the card · Engineer · L · P2.** The cleanup's
   slowest steps moved onto Y55's layer where measuring shows a gain:
   neighbour searches (strays, overlap, smoothing), normals, and the fit of
-  one scan onto another. Each keeps its processor twin and its figures in
-  `CLEANUP.md` must not move.
+  one scan onto another, asked of the helper over the pipe. Each keeps its
+  processor twin and its figures in `CLEANUP.md` must not move.
+- **Y58 · Other makers' cards · Engineer · L · P3 · needs a card to try
+  on.** The same steps for AMD and Intel cards, as a third filling of
+  Y55's interface (through Vulkan or WebGPU compute; chosen then). Started
+  only when such a card is at hand to measure on, yours or a client's, and
+  held to the processor twin by the same test.
 - **Y43 · For an outside agent · Agent · S · P3.** `scan2cad_scans` and
   `scan2cad_scan` beside the other MCP tools: list what the scanner has
   made, start a turntable scan and wait for it. Forum users ask for this
@@ -539,7 +563,7 @@ Revo Scan does it and the bridge inherits it.
 | Real-time fusion on global markers | Revo | Y31 |
 | Base removal while scanning | Revo | Y36 |
 | Scanner buttons | Revo | Y34 |
-| Graphics card: NVIDIA only for laser modes; CPU or GPU compute mode | Revo | Any maker's card, Y55, Y56 |
+| Graphics card: NVIDIA only for laser modes; CPU or GPU compute mode | Revo | NVIDIA by CUDA, Y55, Y56; other makers' if possible, Y58 |
 | Templates | Revo; carried by Y13 | Y39 |
 | Key frames edit, raw data edit | Revo | Y21 (route 2) |
 | Fusion: point distance, fast or high quality | Revo | Y19 (route 2) |
@@ -551,8 +575,8 @@ Revo Scan does it and the bridge inherits it.
 
 **Beyond it**: a scan taken over with no export; sureness per point (Y20);
 measuring plans run on every scan (Y49); advice while scanning (Y42);
-frames dropped and fused again as steps (Y21); laser scanning on AMD and
-Intel cards (Y55); Linux (route 3); an agent that can start a scan (Y43).
+frames dropped and fused again as steps (Y21); the cleanup on the card
+too (Y57); Linux (route 3); an agent that can start a scan (Y43).
 
 ## Parity with Revo Measure 2026.0.3
 
@@ -622,10 +646,11 @@ Intel cards (Y55); Linux (route 3); an agent that can start a scan (Y43).
 - **Against Revo Scan on the same frames.** Route 2 fuses exactly what Revo
   Scan fused, so the two clouds can be laid over each other; route 3 scans
   the same part on the same markers. The bar is decision 3.
-- **Card against processor.** The tests run the processor twins, so they
-  need no card and stay as light as now. One further test, run on a
-  computer with a card, holds each card step to its twin within 0.001 mm;
-  it is run before any release that touches Y55's layer.
+- **Card against processor.** The tests run the processor twin, so they
+  need no card and stay as light as now. One further test, run on this
+  computer's NVIDIA card, holds each CUDA step to its twin within
+  0.001 mm; it is run before any release that touches Y55's layer. No
+  other maker's card is tested, so none is claimed.
 - **The reference bench must not score lower** for parts that came through
   any of this than for the same scan dropped as a file.
 - Tests one file at a time and light on the processor, as now.
@@ -663,11 +688,8 @@ Intel cards (Y55); Linux (route 3); an agent that can start a scan (Y43).
 6. **Linux.** Route 3 is the only way to scan on Linux. Is that worth
    carrying from the start (Y23 on both), or Windows first?
 7. **The name.** "Scan" is used here for the new place in the window.
-8. **Which cards.** Proposed: any maker's, through WebGPU, with the
-   processor as the fallback. The other way is NVIDIA's CUDA: likely
-   faster on NVIDIA cards, nothing at all on AMD or Intel, and about 2 GB
-   more in the installer. I would go to CUDA only if Y54 shows 90 frames a
-   second cannot be had without it.
+8. **Which cards. Decided, 2 December:** CUDA first, on NVIDIA cards, which
+   are what you have; other makers' cards if possible (Y58), not promised.
 
 ## Sources
 

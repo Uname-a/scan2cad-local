@@ -95,7 +95,7 @@ what the review of 2 December found.
 | K51 Large clouds and large parts, measured | built | 20 million points in 3.5 GB, the view at 144 frames a second |
 | K52 Marker files for dots and holes | built | Revo's discs taken from its files; the hole half not built |
 | K53 Colour on the mesh | built | the 3MF and the view |
-| K54 A page to pick pairs for mesh pieces | to do |  |
+| K54 A page to pick pairs for mesh pieces | built | through a cleanup: placed there by shape, marker dots or three points |
 | K55 A cloud as OBJ | built |  |
 | K56 Shipping it | checked | the version, installer and release are yours |
 | K57 The thin L turned over | built | a 1 mm sheet placed 1 mm off |
@@ -118,8 +118,7 @@ what the review of 2 December found.
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
   marks in "Model this part", and the mesh coloured by its distance from
-  the cloud (K48, K53); a page for pieces' pairs (K54), a Revopoint
-  global-marker PLY (K27, never seen).
+  the cloud (K48, K53); a Revopoint global-marker PLY (K27, never seen).
 - **Before shipping:** what the audit left open (K49: C1, C2, F5, F6); the version,
   the installer and its release, yours to set going (K56).
 - **Yours to decide:** decisions 1 and 2 (K43) and 7 (K47).
@@ -459,7 +458,7 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   overlap. [Figures](docs/cleanup-measurements.md#k30).
 - **K31 · Point pairs for mesh pieces · Both · S · P2.** "Scanned in pieces"
   passes K26's pairs to the engine, which already takes them.
-  **Built (1 December).** In the API only; a page to pick them: K54.
+  **Built (1 December).** In the API, and from 3 December through a cleanup (K54).
   [Figures](docs/cleanup-measurements.md#k31).
 
 ### Phase 4 · AI
@@ -745,6 +744,17 @@ In three groups: what is wrong now, what is missing, what could be better.
   writes it) and the view, which shows the mesh grey and amber.
 - **K54 · A page to pick pairs for mesh pieces · Both · S · P3.** K31 is in
   the API only. "Scanned in pieces" gets K26's two panes.
+  **Built (3 December), through a cleanup (your choice of the two ways).**
+  Where a piece was not placed by its shape, the part's page offers "Place
+  the pieces": they open in a cleanup of their own, linked to the part,
+  where they are placed by shape, marker dots or three points on each side
+  by side. "Use these places for the part" turns the places into the
+  part's pairs (four spread points a piece, exact, a calibration's stretch
+  per axis put in as the run puts it), and the next build merges them so.
+  On a box in two halves, alike enough that the shape search laid the
+  underside on the top (100 % "on it", nothing added): placed from the
+  pairs, 20 % on the top at 0 mm RMS and 8,000 triangles added.
+  [Figures](docs/cleanup-measurements.md#k54).
 - **K55 · A cloud as OBJ · Both · S · P3.** Revo Scan writes a cloud as
   OBJ; the parity table points at K22, which does not.
   **Built (3 December).** OBJ among the cloud's files (the page's Points

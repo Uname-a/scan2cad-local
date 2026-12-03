@@ -562,6 +562,23 @@ place of its own search. `{ pairs: { "file name": [{ other: [x, y, z], mesh:
 piece's file's coordinates, `mesh` the same place on the first piece. `null`
 clears them. Answer: the job, with `piecePairs`.
 
+### `POST /api/jobs/{id}/pieces/place`
+
+The part's pieces opened in a cleanup of their own, to be placed by hand
+(CLEANUP.md K54): its scans as given, the first the largest as its run takes
+them. The one made before is given again while it is kept. Answer: the
+cleanup job, with `piecesFor: { job, name, first }`; the part then has
+`piecesClean`, the cleanup's id.
+
+### `POST /api/jobs/{id}/clean/pieces`
+
+On such a cleanup: the pieces' places as they stand there kept as the
+part's pairs (`POST /api/jobs/{id}/pieces`), four points spread over each
+piece and where its place puts them on the first, in mm, stretched by the
+part's calibration per axis where it has one. Answer: `{ part (the part's
+job), pieces: [{ name, moved }] }`, `moved` false for a piece left where its
+file put it.
+
 ### `GET /api/jobs/{id}/clean/points`
 
 The result's points for the 3D view: `?max_points=` (1,000 to 5,000,000;

@@ -2387,5 +2387,12 @@
   "{pct} % made up rather than scanned, in amber": "{pct} % suposto em vez de escaneado, em âmbar",
   "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.": "{pct} % da superfície suposto em vez de escaneado: em âmbar no PLY, OBJ e GLB; STL e 3MF não levam cor.",
   "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:": "seus marcadores se encaixam, mas só {pct} % dele fica sobre os outros: a peça pode ter sido movida no tapete entre as digitalizações. Tente alinhá-la pela forma:",
-  "from its marker file": "do seu arquivo de marcadores"
+  "from its marker file": "do seu arquivo de marcadores",
+  "Places for its pieces are kept: the next build merges them so.": "As posições das suas partes estão guardadas: a próxima construção as une assim.",
+  "Not every piece was placed by its shape. Place them yourself in a cleanup: by shape, by marker dots or by three points on each.": "Nem toda parte foi posicionada pela forma. Posicione-as você mesmo em uma limpeza: pela forma, por marcadores ou por três pontos em cada uma.",
+  "Place the pieces": "Posicionar as partes",
+  "These are the pieces of {name}. Place them here, by shape, marker dots or three points, then keep their places for the part.": "Estas são as partes de {name}. Posicione-as aqui, pela forma, marcadores ou três pontos, e depois guarde as posições para a peça.",
+  "Use these places for the part": "Usar estas posições para a peça",
+  "Kept for the part. Not moved from where its file put it: {names}.": "Guardado para a peça. Não movido de onde o arquivo o colocou: {names}.",
+  "Kept for the part: its next build merges the pieces so.": "Guardado para a peça: a próxima construção une as partes assim."
 }

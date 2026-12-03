@@ -23,6 +23,8 @@ export const PURPOSES = ['cad', 'print', 'inspect', 'sheet', 'clean']
 import { brokenOf } from './broken.js'
 import { checkPiecePairs } from './pieces.js'
 import { runClean } from './cloud/cleanjobs.js'
+import { readState } from './cloud/clean.js'
+import { pairsFromPlaces, partPieces } from './cloud/piecepairs.js'
 import { makePrepare, prepareInRun } from './prepare.js'
 import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
@@ -517,7 +519,7 @@ export class JobStore {
     const { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken, scanFrame, pieces, interrupted, outputs, usage, spent, result, source, hintsChanged, prepareChanged, calipersChanged, preset, llm, againOf, purpose, versions } = job
     // The hints in the axes the last run left the part in (hints.js); none before a run has shown the scan.
     const hints = job.frame ? hintsInRun(job.hints, job.frame) : []
-    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0 }
+    return { id, name, status, stage, progress, created, finished, error, description, tolerance, sprayMm, units, checkAxes, orientation, broken: broken ?? null, scanFrame: scanFrame ?? null, pieces: pieces === true, piecePairs: job.piecePairs ?? null, piecesClean: job.piecesClean ?? null, piecesFor: job.piecesFor ?? null, interrupted: interrupted ?? null, pausing: job.pausing === true, canPause: this.running?.id === id && !this.running.request, outputs, usage, spent: spent ?? null, result, source, hints, hintsChanged: Boolean(hintsChanged), canHint: Boolean(job.frame), prepare: job.frame ? prepareInRun(job.prepare, job.frame) : null, prepareChanged: Boolean(prepareChanged), calipers: job.frame ? calipersInRun(job.calipers, job.frame) : [], calipersChanged: Boolean(calipersChanged), purpose: purpose ?? null, cleanPreset: job.cleanPreset?.name ?? null, preview: job.preview ?? null, preset: preset ?? null, llm: llm ?? null, againOf: againOf ?? null, versions: versions ?? 0 }
   }
 
   list() {
@@ -913,6 +915,57 @@ export class JobStore {
     job.piecePairs = checkPiecePairs(pairs)
     this.#save(job)
     return job
+  }
+
+  /**
+   * A part scanned in pieces placed by hand (CLEANUP.md K54): its pieces opened in a cleanup of their own, linked to
+   * it, where they are placed by shape, marker dots or three points (piecesToPart brings the places back). The one
+   * made before is given again while it is kept. Returns the cleanup job.
+   */
+  placePieces(id) {
+    const job = this.jobs.get(id)
+    if (!job) throw Object.assign(new Error('No such job'), { status: 404 })
+    if (!job.pieces) throw Object.assign(new Error('This part was not dropped as pieces of one part.'), { status: 400 })
+    const made = job.piecesClean && this.jobs.get(job.piecesClean)
+    if (made) return made
+    const from = path.join(this.dir, id, 'input')
+    const pieces = partPieces(from)
+    if (pieces.length < 2) throw Object.assign(new Error('Its scans are no longer kept, or there is only one piece.'), { status: 400 })
+    checkRoom(this.dir, 3 * pieces.reduce((n, f) => n + fs.statSync(f).size, 0), { what: 'a copy of its pieces', free: this.free })
+    const c = this.create({ name: `${job.name} · pieces`, units: job.units, purpose: 'clean', calibration: 'none', source: job.source })
+    c.piecesFor = { job: id, name: job.name, first: path.basename(pieces[0]) }
+    try {
+      for (const f of pieces) fs.copyFileSync(f, path.join(this.dir, c.id, 'input', path.basename(f)))
+    } catch (err) {
+      this.remove(c.id, { forever: true })
+      throw new Error(`Its pieces could not be copied: ${err.message}`, { cause: err })
+    }
+    this.#save(c)
+    job.piecesClean = c.id
+    this.#save(job)
+    this.log(c.id, `The pieces of ${job.name} (${id}), to be placed: ${pieces.map((f) => path.basename(f)).join(', ')}, the first ${c.piecesFor.first}`)
+    return this.start(c.id)
+  }
+
+  /**
+   * The places of a part's pieces, as its cleanup has them (placePieces), kept as the part's pairs for its next run.
+   * Returns { part (its summary), pieces ([{ name, moved }]) }.
+   */
+  piecesToPart(cleanId) {
+    const c = this.jobs.get(cleanId)
+    if (!c) throw Object.assign(new Error('No such job'), { status: 404 })
+    if (!c.piecesFor) throw Object.assign(new Error('This cleanup is not the pieces of a part.'), { status: 400 })
+    const part = this.jobs.get(c.piecesFor.job)
+    if (!part) throw Object.assign(new Error('The part these pieces are of is no longer here.'), { status: 404 })
+    const state = readState(path.join(this.dir, cleanId))
+    if (state.scans.length < 2) throw Object.assign(new Error('The pieces are not read yet.'), { status: 409 })
+    // The run stretches the pieces' files by a calibration's scale per axis before it merges them (pipeline.js).
+    const cal = this.settings?.get?.()?.calibration?.list?.find((x) => x.id === part.calibration) ?? null
+    const stretch = cal?.apply === 'axes' ? cal.axes?.factors ?? null : null
+    const { pairs, pieces } = pairsFromPlaces(path.join(this.dir, cleanId), state, c.piecesFor.first, { stretch })
+    this.setPiecePairs(part.id, pairs)
+    this.log(part.id, `Pieces placed in the cleanup ${cleanId}: ${pieces.map((p) => p.name).join(', ')}, for its next run`)
+    return { part: this.summary(part), pieces }
   }
 
   markPreset(job, name) {

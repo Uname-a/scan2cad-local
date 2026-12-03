@@ -1428,6 +1428,24 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         return send(res, err.status ?? 400, { error: err.message })
       }
     }
+    // Its pieces opened in a cleanup to be placed by hand (CLEANUP.md K54); and from that cleanup, the places kept as the
+    // part's pairs.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/pieces\/place$/)
+    if (mm && m === 'POST') {
+      try {
+        return send(res, 200, jobs.summary(jobs.placePieces(mm[1])))
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message })
+      }
+    }
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean\/pieces$/)
+    if (mm && m === 'POST') {
+      try {
+        return send(res, 200, jobs.piecesToPart(mm[1]))
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message })
+      }
+    }
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/(start|cancel)$/)
     if (mm && m === 'POST') {
       try {

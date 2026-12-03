@@ -2307,5 +2307,12 @@
   "{pct} % made up rather than scanned, in amber": "{pct} % 为推测而非扫描所得，以琥珀色显示",
   "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.": "其表面 {pct} % 为推测而非扫描所得：在 PLY、OBJ 和 GLB 中以琥珀色显示；STL 和 3MF 不带颜色。",
   "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:": "其标记点吻合，但只有 {pct} % 落在其他扫描上：两次扫描之间零件可能在垫子上被移动过。请尝试按形状对齐：",
-  "from its marker file": "来自其标记点文件"
+  "from its marker file": "来自其标记点文件",
+  "Places for its pieces are kept: the next build merges them so.": "已保存各部分的位置：下次构建将按此合并。",
+  "Not every piece was placed by its shape. Place them yourself in a cleanup: by shape, by marker dots or by three points on each.": "并非每个部分都按形状放置好了。请在清理中自行放置：按形状、按标记点，或在每个部分上取三点。",
+  "Place the pieces": "放置各部分",
+  "These are the pieces of {name}. Place them here, by shape, marker dots or three points, then keep their places for the part.": "这些是 {name} 的各部分。请在此按形状、标记点或三点放置，然后为零件保存它们的位置。",
+  "Use these places for the part": "为零件使用这些位置",
+  "Kept for the part. Not moved from where its file put it: {names}.": "已为零件保存。未从文件原位置移动的：{names}。",
+  "Kept for the part: its next build merges the pieces so.": "已为零件保存：下次构建将按此合并各部分。"
 }

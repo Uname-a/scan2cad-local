@@ -2307,5 +2307,12 @@
   "{pct} % made up rather than scanned, in amber": "{pct} %는 스캔이 아닌 추측, 호박색",
   "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.": "표면의 {pct} %는 스캔이 아닌 추측: PLY, OBJ, GLB에서는 호박색, STL과 3MF에는 색이 없습니다.",
   "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:": "마커는 맞지만 다른 스캔과 겹치는 부분은 {pct} %뿐입니다. 스캔 사이에 부품이 매트 위에서 움직였을 수 있습니다. 형상으로 정렬해 보세요:",
-  "from its marker file": "마커 파일에서"
+  "from its marker file": "마커 파일에서",
+  "Places for its pieces are kept: the next build merges them so.": "조각의 위치가 저장되었습니다. 다음 빌드에서 이 위치로 병합합니다.",
+  "Not every piece was placed by its shape. Place them yourself in a cleanup: by shape, by marker dots or by three points on each.": "모든 조각이 형상으로 배치되지는 않았습니다. 클린업에서 직접 배치하세요: 형상, 마커 점 또는 각 조각의 세 점으로.",
+  "Place the pieces": "조각 배치",
+  "These are the pieces of {name}. Place them here, by shape, marker dots or three points, then keep their places for the part.": "{name}의 조각입니다. 여기서 형상, 마커 점 또는 세 점으로 배치한 다음 그 위치를 파트용으로 저장하세요.",
+  "Use these places for the part": "이 위치를 파트에 사용",
+  "Kept for the part. Not moved from where its file put it: {names}.": "파트용으로 저장했습니다. 파일 위치에서 옮기지 않은 조각: {names}.",
+  "Kept for the part: its next build merges the pieces so.": "파트용으로 저장했습니다. 다음 빌드에서 조각을 이 위치로 병합합니다."
 }

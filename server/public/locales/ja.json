@@ -2307,5 +2307,12 @@
   "{pct} % made up rather than scanned, in amber": "{pct} % はスキャンではなく推測（琥珀色）",
   "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.": "表面の {pct} % はスキャンではなく推測：PLY・OBJ・GLB では琥珀色、STL と 3MF には色がありません。",
   "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:": "マーカーは一致しますが、他のスキャンと重なるのは {pct} % だけです。スキャンの間に部品がマット上で動かされた可能性があります。形状で位置合わせしてみてください:",
-  "from its marker file": "マーカーファイルから"
+  "from its marker file": "マーカーファイルから",
+  "Places for its pieces are kept: the next build merges them so.": "ピースの配置を保存しました。次回のビルドでこの配置で結合します。",
+  "Not every piece was placed by its shape. Place them yourself in a cleanup: by shape, by marker dots or by three points on each.": "形状で配置できなかったピースがあります。クリーンアップで自分で配置してください（形状、マーカー、または各ピース上の3点で）。",
+  "Place the pieces": "ピースを配置",
+  "These are the pieces of {name}. Place them here, by shape, marker dots or three points, then keep their places for the part.": "これは {name} のピースです。ここで形状、マーカー、または3点で配置し、その配置をパーツ用に保存してください。",
+  "Use these places for the part": "この配置をパーツに使う",
+  "Kept for the part. Not moved from where its file put it: {names}.": "パーツ用に保存しました。ファイルの位置から動かしていないもの: {names}。",
+  "Kept for the part: its next build merges the pieces so.": "パーツ用に保存しました。次回のビルドでピースをこの配置で結合します。"
 }

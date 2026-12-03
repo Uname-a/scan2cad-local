@@ -752,6 +752,28 @@ pairs for each piece, and the run passes them to Banana Scan's Merge scans
 in place of its own search. There is no page to pick them yet. In a
 cleanup, scans are placed by K25 and K26 instead.
 
+<a id="k54"></a>
+
+## K54 · Pieces placed by hand, through a cleanup
+
+**Done (3 December).** A box 60 × 40 × 20 mm meshed in two pieces, its top
+(8 to 20 mm up, with a boss) and its underside (0 to 12 mm), the underside's
+file turned 170° and moved as a part turned over. Built in the scratch app
+on the built-in route, cancelled after the merge:
+
+| Build | How the underside was placed | On the top | RMS | Triangles added | Left out, doubled |
+|---|---|---|---|---|---|
+| By its shape | by the shape the two share, another nearly as good | 100 % | 0 mm | 0 | 9,600 |
+| From the cleanup's places | from the points given for it | 20 % | 0 mm | 8,000 | 1,600 |
+
+By its shape the underside was laid on the top's own surface: all of it
+"on" the scan and nothing added. Placed in the cleanup (here the true pose
+set through `clean/poses`, as three points would) and sent back, its four
+pairs placed it right: the 4 mm band the two share is a fifth of it, and
+only that band was left out. In the test the pairs give back the pose to
+within 0.001 mm, the calibration's stretch included. The merge's log now
+says a placement from pairs as such; it said "by the shape" for any.
+
 <a id="k32"></a>
 
 ## K32 · Pictures of a cloud

@@ -269,6 +269,36 @@ function checkText(c) {
   return level() === 'simple' ? plainDirections(text) : text
 }
 
+/**
+ * A part scanned in pieces, placed by hand (CLEANUP.md K54): on the part, its pieces opened in a cleanup where a piece
+ * was not placed by its shape (or places were kept already); on that cleanup, its places kept for the part.
+ */
+function renderPieces(job, result) {
+  const box = $('#d-pieces')
+  const busy = job.status === 'running' || job.status === 'queued'
+  const left = (result?.pieces ?? []).filter((d) => !d.merged || d.ambiguous)
+  const forPart = job.purpose !== 'clean' && job.pieces && (left.length || job.piecePairs || job.piecesClean)
+  const forPieces = job.purpose === 'clean' && job.piecesFor
+  box.hidden = busy || !(forPart || forPieces)
+  if (box.hidden) return
+  if (forPart) {
+    const said = job.piecePairs ? t('Places for its pieces are kept: the next build merges them so.') : t('Not every piece was placed by its shape. Place them yourself in a cleanup: by shape, by marker dots or by three points on each.')
+    box.innerHTML = `<span>${esc(said)}</span> <button type="button" id="d-pieces-place"${job.piecePairs ? '' : ' class="primary"'}>${esc(t('Place the pieces'))}</button>${job.piecePairs ? ` <button type="button" id="d-pieces-build" class="primary">${esc(t('Build again'))}</button>` : ''}`
+    $('#d-pieces-place').onclick = () => api(`/api/jobs/${job.id}/pieces/place`, { method: 'POST' }).then((c) => select(c.id)).catch(fail)
+    if ($('#d-pieces-build')) $('#d-pieces-build').onclick = () => api(`/api/jobs/${job.id}/start`, { method: 'POST' }).then(() => select(job.id)).catch(fail)
+    return
+  }
+  box.innerHTML = `<span>${esc(t('These are the pieces of {name}. Place them here, by shape, marker dots or three points, then keep their places for the part.', { name: job.piecesFor.name ?? '' }))}</span> <button type="button" id="d-pieces-use" class="primary">${esc(t('Use these places for the part'))}</button>`
+  $('#d-pieces-use').onclick = () =>
+    api(`/api/jobs/${job.id}/clean/pieces`, { method: 'POST' })
+      .then((r) => {
+        const still = r.pieces.filter((p) => !p.moved).map((p) => p.name)
+        notify(still.length ? t('Kept for the part. Not moved from where its file put it: {names}.', { names: still.join(', ') }) : t('Kept for the part: its next build merges the pieces so.'))
+        select(r.part.id)
+      })
+      .catch(fail)
+}
+
 /** The scan's checks and the scanning advice, for the part shown; drawn again when the level changes (level.js). */
 export function renderChecks() {
   if (!detail) return
@@ -346,6 +376,8 @@ function renderDetail() {
     $('#d-units').innerHTML = `<span>${t('This part is <b>{size} mm</b>, read as millimetres because the file does not say. If the file is in inches it is {inches} mm.', { size: hint.sizeMm.join(' × '), inches: hint.ifInches.join(' × ') })}</span> <button type="button" id="d-units-in">${esc(t('Build again in inches'))}</button>`
     $('#d-units-in').onclick = () => api(`/api/jobs/${job.id}/units`, { method: 'POST', body: JSON.stringify({ units: 'in' }) }).then(() => select(job.id)).catch(fail)
   }
+
+  renderPieces(job, result)
 
   renderFiles(job, files)
   // A cleanup (CLEANUP.md K1) has its own workspace in place of the part's view.

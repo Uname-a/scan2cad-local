@@ -93,7 +93,7 @@ what the review of 2 December found.
 | K49 An audit of the cleanup's code | done; P1s fixed | C1, C2, C8, F5–F10 |
 | K50 Clouds without normals, measured | built | the same within 0.2 points |
 | K51 Large clouds and large parts, measured | to do |  |
-| K52 Marker files for dots and holes | to do |  |
+| K52 Marker files for dots and holes | built | Revo's discs taken from its files; the hole half not built |
 | K53 Colour on the mesh | built | the 3MF and the view |
 | K54 A page to pick pairs for mesh pieces | to do |  |
 | K55 A cloud as OBJ | built |  |
@@ -106,8 +106,7 @@ what the review of 2 December found.
 **Open problems,** in one place:
 
 - **Not measured:** sizes on a real part of known size (K47); 20 million
-  points past reading, and the view's frame rate (K51); the dot finder on
-  real scans (K52).
+  points past reading, and the view's frame rate (K51).
 - **Alignment:** a 1 mm sheet seen from both sides placed 1 mm off, its two
   faces laid as one (K57); a fit offered for a thin part is often far off
   (K57); the cup, nearly round, has its samples disagree under one seed of
@@ -704,6 +703,20 @@ In three groups: what is wrong now, what is missing, what could be better.
   - The dot finder measured on the real scans against them: found, missed,
     wrong. So far it is measured on the bench's plate only, and on nine
     Revo scans it found none.
+  **Done (3 December), the second half.** On the 39 Revo scans with a
+  marker file, 714 markers lie where the scan has points: none found, none
+  found wrongly. Revo Scan leaves nothing of a marker: it lays a flat disc of
+  points 11 mm across in its place, the same layout every time, flat where
+  the part is curved. The markers step now reads the scans' own marker
+  files (`files`, on by default), placed by each scan's pose, and takes each
+  listed disc and fills it from the surface round it; the scan check counts
+  those on the part, and the dot list shows them "from its marker file".
+  The discs off the surface round them, median, before and after, on six
+  scans: 0.131 to 0.013 mm, 0.055 to 0.010, 0.033 to 0.011, 0.031 to 0.021,
+  0.014 to 0.004, and one worse, 0.075 to 0.102 on 8 markers
+  ([measurements](docs/cleanup-measurements.md#k52)). Not built: a hole at a
+  listed marker told as a marker's hole; Revo fills them, so there is none on
+  its scans.
 - **K53 · Colour on the mesh · Both · S · P3.** The points keep their
   colour (K2); `meshing.js` gives the mesh none. Checked first; then each
   vertex takes the colour of the points nearest it, written in PLY, GLB,

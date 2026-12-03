@@ -2306,5 +2306,6 @@
   "A closed mesh is drawn across what the scanner did not see, a guess the report gives in mm²; an open mesh leaves those places open. Quick is for a look, Fine for the most detail. Several scans are aligned by their shape, by three points picked on each, or by marker dots: drop Revo Scan’s marker files (.mkf) with the scans and its markers are used. A scan not placed for certain is shown with its best fit: tick “keep this fit” if it is right, or use three points.": "閉じたメッシュは、スキャナーが見ていない所にも面を張ります。これは推測で、レポートに mm² で示されます。開いたメッシュはそうした所を開いたままにします。「速い」は確認用、「高精細」は最も細かく作ります。複数のスキャンは、形状、それぞれで選んだ 3 点、またはマーカーで位置合わせします。Revo Scan のマーカーファイル（.mkf）をスキャンと一緒にドロップすると、そのマーカーが使われます。確実に配置できなかったスキャンは最も良い合わせ方で表示されます。正しければ「この位置合わせを使う」にチェックを入れるか、3 点を使ってください。",
   "{pct} % made up rather than scanned, in amber": "{pct} % はスキャンではなく推測（琥珀色）",
   "{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.": "表面の {pct} % はスキャンではなく推測：PLY・OBJ・GLB では琥珀色、STL と 3MF には色がありません。",
-  "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:": "マーカーは一致しますが、他のスキャンと重なるのは {pct} % だけです。スキャンの間に部品がマット上で動かされた可能性があります。形状で位置合わせしてみてください:"
+  "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:": "マーカーは一致しますが、他のスキャンと重なるのは {pct} % だけです。スキャンの間に部品がマット上で動かされた可能性があります。形状で位置合わせしてみてください:",
+  "from its marker file": "マーカーファイルから"
 }

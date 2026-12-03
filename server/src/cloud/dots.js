@@ -339,6 +339,36 @@ export function findDotsOffBase(cloud, opts = {}) {
   return findDots(pick(cloud, { mask: off }), opts)
 }
 
+/** Across, mm, the flat disc of points Revo Scan lays where it cut a marker out: the same layout each time (K52). */
+export const REVO_FILL = 11
+
+/**
+ * The markers a scan's marker file lists (markerfile.js markersPlaced) as dots, where the cloud has a surface there.
+ * On Revo's scans nothing of a marker is left to find (K52): each is a flat disc 11 mm across, flat where the part is
+ * curved. Taken across the disc and a little past, as deep as the disc lies off the surface round it, and filled again
+ * from that surface.
+ */
+export function dotsFromFiles(cloud, markers, spacing = null) {
+  if (!markers?.length || !cloud.count) return []
+  const sp = spacing ?? spacingOf(cloud.positions, cloud.count)
+  const grid = gridFor(cloud, sp)
+  const out = []
+  for (const m of markers) {
+    let k = 0
+    grid.near(m.centre[0], m.centre[1], m.centre[2], REVO_FILL / 2, () => k++)
+    if (k < 12) continue
+    let normal = m.normal
+    if (!normal) {
+      const list = []
+      grid.near(m.centre[0], m.centre[1], m.centre[2], REVO_FILL / 2 + 2, (i) => list.push(i))
+      normal = quadricOf(cloud.positions, list)?.frame.n ?? null
+    }
+    if (!normal) continue
+    out.push({ centre: m.centre.map((x) => +x.toFixed(3)), normal: normal.map((x) => +x.toFixed(4)), d: 6, cut: REVO_FILL, depth: 1.5, how: 'file', doubtful: false, score: 0 })
+  }
+  return out
+}
+
 /**
  * The dots taken out and their places filled: for each, the points within its radius plus offset (and near its
  * surface) deleted, and points laid on the surface continued from the ring just outside, at the cloud's spacing, in
@@ -362,10 +392,12 @@ export function takeDots(cloud, dots, { offset = 0.5, fill = true, spacing = nul
     const ringPts = near.filter((p) => p.r > R + 0.2 && p.r < R + 2.5 && Math.abs(p.h) < 0.8)
     const surface = ringPts.length >= 12 ? quadricOf(P, ringPts.map((p) => p.i)) : null
     if (!surface) continue
-    // The cut: within the radius and within half a millimetre of the surface (a sticker, not the part beneath an edge).
+    // The cut: within the radius and within half a millimetre of the surface (a sticker, not the part beneath an edge);
+    // Revo's disc, as deep as it lies off a curved part round it.
+    const depth = dot.depth ?? 0.5
     for (const p of near) {
       if (p.r > R || gone[p.i]) continue
-      if (Math.abs(surface.at(P[3 * p.i], P[3 * p.i + 1], P[3 * p.i + 2])) > 0.5) continue
+      if (Math.abs(surface.at(P[3 * p.i], P[3 * p.i + 1], P[3 * p.i + 2])) > depth) continue
       gone[p.i] = 1
       removed++
     }

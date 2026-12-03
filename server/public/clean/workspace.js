@@ -1432,7 +1432,7 @@ async function findDots() {
   }
 }
 
-const HOW = { shape: () => t('by its shape'), colour: () => t('by its colour'), hole: () => t('a hole left'), added: () => t('added by you') }
+const HOW = { shape: () => t('by its shape'), colour: () => t('by its colour'), hole: () => t('a hole left'), added: () => t('added by you'), file: () => t('from its marker file') }
 
 /** The dots found and added: listed, each to take or leave, and ringed in the view. */
 function showDots() {

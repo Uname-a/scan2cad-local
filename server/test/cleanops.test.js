@@ -13,7 +13,8 @@ import { box, cyl, diff, rng, union } from '../bench/shapes.js'
 import { Grid, spacingOf } from '../src/cloud/grid.js'
 import { overlapMask, simplifyMask, smoothPoints, strayPoints } from '../src/cloud/filters.js'
 import { BLOCK_MAX, baseMask, components, farMask, findBase, isolationMask, scorePieces } from '../src/cloud/clusters.js'
-import { findDots, takeDots } from '../src/cloud/dots.js'
+import { REVO_FILL, findDots, takeDots } from '../src/cloud/dots.js'
+import { markersPlaced, writeMarkerFile } from '../src/cloud/markerfile.js'
 import { OPS, checkStep } from '../src/cloud/ops.js'
 import { countSet, selectionMask } from '../src/cloud/select.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
@@ -391,4 +392,48 @@ test('the scan check: too noisy to fix is said, and a clean scan is not (K14)', 
   const fine = await check('fine', { noise: 0.01 })
   assert.equal(fine.tooNoisy, false)
   assert.ok(!fine.words.some((w) => /too noisy/.test(w)))
+})
+
+test('a Revo marker: its flat disc on a curved part found by none of the searches, taken from its marker file and the surface put back (K52)', () => {
+  // A cylinder 40 mm in radius, its top along y; where the marker was, Revo's flat disc 11 mm across at the top's height.
+  const R = 40
+  const pts = []
+  for (let y = -15; y <= 15; y += 0.25) {
+    for (let x = -15; x <= 15; x += 0.25) {
+      if (Math.hypot(x, y) < REVO_FILL / 2) continue
+      pts.push(x, y, Math.sqrt(R * R - x * x) - R)
+    }
+  }
+  for (let y = -5.5; y <= 5.5; y += 0.25) for (let x = -5.5; x <= 5.5; x += 0.25) if (Math.hypot(x, y) < REVO_FILL / 2) pts.push(x, y, 0)
+  const cloud = { count: pts.length / 3, positions: Float32Array.from(pts) }
+  const off = (P, i) => Math.abs(Math.hypot(P[3 * i], P[3 * i + 2] + R) - R)
+  const worst = (c) => {
+    let w = 0
+    for (let i = 0; i < c.count; i++) if (Math.hypot(c.positions[3 * i], c.positions[3 * i + 1]) < 5) w = Math.max(w, off(c.positions, i))
+    return w
+  }
+  assert.ok(worst(cloud) > 0.25, `the disc lies ${worst(cloud)} mm off the part`)
+  assert.equal(findDots(cloud).dots.length, 0)
+  const p = OPS.markers.check({})
+  const r = OPS.markers.apply(cloud, p, { markers: [{ k: 0, centre: [0, 0, 0], normal: [0, 0, 1] }] })
+  assert.equal(r.did.fromFiles, 1)
+  assert.equal(r.did.taken, 1)
+  assert.ok(worst(r.cloud) < 0.05, `filled ${worst(r.cloud)} mm off the part`)
+  // Without its file, or told not to read it, the disc stays.
+  assert.equal(OPS.markers.apply(cloud, p).did.taken, 0)
+  assert.equal(OPS.markers.apply(cloud, OPS.markers.check({ files: false }), { markers: [{ k: 0, centre: [0, 0, 0], normal: [0, 0, 1] }] }).did.taken, 0)
+  // A scan's own marker file read where the scan stands; a frame's (of no scan's name) left to the alignment.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k52-'))
+  try {
+    fs.mkdirSync(path.join(dir, 'input'))
+    fs.writeFileSync(path.join(dir, 'input', 'part.mkf'), writeMarkerFile([[1, 2, 3]]))
+    fs.writeFileSync(path.join(dir, 'input', 'fuse.mkf'), writeMarkerFile([[0, 0, 0], [5, 5, 5]]))
+    const pose = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1]
+    const got = markersPlaced(dir, [{ k: 0, name: 'part.ply', pose }])
+    assert.equal(got.length, 1)
+    assert.deepEqual(got[0].centre.map((x) => +x.toFixed(6)), [8, 1, 3])
+    assert.deepEqual(got[0].normal, [0, 0, 1])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })

@@ -9,7 +9,7 @@
 
 import { readCloud } from './store.js'
 import { OPS } from './ops.js'
-import { applyPose, loadScans, pointsInBox, resultFile, scanFile } from './clean.js'
+import { applyPose, loadScans, pointsInBox, resultFile, scanFile, stepContext } from './clean.js'
 import { Grid, spacingOf } from './grid.js'
 import { IDENTITY, compose, fitAll, fitDots, fitOnto, invert, measure, pairsPose, prepareScan, voxelFor } from './register.js'
 import { DOT_SIZES, findDotsOffBase } from './dots.js'
@@ -26,10 +26,11 @@ export function alignInput(jobDir, state) {
   const merging = state.steps.some((s) => s.enabled && s.op === 'merge')
   if (!merging) return readCloud(resultFile(jobDir), { only: ['positions', 'normals', 'scan'] })
   let cloud = loadScans(jobDir, state.scans)
+  const ctx = stepContext(jobDir, state)
   for (const step of state.steps) {
     if (!step.enabled || step.op === 'merge') continue
     try {
-      cloud = OPS[step.op].apply(cloud, step.params).cloud
+      cloud = OPS[step.op].apply(cloud, step.params, ctx).cloud
     } catch {
       /* a step that cannot be applied is left out, as replay does */
     }

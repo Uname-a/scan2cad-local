@@ -947,7 +947,40 @@ across are as with Revo's normals. Guessing them costs 3 to 18 s of the
 whole. The worst point moved by 0.08 mm on Merge_05 (0.67 to 0.75 mm), the
 only figure that moved by more than the run-to-run noise.
 
-<a id="k58"></a>
+<a id="k52"></a>
+
+## K52 · Revo's markers, from its marker files
+
+**Done (3 December).** The dot finder on every Revo scan in
+`testdata/revo` with a `marker_framework.mkf` and a fused cloud, 39 of them:
+of 3,789 markers listed, 714 lie where the scan has points (20 or more
+within 6 mm); none was found, and nothing was found where there is no
+marker. Round each listed marker the scan holds the same points ring by
+ring out to 5.5 mm (8, 25, 48, 57, 76, 102, 112, 125, 156, 161, 178 a half
+millimetre), marker after marker: Revo Scan lays one flat disc 11 mm
+across in place of each, with nothing of the sticker left to find by its
+shape, its colour (most have none) or a hole.
+
+The disc is flat where the part is not. The markers step now takes each
+disc its scan's file lists, cut 6 mm round and as deep as 1.5 mm off the
+surface round it, and fills it from that surface. Measured on six scans,
+each disc's points within 5 mm off a quadric fitted to the ring 6.5 to 9
+mm out, where that ring is within 0.1 mm of its quadric:
+
+| Scan | Markers taken | Rings smooth enough | Median off, before → after (mm) | Worst, before → after (mm) | Step |
+|---|---|---|---|---|---|
+| Cap (12a751e2) | 20 | 10 | 0.055 → 0.010 | 0.089 → 0.027 | 22 s |
+| 63920be9 | 36 | 22 | 0.014 → 0.004 | 0.094 → 0.025 | 6 s |
+| e5e35d26 | 130 | 79 | 0.031 → 0.021 | 0.626 → 0.169 | 43 s |
+| adf9b15e | 52 | 19 | 0.033 → 0.011 | 0.148 → 0.082 | 38 s |
+| 823b16bf | 47 | 8 | 0.075 → 0.102 | 0.622 → 0.426 | 10 s |
+| fc8168ec | 30 | 24 | 0.131 → 0.013 | 0.155 → 0.019 | 5 s |
+
+Where the disc lay over 0.05 mm off, the median came down from 0.110 to
+0.045 on e5e35d26 and from 0.131 to 0.013 on fc8168ec. 823b16bf, the one
+with colour, is worse on the few rings smooth enough to judge. Most of the
+step's time is still the search that finds nothing on these scans.
+
 
 ## K58 · Alignment steady whatever the sample
 

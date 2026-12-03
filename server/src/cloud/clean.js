@@ -25,6 +25,7 @@ import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { selectionMask, countSet } from './select.js'
 import { CLOUD_FORMATS, MESH_FORMATS } from './files.js'
 import { isRigid } from './register.js'
+import { markersPlaced } from './markerfile.js'
 
 export const CLEAN_DIR = 'clean'
 const STATE = 'clean.json'
@@ -208,12 +209,13 @@ export function interleaved(sizes) {
 export function replay(jobDir, state, { log = () => {}, from = null, ply = null } = {}) {
   let cloud = from ? readCloud(resultFile(jobDir)) : loadScans(jobDir, state.scans)
   const steps = from ? [...from.current.steps] : []
+  const ctx = stepContext(jobDir, state, from ? [from.step] : state.steps)
   for (const step of from ? [from.step] : state.steps) {
     if (!step.enabled) continue
     const t = Date.now()
     const before = cloud.count
     try {
-      const { cloud: next, did } = OPS[step.op].apply(cloud, step.params)
+      const { cloud: next, did } = OPS[step.op].apply(cloud, step.params, ctx)
       cloud = next
       steps.push({ id: step.id, before, after: cloud.count, did, ms: Date.now() - t })
     } catch (err) {
@@ -225,6 +227,11 @@ export function replay(jobDir, state, { log = () => {}, from = null, ply = null 
   // The cleaned scan written out from the points in hand, where asked: not read back from the result.
   if (ply) writePly(ply, cloud)
   return { count: cloud.count, bounds: header.bounds, colors: Boolean(cloud.colors), intensity: Boolean(cloud.intensity), steps, at: new Date().toISOString() }
+}
+
+/** What steps read beyond the cloud: the scans' marker files' markers, placed (K52), where a markers step is on. */
+export function stepContext(jobDir, state, steps = state.steps) {
+  return { markers: steps.some((s) => s.enabled && s.op === 'markers') ? markersPlaced(jobDir, state.scans) : [] }
 }
 
 // ---------------------------------------------------------------- the list

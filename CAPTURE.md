@@ -956,12 +956,31 @@ core.
   file holds both for its ball plate check), with a warning past ±2 °C.
   For inspection: the part's material and temperature typed in, and its
   dimensions brought back to 20 °C on the report.
-- **Y89 · Nothing of ours costs accuracy · Both · M · P1.** A "measuring"
+- **Y89 · Nothing of ours costs accuracy · Both · M · P1 · done 3 December.** A "measuring"
   cleanup preset that moves no point: no smoothing, no thinning, nothing
   filled. Every step that does move points says by how much. Each
   inspection report states the scanner's last check and its error, and a
   dimension closer to its limit than that error is reported as "cannot
   be told", not pass or fail.
+  - **Measuring**, a fourth built-in preset ("Measuring: no point moved"):
+    the base, the loose pieces, doubled layers and stray points taken away,
+    marker dots cut out and their places left empty (a new preset switch,
+    `fillDots`), nothing smoothed or thinned, no mesh.
+  - **How far, said:** smoothing already said it; now scaling says how far
+    its furthest point went, a mesh smoothing says its limit, and the mesh's
+    detail smoothing says its own, in the cleanup report.
+  - **The scanner's error in the inspection:** until the accuracy check is
+    built (Y86, waiting on the ball bars), the last check is the scanner's
+    calibration in force: the scatter of its balls about their fit and its
+    scale's uncertainty over half the part, together (`inspect.js`
+    `scannerCheck`). Both reports state it, or that none is on record. The
+    share of the scan is read again at T − error and T + error: a pass only
+    when it passes at the first, a fail only when it fails at the second,
+    and "cannot be told" between. Y86 gives the same field its own figure
+    when it lands. The verdict is the inspection's share of the scan, not
+    named dimensions yet (Y48 and Y94 bring those).
+  - **Tested** in `test/inspect.test.js`, `test/cleanpresets.test.js` and
+    `test/holeclass.test.js`. Not run through the engine.
 - **Y107 · A record behind every report · Both · M · P1.** An inspection
   report or an accuracy check has to be something that can be made again. Kept
   beside each, as a plain file: the scan and a fingerprint of its file; the

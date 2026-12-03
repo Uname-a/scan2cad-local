@@ -258,6 +258,7 @@ const CLEAN_BUILT_IN = [
   ['draft', mark('Draft'), 'Draft'],
   ['standard', mark('Standard cleanup'), 'Standard'],
   ['fine', mark('Fine detail'), 'Fine detail'],
+  ['measuring', mark('Measuring: no point moved'), 'Measuring'],
 ]
 let cleanKey = null
 /** The scanner the next scan is from: its calibration's name, or '' for none chosen. */

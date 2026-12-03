@@ -2379,5 +2379,16 @@
   "The pieces of one part come from one program: untick the others first.": "1 つのパーツの分割スキャンは 1 つのプログラムから取ります：先にほかのチェックを外してください。",
   "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "分割してスキャンしたパーツのスキャンを 2 つ以上チェックすると、1 つとしてクリーンアップまたはモデル化できます。",
   "Untick": "チェックを外す",
-  "{n} scans as the pieces of one part": "1 つのパーツの分割としての {n} 個のスキャン"
+  "{n} scans as the pieces of one part": "1 つのパーツの分割としての {n} 個のスキャン",
+  "Cannot be told": "判定できない",
+  "Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner's own error (±{e} mm by its last check) could take it either way.": "判定できない：スキャンの {pct} % が {file} から ±{T} mm 以内で、合格に必要な {mark} % に対し、スキャナー自体の誤差（前回のチェックで ±{e} mm）がどちらにも傾け得ます。",
+  "Measuring: no point moved": "計測用：点を動かさない",
+  "No check of the scanner is on record: the verdict takes it to read true.": "スキャナーのチェック記録がありません：判定はスキャナーが正確に測ると見なしています。",
+  "The scan was scaled on purpose: its points moved up to {mm} mm.": "スキャンは意図的に拡大縮小されました：点は最大 {mm} mm 動きました。",
+  "The scanner's last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.": "スキャナーの前回のチェック：{date} の校正「{name}」、長さの ±{u} %、球からのずれ {rms} mm で、このパーツ全体で約 ±{e} mm の誤差です。この誤差でどちらにも転び得る判定は「判定できない」とします。",
+  "cannot be told": "判定できない",
+  "every point moved, at most {mm} mm": "すべての点が移動、最大 {mm} mm",
+  "no check of the scanner on record": "スキャナーのチェック記録なし",
+  "smoothed for {detail} detail, moved at most {mm} mm": "{detail} の詳細度に合わせて平滑化、最大 {mm} mm 移動",
+  "the scanner ±{e} mm by its last check ({date})": "スキャナー ±{e} mm（前回のチェック、{date}）"
 }

@@ -39,11 +39,14 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
       removed: d && !d.error ? (d.did?.removed ?? Math.max(0, (d.before ?? 0) - (d.after ?? 0))) : null,
       moved: d?.did?.moved ? { max: r3(d.did.moved.max), median: r3(d.did.moved.median) } : null,
       dots: s.op === 'markers' && d?.did ? { taken: d.did.taken ?? 0, filled: d.did.filled ?? 0 } : null,
+      // Scaling moves every point, on purpose: how far the furthest went (CAPTURE.md Y89).
+      shifted: s.op === 'scale' && Number.isFinite(d?.did?.shifted) ? d.did.shifted : null,
       error: d?.error ?? null,
     }
   })
   const moved = steps.filter((s) => s.enabled && s.moved).reduce((m, s) => Math.max(m, s.moved.max ?? 0), 0)
   const scaled = steps.some((s) => s.enabled && s.op === 'scale')
+  const shifted = steps.filter((s) => s.enabled && s.shifted !== null).reduce((m, s) => Math.max(m, s.shifted), 0)
   const c = state.mesh?.current
   // The mesh's own figure; a mesh made before it was kept, from its words (either wording: "N mm² drawn across",
   // "N mm² (x %) drawn across").
@@ -51,7 +54,8 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
   const meshDid = new Map((c?.steps ?? []).map((s) => [s.id, s]))
   const meshSteps = (state.mesh?.steps ?? []).map((s) => {
     const d = meshDid.get(s.id)
-    return { op: s.op, words: MESH_OPS[s.op]?.words ?? s.op, by: s.by ?? 'person', enabled: s.enabled !== false, did: d?.did ?? null, error: d?.error ?? null }
+    // A smoothing moves the mesh no further than its limit (meshops.js): said with it (CAPTURE.md Y89).
+    return { op: s.op, words: MESH_OPS[s.op]?.words ?? s.op, by: s.by ?? 'person', enabled: s.enabled !== false, did: d?.did ?? null, error: d?.error ?? null, limit: s.op === 'smooth' ? (Number(s.params?.limit) > 0 ? Number(s.params.limit) : 0.05) : null }
   })
   // Reductions sized by the person (a simplify, a triangle size) do what was asked, and are said where they stray past
   // ±0.1 mm from the mesh they were made of (CLEANUP.md, the accuracy rule; K44).
@@ -73,7 +77,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     steps,
     result: { points: state.current?.count ?? null, of: total },
     // How far points were moved (smoothing; scaling moves every point, on purpose), and what is made up, not scanned.
-    moved: { max: r3(moved), scaled },
+    moved: { max: r3(moved), scaled, shifted: r3(shifted) },
     inferred: { dotPoints: steps.filter((s) => s.enabled && s.dots).reduce((n, s) => n + s.dots.filled, 0), holesFilled: filledHoles, drawnAcross: drawn },
     pastSpec,
     mesh: c
@@ -98,6 +102,8 @@ export function reportHtml(r, { lang = 'en' } = {}) {
           ? t(mark('{dots} dots, {filled} points laid where they were'), { dots: s.dots.taken, filled: fmt(s.dots.filled) })
           : s.moved
             ? t(mark('moved at most {mm} mm'), { mm: s.moved.max })
+            : s.shifted !== null && s.shifted !== undefined
+              ? t(mark('every point moved, at most {mm} mm'), { mm: s.shifted })
             : t(mark('−{n} points'), { n: fmt(s.removed ?? 0) })
     return `<tr><td>${H(s.note || t(s.words))}</td><td>${H(by[s.by] ?? s.by)}</td><td>${H(what)}</td></tr>`
   }
@@ -111,10 +117,11 @@ export function reportHtml(r, { lang = 'en' } = {}) {
   }
   const sh = m?.shaped
   const shapedWords = sh
-    ? [sh.detail && sh.detail !== 'high' ? t(mark('smoothed for {detail} detail'), { detail: t(sh.detail) }) : null, sh.size && sh.to !== sh.from ? t(mark('reduced to triangles about {mm} mm, at most {max} mm off'), { mm: sh.size, max: sh.deviation?.max ?? '?' }) + (sh.deviation?.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : '') : null].filter(Boolean).join('; ')
+    ? [sh.detail && sh.detail !== 'high' ? (sh.limit ? t(mark('smoothed for {detail} detail, moved at most {mm} mm'), { detail: t(sh.detail), mm: sh.limit }) : t(mark('smoothed for {detail} detail'), { detail: t(sh.detail) })) : null, sh.size && sh.to !== sh.from ? t(mark('reduced to triangles about {mm} mm, at most {max} mm off'), { mm: sh.size, max: sh.deviation?.max ?? '?' }) + (sh.deviation?.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : '') : null].filter(Boolean).join('; ')
     : ''
   // A mesh step's row: a reduction says how far it strays, and past ±0.1 mm where it does.
   const meshDid = (s) => {
+    if (s.op === 'smooth' && s.enabled && s.limit) return ` — ${t(mark('moved at most {mm} mm'), { mm: s.limit })}`
     const dv = s.op === 'simplify' && s.enabled ? s.did?.deviation : null
     return dv?.max == null ? '' : ` — ${t(mark('at most {mm} mm off'), { mm: dv.max })}${dv.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : ''}`
   }
@@ -134,7 +141,7 @@ ${r.capture ? `<div class="dim">${H(t(mark('Scanned with {what}'), { what: captu
 ${r.steps.length ? `<table><tr><th>${H(t(mark('Step')))}</th><th>${H(t(mark('Made')))}</th><th>${H(t(mark('What it did')))}</th></tr>${r.steps.map(stepRow).join('')}</table>` : `<p>${H(t(mark('No steps: the scan as read.')))}</p>`}
 <p>${H(t(mark('{kept} of {of} points kept.'), { kept: fmt(r.result.points), of: fmt(r.result.of) }))}</p>
 <h2>${H(t(mark('Accuracy')))}</h2>
-<p>${H(r.moved.max > 0 ? t(mark('Smoothing moved no point more than {mm} mm.'), { mm: r.moved.max }) : t(mark('No step moved a point: what is kept lies where it was scanned.')))}${r.moved.scaled ? ` ${H(t(mark('The scan was scaled on purpose.')))}` : ''}</p>
+<p>${H(r.moved.max > 0 ? t(mark('Smoothing moved no point more than {mm} mm.'), { mm: r.moved.max }) : t(mark('No step moved a point: what is kept lies where it was scanned.')))}${r.moved.scaled ? ` ${H(r.moved.shifted > 0 ? t(mark('The scan was scaled on purpose: its points moved up to {mm} mm.'), { mm: r.moved.shifted }) : t(mark('The scan was scaled on purpose.')))}` : ''}</p>
 <p>${H(t(mark('Made up rather than scanned: {dots} points where marker dots were, {holes} holes filled, {drawn} mm² drawn across where nothing was scanned.'), { dots: fmt(r.inferred.dotPoints), holes: fmt(r.inferred.holesFilled), drawn: fmt(r.inferred.drawnAcross) }))}</p>
 ${r.pastSpec?.length ? `<p><b>${H(t(mark('reduced past ±0.1 mm, as asked')))}</b>: ${H(t(mark('at most {mm} mm off'), { mm: Math.max(...r.pastSpec.map((x) => x.max)) }))}</p>` : ''}
 ${m ? `<h2>${H(t(mark('Mesh')))}</h2><p>${H(tn(m.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(m.triangles ?? 0) }))}${m.edge ? `, ${H(t(mark('about {mm} mm'), { mm: Number(m.edge).toPrecision(2) }))}` : ''} · ${H(m.closed ? t(mark('closed')) : t(mark('open')))}${m.faults !== null ? ` · ${H(m.faults ? tn(m.faults, '{n} fault left', '{n} faults left') : t(mark('no faults')))}` : ''}${m.stale ? ` · ${H(t(mark('the points changed since: make it again to follow them')))}` : ''}</p>

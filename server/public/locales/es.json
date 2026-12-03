@@ -2459,5 +2459,16 @@
   "The pieces of one part come from one program: untick the others first.": "Las piezas parciales de una pieza vienen de un solo programa: desmarque primero las demás.",
   "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "Marque dos o más escaneos de una pieza escaneada por partes para limpiarlos o modelarlos como uno solo.",
   "Untick": "Desmarcar",
-  "{n} scans as the pieces of one part": "{n} escaneos como partes de una pieza"
+  "{n} scans as the pieces of one part": "{n} escaneos como partes de una pieza",
+  "Cannot be told": "No se puede saber",
+  "Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner's own error (±{e} mm by its last check) could take it either way.": "No se puede saber: el {pct} % del escaneo está a ±{T} mm de {file}, frente al {mark} % necesario para aprobar, y el propio error del escáner (±{e} mm según su última comprobación) podría inclinarlo hacia cualquier lado.",
+  "Measuring: no point moved": "Medición: ningún punto movido",
+  "No check of the scanner is on record: the verdict takes it to read true.": "No consta ninguna comprobación del escáner: el veredicto supone que mide bien.",
+  "The scan was scaled on purpose: its points moved up to {mm} mm.": "El escaneo se escaló a propósito: sus puntos se movieron hasta {mm} mm.",
+  "The scanner's last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.": "Última comprobación del escáner: su calibración «{name}» del {date}, ±{u} % de una longitud y {rms} mm de desvío en sus esferas, un error de unos ±{e} mm en esta pieza. Un veredicto que ese error podría inclinar hacia cualquier lado es «no se puede saber».",
+  "cannot be told": "no se puede saber",
+  "every point moved, at most {mm} mm": "cada punto movido, como máximo {mm} mm",
+  "no check of the scanner on record": "no consta ninguna comprobación del escáner",
+  "smoothed for {detail} detail, moved at most {mm} mm": "suavizado para detalle {detail}, movido como máximo {mm} mm",
+  "the scanner ±{e} mm by its last check ({date})": "el escáner ±{e} mm según su última comprobación ({date})"
 }

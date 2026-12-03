@@ -78,8 +78,11 @@ test('the scan scaled about its middle or the origin, by one factor or one an ax
   let r = OPS.scale.apply(c, checkStep('scale', { factor: 2 }))
   assert.deepEqual([...r.cloud.positions], [-5, -10, -15, 15, 30, 45])
   assert.equal(r.cloud.normals, c.normals, 'one factor: the normals as they were')
+  // How far the furthest point went, said (CAPTURE.md Y89): each corner of the box half its size again away.
+  assert.equal(r.did.shifted, +Math.hypot(5, 10, 15).toFixed(3))
   r = OPS.scale.apply(c, checkStep('scale', { factors: [1, 1, 2], about: 'origin' }))
   assert.deepEqual([...r.cloud.positions], [0, 0, 0, 10, 20, 60])
+  assert.equal(r.did.shifted, 30)
   assert.throws(() => checkStep('scale', { factor: 0 }), /0.001 to 1000/)
   assert.throws(() => checkStep('scale', { factors: [1, 2] }), /three/)
 })

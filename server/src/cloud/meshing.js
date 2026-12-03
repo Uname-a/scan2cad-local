@@ -212,7 +212,8 @@ async function shapeMesh({ ctx, mesh, area, log }) {
   const level = DETAIL[mesh.detail ?? 'high']
   const size = mesh.size > 0 ? mesh.size : null
   if (!level && !size) return null
-  const out = { detail: mesh.detail ?? 'high', size, from: ctx.mesh.triangles, to: ctx.mesh.triangles, said: null }
+  // limit: how far its smoothing may move the mesh, said in the report (CAPTURE.md Y89).
+  const out = { detail: mesh.detail ?? 'high', size, from: ctx.mesh.triangles, to: ctx.mesh.triangles, said: null, limit: level ? level.limit : null }
   if (level) {
     const sp = ctx.mesh.spacing || 0.3
     await MESH_OPS.smooth.apply(ctx, checkMeshStep('smooth', { size: +(level.size * sp).toFixed(3), limit: level.limit, keepEdges: true }))

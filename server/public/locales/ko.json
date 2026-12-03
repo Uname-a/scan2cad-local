@@ -2379,5 +2379,16 @@
   "The pieces of one part come from one program: untick the others first.": "한 부품의 조각은 한 프로그램에서 가져옵니다. 먼저 다른 항목의 체크를 해제하세요.",
   "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "조각으로 나눠 스캔한 부품의 스캔을 두 개 이상 체크하면 하나로 정리하거나 모델링합니다.",
   "Untick": "체크 해제",
-  "{n} scans as the pieces of one part": "한 부품의 조각인 스캔 {n}개"
+  "{n} scans as the pieces of one part": "한 부품의 조각인 스캔 {n}개",
+  "Cannot be told": "판정 불가",
+  "Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner's own error (±{e} mm by its last check) could take it either way.": "판정 불가: 스캔의 {pct} %가 {file}에서 ±{T} mm 이내로, 합격에 필요한 {mark} %와 비교되며 스캐너 자체 오차(마지막 점검 기준 ±{e} mm)가 결과를 어느 쪽으로든 바꿀 수 있습니다.",
+  "Measuring: no point moved": "측정용: 점을 옮기지 않음",
+  "No check of the scanner is on record: the verdict takes it to read true.": "스캐너 점검 기록이 없습니다: 판정은 스캐너가 정확하다고 가정합니다.",
+  "The scan was scaled on purpose: its points moved up to {mm} mm.": "스캔을 의도적으로 배율 조정했습니다: 점이 최대 {mm} mm 이동했습니다.",
+  "The scanner's last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.": "스캐너의 마지막 점검: {date}의 보정 “{name}”, 길이의 ±{u} %, 구에서 {rms} mm 벗어남으로 이 부품 전체에서 약 ±{e} mm의 오차입니다. 이 오차로 어느 쪽으로든 바뀔 수 있는 판정은 “판정 불가”입니다.",
+  "cannot be told": "판정 불가",
+  "every point moved, at most {mm} mm": "모든 점 이동, 최대 {mm} mm",
+  "no check of the scanner on record": "스캐너 점검 기록 없음",
+  "smoothed for {detail} detail, moved at most {mm} mm": "{detail} 디테일에 맞춰 평활화, 최대 {mm} mm 이동",
+  "the scanner ±{e} mm by its last check ({date})": "스캐너 ±{e} mm(마지막 점검, {date})"
 }

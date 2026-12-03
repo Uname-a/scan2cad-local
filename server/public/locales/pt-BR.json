@@ -2459,5 +2459,16 @@
   "The pieces of one part come from one program: untick the others first.": "As partes de uma peça vêm de um só programa: desmarque as outras primeiro.",
   "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "Marque dois ou mais escaneamentos de uma peça escaneada em partes para limpá-los ou modelá-los como um só.",
   "Untick": "Desmarcar",
-  "{n} scans as the pieces of one part": "{n} escaneamentos como partes de uma peça"
+  "{n} scans as the pieces of one part": "{n} escaneamentos como partes de uma peça",
+  "Cannot be told": "Impossível dizer",
+  "Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner's own error (±{e} mm by its last check) could take it either way.": "Impossível dizer: {pct} % do escaneamento a ±{T} mm de {file}, contra os {mark} % necessários para aprovar, e o próprio erro do scanner (±{e} mm pela última verificação) poderia pender para qualquer lado.",
+  "Measuring: no point moved": "Medição: nenhum ponto movido",
+  "No check of the scanner is on record: the verdict takes it to read true.": "Nenhuma verificação do scanner registrada: o veredito supõe que ele mede certo.",
+  "The scan was scaled on purpose: its points moved up to {mm} mm.": "O escaneamento foi escalado de propósito: seus pontos se moveram até {mm} mm.",
+  "The scanner's last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.": "Última verificação do scanner: sua calibração “{name}” de {date}, ±{u} % de um comprimento e {rms} mm de desvio nas esferas, um erro de cerca de ±{e} mm nesta peça. Um veredito que esse erro poderia virar para qualquer lado é “impossível dizer”.",
+  "cannot be told": "impossível dizer",
+  "every point moved, at most {mm} mm": "cada ponto movido, no máximo {mm} mm",
+  "no check of the scanner on record": "nenhuma verificação do scanner registrada",
+  "smoothed for {detail} detail, moved at most {mm} mm": "suavizado para detalhe {detail}, movido no máximo {mm} mm",
+  "the scanner ±{e} mm by its last check ({date})": "o scanner ±{e} mm pela última verificação ({date})"
 }

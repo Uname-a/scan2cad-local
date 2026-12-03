@@ -2379,5 +2379,16 @@
   "The pieces of one part come from one program: untick the others first.": "一个零件的分块来自同一个程序：请先取消勾选其他的。",
   "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "勾选分块扫描的同一零件的两个或更多扫描，可将其作为一个整体清理或建模。",
   "Untick": "取消勾选",
-  "{n} scans as the pieces of one part": "{n} 个扫描作为一个零件的分块"
+  "{n} scans as the pieces of one part": "{n} 个扫描作为一个零件的分块",
+  "Cannot be told": "无法判定",
+  "Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner's own error (±{e} mm by its last check) could take it either way.": "无法判定：扫描的 {pct} % 在 {file} 的 ±{T} mm 以内，而合格需要 {mark} %，扫描仪自身的误差（上次检查为 ±{e} mm）可能使结果偏向任一方。",
+  "Measuring: no point moved": "测量：不移动任何点",
+  "No check of the scanner is on record: the verdict takes it to read true.": "没有扫描仪的检查记录：判定假定它测量准确。",
+  "The scan was scaled on purpose: its points moved up to {mm} mm.": "扫描被有意缩放：其点最多移动了 {mm} mm。",
+  "The scanner's last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.": "扫描仪的上次检查：{date} 的校准“{name}”，长度的 ±{u} %，球面偏差 {rms} mm，在此零件上误差约 ±{e} mm。该误差可能使其偏向任一方的判定记为“无法判定”。",
+  "cannot be told": "无法判定",
+  "every point moved, at most {mm} mm": "每个点都被移动，最多 {mm} mm",
+  "no check of the scanner on record": "没有扫描仪的检查记录",
+  "smoothed for {detail} detail, moved at most {mm} mm": "按 {detail} 细节平滑，最多移动 {mm} mm",
+  "the scanner ±{e} mm by its last check ({date})": "扫描仪 ±{e} mm（上次检查，{date}）"
 }

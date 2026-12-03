@@ -483,7 +483,7 @@ export function factorWords(c) {
 export function appliedCalibration(c, { calipers = false } = {}) {
   const axes = c.apply === 'axes'
   const u = axes ? Math.max(...c.axes.u) : c.uniform.u
-  return { id: c.id, name: c.name, date: c.created.slice(0, 10), apply: c.apply, factors: axes ? [...c.axes.factors] : [c.uniform.factor], words: factorWords(c), uPct: Number((100 * u).toFixed(3)), calipers: !axes && calipers }
+  return { id: c.id, name: c.name, date: c.created.slice(0, 10), apply: c.apply, factors: axes ? [...c.axes.factors] : [c.uniform.factor], words: factorWords(c), uPct: Number((100 * u).toFixed(3)), rmsMm: Number((c.rms ?? 0).toFixed(4)), calipers: !axes && calipers }
 }
 
 /** The report's preparation step for an applied calibration. */

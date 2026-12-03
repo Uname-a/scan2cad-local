@@ -2499,5 +2499,16 @@
   "The pieces of one part come from one program: untick the others first.": "Fragmenty jednej części pochodzą z jednego programu: najpierw odznacz pozostałe.",
   "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "Zaznacz dwa lub więcej skanów części skanowanej we fragmentach, aby oczyścić je lub zamodelować jako jeden.",
   "Untick": "Odznacz",
-  "{n} scans as the pieces of one part": "Skany jako fragmenty jednej części: {n}"
+  "{n} scans as the pieces of one part": "Skany jako fragmenty jednej części: {n}",
+  "Cannot be told": "Nie da się rozstrzygnąć",
+  "Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner's own error (±{e} mm by its last check) could take it either way.": "Nie da się rozstrzygnąć: {pct} % skanu w granicach ±{T} mm od {file}, wobec {mark} % potrzebnych do zaliczenia, a własny błąd skanera (±{e} mm według ostatniego sprawdzenia) mógłby przechylić wynik w obie strony.",
+  "Measuring: no point moved": "Pomiar: żaden punkt nie przesunięty",
+  "No check of the scanner is on record: the verdict takes it to read true.": "Brak zapisanego sprawdzenia skanera: werdykt zakłada, że mierzy dokładnie.",
+  "The scan was scaled on purpose: its points moved up to {mm} mm.": "Skan przeskalowano celowo: jego punkty przesunęły się o najwyżej {mm} mm.",
+  "The scanner's last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.": "Ostatnie sprawdzenie skanera: jego kalibracja „{name}” z {date}, ±{u} % długości i {rms} mm odchylenia na kulach, czyli błąd ok. ±{e} mm na tej części. Werdykt, który ten błąd mógłby przechylić w obie strony, brzmi „nie da się rozstrzygnąć”.",
+  "cannot be told": "nie da się rozstrzygnąć",
+  "every point moved, at most {mm} mm": "każdy punkt przesunięty, najwyżej o {mm} mm",
+  "no check of the scanner on record": "brak zapisanego sprawdzenia skanera",
+  "smoothed for {detail} detail, moved at most {mm} mm": "wygładzone dla szczegółowości {detail}, przesunięte najwyżej o {mm} mm",
+  "the scanner ±{e} mm by its last check ({date})": "skaner ±{e} mm według ostatniego sprawdzenia ({date})"
 }

@@ -46,6 +46,19 @@ test('each built-in preset: what the check found, done its way; nothing found, n
   assert.deepEqual(ops(mine).map(([op]) => op), ['isolate', 'overlap', 'smooth', 'simplify'])
 })
 
+test('Measuring moves no point: only what is not the part taken away, nothing filled, no mesh (CAPTURE.md Y89)', () => {
+  const measuring = presetNamed([], 'measuring')
+  assert.equal(measuring.name, 'Measuring')
+  const steps = stepsFor(CHECK, measuring)
+  assert.deepEqual(steps.map((s) => s.op), ['base', 'isolate', 'overlap', 'markers', 'strays'])
+  assert.equal(steps.find((s) => s.op === 'markers').params.fill, false, 'the dots cut out, their places left empty')
+  assert.deepEqual(meshFor(measuring, 8), { settings: { wanted: false }, steps: [] })
+  // Kept as your own, the switch holds; read back off a cleanup's list, too.
+  assert.equal(keptPreset({ name: 'Mine', fillDots: false }).fillDots, false)
+  assert.equal(keptPreset({ name: 'Mine' }).fillDots, true)
+  assert.equal(presetFromState({ steps: [{ op: 'markers', params: { fill: false }, enabled: true }], mesh: {} }, { name: 'Off a list' }).preset.fillDots, false)
+})
+
 test('the mesh a preset asks: repair and holes filled under its size, Settings’ size where it gives none, none at all', () => {
   assert.deepEqual(meshFor(BUILT_IN[1], 6), { settings: { wanted: true, method: 'closed', quality: 'quick' }, steps: [{ op: 'repair', params: { patch: 'tangent' } }, { op: 'fillHoles', params: { size: 6, patch: 'tangent' } }] })
   const fine = meshFor(BUILT_IN[2], 6)

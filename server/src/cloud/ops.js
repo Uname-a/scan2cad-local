@@ -189,7 +189,13 @@ export const OPS = {
         }
       }
       const out = new Float32Array(P.length)
-      for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) out[3 * i + a] = c[a] + (P[3 * i + a] - c[a]) * f[a]
+      // How far the furthest point went (CAPTURE.md Y89: every step that moves points says by how much).
+      let shifted = 0
+      for (let i = 0; i < n; i++) {
+        for (let a = 0; a < 3; a++) out[3 * i + a] = c[a] + (P[3 * i + a] - c[a]) * f[a]
+        const d = Math.hypot(out[3 * i] - P[3 * i], out[3 * i + 1] - P[3 * i + 1], out[3 * i + 2] - P[3 * i + 2])
+        if (d > shifted) shifted = d
+      }
       // Normals: unchanged by one factor; by factors an axis, turned as the surface is (by the inverse) and made unit again.
       let normals = cloud.normals
       if (normals && !(f[0] === f[1] && f[1] === f[2])) {
@@ -200,7 +206,7 @@ export const OPS = {
           for (let a = 0; a < 3; a++) normals[3 * i + a] = v[a] / l
         }
       }
-      return { cloud: { ...cloud, positions: out, normals }, did: { removed: 0, scaled: f.map(r3), about: c.map(r3) } }
+      return { cloud: { ...cloud, positions: out, normals }, did: { removed: 0, scaled: f.map(r3), about: c.map(r3), shifted: r3(shifted) } }
     },
   },
 

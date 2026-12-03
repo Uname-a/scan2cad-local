@@ -7,7 +7,8 @@
 // the drawing has it. The STEP then comes in as the part (reverse_import_step)
 // and the run's own review, deviation colours, bands, angles, sections and
 // inspection PDF measure the scan against it — no modelling, nothing spent.
-// The verdict is pass or fail at the tolerance.
+// The verdict is pass or fail at the tolerance, or "cannot be told" where the
+// scanner's own error could take it either way (CAPTURE.md Y89).
 
 import path from 'node:path'
 import { ext } from './meshprep.js'
@@ -74,22 +75,55 @@ export function offIdentity(transform) {
 export const PASS_PCT = 99
 
 /**
+ * The scanner's last check and the error it gives (CAPTURE.md Y89). Until the accuracy check is built (Y86), the
+ * calibration in force (calibration.js appliedCalibration): the scatter of its balls about their fit, and its scale's
+ * uncertainty over half the part (a best fit centres the scan on the part), taken together. sizeMm: the part's
+ * largest extent. Returns { from: 'calibration', name, date, uPct, rmsMm, errorMm } or null where none is in force.
+ */
+export function scannerCheck(calibration, sizeMm) {
+  if (!calibration?.name) return null
+  const u = Number(calibration.uPct) > 0 ? Number(calibration.uPct) / 100 : 0
+  const rms = Number(calibration.rmsMm) > 0 ? Number(calibration.rmsMm) : 0
+  const half = Number(sizeMm) > 0 ? Number(sizeMm) / 2 : 0
+  // Rounded up: the error said is never smaller than the one worked out.
+  const errorMm = Math.ceil(Math.hypot(rms, u * half) * 1000) / 1000
+  return { from: 'calibration', name: calibration.name, date: calibration.date ?? null, uPct: Number(calibration.uPct) || 0, rmsMm: rms, errorMm }
+}
+
+/** The tolerances, about T, at which the scan's shares are read for a check whose error is e: [T − e (when above 0), T + e]. */
+export const bandsFor = (T, e) => [T - e, T + e].map((v) => Number(v.toFixed(4))).filter((v) => v > 0)
+
+/**
  * The verdict of a check: pass when the share of the scan within ±T reaches the
  * pass mark, else fail with the places over tolerance named. Null without a review.
+ * With the scanner's error e (check: scannerCheck) and the shares within ±(T − e)
+ * and ±(T + e) (shares: { low, high }, %): pass only when it passes at T − e, fail
+ * only when it fails at T + e; between them "cannot be told" (pass: null, untold).
  */
-export function inspectVerdict({ review, T, passPct = PASS_PCT }) {
+export function inspectVerdict({ review, T, passPct = PASS_PCT, check = null, shares = null }) {
   const within = Number(review?.withinT)
   if (!Number.isFinite(within)) return null
-  const pass = within >= passPct
   const over = (review.places ?? []).filter((p) => p.kind !== 'ok').length
+  const e = Number(check?.errorMm) > 0 ? Number(check.errorMm) : 0
+  const low = e ? (T - e > 0 ? Number(shares?.low) : 0) : within
+  const high = e ? Number(shares?.high) : within
+  const read = Number.isFinite(low) && Number.isFinite(high)
+  const pass = read ? (low >= passPct ? true : high < passPct ? false : null) : within >= passPct
+  const untold = pass === null
+  const errorWords = !e ? '' : read ? ` The scanner's error by its last check, ±${e} mm, does not change it.` : ` The scanner's error by its last check is ±${e} mm; the scan's shares about the tolerance could not be read, so it is not counted.`
   return {
     pass,
+    untold,
     withinT: within,
     T,
     passPct,
-    words: pass
-      ? `Pass: ${within.toFixed(1)} % of the scan within ±${T} mm of the CAD part (the mark is ${passPct} %).`
-      : `Fail: ${within.toFixed(1)} % of the scan within ±${T} mm of the CAD part, under the mark of ${passPct} %${over ? `; ${over} place${over === 1 ? '' : 's'} over tolerance, numbered on the map` : ''}.`,
+    errorMm: e || null,
+    ...(e && read ? { lowPct: +low.toFixed(1), highPct: +high.toFixed(1) } : {}),
+    words: untold
+      ? `Cannot be told: ${within.toFixed(1)} % of the scan within ±${T} mm of the CAD part, against the mark of ${passPct} %, but the scanner's error by its last check, ±${e} mm, could take it either way: ${low.toFixed(1)} % within ±${Math.max(0, T - e).toFixed(3)} mm, ${high.toFixed(1)} % within ±${(T + e).toFixed(3)} mm.`
+      : pass
+        ? `Pass: ${within.toFixed(1)} % of the scan within ±${T} mm of the CAD part (the mark is ${passPct} %).${errorWords}`
+        : `Fail: ${within.toFixed(1)} % of the scan within ±${T} mm of the CAD part, under the mark of ${passPct} %${over ? `; ${over} place${over === 1 ? '' : 's'} over tolerance, numbered on the map` : ''}.${errorWords}`,
   }
 }
 

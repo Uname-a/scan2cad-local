@@ -47,11 +47,14 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   const iv = r.inspect?.verdict ?? null
   L.push(`# ${r.inspect ? t('{name} — scan checked against its CAD part', { name: r.name }) : t('{name} — scan to CAD report', { name: r.name })}`, '')
   const words = (s) => (s === 'done' ? t('met') : s === 'target_reached' ? t('target reached, verdict open') : t('not done'))
-  const verdict = iv ? (iv.pass ? t('pass') : t('fail')) : r.status === 'changed' ? t('changed after the build') : words(r.status)
+  const verdict = iv ? (iv.untold ? t('cannot be told') : iv.pass ? t('pass') : t('fail')) : r.status === 'changed' ? t('changed after the build') : words(r.status)
   L.push(`**${t('Verdict: {verdict}', { verdict })}** · ${t('route: {route}', { route: r.route })}${r.agent ? ` (${r.agent.model})` : ''} · ${r.finished ?? ''}`, '')
   // Checked against a CAD part (inspect.js): the verdict in words, the STEP, and how the scan sat on it.
   if (r.inspect) {
     if (iv) L.push(iv.words, '')
+    // The scanner's last check and its error (CAPTURE.md Y89).
+    const ck = r.inspect.check
+    L.push(ck ? t("The scanner's last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.", { name: ck.name, date: ck.date ?? '—', u: n(ck.uPct, 3), rms: n(ck.rmsMm, 3), e: n(ck.errorMm, 3) }) : t('No check of the scanner is on record: the verdict takes it to read true.'), '')
     const fit = r.inspect.fit
     L.push(`${fit ? t('Against {reference}, the CAD part dropped with the scan: the scan best-fitted onto it (RMS {rms} mm over {points} points) and moved into its coordinates, so every place below is where the drawing has it.', { reference: r.inspect.reference, rms: n(fit.rms), points: fit.matched ?? '—' }) : t('Against {reference}, the CAD part dropped with the scan.', { reference: r.inspect.reference })} ${t('"Missing" below is material the scan has beyond the CAD part; "excess" is material the CAD part has that the scan lacks.')}`, '')
   }

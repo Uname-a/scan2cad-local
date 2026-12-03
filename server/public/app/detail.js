@@ -105,6 +105,7 @@ export function verdictOf(job, result) {
     const iv = result?.inspect?.verdict
     if (iv) {
       const ref = { ...vars, file: result.inspect.reference, mark: num(iv.passPct) }
+      if (iv.untold) return { cls: 'close', text: t("Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner's own error (±{e} mm by its last check) could take it either way.", { ...ref, e: num(iv.errorMm) }) }
       return iv.pass ? { cls: 'good', text: t('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: t('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
     }
     if (g !== 'good' && open.length) return { cls: g, text: t('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', { ...vars, open: open.join('; ') }) }

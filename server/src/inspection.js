@@ -93,7 +93,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   const rv = r.review ?? {}
   // Checked against the person's CAD part (inspect.js): pass or fail, and the part's material read the other way round.
   const iv = r.inspect?.verdict ?? null
-  const [verdictKey, tone] = iv ? (iv.pass ? [mark('Pass'), 'ok'] : [mark('Fail'), 'bad']) : (VERDICT[r.status] ?? [null, 'warn'])
+  const [verdictKey, tone] = iv ? (iv.untold ? [mark('Cannot be told'), 'warn'] : iv.pass ? [mark('Pass'), 'ok'] : [mark('Fail'), 'bad']) : (VERDICT[r.status] ?? [null, 'warn'])
   const verdict = verdictKey ? t(verdictKey) : (r.status ?? '—')
   // The verdict's own target: at the model's looser T where the part was judged at it (looser.js), as the Markdown report has it (AUDIT-2026-11-30 V6).
   const judged = r.judgedAt ?? null
@@ -122,6 +122,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   // The numbers that say whether the part holds to the scan.
   const verdictNote = [
     iv ? t('pass at {pct} % of the scan within ±{T} mm', { pct: num(iv.passPct, 0), T: num(T) }) : '',
+    // The scanner's last check and its error (CAPTURE.md Y89).
+    iv ? (r.inspect.check ? t('the scanner ±{e} mm by its last check ({date})', { e: num(r.inspect.check.errorMm, 3), date: r.inspect.check.date ?? '—' }) : t('no check of the scanner on record')) : '',
     iv ? '' : r.status === 'changed' ? t('against the scan: {pct} %', { pct: num(rv.withinT, 1) }) : target?.target != null ? t('target {pct} % within ±{T} mm', { pct: num(target.target, 0), T: num(target.tolerance ?? judged?.T ?? T) }) : '',
     r.status === 'target_reached' ? t("the plan's verdict still open") : '',
   ]

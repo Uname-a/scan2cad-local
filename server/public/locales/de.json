@@ -2419,5 +2419,16 @@
   "The pieces of one part come from one program: untick the others first.": "Die Teilstücke eines Teils kommen aus einem Programm: Entfernen Sie zuerst die anderen Häkchen.",
   "Tick two or more scans of one part, scanned in pieces, to clean or model them as one.": "Haken Sie zwei oder mehr Scans eines in Teilstücken gescannten Teils an, um sie als eines zu bereinigen oder zu modellieren.",
   "Untick": "Häkchen entfernen",
-  "{n} scans as the pieces of one part": "{n} Scans als Teilstücke eines Teils"
+  "{n} scans as the pieces of one part": "{n} Scans als Teilstücke eines Teils",
+  "Cannot be told": "Nicht entscheidbar",
+  "Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner's own error (±{e} mm by its last check) could take it either way.": "Nicht entscheidbar: {pct} % des Scans liegen innerhalb ±{T} mm von {file}, gegenüber den {mark} %, die zum Bestehen nötig sind, und der eigene Fehler des Scanners (±{e} mm laut seiner letzten Prüfung) könnte es in beide Richtungen kippen.",
+  "Measuring: no point moved": "Messen: kein Punkt verschoben",
+  "No check of the scanner is on record: the verdict takes it to read true.": "Keine Prüfung des Scanners vermerkt: Das Urteil nimmt an, dass er genau misst.",
+  "The scan was scaled on purpose: its points moved up to {mm} mm.": "Der Scan wurde absichtlich skaliert: Seine Punkte wurden um bis zu {mm} mm verschoben.",
+  "The scanner's last check: its calibration “{name}” of {date}, ±{u} % of a length and {rms} mm off its balls, an error of about ±{e} mm over this part. A verdict that error could turn either way is “cannot be told”.": "Die letzte Prüfung des Scanners: seine Kalibrierung „{name}“ vom {date}, ±{u} % einer Länge und {rms} mm Abweichung an ihren Kugeln, ein Fehler von etwa ±{e} mm über dieses Teil. Ein Urteil, das dieser Fehler in beide Richtungen kippen könnte, ist „nicht entscheidbar“.",
+  "cannot be told": "nicht entscheidbar",
+  "every point moved, at most {mm} mm": "jeder Punkt verschoben, höchstens {mm} mm",
+  "no check of the scanner on record": "keine Prüfung des Scanners vermerkt",
+  "smoothed for {detail} detail, moved at most {mm} mm": "für {detail} Detail geglättet, höchstens {mm} mm verschoben",
+  "the scanner ±{e} mm by its last check ({date})": "der Scanner ±{e} mm laut seiner letzten Prüfung ({date})"
 }

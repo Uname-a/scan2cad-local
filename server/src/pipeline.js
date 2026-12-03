@@ -39,7 +39,7 @@ import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
 import { stretchCloud } from './scanfile.js'
-import { referenceOf, placeOnReference, inspectVerdict } from './inspect.js'
+import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions } from './hints.js'
 import { fillScanHoles } from './holes.js'
@@ -1743,10 +1743,22 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   const reached = Boolean(target && Number(target.got) >= Number(target.target))
   const anglesOff = result.angles?.off > 0
   result.status = isMet(target) && !anglesOff ? 'done' : reached ? 'target_reached' : 'not_done'
-  // A check against a CAD part: pass or fail at the tolerance (inspect.js), said as done or not done.
+  // A check against a CAD part: pass or fail at the tolerance (inspect.js), said as done or not done. The scanner's
+  // last check and its error said with it; a verdict its error could turn either way, "cannot be told" (Y89).
   if (inspectOnly) {
-    result.inspect = { ...result.inspect, verdict: inspectVerdict({ review: result.review, T }) }
+    const box = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan?.bounds
+    const check = scannerCheck(result.calibration, box ? Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) : null)
+    let shares = null
+    if (check?.errorMm > 0) {
+      const at = bandsFor(T, check.errorMm)
+      const file = path.join(dir, 'deviation-scan.ply')
+      const got = fs.existsSync(file) ? await bandSharesApart(file, at).catch(() => null) : null
+      if (got?.measured) shares = { low: T - check.errorMm > 0 ? got.within[at[0]] : 0, high: got.within[at.at(-1)] }
+    }
+    result.inspect = { ...result.inspect, check, verdict: inspectVerdict({ review: result.review, T, check, shares }) }
     result.status = result.inspect.verdict?.pass ? 'done' : 'not_done'
+    log(check ? `The scanner's last check: its calibration "${check.name}" of ${check.date}, an error of about ±${check.errorMm} mm over this part` : 'No check of the scanner on record: the verdict takes it to read true')
+    if (result.inspect.verdict?.untold) log(result.inspect.verdict.words)
   }
   if (anglesOff && !inspectOnly) result.warnings.push(`${anglesWords(result.angles)}: the part is not met until they are within ±${result.angles.limitDeg}°.`)
   // Changed after the build, by hand or in words: the person's changes outrank

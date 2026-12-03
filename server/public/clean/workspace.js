@@ -1514,6 +1514,7 @@ const PRESETS_BUILT_IN = [
   ['draft', mark('Draft'), 'Draft'],
   ['standard', mark('Standard cleanup'), 'Standard'],
   ['fine', mark('Fine detail'), 'Fine detail'],
+  ['measuring', mark('Measuring: no point moved'), 'Measuring'],
 ]
 /** The cleanup presets in the list: the built-in ones, then yours (Settings cleaning.presets). */
 function showPresets(pick = null) {

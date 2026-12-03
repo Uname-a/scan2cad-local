@@ -40,6 +40,17 @@ Nothing here is built yet; it is the list, the order and the questions.
   slower twin on the processor, so a computer with no NVIDIA card still
   works. Other makers' cards come after, if it can be done; there are only
   NVIDIA cards to build and try it on.
+- **Tracking comes first in route 3, and it mends itself.** The commonest
+  complaints about every handheld scanner's program are a scan that loses
+  its place, takes up again in the wrong one, and cannot be undone. Here a
+  frame that cannot be placed is never put in the cloud; the scanner finds
+  itself anywhere on what is already scanned, not only where it was lost;
+  and misplaced frames are found and put right afterwards. It is built and
+  measured on a bench of deliberately bad scans before anything else of
+  route 3.
+- **Features wanted elsewhere are in**: a look through the other makers'
+  scanning programs and their users' forums added twelve items, from
+  nothing lost in a crash to scanning against the CAD part.
 - **All three connections**: cable, the scanner's own hotspot (Host), and
   the scanner as a device on your network (Client). The bridge has them
   from the first day, since Revo Scan makes the connection. Route 3 builds
@@ -262,6 +273,80 @@ My own design choices here: our own kernels in place of NVIDIA's libraries,
 a processor twin for every step, and holding the other makers' path back
 until it can be tried.
 
+## Tracking that holds, and mends itself
+
+Your instruction of 2 December: really focus on making tracking work
+smoothly and self-healing. Tracking is knowing, for every frame, where the
+scanner was. On the laser modes it comes from the marker dots; in
+full-field it can come from the part's shape.
+
+**What goes wrong today**, from the makers' forums (Revopoint's above all;
+threads at the end), and what this plan does about each:
+
+| Today | Here | Item |
+|---|---|---|
+| Track is lost and the program keeps recording; the frames land in the fusion as a second, shifted part | A frame that cannot be placed never enters the cloud. It waits | Y61, Y62 |
+| "Move back to a scanned area": only the spot where it was lost will do | It finds itself from any four markers it has seen before, anywhere on the part | Y60 |
+| It takes up again in the wrong place and ruins the scan | A place is accepted only when more markers agree and the new points do not pass through surface already scanned | Y61 |
+| No undo and no deleting of frames in laser mode; start again after 10,000 frames | Every frame is kept. Any stretch can be taken out, in any mode, at any time, and put back | Y31, Y63 |
+| Misplaced frames are found by stepping through thousands by hand | Each frame is checked against the rest in the background; those that disagree are placed again or set aside, and shown | Y63 |
+| Drift: back at the start, the end does not meet the beginning | The marker map is solved as a whole while it grows, and the cloud redrawn | Y64 |
+| Marker dots in rows or look-alike groups are matched wrongly; rules of thumb differ (3, 4 or 5 a frame; 3 cm or 6 cm apart) | The layout is checked and the fault shown on the part: "these look alike: add one here" | Y66 |
+| "Needs more markers" with many in view; loss that depends on the exposure | Markers are read at their own brightness, apart from the laser lines; each one's quality is shown | Y30, Y66 |
+| Pausing to look, then resuming, loses the track | Resuming is the same finding-itself as after a loss | Y68 |
+| Continuing a finished scan makes a separate model, or nothing | The same again: a finished scan is a map like any other | Y68 |
+| Wi-Fi halves the frame rate and the track goes | Frames are placed by their time stamps, so a gap widens the search; it does not break it | Y65 |
+| A fast move or leaving the working distance | The next place is predicted from the motion so far; said aloud before it is lost | Y65, Y76 |
+| A marker creeps or the part slips on the turntable | A dot that no longer fits the rest is dropped and named; a slipped part becomes a new piece, joined by shape | Y67 |
+| On a turntable, the still background confuses it | Only what turns with the table counts | Y70 |
+| Flat, round or symmetric parts in full-field slide along themselves | The app knows when the shape does not hold the pose, and says where a marker is needed | Y69 |
+| Turning the part over | A new piece in the same scan, joined by three shared markers or by shape | Y68 |
+
+**How it works, in plain words.**
+
+- **The marker map.** Every dot seen gets a place in space. Its
+  neighbours' distances are its fingerprint: any four dots seen again
+  give the scanner's place at once, in well under a millisecond, with
+  nothing known beforehand. This is how star trackers find where a
+  spacecraft points.
+- **Three states, shown.** *Held* (placed with confidence), *unsure*
+  (placed, but the checks disagree: frames wait) and *lost*. Frames go to
+  the cloud only when held. The window shows the state, and for unsure
+  and lost what would help.
+- **Islands.** Frames that hold together among themselves but not yet to
+  the rest (the other side of the part, before the two meet) form an
+  island: drawn in another colour, kept, and joined the moment a frame
+  sees both. Nothing has to be scanned twice.
+- **Mending.** A background pass goes over every frame again as the map
+  improves: its markers against the solved map, its points against the
+  surface the other frames made. A frame that disagrees is placed again;
+  if it still disagrees it is set aside and listed. Both are steps in the
+  scan's list, so they can be looked at and undone.
+- **Smooth in the hand.** The view follows a smoothed pose so it never
+  jumps; the stored pose is not smoothed. The time from a picture taken
+  to a point drawn is measured and kept short.
+- **Honest.** When two places fit equally well (a symmetric layout), the
+  app does not pick one. It waits and says what would settle it.
+
+**The bar**, proposed (decision 9), measured on Y59's bench:
+
+- No frame recorded while lost reaches the cloud, and no wrong place is
+  accepted, in any bench scan.
+- With four known markers back in view, held again within a quarter of a
+  second, wherever on the part.
+- Round a loop of a metre, the end meets the start within Y8's yardstick.
+- From picture to point on the screen in under 50 ms on this computer's
+  card; no visible jump of the view.
+- Frames dropped at random up to half (as on poor Wi-Fi): still held.
+
+**Before route 3: on Revo Scan's own scans.** The mending pass needs only
+frames, poses and markers, which Revo Scan's frames file has (if Y6 finds
+it readable). So it is built in phase 2 and first earns its keep on scans
+Revo Scan got wrong (Y71).
+
+My own design choices here: frames waiting, not dropped; islands; mending
+as steps in the list; refusing to pick between equal fits.
+
 ## The items
 
 Marked as in `ROADMAP.md`: level (**Simple**, **Engineer**, **Both**,
@@ -273,8 +358,8 @@ Banana Scan pull request first) and priority.
 
 About a week. It ends in Y10, and nothing of phases 2 and 3 starts before.
 There is no Y1: a letter to Revopoint was taken out on 2 December, and the
-other items keep their numbers. Y54 to Y58 were added the same day, with
-the graphics card.
+other items keep their numbers. Added the same day: Y54 to Y58 with the
+graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs.
 
 - **Y2 · A lawyer's read · You · S · P1.** Three questions: reading your own
   projects' frames file; watching what your own scanner and Revo Scan say
@@ -385,6 +470,12 @@ Only if Y6 says the file is readable and decision 1 allows it.
 - **Y22 · The poses checked · Engineer · L · P3.** The marker positions
   solved again over all frames and compared with Revo Scan's own: how far
   the two differ is a reading of the scan's trustworthiness.
+- **Y71 · Revo Scan's scans mended · Both · L · P1.** The mending pass
+  (Y63) run on a Revo Scan project's frames: those placed wrongly, the
+  doubled layers and shifted copies users report, are found, placed again
+  or left out, and the scan fused again. Each change is a step that can
+  be undone. The first use of the tracking work, on real scans, before
+  the app drives anything.
 
 ### Phase 3 · Driving the scanner
 
@@ -420,8 +511,9 @@ laser cross scan on markers over the cable (Y23 to Y31).
 - **Y27 · The calibration read and checked · Engineer · M · P1.** The
   factory calibration taken from the scanner, the warm-up timed, the
   temperature watched, and an accuracy check on the board that says pass
-  or fail in mm. Recalibrating (two cameras, light planes) stays in Revo
-  Scan until Y38.
+  or fail in mm, kept as a dated record. A reminder when the calibration
+  is old or the scanner's temperature has moved since. Recalibrating (two
+  cameras, light planes) stays in Revo Scan until Y38.
 - **Y28 · Laser lines found · Engineer · L · P1.** Each line's centre in
   each camera to a fraction of a pixel, on the graphics card (Y55), at the
   scanner's full rate, on shiny and dark surfaces alike.
@@ -429,16 +521,76 @@ laser cross scan on markers over the cable (Y23 to Y31).
   the left picture is which in the right: 34 crossing, 15 parallel, or one;
   then each point in space from the two. This is the heart of it and the
   least certain item in the plan.
-- **Y30 · Markers and where the scanner is · Engineer · XL · P1.** The
-  dots found in both cameras, placed in space, and each frame placed by
-  them: on the fly, or against global markers scanned first (the two-step
-  scan), with the markers solved together at the end. Counters per frame
-  and in all, each marker coloured by how well it is seen, the list saved
-  and read as `.mkf` and PLY.
+- **Y30 · Markers and where the scanner is · Engineer · L · P1.** The
+  dots found in both cameras at their own brightness, apart from the laser
+  lines, placed in space, and each frame placed by them: on the fly, or
+  against global markers scanned first (the two-step scan). Counters per
+  frame and in all; the list saved and read as `.mkf` and PLY. The base
+  that the tracking items below build on.
 - **Y31 · The cloud growing live · Both · L · P1.** Points drawn as they
   are scanned, coloured by coverage; the target point distance changed
-  while scanning; lost and found again; pause, resume, undo and redo of a
-  stretch; single shots; finish, and resume after finishing.
+  while scanning; pause and resume; undo and redo of any stretch of
+  frames, in every mode; single shots; finish, and resume after finishing.
+
+*Tracking that holds, and mends itself*
+
+Built in this order, straight after Y30, before any other scanning mode.
+
+- **Y59 · The tracking bench · Engineer · L · P1.** Before the tracker:
+  recorded scans made badly on purpose (a hand over the cameras, a fast
+  sweep, out of range, a pause, a marker moved, look-alike layouts, the
+  part turned over, frames dropped at random) and made-up ones where every
+  frame's true place is known. Its figures are the bar above; every
+  tracking item is accepted on them.
+- **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
+  fingerprints: from any four dots seen before, the scanner's place in
+  one frame, with nothing known beforehand. Used at the start of every
+  resume and after every loss.
+- **Y61 · Never the wrong place · Engineer · M · P1.** A found place is
+  held only when further markers agree with it and the frame's points do
+  not pass through surface already scanned. Two places that fit equally
+  are both refused, and the window says which dots look alike.
+- **Y62 · Frames that wait · Engineer · L · P1.** Frames that cannot be
+  placed are kept, not fused: as islands where they hold together, each
+  joined to the rest when a frame sees both. What never joins is listed
+  at the end, not thrown away.
+- **Y63 · Mending afterwards · Both · L · P1.** The background pass: every
+  frame checked again against the solved map and the surface, placed
+  again or set aside, each as a step in the list. A slider through the
+  scan in time shows where it happened.
+- **Y64 · The map solved as it grows · Engineer · L · P1.** The markers'
+  places solved together, again and again in the background, so error
+  does not pile up along the scan; a loop closed when its ends meet; the
+  cloud redrawn as the map moves. With global markers scanned first, the
+  map is fixed from the start.
+- **Y65 · Smooth in the hand · Both · M · P1.** The next place predicted
+  from the motion so far (and from the scanner's motion sensor, if it has
+  one: Y3); frames placed by their time stamps, so dropped ones only widen
+  the search; the view on a smoothed pose; the delay from picture to
+  screen measured and shown.
+- **Y66 · The marker layout checked · Both · M · P1.** After the first
+  pass over the dots, and all the while: rows and look-alike groups, dots
+  too close, stretches with too few, each shown on the part with what to
+  do. Each marker coloured by how well it is seen, and at what angle it
+  stops being seen.
+- **Y67 · A moved marker, a slipped part · Both · M · P2.** A dot that no
+  longer fits the others is taken out of the map and named. Several
+  moving together mean the part moved: a new piece starts, and is joined
+  by shape (K25).
+- **Y68 · Pause, resume, turn the part over · Both · M · P1.** Resuming
+  after a pause, after finishing, on another day, or after the program
+  was closed is the same finding-itself (Y60). A part turned over is a
+  new piece in the same scan, joined by three shared markers or by shape,
+  while scanning.
+- **Y69 · Where shape does not hold the pose · Engineer · L · P2.** In
+  full-field: the app works out, frame by frame, which directions the
+  part's shape pins down. On a flat, a tube or a ball it says so, uses
+  markers and shape together, and shows where a marker is needed, where
+  other programs slide. Laser scanning with no markers at all (Creality's
+  Raptor does it) is looked at after this, not promised.
+- **Y70 · The turntable tracked · Both · M · P2.** The table's axis found
+  once; only what turns with it counts, so a still background cannot
+  mislead; a part that slips is caught as in Y67.
 
 *The rest of Revo Scan's scanning*
 
@@ -469,6 +621,58 @@ laser cross scan on markers over the cable (Y23 to Y31).
 - **Y40 · Firmware · Both · S · P1.** The version shown, and a note when
   Revopoint has a newer one. This app never writes firmware; updating stays
   with Revo Scan.
+
+*Wanted in other programs*
+
+From the table further down. Each needs the scanner driven, but for the
+second half of Y78 and for Y83.
+
+- **Y72 · Nothing lost · Both · M · P1.** Frames written to disk as they
+  come, with no cap on their number. A crash, a pulled cable or a power
+  cut loses nothing: the scan opens again where it stopped and resumes
+  (Y68).
+- **Y73 · Enough here, more there · Both · M · P1.** The growing cloud
+  coloured by whether it has enough data for the point distance asked,
+  and by how squarely it was seen; holes and thin places hinted while
+  the scanner is still in the hand; "enough" shown so nothing is scanned
+  three times over.
+- **Y74 · Finer in a marked place · Both · M · P2.** Pause, mark a
+  region, scan it again finer: one cloud, 0.3 mm overall and 0.05 mm
+  where it matters. With the frames kept (Y19) the point distance can
+  also be changed after scanning, with no rescan.
+- **Y75 · Dark and shiny together · Both · L · P2.** Exposures alternated
+  frame by frame and merged, in the laser modes too; a false-colour
+  picture of what is over- and under-exposed; a suggested brightness;
+  laser brightness and exposure set apart.
+- **Y76 · Sound and voice · Simple · S · P2.** Tones or spoken words for
+  too near, too far, slower, lost, found, enough here. Eyes stay on the
+  part.
+- **Y77 · Cut and clean while paused · Both · M · P2.** A cutting plane
+  set from three points or three markers, or a box; a hand or a clamp
+  lassoed away with the cleanup's own tools; then scanning goes on, and
+  what lies beyond the plane is left out from then.
+- **Y78 · Against the CAD part · Both · L · P2.** A STEP loaded before
+  scanning: the scan is fitted to it after the first sweep and coloured
+  by deviation as it grows, and the CAD faces not yet seen are shown, so
+  scanning stops when the part is covered and judged. For the bridge,
+  the same after each scan lands: "faces 12 to 15 have not been seen".
+- **Y79 · Keys, choices and manners · Both · M · P2.** The scanner's
+  buttons set to taste, the turntable and "finish" among them; keyboard
+  and macro-pad keys for exposure, start and pause; every choice
+  remembered per scanner and per project; the laser off when idle; the
+  turntable never moving outside its own mode.
+- **Y80 · Global markers looked after · Engineer · S · P2.** A marker
+  deleted, the origin set on the marker frame, a mat or a fixture's
+  markers kept by name and reused in later scans.
+- **Y81 · Large parts · Engineer · XL · P3.** Coded targets and a scale
+  bar photographed with the scanner's own cameras, for a frame that
+  holds over metres.
+- **Y82 · Edges and holes of sheet metal · Engineer · XL · P3.** A cut
+  edge or a punched hole measured from the camera pictures, where a
+  laser line rounds it off. Scantech and Shining sell this as a module.
+- **Y83 · A queue of scans · Both · S · P2.** Several scans taken one
+  after another, each processed behind the next, on the job queue the
+  app has.
 
 ### Phase 4 · One flow
 
@@ -576,7 +780,9 @@ Revo Scan does it and the bridge inherits it.
 **Beyond it**: a scan taken over with no export; sureness per point (Y20);
 measuring plans run on every scan (Y49); advice while scanning (Y42);
 frames dropped and fused again as steps (Y21); the cleanup on the card
-too (Y57); Linux (route 3); an agent that can start a scan (Y43).
+too (Y57); Linux (route 3); an agent that can start a scan (Y43);
+tracking that finds itself anywhere and mends its own mistakes (Y59 to
+Y71); and the items from other programs in the table further down.
 
 ## Parity with Revo Measure 2026.0.3
 
@@ -615,6 +821,41 @@ too (Y57); Linux (route 3); an agent that can start a scan (Y43).
 | 12 languages | Have 9 |
 | Evaluated by PTB | Not here; see below |
 
+## Wanted in other programs, and added
+
+Scanning only; post-processing was compared in `CLEANUP.md`. Read from
+the makers' manuals and forums on 2 December, none of the programs run.
+"Driven" means it needs this app driving the scanner (route 3); "any"
+means it works on a scan however it arrived.
+
+| Feature | Who has it, or asks | Here | Needs |
+|---|---|---|---|
+| Finds its place by itself after a loss | Artec ("Searching for position"); Revopoint, Creality and Einstar users | Y60 to Y62 | Driven |
+| Bad frames undone or deleted in laser mode | Revopoint users, the most repeated wish | Y31, Y63; Y71 on Revo's scans | Driven; Y71 route 2 |
+| Mismatched areas corrected while scanning | Shining Rigil (claimed) | Y63, Y64 | Driven |
+| Markers, shape and colour used together | Shining; Revopoint users | Y69 | Driven |
+| Turn the part over and carry on | Shining Flip Scan | Y68 | Driven |
+| Saved as it goes; nothing lost in a crash | 3DeVOK; Einstar users | Y72 | Driven |
+| Enough-data colours, hole hints | Creality, Shining, 3DeVOK, PolyWorks | Y73 | Driven |
+| Finer in a chosen region | Creality, Shining, 3DeVOK; Einstar users | Y74 | Driven; after the fact with route 2 |
+| Point distance changed after scanning | Shining FreeScan | Y19 | Route 2 |
+| Exposure help, overlay, multi-exposure | Creality, Artec, 3DeVOK; Revopoint users (declined) | Y75 | Driven |
+| Voice or tones | Revopoint users; Creality Otter; Peel (vibration) | Y76 | Driven |
+| Cutting plane while paused; edit before fusion | Creality; Revopoint users | Y77 | Driven |
+| Deviation from CAD while scanning | Creaform EVO Elite, PolyWorks | Y78 | Driven; after each scan, any |
+| Scanner buttons and keys set to taste; choices remembered | ZEISS, Shining, Creality; Revopoint and Creality users | Y79, Y34, Y39 | Driven |
+| Join the office network | Revopoint users | Y24 | Driven; the bridge has it |
+| Global markers reused, deleted, origin set | Creality, Shining; Creality users | Y80 | Any |
+| Calibration reminders, a record, temperature | Creality, Shining, ZEISS | Y27, Y38 | Driven |
+| Photogrammetry for large parts | Scantech, Creality, Shining, ZEISS, Artec | Y81 | Driven |
+| Edges and holes from pictures; pipes | Scantech, Shining | Y82; pipes out | Driven |
+| Several scans before processing | Einstar users | Y83 | Any |
+| An API, a robot | Polyga, Matter and Form, Creaform; Revopoint and Einstar users | Y43 | Driven |
+| Cards other than NVIDIA's; Linux | Revopoint users | Y58; route 3 | |
+| Laser scanning with no markers | Creality Raptor | Looked at after Y69 | Driven |
+| A screen, vibration or a laser pointer on the scanner | Creaform, Peel, ZEISS | Out: hardware | |
+| A tracker that watches the scanner, a touch probe | Creaform, Scantech, Revopoint Trackit | Out: hardware | |
+
 ## Not in this plan
 
 - **Asking Revopoint for access or permission**, by your decision of
@@ -640,6 +881,9 @@ too (Y57); Linux (route 3); an agent that can start a scan (Y43).
   saved in phase 0 played back, and made-up camera pictures of the bench
   parts, drawn through the real calibration, where the true surface is
   known to the micrometre.
+- **Tracking, on its bench (Y59).** Every tracking item is accepted on
+  the bench's figures and none may make another's worse. The bench runs
+  without a scanner, from recorded and made-up scans.
 - **With the scanner.** Y8's three objects, each time route 2 or 3 claims
   something: ball-centre distance on the plate, the calibration part's six
   lengths, the gauge block's length and flatness.
@@ -662,10 +906,12 @@ too (Y57); Linux (route 3); an agent that can start a scan (Y43).
    rest.
 2. **Y10**, the go or no-go.
 3. **Phase 2** if the frames file is readable, beginning with the card's
-   layer (Y55). It also gives route 3 its test data and its yardstick, so
-   it comes first even if route 3 is a go.
-4. **Phase 3**, cable first, the laser cross first, then Wi-Fi, then the
-   other modes.
+   layer (Y55), with the mending of Revo Scan's own scans (Y71) as its
+   first result for tracking. It also gives route 3 its test data and its
+   yardstick, so it comes first even if route 3 is a go.
+4. **Phase 3**, cable first: the laser cross on markers, then tracking
+   (Y59 to Y68) until it meets its bar, and only then Wi-Fi, the other
+   modes and the items from other programs.
 5. **Phase 4** alongside: Y41 as soon as the bridge works.
 
 ## Decisions for you
@@ -690,6 +936,9 @@ too (Y57); Linux (route 3); an agent that can start a scan (Y43).
 7. **The name.** "Scan" is used here for the new place in the window.
 8. **Which cards. Decided, 2 December:** CUDA first, on NVIDIA cards, which
    are what you have; other makers' cards if possible (Y58), not promised.
+9. **The bar for tracking.** The five figures in the tracking section are
+   mine. Say if any should be harder or easier; they decide when tracking
+   counts as done.
 
 ## Sources
 
@@ -732,6 +981,48 @@ too (Y57); Linux (route 3); an agent that can start a scan (Y43).
   [MINI over Wi-Fi](https://github.com/HazenBabcock/revopoint-python),
   [POP 2 inside](https://github.com/frostworx/revopoint-pop2-linux-info),
   [Revo Scan 5's frames](http://c0de517e.blogspot.com/2023/09/notes-reversing-revopoint-scanner.html)
+- Tracking as users find it (Revopoint's forum):
+  [no undo after a loss](https://forum.revopoint3d.com/t/how-to-delete-bad-data-after-lost-tracking/41903),
+  [undo asked for](https://forum.revopoint3d.com/t/metrox-undo-button/31344),
+  [markers misread](https://forum.revopoint3d.com/t/metrox-global-marker-scanning-and-marker-detection-issues/36930),
+  [laser mode wants more markers](https://forum.revopoint3d.com/t/metrox-laser-mode-tracking-issues/35798),
+  [frames kept while lost](https://forum.revopoint3d.com/t/ignoring-images-by-meshing-generated-while-tracking-loss-in-continous-mode/31013),
+  [full-field loses its bearings](https://forum.revopoint3d.com/t/metrox-full-field-lose-orientation/40636),
+  [Wi-Fi frame rate](https://forum.revopoint3d.com/t/serious-problems-and-feedback-about-the-revometro-program/42821),
+  [Revopoint's own advice](https://forum.revopoint3d.com/t/revotips-how-to-avoid-tracking-loss/24928)
+- Tracking in other programs:
+  [Artec Studio, scanning](https://docs.artec3d.com/as/20/en/scan.html),
+  [Shining, resuming](https://docs.shining3d.com/einscan-libre/1.0.0/en-us/s-resume-scanning/),
+  [Shining Flip Scan](https://docs.shining3d.com/freescan/2.2.0/combo/en-us/flipscan/),
+  [Shining Rigil's claims](https://www.einstar.com/blogs/news/super-hybrid-alignment-nbsp-amp-ai-powered-tracking-upgrade-einscan-rigil-series-go-to-next-level),
+  [Creality, markers](https://wiki.creality.com/en/3d-scanner/tutorials/general/marker),
+  [Creaform, dynamic referencing](https://www.creaform3D.com/sites/default/files/assets/technological-fundamentals/wp_dynamic-referencing-in-3d-optical-metrology.pdf)
+- Methods the tracking rests on:
+  [finding a place from a pattern of points](https://arxiv.org/abs/0910.2233),
+  [a marker map solved together (Ceres)](http://ceres-solver.org),
+  [loops closed with robust links](https://openaccess.thecvf.com/content_cvpr_2015/html/Choi_Robust_Reconstruction_of_2015_CVPR_paper.html),
+  [frames held back and placed later](https://arxiv.org/abs/1604.01093),
+  [which directions a shape pins down](https://arxiv.org/abs/2211.16335),
+  [a wrong fit seen by what it passes through](https://www.ri.cmu.edu/publications/fully-automatic-registration-of-multiple-3d-data-sets/),
+  [a view smoothed with no lag](https://gery.casiez.net/1euro/)
+- Other programs' scanning features:
+  [Creality quality colours](https://wiki.creality.com/en/3d-scanner/crealityscan/quality-color),
+  [Creality local detail](https://wiki.creality.com/en/3d-scanner/crealityscan/local-detail-scanning),
+  [Creality cutting plane](https://wiki.creality.com/en/3d-scanner/crealityscan/clip-plane),
+  [Shining FreeScan settings](https://docs.shining3d.com/freescan/2.0.1/combo/en-us/scanparameters/),
+  [3DeVOK](https://www.3d-scantech.com/ireal-3d-v3-upgrade-highlights/),
+  [Creaform HandySCAN EVO](https://www.creaform3d.com/en/products/portable-3d-scanners/handyscan-3d-evo-series/technical-specifications),
+  [Scantech KSCAN-Magic](https://www.3d-scantech.com/product/kscan-magic-composite-3d-scanner/),
+  [ZEISS T-SCAN hawk 2](https://www.zeiss.com/metrology/en/about-us/newsroom/2023/t-scan-hawk-2.html),
+  [Polyga FlexScan3D](https://www.polyga.com/flexscan3d/)
+- Other programs' users:
+  [voice feedback](https://forum.revopoint3d.com/t/voice-feedback-for-revoscan/30320),
+  [edit before fusion](https://forum.revopoint3d.com/t/feature-request-ability-to-remove-edit-point-cloud-before-fusion/42883),
+  [multi-exposure](https://forum.revopoint3d.com/t/depth-stacking-at-auto-turntable-mode/32170),
+  [remember my choice](https://forum.revopoint3d.com/t/more-qol-requests-remember-my-choice/43897),
+  [Einstar: mixed resolution](https://forum.einstar.com/t/dynamic-resolution/2181),
+  [Einstar: work lost](https://forum.einstar.com/t/why-is-this-software-so-bizarre-and-unstable-and-how-on-earth-do-you-save-any-work-in-progress/2044),
+  [Creality: no recovery](https://forum.creality.com/t/what-am-i-doing-wrong/34904)
 - Others' SDKs, for comparison:
   [Artec Scanning SDK](https://docs.artec3d.com/sdk/2.0),
   [Scantech](https://www.3d-scantech.com/faqs/)

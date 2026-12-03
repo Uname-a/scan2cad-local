@@ -623,10 +623,19 @@ export class JobStore {
    * Queue a run of the job. resume: from its checkpoint. was: what the caller changed of the job just before
    * (setAxes, rerunInUnits, setPrepare), as it stood: put back with the part when the run does not start.
    */
+  /**
+   * A cleanup is not run while a change to its steps is being played (cloud/cleanjobs.js sets cleanBusy): the two
+   * would each write its list, and the files could come from either (AUDIT-2026-11-30 C3).
+   */
+  #cleanAtRest(job) {
+    if (job.purpose === 'clean' && this.cleanBusy?.(job.id)) throw Object.assign(new Error('A change to its steps is being played: start it again when that is done.'), { status: 409 })
+  }
+
   start(id, { resume = false, was = {} } = {}) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status === 'queued' || job.status === 'running') return job
+    this.#cleanAtRest(job)
     const input = path.join(this.dir, id, 'input')
     if (!fs.readdirSync(input).length) throw new Error('The job has no files yet.')
     // A finished part is kept as a version before it is built again, or not built again: the run would clear it with
@@ -866,6 +875,7 @@ export class JobStore {
     if (!job) throw new Error('No such job')
     if (!UNITS.includes(units)) throw new Error(`Units are one of ${UNITS.join(', ')}.`)
     if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
+    this.#cleanAtRest(job)
     const was = { units: job.units }
     job.units = units
     return this.start(id, { was })

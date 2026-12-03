@@ -147,6 +147,8 @@ export class CleanJobs {
   constructor(jobs) {
     this.jobs = jobs
     this.locks = new Map()
+    // The store asks before it runs a cleanup (jobs.js #cleanAtRest).
+    jobs.cleanBusy = (id) => this.locks.has(id)
   }
 
   /** The job, checked to be a clean job at rest (its run not under way). */

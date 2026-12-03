@@ -90,7 +90,7 @@ what the review of 2 December found.
 | K46 A bench on the Revo scans | built |  |
 | K47 A part of known size, scanned | to do |  |
 | K48 The guessed surface marked on the mesh | built | 3MF's colour; "Model this part" carrying it; colour by distance |
-| K49 An audit of the cleanup's code | done; P1s fixed | C1–C4, C8, F5–F10 |
+| K49 An audit of the cleanup's code | done; P1s fixed | C1, C2, C4, C8, F5–F10 |
 | K50 Clouds without normals, measured | to do |  |
 | K51 Large clouds and large parts, measured | to do |  |
 | K52 Marker files for dots and holes | to do |  |
@@ -119,7 +119,7 @@ what the review of 2 December found.
   the mesh coloured by its distance from the cloud (K48); colour on the
   mesh (K53), a page for pieces' pairs (K54), a cloud as OBJ (K55), a
   Revopoint global-marker PLY (K27, never seen).
-- **Before shipping:** what the audit left open (K49: C1 to C4, F5, F6); the version,
+- **Before shipping:** what the audit left open (K49: C1, C2, C4, F5, F6); the version,
   the installer and its release, yours to set going (K56).
 - **Yours to decide:** decisions 1 and 2 (K43) and 7 (K47).
 
@@ -662,8 +662,7 @@ In three groups: what is wrong now, what is missing, what could be better.
   the service, a 3MF that unpacked to gigabytes, a face that ran it out of
   memory); those and four smaller ones fixed. Open: unbounded work in a
   step and the page's workers (C1), `clean.json` growing with the square of
-  the steps (C2), a run racing a change (C3), scan names reaching the AI
-  help (C4), the markers' and E57's slow paths (F5, F6), and five P3s.
+  the steps (C2), scan names reaching the AI help (C4), the markers' and E57's slow paths (F5, F6), and five P3s.
 - **K50 · Clouds without normals, measured · S · P2.** The closed mesh
   rests on the normals, and every Revo scan brings its own. The Revo scans
   with their normals taken off (as an XYZ export has none) are meshed, and

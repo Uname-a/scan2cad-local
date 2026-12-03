@@ -31,6 +31,7 @@ import { checkRoom } from './disk.js'
 import { monthRefusal, monthSpend, recordSpend } from './cost.js'
 import { PROVIDERS } from './providers.js'
 import { runsHere } from './llm.js'
+import { keptCapture } from './capture/revoproject.js'
 
 // waiting: stopped before modelling for the person to check the axes.
 // changed: a finished part changed after the build, by hand or in words.
@@ -532,7 +533,7 @@ export class JobStore {
     return path.join(this.dir, id)
   }
 
-  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, cleanPreset = null, source = 'upload' }) {
+  create({ name, description = '', tolerance = null, sprayMm = null, units = null, checkAxes = false, broken = null, scanFrame = null, hideNames = null, pieces = false, agent = null, route = null, purpose = null, calibration = null, cleanPreset = null, source = 'upload', capture = null }) {
     const id = `${jobStamp()}-${crypto.randomBytes(3).toString('hex')}`
     fs.mkdirSync(path.join(this.dir, id, 'input'), { recursive: true })
     fs.mkdirSync(path.join(this.dir, id, 'out'), { recursive: true })
@@ -578,6 +579,9 @@ export class JobStore {
       progress: 0,
       created: new Date().toISOString(),
       source,
+      // What a scan taken from Revo Scan was made with (capture/revoproject.js keptCapture, CAPTURE.md Y13), for the
+      // cleanup and the report.
+      ...(keptCapture(capture) ? { capture: keptCapture(capture) } : {}),
     }
     this.jobs.set(id, job)
     this.#save(job)
@@ -927,7 +931,7 @@ export class JobStore {
     const files = fs.existsSync(from) ? fs.readdirSync(from).filter((f) => !madeByRun(f) && fs.statSync(path.join(from, f)).isFile()) : []
     if (!files.length) throw new Error('Its scans are no longer kept (cleaned up): drop the scan again to build it with another model.')
     checkRoom(this.dir, 2 * folderBytes(from), { what: 'a copy of its scans', free: this.free })
-    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', source: job.source })
+    const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', source: job.source, capture: job.capture ?? null })
     Object.assign(again, { preset: job.preset ?? null, hideNames: job.hideNames ?? null, orientation: job.orientation, hints: structuredClone(job.hints ?? []), calipers: structuredClone(job.calipers ?? []), prepare: job.prepare?.marks ? { box: null, smooth: 'none', fillHolesMm: null, marks: structuredClone(job.prepare.marks) } : null, llm: provider === 'none' ? { provider: 'none' } : { provider, model: String(model ?? '').trim().slice(0, 200) }, againOf: id })
     try {
       for (const f of files) fs.copyFileSync(path.join(from, f), path.join(this.dir, again.id, 'input', f))
@@ -1222,7 +1226,7 @@ export class JobStore {
       // refused plainly now rather than failing part way with a full disk.
       checkRoom(this.dir, 2 * folderBytes(path.join(this.dir, id, 'input')), { what: 'this run', free: this.free })
       const calibration = this.settings?.get?.()?.calibration?.list?.find((c) => c.id === job.calibration) ?? null
-      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true }
+      const spec = { id, dir: path.join(this.dir, id), name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, orientation: job.orientation, checkAxes: job.checkAxes, axesConfirmed: job.axesConfirmed, hints: job.hints ?? [], calipers: job.calipers ?? [], frame: job.frame, broken: job.broken ?? null, prepare: job.prepare ?? null, scanFrame: job.scanFrame ?? null, hideNames: job.hideNames ?? null, pieces: job.pieces === true, piecePairs: job.piecePairs ?? null, purpose: job.purpose ?? null, cleanPreset: job.cleanPreset ?? null, capture: job.capture ?? null, calibration, calibrationMissing: Boolean(job.calibration) && !calibration, resume: job.resume === true }
       // The pause handle (pipeline.js modelAndFinish) rides on the spec unlisted, so the spec stays plain data to copy or save.
       Object.defineProperty(spec, 'pause', { value: ctx.pause, enumerable: false })
       // A run picked up from its checkpoint goes on with the hints, caliper readings and preparation it began with:

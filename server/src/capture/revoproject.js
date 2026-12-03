@@ -10,11 +10,54 @@
 // another version is still read where its fields are plainly there, and marked
 // as not known (Y17 says so in the window).
 
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { readMarkerFile } from '../cloud/markerfile.js'
 
 /** The .revox versions seen and read; another is read where it can be, and marked. */
 export const KNOWN_VERSIONS = ['6.0', '6.1']
+
+/**
+ * How each line type's frames are kept, read off the 73 projects on 2 December 2026 (docs/capture-frames-file.md):
+ * points worked out from the laser lines, or depth from the full-field projector. Which of Revo Scan's own mode names
+ * each number is waits on Y5, with the scanner.
+ */
+const LINE_KIND = { 2: 'laser', 4: 'laser', 6: 'laser', 7: 'laser', 512: 'laser', 1024: 'laser', 16: 'full-field', 64: 'full-field', 4096: 'full-field', 16384: 'full-field' }
+
+/**
+ * The scanner a project was made with, as a key that cannot be turned back into its serial: the serial itself is
+ * never kept, logged or shown by this app (CAPTURE.md Y13). null where the project names none.
+ */
+export function scannerKey(serial) {
+  const sn = typeof serial === 'string' ? serial.trim() : ''
+  return sn ? crypto.createHash('sha256').update(`revopoint-scanner:${sn}`).digest('hex').slice(0, 16) : null
+}
+
+/** A small whole number Revo Scan wrote, or null. */
+const code = (v) => (Number.isInteger(v) && v >= 0 && v < 1e6 ? v : null)
+
+/**
+ * The marker size a project's marker list records (marker_framework.mkf): the median of the radius each marker
+ * carries (a float at byte 92 of its record, 3 mm on the projects read), as the inner diameter the cleanup's marker
+ * removal takes, mm. null where the file has none or another layout.
+ */
+export function markerSizeIn(file) {
+  try {
+    const buf = fs.readFileSync(file)
+    const n = readMarkerFile(buf).length
+    const r = []
+    for (let i = 0; i < n; i++) {
+      const v = buf.readFloatLE(8 + 104 * i + 92)
+      if (Number.isFinite(v) && v >= 0.5 && v <= 5) r.push(v)
+    }
+    if (!r.length) return null
+    r.sort((a, b) => a - b)
+    return Math.round(2 * r[Math.floor(r.length / 2)] * 10) / 10
+  } catch {
+    return null
+  }
+}
 
 /** Revo Scan 6's Projects folder where its installer puts it, or null off Windows or without one. */
 export function defaultProjectsFolder(env = process.env, platform = process.platform) {
@@ -118,6 +161,17 @@ export function readProject(dir) {
     markers: stat(markers)?.isFile() ? markers : null,
     scanMode: j.scan?.scan_mode ?? null,
     lineType: j.scan?.used_line_type ?? null,
+    // What the scan was made with, for the cleanup and the report (Y13): Revo Scan's own numbers where their names
+    // are not yet known, and the scanner only as a key.
+    settings: {
+      mode: LINE_KIND[code(j.scan?.used_line_type)] ?? null,
+      lineType: code(j.scan?.used_line_type),
+      halfDepth: code(j.scan?.depth_width) === 800,
+      accuracy: code(j.param_template?.scanAccuracy),
+      surface: code(j.scan?.surface_type ?? j.param_template?.surfaceType),
+      globalMarkers: j.is_global_marker_based_scan === true,
+    },
+    scanner: scannerKey(j.scan?.scanner_sn),
     scans,
   }
 }
@@ -140,4 +194,34 @@ export function listProjects(folder) {
   }
   projects.sort((a, b) => (b.edited ?? 0) - (a.edited ?? 0))
   return { projects, unreadable }
+}
+
+const MODES = ['laser', 'full-field']
+const mm = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null)
+
+/**
+ * What a job keeps of the scan it was taken from (CAPTURE.md Y13), every field checked: { from: 'revo', version, kind,
+ * spacing (a cloud's point distance, mm), edge (a mesh's edge length, mm), mode, lineType, halfDepth, accuracy,
+ * surface (Revo Scan's own numbers), markers, globalMarkers, markerMm (the stickers' inner diameter), calibration
+ * (how the scanner's calibration was chosen: 'kept' for the scanner, 'learnt', 'another' scanner's, left out) }.
+ * Never the scanner's serial. null for anything else.
+ */
+export function keptCapture(c) {
+  if (c === null || typeof c !== 'object' || c.from !== 'revo') return null
+  return {
+    from: 'revo',
+    version: typeof c.version === 'string' && /^[\w.-]{1,12}$/.test(c.version) ? c.version : null,
+    kind: c.kind === 'mesh' ? 'mesh' : 'cloud',
+    spacing: mm(c.spacing, 0.005, 20),
+    edge: mm(c.edge, 0.005, 20),
+    mode: MODES.includes(c.mode) ? c.mode : null,
+    lineType: code(c.lineType),
+    halfDepth: c.halfDepth === true,
+    accuracy: code(c.accuracy),
+    surface: code(c.surface),
+    markers: c.markers === true,
+    globalMarkers: c.globalMarkers === true,
+    markerMm: mm(c.markerMm, 1, 10),
+    calibration: ['kept', 'learnt', 'another'].includes(c.calibration) ? c.calibration : null,
+  }
 }

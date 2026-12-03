@@ -121,7 +121,8 @@ export async function runClean(spec, ctx) {
   let mesh = null
   if (state.mesh.wanted) {
     if (!ctx.engine) throw new Error('A mesh is made on the engine, and there is none here.')
-    const spacing = Math.min(...state.scans.map((x) => x.spacing || 0.3))
+    // A scan's own distance; else the one Revo Scan fused it at (CAPTURE.md Y13); else 0.3 mm.
+    const spacing = Math.min(...state.scans.map((x) => x.spacing || spec.capture?.spacing || 0.3))
     const holeSize = Number(settingsOf(ctx).pipeline?.fillHolesUnderMm) || 8
     const r = await buildMesh({ dir, name: spec.name, mesh: state.mesh, engine: ctx.engine, settings: { spacing, holeSize }, signal, log, stage })
     state = readState(dir)
@@ -134,7 +135,7 @@ export async function runClean(spec, ctx) {
   // The report (CLEANUP.md K22): JSON, and a page printed to PDF by the engine's browser where it runs, else HTML.
   const printPdf = ctx.engine && typeof ctx.engine.printPdf === 'function' ? (f) => ctx.engine.printPdf(f) : null
   try {
-    written.push(...(await writeReport(path.join(dir, 'out'), readState(dir), { name: spec.name, lang: languageOf(settingsOf(ctx)), printPdf, log })))
+    written.push(...(await writeReport(path.join(dir, 'out'), readState(dir), { name: spec.name, capture: spec.capture ?? null, lang: languageOf(settingsOf(ctx)), printPdf, log })))
   } catch (err) {
     log(`The report was not written: ${err.message}`)
   }
@@ -486,7 +487,7 @@ export class CleanJobs {
     const job = this.#job(id, { idle: false })
     const state = readState(this.#dir(id))
     if (!state.scans.length) throw Object.assign(new Error('Its scans are not read yet: run it first.'), { status: 409 })
-    const r = reportOf(state, { name: job.name })
+    const r = reportOf(state, { name: job.name, capture: job.capture ?? null })
     return { json: r, html: reportHtml(r, { lang: languageOf(this.jobs.settings?.get?.() ?? {}) }) }
   }
 

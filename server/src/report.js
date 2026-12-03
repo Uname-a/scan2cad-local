@@ -15,6 +15,7 @@ import { translatorFor } from './locale.js'
 import { LOOSER_FACTOR } from './looser.js'
 import { checkWords } from './scancheck.js'
 import { mark } from '../public/i18n.js'
+import { captureWords } from './capture/words.js'
 
 const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toFixed(d)).toString() : '—')
 
@@ -67,6 +68,7 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
   }
   L.push('| | |', '|---|---|')
   L.push(`| ${t('Scan')} | ${t('{file} — {triangles} triangles, {size} mm across', { file: r.scanFile, triangles: r.scan?.triangles ?? '—', size: n(r.scan?.size, 1) })} |`)
+  if (r.capture) L.push(`| ${t('Scanned with')} | ${captureWords(r.capture, t)} |`)
   if (r.axes && r.axes.words !== 'as auto-aligned') L.push(`| ${t('Axes')} | ${r.axes.words} |`)
   if (r.exportFrame === 'scan') L.push(`| ${t('Coordinates')} | ${t("the STEP, STL and 3MF in the scanner's own coordinates (where the part sat in the scan); places in this report are in the run's axes")} |`)
   if (r.units) L.push(`| ${t('Units')} | ${r.units.units !== 'mm' ? t('{units}, scaled to mm on opening', { units: r.units.units }) : r.units.units} (${r.units.from}) |`)

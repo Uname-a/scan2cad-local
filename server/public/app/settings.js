@@ -130,6 +130,9 @@ export function openSettings(tab = 'model') {
   $('#i-results').value = s.inbox.results ?? ''
   $('#i-results-browse').hidden = !window.scan2cad?.pickFolder
   $('#i-close').value = s.ui?.onClose ?? 'ask'
+  // The add-ons (settings addons), each off until switched on; the Revopoint scanner's own settings shown only once it is.
+  $('#a-revo').checked = s.addons?.revopoint === true
+  $('#a-revo-more').hidden = !$('#a-revo').checked
   // Revo Scan's projects (CAPTURE.md Y11): watched unless switched off, the folder where Revo Scan keeps them unless set.
   $('#r-watch').checked = s.revo?.watch !== false
   $('#r-folder').value = s.revo?.folder ?? ''
@@ -169,6 +172,9 @@ $('#i-results-browse').onclick = async () => {
   $('#i-results').value = f
   $('#i-results').dispatchEvent(new Event('input', { bubbles: true }))
 }
+$('#a-revo').addEventListener('change', () => {
+  $('#a-revo-more').hidden = !$('#a-revo').checked
+})
 $('#r-browse').onclick = async () => {
   const f = await window.scan2cad?.pickFolder?.($('#r-folder').value.trim() || state.revo?.defaultFolder)
   if (!f) return
@@ -287,6 +293,7 @@ export function collectSettings() {
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim(), results: $('#i-results').value.trim() },
+    addons: { revopoint: $('#a-revo').checked },
     revo: { watch: $('#r-watch').checked, folder: $('#r-folder').value.trim() },
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },

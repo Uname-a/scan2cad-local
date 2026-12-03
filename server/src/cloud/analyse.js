@@ -5,6 +5,8 @@
 // base was found — with the steps Simple's one click adds from it. All on the
 // result as the list leaves it.
 
+import fs from 'node:fs'
+import path from 'node:path'
 import { pick, readCloud } from './store.js'
 import { resultFile } from './clean.js'
 import { scorePieces } from './clusters.js'
@@ -60,6 +62,18 @@ export function analyseDots(jobDir, { sizes, find } = {}) {
  * colours, raw (a raw scan's signs: doubled layers, uneven spacing), words: [what it says], steps: [{ op, params }] —
  * the steps one click adds }.
  */
+/**
+ * What the scan was made with, where it was taken from Revo Scan (the job's capture, CAPTURE.md Y13): its point
+ * distance and its marker stickers' size. null otherwise.
+ */
+function captureOf(jobDir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(jobDir, 'job.json'), 'utf8')).capture ?? null
+  } catch {
+    return null
+  }
+}
+
 /** Scatter (mm) past which a scan is said to be too noisy to fix: the design spec's ±0.1 mm. */
 export const TOO_NOISY = 0.1
 
@@ -89,10 +103,16 @@ export function checkCloud(jobDir) {
     onPart[i] = 1
     partCount++
   }
-  const dots = partCount > 100 ? findDots(pick(c, { mask: onPart })).dots : findDots(c, { ctx }).dots
+  // The stickers' size Revo Scan's marker list records, where there is one: looked for at that size alone.
+  const capture = captureOf(jobDir)
+  const sizes = capture?.markerMm ? { sizes: [capture.markerMm] } : {}
+  const dots = partCount > 100 ? findDots(pick(c, { mask: onPart }), sizes).dots : findDots(c, { ctx, ...sizes }).dots
   const raw = doubled > 0.01 || uneven > 1.2
   const words = []
   const steps = []
+  // The point distance Revo Scan fused it at, said where the points read otherwise (thinned or filled since).
+  const stated = capture?.spacing
+  if (stated && (spacing > 1.5 * stated || spacing < stated / 1.5)) words.push(`fused by Revo Scan at ${stated} mm, its points now about ${+spacing.toPrecision(2)} mm apart`)
   if (pieces.base) {
     words.push('a base the part stood on')
     steps.push({ op: 'base', params: {} })
@@ -144,6 +164,8 @@ export function checkCloud(jobDir) {
     points: whole.count,
     sampled: c.count,
     spacing: +spacing.toFixed(4),
+    stated: stated ?? null,
+    markerMm: capture?.markerMm ?? null,
     noise: +noise.toFixed(4),
     uneven: +uneven.toFixed(2),
     doubled: +doubled.toFixed(4),

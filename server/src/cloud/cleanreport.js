@@ -11,6 +11,7 @@ import { mark } from '../../public/i18n.js'
 import { translatorFor } from '../locale.js'
 import { OPS } from './ops.js'
 import { MESH_OPS } from './meshops.js'
+import { captureWords } from '../capture/words.js'
 
 const r3 = (v) => (Number.isFinite(Number(v)) ? +Number(v).toFixed(3) : null)
 
@@ -24,7 +25,7 @@ export function reportFiles(name) {
  * What the report says, as data: { name, made, scans, steps, result, moved, inferred, mesh, preset }. state: the
  * cleanup's (clean.js); name: the job's.
  */
-export function reportOf(state, { name = 'scan' } = {}) {
+export function reportOf(state, { name = 'scan', capture = null } = {}) {
   const did = new Map((state.current?.steps ?? []).map((s) => [s.id, s]))
   const total = state.scans.reduce((n, s) => n + (s.count ?? 0), 0)
   const steps = state.steps.map((s) => {
@@ -57,6 +58,8 @@ export function reportOf(state, { name = 'scan' } = {}) {
     name,
     made: new Date().toISOString(),
     preset: state.preset?.played ? state.preset.name : null,
+    // What a scan taken from Revo Scan was made with (CAPTURE.md Y13).
+    capture: capture ?? null,
     scans: state.scans.map((s) => ({ name: s.name, points: s.count, format: s.format, units: s.units, unitsFrom: s.unitsFrom, placed: Array.isArray(s.pose) && s.pose.some((v, i) => v !== [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1][i]) })),
     steps,
     result: { points: state.current?.count ?? null, of: total },
@@ -109,7 +112,8 @@ th { font-weight: 600; color: #5f6b7a; font-size: 9.5pt }
 </style></head><body>
 <h1>${H(t(mark('Cleaned scan: {name}'), { name: r.name }))}</h1>
 <div class="dim">${H(new Date(r.made).toLocaleString(lang === 'en' ? 'en-GB' : lang))}${r.preset ? ` · ${H(t(mark('cleaned with the preset {name}'), { name: r.preset }))}` : ''}</div>
-<h2>${H(t(mark('Scans')))}</h2>
+${r.capture ? `<div class="dim">${H(t(mark('Scanned with {what}'), { what: captureWords(r.capture, t) }))}</div>
+` : ''}<h2>${H(t(mark('Scans')))}</h2>
 <table><tr><th>${H(t(mark('Scan')))}</th><th>${H(t(mark('Points')))}</th><th>${H(t(mark('Units')))}</th></tr>${r.scans.map((s) => `<tr><td>${H(s.name)}${s.placed ? ` <span class="dim">(${H(t(mark('placed on the others')))})</span>` : ''}</td><td>${fmt(s.points)}</td><td>${H(s.units)}</td></tr>`).join('')}</table>
 <h2>${H(t(mark('Steps')))}</h2>
 ${r.steps.length ? `<table><tr><th>${H(t(mark('Step')))}</th><th>${H(t(mark('Made')))}</th><th>${H(t(mark('What it did')))}</th></tr>${r.steps.map(stepRow).join('')}</table>` : `<p>${H(t(mark('No steps: the scan as read.')))}</p>`}
@@ -129,9 +133,9 @@ ${m.steps.length ? `<table><tr><th>${H(t(mark('Mesh step')))}</th><th>${H(t(mark
  * The report written beside the cleaned scan (out/): JSON, and the page printed to PDF where printPdf is given and
  * works, else kept as HTML. Returns the files written.
  */
-export async function writeReport(outDir, state, { name, lang = 'en', printPdf = null, log = () => {} } = {}) {
+export async function writeReport(outDir, state, { name, capture = null, lang = 'en', printPdf = null, log = () => {} } = {}) {
   const f = reportFiles(name)
-  const r = reportOf(state, { name })
+  const r = reportOf(state, { name, capture })
   fs.writeFileSync(path.join(outDir, f.json), `${JSON.stringify(r, null, 1)}\n`)
   const html = path.join(outDir, f.html)
   fs.writeFileSync(html, reportHtml(r, { lang }))

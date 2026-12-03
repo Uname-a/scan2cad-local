@@ -1485,6 +1485,7 @@ function checkWord(w) {
   if ((m = w.match(/^(\d+) pieces? apart from the part$/))) return tn(Number(m[1]), '{n} piece apart from the part', '{n} pieces apart from the part')
   if ((m = w.match(/^([\d.]+) % of it seen twice, a little apart$/))) return t('{pct} % of it seen twice, a little apart', { pct: m[1] })
   if ((m = w.match(/^(\d+) marker dots?$/))) return tn(Number(m[1]), '{n} marker dot', '{n} marker dots')
+  if ((m = w.match(/^fused by Revo Scan at ([\d.]+) mm, its points now about ([\d.]+) mm apart$/))) return t('fused by Revo Scan at {mm} mm, its points now about {s} mm apart', { mm: m[1], s: m[2] })
   if ((m = w.match(/^too noisy to fix: ([\d.]+) mm of scatter/))) return t('too noisy to fix: {mm} mm of scatter, more than the ±0.1 mm a part is held to. Scan it again closer, slower, or with scanning spray.', { mm: m[1] })
   return w
 }

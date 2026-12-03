@@ -85,8 +85,11 @@ export const DEFAULTS = {
   },
   /** results: a folder each part the inbox made is copied to as it finishes, <results>/<scan name>/; '' for none (service.js). */
   inbox: { enabled: true, folder: '', results: '' },
-  /** Revo Scan 6's projects watched (capture/bridge.js, CAPTURE.md Y11): watch, on unless switched off; folder, '' for
-   *  where Revo Scan keeps them (%APPDATA%/Revopoint/RevoScan6/Projects). Only ever read. */
+  /** Add-ons, each off until switched on in Settings › Add-ons; while off, nothing of it is shown or run. revopoint: the
+   *  Revopoint scanner (CAPTURE.md: the bridge to Revo Scan, and what follows it). */
+  addons: { revopoint: false },
+  /** Revo Scan 6's projects watched (capture/bridge.js, CAPTURE.md Y11), with addons.revopoint on: watch, on unless
+   *  switched off; folder, '' for where Revo Scan keeps them (%APPDATA%/Revopoint/RevoScan6/Projects). Only ever read. */
   revo: { watch: true, folder: '' },
   /** Details saved under a name (AUDIT F4), picked for the next scan, or by the inbox (a subfolder of the preset's
    *  name, or a details file naming it): [{ name, material, process, tolerance, description }] (presets.js). */
@@ -543,7 +546,7 @@ export class Settings {
   /**
    * Settings back to how the app came (PLAN UX-9), but for what the person set up and would have to do again: the
    * keys and their addresses, the AI model chosen and where it runs, whether one is used, the engine's consent, the
-   * inbox, Revo Scan's projects folder, the presets, the scanner calibrations, the report's name and logo, the language and level, and the setup. Returns the public view.
+   * inbox, the add-ons and Revo Scan's projects folder, the presets, the scanner calibrations, the report's name and logo, the language and level, and the setup. Returns the public view.
    */
   reset() {
     const d = this.data
@@ -553,6 +556,7 @@ export class Settings {
       pipeline: { useLlm: d.pipeline.useLlm },
       engine: { consent: d.engine.consent, token: d.engine.token },
       inbox: d.inbox,
+      addons: d.addons,
       revo: d.revo,
       presets: d.presets,
       cleaning: d.cleaning,

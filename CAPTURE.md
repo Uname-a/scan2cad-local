@@ -648,6 +648,14 @@ a last one.
 Needs nothing from phase 0 but Y5, and can start beside it. Y101 and Y102 are
 the exception: they drive the turntable, not the scanner, and wait on Y100.
 
+**An add-on, off by default** (your word of 3 December: "make this scanner
+function a non default add on that must be enabled before use or show in the
+ui"). Settings › Add-ons › "Revopoint scanner" switches it on
+(`addons.revopoint`). While it is off nothing is watched, nothing shows in
+the window, and the bridge's routes refuse. It is not carried by a settings
+file taken to another computer. Everything of this plan that reaches the
+window goes behind the same switch.
+
 - **Y11 · Revo Scan's projects watched · Both · M · P1 · done 3 December.** The projects
   folder (found by itself, changeable in Settings) is watched. A newly
   fused cloud or mesh is offered in the window with its picture, name,
@@ -665,8 +673,9 @@ the exception: they drive the turntable, not the scanner, and wait on Y100.
     marker file) into a new job, after checking the disk.
   - **In the window**: "From Revo Scan" under the drop, three scans at
     first, twelve with "Show all", a new one marked and said. "Inspect it"
-    asks for the STEP of the part first. Settings › Inbox has the switch
-    and the folder. The new texts are in all ten languages.
+    asks for the STEP of the part first. Settings › Add-ons has the switch
+    and the folder, shown once the add-on is on (moved there from the Inbox
+    pane the same day). The new texts are in all ten languages.
   - **Tested** in `server/test/revo.test.js` on made-up projects: paths
     that lead out refused, a scan still being written not offered until it
     holds still, a take that copies the right files, refusals answered, and
@@ -681,12 +690,37 @@ the exception: they drive the turntable, not the scanner, and wait on Y100.
   Scan 6 (found where its installer registered it) and the app waits beside
   it. When a fusion lands the app comes forward with it. Set to "always",
   the scan goes straight on with no click.
-- **Y13 · The scan's settings carried · Both · S · P1.** From `.revox`: the
+- **Y13 · The scan's settings carried · Both · S · P1 · done 3 December, but
+  the turntable.** From `.revox`: the
   point distance into the cleanup's sizes, the marker diameter into marker
   removal, the mode, accuracy and surface type into the report, the scanner's
   serial onto its kept calibration (B2) and its last cleanup preset. A
   turntable scan is named as one where the project says so (Y5), and the
   table's top is then taken off as the base (K8).
+  - **Built**: a scan taken keeps `capture` on its job
+    (`revoproject.js keptCapture`). The point distance: the mesh's size when
+    the scan gives none, and the scan check says where the points read more
+    than half again off it (thinned or filled since). The marker size: the
+    radius Revo Scan records for each marker in `marker_framework.mkf` (a
+    float at byte 92 of each record; 6 mm on all 46 real lists), so dots are
+    looked for at that size alone; the list goes in under the scan's own
+    name so the cleanup pairs them. The mode: laser or full-field, from the
+    line type by how its frames are kept (Y6's table), the number itself
+    beside it; accuracy and surface as Revo Scan's own numbers. A "Scanned
+    with" line in both reports (`capture/words.js`).
+  - **The scanner**: only a key made from its serial (a SHA-256, cut to 16
+    characters) is kept, on the calibration; the serial itself never leaves
+    the project. A scan from a scanner whose calibration is kept takes it, and
+    to clean, the preset last used with it. The first time, the calibration
+    asked for (or new scans' own) is kept for that scanner; another scanner's
+    is not applied. Settings › Scanner shows "for one Revopoint scanner" with
+    "Forget the scanner".
+  - **On the real folder**: a marker scan taken and cleaned: 0.301 mm read
+    against 0.3 stated, markers 6 mm, the report's line right, the project's
+    files the same before and after.
+  - **Not yet: the turntable.** Which field says a scan was made on the table
+    is not known until Y5, with the scanner; the base is still found by the
+    cleanup's own check (K8).
 - **Y14 · A part scanned in pieces · Both · M · P1.** Several scans of one
   group become one pieces job, placed by their marker files or the global
   marker frame where there is one (K27), by shape where not.

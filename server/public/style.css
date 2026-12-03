@@ -201,6 +201,9 @@ body[data-mode="clean"] .empty-cad, body:not([data-mode="clean"]) .empty-clean {
 .revo-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
 .revo-acts button { padding: 2px 8px; }
 #revo-more { align-self: flex-start; margin-left: var(--s1); }
+/* An add-on's own settings, shown once it is switched on (Settings › Add-ons). */
+.addon-more { margin-left: 26px; padding-left: var(--s3); border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: var(--s2); }
+.addon-more h3 { margin: 0; }
 .damaged { margin: 0; padding: var(--s2) 10px; font-size: var(--fs-xs); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: var(--radius); word-break: break-word; flex: none; }
 /* The queue strip (app/queue.js renderQueue): building in blue, paused in amber, set for a time in plain. */
 .q-strip { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s2) var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-size: var(--fs-s); }

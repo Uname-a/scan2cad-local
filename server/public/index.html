@@ -765,6 +765,7 @@
       <button type="button" role="tab" data-tab="scanner" class="eng" aria-selected="false">Scanner</button>
       <button type="button" role="tab" data-tab="printers" aria-selected="false">Printers</button>
       <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
+      <button type="button" role="tab" data-tab="addons" aria-selected="false">Add-ons</button>
       <button type="button" role="tab" data-tab="updates" aria-selected="false" hidden>Updates</button>
     </div>
 
@@ -885,10 +886,6 @@
       <label>Inbox folder <span class="inline"><input id="i-folder" placeholder="default"><button type="button" id="i-browse" class="ghost nowrap" hidden>Browse…</button></span></label>
       <label>Copy each finished part to <span class="inline"><input id="i-results" placeholder="nowhere: the parts stay in the app"><button type="button" id="i-results-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Each part the inbox makes, its STEP, STL, report and the rest, copied to a folder of its own there as it finishes, and again after a change.</small></label>
       <p class="dim small">Point Revo Scan's export folder here. Each scan saved into it is processed automatically.</p>
-      <h3>Revo Scan's projects</h3>
-      <label class="row check"><input type="checkbox" id="r-watch"> <span>Show Revo Scan's new scans beside the drop</span></label>
-      <label>Revo Scan's projects folder <span class="inline"><input id="r-folder" placeholder="where Revo Scan keeps them"><button type="button" id="r-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Each cloud or mesh Revo Scan 6 fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.</small></label>
-      <p class="dim small" id="r-status"></p>
       <label id="i-close-wrap" hidden>When the window closes while the inbox is on <select id="i-close">
         <option value="ask">Ask</option>
         <option value="tray">Keep running in the tray, the inbox watched</option>
@@ -1019,6 +1016,18 @@
       <h3 class="st-h">Local AI models</h3>
       <table class="st-table small" id="st-models"></table>
       <p class="dim small">Models that came from Ollama or LM Studio are removed there.</p>
+    </section>
+
+    <!-- Add-ons (settings addons): each off until switched on here; while off, nothing of it is shown or run. -->
+    <section data-pane="addons" role="tabpanel" hidden>
+      <p class="dim">Add-ons are off until you switch them on. Until then nothing of them shows in the window or runs.</p>
+      <label class="row check"><input type="checkbox" id="a-revo"> <span>Revopoint scanner <small class="dim">(Revo Scan 6's scans taken straight into the app, with what each was scanned with: its point distance, its markers, its scanner's calibration)</small></span></label>
+      <div id="a-revo-more" class="addon-more" hidden>
+        <h3>Revo Scan's projects</h3>
+        <label class="row check"><input type="checkbox" id="r-watch"> <span>Show Revo Scan's new scans beside the drop</span></label>
+        <label>Revo Scan's projects folder <span class="inline"><input id="r-folder" placeholder="where Revo Scan keeps them"><button type="button" id="r-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Each cloud or mesh Revo Scan 6 fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.</small></label>
+        <p class="dim small" id="r-status"></p>
+      </div>
     </section>
 
     <section data-pane="updates" role="tabpanel" hidden>

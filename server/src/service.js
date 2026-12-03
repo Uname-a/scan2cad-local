@@ -377,10 +377,11 @@ export async function startService({ pageHost = null, pageName = null, port = PO
   if (openInbox && settings.get().inbox.enabled) startInbox()
 
   /**
-   * A draft job from the details a dropped scan has (POST /api/jobs) or a scan taken from Revo Scan (capture/bridge.js).
-   * Throws { status: 400 } for a cleanup preset that is not there.
+   * A draft job from the details a dropped scan has (POST /api/jobs) or a scan taken from Revo Scan (capture/bridge.js:
+   * extra, its source and what it was made with, never from a request). Throws { status: 400 } for a cleanup preset
+   * that is not there.
    */
-  const jobFromDetails = (b) => {
+  const jobFromDetails = (b, extra = {}) => {
     // A preset, and material and process over it (presets.js, AUDIT F4): the description and tolerance they make.
     const d = b.preset || b.material || b.process ? jobDetails(settings.get().presets, b) : null
     if (d) Object.assign(b, { description: d.description, tolerance: b.tolerance || d.tolerance })
@@ -390,7 +391,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       cleanPreset = cleanPresetNamed(settings.get().cleaning?.presets, b.cleanPreset)
       if (!cleanPreset) throw Object.assign(new Error(`No cleanup preset named "${b.cleanPreset.slice(0, 60)}".`), { status: 400 })
     }
-    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, ...(b.source === 'revo' ? { source: 'revo' } : {}) }), d?.preset)
+    return jobs.markPreset(jobs.create({ cleanPreset, name: b.name, description: b.description, tolerance: b.tolerance, sprayMm: b.sprayMm, units: b.units, checkAxes: b.checkAxes === true, broken: b.broken, scanFrame: typeof b.scanFrame === 'boolean' ? b.scanFrame : null, hideNames: typeof b.hideNames === 'boolean' ? b.hideNames : null, pieces: b.pieces === true, agent: b.agent === 'external' ? 'external' : null, route: b.route === 'builtin' ? 'builtin' : null, calibration: typeof b.calibration === 'string' ? b.calibration : null, purpose: typeof b.purpose === 'string' ? b.purpose : null, ...(extra.source === 'revo' ? { source: 'revo', capture: extra.capture ?? null } : {}) }), d?.preset)
   }
 
   // The slicers on this computer (slicing.js): the desktop app's own list, else the same search where it is at hand. slicing: for tests.
@@ -820,7 +821,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       const { list } = settings.get().calibration
       if (!list.some((c) => c.id === calOne[1])) return send(res, 404, { error: 'No such calibration' })
       const b = m === 'POST' ? await readJson(req) : null
-      settings.update({ calibration: { list: m === 'DELETE' ? list.filter((c) => c.id !== calOne[1]) : list.map((c) => (c.id === calOne[1] ? { ...c, apply: b.apply === 'axes' ? 'axes' : 'uniform' } : c)) } })
+      settings.update({ calibration: { list: m === 'DELETE' ? list.filter((c) => c.id !== calOne[1]) : list.map((c) => (c.id === calOne[1] ? { ...c, ...('apply' in b ? { apply: b.apply === 'axes' ? 'axes' : 'uniform' } : {}), ...(b.scanner === null ? { scanner: null } : {}) } : c)) } })
       return send(res, 200, settings.get().calibration)
     }
     // What a part costs with a model, about, and this month's spend against its limit (cost.js, AUDIT F3).

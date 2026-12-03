@@ -16,3 +16,6 @@ desktop/build/icon.html
 # Real-world test scans (testdata/README.md says where from): kept out of git
 testdata/
 /engines/
+
+# The graphics card helper, built by scripts/build-capture-helper.mjs (CAPTURE.md Y55)
+/native/capture-helper/build/

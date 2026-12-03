@@ -4,7 +4,7 @@
 // saved frames fused by the service (server/src/capture/fuse.js) and laid over
 // Revo Scan's own fused cloud. Not shipped; nothing in the app uses it.
 //
-//   node scripts/capture-fuse.mjs <project folder> [--spacing mm] [--every N] [--out file.ply]
+//   node scripts/capture-fuse.mjs <project folder> [--spacing mm] [--every N] [--compute auto|gpu|cpu] [--out file.ply]
 //
 // The spacing defaults to the project's own point distance. Give it a copy of a
 // project, as the plan asks: the frames file is copied again into a temporary
@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fuseFrames, fusedPly } from '../server/src/capture/fuse.js'
+import { chooseCells } from '../server/src/capture/compute.js'
 import { Grid } from '../server/src/cloud/grid.js'
 
 const args = process.argv.slice(2)
@@ -25,7 +26,7 @@ const opt = (name, d) => {
   return i >= 0 ? args[i + 1] : d
 }
 if (!dir) {
-  console.error('usage: node scripts/capture-fuse.mjs <project folder> [--spacing mm] [--every N] [--out file.ply]')
+  console.error('usage: node scripts/capture-fuse.mjs <project folder> [--spacing mm] [--every N] [--compute auto|gpu|cpu] [--out file.ply]')
   process.exit(2)
 }
 
@@ -70,9 +71,11 @@ const theirs = theirCloud(dir)
 const spacing = Number(opt('--spacing', theirs?.pitch ?? 0.1))
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-fuse-'))
 let last = 0
+const use = await chooseCells(opt('--compute', 'auto'))
 try {
   const { cloud, info } = await fuseFrames(dir, {
     spacing,
+    makeCells: use.makeCells,
     every: Number(opt('--every', 1)),
     workDir,
     onProgress: ({ done, total }) => {
@@ -82,7 +85,7 @@ try {
       }
     },
   })
-  console.log(`fused ${info.frames} ${info.kind === 'points' ? 'laser' : 'depth'} frames, ${info.points.toLocaleString('en')} points, into ${cloud.count.toLocaleString('en')} at ${spacing} mm in ${(info.ms / 1000).toFixed(1)} s`)
+  console.log(`fused ${info.frames} ${info.kind === 'points' ? 'laser' : 'depth'} frames, ${info.points.toLocaleString('en')} points, into ${cloud.count.toLocaleString('en')} at ${spacing} mm in ${(info.ms / 1000).toFixed(1)} s (reading and binning on the ${use.where === 'gpu' ? `card, ${use.card.name}` : 'processor'}: ${(info.binMs / 1000).toFixed(1)} s)`)
   for (const w of info.warnings) console.log(`warning: ${w}`)
   const fr = [...cloud.frames].sort((a, b) => a - b)
   const sc = [...cloud.scatter].sort((a, b) => a - b)

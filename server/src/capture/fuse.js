@@ -235,7 +235,7 @@ export function cellsAllowed(free = os.freemem()) {
  * copied into workDir and the copy deleted after (Y18). Options: every (each every-th frame), from (an index into the
  * frames), minWeight (cells with less are left out), maxCells, onProgress({ done, total, cells }), signal (an
  * AbortSignal), makeCells (the binning: the processor's by default).
- * Returns { cloud, info: { spacing, kind, frames, points, cells, ms, warnings } }.
+ * Returns { cloud, info: { spacing, kind, frames, points, cells, ms, binMs (reading and binning), warnings } }.
  */
 export async function fuseFrames(projectDir, opts = {}) {
   const { spacing, every = 1, from = 0, workDir, minWeight = 0, onProgress, signal, checkDisk } = opts
@@ -253,25 +253,30 @@ export async function fuseFrames(projectDir, opts = {}) {
     let done = 0
     let used = 0
     let points = 0
-    for (const f of r.frames({ from, every: step })) {
-      if (signal?.aborted) throw fail('Cancelled', 'cancelled')
-      if (kind === 'depth' && camera && f.width < camera.width && !warnings.length) {
-        warnings.push(`These frames keep depth at ${f.width} × ${f.height}, whose stored poses disagree by tenths of a millimetre (Y6); until the frames are placed on each other (Y63, Y64) this cloud is no better than they are.`)
+    let sums
+    try {
+      for (const f of r.frames({ from, every: step })) {
+        if (signal?.aborted) throw fail('Cancelled', 'cancelled')
+        if (kind === 'depth' && camera && f.width < camera.width && !warnings.length) {
+          warnings.push(`These frames keep depth at ${f.width} × ${f.height}, whose stored poses disagree by tenths of a millimetre (Y6); until the frames are placed on each other (Y63, Y64) this cloud is no better than they are.`)
+        }
+        const n = f.points.length / 3
+        if (n) {
+          await cells.add(f.points, f.weights ?? null, f.pose, used)
+          used++
+          points += n
+        }
+        done++
+        onProgress?.({ done, total, cells: cells.count })
       }
-      const n = f.points.length / 3
-      if (n) {
-        await cells.add(f.points, f.weights ?? null, f.pose, used)
-        used++
-        points += n
-      }
-      done++
-      onProgress?.({ done, total, cells: cells.count })
+      if (!used) throw fail('None of these frames has both a pose and points: there is nothing to fuse.')
+      sums = await cells.sums()
+    } finally {
+      await cells.close?.() // the card's helper stopped, whatever happened
     }
-    if (!used) throw fail('None of these frames has both a pose and points: there is nothing to fuse.')
-    const sums = await cells.sums()
+    const binMs = Date.now() - t0
     const cloud = cellsToCloud(sums, { minWeight })
-    await cells.close?.()
-    return { cloud, info: { spacing, kind, frames: used, points, cells: sums.count, ms: Date.now() - t0, warnings } }
+    return { cloud, info: { spacing, kind, frames: used, points, cells: sums.count, ms: Date.now() - t0, binMs, warnings } }
   } finally {
     r.close()
   }

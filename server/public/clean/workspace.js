@@ -1046,6 +1046,7 @@ const KIND_WORDS = {
   putty: () => t('putty'),
   background: () => t('background'),
   fixture: () => t('a fixture'),
+  marker: () => t('a marker block'),
   loose: () => t('loose'),
   base: () => t('the base'),
   unknown: () => t('not known'),
@@ -1366,7 +1367,7 @@ async function findPieces() {
   }
 }
 
-const KIND = { part: () => t('the part'), base: () => t('the base'), loose: () => t('loose'), fixture: () => t('a fixture'), unknown: () => t('not known') }
+const KIND = { part: () => t('the part'), base: () => t('the base'), loose: () => t('loose'), fixture: () => t('a fixture'), marker: () => t('a marker block'), unknown: () => t('not known') }
 
 function showPieces() {
   if (!pieces) return
@@ -1452,6 +1453,7 @@ function checkWords(c) {
 function checkWord(w) {
   let m
   if (w === 'a base the part stood on') return t('a base the part stood on')
+  if ((m = w.match(/^(\d+) marker blocks? round the part$/))) return tn(Number(m[1]), '{n} marker block round the part', '{n} marker blocks round the part')
   if ((m = w.match(/^(\d+) pieces? apart from the part$/))) return tn(Number(m[1]), '{n} piece apart from the part', '{n} pieces apart from the part')
   if ((m = w.match(/^([\d.]+) % of it seen twice, a little apart$/))) return t('{pct} % of it seen twice, a little apart', { pct: m[1] })
   if ((m = w.match(/^(\d+) marker dots?$/))) return tn(Number(m[1]), '{n} marker dot', '{n} marker dots')

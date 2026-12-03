@@ -425,7 +425,7 @@ function keepWallFeet(cloud, mask, { normal, d, top, spacing }) {
  * are the cloud's with the base taken out. Returns { base, pieces: [{ k, count, min, max, centre, kind, sure }],
  * labels } — labels a piece number a point, −1 for the base's points.
  */
-export function scorePieces(cloud, { gap = null } = {}) {
+export function scorePieces(cloud, { gap = null, why = null } = {}) {
   const sp = spacingOf(cloud.positions, cloud.count)
   const base = findBase(cloud)
   const off = new Uint8Array(cloud.count).fill(1)
@@ -433,7 +433,12 @@ export function scorePieces(cloud, { gap = null } = {}) {
     const m = baseMask(cloud, base)
     for (let i = 0; i < cloud.count; i++) off[i] = m[i] ^ 1
   }
-  const comp = components(cloud, gap > 0 ? gap : Math.max(4 * sp, 0.5), off)
+  const g = gap > 0 ? gap : Math.max(4 * sp, 0.5)
+  const comp = components(cloud, g, off)
+  // Marker blocks round the part (a set of them, and pieces of the mat joining them) are not the part, however large:
+  // the part is the largest piece that is not one, put first.
+  const marker = markerPieces(cloud, comp, sp, g, why)
+  if (marker.size) partFirst(comp, comp.sizes.findIndex((_, k) => !marker.has(k)), marker)
   const boxes = piecesOf(cloud, comp)
   // How near each piece comes to the base: its lowest point's height over the plane.
   const lowest = boxes.map(() => Infinity)
@@ -451,7 +456,8 @@ export function scorePieces(cloud, { gap = null } = {}) {
   const part = boxes[0]
   const pieces = boxes.map((b, k) => {
     const round = (o) => ({ k, count: b.count, min: b.min.map((v) => +v.toFixed(3)), max: b.max.map((v) => +v.toFixed(3)), centre: b.centre.map((v) => +v.toFixed(3)), ...o })
-    if (k === 0) return round({ kind: 'part', sure: boxes.length === 1 ? 1 : Math.min(1, 0.5 + (b.count - (boxes[1]?.count ?? 0)) / b.count / 2) })
+    if (k === 0) return round({ kind: 'part', sure: boxes.length === 1 ? 1 : Math.max(0.5, Math.min(1, 0.5 + (b.count - Math.max(0, ...boxes.slice(1).filter((_, j) => !marker.has(j + 1)).map((x) => x.count))) / b.count / 2)) })
+    if (marker.has(k)) return round({ kind: 'marker', sure: 0.8 })
     const share = b.count / part.count
     if (share < 0.01) return round({ kind: 'loose', sure: +Math.min(1, 1 - share * 50).toFixed(2) })
     // A large piece against the part (its box meets the part's) or standing on the base: a clamp, a stand.
@@ -461,4 +467,190 @@ export function scorePieces(cloud, { gap = null } = {}) {
     return round({ kind: 'unknown', sure: 0.3 })
   })
   return { base, pieces, labels: comp.labels, spacing: sp }
+}
+
+// ---------------------------------------------------------------- marker blocks
+
+// The blocks a scan with markers is made round the part (Revopoint's: small
+// polyhedra, a sticker on each face) come out as pieces of their own: their
+// black faces and the stickers' black rings scan poorly, so a block is a few
+// flat faces and the stickers' white discs, apart from the rest; where the mat
+// under them scanned too, a few are joined by bits of it into one piece, which
+// can be larger than the part. By shape alone (the scans carry no colour, and
+// the stickers are no longer proud of the faces): a block is small and nearly
+// all of it lies on a few planes, three of them at least a face's share; a
+// chain is a plane (the mat) with blocks standing on it. Taken only as a set
+// (two blocks at least): one small faceted piece alone may be the part.
+// Measured 2 December 2026 on the Revo Scan projects in testdata/revo, against
+// the markers Revo Scan recorded (marker_framework.mkf): every piece carrying
+// them was a block or a chain of them, and no part was taken for one.
+
+/** A marker block is no wider than this, mm: Revopoint's measure about 25 to 30 across in their scans. */
+export const BLOCK_MAX = 40
+/** …and no smaller than this whole: a flat part's small bosses are not blocks standing on a mat. */
+const BLOCK_MIN = 12
+/** At least this share of a block's points lies on its planes (12 at most: a dodecahedron's faces)… */
+const BLOCK_ON_PLANES = 0.85
+/** …three of them holding this share each at least: faces, not a plate with an edge. */
+const BLOCK_FACE = 0.08
+/**
+ * A chain: its largest plane (the mat) holds this share at least, the rest stands on one side of it (this share at
+ * least), and blocks are this share of the rest at least.
+ */
+const MAT_SHARE = 0.15
+const ONE_SIDE = 0.95
+const CHAIN_BLOCKS = 0.85
+/** The points a piece is judged on at most: an even pick of them. */
+const BLOCK_SAMPLE = 3000
+/** The pieces judged at most, largest first, each at least this share of the largest. */
+const BLOCK_PIECES = 24
+const BLOCK_LEAST = 0.01
+
+/**
+ * The planes most of a set of points lies on, largest first (greedy RANSAC, seeded): [{ share, normal, d }] of the
+ * points list (indices into P), each holding `least` of them at least, `most` of them.
+ */
+function planesOf(P, list, tol, rand, { most = 12, least = 0.03, tries = 200 } = {}) {
+  const n = list.length
+  const left = new Uint8Array(n).fill(1)
+  let remaining = n
+  const out = []
+  while (out.length < most && remaining >= Math.max(3, least * n)) {
+    const free = []
+    for (let j = 0; j < n; j++) if (left[j]) free.push(j)
+    let best = null
+    for (let t = 0; t < tries; t++) {
+      const [a, b, c] = [0, 1, 2].map(() => list[free[Math.floor(rand() * free.length)]])
+      const u = [P[3 * b] - P[3 * a], P[3 * b + 1] - P[3 * a + 1], P[3 * b + 2] - P[3 * a + 2]]
+      const v = [P[3 * c] - P[3 * a], P[3 * c + 1] - P[3 * a + 1], P[3 * c + 2] - P[3 * a + 2]]
+      const nr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      const l = Math.hypot(...nr)
+      if (l < 1e-9) continue
+      const N = nr.map((x) => x / l)
+      const d = N[0] * P[3 * a] + N[1] * P[3 * a + 1] + N[2] * P[3 * a + 2]
+      let count = 0
+      for (let k = 0; k < free.length; k += 2) {
+        const i = list[free[k]]
+        if (Math.abs(N[0] * P[3 * i] + N[1] * P[3 * i + 1] + N[2] * P[3 * i + 2] - d) <= tol) count++
+      }
+      if (!best || count > best.count) best = { count, N, d }
+    }
+    if (!best) break
+    let count = 0
+    for (const j of free) {
+      const i = list[j]
+      if (Math.abs(best.N[0] * P[3 * i] + best.N[1] * P[3 * i + 1] + best.N[2] * P[3 * i + 2] - best.d) <= tol) {
+        left[j] = 0
+        count++
+      }
+    }
+    if (count < least * n) break
+    out.push({ share: count / n, normal: best.N, d: best.d })
+    remaining -= count
+  }
+  return out
+}
+
+/** An even pick of at most `max` of a list. */
+const evenPick = (list, max) => (list.length <= max ? list : Array.from({ length: max }, (_, j) => list[Math.floor((j * list.length) / max)]))
+
+/** The box's largest side, mm, of points (indices into P). */
+function widthOf(P, list) {
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  for (const i of list) {
+    for (let a = 0; a < 3; a++) {
+      lo[a] = Math.min(lo[a], P[3 * i + a])
+      hi[a] = Math.max(hi[a], P[3 * i + a])
+    }
+  }
+  return Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])
+}
+
+/** Whether points (indices into P) are a marker block by shape: small, and nearly all on a few planes, three faces at least. */
+function blockShaped(P, list, tol, rand, why = null, { faces = 3 } = {}) {
+  const width = widthOf(P, list)
+  if (list.length < 30 || width > BLOCK_MAX || (faces >= 3 && width < BLOCK_MIN)) {
+    why?.push({ n: list.length, width: +width.toFixed(1), block: false })
+    return false
+  }
+  const planes = planesOf(P, evenPick(list, BLOCK_SAMPLE), tol, rand)
+  const block = planes.reduce((s, p) => s + p.share, 0) >= BLOCK_ON_PLANES && planes.filter((p) => p.share >= BLOCK_FACE).length >= faces
+  why?.push({ n: list.length, width: +width.toFixed(1), planes: planes.map((p) => +p.share.toFixed(2)), block })
+  return block
+}
+
+/**
+ * How many marker blocks a piece is joined from by a mat (its largest plane taken away, what stood on it is blocks):
+ * 0 where it is not such a chain.
+ */
+function blocksInChain(P, list, tol, gap, rand, why = null) {
+  const pick = evenPick(list, BLOCK_SAMPLE)
+  // Tried more often than a block's faces: a mat of a fifth of the points has three of them in a try 1 time in 100.
+  const [mat] = planesOf(P, pick, tol, rand, { most: 1, tries: 800 })
+  why?.push({ mat: mat ? +mat.share.toFixed(2) : 0 })
+  if (!mat || mat.share < MAT_SHARE) return 0
+  // What is off the mat, as points of its own, joined as the pieces are.
+  const height = (i) => mat.normal[0] * P[3 * i] + mat.normal[1] * P[3 * i + 1] + mat.normal[2] * P[3 * i + 2] - mat.d
+  const off = list.filter((i) => Math.abs(height(i)) > 2 * tol)
+  if (off.length < 30) return 0
+  const up = off.filter((i) => height(i) > 0).length
+  why?.push({ oneSide: +(Math.max(up, off.length - up) / off.length).toFixed(2) })
+  if (Math.max(up, off.length - up) < ONE_SIDE * off.length) return 0
+  const sub = new Float32Array(off.length * 3)
+  off.forEach((i, j) => sub.set(P.subarray(3 * i, 3 * i + 3), 3 * j))
+  const parts = components({ positions: sub, count: off.length }, gap)
+  const members = parts.sizes.map(() => [])
+  for (let j = 0; j < off.length; j++) if (parts.labels[j] >= 0) members[parts.labels[j]].push(off[j])
+  // Blocks, and beside one at least, what is left of others seen on a face or two (small, and flat to the last).
+  let blocks = 0
+  let inBlocks = 0
+  let seenInPart = 0
+  for (const m of members) {
+    if (m.length < 0.03 * off.length) break
+    if (blockShaped(P, m, tol, rand, why)) {
+      blocks++
+      inBlocks += m.length
+    } else if (blockShaped(P, m, tol, rand, why, { faces: 1 })) seenInPart += m.length
+  }
+  why?.push({ off: off.length, inBlocks, seenInPart })
+  return blocks && inBlocks + seenInPart >= CHAIN_BLOCKS * off.length ? blocks : 0
+}
+
+/**
+ * The pieces (numbers in comp, largest first) that are marker blocks, or chains of them on bits of a mat: a Set,
+ * empty unless two blocks at least are found, and never every piece of a size to judge.
+ */
+export function markerPieces(cloud, comp, spacing, gap, why = null) {
+  const P = cloud.positions
+  const largest = comp.sizes[0] ?? 0
+  const judged = comp.sizes.map((c, k) => k).filter((k) => comp.sizes[k] >= Math.max(30, BLOCK_LEAST * largest)).slice(0, BLOCK_PIECES)
+  if (judged.length < 2) return new Set()
+  const wanted = new Set(judged)
+  const members = new Map(judged.map((k) => [k, []]))
+  for (let i = 0; i < cloud.count; i++) if (wanted.has(comp.labels[i])) members.get(comp.labels[i]).push(i)
+  const tol = Math.max(0.15, 2 * spacing)
+  const rand = rng(11)
+  const blocks = new Set(judged.filter((k) => blockShaped(P, members.get(k), tol, rand, why && (why[k] = []))))
+  if (blocks.size < 2) return new Set()
+  // Chains only where blocks stand alone too: a mat with blocks on it is then theirs.
+  const out = new Set(blocks)
+  for (const k of judged) if (!blocks.has(k) && blocksInChain(P, members.get(k), tol, gap, rand, why && (why[`chain ${k}`] = [])) > 0) out.add(k)
+  // The part is left, whatever, and is no block: the largest piece left outnumbers every block standing alone (a
+  // part among them as small as they are, or of their shape, leaves the scan as it is).
+  const part = judged.find((k) => !out.has(k))
+  return part === undefined || comp.sizes[part] <= Math.max(...[...blocks].map((k) => comp.sizes[k])) ? new Set() : out
+}
+
+/** The pieces renumbered with the part (number `k`) first, the rest in their order; `marker` renumbered with them. */
+function partFirst(comp, k, marker) {
+  if (k <= 0) return
+  const order = [k, ...comp.sizes.map((_, j) => j).filter((j) => j !== k)]
+  const to = new Int32Array(order.length)
+  order.forEach((old, now) => (to[old] = now))
+  for (let i = 0; i < comp.labels.length; i++) if (comp.labels[i] >= 0) comp.labels[i] = to[comp.labels[i]]
+  comp.sizes = order.map((old) => comp.sizes[old])
+  const was = [...marker]
+  marker.clear()
+  for (const old of was) marker.add(to[old])
 }

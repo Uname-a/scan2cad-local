@@ -795,7 +795,7 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-list li[data-step] > label span { cursor: pointer; }
 .clean-kind { font-size: var(--fs-xs); padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); }
 .clean-kind.part { color: var(--ok); border-color: var(--ok); }
-.clean-kind.loose, .clean-kind.fixture { color: var(--warn); border-color: var(--warn); }
+.clean-kind.loose, .clean-kind.fixture, .clean-kind.marker { color: var(--warn); border-color: var(--warn); }
 #cl-steps li > label { flex: none; }
 .clean-step-words { flex: 1 1 auto; min-width: 0; }
 .clean-mesh { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: var(--s2); }

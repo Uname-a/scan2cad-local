@@ -8,11 +8,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { LABEL, rawCloud, writeCloudPly } from '../bench/rawclouds.js'
+import { LABEL, blockScene, rawCloud, writeCloudPly } from '../bench/rawclouds.js'
 import { box, cyl, diff, union } from '../bench/shapes.js'
 import { Grid, spacingOf } from '../src/cloud/grid.js'
 import { overlapMask, simplifyMask, smoothPoints, strayPoints } from '../src/cloud/filters.js'
-import { baseMask, components, farMask, findBase, isolationMask, scorePieces } from '../src/cloud/clusters.js'
+import { BLOCK_MAX, baseMask, components, farMask, findBase, isolationMask, scorePieces } from '../src/cloud/clusters.js'
 import { findDots, takeDots } from '../src/cloud/dots.js'
 import { OPS, checkStep } from '../src/cloud/ops.js'
 import { countSet, selectionMask } from '../src/cloud/select.js'
@@ -244,6 +244,35 @@ test('smoothing only a selection: the points outside it do not move (K34)', () =
   }
   assert.equal(movedOut, 0)
   assert.ok(movedIn > 100)
+})
+
+test('marker blocks: a set of them, and two joined by their mat, told from the part, which is kept first even where the chain outnumbers it', () => {
+  // What each piece holds, by the scene's labels.
+  const holds = (sc, s, k) => {
+    const c = { part: 0, block: 0 }
+    for (let i = 0; i < sc.count; i++) if (s.labels[i] === k) sc.labels[i] === LABEL.part ? c.part++ : sc.labels[i] === LABEL.block && c.block++
+    return c
+  }
+  for (const part of [cyl('z', [0, 0, 0], 20, 0, 30), plate]) {
+    const sc = blockScene(part, { spacing: 0.5, seed: 3 })
+    const s = scorePieces(sc)
+    // The chain (two blocks on a strip of mat) outnumbers the part, and is no part.
+    const chain = s.pieces.find((p) => p.kind === 'marker' && p.max.some((v, a) => v - p.min[a] > BLOCK_MAX))
+    assert.ok(chain && chain.count > s.pieces[0].count, JSON.stringify(s.pieces.slice(0, 5)))
+    assert.equal(s.pieces[0].kind, 'part')
+    assert.equal(holds(sc, s, 0).block, 0)
+    assert.equal(holds(sc, s, 0).part, sc.labels.filter((l) => l === LABEL.part).length)
+    // Every block's points in a marker piece: the four blocks and the mat under two of them.
+    const inMarker = s.pieces.filter((p) => p.kind === 'marker').reduce((n, p) => n + holds(sc, s, p.k).block, 0)
+    assert.ok(inMarker > 0.95 * sc.labels.filter((l) => l === LABEL.block).length, `${inMarker} block points in marker pieces`)
+  }
+  // A part as small as the blocks, and of their shape: none is taken for one, joined by a mat or not.
+  for (const chain of [0, 2]) {
+    const s = scorePieces(blockScene(box([0, 0, 0], [22, 22, 22]), { spacing: 0.5, seed: 3, chain }))
+    assert.equal(s.pieces.filter((p) => p.kind === 'marker').length, 0, `chain ${chain}`)
+  }
+  // No blocks round a part on its table: nothing is.
+  assert.equal(scorePieces(rawCloud(plate, { spacing: 0.5, seed: 4, clamp: true, specks: 5 })).pieces.filter((p) => p.kind === 'marker').length, 0)
 })
 
 test('selections: a piece by a point on it; a selection grown and shrunk', () => {

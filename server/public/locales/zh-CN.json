@@ -2283,5 +2283,10 @@
   "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "读入原样的扫描与各步骤后留下的部分对照：之前、之后，或两者同时显示（去掉的部分为灰色）",
   "after": "之后",
   "before": "之前",
-  "before and after": "之前和之后"
+  "before and after": "之前和之后",
+  "Clean the scan before modelling": "建模前清理扫描",
+  "cleaning the scan": "清理扫描中",
+  "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "（与“清理扫描”相同：先去掉零件所放的台面或转台、重叠的双层以及点云中的漂浮碎片，仅在找到它们的地方。不做平滑或抽稀；去掉的内容列在报告中。）",
+  "a marker block": "标记块",
+  "{n} marker block round the part": {"other":"零件周围的 {n} 个标记块"}
 }

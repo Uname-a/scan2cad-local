@@ -13,6 +13,17 @@ import { overlapMask } from './filters.js'
 import { gridFor, localFits, spacingOf } from './grid.js'
 import { selectionMask } from './select.js'
 
+/** A point on each of the pieces ks (the first of its points; the cloud is an even sample): Map k → [x, y, z]. */
+function pointsOf(c, labels, ks) {
+  const want = new Set(ks)
+  const at = new Map()
+  for (let i = 0; i < c.count && at.size < want.size; i++) {
+    const k = labels[i]
+    if (want.has(k) && !at.has(k)) at.set(k, [c.positions[3 * i], c.positions[3 * i + 1], c.positions[3 * i + 2]].map((v) => +v.toFixed(4)))
+  }
+  return at
+}
+
 /** The first max points of a cloud, as a cloud (views). */
 function prefix(c, max) {
   if (c.count <= max) return c
@@ -86,10 +97,15 @@ export function checkCloud(jobDir) {
     words.push('a base the part stood on')
     steps.push({ op: 'base', params: {} })
   }
-  const loose = pieces.pieces.filter((p) => p.kind !== 'part').length
-  if (loose) {
-    words.push(`${loose} piece${loose === 1 ? '' : 's'} apart from the part`)
-    steps.push({ op: 'isolate', params: { rate: 15 } })
+  // Marker blocks (clusters.js markerPieces) go whatever their size, by a point on each; the part, smaller than a
+  // chain of them perhaps, is kept by a point on it.
+  const blocks = pieces.pieces.filter((p) => p.kind === 'marker')
+  const loose = pieces.pieces.filter((p) => p.kind !== 'part' && p.kind !== 'marker').length
+  if (blocks.length) words.push(`${blocks.length} marker block${blocks.length === 1 ? '' : 's'} round the part`)
+  if (loose) words.push(`${loose} piece${loose === 1 ? '' : 's'} apart from the part`)
+  if (blocks.length || loose) {
+    const at = pointsOf(c, pieces.labels, [0, ...blocks.map((p) => p.k)])
+    steps.push({ op: 'isolate', params: { rate: 15, ...(blocks.length ? { keep: [at.get(0)], remove: blocks.slice(0, 50).map((p) => at.get(p.k)) } : {}) } })
   }
   if (doubled > 0.002) {
     words.push(`${(doubled * 100).toFixed(1)} % of it seen twice, a little apart`)

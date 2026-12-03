@@ -8,6 +8,7 @@
   "${input}/${output} per M": "${input}/${output} per M",
   "(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings › AI model says how to connect it.)": "(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings › AI model says how to connect it.)",
   "(a cancelled run can no longer be picked up)": "(a cancelled run can no longer be picked up)",
+  "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)",
   "(else it is printed as it lies in the app)": "(else it is printed as it lies in the app)",
   "(every point divided by 25.4, for a program that reads an STL as inches). The STEP stays in millimetres, which the file says: CAD set to inches opens it at its true size.": "(every point divided by 25.4, for a program that reads an STL as inches). The STEP stays in millimetres, which the file says: CAD set to inches opens it at its true size.",
   "(it reads \"part\" and \"part.stl\" instead)": "(it reads \"part\" and \"part.stl\" instead)",
@@ -328,6 +329,7 @@
   "Clean a point cloud or mesh, then mesh it": "Clean a point cloud or mesh, then mesh it",
   "Clean a scan": "Clean a scan",
   "Clean it with": "Clean it with",
+  "Clean the scan before modelling": "Clean the scan before modelling",
   "Clean up": "Clean up",
   "Clean up now…": "Clean up now…",
   "Clean up old parts by itself, once a day": "Clean up old parts by itself, once a day",
@@ -1709,6 +1711,7 @@
   "a gap to fill": "a gap to fill",
   "a hand": "a hand",
   "a hole left": "a hole left",
+  "a marker block": "a marker block",
   "a marker dot": "a marker dot",
   "a marker hole": "a marker hole",
   "a note (optional)": "a note (optional)",
@@ -1784,6 +1787,7 @@
   "checked against a CAD part": "checked against a CAD part",
   "checking the scan": "checking the scan",
   "cleaned with the preset {name}": "cleaned with the preset {name}",
+  "cleaning the scan": "cleaning the scan",
   "clear the selection": "clear the selection",
   "closed": "closed",
   "closing the point cloud": "closing the point cloud",
@@ -2255,6 +2259,10 @@
   "{n} line": {
     "one": "{n} line",
     "other": "{n} lines"
+  },
+  "{n} marker block round the part": {
+    "one": "{n} marker block round the part",
+    "other": "{n} marker blocks round the part"
   },
   "{n} marker dot": {
     "one": "{n} marker dot",

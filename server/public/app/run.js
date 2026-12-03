@@ -7,7 +7,7 @@ import { t } from '../i18n.js'
 import { verdictOf } from './detail.js'
 import { fmtDur, stageWord } from './words.js'
 
-const RUN_ORDER = ['ingest', 'merge', 'open', 'wrap', 'inspect', 'repair', 'align', 'model', 'review', 'export', 'verify', 'report']
+const RUN_ORDER = ['ingest', 'cleanfirst', 'merge', 'open', 'wrap', 'inspect', 'repair', 'align', 'model', 'review', 'export', 'verify', 'report']
 /** A cleanup's run (cloud/cleanjobs.js, meshing.js): its stages, those it reaches shown. */
 const CLEAN_ORDER = ['clean', 'scans', 'steps', 'mesh', 'mend', 'meshread']
 export const EDIT_STAGES = ['edit', 'instruction', 'revert']

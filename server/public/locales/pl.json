@@ -2403,5 +2403,10 @@
   "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "Skany tak, jak je wczytano, obok tego, co zostawiły kroki: przed, po, albo oba, z tym, co usunięto, na szaro",
   "after": "po",
   "before": "przed",
-  "before and after": "przed i po"
+  "before and after": "przed i po",
+  "Clean the scan before modelling": "Oczyść skan przed modelowaniem",
+  "cleaning the scan": "czyszczenie skanu",
+  "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(jak Oczyść skan: najpierw usuwany jest stół lub obrotnica, na których stała część, podwójne warstwy i pływające drobiny chmury punktów, tam gdzie zostaną znalezione. Nic nie jest wygładzane ani przerzedzane; to, co usunięto, jest wymienione w raporcie.)",
+  "a marker block": "blok z markerami",
+  "{n} marker block round the part": {"one":"{n} blok z markerami wokół części","few":"{n} bloki z markerami wokół części","many":"{n} bloków z markerami wokół części","other":"{n} bloku z markerami wokół części"}
 }

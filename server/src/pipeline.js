@@ -51,6 +51,8 @@ import { SMOOTH, boxCuts, boxInRun, describeBox, smoothWords } from './prepare.j
 import { describeMarked, forgetScanPoints, leaveOutMarked, noteScanPoints, scanPrint } from './marks.js'
 import { checkScan } from './scancheck.js'
 import { describePieces, mergePieces, piecesOf } from './pieces.js'
+import { apart } from './cloud/work.js'
+import { describeCleaned } from './cloud/beforerun.js'
 import { densifySparse } from './densify.js'
 import { standardSizes } from './standards.js'
 import { datumArgs, describe as describeAxes, isIdentity, valid as validAxes } from './axes.js'
@@ -337,12 +339,19 @@ function removeCloudMade(inputDir) {
 
 /** What a scan corrected per axis (calibration.js) is called beside it, and the folder of its other pieces. */
 const CALIBRATED = 's2c-calibrated-'
+/** What a scan cleaned before modelling (cloud/beforerun.js) is called beside it, and the folder it is cleaned in. */
+const CLEANED = 's2c-cleaned-'
 
-/** The corrected copies a run made of its scans, gone: the engine holds what it opened. */
+/** A file a run made beside the scans (a corrected or a cleaned copy): not one of the scans as given. */
+export const madeByRun = (name) => name.startsWith(CALIBRATED) || name.startsWith(CLEANED)
+
+/** The corrected and cleaned copies a run made of its scans, gone: the engine holds what it opened. */
 function removeCalibrated(dir) {
   const input = path.join(dir, 'input')
-  for (const f of fs.existsSync(input) ? fs.readdirSync(input) : []) if (f.startsWith(CALIBRATED)) fs.rmSync(path.join(input, f), { force: true })
+  for (const f of fs.existsSync(input) ? fs.readdirSync(input) : []) if (madeByRun(f)) fs.rmSync(path.join(input, f), { force: true })
   fs.rmSync(path.join(dir, CALIBRATED), { recursive: true, force: true })
+  fs.rmSync(path.join(dir, `${CLEANED}work`), { recursive: true, force: true })
+  fs.rmSync(path.join(dir, `${CLEANED}pieces`), { recursive: true, force: true })
 }
 
 async function runJob(job, ctx) {
@@ -423,20 +432,73 @@ async function runJob(job, ctx) {
   // A part scanned in pieces: the largest opened, the others merged into it (pieces.js).
   const pieces = job.pieces && picked.meshes.length > 1 ? piecesOf(picked.meshes) : []
   if (pieces.length > 1) scanFile = pieces[0]
+  // The scan's own files, which marks made on it belong to (marks.js): before any copy of them is made.
+  const markFiles = picked.cloud && !picked.mesh ? [picked.cloud] : pieces.length > 1 ? [...pieces] : [scanFile]
   let pieceWarnings = []
   let cloud = null
-  if (!scanFile && picked.cloud) {
+  // Cleaned before it is modelled, where Settings ask (CLEANUP.md decision 5, cloud/beforerun.js): only what is not
+  // the part taken away; a part in pieces, each piece before they are merged. A STEP is a drawing. The copy, in mm, is
+  // what is opened or merged; a piece's copy keeps its name, by which it is told and its pairs are found.
+  let cloudFile = picked.cloud
+  let cleanedUnits = null
+  /** A cleaned copy's file name → the piece's own, and its units as read. */
+  const cleanedAs = new Map()
+  const pieceName = (file) => cleanedAs.get(path.basename(file))?.name ?? path.basename(file)
+  const toClean = s.cleaning?.beforeRuns === true && job.purpose !== 'clean' ? (pieces.length > 1 ? pieces : [scanFile ?? picked.cloud]).filter((f) => f && !/\.(step|stp)$/i.test(f)) : []
+  if (toClean.length) {
+    stage('cleanfirst', 3)
+    result.cleaned = []
+    for (const [i, file] of toClean.entries()) {
+      const mesh = file === scanFile || pieces.length > 1
+      const name = path.basename(file)
+      const stem = path.parse(file).name
+      // The first (the scan opened) beside the scans; the others in a folder each, under the piece's own name.
+      const out = i ? path.join(job.dir, `${CLEANED}pieces`, String(i), `${stem}.stl`) : path.join(inputDir, `${CLEANED}${stem}.${mesh ? 'stl' : 'ply'}`)
+      if (i) fs.mkdirSync(path.dirname(out), { recursive: true })
+      const what = pieces.length > 1 ? name : 'the scan'
+      try {
+        const r = await apart('forRun', { file, workDir: path.join(job.dir, `${CLEANED}work`), out, units: job.units ?? null, mesh }, { log, signal })
+        // Points picked to place the pieces are in their files' units: a piece read in others keeps them, as it came.
+        if (r.used && pieces.length > 1 && r.units !== 'mm' && job.piecePairs) {
+          fs.rmSync(out, { force: true })
+          log(`Not cleaned before modelling, ${name}: it is in ${r.units}, and the points picked to place the pieces are in their files' units`)
+          continue
+        }
+        if (!r.used) {
+          log(`Not cleaned before modelling${pieces.length > 1 ? `, ${name}` : ''}: ${r.why}`)
+          continue
+        }
+        const units = { units: 'mm', from: r.units === 'mm' ? r.unitsFrom : `${r.units} (${r.unitsFrom}), put in mm when it was cleaned` }
+        if (pieces.length > 1) {
+          pieces[i] = out
+          cleanedAs.set(path.basename(out), { name, units })
+        }
+        if (i === 0) {
+          if (mesh) scanFile = out
+          else cloudFile = out
+          cleanedUnits = units
+        }
+        result.cleaned.push({ file: name, points: r.points, kept: r.kept, steps: r.steps, found: r.found, ...(r.triangles ? { triangles: r.triangles } : {}) })
+        result.prep.push(describeCleaned(r, pieces.length > 1 ? name : null))
+        log(`Cleaned before modelling${pieces.length > 1 ? `, ${name}` : ''}: ${(r.points - r.kept).toLocaleString('en')} of ${r.points.toLocaleString('en')} points taken away`)
+      } catch (err) {
+        if (err.code === 'cancelled' || signal?.aborted) throw err
+        const said = `${what === 'the scan' ? 'The scan' : what} could not be cleaned before modelling (${err.message}): it is modelled as it was scanned.`
+        result.warnings.push(said)
+        log(said)
+      }
+    }
+  }
+  if (!scanFile && cloudFile) {
     // Points only: each becomes a small triangle in its tangent plane, wrapped into one skin after opening.
     // In a worker (cloudwork.js): seconds to minutes of arithmetic the service's thread stays free of.
-    cloud = await cloudToSplatsApart(picked.cloud, cloudMadeFiles(inputDir, picked.cloud)[0], { log, signal })
+    cloud = await cloudToSplatsApart(cloudFile, cloudMadeFiles(inputDir, cloudFile)[0], { log, signal })
     scanFile = cloud.file
     result.cloud = { from: path.basename(picked.cloud), points: cloud.points, read: cloud.read, normals: cloud.normals, spacing: cloud.spacing }
   }
   if (!scanFile) throw new Error('No scan in the job: drop an STL, PLY, OBJ or 3MF exported from Revo Scan.')
   result.scanFile = path.basename(scanFile)
   log(`Scan: ${result.scanFile}`)
-  // The scan's own files, which marks made on it belong to (marks.js): before any copy of them is made.
-  const markFiles = picked.cloud && !picked.mesh ? [picked.cloud] : pieces.length > 1 ? [...pieces] : [scanFile]
 
   // The scanner's own scale error (calibration.js): a scale per axis goes into a copy of the files, before
   // anything opens them; one scale for every direction goes in with scan_scale, once the scan is whole.
@@ -483,7 +545,7 @@ async function runJob(job, ctx) {
   stage('open', 8)
   await call('session_reset', { discard: true })
   // The file's units: chosen, said in its header, or millimetres (units.js).
-  const units = chooseUnits(cloud ? picked.cloud : scanFile, job.units)
+  const units = cleanedUnits ?? chooseUnits(cloud ? picked.cloud : scanFile, job.units)
   result.units = units
   if (units.units !== 'mm') log(`Units: ${units.units} (${units.from}); scaled to millimetres on opening`)
   if (cloud) cloudInMm(cloud, units.units)
@@ -497,7 +559,8 @@ async function runJob(job, ctx) {
   }
   if (pieces.length > 1) {
     stage('merge', 10)
-    const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => chooseUnits(file, job.units), call, tryCall, log, pairsOf: (name) => job.piecePairs?.[name] ?? null })
+    // A cleaned piece (above) is in mm, and told by its own name: in the log, the report and the pairs picked on it.
+    const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => cleanedAs.get(path.basename(file))?.units ?? chooseUnits(file, job.units), nameOf: pieceName, call, tryCall, log, pairsOf: (name) => job.piecePairs?.[name] ?? null })
     result.pieces = done
     const told = describePieces(done)
     if (told.prep) result.prep.push(told.prep)
@@ -508,7 +571,7 @@ async function runJob(job, ctx) {
   if (cloud) {
     stage('wrap', 10)
     let w
-    const [splatFile, closedFile] = cloudMadeFiles(inputDir, picked.cloud)
+    const [splatFile, closedFile] = cloudMadeFiles(inputDir, cloudFile)
     try {
       w = await wrapCloud({ cloud, call, tryCall, log })
     } catch (err) {

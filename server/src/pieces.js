@@ -56,14 +56,15 @@ export function checkPiecePairs(pairs) {
 /**
  * Merge `others` into the scan open in the engine, one after another, each
  * in its own units (unitsOf(file)), placed by the pairs given for it where
- * there are some (pairsOf(name)), else by the shape the two share. Returns
+ * there are some (pairsOf(name), name: nameOf(file)), else by the shape the two share. Returns
  * what became of each: placed and merged, with how; or left out, with why.
  * The merged mesh is taken into use once anything was merged.
  */
-export async function mergePieces({ others, unitsOf, call, tryCall, log, pairsOf = () => null }) {
+export async function mergePieces({ others, unitsOf, call, tryCall, log, pairsOf = () => null, nameOf = (file) => path.basename(file) }) {
   const done = []
   for (const file of others) {
-    const name = path.basename(file)
+    // A piece by its own name: a copy made of it (cleaned, calibrated) is told by the piece's.
+    const name = nameOf(file)
     try {
       await call('mesh_merge_open', { path: file, units: unitsOf(file).units })
     } catch (err) {

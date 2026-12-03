@@ -2363,5 +2363,10 @@
   "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "Los escaneos tal como se leyeron junto a lo que dejaron los pasos: antes, después, o ambos con lo quitado en gris",
   "after": "después",
   "before": "antes",
-  "before and after": "antes y después"
+  "before and after": "antes y después",
+  "Clean the scan before modelling": "Limpiar el escaneo antes de modelar",
+  "cleaning the scan": "limpiando el escaneo",
+  "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(como Limpiar un escaneo: primero se quitan la mesa o plataforma giratoria sobre la que estaba, las capas dobles y las partículas sueltas de una nube de puntos, donde las encuentra. Nada se suaviza ni se aligera; lo quitado figura en el informe.)",
+  "a marker block": "un bloque de marcadores",
+  "{n} marker block round the part": {"one":"{n} bloque de marcadores alrededor de la pieza","many":"{n} bloques de marcadores alrededor de la pieza","other":"{n} bloques de marcadores alrededor de la pieza"}
 }

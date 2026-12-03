@@ -2283,5 +2283,10 @@
   "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "読み込んだままのスキャンと手順の後に残ったもの：前、後、または取り除いた部分を灰色で示す両方",
   "after": "後",
   "before": "前",
-  "before and after": "前と後"
+  "before and after": "前と後",
+  "Clean the scan before modelling": "モデリングの前にスキャンをクリーンアップ",
+  "cleaning the scan": "スキャンをクリーンアップ中",
+  "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "（スキャンをクリーンアップと同じく、置いていた台やターンテーブル、二重になった層、点群の浮いている小片を、見つかった所だけ先に取り除きます。平滑化や間引きはしません。取り除いたものはレポートに記載されます。）",
+  "a marker block": "マーカーブロック",
+  "{n} marker block round the part": {"other":"部品の周りのマーカーブロック {n} 個"}
 }

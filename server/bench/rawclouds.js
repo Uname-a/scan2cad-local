@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import { rng, sampleSurface } from './shapes.js'
 
 /** What each point is (labels). */
-export const LABEL = { part: 0, table: 1, clamp: 2, speck: 3, doubled: 4, marker: 5 }
+export const LABEL = { part: 0, table: 1, clamp: 2, speck: 3, doubled: 4, marker: 5, block: 6 }
 
 /** Grow-as-you-go arrays for a cloud: positions, colours, labels, normals. */
 function builder() {
@@ -202,6 +202,64 @@ export function moved({ positions, normals, count, ...rest }, m) {
     }
   }
   return { ...rest, positions: P, normals: N, count }
+}
+
+/**
+ * A part among marker blocks, as a scanner tracking markers sees it (CLEANUP.md K7): `blocks` cubes `size` mm across
+ * in a ring `ring` mm from the part's middle, each turned about the vertical and standing on a black mat that did not
+ * scan (their undersides unseen); the first `chain` of them side by side, joined by a strip of the mat that did scan,
+ * so that piece outnumbers the part. No table. Labels: the part's, LABEL.block for the blocks and the mat strip.
+ * Returns a cloud as rawCloud's, truth: { blocks: [centre …] }.
+ */
+export function blockScene(part, { spacing = 0.4, seed = 1, noise = 0.02, blocks = 4, chain = 2, size = 25, ring = 60 } = {}) {
+  const r = rng(seed)
+  const s = sampleSurface(part, spacing, seed)
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
+  for (const p of s.points) for (let a = 0; a < 3; a++) {
+    min[a] = Math.min(min[a], p[a])
+    max[a] = Math.max(max[a], p[a])
+  }
+  const b = builder()
+  const jitter = (p, n) => {
+    const e = r.gauss() * noise
+    return [p[0] + n[0] * e, p[1] + n[1] * e, p[2] + n[2] * e]
+  }
+  s.points.forEach((p, i) => {
+    const n = s.normals[i]
+    if (n[2] < -0.9 && p[2] < min[2] + 1e-6) return
+    b.add(jitter(p, n), [150, 150, 154], LABEL.part, n)
+  })
+  const mid = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2]
+  const cube = sampleSurface({ box: { min: [-size / 2, -size / 2, 0], max: [size / 2, size / 2, size] } }, spacing, seed + 2)
+  const centres = []
+  for (let k = 0; k < blocks; k++) {
+    // The chained ones side by side (a block and a half apart), the rest round the ring.
+    const a = k < chain ? 0 : (2 * Math.PI * (k - chain + 1)) / (blocks - chain + 1)
+    const c = [mid[0] + ring * Math.cos(a) + (k < chain ? k * 1.6 * size : 0), mid[1] + ring * Math.sin(a), min[2]]
+    centres.push(c)
+    const m = poseOf([0, 0, r() * 90], c)
+    const placed = moved({ positions: Float32Array.from(cube.points.flat()), normals: Float32Array.from(cube.normals.flat()), count: cube.points.length }, m)
+    for (let i = 0; i < placed.count; i++) {
+      const n = [placed.normals[3 * i], placed.normals[3 * i + 1], placed.normals[3 * i + 2]]
+      if (n[2] < -0.9) continue
+      b.add(jitter([placed.positions[3 * i], placed.positions[3 * i + 1], placed.positions[3 * i + 2]], n), [20, 20, 22], LABEL.block, n)
+    }
+  }
+  if (chain > 1) {
+    // The mat strip under the chained blocks and out past them, where it scanned.
+    const x0 = centres[0][0] - size
+    const x1 = centres[chain - 1][0] + size
+    const y = centres[0][1]
+    for (let x = x0; x <= x1; x += spacing) {
+      for (let yy = y - size * 0.6; yy <= y + size * 0.6; yy += spacing) {
+        const p = [x + (r() - 0.5) * spacing * 0.6, yy + (r() - 0.5) * spacing * 0.6, min[2]]
+        if (centres.slice(0, chain).some((c) => Math.hypot(p[0] - c[0], p[1] - c[1]) < size * 0.5)) continue
+        b.add(jitter(p, [0, 0, 1]), [30, 30, 30], LABEL.block, [0, 0, 1])
+      }
+    }
+  }
+  return b.done({ truth: { blocks: centres } })
 }
 
 /**

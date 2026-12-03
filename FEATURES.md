@@ -86,6 +86,12 @@ the work is in Banana Scan (its own repository), "app" means it is here.
     axes; detail and triangle size, holes told apart and coloured, a mesh
     kept as scanned, simplify's cost shown; E57 out, the report as JSON
     and PDF; picks dragged and snapped; before and after.
+  - Clean the scan before modelling, a setting: the table, doubled layers
+    and a cloud's specks taken from a scan for CAD before the run models
+    it.
+  - Marker blocks round the part found by their shape (small, faceted, a
+    set of them; joined by a mat or not) and taken, the part kept even
+    where a chain of blocks outnumbers it.
 
 ### Processing
 - Check (`scan_qa`, `mesh_inspect`), repair (specks, small holes), alignment

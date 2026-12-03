@@ -23,7 +23,7 @@ import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { letterOf, picturesOf } from './pictures.js'
 
 /** What a piece can be, as the model is asked. */
-export const KINDS = ['part', 'table', 'clamp', 'hand', 'putty', 'background', 'fixture', 'loose', 'unknown']
+export const KINDS = ['part', 'table', 'clamp', 'hand', 'putty', 'background', 'fixture', 'marker', 'loose', 'unknown']
 /** The model at least this sure, and the rules saying the same (RULES_SURE): Simple applies it without asking. */
 export const SURE = 0.7
 /** The rules' own sureness that counts as an opinion beside a sure model: a fixture's (0.5), not 'unknown' (0.3). */
@@ -138,7 +138,7 @@ export function renderForAi(jobDir, focus = null) {
 
 /** The rules' table of pieces, as lines for the model. */
 function pieceLines(facts) {
-  const lines = facts.pieces.map((p) => `${p.letter}: ${p.count.toLocaleString('en')} points, ${p.size.join(' × ')} mm, its box's centre (${p.centre.map(r1).join(', ')}), a point on it (${p.at.map(r1).join(', ')}); the rules say ${p.kind} (sure ${+Number(p.sure).toFixed(2)})`)
+  const lines = facts.pieces.map((p) => `${p.letter}: ${p.count.toLocaleString('en')} points, ${p.size.join(' × ')} mm, its box's centre (${p.centre.map(r1).join(', ')}), a point on it (${p.at.map(r1).join(', ')}); the rules say ${p.kind === 'marker' ? 'a marker block' : p.kind} (sure ${+Number(p.sure).toFixed(2)})`)
   if (facts.specks.count) lines.push(`Not lettered: ${facts.specks.count} specks, ${facts.specks.points.toLocaleString('en')} points together.`)
   lines.push(facts.base ? `Grey: a flat the rules found under it all, taken for the table (normal ${facts.base.normal.map((v) => v.toFixed(2)).join(', ')}).` : 'The rules found no table under it.')
   return lines
@@ -202,7 +202,7 @@ export async function whichIsPart({ llm, prep, description = '', signal, spend =
   const a = await askModel(
     llm,
     {
-      system: `You help clean a 3D scan before it is modelled in CAD. ${seeing(llm)} Each lettered piece is one connected group of points. Say what each is: the part being scanned (one piece, or a few if it is in parts), or what is not the part — the table or turntable, a clamp, a hand, putty or wax holding it, the background, a fixture, a loose speck. Be sure only where it is plain; a piece the rules call loose may still be a small feature of the part.`,
+      system: `You help clean a 3D scan before it is modelled in CAD. ${seeing(llm)} Each lettered piece is one connected group of points. Say what each is: the part being scanned (one piece, or a few if it is in parts), or what is not the part — the table or turntable, a clamp, a hand, putty or wax holding it, the background, a fixture, a marker block (a small many-sided block with tracking stickers on its faces, set round the part; a few may be joined by bits of the mat under them), a loose speck. Be sure only where it is plain; a piece the rules call loose may still be a small feature of the part.`,
       text: [`The part, in the person's words: ${description.trim() || '(not described)'}`, 'The pieces as the rules see them:', ...pieceLines(facts), 'Call label_pieces once, a line for each letter.'].join('\n'),
       images: pictures,
       tool: LABEL_TOOL,

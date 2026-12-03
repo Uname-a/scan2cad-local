@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { RUN_FILES, runEdit, runPipeline } from './pipeline.js'
+import { RUN_FILES, madeByRun, runEdit, runPipeline } from './pipeline.js'
 import { UNITS } from './units.js'
 import { compose, isIdentity } from './axes.js'
 import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
@@ -118,7 +118,7 @@ export function cleanableFiles(jobDir, kinds) {
   // The part as it was before each change (versions.js): the part as it stands stays.
   if (kinds.versions) add(VERSIONS)
   // The scans as given: without them the part cannot be built again.
-  if (kinds.inputs) list('input').forEach((f) => add(`input/${f}`))
+  if (kinds.inputs) list('input').filter((f) => !madeByRun(f)).forEach((f) => add(`input/${f}`))
   return [...out]
 }
 
@@ -923,7 +923,8 @@ export class JobStore {
     if (job.status === 'queued' || job.status === 'running') throw new Error('Wait for the job to finish first.')
     if (provider !== 'none' && !PROVIDERS[provider]) throw new Error(`Unknown provider "${provider}".`)
     const from = path.join(this.dir, id, 'input')
-    const files = fs.existsSync(from) ? fs.readdirSync(from).filter((f) => fs.statSync(path.join(from, f)).isFile()) : []
+    // The scans as given: not the copies a run made of them.
+    const files = fs.existsSync(from) ? fs.readdirSync(from).filter((f) => !madeByRun(f) && fs.statSync(path.join(from, f)).isFile()) : []
     if (!files.length) throw new Error('Its scans are no longer kept (cleaned up): drop the scan again to build it with another model.')
     checkRoom(this.dir, 2 * folderBytes(from), { what: 'a copy of its scans', free: this.free })
     const again = this.create({ name: job.name, description: job.description, tolerance: job.tolerance, sprayMm: job.sprayMm, units: job.units, broken: job.broken, scanFrame: job.scanFrame, pieces: job.pieces, purpose: job.purpose, calibration: job.calibration ?? 'none', source: job.source })

@@ -235,6 +235,36 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
     rate.
   - Took all 172 specks and nothing else. "Find › The pieces" lists them
     and colours the view by piece; a click selects one.
+  **Marker blocks (2 December):** a part scanned among Revopoint's marker
+  blocks (small many-sided blocks, a sticker on each face) came out with
+  the blocks as pieces of their own, and where bits of the black mat under
+  them scanned, a few joined into one piece larger than the part, which was
+  then taken for the part (in a Revo Scan project, 176 mm of blocks and mat
+  against a 45 mm part). Their stickers cannot tell them: of 73 projects
+  copied into `testdata/revo/`, one has colour, Revo Scan leaves the
+  stickers flat with the faces, and the black ring round each does not
+  scan. So by shape (clusters.js `markerPieces`):
+  - A block: at most 40 mm and at least 12 mm across, 85 % of it on its
+    planes (12 at most), three of them 8 % each at least.
+  - A chain: its largest plane (the mat) holds 15 % at least, the rest
+    stands on one side of it, and what stands there is blocks, or beside
+    one block, small flat pieces of others seen on a face or two.
+  - Only a set: two blocks at least. The part is then the largest piece
+    that is neither, put first, and it must outnumber every lone block,
+    or nothing is taken: a part as small as the blocks, or of their shape,
+    leaves the scan as it is.
+  - The check says "N marker blocks round the part" and its isolate step
+    takes them by a point on each, keeping a point on the part; the pieces
+    list and the AI help call them marker blocks.
+  - Measured against the markers Revo Scan recorded (`marker_framework.mkf`:
+    an int32 3, a count, then 104-byte records, a marker's position and
+    normal as doubles first) in the 34 projects scanned with markers: in
+    four, every piece carrying markers was found and the part kept, none
+    of the kept part's points near a marker; in one more (63920be9), two
+    of four blocks, nothing wrong; no piece taken anywhere that carries no
+    marker. Turntable rims and the stands round a part (seven projects) are
+    not blocks and stay, as before. The bench's 8 parts and 12 real scans
+    are unchanged.
 - **K8 · Base and surroundings, by rule · Both · M · P1.** The table or
   turntable is the large flat the part stands on: fitted, removed with what
   lies under it. Also a plane from three picked points, and walls and
@@ -819,7 +849,10 @@ nobody documents.
   line, as in `ROADMAP.md`.
 - The reference bench must not score lower with cleanup switched on for
   ordinary runs. Until it does not, cleanup changes only "Clean the scan"
-  jobs.
+  jobs. Measured 2 December (decision 5): with the steps a run takes, it
+  changes none of the bench's eight parts, so the bench scores the same; of
+  seven real scans it changed one, the gear's cloud, by 158 points floating
+  1 to 4 mm off it.
 - Tests one file at a time, as now; no real model is needed before phase 4.
 
 ## The order
@@ -856,9 +889,61 @@ has.
    fixture in it, one part in two halves, and one that Revo's merge got
    wrong if you have it. They would stay in `testdata/`, out of the
    repository.
+   **Given (2 December):** 73 Revo Scan 6 projects, copied (clouds, meshes,
+   marker files, previews; 2.1 GB) into `testdata/revo/`, one folder each,
+   the originals untouched. Among them: scans among marker blocks
+   (823b16bf, 72f3b78a, 18bccfa2, fc8168ec, 63920be9), on turntables
+   (fc8168ec, e529f51d, e5e35d26), merges of two or more scans (the
+   Merge_0x projects), markers on the part (12a751e2, 20 of Revo's markers
+   on it), and the cap. 34 were scanned with markers, and their
+   `marker_framework.mkf` says where every marker was. Used so far for the
+   marker blocks (K7) and the setting below; with the code before the
+   blocks, the setting took over 2 % in 13 of 98 clouds and meshes (12
+   scans), each looked at: tables, turntable plates, marker discs, the
+   table seen through a plate's holes and specks, nothing of a part. It
+   misses a sparse lattice of mat lines (fac429a2), which stays with the
+   part. With the blocks found, fc8168ec's cloud is not used: its cup is
+   kept alone but stands 14.3 mm off the turntable's plane (on something
+   the scan did not see), and the base guard trusts no base the part does
+   not reach; the run goes on with the scan as it is.
 5. **Cleanup for ordinary runs.** Whether phases 1 and 2 also run ahead of
    CAD modelling once the bench shows no loss. Recommended: yes, behind a
-   setting.
+   setting. **Yes (2 December), built:** Settings › Pipeline, "Clean the scan
+   before modelling", off unless chosen (`cleaning.beforeRuns`,
+   `server/src/cloud/beforerun.js`). The scan is checked as Clean a scan
+   checks one, and only the table or turntable it stood on, doubled layers
+   and, in a point cloud, specks (pieces under 1 % of the part) are taken,
+   where found; a cloud stays a cloud for the run's own wrap, a mesh keeps
+   its own triangles (K24). The report lists what went.
+   - Left to the run's own steps: marker dots (filled where cut), and a
+     mesh's loose pieces, which the run tells by its triangles. Told by the
+     gaps between points, as Clean a scan does, a mesh's pieces cost real
+     part: 22 % of the fulcrum (a CAD export's long triangles), 3 % of the
+     MetroY fridge bracket (a reduced export), whatever the share; at
+     Clean a scan's 15 %, the flange's deep bore wall too. Stray points by
+     distance took 2 % of a plate's points, all at its edges.
+   - A cloud's specks are not left to the run: it meshes the cloud before
+     it takes any, and with them left in, the plate on its table came out
+     91.9 % within ±0.1 mm against 96.8 %.
+   - A base is trusted only where the rest stands on it (within 5 mm): a
+     flat sheet with a piece 20 mm above it was read as a table.
+   - On the bench's eight parts it took nothing; of seven real scans in
+     `testdata/`, only the gear's cloud, 158 points floating 1 to 4 mm off
+     it. On a plate scanned on its table, it took 116,200 of 142,630 points
+     (the table, ten specks and a doubled layer); the built-in route then
+     put 96.8 % of the scan within ±0.1 mm, the bore at Ø7.99 (true Ø8),
+     in a minute and a half. With the setting off, the same scan came out
+     25.8 % within ±0.1 mm, the 205 mm table modelled with the part, in
+     eight minutes.
+   - A part in pieces: each piece cleaned before they are merged, its copy
+     told by the piece's own name (in the log, the report, and the pairs
+     picked to place it). A piece in other units than mm is left as it came
+     where pairs were picked, as those are in its file's units.
+   - Marker blocks round the part go too (K7, 2 December), by a point on
+     each, from a cloud or a mesh. On the Revo Scan project of a 45 mm
+     shell among seven blocks and chains, the run took 305,105 of 346,815
+     points and modelled the 65 mm shell alone; before, the scan it opened
+     was the whole 176 mm ring of blocks and mat.
 6. **The name.** "Clean the scan" is used here.
 
 ## Sources

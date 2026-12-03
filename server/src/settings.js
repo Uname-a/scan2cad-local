@@ -90,8 +90,9 @@ export const DEFAULTS = {
   presets: [],
   /** Cleaning a scan (CLEANUP.md K38, cloud/cleanpresets.js): preset, the cleanup preset a scan dropped for cleaning is
    *  cleaned with unattended ('' for by hand, step by step; a built-in id or one of yours); presets, your own; lastFor,
-   *  the preset last used with each scanner, offered for it again: [{ scanner, preset }]. */
-  cleaning: { preset: '', presets: [], lastFor: [] },
+   *  the preset last used with each scanner, offered for it again: [{ scanner, preset }]; beforeRuns, a scan for CAD
+   *  cleaned first (cloud/beforerun.js: the base, doubled layers and a cloud's specks taken away). */
+  cleaning: { preset: '', presets: [], lastFor: [], beforeRuns: false },
   /** Scanner calibrations (calibration.js), each read off a scan of the printed calibration part, and the one new scans
    *  take unless they say otherwise (its id, '' for none). */
   calibration: { use: '', list: [] },

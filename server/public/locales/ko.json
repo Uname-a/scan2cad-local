@@ -2283,5 +2283,10 @@
   "The scans as read beside what the steps left: before, after, or both with what was taken away in grey": "읽은 그대로의 스캔과 단계 후 남은 것: 전, 후, 또는 없앤 부분을 회색으로 둘 다",
   "after": "후",
   "before": "전",
-  "before and after": "전과 후"
+  "before and after": "전과 후",
+  "Clean the scan before modelling": "모델링 전에 스캔 정리",
+  "cleaning the scan": "스캔 정리 중",
+  "(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)": "(스캔 정리와 같이, 놓여 있던 받침대나 턴테이블, 이중 레이어, 점군의 떠 있는 조각을 찾은 곳에서만 먼저 없앱니다. 매끄럽게 하거나 줄이지 않으며, 없앤 것은 보고서에 나옵니다.)",
+  "a marker block": "마커 블록",
+  "{n} marker block round the part": {"other":"부품 주위의 마커 블록 {n}개"}
 }

@@ -109,6 +109,7 @@ export function openSettings(tab = 'model') {
   $('#p-holes').value = s.pipeline.fillHolesUnderMm
   $('#p-islands').checked = s.pipeline.removeIslands
   $('#p-markers').checked = s.pipeline.removeMarkers !== false
+  $('#p-cleanfirst').checked = s.cleaning?.beforeRuns === true
   $('#p-stl').checked = s.pipeline.exportStl
   $('#p-3mf').checked = s.pipeline.export3mf !== false
   $('#p-frame').checked = s.pipeline.keepScanFrame === true
@@ -277,6 +278,7 @@ export function collectSettings() {
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },
     cleanup: cleanupRules(),
+    cleaning: { beforeRuns: $('#p-cleanfirst').checked },
     updates: { check: $('#u-check').checked, feed: $('#u-feed').value.trim(), channel: $('#u-channel').value },
     keys: { [prov]: { apiKey: $('#s-key').value, baseUrl: $('#s-base').value.trim() } },
   }

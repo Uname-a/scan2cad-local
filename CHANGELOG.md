@@ -7,6 +7,22 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Clean the scan before modelling** (Settings › Pipeline, off unless
+  chosen): a scan for CAD has the table or turntable it stood on, any
+  doubled layers and a point cloud's floating specks taken away first,
+  where the scan check finds them; nothing smoothed or thinned, and what
+  went listed in the report. A point cloud
+  stays a cloud, a mesh keeps its own triangles; a part in pieces has each
+  piece cleaned before they are merged.
+- **Marker blocks told from the part.** A part scanned among marker blocks
+  (small many-sided blocks with stickers on their faces) no longer has the
+  blocks taken for part of it, nor, where bits of the mat under them scanned
+  and joined a few into a piece larger than the part, that piece taken for
+  the part. Clean a scan's check names them ("4 marker blocks round the
+  part"), its one click takes them, the pieces list marks each, and the
+  setting above takes them before a run models the part. Tried on 73 Revo
+  Scan projects: every piece carrying Revo Scan's own markers in four scans
+  was found, and nothing else anywhere.
 - **Clean the scan: every gap the plan had left.**
   - **The cloud:** remove what is far from the part (walls, background);
     simplify to a count of points; marker dots found by intensity; "too

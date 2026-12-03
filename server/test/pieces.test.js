@@ -67,6 +67,27 @@ test('each other piece opened in its units, placed, merged less what it doubles;
   assert.match(told.warnings[0], /side\.stl was merged, but another placement/)
 })
 
+test('a cleaned copy of a piece is told by the piece’s own name, and its pairs found by it', async () => {
+  const e = engine()
+  const asked = []
+  const own = new Map([['underside.stl', 'underside.ply']])
+  const done = await mergePieces({
+    others: ['/job/s2c-cleaned-pieces/1/underside.stl'],
+    unitsOf: () => ({ units: 'mm' }),
+    nameOf: (f) => own.get(path.basename(f)) ?? path.basename(f),
+    pairsOf: (name) => {
+      asked.push(name)
+      return null
+    },
+    call: e.call,
+    tryCall: e.tryCall,
+    log: () => {},
+  })
+  assert.deepEqual(asked, ['underside.ply'])
+  assert.equal(done[0].file, 'underside.ply')
+  assert.equal(e.calls[0][1].path, '/job/s2c-cleaned-pieces/1/underside.stl')
+})
+
 test('a piece that cannot be placed is let go and said so; nothing to take into use when none merged', async () => {
   const e = engine(new Set(['underside.stl']))
   const done = await mergePieces({ others: ['/scans/underside.stl'], unitsOf: () => ({ units: 'in' }), call: e.call, tryCall: e.tryCall, log: () => {} })

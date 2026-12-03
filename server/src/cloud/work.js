@@ -14,10 +14,12 @@ import { alignAuto, alignMarkers, alignPairs, scanGaps } from './align.js'
 import { lookItems, prepareForAi, renderForAi } from './aiclean.js'
 import { classifyHoles } from './holeclass.js'
 import { snapAt } from './snap.js'
+import { cleanForRun } from './beforerun.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
 const TASKS = {
+  forRun: (args, log) => ({ result: cleanForRun(args, log) }),
   before: ({ jobDir, scans, max }) => {
     const r = beforePoints(jobDir, scans, max)
     return { result: r, transfer: buffersOf(r) }

@@ -1,0 +1,4 @@
+# Scan2CAD Local's Revopoint add-on: the MetroY's control channel (USB 2207:110C, HID) opened by the person at the
+# computer, not only by root, so the app can read the scanner's temperature (CAPTURE.md Y88). Read before
+# 73-seat-late.rules, which applies uaccess. Installed by the .deb; from an AppImage, copied by hand (docs/scanner-addons.md).
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2207", ATTRS{idProduct}=="110c", TAG+="uaccess"

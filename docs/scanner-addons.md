@@ -73,10 +73,28 @@ on Linux, where it reads hidraw. The installers carry it in
 build it first, and `desktop/build/after-pack.cjs` refuses an installer
 without it, or with one older than its source. The server looks for it in
 `S2C_REVOPOINT_HELPER`, then in the app's resources, then in that build
-folder. On Linux, `/dev/hidraw*` is open to root only unless a udev rule
-gives the scanner to the person at the computer. No rule is shipped yet, so
-there the helper finds no scanner it may open. If it is missing, the add-on works as before with no temperature,
-and the log says so once. The helper passes the server only what it is
+folder. If it is missing, the add-on works as before with no temperature,
+and the log says so once.
+
+On Linux, `/dev/hidraw*` is open to root only unless a udev rule gives the
+scanner to the person at the computer. The rule is
+`desktop/build/linux/70-scan2cad-revopoint.rules`: the scanner's HID node
+(USB `2207:110C`) tagged `uaccess`, read before `73-seat-late.rules`, which
+applies the tag. The .deb installs it in `/usr/lib/udev/rules.d/` (fpm, by
+`deb.fpm` in `electron-builder.yml`; the package owns it, so it goes when
+the app is removed). udev reads a new rule by itself, so the scanner only
+needs unplugging and plugging in again. An AppImage cannot install it, so
+the rule also sits beside the helper in `resources/revopoint-hid/`. When the
+helper finds the scanner but may not open it, it says `denied <node>`. The
+window then says so under the add-on and shows the one command that copies
+the rule into `/etc/udev/rules.d/` and tells udev, which the log gives too.
+While it waits, the scanner is looked for once a minute, not every 15 s. On
+a Steam Deck the `sudo` in that command needs a password set first
+(`passwd` in Desktop mode), and `/etc` keeps the rule through SteamOS
+updates. `after-pack.cjs` refuses a Linux build without the rule beside
+the helper, or one not run from `desktop/`, where fpm looks for it. The
+file is kept with LF line ends (`.gitattributes`): a CR would end up
+inside the rule's last value. The helper passes the server only what it is
 there for: the temperature answers and the calibration temperature. It
 drops everything else the scanner sends.
 

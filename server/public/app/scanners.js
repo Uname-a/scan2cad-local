@@ -89,6 +89,12 @@ function waitWords(a) {
  */
 function deviceLine(a) {
   const d = a.device
+  if (d?.denied && !d.connected) {
+    return (
+      `<p class="dim small scan-temp bad">${esc(t('The scanner is plugged in, but this computer lets only an administrator open it, so its temperature cannot be read. To allow it, run this once in a terminal, then unplug the scanner and plug it in again:'))}</p>` +
+      (d.allow ? `<p class="small scan-temp"><code class="scan-allow">${esc(d.allow)}</code></p>` : '')
+    )
+  }
   if (!d?.connected || d.temperature == null) return ''
   const deg = (v) => number(Math.round(v * 10) / 10)
   const off = d.drift != null && Math.abs(d.drift) > d.limit
@@ -104,7 +110,7 @@ function deviceLine(a) {
 /** "Scan with …" for each add-on on whose program is here, or the waiting for its scan; the scanner's temperature. */
 function renderGo(on) {
   $('#scanners-go').innerHTML = on
-    .filter((a) => a.program?.found || a.waiting || a.device?.connected)
+    .filter((a) => a.program?.found || a.waiting || a.device?.connected || a.device?.denied)
     .map(
       (a) =>
         (a.waiting

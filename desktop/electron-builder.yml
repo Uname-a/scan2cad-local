@@ -111,6 +111,10 @@ linux:
     - from: ../native/revopoint-hid/build
       to: revopoint-hid
       filter: ["s2c-revopoint"]
+    # Its udev rule beside it, for an AppImage's user to copy into /etc/udev/rules.d (the .deb installs it itself).
+    - from: build/linux
+      to: revopoint-hid
+      filter: ["70-scan2cad-revopoint.rules"]
   target:
     - AppImage
     - deb
@@ -136,6 +140,11 @@ linux:
   description: Drag a 3D scan in (Revopoint Revo Scan exports and others) and get a STEP part out, rebuilt by Banana Scan and an AI model of your choice.
   artifactName: Scan2CAD-Local-${version}-${arch}.${ext}
 deb:
+  # The Revopoint add-on's udev rule, owned by the package (removed with it). fpm reads the path from the folder
+  # electron-builder runs in, desktop/ (the build scripts and the workflow cd there; after-pack.cjs checks it is found).
+  # electron-builder's own after-install script is kept: udev reads a new rule by itself, and the scanner is replugged.
+  fpm:
+    - build/linux/70-scan2cad-revopoint.rules=/usr/lib/udev/rules.d/70-scan2cad-revopoint.rules
   depends:
     - libnss3
     - libgtk-3-0

@@ -29,10 +29,25 @@ export function helperPath() {
   return tries.find((f) => fs.existsSync(f)) ?? null
 }
 
+/** The udev rule that lets the person at a Linux computer open the scanner: beside the helper, or in the source tree. */
+export const RULE = '70-scan2cad-revopoint.rules'
+export function rulePath(helper = helperPath()) {
+  const tries = [helper && path.join(path.dirname(helper), RULE), path.join(here, '..', '..', '..', '..', '..', 'desktop', 'build', 'linux', RULE)].filter(Boolean)
+  return tries.find((f) => fs.existsSync(f)) ?? null
+}
+
+/** What to run once so that this user may open the scanner (Linux), then the scanner unplugged and plugged in again. */
+export function allowCommand(rule = rulePath()) {
+  const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`
+  return `sudo cp ${q(rule ?? RULE)} /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger`
+}
+
 /** How often the temperature is asked for, as Revo Scan does; a reading is kept two hours. */
 export const EVERY_MS = 60000
 const KEEP_MS = 2 * 3600 * 1000
 const RETRY_MS = 15000
+// Looked for again less often while the scanner is there but may not be opened: that waits on someone's command.
+const DENIED_RETRY_MS = 60000
 const round = (v) => Math.round(v * 100) / 100
 
 /**
@@ -67,8 +82,9 @@ export function calibrationOf(line) {
 /**
  * The link to the scanner: started when the add-on is on (bridge.js), stopped when it is off. running(): whether Revo
  * Scan is open (then only its answers are listened to). spawnHelper, now and timers are for tests. state() gives
- * { connected, reading: { at, chip, scanner, sensors } | null, calibration: { scanner, date } | null }; at(time) the
- * reading nearest that time within ten minutes, or null.
+ * { connected, denied, allow, reading: { at, chip, scanner, sensors } | null, calibration: { scanner, date } | null },
+ * denied being true while the scanner is there but this user may not open it (Linux with no udev rule), and allow the
+ * command that lets them; at(time) the reading nearest that time within ten minutes, or null.
  */
 export function openLink({ running = async () => false, log = () => {}, helper = helperPath, spawnHelper = (file) => spawn(file, ['run'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }), now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   let child = null
@@ -76,6 +92,8 @@ export function openLink({ running = async () => false, log = () => {}, helper =
   let stopped = false
   let timer = null
   let missing = false
+  let denied = false
+  let allow = null
   let calibration = null
   const readings = []
 
@@ -108,6 +126,7 @@ export function openLink({ running = async () => false, log = () => {}, helper =
       if (line === 'ready') {
         if (!connected) log('Revopoint scanner: connected; its temperature is read once a minute.')
         connected = true
+        denied = false
         later(ask, 1000)
         return
       }
@@ -119,20 +138,29 @@ export function openLink({ running = async () => false, log = () => {}, helper =
         return
       }
       const c = calibrationOf(line)
-      if (c) calibration = c
+      if (c) {
+        calibration = c
+        return
+      }
+      if (line === 'none') denied = false
+      else if (/^denied \/dev\/hidraw\d{1,3}$/.test(line)) {
+        allow = allowCommand(rulePath(file))
+        if (!denied) log(`Revopoint scanner: it is plugged in, but this computer lets only an administrator open it (${line.slice(7)}), so its temperature cannot be read. Allow it once with: ${allow} — then unplug the scanner and plug it in again.`)
+        denied = true
+      }
     })
     child.on('exit', () => {
       if (connected) log('Revopoint scanner: disconnected.')
       child = null
       connected = false
       // No scanner, or it went: looked for again a little later.
-      later(start, RETRY_MS)
+      later(start, denied ? DENIED_RETRY_MS : RETRY_MS)
     })
   }
 
   start()
   return {
-    state: () => ({ connected, reading: connected && readings.length ? readings.at(-1) : null, calibration }),
+    state: () => ({ connected, denied, allow: denied ? allow : null, reading: connected && readings.length ? readings.at(-1) : null, calibration }),
     at(time) {
       let best = null
       for (const r of readings) if (Math.abs(r.at - time) <= 600000 && (!best || Math.abs(r.at - time) < Math.abs(best.at - time))) best = r

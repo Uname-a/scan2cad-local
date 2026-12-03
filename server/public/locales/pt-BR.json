@@ -2525,5 +2525,6 @@
   "Scanner at {c} °C": "Scanner a {c} °C",
   "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring": "Scanner a {c} °C, a {d} °C dos {cal} °C em que foi calibrado: deixe-o estabilizar antes de medir",
   "Scanner at {c} °C, calibrated at {cal} °C": "Scanner a {c} °C, calibrado a {cal} °C",
-  "Read from the scanner once a minute, as {software} does.": "Lido do scanner uma vez por minuto, como faz o {software}."
+  "Read from the scanner once a minute, as {software} does.": "Lido do scanner uma vez por minuto, como faz o {software}.",
+  "The scanner is plugged in, but this computer lets only an administrator open it, so its temperature cannot be read. To allow it, run this once in a terminal, then unplug the scanner and plug it in again:": "O scanner está conectado, mas este computador só deixa um administrador abri-lo, então sua temperatura não pode ser lida. Para permitir, execute isto uma vez em um terminal e depois desconecte o scanner e conecte-o de novo:"
 }

@@ -65,8 +65,9 @@ import revopoint from './brands/revopoint/index.js'
  *   is switched on, stopped when it is off; running() says whether the maker's program is open
  *
  * @typedef {object} DeviceLink
- * @property {() => { connected: boolean, reading: { at: number, scanner: number, chip?: number } | null, calibration: { scanner: number, date: string | null } | null }} state
- *   the scanner's temperature now (°C, read at `at`, ms) and the one it was calibrated at, where known
+ * @property {() => { connected: boolean, denied?: boolean, allow?: string | null, reading: { at: number, scanner: number, chip?: number } | null, calibration: { scanner: number, date: string | null } | null }} state
+ *   the scanner's temperature now (°C, read at `at`, ms) and the one it was calibrated at, where known; denied while
+ *   the scanner is there but may not be opened by this user, and allow the command that lets them
  * @property {(time: number) => { at: number, scanner: number } | null} at  the reading nearest a time, within ten minutes
  * @property {() => void} stop
  *

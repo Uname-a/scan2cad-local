@@ -12,6 +12,7 @@
 //   temp <v1> <v2> ...         an answer to the temperature query: its values in thousandths of a degree
 //   calib <json>               the calibration's temperature file, when Revo Scan reads it from the scanner
 //   none                       no scanner; the program ends (exit 2)
+//   denied <path>              Linux: the scanner is there, but this user may not open it (no udev rule; exit 4)
 //   gone                       the scanner went; the program ends (exit 3)
 // Lines in (stdin):
 //   temp                       send the temperature query
@@ -22,7 +23,8 @@
 // them. Nothing is written to the scanner but the query.
 //
 // Built by scripts/build-revopoint-hid.mjs. Windows: tried on a MetroY Ultra.
-// Linux (hidraw): written, not yet tried.
+// Linux (hidraw): compiled clean with gcc -Wall -Wextra, not yet tried on a scanner; the scanner needs
+// desktop/build/linux/70-scan2cad-revopoint.rules for anyone but root to open it.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -179,11 +181,14 @@ int main(int argc, char **argv) {
 
 #else
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <pthread.h>
 
 static int dev = -1;
+/* The scanner's node when it is there but this user may not open it (root only, with no udev rule). */
+static char denied[512];
 
 /** The scanner's control channel: the hidraw node whose device is 2207:110C on USB interface 4. */
 static int openScanner(void) {
@@ -209,6 +214,7 @@ static int openScanner(void) {
     if (!strstr(link, ":1.4/")) continue;
     snprintf(p, sizeof p, "/dev/%s", e->d_name);
     fd = open(p, O_RDWR);
+    if (fd < 0 && (errno == EACCES || errno == EPERM)) snprintf(denied, sizeof denied, "%s", p);
   }
   closedir(d);
   return fd;
@@ -240,6 +246,10 @@ int main(int argc, char **argv) {
     return 1;
   }
   dev = openScanner();
+  if (dev < 0 && denied[0]) {
+    printf("denied %s\n", denied);
+    return 4;
+  }
   if (dev < 0) {
     printf("none\n");
     return 2;

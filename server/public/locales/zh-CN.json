@@ -2445,5 +2445,6 @@
   "Scanner at {c} °C": "扫描仪 {c} °C",
   "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring": "扫描仪 {c} °C，与校准时的 {cal} °C 相差 {d} °C：测量前请等待温度稳定",
   "Scanner at {c} °C, calibrated at {cal} °C": "扫描仪 {c} °C，校准时 {cal} °C",
-  "Read from the scanner once a minute, as {software} does.": "与 {software} 一样，每分钟从扫描仪读取一次。"
+  "Read from the scanner once a minute, as {software} does.": "与 {software} 一样，每分钟从扫描仪读取一次。",
+  "The scanner is plugged in, but this computer lets only an administrator open it, so its temperature cannot be read. To allow it, run this once in a terminal, then unplug the scanner and plug it in again:": "扫描仪已连接，但这台电脑只允许管理员打开它，因此无法读取其温度。要允许读取，请在终端中运行一次以下命令，然后拔下扫描仪并重新插上："
 }

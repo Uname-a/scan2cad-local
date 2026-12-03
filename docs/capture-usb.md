@@ -413,7 +413,9 @@ Scan is open it sends nothing and only listens to Revo Scan's own minute
 queries. The scanner's temperature shown is the mean of values 2–4, and
 value 1 is kept as the processor's. Tried on the scanner the same evening:
 29.1 °C shown beside "Scan with Revo Scan", with the processor at 46 °C. The
-Linux half of the helper (hidraw) is written but not yet tried.
+Linux half of the helper (hidraw) compiles clean and comes with a udev
+rule, so the person at the computer may open the scanner (docs/scanner-addons.md),
+but it has not yet been tried on a scanner.
 
 **What it means for driving the scanner.** The HID channel accepts any shell
 command and file write on the scanner's Linux, so whatever is sent runs as

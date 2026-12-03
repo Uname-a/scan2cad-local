@@ -1033,9 +1033,11 @@ core.
     2 °C. Tried live: 29.1 °C. Still to do: the ball plate check's
     temperatures from the project file, and the part's own material and
     temperature. The helper is in the installers (`resources/revopoint-hid`;
-    a build without it is refused), tried by packing an app on Windows. Its
-    Linux half has not been tried, and it needs a udev rule to open the
-    scanner without root.
+    a build without it is refused), tried by packing an app on Windows. On
+    Linux a udev rule lets the person at the computer open the scanner: the
+    .deb installs it, and from an AppImage the window shows the one command
+    that does (docs/scanner-addons.md). The Linux half is compiled and
+    answers "no scanner" in WSL, but it has not been tried on a scanner.
 - **Y89 · Nothing of ours costs accuracy · Both · M · P1 · done 3 December.** A "measuring"
   cleanup preset that moves no point: no smoothing, no thinning, nothing
   filled. Every step that does move points says by how much. Each

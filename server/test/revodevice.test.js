@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { calibrationOf, openLink, readingOf } from '../src/capture/brands/revopoint/device.js'
+import { RULE, allowCommand, calibrationOf, openLink, readingOf, rulePath } from '../src/capture/brands/revopoint/device.js'
 import { BUTTONS, buttonOf, buttonPresses } from '../src/capture/brands/revopoint/buttons.js'
 import { checkBrand } from '../src/capture/addons.js'
 import { inside, keptCapture } from '../src/capture/capture.js'
@@ -56,7 +56,7 @@ test('the link: asks once a minute while Revo Scan is closed, only listens while
   const timers = []
   const child = fakeHelper()
   const link = openLink({ running: async () => open, helper: () => 'helper.exe', spawnHelper: () => child, now: () => t, setTimer: (fn) => (timers.push(fn), timers.length), clearTimer: () => {} })
-  assert.deepEqual(link.state(), { connected: false, reading: null, calibration: null })
+  assert.deepEqual(link.state(), { connected: false, denied: false, allow: null, reading: null, calibration: null })
 
   child.say('ready')
   await tick()
@@ -100,6 +100,55 @@ test('the link: no helper built, said once in the log, and nothing started', () 
   assert.equal(said.length, 1)
   assert.match(said[0], /build-revopoint-hid/)
   link.stop()
+})
+
+test('the link: the scanner there but not to be opened (Linux, no udev rule): said once, with the command, looked for less often', async () => {
+  const said = []
+  const timers = []
+  const children = []
+  const link = openLink({ helper: () => 'helper', spawnHelper: () => (children.push(fakeHelper()), children.at(-1)), log: (l) => said.push(l), setTimer: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimer: () => {} })
+  children[0].say('denied /dev/hidraw3')
+  await tick()
+  const s = link.state()
+  assert.equal(s.denied, true)
+  assert.equal(s.connected, false)
+  // The rule from the source tree (no helper folder here), copied into udev's own folder, udev told, the scanner replugged.
+  const rule = rulePath('helper')
+  assert.ok(rule.endsWith(path.join('desktop', 'build', 'linux', RULE)))
+  assert.equal(s.allow, allowCommand(rule))
+  assert.match(s.allow, /^sudo cp '.+70-scan2cad-revopoint\.rules' \/etc\/udev\/rules\.d\/ && sudo udevadm control --reload && sudo udevadm trigger$/)
+  assert.equal(said.length, 1)
+  assert.match(said[0], /\/dev\/hidraw3/)
+  assert.ok(said[0].includes(s.allow) && /plug it in again/.test(said[0]))
+  assert.equal(children[0].sent.length, 0, 'nothing sent')
+
+  children[0].emit('exit', 4)
+  assert.equal(timers.at(-1).ms, 60000, 'looked for again once a minute, not every 15 s')
+  timers.at(-1).fn()
+  children[1].say('denied /dev/hidraw3')
+  await tick()
+  assert.equal(said.length, 1, 'said once')
+
+  // The rule in place, the scanner replugged: opened.
+  children[1].emit('exit', 4)
+  timers.at(-1).fn()
+  children[2].say('ready')
+  await tick()
+  assert.deepEqual([link.state().connected, link.state().denied, link.state().allow], [true, false, null])
+  link.stop()
+
+  // Unplugged while it could not be opened: no longer said to be there.
+  const lone = fakeHelper()
+  const other = openLink({ helper: () => 'helper', spawnHelper: () => lone, setTimer: () => 0, clearTimer: () => {} })
+  lone.say('denied /dev/hidraw0')
+  await tick()
+  assert.equal(other.state().denied, true)
+  lone.say('none')
+  await tick()
+  assert.equal(other.state().denied, false)
+  other.stop()
+  // A path with a quote in it stays one argument.
+  assert.equal(allowCommand("/opt/it's/rule"), "sudo cp '/opt/it'\\''s/rule' /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger")
 })
 
 /** A frame's first 16 bytes with the button header: code at 8, held at 9, the time at 12–15. */
@@ -192,7 +241,7 @@ test('the core: a brand\'s device opened with its add-on and stopped without it,
   bridge.apply()
   assert.equal(opened.length, 1, 'opened once')
   assert.equal(await opened[0].running(), false, 'a brand without a program: never open')
-  assert.deepEqual(bridge.status()[0].device, { connected: true, temperature: 32.5, chip: 50, at: mtime, calibrated: 29.27, calibratedOn: '2026-11-18 17:31:24', drift: 3.2, limit: 2 })
+  assert.deepEqual(bridge.status()[0].device, { connected: true, denied: false, allow: null, temperature: 32.5, chip: 50, at: mtime, calibrated: 29.27, calibratedOn: '2026-11-18 17:31:24', drift: 3.2, limit: 2 })
 
   bridge.watches.get('acme').look()
   await bridge.take('acme', { project: 'part-1', rel: 'cloud.ply', start: false })

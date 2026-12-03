@@ -2445,5 +2445,6 @@
   "Scanner at {c} °C": "스캐너 {c} °C",
   "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring": "스캐너 {c} °C, 보정 당시의 {cal} °C와 {d} °C 차이: 측정 전에 온도가 안정되도록 기다리세요",
   "Scanner at {c} °C, calibrated at {cal} °C": "스캐너 {c} °C, {cal} °C에서 보정됨",
-  "Read from the scanner once a minute, as {software} does.": "{software}처럼 1분마다 스캐너에서 읽습니다."
+  "Read from the scanner once a minute, as {software} does.": "{software}처럼 1분마다 스캐너에서 읽습니다.",
+  "The scanner is plugged in, but this computer lets only an administrator open it, so its temperature cannot be read. To allow it, run this once in a terminal, then unplug the scanner and plug it in again:": "스캐너가 연결되어 있지만 이 컴퓨터에서는 관리자만 열 수 있어 온도를 읽을 수 없습니다. 허용하려면 터미널에서 다음을 한 번 실행한 뒤 스캐너를 뽑았다가 다시 연결하세요:"
 }

@@ -139,13 +139,16 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       links.delete(brand.id)
     }
   }
-  /** The scanner's state for the window: connected, its temperature now and at calibration (°C), or null. */
+  /**
+   * The scanner's state for the window: connected, its temperature now and at calibration (°C), or null; denied while
+   * it is plugged in but this user may not open it (Linux with no udev rule), with allow, the command that lets them.
+   */
   const deviceOf = (brand) => {
     const s = links.get(brand.id)?.state()
     if (!s) return null
     const now = s.reading?.scanner ?? null
     const calibrated = s.calibration?.scanner ?? null
-    return { connected: s.connected, temperature: now, chip: s.reading?.chip ?? null, at: s.reading?.at ?? null, calibrated, calibratedOn: s.calibration?.date ?? null, drift: now !== null && calibrated !== null ? Math.round((now - calibrated) * 10) / 10 : null, limit: DRIFT_C }
+    return { connected: s.connected, denied: !!s.denied, allow: s.denied ? (s.allow ?? null) : null, temperature: now, chip: s.reading?.chip ?? null, at: s.reading?.at ?? null, calibrated, calibratedOn: s.calibration?.date ?? null, drift: now !== null && calibrated !== null ? Math.round((now - calibrated) * 10) / 10 : null, limit: DRIFT_C }
   }
 
   /** Settings as they are now: each brand's folder followed, its watching started or stopped. */

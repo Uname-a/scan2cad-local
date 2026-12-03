@@ -4,7 +4,7 @@
 //   (electron-builder leaves node_modules out of extraResources whatever the
 //   filter says, and both run from resources/ as plain Node), never dropping a
 //   package's licence or notice file;
-// - check the Revopoint add-on's helper came (resources/revopoint-hid);
+// - check the Revopoint add-on's helper came (resources/revopoint-hid), with its udev rule on Linux;
 // - list every bundled package with its version and licence
 //   (resources/THIRD-PARTY-NOTICES.txt);
 // - ship Banana Scan's complete source for the exact commit built
@@ -76,7 +76,15 @@ function checkRevopointHelper(resources, platform) {
   if (fs.existsSync(built) && fs.statSync(built).mtimeMs < fs.statSync(source).mtimeMs) {
     throw new Error('The Revopoint helper is older than its source: run node scripts/build-revopoint-hid.mjs again.')
   }
-  if (platform === 'linux') fs.chmodSync(shipped, 0o755)
+  if (platform !== 'linux') return
+  fs.chmodSync(shipped, 0o755)
+  // Its udev rule: beside it for an AppImage, and in the .deb's /usr/lib/udev/rules.d by a path fpm reads from the
+  // folder the build runs in (electron-builder.yml deb.fpm), which must therefore be desktop/.
+  const rule = '70-scan2cad-revopoint.rules'
+  if (!fs.existsSync(path.join(resources, 'revopoint-hid', rule))) throw new Error(`The Revopoint helper's udev rule is not in the build (${rule}).`)
+  if (!fs.existsSync(path.resolve('build', 'linux', rule))) {
+    throw new Error(`Build the Linux installers from desktop/ (npx electron-builder there): the .deb takes build/linux/${rule} from the folder it is built in, ${process.cwd()}.`)
+  }
 }
 exports.checkRevopointHelper = checkRevopointHelper
 

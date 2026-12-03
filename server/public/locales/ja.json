@@ -2445,5 +2445,6 @@
   "Scanner at {c} °C": "スキャナー {c} °C",
   "Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring": "スキャナー {c} °C、校正時の {cal} °C から {d} °C 離れています: 測定の前に温度を落ち着かせてください",
   "Scanner at {c} °C, calibrated at {cal} °C": "スキャナー {c} °C、校正時 {cal} °C",
-  "Read from the scanner once a minute, as {software} does.": "{software} と同じく、1 分ごとにスキャナーから読み取ります。"
+  "Read from the scanner once a minute, as {software} does.": "{software} と同じく、1 分ごとにスキャナーから読み取ります。",
+  "The scanner is plugged in, but this computer lets only an administrator open it, so its temperature cannot be read. To allow it, run this once in a terminal, then unplug the scanner and plug it in again:": "スキャナーは接続されていますが、このコンピューターでは管理者しか開けないため、温度を読み取れません。許可するには、ターミナルで次を一度実行し、スキャナーを抜いて差し直してください:"
 }

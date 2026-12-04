@@ -812,7 +812,7 @@ looked up.
     - The pictures were not looked at. Y106 goes on with Y112's recordings
       of a known scene in range, and a proper line finder (Y28).
 - **Y111 · The scanner's own calibration read whole · Engineer · M · P1 ·
-  begun 3 December · no scanner needed.** The calibration Revo Scan copies
+  done 3 December · no scanner needed.** The calibration Revo Scan copies
   into every project (`param/`), read as numbers and checked against Revo
   Scan's own points (`docs/capture-frames-file.md`, "The calibration files,
   read further").
@@ -827,11 +827,25 @@ looked up.
     section to 0.8 of a pixel, and each single-line frame is one flat sheet
     to 0.003 mm. A project's line type is a sum of the kinds used (1 single,
     2 cross, 4 parallel).
-  - *Still to read:* the single line's own numbers, the eight extra numbers
-    of each line, and the colour camera against a colour scan.
-  - *Then:* a reader in `brands/revopoint/` with tests on made-up files, so
-    Y27, Y29 and Y38 share one description of a calibration, whether it came
-    from the scanner or from our own calibrating.
+  - *Read the night of 3 December:* the single line's numbers are a sheet
+    in mm, once in each camera; Revo Scan's single-line points lie on it to
+    0.0000 mm, so a single-line point needs only one camera (the pixel's ray
+    meets the sheet). The eight extra numbers of each line are four corners
+    in pixels, bounding where the line is seen between the far (about 410
+    mm) and near (about 205 mm) ends of the range. Cross family B is a
+    steady half pixel to one side of its curves, the same in every frame,
+    row and column: the curves name the line, and the point comes from the
+    two pictures. Line by line, Revo Scan's points sit 0.26 of a pixel from
+    family A's curves, 0.51 from B's and 0.31 from the parallel ones.
+  - *The reader:* `brands/revopoint/calibration.js` reads it all in one
+    place for Y27, Y29, Y38 and Y106: the date, the straightened pair, both
+    lenses, every line both ways, the single line's sheets, and the steps
+    between pixels, partners and points. The serial in the file's head is
+    skipped. Tested on a made-up rig, and tried on a real scan: Revo Scan's
+    points come back from their two pictures exactly.
+  - *Left:* the colour camera against a colour scan (with Y35), and which of
+    the two cameras' places Revo Scan takes for a point (step 3 measures
+    it).
 - **Y112 · Recordings to build on · Both · S · P1 · needs the scanner and
   your hands.** With Y108's reader: a few seconds of raw frames of scenes
   whose truth is known, each right after Revo Scan scanned the same scene
@@ -2307,10 +2321,11 @@ mark is stopped and brought to you, not built on.
      Full-field streamed too (3.3 a second in the start-up state). Left: the
      parallel and single lines, once the scanner is set to them; Y112's
      recordings, Y113 and a photograph of the board's back.
-2. **The calibration read whole** (Y111). No scanner needed; cross,
-   parallel and the single line's flatness are checked. *Done when:* the
-   single line's own numbers are read and one reader serves Y27, Y29 and
-   Y38.
+2. **The calibration read whole** (Y111). No scanner needed. *Done when:*
+   the single line's own numbers are read and one reader serves Y27, Y29
+   and Y38.
+   - **Done, 3 December:** every number in the files is read, and one
+     reader (`brands/revopoint/calibration.js`) serves the later steps.
 3. **The heart: points from pictures** (Y106, with Y54 on the card). On
    step 1's recordings: line centres, partners by the scanner's own curves,
    points; laid over Revo Scan's points of the same scene. *Done when:* a
@@ -2373,10 +2388,10 @@ change what is built.
 | What | How | Needs you | For |
 |---|---|---|---|
 | How close our points come to Revo Scan's of the same scene, mode by mode | Step 1's recording of the board at a known distance, with Revo Scan's points of it | In step 1's sitting | Y106 |
-| Whether the laser goes out when the stream closes | Watched, then the stream closed | Two minutes | Y105 |
+| Whether the laser goes out when the stream closes. **Found, 3 December:** at once | Watched, then the stream closed | Two minutes | Y105 |
 | What Revo Scan's accuracy check and calibration use and write | Recorded on the cable while you run them (Y113) | 15 minutes; a full calibration only if you choose | Y38 |
 | The board: its grid's measure and what its code holds | Its pictures from step 1, and a photograph of its back and its label | A photograph | Y114 |
-| Parallel and single line in the calibration; the eight extra numbers a line | Your saved scans in those modes | No | Y111 |
+| Parallel and single line in the calibration; the eight extra numbers a line. **Found, 3 December:** the single line is a sheet in mm, the eight numbers corners of the range (Y111) | Your saved scans in those modes | No | Y111 |
 | What Revo Scan writes into a project, and when | A short scan in each mode with the folder watched (Y5) | In step 1's sitting | The bridge, Y112 |
 | "Turntable HDR" and colour in marker mode | A recorded session with each switched on | 10 minutes | Y33, Y37 |
 | The turntable: its name, services and answers | Y100 | 20 minutes | Y101 |

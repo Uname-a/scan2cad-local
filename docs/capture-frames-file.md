@@ -120,11 +120,11 @@ kept; what they showed is here.
 | 0 | 17 | 34 | one family of the cross |
 | 1 | 17 | 34 | the other family of the cross |
 | 2 | 15 | 30 | the parallel lines |
-| 3 | 1 | 2 | the single line, in a shorter form (14 doubles) not yet read |
+| 3 | 1 | 2 | the single line, in a shorter form (14 doubles): a sheet in mm, then its corners |
 
 - *A record is 384 bytes for one line,* all doubles. Five pieces, one for
   each band of 240 rows of the picture (0–240 up to 960–1200), each with its
-  two limits and six numbers a to f. Then eight more numbers, not yet read.
+  two limits and six numbers a to f. Then eight more numbers: four corners (below).
   A section holds its lines left to right, then the same lines the other
   way round, from the right picture to the left.
 - *What the six numbers are:* for a point on that laser line seen at (x, y)
@@ -159,13 +159,52 @@ kept; what they showed is here.
   numbers were not needed to see that, and are not read yet.
 - *The two cross families do not strictly take turns in the saved frames*
   (runs of one to six of a kind): Revo Scan does not keep every frame.
-- *Not checked yet:* the single line's 28 numbers, the eight extra numbers
-  of each record, and why family B fits less closely than family A (1.3 to
-  1.5 pixels against 0.7).
+- *Checked the night of 3 December* (Y111), on the type-7 scan of 1,061
+  frames, every point of each frame against the nearest line of its
+  section:
+  - **The single line's 28 numbers are two sheets in mm.** The first 6 of
+    each 14 give X = a·Y² + b·Y·Z + c·Z² + d·Y + e·Z + f in the left
+    straightened camera; Revo Scan's single-line points lie on it to
+    0.0000 mm (median over 237 frames). The second record is the same
+    sheet in the right camera: its f is 48.131 − 128.545, the baseline,
+    and the points fit it to 0.0003 mm. So a single-line point needs one
+    camera: the pixel's ray meets the sheet. The sheet is all but a plane,
+    its normal about (0.9995, −0.012, −0.030), a few hundredths of a
+    millimetre of curve over the range.
+  - **The eight extra numbers are four corners in pixels,** as others'
+    notes say (below). For the single line, the first two lie on the line
+    where it is seen at 407 mm and the last two where it is seen at 206 mm:
+    the far and near ends of the working range. For the cross and parallel
+    lines, a point's place between the two pairs of corners follows 1/Z,
+    with the ends at about 410 and 205 mm (cross) and 365 and 231 mm
+    (parallel); the fit is loose (a tenth of the way across), so they are
+    a bound for the search, not a measure.
+  - **Family B is a steady half pixel off its curves.** Taken line by line
+    (each point against its nearest line), the misfit is 0.26 of a pixel
+    for family A, 0.51 for B and 0.31 for parallel (0.16, 0.33 and 0.27
+    the other way round). Signed, it is −0.13, +0.50 and +0.29, and every
+    frame carries the same offset, at every row and across the picture. So
+    nothing is wrong with B's curves for naming a line: they sit half a
+    pixel to one side of where Revo Scan puts the points. That fits others'
+    note that the point comes from the two pictures, not from the curve.
+    (The 0.7, 1.3 and 0.8 above came from a coarser reading, every point
+    against the frame's commonest line.)
+- *The file's version:* byte 32 is 8 here, and others' notes say 7 is the
+  factory's form (one curve a line) and 9 follows calibration as 8 does.
 
 So the scanner's own calibration says, for each line, where its partner in
 the other camera is. That is the table Y29 needs, and it is read from the
 project's files with nothing asked of the scanner.
+
+**The app reads it all in one place:** `server/src/capture/brands/revopoint/calibration.js`,
+`readCalibration(projectDir)`, gives the date, the straightened pair, both
+lenses, every section's lines both ways with their bands and corners, and
+the single line's sheets; and `toStraight`, `toRaw`, `partnerOf`,
+`pointOfPair` and `pointOnSheet` work with them. The serial in the head is
+skipped, never kept. Tried on the type-7 scan: a pixel goes to the
+straightened picture and back to within 10⁻¹⁰ of a pixel, and each of Revo
+Scan's points comes back from its two pictures to 10⁻¹⁴ mm and lands on the
+sheet to 0.0000 mm. Its tests write a made-up rig (`server/test/revocalibration.test.js`).
 
 **Against others' notes** (github.com/pranch555/CloudClean, read the same
 evening, after the above was worked out from our own files): they describe

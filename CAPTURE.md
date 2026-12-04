@@ -822,10 +822,13 @@ looked up.
     in one camera lies in the other. Revo Scan's own points fit their line's
     curve to about half a pixel. The file also carries the calibration's
     date (18 November 2026).
-  - *Still to read:* the parallel section against a parallel scan and the
-    single line against a single-line scan (both are among your saved
-    projects), the eight extra numbers of each line, and the colour camera
-    against a colour scan.
+  - *Parallel and single line, the same evening:* a saved scan of yours
+    holds all three kinds of line. Its parallel frames fit the parallel
+    section to 0.8 of a pixel, and each single-line frame is one flat sheet
+    to 0.003 mm. A project's line type is a sum of the kinds used (1 single,
+    2 cross, 4 parallel).
+  - *Still to read:* the single line's own numbers, the eight extra numbers
+    of each line, and the colour camera against a colour scan.
   - *Then:* a reader in `brands/revopoint/` with tests on made-up files, so
     Y27, Y29 and Y38 share one description of a calibration, whether it came
     from the scanner or from our own calibrating.
@@ -835,7 +838,9 @@ looked up.
   without anything being moved, so Revo Scan's own points are there to
   compare. The board lying flat at 30 cm, in cross, parallel, single line
   and full-field; the board tilted; a part on markers; the evenly lit
-  pictures of the board (the Y16 types, no laser). Kept in the ignored
+  pictures of the board (the Y16 types, no laser). The three laser kinds
+  share one picture type, so one recording can hold all three, switched
+  with the scanner's + button while it runs, as a real scan does. Kept in the ignored
   `testdata/capture/`, never committed.
 - **Y113 · Revo Scan's own calibration watched · Engineer · S · P1 · needs
   your hands.** You run Revo Scan's accuracy check on the board, and later
@@ -1517,6 +1522,15 @@ What the reading gives the items below:
   are scanned, coloured by coverage; the target point distance changed
   while scanning; pause and resume; undo and redo of any stretch of
   frames, in every mode; single shots; finish, and resume after finishing.
+  - **One scan, all three kinds of line** (your word of 3 December:
+    "parallel, single and cross can be mixed in one scan and actively
+    switched between"). The kind is changed while the scan runs, from the
+    window or the scanner's buttons, with no stop and no new scan. Each
+    frame says which kind it is (byte 18), so each is worked out with its
+    own lines and all go into one cloud on one set of markers. Revo Scan
+    changes the kind with a few commands and no restart of the stream
+    (docs/capture-usb.md), so nothing has to pause. One of your saved scans
+    holds 2,858 cross, 2,093 parallel and 1,342 single-line frames.
 
 *Tracking that holds, and mends itself*
 
@@ -1928,7 +1942,7 @@ Revo Scan does it and the bridge inherits it.
 | Firmware update | Revo | Out, on purpose |
 | Warm-up, accuracy check | Revo | Y27 |
 | Calibration: the board's code read, two cameras, light planes, each in five positions | Revo | Y38, Y114 |
-| The laser line type changed in the middle of a scan | Revo | Y34, Y31 |
+| Cross, parallel and single line mixed in one scan, switched while scanning (your word of 3 December; a saved scan of yours holds all three) | Revo | Y29, Y31, Y34, Y110 |
 | Depth exposure set automatically in the laser modes | Revo | Y26 |
 | Colour in marker mode (firmware of June 2026) | Revo | Y37 |
 | Export with the left camera as origin | Revo | Y31 |
@@ -2204,14 +2218,18 @@ mark is stopped and brought to you, not built on.
    about an hour. Done when:* every mode is recorded at its full rate with
    every missing frame counted, and the buttons work live in the window
    (Y34).
-2. **The calibration read whole** (Y111). No scanner needed; begun. *Done
-   when:* parallel and single line fit their own scans as the cross does,
-   and one reader serves Y27, Y29 and Y38.
+2. **The calibration read whole** (Y111). No scanner needed; cross,
+   parallel and the single line's flatness are checked. *Done when:* the
+   single line's own numbers are read and one reader serves Y27, Y29 and
+   Y38.
 3. **The heart: points from pictures** (Y106, with Y54 on the card). On
    step 1's recordings: line centres, partners by the scanner's own curves,
    points; laid over Revo Scan's points of the same scene. *Done when:* a
-   median of 0.03 mm from Revo Scan's own, on the board and on a part, in
-   cross, parallel and single line. This is the one step that could still
+   median of 0.03 mm from Revo Scan's own (what its own frames scatter by),
+   on the board and on a part, in cross, parallel and single line, and in a
+   recording that switches between the three; and single frames of the
+   board's flat no rougher than Revo Scan's of the same scene, which is
+   where the stated 0.015 mm a frame is first looked for. This is the one step that could still
    end route 3 for the laser modes. If it misses after two weeks' work, it
    comes to you with what was found. One other person has got this far in
    the open, on a MetroY Ultra in cross mode: a flat board to 0.03 to 0.04
@@ -2226,15 +2244,26 @@ mark is stopped and brought to you, not built on.
    (byte 18 and the rate), and the laser is off within a second of every
    stop, a pulled cable and a killed helper included.
 5. **The first scan of our own** (Y85, Y28 to Y31, Y55, Y56, Y72). A laser
-   cross scan on markers over the cable, on Windows. *Done when:* the same
-   part scanned here and in Revo Scan agrees within what two Revo Scan
-   scans of it differ by.
+   scan on markers over the cable, on Windows, in cross first and then with
+   the kind of line switched while it runs. *Done when:* the same part
+   scanned here and in Revo Scan agrees within what two Revo Scan scans of
+   it differ by. It is still marked "trial" (rule 3) until step 7.
 6. **Tracking** (Y59 to Y68), on the bench of bad scans, to its bar.
-7. **Accuracy shown, and our own calibration** (Y8, Y27, Y86, Y114, Y38,
-   and the bars of Y90 when made). In Y38's four steps: the check on the
-   board, the two cameras, the laser lines, the proof. *Done when:* a
-   calibration made here passes the same check as the scanner's own, and
-   the bars read the same with either.
+7. **The stated accuracy matched, and our own calibration** (Y8, Y27, Y85,
+   Y86, Y114, Y38, and the bars of Y90 when made). Your word of 3 December,
+   again: "try to match the accuracy stated for the metro y ultra". The
+   figures are Revopoint's: 0.015 mm for a frame, 0.01 mm from frame to
+   frame, 0.015 + 0.04 mm × L over a volume (0.021 mm at 150 mm, 0.033 mm at
+   450 mm). *Done when:*
+   - our own scans, with the scanner's calibration, read the board and the
+     bars within those figures and no worse than Revo Scan the same day
+     (rules 1 and 2), in each kind of line and with the kinds mixed. Only
+     then does "trial" come off;
+   - a calibration made here, in Y38's four steps, passes the same check
+     as the scanner's own, and the bars read the same with either.
+   What limits the proof is the reference, not the app: until a bar's
+   length is known from outside (decision 10), the app can show "as good as
+   Revo Scan" and not yet "within the stated accuracy".
 8. **The rest of Revo Scan's scanning**, cheapest first: parallel and
    single line (with step 3 done, a matter of their own curves), range and
    base (Y36), the presets (Y35), the buttons' choices and templates (Y34,

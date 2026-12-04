@@ -138,13 +138,30 @@ kept; what they showed is here.
   other section. Four frames were of the second family: 1.1 to 1.2 pixels
   from section 1, and 45 or more from the others. Six other readings of the
   numbers were tried first and none came near.
-- *Three more saved scans,* of line types 2, 6 and 512 in their project
-  files, fit the same two cross sections (a median of 0.6 to 1.3 pixels)
-  and never the parallel one. So those line-type numbers are not the laser
-  mode, and no saved scan tried so far is a parallel one.
-- *Not checked yet:* the parallel section against a parallel scan, the
-  single line's shorter form, the eight extra numbers of each record, and
-  why some frames fit to half a pixel and others to one.
+- *One scan holds all three kinds of line.* You said so on 3 December
+  ("parallel, single and cross can be mixed in one scan and actively
+  switched between"), and the saved scans show it. Every frame of two of
+  them was tried against each section:
+
+| Project's line type | Cross, family A | Cross, family B | Parallel | Single line | Fit to its own section |
+|---|---|---|---|---|---|
+| 7 | 1,394 frames | 1,464 | 2,093 | 1,342 | 0.7, 1.3 and 0.8 of a pixel (median) |
+| 6 | 2,302 | 2,448 | 2,124 | none | 0.8, 1.5 and 0.8 |
+
+- *So the parallel section is checked too* (0.8 of a pixel), and the
+  project's line type is a sum of the kinds used: 1 for the single line, 2
+  for the cross, 4 for parallel. 7 is all three, 6 cross and parallel, 2
+  the cross alone (three scans of type 2 held cross frames only, a dozen
+  frames of each tried). 512 held cross frames too; what its number and
+  1024 add is not known.
+- *A single-line frame is one flat sheet:* its 490 or so points lie on a
+  plane to 0.003 mm (median over 1,342 frames). The section's own 28
+  numbers were not needed to see that, and are not read yet.
+- *The two cross families do not strictly take turns in the saved frames*
+  (runs of one to six of a kind): Revo Scan does not keep every frame.
+- *Not checked yet:* the single line's 28 numbers, the eight extra numbers
+  of each record, and why family B fits less closely than family A (1.3 to
+  1.5 pixels against 0.7).
 
 So the scanner's own calibration says, for each line, where its partner in
 the other camera is. That is the table Y29 needs, and it is read from the
@@ -188,8 +205,9 @@ calibration of our own (Y38) can describe each line as a plane.
 
 Read from the tables each file declares, over the 73 frames files of your
 projects on this computer, originals only read: 41 hold points, 22 depth, 10
-neither. Which line-type number is which mode in Revo Scan is not yet known;
-Y5 settles it with the scanner.
+neither. For the laser scans the line type is a sum of the kinds of line
+used (1 single, 2 cross, 4 parallel), found on 3 December from the frames
+themselves (above); the other numbers wait for Y5.
 
 | Line type in the project file | Projects | Frames stored as |
 |---|---|---|
@@ -220,8 +238,8 @@ Y5 settles it with the scanner.
 
 ## Not known yet
 
-- Which line type is which mode, and why some modes keep no global markers or
-  optimised poses.
+- What line types 512 and 1024 and the depth ones stand for, and why some
+  modes keep no global markers or optimised poses.
 - Why the stored poses and the optimised poses are identical everywhere:
   whether the second is filled only in some cases, such as after global
   markers are solved.

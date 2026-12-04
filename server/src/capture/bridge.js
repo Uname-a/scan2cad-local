@@ -53,7 +53,7 @@
 //   POST /api/scanners/<brand>/live               { mode?: one of the brand's camera modes, else the likely one } →
 //                                                  its camera read live as its program left it, nothing sent (Y108, Y109)
 //   GET  /api/scanners/<brand>/live               the stream's state, null when none ran
-//   GET  /api/scanners/<brand>/live/preview       the newest preview: 8-bit grey bytes, X-Width and X-Height headers
+//   GET  /api/scanners/<brand>/live/preview       the newest preview: 8-bit grey bytes, X-Width and X-Height headers; 204 when none yet
 //   POST /api/scanners/<brand>/live/record        { seconds } → a few seconds recorded whole: { file, frames, skipped, bytes }
 //   POST /api/scanners/<brand>/live/stop          the stream stopped, and the laser with it
 //
@@ -663,8 +663,10 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       const live = streams.get(brand.id)?.live
       live?.touch()
       const pic = live?.preview()
+      // None yet (the stream opening, or none running): nothing, which the window simply waits on.
       if (!pic) {
-        send(res, 404, { error: 'No picture yet.' })
+        res.writeHead(204, { 'Cache-Control': 'no-store' })
+        res.end()
         return true
       }
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': pic.data.length, 'X-Width': pic.width, 'X-Height': pic.height, 'Cache-Control': 'no-store' })

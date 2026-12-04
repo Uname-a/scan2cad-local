@@ -46,7 +46,13 @@ function endWords(why = '', software) {
 /** The add-ons on that read their scanner's camera: drawn under "Scan with …". */
 export function renderLive(addons) {
   shown = addons.filter((a) => a.camera)
-  for (const a of shown) if (!lives.has(a.id) || running(a.camera.live) !== running(lives.get(a.id))) lives.set(a.id, a.camera.live)
+  // The service's word, read just now, is the stream's state.
+  for (const a of shown) lives.set(a.id, a.camera.live)
+  redraw()
+}
+
+/** Drawn from the streams as last told, without reading the add-ons again. */
+function redraw() {
   const box = $('#scanners-live')
   box.hidden = !shown.length
   // Drawn again only when a stream starts or ends, so the picture and the mode chosen are not wiped by the list's
@@ -166,7 +172,7 @@ async function states() {
 export function onLive({ addon, live }) {
   const was = running(lives.get(addon))
   lives.set(addon, live)
-  if (was !== running(live)) renderLive(shown)
+  if (was !== running(live)) redraw()
   else draw()
 }
 
@@ -220,5 +226,5 @@ $('#scanners-live').onclick = async (e) => {
     start.disabled = false
     return fail(err)
   }
-  renderLive(shown)
+  redraw()
 }

@@ -1412,7 +1412,33 @@ So route 3 can be built in two steps. The first sends nothing at all.
 
 - **Y108 · The streams read as Revo Scan left them · Engineer · M · P1 ·
   nothing sent.**
-  - **Built, 3 December; not yet tried streaming on the scanner.** The
+  - **Tried on the scanner, 3 December, with you in the room.**
+    - *The laser goes out the moment the stream stops* (seen by you, three
+      times; the reader let go 32–35 ms after a stop). Y105 therefore rests
+      on closing the stream, with no command needed.
+    - *The first open reset the scanner:* nothing came for 8 s, then it
+      dropped off USB and came back in its start-up state (you saw and heard
+      nothing). Since then the laser type opens at once (first frame after
+      0.53 s).
+    - *In its start-up state the scanner sends 29.4 frames a second* (its
+      clock steps 33–34 ms), not the 89 that Revo Scan's settings give.
+      Frames missed are therefore counted against the step its clock takes
+      most often (ca4854f). The bare reader missed none in 24 s; through
+      the service and window, 2 of 277 and 5 of 653, none of them inside a
+      recording. The likely cause is the reader waiting on its output when
+      the service reads slowly. To be moved off the camera's thread.
+    - *Buttons, live:* plus, M and minus came through each time. Start came
+      through as well (code 0x72, held 0.2–0.4 s): the earlier misses were
+      presses made after the stream had stopped, because messages over
+      Remote Control arrive late. In the start-up state plus and minus do
+      not change the lines; Revo Scan does that by command.
+    - *The window:* Live view, the picture (400 × 300 from the left
+      camera), the rate line, Record 3 s (88 frames written whole, 0 left
+      out) and Stop all worked. Left unwatched, the service stopped the
+      stream after 10 s, as meant.
+    - *Not yet:* full-field, and the parallel and single lines, which need
+      the scanner set to them first (by Revo Scan for now, or by Y110).
+  - **Built, 3 December.** The
     camera reader is its own program, `native/camera-reader/s2c-camera.cpp`
     (built by `scripts/build-camera-reader.mjs`, shipped in
     `resources/camera-reader/`), not part of the graphics card helper, so
@@ -2242,10 +2268,12 @@ mark is stopped and brought to you, not built on.
    (Y34).
    - **Where it stands, 3 December:** the reader, the live view, the
      recording, the buttons and the installers' part are built and tested
-     with a fake reader. Left for the sitting with you: streaming each mode,
-     the rate and the frames missed, the buttons, a recording, whether the
-     laser goes out on stop, then Y112's recordings, Y113 and a photograph
-     of the board's back.
+     with a fake reader. Tried on the scanner the same evening in its
+     start-up cross: the rate, the frames missed, the four buttons, a
+     recording, the window, and the laser going out on stop (see Y108).
+     Left: full-field, and the parallel and single lines, once the scanner
+     is set to them; Y112's recordings, Y113 and a photograph of the board's
+     back.
 2. **The calibration read whole** (Y111). No scanner needed; cross,
    parallel and the single line's flatness are checked. *Done when:* the
    single line's own numbers are read and one reader serves Y27, Y29 and

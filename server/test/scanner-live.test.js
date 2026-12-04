@@ -296,7 +296,7 @@ test('the bridge\'s live routes: started in the likely mode, refused while the p
   // Nothing streamed yet.
   assert.equal((await call('GET', '/api/scanners/revopoint/live')).body, null)
   assert.deepEqual(bridge.status()[0].camera.modes.map((m) => m.id), ['laser', 'full-field'])
-  assert.equal((await call('GET', '/api/scanners/revopoint/live/preview')).status, 404)
+  assert.equal((await call('GET', '/api/scanners/revopoint/live/preview')).status, 204)
   assert.equal((await call('POST', '/api/scanners/revopoint/live/record', { seconds: 1 })).status, 409)
 
   // Revo Scan open: it has the camera, so refused.

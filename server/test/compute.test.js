@@ -10,7 +10,11 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { Cells, fuseFrames } from '../src/capture/fuse.js'
 import { openFrames } from '../src/capture/brands/revopoint/frames.js'
-import { cardCells, cardInfo, chooseCells, helperPath } from '../src/capture/compute.js'
+import { cardCells, cardCentres, cardInfo, chooseCells, helperPath } from '../src/capture/compute.js'
+import { lineCentres } from '../src/capture/centres.js'
+import { readCalibration } from '../src/capture/brands/revopoint/calibration.js'
+import { laserPictures } from '../src/capture/brands/revopoint/lines.js'
+import { makeParam, renderFrame, planeLine, surface, step, CROSS17 } from './revorig.js'
 import { Grid } from '../src/cloud/grid.js'
 import { poseOf, depthBlob, pointsBlob, makeProject, tempDir, removeMade } from './revoproject.js'
 
@@ -132,6 +136,33 @@ test('the card says plainly when a distance is too fine for it, and when it cann
     (e) => e.code === 'card-failed' && /did not begin as this helper knows it/.test(e.message),
   )
   await bad.close()
+})
+
+test("the card finds the laser lines' centres the processor finds, to the last bit", { skip: noCard }, async () => {
+  const cal = readCalibration(makeParam())
+  const frames = [surface(300, 0.1, -0.05), step(200, 420, 10)].map((on) => laserPictures(renderFrame(cal, { family: 0, lines: CROSS17.map(planeLine), on })))
+  // And a picture of noise with bright patches and blooms: every branch of the finder, a great many ridges a row.
+  let seed = 3
+  const rand = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296)
+  const noise = new Uint8Array(1600 * 1200).map((_, i) => (i % 1600 < 900 ? Math.floor(rand() * 256) : 20 + (Math.floor(i / 40) % 7 === 0 ? 235 : 0)))
+  for (const opts of [{ rowFrom: 2 }, { rowFrom: 5, rowTo: 1100, step: 3, level: 0.2, maxWidth: 12 }]) {
+    const card = await cardCentres(1600, 1200, opts)
+    try {
+      for (const pics of [...frames.map((f) => [f.left, f.right]), [noise]]) {
+        const got = await card.centres(pics)
+        pics.forEach((pic, k) => {
+          const want = lineCentres(pic, 1600, 1200, opts)
+          for (let y = 0; y < 1200; y++) {
+            if (want[y] === null) { assert.equal(got[k][y], null, `row ${y} not looked at`); continue }
+            assert.deepEqual(Array.from(got[k][y]), Array.from(want[y]), `picture ${k} row ${y}`)
+            assert.deepEqual(Array.from(got[k].widths[y]), Array.from(want.widths[y]), `picture ${k} row ${y} widths`)
+          }
+        })
+      }
+    } finally {
+      await card.close()
+    }
+  }
 })
 
 test('GPU, CPU or Auto: the processor when asked or when there is no card, the card refused in plain words', async () => {

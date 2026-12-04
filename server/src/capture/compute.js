@@ -7,6 +7,10 @@
 // twin it is held to (test/compute.test.js) and the fallback where there is no
 // NVIDIA card or no helper.
 //
+// The laser lines' centres (Y106, Y54) are its second: cardCentres gives
+// centres.js's lineCentres for whole camera frames, found on the card, and the
+// processor's lineCentres stays their twin (test/compute.test.js).
+//
 // "GPU, CPU or Auto", as for local models: 'gpu' asks for the card and says
 // plainly when it cannot have it; 'cpu' never starts the helper; 'auto' uses
 // the card where the helper and an NVIDIA card are both there.
@@ -17,6 +21,7 @@ import { once } from 'node:events'
 import { spawn, execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { Cells } from './fuse.js'
+import { lineCentres } from './centres.js'
 
 const fail = (message, code = 'card-unavailable') => Object.assign(new Error(message), { code })
 export const COMPUTE = ['auto', 'gpu', 'cpu']
@@ -156,4 +161,100 @@ export async function chooseCells(compute = 'auto', { helper = helperPath() } = 
     return cpu
   }
   return { makeCells: (spacing, o) => cardCells(spacing, { ...o, helper }), where: 'gpu', card }
+}
+
+const CENTRE_DEFAULTS = { minPeak: 48, minContrast: 30, reach: 6, level: 0.15, maxWidth: 24, rowFrom: 0, step: 1 }
+
+/**
+ * The laser lines' centres on the card, through the helper, for one frame after another: { centres(pictures),
+ * close() }. pictures is an array of 8-bit pictures of width × height (a laser frame's left and right);
+ * centres(pictures) gives, for each, rows as lineCentres gives them (rows[y] a Float64Array of x or null, and
+ * rows.widths), the same numbers to the last bit. A row with more ridges than the helper keeps is found by the
+ * processor instead. Options as lineCentres takes them.
+ */
+export async function cardCentres(width, height, options = {}, { helper = helperPath() } = {}) {
+  if (!helper) throw fail('The graphics card helper (s2c-capture) is not here: build it with scripts/build-capture-helper.mjs, or choose the processor.')
+  const o = { ...CENTRE_DEFAULTS, rowTo: height, ...options }
+  const child = spawn(helper, ['centres'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+  const err = []
+  child.stderr.on('data', (b) => err.push(b))
+  child.stdin.on('error', () => {})
+  child.once('error', () => {})
+  let buf = Buffer.alloc(0)
+  let gone = null
+  const waiting = [] // { pictures, resolve, reject }
+  const exited = new Promise((resolve) => child.once('close', (code) => resolve(code)))
+  exited.then((code) => {
+    const why = Buffer.concat(err).toString('utf8').trim()
+    gone = fail(`The graphics card helper stopped (exit ${code})${why ? `: ${why}` : ''}.`, 'card-failed')
+    for (const w of waiting.splice(0)) w.reject(gone)
+  })
+  child.stdout.on('data', (b) => {
+    buf = buf.length ? Buffer.concat([buf, b]) : b
+    for (;;) {
+      const w = waiting[0]
+      if (!w || buf.length < 12) return
+      if (buf.toString('latin1', 0, 4) !== 'S2CC') return w.reject(fail('The graphics card helper answered in a way this app does not know.', 'card-failed'))
+      const status = buf.readUInt32LE(4), n = buf.readUInt32LE(8)
+      const rows = w.pictures.length * height
+      const need = status === 2 ? 12 : 12 + 2 * rows + 9 * n
+      if (buf.length < need) return
+      waiting.shift()
+      if (status === 2) {
+        w.reject(fail(`The graphics card could not find the lines: ${Buffer.concat(err).toString('utf8').trim() || 'status 2'}.`, 'card-failed'))
+      } else {
+        const counts = new Uint16Array(buf.buffer.slice(buf.byteOffset + 12, buf.byteOffset + 12 + 2 * rows))
+        const xs = new Float64Array(buf.buffer.slice(buf.byteOffset + 12 + 2 * rows, buf.byteOffset + 12 + 2 * rows + 8 * n))
+        const ws = new Uint8Array(buf.buffer.slice(buf.byteOffset + 12 + 2 * rows + 8 * n, buf.byteOffset + need))
+        const out = []
+        let at = 0
+        for (let k = 0; k < w.pictures.length; k++) {
+          const r = new Array(height).fill(null), wd = new Array(height).fill(null)
+          for (let y = 0; y < height; y++) {
+            const c = counts[k * height + y]
+            if (c === 0xffff) continue
+            r[y] = xs.subarray(at, at + c)
+            wd[y] = ws.subarray(at, at + c)
+            at += c
+          }
+          r.widths = wd
+          // Rows the helper could not hold whole are found here instead.
+          if (status === 3) {
+            const cpu = lineCentres(w.pictures[k], width, height, o)
+            for (let y = 0; y < height; y++) if (r[y] && r[y].length >= 192) { r[y] = cpu[y]; wd[y] = cpu.widths[y] }
+          }
+          out.push(r)
+        }
+        w.resolve(out)
+      }
+      buf = buf.subarray(need)
+    }
+  })
+  const head = Buffer.alloc(52)
+  head.write('S2CL', 0, 'latin1')
+  ;[1, width, height, o.rowFrom, o.rowTo, o.step, o.minPeak, o.minContrast, o.reach, o.maxWidth].forEach((v, i) => head.writeUInt32LE(v, 4 + 4 * i))
+  head.writeDoubleLE(o.level, 44)
+  child.stdin.write(head)
+  return {
+    centres(pictures) {
+      if (gone) return Promise.reject(gone)
+      for (const p of pictures) if (p.length < width * height) return Promise.reject(fail('A picture smaller than the frame.', 'card-failed'))
+      return new Promise((resolve, reject) => {
+        waiting.push({ pictures, resolve, reject })
+        const h = Buffer.alloc(8)
+        h.writeUInt32LE(1, 0)
+        h.writeUInt32LE(pictures.length, 4)
+        child.stdin.write(h)
+        for (const p of pictures) child.stdin.write(p.length === width * height ? p : p.subarray(0, width * height))
+      })
+    },
+    async close() {
+      if (!gone) {
+        const end = Buffer.alloc(4)
+        end.writeUInt32LE(2, 0)
+        child.stdin.end(end)
+      }
+      await exited
+    },
+  }
 }

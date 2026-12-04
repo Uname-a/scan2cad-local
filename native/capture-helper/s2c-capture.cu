@@ -4,8 +4,10 @@
 // the same sums cell by cell, which the service holds to its own (the
 // processor's) in server/test/compute.test.js.
 //
-//   s2c-capture info    one line of JSON: the card, its memory, the CUDA versions
-//   s2c-capture fuse    frames in on stdin, the cells' sums out on stdout
+//   s2c-capture info      one line of JSON: the card, its memory, the CUDA versions
+//   s2c-capture fuse      frames in on stdin, the cells' sums out on stdout
+//   s2c-capture centres   camera pictures in on stdin, the laser lines' centres row by row out on stdout (Y106,
+//                         Y54): server/src/capture/centres.js's lineCentres, held to it in test/compute.test.js
 //
 // The fuse stream (little-endian):
 //   in:  "S2CF" u32 version=1 f64 spacing u32 maxCells
@@ -15,6 +17,14 @@
 //   out: "S2CR" u32 status (0 done, 1 too many cells, 2 card error) u32 count
 //        then, cell by cell in the order of their keys (x, then y, then z), i32 key[3·count] f64 w[count] f64 sum[3·count] f64 q[6·count] f64 v[3·count] u32 frames[count]
 //   A status other than 0 is said in plain words on stderr too.
+//
+// The centres stream (little-endian):
+//   in:  "S2CL" u32 version=1 u32 width u32 height u32 rowFrom u32 rowTo u32 step u32 minPeak u32 minContrast
+//        u32 reach u32 maxWidth f64 level
+//        then per frame: u32 1, u32 pictures, then pictures × width × height bytes, row by row; then u32 2 (the end)
+//   out, per frame: "S2CC" u32 status (0 done, 2 card error, 3 a row with more ridges than the helper keeps) u32 n,
+//        then u16 count[pictures × height] (0xFFFF for a row not looked at), f64 x[n], u8 width[n]: the centres of
+//        each picture's rows in turn, left to right
 //
 // Built by scripts/build-capture-helper.mjs with -fmad=false, so each point is
 // placed and binned with the same arithmetic as the processor's (no fused
@@ -326,6 +336,153 @@ static int fuse() {
   return 0;
 }
 
+// ------------------------------------------------------------------ laser line centres (centres.js's twin)
+
+static const int MAXC = 192; // ridges kept a row; more is said (status 3) and the service finds them itself
+static const int RISE = 3;   // as centres.js
+
+struct CentreOpts {
+  int width, height, rowFrom, rowTo, step, minPeak, minContrast, reach, maxWidth;
+  double level;
+};
+
+__global__ void rowCentres(const unsigned char* pix, int pictures, CentreOpts o, double* xs, unsigned char* ws, unsigned short* counts, unsigned* over) {
+  const int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= pictures * o.height) return;
+  const int y = idx % o.height;
+  if (y < o.rowFrom || y >= o.rowTo || (y - o.rowFrom) % o.step) {
+    counts[idx] = 0xFFFF;
+    return;
+  }
+  const unsigned char* p = pix + (size_t)(idx / o.height) * o.width * o.height + (size_t)y * o.width;
+  double* rx = xs + (size_t)idx * MAXC;
+  unsigned char* rw = ws + (size_t)idx * MAXC;
+  const int W = o.width;
+  int n = 0;
+  for (int x = o.reach; x < W - o.reach; x++) {
+    const int v = p[x];
+    if (v < o.minPeak || v < p[x - 1] || v <= p[x + 1]) continue;
+    int lo = 255;
+    for (int d = -o.reach; d <= o.reach; d++) lo = min(lo, (int)p[x + d]);
+    if (v - lo < o.minContrast) continue;
+    const double floorV = lo + (v - lo) * o.level;
+    int a = x, b = x;
+    while (a > 0 && x - a < o.maxWidth && p[a - 1] > floorV && p[a - 1] <= p[a] + RISE) a--;
+    while (b < W - 1 && b - a < o.maxWidth && p[b + 1] > floorV && p[b + 1] <= p[b] + RISE) b++;
+    if (b - a >= o.maxWidth || a == 0 || b == W - 1) {
+      while (b < W - 1 && p[b + 1] > floorV) b++;
+      x = b;
+      continue;
+    }
+    double s = 0, sx = 0;
+    for (int i = a; i <= b; i++) {
+      const double w = p[i] - floorV;
+      s += w;
+      sx += w * i;
+    }
+    if (n < MAXC) {
+      rx[n] = s > 0 ? sx / s : (double)x;
+      rw[n] = (unsigned char)(b - a + 1);
+    }
+    n++;
+    x = b;
+  }
+  if (n > MAXC) {
+    atomicAdd(over, 1u);
+    n = MAXC;
+  }
+  counts[idx] = (unsigned short)n;
+}
+
+__global__ void packCentres(int rows, const unsigned short* counts, const unsigned* at, const double* xs, const unsigned char* ws, double* outX, unsigned char* outW) {
+  const int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= rows || counts[idx] == 0xFFFF) return;
+  for (int i = 0; i < counts[idx]; i++) {
+    outX[at[idx] + i] = xs[(size_t)idx * MAXC + i];
+    outW[at[idx] + i] = ws[(size_t)idx * MAXC + i];
+  }
+}
+
+static int centresAnswer(unsigned status, const char* why) {
+  if (why) fprintf(stderr, "%s\n", why);
+  const unsigned zero = 0;
+  writeAll("S2CC", 4);
+  writeAll(&status, 4);
+  writeAll(&zero, 4);
+  fflush(stdout);
+  return status == 0 ? 0 : 10 + (int)status;
+}
+
+static int centres() {
+  char magic[4];
+  unsigned version = 0, u[9];
+  double level = 0;
+  if (!readAll(magic, 4) || memcmp(magic, "S2CL", 4) || !readAll(&version, 4) || version != 1 || !readAll(u, 36) || !readAll(&level, 8))
+    return centresAnswer(2, "The centres stream did not begin as this helper knows it.");
+  CentreOpts o = {(int)u[0], (int)u[1], (int)u[2], (int)u[3], (int)u[4], (int)u[5], (int)u[6], (int)u[7], (int)u[8], level};
+  if (o.width < 16 || o.height < 1 || o.width > 16384 || o.height > 16384 || o.step < 1 || o.reach < 1 || o.maxWidth < 1 || o.maxWidth > 250)
+    return centresAnswer(2, "The centres stream asks for a picture this helper does not take.");
+  int cards = 0;
+  if (cudaGetDeviceCount(&cards) != cudaSuccess || cards == 0) return centresAnswer(2, "No NVIDIA card could be used.");
+  const size_t picBytes = (size_t)o.width * o.height;
+  unsigned char *hPix = nullptr, *dPix = nullptr, *dW = nullptr, *dOutW = nullptr;
+  double *dX = nullptr, *dOutX = nullptr;
+  unsigned short* dCounts = nullptr;
+  unsigned *dAt = nullptr, *dOver = nullptr;
+  int room = 0; // pictures the buffers hold
+  std::vector<unsigned short> counts;
+  std::vector<unsigned> at;
+  std::vector<double> xs;
+  std::vector<unsigned char> ws;
+  for (;;) {
+    unsigned tag = 0, pictures = 0;
+    if (!readAll(&tag, 4)) return centresAnswer(2, "The centres stream ended before its end.");
+    if (tag == 2) break;
+    if (tag != 1 || !readAll(&pictures, 4) || pictures < 1 || pictures > 4) return centresAnswer(2, "The centres stream holds something this helper does not know.");
+    const int k = (int)pictures, rows = k * o.height;
+    if (k > room) {
+      cudaFreeHost(hPix); cudaFree(dPix); cudaFree(dX); cudaFree(dW); cudaFree(dCounts); cudaFree(dAt); cudaFree(dOver); cudaFree(dOutX); cudaFree(dOutW);
+      room = k;
+      if (cudaMallocHost(&hPix, picBytes * k) != cudaSuccess || cudaMalloc(&dPix, picBytes * k) != cudaSuccess ||
+          cudaMalloc(&dX, (size_t)rows * MAXC * 8) != cudaSuccess || cudaMalloc(&dW, (size_t)rows * MAXC) != cudaSuccess ||
+          cudaMalloc(&dCounts, (size_t)rows * 2) != cudaSuccess || cudaMalloc(&dAt, (size_t)rows * 4) != cudaSuccess ||
+          cudaMalloc(&dOver, 4) != cudaSuccess || cudaMalloc(&dOutX, (size_t)rows * MAXC * 8) != cudaSuccess ||
+          cudaMalloc(&dOutW, (size_t)rows * MAXC) != cudaSuccess)
+        return centresAnswer(2, "The card's memory could not hold a frame.");
+    }
+    if (!readAll(hPix, picBytes * k)) return centresAnswer(2, "A frame was cut short.");
+    if (cudaMemcpy(dPix, hPix, picBytes * k, cudaMemcpyHostToDevice) != cudaSuccess || cudaMemset(dOver, 0, 4) != cudaSuccess)
+      return centresAnswer(2, "A frame could not be sent to the card.");
+    rowCentres<<<(rows + 127) / 128, 128>>>(dPix, k, o, dX, dW, dCounts, dOver);
+    counts.resize(rows);
+    unsigned over = 0;
+    if (cudaGetLastError() != cudaSuccess || cudaMemcpy(counts.data(), dCounts, (size_t)rows * 2, cudaMemcpyDeviceToHost) != cudaSuccess ||
+        cudaMemcpy(&over, dOver, 4, cudaMemcpyDeviceToHost) != cudaSuccess)
+      return centresAnswer(2, "The card failed while finding the lines.");
+    unsigned status = over ? 3 : 0, n = 0;
+    at.resize(rows);
+    for (int i = 0; i < rows; i++) {
+      at[i] = n;
+      if (counts[i] != 0xFFFF) n += counts[i];
+    }
+    xs.resize(n);
+    ws.resize(n);
+    if (n) {
+      if (cudaMemcpy(dAt, at.data(), (size_t)rows * 4, cudaMemcpyHostToDevice) != cudaSuccess) return centresAnswer(2, "The card failed.");
+      packCentres<<<(rows + 127) / 128, 128>>>(rows, dCounts, dAt, dX, dW, dOutX, dOutW);
+      if (cudaGetLastError() != cudaSuccess || cudaMemcpy(xs.data(), dOutX, (size_t)n * 8, cudaMemcpyDeviceToHost) != cudaSuccess ||
+          cudaMemcpy(ws.data(), dOutW, n, cudaMemcpyDeviceToHost) != cudaSuccess)
+        return centresAnswer(2, "The centres could not be brought back from the card.");
+    }
+    if (over) fprintf(stderr, "%u rows held more than %d ridges.\n", over, MAXC);
+    if (!writeAll("S2CC", 4) || !writeAll(&status, 4) || !writeAll(&n, 4) || !writeAll(counts.data(), (size_t)rows * 2) ||
+        (n && (!writeAll(xs.data(), (size_t)n * 8) || !writeAll(ws.data(), n))))
+      return 12;
+    fflush(stdout);
+  }
+  return 0;
+}
+
 int main(int argc, char** argv) {
 #ifdef _WIN32
   _setmode(_fileno(stdin), _O_BINARY);
@@ -333,6 +490,7 @@ int main(int argc, char** argv) {
 #endif
   if (argc >= 2 && !strcmp(argv[1], "info")) return info();
   if (argc >= 2 && !strcmp(argv[1], "fuse")) return fuse();
-  fprintf(stderr, "usage: s2c-capture info | fuse\n");
+  if (argc >= 2 && !strcmp(argv[1], "centres")) return centres();
+  fprintf(stderr, "usage: s2c-capture info | fuse | centres\n");
   return 2;
 }

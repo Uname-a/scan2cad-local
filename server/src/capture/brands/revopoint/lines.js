@@ -90,16 +90,17 @@ export function laserPictures(frame, width = 1600, height = 1200) {
  * - minRun: the fewest centres of a run that must fit its line (8: a shorter run, as where a step hides a line from
  *   the right camera, can fit a wrong line throughout);
  * - jump: the most a point's depth may change from one centre of a run to the next, in mm (2);
- * - centres: options for lineCentres (a header row or two is skipped by default).
+ * - centres: options for lineCentres (a header row or two is skipped by default);
+ * - found: the two pictures' centres when already found (on the graphics card, compute.js cardCentres), as
+ *   lineCentres gives them, with the same options.
  * Returns { points: Float32Array (x y z …), lines: Int16Array (which line of the section each came from),
  * counts: { left (centres in the left picture), placed, none (no partner, or a run too few of whose centres fit a
  * line), several (a run that fits two lines alike) } }.
  */
-export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5, search = 4, shift = null, single = 'stereo', link = 2, gap = 3, minRun = 8, jump = 2, centres = {} } = {}) {
+export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5, search = 4, shift = null, single = 'stereo', link = 2, gap = 3, minRun = 8, jump = 2, centres = {}, found = null } = {}) {
   const { left, right, width, height, family } = pictures
   const opts = { rowFrom: 2, ...centres }
-  const L = lineCentres(left, width, height, opts)
-  const R = lineCentres(right, width, height, opts)
+  const [L, R] = found ?? [lineCentres(left, width, height, opts), lineCentres(right, width, height, opts)]
   const pair = cal.pair
   const out = [], which = []
   const counts = { left: 0, placed: 0, none: 0, several: 0 }

@@ -584,9 +584,36 @@ still open (handheld against turntable, perhaps).
   before each mode is set up and to 1 at start, and 111 is a signed value
   (−10, −11; read back as 11, 2, −13), so 102 is perhaps the stream and
   111 an exposure step.
-- Byte 18 in each mode on our own stream: the scanner keeps the last mode
-  after Revo Scan closes (above), so each mode can be set in Revo Scan, Revo
-  Scan closed, and the frame headers read here with nothing sent.
+- Byte 18 in each mode on our own stream: done the same evening, below.
+
+**Byte 18, mode by mode (3 December 2026, 18:15–18:22).**
+
+- *How it was read:* you set each mode in Revo Scan, started its preview,
+  and closed it. The scanner keeps the last mode, so a script here then
+  streamed the depth camera for 20 seconds (YUY2 1600×1200), sent nothing,
+  and kept only the first 32 bytes of each frame.
+
+| Mode set in Revo Scan | Frames | A second | Byte 18 |
+| --- | --- | --- | --- |
+| Cross | 1,728 | 89 | 0 and 1 in turn (841 and 887; a few frames dropped) |
+| Parallel | 1,729 | 89 | 4 in every frame |
+| Single line | 1,725 | 89 | 2 in every frame |
+| Full-field, markers | 245 | 29 | 0 and 1 in turn: see below |
+| Turntable full-field (left by the cold-start session) | 1 | — | 1 |
+
+- *The laser modes:* byte 18 is exactly the "direction" value of
+  CloudClean's notes, with 0 and 1 for the two cross families, 2 single
+  line and 4 parallel. **Confirmed on our scanner.** So route 3 knows each
+  frame's line family, and with it which group of `metroExtra.bin` to match
+  against, from the frame itself.
+- *Full-field cannot be read this way.* Revo Scan sets it at 800×600 a
+  camera (`0x702`). Opening the camera at 1600×1200 changes the picture
+  type: the first frame took 11.6 seconds, and the scanner then streamed its
+  plain start-up cross at 29 a second, as in Y4. Its value of byte 18
+  (perhaps 15, the fill-light frame of `0xb10`) waits for route 3, which
+  streams in the type that full-field sets.
+- *Turntable full-field* gave a single frame in 12 seconds. In that mode
+  the scanner most likely takes a picture only when triggered (`0x481`).
 
 **Never to be sent from here**, whatever else is agreed:
 `mount -o remount,rw /` (Revo Scan makes the scanner's own system writable

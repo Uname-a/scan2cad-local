@@ -700,6 +700,12 @@ a last one.
     - Not seen: HDR, the blue calibration and the fan.
     - Never to be sent: the remount of the scanner's system as writable that
       Revo Scan does.
+  - **Byte 18 confirmed (3 December, 18:20).** Each mode was set in Revo
+    Scan, Revo Scan closed, and our own stream read with nothing sent. In
+    cross the value alternates 0 and 1; parallel gives 4 and single line 2.
+    So each frame names its own line family (Y29). Full-field could not be
+    read at 1600×1200: opening it there puts the scanner back to its plain
+    cross.
 - **Y100 · The turntable seen · Engineer · S · P1.** With the table switched
   on and nothing sent to it: the name it announces over Bluetooth and the
   services it lists (what any Bluetooth scanning app shows), which of its two

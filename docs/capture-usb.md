@@ -615,6 +615,23 @@ still open (handheld against turntable, perhaps).
 - *Turntable full-field* gave a single frame in 12 seconds. In that mode
   the scanner most likely takes a picture only when triggered (`0x481`).
 
+**Full-field in the 800×600 types (18:26–18:30)**, the same way: full-field
+with markers set in Revo Scan, then the stream read here with nothing sent.
+
+| Type opened | First frame after | Then |
+| --- | --- | --- |
+| YUY2 800×600 | 11.6 s | the plain start-up cross at 29 a second, byte 18 alternating 0 and 1 |
+| Y16 800×600 | 11.6 s | 4.9 a second, byte 18 at 0 and the header empty but for the clock: the evenly lit mode Y4 saw in the Y16 types |
+
+In each laser mode the type Revo Scan had set opened at once (0.5 s) and
+kept its mode. Any other type takes about 12 seconds and **puts the scanner
+back to its start-up state**. So full-field's type is not one of these
+two. Revo Scan's choice goes as a UVC commit (`SET_CUR` on the depth
+stream), which `capture-usb-pcap-read.mjs` without `--hid` names with its
+format and frame numbers. A short USBPcap recording of Revo Scan entering
+full-field would show it. Until then, full-field's byte 18 and picture
+format stay open.
+
 **Never to be sent from here**, whatever else is agreed:
 `mount -o remount,rw /` (Revo Scan makes the scanner's own system writable
 when its settings page opens), `mkdir`, file writes, `sync`, and anything

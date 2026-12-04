@@ -705,7 +705,9 @@ a last one.
     cross the value alternates 0 and 1; parallel gives 4 and single line 2.
     So each frame names its own line family (Y29). Full-field could not be
     read at 1600×1200: opening it there puts the scanner back to its plain
-    cross.
+    cross. Nor at YUY2 or Y16 800×600 (18:30): any type but the one Revo
+    Scan set resets the scanner to its start-up state. Full-field's type is
+    to be read from Revo Scan's UVC commit in a short USBPcap recording.
 - **Y100 · The turntable seen · Engineer · S · P1.** With the table switched
   on and nothing sent to it: the name it announces over Bluetooth and the
   services it lists (what any Bluetooth scanning app shows), which of its two

@@ -68,12 +68,13 @@ function surfaceJudge(scan, reader) {
   const grids = new Map()
   const gridFor = (at) => {
     if (grids.has(at)) return grids.get(at)
+    grids.clear() // one at a time: a grid holds some 600 frames' points
     const grid = new Map()
     for (let j = Math.max(0, at - 300); j < Math.min(scan.length, at + 300); j++) {
       if (Math.abs(j - at) < 3) continue
       const P = reader.frame(scan[j].id)?.points
       if (!P) continue
-      const step = 3 * Math.max(1, Math.floor(P.length / 3 / 20000))
+      const step = 3 * Math.max(1, Math.floor(P.length / 3 / 4000))
       for (let k = 0; k < P.length; k += step) {
         const w = apply(scan[j].truth, [P[k], P[k + 1], P[k + 2]])
         const key = w.map((x) => Math.floor(x)).join(',')

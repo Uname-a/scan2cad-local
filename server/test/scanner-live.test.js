@@ -111,7 +111,7 @@ test('the counts: frames, the rate, frames dropped by the scanner\'s clock, and 
   assert.deepEqual([s.frames, s.dropped], [5, 2])
   assert.deepEqual(s.lines, { cross: 2, parallel: 2, single: 1 })
   assert.equal(s.rate, 62.5, '4 gaps over 64 ms')
-  assert.equal(s.scannerRate, 100, 'by the step its clock takes most often')
+  assert.equal(s.scannerRate, 88.2, 'the steps near the commonest, 10, 10 and 14: 11.3 ms')
   assert.equal(s.seconds, 0.1)
   // The clock wrapping round counts as a step, not a long gap.
   const w = makeTally(10)
@@ -128,7 +128,17 @@ test('the counts: frames, the rate, frames dropped by the scanner\'s clock, and 
   const slow = makeTally(11.24)
   for (let i = 0; i < 30; i++) slow.add({ clock: 5000 + Math.round(i * 33.7), lines: 'cross' }, i * 33700)
   slow.add({ clock: 5000 + Math.round(31 * 33.7), lines: 'cross' }, 31 * 33700)
-  assert.deepEqual([slow.state().dropped, slow.state().scannerRate, slow.period()], [1, 29.4, 34])
+  assert.deepEqual([slow.state().dropped, slow.state().scannerRate, Math.round(slow.period() * 10) / 10], [1, 29.7, 33.7])
+  // Parallel lines as Revo Scan sets them: a clock in whole ms stepping 9, 9, 10 (107 frames a second), with every
+  // fourth frame lost on the way, a step of 18 or 19.
+  const fast = makeTally(11.24)
+  let clock = 0
+  for (let i = 0; i < 300; i++) {
+    clock += i % 4 === 3 ? (i % 3 === 2 ? 19 : 18) : i % 3 === 2 ? 10 : 9
+    fast.add({ clock, lines: 'parallel' }, i * 11200)
+  }
+  const f = fast.state()
+  assert.deepEqual([f.scannerRate, f.dropped], [107.1, 75])
 })
 
 test('the stream: the reader\'s lines read, buttons told, the preview kept, a recording made, the end told', async () => {

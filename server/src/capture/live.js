@@ -62,16 +62,27 @@ export function readerArgs(camera, mode) {
 /**
  * The stream's counts, frame by frame: tally(head, us) with what the brand made of a frame's first bytes (headOf) and
  * the computer's time of it (µs). The scanner's own time between frames is the step its clock takes most often (it
- * differs by how the scanner was left: 34 ms in its start-up state, 11 ms as Revo Scan sets it, 3 December), and
+ * differs by how the scanner was left: 34 ms in its start-up state, 9.3 ms in parallel lines as Revo Scan sets them,
+ * 3 December), and
  * periodMs, the mode's usual one, only until a step has been seen. Frames dropped are the steps over half again that
  * time, each counted as the frames that would have filled it.
  */
 export function makeTally(periodMs) {
   const t = { frames: 0, lines: {}, firstUs: null, lastUs: null, clock: null, recent: [], steps: new Map() }
+  // The commonest step, then the mean of the steps near it: a clock in whole ms steps 9, 9, 10 for 9.33 ms.
   const period = () => {
     let best = null
     for (const [step, n] of t.steps) if (!best || n > best[1] || (n === best[1] && step < best[0])) best = [step, n]
-    return best ? best[0] : periodMs
+    if (!best) return periodMs
+    let sum = 0
+    let count = 0
+    for (const [step, n] of t.steps) {
+      if (step >= best[0] - 1 && step <= 1.5 * best[0] + 1) {
+        sum += step * n
+        count += n
+      }
+    }
+    return sum / count
   }
   return {
     period,

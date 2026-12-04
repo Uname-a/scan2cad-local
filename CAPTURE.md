@@ -1448,8 +1448,17 @@ So route 3 can be built in two steps. The first sends nothing at all.
     - *Revo Scan would not start from your shortcut* that evening, and no
       crash was logged. Started from its program file (as "Scan with Revo
       Scan" does), it opened at once.
-    - *Not yet:* the parallel and single lines, which need the scanner set
-      to them first (by Revo Scan for now, or by Y110).
+    - *Parallel lines, the same evening:* set by you in Revo Scan's
+      preview, then Revo Scan closed. The scanner **kept them** (every frame
+      parallel, opened at once). It makes a frame every 9.33 ms (its clock
+      steps 9, 9, 10: 107 a second), and about 89 a second reach the
+      computer (342 MB a second). The steps of 18 and 19 ms are frames lost
+      on the way, about one in five. The likely cause is the USB link's
+      limit: the same 89 was seen under Revo Scan. Whether Revo Scan gets
+      more is not known yet. The scanner's rate is now the mean of the steps
+      near the commonest one.
+    - *Not yet:* the single line, which needs the scanner set to it first
+      (by Revo Scan for now, or by Y110).
   - **Built, 3 December.** The
     camera reader is its own program, `native/camera-reader/s2c-camera.cpp`
     (built by `scripts/build-camera-reader.mjs`, shipped in

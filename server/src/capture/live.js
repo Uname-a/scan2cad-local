@@ -61,12 +61,20 @@ export function readerArgs(camera, mode) {
 
 /**
  * The stream's counts, frame by frame: tally(head, us) with what the brand made of a frame's first bytes (headOf) and
- * the computer's time of it (µs). Frames dropped are the gaps in the scanner's own clock, each over half again the
- * usual time between frames counted as the frames that would have filled it.
+ * the computer's time of it (µs). The scanner's own time between frames is the step its clock takes most often (it
+ * differs by how the scanner was left: 34 ms in its start-up state, 11 ms as Revo Scan sets it, 3 December), and
+ * periodMs, the mode's usual one, only until a step has been seen. Frames dropped are the steps over half again that
+ * time, each counted as the frames that would have filled it.
  */
 export function makeTally(periodMs) {
-  const t = { frames: 0, dropped: 0, lines: {}, firstUs: null, lastUs: null, clock: null, recent: [] }
+  const t = { frames: 0, lines: {}, firstUs: null, lastUs: null, clock: null, recent: [], steps: new Map() }
+  const period = () => {
+    let best = null
+    for (const [step, n] of t.steps) if (!best || n > best[1] || (n === best[1] && step < best[0])) best = [step, n]
+    return best ? best[0] : periodMs
+  }
   return {
+    period,
     add(h, us) {
       t.frames++
       t.firstUs ??= us
@@ -75,19 +83,27 @@ export function makeTally(periodMs) {
       while (t.recent.length && t.recent[0] < us - 1000000) t.recent.shift()
       if (h?.lines) t.lines[h.lines] = (t.lines[h.lines] ?? 0) + 1
       if (h && t.clock !== null) {
-        const gap = (h.clock - t.clock) >>> 0
-        if (gap > 1.5 * periodMs && gap < 60000) t.dropped += Math.max(0, Math.round(gap / periodMs) - 1)
+        const step = (h.clock - t.clock) >>> 0
+        if (step > 0 && step < 60000) t.steps.set(step, (t.steps.get(step) ?? 0) + 1)
       }
       if (h) t.clock = h.clock
     },
-    state: () => ({
-      frames: t.frames,
-      dropped: t.dropped,
-      // Over the last second, by the computer's clock.
-      rate: t.recent.length > 1 ? Math.round(((t.recent.length - 1) * 1e7) / (t.recent.at(-1) - t.recent[0])) / 10 : 0,
-      seconds: t.firstUs !== null ? Math.round((t.lastUs - t.firstUs) / 1e5) / 10 : 0,
-      lines: { ...t.lines },
-    }),
+    state() {
+      const p = period()
+      let dropped = 0
+      // Clocks in whole ms: a step one off the usual is the same spacing.
+      for (const [step, n] of t.steps) if (step > 1.5 * p + 1) dropped += n * Math.max(0, Math.round(step / p) - 1)
+      return {
+        frames: t.frames,
+        dropped,
+        // Over the last second, by the computer's clock.
+        rate: t.recent.length > 1 ? Math.round(((t.recent.length - 1) * 1e7) / (t.recent.at(-1) - t.recent[0])) / 10 : 0,
+        // As the scanner sends them, by its own clock.
+        scannerRate: t.steps.size ? Math.round(10000 / p) / 10 : null,
+        seconds: t.firstUs !== null ? Math.round((t.lastUs - t.firstUs) / 1e5) / 10 : 0,
+        lines: { ...t.lines },
+      }
+    },
   }
 }
 
@@ -188,7 +204,8 @@ export function openLive({ camera, mode, reader = readerPath(), onButton = () =>
       if (s.phase !== 'streaming') return Promise.reject(Object.assign(new Error('The stream is not running yet.'), { status: 409 }))
       if (record) return Promise.reject(Object.assign(new Error('A recording is already being made.'), { status: 409 }))
       const secs = Math.min(MAX_RECORD_S, Math.max(0.1, Number(seconds) || 1))
-      const frames = Math.max(1, Math.round((secs * 1000) / m.periodMs))
+      // By the scanner's own time between frames, as it was left.
+      const frames = Math.max(1, Math.round((secs * 1000) / tally.period()))
       return new Promise((resolve, reject) => {
         record = { resolve, reject }
         child.stdin.write(`record ${frames} ${file}\n`)

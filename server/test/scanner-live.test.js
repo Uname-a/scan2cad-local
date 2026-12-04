@@ -111,6 +111,7 @@ test('the counts: frames, the rate, frames dropped by the scanner\'s clock, and 
   assert.deepEqual([s.frames, s.dropped], [5, 2])
   assert.deepEqual(s.lines, { cross: 2, parallel: 2, single: 1 })
   assert.equal(s.rate, 62.5, '4 gaps over 64 ms')
+  assert.equal(s.scannerRate, 100, 'by the step its clock takes most often')
   assert.equal(s.seconds, 0.1)
   // The clock wrapping round counts as a step, not a long gap.
   const w = makeTally(10)
@@ -121,6 +122,13 @@ test('the counts: frames, the rate, frames dropped by the scanner\'s clock, and 
   w.add(null, 20000)
   assert.equal(w.state().frames, 3)
   assert.equal(makeTally(10).state().rate, 0)
+  assert.equal(makeTally(10).state().scannerRate, null)
+  // The scanner left in its start-up state sends a frame each 33 or 34 ms (3 December): none missed, whatever the
+  // mode's usual time says.
+  const slow = makeTally(11.24)
+  for (let i = 0; i < 30; i++) slow.add({ clock: 5000 + Math.round(i * 33.7), lines: 'cross' }, i * 33700)
+  slow.add({ clock: 5000 + Math.round(31 * 33.7), lines: 'cross' }, 31 * 33700)
+  assert.deepEqual([slow.state().dropped, slow.state().scannerRate, slow.period()], [1, 29.4, 34])
 })
 
 test('the stream: the reader\'s lines read, buttons told, the preview kept, a recording made, the end told', async () => {
@@ -164,12 +172,13 @@ test('the stream: the reader\'s lines read, buttons told, the preview kept, a re
   assert.equal(live.state().recording, true)
   await assert.rejects(live.record(1, 'b.raw'), (e) => e.status === 409 && /already/.test(e.message))
   await settle()
-  assert.match(child.told, /^record 89 C:\\rec\\a\.raw\n$/)
+  // By the scanner's own clock, 11 ms a frame here: a second is 91 frames.
+  assert.match(child.told, /^record 91 C:\\rec\\a\.raw\n$/)
   child.say('rec 89 0 341760000')
   assert.deepEqual(await rec, { frames: 89, skipped: 0, bytes: 341760000 })
   const long = live.record(60, 'c.raw')
   await settle()
-  assert.match(child.told, new RegExp(`record ${Math.round((MAX_RECORD_S * 1000) / MODES.laser.periodMs)} c\\.raw\\n$`))
+  assert.match(child.told, new RegExp(`record ${Math.round((MAX_RECORD_S * 1000) / 11)} c\\.raw\\n$`))
   // Nothing written: refused.
   child.say('rec 0 0 0')
   await assert.rejects(long, /could not be written/)

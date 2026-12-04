@@ -202,7 +202,9 @@ export function openLive({ camera, mode, reader = readerPath(), onButton = () =>
   guard?.unref?.()
 
   function state() {
-    return { ...s, ...tally.state(), recording: Boolean(record) }
+    // Frames this side let go unsaid leave gaps in the scanner's clock too: they are not the scanner's misses.
+    const t = tally.state()
+    return { ...s, ...t, dropped: Math.max(0, t.dropped - s.unsaid), recording: Boolean(record) }
   }
   function stop() {
     try {

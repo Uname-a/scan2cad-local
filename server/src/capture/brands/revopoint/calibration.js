@@ -19,12 +19,12 @@ const WIDTH = 1600
 const HEIGHT = 1200
 const SECTION_HEAD = 10
 const LINE_HEAD = 34 // the serial (17 bytes), a 0, the calibration time as 14 digits, the file's version, the section count
-// 7 is the factory's (one curve a line, others' notes); 8 is ours, after calibrating (five bands a line); 9 is said to
-// follow 8's form. Anything else is said, not guessed.
-const VERSIONS = [8, 9]
-// Which frame family (byte 18 of a camera frame, camera.js LINES) each section's lines are for.
-const FAMILY_OF_SECTION = [0, 1, 4, 2]
-const NAME_OF_SECTION = ['cross', 'cross', 'parallel', 'single']
+// 7 is the factory's (one curve a line, others' notes); 8 is ours, after calibrating (five bands a line). 9 is said to
+// follow 8's form but none has been read: like anything else, it is said, not guessed.
+const VERSIONS = [8]
+// A section's kind (byte 4 of its head): its lines, and the doubles a record has. Which frame family (byte 18 of a
+// camera frame, camera.js LINES) it serves follows: the cross's two sections are families 0 and 1 in their order.
+const KINDS = { 1: { lines: 'cross', doubles: 48 }, 2: { lines: 'parallel', doubles: 48, family: 4 }, 3: { lines: 'single', doubles: 14, family: 2 } }
 
 const fail = (msg) => Object.assign(new Error(msg), { code: 'calibration-unreadable' })
 
@@ -94,7 +94,7 @@ function readLines(dir) {
     throw fail("This Revo Scan project has no metroExtra.bin in its param folder, so the laser lines' calibration cannot be read.")
   }
   if (b.length < LINE_HEAD) throw fail("param/metroExtra.bin is too short to be the laser lines' calibration.")
-  if (!VERSIONS.includes(b[32])) throw fail(`param/metroExtra.bin is version ${b[32]} of the laser lines' calibration, which this app has not seen (it reads 8 and 9).`)
+  if (!VERSIONS.includes(b[32])) throw fail(`param/metroExtra.bin is version ${b[32]} of the laser lines' calibration, which this app has not seen (it reads 8).`)
   const stamp = b.toString('latin1', 18, 32)
   if (!/^\d{14}$/.test(stamp)) throw fail('param/metroExtra.bin carries no calibration time this app can read.')
   const calibratedAt = `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}T${stamp.slice(8, 10)}:${stamp.slice(10, 12)}:${stamp.slice(12, 14)}`
@@ -104,7 +104,7 @@ function readLines(dir) {
   for (let s = 0; s < count; s++) {
     if (o + SECTION_HEAD > b.length || b[o] !== SECTION_HEAD || b[o + 1] !== 0) throw fail(`param/metroExtra.bin: section ${s} does not begin where it should.`)
     const bytes = b.readUInt16LE(o + 2), kind = b[o + 4], lines = b[o + 5], doubles = b[o + 6], number = b[o + 7], dirs = b[o + 8]
-    if (number !== s || dirs !== 2 || ![48, 14].includes(doubles) || bytes !== lines * dirs * doubles * 8 || o + SECTION_HEAD + bytes > b.length) {
+    if (number !== s || dirs !== 2 || KINDS[kind]?.doubles !== doubles || bytes !== lines * dirs * doubles * 8 || o + SECTION_HEAD + bytes > b.length) {
       throw fail(`param/metroExtra.bin: section ${s} is laid out in a way this app has not seen.`)
     }
     const at = o + SECTION_HEAD
@@ -118,11 +118,13 @@ function readLines(dir) {
       const nums = r.sheet ?? r.bands.flatMap((band) => [band.lo, band.hi, ...band.c])
       if (!nums.every(Number.isFinite)) throw fail(`param/metroExtra.bin: section ${s} holds numbers that are not.`)
     }
+    const crossBefore = sections.filter((x) => x.kind === 1).length
+    if (kind === 1 && crossBefore > 1) throw fail('param/metroExtra.bin holds more than two cross sections, which this app has not seen.')
     sections.push({
       number: s,
       kind,
-      lines: NAME_OF_SECTION[s] ?? null,
-      family: FAMILY_OF_SECTION[s] ?? null,
+      lines: KINDS[kind].lines,
+      family: kind === 1 ? crossBefore : KINDS[kind].family,
       forward: all.slice(0, lines),
       backward: all.slice(lines),
     })

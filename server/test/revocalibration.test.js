@@ -9,7 +9,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readCalibration, sectionFor, toStraight, toRaw, partnerOf, pointOfPair, pointOnSheet } from '../src/capture/brands/revopoint/calibration.js'
 import { removeMade } from './revoproject.js'
-import { F, CY, CXL, B, CXR, LENS_L, LENS_R, SERIAL, PLANES, SHEET, sheetX, metroExtra, makeParam } from './revorig.js'
+import { F, CY, CXL, B, CXR, LENS_L, LENS_R, SERIAL, PLANES, PARALLEL, SHEET, sheetX, metroExtra, makeParam, lineSection } from './revorig.js'
 
 after(removeMade)
 
@@ -30,6 +30,10 @@ test('the calibration is read whole: the pair, both lenses, every section, the s
   assert.ok(Math.abs(cal.single.right[5] - (SHEET[5] - B)) < 1e-9)
   assert.equal(sectionFor(cal, 4), cal.sections[2])
   assert.equal(sectionFor(cal, 2), null, 'the single line has a sheet, not partners')
+  // The family comes from each section's own kind, not its place: parallel first still serves family 4.
+  const reordered = readCalibration(makeParam({ extra: metroExtra({ sections: [lineSection(0, 2, PARALLEL), lineSection(1, 1, PLANES), lineSection(2, 1, PLANES)] }) }))
+  assert.deepEqual(reordered.sections.map((s) => [s.lines, s.family]), [['parallel', 4], ['cross', 0], ['cross', 1]])
+  assert.equal(reordered.single, null)
   assert.ok(!JSON.stringify(cal).includes(SERIAL) && !JSON.stringify(cal).includes('MADEUP'), 'the serial never comes out')
 })
 
@@ -96,6 +100,12 @@ test('what is not the layout is refused in words, not guessed at', () => {
   const factory = metroExtra()
   factory[32] = 7
   refused({ extra: factory }, /version 7 .* not seen/)
+  const nine = metroExtra()
+  nine[32] = 9
+  refused({ extra: nine }, /version 9 .* not seen/)
+  const swapped = metroExtra()
+  swapped[34 + 4] = 3 // a cross section that calls itself the single line
+  refused({ extra: swapped }, /section 0 is laid out/)
   const nan = metroExtra()
   nan.writeDoubleLE(NaN, 34 + 10 + 16)
   refused({ extra: nan }, /numbers that are not/)

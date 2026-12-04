@@ -2513,5 +2513,6 @@
   "single": "einzeln",
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: {rate} Bilder pro Sekunde, {dropped} verpasst",
   "{n} frames recorded into {file}.": "{n} Bilder aufgenommen in {file}.",
-  "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} Bilder aufgenommen in {file}; {skipped} ausgelassen, weil die Festplatte nicht nachkam."
+  "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} Bilder aufgenommen in {file}; {skipped} ausgelassen, weil die Festplatte nicht nachkam.",
+  "{n} not taken in time by this computer": "{n} von diesem Computer nicht rechtzeitig übernommen"
 }

@@ -103,6 +103,7 @@ function draw() {
       continue
     }
     const parts = [t('{mode}: {rate} frames a second, {dropped} missed', { mode: l.name ? t(l.name) : l.mode, rate: number(l.rate), dropped: number(l.dropped) })]
+    if (l.unsaid) parts.push(t('{n} not taken in time by this computer', { n: number(l.unsaid) }))
     const lines = Object.entries(l.lines ?? {}).filter(([k]) => LINE_WORDS[k])
     if (lines.length) parts.push(t('lines: {list}', { list: lines.map(([k, n]) => `${LINE_WORDS[k]()} ${number(n)}`).join(', ') }))
     const b = pressed.get(a.id)

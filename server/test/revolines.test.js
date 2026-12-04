@@ -39,6 +39,13 @@ test('a ridge is found to a fiftieth of a pixel, clipped white or not; dim and f
   assert.equal(rows[0], null, 'rows not asked for are not looked at')
   assert.equal(rows[1].length, 4, `found ${Array.from(rows[1])}`)
   rows[1].forEach((x, i) => assert.ok(Math.abs(x - truth[i]) < (i === 1 ? 0.05 : 0.02), `ridge ${i} at ${x}, truly ${truth[i]}`))
+  // A line bloomed white over 16 pixels is still one centre, in its middle; a lit patch of 40 is none.
+  const wide = new Uint8Array(W).fill(12)
+  for (let i = 40; i < 56; i++) wide[i] = 255
+  for (let i = 100; i < 140; i++) wide[i] = 200
+  const wr = lineCentres(wide, W, 1)[0]
+  assert.equal(wr.length, 1, `found ${Array.from(wr)}`)
+  assert.ok(Math.abs(wr[0] - 47.5) < 0.01, `bloom centre ${wr[0]}`)
   assert.equal(nearestOnRow(rows, 1, 62.4, 1.5), rows[1][1])
   assert.equal(nearestOnRow(rows, 1, 64, 1.5), null)
   assert.equal(nearestOnRow(rows, 0, 62, 1.5), null)
@@ -84,15 +91,30 @@ test('parallel lines near and far in the range', () => {
   }
 })
 
+test('a line with rows missing, as on a dark surface, is still placed', () => {
+  const cal = rig()
+  const on = surface(300)
+  const frame = renderFrame(cal, { family: 4, lines: PARALLEL15.map(planeLine), on })
+  // Every sixth row of the left picture dark: runs of five rows, under minRun, unless they carry on over the gaps.
+  for (let y = 6; y < 1200; y += 6) frame.fill(12, y * 1600, (y + 1) * 1600)
+  const r = pointsOfFrame(cal, laserPictures(frame))
+  assert.ok(r.counts.placed > 0.9 * r.counts.left, `placed ${r.counts.placed} of ${r.counts.left}`)
+  let worst = 0
+  each(r, (p) => { worst = Math.max(worst, on.off(p)) })
+  assert.ok(worst < 0.1, `worst ${worst} mm`)
+})
+
 test('across a step in the surface, no point is placed wrong', () => {
   const cal = rig()
   for (const on of [step(250, 340, -20), step(200, 420, 10)]) {
     const r = pointsOfFrame(cal, laserPictures(renderFrame(cal, { family: 0, lines: CROSS17.map(planeLine), on })))
     assert.ok(r.counts.placed > 0.8 * r.counts.left, `placed ${r.counts.placed} of ${r.counts.left}`)
-    let worst = 0
-    each(r, (p) => { worst = Math.max(worst, on.off(p)) })
-    // Only the pixels on the step's edge, which see both levels at once, may be a little off.
-    assert.ok(worst < 0.5, `a point ${worst} mm from either level`)
+    let worst = 0, far = 0
+    each(r, (p) => { const d = on.off(p); worst = Math.max(worst, d); if (d > 0.2) far++ })
+    // Only where two lines fall on nearly the same pixels (a step can line them up) is a point a little off: the
+    // wholly merged ridges are dropped by their width, the partly merged few remain.
+    assert.ok(worst < 0.6, `a point ${worst} mm from either level`)
+    assert.ok(far < 0.003 * r.counts.placed, `${far} of ${r.counts.placed} points more than 0.2 mm off`)
   }
 })
 

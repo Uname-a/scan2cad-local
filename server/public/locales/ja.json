@@ -2473,5 +2473,6 @@
   "single": "単一",
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}：毎秒 {rate} フレーム、{dropped} 欠落",
   "{n} frames recorded into {file}.": "{n} フレームを {file} に録画しました。",
-  "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} フレームを {file} に録画しました。ディスクが追いつかず {skipped} フレームを省きました。"
+  "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} フレームを {file} に録画しました。ディスクが追いつかず {skipped} フレームを省きました。",
+  "{n} not taken in time by this computer": "{n} はこのコンピューターが間に合わず受け取れず"
 }

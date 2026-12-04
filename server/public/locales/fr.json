@@ -2553,5 +2553,6 @@
   "single": "simple",
   "{mode}: {rate} frames a second, {dropped} missed": "{mode} : {rate} images par seconde, {dropped} manquées",
   "{n} frames recorded into {file}.": "{n} images enregistrées dans {file}.",
-  "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} images enregistrées dans {file} ; {skipped} laissées de côté, le disque n’ayant pas suivi."
+  "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} images enregistrées dans {file} ; {skipped} laissées de côté, le disque n’ayant pas suivi.",
+  "{n} not taken in time by this computer": "{n} non reçues à temps par cet ordinateur"
 }

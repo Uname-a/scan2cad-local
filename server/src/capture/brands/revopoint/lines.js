@@ -19,6 +19,7 @@ import { lineCentres, centreAt } from '../../centres.js'
 import { sectionFor, toStraight, toRaw, partnerOf, pointOfPair, pointOnSheet } from './calibration.js'
 
 const SINGLE = 2
+const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s[s.length >> 1] }
 
 /** A laser frame's two pictures and its line family: { left, right, width, height, family }. */
 export function laserPictures(frame, width = 1600, height = 1200) {
@@ -33,6 +34,7 @@ export function laserPictures(frame, width = 1600, height = 1200) {
  * - near, far: the depths a point may lie between (180 and 440 mm: the scanner's range, a little either side);
  * - tol: how far, in pixels, the right picture's centre may lie from where the curve puts it (1.5);
  * - link: how far, in pixels, a centre may lie from one on the row before to be the same line (2);
+ * - gap: how many rows with no centre a line may cross and stay one run (3);
  * - minRun: the fewest centres of a run that must fit its line (8: a shorter run, as where a step hides a line from
  *   the right camera, can fit a wrong line throughout);
  * - jump: the most a point's depth may change from one centre of a run to the next, in mm (2);
@@ -41,7 +43,7 @@ export function laserPictures(frame, width = 1600, height = 1200) {
  * counts: { left (centres in the left picture), placed, none (no partner, or a run too few of whose centres fit a
  * line), several (a run that fits two lines alike) } }.
  */
-export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5, link = 2, minRun = 8, jump = 2, centres = {} } = {}) {
+export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5, link = 2, gap = 3, minRun = 8, jump = 2, centres = {} } = {}) {
   const { left, right, width, height, family } = pictures
   const opts = { rowFrom: 2, ...centres }
   const L = lineCentres(left, width, height, opts)
@@ -99,30 +101,26 @@ export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5,
   // A line in the left picture is a run of centres from row to row. One centre alone may fit two lines; the run is
   // named by its centres' vote, so a stray fit does not name it, and a run few of whose centres fit any line (a
   // surface out of range, a reflection) is dropped.
+  // A run carries on over a few rows with no centre (a dark spot, a missed row), by its last place.
   const runs = []
-  let prev = null, prevRuns = null
+  let open = []
   for (let y = 0; y < height; y++) {
     const row = L[y]
     if (!row) continue
-    const here = new Array(row.length)
+    open = open.filter((run) => y - run.last <= gap + 1)
     row.forEach((x, i) => {
       counts.left++
       const [uL, v] = toStraight(cal.left, x, y)
-      let run = null
-      if (prev) {
-        let best = link
-        for (let j = 0; j < prev.length; j++) {
-          const d = Math.abs(prev[j] - x)
-          if (d <= best && prevRuns[j] && prevRuns[j].last !== y) { best = d; run = prevRuns[j] }
-        }
+      let run = null, best = Infinity
+      for (const r of open) {
+        const d = Math.abs(r.x - x)
+        if (r.last !== y && d <= link * (y - r.last) && d < best) { best = d; run = r }
       }
-      if (!run) { run = { centres: [], last: -1 }; runs.push(run) }
+      if (!run) { run = { centres: [], last: -1, x }; runs.push(run); open.push(run) }
       run.last = y
-      run.centres.push({ uL, v, hits: candidates(uL, v) })
-      here[i] = run
+      run.x = x
+      run.centres.push({ uL, v, width: L.widths[y][i], hits: candidates(uL, v) })
     })
-    prev = row
-    prevRuns = here
   }
   for (const run of runs) {
     const votes = new Map()
@@ -132,8 +130,12 @@ export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5,
     const second = ranked[1]?.[1] ?? 0
     if (n < minRun || n < run.centres.length / 2) { counts.none += run.centres.length; continue }
     if (second > n / 2) { counts.several += run.centres.length; continue }
+    // A centre much wider than its run's own (another line fallen on the same pixels, as at a step) is a blend of the
+    // two: dropped.
+    const usual = median(run.centres.map((c) => c.width))
     const placed = []
     for (const c of run.centres) {
+      if (c.width > Math.max(usual + 1, 1.25 * usual)) { counts.none++; continue }
       const h = c.hits.find((hit) => hit.k === k)
       const p = h && pointOfPair(pair, c.uL, h.uR, c.v)
       if (!p || p[2] < near || p[2] > far) counts.none++

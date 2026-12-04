@@ -2473,5 +2473,6 @@
   "single": "단일",
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: 초당 {rate} 프레임, {dropped}개 누락",
   "{n} frames recorded into {file}.": "{n} 프레임을 {file}에 녹화했습니다.",
-  "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} 프레임을 {file}에 녹화했습니다. 디스크가 따라가지 못해 {skipped}개를 뺐습니다."
+  "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} 프레임을 {file}에 녹화했습니다. 디스크가 따라가지 못해 {skipped}개를 뺐습니다.",
+  "{n} not taken in time by this computer": "{n}개는 이 컴퓨터가 제때 받지 못함"
 }

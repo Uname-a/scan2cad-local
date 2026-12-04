@@ -144,17 +144,37 @@ test('across a step in the surface, no point is placed wrong', () => {
   }
 })
 
-test('the single line is placed by one camera on its sheet, and confirmed by the other', () => {
+test('the single line: from both pictures by default, or on its sheet as Revo Scan does', () => {
   const cal = rig()
   const on = surface(300, -0.08, 0.04)
-  const r = pointsOfFrame(cal, laserPictures(renderFrame(cal, { family: 2, lines: [sheetLine()], on })))
-  assert.ok(r.counts.placed > 0.95 * r.counts.left, `placed ${r.counts.placed} of ${r.counts.left}`)
-  const off = []
-  each(r, (p) => {
-    off.push(on.off(p))
-    assert.ok(Math.abs(p[0] - sheetX(SHEET, p[1], p[2])) < 1e-3, 'on the sheet')
-  })
-  assert.ok(median(off) < 0.03, `median ${median(off)} mm off the surface`)
+  const frame = renderFrame(cal, { family: 2, lines: [sheetLine()], on })
+  const run = (single) => {
+    const r = pointsOfFrame(cal, laserPictures(frame), single ? { single } : {})
+    assert.ok(r.counts.placed > 0.95 * r.counts.left, `${single}: placed ${r.counts.placed} of ${r.counts.left}`)
+    const off = [], sheet = []
+    each(r, (p) => { off.push(on.off(p)); sheet.push(Math.abs(p[0] - sheetX(SHEET, p[1], p[2]))) })
+    return { off: median(off), sheet: Math.max(...sheet) }
+  }
+  const stereo = run(), onSheet = run('sheet'), both = run('both')
+  assert.ok(stereo.off < 0.012, `stereo: median ${stereo.off} mm`)
+  assert.ok(onSheet.sheet < 1e-3 && both.sheet < 1e-3, 'sheet and both keep to the sheet')
+  // One camera and the laser are only some 48 mm apart: on the sheet alone, about twice the scatter of both.
+  assert.ok(onSheet.off < 0.03 && both.off < 0.6 * onSheet.off, `sheet ${onSheet.off}, both ${both.off}`)
+})
+
+test('a laser drifted off its sheet: the single line from both pictures stays right, on the sheet it does not', () => {
+  const cal = rig()
+  const on = surface(300)
+  const drifted = [...SHEET.slice(0, 5), SHEET[5] + 0.03]
+  const frame = renderFrame(cal, { family: 2, lines: [sheetLine(drifted)], on })
+  const off = (single) => {
+    const r = pointsOfFrame(cal, laserPictures(frame), { single })
+    const d = []
+    each(r, (p) => d.push(on.off(p)))
+    return median(d)
+  }
+  assert.ok(off('stereo') < 0.012, `stereo ${off('stereo')} mm`)
+  assert.ok(off('sheet') > 0.1, `sheet ${off('sheet')} mm: 0.03 mm of drift becomes some tenths along the ray`)
 })
 
 test('a surface out of range gives no points, not wrong ones', () => {

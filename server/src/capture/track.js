@@ -1,0 +1,503 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Tracking by markers (CAPTURE.md Y60 to Y67): each frame's dots, seen in its
+// camera, placed on the marker map, which grows as the scan goes on. Shared by
+// every brand: a frame's markers are centres in mm in its camera (and normals
+// where known); a pose is a 4 x 4 placement, row by row, world = pose · p, as
+// Revo Scan stores its own.
+//
+// - Held: the next place predicted from the motion so far (Y65), the dots
+//   matched near where they should be, the place fitted to them.
+// - Found anywhere (Y60): with nothing known, triangles of seen dots looked up
+//   among the map's own by their sides, each match a place tried on every dot.
+// - Never the wrong place (Y61): a place is taken only when at least four dots
+//   agree with it, and refused when another, different place fits as well.
+// - Frames that wait (Y62): a frame that cannot be placed is not fused; it is
+//   handed back as waiting, and retry() tries them all again on the finished map.
+// - A moved dot (Y67): one that keeps sitting off where the others put it is
+//   taken out of the map and named.
+
+const CELL = 4 // mm: the map's grid for looking dots up
+const NEAR = 0.6 // mm: a dot agrees with a place within this
+// mm: and the agreeing dots fit it this well. The real dots fit their true place to about 0.03 on a fresh map, up
+// to 0.2 on a long scan's map that has drifted; four or five dots are held to the tighter figure, as a wrong place
+// that fits a few is loose.
+const fitLimit = (agree) => (agree <= 5 ? 0.15 : 0.3)
+const TRI_TOL = 0.5 // mm: sides agree within this
+const MAX_SIDE = 200 // mm: longer sides are not looked up
+const MIN_SIDE = 4 // mm
+const SEEN_TRIANGLE_DOTS = 12 // of a frame's dots, the best this many make triangles
+const AGREE = 4 // dots that must agree with a place
+const CONFIRM = 2 // sightings before a new dot joins the map
+const MOVED_AFTER = 5 // frames in a row off before a dot is named moved
+const MOVED_OFF = 1.5 // mm: a dot's new place is at least this far from its old
+const MOVED_REACH = 6 // mm: or not matched, with an unknown dot this near
+const GATE_MOST = 12 // mm: the furthest a dot is looked for from where the motion says
+
+/** world = pose · p for p = [x, y, z]. */
+export function apply(pose, p) {
+  return [
+    pose[0] * p[0] + pose[1] * p[1] + pose[2] * p[2] + pose[3],
+    pose[4] * p[0] + pose[5] * p[1] + pose[6] * p[2] + pose[7],
+    pose[8] * p[0] + pose[9] * p[1] + pose[10] * p[2] + pose[11],
+  ]
+}
+
+function turn(pose, n) {
+  return [pose[0] * n[0] + pose[1] * n[1] + pose[2] * n[2], pose[4] * n[0] + pose[5] * n[1] + pose[6] * n[2], pose[8] * n[0] + pose[9] * n[1] + pose[10] * n[2]]
+}
+
+/** a · b, both placements. */
+export function compose(a, b) {
+  const m = new Float64Array(16)
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    let s = 0
+    for (let k = 0; k < 4; k++) s += a[4 * i + k] * b[4 * k + j]
+    m[4 * i + j] = s
+  }
+  return m
+}
+
+/** The placement that undoes p. */
+export function invert(p) {
+  const m = new Float64Array(16)
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) m[4 * i + j] = p[4 * j + i]
+  for (let i = 0; i < 3; i++) m[4 * i + 3] = -(m[4 * i] * p[3] + m[4 * i + 1] * p[7] + m[4 * i + 2] * p[11])
+  m[15] = 1
+  return m
+}
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+// The largest eigenvector of a symmetric 4 x 4, by Jacobi turns.
+function topEigen4(A) {
+  const a = A.map((r) => r.slice())
+  const v = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+  for (let sweep = 0; sweep < 30; sweep++) {
+    let off = 0
+    for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) off += a[p][q] * a[p][q]
+    if (off < 1e-30) break
+    for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) {
+      if (Math.abs(a[p][q]) < 1e-300) continue
+      const th = (a[q][q] - a[p][p]) / (2 * a[p][q])
+      const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1))
+      const c = 1 / Math.sqrt(t * t + 1), s = t * c
+      for (let k = 0; k < 4; k++) {
+        const akp = a[k][p], akq = a[k][q]
+        a[k][p] = c * akp - s * akq
+        a[k][q] = s * akp + c * akq
+      }
+      for (let k = 0; k < 4; k++) {
+        const apk = a[p][k], aqk = a[q][k]
+        a[p][k] = c * apk - s * aqk
+        a[q][k] = s * apk + c * aqk
+      }
+      for (let k = 0; k < 4; k++) {
+        const vkp = v[k][p], vkq = v[k][q]
+        v[k][p] = c * vkp - s * vkq
+        v[k][q] = s * vkp + c * vkq
+      }
+    }
+  }
+  let best = 0
+  for (let i = 1; i < 4; i++) if (a[i][i] > a[best][best]) best = i
+  return [v[0][best], v[1][best], v[2][best], v[3][best]]
+}
+
+/** The placement taking points a (camera) onto points b (world) best in least squares (Horn's quaternions), or null. */
+export function fitPlace(a, b) {
+  const n = a.length
+  if (n < 3) return null
+  const ca = [0, 0, 0], cb = [0, 0, 0]
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+    ca[k] += a[i][k] / n
+    cb[k] += b[i][k] / n
+  }
+  const S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+  for (let i = 0; i < n; i++) for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) S[r][c] += (a[i][r] - ca[r]) * (b[i][c] - cb[c])
+  const [[xx, xy, xz], [yx, yy, yz], [zx, zy, zz]] = S
+  const N = [
+    [xx + yy + zz, yz - zy, zx - xz, xy - yx],
+    [yz - zy, xx - yy - zz, xy + yx, zx + xz],
+    [zx - xz, xy + yx, -xx + yy - zz, yz + zy],
+    [xy - yx, zx + xz, yz + zy, -xx - yy + zz],
+  ]
+  const [w, x, y, z] = topEigen4(N)
+  const R = [
+    w * w + x * x - y * y - z * z, 2 * (x * y - w * z), 2 * (x * z + w * y),
+    2 * (x * y + w * z), w * w - x * x + y * y - z * z, 2 * (y * z - w * x),
+    2 * (x * z - w * y), 2 * (y * z + w * x), w * w - x * x - y * y + z * z,
+  ]
+  if (!R.every(Number.isFinite)) return null
+  const m = new Float64Array(16)
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) m[4 * i + j] = R[3 * i + j]
+    m[4 * i + 3] = cb[i] - (R[3 * i] * ca[0] + R[3 * i + 1] * ca[1] + R[3 * i + 2] * ca[2])
+  }
+  m[15] = 1
+  return m
+}
+
+/** How far apart two places put the given camera points: the most any of them moves, in mm. */
+export function placeGap(p, q, points) {
+  let worst = 0
+  for (const m of points) worst = Math.max(worst, dist(apply(p, m), apply(q, m)))
+  return worst
+}
+
+/**
+ * The marker map: dots in the scan's frame, each with how often it was seen. Confirmed dots are matched and looked
+ * up; new ones wait for a second sighting.
+ */
+export function createMarkerMap(known = []) {
+  const dots = [] // { p, n, seen, confirmed, off, moved, id }
+  const grid = new Map()
+  let rings = null // the live dots, each with its ring, built when asked for
+  const key = (i, j, k) => `${i},${j},${k}`
+  const cellOf = (p) => [Math.floor(p[0] / CELL), Math.floor(p[1] / CELL), Math.floor(p[2] / CELL)]
+  const put = (d) => {
+    const k = key(...cellOf(d.p))
+    let c = grid.get(k)
+    if (!c) grid.set(k, (c = []))
+    c.push(d)
+    d.cell = k
+  }
+  const take = (d) => {
+    const c = grid.get(d.cell)
+    if (c) c.splice(c.indexOf(d), 1)
+  }
+  const add = (p, n = null, confirmed = false) => {
+    const d = { id: dots.length, p: p.slice(), n: n ? n.slice() : null, seen: 1, confirmed, off: 0, moved: false }
+    dots.push(d)
+    put(d)
+    if (confirmed) rings = null
+    return d
+  }
+  for (const p of known) add(Array.isArray(p) ? p : p.position, p.normal ?? null, true)
+
+  /** The nearest dot to p within r (mm), confirmed only unless all is set. */
+  const nearest = (p, r, all = false) => {
+    const [cx, cy, cz] = cellOf(p)
+    const reach = Math.ceil(r / CELL)
+    let best = null, bd = r
+    for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) for (let c = -reach; c <= reach; c++) {
+      const cell = grid.get(key(cx + a, cy + b, cz + c))
+      if (!cell) continue
+      for (const d of cell) {
+        if (d.moved || (!all && !d.confirmed)) continue
+        const e = dist(d.p, p)
+        if (e <= bd) {
+          bd = e
+          best = d
+        }
+      }
+    }
+    return best
+  }
+
+  // Each live dot's ring: every other within MAX_SIDE, by distance, so a triangle of any size is looked up.
+  const buildRings = () => {
+    const live = dots.filter((d) => d.confirmed && !d.moved)
+    for (const d of live) {
+      const ring = []
+      for (const e of live) {
+        if (e === d) continue
+        const s = dist(d.p, e.p)
+        if (s >= MIN_SIDE && s <= MAX_SIDE) ring.push([s, e])
+      }
+      ring.sort((x, y) => x[0] - y[0])
+      d.ring = ring
+    }
+    return live
+  }
+  // The ring's dots at distance s within tol.
+  const atDistance = (ring, s, tol) => {
+    let lo = 0, hi = ring.length
+    while (lo < hi) {
+      const m = (lo + hi) >> 1
+      if (ring[m][0] < s - tol) lo = m + 1
+      else hi = m
+    }
+    const out = []
+    for (let i = lo; i < ring.length && ring[i][0] <= s + tol; i++) out.push(ring[i][1])
+    return out
+  }
+
+  /** Every confirmed dot within r of p. */
+  const within = (p, r) => {
+    const [cx, cy, cz] = cellOf(p)
+    const reach = Math.ceil(r / CELL)
+    const out = []
+    for (let a = -reach; a <= reach; a++) for (let b = -reach; b <= reach; b++) for (let c = -reach; c <= reach; c++) {
+      const cell = grid.get(key(cx + a, cy + b, cz + c))
+      if (cell) for (const d of cell) if (d.confirmed && !d.moved && dist(d.p, p) <= r) out.push(d)
+    }
+    return out
+  }
+
+  return {
+    dots,
+    add,
+    nearest,
+    within,
+    /** A dot seen again at p: its place averaged in (up to 50 sightings' weight). */
+    seenAgain(d, p, n) {
+      const w = Math.min(d.seen, 50)
+      take(d)
+      for (let k = 0; k < 3; k++) d.p[k] = (d.p[k] * w + p[k]) / (w + 1)
+      if (n && d.n) for (let k = 0; k < 3; k++) d.n[k] = (d.n[k] * w + n[k]) / (w + 1)
+      else if (n) d.n = n.slice()
+      put(d)
+      d.seen++
+      if (!d.confirmed && d.seen >= CONFIRM) {
+        d.confirmed = true
+        rings = null
+      }
+    },
+    /** Takes a dot out of the map for good (it moved). */
+    retire(d) {
+      d.moved = true
+      take(d)
+      rings = null
+    },
+    /** Map dots [A, B, C] placed as seen points a, b, c are among themselves (sides within TRI_TOL), every way. */
+    triplesLike(a, b, c) {
+      if (!rings) rings = buildRings()
+      const ab = dist(a, b), ac = dist(a, c), bc = dist(b, c)
+      const out = []
+      for (const A of rings) {
+        if (!A.ring.length) continue
+        const Bs = atDistance(A.ring, ab, TRI_TOL)
+        if (!Bs.length) continue
+        const Cs = atDistance(A.ring, ac, TRI_TOL)
+        for (const B of Bs) for (const C of Cs) if (B !== C && Math.abs(dist(B.p, C.p) - bc) <= TRI_TOL) out.push([A, B, C])
+      }
+      return out
+    },
+    get confirmedCount() {
+      return dots.filter((d) => d.confirmed && !d.moved).length
+    },
+  }
+}
+
+function sides(ps) {
+  return [dist(ps[0], ps[1]), dist(ps[1], ps[2]), dist(ps[0], ps[2])].sort((a, b) => a - b)
+}
+
+/**
+ * Which of a frame's dots agree with a place: pairs [seen index, map dot], one each, within `near` mm (and facing
+ * the same way, where both have a normal).
+ */
+function agreeing(map, pose, seen, near) {
+  const pairs = []
+  const used = new Set()
+  for (let i = 0; i < seen.length; i++) {
+    const w = apply(pose, seen[i].p)
+    const d = map.nearest(w, near)
+    if (!d || used.has(d)) continue
+    if (seen[i].n && d.n) {
+      const nw = turn(pose, seen[i].n)
+      if (nw[0] * d.n[0] + nw[1] * d.n[1] + nw[2] * d.n[2] < 0.5) continue
+    }
+    used.add(d)
+    pairs.push([i, d])
+  }
+  return pairs
+}
+
+/** How well the agreeing dots fit a place: root mean square, mm. */
+function fitRms(pose, seen, pairs) {
+  if (!pairs.length) return Infinity
+  let s = 0
+  for (const [i, d] of pairs) s += dist(apply(pose, seen[i].p), d.p) ** 2
+  return Math.sqrt(s / pairs.length)
+}
+
+/** The frame's dots a place leaves near a map dot but not on it (NEAR to 3 mm off). */
+function nearMisses(map, pose, seen, pairs) {
+  const taken = new Set(pairs.map(([i]) => i))
+  let n = 0
+  for (let i = 0; i < seen.length; i++) {
+    if (taken.has(i)) continue
+    if (map.nearest(apply(pose, seen[i].p), 3)) n++
+  }
+  return n
+}
+
+/** A place fitted to the dots that agree, again until they stop changing; with what agreed. */
+function settle(map, pose, seen, near) {
+  let pairs = agreeing(map, pose, seen, near)
+  for (let round = 0; round < 3 && pairs.length >= 3; round++) {
+    const fitted = fitPlace(pairs.map(([i]) => seen[i].p), pairs.map(([, d]) => d.p))
+    if (!fitted) break
+    pose = fitted
+    const again = agreeing(map, pose, seen, near)
+    if (again.length <= pairs.length) {
+      pairs = again
+      break
+    }
+    pairs = again
+  }
+  return { pose, pairs }
+}
+
+/**
+ * The place of a frame found with nothing known (Y60), or why not. seen: [{ p, n }] in the camera.
+ * Returns { pose, agree } or { pose: null, why: 'too-few' | 'not-found' | 'look-alike', candidates }.
+ */
+export function findAnywhere(map, seen, { agree = AGREE } = {}) {
+  if (seen.length < agree) return { pose: null, why: 'too-few' }
+  const order = seen.map((s, i) => [s.quality ?? 1, i]).sort((a, b) => b[0] - a[0]).slice(0, SEEN_TRIANGLE_DOTS).map(([, i]) => i)
+  const places = [] // { pose, agree, pairs }
+  const tried = new Set()
+  for (let a = 0; a < order.length; a++) for (let b = a + 1; b < order.length; b++) for (let c = b + 1; c < order.length; c++) {
+    const tri = [order[a], order[b], order[c]].map((i) => seen[i].p)
+    const s = sides(tri)
+    if (s[0] < MIN_SIDE || s[2] > MAX_SIDE) continue
+    for (const mt of map.triplesLike(...tri)) {
+      const to = mt.map((d) => d.p)
+      const tk = `${mt.map((d) => d.id).join(',')}|${order[a]},${order[b]},${order[c]}`
+      if (tried.has(tk)) continue
+      tried.add(tk)
+      const guess = fitPlace(tri, to)
+      if (!guess) continue
+      if (places.some((pl) => placeGap(pl.pose, guess, tri) < 0.2)) continue
+      // Three dots a few mm apart tilt the guess a little: matched loosely first, then the fit tightened.
+      const loose = settle(map, guess, seen, 3 * NEAR)
+      const { pose, pairs } = loose.pairs.length >= 3 ? settle(map, loose.pose, seen, NEAR) : loose
+      if (pairs.length < 3 || fitRms(pose, seen, pairs) > fitLimit(pairs.length)) continue
+      // A wrong place that fits a few dots leaves others just short of map dots; the true one leaves almost none.
+      if (nearMisses(map, pose, seen, pairs) >= 2) continue
+      const same = places.find((pl) => placeGap(pl.pose, pose, seen.map((x) => x.p)) < 2)
+      if (same) {
+        if (pairs.length > same.agree) Object.assign(same, { pose, agree: pairs.length, pairs })
+        continue
+      }
+      places.push({ pose, agree: pairs.length, pairs })
+      // Two different places that each take every dot: nothing can settle it here.
+      if (places.filter((pl) => pl.agree === seen.length).length >= 2) return { pose: null, why: 'look-alike', candidates: 2 }
+    }
+  }
+  places.sort((x, y) => y.agree - x.agree)
+  const best = places[0]
+  if (!best || best.agree < agree) return { pose: null, why: 'not-found' }
+  const second = places[1]
+  // Two places that fit as well (a row, a grid, a layout that repeats): neither is taken.
+  if (second && second.agree >= agree && best.agree - second.agree < 2) return { pose: null, why: 'look-alike', candidates: places.filter((p) => p.agree >= best.agree - 1).length }
+  return { pose: best.pose, agree: best.agree, pairs: best.pairs }
+}
+
+/**
+ * A tracker for one scan. step(markers, time) for each frame in order, with the frame's dots in its camera
+ * ([{ position, normal?, quality? }]) and its time (any steady unit: frame number will do). Returns
+ * { pose, state, agree } where state is 'held' (followed from the last frame), 'found' (found anywhere), 'lost',
+ * 'look-alike' or 'start' (the first frame, placed where `start` says, identity by default); pose is null unless
+ * held, found or start. Events (moved dots) gather in tracker.events.
+ *
+ * options: map (known dots, [[x, y, z]] or markers, e.g. a global marker map: the scan is then placed on it from
+ * the first frame), start (the first frame's pose when there is no map), agree (4), gate (mm a dot may be from
+ * where the motion says, 3), widen (mm more per missed frame, 2).
+ */
+export function createTracker({ map: known = null, start = null, agree = AGREE, gate = 3, widen = 2 } = {}) {
+  const map = createMarkerMap(known ?? [])
+  const fixed = !!known?.length
+  const waiting = []
+  const events = []
+  let last = null // { pose, time }
+  let before = null // the one before last, for the motion
+  let started = fixed
+
+  const predict = (time) => {
+    if (!last) return null
+    if (!before || last.time === before.time) return last.pose
+    // Constant motion: the step from before to last, scaled to the time since last (small turns, so linear in the
+    // matrix is near enough for the guess; the fit does the rest).
+    const s = (time - last.time) / (last.time - before.time)
+    if (!(s > 0) || s > 10) return last.pose
+    const ahead = compose(compose(last.pose, invert(before.pose)), last.pose) // one more step as from before to last
+    const p = new Float64Array(16)
+    for (let i = 0; i < 16; i++) p[i] = last.pose[i] + s * (ahead[i] - last.pose[i])
+    // Back to a true placement.
+    return fitPlace([[0, 0, 0], [100, 0, 0], [0, 100, 0], [0, 0, 100]], [[0, 0, 0], [100, 0, 0], [0, 100, 0], [0, 0, 100]].map((q) => apply(p, q))) ?? last.pose
+  }
+
+  const learn = (pose, seen, pairs) => {
+    const matched = new Set(pairs.map(([i]) => i))
+    const res = pairs.map(([i, d]) => [i, d, dist(apply(pose, seen[i].p), d.p)])
+    for (const [i, d, e] of res) {
+      d.off = 0
+      if (e <= NEAR) map.seenAgain(d, apply(pose, seen[i].p), seen[i].n ? turn(pose, seen[i].n) : null)
+    }
+    const matchedDots = new Set(pairs.map(([, d]) => d))
+    const displaced = new Set()
+    for (let i = 0; i < seen.length; i++) {
+      if (matched.has(i)) continue
+      const w = apply(pose, seen[i].p)
+      const n = seen[i].n ? turn(pose, seen[i].n) : null
+      const d = map.nearest(w, NEAR * 1.5, true)
+      if (d && !d.confirmed) map.seenAgain(d, w, n)
+      else if (!d) map.add(w, n)
+      // A known dot not matched, with an unknown one a few mm from it: perhaps it moved there.
+      const old = map.nearest(w, MOVED_REACH)
+      if (old && !matchedDots.has(old) && dist(old.p, w) >= MOVED_OFF) displaced.add(old)
+    }
+    // Or a dot matched with a twin a few mm off that is not: two dots that close are one that moved, once the twin
+    // keeps going unseen.
+    for (const d of matchedDots) for (const twin of map.within(d.p, MOVED_REACH)) if (twin !== d && !matchedDots.has(twin) && dist(twin.p, d.p) >= MOVED_OFF) displaced.add(twin)
+    for (const d of displaced) {
+      if (d.moved) continue
+      d.off++
+      if (d.off >= MOVED_AFTER) {
+        map.retire(d)
+        events.push({ kind: 'moved', dot: d.id, at: d.p.slice() })
+      }
+    }
+  }
+
+  const tracker = {
+    map,
+    events,
+    waiting,
+    step(markers, time, extra = null) {
+      const seen = markers.map((m) => ({ p: m.position ?? m, n: m.normal ?? null, quality: m.quality }))
+      if (!started) {
+        started = true
+        const pose = start ? Float64Array.from(start) : Float64Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+        for (const s of seen) map.add(apply(pose, s.p), s.n ? turn(pose, s.n) : null, true)
+        before = null
+        last = { pose, time }
+        return { pose, state: 'start', agree: seen.length }
+      }
+      // Where the motion says, then where the last frame was (a jerk of the hand, or frames kept far apart).
+      const missed = last ? Math.max(0, time - last.time - 1) : 0
+      for (const guess of last ? [predict(time), last.pose] : []) {
+        const { pose, pairs } = settle(map, guess, seen, Math.min(GATE_MOST, gate + widen * missed))
+        const tight = pairs.length >= 3 ? settle(map, pose, seen, NEAR) : { pose, pairs: [] }
+        if (tight.pairs.length >= agree && fitRms(tight.pose, seen, tight.pairs) <= fitLimit(tight.pairs.length)) {
+          learn(tight.pose, seen, tight.pairs)
+          before = last
+          last = { pose: tight.pose, time }
+          return { pose: tight.pose, state: 'held', agree: tight.pairs.length }
+        }
+        if (guess === last.pose) break
+      }
+      const found = findAnywhere(map, seen, { agree })
+      if (found.pose) {
+        learn(found.pose, seen, found.pairs)
+        before = null
+        last = { pose: found.pose, time }
+        return { pose: found.pose, state: 'found', agree: found.agree }
+      }
+      waiting.push({ markers, time, extra })
+      return { pose: null, state: found.why === 'look-alike' ? 'look-alike' : 'lost', why: found.why, candidates: found.candidates }
+    },
+    /** The waiting frames tried again on the map as it now is (Y63): [{ time, extra, pose | null }]. Never learns. */
+    retry() {
+      return waiting.map((w) => {
+        const seen = w.markers.map((m) => ({ p: m.position ?? m, n: m.normal ?? null, quality: m.quality }))
+        const found = findAnywhere(map, seen, { agree })
+        return { time: w.time, extra: w.extra, pose: found.pose ?? null, why: found.why }
+      })
+    },
+  }
+  return tracker
+}

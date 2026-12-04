@@ -1454,11 +1454,17 @@ So route 3 can be built in two steps. The first sends nothing at all.
       steps 9, 9, 10: 107 a second), and about 89 a second reach the
       computer (342 MB a second). The steps of 18 and 19 ms are frames lost
       on the way, about one in five. The likely cause is the USB link's
-      limit: the same 89 was seen under Revo Scan. Whether Revo Scan gets
-      more is not known yet. The scanner's rate is now the mean of the steps
-      near the commonest one.
-    - *Not yet:* the single line, which needs the scanner set to it first
-      (by Revo Scan for now, or by Y110).
+      limit: the probe of 3 December saw the same 89. Whether Revo Scan
+      gets more is not known yet. The scanner's rate is now the mean of the
+      steps near the commonest one.
+    - *The single line, the same evening:* set the same way and kept
+      likewise. Every frame was single, 107.5 a second made and about 89
+      received. A start "press" came 32 ms after the first frame with nobody
+      pressing, likely a frame held from before the stream, so presses in a
+      stream's first 300 ms are not told.
+    - *So every mode streams*: the start-up cross, parallel, single and
+      full-field. The scanner keeps what Revo Scan set, except full-field,
+      which it did not keep.
   - **Built, 3 December.** The
     camera reader is its own program, `native/camera-reader/s2c-camera.cpp`
     (built by `scripts/build-camera-reader.mjs`, shipped in

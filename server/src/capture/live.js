@@ -38,6 +38,8 @@ export function readerPath() {
 export const KEEP_MS = 10000
 /** A first frame later than this means the scanner was put back to its start-up state by the type opened. */
 export const RESET_MS = 5000
+/** Buttons in the stream's first 300 ms are not told: those frames can be from before it. */
+export const SETTLE_US = 300000
 /** The longest recording, in seconds: about 1.4 GB in the laser modes. */
 export const MAX_RECORD_S = 4
 
@@ -135,6 +137,7 @@ export function openLive({ camera, mode, reader = readerPath(), onButton = () =>
   let record = null
   let seen = now()
   let guard = null
+  let firstUs = null
   const child = spawnReader(reader, readerArgs({ usb: camera.USB, modes: camera.MODES }, mode))
   child.on('error', (e) => finish(`error ${e.message}`))
   child.stdin.on('error', () => {})
@@ -154,8 +157,12 @@ export function openLive({ camera, mode, reader = readerPath(), onButton = () =>
     if (kind === 'f') {
       const h = camera.headOf(Buffer.from(rest[2] ?? '', 'hex'), mode)
       tally.add(h, Number(rest[0]))
+      // The first frames can be ones the scanner held from before the stream (a start "pressed" 32 ms after the
+      // first frame, 3 December): followed, so the press after is right, but not told.
+      const us = Number(rest[0])
+      firstUs ??= us
       const b = press(Buffer.from(rest[2] ?? '', 'hex'))
-      if (b) onButton(b)
+      if (b && us - firstUs >= SETTLE_US) onButton(b)
       return
     }
     if (kind === 'p') {

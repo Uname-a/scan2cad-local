@@ -159,14 +159,15 @@ test('the stream: the reader\'s lines read, buttons told, the preview kept, a re
   const f = (us, h) => `f ${us} 3840000 ${h.toString('hex')}`
   child.say(
     f(0, head({ clock: 100, family: 1, code: 0x72, at: 5 })),
-    f(11240, head({ clock: 111, family: 1, code: 0x72, at: 5 })),
+    // A start in the first 300 ms: a frame held from before the stream, not told.
+    f(11240, head({ clock: 111, family: 1, code: 0x72, held: true, at: 6 })),
     // Plus pressed and held.
-    f(22480, head({ clock: 122, family: 4, code: 0x73, held: true, at: 9 })),
-    f(33720, head({ clock: 133, family: 4, code: 0x73, held: true, at: 9 })),
+    f(322480, head({ clock: 122, family: 4, code: 0x73, held: true, at: 9 })),
+    f(333720, head({ clock: 133, family: 4, code: 0x73, held: true, at: 9 })),
     // Let go: no press.
-    f(44960, head({ clock: 144, family: 4, code: 0x73, at: 12 })),
+    f(344960, head({ clock: 144, family: 4, code: 0x73, at: 12 })),
     // A frame missing, then minus tapped between two frames.
-    f(67440, head({ clock: 167, family: 2, code: 0x8b, at: 14 })),
+    f(367440, head({ clock: 167, family: 2, code: 0x8b, at: 14 })),
     `p 4 2 ${Buffer.from([0, 1, 2, 3, 4, 5, 6, 255]).toString('base64')}`,
   )
   await settle()

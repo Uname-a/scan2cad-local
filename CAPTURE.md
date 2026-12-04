@@ -708,6 +708,11 @@ a last one.
     cross. Nor at YUY2 or Y16 800×600 (18:30): any type but the one Revo
     Scan set resets the scanner to its start-up state. Full-field's type is
     to be read from Revo Scan's UVC commit in a short USBPcap recording.
+  - **Full-field read (18:34).** Revo Scan commits Y16 800×1800 (format 2,
+    frame 3). Opened in that type, the stream ran at 7.8 frames a second
+    with byte 18 at 0. Each frame is a 16-bit depth map made on the scanner
+    (800×600, 0.01 mm, the frames file's form), then four 8-bit 800×600
+    grey camera pictures. So Y32 starts from the scanner's own depth maps.
 - **Y100 · The turntable seen · Engineer · S · P1.** With the table switched
   on and nothing sent to it: the name it announces over Bluetooth and the
   services it lists (what any Bluetooth scanning app shows), which of its two

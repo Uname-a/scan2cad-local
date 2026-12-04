@@ -632,6 +632,43 @@ format and frame numbers. A short USBPcap recording of Revo Scan entering
 full-field would show it. Until then, full-field's byte 18 and picture
 format stay open.
 
+**Full-field's type, found (18:31–18:34).** USBPcap recorded the session
+while you chose full-field with markers in Revo Scan. Revo Scan made one
+commit on the depth stream: **format 2, frame 3, Y16 800×1800**. Opened in
+that type with nothing sent, the stream started at once (first frame after
+0.3 s) and kept full-field:
+
+- **7.8 frames a second**, one every 129 ms by the scanner's clock.
+- **Byte 18 is 0 in every frame.** So in full-field it does not name a line
+  family. Bytes 4–7 change each frame as before, and bytes 20–23 are the
+  clock.
+- **Each frame is 2,880,000 bytes**, read as one 800-wide picture:
+  - **A depth map made on the scanner**, 800×600 in 16 bits, in hundredths
+    of a millimetre. It held values from 35,434 to 39,998 (354–400 mm),
+    against the far limit of 400 mm that Revo Scan had set (`0x707 200
+    400`), and 8.6% of it was filled, where the board lay within range.
+    This is the form Revo Scan keeps depth in in its frames file
+    (docs/capture-frames-file.md: uint16 × 0.01, with an 800 × 600 mode,
+    line type 64, whose frames did not agree with their stored poses). So in
+    full-field **the scanner works out depth itself**, and Y32 can take its
+    depth maps as they come.
+  - **Four grey pictures, 800×600 in 8 bits**, two from each camera by the
+    look of them, evenly lit with the markers bright under the fill light.
+    Which picture is which camera, and whether the pairs differ in exposure,
+    is not settled yet.
+- Two frames were looked at to learn this, then deleted with the recording,
+  since they show your desk.
+
+So all four modes can be read with nothing sent once Revo Scan has set
+them:
+
+| Mode | Type | A second | Byte 18 |
+| --- | --- | --- | --- |
+| Cross | YUY2 1600×1200 | 89 | 0 and 1 in turn |
+| Parallel | YUY2 1600×1200 | 89 | 4 |
+| Single line | YUY2 1600×1200 | 89 | 2 |
+| Full-field, markers | Y16 800×1800 | 7.8 | 0 |
+
 **Never to be sent from here**, whatever else is agreed:
 `mount -o remount,rw /` (Revo Scan makes the scanner's own system writable
 when its settings page opens), `mkdir`, file writes, `sync`, and anything

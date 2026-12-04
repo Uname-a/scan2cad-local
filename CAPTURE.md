@@ -1436,8 +1436,20 @@ So route 3 can be built in two steps. The first sends nothing at all.
       camera), the rate line, Record 3 s (88 frames written whole, 0 left
       out) and Stop all worked. Left unwatched, the service stopped the
       stream after 10 s, as meant.
-    - *Not yet:* full-field, and the parallel and single lines, which need
-      the scanner set to them first (by Revo Scan for now, or by Y110).
+    - *Full-field, the same evening:* after you had Revo Scan open and
+      closed it, the full-field type still reset the scanner on its first
+      open (first frame at 11.8 s), so Revo Scan had not left it in
+      full-field (or put it back on closing). From then on it opened at once
+      (0.48 s). In the start-up state it sends 3.3 frames a second (307 ms),
+      not the 7.8 seen under Revo Scan's settings, with none missed. The
+      depth map reads in 0.01 mm (3.9 % of the room in range, around
+      358 mm), and the four pictures are there. The header carries the
+      buttons in this type too.
+    - *Revo Scan would not start from your shortcut* that evening, and no
+      crash was logged. Started from its program file (as "Scan with Revo
+      Scan" does), it opened at once.
+    - *Not yet:* the parallel and single lines, which need the scanner set
+      to them first (by Revo Scan for now, or by Y110).
   - **Built, 3 December.** The
     camera reader is its own program, `native/camera-reader/s2c-camera.cpp`
     (built by `scripts/build-camera-reader.mjs`, shipped in
@@ -2271,9 +2283,9 @@ mark is stopped and brought to you, not built on.
      with a fake reader. Tried on the scanner the same evening in its
      start-up cross: the rate, the frames missed, the four buttons, a
      recording, the window, and the laser going out on stop (see Y108).
-     Left: full-field, and the parallel and single lines, once the scanner
-     is set to them; Y112's recordings, Y113 and a photograph of the board's
-     back.
+     Full-field streamed too (3.3 a second in the start-up state). Left: the
+     parallel and single lines, once the scanner is set to them; Y112's
+     recordings, Y113 and a photograph of the board's back.
 2. **The calibration read whole** (Y111). No scanner needed; cross,
    parallel and the single line's flatness are checked. *Done when:* the
    single line's own numbers are read and one reader serves Y27, Y29 and

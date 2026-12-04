@@ -21,6 +21,17 @@ import { sectionFor, toStraight, toRaw, partnerOf, pointOfPair, pointOnSheet } f
 const SINGLE = 2
 const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s[s.length >> 1] }
 
+const BORNE = 0.5 // the share of a frame's centres an offset read from it must fit to be taken
+const SHIFT_SPREAD = 0.35 // pixels: the most the lone partners' offsets may scatter (median distance) to be read
+
+/** The offset the lone partners agree on, or null when too few or they scatter. */
+function readShift(lone) {
+  if (lone.length < 20) return null
+  const off = median(lone.map((h) => h.off)), back = median(lone.map((h) => h.back))
+  const spread = median(lone.map((h) => Math.abs(h.off - off)))
+  return spread <= SHIFT_SPREAD ? { off, back } : null
+}
+
 /** A laser frame's two pictures and its line family: { left, right, width, height, family }. */
 export function laserPictures(frame, width = 1600, height = 1200) {
   const n = width * height
@@ -32,7 +43,12 @@ export function laserPictures(frame, width = 1600, height = 1200) {
  * The points of one laser frame, in mm in the left straightened camera.
  * pictures: { left, right, width, height, family } (laserPictures). Options:
  * - near, far: the depths a point may lie between (180 and 440 mm: the scanner's range, a little either side);
- * - tol: how far, in pixels, the right picture's centre may lie from where the curve puts it (1.5);
+ * - tol: how far, in pixels, the right picture's centre may lie from where the curve puts it, once the frame's own
+ *   offset from the curves is allowed for (1.5);
+ * - search: how far partners are first looked for, to read that offset (4 pixels);
+ * - shift: that offset as known from frames before, { off, back } in pixels (forward and back): used when this
+ *   frame cannot read its own (too few centres, or a reading most of them do not bear out); none at first. The
+ *   offset used is returned as `shift`, for the next frame of the same family;
  * - link: how far, in pixels, a centre may lie from one on the row before to be the same line (2);
  * - gap: how many rows with no centre a line may cross and stay one run (3);
  * - minRun: the fewest centres of a run that must fit its line (8: a shorter run, as where a step hides a line from
@@ -43,7 +59,7 @@ export function laserPictures(frame, width = 1600, height = 1200) {
  * counts: { left (centres in the left picture), placed, none (no partner, or a run too few of whose centres fit a
  * line), several (a run that fits two lines alike) } }.
  */
-export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5, link = 2, gap = 3, minRun = 8, jump = 2, centres = {} } = {}) {
+export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5, search = 4, shift = null, link = 2, gap = 3, minRun = 8, jump = 2, centres = {} } = {}) {
   const { left, right, width, height, family } = pictures
   const opts = { rowFrom: 2, ...centres }
   const L = lineCentres(left, width, height, opts)
@@ -56,10 +72,10 @@ export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5,
   if (family === SINGLE && !cal.single) return { points: new Float32Array(0), lines: new Int16Array(0), counts, family, unknown: true }
 
   // Where (uRight, v) of the right straightened picture is measured: the right picture's own line crossing there.
-  const measuredRight = (uR, v) => {
+  const measuredRight = (uR, v, within = tol) => {
     const [xr, yr] = toRaw(cal.right, uR, v)
     if (!(yr >= 0 && yr < height - 1 && xr >= 0 && xr < width)) return null
-    const x = centreAt(R, xr, yr, tol)
+    const x = centreAt(R, xr, yr, within)
     if (x === null) return null
     return toStraight(cal.right, x, yr)
   }
@@ -85,16 +101,21 @@ export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5,
   }
 
   // Each left centre: every line of the section whose curve leads to a centre in the right picture, within the
-  // depths, and back again by that line's own curve to this centre.
+  // depths, and back again by that line's own curve near this centre. The lines sit a steady fraction of a pixel to
+  // a pixel or more off their curves, the same through a scan but not from scan to scan (CAPTURE.md Y106): so the
+  // partners are first looked for within `search`, how far off they sit is read from the centres with only one, and
+  // only then are they held to tol around that.
   const candidates = (uL, v) => {
     const hits = []
     section.forward.forEach((record, k) => {
       const uR = partnerOf(record, uL, v)
       const guess = pointOfPair(pair, uL, uR, v)
       if (!guess || guess[2] < near || guess[2] > far) return
-      const m = measuredRight(uR, v)
-      if (!m || Math.abs(partnerOf(section.backward[k], m[0], v) - uL) > tol) return
-      hits.push({ k, uR: m[0] })
+      const m = measuredRight(uR, v, search)
+      if (!m) return
+      const back = partnerOf(section.backward[k], m[0], v) - uL
+      if (Math.abs(back) > search) return
+      hits.push({ k, uR: m[0], off: uR - m[0], back })
     })
     return hits
   }
@@ -122,6 +143,21 @@ export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5,
       run.centres.push({ uL, v, width: L.widths[y][i], hits: candidates(uL, v) })
     })
   }
+  // How far off the lines sit in this frame: given, or read from the centres with a single partner. A true offset is
+  // the same for all of them; partners found by chance (a surface out of range) scatter over the whole search, and
+  // then none is taken.
+  const known = shift ?? { off: 0, back: 0 }
+  let sits = readShift(runs.flatMap((run) => run.centres.filter((c) => c.hits.length === 1).map((c) => c.hits[0]))) ?? known
+  // And a line has a stand-in some lines away (the lines are evenly spaced and meet near the cameras' plane): a
+  // surface out of range pairs whole lines with their stand-ins, all at one false offset. A true offset is borne out
+  // by most of the frame's centres, a false one by a third or so: one read here that half do not bear out is not taken.
+  const fits = (h) => Math.abs(h.off - sits.off) <= tol && Math.abs(h.back - sits.back) <= tol
+  if (sits !== known) {
+    let borne = 0
+    for (const run of runs) for (const c of run.centres) if (c.hits.some(fits)) borne++
+    if (borne < BORNE * counts.left) sits = known
+  }
+  for (const run of runs) for (const c of run.centres) c.hits = c.hits.filter((h) => Math.abs(h.off - sits.off) <= tol && Math.abs(h.back - sits.back) <= tol)
   for (const run of runs) {
     const votes = new Map()
     for (const c of run.centres) for (const h of c.hits) votes.set(h.k, (votes.get(h.k) ?? 0) + 1)
@@ -155,5 +191,5 @@ export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5,
       i = j
     }
   }
-  return { points: Float32Array.from(out), lines: Int16Array.from(which), counts, family }
+  return { points: Float32Array.from(out), lines: Int16Array.from(which), counts, family, shift: sits }
 }

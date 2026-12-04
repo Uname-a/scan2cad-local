@@ -91,6 +91,32 @@ test('parallel lines near and far in the range', () => {
   }
 })
 
+test('lines a pixel or more off their curves, as from scan to scan, are still paired: the offset is read', () => {
+  const cal = rig()
+  const on = surface(300, 0.1, -0.05)
+  // The laser moved 0.15 mm since calibrating: its lines sit about 1.6 pixels off the curves.
+  const moved = CROSS17.map(([s, x0, t]) => [s, x0 + 0.15, t])
+  const frame = renderFrame(cal, { family: 0, lines: moved.map(planeLine), on })
+  const strict = pointsOfFrame(cal, laserPictures(frame), { search: 1.5 })
+  assert.equal(strict.counts.placed, 0, 'held to 1.5 pixels of the curves, nothing pairs')
+  const r = pointsOfFrame(cal, laserPictures(frame))
+  assert.ok(r.counts.placed > 0.9 * r.counts.left, `placed ${r.counts.placed} of ${r.counts.left}`)
+  assert.ok(Math.abs(r.shift.off + 1.64) < 0.1, `offset read as ${r.shift.off}`)
+  const off = []
+  each(r, (p, k) => { off.push(on.off(p)); assert.ok(offPlane(moved[k], p) < 0.05, 'named its own line') })
+  assert.ok(median(off) < 0.015, `median ${median(off)} mm`)
+  // Known from the frames before, the offset stands in for a frame that cannot read its own (here a sliver of one).
+  const sliver = Buffer.from(frame)
+  sliver.fill(12, 1600 * 40, 1600 * 1200)
+  sliver.fill(12, 1600 * 1200 + 1600 * 40, 2 * 1600 * 1200)
+  assert.equal(pointsOfFrame(cal, laserPictures(sliver)).counts.placed, 0, 'too few centres to read the offset')
+  const helped = pointsOfFrame(cal, laserPictures(sliver), { shift: r.shift })
+  // At the picture's top edge many lines' partners are out of the right picture: a hundred or so pair, all rightly.
+  assert.ok(helped.counts.placed > 100, `placed ${helped.counts.placed} of ${helped.counts.left}`)
+  each(helped, (p, k) => assert.ok(offPlane(moved[k], p) < 0.05, 'named its own line'))
+  assert.deepEqual(helped.shift, r.shift)
+})
+
 test('a line with rows missing, as on a dark surface, is still placed', () => {
   const cal = rig()
   const on = surface(300)

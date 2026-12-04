@@ -138,9 +138,13 @@ kept; what they showed is here.
   other section. Four frames were of the second family: 1.1 to 1.2 pixels
   from section 1, and 45 or more from the others. Six other readings of the
   numbers were tried first and none came near.
+- *Three more saved scans,* of line types 2, 6 and 512 in their project
+  files, fit the same two cross sections (a median of 0.6 to 1.3 pixels)
+  and never the parallel one. So those line-type numbers are not the laser
+  mode, and no saved scan tried so far is a parallel one.
 - *Not checked yet:* the parallel section against a parallel scan, the
   single line's shorter form, the eight extra numbers of each record, and
-  why the second family fits less closely than the first.
+  why some frames fit to half a pixel and others to one.
 
 So the scanner's own calibration says, for each line, where its partner in
 the other camera is. That is the table Y29 needs, and it is read from the

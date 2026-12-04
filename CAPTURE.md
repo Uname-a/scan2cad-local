@@ -811,6 +811,48 @@ looked up.
     - *The left camera is the upper picture,* stored the right way up.
     - The pictures were not looked at. Y106 goes on with Y112's recordings
       of a known scene in range, and a proper line finder (Y28).
+  - **The groundwork, the night of 3 December** (no scanner): the line
+    finder, the pairing and the points written properly in the app, on the
+    calibration reader (Y111), and tried on frames drawn by a made-up
+    scanner whose lines are known planes lighting a known surface.
+    - *Line centres* (`capture/centres.js`, for every brand): along each
+      row, the centre of mass of each ridge above 15% of its height. Of
+      five ways tried on drawn ridges (rounded to 8 bits, with noise), it
+      was the closest, about 0.015 of a pixel, and the only one that held
+      for a line clipped white.
+    - *Pairing* (`brands/revopoint/lines.js`): each left centre is tried
+      along every line's curve to the right picture; a line counts when the
+      right picture has a centre there, the depth is in range, and that
+      line's curve back leads to the same left centre. The point is then
+      worked out from the two measured places, not from the curve. One
+      centre alone can fit two lines, so each run of centres from row to
+      row is named by its centres' vote; runs few of whose centres fit,
+      runs shorter than 8 rows, and the pieces left where a run's depth
+      jumps are dropped. The single line is placed by one camera on its
+      sheet and confirmed in the other.
+    - *On drawn frames*, 17 cross lines, 15 parallel or the single line:
+      flat and tilted surfaces from 210 to 400 mm come back at a median of
+      0.004 to 0.012 mm (single line 0.007 to 0.025, one camera), with 95%
+      of centres placed and every line named right; across a step of 90 or
+      220 mm no point is more than 0.23 mm off; a surface at 700 mm gives no
+      points at all, where before the vote it gave wrong ones.
+    - *Found on the way, from the scanner's own curves:* each family's
+      laser planes meet in a line almost exactly in the cameras' plane (1.2
+      mm from it), 60 mm (parallel) and 70 mm (cross) from the left camera;
+      the cross lines lean about 31° each way. With the lines meeting there,
+      a flat surface lines up the wrong partners with real ones whenever
+      the cameras' spacing over the projector's is near a whole number of
+      line steps. A made-up projector midway between the cameras did just
+      that (every centre fitting two lines); the scanner's spacing avoids
+      it, and so does the made-up scanner now.
+    - *On the two laser frames kept from Y4* (the room, out of range): 33,000
+      centres in the left picture (the room's own edges among them), about
+      1,400 to 2,200 placed, at 330 to 440 mm, in 66 to 104 ms a frame on
+      the processor. With the scene unknown that proves nothing either way.
+    - *Next:* Y112's recordings of the board and a part, laid over Revo
+      Scan's points of the same scene (the pass mark, 0.03 mm); the speed
+      (89 frames a second needs 11 ms a frame: the card, Y54); and whether
+      Revo Scan takes the single line's point from one camera or from both.
 - **Y111 · The scanner's own calibration read whole · Engineer · M · P1 ·
   done 3 December · no scanner needed.** The calibration Revo Scan copies
   into every project (`param/`), read as numbers and checked against Revo
@@ -2339,6 +2381,13 @@ mark is stopped and brought to you, not built on.
    the open, on a MetroY Ultra in cross mode: a flat board to 0.03 to 0.04
    mm, with the two line families 0.16 mm apart and a 62 mm rim read as
    59.9. So finding the partners is not the hard part; the accuracy is.
+   - **Groundwork done, 3 December** (no scanner): the line finder, the
+     pairing by the scanner's curves and the points are in the app
+     (`capture/centres.js`, `brands/revopoint/lines.js`), with tests on
+     drawn frames of known surfaces (0.004 to 0.012 mm median, no wrong
+     points, nothing from a surface out of range). Waiting on step 1's
+     recordings for the real pass mark, and on the card for the speed
+     (66 to 104 ms a frame on the processor).
 4. **The scanner told what to do** (Y110, Y23, Y25, Y104, Y105). Through
    the helper that already reads the temperature: the stream stopped and
    the laser off, the start-up from cold, each mode, exposure, gain, the

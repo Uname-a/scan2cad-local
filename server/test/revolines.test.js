@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// Points from the scanner's pictures (CAPTURE.md Y106, Y28, Y29): line centres
+// found on drawn ridges of known place, and whole laser frames drawn by the
+// made-up scanner (revorig.js) of lines lighting a known surface, then worked
+// back into points. Each point must land on that surface and on the plane of
+// the line it was named as; a surface out of range must give no points at all,
+// not wrong ones.
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { lineCentres, nearestOnRow, centreAt } from '../src/capture/centres.js'
+import { readCalibration } from '../src/capture/brands/revopoint/calibration.js'
+import { pointsOfFrame, laserPictures } from '../src/capture/brands/revopoint/lines.js'
+import { removeMade } from './revoproject.js'
+import { makeParam, metroExtra, lineSection, section, renderFrame, planeLine, sheetLine, surface, step, offPlane, sheetX, CROSS17, PARALLEL15, SHEET, CORNERS, B } from './revorig.js'
+
+after(removeMade)
+
+const rig = () => readCalibration(makeParam({
+  extra: metroExtra({ sections: [lineSection(0, 1, CROSS17), lineSection(1, 1, CROSS17.map(([s, x0, t]) => [s, x0, -t])), lineSection(2, 2, PARALLEL15), section(3, 3, [[...SHEET, ...CORNERS], [...SHEET.slice(0, 5), SHEET[5] - B, ...CORNERS]])] }),
+}))
+const median = (xs) => { const s = Float64Array.from(xs).sort(); return s[s.length >> 1] }
+const each = (r, fn) => { for (let i = 0; i < r.points.length / 3; i++) fn([r.points[3 * i], r.points[3 * i + 1], r.points[3 * i + 2]], r.lines[i]) }
+
+// ---------------------------------------------------------------- centres
+
+test('a ridge is found to a fiftieth of a pixel, clipped white or not; dim and faint ones are left', () => {
+  const W = 200
+  const truth = [30.27, 61.5, 92.83, 140.1]
+  const row = new Uint8Array(W).fill(12)
+  const draw = (x0, peak, sigma = 1.3) => { for (let i = 0; i < W; i++) row[i] = Math.min(255, row[i] + Math.round(peak * Math.exp(-((i - x0) ** 2) / (2 * sigma * sigma)))) }
+  draw(truth[0], 190)
+  draw(truth[1], 600) // clipped white over three pixels
+  draw(truth[2], 120, 2)
+  draw(truth[3], 190)
+  draw(175, 25) // too faint to be a line
+  const pic = new Uint8Array(W * 3)
+  pic.set(row, W)
+  const rows = lineCentres(pic, W, 3, { rowFrom: 1, rowTo: 2 })
+  assert.equal(rows[0], null, 'rows not asked for are not looked at')
+  assert.equal(rows[1].length, 4, `found ${Array.from(rows[1])}`)
+  rows[1].forEach((x, i) => assert.ok(Math.abs(x - truth[i]) < (i === 1 ? 0.05 : 0.02), `ridge ${i} at ${x}, truly ${truth[i]}`))
+  assert.equal(nearestOnRow(rows, 1, 62.4, 1.5), rows[1][1])
+  assert.equal(nearestOnRow(rows, 1, 64, 1.5), null)
+  assert.equal(nearestOnRow(rows, 0, 62, 1.5), null)
+})
+
+test('between two rows, a line is placed where it crosses', () => {
+  const rows = [Float64Array.from([10, 50]), Float64Array.from([11, 51])]
+  assert.equal(centreAt(rows, 50.4, 0.25, 1.5), 50.25)
+  assert.equal(centreAt([Float64Array.from([50]), Float64Array.from([53])], 50, 0.25, 1.5), 50, "a line that leaves: the nearer row")
+  assert.equal(centreAt([Float64Array.from([50]), Float64Array.from([53])], 50, 0.75, 1.5), null)
+  assert.equal(centreAt(rows, 10.2, 0, 1.5), 10)
+  assert.equal(centreAt(rows, 30, 0.5, 1.5), null)
+})
+
+// ---------------------------------------------------------------- frames
+
+test('cross lines on a tilted surface: nearly every centre placed, on the surface, each named as its own line', () => {
+  const cal = rig()
+  const on = surface(300, 0.1, -0.05)
+  for (const [family, planes] of [[0, CROSS17], [1, CROSS17.map(([s, x0, t]) => [s, x0, -t])]]) {
+    const r = pointsOfFrame(cal, laserPictures(renderFrame(cal, { family, lines: planes.map(planeLine), on })))
+    assert.ok(r.counts.placed > 0.9 * r.counts.left, `family ${family}: placed ${r.counts.placed} of ${r.counts.left}`)
+    const off = []
+    each(r, (p, k) => {
+      off.push(on.off(p))
+      assert.ok(offPlane(planes[k], p) < 0.05, `family ${family}: a point named line ${k} is not on it`)
+    })
+    assert.ok(median(off) < 0.015, `family ${family}: median ${median(off)} mm off the surface`)
+    assert.ok(Math.max(...off) < 0.1, `family ${family}: worst ${Math.max(...off)} mm`)
+    assert.equal(new Set(r.lines).size, 17, 'all seventeen lines seen')
+  }
+})
+
+test('parallel lines near and far in the range', () => {
+  const cal = rig()
+  for (const z0 of [220, 400]) {
+    const on = surface(z0)
+    const r = pointsOfFrame(cal, laserPictures(renderFrame(cal, { family: 4, lines: PARALLEL15.map(planeLine), on })))
+    assert.ok(r.counts.placed > 0.9 * r.counts.left, `at ${z0}: placed ${r.counts.placed} of ${r.counts.left}`)
+    const off = []
+    each(r, (p, k) => { off.push(on.off(p)); assert.ok(offPlane(PARALLEL15[k], p) < 0.05) })
+    assert.ok(median(off) < 0.015, `at ${z0}: median ${median(off)} mm`)
+  }
+})
+
+test('across a step in the surface, no point is placed wrong', () => {
+  const cal = rig()
+  for (const on of [step(250, 340, -20), step(200, 420, 10)]) {
+    const r = pointsOfFrame(cal, laserPictures(renderFrame(cal, { family: 0, lines: CROSS17.map(planeLine), on })))
+    assert.ok(r.counts.placed > 0.8 * r.counts.left, `placed ${r.counts.placed} of ${r.counts.left}`)
+    let worst = 0
+    each(r, (p) => { worst = Math.max(worst, on.off(p)) })
+    // Only the pixels on the step's edge, which see both levels at once, may be a little off.
+    assert.ok(worst < 0.5, `a point ${worst} mm from either level`)
+  }
+})
+
+test('the single line is placed by one camera on its sheet, and confirmed by the other', () => {
+  const cal = rig()
+  const on = surface(300, -0.08, 0.04)
+  const r = pointsOfFrame(cal, laserPictures(renderFrame(cal, { family: 2, lines: [sheetLine()], on })))
+  assert.ok(r.counts.placed > 0.95 * r.counts.left, `placed ${r.counts.placed} of ${r.counts.left}`)
+  const off = []
+  each(r, (p) => {
+    off.push(on.off(p))
+    assert.ok(Math.abs(p[0] - sheetX(SHEET, p[1], p[2])) < 1e-3, 'on the sheet')
+  })
+  assert.ok(median(off) < 0.03, `median ${median(off)} mm off the surface`)
+})
+
+test('a surface out of range gives no points, not wrong ones', () => {
+  const cal = rig()
+  for (const [family, lines] of [[0, CROSS17.map(planeLine)], [4, PARALLEL15.map(planeLine)], [2, [sheetLine()]]]) {
+    const r = pointsOfFrame(cal, laserPictures(renderFrame(cal, { family, lines, on: surface(700) })))
+    assert.ok(r.counts.left > 500, 'the lines are seen')
+    assert.equal(r.counts.placed, 0, `family ${family}: ${r.counts.placed} points placed at 700 mm`)
+  }
+})
+
+test("a frame of a family the calibration lacks is said so; a short frame is refused", () => {
+  const cal = rig()
+  const r = pointsOfFrame(cal, laserPictures(renderFrame(cal, { family: 7, lines: [planeLine(CROSS17[8])], on: surface(300) })))
+  assert.equal(r.unknown, true)
+  assert.equal(r.points.length, 0)
+  assert.throws(() => laserPictures(Buffer.alloc(1000)), (e) => e.code === 'frame-short')
+})

@@ -794,14 +794,23 @@ looked up.
   driving the scanner, Y10 says so, and the trial becomes route 3's first
   step, with a stop after it.
   - **A first try, 3 December, on the ten frames kept from Y4:** line
-    centres found row by row in the left picture, each sent through the
-    scanner's own calibration (Y111) to where its partner should be in the
-    right picture. Nothing matched beyond chance, in any of eight ways of
-    turning the pictures. The calibration itself is sound (it fits Revo
-    Scan's own points to half a pixel), so the fault is on the pictures'
-    side: which way round they are stored, the crude line finding, or frames
-    of a scene out of range. Not settled; the pictures were not looked at.
-    Y106 starts here, on Y112's recordings of a known scene.
+    centres found row by row in the left picture (crudely: the brightest
+    pixel and its neighbours), each sent through the scanner's own
+    calibration (Y111) to where its partner should be in the right picture,
+    and counted when a line centre lay within 1.2 pixels of that place.
+    - *It works, as far as those frames can show.* With the curves of the
+      frame's own family (byte 18: 0 for section 0, 1 for section 1), 583
+      and 726 of some 2,600 centres found exactly one partner, on 10 and 12
+      of the 17 lines. With either wrong section, 150 to 380 did, which is
+      chance.
+    - *The scene was out of range:* the matched points lay 0.5 to 1.7 m
+      away, where the scanner works at 200 to 400 mm. Held to its range,
+      nothing matched, which at first looked like a failure. So nothing can
+      be said of accuracy from these frames, and the curves were used far
+      outside where they were calibrated.
+    - *The left camera is the upper picture,* stored the right way up.
+    - The pictures were not looked at. Y106 goes on with Y112's recordings
+      of a known scene in range, and a proper line finder (Y28).
 - **Y111 · The scanner's own calibration read whole · Engineer · M · P1 ·
   begun 3 December · no scanner needed.** The calibration Revo Scan copies
   into every project (`param/`), read as numbers and checked against Revo
@@ -1494,8 +1503,10 @@ What the reading gives the items below:
     other, both ways round. So "which line is which" is a look-up along at
     most 17 curves (15 for parallel), checked the other way round, with the
     frame's own byte 18 saying which family to use. Revo Scan's own points
-    fit these curves to half a pixel. The first try on real pictures failed
-    all the same (Y106), so the size stays XL until step 3 is through.
+    fit these curves to half a pixel, and a first try on real pictures
+    found the partners with them (Y106). What is left is doing it to the
+    scanner's accuracy, at 89 frames a second, on poor surfaces: the size
+    stays XL until step 3 is through.
 - **Y30 · Markers and where the scanner is · Engineer · L · P1.** The
   dots found in both cameras at their own brightness, apart from the laser
   lines, placed in space, and each frame placed by them: on the fly, or
@@ -1655,6 +1666,19 @@ and tracking, in the order under "Next, in order".
   - **Kept on this computer**, per scanner, dated, with the temperature;
     any earlier one can be gone back to, the scanner's own included.
     Nothing is written into the scanner, so Revo Scan is untouched.
+  - **From others' notes, read 3 December, none of it checked here:**
+    - *The board* is said to be 13 × 13 coded cells of 20 mm (from someone
+      taking Revopoint's program apart: to be measured on yours, not
+      trusted).
+    - *The scanner keeps a backup of its calibration,* by the list of
+      commands in Revopoint's own published SDK header, with a command to
+      restore it. So a calibration in Revo Scan may not be final; where the
+      backup lies and whether Revo Scan offers the restore is not known.
+    - *The laser lines' file comes in two forms:* the factory's, with one
+      curve a line, and the form written by a calibration in the program,
+      with five. Yours is the second, of 18 November.
+    - *Another program* (closed, for the MetroY Pro) calibrates the laser
+      lines from the board itself, once a mode: it can be done.
 - **Y114 · The board known · Engineer · M · P1 · needs Y112's pictures.**
   The board's dots found in a picture to a fraction of a pixel, the coded
   ones read so the board's position is known from any part of it, and the
@@ -2162,7 +2186,7 @@ and goes before the older order below wherever the two differ.
 
 | Shown to work | Not shown yet, worst first |
 |---|---|
-| Routes 1 and 2: Revo Scan's scans taken over and fused again here | **Our own points from the cameras' pictures** (Y106). The first try, on ten kept frames, matched nothing |
+| Routes 1 and 2: Revo Scan's scans taken over and fused again here | **Our own points from the cameras' pictures, to the scanner's accuracy** (Y106). A first try found the lines' partners on ten kept frames, of a scene out of range; nothing is measured yet |
 | Every mode read from the scanner with nothing sent; each frame names its mode, its time and the buttons | The full rate held: 89 frames a second, 342 MB a second, through the reader and the card (Y108, Y54) |
 | What Revo Scan sends for every mode and setting it has, but HDR, Wi-Fi and marker-mode colour | Tracking at its bar (Y59 to Y68) |
 | The scanner's own calibration read: both cameras and the laser lines, fitting Revo Scan's points to half a pixel (Y111) | A calibration of our own as good as the scanner's (Y38) |
@@ -2189,7 +2213,10 @@ mark is stopped and brought to you, not built on.
    median of 0.03 mm from Revo Scan's own, on the board and on a part, in
    cross, parallel and single line. This is the one step that could still
    end route 3 for the laser modes. If it misses after two weeks' work, it
-   comes to you with what was found.
+   comes to you with what was found. One other person has got this far in
+   the open, on a MetroY Ultra in cross mode: a flat board to 0.03 to 0.04
+   mm, with the two line families 0.16 mm apart and a 62 mm rim read as
+   59.9. So finding the partners is not the hard part; the accuracy is.
 4. **The scanner told what to do** (Y110, Y23, Y25, Y104, Y105). Through
    the helper that already reads the temperature: the stream stopped and
    the laser off, the start-up from cold, each mode, exposure, gain, the
@@ -2227,7 +2254,7 @@ change what is built.
 
 | What | How | Needs you | For |
 |---|---|---|---|
-| Why the first matching try failed: how the two pictures lie in a frame, against the calibration's own picture | Step 1's recording of the board at a known distance, with Revo Scan's points of it | In step 1's sitting | Y106 |
+| How close our points come to Revo Scan's of the same scene, mode by mode | Step 1's recording of the board at a known distance, with Revo Scan's points of it | In step 1's sitting | Y106 |
 | Whether the laser goes out when the stream closes | Watched, then the stream closed | Two minutes | Y105 |
 | What Revo Scan's accuracy check and calibration use and write | Recorded on the cable while you run them (Y113) | 15 minutes; a full calibration only if you choose | Y38 |
 | The board: its grid's measure and what its code holds | Its pictures from step 1, and a photograph of its back and its label | A photograph | Y114 |
@@ -2237,7 +2264,7 @@ change what is built.
 | The turntable: its name, services and answers | Y100 | 20 minutes | Y101 |
 | The blue light's own calibration, if there is one (others name `/data/camparam_blue/`; Revo Scan was never seen reading it) | The read tried once in step 4 | No | Y32 |
 | The scanner under Linux, where others saw one picture type stop after a use | The Steam Deck, at step 1 | The Deck on the network | Y58 |
-| Wi-Fi: how the scanner is found and what travels | A watch of the network while Revo Scan connects, on the battery grip | 30 minutes | Y24 |
+| Wi-Fi: how the scanner is found and what travels. Other Revopoint models answer plain web requests on 192.168.179.1 in their own hotspot, carrying the same text commands, with the pictures as a web stream; a MetroY Pro is said to use the same address | A watch of the network while Revo Scan connects, on the battery grip; then those requests tried | 30 minutes | Y24 |
 | The papers: a certificate, the laser's label | Photographs (Y84). Revopoint states class 2M for the Ultra | 10 minutes | Y84, Y105 |
 
 Not to be found, it seems: a motion sensor (asked twice by Revo Scan, never
@@ -2255,6 +2282,14 @@ answered) and a fan reading (none of the answers looked like one).
   temperature belongs in every check and calibration here (Y88 has it).
 - Revo Scan 6.4.5 is still the newest; nothing in its or Revo Metro's notes
   of 2026 is missing from the parity table but the rows added to it today.
+- Others' notes on the scanner's commands, read again in full (the
+  sources under "What others found" in `docs/capture-usb.md`): they agree
+  with what was decoded here of the calibration, name the eight extra
+  numbers of a line (the four corners of where it is valid), and add three
+  cautions for step 4: 150 ms between commands, never the frame time
+  (`0x910`) without the exposure, never four writes in one command. The
+  turntable's commands as its users published them are plain text over
+  Bluetooth (Y100 tries them, by decision 11).
 - What owners ask Revopoint for and do not get: tilt programmes for the
   two-axis table (Y102 has them), several scans of a part in one project
   (Y14), raw fusion that deletes nothing (Y19), Linux (route 3).

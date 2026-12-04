@@ -150,6 +150,35 @@ So the scanner's own calibration says, for each line, where its partner in
 the other camera is. That is the table Y29 needs, and it is read from the
 project's files with nothing asked of the scanner.
 
+**Against others' notes** (github.com/pranch555/CloudClean, read the same
+evening, after the above was worked out from our own files): they describe
+the same file on another MetroY Ultra in its factory form, and agree on the
+head, the four sections, the two directions and the six numbers. They add,
+unchecked here:
+
+- The file has a version in its head: 7 from the factory, with one curve a
+  line, and 8 or 9 once the scanner has been calibrated in Revopoint's
+  program. Ours says 8 and has five curves a line, one for each band of
+  rows.
+- The eight extra numbers are the four corners of the region where the
+  line's curve holds.
+- The curve only names the line. The point itself comes from the two
+  cameras, by the place of the line in each. That fits the half pixel seen
+  here.
+- The single line is kept as a curved surface in mm, not as a curve in the
+  picture.
+- A frame's byte 18 picks the section: 0 and 1 the cross families, 4 the
+  parallel lines, 2 the single line.
+
+**Tried on real pictures** (the ten cross frames kept from Y4): with the
+frame's own section, 583 and 726 of some 2,600 line centres in the left
+picture found exactly one partner in the right, within 1.2 pixels; with a
+wrong section, 150 to 380, which is chance. The scene was 0.5 to 1.7 m
+away, beyond the scanner's range, so this says the pictures and the
+calibration belong together (the upper picture is the left camera, the
+right way up, and byte 18 of 0 and 1 means sections 0 and 1) and nothing
+about accuracy.
+
 **The laser sheets are flat.** Planes fitted to the points of single lines
 in those frames (63 of them, each over more than 40 mm of depth) left a
 median of 0.023 mm, which is the scatter of the points themselves. So a

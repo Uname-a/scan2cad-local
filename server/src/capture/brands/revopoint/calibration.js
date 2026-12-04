@@ -189,7 +189,8 @@ const quad = (c, x, y) => c[0] * x * x + c[1] * x * y + c[2] * y * y + c[3] * x 
 /** Where a line's record puts the partner of (u, v): the other picture's column on the same row. */
 export function partnerOf(record, u, v) {
   const bands = record.bands
-  let k = bands.findIndex((band) => v >= band.lo && v < band.hi)
+  let k = -1
+  for (let i = 0; i < bands.length; i++) if (v >= bands[i].lo && v < bands[i].hi) { k = i; break }
   if (k < 0) k = v < bands[0].lo ? 0 : bands.length - 1
   return quad(bands[k].c, u, v)
 }

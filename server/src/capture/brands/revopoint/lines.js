@@ -19,7 +19,7 @@ import { lineCentres, centreAt } from '../../centres.js'
 import { sectionFor, toStraight, toRaw, partnerOf, pointOfPair, pointOnSheet } from './calibration.js'
 
 const SINGLE = 2
-const median = (xs) => { const s = xs.slice().sort((a, b) => a - b); return s[s.length >> 1] }
+const median = (xs) => { const s = Float64Array.from(xs).sort(); return s[s.length >> 1] }
 
 const BORNE = 0.5 // the share of a frame's centres an offset read from it must fit to be taken
 const SHIFT_SPREAD = 0.35 // pixels: the most the lone partners' offsets may scatter (median distance) to be read
@@ -154,18 +154,21 @@ export function pointsOfFrame(cal, pictures, { near = 180, far = 440, tol = 1.5,
   // a pixel or more off their curves, the same through a scan but not from scan to scan (CAPTURE.md Y106): so the
   // partners are first looked for within `search`, how far off they sit is read from the centres with only one, and
   // only then are they held to tol around that.
+  const nearDisparity = (pair.f * pair.baseline) / far, farDisparity = (pair.f * pair.baseline) / near
   const candidates = (uL, v) => {
     const hits = []
-    section.forward.forEach((record, k) => {
-      const uR = partnerOf(record, uL, v)
-      const guess = pointOfPair(pair, uL, uR, v)
-      if (!guess || guess[2] < near || guess[2] > far) return
+    const forward = section.forward
+    for (let k = 0; k < forward.length; k++) {
+      const uR = partnerOf(forward[k], uL, v)
+      // In the depth window: the disparity between its two ends (the same test as the point's depth, with no point made).
+      const disparity = uL - pair.cxLeft - (uR - pair.cxRight)
+      if (!(disparity >= nearDisparity && disparity <= farDisparity)) continue
       const m = measuredRight(uR, v, search)
-      if (!m) return
+      if (!m) continue
       const back = partnerOf(section.backward[k], m[0], v) - uL
-      if (Math.abs(back) > search) return
+      if (Math.abs(back) > search) continue
       hits.push({ k, uR: m[0], off: uR - m[0], back })
-    })
+    }
     return hits
   }
   // A line in the left picture is a run of centres from row to row. One centre alone may fit two lines; the run is

@@ -63,6 +63,7 @@ Each brand lives in `server/src/capture/brands/<id>/`. Its `index.js` exports on
 | `openFrames` *(optional)* | Opens the frames the program saved, for the app's own fusion (`fuse.js`): a scan is then offered "Fuse again at [ ] mm" and "Check its frames" in the window wherever its project gives `framesBytes`, the size of a frames file with frames in it. Each frame's `id` must stay the same from one opening to the next: the check's steps name frames by it. |
 | `program` *(optional)* | The maker's program, for "Scan with …" (`program.js`): `{ name, file, registered, folders(env) }`. `name` is as its installer lists it, `file` is its .exe's name, `registered` is a pattern for its name in Windows' list of installed programs, and `folders` gives where it installs by default. The core finds it, starts it on its own, and waits for its next scan. Windows only. |
 | `device` *(optional)* | The scanner itself, on its cable: `{ open({ running, log }) }`, which returns a link `{ state(), at(time), stop() }` (the `Device` and `DeviceLink` typedefs). `running()` says whether the maker's program is open, so the link can stay quiet while it is. `state()` gives `{ connected, temperature, chip, at, calibrated, calibratedOn }` (°C, or `null` when not known), and `at(time)` gives the temperature reading nearest a scan's time. The bridge opens the link when the add-on is switched on and stops it when it is switched off. It shows the temperature under "Scan with …" (`device` in the brand's status), and keeps it with each scan taken (`temperature` in the record). |
+| `camera` *(optional)* | The scanner's camera, read live as the maker's program left it, with nothing sent (the `Camera` typedef, `capture/live.js`): `{ USB: { vid, pid, iface }, MODES, headOf(head, mode), buttonPresses(), likelyMode(newest) }`. Each of `MODES` is a way the scanner can be left: `{ name, format, size: [w, h], preview: { at, size, step }, periodMs }`, the picture type that reads it, the part of a frame the preview shows (from byte `at`, 8 bits a pixel, every `step`-th pixel), and the usual time between frames. `headOf` reads a frame's first 32 bytes as `{ clock, lines, button }`; `buttonPresses()` follows the frames and names each button pressed; `likelyMode` gives the mode to open from the newest project. The window then offers "Live view" under "Scan with …": the picture, frames a second and frames missed, the kinds of line lit, the buttons, and "Record 3 s". |
 
 Revopoint's `device` (`brands/revopoint/device.js`) runs a small helper,
 `s2c-revopoint`, because Node cannot open a Windows HID path. The helper's
@@ -75,6 +76,21 @@ without it, or with one older than its source. The server looks for it in
 `S2C_REVOPOINT_HELPER`, then in the app's resources, then in that build
 folder. If it is missing, the add-on works as before with no temperature,
 and the log says so once.
+
+A brand's `camera` is read by the camera reader, `s2c-camera`, apart from
+both helpers above. Its source is `native/camera-reader/s2c-camera.cpp`
+(Media Foundation on Windows, V4L2 on Linux), and
+`node scripts/build-camera-reader.mjs` builds it into
+`native/camera-reader/build/`. The installers carry it in
+`resources/camera-reader/`, and `after-pack.cjs` refuses one without it.
+The server looks for it in `S2C_CAMERA_READER`, then in the app's
+resources, then in that build folder. It needs no NVIDIA card, so the live
+view runs on every computer that scans. Its pictures never come into the
+service whole: only each frame's first bytes, a small preview five times a
+second, and recordings it writes straight to disk. A stream not looked at
+for 10 s is stopped, so the laser is not left on for nobody, and it is
+refused while the maker's program is open, since that program holds the
+camera.
 
 On Linux, `/dev/hidraw*` is open to root only unless a udev rule gives the
 scanner to the person at the computer. The rule is

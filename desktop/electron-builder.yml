@@ -89,6 +89,10 @@ win:
     - from: ../native/revopoint-hid/build
       to: revopoint-hid
       filter: ["s2c-revopoint.exe"]
+    # The camera reader (CAPTURE.md Y108): node scripts/build-camera-reader.mjs first; after-pack.cjs checks it came.
+    - from: ../native/camera-reader/build
+      to: camera-reader
+      filter: ["s2c-camera.exe"]
   target:
     - target: nsis
       arch: [x64]
@@ -111,6 +115,9 @@ linux:
     - from: ../native/revopoint-hid/build
       to: revopoint-hid
       filter: ["s2c-revopoint"]
+    - from: ../native/camera-reader/build
+      to: camera-reader
+      filter: ["s2c-camera"]
     # Its udev rule beside it, for an AppImage's user to copy into /etc/udev/rules.d (the .deb installs it itself).
     - from: build/linux
       to: revopoint-hid

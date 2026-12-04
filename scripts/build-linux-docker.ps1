@@ -11,5 +11,5 @@ docker run --rm `
   -v scan2cad-builder-cache:/root/.cache/electron-builder `
   -w /project/desktop `
   electronuserland/builder:22 `
-  /bin/bash -c "node /project/scripts/fetch-llama.mjs linux-x64 && node /project/scripts/build-revopoint-hid.mjs && npm ci --no-audit --no-fund && npx electron-builder --linux --publish never"
+  /bin/bash -c "node /project/scripts/fetch-llama.mjs linux-x64 && node /project/scripts/build-revopoint-hid.mjs && node /project/scripts/build-camera-reader.mjs && npm ci --no-audit --no-fund && npx electron-builder --linux --publish never"
 Get-ChildItem "$root\dist-desktop\*.AppImage", "$root\dist-desktop\*.deb" | Format-Table Name, Length

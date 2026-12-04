@@ -30,6 +30,7 @@ import { t, tn } from '../i18n.js'
 import { fail, notify } from '../ui.js'
 import { select } from './detail.js'
 import { refresh } from './header.js'
+import { renderLive } from './scannerlive.js'
 import { purposeNow } from './upload.js'
 
 const FEW = 3
@@ -120,6 +121,8 @@ function renderGo(on) {
             : '') + deviceLine(a),
     )
     .join('')
+  // The scanner's camera, live (Y108), where the add-on reads it.
+  renderLive(on)
 }
 
 // The temperature kept current: the add-ons asked again each minute while one has its scanner connected, and only

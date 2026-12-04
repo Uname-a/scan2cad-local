@@ -4,7 +4,8 @@
 //   (electron-builder leaves node_modules out of extraResources whatever the
 //   filter says, and both run from resources/ as plain Node), never dropping a
 //   package's licence or notice file;
-// - check the Revopoint add-on's helper came (resources/revopoint-hid), with its udev rule on Linux;
+// - check the Revopoint add-on's helper came (resources/revopoint-hid), with its udev rule on Linux, and the
+//   camera reader (resources/camera-reader);
 // - list every bundled package with its version and licence
 //   (resources/THIRD-PARTY-NOTICES.txt);
 // - ship Banana Scan's complete source for the exact commit built
@@ -88,11 +89,27 @@ function checkRevopointHelper(resources, platform) {
 }
 exports.checkRevopointHelper = checkRevopointHelper
 
+/** The camera reader (CAPTURE.md Y108), which reads the scanner's camera live: here, and built from its source as it is. */
+function checkCameraReader(resources, platform) {
+  if (platform !== 'win32' && platform !== 'linux') return
+  const exe = platform === 'win32' ? 's2c-camera.exe' : 's2c-camera'
+  const shipped = path.join(resources, 'camera-reader', exe)
+  const built = path.join(root, 'native', 'camera-reader', 'build', exe)
+  const source = path.join(root, 'native', 'camera-reader', 's2c-camera.cpp')
+  if (!fs.existsSync(shipped)) throw new Error(`The camera reader is not in the build (${shipped}): run node scripts/build-camera-reader.mjs first.`)
+  if (fs.existsSync(built) && fs.statSync(built).mtimeMs < fs.statSync(source).mtimeMs) {
+    throw new Error('The camera reader is older than its source: run node scripts/build-camera-reader.mjs again.')
+  }
+  if (platform === 'linux') fs.chmodSync(shipped, 0o755)
+}
+exports.checkCameraReader = checkCameraReader
+
 exports.default = async function afterPack(context) {
   const resources = context.electronPlatformName === 'darwin'
     ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
     : path.join(context.appOutDir, 'resources')
   checkRevopointHelper(resources, context.electronPlatformName)
+  checkCameraReader(resources, context.electronPlatformName)
 
   // Banana Scan's source must be the source of what ships.
   const dirty = git('status', '--porcelain', '--untracked-files=no').toString().trim()

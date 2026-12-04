@@ -8,6 +8,7 @@ import path from 'node:path'
 import { mark } from '../../../../public/i18n.js'
 import { openFrames } from './frames.js'
 import { openLink } from './device.js'
+import * as camera from './camera.js'
 import { defaultProjectsFolder, globalFrameIn, ID, KNOWN_VERSIONS, markerList, markerSizeIn, readProject, revoxIn } from './project.js'
 
 /** @type {import('../../addons.js').Brand} */
@@ -44,4 +45,6 @@ export default {
   },
   // The scanner's temperature once a minute, and its calibration's (CAPTURE.md Y88): device.js, through its helper.
   device: { open: (opts) => openLink(opts) },
+  // Its depth camera read live, as Revo Scan left the scanner, with nothing sent (CAPTURE.md Y108, Y109): camera.js.
+  camera: { USB: camera.USB, MODES: camera.MODES, headOf: camera.headOf, buttonPresses: camera.buttonPresses, likelyMode: camera.likelyMode },
 }

@@ -21,3 +21,5 @@ testdata/
 /native/capture-helper/build/
 # The Revopoint add-on's control-channel helper, built by scripts/build-revopoint-hid.mjs (CAPTURE.md Y88)
 /native/revopoint-hid/build/
+# The camera reader, built by scripts/build-camera-reader.mjs (CAPTURE.md Y108)
+/native/camera-reader/build/

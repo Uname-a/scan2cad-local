@@ -429,7 +429,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
   jobs.on(broadcast)
   // The scanner add-ons switched on (capture/addons.js, CAPTURE.md Y11): their programs' projects watched, read-only,
   // new scans offered in the window.
-  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, recordingsDir: path.join(DATA_DIR, 'recordings') })
   if (openInbox) bridge.apply()
   // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
   // made again after a change. A copy that fails is logged, never the part. Only on the queue's one "finished" event

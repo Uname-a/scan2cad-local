@@ -1412,7 +1412,22 @@ So route 3 can be built in two steps. The first sends nothing at all.
 
 - **Y108 · The streams read as Revo Scan left them · Engineer · M · P1 ·
   nothing sent.**
-  - *Where:* a camera reader in the existing helper (`native/capture-helper`):
+  - **Built, 3 December; not yet tried streaming on the scanner.** The
+    camera reader is its own program, `native/camera-reader/s2c-camera.cpp`
+    (built by `scripts/build-camera-reader.mjs`, shipped in
+    `resources/camera-reader/`), not part of the graphics card helper, so
+    it runs on AMD cards and Linux too. `list` on the scanner gave the eight
+    types as recorded. The core (`capture/live.js`) runs it in the mode the
+    brand names (`brands/revopoint/camera.js`) and counts frames, the rate,
+    frames missed by the scanner's clock and the kinds of line. It keeps a
+    preview, and records a few seconds whole into the data folder's
+    `recordings/`, with the picture type in a `.raw.json` beside each. The
+    bridge serves it (`/api/scanners/<brand>/live…`), and the window shows
+    it under "Scan with …" (`app/scannerlive.js`). The reader stops itself
+    when no frame comes for 5 s, when its input closes and within 2 s of a
+    quit. The service stops it when the view has not been looked at for
+    10 s. Tests: `server/test/scanner-live.test.js`, with a fake reader.
+  - *Where (as planned):* a camera reader in the existing helper (`native/capture-helper`):
     Media Foundation on Windows, as the probe does; V4L2 on Linux. The
     camera is opened by its device path (its name ends in a newline).
   - *What it does with a frame:* it reads the header (mode, clock, buttons),
@@ -1435,6 +1450,11 @@ So route 3 can be built in two steps. The first sends nothing at all.
     or a scan (Y105). Whether the laser goes out the moment the stream
     closes, or needs a command, is checked first, with you in the room.
 - **Y109 · The mode known before opening · Both · S · P1 · nothing sent.**
+  - **Built, 3 December:** `likelyMode()` in `brands/revopoint/camera.js`
+    opens full-field only for a newest project in full-field at half depth
+    (the type seen), and laser otherwise. The window offers either mode by
+    name too. A first frame later than 5 s is told as the scanner having
+    gone back to its start-up mode.
   - *Why:* the wrong type resets the scanner, so the app must know before
     opening which of the two types the scanner is in.
   - *How:* from the latest Revo Scan project's mode, which the bridge
@@ -1461,7 +1481,9 @@ So route 3 can be built in two steps. The first sends nothing at all.
 
 What the reading gives the items below:
 
-- **Y34**, the buttons: live from Y108, with nothing sent.
+- **Y34**, the buttons: live from Y108, with nothing sent. Built 3
+  December: each press is shown in the live view, and the start button
+  records 3 s, as the window's Record does. To try on the scanner.
 - **Y29**: the cross family of each frame from byte 18, and with it which
   group of `metroExtra.bin` to match against.
 - **Y32**, full-field: its depth from the scanner, so it begins at placing
@@ -2218,6 +2240,12 @@ mark is stopped and brought to you, not built on.
    about an hour. Done when:* every mode is recorded at its full rate with
    every missing frame counted, and the buttons work live in the window
    (Y34).
+   - **Where it stands, 3 December:** the reader, the live view, the
+     recording, the buttons and the installers' part are built and tested
+     with a fake reader. Left for the sitting with you: streaming each mode,
+     the rate and the frames missed, the buttons, a recording, whether the
+     laser goes out on stop, then Y112's recordings, Y113 and a photograph
+     of the board's back.
 2. **The calibration read whole** (Y111). No scanner needed; cross,
    parallel and the single line's flatness are checked. *Done when:* the
    single line's own numbers are read and one reader serves Y27, Y29 and

@@ -50,10 +50,18 @@
 //                                                  steps: [{ id, kind, count, first, last, why, say }] }
 //   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
+//   POST /api/scanners/<brand>/live               { mode?: one of the brand's camera modes, else the likely one } →
+//                                                  its camera read live as its program left it, nothing sent (Y108, Y109)
+//   GET  /api/scanners/<brand>/live               the stream's state, null when none ran
+//   GET  /api/scanners/<brand>/live/preview       the newest preview: 8-bit grey bytes, X-Width and X-Height headers
+//   POST /api/scanners/<brand>/live/record        { seconds } → a few seconds recorded whole: { file, frames, skipped, bytes }
+//   POST /api/scanners/<brand>/live/stop          the stream stopped, and the laser with it
 //
 // A scan that lands is told to the window as { type: 'scan-landed', scan, wanted?, job?, error? }; the waiting started
 // or stopped as { type: 'scanner-waiting', addon }; a fusion's progress as { type: 'scan-fusing', addon, project,
-// done, total }, ended by one with end: true; a check's the same, with checking: true.
+// done, total }, ended by one with end: true; a check's the same, with checking: true. A live stream's start and end
+// as { type: 'scanner-live', addon, live }, and each button pressed on the scanner as { type: 'scanner-button', addon,
+// button }. Reading the state or the preview keeps a stream going: one not looked at for 10 s is stopped (live.js).
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -63,6 +71,7 @@ import { BRANDS } from './addons.js'
 import { DRIFT_C } from './capture.js'
 import { chooseCells } from './compute.js'
 import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly } from './fuse.js'
+import { openLive } from './live.js'
 import { checkFrames, mendingOf } from './mend.js'
 import { piecePairsByMarkers } from './pieces.js'
 import { findProgram, isRunning, openProgram } from './program.js'
@@ -77,7 +86,7 @@ const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Se
  * cells: for tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place of
  * program.js; the binning fusion uses, compute.js chooseCells by default).
  */
-export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = () => chooseCells('auto'), devices = true } = {}) {
+export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = () => chooseCells('auto'), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive } = {}) {
   const byId = new Map(brands.map((brand) => [brand.id, brand]))
   const enabled = (id) => settings.get().addons?.[id] === true
   const own = (id) => settings.get().scanners?.[id] ?? {}
@@ -151,6 +160,44 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return { connected: s.connected, denied: !!s.denied, allow: s.denied ? (s.allow ?? null) : null, temperature: now, chip: s.reading?.chip ?? null, at: s.reading?.at ?? null, calibrated, calibratedOn: s.calibration?.date ?? null, drift: now !== null && calibrated !== null ? Math.round((now - calibrated) * 10) / 10 : null, limit: DRIFT_C }
   }
 
+  /** Each brand's camera stream, while one runs or until another starts: id → { live, last } (live.js). */
+  const streams = new Map()
+  const liveOf = (brand) => {
+    const s = streams.get(brand.id)
+    return s ? { ...(s.live ? s.live.state() : s.last), name: brand.camera.MODES[(s.live?.state() ?? s.last).mode]?.name ?? null } : null
+  }
+  /** The brand's camera opened in a mode, with nothing sent; refused while its program has the camera (Y104). */
+  async function startLive(brand, body) {
+    if (!brand.camera) throw Object.assign(new Error(`The ${brand.name} add-on cannot read its scanner's camera.`), { status: 400 })
+    if (brand.program && (await program.running(brand.program.file).catch(() => false))) throw Object.assign(new Error(`${brand.software} has the scanner's camera while it is open: close it first. The scanner keeps the mode ${brand.software} set.`), { status: 409 })
+    const had = streams.get(brand.id)?.live
+    if (had && !had.state().ended) {
+      if (body?.mode && body.mode !== had.state().mode) throw Object.assign(new Error('The scanner is streaming in another mode: stop it first.'), { status: 409 })
+      return had.state()
+    }
+    const newest = [...watches.get(brand.id).projects.values()].map((p) => p.project).sort((a, b) => (b.edited ?? 0) - (a.edited ?? 0))[0] ?? null
+    const mode = body?.mode ?? brand.camera.likelyMode(newest)
+    if (!brand.camera.MODES[mode]) throw Object.assign(new Error(`No such mode: ${mode}.`), { status: 400 })
+    const entry = { live: null, last: null }
+    entry.live = liveOpen({
+      camera: brand.camera,
+      mode,
+      log,
+      onButton: (button) => broadcast({ type: 'scanner-button', addon: brand.id, button }),
+      onEnd: (state) => {
+        entry.last = state
+        entry.live = null
+        log(`${brand.software}: the scanner's stream stopped (${state.ended}): ${state.frames} frames, ${state.dropped} dropped`)
+        broadcast({ type: 'scanner-live', addon: brand.id, live: liveOf(brand) })
+      },
+    })
+    streams.set(brand.id, entry)
+    log(`${brand.software}: the scanner's camera opened as ${brand.software} left it (${mode}${body?.mode ? '' : ', the likely mode'}); nothing is sent to the scanner`)
+    broadcast({ type: 'scanner-live', addon: brand.id, live: liveOf(brand) })
+    return entry.live.state()
+  }
+  const stopLive = (brand) => streams.get(brand.id)?.live?.stop()
+
   /** Settings as they are now: each brand's folder followed, its watching started or stopped. */
   const apply = () => {
     for (const brand of brands) {
@@ -161,6 +208,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       if (enabled(brand.id) && own(brand.id).watch !== false && folder) watch.start()
       else watch.stop()
       if (!watch.running) waits.delete(brand.id)
+      if (!enabled(brand.id)) stopLive(brand)
       if (enabled(brand.id) && brand.program && !found.has(brand.id)) lookFor(brand)
     }
   }
@@ -185,6 +233,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         waiting: w ? { since: w.since, purpose: w.details?.purpose ?? null, go: goes(brand, w), whole: w.whole } : null,
         // The scanner itself, where the brand reads it (Y88): null while off or where it does not.
         device: deviceOf(brand),
+        // Its camera, where the brand reads it live (Y108): its modes, and the stream while one runs or the last one.
+        camera: brand.camera ? { modes: Object.entries(brand.camera.MODES).map(([id, m]) => ({ id, name: m.name })), live: liveOf(brand) } : null,
       }
     })
 
@@ -596,6 +646,60 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       send(res, 200, { waiting: null })
       return true
     }
+    if (m[2] === 'live' && req.method === 'POST') {
+      try {
+        send(res, 200, await startLive(brand, await readJson(req)))
+      } catch (err) {
+        send(res, err.status ?? 500, { error: err.message })
+      }
+      return true
+    }
+    if (m[2] === 'live' && req.method === 'GET') {
+      streams.get(brand.id)?.live?.touch()
+      send(res, 200, liveOf(brand))
+      return true
+    }
+    if (m[2] === 'live/preview' && req.method === 'GET') {
+      const live = streams.get(brand.id)?.live
+      live?.touch()
+      const pic = live?.preview()
+      if (!pic) {
+        send(res, 404, { error: 'No picture yet.' })
+        return true
+      }
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': pic.data.length, 'X-Width': pic.width, 'X-Height': pic.height, 'Cache-Control': 'no-store' })
+      res.end(pic.data)
+      return true
+    }
+    if (m[2] === 'live/record' && req.method === 'POST') {
+      const live = streams.get(brand.id)?.live
+      if (!live) {
+        send(res, 409, { error: 'The scanner is not streaming.' })
+        return true
+      }
+      try {
+        const body = await readJson(req)
+        const st = live.state()
+        fs.mkdirSync(recordingsDir, { recursive: true })
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+        const file = path.join(recordingsDir, `${brand.id}-${st.mode}-${stamp}.raw`)
+        const mode = brand.camera.MODES[st.mode]
+        checkRoom(recordingsDir, Math.ceil(((Math.min(4, Number(body.seconds) || 1) * 1000) / mode.periodMs) * mode.size[0] * mode.size[1] * 2), { what: 'a recording of the scanner' })
+        const r = await live.record(body.seconds, file)
+        // What reads it back needs the type: written beside it.
+        fs.writeFileSync(`${file}.json`, JSON.stringify({ brand: brand.id, mode: st.mode, format: mode.format, width: mode.size[0], height: mode.size[1], frameBytes: r.frames ? Math.round(r.bytes / r.frames) : 0, ...r, at: new Date().toISOString() }, null, 1))
+        log(`${brand.software}: ${r.frames} frames recorded into ${file}${r.skipped ? `, ${r.skipped} left out as the disk fell behind` : ''}`)
+        send(res, 200, { file, ...r })
+      } catch (err) {
+        send(res, err.status ?? (err.code === 'disk-full' ? 507 : 500), { error: err.message })
+      }
+      return true
+    }
+    if (m[2] === 'live/stop' && req.method === 'POST') {
+      stopLive(brand)
+      send(res, 200, liveOf(brand))
+      return true
+    }
     send(res, 404, { error: 'Unknown API' })
     return true
   }
@@ -604,5 +708,6 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     watches.forEach((w) => w.stop())
     links.forEach((l) => l.stop())
     links.clear()
+    streams.forEach((s) => s.live?.stop())
   } }
 }

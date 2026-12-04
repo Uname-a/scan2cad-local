@@ -79,6 +79,10 @@ jobs:
       - name: Revopoint helper
         shell: bash
         run: node scripts/build-revopoint-hid.mjs
+      # The camera reader (CAPTURE.md Y108): MSVC on Windows, c++ on Linux. after-pack.cjs refuses a build without it.
+      - name: Camera reader
+        shell: bash
+        run: node scripts/build-camera-reader.mjs
       - name: Installer (Windows)
         if: runner.os == 'Windows'
         run: node scripts/fetch-llama.mjs win-x64 && cd desktop && npx electron-builder --win --publish never

@@ -59,6 +59,7 @@ import revopoint from './brands/revopoint/index.js'
  * @property {Function} [openFrames]  the frames the program saved, for fusion (fuse.js): optional
  * @property {Program} [program]  the maker's program, for "Scan with …" (program.js, CAPTURE.md Y12): optional
  * @property {Device} [device]  the scanner itself, over its own channel (CAPTURE.md Y88): optional
+ * @property {Camera} [camera]  the scanner's camera read live as its program left it (live.js, CAPTURE.md Y108): optional
  *
  * @typedef {object} Device  What the core reads of the scanner itself while its add-on is on.
  * @property {(opts: { running: () => Promise<boolean>, log: Function }) => DeviceLink} open  started when the add-on
@@ -70,6 +71,15 @@ import revopoint from './brands/revopoint/index.js'
  *   the scanner is there but may not be opened by this user, and allow the command that lets them
  * @property {(time: number) => { at: number, scanner: number } | null} at  the reading nearest a time, within ten minutes
  * @property {() => void} stop
+ *
+ * @typedef {object} Camera  The scanner's camera, read by the camera reader (native/camera-reader) with nothing sent.
+ * @property {{ vid: string, pid: string, iface: number }} USB  which camera: hex ids and the USB interface
+ * @property {Record<string, { name: string, format: string, size: number[], preview: { at: number, size: number[],
+ *   step: number }, periodMs: number }>} MODES  each way the scanner can be left: the picture type that reads it, the
+ *   part of a frame the preview shows, the usual time between frames
+ * @property {(head: Buffer, mode: string) => { clock: number, lines: string | null } | null} headOf  a frame's first bytes
+ * @property {() => (head: Buffer) => string | null} buttonPresses  a follower of frames that names each button pressed
+ * @property {(newest: Project | null) => string} likelyMode  the mode the scanner was most likely left in
  *
  * @typedef {object} Program  Where a maker's program is found on Windows (the only system makers' programs run on here).
  * @property {string} name        as its installer lists it: "Revo Scan 6"
@@ -93,6 +103,11 @@ export function checkBrand(b) {
     if (!p || typeof p.name !== 'string' || !/^[\w .()-]+\.exe$/i.test(p.file ?? '') || !(p.registered instanceof RegExp) || typeof p.folders !== 'function') throw new Error(`The scanner add-on "${b.id}": program needs a name, a file (an .exe's name), registered (a pattern) and folders().`)
   }
   if (b.device !== undefined && typeof b.device?.open !== 'function') throw new Error(`The scanner add-on "${b.id}": device needs open().`)
+  if (b.camera !== undefined) {
+    const c = b.camera
+    const modes = c?.MODES && Object.values(c.MODES)
+    if (!c?.USB?.vid || !modes?.length || modes.some((m) => !m.format || !m.size || !m.preview || !(m.periodMs > 0)) || typeof c.headOf !== 'function' || typeof c.buttonPresses !== 'function' || typeof c.likelyMode !== 'function') throw new Error(`The scanner add-on "${b.id}": camera needs USB, MODES (format, size, preview, periodMs), headOf(), buttonPresses() and likelyMode().`)
+  }
   return b
 }
 

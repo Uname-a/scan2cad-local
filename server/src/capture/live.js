@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
+// A scanner's camera read live (CAPTURE.md Y108): the camera reader
+// (native/camera-reader, s2c-camera) run with what the brand's add-on says
+// (brands/<id>/camera.js), and what each frame's first bytes say turned into
+// the stream's state: frames, the rate, frames dropped (by the scanner's own
+// clock), the kinds of line seen, the buttons pressed. A small preview is kept,
+// and a few seconds can be recorded whole.
+//
+// The frames themselves (up to 342 MB a second) never come into the service:
+// only their first bytes, a preview a few times a second, and a recording
+// written by the reader straight to disk.
+//
+// The laser is on while the stream runs, so the stream stops by itself when
+// nobody has looked at it for KEEP_MS (the window asks for the preview several
+// times a second while it shows it), and when the service goes (the reader's
+// input closes).
+
+import fs from 'node:fs'
+import path from 'node:path'
+import readline from 'node:readline'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const exe = process.platform === 'win32' ? 's2c-camera.exe' : 's2c-camera'
+
+/** Where the reader is: S2C_CAMERA_READER, beside the packaged app, or the build in the source tree; null if none. */
+export function readerPath() {
+  const tries = [
+    process.env.S2C_CAMERA_READER,
+    process.resourcesPath && path.join(process.resourcesPath, 'camera-reader', exe),
+    path.join(here, '..', '..', '..', 'native', 'camera-reader', 'build', exe),
+  ].filter(Boolean)
+  return tries.find((f) => fs.existsSync(f)) ?? null
+}
+
+/** A stream not looked at for this long is stopped, and the laser with it. */
+export const KEEP_MS = 10000
+/** A first frame later than this means the scanner was put back to its start-up state by the type opened. */
+export const RESET_MS = 5000
+/** The longest recording, in seconds: about 1.4 GB in the laser modes. */
+export const MAX_RECORD_S = 4
+
+/** The reader's arguments for a mode of the brand's camera ({ usb, modes } of brands/<id>/camera.js). */
+export function readerArgs(camera, mode) {
+  const m = camera.modes[mode]
+  return [
+    'run',
+    '--vid', camera.usb.vid,
+    '--pid', camera.usb.pid,
+    '--iface', String(camera.usb.iface),
+    '--format', m.format,
+    '--size', `${m.size[0]}x${m.size[1]}`,
+    '--head', '32',
+    '--preview-at', String(m.preview.at),
+    '--preview-size', `${m.preview.size[0]}x${m.preview.size[1]}`,
+    '--preview-step', String(m.preview.step),
+    '--preview-ms', '200',
+  ]
+}
+
+/**
+ * The stream's counts, frame by frame: tally(head, us) with what the brand made of a frame's first bytes (headOf) and
+ * the computer's time of it (µs). Frames dropped are the gaps in the scanner's own clock, each over half again the
+ * usual time between frames counted as the frames that would have filled it.
+ */
+export function makeTally(periodMs) {
+  const t = { frames: 0, dropped: 0, lines: {}, firstUs: null, lastUs: null, clock: null, recent: [] }
+  return {
+    add(h, us) {
+      t.frames++
+      t.firstUs ??= us
+      t.lastUs = us
+      t.recent.push(us)
+      while (t.recent.length && t.recent[0] < us - 1000000) t.recent.shift()
+      if (h?.lines) t.lines[h.lines] = (t.lines[h.lines] ?? 0) + 1
+      if (h && t.clock !== null) {
+        const gap = (h.clock - t.clock) >>> 0
+        if (gap > 1.5 * periodMs && gap < 60000) t.dropped += Math.max(0, Math.round(gap / periodMs) - 1)
+      }
+      if (h) t.clock = h.clock
+    },
+    state: () => ({
+      frames: t.frames,
+      dropped: t.dropped,
+      // Over the last second, by the computer's clock.
+      rate: t.recent.length > 1 ? Math.round(((t.recent.length - 1) * 1e7) / (t.recent.at(-1) - t.recent[0])) / 10 : 0,
+      seconds: t.firstUs !== null ? Math.round((t.lastUs - t.firstUs) / 1e5) / 10 : 0,
+      lines: { ...t.lines },
+    }),
+  }
+}
+
+/**
+ * Opens the brand's camera in a mode. camera: brands/<id>/camera.js ({ USB, MODES, headOf, buttonPresses }); onButton(name)
+ * for each press; onEnd(state) when it stops for any reason. spawnReader and now are for tests. Returns { state(),
+ * preview() → { width, height, data: Buffer } | null, record(seconds, file) → Promise<{ frames, skipped, bytes }>,
+ * touch(), stop() }.
+ */
+export function openLive({ camera, mode, reader = readerPath(), onButton = () => {}, onEnd = () => {}, log = () => {}, spawnReader = (file, args) => spawn(file, args, { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }), now = Date.now, setTimer = setInterval, clearTimer = clearInterval }) {
+  const m = camera.MODES[mode]
+  if (!m) throw Object.assign(new Error(`No such mode: ${mode}.`), { status: 400 })
+  if (!reader) throw Object.assign(new Error('The camera reader (s2c-camera) is not here: build it with scripts/build-camera-reader.mjs.'), { status: 500 })
+  const tally = makeTally(m.periodMs)
+  const press = camera.buttonPresses()
+  const s = { mode, phase: 'opening', firstMs: null, reset: false, ended: null, error: null, started: now() }
+  let preview = null
+  let record = null
+  let seen = now()
+  let guard = null
+  const child = spawnReader(reader, readerArgs({ usb: camera.USB, modes: camera.MODES }, mode))
+  child.on('error', (e) => finish(`error ${e.message}`))
+  child.stdin.on('error', () => {})
+
+  function finish(why) {
+    if (s.ended) return
+    s.ended = why
+    s.phase = 'ended'
+    clearTimer(guard)
+    record?.reject(new Error('The stream stopped before the recording was done.'))
+    record = null
+    onEnd(state())
+  }
+
+  readline.createInterface({ input: child.stdout }).on('line', (line) => {
+    const [kind, ...rest] = line.split(' ')
+    if (kind === 'f') {
+      const h = camera.headOf(Buffer.from(rest[2] ?? '', 'hex'), mode)
+      tally.add(h, Number(rest[0]))
+      const b = press(Buffer.from(rest[2] ?? '', 'hex'))
+      if (b) onButton(b)
+      return
+    }
+    if (kind === 'p') {
+      preview = { width: Number(rest[0]), height: Number(rest[1]), data: Buffer.from(rest[2] ?? '', 'base64'), at: now() }
+      return
+    }
+    if (kind === 'open') s.phase = 'waiting'
+    else if (kind === 'first') {
+      s.phase = 'streaming'
+      s.firstMs = Number(rest[0])
+      s.reset = s.firstMs > RESET_MS
+      log(`Scanner: streaming (${mode}), first frame after ${s.firstMs} ms${s.reset ? ': the scanner went back to its start-up mode' : ''}.`)
+    } else if (kind === 'rec') {
+      const [frames, skipped, bytes] = rest.map(Number)
+      const r = record
+      record = null
+      if (r && frames > 0) r.resolve({ frames, skipped, bytes })
+      else r?.reject(new Error('The recording could not be written.'))
+    } else if (kind === 'end') finish(rest.join(' ') || 'end')
+    else if (['none', 'notype', 'busy', 'denied', 'error'].includes(kind)) {
+      s.error = kind
+      finish(line)
+    }
+  })
+  child.on('exit', (code) => finish(`exit ${code}`))
+
+  // The laser is not left on for nobody: stopped when the stream has not been looked at for KEEP_MS.
+  guard = setTimer(() => {
+    if (now() - seen > KEEP_MS) {
+      log('Scanner: the live view was not looked at for 10 s, so the stream (and the laser) was stopped.')
+      stop()
+    }
+  }, 1000)
+  guard?.unref?.()
+
+  function state() {
+    return { ...s, ...tally.state(), recording: Boolean(record) }
+  }
+  function stop() {
+    try {
+      child.stdin.end('quit\n')
+    } catch {
+      /* gone already */
+    }
+    // The reader ends itself within 2 s of a quit; killed after that, which the system answers by closing the camera.
+    setTimeout(() => {
+      if (!s.ended) child.kill()
+    }, 3000).unref?.()
+  }
+  return {
+    state,
+    preview: () => preview,
+    touch: () => {
+      seen = now()
+    },
+    record(seconds, file) {
+      if (s.phase !== 'streaming') return Promise.reject(Object.assign(new Error('The stream is not running yet.'), { status: 409 }))
+      if (record) return Promise.reject(Object.assign(new Error('A recording is already being made.'), { status: 409 }))
+      const secs = Math.min(MAX_RECORD_S, Math.max(0.1, Number(seconds) || 1))
+      const frames = Math.max(1, Math.round((secs * 1000) / m.periodMs))
+      return new Promise((resolve, reject) => {
+        record = { resolve, reject }
+        child.stdin.write(`record ${frames} ${file}\n`)
+      })
+    },
+    stop,
+  }
+}

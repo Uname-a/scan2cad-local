@@ -672,7 +672,11 @@ them:
 **Never to be sent from here**, whatever else is agreed:
 `mount -o remount,rw /` (Revo Scan makes the scanner's own system writable
 when its settings page opens), `mkdir`, file writes, `sync`, and anything
-under `/data`.
+that changes what is under `/data`. Of the reads under `/data`, only the
+calibration files Revo Scan reads at every connect (`/data/camparam/…`,
+`brightnessGainMap.json`, `calibTemperature.json`) are allowed, since 3
+December (`CAPTURE.md`, decision 13); the activation file and the two Wi-Fi
+files are never read.
 
 ## What it means for the plan
 

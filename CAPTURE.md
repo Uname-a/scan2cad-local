@@ -8,7 +8,7 @@ window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
 What the work must do, as numbered requirements with how each is shown to
-be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-110).
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-113).
 
 ## The short version
 
@@ -36,12 +36,16 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-110).
   3. **Direct.** The app drives the scanner: connect, preview, laser modes,
      markers, live cloud, turntable. The largest thing this app has taken
      on. Revopoint's own version of it is some forty libraries.
-- **A gate before the large spend.** Phase 0 is about five weeks with the
-  scanner plugged in, ending in a written go or no-go for routes 2 and 3 on
-  measured facts, with the least certain step tried on real frames first
-  (Y106) and a lawyer's read in hand if it has come.
-- **Added up, it is a year's work for one person**, at the least: some 46
-  weeks for the first-priority items, 26 of them in driving the scanner. The
+- **What comes next is under "Next, in order"** (3 December): ten steps
+  from reading the scanner to Wi-Fi, each ending in something measured,
+  with what is still to be found out and what needs your hands.
+- **The gate has become a record.** Phase 0 was to end in a written go or
+  no-go. On 3 December you said the scanner is to work here in full, so
+  route 3 goes on for your own use, and Y10 is written as the record of what
+  was measured. The one step that could still stop the laser modes is tried
+  third (Y106): our own points from the cameras' pictures.
+- **Added up, it is a year's work for one person**, at the least: some 54
+  weeks for the first-priority items, 33 of them in driving the scanner. The
   bridge, the accuracy check and the turntable are about six of those weeks,
   and are useful without the rest. In money the decided spend is under $200,
   and phase 0 asks about eight hours of you at the scanner.
@@ -562,9 +566,10 @@ Banana Scan pull request first) and priority.
 
 ### Phase 0 · Find out, with the scanner connected
 
-About five weeks at the scanner, by its items' sizes; the first draft said a
-week, and added up it is more. It ends in Y10, and nothing of phases 2 and 3
-starts before. Two things take longer still and are not waited for: the
+About six weeks at the scanner, by its items' sizes; the first draft said a
+week, and added up it is more. It was to end in Y10 with nothing of phases 2
+and 3 started before; since 3 December route 3 goes on beside it ("Next, in
+order"), and Y10 is the record. Two things take longer still and are not waited for: the
 lawyer's answer (Y2), and the bars (Y90), which have to be bought and made. Y8
 is done on the board at once and again on the bars when they are ready, and
 Y10 is written with whatever has come back, marked as such.
@@ -575,7 +580,9 @@ graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs, Y84
 to Y90 with accuracy, Y91 to Y99 from a look over the finished plan for what
 it lacked, Y100 to Y106 from a second look, with the turntable, and Y107 from
 a last one. Y108 to Y110 were added on 3 December, once the streams had been
-read by hand and showed what reading them needs.
+read by hand and showed what reading them needs, and Y111 to Y114 that
+evening, with the scanner's calibration read and the board's calibration
+looked up.
 
 - **Y2 · A lawyer's read · You · S · P1.** Four questions: reading your own
   projects' frames file; watching what your own scanner and Revo Scan say
@@ -786,6 +793,53 @@ read by hand and showed what reading them needs.
   they come from Y4, with the scanner plugged in. If none can be had without
   driving the scanner, Y10 says so, and the trial becomes route 3's first
   step, with a stop after it.
+  - **A first try, 3 December, on the ten frames kept from Y4:** line
+    centres found row by row in the left picture, each sent through the
+    scanner's own calibration (Y111) to where its partner should be in the
+    right picture. Nothing matched beyond chance, in any of eight ways of
+    turning the pictures. The calibration itself is sound (it fits Revo
+    Scan's own points to half a pixel), so the fault is on the pictures'
+    side: which way round they are stored, the crude line finding, or frames
+    of a scene out of range. Not settled; the pictures were not looked at.
+    Y106 starts here, on Y112's recordings of a known scene.
+- **Y111 · The scanner's own calibration read whole · Engineer · M · P1 ·
+  begun 3 December · no scanner needed.** The calibration Revo Scan copies
+  into every project (`param/`), read as numbers and checked against Revo
+  Scan's own points (`docs/capture-frames-file.md`, "The calibration files,
+  read further").
+  - *Read and checked:* both cameras (lens, rotation, the straightened
+    pair, 128.545 mm apart), and the laser lines' file: for each of the 34
+    cross lines and 15 parallel lines, a curve that says where a point seen
+    in one camera lies in the other. Revo Scan's own points fit their line's
+    curve to about half a pixel. The file also carries the calibration's
+    date (18 November 2026).
+  - *Still to read:* the parallel section against a parallel scan and the
+    single line against a single-line scan (both are among your saved
+    projects), the eight extra numbers of each line, and the colour camera
+    against a colour scan.
+  - *Then:* a reader in `brands/revopoint/` with tests on made-up files, so
+    Y27, Y29 and Y38 share one description of a calibration, whether it came
+    from the scanner or from our own calibrating.
+- **Y112 · Recordings to build on · Both · S · P1 · needs the scanner and
+  your hands.** With Y108's reader: a few seconds of raw frames of scenes
+  whose truth is known, each right after Revo Scan scanned the same scene
+  without anything being moved, so Revo Scan's own points are there to
+  compare. The board lying flat at 30 cm, in cross, parallel, single line
+  and full-field; the board tilted; a part on markers; the evenly lit
+  pictures of the board (the Y16 types, no laser). Kept in the ignored
+  `testdata/capture/`, never committed.
+- **Y113 · Revo Scan's own calibration watched · Engineer · S · P1 · needs
+  your hands.** You run Revo Scan's accuracy check on the board, and later
+  a full calibration if you choose, while the cable is recorded with USBPcap
+  and the steps are noted: which mode, picture type and light each step
+  uses, how many pictures it takes, what it reads, and which files it
+  writes back to the scanner. Files are noted by name and size only.
+  - *The accuracy check first:* by Revopoint's manual it changes nothing
+    in the scanner.
+  - *A full calibration replaces the one of 18 November in the scanner.*
+    The old one stays in your saved projects, but this app never writes to
+    the scanner (REQ-70), so it could not put it back. So a full calibration
+    is watched only when the check says one is due, or when you decide.
 - **Y10 · Go or no-go · Both · S · P1.** One page: what the scanner gives,
   what the card manages, how the early trial of the line matching went (Y106),
   what the lawyer said if the answer has come, what routes 2 and 3 would cost
@@ -1273,8 +1327,9 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
 
 ### Phase 3 · Driving the scanner
 
-Only after Y10 says go. In the order below, the first usable thing is a
-laser cross scan on markers over the cable (Y23 to Y31).
+First planned to wait for Y10; going on since 3 December, by your word that
+day, in the steps of "Next, in order". The first usable thing is a laser
+cross scan on markers over the cable (Y23 to Y31).
 
 *Connection*
 
@@ -1375,16 +1430,17 @@ So route 3 can be built in two steps. The first sends nothing at all.
   - *If unsure:* the laser type is opened. At worst the scanner falls back
     to its start-up cross, the state it powers up in, which is never
     harmful.
-- **Y110 · The mode set from the app · Engineer · M · P1 · after Y10, and
-  each command after your go-ahead.**
+- **Y110 · The mode set from the app · Engineer · M · P1 · step 4 of "Next,
+  in order"; commands by decision 13.**
   - *What it sends:* modes, exposure and gain, fill light, laser brightness,
     depth range, the start-up after a reset, the laser off. Only commands
     Revo Scan was seen to send, with its values (docs/capture-usb.md, "The
     cold-start session").
   - *Through:* the HID helper already shipped (`s2c-revopoint`), so one
-    program owns the channel. Its list of allowed commands grows only by
-    your go-ahead, one command at a time, and the never-send list stays out
-    of it for good.
+    program owns the channel. Its list of allowed commands holds only what
+    Revo Scan was seen to send (decision 13), each written down when first
+    tried with what it did, and the never-send list stays out of it for
+    good.
   - *Order:* first the laser off, and the stream stopped (`0x483`, sent
     twice already), so that Y105 rests on a command and not only on closing
     the stream.
@@ -1400,10 +1456,8 @@ What the reading gives the items below:
 - **Y27**: the calibration from Revo Scan's latest project (`param/`, as
   route 2 reads it) until Y110 may read it from the scanner.
 
-**When:** Y108 and Y109 send nothing and touch none of Revopoint's
-programs, so they could start now as part of Y106, the early trial of the
-line matching on real frames, before Y10 (decision 12). Y110 waits for Y10
-and for decision 2.
+**When:** Y108 and Y109 are step 1 of "Next, in order" and Y110 its step 4
+(decisions 2, 12 and 13, answered 3 December).
 
 *From pictures to points*
 
@@ -1424,6 +1478,10 @@ and for decision 2.
   or fail in mm, kept as a dated record. A reminder when the calibration
   is old or the scanner's temperature has moved since. Recalibrating (two
   cameras, light planes) stays in Revo Scan until Y38.
+  - **Read, 3 December** (Y111): the calibration in a project's `param`
+    folder is the scanner's, copied by Revo Scan at each scan, with its date
+    in the laser lines' file. Until step 4 reads it from the scanner, the
+    newest project's copy is used and its date shown.
 - **Y28 · Laser lines found · Engineer · L · P1.** Each line's centre in
   each camera to a fraction of a pixel, on the graphics card (Y55), at the
   scanner's full rate, on shiny and dark surfaces alike.
@@ -1431,6 +1489,13 @@ and for decision 2.
   the left picture is which in the right: 34 crossing, 15 parallel, or one;
   then each point in space from the two. This is the heart of it and the
   least certain item in the plan.
+  - **Found, 3 December** (Y111): the scanner's calibration holds, for
+    every line, a curve saying where a point seen in one camera lies in the
+    other, both ways round. So "which line is which" is a look-up along at
+    most 17 curves (15 for parallel), checked the other way round, with the
+    frame's own byte 18 saying which family to use. Revo Scan's own points
+    fit these curves to half a pixel. The first try on real pictures failed
+    all the same (Y106), so the size stays XL until step 3 is through.
 - **Y30 · Markers and where the scanner is · Engineer · L · P1.** The
   dots found in both cameras at their own brightness, apart from the laser
   lines, placed in space, and each frame placed by them: on the fly, or
@@ -1506,15 +1571,30 @@ Built in this order, straight after Y30, before any other scanning mode.
 
 *The rest of Revo Scan's scanning*
 
-- **Y32 · Full-field scanning · Both · XL · P2.** The 62-line structured
+All of these are first priority since 3 December, by your word that day: "I
+need it to be feature complete". They still come after the first cross scan
+and tracking, in the order under "Next, in order".
+
+- **Y32 · Full-field scanning · Both · XL · P1 (was P2).** The 62-line structured
   light, continuous or single shot, placed by the part's shape where there
   are no markers.
-- **Y33 · The turntable scan · Both · L · P2.** On the table connected in
+  - **Found 3 December:** in full-field the scanner sends its own depth map
+    with every frame (800 × 600, 0.01 mm, 7.8 a second), beside four camera
+    pictures. So this item begins at placing depth frames, which route 2
+    already does for Revo Scan's saved ones, not at reading fringes. Its
+    size stays XL until tried: the half-size depth frames in your saved
+    projects did not agree on Revo Scan's stored poses (Y6), so the placing
+    is ours to do.
+- **Y33 · The turntable scan · Both · L · P1 (was P2).** On the table connected in
   Y101, by the programme of Y102: a scan that runs itself round the part, in
   steady turns or stop by stop with a shot at each; several exposures per stop
   on shiny parts (the Ultra's HDR); start and pause from the scanner's buttons
   moving the table too, as in Revo Scan.
-- **Y34 · The scanner's buttons · Simple · S · P2.** Start and pause on the
+  - **Still to find:** what "Turntable HDR", new in Revo Scan 6.4.5 for the
+    Ultra, sends. It was not switched on in the sessions recorded so far,
+    and the HDR registers others name were never seen. One short recorded
+    session in turntable mode with HDR on settles it.
+- **Y34 · The scanner's buttons · Simple · S · P1 (was P2).** Start and pause on the
   back, plus and minus for the line type.
   - **The reader, done 3 December; live with route 3.** The buttons come in
     each depth frame's header, with nothing sent (docs/capture-usb.md):
@@ -1522,14 +1602,20 @@ Built in this order, straight after Y30, before any other scanning mode.
     checked against the recorded presses (start, plus, mode and minus, each
     counted right). It cannot be live until the app streams the depth camera
     itself, because Revo Scan holds the camera while it runs.
-- **Y35 · Accuracy and surface settings · Both · M · P2.** High accuracy
+- **Y35 · Accuracy and surface settings · Both · M · P1 (was P2).** High accuracy
   and high speed; normal, black, shiny metal: each a set of exposure and
   line-finding numbers found by trial on Y8's parts.
-- **Y36 · Base and range while scanning · Both · S · P2.** The table plane
+- **Y36 · Base and range while scanning · Both · S · P1 (was P2).** The table plane
   left out as it is scanned and the depth range clipped, with the
   cleanup's own base finding (K8).
-- **Y37 · Colour · Both · M · P3.** The colour camera's picture onto the
+- **Y37 · Colour · Both · M · P1 (was P3).** The colour camera's picture onto the
   points. Texture maps stay out.
+  - **Known, 3 December:** Revopoint offers colour on the Ultra in turntable
+    mode, and since a firmware of June 2026 in marker mode. What Revo Scan
+    sends for it in turntable mode was recorded (property 10, `SetCmd s
+    0x104`, white balance as property 116); the colour camera's lens and
+    place are in the calibration (Y111). Marker-mode colour is still to be
+    recorded.
 - **Y38 · Calibrating here · Engineer · XL · P1.** The board's own
   values read from its code; the two cameras and the laser planes
   calibrated in five poses each, guided on the screen; the temperature
@@ -1538,7 +1624,45 @@ Built in this order, straight after Y30, before any other scanning mode.
   gone back from. Kept on this computer per scanner, never written into
   the scanner. Until it meets the bar: calibrate in Revo Scan, and the
   app reads the result (Y27).
-- **Y39 · Scan settings kept · Both · S · P2.** Mode, exposure, distances
+  - **What Revopoint's own calibration does** (its manual, read 3 December):
+    ten minutes' warm-up; the code on the board's back read by the scanner
+    at 25 to 30 cm (it holds the board's measured values, and can be
+    skipped); an accuracy check at 30 cm; if that fails, the two cameras in
+    five positions (flat, tilted left, right, forward and back, up to 30°,
+    at heights of 21 to 40 cm); then the light planes in the same five (at
+    26 and 33 cm); a check; and the result saved into the scanner. It warns
+    when the scanner is more than 2 °C from the temperature it was
+    calibrated at.
+  - **The board:** glass, 350 × 210 × 5 mm as sold separately, a grid of
+    small dots with larger ringed, coded ones, and the code on the back.
+    Revopoint publishes neither the grid's measure nor how flat it is. So
+    the dots' places come from the board's own code where it can be read,
+    and otherwise from the grid measured in the scanner's pictures with the
+    calibration it has now (Y114).
+  - **How ours goes, built in four steps, each checked before the next:**
+    1. *The accuracy check* (with Y27 and Y86): the board flat at 30 cm,
+       its dots' spacing and its flatness measured, pass or fail in mm.
+       Works with the scanner's own calibration, so it comes first.
+    2. *The two cameras:* the evenly lit pictures (no laser), the dots
+       found in both, five positions and more if wanted; lens, rotation
+       and distance solved; the fit shown per position.
+    3. *The laser lines:* the laser on the board in the same positions;
+       each line's plane fitted (Y111 found them flat to 0.02 mm), then
+       written in the form the scanner's own file uses, so Y29 reads
+       either.
+    4. *The proof:* the accuracy check before and after, and Revo Scan's
+       own points of the same scene laid over ours.
+  - **Kept on this computer**, per scanner, dated, with the temperature;
+    any earlier one can be gone back to, the scanner's own included.
+    Nothing is written into the scanner, so Revo Scan is untouched.
+- **Y114 · The board known · Engineer · M · P1 · needs Y112's pictures.**
+  The board's dots found in a picture to a fraction of a pixel, the coded
+  ones read so the board's position is known from any part of it, and the
+  code on its back read for its values. Until that code is understood the
+  grid is measured through the scanner's present calibration, which makes
+  ours no better than the scanner's own to start from; the bars (Y90) then
+  say which is right.
+- **Y39 · Scan settings kept · Both · S · P1 (was P2).** Mode, exposure, distances
   and the cleanup preset saved under a name, per scanner, as Revo Scan's
   templates.
 - **Y40 · Firmware · Both · S · P1.** The version shown, and a note when
@@ -1779,7 +1903,11 @@ Revo Scan does it and the bridge inherits it.
 | Scanner information, firmware notice | Revo | Y23, Y40 |
 | Firmware update | Revo | Out, on purpose |
 | Warm-up, accuracy check | Revo | Y27 |
-| Calibration: two cameras, light planes | Revo | Y38 |
+| Calibration: the board's code read, two cameras, light planes, each in five positions | Revo | Y38, Y114 |
+| The laser line type changed in the middle of a scan | Revo | Y34, Y31 |
+| Depth exposure set automatically in the laser modes | Revo | Y26 |
+| Colour in marker mode (firmware of June 2026) | Revo | Y37 |
+| Export with the left camera as origin | Revo | Y31 |
 | Accuracy trimmed from a certified object; temperature | Not there | Y87, Y88 (any route) |
 | Ball plate measurement (Ultra) | Revo; Y86 on its scan | Y86 |
 | Laser cross, parallel, single line | Revo | Y28, Y29 |
@@ -2010,7 +2138,130 @@ happens.
 | Route 3 is months of work and may not be finished | Y10, and each phase's end | Each phase ends in something usable. The bridge with phases 4 and 5 is already scanner to part and report in one window |
 | Revopoint brings out its own way in for Metro scanners | | It is taken as one more carrier beside Y23's, if its terms allow the app to go to clients |
 
+## Next, in order (3 December 2026, evening)
+
+Your word of 3 December: "I need it to be feature complete and if possible be
+able to calibrate via the calibration plate that was included … dont be afraid
+to use and test that knowledge, main goal is to get it working perfectly." I
+went back over everything found so far, looked again at what others have
+published, and tried what could be tried at once. This section is the result
+and goes before the older order below wherever the two differ.
+
+**How I read your word** (say if any is wrong):
+
+- Route 3 goes on, for your own use: decisions 2 and 12 are answered. Y10 is
+  still written, as a record of what was measured, not as a gate.
+- Everything Revo Scan does with this scanner is first priority (the items
+  marked "was P2").
+- Calibrating with the board is first priority (Y38, Y113, Y114).
+- Commands that Revo Scan was seen to send, with its values, may be tried on
+  the scanner without asking for each. The never-send list stands. Someone
+  is in the room whenever the laser may come on.
+
+**Where it stands.**
+
+| Shown to work | Not shown yet, worst first |
+|---|---|
+| Routes 1 and 2: Revo Scan's scans taken over and fused again here | **Our own points from the cameras' pictures** (Y106). The first try, on ten kept frames, matched nothing |
+| Every mode read from the scanner with nothing sent; each frame names its mode, its time and the buttons | The full rate held: 89 frames a second, 342 MB a second, through the reader and the card (Y108, Y54) |
+| What Revo Scan sends for every mode and setting it has, but HDR, Wi-Fi and marker-mode colour | Tracking at its bar (Y59 to Y68) |
+| The scanner's own calibration read: both cameras and the laser lines, fitting Revo Scan's points to half a pixel (Y111) | A calibration of our own as good as the scanner's (Y38) |
+| In full-field the scanner sends depth already worked out | Whether the laser goes out by itself when our reading stops (Y105) |
+| The temperature, in the app | The scanner under Linux (Y58); the turntable (Y100); Wi-Fi (Y24) |
+
+**The steps.** Each ends in something measured. A step that misses its
+mark is stopped and brought to you, not built on.
+
+1. **The reader and the recordings** (Y108, Y109, Y112). The camera reader
+   in the helper, then a set of raw recordings of known scenes in every
+   mode, each beside Revo Scan's own scan of the same scene. With you, in
+   the same sitting: whether the laser goes out when the reading stops, and
+   Revo Scan's accuracy check recorded on the cable (Y113). *Needs you:
+   about an hour. Done when:* every mode is recorded at its full rate with
+   every missing frame counted, and the buttons work live in the window
+   (Y34).
+2. **The calibration read whole** (Y111). No scanner needed; begun. *Done
+   when:* parallel and single line fit their own scans as the cross does,
+   and one reader serves Y27, Y29 and Y38.
+3. **The heart: points from pictures** (Y106, with Y54 on the card). On
+   step 1's recordings: line centres, partners by the scanner's own curves,
+   points; laid over Revo Scan's points of the same scene. *Done when:* a
+   median of 0.03 mm from Revo Scan's own, on the board and on a part, in
+   cross, parallel and single line. This is the one step that could still
+   end route 3 for the laser modes. If it misses after two weeks' work, it
+   comes to you with what was found.
+4. **The scanner told what to do** (Y110, Y23, Y25, Y104, Y105). Through
+   the helper that already reads the temperature: the stream stopped and
+   the laser off, the start-up from cold, each mode, exposure, gain, the
+   lights, the range, and the calibration read from the scanner as Revo
+   Scan reads it at every connect. *Done when:* from a scanner just plugged
+   in, with Revo Scan never started, every mode is set and read back right
+   (byte 18 and the rate), and the laser is off within a second of every
+   stop, a pulled cable and a killed helper included.
+5. **The first scan of our own** (Y85, Y28 to Y31, Y55, Y56, Y72). A laser
+   cross scan on markers over the cable, on Windows. *Done when:* the same
+   part scanned here and in Revo Scan agrees within what two Revo Scan
+   scans of it differ by.
+6. **Tracking** (Y59 to Y68), on the bench of bad scans, to its bar.
+7. **Accuracy shown, and our own calibration** (Y8, Y27, Y86, Y114, Y38,
+   and the bars of Y90 when made). In Y38's four steps: the check on the
+   board, the two cameras, the laser lines, the proof. *Done when:* a
+   calibration made here passes the same check as the scanner's own, and
+   the bars read the same with either.
+8. **The rest of Revo Scan's scanning**, cheapest first: parallel and
+   single line (with step 3 done, a matter of their own curves), range and
+   base (Y36), the presets (Y35), the buttons' choices and templates (Y34,
+   Y39), full-field (Y32), colour (Y37).
+9. **The turntable** (Y100 to Y102, then Y33, Y70, Y103). It shares nothing
+   with the scanner's cable, so Y100 to Y102 can be done on any day from
+   now; the turntable scan itself needs step 8's full-field and colour.
+10. **Wi-Fi** (Y7's rest, Y24), last: nothing of it is known yet, and
+    everything before it works on the cable.
+
+Alongside all of it: Linux and the AMD card on the Steam Deck (Y58), tried
+at steps 1, 4 and 5 and not left to the end; and the features from other
+programs (Y73 to Y83), each when the step it hangs on is done.
+
+**What is still to be found out**, and how. The first five are cheap and
+change what is built.
+
+| What | How | Needs you | For |
+|---|---|---|---|
+| Why the first matching try failed: how the two pictures lie in a frame, against the calibration's own picture | Step 1's recording of the board at a known distance, with Revo Scan's points of it | In step 1's sitting | Y106 |
+| Whether the laser goes out when the stream closes | Watched, then the stream closed | Two minutes | Y105 |
+| What Revo Scan's accuracy check and calibration use and write | Recorded on the cable while you run them (Y113) | 15 minutes; a full calibration only if you choose | Y38 |
+| The board: its grid's measure and what its code holds | Its pictures from step 1, and a photograph of its back and its label | A photograph | Y114 |
+| Parallel and single line in the calibration; the eight extra numbers a line | Your saved scans in those modes | No | Y111 |
+| What Revo Scan writes into a project, and when | A short scan in each mode with the folder watched (Y5) | In step 1's sitting | The bridge, Y112 |
+| "Turntable HDR" and colour in marker mode | A recorded session with each switched on | 10 minutes | Y33, Y37 |
+| The turntable: its name, services and answers | Y100 | 20 minutes | Y101 |
+| The blue light's own calibration, if there is one (others name `/data/camparam_blue/`; Revo Scan was never seen reading it) | The read tried once in step 4 | No | Y32 |
+| The scanner under Linux, where others saw one picture type stop after a use | The Steam Deck, at step 1 | The Deck on the network | Y58 |
+| Wi-Fi: how the scanner is found and what travels | A watch of the network while Revo Scan connects, on the battery grip | 30 minutes | Y24 |
+| The papers: a certificate, the laser's label | Photographs (Y84). Revopoint states class 2M for the Ultra | 10 minutes | Y84, Y105 |
+
+Not to be found, it seems: a motion sensor (asked twice by Revo Scan, never
+answered) and a fan reading (none of the answers looked like one).
+
+**What looking further afield gave** (3 December; sources at the end):
+
+- Revopoint's own account of calibrating: the accuracy check first, then
+  five positions for the cameras and five for the light planes, ten
+  minutes' warm-up, and a warning beyond 2 °C from the calibration's
+  temperature. Now under Y38.
+- Its owners' reports: accuracy checks that fail on a new Ultra, "too hot"
+  warnings at 29 to 32 °C, a ball plate reading 0.02 mm out after four
+  calibrations, error that changes sign between cold and warm. So the
+  temperature belongs in every check and calibration here (Y88 has it).
+- Revo Scan 6.4.5 is still the newest; nothing in its or Revo Metro's notes
+  of 2026 is missing from the parity table but the rows added to it today.
+- What owners ask Revopoint for and do not get: tilt programmes for the
+  two-axis table (Y102 has them), several scans of a part in one project
+  (Y14), raw fusion that deletes nothing (Y19), Linux (route 3).
+
 ## The order
+
+This is the order as first planned; "Next, in order" above goes before it.
 
 1. **Now, side by side:** phase 0 with the scanner connected and the bridge
    (phase 1), the accuracy check and trim among its first items (Y86, Y87,
@@ -2036,8 +2287,8 @@ happens.
    Y100 in phase 0; Y101 and Y102 as soon as it is done; Y106 before Y10; Y107
    with the first inspection report that comes through the bridge; Y104 and
    Y105 with the first scan the app drives; Y103 after Y102 and Y73.
-8. **Reading the streams (Y108 to Y110):** Y108 and Y109 as part of Y106,
-   before Y10, if decision 12 says so; Y110 after Y10 and decision 2.
+8. **Reading the streams (Y108 to Y110)** and all that follows: as under
+   "Next, in order".
 
 ## When each phase counts as done
 
@@ -2054,25 +2305,28 @@ happens.
 
 The sizes on the items, added up on 2 December so that the go or no-go has a
 figure to look at, again on 3 December when Y58 became first priority, and
-once more that day for Y108 to Y110 (seven days, all first priority).
+once more that day for Y108 to Y110 (seven days, all first priority). That
+evening Y111 to Y114 were added (eight days) and seven items of Revo Scan's
+own scanning became first priority, by your word that it be feature complete
+(34 days moved, none added).
 Working days for one person, at the least each size can mean: S 1, M 3,
 L 5, XL 20. Items that wait on a Banana Scan pull request, and
 those only you can do, are counted apart and not in the days.
 
 | Phase | Items | First priority | Its days, at least | All days, at least | Engine | Yours |
 |---|---|---|---|---|---|---|
-| 0 · Find out | 14 | 11 | 23 | 24 | 0 | 2 |
+| 0 · Find out | 17 | 14 | 28 | 29 | 0 | 2 |
 | 1 · The bridge | 15 | 10 | 28 | 37 | 0 | 0 |
 | 2 · Own fusion | 7 | 5 | 21 | 29 | 0 | 0 |
-| 3 · Driving the scanner | 50 | 30 | 130 | 237 | 0 | 0 |
+| 3 · Driving the scanner | 51 | 38 | 167 | 240 | 0 | 0 |
 | 4 · One flow | 11 | 3 | 13 | 37 | 0 | 0 |
 | 5 · Measuring | 12 | 3 | 13 | 27 | 3 | 0 |
-| **All** | **109** | **62** | **228** | **391** | **3** | **2** |
+| **All** | **113** | **73** | **270** | **399** | **3** | **2** |
 
-So the first-priority items alone are some 46 weeks of one person's work, and
-everything about 78, before anything goes wrong. The sizes are guesses, and
-"or more" stands behind every L and XL. Phase 0 is about 5 weeks and phase 1
-about 6, and they can run side by side; driving the scanner is 26 weeks of
+So the first-priority items alone are some 54 weeks of one person's work, and
+everything about 80, before anything goes wrong. The sizes are guesses, and
+"or more" stands behind every L and XL. Phase 0 is about 6 weeks and phase 1
+about 6, and they can run side by side; driving the scanner is 33 weeks of
 first-priority work by itself. That is what Y10 decides on.
 
 ## What it costs in money
@@ -2108,6 +2362,7 @@ guesses.
 | Sitting 1 | Switch the turntable on beside the computer, connect it in Revo Scan once, then let it go | 20 minutes | Y100 |
 | Sitting 1 | A short scan in Revo Scan in each mode: cross, parallel, single line, full-field, turntable; once on markers and once on global markers | 1.5 hours | Y5 |
 | Sitting 1 | The scanner on its battery grip: once on its own hotspot, once on your network | 30 minutes | Y7 |
+| Next sitting (step 1 of "Next, in order") | With the reader built: the board flat at 30 cm, then tilted, then a part on markers. Each scanned in Revo Scan in each mode, Revo Scan closed, and left untouched while the app records a few seconds. Then Revo Scan's accuracy check on the board while the cable is recorded, and a photograph of the board's back and label | 1 hour | Y112, Y113, Y114, Y105, Y5 |
 | Sitting 2, phase 0 | After ten minutes' warm-up, the calibration board scanned five times in each laser mode | 2 hours | Y8 |
 | Any day | Send the lawyer the four questions; say yes or no to the CUDA download; answer the open decisions, the first above all |  | Y2, Y54 |
 | When the parts have come | Make the two bars and their plate, then leave them a week | An evening | Y90 |
@@ -2130,9 +2385,10 @@ plugged in.
    yours). Nothing built on either goes to a client before the lawyer has read
    it (Y2). The lines further up stand as before: nothing of Revopoint's
    programs is taken apart, and its scrambled settings table stays unread.
-2. **Route 3 with no word from Revopoint.** Revopoint is not asked. Stop
-   at route 2, or go on with route 3 on what phase 0 found, for your own
-   use, with clients waiting on the lawyer. Not needed before Y10.
+2. **Route 3 with no word from Revopoint. Answered, 3 December:** go on,
+   as I read your word that day ("I need it to be feature complete … main
+   goal is to get it working perfectly"). For your own use; clients wait on
+   the lawyer (Y2). Say if you meant otherwise.
 3. **The bar for our own points. Decided, 2 December:** the scanner's
    stated accuracy, shown on certified objects, and no worse than Revo
    Scan the same day. Until then a route's scans are marked "trial".
@@ -2166,12 +2422,21 @@ plugged in.
     so a shot at each stop waits for the app driving the scanner. Still mine,
     not yours: clients wait on the lawyer's read for this as for the rest
     (Y2).
-12. **Reading the scanner before Y10?** Y108 and Y109 read the scanner's
-    streams in the mode Revo Scan left, sending nothing, as was done by
-    hand on 3 December. Built now, they give Y106 real frames at full
-    rate, the buttons live, and full-field's depth maps. Or they wait for
-    Y10 with the rest of phase 3. My suggestion: now, for your own use;
-    clients wait on the lawyer as for everything in route 3 (Y2).
+12. **Reading the scanner before Y10? Answered, 3 December:** yes, by the
+    same word. Y108 and Y109 are step 1 of "Next, in order".
+13. **What may be sent to the scanner. Changed, 3 December,** as I read
+    "dont be afraid to use and test that knowledge": a command Revo Scan was
+    seen to send, with a value it used, may be tried without asking for
+    each. That includes reading the calibration files as Revo Scan reads
+    them at every connect. Still never: making the scanner's system
+    writable, writing or making any file or folder on it, the activation
+    file, the Wi-Fi files, raw bytes to the laser driver, firmware. Each
+    command tried is written down with what it did. Say if you would rather
+    still be asked each time.
+14. **A full calibration in Revo Scan, to be watched (Y113)?** It replaces
+    the calibration of 18 November in the scanner, and the app could not
+    put the old one back. My suggestion: record the accuracy check now, and
+    a full calibration only when the check says one is due.
 
 ## Sources
 
@@ -2288,3 +2553,21 @@ plugged in.
   [the users' Android app](https://forum.revopoint3d.com/t/android-dual-axis-turntable-controller-app-v-5-8-android-5-1-to-13/17815),
   [step, scan, step asked for](https://forum.revopoint3d.com/t/the-dual-axis-turn-table-does-revopoint-app-step-scan-step-scan/25567).
   How it is connected in Revo Scan is in the accessories page above.
+- Calibrating, the board and owners' reports, read 3 December:
+  [MetroY series manual, calibration](https://revopedia.revopoint3d.com/en/MetroYSeries/Usermanual),
+  [Revo Metro manual](https://revopedia.revopoint3d.com/en/Revometro/Usermanual),
+  [calibration faults](https://revopedia.revopoint3d.com/en/FAQ/4CalibrationIssues),
+  [the board sold separately](https://www.revopoint3d.com/products/calibration-board-metrox),
+  [a calibration that would not save to the scanner](https://forum.revopoint3d.com/t/metrox-and-revo-scan-5-6-9-calibration-fails-at-sending-data-to-scanner-everytime/40583),
+  [a new Ultra failing its check](https://forum.revopoint3d.com/t/new-metroy-ultra-not-calibrating-or-tracking/43006),
+  [the "too hot" warning](https://forum.revopoint3d.com/t/metroy-ultra-temperature-problem/42900),
+  [a ball plate 0.02 mm out](https://forum.revopoint3d.com/t/need-help-with-metro-y-ultra-cmm-scanner-accuracy/43389),
+  [3DVF's review](https://3dvf.com/en/redaction/revopoint-metroy-ultra-3d-scanner-0-015mm-accuracy-one-click-verification/).
+  Revopoint's help page on when to calibrate refused to open and was not
+  read. The board's grid and flatness are published nowhere found.
+- Revo Scan's and Revo Metro's update notes of 2026, read 3 December:
+  [earlier versions](https://www.revopoint3d.com/pages/previous-versions-download),
+  [tilt programmes asked for](https://forum.revopoint3d.com/t/44050),
+  [several scans in one project asked for](https://forum.revopoint3d.com/t/44546),
+  [fusion deleting real data](https://forum.revopoint3d.com/t/43909).
+  No firmware notes are published for the MetroY Ultra.

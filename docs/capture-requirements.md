@@ -233,7 +233,7 @@ words; the rest are "Derived", so say if one should go.
 
 Some of what the looks over the plan added are steps of the work, not things
 the app must do, and are in `CAPTURE.md` only: the least certain step tried on
-real frames before the go or no-go (Y106); the items' sizes added up, about 46
+real frames before the go or no-go (Y106); the items' sizes added up, about 54
 weeks for the first-priority items; what it costs in money; and what needs
 your hands, about eight hours at the scanner in phase 0.
 
@@ -246,7 +246,20 @@ asked for the reading to be planned (Y108 to Y110). What was found is in
 | Id | The app must | From | Weight | Shown by | Items |
 |---|---|---|---|---|---|
 | REQ-109 | Read the scanner's cameras in the mode Revo Scan left them in, sending the scanner nothing, and never open a picture type other than the one that mode uses, since any other resets the scanner to its start-up state | Derived: the reading of 3 December showed the reset | Must | Each of the four modes left by Revo Scan read for a minute: first frame within a second, the mode unchanged, no command in a traffic watch | Y108, Y109 |
-| REQ-110 | Set the scanner's mode only with commands seen sent by Revo Scan, each one allowed after your go-ahead for it, through the one helper that holds the scanner's command link, with the laser off and the stream stopped first | Derived, from your rule that nothing goes to the scanner without a go-ahead | Must, with the direct route | Each mode set from the app and read back: the frames and byte 18 match what Revo Scan's own setting gives | Y110 |
+| REQ-110 | Set the scanner's mode only with commands seen sent by Revo Scan, with values it used, through the one helper that holds the scanner's command link, with the laser off and the stream stopped first; and never make the scanner's system writable, write or make a file on it, or touch its activation or Wi-Fi files | You, 3 Dec: "dont be afraid to use and test that knowledge", read as decision 13; the never-send list derived | Must, with the direct route | Each mode set from the app and read back: the frames and byte 18 match what Revo Scan's own setting gives | Y110 |
+
+## 13 · Feature complete, and calibrating with the board
+
+Your word of 3 December: "I need it to be feature complete and if possible be
+able to calibrate via the calibration plate that was included … main goal is
+to get it working perfectly." The steps that follow from it are in
+`CAPTURE.md` under "Next, in order".
+
+| Id | The app must | From | Weight | Shown by | Items |
+|---|---|---|---|---|---|
+| REQ-111 | Do with this scanner everything Revo Scan 6 does with it: every laser mode, full-field, colour, the turntable scan, the presets, range and base, the buttons, templates, all three connections. Each row of the scanning parity table reads "Have" or is marked out with its reason | You, 3 Dec: "I need it to be feature complete" | Must | The parity table in `CAPTURE.md` walked through on the scanner, row by row | Y23 to Y40, Y100 to Y102 |
+| REQ-112 | Calibrate the scanner with the board that came with it: an accuracy check that says pass or fail in mm, then the two cameras and the laser lines in guided positions, with the temperature recorded; kept on this computer per scanner, never written into the scanner, and any earlier calibration, the scanner's own included, can be gone back to | You, 3 Dec: "if possible be able to calibrate via the calibration plate that was included"; kept on the computer by REQ-70 | Must, if it can be done as well as the scanner's own; else calibrate in Revo Scan and read the result | A calibration made here passes the same check on the board as the scanner's own, and the bars read the same length with either | Y38, Y111, Y113, Y114, Y27 |
+| REQ-113 | Read the scanner's own calibration, cameras and laser lines, and use it for its points until a calibration made here is shown to be as good | Derived: the scanner's calibration was read on 3 December and fits Revo Scan's own points to half a pixel | Must | Our points of a scene against Revo Scan's of the same scene: a median of 0.03 mm | Y111, Y27, Y29, Y106 |
 
 ## Still to be decided
 
@@ -255,9 +268,9 @@ decisions in `CAPTURE.md`.
 
 | Decision | Touches |
 |---|---|
-| 2 · The direct route with no word from Revopoint: go on, or stop at own fusion? | REQ-5 |
 | 4 · The Revo Measure items now, as their own work? | REQ-8 |
 | 5 · A phone as a second screen? | Not a requirement until asked |
 | 9 · The tracking figures: harder or easier? | REQ-22, REQ-26 to REQ-28 |
 | 10 · Micrometers, a certified gauge block or a lab measurement for the bars? | REQ-45 |
-| 12 · Reading the scanner (Y108, Y109) before Y10? | REQ-109 |
+| 13 · What may be sent to the scanner: my reading of your word of 3 December, to confirm or change | REQ-110 |
+| 14 · A full calibration in Revo Scan, to be watched? | REQ-112 |

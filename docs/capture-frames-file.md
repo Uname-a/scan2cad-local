@@ -76,9 +76,80 @@ pixels, centre 384.60, 599.52) for 1600 × 1200; `Q.bin`, the usual
 reprojection matrix of a rectified pair (a baseline of 128.5 mm); `Prgb.bin`
 the colour camera; `LC_RT.bin` the colour camera's rotation and offset;
 `Distort.bin` and `mapparamL.bin`, `mapparamR.bin` the lenses. Depth stored at
-800 × 600 uses the same camera halved. `camparam.bin` (2 kB) and
-`metroExtra.bin` (37 kB) are not decoded; the second is likely the laser
-planes, which only the direct route would need.
+800 × 600 uses the same camera halved. `camparam.bin` (2 kB) is not
+decoded. `metroExtra.bin` (37 kB) is the laser lines' calibration, read in
+part on 3 December (below).
+
+## The calibration files, read further (3 December 2026)
+
+Read on copies of one project's `param` folder, and tried against twelve
+frames of a cross scan read through `frames.js`. Nothing of Revopoint's
+programs was opened, and no scanner was needed. The scratch scripts are not
+kept; what they showed is here.
+
+**The two cameras are fully described by plain numbers.**
+
+- `mapparamL.bin` and `mapparamR.bin` (148 bytes each): three int32 (1200,
+  1600, 5), then float32: a 3 × 3 identity; the camera's centre and focal
+  length as it is (left 793.56, 596.32 and 1824.94 pixels); five lens
+  numbers in OpenCV's order (k1, k2, p1, p2, k3); seven zeros; and a 3 × 3
+  matrix that takes a pixel of the straightened picture to a ray of the
+  camera as it is. That matrix is a rotation times the inverse of the
+  straightened camera: its rows come out of length 1.00000 for both cameras.
+- The cameras are turned in towards each other by about 10.5° each, 128.545
+  mm apart. Straightened, the left camera's centre is at 384.60 and the
+  right's at 1200.76, with one focal length (1820.98) and one row for both.
+- `Distort.bin` is the colour camera's five lens numbers and `LC_RT.bin` its
+  rotation and place (27 mm to the side).
+- `Stream.bin` holds the depth scale (0.01) and the picture sizes.
+- `camparam.bin` (2 kB) is scrambled and is left alone. The same content is
+  on the scanner as plain text (`camparam.yaml`), which Revo Scan reads at
+  every connect.
+
+**`metroExtra.bin` is the laser lines' calibration** (37,930 bytes).
+
+- *Head, 34 bytes:* the scanner's serial as text (17 characters, not written
+  here), then **the time of the calibration** as text, `20261118173159`: 18
+  November 2026, 17:31:59. Then `08 04`: four sections follow.
+- *Each section* opens with ten bytes: `0a 00`, its length in bytes, a kind
+  (1, 1, 2, 3), the number of lines, the doubles in a record, its own number
+  (0 to 3), the number of directions (2), and a 4.
+
+| Section | Lines | Records | What |
+|---|---|---|---|
+| 0 | 17 | 34 | one family of the cross |
+| 1 | 17 | 34 | the other family of the cross |
+| 2 | 15 | 30 | the parallel lines |
+| 3 | 1 | 2 | the single line, in a shorter form (14 doubles) not yet read |
+
+- *A record is 384 bytes for one line,* all doubles. Five pieces, one for
+  each band of 240 rows of the picture (0–240 up to 960–1200), each with its
+  two limits and six numbers a to f. Then eight more numbers, not yet read.
+  A section holds its lines left to right, then the same lines the other
+  way round, from the right picture to the left.
+- *What the six numbers are:* for a point on that laser line seen at (x, y)
+  in the straightened left picture, its place in the right picture is
+  x_right = a·x² + b·x·y + c·y² + d·x + e·y + f, on the same row.
+- *Checked on twelve frames of a cross scan:* Revo Scan's own points, taken
+  back into both pictures with the cameras above, land on a curve of their
+  own family and on none of the others. Eight frames were of the first
+  family: a median of 0.45 to 0.77 of a pixel from a curve of section 0, 68
+  to 91% of the points within one pixel, and 30 pixels or more from every
+  other section. Four frames were of the second family: 1.1 to 1.2 pixels
+  from section 1, and 45 or more from the others. Six other readings of the
+  numbers were tried first and none came near.
+- *Not checked yet:* the parallel section against a parallel scan, the
+  single line's shorter form, the eight extra numbers of each record, and
+  why the second family fits less closely than the first.
+
+So the scanner's own calibration says, for each line, where its partner in
+the other camera is. That is the table Y29 needs, and it is read from the
+project's files with nothing asked of the scanner.
+
+**The laser sheets are flat.** Planes fitted to the points of single lines
+in those frames (63 of them, each over more than 40 mm of depth) left a
+median of 0.023 mm, which is the scatter of the points themselves. So a
+calibration of our own (Y38) can describe each line as a plane.
 
 ## What each project holds
 

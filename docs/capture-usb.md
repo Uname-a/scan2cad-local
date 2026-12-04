@@ -505,7 +505,93 @@ command at all.
 So one more Revo Scan 6 session under USBPcap would cover nearly every
 row: started with the scanner switched off, then each setting switched in
 turn. Only Wi-Fi needs a watch of its own. As before, nothing from these
-lists is sent from here without a go-ahead for that command.
+lists is sent from here without a go-ahead for that command. That session
+was recorded the same evening; what it showed follows.
+
+## The cold-start session (3 December 2026, 18:00)
+
+**How it was recorded.** The scanner was unplugged; it switches off only
+that way. A capture started on its own when the scanner was plugged in
+again. You then opened Revo Scan 6 and went through the steps:
+
+- the settings page (firmware and Wi-Fi);
+- the cross preview;
+- accuracy and speed;
+- the normal, dark and reflective presets;
+- exposure manual, then automatic, then manual (manual is the default);
+- the depth range;
+- full-field with shape, dot and global tracking (feature tracking is
+  offered only there);
+- back to markers for parallel, single line and cross;
+- full-field with markers;
+- turntable mode, with colour scanning switched on, then off.
+
+10 minutes, 1,171 HID messages. The capture was decoded with
+`scripts/capture-usb-pcap-read.mjs --hid`, which shows commands as text and
+property codes as numbers, and gives any file the scanner sent back only by
+its size. Then the raw file was deleted: it held the activation file and the
+serial. Revo Scan also read the scanner's two Wi-Fi files (`/data/hostapd.conf`,
+`/data/wpa_supplicant.conf`) when the settings page opened. They were kept
+out the same way, by size only.
+
+**Connecting, in order** (Y23):
+
+| s | What |
+| --- | --- |
+| 24 | property 7 read: **the firmware version**, as text in the answer's fields: `v2.9.10.20260520`, as Revo Scan's settings page shows it, then `|v101.8.8.0506` (a second part, most likely the camera chip's) — **Y40 answered** |
+| 25 | `/data/rtnFile`, `/tmp/fpga.ing` asked for: neither there (status 7) |
+| 26–30 | the calibration files (`/data/camparam/…`, `metroExtra.bin`, `brightnessGainMap.json`, `calibTemperature.json`); property 14 read with 1168, 2328 and 2567 (registers `0x490`, `0x918` and `0xa07`, most likely: answered `0x140222`, 0, 0); the temperature |
+| 26–30 | **the motion sensor asked twice and never answered** (2 s each): this MetroY Ultra most likely has no motion sensor that answers (Y65 goes on frames alone) |
+| 32 | `mkdir /data/deviceactive`, the activation file read, `.longCmd.sh` written and run: it writes the USB speed to `/tmp/webroot/.currentSpeed`, which reads **`super-speed`** (Y23's port check) |
+| 44–61 | property 102 set 1, property 111 set to −10 six times, property 113 set 1 |
+| 63 | **`0xb10 5 15 0 1 2 4`** (their frame sequence, now seen from Revo Scan 6 too), `0x3010 0x17 0`, `0xb01 1`, `0xb00 0` (new) |
+| 68 | the settings page: `mount -o remount,rw /`, `/vendor/etc/firmware/config.txt` read (the Wi-Fi chip's settings, region `US`: Y24), then the two Wi-Fi files |
+
+**Settings, each confirmed by when it came:**
+
+| Setting | Sent | Agrees with theirs? |
+| --- | --- | --- |
+| Cross, `general` | `0x707 200 600`, property 102 set 0, `0x3001 7`, `0x488 0`, `0x903 0x10`, `0xb07 36`, `0xb01 1`, `0x910 7000`, `0x911 200`, `0x48d 255`, `0xb08 218` | yes: 200 µs, gain 1 |
+| **High accuracy ↔ high speed** | the same `general` set sent again, nothing different | yes: their presets are the same in both modes. The difference is made in Revo Scan, not in the scanner |
+| **Dark** | `0x488 1`, gain `0x20`, fill light 3, **exposure 1000 µs**, `0xb08 802` | **yes, exactly** their `metro_dark` (1000 µs, gain 2, fill light 3) |
+| **Reflective** | gain `0x10`, **fill light 9**, **exposure 800 µs**, `0xb08 398` | partly: their fill light is 6. Revo Scan 6's value differs |
+| **Exposure, manual ↔ auto** | `0xb08` stepped 523 → 649 → 778, with gain `0x20` and `0x30` and fill light 4 and 2 | `0x912` (their auto exposure) was **never sent**: exposure is worked out in Revo Scan and sent as `0xb08`, gain and fill light |
+| **Depth range** | only `0x707 <near> <far>`, once per slider step (near 200–240, far 356–400 mm) | yes; **Y36 needs nothing more** |
+| **Parallel** | `0x3001 11`, `0x48d 200`, `0xb08 151`, `0xb07 17`, `0x488 1`, gain `0x20` | yes |
+| **Single line** | `0x3001 9`, `0xb08 61`, `0xb07 36`, gain `0x10` | yes |
+| **Full-field, shape tracking** | `0x904 0`, `0x702 800 600` on each camera, `0x481 1`, **`0xa05 3`** on each camera, gain `0x10`, **fill light 0**, `0x911 3000`, `0xb05 1`, `0x707 200 400`, `0x705 5`, `0xa04 0` on each camera | names theirs: `0xa05` was "fringe pattern" |
+| **Full-field, markers** | the same but **`0xa05 1`** and **fill light 14** | so `0xa05` chooses 3 for shape and 1 for markers, and the fill light comes on only for markers |
+| Laser preview stopped (tracking changes) | `0xb04 0` (laser off), `0x910 50000` (20 frames a second), then `0x701 1` | their `0x701` "resume" seen |
+| **Turntable mode, colour on** | `echo 0 >/dev/zx_misc`, **property 10 set 2**, `SetCmd s 0x104 1`, property 119 set 6, property 111 set −11, property 103 set 1, `0x911 6000`, fill light 1; then every 3 to 4 s `SetCmd s 0x104 1` and property 116 read | |
+| **Colour off** | **property 10 set 0**, `0x481 1` | |
+
+**Property 116 is the colour camera's white balance:** while colour ran it
+was read every 3 s and answered about 3,550 together with 2,800 and 7,500,
+most likely the current value and its range in kelvin.
+
+**`zx_misc` is not laser against full-field:** it went to 1 on entering
+cross *and* full-field, and to 0 only for turntable mode. Its meaning is
+still open (handheld against turntable, perhaps).
+
+**Still not seen:**
+
+- HDR (`0x914`, `0x916`): never sent. It may not be offered in the modes
+  tried.
+- The blue projector's own calibration (`/data/camparam_blue/`, theirs):
+  never read.
+- The fan: no property answered like one.
+- Properties 102, 103, 111, 113 and 119 have no name yet. 102 goes to 0
+  before each mode is set up and to 1 at start, and 111 is a signed value
+  (−10, −11; read back as 11, 2, −13), so 102 is perhaps the stream and
+  111 an exposure step.
+- Byte 18 in each mode on our own stream: the scanner keeps the last mode
+  after Revo Scan closes (above), so each mode can be set in Revo Scan, Revo
+  Scan closed, and the frame headers read here with nothing sent.
+
+**Never to be sent from here**, whatever else is agreed:
+`mount -o remount,rw /` (Revo Scan makes the scanner's own system writable
+when its settings page opens), `mkdir`, file writes, `sync`, and anything
+under `/data`.
 
 ## What it means for the plan
 

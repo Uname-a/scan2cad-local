@@ -685,6 +685,21 @@ a last one.
     sensor, colour alone, full-field's format, Linux Y16 and Wi-Fi. One more
     Revo Scan session under USBPcap, started from the scanner switched off,
     covers all but Wi-Fi.
+  - **The cold-start session (3 December, 18:00)**, in docs/capture-usb.md:
+    - The firmware version is property 7, read as text (Y40).
+    - The motion sensor never answers.
+    - The USB speed reads `super-speed` (Y23).
+    - Accuracy and speed send the same registers.
+    - Dark matches their preset exactly; reflective differs in fill light.
+    - Exposure goes as `0xb08`, gain and fill light, and auto exposure is
+      worked out in Revo Scan.
+    - The depth range is `0x707` alone (Y36).
+    - Full-field's `0xa05` is 3 for shape and 1 for markers.
+    - Colour is property 10 set 2, and property 116 is the white balance.
+    - `0xb10 5 15 0 1 2 4` is confirmed.
+    - Not seen: HDR, the blue calibration and the fan.
+    - Never to be sent: the remount of the scanner's system as writable that
+      Revo Scan does.
 - **Y100 · The turntable seen · Engineer · S · P1.** With the table switched
   on and nothing sent to it: the name it announces over Bluetooth and the
   services it lists (what any Bluetooth scanning app shows), which of its two

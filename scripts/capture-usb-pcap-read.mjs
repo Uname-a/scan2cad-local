@@ -3,11 +3,15 @@
 // request named with its bytes, each HID message with its bytes (to the last one that is not zero), the picture
 // streams as transfers a second.
 //   node scripts/capture-usb-pcap-read.mjs <file.pcap> [--out <file.txt>] [--from <s>] [--to <s>]
+//   ... --hid [--show <path,path>]   the HID messages only, decoded (docs/capture-usb.md, "What the HID messages say"):
+//                                    shell commands and file names as text, property codes as numbers. A file the
+//                                    scanner sends back is shown only when its path is calibTemperature.json,
+//                                    brightnessGainMap.json or one named in --show; any other only by its size.
 // Not shipped.
 import fs from 'node:fs'
 
 const args = process.argv.slice(2)
-const file = args.find((a, i) => !a.startsWith('--') && !['--out', '--from', '--to'].includes(args[i - 1]))
+const file = args.find((a, i) => !a.startsWith('--') && !['--out', '--from', '--to', '--show'].includes(args[i - 1]))
 const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null }
 if (!file) {
   console.error('usage: node scripts/capture-usb-pcap-read.mjs <file.pcap> [--out <file.txt>] [--from <s>] [--to <s>]')
@@ -76,6 +80,51 @@ function bytes (raw) {
   const parts = []
   for (let i = 0; i < n; i += 16) parts.push([...b.subarray(i, Math.min(n, i + 16))].map((x) => x.toString(16).padStart(2, '0')).join(' '))
   return `(${b.length} B${n < b.length ? `, zero after byte ${n}` : ''})\n              ` + parts.join('\n              ')
+}
+
+// --hid: each HID message as what it does. Kinds by bytes 4-5; the length at byte 40, the payload at 44. A file
+// the scanner sends back runs on in further reports that do not start with the magic.
+const SHOWN = ['calibTemperature.json', 'brightnessGainMap.json', ...(opt('--show') || '').split(',').filter(Boolean)]
+const KINDS = { '0005': 'read file', '0001': 'write file', '0101': 'shell', '0401': 'motion sensor', '0505': 'set property', '0605': 'get property' }
+const hidState = { reading: null, file: null, want: 0, got: [] }
+const printable = (b) => mask(b).toString('latin1').replace(/\0+$/, '').replace(/[^\x20-\x7e\n]/g, '.')
+const u32s = (b, from, n) => Array.from({ length: n }, (_, i) => (from + 4 * i + 4 <= b.length ? b.readUInt32LE(from + 4 * i) : null)).filter((v) => v != null)
+function hidLine (d, toScanner) {
+  const magic = d.length >= 44 && d.readUInt32LE(0) === 0x5a5a5a5a
+  if (!magic) {
+    if (!toScanner && hidState.file) { hidState.got.push(d); return fileDone() }
+    return `${toScanner ? '→' : '←'} (no frame) ${bytes(d.subarray(0, 64))}`
+  }
+  const k = d.subarray(4, 6).toString('hex')
+  const kind = KINDS[k] || `kind ${k}`
+  const len = d.readUInt32LE(40)
+  const pay = d.subarray(44, 44 + Math.min(len, d.length - 44))
+  if (toScanner) {
+    if (k === '0005') { hidState.reading = printable(pay).split('\n')[0]; return `→ read file ${hidState.reading}` }
+    if (k === '0001') return `→ write file (${len} B) ${printable(pay).slice(0, 200)}`
+    if (k === '0101' || k === '0401') return `→ ${kind}: ${printable(pay)}`
+    if (k === '0505' || k === '0605') { const f = u32s(d, 40, 5); return `→ ${kind}: fields ${f.join(' ')} (code ${f[1]}${f[1] >= 0x20 && f[1] < 0x7f ? ` '${String.fromCharCode(f[1])}'` : ''})` }
+    return `→ ${kind}, length ${len}: ${bytes(pay.subarray(0, 64))}`
+  }
+  const status = d[6]
+  if (k === '0005') {
+    hidState.file = hidState.reading || '?'
+    hidState.want = len
+    hidState.got = [pay]
+    return fileDone(status)
+  }
+  if (k === '0505' || k === '0605') return `← ${kind}, status ${status}: fields ${u32s(d, 40, 12).join(' ')}`
+  if (k === '0401') return `← ${kind}, status ${status}: ${printable(pay)}`
+  return `← ${kind}, status ${status}, length ${len}: ${bytes(pay.subarray(0, 64))}`
+}
+function fileDone (status) {
+  const all = Buffer.concat(hidState.got)
+  if (all.length < hidState.want) return null
+  const body = all.subarray(0, hidState.want)
+  const name = hidState.file
+  hidState.file = null
+  const shown = SHOWN.some((s) => name.endsWith(s))
+  return `← file ${name}${status != null && status !== 1 ? `, status ${status}` : ''}: ${body.length} B${shown ? '\n              ' + printable(body) : ', not shown'}`
 }
 
 const buf = fs.readFileSync(file)
@@ -150,6 +199,12 @@ for (let o = 24; o + 16 <= buf.length;) {
   }
   // Interrupt and bulk: a message out carries its bytes when sent, one in when it completes.
   const out = !(ep & 0x80)
+  if (args.includes('--hid')) {
+    if (ep !== 0x01 && ep !== 0x85) continue
+    const line = (out && !done && data.length) || (!out && done && data.length && !status) ? hidLine(data, out) : null
+    if (line) lines.push(when + line)
+    continue
+  }
   if (out && !done && data.length) lines.push(when + `to ${hex(ep)}  ${ep === 0x01 ? 'HID message to the scanner ' : ''}${bytes(data)}`)
   else if (!out && done && data.length && !status) lines.push(when + `from ${hex(ep)}  ${ep === 0x85 ? 'HID message from the scanner ' : ''}${bytes(data)}`)
 }

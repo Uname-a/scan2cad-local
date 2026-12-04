@@ -8,7 +8,7 @@ window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
 What the work must do, as numbered requirements with how each is shown to
-be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-108).
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-110).
 
 ## The short version
 
@@ -40,8 +40,8 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-108).
   scanner plugged in, ending in a written go or no-go for routes 2 and 3 on
   measured facts, with the least certain step tried on real frames first
   (Y106) and a lawyer's read in hand if it has come.
-- **Added up, it is a year's work for one person**, at the least: some 44
-  weeks for the first-priority items, 25 of them in driving the scanner. The
+- **Added up, it is a year's work for one person**, at the least: some 46
+  weeks for the first-priority items, 26 of them in driving the scanner. The
   bridge, the accuracy check and the turntable are about six of those weeks,
   and are useful without the rest. In money the decided spend is under $200,
   and phase 0 asks about eight hours of you at the scanner.
@@ -574,7 +574,8 @@ other items keep their numbers. Added the same day: Y54 to Y58 with the
 graphics card, Y59 to Y71 with tracking, Y72 to Y83 from other programs, Y84
 to Y90 with accuracy, Y91 to Y99 from a look over the finished plan for what
 it lacked, Y100 to Y106 from a second look, with the turntable, and Y107 from
-a last one.
+a last one. Y108 to Y110 were added on 3 December, once the streams had been
+read by hand and showed what reading them needs.
 
 - **Y2 · A lawyer's read · You · S · P1.** Four questions: reading your own
   projects' frames file; watching what your own scanner and Revo Scan say
@@ -1318,6 +1319,92 @@ laser cross scan on markers over the cable (Y23 to Y31).
   room, are read from the scanner's label and manual (Y84) and shown in the
   first scan's walk-through (Y98).
 
+*Reading the streams (planned 3 December, after the streams were read by
+hand)*
+
+What was found on 3 December (docs/capture-usb.md):
+
+- The scanner keeps the mode Revo Scan last set.
+- Each mode has one picture type: YUY2 1600×1200 for the laser modes, Y16
+  800×1800 for full-field.
+- Opened in that type, the stream comes at once with nothing sent. Opened
+  in any other type, the scanner goes back to its start-up state.
+- Each frame says what it is: byte 18 gives the line family (0 and 1 for
+  cross, 4 parallel, 2 single line, 0 in full-field), bytes 20–23 the
+  scanner's clock, and bytes 8–15 the buttons.
+- In full-field the scanner sends its own depth map in every frame.
+
+So route 3 can be built in two steps. The first sends nothing at all.
+
+| | Rate | Size of a frame | What the frame holds |
+| --- | --- | --- | --- |
+| Laser modes | 89 a second | 3.84 MB | the left camera above the right, 8-bit 1600×1200 each |
+| Full-field | 7.8 a second | 2.88 MB | the scanner's depth map (16-bit, 0.01 mm), then four 8-bit camera pictures, all 800×600 |
+
+- **Y108 · The streams read as Revo Scan left them · Engineer · M · P1 ·
+  nothing sent.**
+  - *Where:* a camera reader in the existing helper (`native/capture-helper`):
+    Media Foundation on Windows, as the probe does; V4L2 on Linux. The
+    camera is opened by its device path (its name ends in a newline).
+  - *What it does with a frame:* it reads the header (mode, clock, buttons),
+    counts a drop by the clock, and keeps 342 MB a second of laser pictures
+    out of the service. Only what Y28 to Y31 make of a frame (line centres,
+    markers, points), the header and a small preview (400×300 at 10 a
+    second) go to the service on the helper's pipe.
+  - *Recordings:* short raw recordings of a few seconds feed the `recorded`
+    carrier, so Y28 to Y31 and the tests run with no scanner. They are kept
+    in the ignored `testdata/capture/` and never committed, since they show
+    the room.
+  - *Rules:* behind the Revopoint add-on, like everything else. Windows and
+    Linux together (decision 6); Linux first on the Steam Deck, where
+    CloudClean saw the Y16 types stop after one use.
+  - *Who has the scanner:* while Revo Scan runs it holds the cameras, so
+    the app says so and waits (Y104). It lets go of the camera as soon as a
+    preview or scan stops.
+  - *The laser:* in the laser modes, opening the stream is what switches it
+    on. So the app opens the stream only while the window shows a preview
+    or a scan (Y105). Whether the laser goes out the moment the stream
+    closes, or needs a command, is checked first, with you in the room.
+- **Y109 · The mode known before opening · Both · S · P1 · nothing sent.**
+  - *Why:* the wrong type resets the scanner, so the app must know before
+    opening which of the two types the scanner is in.
+  - *How:* from the latest Revo Scan project's mode, which the bridge
+    already reads (`settings.mode`), or from what you choose in the window.
+    The three laser modes share one type and byte 18 tells them apart, so
+    only "laser or full-field" must be known.
+  - *If unsure:* the laser type is opened. At worst the scanner falls back
+    to its start-up cross, the state it powers up in, which is never
+    harmful.
+- **Y110 · The mode set from the app · Engineer · M · P1 · after Y10, and
+  each command after your go-ahead.**
+  - *What it sends:* modes, exposure and gain, fill light, laser brightness,
+    depth range, the start-up after a reset, the laser off. Only commands
+    Revo Scan was seen to send, with its values (docs/capture-usb.md, "The
+    cold-start session").
+  - *Through:* the HID helper already shipped (`s2c-revopoint`), so one
+    program owns the channel. Its list of allowed commands grows only by
+    your go-ahead, one command at a time, and the never-send list stays out
+    of it for good.
+  - *Order:* first the laser off, and the stream stopped (`0x483`, sent
+    twice already), so that Y105 rests on a command and not only on closing
+    the stream.
+
+What the reading gives the items below:
+
+- **Y34**, the buttons: live from Y108, with nothing sent.
+- **Y29**: the cross family of each frame from byte 18, and with it which
+  group of `metroExtra.bin` to match against.
+- **Y32**, full-field: its depth from the scanner, so it begins at placing
+  frames, not at decoding fringes.
+- **Y26**: previews and exposure, though exposure waits for Y110.
+- **Y27**: the calibration from Revo Scan's latest project (`param/`, as
+  route 2 reads it) until Y110 may read it from the scanner.
+
+**When:** Y108 and Y109 send nothing and touch none of Revopoint's
+programs, so they could start now as part of Y106, the early trial of the
+line matching on real frames, before Y10 (decision 12). Y110 waits for Y10
+and for decision 2.
+
 *From pictures to points*
 
 - **Y85 · The error budget · Engineer · M · P1.** Before the scanner is
@@ -1949,6 +2036,8 @@ happens.
    Y100 in phase 0; Y101 and Y102 as soon as it is done; Y106 before Y10; Y107
    with the first inspection report that comes through the bridge; Y104 and
    Y105 with the first scan the app drives; Y103 after Y102 and Y73.
+8. **Reading the streams (Y108 to Y110):** Y108 and Y109 as part of Y106,
+   before Y10, if decision 12 says so; Y110 after Y10 and decision 2.
 
 ## When each phase counts as done
 
@@ -1964,7 +2053,8 @@ happens.
 ## How much work it is
 
 The sizes on the items, added up on 2 December so that the go or no-go has a
-figure to look at, and again on 3 December when Y58 became first priority.
+figure to look at, again on 3 December when Y58 became first priority, and
+once more that day for Y108 to Y110 (seven days, all first priority).
 Working days for one person, at the least each size can mean: S 1, M 3,
 L 5, XL 20. Items that wait on a Banana Scan pull request, and
 those only you can do, are counted apart and not in the days.
@@ -1974,15 +2064,15 @@ those only you can do, are counted apart and not in the days.
 | 0 · Find out | 14 | 11 | 23 | 24 | 0 | 2 |
 | 1 · The bridge | 15 | 10 | 28 | 37 | 0 | 0 |
 | 2 · Own fusion | 7 | 5 | 21 | 29 | 0 | 0 |
-| 3 · Driving the scanner | 47 | 27 | 123 | 230 | 0 | 0 |
+| 3 · Driving the scanner | 50 | 30 | 130 | 237 | 0 | 0 |
 | 4 · One flow | 11 | 3 | 13 | 37 | 0 | 0 |
 | 5 · Measuring | 12 | 3 | 13 | 27 | 3 | 0 |
-| **All** | **106** | **59** | **221** | **384** | **3** | **2** |
+| **All** | **109** | **62** | **228** | **391** | **3** | **2** |
 
-So the first-priority items alone are some 44 weeks of one person's work, and
-everything about 77, before anything goes wrong. The sizes are guesses, and
+So the first-priority items alone are some 46 weeks of one person's work, and
+everything about 78, before anything goes wrong. The sizes are guesses, and
 "or more" stands behind every L and XL. Phase 0 is about 5 weeks and phase 1
-about 6, and they can run side by side; driving the scanner is 25 weeks of
+about 6, and they can run side by side; driving the scanner is 26 weeks of
 first-priority work by itself. That is what Y10 decides on.
 
 ## What it costs in money
@@ -2076,6 +2166,12 @@ plugged in.
     so a shot at each stop waits for the app driving the scanner. Still mine,
     not yours: clients wait on the lawyer's read for this as for the rest
     (Y2).
+12. **Reading the scanner before Y10?** Y108 and Y109 read the scanner's
+    streams in the mode Revo Scan left, sending nothing, as was done by
+    hand on 3 December. Built now, they give Y106 real frames at full
+    rate, the buttons live, and full-field's depth maps. Or they wait for
+    Y10 with the rest of phase 3. My suggestion: now, for your own use;
+    clients wait on the lawyer as for everything in route 3 (Y2).
 
 ## Sources
 

@@ -233,9 +233,20 @@ words; the rest are "Derived", so say if one should go.
 
 Some of what the looks over the plan added are steps of the work, not things
 the app must do, and are in `CAPTURE.md` only: the least certain step tried on
-real frames before the go or no-go (Y106); the items' sizes added up, about 43
+real frames before the go or no-go (Y106); the items' sizes added up, about 46
 weeks for the first-priority items; what it costs in money; and what needs
 your hands, about eight hours at the scanner in phase 0.
+
+## 12 · Reading the scanner's streams
+
+On 3 December the scanner's streams were read by hand in each mode, and you
+asked for the reading to be planned (Y108 to Y110). What was found is in
+`docs/capture-usb.md`; these follow from it, so each is "Derived".
+
+| Id | The app must | From | Weight | Shown by | Items |
+|---|---|---|---|---|---|
+| REQ-109 | Read the scanner's cameras in the mode Revo Scan left them in, sending the scanner nothing, and never open a picture type other than the one that mode uses, since any other resets the scanner to its start-up state | Derived: the reading of 3 December showed the reset | Must | Each of the four modes left by Revo Scan read for a minute: first frame within a second, the mode unchanged, no command in a traffic watch | Y108, Y109 |
+| REQ-110 | Set the scanner's mode only with commands seen sent by Revo Scan, each one allowed after your go-ahead for it, through the one helper that holds the scanner's command link, with the laser off and the stream stopped first | Derived, from your rule that nothing goes to the scanner without a go-ahead | Must, with the direct route | Each mode set from the app and read back: the frames and byte 18 match what Revo Scan's own setting gives | Y110 |
 
 ## Still to be decided
 
@@ -249,3 +260,4 @@ decisions in `CAPTURE.md`.
 | 5 · A phone as a second screen? | Not a requirement until asked |
 | 9 · The tracking figures: harder or easier? | REQ-22, REQ-26 to REQ-28 |
 | 10 · Micrometers, a certified gauge block or a lab measurement for the bars? | REQ-45 |
+| 12 · Reading the scanner (Y108, Y109) before Y10? | REQ-109 |

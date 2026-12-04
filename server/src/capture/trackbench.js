@@ -94,7 +94,8 @@ export const SPOILS = {
  * marker map), used when given, and always for 'resume' (built from the scan's first half when not given).
  * Returns the figures: frames, placed, wrong (placed more than `wrongAt` mm off, at any of the frame's dots), lost,
  * lookAlike, error (median, p95, worst of placed frames, mm), backAfter (frames from the dots' return to a place,
- * per return), moved (events), retried (waiting frames placed afterwards, and how many of those wrong).
+ * per return), moved (events), retried (waiting frames placed afterwards, and how many of those wrong), wrongFrames
+ * ({ frame, pose, off } for each wrong one, so a caller with the frames' points can ask which place they bear out).
  */
 export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, options = {} } = {}) {
   const rnd = seeded(seed)
@@ -113,6 +114,7 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
   let placed = 0, wrong = 0, lost = 0, lookAlike = 0
   const firstPlacedAfter = new Map()
   const results = []
+  const wrongFrames = []
   for (let i = 0; i < frames.length; i++) {
     const f = frames[i]
     const r = tracker.step(f.markers, f.time, i)
@@ -122,7 +124,10 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
       let e = 0
       for (const m of f.markers) e = Math.max(e, dist(apply(r.pose, m.position), apply(f.truth, m.position)))
       errors.push(e)
-      if (e > wrongAt) wrong++
+      if (e > wrongAt) {
+        wrong++
+        wrongFrames.push({ frame: f, pose: r.pose, off: e })
+      }
       for (const b of notes.back ?? []) if (i >= b && !firstPlacedAfter.has(b)) firstPlacedAfter.set(b, i - b)
     } else if (r.state === 'look-alike') lookAlike++
     else lost++
@@ -154,6 +159,7 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     movedRight,
     retried: { placed: retriedPlaced, wrong: retriedWrong, of: retried.length },
     mapDots: tracker.map.confirmedCount,
+    wrongFrames,
   }
 }
 

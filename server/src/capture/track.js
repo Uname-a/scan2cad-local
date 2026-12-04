@@ -26,11 +26,13 @@ const TRI_TOL = 0.5 // mm: sides agree within this
 const MAX_SIDE = 200 // mm: longer sides are not looked up
 const MIN_SIDE = 4 // mm
 const SEEN_TRIANGLE_DOTS = 12 // of a frame's dots, the best this many make triangles
-const AGREE = 4 // dots that must agree with a place
+const AGREE = 4 // dots that must agree with a place held from the last
+const FIND_AGREE = 5 // and with a place found from nothing, far from the last (three dots fit somewhere by chance)
 const CONFIRM = 2 // sightings before a new dot joins the map
 const MOVED_AFTER = 5 // frames in a row off before a dot is named moved
 const MOVED_OFF = 1.5 // mm: a dot's new place is at least this far from its old
 const MOVED_REACH = 6 // mm: or not matched, with an unknown dot this near
+const JUMP = 150 // mm: a place found within this of the last one held needs only AGREE dots
 const GATE_MOST = 12 // mm: the furthest a dot is looked for from where the motion says
 
 /** world = pose · p for p = [x, y, z]. */
@@ -344,7 +346,7 @@ function settle(map, pose, seen, near) {
  * The place of a frame found with nothing known (Y60), or why not. seen: [{ p, n }] in the camera.
  * Returns { pose, agree } or { pose: null, why: 'too-few' | 'not-found' | 'look-alike', candidates }.
  */
-export function findAnywhere(map, seen, { agree = AGREE } = {}) {
+export function findAnywhere(map, seen, { agree = FIND_AGREE } = {}) {
   if (seen.length < agree) return { pose: null, why: 'too-few' }
   const order = seen.map((s, i) => [s.quality ?? 1, i]).sort((a, b) => b[0] - a[0]).slice(0, SEEN_TRIANGLE_DOTS).map(([, i]) => i)
   const places = [] // { pose, agree, pairs }
@@ -397,7 +399,7 @@ export function findAnywhere(map, seen, { agree = AGREE } = {}) {
  * the first frame), start (the first frame's pose when there is no map), agree (4), gate (mm a dot may be from
  * where the motion says, 3), widen (mm more per missed frame, 2).
  */
-export function createTracker({ map: known = null, start = null, agree = AGREE, gate = 3, widen = 2 } = {}) {
+export function createTracker({ map: known = null, start = null, agree = AGREE, findAgree = FIND_AGREE, gate = 3, widen = 2 } = {}) {
   const map = createMarkerMap(known ?? [])
   const fixed = !!known?.length
   const waiting = []
@@ -480,7 +482,9 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
         }
         if (guess === last.pose) break
       }
-      const found = findAnywhere(map, seen, { agree })
+      let found = findAnywhere(map, seen, { agree })
+      // Four dots are enough near where the scanner last was; anywhere else a fifth must agree.
+      if (found.pose && found.agree < findAgree && !(last && placeGap(last.pose, found.pose, seen.map((x) => x.p)) <= JUMP)) found = { pose: null, why: 'too-few-far' }
       if (found.pose) {
         learn(found.pose, seen, found.pairs)
         before = null
@@ -494,7 +498,7 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
     retry() {
       return waiting.map((w) => {
         const seen = w.markers.map((m) => ({ p: m.position ?? m, n: m.normal ?? null, quality: m.quality }))
-        const found = findAnywhere(map, seen, { agree })
+        const found = findAnywhere(map, seen, { agree: findAgree })
         return { time: w.time, extra: w.extra, pose: found.pose ?? null, why: found.why }
       })
     },

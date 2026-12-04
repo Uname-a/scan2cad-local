@@ -56,20 +56,24 @@ test('a dot knocked 5 mm is named, and no place follows it', () => {
   assert.equal(b.placed, b.frames)
 })
 
-test('found anywhere from four dots, with nothing known; dots from somewhere else are not placed', () => {
+test('found anywhere from five dots with nothing known, from four when asked; dots from somewhere else are not placed', () => {
   const map = createMarkerMap(DOTS)
-  let found = 0
-  for (const f of SCAN.filter((_, i) => i % 50 === 0)) {
-    const four = f.markers.slice(0, 4).map((m) => ({ p: m.position }))
-    const r = findAnywhere(map, four)
-    if (r.pose) {
-      found++
-      assert.ok(placeGap(r.pose, f.truth, four.map((s) => s.p)) < 0.3)
+  for (const n of [5, 4]) {
+    let found = 0
+    for (const f of SCAN.filter((_, i) => i % 50 === 0)) {
+      const some = f.markers.slice(0, n).map((m) => ({ p: m.position }))
+      const r = findAnywhere(map, some, n === 4 ? { agree: 4 } : {})
+      if (r.pose) {
+        found++
+        assert.ok(placeGap(r.pose, f.truth, some.map((s) => s.p)) < 0.3)
+      }
     }
+    assert.ok(found >= 10, `${n} dots: found ${found} of 12`)
   }
-  assert.ok(found >= 10, `found ${found} of 12`)
+  // Four alone are not enough by default: three dots fit somewhere by chance in a big map, and a fourth may.
+  assert.equal(findAnywhere(map, SCAN[0].markers.slice(0, 4).map((m) => ({ p: m.position }))).pose, null)
   // Too few to say.
-  assert.equal(findAnywhere(map, SCAN[0].markers.slice(0, 3).map((m) => ({ p: m.position }))).why, 'too-few')
+  assert.equal(findAnywhere(map, SCAN[0].markers.slice(0, 3).map((m) => ({ p: m.position })), { agree: 4 }).why, 'too-few')
   // A layout the map does not have.
   const r2 = seeded(5)
   const strange = Array.from({ length: 8 }, () => ({ p: [r2() * 120 - 60, r2() * 90 - 45, 280 + r2() * 30] }))

@@ -4,7 +4,7 @@
 // scripts/capture-camera-probe.ps1 found it works (docs/capture-usb.md, "Opened
 // as cameras"). Linux: V4L2. Nothing in here knows a brand: which camera, which
 // picture type and which part of a frame to show are given on the command line
-// by the add-on that runs it (server/src/capture/brands/<id>/stream.js).
+// by the add-on that runs it (server/src/capture/brands/<id>/camera.js).
 //
 //   s2c-camera list --vid 2207 --pid 110c --iface 0
 //   s2c-camera run  --vid 2207 --pid 110c --iface 0 --format YUY2 --size 1600x1200
@@ -19,6 +19,8 @@
 //                                             pixel of each step × step block, so a thin laser line stays seen)
 //   rec <frames> <skipped> <bytes>            a recording asked for is written: frames kept, frames left out because
 //                                             the disk fell behind, bytes written
+//   lost <n>                                  n frames' lines not said: whoever reads this had stopped reading (64 MB
+//                                             waiting). Previews are let go sooner, unsaid, past 4 MB.
 //   end <why>                                 quit, stalled, gone, or read <hex> (a read failed); then the program ends
 //   none                                      no such camera (exit 2)
 //   notype                                    the camera offers no such type (exit 3)
@@ -28,7 +30,8 @@
 //   error <hex> <what>                        anything else (exit 1)
 // In (stdin):
 //   record <frames> <path>                    write the next <frames> frames whole into <path>, one after another
-//   quit, or the end of input                 stop: the stream is closed, which puts the scanner's laser out
+//   quit, or the end of input                 stop: the stream is closed, which puts the scanner's laser out (seen at
+//                                             once on the MetroY Ultra, 3 December)
 //
 // The stream is never left running without this program: when the service
 // goes, stdin ends and this stops; if it is killed, the system closes the
@@ -67,15 +70,70 @@ struct Args {
   int previewW = 0, previewH = 0, previewStep = 4, previewMs = 200;
 };
 
+// What is said goes out on a thread of its own, so the camera's thread never waits on whoever reads it: a service
+// slow to read once cost frames (3 December, 5 of 653). Late previews are let go first (past OUT_SOFT queued); frame
+// lines only when the reader of them has stopped reading for a long while (past OUT_HARD), said by "lost <n>".
 std::mutex outLock;
+std::condition_variable outCv;
+std::deque<std::string> outQ;
+size_t outQueued = 0;   // bytes waiting
+size_t outPending = 0;  // lines not yet written out
+unsigned long long outLost = 0;
+const size_t OUT_SOFT = 4u << 20, OUT_HARD = 64u << 20;
+
+void writer() {
+  for (;;) {
+    std::string s;
+    bool more;
+    {
+      std::unique_lock<std::mutex> g(outLock);
+      outCv.wait(g, [] { return !outQ.empty(); });
+      s.swap(outQ.front());
+      outQ.pop_front();
+      outQueued -= s.size();
+      more = !outQ.empty();
+    }
+    fwrite(s.data(), 1, s.size(), stdout);
+    if (!more) fflush(stdout);
+    std::lock_guard<std::mutex> g(outLock);
+    outPending--;
+    outCv.notify_all();
+  }
+}
+
 void say(const char *fmt, ...) {
-  std::lock_guard<std::mutex> g(outLock);
-  va_list a;
+  va_list a, b;
   va_start(a, fmt);
-  vprintf(fmt, a);
+  va_copy(b, a);
+  int n = vsnprintf(nullptr, 0, fmt, a);
   va_end(a);
-  fputc('\n', stdout);
-  fflush(stdout);
+  std::string s(n > 0 ? (size_t)n + 1 : 1, '\n');
+  if (n > 0) vsnprintf(&s[0], (size_t)n + 1, fmt, b);
+  va_end(b);
+  s.back() = '\n';
+  std::lock_guard<std::mutex> g(outLock);
+  if (fmt[0] == 'p' && outQueued > OUT_SOFT) return;
+  if (fmt[0] == 'f' && fmt[1] == ' ' && outQueued > OUT_HARD) {
+    outLost++;
+    return;
+  }
+  if (outLost) {
+    std::string lost = "lost " + std::to_string(outLost) + "\n";
+    outLost = 0;
+    outQueued += lost.size();
+    outPending++;
+    outQ.push_back(std::move(lost));
+  }
+  outQueued += s.size();
+  outPending++;
+  outQ.push_back(std::move(s));
+  outCv.notify_all();
+}
+
+/** Waits, up to ms, for everything said to be written out: before the program ends. */
+void drainOut(int ms) {
+  std::unique_lock<std::mutex> g(outLock);
+  outCv.wait_for(g, std::chrono::milliseconds(ms), [] { return outPending == 0; });
 }
 
 uint64_t nowUs() {
@@ -251,6 +309,7 @@ void watchdog() {
       if (!quitAt) quitAt = t;
       if (t - quitAt > 2000000) {
         say("end quit");
+        drainOut(500);
         _Exit(0);
       }
       continue;
@@ -258,6 +317,7 @@ void watchdog() {
     uint64_t last = lastFrameUs;
     if (openedUs && ((!last && t - openedUs > 20000000) || (last && t - last > 5000000))) {
       say("end stalled");
+      drainOut(500);
       _Exit(6);
     }
   }
@@ -589,5 +649,10 @@ int main(int argc, char **argv) {
             "                       [--preview-at <byte> --preview-size <w>x<h> --preview-step <n> --preview-ms <ms>]\n");
     return 1;
   }
-  return run(a);
+  std::thread(writer).detach();
+  int code = run(a);
+  drainOut(2000);
+  // Not a return: the writer still waits on its lock, which the end of main would take apart under it.
+  fflush(stdout);
+  _Exit(code);
 }

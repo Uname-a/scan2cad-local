@@ -175,6 +175,10 @@ test('the stream: the reader\'s lines read, buttons told, the preview kept, a re
   assert.deepEqual([s.frames, s.dropped], [6, 1])
   assert.deepEqual(s.lines, { cross: 2, parallel: 3, single: 1 })
   assert.deepEqual(buttons, ['plus', 'minus'], 'the start pressed before the stream is never told')
+  // The reader let frames go unsaid while this side was not reading: counted apart.
+  child.say('lost 3', 'lost 2')
+  await settle()
+  assert.equal(live.state().unsaid, 5)
   const pic = live.preview()
   assert.deepEqual([pic.width, pic.height, [...pic.data]], [4, 2, [0, 1, 2, 3, 4, 5, 6, 255]])
 

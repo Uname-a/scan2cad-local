@@ -132,7 +132,7 @@ export function openLive({ camera, mode, reader = readerPath(), onButton = () =>
   if (!reader) throw Object.assign(new Error('The camera reader (s2c-camera) is not here: build it with scripts/build-camera-reader.mjs.'), { status: 500 })
   const tally = makeTally(m.periodMs)
   const press = camera.buttonPresses()
-  const s = { mode, phase: 'opening', firstMs: null, reset: false, ended: null, error: null, started: now() }
+  const s = { mode, phase: 'opening', firstMs: null, reset: false, ended: null, error: null, unsaid: 0, started: now() }
   let preview = null
   let record = null
   let seen = now()
@@ -169,7 +169,10 @@ export function openLive({ camera, mode, reader = readerPath(), onButton = () =>
       preview = { width: Number(rest[0]), height: Number(rest[1]), data: Buffer.from(rest[2] ?? '', 'base64'), at: now() }
       return
     }
-    if (kind === 'open') s.phase = 'waiting'
+    // Frames the reader let go unsaid because this side had stopped reading (64 MB behind): counted apart, as the
+    // scanner's clock will count them missed as well.
+    if (kind === 'lost') s.unsaid += Number(rest[0]) || 0
+    else if (kind === 'open') s.phase = 'waiting'
     else if (kind === 'first') {
       s.phase = 'streaming'
       s.firstMs = Number(rest[0])

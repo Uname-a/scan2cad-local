@@ -1426,7 +1426,13 @@ So route 3 can be built in two steps. The first sends nothing at all.
       most often (ca4854f). The bare reader missed none in 24 s; through
       the service and window, 2 of 277 and 5 of 653, none of them inside a
       recording. The likely cause is the reader waiting on its output when
-      the service reads slowly. To be moved off the camera's thread.
+      the service reads slowly. Moved off the camera's thread the same
+      night: the reader's lines now go out on a writer thread of their own.
+      Late previews are let go past 4 MB waiting. Frame lines are let go
+      only past 64 MB, and then said as `lost <n>` (the stream's `unsaid`).
+      Built on Windows and on Linux (WSL), with no warning. To be checked on
+      the scanner: the frames missed through the service against the bare
+      reader's.
     - *Buttons, live:* plus, M and minus came through each time. Start came
       through as well (code 0x72, held 0.2–0.4 s): the earlier misses were
       presses made after the stream had stopped, because messages over

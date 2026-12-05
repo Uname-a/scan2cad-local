@@ -2,7 +2,8 @@
 // Revo Scan 6's saved frames (CAPTURE.md Y18; the layout in
 // docs/capture-frames-file.md, found in Y6). A project's cache/frames.dataset
 // is SQLite with its first 16 bytes renamed. It is never opened where it lies:
-// it is copied into a work folder, the copy's header put back, and the copy
+// it is copied into a work folder, with what still waits in its write-ahead log
+// (frames.dataset-wal) moved in, the copy's header put back, and the copy
 // opened read-only with Node's own SQLite. The project folder is only read.
 // Frames come out one at a time, so a scan of 1.6 GB needs the memory of one
 // frame, not of the scan.
@@ -39,6 +40,80 @@ const view = (u8) => new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
 /** Whether a file begins as Revo Scan's frames file does. */
 export const isFramesHead = (head) => head.length >= 16 && head.toString('latin1', 0, 16) === OWN_HEADER
 
+/** SQLite's running checksum of a write-ahead log, over buf[off, off + len), from s = [s0, s1]. */
+function walSum(buf, off, len, s, bigEndian) {
+  let a = s[0]
+  let b = s[1]
+  for (let i = off; i < off + len; i += 8) {
+    a = (a + (bigEndian ? buf.readUInt32BE(i) : buf.readUInt32LE(i)) + b) >>> 0
+    b = (b + (bigEndian ? buf.readUInt32BE(i + 4) : buf.readUInt32LE(i + 4)) + a) >>> 0
+  }
+  return [a, b]
+}
+
+/**
+ * Revo Scan keeps its frames file in SQLite's write-ahead mode, and what it wrote last can still sit in
+ * frames.dataset-wal, not yet moved into the file: some projects keep every frame there and only an empty file
+ * beside it. A copy of the file is brought up to date from a copy of the log here, as SQLite's own checkpoint would:
+ * each page of the log up to its last commit, its salts and running checksum checked, written over its place, and
+ * the file cut to the size that commit gave it. SQLite cannot be left to read the log itself, because the log's
+ * page 1 carries Revo Scan's renamed header too. Returns the number of pages written (0: no usable log).
+ */
+export function replayWal(dbFile, walFile) {
+  const fd = fs.openSync(walFile, 'r')
+  try {
+    const head = Buffer.alloc(32)
+    if (fs.readSync(fd, head, 0, 32, 0) < 32) return 0
+    const magic = head.readUInt32BE(0)
+    if (magic !== 0x377f0682 && magic !== 0x377f0683) return 0 // not a log: SQLite would pass it by as well
+    const bigEndian = magic === 0x377f0683
+    const pageSize = head.readUInt32BE(8)
+    if (pageSize < 512 || pageSize > 65536 || pageSize & (pageSize - 1)) return 0
+    let sum = walSum(head, 0, 24, [0, 0], bigEndian)
+    if (sum[0] !== head.readUInt32BE(24) || sum[1] !== head.readUInt32BE(28)) return 0
+    const salt = [head.readUInt32BE(16), head.readUInt32BE(20)]
+    const frame = Buffer.alloc(24 + pageSize)
+    const pending = new Map()
+    const committed = new Map() // page → where its last committed image lies in the log
+    let pages = 0
+    for (let off = 32; fs.readSync(fd, frame, 0, frame.length, off) === frame.length; off += frame.length) {
+      // A frame of an older round of the log, or one cut short, ends it.
+      if (frame.readUInt32BE(8) !== salt[0] || frame.readUInt32BE(12) !== salt[1]) break
+      sum = walSum(frame, 0, 8, sum, bigEndian)
+      sum = walSum(frame, 24, pageSize, sum, bigEndian)
+      if (sum[0] !== frame.readUInt32BE(16) || sum[1] !== frame.readUInt32BE(20)) break
+      pending.set(frame.readUInt32BE(0), off + 24)
+      if (frame.readUInt32BE(4)) {
+        for (const [p, at] of pending) committed.set(p, at)
+        pending.clear()
+        pages = frame.readUInt32BE(4)
+      }
+    }
+    if (!pages) return 0
+    const dfd = fs.openSync(dbFile, 'r+')
+    try {
+      const h = Buffer.alloc(2)
+      fs.readSync(dfd, h, 0, 2, 16)
+      const filePageSize = h.readUInt16BE(0) === 1 ? 65536 : h.readUInt16BE(0)
+      if (filePageSize !== pageSize) throw fail(`cache/frames.dataset-wal is written in pages of ${pageSize} bytes and the frames file in ${filePageSize}: the two do not belong together.`)
+      const page = Buffer.alloc(pageSize)
+      let written = 0
+      for (const [p, at] of committed) {
+        if (p < 1 || p > pages) continue
+        fs.readSync(fd, page, 0, pageSize, at)
+        fs.writeSync(dfd, page, 0, pageSize, (p - 1) * pageSize)
+        written++
+      }
+      fs.ftruncateSync(dfd, pages * pageSize)
+      return written
+    } finally {
+      fs.closeSync(dfd)
+    }
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 /**
  * The left rectified camera, from a project's param/Pl.bin: { fx, fy, cx, cy, width, height }, for 1600 × 1200.
  * Pl.bin is ten float32: a 0, then the 3 × 3 matrix fx 0 cx / 0 fy cy / 0 0 1, row by row.
@@ -65,7 +140,10 @@ export function decodePose(u8) {
   if (v.getInt32(0, true) !== 1) throw fail(`A pose of version ${v.getInt32(0, true)}: a Revo Scan version this app has not seen yet.`)
   const m = new Float64Array(16)
   for (let i = 0; i < 16; i++) m[i] = v.getFloat64(4 + 8 * i, true)
-  if (!m.every(Number.isFinite) || m[15] !== 1) throw fail('A pose that is not a placement.')
+  // A scan resumed in sections numbers its frames section · 2^32 + frame, and places the later sections by a product
+  // of matrices: their corner keeps the product's round-off, 1 − a few 1e-15. That is still a placement.
+  if (!m.every(Number.isFinite) || Math.abs(m[15] - 1) > 1e-9) throw fail('A pose that is not a placement.')
+  m[15] = 1
   return m
 }
 
@@ -93,8 +171,11 @@ export function decodePoints(u8) {
 
 /**
  * A depth frame, turned into points in its camera: int32 width, height, n, a flag, float32 scale (mm a unit);
- * a mask of width × height bits, most significant first, row by row; n uint16 depths, one per set bit.
- * Returns { points: Float32Array(3n), width, height, pixels: Uint32Array(n) } (pixels: y · width + x).
+ * a mask of width × height bits, most significant first, row by row; n uint16 depths, one per set bit; and when
+ * bit 0 of the flag is set (a scan in colour), n × three bytes of colour, one per point, in an order not yet
+ * checked against a picture.
+ * Returns { points: Float32Array(3n), width, height, pixels: Uint32Array(n), colors: Uint8Array(3n) | null }
+ * (pixels: y · width + x).
  */
 export function decodeDepth(u8, cam) {
   if (u8.byteLength < 20) throw fail('A depth frame too short to hold its size.')
@@ -102,10 +183,11 @@ export function decodeDepth(u8, cam) {
   const w = v.getInt32(0, true)
   const h = v.getInt32(4, true)
   const n = v.getInt32(8, true)
+  const colourBytes = v.getUint32(12, true) & 1 ? 3 : 0
   const scale = v.getFloat32(16, true)
   if (!(w > 0 && h > 0 && w <= 8192 && h <= 8192) || !(n >= 0 && n <= w * h) || !(scale > 0 && scale < 1)) throw fail('A depth frame whose size or scale cannot be right.')
   const maskBytes = Math.ceil((w * h) / 8)
-  if (u8.byteLength !== 20 + maskBytes + 2 * n) throw fail('A depth frame whose length does not match its count.')
+  if (u8.byteLength !== 20 + maskBytes + (2 + colourBytes) * n) throw fail('A depth frame whose length does not match its count.')
   if (Math.abs(w / h - cam.width / cam.height) > 1e-6) throw fail(`A depth frame of ${w} × ${h}, not the shape of its camera.`)
   const k = w / cam.width
   const fx = cam.fx * k
@@ -132,7 +214,9 @@ export function decodeDepth(u8, cam) {
     }
   }
   if (j !== n) throw fail('A depth frame whose mask does not match its count.')
-  return { points, width: w, height: h, pixels }
+  const c0 = 20 + maskBytes + 2 * n
+  const colors = colourBytes ? new Uint8Array(u8.subarray(c0, c0 + 3 * n)) : null
+  return { points, width: w, height: h, pixels, colors }
 }
 
 /** A frame's markers: int32 version 2, int32 n, then n × nine float32: position, normal, quality (0 to 1), radius, 0. In the frame's camera. */
@@ -203,17 +287,39 @@ export async function openFrames(projectDir, { workDir, checkDisk = checkRoom } 
   }
   if (!isFramesHead(head)) throw fail('cache/frames.dataset does not begin as Revo Scan 6 writes it: a version this app has not seen yet.')
 
+  const walSource = `${source}-wal`
+  let walSize = 0
+  try {
+    walSize = fs.statSync(walSource).size
+  } catch {
+    /* no log beside it: everything is in the file */
+  }
+
   fs.mkdirSync(workDir, { recursive: true })
-  checkDisk(workDir, stat.size, { what: 'a copy of the scan\'s frames' })
+  checkDisk(workDir, stat.size + walSize, { what: 'a copy of the scan\'s frames' })
   const dir = fs.mkdtempSync(path.join(workDir, 'frames-'))
   const copy = path.join(dir, 'frames.sqlite')
   let db
   try {
     // Off the service's thread: the file runs to gigabytes.
     await fs.promises.copyFile(source, copy)
+    if (walSize > 32) {
+      const wal = path.join(dir, 'frames.log')
+      try {
+        await fs.promises.copyFile(walSource, wal)
+      } catch (e) {
+        if (e.code !== 'ENOENT') throw e // gone since: Revo Scan has moved it into the file
+      }
+      if (fs.existsSync(wal)) {
+        replayWal(copy, wal)
+        fs.rmSync(wal, { force: true })
+      }
+    }
     const cfd = fs.openSync(copy, 'r+')
     try {
       fs.writeSync(cfd, Buffer.from(SQLITE_HEADER, 'latin1'), 0, 16, 0)
+      // The copy holds everything now and never has a log beside it: marked as a file without one (bytes 18 and 19).
+      fs.writeSync(cfd, Buffer.from([1, 1]), 0, 2, 18)
     } finally {
       fs.closeSync(cfd)
     }
@@ -268,8 +374,8 @@ function makeReader(db, projectDir, close) {
       const { points, weights } = decodePoints(row.data)
       return { id, pose, points, weights }
     }
-    const { points, width, height, pixels } = decodeDepth(row.data, cam)
-    return { id, pose, points, width, height, pixels }
+    const { points, width, height, pixels, colors } = decodeDepth(row.data, cam)
+    return { id, pose, points, width, height, pixels, colors }
   }
 
   return {

@@ -9,8 +9,8 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { openFrames, readCamera, decodeDepth, decodePoints, placePoints } from '../src/capture/brands/revopoint/frames.js'
-import { CAM, CAM_FULL, poseOf, offPlane, depthBlob, pointsBlob, makeProject, snapshot, tempDir, removeMade } from './revoproject.js'
+import { openFrames, readCamera, decodeDepth, decodePoints, decodePose, placePoints } from '../src/capture/brands/revopoint/frames.js'
+import { CAM, CAM_FULL, poseOf, poseBlob, offPlane, depthBlob, pointsBlob, makeProject, snapshot, tempDir, removeMade } from './revoproject.js'
 
 after(removeMade)
 
@@ -115,6 +115,104 @@ test('what is not Revo Scan 6 frames as known is refused in plain words', async 
   const depth = depthBlob(POSES[0], 1600, 1200)
   depth.writeInt32LE(depth.readInt32LE(8) + 1, 8)
   assert.throws(() => decodeDepth(depth, CAM_FULL), /length does not match its count/)
+})
+
+test('a later section\'s pose, its corner a few 1e-15 short of 1, is still a placement', () => {
+  const m = poseOf(8, [3, -2, 1.5])
+  m[15] = 1 - 2.7e-15 // as Revo Scan writes the poses of a scan resumed in sections
+  const pose = decodePose(poseBlob(m))
+  assert.equal(pose[15], 1)
+  assert.equal(pose[3], 3)
+  m[15] = 0.5
+  assert.throws(() => decodePose(poseBlob(m)), /not a placement/)
+  m[15] = 1
+  m[7] = NaN
+  assert.throws(() => decodePose(poseBlob(m)), /not a placement/)
+})
+
+test('a depth frame scanned in colour carries three bytes a point after its depths', () => {
+  const plain = depthBlob(POSES[1], 800, 600, 11)
+  const n = plain.readInt32LE(8)
+  const colours = Buffer.alloc(3 * n)
+  for (let i = 0; i < colours.length; i++) colours[i] = (7 * i) & 255
+  const coloured = Buffer.concat([plain, colours])
+  coloured.writeUInt32LE(262145, 12) // flag bit 0: colour
+  const a = decodeDepth(plain, CAM_FULL)
+  const b = decodeDepth(coloured, CAM_FULL)
+  assert.equal(a.colors, null)
+  assert.deepEqual(b.points, a.points)
+  assert.deepEqual([...b.colors.subarray(0, 4)], [0, 7, 14, 21])
+  assert.equal(b.colors.length, 3 * n)
+  // The flag without its colours is a frame cut short.
+  assert.throws(() => decodeDepth(Buffer.concat([plain]).fill(1, 12, 13), CAM_FULL), /length does not match its count/)
+})
+
+/** SQLite's write-ahead log of `pages` (Buffers of one page each, numbered from 1), committed at the last; then `after` frames. */
+function walOf(pages, pageSize, after = []) {
+  const sum = (buf, s) => {
+    let [a, b] = s
+    for (let i = 0; i < buf.length; i += 8) {
+      a = (a + buf.readUInt32LE(i) + b) >>> 0
+      b = (b + buf.readUInt32LE(i + 4) + a) >>> 0
+    }
+    return [a, b]
+  }
+  const head = Buffer.alloc(32)
+  head.writeUInt32BE(0x377f0682, 0)
+  head.writeUInt32BE(3007000, 4)
+  head.writeUInt32BE(pageSize, 8)
+  head.writeUInt32BE(0x1234, 16)
+  head.writeUInt32BE(0x5678, 20)
+  let s = sum(head.subarray(0, 24), [0, 0])
+  head.writeUInt32BE(s[0], 24)
+  head.writeUInt32BE(s[1], 28)
+  const frames = [...pages.map((data, i) => ({ no: i + 1, data, commit: i === pages.length - 1 ? pages.length : 0 })), ...after]
+  const out = [head]
+  for (const f of frames) {
+    const fh = Buffer.alloc(24)
+    fh.writeUInt32BE(f.no, 0)
+    fh.writeUInt32BE(f.commit ?? 0, 4)
+    fh.writeUInt32BE(f.salt ?? 0x1234, 8)
+    fh.writeUInt32BE(0x5678, 12)
+    s = sum(f.data, sum(fh.subarray(0, 8), s))
+    fh.writeUInt32BE(s[0], 16)
+    fh.writeUInt32BE(s[1], 20)
+    out.push(fh, f.data)
+  }
+  return Buffer.concat(out)
+}
+
+test('frames still waiting in the write-ahead log are read, up to its last commit', async () => {
+  const project = makeProject({ kind: 'points', frames: POSES.map((pose) => ({ pose, blob: pointsBlob(pose) })) })
+  const file = path.join(project, 'cache', 'frames.dataset')
+  const whole = fs.readFileSync(file)
+  const pageSize = whole.readUInt16BE(16)
+  const pages = []
+  for (let o = 0; o < whole.length; o += pageSize) pages.push(whole.subarray(o, o + pageSize))
+  // As Revo Scan leaves some projects: the file one page long, everything in the log, page 1 there renamed as well.
+  // After the commit, a frame never committed and one of an older round of the log: neither may be read.
+  const zeros = Buffer.alloc(pageSize)
+  fs.writeFileSync(file, whole.subarray(0, pageSize))
+  fs.writeFileSync(`${file}-wal`, walOf(pages, pageSize, [{ no: 2, data: zeros }, { no: 3, data: zeros, commit: pages.length, salt: 1 }]))
+  const before = snapshot(project)
+  const r = await openFrames(project, { workDir: work() })
+  try {
+    assert.equal(r.info.count, 3)
+    assert.deepEqual([...r.frames()].map((f) => f.points.length), [150, 150, 150])
+  } finally {
+    r.close()
+  }
+  assert.deepEqual(snapshot(project), before, 'the project folder and its log are only read')
+
+  // A log of nothing usable is passed by, as SQLite would.
+  fs.writeFileSync(file, whole)
+  fs.writeFileSync(`${file}-wal`, Buffer.alloc(4096))
+  const r2 = await openFrames(project, { workDir: work() })
+  try {
+    assert.equal(r2.info.count, 3)
+  } finally {
+    r2.close()
+  }
 })
 
 test('a disk too full for the copy is said before anything is copied', async () => {

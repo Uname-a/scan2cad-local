@@ -56,6 +56,18 @@ SQLite's own; with those put back on a copy, any SQLite reader opens it. All
 numbers are little-endian; lengths are in millimetres, and the world is frame
 0's camera.
 
+**The write-ahead log.** Revo Scan keeps the file in SQLite's write-ahead
+mode, and the last frames it wrote can still sit in `frames.dataset-wal`
+beside it: 19 of 80 projects have one, and some keep nearly everything
+there (a file of 6 pages beside a log of 21 MB). The log's copy of page 1
+carries the renamed header too, so SQLite cannot be left to read it: the
+reader replays the log into its copy (pages up to the last commit, salts and
+checksums checked) and marks the copy as having no log (5 December 2026).
+
+**Sections.** A scan resumed in sections numbers its frames section ·
+2^32 + frame. The later sections' poses are a product of matrices, and their
+corner value is 1 less a few 1e-15: still a placement.
+
 | Table | Rows | What a row holds |
 |---|---|---|
 | `FrameVersion` | 1 | The file's version: 2 |
@@ -67,8 +79,8 @@ numbers are little-endian; lengths are in millimetres, and the world is frame
 | `Frame_Attr_marker` | One a frame | An int32 version (2), an int32 count, then per marker nine float32: position, normal, a quality from 0 to 1, the radius (3 mm), 0. In the frame's camera |
 | `table_global_markers` | 1 | An int32 version (3), a count, then 104 bytes a marker: position and normal as doubles, in the world; a −1; a float; the marker's centre in the left and right pictures as doubles (the same row in both: the pictures are rectified); then sizes |
 | `Frame_Attr_points` | One a laser frame | An int32 version (4), an int32 count n; a block [0][8 + 12n][1][0] and n × float32 x, y, z in the frame's camera; then a block of n float32 weights (1.0 in every frame read) |
-| `Frame_Attr_rgbd` | One a depth frame | int32 width, height and count n, a flag, a float32 scale (0.01); a bit mask of width × height bits, most significant bit first, row by row; then n uint16 depths, one per set bit, times the scale. In the left rectified camera |
-| `Frame_Attr_rgb` | In 2 projects | Colour pictures; not read |
+| `Frame_Attr_rgbd` | One a depth frame | int32 width, height and count n, a flag, a float32 scale (0.01); a bit mask of width × height bits, most significant bit first, row by row; then n uint16 depths, one per set bit, times the scale. When bit 0 of the flag is set (262145; a scan in colour), n × three bytes of colour follow, one per point, in a channel order not yet checked. In the left rectified camera |
+| `Frame_Attr_rgb` | In projects scanned in colour | Colour pictures; not read |
 
 **The camera model** is in the project's `param` folder as plain float32:
 `Pl.bin`, a leading 0 and then the left rectified camera (focal length 1820.98

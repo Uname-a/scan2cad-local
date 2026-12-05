@@ -7,7 +7,9 @@
 // prints figures and the projects' first eight characters, nothing else. Where a place is more than 1 mm from
 // Revo Scan's, the frame's laser points say whose is wrong (Revo Scan misplaces frames too: Y71).
 //
-//   node scripts/tracking-bench.mjs [prefix ...] [--spoils clean,hand,...] [--max 3000] [--seed 7]
+//   node scripts/tracking-bench.mjs [prefix ...] [--spoils clean,hand,...] [--max 3000] [--seed 7] [--solve]
+//
+// --solve: the map also solved at the end (Y64), and the solved places' figures given beside the tracked ones.
 //
 // With no prefix, every project in Revo Scan's folder whose frames carry markers.
 
@@ -30,6 +32,9 @@ const opt = (name, dflt) => {
 const spoils = opt('spoils', Object.keys(SPOILS).join(',')).split(',')
 const max = Number(opt('max', '3000'))
 const seed = Number(opt('seed', '7'))
+const solveAt = args.indexOf('--solve')
+const solve = solveAt >= 0
+if (solve) args.splice(solveAt, 1)
 const root = defaultProjectsFolder()
 const names = fs.readdirSync(root).filter((n) => !args.length || args.some((a) => n.startsWith(a)))
 
@@ -160,7 +165,7 @@ function benchOne(name, scan, globalMap, reader) {
   for (const spoil of spoils) {
     const t0 = performance.now()
     const map = spoil === 'resume' && globalMap.length >= 4 ? globalMap : null
-    const b = runBench(scan, spoil, { seed, map })
+    const b = runBench(scan, spoil, { seed, map, solve })
     const ms = (performance.now() - t0) / b.frames
     const verdicts = { ours: 0, revo: 0, unsure: 0 }
     for (const w of b.wrongFrames) verdicts[judge(w)]++
@@ -180,7 +185,8 @@ function benchOne(name, scan, globalMap, reader) {
     }
     totals.set(spoil, tot)
     const said = b.wrong ? ` (by the points: ours wrong ${verdicts.ours}, Revo Scan's ${verdicts.revo}, unsure ${verdicts.unsure})` : ''
-    console.log(`${name.slice(0, 8)} ${spoil}${map ? ' (global map)' : ''}: ${b.placed}/${b.frames} placed, ${b.wrong} apart from Revo Scan's${said}, ${b.lost} lost, ${b.lookAlike} look-alike; off ${fmt(b.error.median)} / ${fmt(b.error.p95)} / worst ${fmt(b.error.worst)} mm; back after ${b.backAfter.join(',') || '-'}; moved named ${b.moved}${b.movedRight === null ? '' : b.movedRight ? ' (the one)' : ' (not the one)'}; afterwards ${b.retried.placed}/${b.retried.of} (${b.retried.wrong} apart); ${ms.toFixed(2)} ms a frame`)
+    const solvedSaid = b.solved ? `; solved: off ${fmt(b.solved.error.median)} / ${fmt(b.solved.error.p95)} / worst ${fmt(b.solved.error.worst)} mm, ${b.solved.wrong} apart, sightings ${fmt(b.solved.rms?.before)} → ${fmt(b.solved.rms?.after)} mm, ${(b.solved.ms / 1000).toFixed(1)} s` : ''
+    console.log(`${name.slice(0, 8)} ${spoil}${map ? ' (global map)' : ''}: ${b.placed}/${b.frames} placed, ${b.wrong} apart from Revo Scan's${said}, ${b.lost} lost, ${b.lookAlike} look-alike; off ${fmt(b.error.median)} / ${fmt(b.error.p95)} / worst ${fmt(b.error.worst)} mm; back after ${b.backAfter.join(',') || '-'}; moved named ${b.moved}${b.movedRight === null ? '' : b.movedRight ? ' (the one)' : ' (not the one)'}; afterwards ${b.retried.placed}/${b.retried.of} (${b.retried.wrong} apart); ${ms.toFixed(2)} ms a frame${solvedSaid}`)
   }
 }
 console.log('\nAll scans:')

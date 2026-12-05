@@ -4,8 +4,9 @@
 // look-alike layout refused, a moved dot named.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apply, fitPlace, invert, placeGap, createMarkerMap, findAnywhere, createTracker } from '../src/capture/track.js'
+import { apply, compose, fitPlace, invert, placeGap, createMarkerMap, findAnywhere, createTracker } from '../src/capture/track.js'
 import { madeUpScan, orbit, runBench, seeded } from '../src/capture/trackbench.js'
+import { solveMap } from '../src/capture/mapsolve.js'
 
 const rnd = seeded(11)
 const DOTS = []
@@ -70,6 +71,65 @@ test('dots on something else in view, drifting slowly, never join the map nor le
   assert.equal(b.wrong, 0)
   assert.equal(b.placed, b.frames)
   assert.ok(b.mapDots <= DOTS.length, `map ${b.mapDots} dots for ${DOTS.length} on the part`)
+})
+
+test('the map solved: places and dots put back from sightings of a map and places spoiled on purpose', () => {
+  const truth = SCAN.slice(0, 200).map((f) => f.truth)
+  const r = seeded(4)
+  const jiggle = (s) => (r() - 0.5) * s
+  // A small turn about z by a, then about x by b, and a shift.
+  const spoil = (a, b, t) => {
+    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b)
+    return Float64Array.from([ca, -sa, 0, t[0], cb * sa, cb * ca, -sb, t[1], sb * sa, sb * ca, cb, t[2], 0, 0, 0, 1])
+  }
+  const frames = SCAN.slice(0, 200).map((f, j) => ({
+    // Each frame's sightings exact; its place off by up to 0.5 mm and a little turn, all but the first.
+    pose: j ? compose(spoil(jiggle(0.004), jiggle(0.004), [jiggle(1), jiggle(1), jiggle(1)]), f.truth) : f.truth,
+    obs: [],
+    held: j === 0,
+  }))
+  // Each frame's sightings exact (the true dot, seen from the true place); the map's dots off by up to half a mm.
+  const dots = DOTS.map((p) => [p[0] + jiggle(1), p[1] + jiggle(1), p[2] + jiggle(1)])
+  SCAN.slice(0, 200).forEach((f, j) => {
+    for (const m of f.markers) {
+      const w = apply(f.truth, m.position)
+      let d = 0
+      for (let k = 1; k < DOTS.length; k++) if (Math.hypot(DOTS[k][0] - w[0], DOTS[k][1] - w[1]) < Math.hypot(DOTS[d][0] - w[0], DOTS[d][1] - w[1])) d = k
+      frames[j].obs.push([apply(invert(f.truth), DOTS[d]), d])
+    }
+  })
+  const s = solveMap(frames, dots)
+  assert.ok(s.rms.before > 0.2 && s.rms.after < 1e-6, `rms ${s.rms.before} → ${s.rms.after}`)
+  let worst = 0
+  s.poses.forEach((p, j) => (worst = Math.max(worst, placeGap(p, truth[j], SCAN[j].markers.map((m) => m.position)))))
+  assert.ok(worst < 1e-6, `worst place ${worst}`)
+  // A dot of a map given at the start does not move.
+  const held = solveMap(frames.map((f) => ({ ...f, held: false })), dots, { heldDots: dots.map((_, k) => k) })
+  assert.deepEqual(held.dots, dots)
+})
+
+test('a long strip scanned out and back: the map solved at the end brings every place closer to the truth', () => {
+  // Error piles up along a strip seen 120 mm at a time; the solve spreads it back over the whole (Y64).
+  const r = seeded(21)
+  const dots = []
+  while (dots.length < 320) {
+    const p = [r() * 1600 - 800, r() * 140 - 70, r() * 10]
+    if (dots.every((d) => Math.hypot(d[0] - p[0], d[1] - p[1]) > 9)) dots.push(p)
+  }
+  const strip = (t) => new Float64Array([1, 0, 0, t < 0.5 ? -700 + 2800 * t : 2100 - 2800 * t, 0, -1, 0, 0, 0, 0, -1, 250, 0, 0, 0, 1])
+  const scan = madeUpScan({ dots, frames: 300, noise: 0.05, path: strip, near: 150, far: 400 })
+  const b = runBench(scan, 'clean', { solve: true })
+  assert.equal(b.wrong, 0)
+  assert.equal(b.placed, b.frames)
+  assert.equal(b.solved.wrong, 0)
+  assert.ok(b.solved.error.p95 < 0.85 * b.error.p95, `95% ${b.error.p95} → ${b.solved.error.p95}`)
+  assert.ok(b.solved.error.median < 0.85 * b.error.median, `median ${b.error.median} → ${b.solved.error.median}`)
+  // With a global map given, the solve leaves its dots where they are.
+  const t = createTracker({ map: DOTS })
+  for (const f of SCAN.slice(0, 50)) t.step(f.markers, f.time)
+  const was = t.map.dots.slice(0, DOTS.length).map((d) => d.p.slice())
+  assert.ok(t.solve().frames.length === 50)
+  assert.ok(t.map.dots.slice(0, DOTS.length).every((d, k) => d.p.every((x, i) => x === was[k][i])))
 })
 
 test('found anywhere from five dots with nothing known, from four when asked; dots from somewhere else are not placed', () => {

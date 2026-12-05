@@ -96,9 +96,10 @@ export const SPOILS = {
  * one rigid move between the scan's world and the truth's is taken out: worldShift, mm, says how large it was), lost,
  * lookAlike, error (median, p95, worst of placed frames, mm), backAfter (frames from the dots' return to a place,
  * per return), moved (events), retried (waiting frames placed afterwards, and how many of those wrong), wrongFrames
- * ({ frame, pose, off } for each wrong one, so a caller with the frames' points can ask which place they bear out).
+ * ({ frame, pose, off, truthJumps } for each wrong one, so a caller with the frames' points can ask which place they
+ * bear out), and with solve, solved (the map solved at the end, Y64: error, wrong, rms, ms, poses by frame).
  */
-export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, options = {} } = {}) {
+export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, options = {}, solve = false } = {}) {
   const rnd = seeded(seed)
   const { scan: frames, notes = {} } = SPOILS[spoil](scan, rnd)
   let known = map
@@ -134,21 +135,30 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     for (const m of f.markers) e = Math.max(e, dist(apply(g, apply(pose, m.position)), apply(f.truth, m.position)))
     return e
   }
-  let world = Float64Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
-  for (let pass = 0; pass < 3; pass++) {
-    const was = results.map((r, i) => (r.pose ? offBy(world, r.pose, frames[i]) : null))
-    const sorted = was.filter((e) => e !== null).sort((x, y) => x - y)
-    const keep = Math.max(wrongAt, 3 * (sorted[Math.floor(sorted.length / 2)] ?? 0))
-    const a = [], b = []
-    results.forEach((r, i) => {
-      if (!r.pose || was[i] > keep) return
-      for (const m of frames[i].markers) {
-        a.push(apply(r.pose, m.position))
-        b.push(apply(frames[i].truth, m.position))
-      }
-    })
-    if (a.length >= 3) world = fitPlace(a, b) ?? world
+  const fitWorld = (poses) => {
+    let world = Float64Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+    for (let pass = 0; pass < 3; pass++) {
+      const was = poses.map((p, i) => (p ? offBy(world, p, frames[i]) : null))
+      const sorted = was.filter((e) => e !== null).sort((x, y) => x - y)
+      const keep = Math.max(wrongAt, 3 * (sorted[Math.floor(sorted.length / 2)] ?? 0))
+      const a = [], b = []
+      poses.forEach((p, i) => {
+        if (!p || was[i] > keep) return
+        for (const m of frames[i].markers) {
+          a.push(apply(p, m.position))
+          b.push(apply(frames[i].truth, m.position))
+        }
+      })
+      if (a.length >= 3) world = fitPlace(a, b) ?? world
+    }
+    return world
   }
+  const quantiles = (xs) => {
+    const s = Float64Array.from(xs).sort()
+    const q = (p) => (s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN)
+    return { median: q(0.5), p95: q(0.95), worst: s.length ? s[s.length - 1] : NaN }
+  }
+  const world = fitWorld(results.map((r) => r.pose))
   const errors = []
   const off = results.map((r, i) => (r.pose ? offBy(world, r.pose, frames[i]) : null))
   for (const e of off) if (e !== null) errors.push(e)
@@ -175,6 +185,16 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     wrongFrames.push({ frame: frames[i], pose: compose(world, r.pose), off: off[i], truthJumps })
   })
   const wrong = wrongFrames.length
+  // The map solved at the end (Y64): every placed frame's solved place held against the truth the same way.
+  let solved = null
+  if (solve) {
+    const r = tracker.solve(solve === true ? {} : solve)
+    const poses = results.map(() => null)
+    for (const f of r.frames) poses[f.extra] = f.pose
+    const w = fitWorld(poses)
+    const offs = poses.map((p, i) => (p ? offBy(w, p, frames[i]) : null)).filter((e) => e !== null)
+    solved = { error: quantiles(offs), wrong: offs.filter((e) => e > wrongAt).length, rms: r.rms, ms: r.ms, poses }
+  }
   const retried = tracker.retry()
   let retriedPlaced = 0, retriedWrong = 0
   for (const r of retried) {
@@ -183,8 +203,6 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     if (offBy(world, r.pose, frames[r.extra]) > wrongAt) retriedWrong++
   }
   const worldShift = placeGap(world, Float64Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), frames.flatMap((f) => f.markers.map((m) => apply(f.truth, m.position))).slice(0, 200))
-  const s = Float64Array.from(errors).sort()
-  const q = (p) => (s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN)
   let movedRight = null
   if (notes.moved) movedRight = tracker.events.some((e) => e.kind === 'moved' && dist(e.at, notes.moved) < 2)
   return {
@@ -194,7 +212,7 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     wrong,
     lost,
     lookAlike,
-    error: { median: q(0.5), p95: q(0.95), worst: s.length ? s[s.length - 1] : NaN },
+    error: quantiles(errors),
     backAfter: [...firstPlacedAfter.values()],
     moved: tracker.events.filter((e) => e.kind === 'moved').length,
     movedRight,
@@ -202,6 +220,7 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     mapDots: tracker.map.confirmedCount,
     worldShift,
     wrongFrames,
+    solved,
   }
 }
 

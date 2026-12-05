@@ -15,6 +15,11 @@
 //   handed back as waiting, and retry() tries them all again on the finished map.
 // - A moved dot (Y67): one that keeps sitting off where the others put it is
 //   taken out of the map and named.
+// - The map solved as it grows (Y64): every placed frame's sightings kept, and
+//   the dots and the places solved together (mapsolve.js), now and then while
+//   scanning and at the end, so that error does not pile up along the scan.
+
+import { solveMap } from './mapsolve.js'
 
 const CELL = 4 // mm: the map's grid for looking dots up
 const NEAR = 0.6 // mm: a dot agrees with a place within this
@@ -271,6 +276,13 @@ export function createMarkerMap(known = []) {
         rings = null
       }
     },
+    /** Moves a dot to p (the map solved). */
+    place(d, p) {
+      take(d)
+      d.p = p.slice()
+      put(d)
+      rings = null
+    },
     /** Takes a dot out of the map for good (it moved). */
     retire(d) {
       d.moved = true
@@ -414,11 +426,15 @@ export function findAnywhere(map, seen, { agree = FIND_AGREE } = {}) {
  *
  * options: map (known dots, [[x, y, z]] or markers, e.g. a global marker map: the scan is then placed on it from
  * the first frame), start (the first frame's pose when there is no map), agree (4), gate (mm a dot may be from
- * where the motion says, 3), widen (mm more per missed frame, 2).
+ * where the motion says, 3), widen (mm more per missed frame, 2), solveEvery (placed frames between solves of the
+ * map while scanning, Y64; none by default: solve() when wanted).
  */
-export function createTracker({ map: known = null, start = null, agree = AGREE, findAgree = FIND_AGREE, gate = 3, widen = 2 } = {}) {
+export function createTracker({ map: known = null, start = null, agree = AGREE, findAgree = FIND_AGREE, gate = 3, widen = 2, solveEvery = 0 } = {}) {
   const map = createMarkerMap(known ?? [])
   const fixed = !!known?.length
+  const knownDots = new Set(map.dots) // a global marker map: held where it is when the map is solved
+  const placed = [] // every placed frame: { pose, obs: [[camera point, dot]], time, extra }
+  let sinceSolve = 0
   const waiting = []
   const events = []
   let last = null // { pose, time }
@@ -439,7 +455,8 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
     return fitPlace([[0, 0, 0], [100, 0, 0], [0, 100, 0], [0, 0, 100]], [[0, 0, 0], [100, 0, 0], [0, 100, 0], [0, 0, 100]].map((q) => apply(p, q))) ?? last.pose
   }
 
-  const learn = (pose, seen, pairs) => {
+  // rec: the frame's record among the placed (keep), so a dot still new remembers which frame last saw it and where.
+  const learn = (pose, seen, pairs, rec) => {
     const matched = new Set(pairs.map(([i]) => i))
     const from = [pose[3], pose[7], pose[11]] // where the scanner is
     const res = pairs.map(([i, d]) => [i, d, dist(apply(pose, seen[i].p), d.p)])
@@ -454,8 +471,10 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
       const w = apply(pose, seen[i].p)
       const n = seen[i].n ? turn(pose, seen[i].n) : null
       const d = map.nearest(w, NEAR * 1.5, true)
-      if (d && !d.confirmed) map.seenAgain(d, w, n, from)
-      else if (!d) map.add(w, n, false, from)
+      if (d && !d.confirmed) {
+        map.seenAgain(d, w, n, from)
+        d.seenBy = [rec, seen[i].p]
+      } else if (!d) map.add(w, n, false, from).seenBy = [rec, seen[i].p]
       // A known dot not matched, with an unknown one a few mm from it: perhaps it moved there.
       const old = map.nearest(w, MOVED_REACH)
       if (old && !matchedDots.has(old) && dist(old.p, w) >= MOVED_OFF) displaced.add(old)
@@ -473,10 +492,65 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
     }
   }
 
+  // A placed frame's sightings kept for solving the map: the dots it agreed with, each where its camera saw it.
+  const keep = (pose, pairs, seen, time, extra) => {
+    const rec = { pose, obs: pairs.map(([i, d]) => [seen[i].p, d]), time, extra }
+    placed.push(rec)
+    return rec
+  }
+  const solveNow = () => {
+    if (solveEvery && ++sinceSolve >= solveEvery) tracker.solve()
+  }
+
   const tracker = {
     map,
     events,
     waiting,
+    /**
+     * The map solved (Y64): every placed frame's place and every dot's together, the first frame held (or the dots of
+     * a map given at the start). The dots move in the map, and the tracking goes on from the solved places. Returns
+     * { frames: [{ time, extra, pose }] (every placed frame, solved: the cloud is drawn again from these), rms (mm,
+     * before and after), ms }.
+     */
+    solve(options = {}) {
+      sinceSolve = 0
+      const index = new Map()
+      const dots = []
+      const frames = placed.map((f, j) => {
+        const obs = []
+        for (const [a, d] of f.obs) {
+          if (d.moved || !d.confirmed) continue
+          if (!index.has(d)) {
+            index.set(d, dots.length)
+            dots.push(d)
+          }
+          obs.push([a, index.get(d)])
+        }
+        return { pose: f.pose, obs, held: !fixed && j === 0 }
+      })
+      const heldDots = dots.map((d, k) => (knownDots.has(d) ? k : -1)).filter((k) => k >= 0)
+      if (!frames.length || (!fixed && !frames[0].obs.length && !heldDots.length)) return { frames: [], rms: null, ms: 0 }
+      const r = solveMap(frames, dots.map((d) => d.p), { ...options, heldDots })
+      dots.forEach((d, k) => {
+        if (!knownDots.has(d)) map.place(d, r.dots[k])
+      })
+      placed.forEach((f, j) => {
+        if (last && last.pose === f.pose) last.pose = r.poses[j]
+        if (before && before.pose === f.pose) before.pose = r.poses[j]
+        f.pose = r.poses[j]
+      })
+      // Dots not in the solve (still new, or confirmed by a sighting no place was fitted to) go where the frame that
+      // last saw them now puts them, their first sighting moved with them: left behind, the next sightings would
+      // land beside them and start them again, or confirm them where the old places put them.
+      for (const d of map.dots) {
+        if (index.has(d) || knownDots.has(d) || d.moved || !d.seenBy) continue
+        const p = apply(d.seenBy[0].pose, d.seenBy[1])
+        const shift = [p[0] - d.p[0], p[1] - d.p[1], p[2] - d.p[2]]
+        map.place(d, p)
+        if (d.first) d.first = d.first.map((x, k) => x + shift[k])
+      }
+      return { frames: placed.map((f) => ({ time: f.time, extra: f.extra, pose: f.pose })), rms: r.rms, ms: r.ms }
+    },
     step(markers, time, extra = null) {
       const seen = markers.map((m) => ({ p: m.position ?? m, n: m.normal ?? null, quality: m.quality }))
       if (!started) {
@@ -485,6 +559,8 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
         for (const s of seen) map.add(apply(pose, s.p), s.n ? turn(pose, s.n) : null, true)
         before = null
         last = { pose, time }
+        keep(pose, seen.map((s, i) => [i, map.dots[map.dots.length - seen.length + i]]), seen, time, extra)
+        solveNow()
         return { pose, state: 'start', agree: seen.length }
       }
       // Where the motion says, then where the last frame was (a jerk of the hand, or frames kept far apart).
@@ -497,10 +573,11 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
         // four dots fitting by chance there) is no place held, and goes to be found anywhere, where look-alikes are refused.
         const step = tight.pairs.length ? placeGap(guess, tight.pose, seen.map((x) => x.p)) : Infinity
         if (tight.pairs.length >= agree && step <= HELD_STEP * g && fitRms(tight.pose, seen, tight.pairs) <= fitLimit(tight.pairs.length)) {
-          learn(tight.pose, seen, tight.pairs)
           before = last
           last = { pose: tight.pose, time }
-          return { pose: tight.pose, state: 'held', agree: tight.pairs.length }
+          learn(tight.pose, seen, tight.pairs, keep(tight.pose, tight.pairs, seen, time, extra))
+          solveNow()
+          return { pose: last.pose, state: 'held', agree: tight.pairs.length }
         }
         if (guess === last.pose) break
       }
@@ -508,10 +585,11 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
       // Four dots are enough near where the scanner last was; anywhere else a fifth must agree.
       if (found.pose && found.agree < findAgree && !(last && placeGap(last.pose, found.pose, seen.map((x) => x.p)) <= JUMP)) found = { pose: null, why: 'too-few-far' }
       if (found.pose) {
-        learn(found.pose, seen, found.pairs)
         before = null
         last = { pose: found.pose, time }
-        return { pose: found.pose, state: 'found', agree: found.agree }
+        learn(found.pose, seen, found.pairs, keep(found.pose, found.pairs, seen, time, extra))
+        solveNow()
+        return { pose: last.pose, state: 'found', agree: found.agree }
       }
       waiting.push({ markers, time, extra })
       return { pose: null, state: found.why === 'look-alike' ? 'look-alike' : 'lost', why: found.why, candidates: found.candidates }

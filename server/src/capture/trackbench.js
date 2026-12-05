@@ -8,7 +8,7 @@
 // camera), truth: pose }], in order. Nothing is read or written: the caller
 // brings the frames.
 
-import { apply, createTracker, invert, compose } from './track.js'
+import { apply, createTracker, invert, compose, fitPlace, placeGap } from './track.js'
 
 /** Repeatable random numbers in [0, 1). */
 export function seeded(seed) {
@@ -92,7 +92,8 @@ export const SPOILS = {
 /**
  * Track one spoiled scan and hold every place against the truth. map: known dots in the truth's frame (a global
  * marker map), used when given, and always for 'resume' (built from the scan's first half when not given).
- * Returns the figures: frames, placed, wrong (placed more than `wrongAt` mm off, at any of the frame's dots), lost,
+ * Returns the figures: frames, placed, wrong (placed more than `wrongAt` mm off, at any of the frame's dots, once the
+ * one rigid move between the scan's world and the truth's is taken out: worldShift, mm, says how large it was), lost,
  * lookAlike, error (median, p95, worst of placed frames, mm), backAfter (frames from the dots' return to a place,
  * per return), moved (events), retried (waiting frames placed afterwards, and how many of those wrong), wrongFrames
  * ({ frame, pose, off } for each wrong one, so a caller with the frames' points can ask which place they bear out).
@@ -110,38 +111,78 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     }
   }
   const tracker = createTracker({ ...options, map: known?.length ? known : null, start: known?.length ? null : frames[0].truth })
-  const errors = []
-  let placed = 0, wrong = 0, lost = 0, lookAlike = 0
+  let placed = 0, lost = 0, lookAlike = 0
   const firstPlacedAfter = new Map()
   const results = []
-  const wrongFrames = []
   for (let i = 0; i < frames.length; i++) {
     const f = frames[i]
     const r = tracker.step(f.markers, f.time, i)
     results.push(r)
     if (r.pose) {
       placed++
-      let e = 0
-      for (const m of f.markers) e = Math.max(e, dist(apply(r.pose, m.position), apply(f.truth, m.position)))
-      errors.push(e)
-      if (e > wrongAt) {
-        wrong++
-        wrongFrames.push({ frame: f, pose: r.pose, off: e })
-      }
       for (const b of notes.back ?? []) if (i >= b && !firstPlacedAfter.has(b)) firstPlacedAfter.set(b, i - b)
     } else if (r.state === 'look-alike') lookAlike++
     else lost++
   }
+  // A scan's world is its own: started on the first frame's true place, it can sit a rigid move off the truth's
+  // (the first frame's own small error, carried by every place after). That one move is fitted over the placed
+  // frames and taken out before any place is held against the truth. Frames far off are left out of each fit (the
+  // truth's own jumps, 438 mm on a real scan, would pull it millimetres away): those more than three times the
+  // median off, or wrongAt if larger, by the move fitted before.
+  const offBy = (g, pose, f) => {
+    let e = 0
+    for (const m of f.markers) e = Math.max(e, dist(apply(g, apply(pose, m.position)), apply(f.truth, m.position)))
+    return e
+  }
+  let world = Float64Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+  for (let pass = 0; pass < 3; pass++) {
+    const was = results.map((r, i) => (r.pose ? offBy(world, r.pose, frames[i]) : null))
+    const sorted = was.filter((e) => e !== null).sort((x, y) => x - y)
+    const keep = Math.max(wrongAt, 3 * (sorted[Math.floor(sorted.length / 2)] ?? 0))
+    const a = [], b = []
+    results.forEach((r, i) => {
+      if (!r.pose || was[i] > keep) return
+      for (const m of frames[i].markers) {
+        a.push(apply(r.pose, m.position))
+        b.push(apply(frames[i].truth, m.position))
+      }
+    })
+    if (a.length >= 3) world = fitPlace(a, b) ?? world
+  }
+  const errors = []
+  const off = results.map((r, i) => (r.pose ? offBy(world, r.pose, frames[i]) : null))
+  for (const e of off) if (e !== null) errors.push(e)
+  // The truth is a scanner's own stored places, and they jump too (Revo Scan's, seen on real scans: 44 mm away and
+  // back between frames 0.5 mm apart). A wrong frame whose neighbours on both sides are right, where the truth steps
+  // far to reach them and ours a fifth as far at most, is the truth's jump: truthJumps.
+  const neighbour = (i, dir) => {
+    for (let j = i + dir, k = 0; k < 3 && j >= 0 && j < frames.length; j += dir, k++) if (off[j] !== null && off[j] <= wrongAt) return j
+    return -1
+  }
+  const wrongFrames = []
+  results.forEach((r, i) => {
+    if (off[i] === null || off[i] <= wrongAt) return
+    const pts = frames[i].markers.map((m) => m.position)
+    let truthJumps = true
+    for (const j of [neighbour(i, -1), neighbour(i, 1)]) {
+      if (j < 0) {
+        truthJumps = false
+        break
+      }
+      const theirs = placeGap(frames[j].truth, frames[i].truth, pts), ours = placeGap(results[j].pose, r.pose, pts)
+      if (!(theirs > 10 && ours * 5 <= theirs)) truthJumps = false
+    }
+    wrongFrames.push({ frame: frames[i], pose: compose(world, r.pose), off: off[i], truthJumps })
+  })
+  const wrong = wrongFrames.length
   const retried = tracker.retry()
   let retriedPlaced = 0, retriedWrong = 0
   for (const r of retried) {
     if (!r.pose) continue
     retriedPlaced++
-    const f = frames[r.extra]
-    let e = 0
-    for (const m of f.markers) e = Math.max(e, dist(apply(r.pose, m.position), apply(f.truth, m.position)))
-    if (e > wrongAt) retriedWrong++
+    if (offBy(world, r.pose, frames[r.extra]) > wrongAt) retriedWrong++
   }
+  const worldShift = placeGap(world, Float64Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), frames.flatMap((f) => f.markers.map((m) => apply(f.truth, m.position))).slice(0, 200))
   const s = Float64Array.from(errors).sort()
   const q = (p) => (s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN)
   let movedRight = null
@@ -159,6 +200,7 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     movedRight,
     retried: { placed: retriedPlaced, wrong: retriedWrong, of: retried.length },
     mapDots: tracker.map.confirmedCount,
+    worldShift,
     wrongFrames,
   }
 }

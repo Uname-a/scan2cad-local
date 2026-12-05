@@ -29,11 +29,18 @@ const SEEN_TRIANGLE_DOTS = 12 // of a frame's dots, the best this many make tria
 const AGREE = 4 // dots that must agree with a place held from the last
 const FIND_AGREE = 5 // and with a place found from nothing, far from the last (three dots fit somewhere by chance)
 const CONFIRM = 2 // sightings before a new dot joins the map
+// mm the scanner must travel between a new dot's first sighting and the one that confirms it, the dot staying within
+// NEAR of where it was first seen all the while. A dot on something else in view that moves slowly (a second body, a
+// hand: seen on real scans, 0.2 to 0.5 mm a frame) smears from frame to frame by less than NEAR and would join the
+// map, a little further each time; over this much travel it has moved too far to.
+const CONFIRM_TRAVEL = 5
 const MOVED_AFTER = 5 // frames in a row off before a dot is named moved
 const MOVED_OFF = 1.5 // mm: a dot's new place is at least this far from its old
 const MOVED_REACH = 6 // mm: or not matched, with an unknown dot this near
-const JUMP = 150 // mm: a place found within this of the last one held needs only AGREE dots
+const JUMP = 60 // mm: a place found within this of the last one held needs only AGREE dots (saved frames are 5 mm apart
+// as a rule, 25 at most for nine in ten, up to 95; a wrong place 148 mm off took four dots on a real scan at 150)
 const GATE_MOST = 12 // mm: the furthest a dot is looked for from where the motion says
+const HELD_STEP = 3 // a place held is at most this many times that far from where it was looked for
 
 /** world = pose · p for p = [x, y, z]. */
 export function apply(pose, p) {
@@ -167,8 +174,8 @@ export function createMarkerMap(known = []) {
     const c = grid.get(d.cell)
     if (c) c.splice(c.indexOf(d), 1)
   }
-  const add = (p, n = null, confirmed = false) => {
-    const d = { id: dots.length, p: p.slice(), n: n ? n.slice() : null, seen: 1, confirmed, off: 0, moved: false }
+  const add = (p, n = null, confirmed = false, from = null) => {
+    const d = { id: dots.length, p: p.slice(), n: n ? n.slice() : null, seen: 1, confirmed, off: 0, moved: false, first: p.slice(), from }
     dots.push(d)
     put(d)
     if (confirmed) rings = null
@@ -241,8 +248,17 @@ export function createMarkerMap(known = []) {
     add,
     nearest,
     within,
-    /** A dot seen again at p: its place averaged in (up to 50 sightings' weight). */
-    seenAgain(d, p, n) {
+    /**
+     * A dot seen again at p: its place averaged in (up to 50 sightings' weight). from: where the scanner was. A new
+     * dot seen further than NEAR from its first sighting starts again from this one.
+     */
+    seenAgain(d, p, n, from = null) {
+      if (!d.confirmed && dist(p, d.first) > NEAR) {
+        take(d)
+        Object.assign(d, { p: p.slice(), n: n ? n.slice() : null, seen: 1, first: p.slice(), from })
+        put(d)
+        return
+      }
       const w = Math.min(d.seen, 50)
       take(d)
       for (let k = 0; k < 3; k++) d.p[k] = (d.p[k] * w + p[k]) / (w + 1)
@@ -250,7 +266,7 @@ export function createMarkerMap(known = []) {
       else if (n) d.n = n.slice()
       put(d)
       d.seen++
-      if (!d.confirmed && d.seen >= CONFIRM) {
+      if (!d.confirmed && d.seen >= CONFIRM && (!from || !d.from || dist(from, d.from) >= CONFIRM_TRAVEL)) {
         d.confirmed = true
         rings = null
       }
@@ -367,8 +383,9 @@ export function findAnywhere(map, seen, { agree = FIND_AGREE } = {}) {
       const loose = settle(map, guess, seen, 3 * NEAR)
       const { pose, pairs } = loose.pairs.length >= 3 ? settle(map, loose.pose, seen, NEAR) : loose
       if (pairs.length < 3 || fitRms(pose, seen, pairs) > fitLimit(pairs.length)) continue
-      // A wrong place that fits a few dots leaves others just short of map dots; the true one leaves almost none.
-      if (nearMisses(map, pose, seen, pairs) >= 2) continue
+      // A wrong place that fits a few dots leaves others just short of map dots; the true one leaves few beside many
+      // that agree (a dot that moved, or one of something else in view: on a real scan, four beside eleven).
+      if (nearMisses(map, pose, seen, pairs) >= Math.max(2, pairs.length / 2)) continue
       const same = places.find((pl) => placeGap(pl.pose, pose, seen.map((x) => x.p)) < 2)
       if (same) {
         if (pairs.length > same.agree) Object.assign(same, { pose, agree: pairs.length, pairs })
@@ -424,10 +441,11 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
 
   const learn = (pose, seen, pairs) => {
     const matched = new Set(pairs.map(([i]) => i))
+    const from = [pose[3], pose[7], pose[11]] // where the scanner is
     const res = pairs.map(([i, d]) => [i, d, dist(apply(pose, seen[i].p), d.p)])
     for (const [i, d, e] of res) {
       d.off = 0
-      if (e <= NEAR) map.seenAgain(d, apply(pose, seen[i].p), seen[i].n ? turn(pose, seen[i].n) : null)
+      if (e <= NEAR) map.seenAgain(d, apply(pose, seen[i].p), seen[i].n ? turn(pose, seen[i].n) : null, from)
     }
     const matchedDots = new Set(pairs.map(([, d]) => d))
     const displaced = new Set()
@@ -436,8 +454,8 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
       const w = apply(pose, seen[i].p)
       const n = seen[i].n ? turn(pose, seen[i].n) : null
       const d = map.nearest(w, NEAR * 1.5, true)
-      if (d && !d.confirmed) map.seenAgain(d, w, n)
-      else if (!d) map.add(w, n)
+      if (d && !d.confirmed) map.seenAgain(d, w, n, from)
+      else if (!d) map.add(w, n, false, from)
       // A known dot not matched, with an unknown one a few mm from it: perhaps it moved there.
       const old = map.nearest(w, MOVED_REACH)
       if (old && !matchedDots.has(old) && dist(old.p, w) >= MOVED_OFF) displaced.add(old)
@@ -471,10 +489,14 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
       }
       // Where the motion says, then where the last frame was (a jerk of the hand, or frames kept far apart).
       const missed = last ? Math.max(0, time - last.time - 1) : 0
+      const g = Math.min(GATE_MOST, gate + widen * missed)
       for (const guess of last ? [predict(time), last.pose] : []) {
-        const { pose, pairs } = settle(map, guess, seen, Math.min(GATE_MOST, gate + widen * missed))
+        const { pose, pairs } = settle(map, guess, seen, g)
         const tight = pairs.length >= 3 ? settle(map, pose, seen, NEAR) : { pose, pairs: [] }
-        if (tight.pairs.length >= agree && fitRms(tight.pose, seen, tight.pairs) <= fitLimit(tight.pairs.length)) {
+        // Held is a small step from the guess: a fit of a few dots that swung far from it (seen on a real scan: 182 mm,
+        // four dots fitting by chance there) is no place held, and goes to be found anywhere, where look-alikes are refused.
+        const step = tight.pairs.length ? placeGap(guess, tight.pose, seen.map((x) => x.p)) : Infinity
+        if (tight.pairs.length >= agree && step <= HELD_STEP * g && fitRms(tight.pose, seen, tight.pairs) <= fitLimit(tight.pairs.length)) {
           learn(tight.pose, seen, tight.pairs)
           before = last
           last = { pose: tight.pose, time }

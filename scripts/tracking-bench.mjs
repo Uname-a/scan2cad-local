@@ -66,12 +66,14 @@ for (const name of names) {
 // decide: placed by each, how many lie on the surface the frames around it make (by Revo Scan's places).
 function surfaceJudge(scan, reader) {
   const grids = new Map()
+  // The surface around a frame: the points of the frames within 300 of it, each kept with its frame's number so the
+  // frame itself and its nearest neighbours are left out when it is read. One grid serves frames within 50 of the one
+  // it was drawn for (on a scan with thousands of frames apart from Revo Scan's, one a frame took hours).
   const gridFor = (at) => {
-    if (grids.has(at)) return grids.get(at)
+    for (const [k, g] of grids) if (Math.abs(k - at) <= 50) return g
     grids.clear() // one at a time: a grid holds some 600 frames' points
     const grid = new Map()
     for (let j = Math.max(0, at - 300); j < Math.min(scan.length, at + 300); j++) {
-      if (Math.abs(j - at) < 3) continue
       const P = reader.frame(scan[j].id)?.points
       if (!P) continue
       const step = 3 * Math.max(1, Math.floor(P.length / 3 / 4000))
@@ -80,36 +82,77 @@ function surfaceJudge(scan, reader) {
         const key = w.map((x) => Math.floor(x)).join(',')
         let c = grid.get(key)
         if (!c) grid.set(key, (c = []))
-        c.push(w)
+        c.push([w[0], w[1], w[2], j])
       }
     }
     grids.set(at, grid)
     return grid
   }
-  // The share of the frame's points within 0.2 mm of the surface, placed by pose; null with no points.
-  const onSurface = (f, pose) => {
+  // How far the frame's points, placed by pose, lie from the surface: the median of each point's distance to the plane
+  // through the surface points within 1 mm of it (eight at least); null when too few points find a surface. A plane,
+  // not the nearest point, so that the spacing of the points does not hide a place a tenth of a millimetre off.
+  const surfaceGap = (f, pose) => {
     const P = reader.frame(f.id)?.points
     if (!P?.length) return null
     const grid = gridFor(f.at)
-    let on = 0, n = 0
-    const step = 3 * Math.max(1, Math.floor(P.length / 3 / 2000))
+    const gaps = []
+    const step = 3 * Math.max(1, Math.floor(P.length / 3 / 1500))
     for (let k = 0; k < P.length; k += step) {
       const w = apply(pose, [P[k], P[k + 1], P[k + 2]])
       const c = w.map((x) => Math.floor(x))
-      let best = Infinity
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) for (const q of grid.get(`${c[0] + a},${c[1] + b},${c[2] + e}`) ?? []) best = Math.min(best, Math.hypot(q[0] - w[0], q[1] - w[1], q[2] - w[2]))
-      n++
-      if (best < 0.2) on++
+      const nb = []
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) for (const q of grid.get(`${c[0] + a},${c[1] + b},${c[2] + e}`) ?? []) if (Math.abs(q[3] - f.at) >= 3 && Math.hypot(q[0] - w[0], q[1] - w[1], q[2] - w[2]) <= 1) nb.push(q)
+      const g = planeGap(nb, w)
+      if (g !== null) gaps.push(g)
     }
-    return n ? on / n : null
+    if (gaps.length < 50) return null
+    gaps.sort((x, y) => x - y)
+    return gaps[gaps.length >> 1]
   }
-  return ({ frame, pose }) => {
-    const ours = onSurface(frame, pose), theirs = onSurface(frame, frame.truth)
+  return ({ frame, pose, truthJumps }) => {
+    // Revo Scan's place jumping away and back between neighbours ours agrees with: Revo Scan's (trackbench.js).
+    if (truthJumps) return 'revo'
+    // The surface is drawn by Revo Scan's places, so a tie goes to them; a place is called wrong only when its points
+    // lie half as far again from the surface as the other's, and more than 0.06 mm (a sharp frame lies 0.02 to 0.04).
+    const ours = surfaceGap(frame, pose), theirs = surfaceGap(frame, frame.truth)
     if (ours === null || theirs === null) return 'unsure'
-    if (ours >= 0.5 && theirs < 0.2) return 'revo'
-    if (theirs >= 0.5 && ours < 0.2) return 'ours'
+    if (theirs > 1.5 * ours && theirs > 0.06) return 'revo'
+    if (ours > 1.5 * theirs && ours > 0.06) return 'ours'
     return 'unsure'
   }
+}
+
+// The distance from w to the plane through the points nb (their least spread), or null with fewer than eight.
+function planeGap(nb, w) {
+  if (nb.length < 8) return null
+  const c = [0, 1, 2].map((k) => nb.reduce((t, g) => t + g[k], 0) / nb.length)
+  const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+  for (const g of nb) for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) A[x][y] += (g[x] - c[x]) * (g[y] - c[y])
+  const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+  for (let sweep = 0; sweep < 20; sweep++) for (let p = 0; p < 3; p++) for (let q = p + 1; q < 3; q++) {
+    if (Math.abs(A[p][q]) < 1e-15) continue
+    const th = (A[q][q] - A[p][p]) / (2 * A[p][q])
+    const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1))
+    const cs = 1 / Math.sqrt(t * t + 1), sn = t * cs
+    for (let k = 0; k < 3; k++) {
+      const a1 = A[k][p], a2 = A[k][q]
+      A[k][p] = cs * a1 - sn * a2
+      A[k][q] = sn * a1 + cs * a2
+    }
+    for (let k = 0; k < 3; k++) {
+      const a1 = A[p][k], a2 = A[q][k]
+      A[p][k] = cs * a1 - sn * a2
+      A[q][k] = sn * a1 + cs * a2
+    }
+    for (let k = 0; k < 3; k++) {
+      const a1 = v[k][p], a2 = v[k][q]
+      v[k][p] = cs * a1 - sn * a2
+      v[k][q] = sn * a1 + cs * a2
+    }
+  }
+  let m = 0
+  for (let i = 1; i < 3; i++) if (A[i][i] < A[m][m]) m = i
+  return Math.abs(v[0][m] * (w[0] - c[0]) + v[1][m] * (w[1] - c[1]) + v[2][m] * (w[2] - c[2]))
 }
 
 function benchOne(name, scan, globalMap, reader) {

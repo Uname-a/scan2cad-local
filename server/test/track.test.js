@@ -56,6 +56,22 @@ test('a dot knocked 5 mm is named, and no place follows it', () => {
   assert.equal(b.placed, b.frames)
 })
 
+test('dots on something else in view, drifting slowly, never join the map nor lead a place astray', () => {
+  // Ten more dots, among the part's, sliding 0.4 mm a frame (as on real scans: a second body, 0.2 to 0.5 mm a frame).
+  const r2 = seeded(9)
+  const body = Array.from({ length: 10 }, () => [r2() * 160 - 80, r2() * 160 - 80, r2() * 20])
+  const scan = SCAN.map((f, i) => {
+    const back = invert(f.truth)
+    const extra = body.map((d) => apply(back, [d[0] + 0.4 * i, d[1], d[2]])).filter((c) => c[2] > 180 && c[2] < 420 && Math.abs(c[0]) < c[2] / 4 && Math.abs(c[1]) < c[2] / 5.3)
+    return { ...f, markers: [...f.markers, ...extra.map((position) => ({ position, quality: 1 }))] }
+  })
+  assert.ok(scan.some((f) => f.markers.length > SCAN[0].markers.length + 2))
+  const b = runBench(scan, 'clean')
+  assert.equal(b.wrong, 0)
+  assert.equal(b.placed, b.frames)
+  assert.ok(b.mapDots <= DOTS.length, `map ${b.mapDots} dots for ${DOTS.length} on the part`)
+})
+
 test('found anywhere from five dots with nothing known, from four when asked; dots from somewhere else are not placed', () => {
   const map = createMarkerMap(DOTS)
   for (const n of [5, 4]) {

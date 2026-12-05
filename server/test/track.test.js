@@ -73,6 +73,24 @@ test('dots on something else in view, drifting slowly, never join the map nor le
   assert.ok(b.mapDots <= DOTS.length, `map ${b.mapDots} dots for ${DOTS.length} on the part`)
 })
 
+test('a sparse scan, four to eight dots in view: new dots steady in view help hold until they join, and it is never lost', () => {
+  // As on a real scan (0dc4fe29): the first dots leave the view before new ones have waited long enough to join the
+  // map; without their help, 39 of these 500 frames were lost.
+  const r = seeded(33)
+  const dots = []
+  while (dots.length < 70) {
+    const p = [r() * 1200 - 600, r() * 100 - 50, r() * 10]
+    if (dots.every((d) => Math.hypot(d[0] - p[0], d[1] - p[1]) > 27)) dots.push(p)
+  }
+  const strip = (t) => new Float64Array([1, 0, 0, -500 + 1000 * t, 0, -1, 0, 0, 0, 0, -1, 250, 0, 0, 0, 1])
+  const scan = madeUpScan({ dots, frames: 500, noise: 0.03, path: strip, near: 150, far: 400 })
+  assert.ok(scan.every((f) => f.markers.length >= 4) && scan.some((f) => f.markers.length === 4))
+  const b = runBench(scan, 'clean')
+  assert.equal(b.wrong, 0)
+  assert.equal(b.placed, b.frames)
+  assert.ok(b.error.p95 < 0.25, `95% ${b.error.p95}`)
+})
+
 test('the map solved: places and dots put back from sightings of a map and places spoiled on purpose', () => {
   const truth = SCAN.slice(0, 200).map((f) => f.truth)
   const r = seeded(4)

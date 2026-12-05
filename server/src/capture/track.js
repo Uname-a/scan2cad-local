@@ -44,6 +44,7 @@ const CONFIRM = 2 // sightings before a new dot joins the map
 // from ever growing its map (34cf221e with half its frames dropped: 14 of 1,508 placed).
 const CONFIRM_TRAVEL = 5
 const CONFIRM_FRAMES = 4
+const STEADY = 3 // sightings of a new dot, within NEAR of the first, before it may help hold a place frame to frame
 const MOVED_AFTER = 5 // frames in a row off before a dot is named moved
 const MOVED_OFF = 1.5 // mm: a dot's new place is at least this far from its old
 const MOVED_REACH = 6 // mm: or not matched, with an unknown dot this near
@@ -327,14 +328,18 @@ function sides(ps) {
 
 /**
  * Which of a frame's dots agree with a place: pairs [seen index, map dot], one each, within `near` mm (and facing
- * the same way, where both have a normal).
+ * the same way, where both have a normal). newToo: dots not yet in the map but seen STEADY times may agree too.
  */
-function agreeing(map, pose, seen, near) {
+function agreeing(map, pose, seen, near, newToo = false) {
   const pairs = []
   const used = new Set()
   for (let i = 0; i < seen.length; i++) {
     const w = apply(pose, seen[i].p)
-    const d = map.nearest(w, near)
+    let d = map.nearest(w, near)
+    if (!d && newToo) {
+      const n = map.nearest(w, near, true)
+      if (n && n.seen >= STEADY) d = n
+    }
     if (!d || used.has(d)) continue
     if (seen[i].n && d.n) {
       const nw = turn(pose, seen[i].n)
@@ -366,13 +371,13 @@ function nearMisses(map, pose, seen, pairs) {
 }
 
 /** A place fitted to the dots that agree, again until they stop changing; with what agreed. */
-function settle(map, pose, seen, near) {
-  let pairs = agreeing(map, pose, seen, near)
+function settle(map, pose, seen, near, newToo = false) {
+  let pairs = agreeing(map, pose, seen, near, newToo)
   for (let round = 0; round < 3 && pairs.length >= 3; round++) {
     const fitted = fitPlace(pairs.map(([i]) => seen[i].p), pairs.map(([, d]) => d.p))
     if (!fitted) break
     pose = fitted
-    const again = agreeing(map, pose, seen, near)
+    const again = agreeing(map, pose, seen, near, newToo)
     if (again.length <= pairs.length) {
       pairs = again
       break
@@ -578,20 +583,28 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
       // Where the motion says, then where the last frame was (a jerk of the hand, or frames kept far apart).
       const missed = last ? Math.max(0, time - last.time - 1) : 0
       const g = Math.min(GATE_MOST, gate + widen * missed)
-      for (const guess of last ? [predict(time), last.pose] : []) {
-        const { pose, pairs } = settle(map, guess, seen, g)
-        const tight = pairs.length >= 3 ? settle(map, pose, seen, NEAR) : { pose, pairs: [] }
-        // Held is a small step from the guess: a fit of a few dots that swung far from it (seen on a real scan: 182 mm,
-        // four dots fitting by chance there) is no place held, and goes to be found anywhere, where look-alikes are refused.
-        const step = tight.pairs.length ? placeGap(guess, tight.pose, seen.map((x) => x.p)) : Infinity
-        if (tight.pairs.length >= agree && step <= HELD_STEP * g && fitRms(tight.pose, seen, tight.pairs) <= fitLimit(tight.pairs.length)) {
-          before = last
-          last = { pose: tight.pose, time }
-          learn(tight.pose, seen, tight.pairs, keep(tight.pose, tight.pairs, seen, time, extra), time)
-          solveNow()
-          return { pose: last.pose, state: 'held', agree: tight.pairs.length }
+      // The map's dots first; when they are too few, new dots seen STEADY times without straying may help hold the
+      // place, beside at least two of the map's (a scan seeing four to seven dots, moving slowly, had its first dots leave the view
+      // before any new one had waited long enough to join the map, and was lost for good: 0dc4fe29, 6 of 1,692 placed).
+      // Only frame to frame: a place found from nothing still takes the map's dots alone.
+      for (const newToo of last ? [false, true] : []) {
+        for (const guess of [predict(time), last.pose]) {
+          const { pose, pairs } = settle(map, guess, seen, g, newToo)
+          const tight = pairs.length >= 3 ? settle(map, pose, seen, NEAR, newToo) : { pose, pairs: [] }
+          // Held is a small step from the guess: a fit of a few dots that swung far from it (seen on a real scan: 182
+          // mm, four dots fitting by chance there) is no place held, and goes to be found anywhere, where look-alikes
+          // are refused.
+          const step = tight.pairs.length ? placeGap(guess, tight.pose, seen.map((x) => x.p)) : Infinity
+          const known = tight.pairs.filter(([, d]) => d.confirmed).length
+          if (tight.pairs.length >= agree && known >= 2 && step <= HELD_STEP * g && fitRms(tight.pose, seen, tight.pairs) <= fitLimit(tight.pairs.length)) {
+            before = last
+            last = { pose: tight.pose, time }
+            learn(tight.pose, seen, tight.pairs, keep(tight.pose, tight.pairs, seen, time, extra), time)
+            solveNow()
+            return { pose: last.pose, state: 'held', agree: tight.pairs.length }
+          }
+          if (guess === last.pose) break
         }
-        if (guess === last.pose) break
       }
       let found = findAnywhere(map, seen, { agree })
       // Four dots are enough near where the scanner last was; anywhere else a fifth must agree.

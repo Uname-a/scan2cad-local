@@ -9,7 +9,9 @@ is the distance between the balls' centres.
 a carbon-fibre tube, 150 and 450 mm between centres. They lie on saddles on a
 flat plate that carries the marker dots, and the whole kit packs into one
 rugged case. Bars, plate and case are to cost under $200 (your limit of 2
-December). Made as CNC Kitchen made his bars, to this plan's figures.
+December). Made as CNC Kitchen made his bars, to this plan's figures. A third,
+small bar of Revopoint's size, 97 mm, is drawn up in two versions as an option
+(5 December).
 
 Written and redrawn on 2 December 2026. Nothing has been made or scanned yet;
 the sizes are a design, and the first bar will show what to change. The
@@ -217,6 +219,84 @@ plate. They are glued or screwed to the plate and painted matt black with it.
 11. Scribe a name on each tube: BAR-S, BAR-L.
 12. Give the bars their lengths, as under "Giving the bar its lengths".
 
+## A third, small bar: Revopoint's size
+
+Added 5 December, on your question whether a smaller one could be made to
+match Revopoint's. Revopoint's Accuracy Verification Ball Plate has two matt
+steel balls of 25.4 mm, 97 mm between centres, on a carbon-fibre base of
+190 × 90 × 60 mm (its [page](https://www.revopoint3d.com/products/ball-plate),
+seen 5 December, and two sellers'). It comes with the MetroY Ultra CMM
+edition and is sold alone at about $450 to $500.
+
+**It can be made, as a third bar, BAR-R:** a ball on each end of a carbon-fibre
+tube, 97 mm between centres, made as bars S and L are. Two versions, both
+given here; which to make is yours.
+
+| | A: 20 mm ceramic balls, as the other bars | B: 25.4 mm steel balls, as Revopoint's |
+|---|---|---|
+| Balls | 2 more of B1, so 6 in that order (B16) | 2 of 1-inch 440C stainless, made matt (B17) |
+| Between the ball centres | 97 mm | 97 mm |
+| Allowed by the scanner's stated accuracy | 0.019 mm | 0.019 mm |
+| Length over both balls | 117 mm | 122.4 mm |
+| Tube cut to, with a 10 mm bore | 79.7 mm | 73.7 mm |
+| Tube cut to, with an 8 mm bore | 78.7 mm | 72.9 mm |
+| Share of each ball in view (10 / 8 mm bore) | 93 / 96 % | 96 / 97 % |
+| Tube axis above the plate, for 40 mm under each ball | 50 mm: bar S's saddle as it is | 53 mm: bar S's saddle with a 3 mm shim |
+| Finish | White ceramic, on trial as the other bars' balls | Blasted matt, or sprayed at each check |
+| Getting the balls | The same order as B1. Goodfellow lists grade 25 alumina up to 20 mm | 1-inch alumina of grade 25 had no listed price anywhere seen; 1-inch 440C balls are common. Neither priced yet |
+| What it is good for | Nothing new to find or learn: the same balls, the same making, the same fit | The same object as Revopoint's, ball for ball, so its readings stand beside theirs without a word of explanation |
+
+The centre offsets are worked out as for bars S and L: √(R² − r²) beyond the
+tube's end, 8.7 and 9.2 mm for the 20 mm ball on a 10 and an 8 mm bore, 11.7
+and 12.1 mm for the 25.4 mm ball. Work them out again from what arrives.
+
+**What it adds.**
+
+- **Revopoint's length.** Readings of BAR-R stand beside readings of their
+  plate: Revo Measure's ball-plate test and what users report on Revopoint's
+  forum (about 0.02 mm, in one thread).
+- **A third length.** 97, 150 and 450 mm: a scale error is told from one that
+  piles up along a scan more surely with three lengths than with two.
+- **A cheaper micrometer.** Both versions measure 117 to 122.4 mm over the
+  balls, inside one micrometer of 100 to 125 mm (B18), which costs less than
+  bar S's of 150 to 175 mm.
+
+**What it does not do.**
+
+- **Stand in for bar L.** One short length cannot show how the error grows
+  with length, which is what bar L is for.
+- **Track on its own base.** A base of Revopoint's 190 × 90 mm is too small to
+  spread marker dots across the scanner's view, so BAR-R is scanned on the big
+  plate (or a marker mat), not on a base by itself.
+
+**Where it lies.** On bar S's saddle at (305, 60), in bar S's place, one bar
+at a time. Its balls then fall at (256.5, 60) and (353.5, 60): 75 mm from the
+nearest block and far from bar L. Keep the dots 15 mm off those two places as
+well as off bar S's. Version B wants a 3 mm shim in the saddle's V (without
+it, 37 mm under each ball).
+
+**A base of its own, Revopoint's size, if wanted.** An offcut of 190 × 90 mm
+with one saddle 40 mm wide in the middle, its V carrying the tube 50 mm up (53
+for version B), painted matt black. Something to carry it on and stand it on a
+shelf; it is still scanned lying on the big plate.
+
+**Making it.**
+
+1. The tube is cut from what is left of B2 after bars S and L (1000 mm less
+   132.7 and 432.7 leaves about 430 mm); nothing more to buy.
+2. Version B only: make the balls matt first. Blast them lightly with fine
+   glass bead, turning them so the finish is even, as for the earlier bar's
+   steel balls (stainless only: blasted chrome steel rusts); or leave them
+   polished and give them a thin coat of scanning spray (B11) at each check.
+3. Then as steps 1 to 7 above, for one bar.
+4. Scribe BAR-R on the tube, and say which version on the app's record (its
+   ball diameter tells them apart).
+5. Its length is given as the others' are, under "Giving the bar its lengths".
+
+**In the case.** In the bar layer, in a slot 20 mm wide with a pocket 40 mm
+across round each ball, in whichever half beside bar L's diagonal has room.
+Check it against the foam that comes. The 30 mm bar layer takes either ball.
+
 ## A flat sheet for the dots, and whether it should be carbon fibre
 
 Your question of 2 December: would a flat sheet of carbon fibre holding the
@@ -303,6 +383,11 @@ add up to $185 and leave $15 over.
 | | Marker dots | $0 | From the scanner's box |
 | | **In all** | **$185** | |
 
+**BAR-R is outside the $185.** Version A adds up to $25 (B16), version B up to
+$35 (B17) and a blasting or a can of spray. Either takes the caps to $210 to
+$220, over the limit unless B1 or the case comes in under its cap. They are
+priced, not bought, until you say which.
+
 **What $200 does not buy**, and what follows from that:
 
 - No micrometers and no laboratory. So the bars' lengths are given by the
@@ -329,8 +414,8 @@ Written to be handed to a buying agent as it stands.
 - For each item report the seller, the exact product name and number, the
   price with delivery and tax, the delivery time, and any certificate or data
   sheet.
-- **Group A is to be bought, and must come to under $200 in all.** Groups B
-  and C are to be priced only: buy nothing from them until told to.
+- **Group A is to be bought, and must come to under $200 in all.** Groups B,
+  C and D are to be priced only: buy nothing from them until told to.
 - Sizes are in millimetres; inch sizes are given where a seller is likely to
   list them so.
 
@@ -577,6 +662,54 @@ Written to be handed to a buying agent as it stands.
   Revopoint's own ball plate, with its file of measured values, covers one
   length of 97 mm at about $450 to $500.
 
+**Group D: price only. The small bar, BAR-R: B16 for version A or B17 for
+version B, and B18 for either**
+
+### B16 · BAR-R, version A: two more balls of B1
+
+- **How many:** 2, added to B1's order, from the same lot (6 in all, or 7
+  with the spare).
+- **Price cap, delivered:** $25 for the two.
+- **Must:** As B1, every line.
+- **Note:** Price it with B1. Buy only when told to make version A.
+
+### B17 · BAR-R, version B: 1-inch steel balls
+
+- **How many:** 2, and a third as a spare if the cap allows.
+- **Price cap, delivered:** $35 for the lot. No price seen on 5 December.
+- **Must:**
+  - Stainless steel 440C. Diameter 25.4 mm (1 inch). All from one lot.
+  - A precision ball, grade 25 or better (G25, G16, G10, G5) to ISO 3290 or
+    ABMA: round within 0.0006 mm, diameter within ±0.0025 mm. The grade is
+    stated in the listing.
+  - A plain ball: no hole, no thread, no shaft.
+- **Prefer:** Already matt (blasted, satin) from the seller, at a stated grade.
+  The seller's data sheet or lot certificate. Also report the price of 1-inch
+  white alumina or zirconia balls of grade 25 if any seller lists them.
+- **Refuse:** Chrome steel (52100, "bearing steel"): blasted, it rusts.
+  Silicon nitride (dark). Plated, hollow or painted balls. Any ball with no
+  grade stated. Steel balls sold by weight as shot or media.
+- **Search words:** "1 inch 440C stainless steel ball grade 25", "25.4mm 440C
+  precision ball G25", "1 inch stainless precision ball grade 10".
+- **Note:** Buy only when told to make version B. The balls are blasted matt
+  afterwards (by a local blasting shop, if there is no cabinet to hand) or
+  sprayed with B11 at each check.
+
+### B18 · Micrometer for BAR-R, 100 to 125 mm
+
+- **How many:** 1.
+- **Must:**
+  - Outside micrometer, range 100 to 125 mm (4 to 5 inch).
+  - Reads to 0.001 mm, or to 0.01 mm with a vernier to 0.001.
+  - The maker's stated greatest error is ±0.004 mm or less.
+  - Flat anvils; a ratchet or friction thimble.
+  - Its 100 mm setting rod comes with it.
+- **Prefer:** A calibration certificate; heat-insulating grips on the frame.
+- **Refuse:** Calipers; micrometers with anything but flat anvils.
+- **Search words:** "outside micrometer 100-125mm 0.001mm", "outside
+  micrometer 4-5 inch".
+- **Note:** Takes either version over its balls (117 or 122.4 mm).
+
 ## The earlier bar with posts: parts
 
 ![The earlier bar, three balls on posts](calibration-bar-posts.svg)
@@ -745,9 +878,9 @@ For each reference object, kept by name:
 
 | | |
 |---|---|
-| Name | BAR-S, BAR-L |
+| Name | BAR-S, BAR-L, BAR-R |
 | Kind | Ball bar, two balls |
-| Ball diameter | 20 mm, or each ball's own if measured |
+| Ball diameter | 20 mm (BAR-R: 20 or 25.4 mm), or each ball's own if measured |
 | Centre distances | A to B, B to C, A to C, in mm to 0.001 |
 | How well they are known | ± mm |
 | Known from | The scanner itself, a gauge block, micrometers, or a lab |

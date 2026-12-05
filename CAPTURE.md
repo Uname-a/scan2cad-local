@@ -1728,13 +1728,13 @@ Built in this order, straight after Y30, before any other scanning mode.
     `scripts/tracking-bench.mjs` and the spoils clean, half-dropped,
     hand, fast-sweep, pause, moved-dot and resume, on every saved Revo
     Scan project with markers, Revo Scan's stored poses as the truth.
-  - **Run on every scan, 4 and 5 December** (cc9dd73, 2464ddf, with the
-    reader made to open six more projects, 4ad10d4): 58 scans with
-    markers. Clean, 108,627 of 113,658 frames placed (95.6%), at 0.3 to
-    5.8 ms a frame; half dropped 54,361 of 57,210; picked up from the map
-    alone 56,012 of 56,837; a knocked dot named in 56 of 58. Of 193
+  - **Run on every scan, 4 and 5 December** (cc9dd73, 2464ddf, 39c2736,
+    with the reader made to open six more projects, 4ad10d4): 58 scans
+    with markers. Clean, 109,473 of 113,658 frames placed (96.3%), at 0.3
+    to 5.8 ms a frame; half dropped 54,387 of 57,210; picked up from the
+    map alone 56,024 of 56,837; a knocked dot named in 57 of 58. Of 196
     clean frames more than 1 mm from Revo Scan's, the frames' laser
-    points call 119 Revo Scan's error, 13 ours, and leave 61 unsure.
+    points call 120 Revo Scan's error, 13 ours, and leave 63 unsure.
   - *What the bench had to learn.*
     - Revo Scan's stored places are not the truth at a tenth of a mm. On
       3c369296 its own places fit its own map to 0.14 mm (rms), ours fit
@@ -1759,16 +1759,20 @@ Built in this order, straight after Y30, before any other scanning mode.
       1,508). It is measured in the camera's view now.
     - A place found from four dots may lie 60 mm from the last, and 15
       mm more for each frame missed, up to 150.
+    - That wait cost a sparse scan its map. 0dc4fe29 sees four to seven
+      dots and moves 1 to 2 mm a frame, so its first dots left the view
+      before any new one could join, and it placed 6 of 1,692 frames. When
+      the map's own dots are too few to hold a place, new dots seen three
+      times without straying may now help, beside at least two of the
+      map's. A place found from nothing still uses the map's alone.
+      0dc4fe29 is back to 796, and no scan places fewer frames.
   - *Open.*
-    - 0dc4fe29 placed 799 of 1,692 frames before the second body was
-      kept out, and 6 now. It sees four to seven dots and moves 1 to 2 mm
-      a frame, so its first dots leave the view before a new one has
-      waited long enough. To try next: new dots used to hold frame to
-      frame before they join the map that finds places from nothing.
+    - 0dc4fe29 and 3aed2317 with half their frames dropped place none
+      (four or five dots, gaps of 60 mm). Markers alone cannot place
+      those frames; it needs the laser surface as well (Y69).
     - 3c369296 with a pause: everything after it sits one block 1.6 mm
       from Revo Scan's. The surface judge cannot say whose block is off.
-    - Six look-alike frames on adf9b15e, the 13 frames ours, and two
-      scans too sparse to track (0dc4fe29, 3aed2317).
+    - Six look-alike frames on adf9b15e, and the 13 frames ours.
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in
   one frame, with nothing known beforehand. Used at the start of every

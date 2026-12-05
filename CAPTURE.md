@@ -782,6 +782,21 @@ looked up.
     libraries. A first program built for the card (`-arch=sm_120`) ran on
     the RTX 5070 Ti (70 SMs, 16 GB) and matched the processor on a million
     values to the last bit. The trial itself waits for Y4's frames.
+  - **The line finding on the card, the night of 3 December** (5e459f7): the
+    helper's `centres` command finds every row's ridges, one thread a row,
+    bit for bit as the processor does (built with `-fmad=false`, checked in
+    `test/compute.test.js`); `compute.js` `cardCentres` keeps it running for a
+    scan. Timed on a saved scan's frames redrawn at the full 1600 × 1200, both
+    pictures: the centres take 3.3 ms a frame on the card (95% 4.8) against
+    8.6 on the processor; with the pairing, all of a frame takes 8.1 ms
+    (median) where 11 ms is the budget for 89 a second, but 30 to 38 ms on
+    the heaviest 5% of frames. That tail is the pairing on the processor,
+    not the pictures' straightening (caching that changed nothing): it grows
+    with the centres, about 3 µs each, so a full cross frame of 12,000
+    centres took 32 ms. Made a quarter faster the same night (e5e2ed6: the
+    depth window tested on the disparity, no point made per curve): 25 ms
+    for that frame, and all of a frame 6.6 ms median, 95% 27.3. Next: the
+    pairing split across the processor's cores, or on the card.
 - **Y106 · The heart tried early · Engineer · L · P1 · by decision 1 · needs
   the scanner.** Y29, matching the laser lines between the two cameras, is the
   least certain item in the plan, and without this Y10 would be written with
@@ -853,6 +868,36 @@ looked up.
       Scan's points of the same scene (the pass mark, 0.03 mm); the speed
       (89 frames a second needs 11 ms a frame: the card, Y54); and whether
       Revo Scan takes the single line's point from one camera or from both.
+  - **The second night, 3 to 4 December** (no scanner, nothing sent to it):
+    - *A review of the first night's work* (a49f4a1): a ridge wider than a
+      line is passed over whole, not split; two lines close together stay
+      two; a run carries on over up to three dark rows; the calibration's
+      sections are named by their kind byte, not their place in the file.
+    - *Against the scanner's real curves:* Revo Scan's own points from three
+      saved scans drawn into both cameras' pictures through the real lenses,
+      then worked back. 84 to 96% of centres placed, at a median of 0.004 to
+      0.007 mm from Revo Scan's points, 99% within 0.02 to 0.1 mm; a few
+      dozen points a scan 0.5 to 2.5 mm off (where lines overlap), and one
+      run of 17 points named wrong. Nothing of the calibration is kept or
+      committed; the replay is a script outside the repository.
+    - *The lines drift:* the cross lines sit a steady offset from their
+      curves, different from scan to scan with the same calibration (−0.13
+      and +0.50 px in one scan, +0.66 and +1.16 in another, parallel +0.29).
+      Partners are now looked for within 4 px, each frame's offset read from
+      the centres with one partner, and only then held to 1.5 px around it;
+      a reading is taken only when most of the frame bears it out, since a
+      surface out of range pairs each line with the one six lines on at a
+      false offset (9929016).
+    - *The single line:* Revo Scan places it on its sheet by the left camera
+      alone. On two saved scans its points lie a steady 0.12 to 0.13 mm
+      beyond the surface its other lines make, where the cross and parallel
+      lines agree with each other to 0.02 mm: the sheet has drifted as the
+      lines did. Ours is placed from both pictures by default, the sheet
+      only finding the partner; on the made-up scanner a sheet 0.03 mm off
+      moves Revo Scan's way by 0.14 to 0.25 mm and leaves ours where it was
+      (39490c3). The sheet-only and on-the-sheet-from-both ways stay as
+      options.
+    - *The speed* is under Y54.
 - **Y111 · The scanner's own calibration read whole · Engineer · M · P1 ·
   done 3 December · no scanner needed.** The calibration Revo Scan copies
   into every project (`param/`), read as numbers and checked against Revo
@@ -1679,6 +1724,51 @@ Built in this order, straight after Y30, before any other scanning mode.
   part turned over, frames dropped at random) and made-up ones where every
   frame's true place is known. Its figures are the bar above; every
   tracking item is accepted on them.
+  - **Built 3 December** (fede40b): `server/src/capture/trackbench.js`,
+    `scripts/tracking-bench.mjs` and the spoils clean, half-dropped,
+    hand, fast-sweep, pause, moved-dot and resume, on every saved Revo
+    Scan project with markers, Revo Scan's stored poses as the truth.
+  - **Run on every scan, 4 and 5 December** (cc9dd73, 2464ddf, with the
+    reader made to open six more projects, 4ad10d4): 58 scans with
+    markers. Clean, 108,627 of 113,658 frames placed (95.6%), at 0.3 to
+    5.8 ms a frame; half dropped 54,361 of 57,210; picked up from the map
+    alone 56,012 of 56,837; a knocked dot named in 56 of 58. Of 193
+    clean frames more than 1 mm from Revo Scan's, the frames' laser
+    points call 119 Revo Scan's error, 13 ours, and leave 61 unsure.
+  - *What the bench had to learn.*
+    - Revo Scan's stored places are not the truth at a tenth of a mm. On
+      3c369296 its own places fit its own map to 0.14 mm (rms), ours fit
+      ours to 0.09.
+    - Revo Scan's places also jump, 44 to 438 mm away and back, between
+      frames ours holds within a mm. Such a frame is marked as theirs.
+    - A scan's world is anchored on its first frame, so the whole of it
+      can sit one rigid move off Revo Scan's (0.33 mm on 34cf221e). That
+      move is fitted, leaving out frames far off, and taken out first.
+    - The laser points judge by each point's distance to the plane
+      through its neighbours. A share of points within 0.2 mm only
+      measured how far apart the points were. With the planes, 42 of
+      e1f6f02a's 46 frames "apart" are Revo Scan's.
+  - *What the tracker had to learn.*
+    - On some scans about 15% of the dots sit on something moving 0.2
+      to 0.5 mm a frame: a second body. In the map they gave look-alikes,
+      wrong finds and 8 to 12 s a frame (e5e35d26). A new dot now joins
+      only after the scanner has moved 5 mm as the dot sees it and four
+      frames have passed, the dot staying within 0.6 mm.
+    - Travel measured at the scanner's centre missed a scanner turning
+      on the spot (34cf221e with half its frames dropped placed 14 of
+      1,508). It is measured in the camera's view now.
+    - A place found from four dots may lie 60 mm from the last, and 15
+      mm more for each frame missed, up to 150.
+  - *Open.*
+    - 0dc4fe29 placed 799 of 1,692 frames before the second body was
+      kept out, and 6 now. It sees four to seven dots and moves 1 to 2 mm
+      a frame, so its first dots leave the view before a new one has
+      waited long enough. To try next: new dots used to hold frame to
+      frame before they join the map that finds places from nothing.
+    - 3c369296 with a pause: everything after it sits one block 1.6 mm
+      from Revo Scan's. The surface judge cannot say whose block is off.
+    - Six look-alike frames on adf9b15e, the 13 frames ours, and two
+      scans too sparse to track (0dc4fe29, 3aed2317).
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in
   one frame, with nothing known beforehand. Used at the start of every
@@ -1700,6 +1790,29 @@ Built in this order, straight after Y30, before any other scanning mode.
   does not pile up along the scan; a loop closed when its ends meet; the
   cloud redrawn as the map moves. With global markers scanned first, the
   map is fixed from the start.
+  - **Built 5 December** (0dd38ec): `server/src/capture/mapsolve.js`
+    solves every placed frame's place and every dot's together from the
+    sightings. It uses Gauss-Newton, with the places taken out frame by
+    frame so that a system in the dots alone is left, and weighs far-off
+    sightings down. The first frame is held, or a global map's dots.
+    `tracker.solve()` moves the map's dots and hands back every frame's
+    solved place, for the cloud to be drawn again.
+    - Exact sightings come back to 1e-14 in five rounds.
+    - On the 58 real scans, solved at the end in up to 3.4 s, the places
+      come closer to Revo Scan's: the median on 42 (further on 1), the
+      95% figure on 45 (further on 3).
+    - On a made-up ring whose ends meet with a 2 mm seam, the 95% figure
+      goes from 2.1 to 0.6 mm.
+    - The cloud is no crisper on the real scans tried. Their maps barely
+      drift: each dot is seen in many frames, and the tracker averages
+      it.
+  - *Not done.*
+    - Solving while scanning (`solveEvery`) is there but off: on made-up
+      scans it made the places as tracked worse, and why is not yet
+      understood.
+    - A narrow strip cannot pin its own bend. Solved from the true
+      places, a strip seen 120 mm at a time still sits a millimetre off,
+      so it is held to drift from its first frame, not after a rigid fit.
 - **Y65 · Smooth in the hand · Both · M · P1.** The next place predicted
   from the motion so far (and from the scanner's motion sensor, if it has
   one: Y3); frames placed by their time stamps, so dropped ones only widen

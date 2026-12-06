@@ -279,6 +279,24 @@ test('found anywhere from five dots with nothing known, from four when asked; do
   assert.equal(findAnywhere(map, strange).pose, null)
 })
 
+test('found from nothing on a dot left out: refused when another dot falls just beside a map dot', () => {
+  // 12a751e2 frame 1650 (a hand over the cameras just before): the true place took all six dots but fitted 0.304 mm,
+  // over the limit, two map dots there loose; found from nothing, five dots were fitted, one left out of line, and the
+  // four left put the sixth, the nearest the camera, 1.3 mm from its map dot: a place 1.2 mm off.
+  const pose = orbit(0.2)
+  const seen = [[0, 0, 400], [-60, 40, 300], [40, 10, 350], [10, -45, 330], [-30, -20, 360], [55, -40, 380]].map((p) => ({ p }))
+  const on = (k, dx = 0) => apply(pose, seen[k].p).map((x, j) => x + (j === 0 ? dx : 0))
+  const dots = [on(0), on(1, 1.3), on(2), on(3, 0.5), on(4), on(5)]
+  const pts = seen.map((s) => s.p)
+  // Without the sixth, the four fit and the dot out of line is all that is left: found, as before (0d749793).
+  const five = findAnywhere(createMarkerMap(dots), seen.filter((_, k) => k !== 1), { agree: 4 })
+  assert.ok(five.pose && placeGap(five.pose, pose, pts) < 1e-6, five.why)
+  assert.equal(five.agree, 4)
+  // With it, the dot left out and the one beside a map dot are two near misses for four dots: no place.
+  const six = findAnywhere(createMarkerMap(dots), seen, { agree: 4 })
+  assert.equal(six.pose, null)
+})
+
 test('on a regular grid, where many places fit as well, no place is taken', () => {
   const grid = []
   for (let x = -90; x <= 90; x += 15) for (let y = -90; y <= 90; y += 15) grid.push([x, y, 0])

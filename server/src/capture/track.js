@@ -397,8 +397,8 @@ function fitRms(pose, seen, pairs) {
 }
 
 /** The frame's dots a place leaves near a map dot but not on it (NEAR to 3 mm off). */
-function nearMisses(map, pose, seen, pairs, out = []) {
-  const taken = new Set([...pairs.map(([i]) => i), ...out])
+function nearMisses(map, pose, seen, pairs) {
+  const taken = new Set(pairs.map(([i]) => i))
   let n = 0
   for (let i = 0; i < seen.length; i++) {
     if (taken.has(i)) continue
@@ -499,12 +499,15 @@ export function findAnywhere(map, seen, { agree = FIND_AGREE, near = null } = {}
       if (near && placeGap(near.pose, guess, pts) > near.reach + 10) continue // the settled fit moves little from the guess
       // Three dots a few mm apart tilt the guess a little: matched loosely first, then the fit tightened.
       const loose = settle(map, guess, seen, 3 * NEAR)
-      const { pose, pairs, out = [] } = loose.pairs.length >= 3 ? tighten(map, loose.pose, seen) : loose
+      const { pose, pairs } = loose.pairs.length >= 3 ? tighten(map, loose.pose, seen) : loose
       const rms = pairs.length >= 3 ? fitRms(pose, seen, pairs) : Infinity
       if (pairs.length < 3 || rms > fitLimit(pairs.length)) continue
       // A wrong place that fits a few dots leaves others just short of map dots; the true one leaves few beside many
       // that agree (a dot that moved, or one of something else in view: on a real scan, four beside eleven).
-      if (nearMisses(map, pose, seen, pairs, out) >= Math.max(2, pairs.length / 2)) continue
+      // A dot tighten left out counts too: four dots left after it can fit by chance (12a751e2 frame 1650, a hand over
+      // the cameras just before: the true place's six dots fitted at 0.304 mm, two map dots there loose; four fitting
+      // elsewhere put the dot left out 0.61 mm from its map dot and the sixth 1.33 mm from its own, 1.2 mm off).
+      if (nearMisses(map, pose, seen, pairs) >= Math.max(2, pairs.length / 2)) continue
       const same = places.find((pl) => placeGap(pl.pose, pose, seen.map((x) => x.p)) < 2)
       if (near && placeGap(near.pose, pose, pts) > near.reach) continue
       if (same) {

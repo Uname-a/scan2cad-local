@@ -1880,9 +1880,17 @@ Built in this order, straight after Y30, before any other scanning mode.
       leaves them 0.12 to 0.28 off; only the laser points side with Revo
       Scan's, so markers alone cannot settle them (Y69). Two 2e8df7b4
       frames already apart (131, 1242), unsure as tracked, are judged ours
-      once solved. Also new with 7f7c2d0: 12a751e2 frame 1650,
-      lost before, found 1.3 mm off on four of six dots (hand and resume
-      only).
+      once solved.
+    - 12a751e2 frame 1650 (hand and resume only), new with 7f7c2d0: the
+      true place took all six dots but fitted at 0.304 mm, just over the
+      limit, two map dots there 0.4 and 0.6 off. Found from nothing, five
+      were fitted, one left out of line, and the four left put the sixth
+      1.33 mm from its map dot: a place 1.2 mm off, which then made a
+      second map dot for the sixth, so solving did not mend it. A dot the
+      trim leaves out now counts as a near miss when a place is found
+      from nothing. The frame is left unplaced; over the bench nothing
+      else moved but 3aed2317 resume, two of 31 frames unplaced, none of
+      them apart before.
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in
   one frame, with nothing known beforehand. Used at the start of every

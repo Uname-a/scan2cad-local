@@ -1843,9 +1843,9 @@ Built in this order, straight after Y30, before any other scanning mode.
       and 2e8df7b4 2049. Left: 2e8df7b4 frames 110 and 2305. On the solved
       map our place fits their dots within 0.06 and 0.12 mm, Revo Scan's
       leaves them 0.12 to 0.28 off; only the laser points side with Revo
-      Scan's, so markers alone cannot settle them (Y69). The solve also
-      makes two 2e8df7b4 frames already apart (131, 1242) side with Revo
-      Scan's by the points. Also new with 7f7c2d0: 12a751e2 frame 1650,
+      Scan's, so markers alone cannot settle them (Y69). Two 2e8df7b4
+      frames already apart (131, 1242), unsure as tracked, are judged ours
+      once solved. Also new with 7f7c2d0: 12a751e2 frame 1650,
       lost before, found 1.3 mm off on four of six dots (hand and resume
       only).
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's

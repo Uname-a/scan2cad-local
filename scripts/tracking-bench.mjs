@@ -8,9 +8,10 @@
 // Revo Scan's, the frame's laser points say whose is wrong (Revo Scan misplaces frames too: Y71), except inside a block
 // of such frames, where they cannot: there the seam where two blocks meet is measured instead, for a pause.
 //
-//   node scripts/tracking-bench.mjs [prefix ...] [--spoils clean,hand,...] [--max 3000] [--seed 7] [--solve] [--thin] [--detail]
+//   node scripts/tracking-bench.mjs [prefix ...] [--spoils clean,hand,...] [--max 3000] [--seed 7] [--solve] [--solve-once] [--thin] [--detail]
 //
 // --solve: the map also solved at the end (Y64), and the solved places' figures given beside the tracked ones.
+// --solve-once: so, without pairing each frame's dots again on the solved map and solving a second time.
 // --thin: three of the map's dots may hold a place frame to frame (track.js, thinHold).
 // --detail: each frame apart from Revo Scan's on a line: how it was placed, how far off, what the laser points say.
 //
@@ -40,7 +41,7 @@ const flag = (name) => {
   if (i >= 0) args.splice(i, 1)
   return i >= 0
 }
-const solve = flag('solve')
+const solve = flag('solve-once') ? { again: false } : flag('solve')
 const thinHold = flag('thin')
 const detail = flag('detail')
 const root = defaultProjectsFolder()
@@ -228,8 +229,23 @@ function benchOne(name, scan, globalMap, reader) {
     for (const w of b.wrongFrames) {
       const v = judge(w)
       verdicts[v]++
-      if (detail) lines.push(`  frame ${w.frame.at ?? '?'}: ${w.state}${w.agree ? ` on ${w.agree}` : ''} of ${w.frame.markers.length} dots, ${fmt(w.off)} mm off (frames either side ${w.around.map(fmt).join(', ')}); laser points ${judge.gaps ? judge.gaps.map(fmt).join(' by ours, ') + " by Revo Scan's" : '-'}: ${v}`)
+      if (!detail) continue
+      let line = `  frame ${w.frame.at ?? '?'}: ${w.state}${w.agree ? ` on ${w.agree}` : ''} of ${w.frame.markers.length} dots, ${fmt(w.off)} mm off (frames either side ${w.around.map(fmt).join(', ')}); laser points ${judge.gaps ? judge.gaps.map(fmt).join(' by ours, ') + " by Revo Scan's" : '-'}: ${v}`
+      // Where the map solved at the end puts the same frame.
+      const k = b.spoiled.indexOf(w.frame)
+      if (b.solved && k >= 0) {
+        const sp = b.solved.world[k]
+        if (!sp) line += '; solved: not placed'
+        else {
+          const sv = judge({ frame: w.frame, pose: sp, truthJumps: w.truthJumps, inBlock: w.inBlock })
+          line += `; solved ${fmt(b.solved.off[k])} mm off, laser points ${judge.gaps ? fmt(judge.gaps[0]) : '-'}: ${sv}`
+        }
+      }
+      lines.push(line)
     }
+    // The solved places still apart, judged the same way.
+    const solvedVerdicts = { ours: 0, revo: 0, unsure: 0, block: 0 }
+    if (b.solved) for (const w of b.solved.wrongFrames) solvedVerdicts[judge(w)]++
     const tot = totals.get(spoil) ?? { scans: 0, frames: 0, placed: 0, wrong: 0, ours: 0, revo: 0, unsure: 0, block: 0, lost: 0, lookAlike: 0, worstP95: 0, movedRight: 0, movedTried: 0, retriedWrong: 0 }
     tot.scans++
     tot.frames += b.frames
@@ -253,7 +269,7 @@ function benchOne(name, scan, globalMap, reader) {
       seamSaid = `; the two sides meet within ${fmt(ours.gap)} mm by ours, ${fmt(theirs.gap)} by Revo Scan's (${ours.frames} frames)`
       if (Number.isFinite(ours.gap) && Number.isFinite(theirs.gap)) (tot.seams ??= []).push(ours.gap - theirs.gap)
     }
-    const solvedSaid = b.solved ? `; solved: off ${fmt(b.solved.error.median)} / ${fmt(b.solved.error.p95)} / worst ${fmt(b.solved.error.worst)} mm, ${b.solved.wrong} apart, sightings ${fmt(b.solved.rms?.before)} → ${fmt(b.solved.rms?.after)} mm, ${(b.solved.ms / 1000).toFixed(1)} s` : ''
+    const solvedSaid = b.solved ? `; solved: off ${fmt(b.solved.error.median)} / ${fmt(b.solved.error.p95)} / worst ${fmt(b.solved.error.worst)} mm, ${b.solved.wrong} apart${b.solved.wrong ? ` (ours wrong ${solvedVerdicts.ours}, Revo Scan's ${solvedVerdicts.revo}, unsure ${solvedVerdicts.unsure}${solvedVerdicts.block ? `, in a block ${solvedVerdicts.block}` : ''})` : ''}, sightings ${fmt(b.solved.rms?.before)} → ${fmt(b.solved.rms?.after)} mm, ${b.solved.paired} frames paired again, ${(b.solved.ms / 1000).toFixed(1)} s` : ''
     console.log(`${name.slice(0, 8)} ${spoil}${map ? ' (global map)' : ''}: ${b.placed}/${b.frames} placed, ${b.wrong} apart from Revo Scan's${said}, ${b.lost} lost, ${b.lookAlike} look-alike; off ${fmt(b.error.median)} / ${fmt(b.error.p95)} / worst ${fmt(b.error.worst)} mm; back after ${b.backAfter.join(',') || '-'}; moved named ${b.moved}${b.movedRight === null ? '' : b.movedRight ? ' (the one)' : ' (not the one)'}; afterwards ${b.retried.placed}/${b.retried.of} (${b.retried.wrong} apart); ${ms.toFixed(2)} ms a frame${seamSaid}${solvedSaid}`)
     for (const l of lines) console.log(l)
   }

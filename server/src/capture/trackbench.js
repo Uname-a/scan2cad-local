@@ -209,8 +209,12 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     const poses = results.map(() => null)
     for (const f of r.frames) poses[f.extra] = f.pose
     const w = fitWorld(poses)
-    const offs = poses.map((p, i) => (p ? offBy(w, p, frames[i]) : null)).filter((e) => e !== null)
-    solved = { error: quantiles(offs), wrong: offs.filter((e) => e > wrongAt).length, rms: r.rms, ms: r.ms, poses }
+    const offAll = poses.map((p, i) => (p ? offBy(w, p, frames[i]) : null))
+    const offs = offAll.filter((e) => e !== null)
+    // Each solved place in the truth's world, and the frames still apart, as wrongFrames above (judged the same way).
+    const world = poses.map((p) => (p ? compose(w, p) : null))
+    const wrongFrames = offAll.flatMap((e, i) => (e !== null && e > wrongAt ? [{ frame: frames[i], pose: world[i], off: e, truthJumps: false, inBlock: inBlock(i) }] : []))
+    solved = { error: quantiles(offs), wrong: offs.filter((e) => e > wrongAt).length, rms: r.rms, ms: r.ms, paired: r.paired ?? 0, poses, world, off: offAll, wrongFrames }
   }
   const retried = tracker.retry()
   let retriedPlaced = 0, retriedWrong = 0

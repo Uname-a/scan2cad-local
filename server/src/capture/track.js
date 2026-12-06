@@ -623,7 +623,7 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
 
   // A placed frame's sightings kept for solving the map: the dots it agreed with, each where its camera saw it.
   const keep = (pose, pairs, seen, time, extra) => {
-    const rec = { pose, obs: pairs.map(([i, d]) => [seen[i].p, d]), time, extra }
+    const rec = { pose, obs: pairs.map(([i, d]) => [seen[i].p, d]), seen, time, extra }
     placed.push(rec)
     return rec
   }
@@ -639,9 +639,9 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
      * The map solved (Y64): every placed frame's place and every dot's together, the first frame held (or the dots of
      * a map given at the start). The dots move in the map, and the tracking goes on from the solved places. Returns
      * { frames: [{ time, extra, pose }] (every placed frame, solved: the cloud is drawn again from these), rms (mm,
-     * before and after), ms }.
+     * before and after), ms, paired (frames paired again) }. again: false to solve once, the frames' pairs as they were.
      */
-    solve(options = {}) {
+    solve({ again = true, ...options } = {}) {
       sinceSolve = 0
       const index = new Map()
       const dots = []
@@ -678,7 +678,32 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
         map.place(d, p)
         if (d.first) d.first = d.first.map((x, k) => x + shift[k])
       }
-      return { frames: placed.map((f) => ({ time: f.time, extra: f.extra, pose: f.pose })), rms: r.rms, ms: r.ms }
+      // Each frame's dots paired again on the solved map, and the map solved once more when that pairs more: the solve
+      // holds a frame to the pairs it was placed on, and a frame placed while the map was young may have been placed on
+      // too few (28772269 frame 5, on four of seven dots of a map five frames old: on the solved map six fit Revo
+      // Scan's place within 0.07 mm, and the solved place left three 0.3 to 1 mm off).
+      if (again) {
+        let paired = 0
+        for (const f of placed) {
+          if (!f.seen) continue
+          const had = f.obs.filter(([, d]) => !d.moved && d.confirmed).length
+          const loose = settle(map, f.pose, f.seen, 3 * NEAR)
+          if (loose.pairs.length <= had) continue
+          const t = tighten(map, loose.pose, f.seen)
+          if (t.pairs.length <= had || fitRms(t.pose, f.seen, t.pairs) > fitLimit(t.pairs.length)) continue
+          if (last && last.pose === f.pose) last.pose = t.pose
+          if (before && before.pose === f.pose) before.pose = t.pose
+          f.pose = t.pose
+          f.obs = t.pairs.map(([i, d]) => [f.seen[i].p, d])
+          paired++
+        }
+        if (paired) {
+          const second = tracker.solve({ ...options, again: false })
+          // rms: the second solve's, over the pairs as they now are.
+          return { ...second, ms: r.ms + second.ms, paired }
+        }
+      }
+      return { frames: placed.map((f) => ({ time: f.time, extra: f.extra, pose: f.pose })), rms: r.rms, ms: r.ms, paired: 0 }
     },
     step(markers, time, extra = null) {
       const seen = markers.map((m) => ({ p: m.position ?? m, n: m.normal ?? null, quality: m.quality }))

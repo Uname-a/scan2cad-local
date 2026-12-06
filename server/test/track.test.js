@@ -201,6 +201,30 @@ test('the map solved: places and dots put back from sightings of a map and place
   assert.deepEqual(held.dots, dots)
 })
 
+test('the map solved: a frame placed on part of its dots while the map was off is paired again on the solved map', () => {
+  // As on a real scan (28772269 frame 5: four of seven dots on a map five frames old, 1.4 mm off; on the solved map
+  // six fit). Three of the frame's dots 1 mm off in the map when it is placed, put right afterwards.
+  const run = (again) => {
+    const t = createTracker({ start: SCAN[0].truth })
+    for (const f of SCAN.slice(0, 100)) t.step(f.markers, f.time, f.time)
+    const f = SCAN[100]
+    const seven = f.markers.slice(0, 7)
+    const theirs = seven.slice(0, 3).map((m) => t.map.nearest(apply(f.truth, m.position), 0.6))
+    const was = theirs.map((d) => d.p.slice())
+    theirs.forEach((d) => t.map.place(d, d.p.map((x, j) => x + (j === 1 ? 1 : 0))))
+    const s = t.step(seven, f.time, f.time)
+    theirs.forEach((d, k) => t.map.place(d, was[k]))
+    const solved = t.solve({ again })
+    return { s, solved, pose: solved.frames.find((x) => x.extra === 100).pose, pts: seven.map((m) => m.position), f }
+  }
+  const once = run(false), twice = run(true)
+  assert.equal(twice.s.agree, 4)
+  assert.ok(twice.solved.paired >= 1)
+  const gap = (x) => placeGap(x.pose, x.f.truth, x.pts)
+  assert.ok(gap(twice) < 0.1, `paired again: ${gap(twice).toFixed(3)} mm off`)
+  assert.ok(gap(once) > 2 * gap(twice), `solved once: ${gap(once).toFixed(3)} mm off`)
+})
+
 test('a long strip scanned out and back: the map solved at the end drifts less from the first frame', () => {
   // A strip seen 120 mm at a time drifts as it goes (Y64). Held against the truth from the first frame, with no rigid
   // move taken out: a strip this narrow cannot pin its own bend (solved from the true places it still sits a mm off),

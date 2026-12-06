@@ -1459,6 +1459,21 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
     - Tested on a made-up scan whose frames keep their markers
       (`test/mend.test.js`): a frame stored 8 mm off, left out by the
       surface, is placed back within a few hundredths by its markers.
+    - Fused and compared, 6 December: four projects fused at 0.3 mm as
+      Revo Scan placed them, mended by the surface's steps alone, and
+      mended by every step. Each was read by its scatter (cells three
+      frames or more saw) and point to plane against Revo Scan's own
+      fused cloud, whole and where the frames moved by their markers land.
+      The markers' steps never made a figure worse. Where they moved
+      frames, the cloud came nearer Revo Scan's (95%: 2e8df7b4 0.510 to
+      0.435 mm, e1f6f02a 0.308 to 0.281, 3c369296 0.670 to 0.655;
+      28772269, two frames, alike). 2e8df7b4 gained most: whole scan 95%
+      0.544 as placed, 0.493 by the surface, 0.451 with the markers, and
+      92,000 fewer points from the same frames (moved frames falling on
+      surface the others drew). Scatter barely moves (0.048 to 0.047 mm
+      at most), as a few dozen frames among thousands would. Most of the
+      mending's gain is still the surface's frames left out. Revo Scan's
+      fused cloud is its own cleaned fusion, a reference, not the truth.
 
 ### Phase 3 · Driving the scanner
 

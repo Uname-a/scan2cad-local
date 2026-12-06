@@ -1439,6 +1439,26 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
     to do: the bench scans Revo Scan gets wrong on purpose (phase 2's list),
     to see the check finds what is known to be wrong. Depth frames (full
     field) are checked the same way but not yet tried on a real scan.
+  - **Placed by their markers too, 6 December** (8fa0c45). Where the frames
+    kept their markers, the check also tracks every frame by them (Y59 to
+    Y64: the map solved at the end, each frame's dots paired again) and
+    brings those places into Revo Scan's world by one rigid move.
+    - A frame the surface would leave out is placed by its markers when
+      its points then lie on the others' surface.
+    - So is one that lies on them already, but clearly nearer by its
+      markers' place: 1.5 times nearer, more than 0.06 mm off by Revo
+      Scan's, from a place 0.5 mm apart. This is the bench's surface judge
+      at work in the app.
+    - The check says how many frames the markers placed and how far from
+      Revo Scan's places, in the window and the log (Y22's reading).
+    - On real projects: 2e8df7b4 51 frames placed by their markers and 7
+      fewer left out; e1f6f02a 13 and 3; 28772269 2 and 2; 3c369296 8. A
+      scan of 6 December: 8,981 of 8,991 frames placed by their markers, a
+      median of 0.018 mm from Revo Scan's, nothing to move.
+    - The check takes about 1.6 times as long (5,619 frames: 19 to 30 s).
+    - Tested on a made-up scan whose frames keep their markers
+      (`test/mend.test.js`): a frame stored 8 mm off, left out by the
+      surface, is placed back within a few hundredths by its markers.
 
 ### Phase 3 · Driving the scanner
 

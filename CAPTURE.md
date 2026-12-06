@@ -1801,7 +1801,7 @@ Built in this order, straight after Y30, before any other scanning mode.
       frames seeing three known and three new. Off by default: it placed
       2,154 more frames, a tenth more than 1 mm from Revo Scan's (mostly
       theirs by the laser points, five more ours on clean), against 0.2%
-      of the rest (08e0d98).
+      of the rest (08e0d98). Left off (user, 5 December).
   - *Open.*
     - 0dc4fe29 and 3aed2317 with half their frames dropped place none
       (four or five dots, gaps of 60 mm). Markers alone cannot place
@@ -1817,7 +1817,6 @@ Built in this order, straight after Y30, before any other scanning mode.
       here; the ball bars (Y90) or the laser surface (Y69) can.
     - The 13 frames ours; 28 look-alike frames picked up from the map
       alone (resume), most on f5b05836.
-    - Whether three dots may hold (thinHold above): the user's call.
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in
   one frame, with nothing known beforehand. Used at the start of every

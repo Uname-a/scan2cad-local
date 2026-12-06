@@ -1802,6 +1802,14 @@ Built in this order, straight after Y30, before any other scanning mode.
       2,154 more frames, a tenth more than 1 mm from Revo Scan's (mostly
       theirs by the laser points, five more ours on clean), against 0.2%
       of the rest (08e0d98). Left off (user, 5 December).
+    - f5b05836, picked up from Revo Scan's map, moves 8 to 58 mm between
+      frames, too far to hold, so each is found from nothing; 24 frames
+      saw four dots laid out as four others 351 mm away and were refused.
+      A look-alike is now tried again among places within reach of where
+      the scanner was placed in the last three frames, and the one there
+      taken when no other there fits as well. Look-alikes on the bench
+      went from 29 to 3, 26 frames more placed. Revo Scan's own places at
+      the end of that scan jump to the look-alike layout (37b420b).
   - *Open.*
     - 0dc4fe29 and 3aed2317 with half their frames dropped place none
       (four or five dots, gaps of 60 mm). Markers alone cannot place
@@ -1815,8 +1823,7 @@ Built in this order, straight after Y30, before any other scanning mode.
       four dots within 0.07 mm; clean tracking at that frame is 0.2 to
       0.55 mm off the same dots. Markers alone cannot settle half a degree
       here; the ball bars (Y90) or the laser surface (Y69) can.
-    - The 13 frames ours; 28 look-alike frames picked up from the map
-      alone (resume), most on f5b05836.
+    - The 13 frames ours.
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in
   one frame, with nothing known beforehand. Used at the start of every

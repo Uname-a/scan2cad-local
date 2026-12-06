@@ -1778,6 +1778,17 @@ Built in this order, straight after Y30, before any other scanning mode.
       times without straying may now help, beside at least two of the
       map's. A place found from nothing still uses the map's alone.
       0dc4fe29 is back to 796, and no scan places fewer frames.
+    - Dots met again 0.8 to 1.3 mm off joined the map a second time
+      beside their old places (three such twins on 3c369296). They were
+      not drift: Revo Scan's places split the same dots, 0.73 to 0.87 mm,
+      while the frames' other dots agree with the old map. The dots moved,
+      by less than the 1.5 mm at which one is named knocked. When a new dot
+      joins with an old one within 2.5 mm that no frame saw beside it, the
+      old one now leaves the map and is named moved, with how far; a dot
+      that keeps moving is one event that follows it (ae205ff5: 47 dots on
+      something sliding, up to 20 mm). Making the two one and solving the
+      map was tried first and left them 1.3 mm apart. Places are unchanged
+      on the 58 scans (a1ed433).
   - *Open.*
     - 0dc4fe29 and 3aed2317 with half their frames dropped place none
       (four or five dots, gaps of 60 mm). Markers alone cannot place
@@ -1791,11 +1802,6 @@ Built in this order, straight after Y30, before any other scanning mode.
       four dots within 0.07 mm; clean tracking at that frame is 0.2 to
       0.55 mm off the same dots. Markers alone cannot settle half a degree
       here; the ball bars (Y90) or the laser surface (Y69) can.
-    - Old dots met again more than 0.6 mm off are made twice (three twins
-      on 3c369296, 0.8 to 1.3 mm apart) or one named moved, so the solve
-      cannot close the loop. Linking three or more returning dots that
-      agree among themselves was tried and never fired here (at most three
-      returned in one frame, once).
     - Six look-alike frames on adf9b15e, and the 13 frames ours.
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in

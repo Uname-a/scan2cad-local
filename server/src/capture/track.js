@@ -37,6 +37,18 @@ const SEEN_TRIANGLE_DOTS = 12 // of a frame's dots, the best this many make tria
 // beside the true place's seven at 0.01 to 0.15, and six frames were refused.
 const RIVAL_FIT = 2.5
 const RIVAL_FLOOR = 0.12
+// Three of the map's dots hold a place frame to frame, beside dots the map does not have yet, when they fit within
+// THIN_FIT mm, make a triangle no thinner than THIN_HEIGHT mm, are at least half the frame's dots, leave none of the
+// others near a map dot (a wrong place does), lie within the gate of where the motion says, the last place is no more
+// than THIN_MISSED frames old, and no more than THIN_RUN frames in a row are held so (by then the new dots help). Four
+// were needed, and new dots are learnt only from placed frames: adf9b15e, seeing three known dots and three new ones,
+// was lost for 49 frames. Without the half and the gate, three dots of a regular layout held 51dd5836 one row over,
+// 21.9 mm off, with fourteen dots in view. Off unless asked for (thinHold): on the 58 scans it placed 2,154 more frames,
+// a tenth of them more than 1 mm from Revo Scan's (most of those Revo Scan's error by the laser points, five more ours).
+const THIN_FIT = 0.1
+const THIN_HEIGHT = 3
+const THIN_MISSED = 3
+const THIN_RUN = 3
 const AGREE = 4 // dots that must agree with a place held from the last
 const FIND_AGREE = 5 // and with a place found from nothing, far from the last (three dots fit somewhere by chance)
 const CONFIRM = 2 // sightings before a new dot joins the map
@@ -335,6 +347,13 @@ export function createMarkerMap(known = []) {
   }
 }
 
+// The least height of a triangle (twice its area over its longest side), mm.
+function height([a, b, c]) {
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+  const area2 = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+  return area2 / Math.max(dist(a, b), dist(b, c), dist(a, c), 1e-9)
+}
+
 function sides(ps) {
   return [dist(ps[0], ps[1]), dist(ps[1], ps[2]), dist(ps[0], ps[2])].sort((a, b) => a - b)
 }
@@ -462,9 +481,10 @@ export function findAnywhere(map, seen, { agree = FIND_AGREE } = {}) {
  * options: map (known dots, [[x, y, z]] or markers, e.g. a global marker map: the scan is then placed on it from
  * the first frame), start (the first frame's pose when there is no map), agree (4), gate (mm a dot may be from
  * where the motion says, 3), widen (mm more per missed frame, 2), solveEvery (placed frames between solves of the
- * map while scanning, Y64; none by default: solve() when wanted).
+ * map while scanning, Y64; none by default: solve() when wanted), thinHold (three of the map's dots may hold a place frame
+ * to frame, THIN_FIT above; off by default).
  */
-export function createTracker({ map: known = null, start = null, agree = AGREE, findAgree = FIND_AGREE, gate = 3, widen = 2, solveEvery = 0 } = {}) {
+export function createTracker({ map: known = null, start = null, agree = AGREE, findAgree = FIND_AGREE, gate = 3, widen = 2, solveEvery = 0, thinHold = false } = {}) {
   const map = createMarkerMap(known ?? [])
   const fixed = !!known?.length
   const knownDots = new Set(map.dots) // a global marker map: held where it is when the map is solved
@@ -475,6 +495,7 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
   let last = null // { pose, time }
   let before = null // the one before last, for the motion
   let started = fixed
+  let thinRun = 0 // frames in a row held by three dots (THIN_RUN above)
 
   const predict = (time) => {
     if (!last) return null
@@ -632,7 +653,10 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
           // are refused.
           const step = tight.pairs.length ? placeGap(guess, tight.pose, seen.map((x) => x.p)) : Infinity
           const known = tight.pairs.filter(([, d]) => d.confirmed).length
-          if (tight.pairs.length >= agree && known >= 2 && step <= HELD_STEP * g && fitRms(tight.pose, seen, tight.pairs) <= fitLimit(tight.pairs.length)) {
+          const enough = tight.pairs.length >= agree && known >= 2
+          const thin = thinHold && !enough && !newToo && tight.pairs.length === 3 && known === 3 && 2 * 3 >= seen.length && thinRun < THIN_RUN && missed <= THIN_MISSED && step <= g && fitRms(tight.pose, seen, tight.pairs) <= THIN_FIT && height(tight.pairs.map(([i]) => seen[i].p)) >= THIN_HEIGHT && nearMisses(map, tight.pose, seen, tight.pairs) === 0
+          if ((enough || thin) && step <= HELD_STEP * g && fitRms(tight.pose, seen, tight.pairs) <= fitLimit(tight.pairs.length)) {
+            thinRun = thin ? thinRun + 1 : 0
             before = last
             last = { pose: tight.pose, time }
             learn(tight.pose, seen, tight.pairs, keep(tight.pose, tight.pairs, seen, time, extra), time)

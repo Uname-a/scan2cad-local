@@ -8,9 +8,10 @@
 // Revo Scan's, the frame's laser points say whose is wrong (Revo Scan misplaces frames too: Y71), except inside a block
 // of such frames, where they cannot: there the seam where two blocks meet is measured instead, for a pause.
 //
-//   node scripts/tracking-bench.mjs [prefix ...] [--spoils clean,hand,...] [--max 3000] [--seed 7] [--solve]
+//   node scripts/tracking-bench.mjs [prefix ...] [--spoils clean,hand,...] [--max 3000] [--seed 7] [--solve] [--thin]
 //
 // --solve: the map also solved at the end (Y64), and the solved places' figures given beside the tracked ones.
+// --thin: three of the map's dots may hold a place frame to frame (track.js, thinHold).
 //
 // With no prefix, every project in Revo Scan's folder whose frames carry markers.
 
@@ -33,9 +34,13 @@ const opt = (name, dflt) => {
 const spoils = opt('spoils', Object.keys(SPOILS).join(',')).split(',')
 const max = Number(opt('max', '3000'))
 const seed = Number(opt('seed', '7'))
-const solveAt = args.indexOf('--solve')
-const solve = solveAt >= 0
-if (solve) args.splice(solveAt, 1)
+const flag = (name) => {
+  const i = args.indexOf(`--${name}`)
+  if (i >= 0) args.splice(i, 1)
+  return i >= 0
+}
+const solve = flag('solve')
+const thinHold = flag('thin')
 const root = defaultProjectsFolder()
 const names = fs.readdirSync(root).filter((n) => !args.length || args.some((a) => n.startsWith(a)))
 
@@ -212,7 +217,7 @@ function benchOne(name, scan, globalMap, reader) {
   for (const spoil of spoils) {
     const t0 = performance.now()
     const map = spoil === 'resume' && globalMap.length >= 4 ? globalMap : null
-    const b = runBench(scan, spoil, { seed, map, solve })
+    const b = runBench(scan, spoil, { seed, map, solve, options: { thinHold } })
     const ms = (performance.now() - t0) / b.frames
     const verdicts = { ours: 0, revo: 0, unsure: 0, block: 0 }
     for (const w of b.wrongFrames) verdicts[judge(w)]++

@@ -87,10 +87,10 @@ test('dots shifted a millimetre are named moved, by how far, once they join agai
   assert.ok(live.every((d) => live.every((e) => e === d || Math.hypot(e.p[0] - d.p[0], e.p[1] - d.p[1], e.p[2] - d.p[2]) > 2.5)))
 })
 
-test('three of the map\'s dots beside new ones hold the place frame to frame, only while they fit tightly', () => {
+test('three of the map\'s dots beside new ones hold the place frame to frame when asked, only while they fit tightly', () => {
   // As on a real scan (adf9b15e: three known dots and three new ones, lost for 49 frames while four were needed).
-  const run = (spoilKnown) => {
-    const t = createTracker({ start: SCAN[0].truth })
+  const run = (spoilKnown, thinHold = true) => {
+    const t = createTracker({ start: SCAN[0].truth, thinHold })
     for (const f of SCAN.slice(0, 100)) t.step(f.markers, f.time)
     const f = SCAN[100]
     const back = invert(f.truth)
@@ -110,6 +110,8 @@ test('three of the map\'s dots beside new ones hold the place frame to frame, on
   assert.ok(placeGap(good.s.pose, good.f.truth, good.known.map((m) => m.position)) < 0.1)
   // One of the three 0.4 mm off: within the usual 0.6, but not tight enough for three alone.
   assert.equal(run(true).s.pose, null)
+  // Not asked: four are needed.
+  assert.equal(run(false, false).s.pose, null)
 })
 
 test('dots on something else in view, drifting slowly, never join the map nor lead a place astray', () => {

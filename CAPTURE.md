@@ -1810,6 +1810,19 @@ Built in this order, straight after Y30, before any other scanning mode.
       taken when no other there fits as well. Look-alikes on the bench
       went from 29 to 3, 26 frames more placed. Revo Scan's own places at
       the end of that scan jump to the look-alike layout (37b420b).
+    - Of the 13 clean frames the laser points called ours, a few-dot fit
+      with one map dot a third of a millimetre off made three. 2e8df7b4
+      held two frames on seven and eight dots, one 0.37 to 0.46 off, 0.8
+      to 1.8 mm from where the others and our own neighbours' laser points
+      put them; on 0d749793 the true place, five dots with one 0.35 off,
+      failed the fit limit and four dots fitting by chance 2.2 mm away were
+      taken. A loose fit is now tried without each dot left 0.25 mm off,
+      and the dot left out when the rest fit within 0.1 mm. Not when the
+      place then moves further from where the motion says: twice the dot
+      out was the furthest from the camera and the near ones tilted (on
+      2e8df7b4 it was the far one, and the motion told them apart). Clean
+      frames ours wrong 13 to 10, 89 more placed; 93 to 79 over all
+      spoils (7f7c2d0). Bench --detail prints each wrong frame (71f02af).
   - *Open.*
     - 0dc4fe29 and 3aed2317 with half their frames dropped place none
       (four or five dots, gaps of 60 mm). Markers alone cannot place
@@ -1823,7 +1836,15 @@ Built in this order, straight after Y30, before any other scanning mode.
       four dots within 0.07 mm; clean tracking at that frame is 0.2 to
       0.55 mm off the same dots. Markers alone cannot settle half a degree
       here; the ball bars (Y90) or the laser surface (Y69) can.
-    - The 13 frames ours.
+    - The 10 clean frames still ours, read against our own neighbours'
+      laser points. Map dots off under the frame, as Revo Scan's place
+      fitted to our map comes back to ours: 28772269 frame 5 (the map five
+      frames old), 2e8df7b4 frames 110 and 2305; 3c369296's four are its
+      early drift. The map solve may help these. Not ours by our own
+      neighbours: 2e8df7b4 frame 2049 (0.118 mm against 0.113), 476be7da
+      422 and adf9b15e 1572 (neither place fits: 0.28 against 0.32, 0.24
+      against 0.15). New with the fix: 12a751e2 frame 1650, lost before,
+      found 1.3 mm off on four of six dots (hand and resume only).
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in
   one frame, with nothing known beforehand. Used at the start of every

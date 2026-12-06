@@ -943,6 +943,13 @@ looked up.
   share one picture type, so one recording can hold all three, switched
   with the scanner's + button while it runs, as a real scan does. Kept in the ignored
   `testdata/capture/`, never committed.
+  - *Begun 6 December, then set aside at your word:* one recording, the
+    board flat at about 30 cm in cross, with no markers round it and no
+    Revo Scan scan of it beside it (4 s, 430 frames written whole; 107 a
+    second made, about 89 received, as on 3 December). Left: Revo Scan's
+    scan of each scene in marker mode (laser lines track by markers, so
+    five or more stickers on the table round the board), parallel, single,
+    full-field, the board tilted, a part on markers, and Y113.
 - **Y113 · Revo Scan's own calibration watched · Engineer · S · P1 · needs
   your hands.** You run Revo Scan's accuracy check on the board, and later
   a full calibration if you choose, while the cable is recorded with USBPcap

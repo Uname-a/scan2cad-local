@@ -365,6 +365,8 @@
   "Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin": "Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin",
   "Click a piece or a point of it; Shift adds. Drag a point or a piece to move it, the empty sheet to move the view.": "Click a piece or a point of it; Shift adds. Drag a point or a piece to move it, the empty sheet to move the view.",
   "Click a piece to select all of it (P)": "Click a piece to select all of it (P)",
+  "Tidy by hand": "Tidy by hand",
+  "Drag a line across the view: everything on its smaller side is selected, front and back (K). Invert takes the other side.": "Drag a line across the view: everything on its smaller side is selected, front and back (K). Invert takes the other side.",
   "Item": "Item",
   "Click an item to select all of it, without the table or noise joined to it (I)": "Click an item to select all of it, without the table or noise joined to it (I)",
   "Keep the {n} selected and delete the other {m}": "Keep the {n} selected and delete the other {m}",

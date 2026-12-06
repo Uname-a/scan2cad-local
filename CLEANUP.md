@@ -112,7 +112,7 @@ what the review of 2 December found.
 | K62 Every format out | to do, P2 |  |
 | K63 Texture | to do, P2 | kept through the steps; made from colour pictures; brightness |
 | K64 The item selected whole | built | Revo: the part whole on 39 of 46; a table strip or flare cut on 4; a part's face cut on 2 |
-| K65 The selection tools in Simple, and along a line | to do, P1 |  |
+| K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
 | K66 The cutting plane from three markers | to do, P2 |  |
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
 | K68 Plane, line, point; and exact moves | to do, P1 |  |
@@ -953,6 +953,17 @@ is built yet.
   Simple as "Tidy by hand", on any scan and after the one click; today they
   are Engineer's. A selection along a drawn line added (Creality, Shining).
   The lasso kept quick on a cloud of 20 million points.
+  **Built (6 December).** Simple's tools under "Tidy by hand": Turn,
+  Rectangle, Lasso, Line, Piece, Item, then Delete, Keep only, Invert and
+  Clear (Undo and Redo were there already). The tool "Line" (K): a line
+  dragged across the view, and everything on its smaller side (of the
+  points shown) selected, front and back; Invert takes the other side. It
+  is sent as a polygon on screen running far past the view, so it is a
+  selection like the others. A polygon's inside is now looked up in a grid
+  of 512 × 512 over its box, the exact test only near its edges: on 5
+  million points a 200-corner lasso through everything went from 9.2 s to
+  0.6 s with the same points (so about 2.4 s at 20 million), seen-only 0.3
+  to 0.2 s, a line 0.14 s. Polygon and Brush stay Engineer's.
 - **K66 · The cutting plane from three markers · Engineer · S · P2.** Beside
   fitted and three points; and read from a P3 file where it holds one.
 - **K67 · A bench of each maker's scans · Both · M · P1.** As K46 for Revo

@@ -300,10 +300,12 @@
         <p id="cl-busy" class="dim">Reading the scans…</p>
         <div id="cl-main" class="clean-main" hidden>
           <div class="clean-bar" role="toolbar" aria-label="Cleanup tools">
-            <div class="clean-group">
+            <div class="clean-group" role="group" aria-label="Tidy by hand">
+              <span class="clean-label small dim">Tidy by hand</span>
               <button type="button" data-cl-tool="orbit" aria-pressed="true" title="Turn the view (V)">Turn</button>
               <button type="button" data-cl-tool="rect" aria-pressed="false" title="Select with a rectangle (M). Shift adds, Ctrl takes away.">Rectangle</button>
               <button type="button" data-cl-tool="lasso" aria-pressed="false" title="Select with a lasso (U). Shift adds, Ctrl takes away.">Lasso</button>
+              <button type="button" data-cl-tool="line" aria-pressed="false" title="Drag a line across the view: everything on its smaller side is selected, front and back (K). Invert takes the other side.">Line</button>
               <button type="button" data-cl-tool="polygon" aria-pressed="false" class="eng" title="Select with a polygon (L): click its corners, double-click or Enter to close.">Polygon</button>
               <button type="button" data-cl-tool="brush" aria-pressed="false" class="eng" title="Paint a selection on the surface (B). Shift adds, Ctrl takes away.">Brush</button>
               <button type="button" data-cl-tool="piece" aria-pressed="false" title="Click a piece to select all of it (P)">Piece</button>

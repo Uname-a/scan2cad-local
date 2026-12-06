@@ -1980,6 +1980,8 @@
   "Checking the scan…": "Controllo della scansione…",
   "Cleaned: {points} points read, {kept} now.": "Pulito: {points} punti letti, ora {kept}.",
   "Click a piece to select all of it (P)": "Fai clic su un pezzo per selezionarlo tutto (P)",
+  "Tidy by hand": "Pulisci a mano",
+  "Drag a line across the view: everything on its smaller side is selected, front and back (K). Invert takes the other side.": "Trascina una linea sulla vista: tutto ciò che sta dal suo lato minore viene selezionato, davanti e dietro (K). Inverti prende l’altro lato.",
   "Item": "Oggetto",
   "Click an item to select all of it, without the table or noise joined to it (I)": "Fai clic su un oggetto per selezionarlo tutto, senza il tavolo o il rumore attaccati (I)",
   "Keep the {n} selected and delete the other {m}": "Tieni i {n} selezionati ed elimina gli altri {m}",

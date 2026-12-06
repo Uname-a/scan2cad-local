@@ -1900,6 +1900,8 @@
   "Checking the scan…": "正在检查扫描…",
   "Cleaned: {points} points read, {kept} now.": "已清理：读入 {points} 个点，现在 {kept} 个。",
   "Click a piece to select all of it (P)": "点击一块以选中整块 (P)",
+  "Tidy by hand": "手动整理",
+  "Drag a line across the view: everything on its smaller side is selected, front and back (K). Invert takes the other side.": "在视图上拖一条线：线较小一侧的一切都会被选中，前后都算 (K)。反选则取另一侧。",
   "Item": "物体",
   "Click an item to select all of it, without the table or noise joined to it (I)": "点击物体以选中其整体，不含与之相连的桌面或噪点 (I)",
   "Keep the {n} selected and delete the other {m}": "保留选中的 {n} 个点，删除其余 {m} 个",

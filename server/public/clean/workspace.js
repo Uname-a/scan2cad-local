@@ -415,6 +415,24 @@ function drawShape(cursor = null) {
   g.strokeStyle = '#ff7a00'
   g.fillStyle = 'rgba(255,122,0,0.12)'
   g.lineWidth = 1.5
+  if (tool === 'line' && drawing.start && cursor) {
+    const [a, b] = [px(drawing.start), px(cursor)]
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (l < 2) return
+    const far = (c.width + c.height) / l
+    g.setLineDash([6, 4])
+    g.beginPath()
+    g.moveTo(a[0] - (b[0] - a[0]) * far, a[1] - (b[1] - a[1]) * far)
+    g.lineTo(b[0] + (b[0] - a[0]) * far, b[1] + (b[1] - a[1]) * far)
+    g.stroke()
+    g.setLineDash([])
+    g.lineWidth = 2.5
+    g.beginPath()
+    g.moveTo(a[0], a[1])
+    g.lineTo(b[0], b[1])
+    g.stroke()
+    return
+  }
   if (tool === 'rect' && drawing.start && cursor) {
     const [a, b] = [px(drawing.start), px(cursor)]
     g.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1])
@@ -431,6 +449,39 @@ function drawShape(cursor = null) {
 }
 
 const howOf = (e) => (e.shiftKey ? 'add' : e.ctrlKey || e.metaKey || e.altKey ? 'remove' : 'replace')
+
+/**
+ * A cut along a line drawn across the view: everything on its smaller side, front and back (the side holding fewer of
+ * the points shown; Invert takes the other). Sent as a polygon on screen running far past the view's edges, so the
+ * selection is a shape like any other.
+ */
+function lineSelection(a, b) {
+  const d = [b[0] - a[0], b[1] - a[1]]
+  const l = Math.hypot(...d)
+  const u = [d[0] / l, d[1] / l]
+  const n = [-u[1], u[0]]
+  const m = new THREE.Matrix4().multiplyMatrices(main.camera.projectionMatrix, main.camera.matrixWorldInverse).elements
+  const P = sample.positions
+  let plus = 0
+  let minus = 0
+  for (let i = 0; i < sample.count; i++) {
+    const x = P[3 * i]
+    const y = P[3 * i + 1]
+    const z = P[3 * i + 2]
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15]
+    if (!(w > 1e-9)) continue
+    const sx = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w - a[0]
+    const sy = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w - a[1]
+    if (sx * n[0] + sy * n[1] > 0) plus++
+    else minus++
+  }
+  const side = plus <= minus ? 1 : -1
+  const L = 1e4
+  const A = [a[0] - u[0] * L, a[1] - u[1] * L]
+  const B = [b[0] + u[0] * L, b[1] + u[1] * L]
+  const pts = [A, B, [B[0] + side * n[0] * L, B[1] + side * n[1] * L], [A[0] + side * n[0] * L, A[1] + side * n[1] * L]]
+  return { ...screenSelection('polygon', pts), through: true, viewport: undefined }
+}
 
 function finishPolygon() {
   const pts = drawing.pts
@@ -622,6 +673,7 @@ function initDrawing() {
     drawShape()
     if (tool === 'rect' && Math.abs(p[0] - start[0]) * c.width > 6 && Math.abs(p[1] - start[1]) * c.height > 6) choose(screenSelection('rect', [start, p]), drawing.how)
     if (tool === 'lasso' && pts.length >= 3) choose(screenSelection('polygon', pts), drawing.how)
+    if (tool === 'line' && Math.hypot((p[0] - start[0]) * c.width, (p[1] - start[1]) * c.height) > 12) choose(lineSelection(start, p), drawing.how)
   })
   c.addEventListener('dblclick', () => tool === 'polygon' && finishPolygon())
 }
@@ -2251,6 +2303,7 @@ function init() {
     else if (k === 'b') setTool('brush')
     else if (k === 'p') setTool('piece')
     else if (k === 'i') setTool('item')
+    else if (k === 'k') setTool('line')
     else if (k === 'c') togglePlane()
     else if (k === 'enter' && tool === 'polygon') finishPolygon()
     else if (k === 'escape') {

@@ -1968,6 +1968,30 @@ Built in this order, straight after Y30, before any other scanning mode.
   too close, stretches with too few, each shown on the part with what to
   do. Each marker coloured by how well it is seen, and at what angle it
   stops being seen.
+  - **Built, 6 December** (`capture/layout.js`, d4b5b5a; in the window,
+    702760e). On a saved scan, "Check its markers" under its row; with
+    a bare layout (a plan, a mat measured once), each dot's view is the
+    dots within 100 mm. What it finds:
+    - *Look-alikes*, by the tracker's own test (`placesFor`,
+      `lookAlike`, split out of `findAnywhere` unchanged), on the view
+      seeing fewest dots around each dot: f5b05836's four dots laid out
+      as four others 351 mm away, the look-alike the bench refused.
+    - *Rows*: a view's dots within 2 mm of a line over 20 mm.
+    - *Too close*: map dots nearer than a marker is wide (6 mm). Never
+      seen together in a frame, they are one marker listed twice:
+      2e8df7b4 has five, 3.9 to 5.9 mm apart.
+    - *Too few*: stretches of 20 frames or more seeing under five dots,
+      with where one more dot goes.
+    - *Each marker*, against the scan's others: how often it was read
+      when due (inside the view, facing the camera, two of its
+      neighbours seen), and how far its sightings scatter. Revo Scan's
+      marker normals point toward the camera; dots are read up to about
+      60° from facing on every project.
+  - Over 50 projects: 6 look-alikes, 4 rows, 35 pairs too close, 253
+    thin stretches; 4.3 s at most (9ba8671d, 244 markers, 8,991 frames).
+  - *Left:* shown on the part (the findings and each marker's grade in
+    3D; for now the window gives each place in mm), and checked while
+    scanning, on the tracker's own map, once route 3 scans.
 - **Y67 · A moved marker, a slipped part · Both · M · P2.** A dot that no
   longer fits the others is taken out of the map and named. Several
   moving together mean the part moved: a new piece starts, and is joined

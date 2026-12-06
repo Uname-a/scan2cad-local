@@ -8,10 +8,11 @@
 // Revo Scan's, the frame's laser points say whose is wrong (Revo Scan misplaces frames too: Y71), except inside a block
 // of such frames, where they cannot: there the seam where two blocks meet is measured instead, for a pause.
 //
-//   node scripts/tracking-bench.mjs [prefix ...] [--spoils clean,hand,...] [--max 3000] [--seed 7] [--solve] [--thin]
+//   node scripts/tracking-bench.mjs [prefix ...] [--spoils clean,hand,...] [--max 3000] [--seed 7] [--solve] [--thin] [--detail]
 //
 // --solve: the map also solved at the end (Y64), and the solved places' figures given beside the tracked ones.
 // --thin: three of the map's dots may hold a place frame to frame (track.js, thinHold).
+// --detail: each frame apart from Revo Scan's on a line: how it was placed, how far off, what the laser points say.
 //
 // With no prefix, every project in Revo Scan's folder whose frames carry markers.
 
@@ -41,6 +42,7 @@ const flag = (name) => {
 }
 const solve = flag('solve')
 const thinHold = flag('thin')
+const detail = flag('detail')
 const root = defaultProjectsFolder()
 const names = fs.readdirSync(root).filter((n) => !args.length || args.some((a) => n.startsWith(a)))
 
@@ -121,6 +123,7 @@ function surfaceJudge(scan, reader) {
     return gaps[gaps.length >> 1]
   }
   const judge = ({ frame, pose, truthJumps, inBlock }) => {
+    judge.gaps = null
     // Revo Scan's place jumping away and back between neighbours ours agrees with: Revo Scan's (trackbench.js).
     if (truthJumps) return 'revo'
     // One of a block apart: the surface here is drawn by Revo Scan's places of the same block, so it always sides with
@@ -129,6 +132,7 @@ function surfaceJudge(scan, reader) {
     // The surface is drawn by Revo Scan's places, so a tie goes to them; a place is called wrong only when its points
     // lie half as far again from the surface as the other's, and more than 0.06 mm (a sharp frame lies 0.02 to 0.04).
     const ours = surfaceGap(frame, pose), theirs = surfaceGap(frame, frame.truth)
+    judge.gaps = [ours, theirs]
     if (ours === null || theirs === null) return 'unsure'
     if (theirs > 1.5 * ours && theirs > 0.06) return 'revo'
     if (ours > 1.5 * theirs && ours > 0.06) return 'ours'
@@ -220,7 +224,12 @@ function benchOne(name, scan, globalMap, reader) {
     const b = runBench(scan, spoil, { seed, map, solve, options: { thinHold } })
     const ms = (performance.now() - t0) / b.frames
     const verdicts = { ours: 0, revo: 0, unsure: 0, block: 0 }
-    for (const w of b.wrongFrames) verdicts[judge(w)]++
+    const lines = []
+    for (const w of b.wrongFrames) {
+      const v = judge(w)
+      verdicts[v]++
+      if (detail) lines.push(`  frame ${w.frame.at ?? '?'}: ${w.state}${w.agree ? ` on ${w.agree}` : ''} of ${w.frame.markers.length} dots, ${fmt(w.off)} mm off (frames either side ${w.around.map(fmt).join(', ')}); laser points ${judge.gaps ? judge.gaps.map(fmt).join(' by ours, ') + " by Revo Scan's" : '-'}: ${v}`)
+    }
     const tot = totals.get(spoil) ?? { scans: 0, frames: 0, placed: 0, wrong: 0, ours: 0, revo: 0, unsure: 0, block: 0, lost: 0, lookAlike: 0, worstP95: 0, movedRight: 0, movedTried: 0, retriedWrong: 0 }
     tot.scans++
     tot.frames += b.frames
@@ -246,6 +255,7 @@ function benchOne(name, scan, globalMap, reader) {
     }
     const solvedSaid = b.solved ? `; solved: off ${fmt(b.solved.error.median)} / ${fmt(b.solved.error.p95)} / worst ${fmt(b.solved.error.worst)} mm, ${b.solved.wrong} apart, sightings ${fmt(b.solved.rms?.before)} → ${fmt(b.solved.rms?.after)} mm, ${(b.solved.ms / 1000).toFixed(1)} s` : ''
     console.log(`${name.slice(0, 8)} ${spoil}${map ? ' (global map)' : ''}: ${b.placed}/${b.frames} placed, ${b.wrong} apart from Revo Scan's${said}, ${b.lost} lost, ${b.lookAlike} look-alike; off ${fmt(b.error.median)} / ${fmt(b.error.p95)} / worst ${fmt(b.error.worst)} mm; back after ${b.backAfter.join(',') || '-'}; moved named ${b.moved}${b.movedRight === null ? '' : b.movedRight ? ' (the one)' : ' (not the one)'}; afterwards ${b.retried.placed}/${b.retried.of} (${b.retried.wrong} apart); ${ms.toFixed(2)} ms a frame${seamSaid}${solvedSaid}`)
+    for (const l of lines) console.log(l)
   }
 }
 console.log('\nAll scans:')

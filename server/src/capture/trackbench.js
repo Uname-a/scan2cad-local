@@ -104,7 +104,7 @@ export const SPOILS = {
  * one rigid move between the scan's world and the truth's is taken out: worldShift, mm, says how large it was), lost,
  * lookAlike, error (median, p95, worst of placed frames, mm), backAfter (frames from the dots' return to a place,
  * per return), moved (events), retried (waiting frames placed afterwards, and how many of those wrong), wrongFrames
- * ({ frame, pose, off, truthJumps, inBlock } for each wrong one, so a caller with the frames' points can ask which
+ * ({ frame, pose, off, truthJumps, inBlock, state, agree, around: the frames before and after it off by } for each wrong one, so a caller with the frames' points can ask which
  * place they bear out), spoiled and poses (the spoiled scan as tracked: its frames and each one's place, world move
  * taken out, or null), back (the frame indices where the dots came back, as the spoil says), and with solve, solved
  * (the map solved at the end, Y64: error, wrong, rms, ms, poses by frame).
@@ -199,7 +199,7 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
       const theirs = placeGap(frames[j].truth, frames[i].truth, pts), ours = placeGap(results[j].pose, r.pose, pts)
       if (!(theirs > 10 && ours * 5 <= theirs)) truthJumps = false
     }
-    wrongFrames.push({ frame: frames[i], pose: compose(world, r.pose), off: off[i], truthJumps, inBlock: inBlock(i) })
+    wrongFrames.push({ frame: frames[i], pose: compose(world, r.pose), off: off[i], truthJumps, inBlock: inBlock(i), state: r.state, agree: r.agree, around: [off[i - 1] ?? null, off[i + 1] ?? null] })
   })
   const wrong = wrongFrames.length
   // The map solved at the end (Y64): every placed frame's solved place held against the truth the same way.

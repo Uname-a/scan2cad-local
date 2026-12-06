@@ -48,6 +48,11 @@ const STEADY = 3 // sightings of a new dot, within NEAR of the first, before it 
 const MOVED_AFTER = 5 // frames in a row off before a dot is named moved
 const MOVED_OFF = 1.5 // mm: a dot's new place is at least this far from its old
 const MOVED_REACH = 6 // mm: or not matched, with an unknown dot this near
+// A dot that moved less than MOVED_OFF (on 3c369296 four dots shifted 0.7 to 1.3 mm during the scan, by Revo Scan's
+// places as by ours) is not matched once it is NEAR off, and joins the map again beside its old place. Once the new one
+// joins, an old dot within TWIN_REACH that no placed frame saw with it is where the dot was: it leaves the map (its
+// sightings so far stay with it) and is named moved, with how far (one event for a dot however often it moves).
+const TWIN_REACH = 2.5
 const JUMP = 60 // mm: a place found within this of the last one held needs only AGREE dots (saved frames are 5 mm apart
 // as a rule, 25 at most for nine in ten, up to 95; a wrong place 148 mm off took four dots on a real scan at 150)
 // and JUMP_MISSED more for each frame missed since, up to JUMP_MOST: frames lost on the way leave the scanner further
@@ -287,7 +292,9 @@ export function createMarkerMap(known = []) {
       if (!d.confirmed && d.seen >= CONFIRM && moved && waited) {
         d.confirmed = true
         rings = null
+        return true
       }
+      return false
     },
     /** Moves a dot to p (the map solved). */
     place(d, p) {
@@ -477,9 +484,10 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
     const matched = new Set(pairs.map(([i]) => i))
     // Where each dot sits in the camera: how far the scanner has moved, as the dot sees it.
     const res = pairs.map(([i, d]) => [i, d, dist(apply(pose, seen[i].p), d.p)])
+    const joined = []
     for (const [i, d, e] of res) {
       d.off = 0
-      if (e <= NEAR) map.seenAgain(d, apply(pose, seen[i].p), seen[i].n ? turn(pose, seen[i].n) : null, seen[i].p, time)
+      if (e <= NEAR && map.seenAgain(d, apply(pose, seen[i].p), seen[i].n ? turn(pose, seen[i].n) : null, seen[i].p, time)) joined.push(d)
     }
     const matchedDots = new Set(pairs.map(([, d]) => d))
     const displaced = new Set()
@@ -489,7 +497,7 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
       const n = seen[i].n ? turn(pose, seen[i].n) : null
       const d = map.nearest(w, NEAR * 1.5, true)
       if (d && !d.confirmed) {
-        map.seenAgain(d, w, n, seen[i].p, time)
+        if (map.seenAgain(d, w, n, seen[i].p, time)) joined.push(d)
         d.seenBy = [rec, seen[i].p]
       } else if (!d) map.add(w, n, false, seen[i].p, time).seenBy = [rec, seen[i].p]
       // A known dot not matched, with an unknown one a few mm from it: perhaps it moved there.
@@ -507,7 +515,24 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
         events.push({ kind: 'moved', dot: d.id, at: d.p.slice() })
       }
     }
+    for (const d of joined) {
+      const old = map.within(d.p, TWIN_REACH).filter((e) => e !== d && !knownDots.has(e) && !seenTogether(d, e)).sort((a, b) => dist(a.p, d.p) - dist(b.p, d.p))[0]
+      if (!old) continue
+      map.retire(old)
+      // A dot that keeps moving (one on something drifting in view: ae205ff5, 160 namings of some 60 dots) is one
+      // event, which follows it.
+      if (old.event) Object.assign(old.event, { to: d.p.slice(), by: dist(old.event.at, d.p) })
+      else events.push((old.event = { kind: 'moved', dot: old.id, at: old.p.slice(), to: d.p.slice(), by: dist(old.p, d.p) }))
+      d.event = old.event
+    }
   }
+
+  // Whether any placed frame agreed with both dots.
+  const seenTogether = (a, b) => placed.some((f) => {
+    let n = 0
+    for (const [, d] of f.obs) if (d === a || d === b) n++
+    return n >= 2
+  })
 
   // A placed frame's sightings kept for solving the map: the dots it agreed with, each where its camera saw it.
   const keep = (pose, pairs, seen, time, extra) => {

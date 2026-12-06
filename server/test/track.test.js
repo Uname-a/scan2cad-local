@@ -57,6 +57,36 @@ test('a dot knocked 5 mm is named, and no place follows it', () => {
   assert.equal(b.placed, b.frames)
 })
 
+test('dots shifted a millimetre are named moved, by how far, once they join again; no place follows them', () => {
+  // As on a real scan (3c369296: four dots 0.7 to 1.3 mm off later on, by Revo Scan's places as by ours): too little
+  // to be called knocked, too much to be matched; they joined the map again beside their old places, as twins.
+  const half = 300
+  const shifted = [10, 40, 70].map((k) => DOTS[k])
+  const scan = SCAN.map((f, i) => {
+    if (i < half) return f
+    const back = invert(f.truth)
+    return {
+      ...f,
+      markers: f.markers.map((m) => {
+        const w = apply(f.truth, m.position)
+        return shifted.some((d) => Math.hypot(d[0] - w[0], d[1] - w[1], d[2] - w[2]) < 0.5) ? { ...m, position: apply(back, [w[0] + 1, w[1], w[2]]) } : m
+      }),
+    }
+  })
+  const t = createTracker({ start: scan[0].truth })
+  const placed = scan.map((f, i) => t.step(f.markers, f.time, i))
+  assert.ok(placed.every((r, i) => r.pose && placeGap(r.pose, scan[i].truth, scan[i].markers.map((m) => m.position)) < 0.3))
+  const moved = t.events.filter((e) => e.kind === 'moved')
+  assert.ok(moved.length >= 1 && moved.length <= shifted.length, `${moved.length} named`)
+  for (const e of moved) {
+    assert.ok(shifted.some((d) => Math.hypot(d[0] - e.at[0], d[1] - e.at[1], d[2] - e.at[2]) < 0.3), `named at ${e.at}`)
+    assert.ok(Math.abs(e.by - 1) < 0.3, `by ${e.by}`)
+  }
+  // No dot is in the map twice.
+  const live = t.map.dots.filter((d) => d.confirmed && !d.moved)
+  assert.ok(live.every((d) => live.every((e) => e === d || Math.hypot(e.p[0] - d.p[0], e.p[1] - d.p[1], e.p[2] - d.p[2]) > 2.5)))
+})
+
 test('dots on something else in view, drifting slowly, never join the map nor lead a place astray', () => {
   // Ten more dots, among the part's, sliding 0.4 mm a frame (as on real scans: a second body, 0.2 to 0.5 mm a frame).
   const r2 = seeded(9)

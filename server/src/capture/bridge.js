@@ -47,7 +47,8 @@
 //                                                  { fuse: { spacing }, ... }: fused again from its frames (Y19);
 //                                                  fuse.mend: [step ids], by the project's last check (Y71)
 //   POST /api/scanners/<brand>/check              { project } → its frames checked: { project, frames, spreadMm, offLimitMm,
-//                                                  steps: [{ id, kind, count, first, last, why, say }] }
+//                                                  markers: { placed, of, apartMm } | null (placed by their markers too),
+//                                                  steps: [{ id, kind, by?, count, first, last, why, say }] }
 //   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
 //   POST /api/scanners/<brand>/live               { mode?: one of the brand's camera modes, else the likely one } →
@@ -333,7 +334,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     frames: r.frames,
     spreadMm: r.spreadMm,
     offLimitMm: r.offLimitMm,
-    steps: r.steps.map((s) => ({ id: s.id, kind: s.kind, count: s.frames.length, first: s.frames[0], last: s.frames.at(-1), why: s.why, say: s.say })),
+    markers: r.markers ?? null,
+    steps: r.steps.map((s) => ({ id: s.id, kind: s.kind, ...(s.by ? { by: s.by } : {}), count: s.frames.length, first: s.frames[0], last: s.frames.at(-1), why: s.why, say: s.say })),
   })
 
   /**
@@ -370,7 +372,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       })
       const left = r.steps.filter((s) => s.kind === 'leave-out').reduce((n, s) => n + s.frames.length, 0)
       const placed = r.steps.filter((s) => s.kind === 'place-again').reduce((n, s) => n + s.frames.length, 0)
-      log(`${brand.software}: ${project.name}: ${r.frames} frames checked, spread ${r.spreadMm} mm; ${r.steps.length ? `${r.steps.length} steps proposed, ${left} frames to leave out, ${placed} to place again` : 'every frame lies on the others'}`)
+      log(`${brand.software}: ${project.name}: ${r.frames} frames checked, spread ${r.spreadMm} mm; ${r.steps.length ? `${r.steps.length} steps proposed, ${left} frames to leave out, ${placed} to place again` : 'every frame lies on the others'}${r.markers ? `; by their markers ${r.markers.placed} of ${r.markers.of} frames placed, ${r.markers.apartMm} mm from ${brand.software}'s places` : ''}`)
       checks.set(key, { stamp, result: r })
       return checkView(project, r)
     } catch (err) {

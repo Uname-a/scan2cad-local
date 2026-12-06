@@ -125,7 +125,8 @@ export function globalBlob(list) {
 
 /**
  * A Revo Scan 6 project folder: <name>.revox, param/Pl.bin and cache/frames.dataset, its frames from `frames`
- * ([{ pose, blob }]) in a table of `kind`. Options let a test break it.
+ * ([{ pose, blob, markers? }], markers [{ position, normal, quality, radius }] in its camera) in a table of `kind`.
+ * Options let a test break it.
  */
 export function makeProject({ kind = 'depth', frames, version = 2, header = 'RPAlgo_file_sys\0', markers = true, globals = null, lineType = 16 } = {}) {
   const dir = tempDir('s2c-frames-')
@@ -146,7 +147,8 @@ export function makeProject({ kind = 'depth', frames, version = 2, header = 'RPA
     db.prepare('INSERT INTO Frame_Attr_pose VALUES (?, 1, ?)').run(id, poseBlob(f.pose))
     db.prepare('INSERT INTO table_pose_optimized VALUES (?, 1, ?)').run(id, poseBlob(f.pose))
     if (f.blob) db.prepare(`INSERT INTO ${table} VALUES (?, 1, ?)`).run(id, f.blob)
-    if (markers) db.prepare('INSERT INTO Frame_Attr_marker VALUES (?, 1, ?)').run(id, markerBlob([{ position: [10, 20, 300], normal: [0, 0, -1], quality: 0.7, radius: 3 }]))
+    if (f.markers) db.prepare('INSERT INTO Frame_Attr_marker VALUES (?, 1, ?)').run(id, markerBlob(f.markers))
+    else if (markers) db.prepare('INSERT INTO Frame_Attr_marker VALUES (?, 1, ?)').run(id, markerBlob([{ position: [10, 20, 300], normal: [0, 0, -1], quality: 0.7, radius: 3 }]))
   })
   if (globals) db.prepare('INSERT INTO table_global_markers VALUES (1, 2, ?, ?)').run(globals.length, globalBlob(globals))
   db.close()

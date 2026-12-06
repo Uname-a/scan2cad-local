@@ -192,10 +192,12 @@ function mendBox(s, i) {
   const head = r.steps.length
     ? t('{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:', { n: number(r.frames), mm: number(r.spreadMm) })
     : t('{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.', { n: number(r.frames), mm: number(r.spreadMm) })
+  // Placed by their markers too (Y22): how far the program's places are from those.
+  const byMarkers = r.markers ? `<p class="small">${esc(t("Placed by their markers too: {n} of {of} frames, a median of {mm} mm from where the scanner's program put them.", { n: number(r.markers.placed), of: number(r.markers.of), mm: number(r.markers.apartMm) }))}</p>` : ''
   const steps = r.steps
     .map((x) => `<li><label><input type="checkbox" data-step="${esc(x.id)}" data-i="${i}"${c.off.has(x.id) ? '' : ' checked'}> ${esc(x.say ? t(x.say.key, x.say.vars) : x.why)}</label></li>`)
     .join('')
-  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}</div>`
+  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${byMarkers}${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}</div>`
 }
 
 /** The scans ticked, kept to those still listed; the bar shown from two. */

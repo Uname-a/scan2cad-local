@@ -115,6 +115,40 @@ test('fused with the steps on, the scan lies on the part again; with them off, a
   assert.equal(some.info.frames, 12)
 })
 
+test('with the markers the frames kept: a frame stored 8 mm off, left out by the surface, is placed again by its markers', async () => {
+  // Marker dots on the part, about 11 mm apart; each frame sees them all, in its camera, from its true place.
+  const r = noise(41)
+  const dots = []
+  for (let x = -27; x <= 27; x += 11) for (let y = -27; y <= 27; y += 11) {
+    const px = x + 3 * r()
+    const py = y + 3 * r()
+    dots.push([px, py, SURFACE(px, py)])
+  }
+  const poses = Array.from({ length: 14 }, (_, i) => poseOf(-15 + 2.5 * i, [Math.sin(i) * 4, Math.cos(i) * 3, -2 + 0.3 * i]))
+  const seen = (pose, i) => dots.map((d) => ({ position: apply(inverse(pose), d).map((v) => v + 0.01 * r()), normal: [0, 0, -1], quality: 0.9, radius: 3 }))
+  // Frame 5 stored 8 mm above where it was: its points land on nothing the others saw.
+  const wrong = (pose) => pose.map((v, k) => (k === 11 ? v + 8 : v))
+  const make = (markers) => makeProject({ kind: 'points', lineType: 2, markers: false, frames: poses.map((pose, i) => ({ pose: i === 5 ? wrong(pose) : pose, blob: laserBlob(sees(pose, SURFACE, i + 1)), ...(markers ? { markers: seen(pose, i) } : {}) })) })
+  const workDir = tempDir('s2c-mend-work-')
+  const without = await checkFrames(make(false), { open: openFrames, workDir })
+  assert.equal(without.markers, null)
+  assert.deepEqual(without.steps.map((s) => s.id), ['leave-out:5-5'])
+  const withMarkers = await checkFrames(make(true), { open: openFrames, workDir })
+  assert.equal(withMarkers.markers.placed, 14)
+  assert.ok(withMarkers.markers.apartMm < 0.05, `the good frames placed alike: ${withMarkers.markers.apartMm} mm`)
+  assert.deepEqual(withMarkers.steps.map((s) => [s.id, s.kind, s.by]), [['place-again-by-markers:5-5', 'place-again', 'markers']])
+  assert.match(withMarkers.steps[0].why, /^Frame 5 placed again by its markers: it now lies 0\.0\d+ mm off the other frames' surface\.$/)
+  // Where it belongs.
+  const pts = sees(poses[5], SURFACE, 6)
+  const off = []
+  for (let i = 0; i < pts.length; i += 3) off.push(offSurface(apply(withMarkers.steps[0].poses[5], pts.slice(i, i + 3))))
+  off.sort((a, b) => a - b)
+  assert.ok(off[off.length >> 1] < 0.05, `median ${off[off.length >> 1]} mm off the part`)
+  // Fused with it on, the frame is in.
+  const fused = await fuseFrames(make(true), { open: openFrames, spacing: 0.5, workDir, ...mendingOf(withMarkers.steps) })
+  assert.equal(fused.info.frames, 14)
+})
+
 test('a flat face does not move a frame along itself', () => {
   // The surface only fixes its normal: placed again from where it is, a frame on a plane moves along the normal alone.
   const cells = { near: (x, y, z) => ({ q: [x, y, 300], n: [0, 0, 1] }) }

@@ -16,6 +16,12 @@
 //     point to plane, and left out where it cannot be. Frames of one kind
 //     within GAP of each other are one step: the moment the part was knocked
 //     is one change, said in words (stepSay) the window translates.
+//  4. Where the frames kept their markers, every frame is also placed by them
+//     alone (markerPlaces: the tracker of Y59 to Y64, the map solved and each
+//     frame's dots paired again, brought into the program's world). A frame
+//     the surface cannot take, or one whose points lie clearly closer to the
+//     others' surface by its markers' place than by the program's, is placed
+//     again there: a step of its own kind of words.
 //
 // Nothing is changed by the check: it proposes steps, each of which can be
 // switched off, and fusion (fuse.js) takes the ones switched on (skip, poses).
@@ -23,6 +29,7 @@
 
 import { mark } from '../../public/i18n.js'
 import { Cells, YIELD_EVERY, breathe, cellsToCloud } from './fuse.js'
+import { apply, compose, createTracker, fitPlace, placeGap } from './track.js'
 
 /** The check's cell size, mm: coarse, so that every frame of a surface shares cells with its neighbours. */
 export const CHECK_SPACING = 1
@@ -34,6 +41,12 @@ export const LANDS = 0.2
 export const OFF_TIMES = 4
 /** Frames of one kind no further apart than this, in the scan's order, are one step. */
 export const GAP = 3
+/** Frames with four markers or more needed before the frames are placed by their markers. */
+export const MARKER_FRAMES = 10
+/** A frame's markers' place this far from the program's (mm, over its markers) is looked at; nearer, nothing to say. */
+export const MARKER_APART = 0.5
+/** Placed by its markers, a frame's points must lie this many times nearer the surface than by the program's place. */
+export const MARKER_NEARER = 1.5
 
 const fail = (message, code = 'mend-refused') => Object.assign(new Error(message), { code })
 const median = (a) => {
@@ -193,6 +206,55 @@ export function placeAgain(sample, pose, surface, { rounds = 20, reach = 3 * CHE
   return { pose: m, rounds: r + 1 }
 }
 
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+/**
+ * Every frame placed by its markers alone (CAPTURE.md Y59 to Y64): tracked in order, the map solved at the end with each
+ * frame's dots paired again, and the places brought into the program's world by one rigid move (fitted to the frames'
+ * markers as both place them, frames over 1 mm apart left out of the fit after the first round). frames: [{ pose (the
+ * program's), markers: [{ position, normal?, quality? }] }] in the scan's order; globalMarkers: the scan's global
+ * markers, [[x, y, z]], when it was scanned on them (the frames are then placed on those from the first). Returns
+ * { poses: Map index → pose, placed, of (frames with markers), apartMm (median of every placed frame's distance
+ * from the program's place over its markers) }, or null with fewer than MARKER_FRAMES frames of four markers.
+ */
+export function markerPlaces(frames, globalMarkers = []) {
+  if (frames.filter((f) => f.markers?.length >= 4).length < MARKER_FRAMES) return null
+  const first = frames.find((f) => f.markers?.length)
+  const tracker = createTracker(globalMarkers.length >= 4 ? { map: globalMarkers } : { start: Float64Array.from(first.pose) })
+  let of = 0
+  frames.forEach((f, k) => {
+    if (!f.markers?.length) return
+    of++
+    tracker.step(f.markers, k, k)
+  })
+  const solved = tracker.solve()
+  const ours = new Map(solved.frames.map((f) => [f.extra, f.pose]))
+  if (!ours.size) return null
+  let world = IDENTITY
+  for (let round = 0; round < 3; round++) {
+    const a = []
+    const b = []
+    for (const [k, pose] of ours) {
+      const ms = frames[k].markers.map((m) => m.position)
+      if (round && placeGap(compose(world, pose), frames[k].pose, ms) > 1) continue
+      for (const m of ms) {
+        a.push(apply(pose, m))
+        b.push(apply(frames[k].pose, m))
+      }
+    }
+    if (a.length < 3) break
+    world = fitPlace(a, b) ?? world
+  }
+  const poses = new Map()
+  const apart = []
+  for (const [k, pose] of ours) {
+    const p = Array.from(compose(world, pose))
+    poses.set(k, p)
+    apart.push(placeGap(p, frames[k].pose, frames[k].markers.map((m) => m.position)))
+  }
+  return { poses, placed: poses.size, of, apartMm: round(median(apart), 3) }
+}
+
 /**
  * A project's frames checked (the brand's reader, open, read through a copy in workDir): { frames (how many have
  * points), spacing, spreadMm (the scan's own: the median of the frames' median distance off the surface), steps:
@@ -215,7 +277,7 @@ export async function checkFrames(projectDir, { open, workDir, spacing = CHECK_S
       done++
       if (!f.points.length) continue
       cells.add(f.points, f.weights ?? null, f.pose, kept.length)
-      kept.push({ id: f.id, pose: Array.from(f.pose), sample: sampleOf(f.points, sample) })
+      kept.push({ id: f.id, pose: Array.from(f.pose), sample: sampleOf(f.points, sample), markers: typeof r.markers === 'function' ? r.markers(f.id) : null })
       if (done % 50 === 0) onProgress?.({ done, total: ids.length, stage: 'reading' })
       if (done % YIELD_EVERY === 0) await breathe()
     }
@@ -231,29 +293,43 @@ export async function checkFrames(projectDir, { open, workDir, spacing = CHECK_S
     }
     const spread = median(readings.filter((x) => x.lands >= 0.5 && x.off !== null).map((x) => x.off)) ?? 0
     const offLimit = Math.max(0.1, OFF_TIMES * spread)
-    // 3. What does not belong: left out, or placed again where it can be.
+    // 4 (before 3, which uses it). Every frame placed by its markers, where they were kept.
+    onProgress?.({ done: 0, total: kept.length, stage: 'markers' })
+    await breathe()
+    const byMarkers = markerPlaces(kept, typeof r.globalMarkers === 'function' ? r.globalMarkers() : [])
+    // A place a frame may be put in: most of its points on the others' surface, as near as the scan's own spread.
+    const takes = (after, x) => after && after.lands >= Math.max(0.5, x.lands) && after.off !== null && after.off <= Math.max(2 * spread, 0.05)
+    // 3. What does not belong: left out, or placed again where it can be (on the surface, or by its markers).
     const verdicts = []
     for (const [i, x] of readings.entries()) {
       if (signal?.aborted) throw fail('Cancelled', 'cancelled')
+      const ours = byMarkers?.poses.get(i)
+      const mine = ours && reading(kept[i].sample, ours, surface)
       if (x.lands < LANDS) {
-        verdicts.push({ i, kind: 'leave-out', why: 'nothing', lands: x.lands })
+        if (takes(mine, x)) verdicts.push({ i, kind: 'place-again', by: 'markers', why: 'nothing', off: x.off, after: mine.off, pose: ours })
+        else verdicts.push({ i, kind: 'leave-out', why: 'nothing', lands: x.lands })
         continue
       }
-      if (!(x.off > offLimit)) continue
+      if (!(x.off > offLimit)) {
+        // Lying on the others well enough, but by its markers clearly nearer them, from a place apart.
+        if (takes(mine, x) && x.off > 0.06 && x.off >= MARKER_NEARER * mine.off && placeGap(ours, kept[i].pose, kept[i].markers.map((m) => m.position)) > MARKER_APART) verdicts.push({ i, kind: 'place-again', by: 'markers', why: 'off', off: x.off, after: mine.off, pose: ours })
+        continue
+      }
       await breathe()
       const again = placeAgain(kept[i].sample, kept[i].pose, surface)
       const after = again && reading(kept[i].sample, again.pose, surface)
-      if (after && after.lands >= Math.max(0.5, x.lands) && after.off <= Math.max(2 * spread, 0.05)) verdicts.push({ i, kind: 'place-again', why: 'off', off: x.off, after: after.off, pose: again.pose })
+      if (takes(after, x) && !(takes(mine, x) && mine.off < after.off)) verdicts.push({ i, kind: 'place-again', why: 'off', off: x.off, after: after.off, pose: again.pose })
+      else if (takes(mine, x)) verdicts.push({ i, kind: 'place-again', by: 'markers', why: 'off', off: x.off, after: mine.off, pose: ours })
       else verdicts.push({ i, kind: 'leave-out', why: 'off', off: x.off })
     }
     // Frames of one kind close together (GAP) are one step: a knock spoils a stretch, with good frames among it.
     const steps = []
     for (const v of verdicts) {
       const last = steps.at(-1)
-      if (last && last.kind === v.kind && v.i - last.at <= GAP) {
+      if (last && last.kind === v.kind && last.by === v.by && v.i - last.at <= GAP) {
         last.list.push(v)
         last.at = v.i
-      } else steps.push({ kind: v.kind, at: v.i, list: [v] })
+      } else steps.push({ kind: v.kind, by: v.by, at: v.i, list: [v] })
     }
     return {
       frames: kept.length,
@@ -261,14 +337,17 @@ export async function checkFrames(projectDir, { open, workDir, spacing = CHECK_S
       spreadMm: round(spread),
       offLimitMm: round(offLimit),
       cells: surface.cells,
+      // Placed by their markers (Y22's reading of the program's places): how many, and how far from the program's.
+      markers: byMarkers ? { placed: byMarkers.placed, of: byMarkers.of, apartMm: byMarkers.apartMm } : null,
       steps: steps.map((s) => {
         const frames = s.list.map((v) => kept[v.i].id)
         const offs = s.list.filter((v) => v.why === 'off')
-        const say = stepSay({ kind: s.kind, frames, nothing: s.list.length - offs.length, off: offs.length, offMm: offs.length ? round(s.kind === 'place-again' ? median(offs.map((v) => v.off)) : Math.max(...offs.map((v) => v.off)), 3) : null, afterMm: s.kind === 'place-again' ? round(median(s.list.map((v) => v.after)), 3) : null })
+        const say = stepSay({ kind: s.kind, by: s.by, frames, nothing: s.list.length - offs.length, off: offs.length, offMm: offs.length ? round(s.kind === 'place-again' ? median(offs.map((v) => v.off)) : Math.max(...offs.map((v) => v.off)), 3) : null, afterMm: s.kind === 'place-again' ? round(median(s.list.map((v) => v.after)), 3) : null })
         const why = say.key.replace(/\{(\w+)\}/g, (_, k) => String(say.vars[k]))
         return {
-          id: `${s.kind}:${frames[0]}-${frames.at(-1)}`,
+          id: `${s.kind}${s.by ? `-by-${s.by}` : ''}:${frames[0]}-${frames.at(-1)}`,
           kind: s.kind,
+          ...(s.by ? { by: s.by } : {}),
           frames,
           why,
           say,
@@ -283,13 +362,15 @@ export async function checkFrames(projectDir, { open, workDir, spacing = CHECK_S
 }
 
 /**
- * A step in words, as the window and the reports say it: { key (English, marked for translation), vars }. kind, frames
+ * A step in words, as the window and the reports say it: { key (English, marked for translation), vars }. kind, by
+ * ('markers': placed by its markers, not on the surface), frames
  * (ids), nothing and off (how many land on nothing, how many lie off), offMm (placed again: their median; left out: the
  * most), afterMm (placed again: their median after).
  */
-export function stepSay({ kind, frames, nothing, off, offMm, afterMm }) {
+export function stepSay({ kind, by = null, frames, nothing, off, offMm, afterMm }) {
   const vars = { n: frames.length, first: frames[0], last: frames.at(-1), nothing, off, mm: offMm, after: afterMm }
   const one = frames.length === 1
+  if (kind === 'place-again' && by === 'markers') return { key: one ? mark("Frame {first} placed again by its markers: it now lies {after} mm off the other frames' surface.") : mark("{n} frames from {first} to {last} placed again by their markers: they now lie {after} mm off the other frames' surface."), vars }
   if (kind === 'place-again') return { key: one ? mark("Frame {first} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.") : mark("{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm."), vars }
   if (one) return { key: nothing ? mark('Frame {first} left out: it lands on nothing the other frames saw.') : mark("Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it."), vars }
   if (!off) return { key: mark('{n} frames from {first} to {last} left out: they land on nothing the other frames saw.'), vars }

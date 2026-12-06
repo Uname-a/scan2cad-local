@@ -267,7 +267,7 @@ function readRevox(projectDir) {
  *   const r = await openFrames(project, { workDir })
  *   r.info                       // { kind: 'points' | 'depth' | null, count, lineType, scanMode, pointPitch, … }
  *   for (const f of r.frames())  // { id, pose, points (in its camera), weights | pixels, … }, one at a time
- *   r.markers(id); r.globalMarkers(); r.close()
+ *   r.pose(id); r.markers(id); r.globalMarkers(); r.close()
  */
 export async function openFrames(projectDir, { workDir, checkDisk = checkRoom } = {}) {
   if (!workDir) throw new Error('openFrames needs a work folder for its copy.')
@@ -404,6 +404,11 @@ function makeReader(db, projectDir, close) {
       }
     },
     /** The markers a frame saw, in its camera, or [] when it kept none. */
+    /** A frame's place alone, or null: without its points (the marker layout check, CAPTURE.md Y66). */
+    pose(id) {
+      const p = poseOf?.get(id)
+      return p ? decodePose(p.data) : null
+    },
     markers(id) {
       const row = markerOf?.get(id)
       return row ? decodeMarkers(row.data) : []

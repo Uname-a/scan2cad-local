@@ -13,7 +13,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { readMarkerFile } from '../../../cloud/markerfile.js'
+import { readMarkerFile, readMarkers } from '../../../cloud/markerfile.js'
 import { code, inside, scannerKey } from '../../capture.js'
 
 /** The add-on's id, shared by everything of it (settings, captures, routes, the scanner's key). */
@@ -186,6 +186,18 @@ export function globalFrameIn(dir) {
     if (file && stat(file)?.isFile()) return file
   }
   return null
+}
+
+/** A marker file's markers with their normals, [{ p: [x, y, z] (mm), n: [x, y, z] | null }], or null: as markerList. */
+export function markerDots(file) {
+  if (!file) return null
+  try {
+    const st = fs.statSync(file)
+    if (!st.isFile() || st.size > 4 * 1024 * 1024) return null
+    return readMarkers(fs.readFileSync(file)).map((m) => ({ p: m.centre, n: m.normal }))
+  } catch {
+    return null
+  }
 }
 
 /** A marker file's markers, [[x, y, z]] in mm, or null where there is none or it is not one. */

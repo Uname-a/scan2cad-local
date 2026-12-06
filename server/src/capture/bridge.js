@@ -49,6 +49,10 @@
 //   POST /api/scanners/<brand>/check              { project } → its frames checked: { project, frames, spreadMm, offLimitMm,
 //                                                  markers: { placed, of, apartMm } | null (placed by their markers too),
 //                                                  steps: [{ id, kind, by?, count, first, last, why, say }] }
+//   POST /api/scanners/<brand>/layout             { project } → its marker layout checked (Y66): { project, frames, reach,
+//                                                  markers: { count, good, fair, poor, unseen },
+//                                                  findings: [{ kind, dots, at, add?, frames?, fewest?, apartMm?, together?,
+//                                                  rivalAt?, say }] }
 //   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
 //   POST /api/scanners/<brand>/live               { mode?: one of the brand's camera modes, else the likely one } →
@@ -74,6 +78,7 @@ import { chooseCells } from './compute.js'
 import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly } from './fuse.js'
 import { openLive } from './live.js'
 import { checkFrames, mendingOf } from './mend.js'
+import { findingSay, layoutOfFrames } from './layout.js'
 import { piecePairsByMarkers } from './pieces.js'
 import { findProgram, isRunning, openProgram } from './program.js'
 import { ProjectWatch } from './watch.js'
@@ -384,6 +389,55 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     }
   }
 
+  /** Each project's last marker layout check (Y66): `${brand}/${project}` → { stamp, view }, as checks above. */
+  const layouts = new Map()
+
+  /**
+   * A project's marker layout checked (Y66): the markers its scan saw, with what its frames saw of them, read from a
+   * copy in the system's temporary folder, deleted after. Asked again of a project unchanged, the same.
+   */
+  async function checkLayoutOf(brand, body) {
+    if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
+    const project = projectOf(brand, body?.project)
+    if (!project) throw Object.assign(new Error(`That project is no longer in ${brand.software}'s projects.`), { status: 404 })
+    if (!brand.openFrames || !brand.markerDotsOf) throw Object.assign(new Error(`This app cannot read the markers ${brand.software} saves.`), { status: 400 })
+    if (!project.framesBytes) throw Object.assign(new Error(`${project.name} kept no frames to check: ${brand.software} keeps them only while the project's cache is kept.`), { status: 400 })
+    const dots = brand.markerDotsOf(project)
+    if (!dots?.length) throw Object.assign(new Error(`${project.name} has no list of markers: it was not scanned on markers.`), { status: 400 })
+    const key = `${brand.id}/${project.id}`
+    const stamp = stampOf(brand, project)
+    const had = layouts.get(key)
+    if (had?.stamp === stamp) return had.view
+    if (fusing.has(brand.id)) throw Object.assign(new Error(`A scan of ${brand.software}'s is being fused or checked already: wait for it to finish.`), { status: 409 })
+    fusing.add(brand.id)
+    const say = (msg) => broadcast({ type: 'scan-fusing', addon: brand.id, project: project.name, checking: true, ...msg })
+    let workDir = null
+    try {
+      workDir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-layout-'))
+      say({ done: 0, total: null })
+      const r = await layoutOfFrames(project.dir, { open: brand.openFrames, markers: dots, markerSize: brand.markerSize(project) ?? 6, workDir, onProgress: ({ done, total }) => say({ done, total }) })
+      const count = (q) => r.markers.filter((m) => m.quality === q).length
+      const view = {
+        project: project.id,
+        frames: r.frames,
+        reach: r.reach,
+        markers: { count: r.markers.length, good: count('good'), fair: count('fair'), poor: count('poor'), unseen: count(null) },
+        findings: r.findings.map((f) => ({ kind: f.kind, dots: f.dots.length, at: f.at, ...(f.add ? { add: f.add } : {}), ...(f.frames ? { frames: f.frames } : {}), ...(f.fewest !== undefined ? { fewest: f.fewest } : {}), ...(f.apartMm !== undefined ? { apartMm: f.apartMm } : {}), ...(f.together !== undefined ? { together: f.together } : {}), ...(f.rivalAt ? { rivalAt: f.rivalAt } : {}), say: findingSay(f) })),
+      }
+      const kinds = {}
+      for (const f of r.findings) kinds[f.kind] = (kinds[f.kind] ?? 0) + 1
+      log(`${brand.software}: ${project.name}: ${view.markers.count} markers checked over ${r.frames} frames; ${r.findings.length ? Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ') : 'nothing in the layout to change'}; read well ${view.markers.good}, fairly ${view.markers.fair}, poorly ${view.markers.poor}`)
+      layouts.set(key, { stamp, view })
+      return view
+    } catch (err) {
+      throw err.status ? err : Object.assign(new Error(err.code === 'disk-full' ? err.message : `The markers could not be checked: ${err.message}`), { status: err.code === 'disk-full' ? 507 : err.code === 'frames-unreadable' ? 400 : 500 })
+    } finally {
+      if (workDir) fs.rmSync(workDir, { recursive: true, force: true })
+      say({ end: true })
+      fusing.delete(brand.id)
+    }
+  }
+
   /** The steps a take names (fuse.mend), from the project's check as it stands: { skip, poses, left, placed }, or null for none. */
   function mendingFor(brand, project, ids) {
     if (ids == null) return null
@@ -627,6 +681,14 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
       return true
     }
+    if (m[2] === 'layout' && req.method === 'POST') {
+      try {
+        send(res, 200, await checkLayoutOf(brand, await readJson(req)))
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
+      return true
+    }
     if (m[2] === 'check' && req.method === 'POST') {
       try {
         send(res, 200, await checkProject(brand, await readJson(req)))
@@ -708,7 +770,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return true
   }
 
-  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => {
+  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), layout: (id, body) => checkLayoutOf(byId.get(id), body), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => {
     watches.forEach((w) => w.stop())
     links.forEach((l) => l.stop())
     links.clear()

@@ -14,6 +14,7 @@
 //
 // With frames (a finished scan, or the tracker's own frames as it goes) the views are what the frames saw. With
 // none (a layout planned, a mat measured once), each dot's view is the dots within a view's reach of it.
+import { mark } from '../../public/i18n.js'
 import { apply, createMarkerMap, invert, lookAlike, placeGap, placesFor, AGREE, FIND_AGREE, NEAR } from './track.js'
 
 const LOOK_APART = 2 // mm: a place further than this from the true one is another place
@@ -254,3 +255,39 @@ export function checkLayout(markers, { frames = null, markerSize = 6 } = {}) {
 }
 
 const IDENTITY = Float64Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+
+/**
+ * A saved scan's layout checked: its frames read through open (a brand's openFrames: { info: { ids }, pose(id) or
+ * frame(id) → { pose }, markers(id) → [{ position, normal }], close() }) from a copy in workDir, then checkLayout on markers (the
+ * markers its scan saw, in the frames' world). onProgress({ done, total }) while the frames are read. Returns
+ * checkLayout's result with frames, the frames placed.
+ */
+export async function layoutOfFrames(dir, { open, markers, markerSize = 6, workDir, onProgress = () => {} }) {
+  const r = await open(dir, { workDir })
+  const frames = []
+  try {
+    const ids = r.info.ids
+    for (let k = 0; k < ids.length; k++) {
+      const pose = r.pose ? r.pose(ids[k]) : r.frame(ids[k])?.pose
+      if (pose) frames.push({ pose, seen: r.markers(ids[k]) ?? [] })
+      if (k % 500 === 0) onProgress({ done: k, total: ids.length })
+    }
+  } finally {
+    r.close()
+  }
+  return { ...checkLayout(markers, { frames, markerSize }), frames: frames.length }
+}
+
+const xyz = (p) => (p ? p.map((x) => x.toFixed(0)).join(', ') : '')
+
+/** A finding in words, for the window: { key, vars }, the key marked for translation (as mend.js stepSay). */
+export function findingSay(f) {
+  const vars = { n: f.dots.length, at: xyz(f.at), add: xyz(f.add), mm: f.apartMm, other: xyz(f.rivalAt), frames: f.frames, fewest: f.fewest }
+  if (f.kind === 'look-alike') return { key: mark('{n} dots around {at} mm are laid out like others {mm} mm away, around {other}: one more dot near {add} tells them apart.'), vars }
+  if (f.kind === 'row') return { key: mark('{n} dots around {at} mm lie in a row, which leaves the turn about it loose: one more dot off the line, near {add}.'), vars }
+  if (f.kind === 'too-close' && f.together === 0) return { key: mark('Two markers {mm} mm apart around {at} mm, closer than a marker is wide, never seen together: one marker listed twice, or one that moved.'), vars }
+  if (f.kind === 'too-close' && f.together) return { key: mark('Two markers {mm} mm apart around {at} mm, closer than a marker is wide: at a slant they read as one. Take one off.'), vars }
+  if (f.kind === 'too-close') return { key: mark('Two markers {mm} mm apart around {at} mm, closer than a marker is wide.'), vars }
+  if (f.frames) return { key: mark('{frames} frames around {at} mm saw {fewest} dots at the fewest, short of the five a place found from nothing needs: more dots near {add}.'), vars }
+  return { key: mark('Around {at} mm a view holds {fewest} dots, short of the five a place found from nothing needs: more dots near {add}.'), vars }
+}

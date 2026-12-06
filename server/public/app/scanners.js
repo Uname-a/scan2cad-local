@@ -45,6 +45,8 @@ const picked = new Map()
 const keyOf = (s) => `${s.addon}/${s.project.id}/${s.rel}`
 /** Each project's frames checked (Y71): `${addon}/${project}` → { result, off: the step ids unticked }. */
 const checked = new Map()
+/** Each project's marker layout check (Y66), by projectKey: what the bridge said. */
+const laidOut = new Map()
 const projectKey = (s) => `${s.addon}/${s.project.id}`
 /** The STEP picked at a whole press to check against a part (Y41): { addon, file }, until its scan lands. */
 let heldStep = null
@@ -172,9 +174,11 @@ export function renderScans() {
           <button type="button" class="small ghost" data-scan="inspect" data-i="${i}">${esc(t('Inspect it'))}</button>
           ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> mm</label>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out.', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-layout="${i}" title="${esc(t('The markers {software} saw checked with what its frames saw of them: groups laid out alike, dots in a row, dots too close, stretches with too few, and each marker by how well it was read.', { software: s.software }))}">${esc(t('Check its markers'))}</button>` : ''}
           <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one.'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
         ${s.fusable && s.kind === 'cloud' ? mendBox(s, i) : ''}
+        ${s.fusable && s.kind === 'cloud' ? layoutBox(s) : ''}
       </li>`
     })
     .join('')
@@ -198,6 +202,16 @@ function mendBox(s, i) {
     .map((x) => `<li><label><input type="checkbox" data-step="${esc(x.id)}" data-i="${i}"${c.off.has(x.id) ? '' : ' checked'}> ${esc(x.say ? t(x.say.key, x.say.vars) : x.why)}</label></li>`)
     .join('')
   return `<div class="scan-mend"><p class="small">${esc(head)}</p>${byMarkers}${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}</div>`
+}
+
+/** A project's marker layout check under its row (Y66): how its markers were read, and what to change, each where it is. */
+function layoutBox(s) {
+  const r = laidOut.get(projectKey(s))
+  if (!r) return ''
+  const m = r.markers
+  const head = t('{n} markers checked over {frames} frames: {good} read well, {fair} fairly, {poor} poorly, {unseen} too seldom in view to say.', { n: number(m.count), frames: number(r.frames), good: number(m.good), fair: number(m.fair), poor: number(m.poor), unseen: number(m.unseen) })
+  const items = r.findings.map((f) => `<li>${esc(t(f.say.key, f.say.vars))}</li>`).join('')
+  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${items ? `<ul class="scan-steps">${items}</ul>` : `<p class="small">${esc(t('Nothing in the layout to change.'))}</p>`}</div>`
 }
 
 /** The scans ticked, kept to those still listed; the bar shown from two. */
@@ -243,6 +257,21 @@ async function checkFrames(b) {
     // "Fuse again" ticked where there is something to mend: mending is for fusing.
     const fuse = $('#scanners-list').querySelector(`input[data-fuse="${b.dataset.check}"]`)
     if (fuse && result.steps.length) fuse.checked = true
+    renderScans()
+  } catch (err) {
+    fail(err)
+  } finally {
+    b.disabled = false
+  }
+}
+
+/** "Check its markers" (Y66): the project's marker layout checked, and what was found shown under the row. */
+async function checkLayout(b) {
+  const s = scans.slice(0, all ? MANY : FEW)[Number(b.dataset.layout)]
+  if (!s) return
+  b.disabled = true
+  try {
+    laidOut.set(projectKey(s), await api(`/api/scanners/${encodeURIComponent(s.addon)}/layout`, { method: 'POST', body: JSON.stringify({ project: s.project.id }) }))
     renderScans()
   } catch (err) {
     fail(err)
@@ -351,6 +380,8 @@ $('#scanners-pieces').onclick = async (e) => {
 $('#scanners-list').onclick = async (e) => {
   const check = e.target.closest('button[data-check]')
   if (check) return checkFrames(check)
+  const laid = e.target.closest('button[data-layout]')
+  if (laid) return checkLayout(laid)
   const b = e.target.closest('button[data-scan]')
   if (!b) return
   const s = scans.slice(0, all ? MANY : FEW)[Number(b.dataset.i)]

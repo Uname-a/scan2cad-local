@@ -822,6 +822,58 @@ test("a scan fused again from its project's saved frames, at the distance asked,
   assert.deepEqual(snapshot(folder), before)
 })
 
+test("a project's marker layout checked: a marker listed twice named, each marker graded, asked again the same", async () => {
+  const { makeProject, pointsBlob, poseOf, inverse, apply } = await import('./revoproject.js')
+  const folder = tempDir('s2c-revo-layout-')
+  const id = '20261206160000'
+  const dir = path.join(folder, id)
+  // Ten dots on a plate 300 mm in front of the camera, facing it; Revo Scan's list holds the first twice, 3 mm apart.
+  const r2 = (k) => [((k * 37) % 120) - 60, ((k * 53) % 110) - 55, 300]
+  const dots = Array.from({ length: 10 }, (_, k) => r2(k))
+  const frames = Array.from({ length: 24 }, (_, i) => {
+    const pose = poseOf(3 * i, [i, -i / 2, 0])
+    const inv = inverse(pose)
+    return { pose, blob: pointsBlob(pose, 50), markers: dots.map((d) => ({ position: apply(inv, d), normal: [0, 0, -1], quality: 0.9, radius: 3 })) }
+  })
+  fs.cpSync(makeProject({ kind: 'points', frames, lineType: 2 }), dir, { recursive: true })
+  const listed = [...dots, [dots[0][0] + 3, dots[0][1], 300]]
+  const mkf = Buffer.alloc(8 + 104 * listed.length)
+  mkf.writeInt32LE(3, 0)
+  mkf.writeInt32LE(listed.length, 4)
+  listed.forEach((p, i) => [...p, 0, 0, -1].forEach((v, k) => mkf.writeDoubleLE(v, 8 + 104 * i + 8 * k)))
+  fs.writeFileSync(path.join(dir, 'marker_framework.mkf'), mkf)
+  const revox = path.join(dir, '20261203120000.revox')
+  fs.mkdirSync(path.join(dir, 'pointclouds'))
+  fs.writeFileSync(path.join(dir, 'pointclouds', 'f.ply'), ply(5))
+  fs.writeFileSync(revox, JSON.stringify({ ...JSON.parse(fs.readFileSync(revox, 'utf8')), point_clouds: [{ file: 'pointclouds/f.ply', name: 'Fused (0.14mm)', point_count: 5 }] }))
+  const before = snapshot(folder)
+
+  const data = { addons: { revopoint: true }, scanners: { revopoint: { watch: true, folder: '' } }, calibration: { list: [] }, cleaning: {} }
+  const settings = { get: () => data, update: () => {} }
+  const said = []
+  const bridge = makeScannerBridge({ settings, jobs: {}, makeJob: () => null, broadcast: (m) => said.push(m), brands: [revopoint], folders: { revopoint: folder }, intervalMs: 60_000, devices: false })
+  after(() => bridge.stop())
+  bridge.apply()
+  bridge.watches.get('revopoint').look()
+
+  const r = await bridge.layout('revopoint', { project: id })
+  assert.equal(r.frames, 24)
+  assert.equal(r.markers.count, 11)
+  assert.equal(r.markers.good + r.markers.fair + r.markers.poor + r.markers.unseen, 11)
+  const twice = r.findings.find((f) => f.kind === 'too-close')
+  assert.ok(twice, JSON.stringify(r.findings))
+  assert.equal(twice.apartMm, 3)
+  assert.equal(twice.together, 0)
+  assert.match(twice.say.key, /one marker listed twice/)
+  assert.ok(said.some((m) => m.type === 'scan-fusing' && m.checking && m.end), 'the progress ended')
+  // Asked again of the project unchanged: the same, not checked again.
+  const told = said.length
+  assert.deepEqual(await bridge.layout('revopoint', { project: id }), r)
+  assert.equal(said.length, told)
+  await assert.rejects(bridge.layout('revopoint', { project: '../x' }), (e) => e.status === 404)
+  assert.deepEqual(snapshot(folder), before, 'the project only read')
+})
+
 test("a project's frames checked before it is fused again; the steps chosen mend it, and only while it stands as checked", async () => {
   const { makeProject, pointsBlob, poseOf } = await import('./revoproject.js')
   const folder = tempDir('s2c-revo-mend-')

@@ -5,7 +5,8 @@
 // after being spoiled in each of the bench's ways, with Revo Scan's own stored
 // poses as the truth. Reads the projects only (through a copy of the frames);
 // prints figures and the projects' first eight characters, nothing else. Where a place is more than 1 mm from
-// Revo Scan's, the frame's laser points say whose is wrong (Revo Scan misplaces frames too: Y71).
+// Revo Scan's, the frame's laser points say whose is wrong (Revo Scan misplaces frames too: Y71), except inside a block
+// of such frames, where they cannot: there the seam where two blocks meet is measured instead, for a pause.
 //
 //   node scripts/tracking-bench.mjs [prefix ...] [--spoils clean,hand,...] [--max 3000] [--seed 7] [--solve]
 //
@@ -18,7 +19,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { defaultProjectsFolder } from '../server/src/capture/brands/revopoint/project.js'
 import { openFrames } from '../server/src/capture/brands/revopoint/frames.js'
-import { runBench, SPOILS } from '../server/src/capture/trackbench.js'
+import { runBench, SPOILS, quantiles } from '../server/src/capture/trackbench.js'
 import { apply } from '../server/src/capture/track.js'
 
 const args = process.argv.slice(2)
@@ -114,9 +115,12 @@ function surfaceJudge(scan, reader) {
     gaps.sort((x, y) => x - y)
     return gaps[gaps.length >> 1]
   }
-  return ({ frame, pose, truthJumps }) => {
+  const judge = ({ frame, pose, truthJumps, inBlock }) => {
     // Revo Scan's place jumping away and back between neighbours ours agrees with: Revo Scan's (trackbench.js).
     if (truthJumps) return 'revo'
+    // One of a block apart: the surface here is drawn by Revo Scan's places of the same block, so it always sides with
+    // them. Only the seam where two blocks meet can say (seam below).
+    if (inBlock) return 'block'
     // The surface is drawn by Revo Scan's places, so a tie goes to them; a place is called wrong only when its points
     // lie half as far again from the surface as the other's, and more than 0.06 mm (a sharp frame lies 0.02 to 0.04).
     const ours = surfaceGap(frame, pose), theirs = surfaceGap(frame, frame.truth)
@@ -125,6 +129,49 @@ function surfaceJudge(scan, reader) {
     if (ours > 1.5 * theirs && ours > 0.06) return 'ours'
     return 'unsure'
   }
+  // Where the frames after a gap meet the surface the frames before it make, each set of places judged against a
+  // surface drawn by its own: the median over the frames after it of each frame's median point-to-plane distance (mm),
+  // and how many frames met it. Two blocks that hold together where they meet show it here, whoever's world they sit
+  // in.
+  judge.seam = (frames, poses, at) => {
+    const grid = new Map()
+    frames.forEach((f, i) => {
+      if (i >= at || (at - i) % 3 || !poses[i]) return
+      for (const w of pointsOf(f, poses[i], 4000)) {
+        const key = w.map((x) => Math.floor(x)).join(',')
+        let c = grid.get(key)
+        if (!c) grid.set(key, (c = []))
+        c.push(w)
+      }
+    })
+    const medians = []
+    frames.forEach((f, i) => {
+      if (i < at || (i - at) % 10 || !poses[i]) return
+      const gaps = []
+      for (const w of pointsOf(f, poses[i], 1500)) {
+        const c = w.map((x) => Math.floor(x))
+        const nb = []
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) for (const q of grid.get(`${c[0] + a},${c[1] + b},${c[2] + e}`) ?? []) if (Math.hypot(q[0] - w[0], q[1] - w[1], q[2] - w[2]) <= 1) nb.push(q)
+        const g = planeGap(nb, w)
+        if (g !== null) gaps.push(g)
+      }
+      if (gaps.length >= 50) {
+        gaps.sort((x, y) => x - y)
+        medians.push(gaps[gaps.length >> 1])
+      }
+    })
+    medians.sort((x, y) => x - y)
+    return { gap: medians.length ? medians[medians.length >> 1] : NaN, frames: medians.length }
+  }
+  const pointsOf = (f, pose, most) => {
+    const P = reader.frame(f.id)?.points
+    if (!P) return []
+    const out = []
+    const step = 3 * Math.max(1, Math.floor(P.length / 3 / most))
+    for (let k = 0; k < P.length; k += step) out.push(apply(pose, [P[k], P[k + 1], P[k + 2]]))
+    return out
+  }
+  return judge
 }
 
 // The distance from w to the plane through the points nb (their least spread), or null with fewer than eight.
@@ -167,14 +214,14 @@ function benchOne(name, scan, globalMap, reader) {
     const map = spoil === 'resume' && globalMap.length >= 4 ? globalMap : null
     const b = runBench(scan, spoil, { seed, map, solve })
     const ms = (performance.now() - t0) / b.frames
-    const verdicts = { ours: 0, revo: 0, unsure: 0 }
+    const verdicts = { ours: 0, revo: 0, unsure: 0, block: 0 }
     for (const w of b.wrongFrames) verdicts[judge(w)]++
-    const tot = totals.get(spoil) ?? { scans: 0, frames: 0, placed: 0, wrong: 0, ours: 0, revo: 0, unsure: 0, lost: 0, lookAlike: 0, worstP95: 0, movedRight: 0, movedTried: 0, retriedWrong: 0 }
+    const tot = totals.get(spoil) ?? { scans: 0, frames: 0, placed: 0, wrong: 0, ours: 0, revo: 0, unsure: 0, block: 0, lost: 0, lookAlike: 0, worstP95: 0, movedRight: 0, movedTried: 0, retriedWrong: 0 }
     tot.scans++
     tot.frames += b.frames
     tot.placed += b.placed
     tot.wrong += b.wrong
-    for (const k of ['ours', 'revo', 'unsure']) tot[k] += verdicts[k]
+    for (const k of ['ours', 'revo', 'unsure', 'block']) tot[k] += verdicts[k]
     tot.lost += b.lost
     tot.lookAlike += b.lookAlike
     tot.retriedWrong += b.retried.wrong
@@ -184,10 +231,17 @@ function benchOne(name, scan, globalMap, reader) {
       if (b.movedRight) tot.movedRight++
     }
     totals.set(spoil, tot)
-    const said = b.wrong ? ` (by the points: ours wrong ${verdicts.ours}, Revo Scan's ${verdicts.revo}, unsure ${verdicts.unsure})` : ''
+    const said = b.wrong ? ` (by the points: ours wrong ${verdicts.ours}, Revo Scan's ${verdicts.revo}, unsure ${verdicts.unsure}${verdicts.block ? `, in a block ${verdicts.block}` : ''})` : ''
+    // A pause: how well the two sides meet, by our places and by Revo Scan's, each against its own surface.
+    let seamSaid = ''
+    if (spoil === 'pause' && b.back.length === 1) {
+      const ours = judge.seam(b.spoiled, b.poses, b.back[0]), theirs = judge.seam(b.spoiled, b.spoiled.map((f) => f.truth), b.back[0])
+      seamSaid = `; the two sides meet within ${fmt(ours.gap)} mm by ours, ${fmt(theirs.gap)} by Revo Scan's (${ours.frames} frames)`
+      if (Number.isFinite(ours.gap) && Number.isFinite(theirs.gap)) (tot.seams ??= []).push(ours.gap - theirs.gap)
+    }
     const solvedSaid = b.solved ? `; solved: off ${fmt(b.solved.error.median)} / ${fmt(b.solved.error.p95)} / worst ${fmt(b.solved.error.worst)} mm, ${b.solved.wrong} apart, sightings ${fmt(b.solved.rms?.before)} → ${fmt(b.solved.rms?.after)} mm, ${(b.solved.ms / 1000).toFixed(1)} s` : ''
-    console.log(`${name.slice(0, 8)} ${spoil}${map ? ' (global map)' : ''}: ${b.placed}/${b.frames} placed, ${b.wrong} apart from Revo Scan's${said}, ${b.lost} lost, ${b.lookAlike} look-alike; off ${fmt(b.error.median)} / ${fmt(b.error.p95)} / worst ${fmt(b.error.worst)} mm; back after ${b.backAfter.join(',') || '-'}; moved named ${b.moved}${b.movedRight === null ? '' : b.movedRight ? ' (the one)' : ' (not the one)'}; afterwards ${b.retried.placed}/${b.retried.of} (${b.retried.wrong} apart); ${ms.toFixed(2)} ms a frame${solvedSaid}`)
+    console.log(`${name.slice(0, 8)} ${spoil}${map ? ' (global map)' : ''}: ${b.placed}/${b.frames} placed, ${b.wrong} apart from Revo Scan's${said}, ${b.lost} lost, ${b.lookAlike} look-alike; off ${fmt(b.error.median)} / ${fmt(b.error.p95)} / worst ${fmt(b.error.worst)} mm; back after ${b.backAfter.join(',') || '-'}; moved named ${b.moved}${b.movedRight === null ? '' : b.movedRight ? ' (the one)' : ' (not the one)'}; afterwards ${b.retried.placed}/${b.retried.of} (${b.retried.wrong} apart); ${ms.toFixed(2)} ms a frame${seamSaid}${solvedSaid}`)
   }
 }
 console.log('\nAll scans:')
-for (const [spoil, t] of totals) console.log(`${spoil}: ${t.scans} scans, ${t.placed}/${t.frames} placed, ${t.wrong} apart from Revo Scan's (ours wrong ${t.ours}, Revo Scan's ${t.revo}, unsure ${t.unsure}), ${t.lost} lost, ${t.lookAlike} look-alike, worst scan's 95% ${fmt(t.worstP95)} mm${t.movedTried ? `, moved dot named in ${t.movedRight}/${t.movedTried}` : ''}, apart afterwards ${t.retriedWrong}`)
+for (const [spoil, t] of totals) console.log(`${spoil}: ${t.scans} scans, ${t.placed}/${t.frames} placed, ${t.wrong} apart from Revo Scan's (ours wrong ${t.ours}, Revo Scan's ${t.revo}, unsure ${t.unsure}, in a block ${t.block}), ${t.lost} lost, ${t.lookAlike} look-alike, worst scan's 95% ${fmt(t.worstP95)} mm${t.movedTried ? `, moved dot named in ${t.movedRight}/${t.movedTried}` : ''}, apart afterwards ${t.retriedWrong}${t.seams ? `, the sides of the pause meet by ours ${fmt(quantiles(t.seams).median)} mm further apart than by Revo Scan's (median of ${t.seams.length} scans; worst ${fmt(quantiles(t.seams).worst)})` : ''}`)

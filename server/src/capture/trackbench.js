@@ -23,6 +23,14 @@ export function seeded(seed) {
   }
 }
 
+const BLOCK_REACH = 30
+
+/** The median, 95% and worst of some numbers (NaN for none). */
+export function quantiles(xs) {
+  const s = Float64Array.from(xs).sort()
+  const q = (p) => (s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN)
+  return { median: q(0.5), p95: q(0.95), worst: s.length ? s[s.length - 1] : NaN }
+}
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
 /**
@@ -96,8 +104,10 @@ export const SPOILS = {
  * one rigid move between the scan's world and the truth's is taken out: worldShift, mm, says how large it was), lost,
  * lookAlike, error (median, p95, worst of placed frames, mm), backAfter (frames from the dots' return to a place,
  * per return), moved (events), retried (waiting frames placed afterwards, and how many of those wrong), wrongFrames
- * ({ frame, pose, off, truthJumps } for each wrong one, so a caller with the frames' points can ask which place they
- * bear out), and with solve, solved (the map solved at the end, Y64: error, wrong, rms, ms, poses by frame).
+ * ({ frame, pose, off, truthJumps, inBlock } for each wrong one, so a caller with the frames' points can ask which
+ * place they bear out), spoiled and poses (the spoiled scan as tracked: its frames and each one's place, world move
+ * taken out, or null), back (the frame indices where the dots came back, as the spoil says), and with solve, solved
+ * (the map solved at the end, Y64: error, wrong, rms, ms, poses by frame).
  */
 export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, options = {}, solve = false } = {}) {
   const rnd = seeded(seed)
@@ -153,11 +163,6 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     }
     return world
   }
-  const quantiles = (xs) => {
-    const s = Float64Array.from(xs).sort()
-    const q = (p) => (s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN)
-    return { median: q(0.5), p95: q(0.95), worst: s.length ? s[s.length - 1] : NaN }
-  }
   const world = fitWorld(results.map((r) => r.pose))
   const errors = []
   const off = results.map((r, i) => (r.pose ? offBy(world, r.pose, frames[i]) : null))
@@ -168,6 +173,18 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
   const neighbour = (i, dir) => {
     for (let j = i + dir, k = 0; k < 3 && j >= 0 && j < frames.length; j += dir, k++) if (off[j] !== null && off[j] <= wrongAt) return j
     return -1
+  }
+  // A wrong frame among wrong neighbours (four in five of the placed frames within BLOCK_REACH either side): a block
+  // apart, not a frame. Laser points judged against the surface Revo Scan's neighbouring places make cannot say whose
+  // block is off (both blocks hold together inside), only where two blocks meet.
+  const inBlock = (i) => {
+    let n = 0, apart = 0
+    for (let j = Math.max(0, i - BLOCK_REACH); j <= Math.min(frames.length - 1, i + BLOCK_REACH); j++) {
+      if (j === i || off[j] === null) continue
+      n++
+      if (off[j] > wrongAt) apart++
+    }
+    return n > 0 && apart >= 0.8 * n
   }
   const wrongFrames = []
   results.forEach((r, i) => {
@@ -182,7 +199,7 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
       const theirs = placeGap(frames[j].truth, frames[i].truth, pts), ours = placeGap(results[j].pose, r.pose, pts)
       if (!(theirs > 10 && ours * 5 <= theirs)) truthJumps = false
     }
-    wrongFrames.push({ frame: frames[i], pose: compose(world, r.pose), off: off[i], truthJumps })
+    wrongFrames.push({ frame: frames[i], pose: compose(world, r.pose), off: off[i], truthJumps, inBlock: inBlock(i) })
   })
   const wrong = wrongFrames.length
   // The map solved at the end (Y64): every placed frame's solved place held against the truth the same way.
@@ -220,6 +237,9 @@ export function runBench(scan, spoil, { seed = 7, map = null, wrongAt = 1, optio
     mapDots: tracker.map.confirmedCount,
     worldShift,
     wrongFrames,
+    spoiled: frames,
+    poses: results.map((r) => (r.pose ? compose(world, r.pose) : null)),
+    back: notes.back ?? [],
     solved,
   }
 }

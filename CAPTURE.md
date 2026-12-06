@@ -1836,15 +1836,18 @@ Built in this order, straight after Y30, before any other scanning mode.
       four dots within 0.07 mm; clean tracking at that frame is 0.2 to
       0.55 mm off the same dots. Markers alone cannot settle half a degree
       here; the ball bars (Y90) or the laser surface (Y69) can.
-    - The 10 clean frames still ours, read against our own neighbours'
-      laser points. Map dots off under the frame, as Revo Scan's place
-      fitted to our map comes back to ours: 28772269 frame 5 (the map five
-      frames old), 2e8df7b4 frames 110 and 2305; 3c369296's four are its
-      early drift. The map solve may help these. Not ours by our own
-      neighbours: 2e8df7b4 frame 2049 (0.118 mm against 0.113), 476be7da
-      422 and adf9b15e 1572 (neither place fits: 0.28 against 0.32, 0.24
-      against 0.15). New with the fix: 12a751e2 frame 1650, lost before,
-      found 1.3 mm off on four of six dots (hand and resume only).
+    - The 10 clean frames still ours as tracked. With the map solved at
+      the end and the frames paired again (Y64, ba29778), 8 are mended:
+      28772269 frame 5, 476be7da 422 and adf9b15e 1572 (each within 0.06
+      mm of Revo Scan's), 3c369296's four (its early drift; none apart),
+      and 2e8df7b4 2049. Left: 2e8df7b4 frames 110 and 2305. On the solved
+      map our place fits their dots within 0.06 and 0.12 mm, Revo Scan's
+      leaves them 0.12 to 0.28 off; only the laser points side with Revo
+      Scan's, so markers alone cannot settle them (Y69). The solve also
+      makes two 2e8df7b4 frames already apart (131, 1242) side with Revo
+      Scan's by the points. Also new with 7f7c2d0: 12a751e2 frame 1650,
+      lost before, found 1.3 mm off on four of six dots (hand and resume
+      only).
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in
   one frame, with nothing known beforehand. Used at the start of every
@@ -1882,6 +1885,22 @@ Built in this order, straight after Y30, before any other scanning mode.
     - The cloud is no crisper on the real scans tried. Their maps barely
       drift: each dot is seen in many frames, and the tracker averages
       it.
+  - **Paired again, 6 December** (ba29778). The solve held each frame to
+    the dots it was placed on. A frame placed on part of its dots while
+    the map was young stayed where those put it: 28772269 frame 5, on four
+    of seven dots of a map five frames old, sat 1.4 mm off, though on the
+    solved map six of its dots fit Revo Scan's place within 0.07 mm. After
+    the solve each frame's dots are now paired again on the solved map,
+    and the map solved once more when that pairs more
+    (`solve({ again: false })` solves once).
+    - Clean frames judged ours by the laser points, on the 58 scans: 10
+      as tracked, 10 solved once, 6 solved now, all on 2e8df7b4. Moved-dot
+      15 solved once to 10, hand 10 to 7, fast-sweep 9 to 5.
+    - The median scan's 95% figure: 0.086 mm tracked, 0.062 solved once,
+      0.057 now.
+    - The bench's `--solve` judges the solved places too, and with
+      `--detail` says where each wrong frame's solved place lands;
+      `--solve-once` for the single solve.
   - *Not done.*
     - Solving while scanning (`solveEvery`) is there but off: on made-up
       scans it made the places as tracked worse, and why is not yet

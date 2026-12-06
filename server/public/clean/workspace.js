@@ -349,6 +349,8 @@ function status() {
   if (split) s.push(t('Pairs picked: {a} and {b}', { a: pairs.a.length, b: pairs.b.length }))
   $('#cl-status').textContent = s.join(' · ')
   for (const id of ['#cl-delete', '#cl-keep', '#cl-invert', '#cl-clear', '#cl-grow', '#cl-shrink']) $(id).disabled = !sel
+  // What "Keep only" keeps and what goes, counted over every point.
+  $('#cl-keep').title = sel && sample ? t('Keep the {n} selected and delete the other {m}', { n: fmt(selCount), m: fmt(Math.max(0, sample.total - selCount)) }) : ''
 }
 
 // ---------------------------------------------------------------- selecting
@@ -502,6 +504,7 @@ function placeClick(e) {
   const at = pickAt(e)
   if (!at) return
   if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e))
+  if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e))
   if (tool === 'bridge') {
     bridgePicks.push(at)
     marker(at, spacingNow() * 4, 0x2f81f7, 'bridge')
@@ -554,7 +557,7 @@ function placeClick(e) {
 
 function initDrawing() {
   const c = $('#cl-draw')
-  const clicks = new Set(['piece', 'dot', 'base3', 'bridge', 'axes'])
+  const clicks = new Set(['piece', 'item', 'dot', 'base3', 'bridge', 'axes'])
   let downAt = null
   c.addEventListener('pointerdown', (e) => {
     if (tool === 'orbit' || split) return
@@ -2247,6 +2250,7 @@ function init() {
     else if (k === 'l') setTool('polygon')
     else if (k === 'b') setTool('brush')
     else if (k === 'p') setTool('piece')
+    else if (k === 'i') setTool('item')
     else if (k === 'c') togglePlane()
     else if (k === 'enter' && tool === 'polygon') finishPolygon()
     else if (k === 'escape') {

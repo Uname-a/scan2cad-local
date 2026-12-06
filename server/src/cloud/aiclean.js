@@ -61,7 +61,7 @@ const MESH_SCHEMA = {
   mirror: 'plane, offset, mode: whole | symmetric, keep',
   flip: '— every triangle turned over',
 }
-const SELECTIONS = `A selection (for delete, keep, and smooth to smooth only there) is one of: { kind: "box", min: [x,y,z], max: [x,y,z] }; { kind: "sphere", centre: [x,y,z], radius }; { kind: "plane", point, normal } (the side the normal points to); { kind: "piece", point } (the piece a point on it is in, as the pieces are lettered: give the piece's "point on it", never its box's centre, which may be in the air); { kind: "scan", scan: k }; { kind: "many", parts: [selection …], op: "or" }; any may carry invert: true. Places are points in mm, never point numbers.`
+const SELECTIONS = `A selection (for delete, keep, and smooth to smooth only there) is one of: { kind: "box", min: [x,y,z], max: [x,y,z] }; { kind: "sphere", centre: [x,y,z], radius }; { kind: "plane", point, normal } (the side the normal points to); { kind: "piece", point } (the piece a point on it is in, as the pieces are lettered: give the piece's "point on it", never its box's centre, which may be in the air); { kind: "item", point } (the item a point is on, whole: its piece with what only hangs off it, a strip of table or a sheet of flare joined to it, cut away where they meet; "keep" with it keeps the part and nothing else); { kind: "scan", scan: k }; { kind: "many", parts: [selection …], op: "or" }; any may carry invert: true. Places are points in mm, never point numbers.`
 
 // ---------------------------------------------------------------- what the cloud holds
 

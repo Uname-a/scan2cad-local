@@ -111,7 +111,7 @@ what the review of 2 December found.
 | K61 Every format in | to do, P1 | GLTF, GLB, FBX, text and CSV, P3 and Creality's markers |
 | K62 Every format out | to do, P2 |  |
 | K63 Texture | to do, P2 | kept through the steps; made from colour pictures; brightness |
-| K64 The item selected whole | to do, P1 | answers K7's and K8's open cases; K37 tried again where needed |
+| K64 The item selected whole | built | Revo: the part whole on 39 of 46; a table strip or flare cut on 4; a part's face cut on 2 |
 | K65 The selection tools in Simple, and along a line | to do, P1 |  |
 | K66 The cutting plane from three markers | to do, P2 |  |
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
@@ -924,6 +924,30 @@ is built yet.
   that fails, the picture model dropped as K37 is tried again on that scan.
   Measured as K8 is: the share of the item kept and of the rest taken, on
   the bench's scans with a fixture in them.
+  **Built (6 December).** The selection `item` (`server/src/cloud/item.js`,
+  in `select.js` and the AI cleanup's selections) and the tool "Item" (I)
+  in Simple, beside Piece; "Keep only" and "Invert" shown in Simple, "Keep
+  only" saying how many it keeps and how many go. The piece under the
+  click (the base out first, as K9's), in cells 2.5 spacings wide; the
+  cells with few neighbours (threads) left out; the rest split along a band
+  of cells that fold inward by over 30°; then a segment is peeled off while
+  it meets the rest only at that fold, is smaller than the rest, and ends
+  in more open edge facing its own way than the fold it shares (a strip of
+  table, a sheet of flare; a flange's rim turns away, so a flange stays);
+  the one hanging off most first. The rim given back two cells deep. The
+  "stands on the base" rule was tried and dropped: a part's own foot beyond
+  a fold stands there. Clouds without normals: fitted to the cells. On made
+  clouds a box keeps 100 % and its table strip 2–4 %; a plate with a boss,
+  an L bracket and a box on a flange stay whole. On the 46 Revo clouds
+  (300,000 points each, the click at the part piece's middle): the part
+  whole on 39 (at most 1.6 % left, threads at the edges); a table strip or
+  flare cut on d7802840, cfd87994, adf9b15e and d1b247ea (29–48 % of the
+  piece; the same on the full clouds of a million points, 1.5 s); wrong on
+  3aed2317 (a partly seen bore, 6.5 %) and 87d7cd26 (a strip of its side,
+  5.5 %), where a shift-click puts the piece back; three too tangled to
+  judge (500c2269, 9c1bf285, b33f7c38). Not done: K37's picture model (not
+  needed so far), and the hairy fringes along 28772269's and 59c08636's
+  edges, which stay with the item (the strays' work, K51, not the click's).
 - **K65 · The selection tools in Simple, and along a line · Both · S ·
   P1.** Lasso, rectangle, delete, keep only, invert and undo offered in
   Simple as "Tidy by hand", on any scan and after the one click; today they

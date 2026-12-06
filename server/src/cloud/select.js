@@ -17,6 +17,9 @@
 // - { kind: 'sphere', centre: [x, y, z], radius }
 // - { kind: 'plane', point: [x, y, z], normal: [x, y, z] } — the side the normal points to
 // - { kind: 'scan', scan: k } — every point of one of the job's scans
+// - { kind: 'piece', point: [x, y, z] } — the piece the point is in, the base taken out first (clusters.js)
+// - { kind: 'item', point: [x, y, z] } — the item the point is on, whole: its piece with what only hangs off it cut
+//   away at the crease where they meet (a strip of table, a sheet of flare, a clamp; item.js, CLEANUP.md K64)
 // - { kind: 'connected', point: [x, y, z], gap? } — the piece the point nearest it is in (its points within gap of
 //   each other, mm; four times the spacing by default)
 // - { kind: 'grow', of: selection, by } and { kind: 'shrink', of: selection, by } — a selection with every point
@@ -26,6 +29,7 @@
 
 import { Grid, spacingOf } from './grid.js'
 import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
+import { itemMask } from './item.js'
 
 const finite = (v, n) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(Number(x)))
 const MAX_POLYGON = 4096
@@ -66,6 +70,9 @@ export function checkSelection(sel, depth = 0) {
     case 'piece':
       if (!finite(sel.point, 3)) throw new Error('A piece is chosen by a point on it.')
       return { kind: 'piece', point: sel.point.map(Number), invert }
+    case 'item':
+      if (!finite(sel.point, 3)) throw new Error('An item is chosen by a point on it.')
+      return { kind: 'item', point: sel.point.map(Number), invert }
     case 'connected':
       if (!finite(sel.point, 3)) throw new Error('A piece is chosen by a point on it.')
       if (sel.gap !== undefined && sel.gap !== null && !(Number(sel.gap) > 0 && Number(sel.gap) <= 50)) throw new Error('A piece’s gap: over 0, at most 50 mm.')
@@ -240,6 +247,9 @@ function fill(sel, cloud, mask) {
       }
       break
     }
+    case 'item':
+      mask.set(itemMask(cloud, sel.point).mask)
+      break
     case 'grow':
     case 'shrink': {
       const of = new Uint8Array(n)

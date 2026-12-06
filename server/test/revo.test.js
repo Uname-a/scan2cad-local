@@ -844,8 +844,8 @@ test("a project's marker layout checked: a marker listed twice named, each marke
   fs.writeFileSync(path.join(dir, 'marker_framework.mkf'), mkf)
   const revox = path.join(dir, '20261203120000.revox')
   fs.mkdirSync(path.join(dir, 'pointclouds'))
-  fs.writeFileSync(path.join(dir, 'pointclouds', 'f.ply'), ply(5))
-  fs.writeFileSync(revox, JSON.stringify({ ...JSON.parse(fs.readFileSync(revox, 'utf8')), point_clouds: [{ file: 'pointclouds/f.ply', name: 'Fused (0.14mm)', point_count: 5 }] }))
+  fs.writeFileSync(path.join(dir, 'pointclouds', 'f.ply'), ply(150))
+  fs.writeFileSync(revox, JSON.stringify({ ...JSON.parse(fs.readFileSync(revox, 'utf8')), point_clouds: [{ file: 'pointclouds/f.ply', name: 'Fused (0.14mm)', point_count: 150 }] }))
   const before = snapshot(folder)
 
   const data = { addons: { revopoint: true }, scanners: { revopoint: { watch: true, folder: '' } }, calibration: { list: [] }, cleaning: {} }
@@ -865,6 +865,19 @@ test("a project's marker layout checked: a marker listed twice named, each marke
   assert.equal(twice.apartMm, 3)
   assert.equal(twice.together, 0)
   assert.match(twice.say.key, /one marker listed twice/)
+  // Each marker where it is, graded, for showing on the part; the finding's dots by their places in that list.
+  assert.equal(r.dots.length, 11)
+  assert.deepEqual(r.dots[10].slice(0, 3), listed[10])
+  assert.ok(r.dots.every((d) => [0, 1, 2, 3].includes(d[3])))
+  assert.deepEqual(twice.ids, [0, 10])
+  assert.equal(r.markerMm, 6)
+  // The scan's points to show it on: x, y, z then normals, as float32.
+  const pts = bridge.points('revopoint', id, 'pointclouds/f.ply')
+  assert.equal(pts.count, 150)
+  const xyz = new Float32Array(pts.body.buffer, pts.body.byteOffset, 6 * pts.count)
+  assert.deepEqual([...xyz.subarray(3 * 7, 3 * 7 + 3)], [7, 0, 0])
+  assert.equal(bridge.points('revopoint', id, 'pointclouds/f.ply'), pts, 'read once while unchanged')
+  assert.throws(() => bridge.points('revopoint', id, '../f.ply'), (e) => e.status === 404)
   assert.ok(said.some((m) => m.type === 'scan-fusing' && m.checking && m.end), 'the progress ended')
   // Asked again of the project unchanged: the same, not checked again.
   const told = said.length

@@ -49,10 +49,13 @@
 //   POST /api/scanners/<brand>/check              { project } → its frames checked: { project, frames, spreadMm, offLimitMm,
 //                                                  markers: { placed, of, apartMm } | null (placed by their markers too),
 //                                                  steps: [{ id, kind, by?, count, first, last, why, say }] }
-//   POST /api/scanners/<brand>/layout             { project } → its marker layout checked (Y66): { project, frames, reach,
+//   POST /api/scanners/<brand>/layout             { project } → its marker layout checked (Y66): { project, frames, reach, markerMm,
 //                                                  markers: { count, good, fair, poor, unseen },
 //                                                  findings: [{ kind, dots, at, add?, frames?, fewest?, apartMm?, together?,
-//                                                  rivalAt?, say }] }
+//                                                  rivalAt?, ids, rivalIds?, say }], dots: [[x, y, z, grade]] }: each marker
+//                                                  where it is, graded 0 well, 1 fairly, 2 poorly, 3 not to say; ids its dots
+//   GET  /api/scanners/<brand>/points/<project>?rel=  the scan's points thinned to show the layout on (Y66): float32
+//                                                  x, y, z, then nx, ny, nz (0 where it has none), X-Count header
 //   POST /api/scanners/<brand>/scan               { details: what a take would be given, whole } → its program started, waited for
 //   POST /api/scanners/<brand>/scan/stop          the waiting stopped
 //   POST /api/scanners/<brand>/live               { mode?: one of the brand's camera modes, else the likely one } →
@@ -80,8 +83,14 @@ import { openLive } from './live.js'
 import { checkFrames, mendingOf } from './mend.js'
 import { findingSay, layoutOfFrames } from './layout.js'
 import { piecePairsByMarkers } from './pieces.js'
+import { readPointCloud, thin } from '../pointcloud.js'
 import { findProgram, isRunning, openProgram } from './program.js'
 import { ProjectWatch } from './watch.js'
+
+/** A marker's grade in a layout view's dots (Y66): its place in this list; 3 for one too seldom in view to say. */
+const GRADES = ['good', 'fair', 'poor', null]
+/** The points a scan is thinned to, to show its marker layout on (Y66). */
+const SHOWN_POINTS = 300000
 
 const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Settings › Add-ons.`
 
@@ -391,6 +400,33 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
 
   /** Each project's last marker layout check (Y66): `${brand}/${project}` → { stamp, view }, as checks above. */
   const layouts = new Map()
+  /** The last scan thinned to show a layout on (Y66): { key, stamp, body }. One kept: they are megabytes. */
+  let shownPoints = null
+
+  /**
+   * A project's scan, its points thinned to SHOWN_POINTS, to show its marker layout on (Y66): float32 x, y, z, then
+   * nx, ny, nz (0 where it has none). Read afresh only when the scan's file has changed.
+   */
+  function pointsOf(brand, projectId, rel) {
+    const found = watches.get(brand.id).find(projectId, rel)
+    if (!found || found.scan.kind !== 'cloud') throw Object.assign(new Error(`That scan is no longer in ${brand.software}'s projects.`), { status: 404 })
+    const { scan } = found
+    const key = `${brand.id}/${projectId}/${rel}`
+    const stamp = `${scan.mtime}/${scan.bytes}`
+    if (shownPoints?.key === key && shownPoints.stamp === stamp) return shownPoints
+    let cloud
+    try {
+      cloud = thin(readPointCloud(scan.file), SHOWN_POINTS)
+    } catch (err) {
+      throw Object.assign(new Error(`${scan.name} could not be read: ${err.message}`), { status: 400 })
+    }
+    const n = cloud.count
+    const out = new Float32Array(6 * n)
+    out.set(cloud.positions.subarray(0, 3 * n))
+    if (cloud.normals) out.set(cloud.normals.subarray(0, 3 * n), 3 * n)
+    shownPoints = { key, stamp, count: n, body: Buffer.from(out.buffer) }
+    return shownPoints
+  }
 
   /**
    * A project's marker layout checked (Y66): the markers its scan saw, with what its frames saw of them, read from a
@@ -415,14 +451,17 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     try {
       workDir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-layout-'))
       say({ done: 0, total: null })
-      const r = await layoutOfFrames(project.dir, { open: brand.openFrames, markers: dots, markerSize: brand.markerSize(project) ?? 6, workDir, onProgress: ({ done, total }) => say({ done, total }) })
+      const markerSize = brand.markerSize(project) ?? 6
+      const r = await layoutOfFrames(project.dir, { open: brand.openFrames, markers: dots, markerSize, workDir, onProgress: ({ done, total }) => say({ done, total }) })
       const count = (q) => r.markers.filter((m) => m.quality === q).length
       const view = {
         project: project.id,
         frames: r.frames,
         reach: r.reach,
+        markerMm: markerSize,
         markers: { count: r.markers.length, good: count('good'), fair: count('fair'), poor: count('poor'), unseen: count(null) },
-        findings: r.findings.map((f) => ({ kind: f.kind, dots: f.dots.length, at: f.at, ...(f.add ? { add: f.add } : {}), ...(f.frames ? { frames: f.frames } : {}), ...(f.fewest !== undefined ? { fewest: f.fewest } : {}), ...(f.apartMm !== undefined ? { apartMm: f.apartMm } : {}), ...(f.together !== undefined ? { together: f.together } : {}), ...(f.rivalAt ? { rivalAt: f.rivalAt } : {}), say: findingSay(f) })),
+        findings: r.findings.map((f) => ({ kind: f.kind, dots: f.dots.length, ids: f.dots, ...(f.rivalDots ? { rivalIds: f.rivalDots } : {}), at: f.at, ...(f.add ? { add: f.add } : {}), ...(f.frames ? { frames: f.frames } : {}), ...(f.fewest !== undefined ? { fewest: f.fewest } : {}), ...(f.apartMm !== undefined ? { apartMm: f.apartMm } : {}), ...(f.together !== undefined ? { together: f.together } : {}), ...(f.rivalAt ? { rivalAt: f.rivalAt } : {}), say: findingSay(f) })),
+        dots: r.markers.map((m) => [...m.p.map((v) => Math.round(v * 100) / 100), GRADES.indexOf(m.quality)]),
       }
       const kinds = {}
       for (const f of r.findings) kinds[f.kind] = (kinds[f.kind] ?? 0) + 1
@@ -681,6 +720,17 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
       return true
     }
+    const sp = m[2].match(/^points\/([\w.-]+)$/)
+    if (sp && req.method === 'GET') {
+      try {
+        const got = pointsOf(brand, sp[1], new URL(req.url, 'http://x').searchParams.get('rel'))
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': got.body.length, 'X-Count': String(got.count), 'Cache-Control': 'no-store' })
+        res.end(got.body)
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
+      return true
+    }
     if (m[2] === 'layout' && req.method === 'POST') {
       try {
         send(res, 200, await checkLayoutOf(brand, await readJson(req)))
@@ -770,7 +820,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return true
   }
 
-  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), layout: (id, body) => checkLayoutOf(byId.get(id), body), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => {
+  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), layout: (id, body) => checkLayoutOf(byId.get(id), body), points: (id, project, rel) => pointsOf(byId.get(id), project, rel), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => {
     watches.forEach((w) => w.stop())
     links.forEach((l) => l.stop())
     links.clear()

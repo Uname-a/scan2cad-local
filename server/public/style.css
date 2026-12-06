@@ -767,6 +767,26 @@ table.cmp td { word-break: break-word; }
 .sk-con-box input { width: auto; margin: 0; }
 .regions-list li { display: inline-flex; align-items: center; gap: 6px; }
 .regions-list .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+/* A marker layout check on the part (app/markerview.js). */
+.ml-dlg { width: 94vw; max-width: none; height: 90vh; max-height: none; padding: 0; }
+.ml-dlg[open] { display: flex; flex-direction: column; }
+.ml-dlg > header { padding: var(--s2) var(--s3); gap: var(--s3); align-items: center; }
+.ml-dlg > header h2 { margin: 0; }
+.ml-dlg > header form { margin: 0; }
+.ml-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr min(360px, 34%); }
+.ml-view { position: relative; overflow: hidden; min-height: 0; }
+.ml-view canvas { display: block; }
+.ml-labels { position: absolute; inset: 0; pointer-events: none; }
+.ml-num { position: absolute; left: 0; top: 0; pointer-events: auto; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; border: 2px solid #fff; background: var(--measure); color: #fff; font-size: var(--fs-xs); font-weight: 600; line-height: 18px; cursor: pointer; }
+.ml-num.on { background: #fff; color: var(--measure); border-color: var(--measure); z-index: 1; }
+.ml-num.off { opacity: 0.3; }
+.ml-list { margin: 0; padding: var(--s2) var(--s3); list-style: none; overflow: auto; border-left: 1px solid var(--line); font-size: var(--fs-xs); }
+.ml-list li { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.ml-list li b { display: inline-block; min-width: 1.6em; color: var(--measure); }
+.ml-list li:hover, .ml-list li.on { background: var(--soft); }
+.ml-key { display: flex; flex-wrap: wrap; gap: var(--s3); padding: var(--s2) var(--s3); border-top: 1px solid var(--line); }
+.ml-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.ml-key i.ml-add { border-radius: 0; width: 10px; height: 2px; vertical-align: 3px; }
 .guide-dlg { width: min(640px, 94vw); }
 .guide-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); max-height: 82vh; overflow: auto; }
 .guide-dlg header h2 { margin: 0; }

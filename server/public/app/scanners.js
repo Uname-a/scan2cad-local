@@ -178,7 +178,7 @@ export function renderScans() {
           <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one.'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
         ${s.fusable && s.kind === 'cloud' ? mendBox(s, i) : ''}
-        ${s.fusable && s.kind === 'cloud' ? layoutBox(s) : ''}
+        ${s.fusable && s.kind === 'cloud' ? layoutBox(s, i) : ''}
       </li>`
     })
     .join('')
@@ -205,13 +205,14 @@ function mendBox(s, i) {
 }
 
 /** A project's marker layout check under its row (Y66): how its markers were read, and what to change, each where it is. */
-function layoutBox(s) {
+function layoutBox(s, i) {
   const r = laidOut.get(projectKey(s))
   if (!r) return ''
   const m = r.markers
   const head = t('{n} markers checked over {frames} frames: {good} read well, {fair} fairly, {poor} poorly, {unseen} too seldom in view to say.', { n: number(m.count), frames: number(r.frames), good: number(m.good), fair: number(m.fair), poor: number(m.poor), unseen: number(m.unseen) })
   const items = r.findings.map((f) => `<li>${esc(t(f.say.key, f.say.vars))}</li>`).join('')
-  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${items ? `<ul class="scan-steps">${items}</ul>` : `<p class="small">${esc(t('Nothing in the layout to change.'))}</p>`}</div>`
+  const show = r.dots?.length ? ` <button type="button" class="link small" data-layout-show="${i}">${esc(t('Show on the part'))}</button>` : ''
+  return `<div class="scan-mend"><p class="small">${esc(head)}${show}</p>${items ? `<ul class="scan-steps">${items}</ul>` : `<p class="small">${esc(t('Nothing in the layout to change.'))}</p>`}</div>`
 }
 
 /** The scans ticked, kept to those still listed; the bar shown from two. */
@@ -277,6 +278,19 @@ async function checkLayout(b) {
     fail(err)
   } finally {
     b.disabled = false
+  }
+}
+
+/** "Show on the part" (Y66): the project's layout check drawn on its scan in 3D (markerview.js). */
+async function showOnPart(b) {
+  const s = scans.slice(0, all ? MANY : FEW)[Number(b.dataset.layoutShow)]
+  const r = s && laidOut.get(projectKey(s))
+  if (!r) return
+  try {
+    const { showLayout } = await import('./markerview.js')
+    await showLayout(s, r)
+  } catch (err) {
+    fail(err)
   }
 }
 
@@ -380,6 +394,8 @@ $('#scanners-pieces').onclick = async (e) => {
 $('#scanners-list').onclick = async (e) => {
   const check = e.target.closest('button[data-check]')
   if (check) return checkFrames(check)
+  const shown = e.target.closest('button[data-layout-show]')
+  if (shown) return showOnPart(shown)
   const laid = e.target.closest('button[data-layout]')
   if (laid) return checkLayout(laid)
   const b = e.target.closest('button[data-scan]')

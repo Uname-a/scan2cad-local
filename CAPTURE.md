@@ -1789,6 +1789,19 @@ Built in this order, straight after Y30, before any other scanning mode.
       something sliding, up to 20 mm). Making the two one and solving the
       map was tried first and left them 1.3 mm apart. Places are unchanged
       on the 58 scans (a1ed433).
+    - adf9b15e refused six frames as look-alikes. Its dots repeat under a
+      quarter turn, and a place 98 mm away took six of seven dots 0.24 to
+      0.36 mm off, beside the true place's seven at 0.01 to 0.15. Only the
+      count of dots was compared. A second place is now a rival only when
+      it fits nearly as well (2.5 times, or 0.12 mm); a regular layout,
+      both fitting to noise, is still refused. 39 more frames placed on
+      the 58 scans, none apart (5a763b5).
+    - Three of the map's dots beside new ones may hold a place frame to
+      frame when asked (thinHold, bench --thin): adf9b15e was lost 49
+      frames seeing three known and three new. Off by default: it placed
+      2,154 more frames, a tenth more than 1 mm from Revo Scan's (mostly
+      theirs by the laser points, five more ours on clean), against 0.2%
+      of the rest (08e0d98).
   - *Open.*
     - 0dc4fe29 and 3aed2317 with half their frames dropped place none
       (four or five dots, gaps of 60 mm). Markers alone cannot place
@@ -1802,7 +1815,9 @@ Built in this order, straight after Y30, before any other scanning mode.
       four dots within 0.07 mm; clean tracking at that frame is 0.2 to
       0.55 mm off the same dots. Markers alone cannot settle half a degree
       here; the ball bars (Y90) or the laser surface (Y69) can.
-    - Six look-alike frames on adf9b15e, and the 13 frames ours.
+    - The 13 frames ours; 28 look-alike frames picked up from the map
+      alone (resume), most on f5b05836.
+    - Whether three dots may hold (thinHold above): the user's call.
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in
   one frame, with nothing known beforehand. Used at the start of every

@@ -49,6 +49,7 @@ const THIN_FIT = 0.1
 const THIN_HEIGHT = 3
 const THIN_MISSED = 3
 const THIN_RUN = 3
+const RECENT = 3 // frames missed since the last place, at most, for it to tell look-alikes apart
 const AGREE = 4 // dots that must agree with a place held from the last
 const FIND_AGREE = 5 // and with a place found from nothing, far from the last (three dots fit somewhere by chance)
 const CONFIRM = 2 // sightings before a new dot joins the map
@@ -423,10 +424,12 @@ function settle(map, pose, seen, near, newToo = false) {
 const rivals = (a, b) => b.rms <= Math.max(RIVAL_FIT * a.rms, RIVAL_FLOOR)
 
 /**
- * The place of a frame found with nothing known (Y60), or why not. seen: [{ p, n }] in the camera.
+ * The place of a frame found with nothing known (Y60), or why not. seen: [{ p, n }] in the camera. near: { pose,
+ * reach } to look only among places within reach mm of pose (the frame's dots moved by both), others left out.
  * Returns { pose, agree } or { pose: null, why: 'too-few' | 'not-found' | 'look-alike', candidates }.
  */
-export function findAnywhere(map, seen, { agree = FIND_AGREE } = {}) {
+export function findAnywhere(map, seen, { agree = FIND_AGREE, near = null } = {}) {
+  const pts = seen.map((s) => s.p)
   if (seen.length < agree) return { pose: null, why: 'too-few' }
   const order = seen.map((s, i) => [s.quality ?? 1, i]).sort((a, b) => b[0] - a[0]).slice(0, SEEN_TRIANGLE_DOTS).map(([, i]) => i)
   const places = [] // { pose, agree, pairs }
@@ -443,6 +446,7 @@ export function findAnywhere(map, seen, { agree = FIND_AGREE } = {}) {
       const guess = fitPlace(tri, to)
       if (!guess) continue
       if (places.some((pl) => placeGap(pl.pose, guess, tri) < 0.2)) continue
+      if (near && placeGap(near.pose, guess, pts) > near.reach + 10) continue // the settled fit moves little from the guess
       // Three dots a few mm apart tilt the guess a little: matched loosely first, then the fit tightened.
       const loose = settle(map, guess, seen, 3 * NEAR)
       const { pose, pairs } = loose.pairs.length >= 3 ? settle(map, loose.pose, seen, NEAR) : loose
@@ -452,6 +456,7 @@ export function findAnywhere(map, seen, { agree = FIND_AGREE } = {}) {
       // that agree (a dot that moved, or one of something else in view: on a real scan, four beside eleven).
       if (nearMisses(map, pose, seen, pairs) >= Math.max(2, pairs.length / 2)) continue
       const same = places.find((pl) => placeGap(pl.pose, pose, seen.map((x) => x.p)) < 2)
+      if (near && placeGap(near.pose, pose, pts) > near.reach) continue
       if (same) {
         if (pairs.length > same.agree || (pairs.length === same.agree && rms < same.rms)) Object.assign(same, { pose, agree: pairs.length, pairs, rms })
         continue
@@ -669,6 +674,14 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
       let found = findAnywhere(map, seen, { agree })
       // Four dots are enough near where the scanner last was; anywhere else a fifth must agree.
       const reach = Math.min(JUMP_MOST, JUMP + JUMP_MISSED * missed)
+      // Places alike far apart are told apart by where the scanner just was: when it was placed lately, the one place
+      // within reach of it is taken, as long as no other within reach fits as well (f5b05836, moving 8 to 58 mm between
+      // saved frames, saw four dots laid out as four others 351 mm away; 24 frames were refused). A regular layout, its
+      // look-alikes a step apart, is still refused.
+      if (found.why === 'look-alike' && last && missed <= RECENT) {
+        const near = findAnywhere(map, seen, { agree, near: { pose: last.pose, reach } })
+        if (near.pose) found = near
+      }
       if (found.pose && found.agree < findAgree && !(last && placeGap(last.pose, found.pose, seen.map((x) => x.p)) <= reach)) found = { pose: null, why: 'too-few-far' }
       if (found.pose) {
         // The motion from the last place, when it is recent, so the next frame is looked for where it says (a scan moving

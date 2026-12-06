@@ -260,6 +260,18 @@ test('on a regular grid, where many places fit as well, no place is taken', () =
     assert.equal(!!f.pose, taken, `${spoil} mm out of square: ${f.why ?? 'found'}`)
     if (taken) assert.ok(placeGap(f.pose, view, seenSq.map((s) => s.p)) < 1e-6)
   }
+  // Four dots laid out as four others 300 mm away: refused with nothing known, told apart by where the scanner just was
+  // (f5b05836: 351 mm apart, a scan moving too fast between frames to be held, 24 frames refused).
+  const four = [[0, 0, 0], [30, 5, 0], [10, 40, 0], [-25, 20, 0]]
+  const twinMap = [...four, ...four.map((p) => [p[0] + 300, p[1], p[2]]), [50, -30, 0], [-40, -35, 0], [60, 45, 0]]
+  const at = (x) => Float64Array.from([1, 0, 0, x, 0, -1, 0, 0, 0, 0, -1, 300, 0, 0, 0, 1])
+  const sees = (pose, dots) => dots.map((p) => apply(invert(pose), p))
+  const onTwins = createTracker({ map: twinMap })
+  assert.equal(onTwins.step(sees(at(0), [...four, [50, -30, 0], [-40, -35, 0], [60, 45, 0]]), 0).state, 'found')
+  const next = onTwins.step(sees(at(20), four), 1)
+  assert.equal(next.state, 'found')
+  assert.ok(placeGap(next.pose, at(20), sees(at(20), four)) < 1e-6)
+  assert.equal(createTracker({ map: twinMap }).step(sees(at(20), four), 1).state, 'look-alike')
   // A tracker held on the grid stays on the true place frame to frame; found anywhere it would refuse.
   const t = createTracker({ map: grid, start: null })
   assert.equal(t.step(seen.map((s) => s.p), 0).state, 'look-alike')

@@ -1989,9 +1989,18 @@ Built in this order, straight after Y30, before any other scanning mode.
       60° from facing on every project.
   - Over 50 projects: 6 look-alikes, 4 rows, 35 pairs too close, 253
     thin stretches; 4.3 s at most (9ba8671d, 244 markers, 8,991 frames).
-  - *Left:* shown on the part (the findings and each marker's grade in
-    3D; for now the window gives each place in mm), and checked while
-    scanning, on the tracker's own map, once route 3 scans.
+  - **Shown on the part, 6 December** (`app/markerview.js`, 354c07f).
+    "Show on the part" under the check opens the scan's points (thinned
+    to 300,000) with each marker coloured by its grade, and each finding
+    numbered where it is: its dots ringed, a look-alike's dashed line to
+    its twin group, a row's line, a blue cross where one more marker
+    goes. A finding picked is flown to and the others' marks hidden.
+    Tried on 9ba8671d (7 stretches) and bc136d37 (two look-alikes, 29
+    findings). A shaded sphere for a thin stretch was tried and dropped:
+    a view's dots spread 100 mm, and it covered the part.
+  - *Left:* checked while scanning, on the tracker's own map, once route
+    3 scans. The 3D view turns with the default mouse, not the CAD
+    style chosen in Settings.
 - **Y67 · A moved marker, a slipped part · Both · M · P2.** A dot that no
   longer fits the others is taken out of the map and named. Several
   moving together mean the part moved: a new piece starts, and is joined

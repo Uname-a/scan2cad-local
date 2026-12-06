@@ -31,6 +31,12 @@ const TRI_TOL = 0.5 // mm: sides agree within this
 const MAX_SIDE = 200 // mm: longer sides are not looked up
 const MIN_SIDE = 4 // mm
 const SEEN_TRIANGLE_DOTS = 12 // of a frame's dots, the best this many make triangles
+// A second place is a rival to the best (and neither is taken) only when it fits nearly as well: its dots no more than
+// RIVAL_FIT times as far off (root mean square), or RIVAL_FLOOR mm. On a regular layout both fit to the sightings' own
+// noise; on adf9b15e a layout that repeats under a quarter turn put six of seven dots 0.24 to 0.36 mm off 98 mm away,
+// beside the true place's seven at 0.01 to 0.15, and six frames were refused.
+const RIVAL_FIT = 2.5
+const RIVAL_FLOOR = 0.12
 const AGREE = 4 // dots that must agree with a place held from the last
 const FIND_AGREE = 5 // and with a place found from nothing, far from the last (three dots fit somewhere by chance)
 const CONFIRM = 2 // sightings before a new dot joins the map
@@ -394,6 +400,9 @@ function settle(map, pose, seen, near, newToo = false) {
   return { pose, pairs }
 }
 
+// Whether place b fits its dots nearly as well as place a fits its own (RIVAL_FIT above).
+const rivals = (a, b) => b.rms <= Math.max(RIVAL_FIT * a.rms, RIVAL_FLOOR)
+
 /**
  * The place of a frame found with nothing known (Y60), or why not. seen: [{ p, n }] in the camera.
  * Returns { pose, agree } or { pose: null, why: 'too-few' | 'not-found' | 'look-alike', candidates }.
@@ -418,26 +427,28 @@ export function findAnywhere(map, seen, { agree = FIND_AGREE } = {}) {
       // Three dots a few mm apart tilt the guess a little: matched loosely first, then the fit tightened.
       const loose = settle(map, guess, seen, 3 * NEAR)
       const { pose, pairs } = loose.pairs.length >= 3 ? settle(map, loose.pose, seen, NEAR) : loose
-      if (pairs.length < 3 || fitRms(pose, seen, pairs) > fitLimit(pairs.length)) continue
+      const rms = pairs.length >= 3 ? fitRms(pose, seen, pairs) : Infinity
+      if (pairs.length < 3 || rms > fitLimit(pairs.length)) continue
       // A wrong place that fits a few dots leaves others just short of map dots; the true one leaves few beside many
       // that agree (a dot that moved, or one of something else in view: on a real scan, four beside eleven).
       if (nearMisses(map, pose, seen, pairs) >= Math.max(2, pairs.length / 2)) continue
       const same = places.find((pl) => placeGap(pl.pose, pose, seen.map((x) => x.p)) < 2)
       if (same) {
-        if (pairs.length > same.agree) Object.assign(same, { pose, agree: pairs.length, pairs })
+        if (pairs.length > same.agree || (pairs.length === same.agree && rms < same.rms)) Object.assign(same, { pose, agree: pairs.length, pairs, rms })
         continue
       }
-      places.push({ pose, agree: pairs.length, pairs })
-      // Two different places that each take every dot: nothing can settle it here.
-      if (places.filter((pl) => pl.agree === seen.length).length >= 2) return { pose: null, why: 'look-alike', candidates: 2 }
+      places.push({ pose, agree: pairs.length, pairs, rms })
+      // Two different places that each take every dot, as well as each other: nothing can settle it here.
+      const every = places.filter((pl) => pl.agree === seen.length).sort((x, y) => x.rms - y.rms)
+      if (every.length >= 2 && rivals(every[0], every[1])) return { pose: null, why: 'look-alike', candidates: 2 }
     }
   }
-  places.sort((x, y) => y.agree - x.agree)
+  places.sort((x, y) => y.agree - x.agree || x.rms - y.rms)
   const best = places[0]
   if (!best || best.agree < agree) return { pose: null, why: 'not-found' }
-  const second = places[1]
   // Two places that fit as well (a row, a grid, a layout that repeats): neither is taken.
-  if (second && second.agree >= agree && best.agree - second.agree < 2) return { pose: null, why: 'look-alike', candidates: places.filter((p) => p.agree >= best.agree - 1).length }
+  const close = places.filter((p) => p !== best && p.agree >= agree && best.agree - p.agree < 2 && rivals(best, p))
+  if (close.length) return { pose: null, why: 'look-alike', candidates: close.length + 1 }
   return { pose: best.pose, agree: best.agree, pairs: best.pairs }
 }
 

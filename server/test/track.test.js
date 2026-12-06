@@ -87,6 +87,31 @@ test('dots shifted a millimetre are named moved, by how far, once they join agai
   assert.ok(live.every((d) => live.every((e) => e === d || Math.hypot(e.p[0] - d.p[0], e.p[1] - d.p[1], e.p[2] - d.p[2]) > 2.5)))
 })
 
+test('three of the map\'s dots beside new ones hold the place frame to frame, only while they fit tightly', () => {
+  // As on a real scan (adf9b15e: three known dots and three new ones, lost for 49 frames while four were needed).
+  const run = (spoilKnown) => {
+    const t = createTracker({ start: SCAN[0].truth })
+    for (const f of SCAN.slice(0, 100)) t.step(f.markers, f.time)
+    const f = SCAN[100]
+    const back = invert(f.truth)
+    const r = seeded(17)
+    // Three new dots in view, far from any of the map's.
+    const fresh = []
+    while (fresh.length < 3) {
+      const c = [r() * 120 - 60, r() * 90 - 45, 280 + r() * 20]
+      const w = apply(f.truth, c)
+      if (DOTS.every((d) => Math.hypot(d[0] - w[0], d[1] - w[1], d[2] - w[2]) > 10)) fresh.push({ position: c, quality: 1 })
+    }
+    const known = f.markers.slice(0, 3).map((m, k) => (spoilKnown && k === 0 ? { ...m, position: apply(back, apply(f.truth, m.position).map((x, j) => x + (j === 0 ? 0.4 : 0))) } : m))
+    return { s: t.step([...known, ...fresh], f.time), f, known }
+  }
+  const good = run(false)
+  assert.equal(good.s.state, 'held')
+  assert.ok(placeGap(good.s.pose, good.f.truth, good.known.map((m) => m.position)) < 0.1)
+  // One of the three 0.4 mm off: within the usual 0.6, but not tight enough for three alone.
+  assert.equal(run(true).s.pose, null)
+})
+
 test('dots on something else in view, drifting slowly, never join the map nor lead a place astray', () => {
   // Ten more dots, among the part's, sliding 0.4 mm a frame (as on real scans: a second body, 0.2 to 0.5 mm a frame).
   const r2 = seeded(9)
@@ -221,6 +246,18 @@ test('on a regular grid, where many places fit as well, no place is taken', () =
   const r = findAnywhere(map, seen)
   assert.equal(r.pose, null)
   assert.equal(r.why, 'look-alike')
+  // A layout that repeats under a quarter turn: refused while the turned place fits as well, taken when the true place
+  // fits much better (adf9b15e: six frames refused, the turned place's dots 0.24 to 0.36 mm off, the true one's 0.01
+  // to 0.15).
+  const square = (spoil) => [[20 + spoil, 20, 0], [-20, 20, 0], [-20, -20, 0], [20, -20, 0], [0, 0, 0]]
+  const view = Float64Array.from([1, 0, 0, 3, 0, -1, 0, 2, 0, 0, -1, 300, 0, 0, 0, 1])
+  for (const [spoil, taken] of [[0, false], [0.35, true]]) {
+    const dots = square(spoil)
+    const seenSq = dots.map((p) => ({ p: apply(invert(view), p) }))
+    const f = findAnywhere(createMarkerMap(dots), seenSq)
+    assert.equal(!!f.pose, taken, `${spoil} mm out of square: ${f.why ?? 'found'}`)
+    if (taken) assert.ok(placeGap(f.pose, view, seenSq.map((s) => s.p)) < 1e-6)
+  }
   // A tracker held on the grid stays on the true place frame to frame; found anywhere it would refuse.
   const t = createTracker({ map: grid, start: null })
   assert.equal(t.step(seen.map((s) => s.p), 0).state, 'look-alike')

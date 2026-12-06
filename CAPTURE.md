@@ -1748,6 +1748,18 @@ Built in this order, straight after Y30, before any other scanning mode.
       through its neighbours. A share of points within 0.2 mm only
       measured how far apart the points were. With the planes, 42 of
       e1f6f02a's 46 frames "apart" are Revo Scan's.
+    - The points cannot judge a block. The surface is drawn by Revo
+      Scan's places of the frames around, so inside a block apart it
+      sides with them. 3c369296 with a pause showed it: 940 frames "ours"
+      were the half before the pause, which holds together and fits Revo
+      Scan's within 0.09 mm on its own. Its two halves meet Revo Scan's
+      with moves half a degree apart, 1.6 mm at the far frames.
+      A frame among wrong neighbours (four in five within 30) is now "in a
+      block". For a pause, the seam where the two sides meet is measured,
+      each set of places against a surface drawn by its own (9e82a01).
+      Over the 56 scans whose sides meet, ours meet as closely as Revo
+      Scan's (median 0.001 mm further apart). The worst are ec3c6def
+      (0.11 mm, no frame apart) and 3c369296 (0.08).
   - *What the tracker had to learn.*
     - On some scans about 15% of the dots sit on something moving 0.2
       to 0.5 mm a frame: a second body. In the map they gave look-alikes,
@@ -1770,8 +1782,20 @@ Built in this order, straight after Y30, before any other scanning mode.
     - 0dc4fe29 and 3aed2317 with half their frames dropped place none
       (four or five dots, gaps of 60 mm). Markers alone cannot place
       those frames; it needs the laser surface as well (Y69).
-    - 3c369296 with a pause: everything after it sits one block 1.6 mm
-      from Revo Scan's. The surface judge cannot say whose block is off.
+    - 3c369296 with a pause: the two halves are turned half a degree
+      against each other beside Revo Scan's. The dots both halves see agree
+      within 0.09 mm by our places, and within 0.10 by Revo Scan's, whose
+      dots elsewhere disagree by 0.26 to 0.36 mm between parts of the scan.
+      The seam favours Revo Scan's: 0.16 mm by ours, 0.08 by theirs (0.13
+      by ours without the pause). The place found after the pause matched
+      four dots within 0.07 mm; clean tracking at that frame is 0.2 to
+      0.55 mm off the same dots. Markers alone cannot settle half a degree
+      here; the ball bars (Y90) or the laser surface (Y69) can.
+    - Old dots met again more than 0.6 mm off are made twice (three twins
+      on 3c369296, 0.8 to 1.3 mm apart) or one named moved, so the solve
+      cannot close the loop. Linking three or more returning dots that
+      agree among themselves was tried and never fired here (at most three
+      returned in one frame, once).
     - Six look-alike frames on adf9b15e, and the 13 frames ours.
 - **Y60 · Finds itself anywhere · Engineer · L · P1.** The marker map's
   fingerprints: from any four dots seen before, the scanner's place in

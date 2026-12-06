@@ -6,13 +6,16 @@
 // the other, dots in a row along their line; the dots of each ringed (too close,
 // a stretch with too few), and where one more marker settles it as a blue cross.
 // A finding picked in the list, or its number on the part, is brought to the
-// middle and drawn over the rest. three.js as the results page's view has it.
+// middle and drawn over the rest. three.js as the results page's view has it,
+// turned with the mouse as the CAD program chosen in Settings (navmouse.js).
 
 import * as THREE from 'three'
 import { OrbitControls } from '../vendor/three/OrbitControls.js'
+import { driveByMouse } from '../navmouse.js'
 import { $, esc } from './core.js'
 import { t } from '../i18n.js'
 import { fail } from '../ui.js'
+import { mouseStyle } from './view.js'
 
 const GRADES = [
   { colour: '#2f9e44', say: () => t('Read well') },
@@ -44,6 +47,7 @@ function makeView() {
   const group = new THREE.Group()
   scene.add(group)
   const v = { el, renderer, scene, camera, controls, group, frame: 0, labels: [], findings: [], picked: -1 }
+  v.mouse = driveByMouse(controls, renderer.domElement, el, { onPress: () => (v.fly = null), fit: () => fitAll(v) })
   const size = () => {
     const w = el.clientWidth || 1
     const h = el.clientHeight || 1
@@ -269,6 +273,7 @@ export async function showLayout(s, r) {
   dlg.showModal()
   view ??= makeView()
   const v = view
+  v.mouse.setStyle(mouseStyle())
   clear(v)
   v.dots = r.dots ?? []
   v.list = r.findings
@@ -321,8 +326,10 @@ $('#ml-list').onkeydown = (e) => {
     e.target.closest('li[data-k]')?.click()
   }
 }
-$('#ml-fit').onclick = () => {
-  if (!view) return
-  if (view.box && !view.box.isEmpty()) fit(view, view.box)
-  pick(view, -1, { go: false })
+/** The whole part in view again, every finding drawn. */
+function fitAll(v) {
+  if (v.box && !v.box.isEmpty()) fit(v, v.box)
+  pick(v, -1, { go: false })
 }
+
+$('#ml-fit').onclick = () => view && fitAll(view)

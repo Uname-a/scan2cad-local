@@ -22,7 +22,7 @@
 import { solveMap } from './mapsolve.js'
 
 const CELL = 4 // mm: the map's grid for looking dots up
-const NEAR = 0.6 // mm: a dot agrees with a place within this
+export const NEAR = 0.6 // mm: a dot agrees with a place within this
 // mm: and the agreeing dots fit it this well. The real dots fit their true place to about 0.03 on a fresh map, up
 // to 0.2 on a long scan's map that has drifted; four or five dots are held to the tighter figure, as a wrong place
 // that fits a few is loose.
@@ -54,8 +54,8 @@ const TRIM_OFF = 0.25 // mm
 const TRIM_REST = 0.1 // mm
 const TRIM_RATIO = 4
 const RECENT = 3 // frames missed since the last place, at most, for it to tell look-alikes apart
-const AGREE = 4 // dots that must agree with a place held from the last
-const FIND_AGREE = 5 // and with a place found from nothing, far from the last (three dots fit somewhere by chance)
+export const AGREE = 4 // dots that must agree with a place held from the last
+export const FIND_AGREE = 5 // and with a place found from nothing, far from the last (three dots fit somewhere by chance)
 const CONFIRM = 2 // sightings before a new dot joins the map
 // A new dot joins the map only once the scanner has moved CONFIRM_TRAVEL mm as the dot sees it (its place in the
 // camera: a turn counts as much as a shift; on a real scan the scanner turned on the spot, its centre moving 0.3 mm
@@ -479,8 +479,39 @@ const rivals = (a, b) => b.rms <= Math.max(RIVAL_FIT * a.rms, RIVAL_FLOOR)
  * Returns { pose, agree } or { pose: null, why: 'too-few' | 'not-found' | 'look-alike', candidates }.
  */
 export function findAnywhere(map, seen, { agree = FIND_AGREE, near = null } = {}) {
-  const pts = seen.map((s) => s.p)
   if (seen.length < agree) return { pose: null, why: 'too-few' }
+  // Two different places that each take every dot, as well as each other: nothing can settle it here.
+  const { places, stopped } = searchPlaces(map, seen, near, (found) => {
+    const every = found.filter((pl) => pl.agree === seen.length).sort((x, y) => x.rms - y.rms)
+    return every.length >= 2 && rivals(every[0], every[1])
+  })
+  if (stopped) return { pose: null, why: 'look-alike', candidates: 2 }
+  places.sort((x, y) => y.agree - x.agree || x.rms - y.rms)
+  const best = places[0]
+  if (!best || best.agree < agree) return { pose: null, why: 'not-found' }
+  // Two places that fit as well (a row, a grid, a layout that repeats): neither is taken.
+  const close = places.filter((p) => p !== best && lookAlike(best, p, agree))
+  if (close.length) return { pose: null, why: 'look-alike', candidates: close.length + 1 }
+  return { pose: best.pose, agree: best.agree, pairs: best.pairs }
+}
+
+/**
+ * Whether place p is one findAnywhere cannot tell from best: it takes enough dots (agree), one fewer at most, and
+ * fits them nearly as well. Places are { agree, rms }.
+ */
+export const lookAlike = (best, p, agree = FIND_AGREE) => p.agree >= agree && best.agree - p.agree < 2 && rivals(best, p)
+
+/**
+ * Every place the map offers for the dots seen (findAnywhere's search, Y60), each as it would be held: [{ pose, agree,
+ * pairs, rms }], one per place (2 mm apart). The marker layout check (layout.js) asks where else the dots fit.
+ */
+export function placesFor(map, seen, { near = null } = {}) {
+  return searchPlaces(map, seen, near, null).places
+}
+
+// The search itself: stop(places), when given, is asked after each new place and ends the search when it says so.
+function searchPlaces(map, seen, near, stop) {
+  const pts = seen.map((s) => s.p)
   const order = seen.map((s, i) => [s.quality ?? 1, i]).sort((a, b) => b[0] - a[0]).slice(0, SEEN_TRIANGLE_DOTS).map(([, i]) => i)
   const places = [] // { pose, agree, pairs }
   const tried = new Set()
@@ -515,18 +546,10 @@ export function findAnywhere(map, seen, { agree = FIND_AGREE, near = null } = {}
         continue
       }
       places.push({ pose, agree: pairs.length, pairs, rms })
-      // Two different places that each take every dot, as well as each other: nothing can settle it here.
-      const every = places.filter((pl) => pl.agree === seen.length).sort((x, y) => x.rms - y.rms)
-      if (every.length >= 2 && rivals(every[0], every[1])) return { pose: null, why: 'look-alike', candidates: 2 }
+      if (stop && stop(places)) return { places, stopped: true }
     }
   }
-  places.sort((x, y) => y.agree - x.agree || x.rms - y.rms)
-  const best = places[0]
-  if (!best || best.agree < agree) return { pose: null, why: 'not-found' }
-  // Two places that fit as well (a row, a grid, a layout that repeats): neither is taken.
-  const close = places.filter((p) => p !== best && p.agree >= agree && best.agree - p.agree < 2 && rivals(best, p))
-  if (close.length) return { pose: null, why: 'look-alike', candidates: close.length + 1 }
-  return { pose: best.pose, agree: best.agree, pairs: best.pairs }
+  return { places, stopped: false }
 }
 
 /**

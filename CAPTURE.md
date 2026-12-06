@@ -2000,7 +2000,7 @@ Built in this order, straight after Y30, before any other scanning mode.
     a view's dots spread 100 mm, and it covered the part.
   - *Left:* checked while scanning, on the tracker's own map, once route
     3 scans. The 3D view turns with the mouse as the CAD program chosen
-    in Settings (, shared with the results page's view);
+    in Settings (`navmouse.js`, shared with the results page's view);
     the view keys are not offered in it.
 - **Y67 · A moved marker, a slipped part · Both · M · P2.** A dot that no
   longer fits the others is taken out of the map and named. Several

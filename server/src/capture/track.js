@@ -49,6 +49,10 @@ const THIN_FIT = 0.1
 const THIN_HEIGHT = 3
 const THIN_MISSED = 3
 const THIN_RUN = 3
+const TRIM_FROM = 0.1 // mm: a fit looser than this is looked at for a dot out of line (tighten below)
+const TRIM_OFF = 0.25 // mm
+const TRIM_REST = 0.1 // mm
+const TRIM_RATIO = 4
 const RECENT = 3 // frames missed since the last place, at most, for it to tell look-alikes apart
 const AGREE = 4 // dots that must agree with a place held from the last
 const FIND_AGREE = 5 // and with a place found from nothing, far from the last (three dots fit somewhere by chance)
@@ -393,8 +397,8 @@ function fitRms(pose, seen, pairs) {
 }
 
 /** The frame's dots a place leaves near a map dot but not on it (NEAR to 3 mm off). */
-function nearMisses(map, pose, seen, pairs) {
-  const taken = new Set(pairs.map(([i]) => i))
+function nearMisses(map, pose, seen, pairs, out = []) {
+  const taken = new Set([...pairs.map(([i]) => i), ...out])
   let n = 0
   for (let i = 0; i < seen.length; i++) {
     if (taken.has(i)) continue
@@ -418,6 +422,52 @@ function settle(map, pose, seen, near, newToo = false) {
     pairs = again
   }
   return { pose, pairs }
+}
+
+// Whether point p, in the camera, is no further from it than the furthest of the points ps (tighten below).
+function among(p, ps) {
+  return Math.hypot(...p) <= Math.max(...ps.map((q) => Math.hypot(...q)))
+}
+
+/**
+ * settle within NEAR, then a dot out of line taken out: a fit looser than TRIM_FROM, of five dots or more, is fitted
+ * again without each dot it leaves TRIM_OFF from its map dot, and the dot is left out when the others then fit within
+ * TRIM_REST and put it TRIM_RATIO times that away (the one whose leaving makes the best fit, then again). Where the
+ * others fit no better, nothing is left out: on a loose stretch of map, the four or six left fit each other better by
+ * tilting (3c369296, three frames 1.3 mm off that way). Nor is a dot whose leaving takes the place further from guess
+ * (where the motion says, when held) than the fit of all; with no guess (found from nothing), nor one further from the
+ * camera than all the others. A far dot left out let the near ones tilt 1.3 to 1.6 mm from where the laser points say
+ * (0dc4fe29 and fea0dfd8, 415 mm beside 260 to 330), though on 2e8df7b4 the far one was the dot out of line, and the
+ * motion told them apart. On a few dots one map dot a third of a
+ * millimetre off tilts the place: 2e8df7b4 held a frame on seven dots, one 0.46 off, 1.8 mm from where its six others
+ * and its neighbours' laser points put it; 0d749793's true place, five dots with one 0.35 off, failed the fit limit
+ * and four dots fitting by chance 2.2 mm away were taken. out: the dots left out, seen indices.
+ */
+function tighten(map, pose, seen, newToo = false, guess = null) {
+  let { pose: p, pairs } = settle(map, pose, seen, NEAR, newToo)
+  const out = []
+  const pts = seen.map((s) => s.p)
+  while (pairs.length >= 5 && fitRms(p, seen, pairs) > TRIM_FROM) {
+    let best = null
+    for (let k = 0; k < pairs.length; k++) {
+      if (dist(apply(p, seen[pairs[k][0]].p), pairs[k][1].p) < TRIM_OFF) continue
+      const rest = pairs.filter((_, j) => j !== k)
+      const fitted = fitPlace(rest.map(([i]) => seen[i].p), rest.map(([, d]) => d.p))
+      if (!fitted) continue
+      if (guess ? placeGap(guess, fitted, pts) > placeGap(guess, p, pts) : !among(seen[pairs[k][0]].p, rest.map(([i]) => seen[i].p))) continue
+      const off = dist(apply(fitted, seen[pairs[k][0]].p), pairs[k][1].p)
+      const rms = fitRms(fitted, seen, rest)
+      if (rms <= TRIM_REST && off >= TRIM_RATIO * rms && (!best || rms < best.rms)) best = { k, pose: fitted, rms }
+    }
+    if (!best) break
+    out.push(pairs[best.k][0])
+    p = best.pose
+    // The place no longer tilted may bring in dots it left just outside NEAR.
+    const again = agreeing(map, p, seen, NEAR, newToo).filter(([i]) => !out.includes(i))
+    if (again.length > pairs.length - 1) p = fitPlace(again.map(([i]) => seen[i].p), again.map(([, d]) => d.p)) ?? p
+    pairs = again.length > pairs.length - 1 ? again : pairs.filter((_, j) => j !== best.k)
+  }
+  return { pose: p, pairs, out }
 }
 
 // Whether place b fits its dots nearly as well as place a fits its own (RIVAL_FIT above).
@@ -449,12 +499,12 @@ export function findAnywhere(map, seen, { agree = FIND_AGREE, near = null } = {}
       if (near && placeGap(near.pose, guess, pts) > near.reach + 10) continue // the settled fit moves little from the guess
       // Three dots a few mm apart tilt the guess a little: matched loosely first, then the fit tightened.
       const loose = settle(map, guess, seen, 3 * NEAR)
-      const { pose, pairs } = loose.pairs.length >= 3 ? settle(map, loose.pose, seen, NEAR) : loose
+      const { pose, pairs, out = [] } = loose.pairs.length >= 3 ? tighten(map, loose.pose, seen) : loose
       const rms = pairs.length >= 3 ? fitRms(pose, seen, pairs) : Infinity
       if (pairs.length < 3 || rms > fitLimit(pairs.length)) continue
       // A wrong place that fits a few dots leaves others just short of map dots; the true one leaves few beside many
       // that agree (a dot that moved, or one of something else in view: on a real scan, four beside eleven).
-      if (nearMisses(map, pose, seen, pairs) >= Math.max(2, pairs.length / 2)) continue
+      if (nearMisses(map, pose, seen, pairs, out) >= Math.max(2, pairs.length / 2)) continue
       const same = places.find((pl) => placeGap(pl.pose, pose, seen.map((x) => x.p)) < 2)
       if (near && placeGap(near.pose, pose, pts) > near.reach) continue
       if (same) {
@@ -652,7 +702,7 @@ export function createTracker({ map: known = null, start = null, agree = AGREE, 
       for (const newToo of last ? [false, true] : []) {
         for (const guess of [predict(time), last.pose]) {
           const { pose, pairs } = settle(map, guess, seen, g, newToo)
-          const tight = pairs.length >= 3 ? settle(map, pose, seen, NEAR, newToo) : { pose, pairs: [] }
+          const tight = pairs.length >= 3 ? tighten(map, pose, seen, newToo, guess) : { pose, pairs: [] }
           // Held is a small step from the guess: a fit of a few dots that swung far from it (seen on a real scan: 182
           // mm, four dots fitting by chance there) is no place held, and goes to be found anywhere, where look-alikes
           // are refused.

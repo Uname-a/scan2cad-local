@@ -114,6 +114,24 @@ test('three of the map\'s dots beside new ones hold the place frame to frame whe
   assert.equal(run(false, false).s.pose, null)
 })
 
+test('a few dots, one out of line within the usual 0.6 mm: the place is fitted to the others', () => {
+  // As on real scans (2e8df7b4: seven dots, one 0.46 off, the place 1.8 mm from where the other six put it).
+  const t = createTracker({ start: SCAN[0].truth })
+  for (const f of SCAN.slice(0, 100)) t.step(f.markers, f.time)
+  const f = SCAN[100]
+  const six = f.markers.slice(0, 6)
+  const spoilt = six.map((m, k) => (k === 0 ? { ...m, position: apply(invert(f.truth), apply(f.truth, m.position).map((x, j) => x + (j === 0 ? 0.5 : 0))) } : m))
+  const s = t.step(spoilt, f.time)
+  assert.equal(s.state, 'held')
+  assert.equal(s.agree, 5)
+  // Fitted to all six, the place is pulled: further than the others alone leave it.
+  const nearest = (m) => DOTS.reduce((b, d) => (Math.hypot(...apply(f.truth, m.position).map((x, j) => x - d[j])) < Math.hypot(...apply(f.truth, m.position).map((x, j) => x - b[j])) ? d : b))
+  const all = fitPlace(spoilt.map((m) => m.position), six.map(nearest))
+  const pts = six.map((m) => m.position)
+  assert.ok(placeGap(s.pose, f.truth, pts) < 0.06, `held ${placeGap(s.pose, f.truth, pts).toFixed(3)} mm off`)
+  assert.ok(placeGap(all, f.truth, pts) > 2 * placeGap(s.pose, f.truth, pts))
+})
+
 test('dots on something else in view, drifting slowly, never join the map nor lead a place astray', () => {
   // Ten more dots, among the part's, sliding 0.4 mm a frame (as on real scans: a second body, 0.2 to 0.5 mm a frame).
   const r2 = seeded(9)

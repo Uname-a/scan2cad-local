@@ -19,6 +19,10 @@ and in what order; this page says what, and when it counts as done.
 
 Nothing here is built yet.
 
+**The priority changed on 6 December 2026:** section 14 goes first, and
+the requirements for driving the scanner from the app (REQ-5, sections 12
+and 13, and all that hang on them) are set aside until taken up again.
+
 ## 1 · Purpose
 
 | Id | The app must | From | Weight | Shown by | Items |
@@ -260,6 +264,27 @@ to get it working perfectly." The steps that follow from it are in
 | REQ-111 | Do with this scanner everything Revo Scan 6 does with it: every laser mode, full-field, colour, the turntable scan, the presets, range and base, the buttons, templates, all three connections. Each row of the scanning parity table reads "Have" or is marked out with its reason | You, 3 Dec: "I need it to be feature complete" | Must | The parity table in `CAPTURE.md` walked through on the scanner, row by row | Y23 to Y40, Y100 to Y102 |
 | REQ-112 | Calibrate the scanner with the board that came with it: an accuracy check that says pass or fail in mm, then the two cameras and the laser lines in guided positions, with the temperature recorded; kept on this computer per scanner, never written into the scanner, and any earlier calibration, the scanner's own included, can be gone back to | You, 3 Dec: "if possible be able to calibrate via the calibration plate that was included"; kept on the computer by REQ-70 | Must, if it can be done as well as the scanner's own; else calibrate in Revo Scan and read the result | A calibration made here passes the same check on the board as the scanner's own, and the bars read the same length with either | Y38, Y111, Y113, Y114, Y27 |
 | REQ-113 | Read the scanner's own calibration, cameras and laser lines, and use it for its points until a calibration made here is shown to be as good | Derived: the scanner's calibration was read on 3 December and fits Revo Scan's own points to half a pixel | Must | Our points of a scene against Revo Scan's of the same scene: a median of 0.03 mm | Y111, Y27, Y29, Y106 |
+
+## 14 · Any scanner's captures: clean, align, mesh, convert
+
+Your word of 6 December: "I want focus on cleaning, aligning, and meshing of
+imported raw captures from scanner apps like revoscan, crealityscan, einstar
+and such, support all file formates and provide all the tools that is
+standard in those apps in this one. but also have a very strong auto
+conversion." And: "include tools like lasso to clear out errious points or
+smart select of items with an invert so you can delete all but the item
+selected." The steps are in `CAPTURE.md` under "The order now"; the K items
+are in `CLEANUP.md`, phase 7.
+
+| Id | The app must | From | Weight | Shown by | Items |
+|---|---|---|---|---|---|
+| REQ-114 | Take in what the makers' scanning programs save: Revo Scan's, Creality Scan's and Shining's (EXStar, EXStar Hub, StarVision) exported clouds and meshes, and their projects read where they lie, read-only | You, 6 Dec: "imported raw captures from scanner apps like revoscan, crealityscan, einstar and such" | Must | A scan saved in each program is in the window within seconds; nothing in its project is changed | Y11, Y115, Y116, Y118 |
+| REQ-115 | Read and write every file format those programs write or read | You, 6 Dec: "support all file formates" | Must | One file of every format in the formats table, from each program that writes it, read without a fault, colour and normals kept; each written file opened again in the program it is for | K61, K62 |
+| REQ-116 | Work from a project's frames before fusion wherever they can be read: checked, mended, fused at a chosen point distance | Derived from "raw captures"; done for Revo Scan 6 | Should; depends on what each project keeps | Each maker's raw state fused here to no worse than its own program's cloud, or written down as not readable | Y18 to Y22, Y71, Y117, Y119 |
+| REQ-117 | Offer every tool those programs have for a cloud or a mesh after the scan: cleaning, selecting, aligning, meshing, mesh editing, texture, measuring | You, 6 Dec: "provide all the tools that is standard in those apps" | Must | Every row of the tools table in `CAPTURE.md` reads "Have" or is marked out with its reason, each tried on a scan from the program it came from | K6 to K31, K63, K66, K68 to K73 |
+| REQ-118 | Clear stray points by lasso, and select an item by one click so that everything but it is deleted by one more, with an undo | You, 6 Dec: "tools like lasso … or smart select of items with an invert so you can delete all but the item selected" | Must | On the bench's scans with a fixture or table in them: the share of the item kept and of the rest taken by the two presses; the lasso in Simple | K9, K64, K65 |
+| REQ-119 | Convert a raw capture to a clean, aligned mesh by one press with no question asked, and on to a CAD part by the flow the app has | You, 6 Dec: "a very strong auto conversion" | Must | On real scans from each maker (proposed): the item kept to 99.5 % of a hand-cleaned copy, 98 % of the rest gone, the mesh within ±0.1 mm of the cloud over 95 % | K23, K24, K38, K67, K74, K76, K78, Y41 |
+| REQ-120 | Check its own result after each automatic step, try a failed step another way, and say what it is still unsure of | Derived from "very strong" | Must | Every scan the one press got wrong on the bench is one it said it was unsure of | K75 |
 
 ## Still to be decided
 

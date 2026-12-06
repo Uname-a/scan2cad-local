@@ -9,6 +9,10 @@ and the order; each item now says what was built, and its figures are in
 
 **As it stands (2 December):** see [Where it stands](#where-it-stands).
 
+**First priority since 6 December:** this work, widened to any maker's
+scanning program. What that adds is [phase 7](#phase-7--any-scanners-captures-6-december)
+(K61 to K78); the order is in `CAPTURE.md` under "The order now".
+
 ## The short version
 
 - **A new purpose, "Clean the scan"**, beside print, CAD, check and sheet. Drop
@@ -33,7 +37,9 @@ and the order; each item now says what was built, and its figures are in
   the cloud to tell the part from a clamp or a hand, and can be asked in words.
 - **Parity:** every post-processing tool of Revo Scan 6.4.5 that works on a
   cloud or a mesh is matched (table below). What needs the scanner's own
-  frames or photos is not: fusion of raw frames, texture mapping, splats.
+  frames or photos was left out: fusion of raw frames, texture mapping,
+  splats. Since 6 December the first two are in (`CAPTURE.md`, K63), and
+  parity is with Creality Scan and Shining's programs too (phase 7).
 
 ## Where it stands
 
@@ -102,6 +108,24 @@ what the review of 2 December found.
 | K58 Alignment steady whatever the sample | built | two or three samples, the fit they agree on |
 | K59 A part moved on its mat, said | built | the cap turned over: 5 % on the other, said |
 | K60 A grid only near the surface | built | Quick at 1.5 spacings: the cap 99.0 % within ±0.1 mm (96.2) |
+| K61 Every format in | to do, P1 | GLTF, GLB, FBX, text and CSV, P3 and Creality's markers |
+| K62 Every format out | to do, P2 |  |
+| K63 Texture | to do, P2 | kept through the steps; made from colour pictures; brightness |
+| K64 The item selected whole | to do, P1 | answers K7's and K8's open cases; K37 tried again where needed |
+| K65 The selection tools in Simple, and along a line | to do, P1 |  |
+| K66 The cutting plane from three markers | to do, P2 |  |
+| K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
+| K68 Plane, line, point; and exact moves | to do, P1 |  |
+| K69 Markers picked by hand | to do, P2 |  |
+| K70 Aligning that holds | to do, P1 | K57, K58, K51 |
+| K71 The makers' meshing choices | to do, P1 | half-closed and spikes are new |
+| K72 Even triangles | to do, P2 |  |
+| K73 Area, volume and the box | to do, P2 |  |
+| K74 Auto measured on every maker's scans | to do, P1 | the pass marks are proposals |
+| K75 Auto that checks itself and tries again | to do, P1 |  |
+| K76 Pieces of one part, with no question | to do, P1 |  |
+| K77 A watched folder | to do, P2 |  |
+| K78 From the frames, in the one click | to do, P1 |  |
 
 **Open problems,** in one place:
 
@@ -857,6 +881,111 @@ In three groups: what is wrong now, what is missing, what could be better.
   read the winding number at every second brick's corners and left a seam
   open on 63920be9 (62 edges); read at every brick's, none.
 
+### Phase 7 · Any scanner's captures (6 December)
+
+Your word of 6 December put this work first: cleaning, aligning and
+meshing what any maker's scanning program saved (Revo Scan, Creality Scan,
+Shining's EXStar and the like), every format, every tool those programs
+have, and a strong one-press conversion; with the lasso to clear stray
+points and an item picked by a click so that all but it can be deleted.
+The order, the formats table and the tools table are in `CAPTURE.md` under
+"The order now"; the makers' projects are its Y115 to Y119. None of these
+is built yet.
+
+*Everything in and out.*
+
+- **K61 · Every format in · Both · M · P1.** Read as well: GLTF and GLB
+  meshes, FBX (Revo Scan writes both), clouds as plain text or CSV with any
+  separator and a header line, Shining's P3 marker file (with the cutting
+  plane it can hold) and Creality's marker file, each used as Revo Scan's
+  `.mkf` is (K27, K52). A textured OBJ or PLY keeps its picture to the
+  view. Shown by one file of every format, from each program that writes
+  it, read without a fault, its colour and normals kept.
+- **K62 · Every format out · Both · M · P2.** GLTF beside GLB, FBX, LAS,
+  and the markers as P3 and as Revo Scan's own file, so a cleaned scan goes
+  back into the maker's program or on to another.
+- **K63 · Texture · Both · L · P2.** Left out on 1 December; all three
+  programs have it. In three parts, each useful alone: a textured mesh
+  keeps its picture through the steps that move no triangle, and has it
+  laid on again after those that do; a texture made here from the colour
+  pictures a project keeps (Revo Scan's projects scanned in colour hold
+  them, not yet read); brightness and contrast. Point colour stays as it
+  is (K2, K53).
+
+*Every tool, by hand.*
+
+- **K64 · The item selected whole · Both · M · P1.** One click on the item
+  selects all of it; "Keep this, delete the rest" is the next press, with
+  the count of what goes and an undo. Today a click takes a piece (K9), and
+  an item that touches the table or a clamp is one piece with it (K7, K8).
+  So: the base is found and cut under the click first; where the item
+  still hangs together with something, the selection stops at the crease
+  where they meet (the surface's turn and the points' spacing); and where
+  that fails, the picture model dropped as K37 is tried again on that scan.
+  Measured as K8 is: the share of the item kept and of the rest taken, on
+  the bench's scans with a fixture in them.
+- **K65 · The selection tools in Simple, and along a line · Both · S ·
+  P1.** Lasso, rectangle, delete, keep only, invert and undo offered in
+  Simple as "Tidy by hand", on any scan and after the one click; today they
+  are Engineer's. A selection along a drawn line added (Creality, Shining).
+  The lasso kept quick on a cloud of 20 million points.
+- **K66 · The cutting plane from three markers · Engineer · S · P2.** Beside
+  fitted and three points; and read from a P3 file where it holds one.
+- **K67 · A bench of each maker's scans · Both · M · P1.** As K46 for Revo
+  Scan's: real projects and exports from Creality Scan and Shining's
+  programs, kept out of the repository, each with a hand-cleaned copy to
+  measure against. It needs your files; until they come, the open sample
+  scans the makers publish stand in.
+- **K68 · Plane, line, point; and exact moves · Engineer · S · P1.**
+  Shining's "3-2-1": a plane picked sets one axis, a line the second, a
+  point the origin. K28 has a flat made the base, the origin picked and
+  moves typed as numbers; this adds the line, and the three picks in
+  Shining's order.
+- **K69 · Markers picked by hand · Engineer · S · P2.** Three or more
+  markers clicked in each scan, where the automatic match (K27) is refused
+  or wrong (Creality, Shining).
+- **K70 · Aligning that holds · Both · M · P1.** The open problems, as one
+  piece of work: the 1 mm sheet seen from both sides (K57), the nearly
+  round cup (K58), the 300 mm box seen from two sides (K51). Each placed
+  right or refused, never placed wrongly.
+- **K71 · The makers' meshing choices · Both · S · P1.** By the names their
+  users know: closed, half-closed (small holes shut, large ones left) and
+  open; a limit on triangles; small holes filled under a perimeter; spikes
+  removed; a filter level. Each maps onto what K15, K16, K19 and K20 do,
+  but half-closed and spikes, which are new.
+- **K72 · Even triangles · Engineer · M · P2.** Shining's "Mesh
+  Optimization": triangles of one size, smaller where the surface turns.
+- **K73 · Area, volume and the box · Both · S · P2.** In the cleanup's
+  report and the measure tool; volume only of a closed mesh.
+
+*Auto, strong.*
+
+- **K74 · Auto measured on every maker's scans · Both · M · P1.** The one
+  click (K23) run over K46's and K67's benches with no question asked.
+  Pass marks, proposed: the item kept whole (99.5 % of what the
+  hand-cleaned copy keeps), 98 % of what is not the item gone, the mesh
+  within ±0.1 mm of the cloud over 95 % of it. Run again at every change
+  to a step, as the reference bench is for modelling.
+- **K75 · Auto that checks itself and tries again · Both · M · P1.** After
+  each step the scan check (K14) is read: part of the item lost, a hole
+  grown, pieces left apart, a mesh off its cloud. A step that failed is
+  tried another way (another base, a gentler setting, the AI's piece) and
+  the better result kept. What it was still unsure of is said on the
+  result, in words and on the part. The measure: every scan auto got wrong
+  on the bench is one it said it was unsure of.
+- **K76 · Pieces of one part, with no question · Both · S · P1.** Scans
+  that belong together are found by themselves (one project, shared
+  markers, shapes that fit) and aligned and merged inside the one click;
+  offered, not placed, where the fit is in doubt (K59).
+- **K77 · A watched folder · Both · S · P2.** Any file that lands in a
+  folder you name is cleaned and meshed by a preset, as the makers'
+  projects are by Y41.
+- **K78 · From the frames, in the one click · Both · S · P1.** Where a
+  project keeps its frames, the one click starts there: the frames checked
+  and mended (Y71), fused at the point distance the preset names (Y19), the
+  marker layout checked (Y66), then the cleanup. Each exists; this joins
+  them.
+
 ## Parity with Revo Scan 6.4.5
 
 Post-processing only. "Have" means in the app before this plan.
@@ -899,10 +1028,11 @@ files in.
 
 ## Not in this plan
 
-Fusion of a scanner's raw frames, texture mapping from the scanner's photos,
-Gaussian splats, reading `.revox` or other project files, FBX, running the
-scanner. Each needs data only the scanner's own program has, or a format
-nobody documents.
+Gaussian splats, and running the scanner. As written on 1 December this
+list also held the fusion of raw frames, texture, project files and FBX.
+Since then Revo Scan's projects and frames are read (`CAPTURE.md`, routes 1
+and 2), and on 6 December the rest came in: texture (K63), other makers'
+projects (`CAPTURE.md` Y115 to Y118) and FBX (K61, K62).
 
 ## How it is tested
 
@@ -931,6 +1061,12 @@ nobody documents.
 6. **Phase 6**, after the review: K41 first (a wrong figure in the report),
    then K46 (so what follows can be measured again), K42 to K44, K57, K49,
    K47 and K48, K56; the rest as they are wanted.
+
+7. **Phase 7** (6 December), first priority, in the seven steps of
+   `CAPTURE.md`'s "The order now": everything in (K61, with Y115 and
+   Y116); every tool by hand (K64, K65, K68, K71); auto, strong (K67, K74,
+   K75, K76, K78); aligning that holds (K70, K69); the rest (K62, K63, K66,
+   K72, K73, K77).
 
 Engine pull requests wanted along the way: tangent fill and bridges (K16), a
 list of mesh defects by kind (K20). K18's brush and K31 use what the engine

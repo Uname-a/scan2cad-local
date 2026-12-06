@@ -7,8 +7,14 @@ and the whole way from scanner to CAD part and inspection report in one
 window, with what Revo Scan 6 and Revo Measure do matched along the way.
 Nothing here is built yet; it is the list, the order and the questions.
 
+**The priority changed on 6 December 2026.** The focus is now what comes
+after the scan: cleaning, aligning and meshing what any maker's scanning
+program saved, every format, every tool those programs have, and a strong
+one-press conversion. Driving the scanner from the app is set aside. The
+order is under ["The order now"](#the-order-now-6-december-2026-any-scanners-captures).
+
 What the work must do, as numbered requirements with how each is shown to
-be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-113).
+be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-120).
 
 ## The short version
 
@@ -36,9 +42,10 @@ be met, is in `docs/capture-requirements.md` (REQ-1 to REQ-113).
   3. **Direct.** The app drives the scanner: connect, preview, laser modes,
      markers, live cloud, turntable. The largest thing this app has taken
      on. Revopoint's own version of it is some forty libraries.
-- **What comes next is under "Next, in order"** (3 December): ten steps
-  from reading the scanner to Wi-Fi, each ending in something measured,
-  with what is still to be found out and what needs your hands.
+- **What comes next is under "The order now"** (6 December): seven steps,
+  from every maker's files and projects coming in, through every tool by
+  hand, to a one-press conversion measured on real scans. The ten steps of
+  3 December for driving the scanner ("Next, in order") are set aside.
 - **The gate has become a record.** Phase 0 was to end in a written go or
   no-go. On 3 December you said the scanner is to work here in full, so
   route 3 goes on for your own use, and Y10 is written as the record of what
@@ -2605,7 +2612,226 @@ happens.
 | Route 3 is months of work and may not be finished | Y10, and each phase's end | Each phase ends in something usable. The bridge with phases 4 and 5 is already scanner to part and report in one window |
 | Revopoint brings out its own way in for Metro scanners | | It is taken as one more carrier beside Y23's, if its terms allow the app to go to clients |
 
+## The order now (6 December 2026): any scanner's captures
+
+Your word of 6 December: "restructure the priority of the scanner to dos I
+want focus on cleaning, aligning, and meshing of imported raw captures from
+scanner apps like revoscan, crealityscan, einstar and such, support all file
+formates and provide all the tools that is standard in those apps in this
+one. but also have a very strong auto conversion." And the same evening:
+"include tools like lasso to clear out errious points or smart select of
+items with an invert so you can delete all but the item selected."
+
+This section goes before every older order in this plan and in
+`CLEANUP.md`. The new cleaning, aligning and meshing items (K61 to K78) are
+in `CLEANUP.md` under phase 7; the new items for the makers' programs (Y115
+to Y119) are below.
+
+**How I read your word** (say if any is wrong):
+
+- **The scanner programs do the scanning; this app does everything after.**
+  Driving the scanner from here (route 3) is set aside, not deleted: its
+  order of 3 December stands below for the day it is taken up again, and
+  what is built of it stays in the app behind the add-on's switch.
+- **"Raw captures"** are what those programs save: the clouds and meshes
+  they export, their project folders read where they lie (as Revo Scan's
+  are today), and their frames before fusion wherever a project keeps them
+  in a form that can be read.
+- **"All file formats"** is every format those programs write or read
+  (the table below), in and out.
+- **"All the tools that is standard"** is every tool the three programs
+  have for a cloud or a mesh after the scan (the table below), texture
+  included, which `CLEANUP.md` had left out.
+- **"A very strong auto conversion"** is one press from a raw capture to a
+  clean, aligned mesh, and on to the CAD part by the flow the app has, with
+  no question asked; measured on real scans from each maker, and saying so
+  itself when it is not sure.
+- **Looking inside another maker's project files** follows the rule already
+  set for Revo Scan's: for your own use now, to clients after the lawyer.
+  Their exported files need no such care.
+
+**Where it stands.** Most of the back half is built (`CLEANUP.md`, K1 to
+K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
+
+| Have today | Missing, worst first |
+|---|---|
+| Revo Scan 6's projects taken as they are saved, fused again from their frames, the frames checked and mended, the marker layout checked and shown on the part | **Any other maker's projects**: Creality Scan and Shining's programs are not read at all (Y115, Y116) |
+| In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57, Revo Scan's marker file | In: GLTF and GLB, FBX, plain text and CSV clouds, Shining's P3 markers, Creality's marker file (K61). Out: FBX, GLTF beside GLB, LAS, markers (K62) |
+| Selecting by rectangle, polygon, lasso, brush, a piece by a click, connected, grow, shrink, invert, delete, keep only, the cutting plane | **An item selected whole by one click when it touches the table or a clamp** (K64); the selection tools in Simple (K65); selecting along a line |
+| Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part (K7, K8, answered by K64) |
+| Alignment by shape, by three or more pairs, by markers; nudging and typed moves; a flat made the base; all scans together; merge | The line of plane, line, point (K68); markers picked by hand (K69); thin sheets and box-like parts placed wrongly (K70) |
+| Meshing open or closed, from quick to fine; holes told apart and filled flat, curved, tangent, by bridge; smooth, brush, simplify, repair, cut and close, mirror, scale | The makers' own meshing choices by name: half-closed, a triangle limit, spikes (K71); even triangles (K72); **texture** (K63) |
+| One click in Simple, presets, many at once, the AI that finds the part | **Auto measured on other makers' scans, checking itself and trying again** (K74, K75); frames mended and fused inside the one click (K78) |
+
+**The steps.** Each ends in something measured, as before.
+
+1. **Everything comes in** (K61, Y115, Y116). Every format the three
+   programs write is read; Creality Scan's and Shining's projects show in
+   the window beside Revo Scan's, each scan with "Clean it", "Model it" and
+   "Inspect it". *Needs you:* a few projects and exports from Creality Scan
+   and from EXStar (or EXStar Hub or StarVision), yours or a client's; I
+   have none to read. *Done when:* one file of every format in the table,
+   from each program that writes it, is read without a fault, colour and
+   normals kept; and a scan saved in each program is in the window within
+   seconds.
+2. **Every tool, by hand** (K64, K65, K68, K71). The item selected whole by
+   one click and everything else deleted by one more; the lasso and its
+   kind where Simple can reach them; 3-2-1; the makers' meshing choices.
+   *Done when:* every row of the tools table reads "Have" or is marked out
+   with its reason, each tried on a scan from the program it came from.
+3. **Auto, strong** (K67, K74, K75, K76, K78, with K23, K24, K38 and Y41
+   as built).
+   One press on a raw capture: frames checked, mended and fused where the
+   project has them; cleaned; pieces of one part aligned and merged;
+   meshed. After each step the result is checked, and a step that lost part
+   of the item or left the pieces apart is tried another way. *Done when:*
+   on the bench of real scans from each maker, with no question asked, the
+   item is kept whole (99.5 % of what a hand-cleaned copy keeps), 98 % of
+   what is not the item is gone, the mesh lies within ±0.1 mm of the cloud
+   over 95 % of it, and every scan it got wrong is one it said it was
+   unsure of. The figures are proposals; say if they should be harder.
+4. **Aligning that holds** (K70, K69). The open problems of K57, K58 and
+   K51, and markers picked by hand. *Done when:* the thin sheet, the cup and
+   the 300 mm box are each placed right or refused, never placed wrongly.
+5. **The frames of other makers, and by hand** (Y117, Y118, Y119). What
+   Creality's and Shining's projects keep before fusion, looked at as Revo
+   Scan's was (Y6): where the frames and their places can be read, the
+   app's own fusion, mending and marker check work on them as they are.
+   Revo Scan 5's projects. Frames left out by hand. *Done when:* each
+   maker's raw state is either fused here to no worse than its own
+   program's cloud, or written down as not readable with what was tried.
+6. **Out again, and the rest of the tools** (K62, K63, K66, K72, K73, K77).
+   Every format written; textures kept through the steps and made from the
+   colour pictures where a project has them; the cutting plane from three
+   markers; even triangles; area and volume; a watched folder.
+7. **Before it goes to anyone** (K47, K49's rest, K56): a part of known
+   size scanned, what the audit left open, the release.
+
+Set aside until you say, in the order they had: our own points from the
+cameras' pictures (Y106), commands to the scanner (Y110), a scan of our
+own, tracking while scanning (Y59 to Y68, where it does not serve saved
+frames), our own calibration and the accuracy check on the board (Y38,
+Y113, Y114), the rest of Revo Scan's scanning, the turntable, Wi-Fi, Linux
+on the Steam Deck (Y58), and the recordings (Y112). Phase 5, measuring
+against Revo Measure, keeps its place: it shares nothing with this.
+
+**The new items for the makers' programs.**
+
+- **Y115 · Creality Scan's projects · Both · M · P1.** A second brand
+  add-on (`docs/scanner-addons.md`): the projects folder watched (opened by
+  an `.obp` file; by default under `AppData/LocalLow/Creality/CrealityScan
+  4/Projects`), each sub-project's fused cloud, mesh and marker file taken
+  as Revo Scan's are. Its projects are not readable across its own
+  versions, so each version read is named, as `knownVersions` does.
+- **Y116 · Shining's projects · Both · M · P1.** A third add-on, for
+  EXStar, EXStar Hub and StarVision (`.proj`): a project group's clouds
+  (ASC), meshes and global markers (P3, which can hold the cutting plane
+  too). Nothing of the layout is published; it is read from your samples.
+- **Y117 · Other makers' frames, found out · Both · M · P1, after Y115 and
+  Y116.** Both programs keep a raw state in the project and export none of
+  it. Looked at once each, read-only, as Y6 did for Revo Scan: whether the
+  frames, their places and the markers can be read. Where they can, the
+  brand gives `openFrames` and gets fusion (Y19), mending (Y71) and the
+  marker check (Y66) with no further work.
+- **Y118 · Revo Scan 5's and Revo Metro's projects · Both · S · P2.** For
+  other Revopoint scanners: a `.revo` project, its frames as a depth
+  picture, a place and a colour picture each (as its users describe them;
+  nothing is published).
+- **Y119 · Frames left out by hand · Engineer · M · P2.** Revo Scan's "Key
+  Frames Edit": the frames along the scanner's path, picked in the 3D view
+  or by a stretch of numbers, left out or put back, on top of what the
+  check proposes (Y71).
+
+**Every format**, as the makers' manuals list them (6 December):
+
+| Format | Revo Scan | Creality Scan | Shining | In | Out |
+|---|---|---|---|---|---|
+| Cloud: ASC | yes | yes | yes | Have | Have |
+| Cloud: PLY | yes | yes | no | Have | Have |
+| Cloud: OBJ | yes | unclear | no | Have | Have (K55) |
+| Cloud: XYZ, PTS, PCD, PTX, E57, LAS, LAZ | no | no | no | Have | Have but LAS (K62) |
+| Cloud: plain text, CSV | no | no | no | K61 | no need |
+| Mesh: STL, PLY, OBJ | yes | yes | yes | Have | Have |
+| Mesh: 3MF | yes | yes | yes | Have | Have |
+| Mesh: GLTF, GLB | yes | no | no | K61 | GLB have; GLTF K62 |
+| Mesh: FBX | yes | no | no | K61 | K62 |
+| Textured: OBJ with MTL and a picture; PLY | JPG | PNG | JPG | Read; the texture is not kept through the steps (K63) | K63 |
+| Markers | `.mkf` in the project | a file, its kind not stated | P3 | `.mkf` have; the others K61 | K62 |
+| Project | `.revox` (6), `.revo` (5) | `.obp` | a group; `.proj` | 6 have; Y115, Y116, Y118 | never written |
+| Gaussian splats | 3DGS | splat, spz | no | Out | Out |
+
+**Every tool** the three programs have for a cloud or a mesh, after the
+scan. "Have" names the item that built it.
+
+| Tool | Revo Scan | Creality Scan | Shining | Here |
+|---|---|---|---|---|
+| Fusion at a point distance, two qualities | yes | yes | fixed at the start | Have for Revo Scan's frames (Y19); others Y117 |
+| Frames edited | Key Frames Edit | no | Rewind | Y71 by the check; by hand Y119 |
+| Outliers, isolation by a rate | yes | by connected and invert | by connected and invert | Have (K6, K7) |
+| Overlap, cloud smooth, cloud simplify | yes | no | no | Have (K10 to K12) |
+| Marker dots removed, their holes filled | Revo Metro | yes | at meshing | Have (K13, K17) |
+| Markers edited | no | yes | yes | Have (K13's list) |
+| Base removed | while scanning | while scanning | no | Have, after the scan (K8) |
+| Cutting plane: fitted, three points, a line | a line | fitted, three points, three markers | fitted, a line, markers | Have but from markers (K66) |
+| Rectangle, polygon, lasso | yes | yes | yes | Have (K9); in Simple K65 |
+| Brush | no | no | yes | Have (K9) |
+| Along a line | no | yes | yes | K65 |
+| Connected, through or seen only, invert, delete, undo | yes | yes | yes | Have (K9, K1) |
+| Delete what is not selected | Revo Metro | by invert | by invert | Have ("Keep only") |
+| The item selected by a click | Smart Crop, while scanning | no | no | A piece: have. Whole, where it touches: K64 |
+| Alignment by shape | up to 9 | pairs | yes | Have (K25), all together |
+| By three or more picked pairs | yes | yes | yes | Have (K26) |
+| By markers, found | no | yes | yes | Have (K27) |
+| By markers, picked | no | yes | yes | K69 |
+| Turn and move by numbers | no | turn only | yes | Have (K28) |
+| Plane, line, point (3-2-1) | no | no | yes | A flat and the origin: have (K28). The line: K68 |
+| Meshing: quality, a triangle limit | quality | triangles | triangles | Have (K15, K19); by their names K71 |
+| Closed, half-closed, open | by a fill ratio | closed or not | all three | Closed and open have; half K71 |
+| Small holes filled while meshing, by perimeter | by ratio | yes | yes | Have (K16) |
+| Spikes removed | no | yes | yes | K71 |
+| Holes filled one by one: flat, tangent, curved | flat, curved | all three | all three | Have (K16) |
+| Bridge | no | yes | no | Have (K16) |
+| Mesh smooth, simplify, floating parts | yes | yes | yes | Have (K18, K19) |
+| Smooth brush | yes | no | no | Have (K18) |
+| Even triangles ("Mesh Optimization") | no | no | yes | K72 |
+| Repair ("Mesh Doctor") | Revo Scan 6 | no | no | Have (K20) |
+| Cut and close, mirror, flip, scale | no | no | yes | Have (K21) |
+| Texture from the colour pictures | yes | yes | yes | K63 |
+| Texture's brightness and contrast, its layout | no | no | yes | K63 |
+| AI: retexture, head, body | no | yes | no | Out: not for parts |
+| Distance, angle | Revo Scan 6 | yes | distance | Have |
+| Area, volume, the box | the box | area | area, volume | K73 |
+| Deviation from the CAD part | Revo Measure | no | no | Have |
+| One click: fuse, mesh, texture | yes, no settings | yes, six settings | StarVision | Have (K23, K38); made strong K74, K75, K78 |
+| Many at once | yes | no | no | Have (K39) |
+
+Not found in any of the three, and here: steps changed after the fact,
+alignment of all scans at once, holes told apart, AI on a fused cloud,
+the frames mended, the marker layout checked.
+
+**What needs your hands.**
+
+| What | For | How long |
+|---|---|---|
+| Projects and exports from Creality Scan and from one of Shining's programs: one in each mode you or a client use, the project folder whole | Steps 1 and 5 | Copying them |
+| A scan in colour from each, with its textured export | K63 | The same |
+| Whether you have those programs installed, or only their files | Y115, Y116: watching a projects folder needs the program's own | A word |
+| A part of known size, scanned (decision 7 of `CLEANUP.md`) | Step 7 | An hour |
+
+Sources for the tables: the makers' manuals and release notes, read 6
+December. Revopoint: revopedia.revopoint3d.com (Revo Scan 5 manual, File
+Format, Revo Metro manual). Creality: wiki.creality.com (CrealityScan 4
+pages and release notes). Shining 3D: docs.shining3d.com (EXStar 1.0.1,
+EXStar Hub 1.1.2, StarVision 1.3.1, EXScan HX 1.4.1) and
+support.einstar.com. What a Revo Scan 5 project holds comes from its
+users' forum, not the manual. "No" in the tables means not in the manual,
+not shown absent.
+
 ## Next, in order (3 December 2026, evening)
+
+**Set aside on 6 December:** "The order now" above goes before this. It is
+kept as the order for driving the scanner from the app, for when that is
+taken up again.
 
 Your word of 3 December: "I need it to be feature complete and if possible be
 able to calibrate via the calibration plate that was included … dont be afraid

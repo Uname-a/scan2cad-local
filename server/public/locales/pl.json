@@ -2665,5 +2665,28 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: {rate} klatek na sekundę, {dropped} pominiętych",
   "{n} frames recorded into {file}.": "Nagrano {n} klatek do {file}.",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "Nagrano {n} klatek do {file}; {skipped} pominięto, bo dysk nie nadążał.",
-  "{n} not taken in time by this computer": "{n} nieodebranych na czas przez ten komputer"
+  "{n} not taken in time by this computer": "{n} nieodebranych na czas przez ten komputer",
+  "A watched folder": "Obserwowany folder",
+  "Clean each scan saved into a folder": "Oczyść każdy skan zapisany w folderze",
+  "Clean it now": {
+    "one": "Oczyść go teraz",
+    "few": "Oczyść wszystkie {n} teraz",
+    "many": "Oczyść wszystkie {n} teraz",
+    "other": "Oczyść wszystkie {n} teraz"
+  },
+  "Clean them now, or only the scans saved there from now on?": "Oczyścić je teraz, czy tylko skany zapisane tam od teraz?",
+  "Clean them with": "Oczyść je według",
+  "Copy each finished cleanup to": "Kopiuj każde gotowe oczyszczenie do",
+  "Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.": "Każdy skan zapisany w tym folderze jest oczyszczany i zamieniany w siatkę według ustawienia czyszczenia, bez klikania. Jego pliki są tylko czytane, nigdy przenoszone ani zmieniane. Skan zapisany ponownie pod tą samą nazwą jest oczyszczany ponownie.",
+  "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.": "Oczyszczony skan, siatka i raport, kopiowane tam do osobnego folderu po zakończeniu. Każde oczyszczenie jest też na liście w aplikacji.",
+  "Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.": "Czytany jest tylko sam folder, nie foldery w nim. Nie folder skrzynki: skrzynka przenosi swoje skany.",
+  "The watched folder already holds {n} scan.": {
+    "one": "Obserwowany folder zawiera już {n} skan.",
+    "few": "Obserwowany folder zawiera już {n} skany.",
+    "many": "Obserwowany folder zawiera już {n} skanów.",
+    "other": "Obserwowany folder zawiera już {n} skanu."
+  },
+  "Watched folder": "Obserwowany folder",
+  "none chosen": "nie wybrano",
+  "nowhere: the cleanups stay in the app": "nigdzie: oczyszczenia zostają w aplikacji"
 }

@@ -2585,5 +2585,24 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: {rate} Bilder pro Sekunde, {dropped} verpasst",
   "{n} frames recorded into {file}.": "{n} Bilder aufgenommen in {file}.",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} Bilder aufgenommen in {file}; {skipped} ausgelassen, weil die Festplatte nicht nachkam.",
-  "{n} not taken in time by this computer": "{n} von diesem Computer nicht rechtzeitig übernommen"
+  "{n} not taken in time by this computer": "{n} von diesem Computer nicht rechtzeitig übernommen",
+  "A watched folder": "Ein überwachter Ordner",
+  "Clean each scan saved into a folder": "Jeden in einem Ordner gespeicherten Scan bereinigen",
+  "Clean it now": {
+    "one": "Jetzt bereinigen",
+    "other": "Alle {n} jetzt bereinigen"
+  },
+  "Clean them now, or only the scans saved there from now on?": "Jetzt bereinigen, oder nur die Scans, die von jetzt an dort gespeichert werden?",
+  "Clean them with": "Bereinigen mit",
+  "Copy each finished cleanup to": "Jede fertige Bereinigung kopieren nach",
+  "Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.": "Jeder in diesem Ordner gespeicherte Scan wird mit einer Bereinigungsvorlage bereinigt und vernetzt, ohne Klick. Seine Dateien werden nur gelesen, nie verschoben oder geändert. Ein unter seinem Namen neu gespeicherter Scan wird erneut bereinigt.",
+  "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.": "Sein bereinigter Scan, Netz und Bericht, beim Fertigwerden dort in einen eigenen Ordner kopiert. Jede Bereinigung steht auch in der Liste der App.",
+  "Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.": "Nur der Ordner selbst wird gelesen, nicht die Ordner darin. Nicht der Eingangsordner: Der Eingangsordner verschiebt seine Scans.",
+  "The watched folder already holds {n} scan.": {
+    "one": "Der überwachte Ordner enthält schon {n} Scan.",
+    "other": "Der überwachte Ordner enthält schon {n} Scans."
+  },
+  "Watched folder": "Überwachter Ordner",
+  "none chosen": "keiner gewählt",
+  "nowhere: the cleanups stay in the app": "nirgends: die Bereinigungen bleiben in der App"
 }

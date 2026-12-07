@@ -917,6 +917,13 @@
         <option value="tray">Keep running in the tray, the inbox watched</option>
         <option value="quit">Quit: the inbox waits until the app starts again</option>
       </select> <small class="dim">Where the system has a tray. A scan running or waiting always keeps the app running until it is done.</small></label>
+      <!-- The watched folder (CLEANUP.md K77, watched.js): scans cleaned and meshed with a preset, their files only read. -->
+      <h3>A watched folder</h3>
+      <p class="dim small">Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.</p>
+      <label class="row check"><input type="checkbox" id="w-enabled"> <span>Clean each scan saved into a folder</span></label>
+      <label>Watched folder <span class="inline"><input id="w-folder" placeholder="none chosen"><button type="button" id="w-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.</small></label>
+      <label>Clean them with <select id="w-preset"></select></label>
+      <label>Copy each finished cleanup to <span class="inline"><input id="w-results" placeholder="nowhere: the cleanups stay in the app"><button type="button" id="w-results-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.</small></label>
     </section>
 
     <section data-pane="report" role="tabpanel" hidden>

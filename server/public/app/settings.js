@@ -5,7 +5,7 @@ import { $, api, desktop, detail, esc, setState, state } from './core.js'
 import { fillSettings as fillChoices, settingsPatch } from '../choices.js'
 import { FRONTIER, frontierFirst, frontierOf } from '../frontier.js'
 import { num, usd } from '../format.js'
-import { LANGUAGES, pickLanguage, t, tn } from '../i18n.js'
+import { LANGUAGES, mark, pickLanguage, t, tn } from '../i18n.js'
 import { MOUSE_STYLES, styleName } from '../navstyles.js'
 import { loadPrinters } from '../printers.js'
 import { ask, fail, notify } from '../ui.js'
@@ -130,6 +130,7 @@ export function openSettings(tab = 'model') {
   $('#i-results').value = s.inbox.results ?? ''
   $('#i-results-browse').hidden = !window.scan2cad?.pickFolder
   $('#i-close').value = s.ui?.onClose ?? 'ask'
+  fillWatched(s)
   fillAddons(s)
   $('#i-close-wrap').hidden = !desktop
   $('#s-mouse').innerHTML = Object.entries(MOUSE_STYLES).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join('')
@@ -163,6 +164,45 @@ $('#i-results-browse').onclick = async () => {
   if (!f) return
   $('#i-results').value = f
   $('#i-results').dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** The cleanup presets built in, as Simple and the drop offer them (upload.js): [id, label]. */
+const WATCHED_BUILT_IN = [
+  ['draft', mark('Draft')],
+  ['standard', mark('Standard cleanup')],
+  ['fine', mark('Fine detail')],
+  ['measuring', mark('Measuring: no point moved')],
+]
+/**
+ * The watched folder (settings watched, CLEANUP.md K77): switched on, its folder, the cleanup preset its scans are
+ * cleaned with (none named: Settings' own for cleaning unattended, else Standard), and where each cleanup is copied.
+ */
+function fillWatched(s) {
+  const w = s.watched ?? {}
+  const own = s.cleaning?.presets ?? []
+  $('#w-enabled').checked = w.enabled === true
+  $('#w-folder').value = w.folder ?? ''
+  $('#w-results').value = w.results ?? ''
+  $('#w-browse').hidden = $('#w-results-browse').hidden = !window.scan2cad?.pickFolder
+  $('#w-preset').innerHTML = `${WATCHED_BUILT_IN.map(([id, label]) => `<option value="${id}">${esc(t(label))}</option>`).join('')}${own.map((p) => `<option value="${esc(p.name)}">${esc(p.scanner ? `${p.name} (${p.scanner})` : p.name)}</option>`).join('')}`
+  const named = (name) => {
+    const n = String(name ?? '').trim().toLowerCase()
+    if (!n) return ''
+    const b = WATCHED_BUILT_IN.find(([id, label]) => id === n || label.toLowerCase() === n)
+    return b ? b[0] : (own.find((p) => p.name.toLowerCase() === n)?.name ?? '')
+  }
+  $('#w-preset').value = named(w.preset) || named(s.cleaning?.preset) || 'standard'
+}
+for (const [button, input] of [
+  ['#w-browse', '#w-folder'],
+  ['#w-results-browse', '#w-results'],
+]) {
+  $(button).onclick = async () => {
+    const f = await window.scan2cad?.pickFolder?.($(input).value.trim() || $('#w-folder').value.trim() || undefined)
+    if (!f) return
+    $(input).value = f
+    $(input).dispatchEvent(new Event('input', { bubbles: true }))
+  }
 }
 
 /**
@@ -320,6 +360,7 @@ export function collectSettings() {
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim(), results: $('#i-results').value.trim() },
+    watched: { enabled: $('#w-enabled').checked, folder: $('#w-folder').value.trim(), preset: $('#w-preset').value, results: $('#w-results').value.trim() },
     addons: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, b.querySelector('[data-a="on"]').checked])),
     scanners: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, { watch: b.querySelector('[data-a="watch"]').checked, folder: b.querySelector('[data-a="folder"]').value.trim(), ...(b.querySelector('[data-a="go"]') ? { go: b.querySelector('[data-a="go"]').value } : {}) }])),
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
@@ -406,6 +447,29 @@ async function confirmInboxScans(patch) {
 }
 
 /**
+ * The watched folder switched on, or moved, to a folder that already holds scans not cleaned yet (CLEANUP.md K77):
+ * each would be cleaned at once. Asked first: clean them all now, or only the scans saved there from now on (Esc's).
+ */
+async function confirmWatchedScans(patch) {
+  const was = state.settings.watched ?? {}
+  const now = patch.watched
+  if (!now?.enabled || !now.folder || (was.enabled && now.folder === (was.folder || ''))) return
+  let n
+  try {
+    n = (await api(`/api/watched/waiting?folder=${encodeURIComponent(now.folder)}`)).scans
+  } catch {
+    return
+  }
+  if (!n) return
+  const all = await ask(`${tn(n, 'The watched folder already holds {n} scan.', 'The watched folder already holds {n} scans.')} ${t('Clean them now, or only the scans saved there from now on?')}`, {
+    ok: tn(n, 'Clean it now', 'Clean all {n} now'),
+    cancel: t('Only new scans'),
+    safe: true,
+  })
+  if (!all) patch.watchedFromNow = true
+}
+
+/**
  * A number in Settings the service would not keep as typed: below its box's least, above its most, or not a number.
  * The service puts such a number back to its default or its limit without a word, and Settings said "Saved" over it
  * (AUDIT-2026-11-30 U9). Its tab opened and the box focused; the words for it, or null when every number will do.
@@ -437,6 +501,7 @@ async function saveSettings() {
   if (patch.pipeline.ownAgent !== (state.settings.pipeline?.ownAgent === true)) $('#next-agent').checked = patch.pipeline.ownAgent
   await confirmKeyAddress(patch)
   await confirmInboxScans(patch)
+  await confirmWatchedScans(patch)
   const view = await api('/api/settings', { method: 'POST', body: JSON.stringify(patch) })
   if (patch.pipeline.useLlm) {
     try {

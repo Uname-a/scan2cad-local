@@ -2625,5 +2625,26 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: {rate} fotogrammi al secondo, {dropped} persi",
   "{n} frames recorded into {file}.": "{n} fotogrammi registrati in {file}.",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} fotogrammi registrati in {file}; {skipped} tralasciati perché il disco non teneva il passo.",
-  "{n} not taken in time by this computer": "{n} non ricevuti in tempo da questo computer"
+  "{n} not taken in time by this computer": "{n} non ricevuti in tempo da questo computer",
+  "A watched folder": "Una cartella sorvegliata",
+  "Clean each scan saved into a folder": "Pulisci ogni scansione salvata in una cartella",
+  "Clean it now": {
+    "one": "Puliscila ora",
+    "many": "Pulisci tutte le {n} ora",
+    "other": "Pulisci tutte le {n} ora"
+  },
+  "Clean them now, or only the scans saved there from now on?": "Pulirle ora, o solo le scansioni salvate lì da adesso in poi?",
+  "Clean them with": "Puliscile con",
+  "Copy each finished cleanup to": "Copia ogni pulizia finita in",
+  "Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.": "Ogni scansione salvata in questa cartella viene pulita e trasformata in mesh con un preset di pulizia, senza premere nulla. I suoi file vengono solo letti, mai spostati né modificati. Una scansione salvata di nuovo con il suo nome viene pulita di nuovo.",
+  "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.": "La scansione pulita, la mesh e il report, copiati lì in una cartella propria appena finita. Ogni pulizia è anche nell'elenco dell'app.",
+  "Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.": "Viene letta solo la cartella stessa, non le cartelle al suo interno. Non la cartella in arrivo: la cartella in arrivo sposta le sue scansioni.",
+  "The watched folder already holds {n} scan.": {
+    "one": "La cartella sorvegliata contiene già {n} scansione.",
+    "many": "La cartella sorvegliata contiene già {n} scansioni.",
+    "other": "La cartella sorvegliata contiene già {n} scansioni."
+  },
+  "Watched folder": "Cartella sorvegliata",
+  "none chosen": "nessuna scelta",
+  "nowhere: the cleanups stay in the app": "da nessuna parte: le pulizie restano nell'app"
 }

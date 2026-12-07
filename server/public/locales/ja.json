@@ -2545,5 +2545,22 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}：毎秒 {rate} フレーム、{dropped} 欠落",
   "{n} frames recorded into {file}.": "{n} フレームを {file} に録画しました。",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} フレームを {file} に録画しました。ディスクが追いつかず {skipped} フレームを省きました。",
-  "{n} not taken in time by this computer": "{n} はこのコンピューターが間に合わず受け取れず"
+  "{n} not taken in time by this computer": "{n} はこのコンピューターが間に合わず受け取れず",
+  "A watched folder": "監視フォルダー",
+  "Clean each scan saved into a folder": "フォルダーに保存された各スキャンをクリーンアップ",
+  "Clean it now": {
+    "other": "{n} 件すべてを今すぐクリーンアップ"
+  },
+  "Clean them now, or only the scans saved there from now on?": "今すぐすべてクリーンアップしますか? それとも今後そこに保存されるスキャンだけにしますか?",
+  "Clean them with": "クリーンアップ方法",
+  "Copy each finished cleanup to": "完成したクリーンアップのコピー先",
+  "Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.": "このフォルダーに保存された各スキャンは、操作なしでクリーンアップのプリセットによりクリーンアップされ、メッシュ化されます。ファイルは読み取るだけで、移動や変更はしません。同じ名前で保存し直したスキャンは、もう一度クリーンアップされます。",
+  "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.": "クリーンアップしたスキャン、メッシュ、レポートは、完了時にそこの専用フォルダーへコピーされます。各クリーンアップはアプリの一覧にも表示されます。",
+  "Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.": "フォルダーそのものだけを読み取り、中のフォルダーは読み取りません。受信フォルダーは指定できません。受信フォルダーはスキャンを移動するためです。",
+  "The watched folder already holds {n} scan.": {
+    "other": "監視フォルダーにはすでに {n} 件のスキャンがあります。"
+  },
+  "Watched folder": "監視フォルダー",
+  "none chosen": "未選択",
+  "nowhere: the cleanups stay in the app": "どこにも: クリーンアップはアプリに残ります"
 }

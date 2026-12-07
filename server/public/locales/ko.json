@@ -2545,5 +2545,22 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: 초당 {rate} 프레임, {dropped}개 누락",
   "{n} frames recorded into {file}.": "{n} 프레임을 {file}에 녹화했습니다.",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} 프레임을 {file}에 녹화했습니다. 디스크가 따라가지 못해 {skipped}개를 뺐습니다.",
-  "{n} not taken in time by this computer": "{n}개는 이 컴퓨터가 제때 받지 못함"
+  "{n} not taken in time by this computer": "{n}개는 이 컴퓨터가 제때 받지 못함",
+  "A watched folder": "감시 폴더",
+  "Clean each scan saved into a folder": "폴더에 저장되는 각 스캔 정리",
+  "Clean it now": {
+    "other": "{n}개 모두 지금 정리"
+  },
+  "Clean them now, or only the scans saved there from now on?": "지금 모두 정리할까요, 아니면 앞으로 그곳에 저장되는 스캔만 정리할까요?",
+  "Clean them with": "정리 방식",
+  "Copy each finished cleanup to": "완료된 정리를 복사할 위치",
+  "Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.": "이 폴더에 저장되는 각 스캔은 누르지 않아도 정리 프리셋으로 정리되고 메시로 만들어집니다. 파일은 읽기만 하며, 옮기거나 바꾸지 않습니다. 같은 이름으로 다시 저장한 스캔은 다시 정리됩니다.",
+  "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.": "정리된 스캔, 메시, 보고서는 끝나는 대로 그곳의 별도 폴더에 복사됩니다. 각 정리는 앱 목록에도 있습니다.",
+  "Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.": "폴더 자체만 읽고, 그 안의 폴더는 읽지 않습니다. 받은 편지함 폴더는 안 됩니다: 받은 편지함은 스캔을 옮깁니다.",
+  "The watched folder already holds {n} scan.": {
+    "other": "감시 폴더에 이미 스캔 {n}개가 있습니다."
+  },
+  "Watched folder": "감시 폴더",
+  "none chosen": "선택 안 함",
+  "nowhere: the cleanups stay in the app": "복사 안 함: 정리 결과는 앱에 남습니다"
 }

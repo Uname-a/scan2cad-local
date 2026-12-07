@@ -432,12 +432,17 @@
               <a id="cl-report" class="button" target="_blank" rel="noopener" hidden title="What was read, every step and what it did, what is made up rather than scanned, and the mesh: to read or print">The report</a>
               <div class="clean-mesh">
                 <h3>Mesh</h3>
-                <div class="row eng">
+                <div class="row">
                   <label>Made <select id="cl-mesh-method">
-                    <option value="closed">closed</option>
+                    <option value="closed" title="One closed skin: every hole shut, what was not scanned drawn across">closed</option>
+                    <option value="half" title="The small holes shut, those round under the size given; larger openings and bores' ends left open">half-closed</option>
                     <option value="open">open where not scanned</option>
                     <option value="scan" title="A scan that came as a mesh keeps its own triangles, less what the steps took away">as scanned</option>
                   </select></label>
+                  <label id="cl-mesh-holes-at" title="Half-closed: the holes round under this perimeter are shut" hidden>Holes shut, round under, mm <input id="cl-mesh-holes" type="number" min="1" max="5000" step="1" placeholder="30"></label>
+                  <label class="check" title="Stray vertices standing out of the surface, or sunk into it, in a narrow cone are put back among their neighbours"><input type="checkbox" id="cl-mesh-spikes"> Remove spikes</label>
+                </div>
+                <div class="row eng">
                   <label>Quality <select id="cl-mesh-quality">
                     <option value="quick">quick</option>
                     <option value="fine">fine</option>
@@ -448,6 +453,7 @@
                     <option value="low">low</option>
                   </select></label>
                   <label title="The mesh reduced to triangles about this size; empty, as made">Triangles, mm <input id="cl-mesh-size" type="number" min="0.05" max="100" step="0.05" placeholder="as made"></label>
+                  <label title="The mesh reduced to at most this many triangles; empty, as made">Most triangles <input id="cl-mesh-most" type="number" min="1000" max="50000000" step="1000" placeholder="as made"></label>
                 </div>
                 <button type="button" id="cl-mesh-make" class="primary" title="Make a mesh of the cleaned points, then mend it">Make the mesh</button>
                 <button type="button" id="cl-model" title="A new part for CAD, modelled from the cleaned scan">Model this part</button>

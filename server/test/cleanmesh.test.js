@@ -50,7 +50,9 @@ function fakeEngine({ triangles = 1000, rims = [], doctor = null } = {}) {
 }
 
 test('mesh steps: their numbers checked, every size given to the engine', async () => {
-  assert.deepEqual(checkMeshStep('fillHoles', {}), { size: 8, patch: 'tangent', holes: null, at: null, kind: null, bores: false, note: null })
+  assert.deepEqual(checkMeshStep('fillHoles', {}), { size: 8, perimeter: null, patch: 'tangent', holes: null, at: null, kind: null, bores: false, note: null })
+  assert.equal(checkMeshStep('fillHoles', { perimeter: 30 }).size, null)
+  assert.throws(() => checkMeshStep('fillHoles', { perimeter: 30, holes: [1] }), /one of them/)
   assert.throws(() => checkMeshStep('fillHoles', { holes: [1], at: [0, 0, 0] }), /not both/)
   assert.throws(() => checkMeshStep('fillHoles', { patch: 'wavy' }), /tangent/)
   assert.throws(() => checkMeshStep('repair', { kinds: ['everything'] }), /Kinds/)
@@ -251,10 +253,25 @@ test('a job: the mesh asked for in one click gets the app’s steps and goes in 
   writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.7, seed: 4, table: null, specks: 3 }))
   await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
   const started = []
-  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'block' }), dirOf: () => dir, log: () => {}, start: (id) => started.push(id) })
+  // The queue refuses a cleanup while a change to it is under way, as jobs.js does (K49 C3): the run is started once
+  // the change is kept, not from inside it.
+  const jobs = {
+    get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'block' }),
+    dirOf: () => dir,
+    log: () => {},
+    start(id) {
+      if (this.cleanBusy?.(id)) throw Object.assign(new Error('A change to its steps is being played: start it again when that is done.'), { status: 409 })
+      started.push(id)
+    },
+  }
+  const clean = new CleanJobs(jobs)
   let v = await clean.meshSettings('j', { wanted: true, defaults: true, fillHolesMm: 6 })
   assert.equal(v.queued, true)
   assert.deepEqual(started, ['j'])
+  // Made again as asked, nothing changed: in the queue too.
+  assert.equal((await clean.remesh('j')).queued, true)
+  assert.deepEqual(started, ['j', 'j'])
+  started.length = 1
   assert.deepEqual(v.mesh.steps.map((x) => [x.op, x.by]), [['repair', 'app'], ['fillHoles', 'app']])
   assert.equal(v.mesh.steps[1].params.size, 6)
   // A run's mesh, then a cloud step: stale, and not made again by itself.
@@ -328,4 +345,36 @@ test('what a large part loses, said in the mesh note (K51)', () => {
   assert.equal(lostWords({ points: 300000, read: 300000 }, { cell: 0.3, spacing: 0.2 }), '')
   assert.equal(lostWords({ points: 2090512, read: 14627543 }, null), '; made from 2,090,512 of its 14,627,543 points')
   assert.equal(lostWords({ points: 2090512, read: 14627543 }, { cell: 0.3412, spacing: 0.15 }), '; made from 2,090,512 of its 14,627,543 points, on a 0.34 mm grid for points 0.15 mm apart')
+})
+
+test('the makers’ choices (K71): half-closed shuts the small holes and leaves the large; spikes off first; a most triangles', async () => {
+  const dir = path.join(tmp, 'half')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.6, seed: 3, table: null }))
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  let s = readState(dir)
+  assert.throws(() => meshSettings(s, { triangles: 10 }), /Most triangles/)
+  assert.throws(() => meshSettings(s, { holes: 0 }), /round under/)
+  assert.throws(() => meshSettings(s, { spikes: 'yes' }), /Spikes/)
+  s = meshSettings(s, { method: 'half', holes: 40, triangles: 2000, spikes: true, wanted: true })
+  writeState(dir, s)
+  // Two holes on the top face: one 20 mm round (shut), one 70 mm (left).
+  const rims = [{ number: 1, across: 6, perimeter: 20, centre: [5, 5, 6], fill: true }, { number: 2, across: 22, perimeter: 70, centre: [14, 9, 6], fill: false }]
+  const engine = fakeEngine({ triangles: 4000, rims })
+  const lines = []
+  const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine, settings: { spacing: 0.6, holeSize: 8 }, log: (l) => lines.push(l) })
+  assert.match(r.raw.how, /open where it was not scanned/, 'made as open')
+  // The engine opened the mesh with its spikes off.
+  assert.match(engine.calls.find((c) => c[0] === 'scan_open')[1].path, /mesh-despiked.stl$/)
+  assert.equal(typeof r.current.spikes.moved, 'number')
+  const fills = engine.calls.filter((c) => c[0] === 'mesh_fill_holes')
+  assert.deepEqual(fills.map((c) => c[1].holes), [[1]], lines.join(String.fromCharCode(10)))
+  assert.deepEqual(r.current.half, { perimeter: 40, filled: null, keptOpen: 0 })
+  // At most 2,000 triangles of the 4,000 made: reduced to that.
+  assert.equal(engine.calls.find((c) => c[0] === 'mesh_reduce')[1].maxTriangles, 2000)
+  assert.equal(r.current.shaped.most, 2000)
+  // Half-closed made from the open mesh kept: asked again open, not made again.
+  const open = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, method: 'open', spikes: false, triangles: null, raw: r.raw }, engine: fakeEngine(), settings: { spacing: 0.6 } })
+  assert.equal(open.raw.made, false)
 })

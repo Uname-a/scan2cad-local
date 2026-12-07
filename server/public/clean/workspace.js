@@ -1794,6 +1794,10 @@ function showMeshPanel() {
   $('#cl-mesh-quality').value = m.quality
   $('#cl-mesh-detail').value = m.detail ?? 'high'
   $('#cl-mesh-size').value = m.size ?? ''
+  $('#cl-mesh-holes').value = m.holes ?? ''
+  $('#cl-mesh-most').value = m.triangles ?? ''
+  $('#cl-mesh-spikes').checked = m.spikes === true
+  $('#cl-mesh-holes-at').hidden = m.method !== 'half'
   for (const b of document.querySelectorAll('[data-mformat]')) b.checked = m.formats.includes(b.dataset.mformat)
   for (const b of document.querySelectorAll('[data-cformat]')) b.checked = m.cloudFormats.includes(b.dataset.cformat)
   $('#cl-mesh-make').textContent = c ? t('Make the mesh again') : t('Make the mesh')
@@ -1801,7 +1805,7 @@ function showMeshPanel() {
   $('#cl-mesh-note').hidden = !c && !m.stale
   $('#cl-mesh-note').textContent = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.half ? ` · ${tn(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: c.half.perimeter })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
   // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
   // or all of a kind.
@@ -1969,15 +1973,21 @@ function presetMesh() {
 function makeMesh() {
   const v = view.mesh
   // Simple's first mesh as the preset makes it; Engineer's as chosen, and a mesh made already as it was made.
+  // The way it is made (closed, half-closed, open) shows in Simple too (CLEANUP.md K71): chosen there, it stays.
   if (!v.current && document.body.dataset.level !== 'engineer') {
     const m = presetMesh()
-    $('#cl-mesh-method').value = m.method
+    if (!$('#cl-mesh-method').dataset.chosen) $('#cl-mesh-method').value = m.method
     $('#cl-mesh-quality').value = m.quality
   }
+  const num = (id) => ($(id).value === '' ? null : Number($(id).value))
   const detail = $('#cl-mesh-detail').value
-  const size = $('#cl-mesh-size').value === '' ? null : Number($('#cl-mesh-size').value)
-  if (v.current && !v.stale && v.method === $('#cl-mesh-method').value && v.quality === $('#cl-mesh-quality').value && (v.detail ?? 'high') === detail && (v.size ?? null) === size) return changed(post('remesh'))
-  return meshPost({ wanted: true, method: $('#cl-mesh-method').value, quality: $('#cl-mesh-quality').value, detail, size, defaults: true, preset: $('#cl-preset').value })
+  const size = num('#cl-mesh-size')
+  const method = $('#cl-mesh-method').value
+  const holes = method === 'half' ? num('#cl-mesh-holes') : (v.holes ?? null)
+  const triangles = num('#cl-mesh-most')
+  const spikes = $('#cl-mesh-spikes').checked
+  if (v.current && !v.stale && v.method === method && v.quality === $('#cl-mesh-quality').value && (v.detail ?? 'high') === detail && (v.size ?? null) === size && (v.holes ?? null) === holes && (v.triangles ?? null) === triangles && (v.spikes === true) === spikes) return changed(post('remesh'))
+  return meshPost({ wanted: true, method, quality: $('#cl-mesh-quality').value, detail, size, holes, triangles, spikes, defaults: true, preset: $('#cl-preset').value })
 }
 
 function stopMeshEditing() {
@@ -2000,6 +2010,10 @@ function initMesh() {
     else addMeshStep(op, params)
   }
   $('#cl-mesh-make').onclick = makeMesh
+  $('#cl-mesh-method').onchange = (e) => {
+    e.target.dataset.chosen = '1'
+    $('#cl-mesh-holes-at').hidden = e.target.value !== 'half'
+  }
   // Model this part: a new part made from the cleaned scan, and shown.
   $('#cl-model').onclick = async () => {
     try {

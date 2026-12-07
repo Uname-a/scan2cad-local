@@ -51,9 +51,23 @@ export const MESH_OPS = {
       const kind = p?.kind === undefined || p?.kind === null ? null : String(p.kind)
       if (kind && !HOLE_KINDS.includes(kind)) throw new Error(`Kind: ${HOLE_KINDS.join(', ')}.`)
       if (kind && (holes || at)) throw new Error('Fill holes of a kind, by their numbers or at a place: one of them.')
-      return { size: num(p?.size, 0.01, 1000, holes || at || kind ? null : 8, 'Holes up to, mm'), patch: patchOf(p?.patch), holes, at, kind, bores: p?.bores === true, note: noteOf(p) }
+      // CLEANUP.md K71: holes round under a perimeter, as the makers' programs fill small holes.
+      const perimeter = num(p?.perimeter, 1, 5000, null, 'Holes round under, mm')
+      if (perimeter && (holes || at || kind)) throw new Error('Fill holes round under a perimeter, by their numbers, of a kind or at a place: one of them.')
+      return { size: num(p?.size, 0.01, 1000, holes || at || kind || perimeter ? null : 8, 'Holes up to, mm'), perimeter, patch: patchOf(p?.patch), holes, at, kind, bores: p?.bores === true, note: noteOf(p) }
     },
     async apply({ call, holes: classed }, p) {
+      // By perimeter: those round under it, bores' ends left open unless asked; across a circle's where the holes
+      // cannot be listed.
+      if (p.perimeter && !p.size) {
+        const list = classed ? await classed() : null
+        if (!list) return MESH_OPS.fillHoles.apply({ call }, { ...p, perimeter: null, size: +(p.perimeter / Math.PI).toFixed(3) })
+        const under = list.filter((h) => h.perimeter <= p.perimeter)
+        const numbers = under.filter((h) => p.bores || h.kind !== 'bore').map((h) => h.number)
+        const keptOpen = under.filter((h) => !p.bores && h.kind === 'bore').map((h) => h.number)
+        if (!numbers.length) return { filled: 0, keptOpen }
+        return { ...(await MESH_OPS.fillHoles.apply({ call }, { ...p, perimeter: null, holes: numbers })), keptOpen }
+      }
       // By size or by kind, where the holes can be told apart: the numbers of those to fill, bores' ends left open.
       let numbers = p.holes
       let keptOpen = []

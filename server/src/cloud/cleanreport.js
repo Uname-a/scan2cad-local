@@ -81,7 +81,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     inferred: { dotPoints: steps.filter((s) => s.enabled && s.dots).reduce((n, s) => n + s.dots.filled, 0), holesFilled: filledHoles, drawnAcross: drawn },
     pastSpec,
     mesh: c
-      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), how: c.how ?? null, shaped: c.shaped ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
+      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
       : null,
   }
 }
@@ -117,8 +117,13 @@ export function reportHtml(r, { lang = 'en' } = {}) {
   }
   const sh = m?.shaped
   const shapedWords = sh
-    ? [sh.detail && sh.detail !== 'high' ? (sh.limit ? t(mark('smoothed for {detail} detail, moved at most {mm} mm'), { detail: t(sh.detail), mm: sh.limit }) : t(mark('smoothed for {detail} detail'), { detail: t(sh.detail) })) : null, sh.size && sh.to !== sh.from ? t(mark('reduced to triangles about {mm} mm, at most {max} mm off'), { mm: sh.size, max: sh.deviation?.max ?? '?' }) + (sh.deviation?.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : '') : null].filter(Boolean).join('; ')
+    ? [sh.most && sh.to !== sh.from ? t(mark('reduced to at most {n} triangles, at most {max} mm off'), { n: fmt(sh.most), max: sh.deviation?.max ?? '?' }) + (sh.deviation?.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : '') : null, sh.detail && sh.detail !== 'high' ? (sh.limit ? t(mark('smoothed for {detail} detail, moved at most {mm} mm'), { detail: t(sh.detail), mm: sh.limit }) : t(mark('smoothed for {detail} detail'), { detail: t(sh.detail) })) : null, sh.size && sh.to !== sh.from ? t(mark('reduced to triangles about {mm} mm, at most {max} mm off'), { mm: sh.size, max: sh.deviation?.max ?? '?' }) + (sh.deviation?.max > 0.1 ? ` · ${t(mark('reduced past ±0.1 mm, as asked'))}` : '') : null].filter(Boolean).join('; ')
     : ''
+  // The makers' choices (CLEANUP.md K71): spikes moved, as smoothing moves points; half-closed's holes shut.
+  const k71Words = [
+    m?.spikes?.moved ? t(mark('spikes taken off: {n} vertices moved back among their neighbours, the furthest {mm} mm'), { n: fmt(m.spikes.moved), mm: m.spikes.largest }) : null,
+    m?.half ? t(mark('half-closed: the holes round under {mm} mm shut, the larger left open'), { mm: m.half.perimeter }) : null,
+  ].filter(Boolean).join('; ')
   // A mesh step's row: a reduction says how far it strays, and past ±0.1 mm where it does.
   const meshDid = (s) => {
     if (s.op === 'smooth' && s.enabled && s.limit) return ` — ${t(mark('moved at most {mm} mm'), { mm: s.limit })}`
@@ -146,6 +151,7 @@ ${r.steps.length ? `<table><tr><th>${H(t(mark('Step')))}</th><th>${H(t(mark('Mad
 ${r.pastSpec?.length ? `<p><b>${H(t(mark('reduced past ±0.1 mm, as asked')))}</b>: ${H(t(mark('at most {mm} mm off'), { mm: Math.max(...r.pastSpec.map((x) => x.max)) }))}</p>` : ''}
 ${m ? `<h2>${H(t(mark('Mesh')))}</h2><p>${H(tn(m.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(m.triangles ?? 0) }))}${m.edge ? `, ${H(t(mark('about {mm} mm'), { mm: Number(m.edge).toPrecision(2) }))}` : ''} · ${H(m.closed ? t(mark('closed')) : t(mark('open')))}${m.faults !== null ? ` · ${H(m.faults ? tn(m.faults, '{n} fault left', '{n} faults left') : t(mark('no faults')))}` : ''}${m.stale ? ` · ${H(t(mark('the points changed since: make it again to follow them')))}` : ''}</p>
 ${shapedWords ? `<p>${H(shapedWords)}</p>` : ''}
+${k71Words ? `<p>${H(k71Words)}</p>` : ''}
 ${Object.keys(m.holesLeft).length ? `<p>${H(t(mark('Left open:')))} ${Object.entries(m.holesLeft).map(([k, n]) => H((KIND[k] ?? KIND.unknown)(n))).join(', ')}</p>` : ''}
 ${m.steps.length ? `<table><tr><th>${H(t(mark('Mesh step')))}</th><th>${H(t(mark('Made')))}</th></tr>${m.steps.map((s) => `<tr><td>${H(t(s.words))}${s.enabled ? '' : ` (${H(t(mark('off')))})`}${s.error ? ` — ${H(s.error)}` : H(meshDid(s))}</td><td>${H(by[s.by] ?? s.by)}</td></tr>`).join('')}</table>` : ''}
 ${m.madeUp ? `<p>${H(t(mark('{pct} % of its surface made up rather than scanned: amber in the PLY, OBJ and GLB; the STL and 3MF carry no colour.'), { pct: (100 * m.madeUp.share).toFixed(1) }))}</p>` : ''}

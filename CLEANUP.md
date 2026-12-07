@@ -118,7 +118,7 @@ what the review of 2 December found.
 | K68 Plane, line, point; and exact moves | built | a plate turned two ways squared to within 0.3 mm |
 | K69 Markers picked by hand | to do, P2 |  |
 | K70 Aligning that holds | to do, P1 | K57, K58, K51 |
-| K71 The makers' meshing choices | to do, P1 | half-closed and spikes are new |
+| K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
 | K72 Even triangles | to do, P2 |  |
 | K73 Area, volume and the box | to do, P2 |  |
 | K74 Auto measured on every maker's scans | to do, P1 | the pass marks are proposals |
@@ -992,6 +992,11 @@ is built yet.
   open; a limit on triangles; small holes filled under a perimeter; spikes
   removed; a filter level. Each maps onto what K15, K16, K19 and K20 do,
   but half-closed and spikes, which are new.
+  **Built (6 December).** Made: closed, half-closed (the open mesh, holes
+  round under a perimeter shut, 30 mm unless given) or open, shown in Simple
+  too; Remove spikes; Most triangles. Detail stays the filter level. Making
+  the mesh from the page had not started a run since K49 C3; it does again.
+  [Figures](docs/cleanup-measurements.md#k71).
 - **K72 · Even triangles · Engineer · M · P2.** Shining's "Mesh
   Optimization": triangles of one size, smaller where the surface turns.
 - **K73 · Area, volume and the box · Both · S · P2.** In the cleanup's

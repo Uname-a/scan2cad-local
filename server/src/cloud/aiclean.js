@@ -51,7 +51,7 @@ const OP_SCHEMA = {
   merge: 'cell (mm) — scans placed on one another, the better seen kept where they overlap',
 }
 const MESH_SCHEMA = {
-  fillHoles: 'size (mm) or holes: [rim numbers] or at: point; patch: tangent | curved | flat',
+  fillHoles: 'size (mm) or perimeter (mm, the holes round under it) or holes: [rim numbers] or at: point; patch: tangent | curved | flat',
   bridge: 'from, to: points on a hole\'s rim',
   smooth: 'size, limit, keepEdges, spheres: [{ centre, radius }]',
   simplify: 'ratio or tolerance (mm) or triangles',

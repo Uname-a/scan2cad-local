@@ -48,7 +48,7 @@ export const resultFile = (jobDir) => path.join(jobDir, CLEAN_DIR, RESULT)
  * The mesh's part of a cleanup (meshing.js, CLEANUP.md phase 2): how it is made (closed or open, quick or fine), the
  * formats written, whether it is wanted, its own list of steps, and what the last run made of it.
  */
-export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high', size: null, formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
+export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high', size: null, holes: null, triangles: null, spikes: false, formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
 
 /** A job's cleanup as it stands: { scans, steps, undo, redo, saved, current, mesh }; an empty one before its scans are read. */
 export function readState(jobDir) {
@@ -336,10 +336,10 @@ export function redo(state) {
 }
 
 /** How the mesh is made and written, and whether it is wanted: { method, quality, formats, cloudFormats, wanted }. */
-export function meshSettings(state, { method, quality, detail, size, formats, cloudFormats, wanted } = {}) {
+export function meshSettings(state, { method, quality, detail, size, holes, triangles, spikes, formats, cloudFormats, wanted } = {}) {
   const m = { ...state.mesh }
   if (method !== undefined) {
-    if (!['closed', 'open', 'scan'].includes(method)) throw new Error('A mesh is made closed, open, or as scanned.')
+    if (!['closed', 'half', 'open', 'scan'].includes(method)) throw new Error('A mesh is made closed, half-closed, open, or as scanned.')
     m.method = method
   }
   if (quality !== undefined) {
@@ -354,6 +354,19 @@ export function meshSettings(state, { method, quality, detail, size, formats, cl
   if (size !== undefined) {
     if (size !== null && size !== '' && !(Number(size) >= 0.05 && Number(size) <= 100)) throw new Error('Triangle size: 0.05 to 100 mm, or none.')
     m.size = size === null || size === '' ? null : Number(size)
+  }
+  // CLEANUP.md K71, the makers' choices: half-closed's holes shut, round under this perimeter; a most triangles; spikes.
+  if (holes !== undefined) {
+    if (holes !== null && holes !== '' && !(Number(holes) >= 1 && Number(holes) <= 5000)) throw new Error('Holes shut, round under: 1 to 5000 mm, or none.')
+    m.holes = holes === null || holes === '' ? null : Number(holes)
+  }
+  if (triangles !== undefined) {
+    if (triangles !== null && triangles !== '' && !(Number.isInteger(Number(triangles)) && Number(triangles) >= 1000 && Number(triangles) <= 50_000_000)) throw new Error('Most triangles: 1,000 to 50,000,000, or none.')
+    m.triangles = triangles === null || triangles === '' ? null : Number(triangles)
+  }
+  if (spikes !== undefined) {
+    if (typeof spikes !== 'boolean') throw new Error('Spikes: taken off or not.')
+    m.spikes = spikes
   }
   if (formats !== undefined) {
     if (!Array.isArray(formats) || !formats.every((f) => MESH_FORMATS.includes(f))) throw new Error(`Mesh formats: ${MESH_FORMATS.join(', ')}.`)

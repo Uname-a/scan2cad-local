@@ -36,6 +36,8 @@ export const PRESET_FIELDS = {
   mesh: true,
   method: 'closed',
   quality: 'quick',
+  /** Spikes taken off the mesh as made (CLEANUP.md K71). */
+  spikes: false,
   /** Holes filled up to this size, mm; null: Settings' size (pipeline.fillHolesUnderMm); 0 for none. */
   fillHolesMm: null,
   /** Mesh Doctor's repair after the mesh is made. */
@@ -84,7 +86,8 @@ export function keptPreset(item) {
     smooth: clamp(item.smooth, 0, 1, 0),
     simplify: simplify < 0.01 ? 0 : simplify,
     mesh: bool('mesh'),
-    method: item.method === 'open' ? 'open' : 'closed',
+    method: ['open', 'half'].includes(item.method) ? item.method : 'closed',
+    spikes: bool('spikes'),
     quality: item.quality === 'fine' ? 'fine' : 'quick',
     fillHolesMm: fill,
     repair: bool('repair'),
@@ -179,7 +182,7 @@ export function meshFor(preset, holeMm = 8) {
   const steps = []
   if (p.repair) steps.push({ op: 'repair', params: { patch: 'tangent' } })
   if (size > 0) steps.push({ op: 'fillHoles', params: { size, patch: 'tangent' } })
-  return { settings: { wanted: true, method: p.method, quality: p.quality }, steps }
+  return { settings: { wanted: true, method: p.method, quality: p.quality, spikes: p.spikes === true }, steps }
 }
 
 /**
@@ -213,6 +216,7 @@ export function presetFromState(state, { name, scanner = '' } = {}) {
     mesh: mesh.wanted === true,
     method: mesh.method,
     quality: mesh.quality,
+    spikes: mesh.spikes === true,
     fillHolesMm: fill ? Number(fill.params.size) : 0,
     repair: msteps.some((s) => s.op === 'repair'),
   })

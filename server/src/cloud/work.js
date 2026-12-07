@@ -16,6 +16,7 @@ import { classifyHoles } from './holeclass.js'
 import { snapAt } from './snap.js'
 import { cleanForRun } from './beforerun.js'
 import { keptTriangles } from './kept.js'
+import { despikeStl } from './spikes.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -27,6 +28,7 @@ const TASKS = {
   },
   snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point) }),
   kept: ({ jobDir }) => ({ result: keptTriangles(jobDir) }),
+  despike: ({ from, to }) => ({ result: despikeStl(from, to) }),
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
   import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),
   replay: ({ jobDir, state, from, ply }, log) => ({ result: replay(jobDir, state, { log, from, ply }) }),

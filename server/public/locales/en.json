@@ -2108,6 +2108,26 @@
   "open": "open",
   "open edges": "open edges",
   "open where not scanned": "open where not scanned",
+  "reduced to at most {n} triangles, at most {max} mm off": "reduced to at most {n} triangles, at most {max} mm off",
+  "spikes taken off: {n} vertices moved back among their neighbours, the furthest {mm} mm": "spikes taken off: {n} vertices moved back among their neighbours, the furthest {mm} mm",
+  "half-closed: the holes round under {mm} mm shut, the larger left open": "half-closed: the holes round under {mm} mm shut, the larger left open",
+  "Half-closed: the holes round under this perimeter are shut": "Half-closed: the holes round under this perimeter are shut",
+  "Holes shut, round under, mm": "Holes shut, round under, mm",
+  "Most triangles": "Most triangles",
+  "One closed skin: every hole shut, what was not scanned drawn across": "One closed skin: every hole shut, what was not scanned drawn across",
+  "Remove spikes": "Remove spikes",
+  "Stray vertices standing out of the surface, or sunk into it, in a narrow cone are put back among their neighbours": "Stray vertices standing out of the surface, or sunk into it, in a narrow cone are put back among their neighbours",
+  "The mesh reduced to at most this many triangles; empty, as made": "The mesh reduced to at most this many triangles; empty, as made",
+  "The small holes shut, those round under the size given; larger openings and bores' ends left open": "The small holes shut, those round under the size given; larger openings and bores' ends left open",
+  "half-closed": "half-closed",
+  "half-closed: {n} hole round under {mm} mm shut": {
+    "one": "half-closed: {n} hole round under {mm} mm shut",
+    "other": "half-closed: {n} holes round under {mm} mm shut"
+  },
+  "{n} spike taken off": {
+    "one": "{n} spike taken off",
+    "other": "{n} spikes taken off"
+  },
   "open: {n} rim": {
     "one": "open: {n} rim",
     "other": "open: {n} rims"

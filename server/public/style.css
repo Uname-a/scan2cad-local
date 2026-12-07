@@ -902,7 +902,7 @@ body[data-level="engineer"] .clean-step-words { cursor: pointer; }
 .clean-ai-out .differ { color: var(--warn, #b45309); }
 .clean-ai-ask { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
 .clean-mesh .row label, .clean-formats label { display: inline-flex; align-items: center; gap: 4px; }
-.clean-formats input[type="checkbox"], #cl-msteps input[type="checkbox"] { width: auto; flex: none; }
+.clean-formats input[type="checkbox"], #cl-msteps input[type="checkbox"], .clean-mesh .row input[type="checkbox"] { width: auto; flex: none; }
 #cl-msteps li > label { flex: none; }
 .clean-side { min-width: 0; }
 .clean-side > *, .clean-mesh > *, .clean-ops > *, .clean-find > * { min-width: 0; }

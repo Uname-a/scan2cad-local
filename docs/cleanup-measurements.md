@@ -774,6 +774,43 @@ fitted again without the points far off it, so a pick near an edge holds.
 | A line along the flat's normal; a "side" face parallel to the flat | refused, with the reason |
 | Revo scan d7802840 (895,707 points), picked in the app | the face on z = 0 (normal within 0.6°), nothing below −0.6 mm; X followed the two clicks |
 
+<a id="k71"></a>
+
+## K71 · The makers' meshing choices
+
+**Done (6 December).** In the Mesh panel, under the names those programs
+use:
+- **Made:** closed, **half-closed** or open, in Simple as well as Engineer.
+  Half-closed is the open mesh (the same raw mesh, not made again) with the
+  holes round under a perimeter shut with tangent patches, 30 mm unless
+  given (a marker dot's hole and less). Bores' ends stay open, as in K16.
+- **Remove spikes:** before the engine opens the mesh, a vertex standing out
+  of the surface (or sunk into it) in a narrow cone is put back among its
+  neighbours. The test: the faces round it add up to under 150° and it
+  stands more than 1.5 of its ring's edges off the ring's middle. A box's
+  corner has 270°. Edges of an open sheet are never moved.
+- **Most triangles:** the mesh reduced to at most that many. With no
+  triangle size asked, the count decides: at the default tolerance of half
+  of ±0.1 mm, the engine went far below the most.
+- **Detail** (high, medium, low) is the makers' filter level, as before.
+
+The report and the mesh note say what each did.
+
+| Case | Result |
+| --- | --- |
+| Sphere r 20 mm, 5 vertices pulled out 4 mm and 2 pushed in | the 7 put back to within 0.1 mm, nothing else moved |
+| Box 30 × 20 × 10 mm, 1 mm grid | corners and edges not moved; a vertex raised 3 mm on its top put back |
+| Published scan meshes (Cam-gear, gear, product part, compressor; 0.25–1.7 million vertices) | none moved; 0.6–3.5 s each |
+| Revo scan d7802840, 895,707 points, half-closed, spikes, at most 300,000 | 664 holes under 30 mm shut, 59 left; no spikes in the normals' surface; 459,710 → 299,999 triangles, 1.66 mm at most off (the report says it is past ±0.1 mm) |
+
+**Found while trying it.** Since K49 C3 (30 November), "Make the mesh" on
+the page did not start a run. The queue refuses a cleanup while a change to
+it is under way, and the change asked the queue from inside itself. The run
+is now asked for once the change is kept. The test's stand-in queue refuses
+as the real one does.
+
+Not yet: spikes on a real spiky mesh; the meshes tried had none.
+
 <a id="k54"></a>
 
 ## K54 · Pieces placed by hand, through a cleanup

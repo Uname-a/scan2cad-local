@@ -1628,6 +1628,8 @@ function showPresets(pick = null) {
   const match = [...$('#cl-preset').options].find((o) => o.value.toLowerCase() === id)
   $('#cl-preset').value = match?.value ?? 'standard'
   $('#cl-preset-del').hidden = !own.some((p) => p.name === $('#cl-preset').value)
+  // The distance a scan is fused again at from its frames (CLEANUP.md K78): a scanner add-on's, so shown while one is on.
+  $('#cl-preset-fuse').hidden = !Object.values(state?.settings?.addons ?? {}).some((on) => on === true)
 }
 
 /** The preset a cleanup opens with: the one it came in with, else the one scans dropped for cleaning take, else Standard. */
@@ -1661,11 +1663,14 @@ async function keepPreset() {
   const name = $('#cl-preset-name').value.trim()
   if (!name) return notify(t('Give the preset a name.'), { bad: true })
   try {
-    const r = await post('preset', { name, scanner: $('#cl-preset-scanner').value.trim() })
+    const fuse = $('#cl-preset-fuse').value.trim()
+    if (fuse && !(Number(fuse) >= 0 && Number(fuse) <= 10)) return notify(t('A distance to fuse at from 0 to 10 mm, or blank.'), { bad: true })
+    const r = await post('preset', { name, scanner: $('#cl-preset-scanner').value.trim(), fuseMm: fuse ? Number(fuse) : null })
     if (state?.settings) state.settings.cleaning = { ...state.settings.cleaning, presets: r.presets }
     showPresets(r.preset.name)
     document.dispatchEvent(new Event('clean-presets'))
     $('#cl-preset-name').value = ''
+    $('#cl-preset-fuse').value = ''
     const LEFT = { delete: () => t('selections'), keep: () => t('selections'), simplify: () => t('thinning by a share'), merge: () => t('merging scans') }
     const left = [...new Set(r.left.map((op) => (op.startsWith('mesh ') ? (MOP_WORDS[op.slice(5)]?.() ?? op) : (LEFT[op]?.() ?? op))))]
     $('#cl-preset-note').hidden = false

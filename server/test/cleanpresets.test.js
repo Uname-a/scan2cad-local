@@ -211,6 +211,13 @@ test('Tidy it up and Make the mesh with a preset; the list kept as a preset of y
   await assert.rejects(clean.savePreset('j', { name: 'Standard' }), /built-in preset/)
   // The preset kept is offered for MetroY's next scan.
   assert.equal(presetFor(settings.cleaning, 'MetroY').name, 'plate, MY way')
+  // The distance a scan is fused again at from its frames (K78): none, the scan's own; given; 0, not fused; out of range refused.
+  assert.equal(kept.preset.fuseMm, null)
+  assert.equal((await clean.savePreset('j', { name: 'Fused fine', fuseMm: 0.12 })).preset.fuseMm, 0.12)
+  assert.equal((await clean.savePreset('j', { name: 'As fused', fuseMm: 0 })).preset.fuseMm, 0)
+  assert.equal((await clean.savePreset('j', { name: 'Near none', fuseMm: 0.01 })).preset.fuseMm, 0, 'under fusion’s least, none')
+  await assert.rejects(clean.savePreset('j', { name: 'Too far', fuseMm: 11 }), (e) => e.status === 400 && /0 to 10 mm/.test(e.message))
+  assert.equal(settings.cleaning.presets.find((x) => x.name === 'Fused fine').fuseMm, 0.12)
 })
 
 test('withPreset keeps a mesh’s own steps where it has some', () => {

@@ -125,7 +125,7 @@ what the review of 2 December found.
 | K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; bench 8 of 11 | its measure not met: the 3 that fail were not said (a clamp joined to the part) |
 | K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before |
 | K77 A watched folder | to do, P2 |  |
-| K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance is kept from a cleanup fused so, not yet set by hand |
+| K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
 
 **Open problems,** in one place:
 

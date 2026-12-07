@@ -990,8 +990,11 @@ of one of Revo Scan's (the fusion is denser: 0.18 mm apart against 0.23);
   nothing past 1 mm beyond the cut; with a preset of 0.5 mm, at 0.5; a
   preset of 0, `frames: false` or no preset: the scan as it was; the fusion
   failing: the draft taken away, the scan as it was, said.
-- Still to do: setting the preset's distance by hand (the presets have no
-  form; it is kept from a cleanup only).
+- Set by hand (6 December, after): Engineer's "Keep as a preset" row has a
+  field for it, shown while a scanner add-on is on. Blank keeps the
+  distance the scan was fused again at (or none: the scan's own); 0, the
+  scan as its program fused it; 0 to 10 mm, under 0.05 none. Tried in the
+  scratch app: kept as 0.2 mm.
 
 <a id="k76"></a>
 

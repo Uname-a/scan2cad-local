@@ -373,14 +373,17 @@ export class CleanJobs {
 
   /**
    * The cleanup's list as it stands kept as a preset of yours (CLEANUP.md K38), for this scanner: one of that name
-   * replaced. Returns { preset, left: what a preset cannot hold, presets: yours now }.
+   * replaced. fuseMm: the distance a scan is fused again at from its frames (K78), mm, 0 for not; none: the one this
+   * scan was fused again at, if it was. Returns { preset, left: what a preset cannot hold, presets: yours now }.
    */
-  async savePreset(id, { name, scanner = '' } = {}) {
+  async savePreset(id, { name, scanner = '', fuseMm = null } = {}) {
     const job = this.#job(id, { idle: false })
     const settings = this.jobs.settings
     if (!settings?.update) throw Object.assign(new Error('Presets are kept in Settings, and there are none here.'), { status: 409 })
-    // A scan fused again from its frames (K78): its distance kept with the preset, for the next one.
-    const fused = job.capture?.fused && job.capture.spacing > 0 ? job.capture.spacing : null
+    // The distance given; else, a scan fused again from its frames (K78), its distance kept for the next one.
+    const given = fuseMm === null || fuseMm === undefined || fuseMm === '' ? null : Number(fuseMm)
+    if (given !== null && !(given >= 0 && given <= 10)) throw Object.assign(new Error('A distance to fuse at from 0 to 10 mm, or none.'), { status: 400 })
+    const fused = given ?? (job.capture?.fused && job.capture.spacing > 0 ? job.capture.spacing : null)
     const { preset, left } = presetFromState(readState(this.#dir(id)), { name, scanner, fused })
     if (!preset) throw Object.assign(new Error(presetNamed([], name) ? 'That name is a built-in preset’s: give it another.' : 'Give the preset a name.'), { status: 400 })
     const c = settings.get().cleaning ?? {}

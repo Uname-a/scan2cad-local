@@ -424,7 +424,7 @@
               <div class="eng clean-lists">
                 <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
                 <div class="row"><input id="cl-list-name" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
-                <div class="row clean-preset-keep"><input id="cl-preset-name" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" maxlength="60" placeholder="Its scanner (optional)"> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh's, kept as a preset for any scan">Keep as a preset</button></div>
+                <div class="row clean-preset-keep"><input id="cl-preset-name" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner's project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan's own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh's, kept as a preset for any scan">Keep as a preset</button></div>
                 <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
                 <p id="cl-preset-note" class="dim small" hidden></p>
               </div>

@@ -1200,7 +1200,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         // The list as it stands kept as a cleanup preset of yours (CLEANUP.md K38).
         if (part === 'preset' && m === 'POST') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.savePreset(id, { name: b.name, scanner: b.scanner ?? '' }))
+          return send(res, 200, await cleaning.savePreset(id, { name: b.name, scanner: b.scanner ?? '', fuseMm: b.fuseMm ?? null }))
         }
         // The mesh (CLEANUP.md phase 2): how it is made and written, its own steps, made again.
         if (part === 'mesh' && m === 'POST') {

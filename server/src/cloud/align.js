@@ -109,38 +109,147 @@ export function alignPairs(jobDir, state, { move, pairs, fine = true }) {
     pairs.map((x) => x.from),
     pairs.map((x) => x.to),
   )
-  let delta = p.pose
-  let fineOut = null
-  if (fine) {
-    const cloud = alignInput(jobDir, state)
-    const pts = byScan(cloud, state.scans)
-    const idx = state.scans.indexOf(s)
-    const others = state.scans.map((x, i) => i).filter((i) => i !== idx && pts[i].n >= 50 && state.scans[i].visible !== false)
-    if (pts[idx].n >= 50 && others.length) {
-      const v = voxelFor(pts[idx].P, pts[idx].n, 4000)
-      const me = prepareScan(pts[idx].P, pts[idx].n, v, { N: pts[idx].N })
-      const them = others.map((i) => ({ scan: prepareScan(pts[i].P, pts[i].n, v, { N: pts[i].N }), T: [...IDENTITY] }))
-      const f = fitOnto(me, delta, them, { start: Math.max(2 * p.rms, 3 * me.dense.spacing) })
-      // The same measure for the pairs' pose: the fine fit kept where it lays more of the scan on the others.
-      const u = them.map((t) => t.scan.dense)
-      const all = new Float32Array(u.reduce((a, d) => a + d.n * 3, 0))
-      const N = new Float32Array(all.length)
-      let o = 0
-      for (const d of u) {
-        all.set(d.P.subarray(0, d.n * 3), o)
-        N.set(d.N.subarray(0, d.n * 3), o)
-        o += d.n * 3
+  const { delta, fine: fineOut } = fine ? closeFit(jobDir, state, s, p.pose, 2 * p.rms) : { delta: p.pose, fine: null }
+  return { k: s.k, delta: pose6(delta), pose: pose6(compose(delta, s.pose)), errors: p.errors.map(r4), rms: r4(p.rms), fine: fineOut }
+}
+
+/**
+ * The scan s, moved by delta, fitted closely onto the other scans shown, from start mm apart at least; the fit kept
+ * only where it lays more of the scan on them, counted on points facing its way. Returns { delta, fine: { overlap,
+ * rms, used } | null } (null where there is too little to fit).
+ */
+function closeFit(jobDir, state, s, delta, start) {
+  const cloud = alignInput(jobDir, state)
+  const pts = byScan(cloud, state.scans)
+  const idx = state.scans.indexOf(s)
+  const others = state.scans.map((x, i) => i).filter((i) => i !== idx && pts[i].n >= 50 && state.scans[i].visible !== false)
+  if (pts[idx].n < 50 || !others.length) return { delta, fine: null }
+  const v = voxelFor(pts[idx].P, pts[idx].n, 4000)
+  const me = prepareScan(pts[idx].P, pts[idx].n, v, { N: pts[idx].N })
+  const them = others.map((i) => ({ scan: prepareScan(pts[i].P, pts[i].n, v, { N: pts[i].N }), T: [...IDENTITY] }))
+  const f = fitOnto(me, delta, them, { start: Math.max(start, 3 * me.dense.spacing) })
+  // The same measure for the pose it came with: the fine fit kept where it lays more of the scan on the others.
+  const u = them.map((t) => t.scan.dense)
+  const all = new Float32Array(u.reduce((a, d) => a + d.n * 3, 0))
+  const N = new Float32Array(all.length)
+  let o = 0
+  for (const d of u) {
+    all.set(d.P.subarray(0, d.n * 3), o)
+    N.set(d.N.subarray(0, d.n * 3), o)
+    o += d.n * 3
+  }
+  const gate = 3 * me.dense.spacing
+  const grid = new Grid(all, all.length / 3, Math.max(gate, 1e-4))
+  const before = measure(me.dense.P, me.dense.n, delta, all, N, grid, gate, 1, me.dense.N)
+  const after = measure(me.dense.P, me.dense.n, f.T, all, N, grid, gate, 1, me.dense.N)
+  const used = after.overlap >= before.overlap * 0.98 && after.on >= 20
+  const m = used ? after : before
+  return { delta: used ? f.T : delta, fine: { overlap: r4(m.overlap), rms: r4(m.rms), used } }
+}
+
+/** A pick within this (mm) of one of its scan's markers lands on the marker's centre (K69). */
+const PICK_SNAP = 3
+/** Once placed by the markers picked, any other marker of the scan within this (mm) of one of the other's is matched. */
+const PICK_MORE = 1
+
+/**
+ * Markers picked by hand (K69): three or more clicked on the scan `move` (from) and on the scan `onto` (to), as they
+ * stand, in any order and not as many on each. Each pick lands on its scan's marker near it (from its marker file,
+ * else a dot found on its points); the picks are matched by the distances among them, the scan placed by them, then by
+ * every other marker that lands on one of the other's, and with fine fitted closely by shape from there. For where
+ * the automatic match (K27) is refused or wrong. Returns { k, delta, pose, picked, snapped: [on move, on onto],
+ * matched (markers the pose rests on), errors (the picks matched, mm), rms, fine }.
+ */
+export function alignPicked(jobDir, state, { move, onto, from, to, fine = true, sizes = DOT_SIZES }) {
+  const s = state.scans.find((x) => x.k === move)
+  const o = state.scans.find((x) => x.k === onto)
+  if (!s || !o || s === o) throw new Error('Two scans: one to move, one to place it on.')
+  if (s.locked) throw new Error(`${s.name} is locked: unlock it to move it.`)
+  const ok = (l) => Array.isArray(l) && l.length >= 3 && l.every((p) => Array.isArray(p) && p.length === 3 && p.every((v) => Number.isFinite(Number(v))))
+  if (!ok(from) || !ok(to)) throw new Error('Three markers at least, picked on each scan.')
+  const files = markerFilesIn(jobDir, state.scans)
+  const mine = markersOf(jobDir, s, files, sizes)
+  const theirs = markersOf(jobDir, o, files, sizes)
+  const snap = (list, markers) =>
+    list.map((p) => {
+      const q = p.map(Number)
+      let best = null
+      let bd = PICK_SNAP
+      for (const c of markers) {
+        const d = Math.hypot(c[0] - q[0], c[1] - q[1], c[2] - q[2])
+        if (d < bd) {
+          bd = d
+          best = c
+        }
       }
-      const gate = 3 * me.dense.spacing
-      const grid = new Grid(all, all.length / 3, Math.max(gate, 1e-4))
-      const before = measure(me.dense.P, me.dense.n, delta, all, N, grid, gate, 1, me.dense.N)
-      const after = measure(me.dense.P, me.dense.n, f.T, all, N, grid, gate, 1, me.dense.N)
-      const used = after.overlap >= before.overlap * 0.98 && after.on >= 20
-      if (used) delta = f.T
-      fineOut = { overlap: r4((used ? after : before).overlap), rms: r4((used ? after : before).rms), used }
+      return { at: best ?? q, snapped: Boolean(best) }
+    })
+  const a = snap(from, mine)
+  const b = snap(to, theirs)
+  const A = a.map((x) => x.at)
+  const B = b.map((x) => x.at)
+  // Matched by their distances; picked in the same order on each, as pairs, where the distances do not tell.
+  const tol = a.every((x) => x.snapped) && b.every((x) => x.snapped) ? 0.4 : 1.5
+  let T0 = null
+  const byDist = fitDots(A, B, { tol })
+  if (byDist && !byDist.ambiguous && byDist.matched >= 3) T0 = byDist.T
+  else if (A.length === B.length) {
+    const p = pairsPose(A, B)
+    if (p.rms <= 2 * tol) T0 = p.pose
+  }
+  if (!T0) throw new Error(byDist?.ambiguous ? 'The markers picked match more than one way: pick a fourth, not in line with the others.' : 'The markers picked on the two scans do not match by the distances among them: pick the same markers on each, three or more, spread out.')
+  // Every marker of the scan that lands on one of the other's: the pose fitted on them all.
+  const pa = []
+  const pb = []
+  for (const c of mine) {
+    const p = applyTo16(T0, c)
+    let best = null
+    let bd = PICK_MORE
+    for (const d of theirs) {
+      const e = Math.hypot(d[0] - p[0], d[1] - p[1], d[2] - p[2])
+      if (e < bd) {
+        bd = e
+        best = d
+      }
+    }
+    if (best) {
+      pa.push(c)
+      pb.push(best)
     }
   }
-  return { k: s.k, delta: pose6(delta), pose: pose6(compose(delta, s.pose)), errors: p.errors.map(r4), rms: r4(p.rms), fine: fineOut }
+  const T1 = pa.length >= 3 && pa.length >= A.length ? pairsPose(pa, pb).pose : T0
+  const errors = A.map((p) => {
+    const q = applyTo16(T1, p)
+    let bd = Infinity
+    for (const d of B) bd = Math.min(bd, Math.hypot(d[0] - q[0], d[1] - q[1], d[2] - q[2]))
+    return bd
+  })
+  const rms = Math.sqrt(errors.reduce((t, e) => t + e * e, 0) / errors.length)
+  const { delta, fine: fineOut } = fine ? closeFit(jobDir, state, s, T1, 2 * rms) : { delta: T1, fine: null }
+  return {
+    k: s.k,
+    delta: pose6(delta),
+    pose: pose6(compose(delta, s.pose)),
+    picked: Math.min(A.length, B.length),
+    snapped: [a.filter((x) => x.snapped).length, b.filter((x) => x.snapped).length],
+    matched: pa.length >= 3 && pa.length >= A.length ? pa.length : 0,
+    errors: errors.map(r4),
+    rms: r4(rms),
+    fine: fineOut,
+  }
+}
+
+/**
+ * A scan's markers where it stands: from its marker file (Revo Scan cuts them out of its points), else the marker dots
+ * found on its points as read. [[x, y, z]].
+ */
+function markersOf(jobDir, s, files, sizes = DOT_SIZES) {
+  const listed = files.byScan.get(s.k)
+  if (listed) return listed.map((c) => applyTo16(s.pose, c))
+  const cloud = applyPose(readCloud(scanFile(jobDir, s.k)), s.pose)
+  return findDotsOffBase(cloud, { sizes })
+    .dots.filter((d) => !d.doubtful)
+    .map((d) => d.centre)
 }
 
 /**

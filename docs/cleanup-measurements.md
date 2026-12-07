@@ -946,6 +946,45 @@ it in English. It costs 1–3 s a scan on the bench.
   kept is tested with a box deleted over a quarter of the plate: "delete
   off" tried, kept.
 
+<a id="k69"></a>
+
+## K69 · Markers picked by hand
+
+**Built (7 December).** Where the automatic match by markers (K27) is
+refused or wrong, the person clicks three or more of the same markers on
+each of two scans side by side, in any order and not as many on each, and
+presses "By the markers picked".
+
+1. Each click lands on its scan's marker within 3 mm: from the scan's
+   marker file (Revo Scan cuts its markers out of its points), else a dot
+   found on its points. The plain snap of a click does the same now: a
+   marker a marker file lists comes first.
+2. The picks are matched by the distances among them (as K27 matches all
+   the markers). Where they match more than one way, and there are as many
+   on each, they are taken as pairs in the order picked; otherwise the
+   person is asked for a fourth.
+3. From there, every marker of the scan that lies within 1 mm of one of the
+   other's is taken too, and the pose fitted on them all; with "Fit closely
+   after", fitted by shape from there, as for pairs.
+
+**Tried:**
+
+| Case | By itself (K27) | By three markers picked, 0.4 to 0.9 mm off their centres, in another order |
+|---|---|---|
+| A mat in rows 20 mm apart, the scans sharing three columns of four (the test) | refused, ambiguous (one column along lays four on four) | placed on its 15 shared markers, rms under 0.01 mm, within 0.05 mm of the truth |
+| Revo's Merge_05 | refused, ambiguous | placed on its 16 shared markers, rms 0.044 mm; 0.48 mm from the shape's fit (0.030 mm from Revo's merge) on the markers, the same after the close fit |
+| Revo's Merge_04, the cap turned over between scans | placed by the mat, the part moved on it (K59) | placed on 5 shared markers, rms 0.031; the same as the shape's offered fit after the close fit |
+
+The picks for Revo's merges were markers the shape's fit lays on one
+another; Merge_02's and Merge_03's scans share none under it (the part
+moved on the mat). In the page, three picks or more on each switch the
+button on, and picks that are not the same markers are refused with a
+message. Not tried on Creality or Shining files, which K67 waits on.
+
+- Tests: `test/align.test.js`, "markers picked by hand" (the mat in rows;
+  picks not the same markers refused; two picks refused);
+  `test/snapaxes.test.js`, a click snapping to a listed marker.
+
 <a id="k70"></a>
 
 ## K70 · Aligning that holds

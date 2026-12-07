@@ -6,11 +6,12 @@
 // handed over, not copied.
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { beforePoints, importScans, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { beforePoints, importScans, readState, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { markersPlaced } from './markerfile.js'
 import { readCloud } from './store.js'
 import { writeCloudAs } from './files.js'
 import { analyseDots, analysePieces, checkCloud } from './analyse.js'
-import { alignAuto, alignFine, alignMarkers, alignPairs, scanGaps } from './align.js'
+import { alignAuto, alignFine, alignMarkers, alignPairs, alignPicked, scanGaps } from './align.js'
 import { lookItems, prepareForAi, renderForAi } from './aiclean.js'
 import { classifyHoles } from './holeclass.js'
 import { snapAt } from './snap.js'
@@ -27,7 +28,7 @@ const TASKS = {
     const r = beforePoints(jobDir, scans, max)
     return { result: r, transfer: buffersOf(r) }
   },
-  snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point) }),
+  snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point, { listed: markersPlaced(jobDir, readState(jobDir).scans).map((m) => m.centre) }) }),
   kept: ({ jobDir }) => ({ result: keptTriangles(jobDir) }),
   despike: ({ from, to }) => ({ result: despikeStl(from, to) }),
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
@@ -60,6 +61,7 @@ const TASKS = {
   selfCheck: ({ jobDir, state }, log) => ({ result: selfCheck(jobDir, state, { log }) }),
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),
   alignPairs: ({ jobDir, state, move, pairs, fine }) => ({ result: alignPairs(jobDir, state, { move, pairs, fine }) }),
+  alignPicked: ({ jobDir, state, move, onto, from, to, fine }) => ({ result: alignPicked(jobDir, state, { move, onto, from, to, fine }) }),
   alignMarkers: ({ jobDir, state, sizes, which }, log) => ({ result: alignMarkers(jobDir, state, { sizes, which, log }) }),
   alignFine: ({ jobDir, state, move, onto }) => ({ result: alignFine(jobDir, state, { move, onto }) }),
   aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),

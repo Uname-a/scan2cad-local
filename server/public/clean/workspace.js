@@ -973,17 +973,17 @@ function keepReady() {
   $('#cl-align-keep').disabled = !proposal || !proposal.scans.some((s) => (s.placed && !s.fixed) || (s.doubt && proposal.kept?.has(s.k)))
 }
 
-/** A proposal asked of the service ('auto', 'pairs', 'markers'), shown on the view, nothing kept. */
+/** A proposal asked of the service ('auto', 'pairs', 'markers', 'picked'), shown on the view, nothing kept. */
 async function align(how, body = {}) {
   stopMove()
   const note = $('#cl-align-note')
   note.hidden = false
-  note.textContent = how === 'markers' ? t('Finding the marker dots on each scan, then matching them…') : how === 'pairs' ? t('Placing it by the pairs…') : t('Aligning the scans: a few seconds for each pair of them…')
-  const buttons = ['#cl-align-auto', '#cl-align-pairs', '#cl-align-dots', '#cl-pairs-align']
+  note.textContent = how === 'markers' ? t('Finding the marker dots on each scan, then matching them…') : how === 'pairs' ? t('Placing it by the pairs…') : how === 'picked' ? t('Matching the markers picked…') : t('Aligning the scans: a few seconds for each pair of them…')
+  const buttons = ['#cl-align-auto', '#cl-align-pairs', '#cl-align-dots', '#cl-pairs-align', '#cl-pairs-markers']
   for (const b of buttons) $(b).disabled = true
   try {
     const r = await post('align', { how, ...body })
-    proposal = how === 'pairs' ? { how, scans: [{ ...r, name: scanOf(r.k)?.name, placed: true, fixed: false }] } : { how, scans: r.scans, kept: new Set() }
+    proposal = how === 'pairs' || how === 'picked' ? { how, scans: [{ ...r, name: scanOf(r.k)?.name, placed: true, fixed: false }] } : { how, scans: r.scans, kept: new Set() }
     if (split) toggleSplit()
     if (colourBy !== 'scan') {
       colourBy = 'scan'
@@ -993,6 +993,8 @@ async function align(how, body = {}) {
     // Revo Scan's marker files (server cloud/markerfile.js): the frame they were fitted on, or why it was not.
     if (r.frame) said.push(r.frame.used ? t('Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.', { name: r.frame.name, n: r.frame.markers }) : t('The marker frame {name} was left out: no scan held still fits it.', { name: r.frame.name }))
     if (r.bad?.length) said.push(t('Not read as Revo Scan marker files: {names}.', { names: r.bad.join(', ') }))
+    // The markers picked (K69): how many landed on a marker, and how many the pose rests on.
+    if (how === 'picked') said.push(t('{n} markers picked matched, {mm} mm apart at worst; placed on {m} markers in all.', { n: r.picked, mm: Math.max(...r.errors).toFixed(2), m: r.matched || r.picked }))
     note.textContent = said.join(' ')
     showProposal()
     paint()
@@ -1024,6 +1026,8 @@ function pairsChanged() {
   const n = Math.min(pairs.a.length, pairs.b.length)
   const ready = split && n >= 3 && pairs.a.length === pairs.b.length && $('#cl-pane-a').value !== $('#cl-pane-b').value
   $('#cl-pairs-align').disabled = !ready
+  // The markers picked (K69): three or more on each, in any order, not as many on each.
+  $('#cl-pairs-markers').disabled = !(split && pairs.a.length >= 3 && pairs.b.length >= 3 && $('#cl-pane-a').value !== $('#cl-pane-b').value)
   $('#cl-pairs-errors').textContent = ''
   if (!ready) return
   const mine = JSON.stringify([pairs.a, pairs.b])
@@ -2236,6 +2240,7 @@ function init() {
     $('#cl-align-note').textContent = t('Left: the scan to move. Right: the scan to put it on. Click the same place in each, three times or more.')
   }
   $('#cl-pairs-align').onclick = () => align('pairs', { move: Number($('#cl-pane-a').value), pairs: pairsNow(), fine: $('#cl-pairs-fine').checked })
+  $('#cl-pairs-markers').onclick = () => align('picked', { move: Number($('#cl-pane-a').value), onto: Number($('#cl-pane-b').value), from: pairs.a, to: pairs.b, fine: $('#cl-pairs-fine').checked })
   $('#cl-align-keep').onclick = keepProposal
   $('#cl-align-list').addEventListener('click', (e) => {
     if (e.target.closest('button[data-byshape]')) align('auto')

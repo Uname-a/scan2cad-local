@@ -1211,7 +1211,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         // Aligning (CLEANUP.md phase 3): a proposal, then the poses kept; the gaps between the scans for the view.
         if (part === 'align' && m === 'POST') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.align(id, { how: b.how, which: b.which ?? null, move: b.move, pairs: b.pairs, fine: b.fine, sizes: b.sizes }))
+          return send(res, 200, await cleaning.align(id, { how: b.how, which: b.which ?? null, move: b.move, onto: b.onto, pairs: b.pairs, from: b.from, to: b.to, fine: b.fine, sizes: b.sizes }))
         }
         if (part === 'poses' && m === 'POST') {
           const b = await readJson(req)

@@ -308,6 +308,41 @@ test('a job: two scans of a part, aligned as a proposal, kept, merged; the gaps 
   writeState(dir, readState(dir))
 })
 
+test('markers picked by hand: a mat laid out in rows, refused by itself as ambiguous, placed right by three picks in any order (CLEANUP.md K69)', async () => {
+  const dir = path.join(tmp, 'mkf-picked')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  const truth = VIEWS.poses[2]
+  const { scans } = rawViews(PART, [VIEWS.dirs[0], VIEWS.dirs[2]], [VIEWS.poses[0], truth], { spacing: 0.8, seed: 5 })
+  writeCloudPly(path.join(dir, 'input', 'a_top.ply'), scans[0])
+  writeCloudPly(path.join(dir, 'input', 'b_under.ply'), scans[1])
+  // A mat of markers in rows 20 mm apart: the top saw columns 0 to 3, the underside 1 to 4. Matched by the distances
+  // alone, one column along lays four columns on four, the truth three on three: the automatic match is refused.
+  const at = (c, r) => [-50 + 20 * c, -40 + 20 * r, -0.5]
+  const cells = (c0, c1) => Array.from({ length: (c1 - c0 + 1) * 5 }, (_, i) => [c0 + Math.floor(i / 5), i % 5])
+  fs.writeFileSync(path.join(dir, 'input', 'a_top.mkf'), writeMarkerFile(cells(0, 3).map(([c, r]) => applyTo(VIEWS.poses[0], ...at(c, r)))))
+  fs.writeFileSync(path.join(dir, 'input', 'b_under.mkf'), writeMarkerFile(cells(1, 4).map(([c, r]) => applyTo(truth, ...at(c, r)))))
+  await runClean({ dir, name: 'part' }, { log: () => {}, stage: () => {} })
+  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'part' }), dirOf: () => dir, log: () => {} })
+  const auto = (await clean.align('j', { how: 'markers' })).scans.find((s) => !s.fixed)
+  assert.ok(!auto.placed && auto.ambiguous, JSON.stringify(auto))
+  // Clicked near three markers on the underside and four on the top (one more), in another order, a millimetre or so
+  // off their centres.
+  const off = (p, i) => p.map((x, a) => x + [0.9, -0.7, 0.4][(i + a) % 3])
+  const from = [[1, 0], [3, 1], [2, 4]].map(([c, r], i) => off(applyTo(truth, ...at(c, r)), i))
+  const to = [[2, 4], [3, 3], [1, 0], [3, 1]].map(([c, r], i) => off(applyTo(VIEWS.poses[0], ...at(c, r)), i))
+  const r = await clean.align('j', { how: 'picked', move: 1, onto: 0, from, to, fine: false })
+  assert.deepEqual(r.snapped, [3, 4])
+  assert.equal(r.picked, 3)
+  // Placed on every marker the two share, three columns of five.
+  assert.equal(r.matched, 15, JSON.stringify(r))
+  assert.ok(r.rms < 0.01, JSON.stringify(r))
+  assert.ok(missBy(r.delta, truth) < 0.05, `missed by ${missBy(r.delta, truth)} mm`)
+  // Picks that are not the same markers on each: refused.
+  await assert.rejects(clean.align('j', { how: 'picked', move: 1, onto: 0, from, to: [[0, 0], [0, 1], [3, 4]].map(([c, rr]) => applyTo(VIEWS.poses[0], ...at(c, rr))), fine: false }), /do not match/)
+  await assert.rejects(clean.align('j', { how: 'picked', move: 1, onto: 0, from: from.slice(0, 2), to, fine: false }), /Three markers at least/)
+})
+
 test('a part moved on its mat between scans: the markers fit, the part does not lie on the other, and it is said (CLEANUP.md K59)', async () => {
   const dir = path.join(tmp, 'mkf-moved')
   fs.mkdirSync(path.join(dir, 'input'), { recursive: true })

@@ -466,10 +466,11 @@ export class CleanJobs {
 
   /**
    * Scans placed on one another (CLEANUP.md phase 3), as a proposal — nothing kept: how 'auto' (by shape, K25), 'pairs'
-   * (three or more pairs of points, K26: move, pairs, fine) or 'markers' (their dots, K27: sizes). which: the scans
-   * (their k), all shown ones by default.
+   * (three or more pairs of points, K26: move, pairs, fine), 'markers' (their dots, K27: sizes) or 'picked' (three or
+   * more markers picked on each of two scans, K69: move, onto, from, to, fine). which: the scans (their k), all shown
+   * ones by default.
    */
-  align(id, { how = 'auto', which = null, move, pairs, fine = true, sizes } = {}) {
+  align(id, { how = 'auto', which = null, move, onto, pairs, from, to, fine = true, sizes } = {}) {
     this.#job(id)
     const jobDir = this.#dir(id)
     const state = readState(jobDir)
@@ -480,7 +481,8 @@ export class CleanJobs {
     if (how === 'auto') return apart('alignAuto', { jobDir, state, which: ks }, { log })
     if (how === 'pairs') return apart('alignPairs', { jobDir, state, move: Number(move), pairs, fine: fine !== false })
     if (how === 'markers') return apart('alignMarkers', { jobDir, state, sizes, which: ks }, { log })
-    throw Object.assign(new Error('Align: auto, pairs or markers.'), { status: 400 })
+    if (how === 'picked') return apart('alignPicked', { jobDir, state, move: Number(move), onto: Number(onto), from, to, fine: fine !== false })
+    throw Object.assign(new Error('Align: auto, pairs, markers or picked.'), { status: 400 })
   }
 
   // ---------------------------------------------------------------- the AI model's help (CLEANUP.md phase 4)

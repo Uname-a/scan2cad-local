@@ -116,7 +116,7 @@ what the review of 2 December found.
 | K66 The cutting plane from three markers | to do, P2 |  |
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
 | K68 Plane, line, point; and exact moves | built | a plate turned two ways squared to within 0.3 mm |
-| K69 Markers picked by hand | to do, P2 |  |
+| K69 Markers picked by hand | built 7 December: three or more clicked on each scan, in any order, matched by their distances, then every marker the two share | a mat in rows, refused by itself, placed within 0.05 mm; Revo's Merge_05, refused by itself, placed on its 16 shared markers |
 | K70 Aligning that holds | built 7 December: a point matched only with one facing its way, the scanner's own normals telling which way each faces | made up: the 1 mm sheet 19 right, 5 refused, none wrong (was 24 wrong); the thin L 24 right; the box 14 right, 2 refused. Real: Merge_01, a 2.1 mm sheet, refused by shape, and in the one click its close fit after markers, not settled, refused too |
 | K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
 | K72 Even triangles | to do, P2 |  |
@@ -982,6 +982,15 @@ is built yet.
 - **K69 · Markers picked by hand · Engineer · S · P2.** Three or more
   markers clicked in each scan, where the automatic match (K27) is refused
   or wrong (Creality, Shining).
+  **Built (7 December)** ([measured](docs/cleanup-measurements.md#k69)).
+  Side by side, "By the markers picked": three or more markers clicked on
+  each scan, in any order and not as many on each. Each click lands on its
+  scan's marker within 3 mm (from its marker file, else a dot found), the
+  picks are matched by the distances among them, and the scan is placed on
+  every marker of the two that then lies within 1 mm of another; "Fit
+  closely after" as for pairs. A click snaps to a marker its marker file
+  lists, where Revo Scan cut the dot out of its points. Not tried on
+  Creality or Shining files (K67 waits on them).
 - **K70 · Aligning that holds · Both · M · P1.** The open problems, as one
   piece of work: the 1 mm sheet seen from both sides (K57), the nearly
   round cup (K58), the 300 mm box seen from two sides (K51). Each placed

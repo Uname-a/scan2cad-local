@@ -38,6 +38,10 @@ test('a pick snaps to a bore’s rim and a marker dot’s centre; on a plain fac
   // On the plain top face, far from both: no snap.
   const far = [[48, 32, 8], [5, 35, 8]].find((p) => Math.hypot(p[0] - m.centre[0], p[1] - m.centre[1]) > 10)
   assert.equal(snapAt(c, far), null)
+  // A marker a marker file lists (K69: cut out of the points), near the click: its centre, before anything found.
+  const listed = [far[0] + 1.2, far[1] - 1, far[2]]
+  assert.deepEqual(snapAt(c, far, { listed: [[0, 0, 0], listed] }), { at: listed, kind: 'dot', d: null })
+  assert.equal(snapAt(c, far, { listed: [[far[0] + 4, far[1], far[2]]] }), null)
 })
 
 test('the part’s axes: a flat made XY with the part above, a point made the origin', () => {

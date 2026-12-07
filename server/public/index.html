@@ -355,11 +355,12 @@
           <div id="cl-pairs" class="clean-bar" hidden>
             <label>Left <select id="cl-pane-a"></select></label>
             <label>Right <select id="cl-pane-b"></select></label>
-            <span class="dim small">Click a point in each, in turn, to pick matching pairs: three or more, spread over the part.</span>
+            <span class="dim small">Click a point in each, in turn, to pick matching pairs: three or more, spread over the part. Or click three or more of the same markers in each, in any order.</span>
             <span id="cl-pairs-errors" class="small"></span>
             <label class="check" title="A pick near a marker dot or a round hole's rim lands on its centre"><input type="checkbox" id="cl-pairs-snap" checked> Snap to dots and holes</label>
             <label class="check"><input type="checkbox" id="cl-pairs-fine" checked> Fit closely after</label>
             <button type="button" id="cl-pairs-align" class="primary" disabled>Align the left onto the right</button>
+            <button type="button" id="cl-pairs-markers" disabled title="The markers clicked on each scan matched by the distances among them, then every other marker that lands on one">By the markers picked</button>
             <button type="button" id="cl-pairs-clear">Clear the pairs</button>
           </div>
           <div class="clean-work">

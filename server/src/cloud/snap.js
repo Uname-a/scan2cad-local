@@ -48,13 +48,28 @@ export function fitCircle(xs, ys) {
   return { cx, cy, r, rms: Math.sqrt(e / n) }
 }
 
+/** A click within this (mm) of a marker a marker file lists lands on its centre. */
+const LISTED_REACH = 3
+
 /**
  * Where a click at `point` should land: { at, kind: 'dot' | 'hole', d (its width, mm) }, or null to leave it as it
- * fell. cloud: the cleaned cloud (positions, colours). reach: how far round the click to look, mm.
+ * fell. cloud: the cleaned cloud (positions, colours). reach: how far round the click to look, mm. listed: markers'
+ * centres the scans' marker files give (K69: Revo Scan cuts its markers out of its points), taken first where one
+ * lies within LISTED_REACH of the click.
  */
-export function snapAt(cloud, point, { reach = 8 } = {}) {
+export function snapAt(cloud, point, { reach = 8, listed = [] } = {}) {
   const P = cloud.positions
   const [px, py, pz] = point.map(Number)
+  let near = null
+  let nd = LISTED_REACH
+  for (const c of listed) {
+    const d = Math.hypot(c[0] - px, c[1] - py, c[2] - pz)
+    if (d < nd) {
+      nd = d
+      near = c
+    }
+  }
+  if (near) return { at: near.map((v) => +v.toFixed(4)), kind: 'dot', d: null }
   // The points round the click.
   const idx = []
   const r2 = reach * reach

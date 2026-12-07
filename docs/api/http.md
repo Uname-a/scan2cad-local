@@ -465,10 +465,13 @@ which?, … }`:
 | `auto` | `which` (scans' `k`; the shown ones) | By their shape: each pair tried, the scans joined from the locked ones (the largest where none) along the pairs that share most, then each fitted again to all the others. A scan whose best fit another fits nearly as well (a symmetric part), whose best fit passes through the others or stands off them, or that shares under a tenth with them is not placed, and says why. |
 | `pairs` | `move` (a scan's `k`), `pairs` (`[{ from, to }]`, three or more; `from` on that scan, `to` on the others, as they stand), `fine` (true) | By the pairs, refused along a line; with `fine`, fitted closely to the others from there, kept where it lays more of the scan on them. |
 | `markers` | `sizes` (inner diameters, mm), `which` | By the marker dots each scan has as read, matched by the distances among them; three in common at least. |
+| `picked` | `move`, `onto` (scans' `k`), `from`, `to` (three or more markers picked on each, `[x, y, z]` as they stand, in any order), `fine` (true) | By markers picked by hand (CLEANUP.md K69): each pick lands on its scan's marker within 3 mm (from its marker file, else a dot found), the picks matched by the distances among them (or, as many on each, in the order picked), then every other marker of `move` within 1 mm of one of `onto`'s taken too; with `fine`, fitted closely as `pairs`. |
 
 Answer, for `auto` and `markers`: `{ scans: [{ k, name, placed, fixed, from,
 overlap, rms, matched?, ambiguous, why, delta, pose }] }`; for `pairs`: `{ k,
-delta, pose, errors, rms, fine: { overlap, rms, used } }`. `delta` moves the
+delta, pose, errors, rms, fine: { overlap, rms, used } }`; for `picked`, the
+same with `picked`, `snapped` (picks that landed on a marker, on each) and
+`matched` (the markers the pose rests on; 0 where only the picks). `delta` moves the
 scan from where it stands, `pose` is where it would stand; `why` is
 `ambiguous`, `conflict`, `little`, `empty` or `markers`. For `markers`, each
 scan placed and not held still also has `onOthers`, the share of it within

@@ -135,7 +135,8 @@ export function readCamera(projectDir) {
 
 /**
  * The colour camera, from a project's param/Prgb.bin and param/LC_RT.bin (CLEANUP.md K63): { fx, fy, cx, cy, width,
- * height, R (3 × 3, row by row), t (mm) }: a point p of the left rectified camera (a depth frame's) is at R · p + t in
+ * height, R (3 × 3, row by row), t (mm), bgr: true (its pictures decode blue, green, red: Revo Scan's textured export
+ * and preview show the part in the colours they give swapped) }: a point p of the left rectified camera (a depth frame's) is at R · p + t in
  * it. Prgb.bin is laid out as Pl.bin; LC_RT.bin twelve float32, the rotation row by row, then the offset. Checked on
  * 7 December against the colours the frames store (docs/capture-frames-file.md): the lens numbers (Distort.bin) are
  * not used, the picture being straight already. Null where the project has no colour camera.
@@ -151,7 +152,7 @@ export function readColourCamera(projectDir) {
   }
   if (k.length !== 40 || rt.length !== 48) return null
   const f = (b, i) => b.readFloatLE(4 * i)
-  const cam = { fx: f(k, 1), cx: f(k, 3), fy: f(k, 5), cy: f(k, 6), width: FULL_WIDTH, height: 1200, R: Array.from({ length: 9 }, (_, i) => f(rt, i)), t: [f(rt, 9), f(rt, 10), f(rt, 11)] }
+  const cam = { fx: f(k, 1), cx: f(k, 3), fy: f(k, 5), cy: f(k, 6), width: FULL_WIDTH, height: 1200, bgr: true, R: Array.from({ length: 9 }, (_, i) => f(rt, i)), t: [f(rt, 9), f(rt, 10), f(rt, 11)] }
   if (![cam.fx, cam.fy, cam.cx, cam.cy].every((v) => Number.isFinite(v) && v > 0) || ![...cam.R, ...cam.t].every(Number.isFinite)) return null
   return cam
 }
@@ -204,9 +205,9 @@ export function decodePoints(u8) {
 /**
  * A depth frame, turned into points in its camera: int32 width, height, n, a flag, float32 scale (mm a unit);
  * a mask of width × height bits, most significant first, row by row; n uint16 depths, one per set bit; and when
- * bit 0 of the flag is set (a scan in colour), n × three bytes of colour, one per point, blue, green, red: given
- * here red, green, blue (checked 7 December against the frame's colour picture, CLEANUP.md K63: 5.6 and 7.4 of 255
- * apart on two frames read so, 12 read the other way).
+ * bit 0 of the flag is set (a scan in colour), n × three bytes of colour, one per point, red, green, blue (checked
+ * 7 December against Revo Scan's own textured export and preview, CLEANUP.md K63; its colour pictures are the ones
+ * kept blue first).
  * Returns { points: Float32Array(3n), width, height, pixels: Uint32Array(n), colors: Uint8Array(3n) | null }
  * (pixels: y · width + x).
  */
@@ -248,15 +249,7 @@ export function decodeDepth(u8, cam) {
   }
   if (j !== n) throw fail('A depth frame whose mask does not match its count.')
   const c0 = 20 + maskBytes + 2 * n
-  let colors = null
-  if (colourBytes) {
-    colors = new Uint8Array(3 * n)
-    for (let i = 0; i < n; i++) {
-      colors[3 * i] = u8[c0 + 3 * i + 2]
-      colors[3 * i + 1] = u8[c0 + 3 * i + 1]
-      colors[3 * i + 2] = u8[c0 + 3 * i]
-    }
-  }
+  const colors = colourBytes ? new Uint8Array(u8.subarray(c0, c0 + 3 * n)) : null
   return { points, width: w, height: h, pixels, colors }
 }
 

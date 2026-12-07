@@ -1002,9 +1002,12 @@ is built yet.
   second part, looked at on 7 December (`docs/capture-frames-file.md`, "The
   colour pictures"): each frame keeps a 1600 × 1200 JPEG, and how it falls
   on the frame's points is known from the project's own camera files,
-  checked against the colours the frames store (5.6 to 7.4 of 255 apart);
-  those stored colours were blue, green, red, read the other way till
-  then.
+  checked against the colours the frames store (5.6 to 7.4 of 255 apart).
+  The picture and the stored colours differ in order: it was first taken
+  that the stored ones were blue-first, but Revo Scan's own textured
+  export and preview of the larger project show the part amber where the
+  pictures, as they decode, show it blue. So the pictures are the ones
+  kept blue-first, and the stored colours are red, green, blue as kept.
   **Built (7 December): the second part.** A scan taken from a Revo Scan
   project (as it is, or fused again here) records beside its job where it
   came from (`capture-source.json`: the project's folder, the scan, the
@@ -1033,9 +1036,17 @@ is built yet.
   the frame whose pose puts its dots on its markers, one none places left
   out; a mesh moved by the cleanup coloured within 3 of 255 of the picture
   as the frame after places it, a triangle behind the plane left grey; a
-  project changed since the take gives none. Not yet: the larger colour
-  project (190 MB) and a real cleanup's mesh through the page; Revo Scan
-  5's projects and other makers' pictures.
+  project changed since the take gives none. On the larger colour project
+  (123 frames, 190 MB), Revo Scan's own mesh of it (688,651 triangles,
+  where the frames place it) textured from its pictures: 40 of 41
+  placed, dots 2.0 to 3.0 px from their markers, 685,814 triangles
+  coloured and 2,837 left grey, in 21.5 s; against Revo Scan's own texture
+  of that mesh, triangle by triangle, 4 of 255 apart at the median, 7.3 on
+  average, 14.3 at the 90th percentile (its ridges a little sharper in
+  Revo's). That export's PLY and its 4096 × 4096 JPEG read with their UVs
+  (`plyTexture`), a first textured scan from a scanner. Not yet: a real
+  cleanup's mesh through the page; Revo Scan 5's projects and other
+  makers' pictures.
 
 *Every tool, by hand.*
 

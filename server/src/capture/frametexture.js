@@ -48,6 +48,20 @@ export function framesStamp(projectDir) {
   }
 }
 
+/** A frame's colour picture decoded, red first (a camera whose pictures decode blue first, bgr, swapped back). */
+function colourPicture(reader, id) {
+  const pic = readPicture(reader.picture(id))
+  if (reader.info.colourCamera?.bgr) {
+    const d = pic.data
+    for (let o = 0; o < d.length; o += 3) {
+      const b = d[o]
+      d[o] = d[o + 2]
+      d[o + 2] = b
+    }
+  }
+  return pic
+}
+
 /** A rigid 4 × 4's inverse, both row by row. */
 function inverseRows(m) {
   const r = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]]
@@ -152,7 +166,7 @@ export function placePictures(reader, ids, poseOf, { log = () => {} } = {}) {
     if (world.length) {
       let pic
       try {
-        pic = readPicture(reader.picture(id))
+        pic = colourPicture(reader, id)
       } catch {
         continue
       }
@@ -293,7 +307,7 @@ export function textureFromFrames(stlFile, reader, { scanPose = null, skip = [],
     const { picture, at } = withPicture[k]
     let pic
     try {
-      pic = readPicture(reader.picture(picture))
+      pic = colourPicture(reader, picture)
     } catch (err) {
       log(`Frame ${picture}'s colour picture not read: ${err.message}`)
       continue

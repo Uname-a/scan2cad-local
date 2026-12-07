@@ -79,7 +79,7 @@ corner value is 1 less a few 1e-15: still a placement.
 | `Frame_Attr_marker` | One a frame | An int32 version (2), an int32 count, then per marker nine float32: position, normal, a quality from 0 to 1, the radius (3 mm), 0. In the frame's camera |
 | `table_global_markers` | 1 | An int32 version (3), a count, then 104 bytes a marker: position and normal as doubles, in the world; a −1; a float; the marker's centre in the left and right pictures as doubles (the same row in both: the pictures are rectified); then sizes |
 | `Frame_Attr_points` | One a laser frame | An int32 version (4), an int32 count n; a block [0][8 + 12n][1][0] and n × float32 x, y, z in the frame's camera; then a block of n float32 weights (1.0 in every frame read) |
-| `Frame_Attr_rgbd` | One a depth frame | int32 width, height and count n, a flag, a float32 scale (0.01); a bit mask of width × height bits, most significant bit first, row by row; then n uint16 depths, one per set bit, times the scale. When bit 0 of the flag is set (262145; a scan in colour), n × three bytes of colour follow, one per point, blue, green, red (checked against the colour picture, 7 December). In the left rectified camera |
+| `Frame_Attr_rgbd` | One a depth frame | int32 width, height and count n, a flag, a float32 scale (0.01); a bit mask of width × height bits, most significant bit first, row by row; then n uint16 depths, one per set bit, times the scale. When bit 0 of the flag is set (262145; a scan in colour), n × three bytes of colour follow, one per point, red, green, blue (checked against Revo Scan's own textured export, 7 December). In the left rectified camera |
 | `Frame_Attr_rgb` | One a frame, in projects scanned in colour | int32 1, int32 0, int32 the length, then a JPEG of the colour camera, 1600 × 1200, baseline (the app's own reader decodes it). Read on 7 December, below |
 
 **The camera model** is in the project's `param` folder as plain float32:
@@ -114,8 +114,13 @@ original only read.
   is first, or the rotation the other way, 44 to 78 and points outside.
   `Distort.bin`'s lens numbers made it worse (8.8 and 13.7): the picture is
   stored already straightened, or Revo Scan samples it so.
-- **The stored colours are blue, green, red.** Read the other way they are
-  12.1 from the picture. `decodeDepth` gives them red, green, blue since.
+- **The picture is kept blue, green, red; the stored colours red, green,
+  blue.** Read as they are, the two are 12.1 apart; one swapped, 5.6 to
+  7.4. Which one was settled on the larger project: its pictures, as they
+  decode, show the part blue, where Revo Scan's own textured export and
+  preview show it amber. `readColourCamera` says `bgr: true`, and the
+  texture swaps each picture back; `decodeDepth` gives the stored colours
+  as they are.
 - So a texture can be made from the pictures without the scanner: each
   frame's pose places its picture's camera in the world, and a triangle of
   the mesh takes the colour of the frames that see it best. Built the same

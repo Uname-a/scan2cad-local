@@ -141,8 +141,8 @@ test('a depth frame scanned in colour carries three bytes a point after its dept
   const b = decodeDepth(coloured, CAM_FULL)
   assert.equal(a.colors, null)
   assert.deepEqual(b.points, a.points)
-  // Kept blue, green, red; given red, green, blue.
-  assert.deepEqual([...b.colors.subarray(0, 6)], [14, 7, 0, 35, 28, 21])
+  // Red, green, blue as kept.
+  assert.deepEqual([...b.colors.subarray(0, 6)], [0, 7, 14, 21, 28, 35])
   assert.equal(b.colors.length, 3 * n)
   // The flag without its colours is a frame cut short.
   assert.throws(() => decodeDepth(Buffer.concat([plain]).fill(1, 12, 13), CAM_FULL), /length does not match its count/)

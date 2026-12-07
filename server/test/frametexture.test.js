@@ -70,7 +70,7 @@ test('the colour camera and a picture blob are read, and what is not one refused
   const dir = makeProject({ frames: [], colour: CC })
   const cam = readColourCamera(dir)
   assert.ok(Math.abs(cam.fx - 1500) < 1e-3 && Math.abs(cam.cy - 600) < 1e-3)
-  assert.deepEqual([cam.width, cam.height], [1600, 1200])
+  assert.deepEqual([cam.width, cam.height, cam.bgr], [1600, 1200, true])
   assert.deepEqual(cam.R, CC.R)
   assert.equal(readColourCamera(makeProject({ frames: [] })), null)
   const png = rampPicture(8, 6)
@@ -165,8 +165,9 @@ test('a mesh is coloured from the picture that sees it, placed by the frame afte
       sampleAt(got.picture, uc, vc, rgb)
       const mid = [0, 1, 2].map((a) => (tris[t][0][a] + tris[t][1][a] + tris[t][2][a]) / 3)
       const [u, v] = project(CC, poses[1], mid).map((c) => c / 4)
-      worst = Math.max(worst, Math.abs(rgb[0] - 0.6 * u), Math.abs(rgb[1] - 0.8 * v))
-      byOwn = Math.max(byOwn, Math.abs(rgb[0] - 0.6 * (project(CC, poses[0], mid)[0] / 4)))
+      // Revo's pictures decode blue first: the red of the ramp comes out as blue.
+      worst = Math.max(worst, Math.abs(rgb[2] - 0.6 * u), Math.abs(rgb[1] - 0.8 * v), Math.abs(rgb[0] - 50))
+      byOwn = Math.max(byOwn, Math.abs(rgb[2] - 0.6 * (project(CC, poses[0], mid)[0] / 4)))
     }
     assert.ok(worst < 3, `colours within 3 of the picture's at frame 1's place: ${worst}`)
     assert.ok(byOwn > 10, `and not where frame 0's own pose puts them: ${byOwn}`)

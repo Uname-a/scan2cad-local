@@ -34,8 +34,8 @@ export function freeName(dir, name) {
 /** The folder for scans to clean, not model (CLEANUP.md K39): Clean, whatever its case. */
 const CLEAN_FOLDER = 'clean'
 
-/** The cleanup preset a scan in the Clean folder gets: Settings' (cleaning.preset), else Standard. */
-function cleanDefault(cleaning) {
+/** The cleanup preset a scan in the Clean folder (or the watched folder, watched.js) gets: Settings' (cleaning.preset), else Standard. */
+export function cleanDefault(cleaning) {
   return (cleaning?.preset && cleanPresetNamed(cleaning.presets, cleaning.preset)) || cleanPresetNamed([], 'standard')
 }
 
@@ -91,6 +91,24 @@ export function scanFilesIn(folder, presets = [], cleaning = null) {
     }
   }
   return out
+}
+
+/** An OBJ's textures, which may carry other names: the image files in dir its MTL files name, not among files already. */
+export function texturesOf(dir, files) {
+  const extra = []
+  for (const mtl of files.filter((f) => ext(f) === 'mtl')) {
+    let text
+    try {
+      text = fs.readFileSync(mtl, 'utf8')
+    } catch {
+      continue
+    }
+    for (const m of text.matchAll(/map_\w+\s+(.+)/g)) {
+      const img = path.join(dir, path.basename(m[1].trim()))
+      if (fs.existsSync(img) && !files.includes(img) && !extra.includes(img)) extra.push(img)
+    }
+  }
+  return extra
 }
 
 /** How many scans an inbox folder holds now (PLAN COST-3): asked about before it is watched, as each would be a run. */
@@ -228,15 +246,7 @@ export class Inbox {
       const details = this.#details(scan, detailsFile, preset)
       // To clean, not model: its folder's cleanup preset, or the one its details file names (CLEANUP.md K39).
       const cleanWith = details.clean ?? clean
-      // An OBJ's textures may carry other names: take the image files the MTL names.
-      const extra = []
-      for (const mtl of files.filter((f) => ext(f) === 'mtl')) {
-        for (const m of fs.readFileSync(mtl, 'utf8').matchAll(/map_\w+\s+(.+)/g)) {
-          const img = path.join(dir, path.basename(m[1].trim()))
-          if (fs.existsSync(img) && !files.includes(img)) extra.push(img)
-        }
-      }
-      const all = [...files, ...extra]
+      const all = [...files, ...texturesOf(dir, files)]
       // processed/ made before the job (AUDIT-2026-11-30 J5): on a share that cannot have it, a draft job was left at
       // every look, every two seconds. The scan is set aside instead until it changes, as one that cannot be copied.
       const processed = path.join(dir, 'processed')

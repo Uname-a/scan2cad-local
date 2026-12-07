@@ -2568,5 +2568,22 @@
   "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "三个标记点几乎在一条直线上（第三个离线 {off} mm，需要 {need} mm）：请选择呈三角形分布的标记点。",
   "Three markers are picked: untick one first.": "已选三个标记点：请先取消勾选一个。",
   "Through three markers": "过三个标记点",
-  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "三个标记点中有两个相距 {mm} mm：请选择三个不同的标记点，相距至少 {min} mm。"
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "三个标记点中有两个相距 {mm} mm：请选择三个不同的标记点，相距至少 {min} mm。",
+  "A watched folder": "监视文件夹",
+  "Clean each scan saved into a folder": "清理保存到某个文件夹中的每个扫描",
+  "Clean it now": {
+    "other": "立即清理全部 {n} 个"
+  },
+  "Clean them now, or only the scans saved there from now on?": "现在全部清理，还是只清理今后保存到那里的扫描?",
+  "Clean them with": "清理方式",
+  "Copy each finished cleanup to": "将每个完成的清理复制到",
+  "Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.": "保存到此文件夹中的每个扫描都会按清理预设自动清理并生成网格，无需点击。其文件只会被读取，绝不会被移动或更改。以同一名称再次保存的扫描会再次清理。",
+  "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.": "清理后的扫描、网格和报告在完成时复制到那里的一个单独文件夹中。每次清理也会显示在应用的列表中。",
+  "Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.": "只读取该文件夹本身，不读取其中的文件夹。不能是收件文件夹：收件文件夹会把扫描移走。",
+  "The watched folder already holds {n} scan.": {
+    "other": "监视文件夹中已有 {n} 个扫描。"
+  },
+  "Watched folder": "监视文件夹",
+  "none chosen": "未选择",
+  "nowhere: the cleanups stay in the app": "不复制：清理结果保留在应用中"
 }

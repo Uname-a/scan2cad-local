@@ -2688,5 +2688,28 @@
   "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "Trzy znaczniki leżą prawie w linii (trzeci {off} mm od niej, potrzeba {need} mm): wybierz znaczniki rozłożone w trójkąt.",
   "Three markers are picked: untick one first.": "Wybrano już trzy znaczniki: najpierw odznacz jeden.",
   "Through three markers": "Przez trzy znaczniki",
-  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Dwa z trzech znaczników są {mm} mm od siebie: wybierz trzy różne znaczniki, co najmniej {min} mm od siebie."
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Dwa z trzech znaczników są {mm} mm od siebie: wybierz trzy różne znaczniki, co najmniej {min} mm od siebie.",
+  "A watched folder": "Obserwowany folder",
+  "Clean each scan saved into a folder": "Oczyść każdy skan zapisany w folderze",
+  "Clean it now": {
+    "one": "Oczyść go teraz",
+    "few": "Oczyść wszystkie {n} teraz",
+    "many": "Oczyść wszystkie {n} teraz",
+    "other": "Oczyść wszystkie {n} teraz"
+  },
+  "Clean them now, or only the scans saved there from now on?": "Oczyścić je teraz, czy tylko skany zapisane tam od teraz?",
+  "Clean them with": "Oczyść je według",
+  "Copy each finished cleanup to": "Kopiuj każde gotowe oczyszczenie do",
+  "Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.": "Każdy skan zapisany w tym folderze jest oczyszczany i zamieniany w siatkę według ustawienia czyszczenia, bez klikania. Jego pliki są tylko czytane, nigdy przenoszone ani zmieniane. Skan zapisany ponownie pod tą samą nazwą jest oczyszczany ponownie.",
+  "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.": "Oczyszczony skan, siatka i raport, kopiowane tam do osobnego folderu po zakończeniu. Każde oczyszczenie jest też na liście w aplikacji.",
+  "Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.": "Czytany jest tylko sam folder, nie foldery w nim. Nie folder skrzynki: skrzynka przenosi swoje skany.",
+  "The watched folder already holds {n} scan.": {
+    "one": "Obserwowany folder zawiera już {n} skan.",
+    "few": "Obserwowany folder zawiera już {n} skany.",
+    "many": "Obserwowany folder zawiera już {n} skanów.",
+    "other": "Obserwowany folder zawiera już {n} skanu."
+  },
+  "Watched folder": "Obserwowany folder",
+  "none chosen": "nie wybrano",
+  "nowhere: the cleanups stay in the app": "nigdzie: oczyszczenia zostają w aplikacji"
 }

@@ -40,6 +40,7 @@ import { EngineUpdates } from './engineupdate.js'
 import { JobStore } from './jobs.js'
 import { LiveTry } from './live.js'
 import { Inbox, scansWaiting } from './inbox.js'
+import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
 import { makeScannerBridge } from './capture/bridge.js'
 import { changedSince, fingerprint, readRecord } from './record.js'
 import { PROVIDERS, isLocalUrl } from './providers.js'
@@ -376,6 +377,25 @@ export async function startService({ pageHost = null, pageName = null, port = PO
     }
   }
   if (openInbox && settings.get().inbox.enabled) startInbox()
+  // The watched folder (watched.js, CLEANUP.md K77): each scan that lands in it cleaned and meshed, its files only read.
+  const watched = new WatchedFolder({ jobs, settings: () => settings.get(), log: syslog, stateFile: path.join(CONFIG_DIR, 'watched-taken.json') })
+  /** Why the watched folder cannot be watched as set: it is the inbox's (or in it, or holds it), which moves scans away. */
+  const watchedClash = () => {
+    const s = settings.get()
+    return s.watched.enabled && s.inbox.enabled && watchedOverlaps(s.watched.folder, s.inbox.folder || defaultInbox()) ? `The watched folder ${s.watched.folder} is the inbox folder, or inside it, or holds it: the inbox moves its scans away. Choose another folder.` : null
+  }
+  const applyWatched = () => {
+    if (!openInbox) return null
+    const clash = watchedClash()
+    if (clash) {
+      watched.stop()
+      syslog(`Watched folder: not watched. ${clash}`)
+      return clash
+    }
+    watched.apply()
+    return null
+  }
+  applyWatched()
 
   /**
    * A draft job from the details a dropped scan has (POST /api/jobs) or a scan taken through a scanner add-on (capture/bridge.js:
@@ -434,10 +454,11 @@ export async function startService({ pageHost = null, pageName = null, port = PO
   // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
   // made again after a change. A copy that fails is logged, never the part. Only on the queue's one "finished" event
   // of a part made: a rename, a hint or the clean-up touching an old part copies nothing (AUDIT-2026-11-30 J6).
+  // A cleanup the watched folder made, the same way to its own results folder (watched.results, CLEANUP.md K77).
   jobs.on((msg) => {
     const j = msg.type === 'finished' && msg.outcome === 'made' ? (msg.job ?? jobs.get(msg.id)) : null
-    const to = settings.get().inbox?.results
-    if (!j || !to || j.source !== 'inbox') return
+    const to = j?.source === 'inbox' ? settings.get().inbox?.results : j?.source === 'watched' ? settings.get().watched?.results : null
+    if (!j || !to) return
     try {
       const dest = resultsFolder(to, safeName(j.name.replace(/\.[^.]+$/, '')) || j.id, path.join(jobs.dirOf(j.id), RESULTS_RECORD))
       fs.mkdirSync(dest, { recursive: true })
@@ -563,6 +584,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       llmLocal: Boolean(PROVIDERS[llm.provider]?.local) || isLocalUrl(base),
       engine: await engineState(),
       inbox: { folder: inbox.folder, running: Boolean(inbox.timer) },
+      watched: { folder: watched.folder, running: watched.running },
       scanners: bridge.status(),
       queue: jobs.queueState(),
       dataDir: DATA_DIR,
@@ -731,12 +753,21 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       const folder = url.searchParams.get('folder') || (url.searchParams.has('default') ? defaultInbox() : settings.get().inbox.folder || defaultInbox())
       return send(res, 200, { folder, scans: scansWaiting(folder, settings.get().presets, settings.get().cleaning) })
     }
+    // The scans in a folder not yet taken (watched.js, CLEANUP.md K77): asked before the watched folder is switched on or
+    // moved, as each would be cleaned at once. ?folder=: that one; none: the one set.
+    if (p === '/api/watched/waiting' && m === 'GET') {
+      const folder = url.searchParams.get('folder') || settings.get().watched.folder
+      return send(res, 200, { folder, scans: folder ? watched.waiting(folder) : 0 })
+    }
     if (p === '/api/settings' && m === 'POST') {
       const before = settings.get().inbox.folder || defaultInbox()
       const body = await readJson(req)
       // "Only scans saved from now on": what the folder holds now is left where it is (inbox.js skipExisting). Not a setting.
       const fromNow = body.inboxFromNow === true
       delete body.inboxFromNow
+      // The same for the watched folder: what it holds now marked as taken (watched.js skipExisting).
+      const watchedFromNow = body.watchedFromNow === true
+      delete body.watchedFromNow
       const view = settings.update(body)
       const s = settings.get()
       const folder = s.inbox.folder || defaultInbox()
@@ -745,6 +776,16 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       if (fromNow && s.inbox.enabled) inbox.skipExisting()
       const inboxError = s.inbox.enabled ? startInbox() : (inbox.stop(), null)
       if (inboxError) return send(res, 400, { error: `The inbox folder ${folder} could not be opened: ${inboxError}` })
+      // Marked before it is watched: its first look then finds them taken.
+      if (watchedFromNow && s.watched.enabled && s.watched.folder) {
+        watched.setFolder(s.watched.folder)
+        watched.skipExisting()
+      }
+      const clash = applyWatched()
+      if (clash) {
+        settings.update({ watched: { enabled: false } })
+        return send(res, 400, { error: clash })
+      }
       return send(res, 200, view)
     }
     // Settings back to the defaults, but for what the person set up (settings.js reset, PLAN UX-9).
@@ -757,6 +798,8 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         if (settings.get().inbox.enabled) startInbox()
         else inbox.stop()
         if (openInbox) bridge.apply()
+        // The watched folder stays as it was here (settingsio.js); the inbox read in may now be the same folder.
+        applyWatched()
         return send(res, 200, r)
       } catch (err) {
         if (err.status) return send(res, err.status, { error: err.message })
@@ -1852,6 +1895,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       await Promise.race([jobs.shutDown(), new Promise((r) => setTimeout(r, 3000).unref?.())])
       await live.stop().catch(() => {})
       inbox.stop()
+      watched.stop()
       bridge.stop()
       for (const c of clients) c.end()
       await new Promise((r) => server.close(r))

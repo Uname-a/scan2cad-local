@@ -271,7 +271,8 @@ function reloadMainPage() {
 /** The scans running or queued now (the service's job list). */
 const activeCount = () => (svc ? activeJobs(svc.jobs.list()).length : 0)
 /** Whether the inbox folder is watched: then the app has work to do with no window. */
-const inboxOn = () => Boolean(svc && !setupMode && svc.settings.get().inbox?.enabled)
+// The inbox, or the watched folder (CLEANUP.md K77): either keeps the app watching with the window closed.
+const inboxOn = () => Boolean(svc && !setupMode && (svc.settings.get().inbox?.enabled || svc.settings.get().watched?.enabled))
 
 /** The main window brought up: shown again from the tray, or opened anew (at `hash`, a job's). */
 function showMainWindow(hash = '') {

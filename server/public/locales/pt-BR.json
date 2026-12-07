@@ -2648,5 +2648,26 @@
   "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "Os três marcadores estão quase em linha (o terceiro a {off} mm dela, {need} mm necessários): escolha marcadores espalhados em triângulo.",
   "Three markers are picked: untick one first.": "Três marcadores já estão escolhidos: desmarque um primeiro.",
   "Through three markers": "Por três marcadores",
-  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Dois dos três marcadores estão a {mm} mm: escolha três marcadores diferentes, a pelo menos {min} mm."
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Dois dos três marcadores estão a {mm} mm: escolha três marcadores diferentes, a pelo menos {min} mm.",
+  "A watched folder": "Uma pasta monitorada",
+  "Clean each scan saved into a folder": "Limpar cada escaneamento salvo em uma pasta",
+  "Clean it now": {
+    "one": "Limpar agora",
+    "many": "Limpar os {n} agora",
+    "other": "Limpar os {n} agora"
+  },
+  "Clean them now, or only the scans saved there from now on?": "Limpá-los agora, ou só os escaneamentos salvos lá daqui em diante?",
+  "Clean them with": "Limpá-los com",
+  "Copy each finished cleanup to": "Copiar cada limpeza pronta para",
+  "Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.": "Cada escaneamento salvo nesta pasta é limpo e transformado em malha com uma predefinição de limpeza, sem clicar em nada. Seus arquivos são só lidos, nunca movidos nem alterados. Um escaneamento salvo de novo com o mesmo nome é limpo de novo.",
+  "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.": "O escaneamento limpo, a malha e o relatório, copiados lá em uma pasta própria ao terminar. Cada limpeza também fica na lista do app.",
+  "Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.": "Só a própria pasta é lida, não as pastas dentro dela. Não a pasta de entrada: a entrada move os seus escaneamentos.",
+  "The watched folder already holds {n} scan.": {
+    "one": "A pasta monitorada já tem {n} escaneamento.",
+    "many": "A pasta monitorada já tem {n} escaneamentos.",
+    "other": "A pasta monitorada já tem {n} escaneamentos."
+  },
+  "Watched folder": "Pasta monitorada",
+  "none chosen": "nenhuma escolhida",
+  "nowhere: the cleanups stay in the app": "em lugar nenhum: as limpezas ficam no app"
 }

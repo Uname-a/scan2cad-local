@@ -86,6 +86,10 @@ export const DEFAULTS = {
   },
   /** results: a folder each part the inbox made is copied to as it finishes, <results>/<scan name>/; '' for none (service.js). */
   inbox: { enabled: true, folder: '', results: '' },
+  /** The watched folder (watched.js, CLEANUP.md K77): each scan that lands in folder cleaned and meshed with the cleanup
+   *  preset named ('' for cleaning.preset, else Standard), its files only read. Off until switched on. results: a folder
+   *  each cleanup is copied to as it finishes, as the inbox's are; '' for none. */
+  watched: { enabled: false, folder: '', preset: '', results: '' },
   /** Add-ons, each off until switched on in Settings › Add-ons; while off, nothing of it is shown or run. One for each
    *  brand of scanner (capture/addons.js BRANDS): { revopoint: false, … }. */
   addons: addonDefaults(),
@@ -194,6 +198,7 @@ const PATTERNS = {
 const LENGTHS = {
   'report.company': 120,
   'cleaning.preset': 60,
+  'watched.preset': 60,
   'updates.feed': 500,
 }
 
@@ -550,7 +555,7 @@ export class Settings {
   /**
    * Settings back to how the app came (PLAN UX-9), but for what the person set up and would have to do again: the
    * keys and their addresses, the AI model chosen and where it runs, whether one is used, the engine's consent, the
-   * inbox, the add-ons and each scanner program's projects folder, the presets, the scanner calibrations, the report's name and logo, the language and level, and the setup. Returns the public view.
+   * inbox, the watched folder, the add-ons and each scanner program's projects folder, the presets, the scanner calibrations, the report's name and logo, the language and level, and the setup. Returns the public view.
    */
   reset() {
     const d = this.data
@@ -560,6 +565,7 @@ export class Settings {
       pipeline: { useLlm: d.pipeline.useLlm },
       engine: { consent: d.engine.consent, token: d.engine.token },
       inbox: d.inbox,
+      watched: d.watched,
       addons: d.addons,
       scanners: d.scanners,
       presets: d.presets,

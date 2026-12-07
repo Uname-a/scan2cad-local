@@ -2648,5 +2648,26 @@
   "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "Les trois pastilles sont presque alignées (la troisième à {off} mm de la ligne, {need} mm requis) : choisissez des pastilles en triangle.",
   "Three markers are picked: untick one first.": "Trois pastilles sont choisies : décochez-en une d'abord.",
   "Through three markers": "Par trois pastilles",
-  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Deux des trois pastilles sont à {mm} mm : choisissez trois pastilles différentes, à au moins {min} mm."
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Deux des trois pastilles sont à {mm} mm : choisissez trois pastilles différentes, à au moins {min} mm.",
+  "A watched folder": "Un dossier surveillé",
+  "Clean each scan saved into a folder": "Nettoyer chaque scan enregistré dans un dossier",
+  "Clean it now": {
+    "one": "Le nettoyer maintenant",
+    "many": "Nettoyer les {n} maintenant",
+    "other": "Nettoyer les {n} maintenant"
+  },
+  "Clean them now, or only the scans saved there from now on?": "Les nettoyer maintenant, ou seulement les scans enregistrés là désormais ?",
+  "Clean them with": "Les nettoyer avec",
+  "Copy each finished cleanup to": "Copier chaque nettoyage terminé dans",
+  "Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.": "Chaque scan enregistré dans ce dossier est nettoyé et maillé avec un préréglage de nettoyage, sans un clic. Ses fichiers sont seulement lus, jamais déplacés ni modifiés. Un scan enregistré de nouveau sous son nom est nettoyé de nouveau.",
+  "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app's list too.": "Son scan nettoyé, son maillage et son rapport, copiés dans un dossier à part là-bas dès qu'il est fini. Chaque nettoyage figure aussi dans la liste de l'app.",
+  "Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.": "Seul le dossier lui-même est lu, pas les dossiers qu'il contient. Pas le dossier de réception : la réception déplace ses scans.",
+  "The watched folder already holds {n} scan.": {
+    "one": "Le dossier surveillé contient déjà {n} scan.",
+    "many": "Le dossier surveillé contient déjà {n} scans.",
+    "other": "Le dossier surveillé contient déjà {n} scans."
+  },
+  "Watched folder": "Dossier surveillé",
+  "none chosen": "aucun choisi",
+  "nowhere: the cleanups stay in the app": "nulle part : les nettoyages restent dans l'app"
 }

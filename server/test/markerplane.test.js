@@ -10,6 +10,7 @@ import { MIN_APART, planeThrough, planeWhy } from '../public/clean/plane3.js'
 import { checkSelection, countSet, selectionMask } from '../src/cloud/select.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { writeCloudPly } from '../bench/rawclouds.js'
+import { writeMarkerFile } from '../src/cloud/markerfile.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-k66-'))
 const close = (a, b, tol = 1e-9) => a.every((v, i) => Math.abs(v - b[i]) <= tol)
@@ -89,11 +90,22 @@ test('a cut through three markers is a step: undone, changed afterwards to other
   fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
   const c = cube()
   writeCloudPly(path.join(dir, 'input', 'cube.ply'), c)
+  // Revo Scan's marker file for it: three markers on its side x = 0, and one off the cloud, left out.
+  fs.writeFileSync(path.join(dir, 'input', 'cube.mkf'), writeMarkerFile([[0, 4, 4], [0, 16, 4], [0, 4, 16], [-50, 0, 0]]))
   const r = await runClean({ dir, name: 'cube', units: null }, { log: () => {}, stage: () => {} })
   assert.equal(r.status, 'done')
   const jobs = { get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'cube' }), dirOf: () => dir, log: () => {} }
   const clean = new CleanJobs(jobs)
   const layer = 21 * 21
+  // The markers for the plane: the marker file's, without the search for dots.
+  const m = await clean.analyse('j', 'dots', { listed: true })
+  assert.deepEqual(m.dots.map((d) => d.centre), [[0, 4, 4], [0, 16, 4], [0, 4, 16]])
+  assert.ok(m.dots.every((d) => d.how === 'file'))
+  // Through them, (0, 12, 0) × (0, 0, 12) points along +x: flipped, the side x < 0 goes, which is nothing.
+  let v0 = await clean.addStep('j', { op: 'delete', params: { selection: { kind: 'plane', through: m.dots.map((d) => d.centre), flip: true } } })
+  assert.equal(v0.current.count, c.count)
+  v0 = await clean.undo('j')
+  assert.equal(v0.steps.length, 0)
   // Everything above z 5.5 cut away.
   let v = await clean.addStep('j', { op: 'delete', params: { selection: { kind: 'plane', through: [[0, 0, 5.5], [20, 0, 5.5], [0, 20, 5.5]], flip: false } } })
   const id = v.added

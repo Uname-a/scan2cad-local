@@ -650,8 +650,8 @@ export class CleanJobs {
 
   /**
    * What the cloud holds, read without changing it (analyse.js): 'pieces' (and the view's points' piece), 'dots' or
-   * 'check'. listed: the marker files' markers among the dots even where a markers step took them out (the cutting
-   * plane through three markers, K66).
+   * 'check'. listed: the marker files' markers alone, even where a markers step took them out, the search only where
+   * they give none (the cutting plane through three markers, K66).
    */
   analyse(id, what, { first = 600000, box = null, sizes, find, listed = false } = {}) {
     this.#job(id, { idle: false })

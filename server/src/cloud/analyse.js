@@ -54,13 +54,20 @@ export function analysePieces(jobDir, { first = 600000, box = null } = {}) {
 
 /**
  * The marker dots the result holds (dots.js findDots), with those the scans' marker files list (K52) where no markers
- * step takes them already (with listed, even then: the cutting plane through three markers, K66): { dots, spacing }.
+ * step takes them already: { dots, spacing }. With listed (the cutting plane through three markers, K66): the marker
+ * files' markers alone, even where a markers step took them out, and the search only where the files give none (it
+ * takes minutes on a large scan; the files under a second).
  */
-export function analyseDots(jobDir, { sizes, find, listed: always = false } = {}) {
+export function analyseDots(jobDir, { sizes, find, listed: filesFirst = false } = {}) {
   const cloud = readCloud(resultFile(jobDir))
-  const found = findDotsOffBase(cloud, { ...(sizes ? { sizes } : {}), ...(find ? { find } : {}) })
   const state = readState(jobDir)
-  if (!always && state.steps.some((s) => s.enabled && s.op === 'markers' && s.params?.files !== false)) return found
+  if (filesFirst) {
+    const sp = spacingOf(cloud.positions, cloud.count)
+    const only = dotsFromFiles(cloud, markersPlaced(jobDir, state.scans), sp)
+    if (only.length) return { dots: only, spacing: sp }
+  }
+  const found = findDotsOffBase(cloud, { ...(sizes ? { sizes } : {}), ...(find ? { find } : {}) })
+  if (state.steps.some((s) => s.enabled && s.op === 'markers' && s.params?.files !== false)) return found
   const listed = dotsFromFiles(cloud, markersPlaced(jobDir, state.scans), found.spacing)
   if (!listed.length) return found
   const near = (a, b) => Math.hypot(a.centre[0] - b.centre[0], a.centre[1] - b.centre[1], a.centre[2] - b.centre[2]) < 0.6 * Math.max(a.d, b.d)

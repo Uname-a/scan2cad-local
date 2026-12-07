@@ -386,8 +386,9 @@ What the cloud holds, read without changing it. `pieces` (`{ first, box? }`):
 `kind` one of `part`, `loose`, `fixture`, `unknown`, and `first` each of the
 view's first points' piece (uint16, 65535 for none or the base) in base64.
 `dots`: `{ dots: [{ centre, normal, d, how, doubtful }], spacing }`, looked
-for off the base; with `{ listed: true }`, the marker files' markers among
-them even where a markers step took them out (for the cutting plane, K66). `check`: `{ points, spacing, noise, doubled, base, pieces,
+for off the base. With `{ listed: true }` (the cutting plane, K66): the
+marker files' markers alone, even where a markers step took them out, and
+the search only where the files give none. `check`: `{ points, spacing, noise, doubled, base, pieces,
 dots, colours, raw, words, steps }`, `steps` the ones `…/clean/tidy` adds.
 
 ### `POST /api/jobs/{id}/clean/mesh`

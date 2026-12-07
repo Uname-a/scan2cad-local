@@ -831,7 +831,7 @@ table.cmp td { word-break: break-word; }
 .clean-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
 .clean-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .clean-group button, .clean-bar > button { font-size: var(--fs-s); padding: 4px 10px; min-height: 24px; }
-.clean-group button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
+.clean-group button[aria-pressed="true"], .clean-bar > button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); color: var(--link); font-weight: 600; }
 .clean-work { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s3); }
 @media (max-width: 900px) { .clean-work { grid-template-columns: 1fr; } }
 .clean-views { display: flex; gap: var(--s2); min-width: 0; }

@@ -16,6 +16,8 @@
 // - { kind: 'box', min: [x, y, z], max: [x, y, z] }
 // - { kind: 'sphere', centre: [x, y, z], radius }
 // - { kind: 'plane', point: [x, y, z], normal: [x, y, z] } — the side the normal points to
+// - { kind: 'plane', through: [a, b, c], flip } — the plane through three markers (CLEANUP.md K66), the side its normal
+//   (b − a) × (c − a) points to, turned round with flip; refused where they are too close or in a line (plane3.js)
 // - { kind: 'scan', scan: k } — every point of one of the job's scans
 // - { kind: 'piece', point: [x, y, z] } — the piece the point is in, the base taken out first (clusters.js)
 // - { kind: 'item', point: [x, y, z] } — the item the point is on, whole: its piece with what only hangs off it cut
@@ -30,6 +32,7 @@
 import { Grid, spacingOf } from './grid.js'
 import { baseMask, components, pieceAt, scorePieces } from './clusters.js'
 import { itemMask } from './item.js'
+import { planeThrough, planeWhy } from '../../public/clean/plane3.js'
 
 const finite = (v, n) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(Number(x)))
 const MAX_POLYGON = 4096
@@ -51,6 +54,12 @@ export function checkSelection(sel, depth = 0) {
       if (!finite(sel.centre, 3) || !(Number(sel.radius) > 0)) throw new Error('A sphere needs its centre and a radius over 0.')
       return { kind: 'sphere', centre: sel.centre.map(Number), radius: Number(sel.radius), invert }
     case 'plane': {
+      // Through three markers (K66): the plane they set, kept with them so the step can be changed afterwards.
+      if (sel.through !== undefined && sel.through !== null) {
+        const p = planeThrough(sel.through, sel.flip === true)
+        if (p.error) throw new Error(planeWhy(p))
+        return { kind: 'plane', point: p.point, normal: p.normal, through: p.through, flip: p.flip, invert }
+      }
       if (!finite(sel.point, 3) || !finite(sel.normal, 3)) throw new Error('A plane needs a point and a normal.')
       const n = sel.normal.map(Number)
       const l = Math.hypot(...n)

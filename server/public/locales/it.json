@@ -2634,5 +2634,19 @@
   "GLTF": "GLTF",
   "LAS": "LAS",
   "MKF": "MKF",
-  "Markers:": "Marker:"
+  "Markers:": "Marker:",
+  "Changing the step: pick other markers, flip the plane or move it, then Change the step.": "Modifica del passo: scegli altri marker, capovolgi il piano o spostalo, poi Cambia il passo.",
+  "Click near three markers, or tick three in the list: {n} of 3 picked.": "Fai clic vicino a tre marker, o spunta tre nella lista: {n} di 3 scelti.",
+  "Delete beyond the plane through three markers": "Elimina oltre il piano per tre marker",
+  "Looking for the markers…": "Ricerca dei marker…",
+  "Marker {n}": "Marker {n}",
+  "Moved off the markers: the plane is now set by hand.": "Spostato dai marker: ora il piano è posto a mano.",
+  "No marker near there: click on one of the rings.": "Nessun marker lì: fai clic su uno degli anelli.",
+  "No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.": "Nessun marker trovato su questa scansione. Poni il piano a mano, o aggiungi in Marker quelli che la ricerca non ha trovato.",
+  "Set the plane through three markers the scan has: click near each, or tick them in the list": "Poni il piano per tre marker della scansione: fai clic vicino a ciascuno, o spuntali nella lista",
+  "The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Il piano passa per i tre marker. Capovolgi cambia il lato tenuto; Elimina ciò che nasconde taglia via l’altro lato.",
+  "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "I tre marker sono quasi in linea (il terzo a {off} mm da essa, servono {need} mm): scegli marker disposti a triangolo.",
+  "Three markers are picked: untick one first.": "Tre marker sono già scelti: togline uno prima.",
+  "Through three markers": "Per tre marker",
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Due dei tre marker distano {mm} mm: scegli tre marker diversi, ad almeno {min} mm."
 }

@@ -2657,7 +2657,7 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
 |---|---|
 | Revo Scan 6's projects taken as they are saved, fused again from their frames, the frames checked and mended, the marker layout checked and shown on the part | **Any other maker's projects**: Creality Scan and Shining's programs are not read at all (Y115, Y116) |
 | In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57, Revo Scan's marker file | In: GLTF and GLB, FBX, plain text and CSV clouds, Shining's P3 markers, Creality's marker file (K61). Out: FBX, GLTF beside GLB, LAS, markers (K62) |
-| Selecting by rectangle, polygon, lasso, brush, a line, a piece or the item whole by a click (K64, K65), connected, grow, shrink, invert, delete, keep only, the cutting plane; the selection tools in Simple (K65) | The item's click: 3 of 46 Revo scans too tangled to judge (K64); the cutting plane from three markers (K66) |
+| Selecting by rectangle, polygon, lasso, brush, a line, a piece or the item whole by a click (K64, K65), connected, grow, shrink, invert, delete, keep only, the cutting plane by hand or through three markers (K66); the selection tools in Simple (K65) | The item's click: 3 of 46 Revo scans too tangled to judge (K64); the cutting plane read from Shining's P3 file (K66, after K61) |
 | Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part (K7, K8, answered by K64) |
 | Alignment by shape, by three or more pairs, by markers found or picked by hand (K69); nudging and typed moves; a flat made the base; plane, line, point; all scans together; merge; a thin sheet, a near-round cup and a long box placed right or refused (K70) | A thin part's offered fit often far off; the cup offered more often than placed (K70) |
 | Meshing open, half-closed or closed, from quick to fine, at most a number of triangles, spikes removed, even triangles; holes told apart and filled flat, curved, tangent, by bridge; smooth, brush, simplify, repair, cut and close, mirror, scale | **texture** (K63) |
@@ -2774,7 +2774,7 @@ scan. "Have" names the item that built it.
 | Marker dots removed, their holes filled | Revo Metro | yes | at meshing | Have (K13, K17) |
 | Markers edited | no | yes | yes | Have (K13's list) |
 | Base removed | while scanning | while scanning | no | Have, after the scan (K8) |
-| Cutting plane: fitted, three points, a line | a line | fitted, three points, three markers | fitted, a line, markers | Have but from markers (K66) |
+| Cutting plane: fitted, three points, a line | a line | fitted, three points, three markers | fitted, a line, markers | Have: by hand, through three markers (K66); from a P3 file after K61 |
 | Rectangle, polygon, lasso | yes | yes | yes | Have (K9); in Simple K65 |
 | Brush | no | no | yes | Have (K9) |
 | Along a line | no | yes | yes | Have (K65) |

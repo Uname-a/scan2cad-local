@@ -2687,5 +2687,19 @@
   "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan": "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan",
   "“Clean it with” by the drop cleans each scan as it comes in: Draft for a quick look, Standard, Fine detail for the most detail, or a preset of your own (Engineer: Keep as a preset, under the steps). The one chosen is remembered for each scanner calibration. A folder named Clean in the inbox does the same unattended, and a folder in it named after a preset (Fine detail, say) cleans with that one; so does scan2cad --clean on the command line.": "“Clean it with” by the drop cleans each scan as it comes in: Draft for a quick look, Standard, Fine detail for the most detail, or a preset of your own (Engineer: Keep as a preset, under the steps). The one chosen is remembered for each scanner calibration. A folder named Clean in the inbox does the same unattended, and a folder in it named after a preset (Fine detail, say) cleans with that one; so does scan2cad --clean on the command line.",
   "“{text}” at ({at})": "“{text}” at ({at})",
-  "−{n} points": "−{n} points"
+  "−{n} points": "−{n} points",
+  "Changing the step: pick other markers, flip the plane or move it, then Change the step.": "Changing the step: pick other markers, flip the plane or move it, then Change the step.",
+  "Click near three markers, or tick three in the list: {n} of 3 picked.": "Click near three markers, or tick three in the list: {n} of 3 picked.",
+  "Delete beyond the plane through three markers": "Delete beyond the plane through three markers",
+  "Looking for the markers…": "Looking for the markers…",
+  "Marker {n}": "Marker {n}",
+  "Moved off the markers: the plane is now set by hand.": "Moved off the markers: the plane is now set by hand.",
+  "No marker near there: click on one of the rings.": "No marker near there: click on one of the rings.",
+  "No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.": "No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.",
+  "Set the plane through three markers the scan has: click near each, or tick them in the list": "Set the plane through three markers the scan has: click near each, or tick them in the list",
+  "The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.": "The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.",
+  "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.",
+  "Three markers are picked: untick one first.": "Three markers are picked: untick one first.",
+  "Through three markers": "Through three markers",
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart."
 }

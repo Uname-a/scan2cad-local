@@ -1870,3 +1870,20 @@ turned over between the scans, eight seeds at the tests' pose:
   wrong (40, 75, 79 and 135 mm off): it is offered as not placed for
   certain, but it is not a good guess.
 
+## K66: the cutting plane through three markers
+
+**Built (7 December).** Revo's tx22 (`raw_preview.ply`, 547,948 points,
+with its `marker_framework.mkf`), in the window:
+
+- **The markers:** the search for dots took 2 min 19 s; the marker file's
+  123 markers (of 143, the rest off the points) 0.6 s. So the plane takes
+  the file's markers where there is one.
+- **Refused:** markers 2, 4, 6, the third 2.5 mm off the line through the
+  other two (5.7 mm needed): said, and the third let go.
+- **Cut:** through markers 1, 2, 4, the side away from the arrow, 92,867
+  points; 455,081 left.
+- **Changed afterwards:** the step opened, marker 4 swapped for 3, flipped:
+  one step still, 36,977 points left. Undone: back to 455,081.
+- **Why 5 mm and 2 mm:** a marker's centre found 0.05 mm off tilts a plane
+  across 5 mm by 0.6°, past the ±0.5° the parts are made to. Two centres
+  under 2 mm apart are one marker: markers are 3 or 6 mm across.

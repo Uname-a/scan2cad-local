@@ -2634,5 +2634,19 @@
   "GLTF": "GLTF",
   "LAS": "LAS",
   "MKF": "MKF",
-  "Markers:": "Marcadores:"
+  "Markers:": "Marcadores:",
+  "Changing the step: pick other markers, flip the plane or move it, then Change the step.": "Mudando o passo: escolha outros marcadores, inverta o plano ou mova-o, depois Mudar o passo.",
+  "Click near three markers, or tick three in the list: {n} of 3 picked.": "Clique perto de três marcadores ou marque três na lista: {n} de 3 escolhidos.",
+  "Delete beyond the plane through three markers": "Excluir além do plano por três marcadores",
+  "Looking for the markers…": "Procurando os marcadores…",
+  "Marker {n}": "Marcador {n}",
+  "Moved off the markers: the plane is now set by hand.": "Movido para fora dos marcadores: agora o plano está posto à mão.",
+  "No marker near there: click on one of the rings.": "Não há marcador aí: clique em um dos anéis.",
+  "No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.": "Nenhum marcador encontrado neste escaneamento. Ponha o plano à mão, ou adicione em Pontos marcadores os que a busca não achou.",
+  "Set the plane through three markers the scan has: click near each, or tick them in the list": "Pôr o plano por três marcadores do escaneamento: clique perto de cada um ou marque-os na lista",
+  "The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.": "O plano passa pelos três marcadores. Inverter muda o lado mantido; Excluir o que ele esconde corta o outro lado.",
+  "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "Os três marcadores estão quase em linha (o terceiro a {off} mm dela, {need} mm necessários): escolha marcadores espalhados em triângulo.",
+  "Three markers are picked: untick one first.": "Três marcadores já estão escolhidos: desmarque um primeiro.",
+  "Through three markers": "Por três marcadores",
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Dois dos três marcadores estão a {mm} mm: escolha três marcadores diferentes, a pelo menos {min} mm."
 }

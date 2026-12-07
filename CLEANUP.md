@@ -113,7 +113,7 @@ what the review of 2 December found.
 | K63 Texture | to do, P2 | kept through the steps; made from colour pictures; brightness |
 | K64 The item selected whole | built; its wrong cuts fixed 7 December | Revo: the part whole on 38 of 46; a table strip or flare cut on 4; no face of the part cut |
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
-| K66 The cutting plane from three markers | to do, P2 |  |
+| K66 The cutting plane from three markers | built 7 December: through three markers clicked or ticked in a list, a step changed afterwards; the plane read from a P3 file waits for K61 | Revo's tx22, 123 markers from its file in 0.6 s: through markers 1, 2, 4, 92,867 points cut; changed to 1, 2, 3 and flipped; undone. 2, 4, 6 refused, the third 2.5 mm off their line |
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
 | K68 Plane, line, point; and exact moves | built | a plate turned two ways squared to within 0.3 mm |
 | K69 Markers picked by hand | built 7 December: three or more clicked on each scan, in any order, matched by their distances, then every marker the two share | a mat in rows, refused by itself, placed within 0.05 mm; Revo's Merge_05, refused by itself, placed on its 16 shared markers |
@@ -1029,6 +1029,29 @@ is built yet.
   to 0.2 s, a line 0.14 s. Polygon and Brush stay Engineer's.
 - **K66 · The cutting plane from three markers · Engineer · S · P2.** Beside
   fitted and three points; and read from a P3 file where it holds one.
+  **Built (7 December), but the P3 file.** The cutting plane's bar has
+  "Through three markers". It lists the scan's markers and rings them in
+  the view. A click near a ring, or a tick in the list, picks one; with
+  three, the plane goes through them, its arrow to the side more of the
+  scan is on. Flip turns it; Delete what it hides is one step. The step
+  keeps its three markers (a plane selection with `through` and `flip`),
+  so a click on its words sets the plane again: pick other markers, flip
+  it or move it, then Change the step. Two markers under 2 mm apart, or the
+  third under 5 mm (or 5 % of the longest side) off the line through the
+  other two, are refused in words; the third is let go. Moved by hand, the
+  plane is no longer through the markers and is kept as a point and a
+  normal. The markers come from the scan's marker file where it has one
+  (0.6 s for Revo's 123 on tx22, where the search for dots took 2 min
+  19 s); else from the search. Tried in the window on Revo's tx22 (548,000
+  points): picked from the list and by a click on a ring, refused in a
+  line, cut, changed, undone.
+  *The P3 half, after K61.* Shining's P3 file can hold the cutting plane.
+  Where it plugs in: K61's reader gives the plane beside the markers;
+  `markersPlaced` (`markerfile.js`) takes `.p3` as it takes `.mkf`, so
+  the plane's marker list has P3's markers with no change here; and the
+  plane's bar offers "From its P3 file", which sets the plane with
+  `setPlane(point, arrow)` in `workspace.js` (and `plane.through` where
+  the file names three markers). The step is then the same plane step.
 - **K67 · A bench of each maker's scans · Both · M · P1.** As K46 for Revo
   Scan's: real projects and exports from Creality Scan and Shining's
   programs, kept out of the repository, each with a hand-cleaned copy to

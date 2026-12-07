@@ -2554,5 +2554,19 @@
   "GLTF": "GLTF",
   "LAS": "LAS",
   "MKF": "MKF",
-  "Markers:": "マーカー："
+  "Markers:": "マーカー：",
+  "Changing the step: pick other markers, flip the plane or move it, then Change the step.": "手順を変更中：別のマーカーを選ぶか、平面を反転または移動してから「手順を変更」を押してください。",
+  "Click near three markers, or tick three in the list: {n} of 3 picked.": "3 つのマーカーの近くをクリックするか、リストで 3 つにチェックしてください：{n} / 3 個選択済み。",
+  "Delete beyond the plane through three markers": "3 つのマーカーを通る平面の向こう側を削除",
+  "Looking for the markers…": "マーカーを探しています…",
+  "Marker {n}": "マーカー {n}",
+  "Moved off the markers: the plane is now set by hand.": "マーカーから移動しました：平面は手動で置かれています。",
+  "No marker near there: click on one of the rings.": "そこにマーカーはありません：リングのどれかをクリックしてください。",
+  "No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.": "このスキャンにマーカーが見つかりません。平面を手動で置くか、「マーカー」で検索が見落としたものを追加してください。",
+  "Set the plane through three markers the scan has: click near each, or tick them in the list": "スキャンの 3 つのマーカーを通る平面を置く：それぞれの近くをクリックするか、リストでチェック",
+  "The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.": "平面は 3 つのマーカーを通ります。「反転」で残す側を切り替え、「隠れている側を削除」でもう一方を切り取ります。",
+  "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "3 つのマーカーがほぼ一直線です（3 つ目は線から {off} mm、{need} mm 必要）：三角形に広がるマーカーを選んでください。",
+  "Three markers are picked: untick one first.": "マーカーは 3 つ選択済みです：先に 1 つ外してください。",
+  "Through three markers": "3 つのマーカーを通る",
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "3 つのうち 2 つのマーカーが {mm} mm しか離れていません：{min} mm 以上離れた別々のマーカーを 3 つ選んでください。"
 }

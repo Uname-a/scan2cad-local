@@ -350,7 +350,12 @@
             <label><input type="checkbox" id="cl-cut" checked> Hide what is behind it</label>
             <button type="button" id="cl-plane-turn">Move or turn</button>
             <button type="button" id="cl-plane-flip">Flip</button>
+            <button type="button" id="cl-plane-marks" aria-pressed="false" title="Set the plane through three markers the scan has: click near each, or tick them in the list">Through three markers</button>
             <button type="button" id="cl-plane-del">Delete what it hides</button>
+          </div>
+          <div id="cl-plane-pick" class="clean-plane-pick" hidden>
+            <p id="cl-plane-pick-note" class="dim small"></p>
+            <ul id="cl-plane-list" class="clean-list"></ul>
           </div>
           <div id="cl-pairs" class="clean-bar" hidden>
             <label>Left <select id="cl-pane-a"></select></label>

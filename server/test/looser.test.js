@@ -60,6 +60,6 @@ test('the report says the part was judged at the model’s T, and what it chose 
     prep: [],
   }
   const text = renderReport(r)
-  assert.match(text, /\| Judged at \| ±0\.15 mm, the model's own tolerance \(counted up to 1\.5× T, the STL being watertight\): 82\.4 % of the scan \(it chose ±0\.25 mm\) \|/)
+  assert.match(text, /\| Judged at \| ±0\.15 mm, the model’s own tolerance \(counted up to 1\.5× T, the STL being watertight\): 82\.4 % of the scan \(it chose ±0\.25 mm\) \|/)
   assert.doesNotMatch(renderReport({ ...r, judgedAt: null }), /Judged at/)
 })

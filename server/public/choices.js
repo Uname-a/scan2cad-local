@@ -78,7 +78,7 @@ function showCost(c) {
   const free = c.part.basis === 'none' || c.part.basis === 'local'
   if (m.reached && !free) {
     line.className = 'cost-line small bad'
-    line.textContent = t("This month's AI model spend ({spent}) has reached its monthly limit ({limit}): no new run with a paid model starts until next month. Raise the limit in Settings → AI model.", { spent: usd(m.spent), limit: usd(m.limit) })
+    line.textContent = t('This month’s AI model spend ({spent}) has reached its monthly limit ({limit}): no new run with a paid model starts until next month. Raise the limit in Settings → AI model.', { spent: usd(m.spent), limit: usd(m.limit) })
     line.hidden = false
     return
   }
@@ -216,7 +216,7 @@ function againCost() {
   againTimer = setTimeout(async () => {
     try {
       const c = await app.api(`/api/cost?provider=${encodeURIComponent(prov)}&model=${encodeURIComponent($('#again-model').value.trim())}`)
-      out.textContent = c.part.basis === 'local' ? t('On this computer: nothing to pay.') : c.month.reached ? t("This month's AI model spend has reached its monthly limit: it would not start.") : costWords(c)
+      out.textContent = c.part.basis === 'local' ? t('On this computer: nothing to pay.') : c.month.reached ? t('This month’s AI model spend has reached its monthly limit: it would not start.') : costWords(c)
     } catch {
       out.textContent = ''
     }

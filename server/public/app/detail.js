@@ -117,12 +117,12 @@ export function verdictOf(job, result) {
     // What keeps the verdict open, said in the line itself (AUDIT-2026-11-30 V2, R1).
     const open = s === 'changed' || s === 'done' ? [] : openOf(result)
     const g = grade(s, w, open.length > 0)
-    if (s === 'target_reached' && !open.length) open.push(t("the plan's verdict (see the report)"))
+    if (s === 'target_reached' && !open.length) open.push(t('the plan’s verdict (see the report)'))
     const vars = { pct: num(w), T: num(T) }
     const iv = result?.inspect?.verdict
     if (iv) {
       const ref = { ...vars, file: result.inspect.reference, mark: num(iv.passPct) }
-      if (iv.untold) return { cls: 'close', text: t("Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner's own error (±{e} mm by its last check) could take it either way.", { ...ref, e: num(iv.errorMm) }) }
+      if (iv.untold) return { cls: 'close', text: t('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error (±{e} mm by its last check) could take it either way.', { ...ref, e: num(iv.errorMm) }) }
       return iv.pass ? { cls: 'good', text: t('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: t('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
     }
     if (g !== 'good' && open.length) return { cls: g, text: t('Not met yet: {pct} % of the scan within ±{T} mm. Still open: {open}.', { ...vars, open: open.join('; ') }) }
@@ -253,7 +253,7 @@ function sideName(side) {
 function adviceHtml(a) {
   if (a.kind === 'noisy') {
     const what = tn(a.faces, '{n} face reads noisy: its points scatter {sigma} mm, against {rest} mm on the rest of the scan.', '{n} faces read noisy: their points scatter {sigma} mm, against {rest} mm on the rest of the scan.', { sigma: num(a.sigma), rest: num(a.rest) })
-    const help = a.sprayed ? t('The part was sprayed: a second light coat, or scanning closer and slower, may help.') : t("Shiny, dark or clear surfaces scatter the scanner's light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.")
+    const help = a.sprayed ? t('The part was sprayed: a second light coat, or scanning closer and slower, may help.') : t('Shiny, dark or clear surfaces scatter the scanner’s light. A light coat of scanning spray helps; give its thickness for the next scan and it is taken off.')
     return `<li>${esc(what)} ${esc(help)}${a.sprayed ? '' : ` <button type="button" class="link" id="d-advice-spray">${esc(t('Set the spray for the next scan'))}</button>`}</li>`
   }
   if (a.kind === 'missing') {

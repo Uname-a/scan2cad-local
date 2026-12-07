@@ -49,7 +49,7 @@ export const MOUSE_STYLES = {
       ['F6', mark('fit')],
       ['0–6', VIEWS_0_6],
     ],
-    note: mark("Fusion has no keys for the standard views: 0–6 are this app's own."),
+    note: mark('Fusion has no keys for the standard views: 0–6 are this app’s own.'),
     zoomAtPointer: true,
     wheelAwayZoomsOut: false,
     wheelDoubleClickFits: true,

@@ -47,7 +47,7 @@ function itemHtml(md) {
 
 async function openWhatsNew() {
   const w = await api('/api/whatsnew').catch(() => null)
-  $('#guide-title').textContent = t("What's new in {version}", { version: w?.version ?? state?.version ?? '' })
+  $('#guide-title').textContent = t('What’s new in {version}', { version: w?.version ?? state?.version ?? '' })
   $('#guide-body').innerHTML = w?.items?.length ? `<ul>${w.items.map((i) => `<li>${itemHtml(i)}</li>`).join('')}</ul>` : `<p>${esc(t('Nothing is listed for this version.'))}</p>`
   $('#guide-about').textContent = w?.date ? t('Released {date}. The changes are listed as written, in English.', { date: w.date }) : t('The changes are listed as written, in English.')
   $('#guide-dlg').showModal()
@@ -76,5 +76,5 @@ export function offerWhatsNew() {
   } catch {
     return
   }
-  if (seen && seen !== v) notify(t('Updated to {version}. Help → What\'s new says what changed.', { version: v }))
+  if (seen && seen !== v) notify(t('Updated to {version}. Help → What’s new says what changed.', { version: v }))
 }

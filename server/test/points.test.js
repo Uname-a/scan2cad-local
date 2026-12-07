@@ -125,7 +125,7 @@ test("each point judged at its tolerance with the scanner's error; the ball wide
     strict.points.map((p) => p.verdict),
     ['untold', 'out', 'in', 'none'],
   )
-  assert.equal(pointsWords(strict, en), "4 named points: 1 within their tolerance; 1 outside it (B); 1 the scanner's error could take either way; 1 with no scan there to read")
+  assert.equal(pointsWords(strict, en), '4 named points: 1 within their tolerance; 1 outside it (B); 1 the scanner’s error could take either way; 1 with no scan there to read')
 })
 
 test("the part's verdict with its points; the CSV beside the report; the report's table", () => {

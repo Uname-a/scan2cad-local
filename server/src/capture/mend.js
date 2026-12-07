@@ -387,11 +387,11 @@ export async function checkFrames(projectDir, { open, workDir, spacing = CHECK_S
 export function stepSay({ kind, by = null, frames, nothing, off, offMm, afterMm }) {
   const vars = { n: frames.length, first: frames[0], last: frames.at(-1), nothing, off, mm: offMm, after: afterMm }
   const one = frames.length === 1
-  if (kind === 'place-again' && by === 'markers') return { key: one ? mark("Frame {first} placed again by its markers: it now lies {after} mm off the other frames' surface.") : mark("{n} frames from {first} to {last} placed again by their markers: they now lie {after} mm off the other frames' surface."), vars }
-  if (kind === 'place-again') return { key: one ? mark("Frame {first} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.") : mark("{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm."), vars }
-  if (one) return { key: nothing ? mark('Frame {first} left out: it lands on nothing the other frames saw.') : mark("Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it."), vars }
+  if (kind === 'place-again' && by === 'markers') return { key: one ? mark('Frame {first} placed again by its markers: it now lies {after} mm off the other frames’ surface.') : mark('{n} frames from {first} to {last} placed again by their markers: they now lie {after} mm off the other frames’ surface.'), vars }
+  if (kind === 'place-again') return { key: one ? mark('Frame {first} lay {mm} mm off the other frames’ surface: placed again on it, {after} mm.') : mark('{n} frames from {first} to {last} lay {mm} mm off the other frames’ surface: placed again on it, {after} mm.'), vars }
+  if (one) return { key: nothing ? mark('Frame {first} left out: it lands on nothing the other frames saw.') : mark('Frame {first} left out: it lies {mm} mm off the other frames’ surface and could not be placed on it.'), vars }
   if (!off) return { key: mark('{n} frames from {first} to {last} left out: they land on nothing the other frames saw.'), vars }
-  if (!nothing) return { key: mark("{n} frames from {first} to {last} left out: they lie up to {mm} mm off the other frames' surface and could not be placed on it."), vars }
+  if (!nothing) return { key: mark('{n} frames from {first} to {last} left out: they lie up to {mm} mm off the other frames’ surface and could not be placed on it.'), vars }
   return { key: mark("{n} frames from {first} to {last} left out: {nothing} land on nothing the other frames saw, the other {off} lie up to {mm} mm off their surface and could not be placed on it."), vars }
 }
 

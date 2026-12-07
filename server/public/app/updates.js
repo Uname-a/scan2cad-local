@@ -20,7 +20,7 @@ export function fillUpdates() {
 }
 const updateRefused = (s) =>
   ({
-    signature: () => t("Refused: the update list is not signed by the app's maker, or it was changed after it was signed. Nothing was downloaded."),
+    signature: () => t('Refused: the update list is not signed by the app’s maker, or it was changed after it was signed. Nothing was downloaded.'),
     format: () => t('Refused: the update address did not give an update list.'),
     app: () => t('Refused: the update list is for another app.'),
     damaged: () => t('Refused: the signed update list is damaged.'),
@@ -140,7 +140,7 @@ export function showEngine(e) {
   // A checkout's own engine has no date: said without one.
   const v = { commit: short(r.commit) || '?', date: day(r.date) || '—' }
   $('#eu-running').textContent =
-    r.which === 'bundled' ? t('Running: the built-in Banana Scan {commit} ({date}).', v) : r.signed ? t('Running: Banana Scan {commit} ({date}), an engine update.', v) : t("Running: Banana Scan {commit} ({date}), an engine update not signed by the app's maker.", v)
+    r.which === 'bundled' ? t('Running: the built-in Banana Scan {commit} ({date}).', v) : r.signed ? t('Running: Banana Scan {commit} ({date}), an engine update.', v) : t('Running: Banana Scan {commit} ({date}), an engine update not signed by the app’s maker.', v)
   const text = engineStateText(e)
   $('#eu-state').hidden = !text
   $('#eu-state').textContent = text

@@ -81,7 +81,7 @@ test('the check finds the frame placed wrongly and the frames of nothing, as ste
       ['leave-out:9-10', 'leave-out', [9, 10]],
     ],
   )
-  assert.match(r.steps[0].why, /^Frame 5 lay 0\.\d+ mm off the other frames' surface: placed again on it, 0\.0\d+ mm\.$/)
+  assert.match(r.steps[0].why, /^Frame 5 lay 0\.\d+ mm off the other frames’ surface: placed again on it, 0\.0\d+ mm\.$/)
   assert.equal(r.steps[1].why, '2 frames from 9 to 10 left out: they land on nothing the other frames saw.')
   assert.equal(r.steps[1].say.key.replace(/\{(\w+)\}/g, (_, k) => String(r.steps[1].say.vars[k])), r.steps[1].why)
   // Placed again where it belongs: its points within a few hundredths of the part.
@@ -137,7 +137,7 @@ test('with the markers the frames kept: a frame stored 8 mm off, left out by the
   assert.equal(withMarkers.markers.placed, 14)
   assert.ok(withMarkers.markers.apartMm < 0.05, `the good frames placed alike: ${withMarkers.markers.apartMm} mm`)
   assert.deepEqual(withMarkers.steps.map((s) => [s.id, s.kind, s.by]), [['place-again-by-markers:5-5', 'place-again', 'markers']])
-  assert.match(withMarkers.steps[0].why, /^Frame 5 placed again by its markers: it now lies 0\.0\d+ mm off the other frames' surface\.$/)
+  assert.match(withMarkers.steps[0].why, /^Frame 5 placed again by its markers: it now lies 0\.0\d+ mm off the other frames’ surface\.$/)
   // Where it belongs.
   const pts = sees(poses[5], SURFACE, 6)
   const off = []

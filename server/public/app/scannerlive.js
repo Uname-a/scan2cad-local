@@ -37,10 +37,10 @@ function endWords(why = '', software) {
   if (/^(quit|exit 0|exit null)/.test(why)) return ''
   if (/^stalled/.test(why)) return t('The scanner stopped sending pictures.')
   if (/^(none|gone)/.test(why)) return t('The scanner is not plugged in, or was unplugged.')
-  if (/^busy/.test(why)) return t('Another program has the scanner\'s camera: close {software} first.', { software })
-  if (/^denied/.test(why)) return t('This computer did not let the scanner\'s camera be opened.')
+  if (/^busy/.test(why)) return t('Another program has the scanner’s camera: close {software} first.', { software })
+  if (/^denied/.test(why)) return t('This computer did not let the scanner’s camera be opened.')
   if (/^notype/.test(why)) return t('The scanner did not offer the picture type for this mode.')
-  return t('The scanner\'s camera could not be read ({why}).', { why })
+  return t('The scanner’s camera could not be read ({why}).', { why })
 }
 
 /** The add-ons on that read their scanner's camera: drawn under "Scan with …". */
@@ -72,7 +72,7 @@ function panel(a) {
     const why = l?.ended ? endWords(l.ended, a.software) : ''
     return `<div class="live-box" data-addon="${esc(a.id)}">
       <span class="live-row">
-        <button type="button" class="small ghost" data-live-start="${esc(a.id)}" title="${esc(t('The scanner\'s own pictures, as {software} left it: nothing is sent to the scanner. Close {software} first. The laser is on while the view runs.', { software: a.software }))}">${esc(t('Live view'))}</button>
+        <button type="button" class="small ghost" data-live-start="${esc(a.id)}" title="${esc(t('The scanner’s own pictures, as {software} left it: nothing is sent to the scanner. Close {software} first. The laser is on while the view runs.', { software: a.software }))}">${esc(t('Live view'))}</button>
         <select class="small" data-live-mode="${esc(a.id)}" aria-label="${esc(t('Mode'))}">
           <option value="">${esc(t('As {software} left it', { software: a.software }))}</option>
           ${a.camera.modes.map((m) => `<option value="${esc(m.id)}">${esc(t(m.name))}</option>`).join('')}
@@ -82,11 +82,11 @@ function panel(a) {
     </div>`
   }
   return `<div class="live-box on" data-addon="${esc(a.id)}">
-    <canvas class="live-pic" data-live-pic="${esc(a.id)}" width="1" height="1" aria-label="${esc(t('The scanner\'s picture, live'))}"></canvas>
+    <canvas class="live-pic" data-live-pic="${esc(a.id)}" width="1" height="1" aria-label="${esc(t('The scanner’s picture, live'))}"></canvas>
     <p class="small live-warn" role="status">${esc(t('The laser is on while the live view runs. It stops when the view is stopped, hidden or closed.'))}</p>
     <p class="dim small live-state" data-live-state="${esc(a.id)}"></p>
     <span class="live-row">
-      <button type="button" class="small" data-live-record="${esc(a.id)}" title="${esc(t('Every frame of the next {n} seconds written whole into the recordings folder, with its picture type beside it. The scanner\'s start button does the same.', { n: RECORD_S }))}">${esc(t('Record {n} s', { n: RECORD_S }))}</button>
+      <button type="button" class="small" data-live-record="${esc(a.id)}" title="${esc(t('Every frame of the next {n} seconds written whole into the recordings folder, with its picture type beside it. The scanner’s start button does the same.', { n: RECORD_S }))}">${esc(t('Record {n} s', { n: RECORD_S }))}</button>
       <button type="button" class="small ghost" data-live-stop="${esc(a.id)}">${esc(t('Stop the live view'))}</button>
     </span>
   </div>`
@@ -99,7 +99,7 @@ function draw() {
     const p = document.querySelector(`[data-live-state="${CSS.escape(a.id)}"]`)
     if (!p || !running(l)) continue
     if (l.phase !== 'streaming') {
-      p.textContent = t('Opening the scanner\'s camera…')
+      p.textContent = t('Opening the scanner’s camera…')
       continue
     }
     const parts = [t('{mode}: {rate} frames a second, {dropped} missed', { mode: l.name ? t(l.name) : l.mode, rate: number(l.rate), dropped: number(l.dropped) })]

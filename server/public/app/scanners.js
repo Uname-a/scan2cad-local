@@ -177,7 +177,7 @@ export function renderScans() {
           <button type="button" class="small ghost" data-scan="inspect" data-i="${i}">${esc(t('Inspect it'))}</button>
           ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> mm</label>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
-          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t("The frames along the scanner's path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes"))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t('The frames along the scanner’s path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes'))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-layout="${i}" title="${esc(t('The markers {software} saw checked with what its frames saw of them: groups laid out alike, dots in a row, dots too close, stretches with too few, and each marker by how well it was read', { software: s.software }))}">${esc(t('Check its markers'))}</button>` : ''}
           <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
@@ -211,7 +211,7 @@ function mendBox(s, i) {
     ? t('{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:', { n: number(r.frames), mm: number(r.spreadMm) })
     : t('{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.', { n: number(r.frames), mm: number(r.spreadMm) })
   // Placed by their markers too (Y22): how far the program's places are from those.
-  const byMarkers = r.markers ? `<p class="small">${esc(t("Placed by their markers too: {n} of {of} frames, a median of {mm} mm from where the scanner's program put them.", { n: number(r.markers.placed), of: number(r.markers.of), mm: number(r.markers.apartMm) }))}</p>` : ''
+  const byMarkers = r.markers ? `<p class="small">${esc(t('Placed by their markers too: {n} of {of} frames, a median of {mm} mm from where the scanner’s program put them.', { n: number(r.markers.placed), of: number(r.markers.of), mm: number(r.markers.apartMm) }))}</p>` : ''
   const steps = r.steps
     .map((x) => `<li><label><input type="checkbox" data-step="${esc(x.id)}" data-i="${i}"${c.off.has(x.id) ? '' : ' checked'}> ${esc(x.say ? t(x.say.key, x.say.vars) : x.why)}</label></li>`)
     .join('')
@@ -550,7 +550,7 @@ export function onFusing({ project, done, total, end, checking }) {
   const p = $('#scanners-fusing')
   p.hidden = Boolean(end)
   if (end) return
-  if (checking) p.textContent = total ? t("Checking {name}'s frames: {done} of {total}", { name: project, done: number(done), total: number(total) }) : t("Checking {name}'s frames: copying them first", { name: project })
+  if (checking) p.textContent = total ? t('Checking {name}’s frames: {done} of {total}', { name: project, done: number(done), total: number(total) }) : t('Checking {name}’s frames: copying them first', { name: project })
   else p.textContent = total ? t('Fusing {name} again from its frames: {done} of {total}', { name: project, done: number(done), total: number(total) }) : t('Fusing {name} again from its frames: copying them first', { name: project })
 }
 

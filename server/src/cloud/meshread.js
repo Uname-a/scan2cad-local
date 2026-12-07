@@ -291,6 +291,8 @@ function mul(a, b) {
   return o
 }
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+/** glTF's Y up made Z up: y to z, z to −y. */
+const Y_UP = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1]
 
 /** A node's own matrix: its matrix, or T · R · S. */
 function nodeMatrix(n) {
@@ -460,9 +462,10 @@ export function readGltf(file) {
     if (node.mesh !== undefined) for (const prim of json.meshes?.[node.mesh]?.primitives ?? []) addPrimitive(prim, m)
     for (const c of node.children ?? []) visit(c, m, seen)
   }
+  // glTF is Y up; a scan here stands on z: (x, y, z) to (x, −z, y), as Blender reads one.
   const scene = json.scenes?.[json.scene ?? 0]
-  if (scene) for (const k of scene.nodes ?? []) visit(k, IDENTITY, new Set())
-  else for (const mesh of json.meshes ?? []) for (const prim of mesh.primitives ?? []) addPrimitive(prim, IDENTITY)
+  if (scene) for (const k of scene.nodes ?? []) visit(k, Y_UP, new Set())
+  else for (const mesh of json.meshes ?? []) for (const prim of mesh.primitives ?? []) addPrimitive(prim, Y_UP)
   const positions = P.done()
   const count = positions.length / 3
   if (!count) throw new Error('This glTF holds no mesh.')

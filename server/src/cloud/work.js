@@ -9,7 +9,8 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { beforePoints, importScans, readState, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
 import { markersPlaced } from './markerfile.js'
 import { readCloud } from './store.js'
-import { writeCloudAs } from './files.js'
+import { MARKER_FORMATS, writeCloudAs, writeMarkersAs } from './files.js'
+import { cleanedMarkers } from './markersout.js'
 import { analyseDots, analysePieces, checkCloud } from './analyse.js'
 import { alignAuto, alignFine, alignMarkers, alignPairs, alignPicked, scanGaps } from './align.js'
 import { lookItems, prepareForAi, renderForAi } from './aiclean.js'
@@ -48,7 +49,12 @@ const TASKS = {
     return { result: r, transfer: [r.first.buffer] }
   },
   ply: ({ jobDir, file }) => ({ result: writeResultPly(jobDir, file) }),
+  // The cloud in another format; or its markers, as a P3 or an .mkf (CLEANUP.md K62): how many, none written for none.
   cloudAs: ({ jobDir, file, format }) => {
+    if (MARKER_FORMATS.includes(format)) {
+      const markers = cleanedMarkers(jobDir)
+      return { result: markers.length ? writeMarkersAs(file, markers, format) : 0 }
+    }
     writeCloudAs(file, readCloud(resultFile(jobDir)), format)
     return { result: true }
   },

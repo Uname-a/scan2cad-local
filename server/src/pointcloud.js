@@ -981,7 +981,7 @@ export function nearest(positions, n, k) {
 }
 
 /** The eigenvector of the smallest eigenvalue of a symmetric 3×3 (Jacobi). */
-function smallestEigenvector(c) {
+export function smallestEigenvector(c) {
   const a = [[c[0], c[1], c[2]], [c[1], c[3], c[4]], [c[2], c[4], c[5]]]
   const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
   for (let sweep = 0; sweep < 12; sweep++) {

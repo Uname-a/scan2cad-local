@@ -2665,5 +2665,10 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: {rate} klatek na sekundę, {dropped} pominiętych",
   "{n} frames recorded into {file}.": "Nagrano {n} klatek do {file}.",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "Nagrano {n} klatek do {file}; {skipped} pominięto, bo dysk nie nadążał.",
-  "{n} not taken in time by this computer": "{n} nieodebranych na czas przez ten komputer"
+  "{n} not taken in time by this computer": "{n} nieodebranych na czas przez ten komputer",
+  "FBX": "FBX",
+  "GLTF": "GLTF",
+  "LAS": "LAS",
+  "MKF": "MKF",
+  "Markers:": "Znaczniki:"
 }

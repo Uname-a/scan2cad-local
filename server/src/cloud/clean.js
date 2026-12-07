@@ -23,7 +23,7 @@ import { ARRAYS, concat, readCloud, readHeader, shuffled, pick, writeCloud, boun
 import { OPS, checkStep } from './ops.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
 import { selectionMask, countSet } from './select.js'
-import { CLOUD_FORMATS, MESH_FORMATS } from './files.js'
+import { CLOUD_FORMATS, MARKER_FORMATS, MESH_FORMATS } from './files.js'
 import { isRigid } from './register.js'
 import { markersPlaced } from './markerfile.js'
 import { spacingOf } from './grid.js'
@@ -394,7 +394,8 @@ export function meshSettings(state, { method, quality, detail, size, holes, tria
     m.formats = [...new Set(['stl', ...formats])]
   }
   if (cloudFormats !== undefined) {
-    if (!Array.isArray(cloudFormats) || !cloudFormats.every((f) => CLOUD_FORMATS.includes(f))) throw new Error(`Cloud formats: ${CLOUD_FORMATS.join(', ')}.`)
+    // The markers' formats ride with the cloud's (CLEANUP.md K62).
+    if (!Array.isArray(cloudFormats) || !cloudFormats.every((f) => CLOUD_FORMATS.includes(f) || MARKER_FORMATS.includes(f))) throw new Error(`Cloud formats: ${CLOUD_FORMATS.join(', ')}; markers: ${MARKER_FORMATS.join(', ')}.`)
     m.cloudFormats = [...new Set(['ply', ...cloudFormats])]
   }
   if (typeof wanted === 'boolean') m.wanted = wanted

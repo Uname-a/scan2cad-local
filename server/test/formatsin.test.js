@@ -217,7 +217,8 @@ test('a glTF needing compression it does not read is refused in words; its point
   }))
   const m = readMesh(pts)
   assert.equal(m.triangles.length, 0)
-  assert.deepEqual([...m.positions], [1, 1, 1, 3, 1, 1, 1, 5, 1])
+  // glTF's Y up made Z up: (x, y, z) to (x, −z, y).
+  assert.deepEqual([...m.positions], [1, -1, 1, 3, -1, 1, 1, -1, 5])
 })
 
 /**

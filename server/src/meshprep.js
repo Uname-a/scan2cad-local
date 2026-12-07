@@ -8,13 +8,20 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { isPointsList } from './points.js'
 
-export const MESH_EXT = new Set(['stl', 'ply', 'obj', '3mf', 'step', 'stp'])
-export const CLOUD_EXT = new Set(['asc', 'xyz', 'pts', 'pcd', 'ptx', 'txt', 'las', 'laz', 'e57'])
-export const SIDECAR_EXT = new Set(['mtl', 'png', 'jpg', 'jpeg', 'bmp', 'webp'])
+// glTF, GLB and FBX (CLEANUP.md K61): the engine does not open them, so the part's run writes each as a PLY first.
+export const MESH_EXT = new Set(['stl', 'ply', 'obj', '3mf', 'step', 'stp', 'gltf', 'glb', 'fbx'])
+export const CLOUD_EXT = new Set(['asc', 'xyz', 'pts', 'pcd', 'ptx', 'txt', 'csv', 'las', 'laz', 'e57'])
+export const SIDECAR_EXT = new Set(['mtl', 'png', 'jpg', 'jpeg', 'bmp', 'webp', 'bin'])
 export const ACCEPTED_EXT = new Set([...MESH_EXT, ...CLOUD_EXT, ...SIDECAR_EXT])
-/** Revo Scan's marker lists (cloud/markerfile.js): taken into a job beside its scans, for a cleanup's marker alignment. */
-export const MARKER_EXT = new Set(['mkf'])
+/**
+ * Marker lists (cloud/markerfile.js): Revo Scan's .mkf, Shining's .p3, taken into a job beside its scans, for a
+ * cleanup's marker alignment. A text list of markers (Shining's *_markers_project.asc, Creality's) is told by its name.
+ */
+export const MARKER_EXT = new Set(['mkf', 'p3'])
+/** A text file that is a marker list, not a cloud: "marker" in its name (CLEANUP.md K61). */
+export const isMarkerText = (f) => /^(txt|asc|csv)$/.test(ext(f)) && /marker/i.test(path.basename(f))
 
 export const ext = (f) => path.extname(f).slice(1).toLowerCase()
 
@@ -77,6 +84,8 @@ export function classifyInputs(files) {
   const clouds = []
   for (const f of files) {
     const e = ext(f)
+    // Not scans: a marker list, a list of named points (points.js).
+    if (isMarkerText(f) || ((e === 'csv' || e === 'txt') && isPointsList(f))) continue
     if (e === 'ply') {
       const h = plyHeader(f)
       if (h && h.faces === 0) clouds.push(f)
@@ -85,7 +94,7 @@ export function classifyInputs(files) {
     else if (CLOUD_EXT.has(e)) clouds.push(f)
   }
   // Prefer the richest mesh format when Revo Scan exported several of one scan.
-  const rank = { '3mf': 0, ply: 1, obj: 2, stl: 3, step: 4, stp: 4 }
+  const rank = { '3mf': 0, ply: 1, glb: 2, gltf: 2, fbx: 2, obj: 2, stl: 3, step: 4, stp: 4 }
   meshes.sort((a, b) => (rank[ext(a)] ?? 9) - (rank[ext(b)] ?? 9) || fs.statSync(b).size - fs.statSync(a).size)
   return { mesh: meshes[0] ?? null, cloud: meshes.length ? null : clouds[0] ?? null, meshes, clouds }
 }

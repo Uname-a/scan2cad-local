@@ -2751,14 +2751,14 @@ against Revo Measure, keeps its place: it shares nothing with this.
 | Cloud: ASC | yes | yes | yes | Have | Have |
 | Cloud: PLY | yes | yes | no | Have | Have |
 | Cloud: OBJ | yes | unclear | no | Have | Have (K55) |
-| Cloud: XYZ, PTS, PCD, PTX, E57, LAS, LAZ | no | no | no | Have | Have but LAS (K62) |
-| Cloud: plain text, CSV | no | no | no | K61 | no need |
+| Cloud: XYZ, PTS, PCD, PTX, E57, LAS, LAZ | no | no | no | Have | Have; LAS since K62 |
+| Cloud: plain text, CSV | no | no | no | Have (K61): any separator, decimal commas, a header | no need |
 | Mesh: STL, PLY, OBJ | yes | yes | yes | Have | Have |
 | Mesh: 3MF | yes | yes | yes | Have | Have |
-| Mesh: GLTF, GLB | yes | no | no | K61 | GLB have; GLTF K62 |
-| Mesh: FBX | yes | no | no | K61 | K62 |
-| Textured: OBJ with MTL and a picture; PLY | JPG | PNG | JPG | Read; the texture is not kept through the steps (K63) | K63 |
-| Markers | `.mkf` in the project | a file, its kind not stated | P3 | `.mkf` have; the others K61 | K62 |
+| Mesh: GLTF, GLB | yes | no | no | Have (K61) | Have; GLTF since K62 |
+| Mesh: FBX | yes | no | no | Have (K61), binary and text | Have (K62), binary |
+| Textured: OBJ with MTL and a picture; PLY | JPG | PNG | JPG | Read, the picture's colour on the vertices (K61); the picture not kept through the steps (K63) | K63 |
+| Markers | `.mkf` in the project | a file, its kind not stated | P3 | `.mkf` have; P3 and text lists (K61), a guess until samples | P3 and `.mkf` (K62); the P3 a guess |
 | Project | `.revox` (6), `.revo` (5) | `.obp` | a group; `.proj` | 6 have; Y115, Y116, Y118 | never written |
 | Gaussian splats | 3DGS | splat, spz | no | Out | Out |
 

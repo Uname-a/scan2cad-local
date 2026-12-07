@@ -2629,5 +2629,10 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: {rate} fotogrammi al secondo, {dropped} persi",
   "{n} frames recorded into {file}.": "{n} fotogrammi registrati in {file}.",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} fotogrammi registrati in {file}; {skipped} tralasciati perché il disco non teneva il passo.",
-  "{n} not taken in time by this computer": "{n} non ricevuti in tempo da questo computer"
+  "{n} not taken in time by this computer": "{n} non ricevuti in tempo da questo computer",
+  "FBX": "FBX",
+  "GLTF": "GLTF",
+  "LAS": "LAS",
+  "MKF": "MKF",
+  "Markers:": "Marker:"
 }

@@ -108,8 +108,8 @@ what the review of 2 December found.
 | K58 Alignment steady whatever the sample | built | two or three samples, the fit they agree on |
 | K59 A part moved on its mat, said | built | the cap turned over: 5 % on the other, said |
 | K60 A grid only near the surface | built | Quick at 1.5 spacings: the cap 99.0 % within ±0.1 mm (96.2) |
-| K61 Every format in | to do, P1 | GLTF, GLB, FBX, text and CSV, P3 and Creality's markers |
-| K62 Every format out | to do, P2 |  |
+| K61 Every format in | built 7 December: GLTF, GLB, FBX, a textured OBJ and PLY's colour, text and CSV of any kind, P3 and text marker lists | Blender's OBJ, GLB, glTF and FBX read with colour and normals; P3 and Creality's layouts are guesses, waiting for your samples |
+| K62 Every format out | built 7 December: GLTF, FBX, LAS, the markers as P3 and MKF | FBX, glTF and GLB opened in Blender at the right size, upright, coloured; the P3 a guess |
 | K63 Texture | to do, P2 | kept through the steps; made from colour pictures; brightness |
 | K64 The item selected whole | built; its wrong cuts fixed 7 December | Revo: the part whole on 38 of 46; a table strip or flare cut on 4; no face of the part cut |
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
@@ -900,9 +900,64 @@ is built yet.
   `.mkf` is (K27, K52). A textured OBJ or PLY keeps its picture to the
   view. Shown by one file of every format, from each program that writes
   it, read without a fault, its colour and normals kept.
+  **Built (7 December).** What is read now:
+  - GLTF and GLB: every mesh in the scene, moved by its nodes, its normals,
+    its colour (COLOR_0, else its picture). Metres, by the standard, unless
+    you chose units. Y up turned to Z up, as Blender does. A compressed one
+    (Draco, meshopt) is refused in words.
+  - FBX, binary and text: its unit from the file, into mm; its models'
+    moves; its normal and colour layers; its picture, packed in or beside it.
+  - OBJ: its vertex colour, its normals, and its MTL's picture.
+  - PLY: a picture named in its header, by its vertices' UVs or its faces'.
+  - A picture's colour goes on each vertex, the mean of its corners'. So a
+    textured scan shows its colour in the view. The picture itself is not
+    kept through the steps (K63). PNG and JPEG are read; a progressive JPEG
+    is refused in words.
+  - Text and CSV: tab, semicolon, bar, comma or spaces; decimal commas;
+    quotes; a header line naming the columns in any order.
+  - Marker lists, used as an .mkf is (K27, K52): Shining's .p3, and a .txt,
+    .asc or .csv with "marker" in its name (Shining's
+    `*_markers_project.asc`, Creality's). A P3's plane is kept in the data
+    only; cutting by it is K66's.
+  - In the part's run, GLTF, GLB and FBX are written as a PLY for the
+    engine, which does not open them.
+
+  Shown: Blender 5.0's own OBJ, GLB, glTF and FBX exports (a cube with
+  vertex colour, and one with a picture) read whole, with their normals
+  and colour, at the right size; a text FBX as Autodesk describes it; a
+  PLY with a picture both ways; five kinds of CSV and text; a real Revo
+  scan and its .mkf as before (`server/test/formatsin.test.js`).
+
+  **Guesses, waiting for your samples.** No Creality or Shining file
+  exists here. The P3's layout is not published: Shining's manuals say only
+  "marker position" and that it "can also contain the cutting plane". It is
+  read as text, a marker a line (x y z, a number before and a normal after
+  where there are), a line with "plane" in it the plane; a binary one only
+  if it has the .mkf's layout. Creality Scan exports "global marker points
+  files" (its 4.1.1.10 notes), of a kind not stated: a text file with
+  "marker" in its name is read the same way. Revo Scan's FBX and GLB were
+  not seen: their units and axes are a guess (FBX by its own unit; glTF in
+  metres, Y up).
 - **K62 · Every format out · Both · M · P2.** GLTF beside GLB, FBX, LAS,
   and the markers as P3 and as Revo Scan's own file, so a cleaned scan goes
   back into the maker's program or on to another.
+  **Built (7 December).** In "Files to write":
+  - GLTF: one file, its data inside it. GLB and GLTF now carry each
+    vertex's normal, and stand Y up as glTF does.
+  - FBX: binary 7.4, in mm, Z up, a normal and a colour a vertex.
+  - LAS 1.2: metres, to the micrometre; with colour where there is some.
+  - Markers, a row of their own: P3 and MKF. The markers a markers step
+    took off, else those found and listed; each with its marker file's
+    normal, or the surface's under it. A scan with none writes none, and
+    says so.
+
+  Shown: each read back by the app's own readers; the FBX, GLTF and GLB
+  opened in Blender 5.0 at the right size, upright, with their colour
+  (`server/test/formatsout.test.js`). The P3 is written as text, the way
+  it is read here: whether Shining's programs take it is not known until a
+  sample is checked. The MKF keeps only what is known of Revo Scan's
+  records (centre and normal); the rest is left zero, and Revo Scan
+  reading it back is not yet tried.
 - **K63 · Texture · Both · L · P2.** Left out on 1 December; all three
   programs have it. In three parts, each useful alone: a textured mesh
   keeps its picture through the steps that move no triangle, and has it

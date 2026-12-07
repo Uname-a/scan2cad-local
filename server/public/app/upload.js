@@ -64,7 +64,10 @@ export async function submitFiles(fileList) {
     notify(t('Start the engine first: your scan is kept, and goes in as soon as the engine starts.'))
     return
   }
-  const all = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx|las|laz|e57)$/i.test(f.name))
+  // Lists of named points and marker lists (CSV, TXT, ASC with "marker" in the name) are not scans (CLEANUP.md K61).
+  const named = await pointsLists(files)
+  const markerList = (f) => /\.(txt|asc|csv)$/i.test(f.name) && /marker/i.test(f.name)
+  const all = files.filter((f) => /\.(stl|ply|obj|3mf|step|stp|asc|xyz|pts|pcd|ptx|las|laz|e57|gltf|glb|fbx|csv)$/i.test(f.name) && !named.includes(f) && !markerList(f))
   if (!all.length) {
     notify(t('No scan among these files. Drop an STL, PLY, OBJ or 3MF.'), { bad: true })
     return
@@ -80,7 +83,7 @@ export async function submitFiles(fileList) {
   const cadFor = (scan) => cads.find((c) => base(c.name) === base(scan.name)) ?? (cads.length === 1 ? cads[0] : null)
   // A list of named points (CAPTURE.md Y48): a CSV or TXT whose header names a point and x, y, z, read off each scan
   // checked against a STEP; of the scan's name, or the only one.
-  const lists = cads.length ? await pointsLists(files.filter((f) => !all.includes(f))) : []
+  const lists = cads.length ? named : []
   const listFor = (scan) => lists.find((l) => base(l.name) === base(scan.name)) ?? (lists.length === 1 ? lists[0] : null)
   const purpose = purposeNow()
   if (purpose === 'inspect' && !scans.some(cadFor)) {
@@ -105,8 +108,9 @@ export async function submitFiles(fileList) {
   const failed = []
   for (const scan of pieces ? scans.slice(0, 1) : scans) {
     // Sidecars only: a folder dropped whole may hold notes or other files the service would refuse.
-    // Cleaning, Revo Scan's marker lists (.mkf) go too, for marker alignment (server cloud/markerfile.js).
-    const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp)$/i.test(f.name) || (purpose === 'clean' && /\.mkf$/i.test(f.name))
+    // A glTF's .bin goes with it. Cleaning, the marker lists (Revo Scan's .mkf, Shining's .p3, a text list) go too, for
+    // marker alignment (server cloud/markerfile.js).
+    const sidecar = (f) => /\.(mtl|png|jpe?g|bmp|webp|bin)$/i.test(f.name) || (purpose === 'clean' && (/\.(mkf|p3)$/i.test(f.name) || markerList(f)))
     const group = pieces ? files.filter((f) => scans.includes(f) || sidecar(f)) : [scan, ...files.filter((f) => !scans.includes(f) && sidecar(f) && (base(f.name) === base(scan.name) || scans.length === 1))]
     const cad = cadFor(scan)
     if (cad) group.push(cad)

@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
-// A cleanup's files (CLEANUP.md K22): the cloud as PLY (clean.js), XYZ, ASC,
-// PTS or PCD, and the mesh as STL or 3MF (the engine writes those) or OBJ,
-// PLY and GLB, made here from its STL with its corners joined. Each written
-// beside the file whole or not at all.
+// A cleanup's files (CLEANUP.md K22, K62): the cloud as PLY (clean.js), XYZ,
+// ASC, PTS, PCD, E57, OBJ or LAS; the mesh as STL or 3MF (the engine writes
+// those) or OBJ, PLY, GLB, glTF and FBX, made here from its STL with its
+// corners joined; the markers as Shining's P3 or Revo Scan's .mkf. Each
+// written beside the file whole or not at all.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import zlib from 'node:zlib'
 import { stlCorners } from '../verify.js'
 import { writeE57 } from './e57write.js'
 import { MADE_UP_RGB, SCANNED_RGB, madeUpVertices, nearestColours } from './madeup.js'
+import { writeMarkerFile, writeP3 } from './markerfile.js'
 
 /** The cloud formats a cleanup writes, and the mesh formats. */
-export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd', 'e57', 'obj']
-export const MESH_FORMATS = ['stl', '3mf', 'obj', 'ply', 'glb']
+export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd', 'e57', 'obj', 'las']
+export const MESH_FORMATS = ['stl', '3mf', 'obj', 'ply', 'glb', 'gltf', 'fbx']
+/** The markers' formats, written beside the cloud (CLEANUP.md K62): Shining's P3, Revo Scan's .mkf. */
+export const MARKER_FORMATS = ['p3', 'mkf']
 
 /** fn(fd) writing to a name beside file, then renamed over it. */
 function writeBeside(file, fn) {
@@ -95,6 +100,10 @@ export function writeCloudAs(file, c, format) {
     })
     return
   }
+  if (format === 'las') {
+    writeLas(file, c)
+    return
+  }
   if (format === 'e57') {
     // E57 (CLEANUP.md K22): written beside and moved in place, as the others are.
     const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`)
@@ -168,8 +177,8 @@ export function indexedMesh(stlFile) {
 }
 
 /**
- * The mesh in an STL written as OBJ, PLY (binary) or GLB (binary glTF 2.0, millimetres as the file's metres say
- * nothing). madeUp: a flag a triangle, in the STL's order (madeup.js): each vertex then coloured, amber where made up
+ * The mesh in an STL written as OBJ, PLY (binary), GLB or glTF (glTF 2.0, in metres by a scale on its node, each vertex
+ * with its normal; a glTF's buffer in the file) or FBX (binary, in mm, its normals and colour a vertex). madeUp: a flag a triangle, in the STL's order (madeup.js): each vertex then coloured, amber where made up
  * rather than scanned, grey elsewhere (CLEANUP.md K48). colours: { cloud, reach }, the cleaned points with their
  * colours: each vertex then takes the nearest one's, made up still amber (K53).
  */
@@ -227,15 +236,13 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
     })
     return { vertices: m.count, triangles: faces }
   }
-  if (format === 'glb') {
+  if (format === 'glb' || format === 'gltf') {
     const min = [Infinity, Infinity, Infinity]
     const max = [-Infinity, -Infinity, -Infinity]
     for (let i = 0; i < m.count; i++) for (let a = 0; a < 3; a++) {
       min[a] = Math.min(min[a], P[3 * i + a])
       max[a] = Math.max(max[a], P[3 * i + a])
     }
-    const posBytes = P.byteLength
-    const idxBytes = T.byteLength
     // COLOR_0 as floats, linear (glTF's colours are): the sRGB bytes turned back.
     const lin = (x) => {
       const s = x / 255
@@ -243,30 +250,55 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
     }
     const col = marked ? new Float32Array(3 * m.count) : null
     if (col) for (let i = 0; i < m.count; i++) rgb(i).forEach((x, a) => (col[3 * i + a] = lin(x)))
-    const colBytes = col ? col.byteLength : 0
+    // Each vertex's normal (CLEANUP.md K62): what a viewer shades by, and what a cleanup reads back.
+    const nrm = vertexNormals(P, T, m.count)
+    // The binary parts in turn: positions, indices, normals, colours.
+    const parts = [P, T, nrm, ...(col ? [col] : [])]
+    const offsets = []
+    let at = 0
+    for (const p of parts) {
+      offsets.push(at)
+      at += p.byteLength
+    }
+    const binLen = at
     const json = {
       asset: { version: '2.0', generator: 'Scan2CAD Local' },
       scene: 0,
       scenes: [{ nodes: [0] }],
-      // glTF is in metres: the millimetres scaled down by the node.
-      nodes: [{ mesh: 0, scale: [0.001, 0.001, 0.001] }],
-      meshes: [{ primitives: [{ attributes: { POSITION: 0, ...(col ? { COLOR_0: 2 } : {}) }, indices: 1 }] }],
-      buffers: [{ byteLength: posBytes + idxBytes + colBytes }],
-      bufferViews: [
-        { buffer: 0, byteOffset: 0, byteLength: posBytes, target: 34962 },
-        { buffer: 0, byteOffset: posBytes, byteLength: idxBytes, target: 34963 },
-        ...(col ? [{ buffer: 0, byteOffset: posBytes + idxBytes, byteLength: colBytes, target: 34962 }] : []),
-      ],
+      // glTF is in metres, Y up: the millimetres scaled down by the node, and turned a quarter about x, so a scan
+      // standing on z stands up in a viewer (CLEANUP.md K62).
+      nodes: [{ mesh: 0, rotation: [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], scale: [0.001, 0.001, 0.001] }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 2, ...(col ? { COLOR_0: 3 } : {}) }, indices: 1 }] }],
+      buffers: [{ byteLength: binLen, ...(format === 'gltf' ? { uri: DATA_MARK } : {}) }],
+      bufferViews: parts.map((p, k) => ({ buffer: 0, byteOffset: offsets[k], byteLength: p.byteLength, target: k === 1 ? 34963 : 34962 })),
       accessors: [
         { bufferView: 0, componentType: 5126, count: m.count, type: 'VEC3', min, max },
         { bufferView: 1, componentType: 5125, count: T.length, type: 'SCALAR' },
-        ...(col ? [{ bufferView: 2, componentType: 5126, count: m.count, type: 'VEC3' }] : []),
+        { bufferView: 2, componentType: 5126, count: m.count, type: 'VEC3' },
+        ...(col ? [{ bufferView: 3, componentType: 5126, count: m.count, type: 'VEC3' }] : []),
       ],
+    }
+    const bytesOf = (p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength)
+    if (format === 'gltf') {
+      // One file, its buffer in a data URI, written in pieces: base64 of 3 MB at a time, no string of it whole.
+      const [before, after] = JSON.stringify(json).split(DATA_MARK)
+      writeBeside(file, (fd) => {
+        fs.writeSync(fd, `${before}data:application/octet-stream;base64,`)
+        let carry = Buffer.alloc(0)
+        for (const p of parts) {
+          const b = Buffer.concat([carry, bytesOf(p)])
+          const whole = b.length - (b.length % 3)
+          for (let i = 0; i < whole; i += 3 << 20) fs.writeSync(fd, b.subarray(i, Math.min(whole, i + (3 << 20))).toString('base64'))
+          carry = Buffer.from(b.subarray(whole))
+        }
+        if (carry.length) fs.writeSync(fd, carry.toString('base64'))
+        fs.writeSync(fd, after)
+      })
+      return { vertices: m.count, triangles: faces }
     }
     let text = Buffer.from(JSON.stringify(json), 'utf8')
     const pad = (4 - (text.length % 4)) % 4
     text = Buffer.concat([text, Buffer.alloc(pad, 0x20)])
-    const binLen = posBytes + idxBytes + colBytes
     const total = 12 + 8 + text.length + 8 + binLen
     writeBeside(file, (fd) => {
       const h = Buffer.alloc(12)
@@ -283,11 +315,329 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
       fs.writeSync(fd, jh)
       fs.writeSync(fd, text)
       fs.writeSync(fd, bh)
-      fs.writeSync(fd, Buffer.from(P.buffer, P.byteOffset, posBytes))
-      fs.writeSync(fd, Buffer.from(T.buffer, T.byteOffset, idxBytes))
-      if (col) fs.writeSync(fd, Buffer.from(col.buffer, col.byteOffset, colBytes))
+      for (const p of parts) fs.writeSync(fd, bytesOf(p))
     })
     return { vertices: m.count, triangles: faces }
   }
+  if (format === 'fbx') {
+    const nrm = vertexNormals(P, T, m.count)
+    const col = marked ? new Float64Array(4 * m.count) : null
+    if (col)
+      for (let i = 0; i < m.count; i++) {
+        const c = rgb(i)
+        for (let a = 0; a < 3; a++) col[4 * i + a] = c[a] / 255
+        col[4 * i + 3] = 1
+      }
+    writeBeside(file, (fd) => fs.writeSync(fd, fbxBytes({ positions: P, triangles: T, normals: nrm, colours: col, name: path.basename(file, path.extname(file)) })))
+    return { vertices: m.count, triangles: faces }
+  }
   throw new Error(`Not a mesh format written here: ${format}`)
+}
+
+/** Where a glTF's data URI goes in its JSON, written in pieces after. */
+const DATA_MARK = '@@scan2cad-data@@'
+
+/** Each vertex's normal: the sum of its triangles' (by their area), made unit; straight up where it has none. */
+export function vertexNormals(P, T, count) {
+  const n = new Float32Array(3 * count)
+  for (let t = 0; t + 2 < T.length; t += 3) {
+    const [a, b, c] = [T[t], T[t + 1], T[t + 2]]
+    const u = [P[3 * b] - P[3 * a], P[3 * b + 1] - P[3 * a + 1], P[3 * b + 2] - P[3 * a + 2]]
+    const v = [P[3 * c] - P[3 * a], P[3 * c + 1] - P[3 * a + 1], P[3 * c + 2] - P[3 * a + 2]]
+    const x = u[1] * v[2] - u[2] * v[1]
+    const y = u[2] * v[0] - u[0] * v[2]
+    const z = u[0] * v[1] - u[1] * v[0]
+    for (const k of [a, b, c]) {
+      n[3 * k] += x
+      n[3 * k + 1] += y
+      n[3 * k + 2] += z
+    }
+  }
+  for (let i = 0; i < count; i++) {
+    const l = Math.hypot(n[3 * i], n[3 * i + 1], n[3 * i + 2])
+    if (l > 0) for (let a = 0; a < 3; a++) n[3 * i + a] /= l
+    else n[3 * i + 2] = 1
+  }
+  return n
+}
+
+// ---------------------------------------------------------------- FBX (CLEANUP.md K62)
+//
+// Binary FBX 7.4, as Autodesk's SDK and Blender read it: a tree of nodes, each
+// its end's offset, its properties (typed: I int32, D double, L int64, S
+// string, R bytes, C bool; arrays i and d, deflated), its children, and 13
+// zero bytes after a node with children. Its FileId, CreationTime and footer
+// are the fixed values Blender's exporter writes (io_scene_fbx/encode_bin.py):
+// the SDK checks them against each other. One mesh, in mm (UnitScaleFactor
+// 0.1: a unit is 0.1 cm), Z up, its normals and colour a vertex.
+
+const FBX_VERSION = 7400
+const FBX_HEAD = Buffer.concat([Buffer.from('Kaydara FBX Binary  ', 'latin1'), Buffer.from([0x00, 0x1a, 0x00])])
+const FBX_FILE_ID = Buffer.from([0x28, 0xb3, 0x2a, 0xeb, 0xb6, 0x24, 0xcc, 0xc2, 0xbf, 0xc8, 0xb0, 0x2a, 0xa9, 0x2b, 0xfc, 0xf1])
+const FBX_FOOT_ID = Buffer.from([0xfa, 0xbc, 0xab, 0x09, 0xd0, 0xc8, 0xd4, 0x66, 0xb1, 0x76, 0xfb, 0x83, 0x1c, 0xf7, 0x26, 0x7e])
+const FBX_FOOT_MAGIC = Buffer.from([0xf8, 0x5a, 0x8c, 0x6a, 0xde, 0xf5, 0xd9, 0x7e, 0xec, 0xe9, 0x0c, 0xe3, 0x75, 0x8f, 0x29, 0x0b])
+const FBX_TIME_ID = '1970-01-01 10:00:00:000'
+
+/** A property's bytes: its type letter, then its value. */
+const fbxProp = {
+  I: (v) => {
+    const b = Buffer.alloc(5)
+    b.write('I', 0, 'latin1')
+    b.writeInt32LE(v, 1)
+    return b
+  },
+  D: (v) => {
+    const b = Buffer.alloc(9)
+    b.write('D', 0, 'latin1')
+    b.writeDoubleLE(v, 1)
+    return b
+  },
+  L: (v) => {
+    const b = Buffer.alloc(9)
+    b.write('L', 0, 'latin1')
+    b.writeBigInt64LE(BigInt(v), 1)
+    return b
+  },
+  C: (v) => Buffer.from([0x43, v ? 1 : 0]),
+  S: (s) => {
+    const t = Buffer.from(String(s), 'utf8')
+    const b = Buffer.alloc(5)
+    b.write('S', 0, 'latin1')
+    b.writeUInt32LE(t.length, 1)
+    return Buffer.concat([b, t])
+  },
+  R: (raw) => {
+    const b = Buffer.alloc(5)
+    b.write('R', 0, 'latin1')
+    b.writeUInt32LE(raw.length, 1)
+    return Buffer.concat([b, raw])
+  },
+  /** An array of int32 (i) or double (d), deflated. */
+  array: (letter, typed) => {
+    const raw = Buffer.from(typed.buffer, typed.byteOffset, typed.byteLength)
+    const z = zlib.deflateSync(raw)
+    const b = Buffer.alloc(13)
+    b.write(letter, 0, 'latin1')
+    b.writeUInt32LE(typed.length, 1)
+    b.writeUInt32LE(1, 5)
+    b.writeUInt32LE(z.length, 9)
+    return Buffer.concat([b, z])
+  },
+}
+const I = fbxProp.I
+const D = fbxProp.D
+const L = fbxProp.L
+const S = fbxProp.S
+/** A node: its name, its properties' bytes, its children. */
+const N = (name, props = [], children = []) => ({ name, props, children })
+/** A Properties70 row: P: name, type, label, flags, value(s). */
+const P70 = (name, type, label, flags, ...values) => N('P', [S(name), S(type), S(label), S(flags), ...values])
+/** An object's name as FBX keeps it: name, then 0x00 0x01, then its class. */
+const fbxName = (name, cls) => Buffer.concat([Buffer.from(name, 'utf8'), Buffer.from([0x00, 0x01]), Buffer.from(cls, 'latin1')])
+/** A name as an S property: the same bytes as an R, its letter S. */
+const SN = (name, cls) => {
+  const b = fbxProp.R(fbxName(name, cls))
+  b[0] = 0x53
+  return b
+}
+
+/** A node's size in bytes, its children's and the 13 zero bytes after them included. */
+function fbxSize(node) {
+  const props = node.props.reduce((s, p) => s + p.length, 0)
+  const kids = node.children.reduce((s, c) => s + fbxSize(c), 0)
+  return 13 + Buffer.byteLength(node.name, 'latin1') + props + (node.children.length || !node.props.length ? kids + 13 : 0)
+}
+
+/** A node written at offset `at` into parts (each node's end offset is absolute). Returns where it ends. */
+function fbxWrite(node, at, parts) {
+  const end = at + fbxSize(node)
+  const head = Buffer.alloc(13)
+  head.writeUInt32LE(end, 0)
+  head.writeUInt32LE(node.props.length, 4)
+  head.writeUInt32LE(node.props.reduce((s, p) => s + p.length, 0), 8)
+  head.writeUInt8(Buffer.byteLength(node.name, 'latin1'), 12)
+  parts.push(head, Buffer.from(node.name, 'latin1'), ...node.props)
+  let p = at + 13 + Buffer.byteLength(node.name, 'latin1') + node.props.reduce((s, q) => s + q.length, 0)
+  for (const c of node.children) p = fbxWrite(c, p, parts)
+  if (node.children.length || !node.props.length) {
+    parts.push(Buffer.alloc(13))
+    p += 13
+  }
+  return p
+}
+
+/** A mesh as binary FBX bytes: { positions (mm), triangles, normals, colours (r g b a, 0–1) | null, name }. */
+export function fbxBytes({ positions, triangles, normals, colours, name = 'scan' }) {
+  const now = new Date()
+  const poly = new Int32Array(triangles.length)
+  for (let i = 0; i < triangles.length; i++) poly[i] = i % 3 === 2 ? ~triangles[i] : triangles[i]
+  const GEO = 1000001
+  const MODEL = 1000002
+  const layer = (type) => N('LayerElement', [], [N('Type', [S(type)]), N('TypedIndex', [I(0)])])
+  const tree = [
+    N('FBXHeaderExtension', [], [
+      N('FBXHeaderVersion', [I(1003)]),
+      N('FBXVersion', [I(FBX_VERSION)]),
+      N('EncryptionType', [I(0)]),
+      N('CreationTimeStamp', [], [N('Version', [I(1000)]), ...[['Year', now.getFullYear()], ['Month', now.getMonth() + 1], ['Day', now.getDate()], ['Hour', now.getHours()], ['Minute', now.getMinutes()], ['Second', now.getSeconds()], ['Millisecond', 0]].map(([k, v]) => N(k, [I(v)]))]),
+      N('Creator', [S('Scan2CAD Local')]),
+    ]),
+    N('FileId', [fbxProp.R(FBX_FILE_ID)]),
+    N('CreationTime', [S(FBX_TIME_ID)]),
+    N('Creator', [S('Scan2CAD Local')]),
+    N('GlobalSettings', [], [
+      N('Version', [I(1000)]),
+      N('Properties70', [], [
+        P70('UpAxis', 'int', 'Integer', '', I(2)),
+        P70('UpAxisSign', 'int', 'Integer', '', I(1)),
+        P70('FrontAxis', 'int', 'Integer', '', I(1)),
+        P70('FrontAxisSign', 'int', 'Integer', '', I(-1)),
+        P70('CoordAxis', 'int', 'Integer', '', I(0)),
+        P70('CoordAxisSign', 'int', 'Integer', '', I(1)),
+        P70('OriginalUpAxis', 'int', 'Integer', '', I(2)),
+        P70('OriginalUpAxisSign', 'int', 'Integer', '', I(1)),
+        // A unit is 0.1 cm: millimetres.
+        P70('UnitScaleFactor', 'double', 'Number', '', D(0.1)),
+        P70('OriginalUnitScaleFactor', 'double', 'Number', '', D(0.1)),
+      ]),
+    ]),
+    N('Documents', [], [N('Count', [I(1)]), N('Document', [L(1000000), S(''), S('Scene')], [N('RootNode', [L(0)])])]),
+    N('References'),
+    N('Definitions', [], [
+      N('Version', [I(100)]),
+      N('Count', [I(3)]),
+      N('ObjectType', [S('GlobalSettings')], [N('Count', [I(1)])]),
+      N('ObjectType', [S('Model')], [N('Count', [I(1)])]),
+      N('ObjectType', [S('Geometry')], [N('Count', [I(1)])]),
+    ]),
+    N('Objects', [], [
+      N('Geometry', [L(GEO), SN(name, 'Geometry'), S('Mesh')], [
+        N('Vertices', [fbxProp.array('d', Float64Array.from(positions))]),
+        N('PolygonVertexIndex', [fbxProp.array('i', poly)]),
+        N('GeometryVersion', [I(124)]),
+        N('LayerElementNormal', [I(0)], [
+          N('Version', [I(101)]),
+          N('Name', [S('')]),
+          N('MappingInformationType', [S('ByVertice')]),
+          N('ReferenceInformationType', [S('Direct')]),
+          N('Normals', [fbxProp.array('d', Float64Array.from(normals))]),
+        ]),
+        ...(colours
+          ? [
+              N('LayerElementColor', [I(0)], [
+                N('Version', [I(101)]),
+                N('Name', [S('Col')]),
+                N('MappingInformationType', [S('ByVertice')]),
+                N('ReferenceInformationType', [S('Direct')]),
+                N('Colors', [fbxProp.array('d', colours)]),
+              ]),
+            ]
+          : []),
+        N('Layer', [I(0)], [N('Version', [I(100)]), layer('LayerElementNormal'), ...(colours ? [layer('LayerElementColor')] : [])]),
+      ]),
+      N('Model', [L(MODEL), SN(name, 'Model'), S('Mesh')], [N('Version', [I(232)]), N('Shading', [fbxProp.C(true)]), N('Culling', [S('CullingOff')])]),
+    ]),
+    N('Connections', [], [N('C', [S('OO'), L(GEO), L(MODEL)]), N('C', [S('OO'), L(MODEL), L(0)])]),
+  ]
+  const parts = [FBX_HEAD, Buffer.alloc(4)]
+  parts[1].writeUInt32LE(FBX_VERSION, 0)
+  let at = FBX_HEAD.length + 4
+  for (const node of tree) at = fbxWrite(node, at, parts)
+  // The end: a zero node, the footer's id, four zeros, padding to 16 bytes (16 where none is needed), the version, 120
+  // zeros, the footer's magic.
+  parts.push(Buffer.alloc(13), FBX_FOOT_ID, Buffer.alloc(4))
+  at += 13 + 16 + 4
+  const pad = ((at + 15) & ~15) - at || 16
+  const ver = Buffer.alloc(4)
+  ver.writeUInt32LE(FBX_VERSION, 0)
+  parts.push(Buffer.alloc(pad), ver, Buffer.alloc(120), FBX_FOOT_MAGIC)
+  return Buffer.concat(parts)
+}
+
+// ---------------------------------------------------------------- LAS (CLEANUP.md K62)
+
+/**
+ * The cloud as LAS 1.2 (ASPRS's), in metres as its readers take it: point format 2 with colour (16 bits a channel) or
+ * 0 without, x y z as whole numbers of a micrometre from an offset at the cloud's corner, intensity 0–65535.
+ */
+function writeLas(file, c) {
+  const n = c.count
+  const P = c.positions
+  const C = c.colors
+  const In = c.intensity
+  const fmt = C ? 2 : 0
+  const rec = C ? 26 : 20
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < n; i++)
+    for (let a = 0; a < 3; a++) {
+      const v = P[3 * i + a] / 1000
+      if (v < min[a]) min[a] = v
+      if (v > max[a]) max[a] = v
+    }
+  if (!n) {
+    min.fill(0)
+    max.fill(0)
+  }
+  const offset = min.map((v) => Math.floor(v * 1000) / 1000)
+  // A micrometre a step, or ten where the cloud is over 2 km across.
+  const span = Math.max(...max.map((v, a) => v - offset[a]))
+  const scale = span < 2000 ? 1e-6 : 1e-5
+  let topI = 0
+  if (In) for (let i = 0; i < n; i++) if (In[i] > topI) topI = In[i]
+  const iScale = topI > 0 && topI <= 1 ? 65535 : 1
+  const h = Buffer.alloc(227)
+  h.write('LASF', 0, 'latin1')
+  h.writeUInt8(1, 24)
+  h.writeUInt8(2, 25)
+  h.write('Scan2CAD Local', 26, 'latin1')
+  h.write('Scan2CAD Local', 58, 'latin1')
+  const now = new Date()
+  h.writeUInt16LE(Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000), 90)
+  h.writeUInt16LE(now.getFullYear(), 92)
+  h.writeUInt16LE(227, 94)
+  h.writeUInt32LE(227, 96)
+  h.writeUInt32LE(0, 100)
+  h.writeUInt8(fmt, 104)
+  h.writeUInt16LE(rec, 105)
+  h.writeUInt32LE(n, 107)
+  h.writeUInt32LE(n, 111)
+  for (let a = 0; a < 3; a++) {
+    h.writeDoubleLE(scale, 131 + 8 * a)
+    h.writeDoubleLE(offset[a], 155 + 8 * a)
+    h.writeDoubleLE(max[a], 179 + 16 * a)
+    h.writeDoubleLE(min[a], 187 + 16 * a)
+  }
+  writeBeside(file, (fd) => {
+    fs.writeSync(fd, h)
+    const per = 1_000_000
+    const buf = Buffer.alloc(Math.min(per, Math.max(1, n)) * rec)
+    for (let at = 0; at < n; at += per) {
+      const m = Math.min(per, n - at)
+      buf.fill(0)
+      for (let j = 0; j < m; j++) {
+        const i = at + j
+        const o = j * rec
+        for (let a = 0; a < 3; a++) buf.writeInt32LE(Math.round((P[3 * i + a] / 1000 - offset[a]) / scale), o + 4 * a)
+        if (In) buf.writeUInt16LE(Math.max(0, Math.min(65535, Math.round(In[i] * iScale))), o + 12)
+        // Return 1 of 1.
+        buf.writeUInt8(0b00001001, o + 14)
+        if (C) for (let a = 0; a < 3; a++) buf.writeUInt16LE(C[3 * i + a] * 257, o + 20 + 2 * a)
+      }
+      fs.writeSync(fd, buf, 0, m * rec)
+    }
+  })
+}
+
+// ---------------------------------------------------------------- markers (CLEANUP.md K62)
+
+/**
+ * Markers written as Shining's P3 or Revo Scan's .mkf (markerfile.js), beside the cloud: [{ centre, normal }] in the
+ * cleaned scan's frame. Returns how many.
+ */
+export function writeMarkersAs(file, markers, format) {
+  if (format === 'p3') writeBeside(file, (fd) => fs.writeSync(fd, writeP3(markers)))
+  else if (format === 'mkf') writeBeside(file, (fd) => fs.writeSync(fd, writeMarkerFile(markers)))
+  else throw new Error(`Not a marker format written here: ${format}`)
+  return markers.length
 }

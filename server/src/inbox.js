@@ -16,7 +16,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { ACCEPTED_EXT, MESH_EXT, CLOUD_EXT, ext, isPointText } from './meshprep.js'
+import { ACCEPTED_EXT, MESH_EXT, CLOUD_EXT, ext, isMarkerText, isPointText } from './meshprep.js'
 import { jobDetails, presetNamed, readDetailsFile } from './presets.js'
 import { presetNamed as cleanPresetNamed } from './cloud/cleanpresets.js'
 
@@ -86,7 +86,7 @@ export function scanFilesIn(folder, presets = [], cleaning = null) {
     for (const d of listed) {
       const f = path.join(dir, d.name)
       if (!d.isFile() || d.name.startsWith('.') || !(MESH_EXT.has(ext(d.name)) || CLOUD_EXT.has(ext(d.name)))) continue
-      if (ext(d.name) === 'txt' && !isPointText(f)) continue
+      if ((ext(d.name) === 'txt' || ext(d.name) === 'csv') && (isMarkerText(f) || !isPointText(f))) continue
       out.push(f)
     }
   }
@@ -205,8 +205,8 @@ export class Inbox {
       const was = this.passed.get(f)
       if (was && was.size === st.size && was.mtime === st.mtimeMs) continue
       this.passed.delete(f)
-      // A .txt is taken only when it holds points: a README or notes in the inbox is left alone.
-      if (ext(f) === 'txt' && !isPointText(f)) {
+      // A .txt or .csv is taken only when it holds points: a README or notes in the inbox is left alone.
+      if ((ext(f) === 'txt' || ext(f) === 'csv') && (isMarkerText(f) || !isPointText(f))) {
         this.passed.set(f, { size: st.size, mtime: st.mtimeMs })
         this.log(`Inbox: ${d.name} is not a point cloud (lines of x y z): left where it is.`)
         continue

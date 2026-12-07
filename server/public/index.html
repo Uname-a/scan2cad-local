@@ -58,7 +58,7 @@
       </button>
     </div>
     <label id="drop" class="drop" tabindex="0" role="button" aria-label="Add a scan">
-      <input id="file" type="file" multiple hidden accept=".stl,.ply,.obj,.3mf,.step,.stp,.mtl,.png,.jpg,.jpeg,.asc,.xyz,.pts,.pcd,.ptx,.las,.laz,.e57,.mkf">
+      <input id="file" type="file" multiple hidden accept=".stl,.ply,.obj,.3mf,.gltf,.glb,.fbx,.bin,.step,.stp,.mtl,.png,.jpg,.jpeg,.asc,.xyz,.pts,.pcd,.ptx,.txt,.csv,.las,.laz,.e57,.mkf,.p3">
       <span class="drop-inner">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <b id="drop-title">Drop a scan here</b>
@@ -489,8 +489,9 @@
                 </div>
                 <details class="eng clean-formats">
                   <summary>Files to write</summary>
-                  <div class="row">Mesh: <label><input type="checkbox" data-mformat="3mf"> 3MF</label> <label><input type="checkbox" data-mformat="obj"> OBJ</label> <label><input type="checkbox" data-mformat="ply"> PLY</label> <label><input type="checkbox" data-mformat="glb"> GLB</label></div>
-                  <div class="row">Points: <label><input type="checkbox" data-cformat="xyz"> XYZ</label> <label><input type="checkbox" data-cformat="asc"> ASC</label> <label><input type="checkbox" data-cformat="pts"> PTS</label> <label><input type="checkbox" data-cformat="pcd"> PCD</label> <label><input type="checkbox" data-cformat="e57"> E57</label> <label><input type="checkbox" data-cformat="obj"> OBJ</label></div>
+                  <div class="row">Mesh: <label><input type="checkbox" data-mformat="3mf"> 3MF</label> <label><input type="checkbox" data-mformat="obj"> OBJ</label> <label><input type="checkbox" data-mformat="ply"> PLY</label> <label><input type="checkbox" data-mformat="glb"> GLB</label> <label><input type="checkbox" data-mformat="gltf"> GLTF</label> <label><input type="checkbox" data-mformat="fbx"> FBX</label></div>
+                  <div class="row">Points: <label><input type="checkbox" data-cformat="xyz"> XYZ</label> <label><input type="checkbox" data-cformat="asc"> ASC</label> <label><input type="checkbox" data-cformat="pts"> PTS</label> <label><input type="checkbox" data-cformat="pcd"> PCD</label> <label><input type="checkbox" data-cformat="e57"> E57</label> <label><input type="checkbox" data-cformat="obj"> OBJ</label> <label><input type="checkbox" data-cformat="las"> LAS</label></div>
+                  <div class="row">Markers: <label><input type="checkbox" data-cformat="p3"> P3</label> <label><input type="checkbox" data-cformat="mkf"> MKF</label></div>
                   <p class="dim small">STL and PLY are always written.</p>
                 </details>
               </div>

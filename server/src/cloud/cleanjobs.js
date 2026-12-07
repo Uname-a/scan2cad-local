@@ -213,8 +213,10 @@ export async function runClean(spec, ctx) {
   for (const format of state.mesh.cloudFormats ?? []) {
     if (format === 'ply') continue
     const file = out.replace(/\.ply$/i, `.${format}`)
-    await apart('cloudAs', { jobDir: dir, file, format }, { signal })
-    written.push(path.basename(file))
+    const r = await apart('cloudAs', { jobDir: dir, file, format }, { signal })
+    // Markers (a P3, an .mkf: CLEANUP.md K62) only where the cleaned scan has some.
+    if (r === 0) log(`No markers on the cleaned scan: no ${format.toUpperCase()} written`)
+    else written.push(path.basename(file))
   }
   const total = state.scans.reduce((n, x) => n + x.count, 0)
   log(`Cleaned: ${state.current.count.toLocaleString('en')} of ${total.toLocaleString('en')} points kept, ${state.steps.filter((s) => s.enabled).length} steps`)

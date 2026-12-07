@@ -2549,5 +2549,10 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}：每秒 {rate} 帧，丢失 {dropped} 帧",
   "{n} frames recorded into {file}.": "已将 {n} 帧录制到 {file}。",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "已将 {n} 帧录制到 {file}；因磁盘跟不上，省略了 {skipped} 帧。",
-  "{n} not taken in time by this computer": "{n} 帧本机未及时接收"
+  "{n} not taken in time by this computer": "{n} 帧本机未及时接收",
+  "FBX": "FBX",
+  "GLTF": "GLTF",
+  "LAS": "LAS",
+  "MKF": "MKF",
+  "Markers:": "标记点："
 }

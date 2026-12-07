@@ -9,7 +9,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { classifyInputs } from './meshprep.js'
+import { classifyInputs, ext } from './meshprep.js'
+import { ENGINE_UNREAD, meshAsPly } from './cloud/meshread.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
 import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
 import { snapLog, snapPart, snapSketch, squareShort } from './snap.js'
@@ -434,7 +435,13 @@ async function runJob(job, ctx) {
   const dropped = fs.readdirSync(inputDir).filter((f) => fs.statSync(path.join(inputDir, f)).isFile()).map((f) => path.join(inputDir, f))
   // A list of named points (points.js, CAPTURE.md Y48) is not a scan: kept apart, read once the scan lies on the CAD part.
   const lists = dropped.filter(isPointsList)
-  const files = dropped.filter((f) => !lists.includes(f))
+  // A glTF, GLB or FBX (CLEANUP.md K61): written as a PLY in its own units for the engine, which does not open them.
+  const files = dropped.filter((f) => !lists.includes(f)).map((f) => {
+    if (!ENGINE_UNREAD.has(ext(f))) return f
+    const u = chooseUnits(f, job.units)
+    log(`${path.basename(f)} read as a PLY for the engine (${u.units}: ${u.from})`)
+    return meshAsPly(f, path.join(job.dir, 'converted', `${path.parse(f).name}.ply`), u.units)
+  })
   // A STEP beside the scan is the part as drawn: the scan is checked against it, not modelled (inspect.js).
   const ref = job.inspect === false ? null : referenceOf(files, (f) => fs.statSync(f).size)
   const picked = classifyInputs(ref ? ref.rest : files)

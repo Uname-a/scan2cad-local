@@ -172,8 +172,9 @@ export function decodePoints(u8) {
 /**
  * A depth frame, turned into points in its camera: int32 width, height, n, a flag, float32 scale (mm a unit);
  * a mask of width × height bits, most significant first, row by row; n uint16 depths, one per set bit; and when
- * bit 0 of the flag is set (a scan in colour), n × three bytes of colour, one per point, in an order not yet
- * checked against a picture.
+ * bit 0 of the flag is set (a scan in colour), n × three bytes of colour, one per point, blue, green, red: given
+ * here red, green, blue (checked 7 December against the frame's colour picture, CLEANUP.md K63: 5.6 and 7.4 of 255
+ * apart on two frames read so, 12 read the other way).
  * Returns { points: Float32Array(3n), width, height, pixels: Uint32Array(n), colors: Uint8Array(3n) | null }
  * (pixels: y · width + x).
  */
@@ -215,7 +216,15 @@ export function decodeDepth(u8, cam) {
   }
   if (j !== n) throw fail('A depth frame whose mask does not match its count.')
   const c0 = 20 + maskBytes + 2 * n
-  const colors = colourBytes ? new Uint8Array(u8.subarray(c0, c0 + 3 * n)) : null
+  let colors = null
+  if (colourBytes) {
+    colors = new Uint8Array(3 * n)
+    for (let i = 0; i < n; i++) {
+      colors[3 * i] = u8[c0 + 3 * i + 2]
+      colors[3 * i + 1] = u8[c0 + 3 * i + 1]
+      colors[3 * i + 2] = u8[c0 + 3 * i]
+    }
+  }
   return { points, width: w, height: h, pixels, colors }
 }
 

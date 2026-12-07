@@ -79,8 +79,8 @@ corner value is 1 less a few 1e-15: still a placement.
 | `Frame_Attr_marker` | One a frame | An int32 version (2), an int32 count, then per marker nine float32: position, normal, a quality from 0 to 1, the radius (3 mm), 0. In the frame's camera |
 | `table_global_markers` | 1 | An int32 version (3), a count, then 104 bytes a marker: position and normal as doubles, in the world; a −1; a float; the marker's centre in the left and right pictures as doubles (the same row in both: the pictures are rectified); then sizes |
 | `Frame_Attr_points` | One a laser frame | An int32 version (4), an int32 count n; a block [0][8 + 12n][1][0] and n × float32 x, y, z in the frame's camera; then a block of n float32 weights (1.0 in every frame read) |
-| `Frame_Attr_rgbd` | One a depth frame | int32 width, height and count n, a flag, a float32 scale (0.01); a bit mask of width × height bits, most significant bit first, row by row; then n uint16 depths, one per set bit, times the scale. When bit 0 of the flag is set (262145; a scan in colour), n × three bytes of colour follow, one per point, in a channel order not yet checked. In the left rectified camera |
-| `Frame_Attr_rgb` | In projects scanned in colour | Colour pictures; not read |
+| `Frame_Attr_rgbd` | One a depth frame | int32 width, height and count n, a flag, a float32 scale (0.01); a bit mask of width × height bits, most significant bit first, row by row; then n uint16 depths, one per set bit, times the scale. When bit 0 of the flag is set (262145; a scan in colour), n × three bytes of colour follow, one per point, blue, green, red (checked against the colour picture, 7 December). In the left rectified camera |
+| `Frame_Attr_rgb` | One a frame, in projects scanned in colour | int32 1, int32 0, int32 the length, then a JPEG of the colour camera, 1600 × 1200, baseline (the app's own reader decodes it). Read on 7 December, below |
 
 **The camera model** is in the project's `param` folder as plain float32:
 `Pl.bin`, a leading 0 and then the left rectified camera (focal length 1820.98
@@ -91,6 +91,34 @@ the colour camera; `LC_RT.bin` the colour camera's rotation and offset;
 800 × 600 uses the same camera halved. `camparam.bin` (2 kB) is not
 decoded. `metroExtra.bin` (37 kB) is the laser lines' calibration, read in
 part on 3 December (below).
+
+## The colour pictures (7 December 2026)
+
+Two of the projects on this computer keep them (`Frame_Attr_rgb`), both
+also storing each depth point's colour. Read on a copy of the smaller
+(30 frames, 34 MB), for the texture made from them (CLEANUP.md K63); the
+original only read.
+
+- Each row is 12 bytes, then a JPEG: 1600 × 1200, about 0.6 MB. Of the 30
+  frames, 10 pictures differ; the rest repeat the one before (the colour
+  camera is slower than the depth).
+- **Where a picture falls on the frame's points.** The colour camera is
+  `Prgb.bin` (ten float32 laid out as `Pl.bin`: 1563.78 pixels, centre
+  788.57, 643.42) and `LC_RT.bin` (twelve float32: a rotation, row by row,
+  then an offset in mm, −27.26, 0.31, −4.57). A depth point p in the left
+  rectified camera falls at rot · p + offset in the colour camera, then on
+  the picture by that camera alone. Tried four ways on frames 3 and 15
+  against the colours the frame stores for its points: this way every
+  point falls inside the picture and its colour is 5.6 and 7.4 of 255 from
+  the stored one (each channel, on average); taking the left camera as it
+  is first, or the rotation the other way, 44 to 78 and points outside.
+  `Distort.bin`'s lens numbers made it worse (8.8 and 13.7): the picture is
+  stored already straightened, or Revo Scan samples it so.
+- **The stored colours are blue, green, red.** Read the other way they are
+  12.1 from the picture. `decodeDepth` gives them red, green, blue since.
+- So a texture can be made from the pictures without the scanner: each
+  frame's pose places its picture's camera in the world, and a triangle of
+  the mesh takes the colour of the frames that see it best. Not built yet.
 
 ## The calibration files, read further (3 December 2026)
 

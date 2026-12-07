@@ -999,7 +999,13 @@ is built yet.
   Not yet: no textured scan from a scanner has been through it (none in
   `testdata`, and Revo Scan's textured export is among the files asked
   for); the view shows the mesh in its flat colour, not textured; a texture
-  from the colour pictures a project keeps (the second part).
+  from the colour pictures a project keeps (the second part). For that
+  part, looked at on 7 December (`docs/capture-frames-file.md`, "The
+  colour pictures"): each frame keeps a 1600 × 1200 JPEG, and how it falls
+  on the frame's points is known from the project's own camera files,
+  checked against the colours the frames store (5.6 to 7.4 of 255 apart);
+  those stored colours were blue, green, red, read the other way till
+  then.
 
 *Every tool, by hand.*
 

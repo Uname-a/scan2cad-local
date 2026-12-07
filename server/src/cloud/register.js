@@ -557,15 +557,67 @@ export function describe(P, N, n, grid, radius) {
 }
 
 /**
+ * The thinned points' normals NQ (m of them, at Q) turned as the scan's own normals face (own, one for each of its
+ * n points P): true where done, false where the scan's own cannot be trusted.
+ */
+function facingFrom(own, P, n, Q, NQ, m, v) {
+  // Each thinned point's own normal: its nearest point's, from those the scan has.
+  const g = new Grid(P, n, v)
+  const at = new Float32Array(m * 3)
+  const has = new Uint8Array(m)
+  for (let i = 0; i < m; i++) {
+    let best = -1
+    let bd = Infinity
+    g.near(Q[3 * i], Q[3 * i + 1], Q[3 * i + 2], v, (j, d2) => {
+      if (d2 < bd) {
+        bd = d2
+        best = j
+      }
+    })
+    if (best < 0) continue
+    const l = Math.hypot(own[3 * best], own[3 * best + 1], own[3 * best + 2])
+    if (!(l > 0.5)) continue
+    for (let a = 0; a < 3; a++) at[3 * i + a] = own[3 * best + a] / l
+    has[i] = 1
+  }
+  // Normals of a scan whose program left them unturned face this way and that from point to point: not trusted where
+  // more than a tenth of points within two spacings face against each other (Revo's: 0.0 to 0.4 %), or a tenth of the
+  // thinned points have none. Read on the points as they are: thinned, a thin shell's two faces are neighbours.
+  let got = 0
+  for (let i = 0; i < m; i++) got += has[i]
+  const r = 2 * (spacingOf(P, n) || v / 4)
+  const step = Math.max(1, Math.floor(n / 20000))
+  let pairs = 0
+  let against = 0
+  for (let i = 0; i < n; i += step) {
+    g.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], r, (j) => {
+      if (j === i) return
+      pairs++
+      if (own[3 * i] * own[3 * j] + own[3 * i + 1] * own[3 * j + 1] + own[3 * i + 2] * own[3 * j + 2] < 0) against++
+    })
+  }
+  if (got < 0.9 * m || !pairs || against > 0.1 * pairs) return false
+  for (let i = 0; i < m; i++) {
+    if (has[i] && NQ[3 * i] * at[3 * i] + NQ[3 * i + 1] * at[3 * i + 1] + NQ[3 * i + 2] * at[3 * i + 2] < 0) for (let a = 0; a < 3; a++) NQ[3 * i + a] = -NQ[3 * i + a]
+  }
+  return true
+}
+
+/**
  * A scan made ready to be fitted: its points thinned to cells of v mm, with normals and descriptions (vox), and an
  * even sample of at most `dense` of them as they are, with normals, for the last fine fit. P: its points, an even
- * sample first (store.js), in the frame it stands in now.
+ * sample first (store.js), in the frame it stands in now. N: its own normals, where it has them (a scanner's), to tell
+ * which way each faces.
  */
-export function prepareScan(P, n, v, { dense = 40000 } = {}) {
+export function prepareScan(P, n, v, { dense = 40000, N: own = null } = {}) {
   const vox = voxelDown(P, n, v)
   const vg = new Grid(vox.positions, vox.count, 2 * v)
   const vf = localFits(vox, vg, 12)
-  orient(vox.positions, vf.normals, vox.count, vg)
+  // Which way each faces: as the scanner's own normals say, where the scan has them and they agree among neighbours
+  // (K70). Turned by the shape alone, a thin shell's two faces join round its rim and half the scan can end up facing
+  // in: 47 to 64 % of three Revo scans did. Else by the shape.
+  const byOwn = own ? facingFrom(own, P, n, vox.positions, vf.normals, vox.count, v) : false
+  if (!byOwn) orient(vox.positions, vf.normals, vox.count, vg)
   const edge = nearEdges(vox.positions, vf.normals, vox.count, vg, 2.5 * v)
   // A coarser grid for the wide searches (describing, and what passes inside): fewer cells to read.
   const coarse = new Grid(vox.positions, vox.count, 5 * v)
@@ -575,6 +627,20 @@ export function prepareScan(P, n, v, { dense = 40000 } = {}) {
   const ds = spacingOf(DP, dn) || v
   const dg = new Grid(DP, dn, Math.max(2 * ds, 1e-4))
   const df = localFits({ positions: DP, count: dn }, dg, 12)
+  // Each turned as its own normal faces, or the thinned point nearest it (K70): the fine fit tells a sheet's faces
+  // apart.
+  const near = [0]
+  const N = df.normals
+  for (let i = 0; i < dn; i++) {
+    let W = own
+    let j = i
+    if (!byOwn) {
+      W = vf.normals
+      j = nearest(vg, DP[3 * i], DP[3 * i + 1], DP[3 * i + 2], 2 * v, near)
+      if (j < 0) continue
+    }
+    if (N[3 * i] * W[3 * j] + N[3 * i + 1] * W[3 * j + 1] + N[3 * i + 2] * W[3 * j + 2] < 0) for (let k = 0; k < 3; k++) N[3 * i + k] = -N[3 * i + k]
+  }
   return { vox: { P: vox.positions, N: vf.normals, n: vox.count, F, ok, edge }, grid: vg, coarse, dense: { P: DP, N: df.normals, n: dn, spacing: ds }, v }
 }
 
@@ -586,6 +652,24 @@ function nearest(grid, x, y, z, r, out) {
   let bd = r * r
   grid.near(x, y, z, r, (j, d2) => {
     if (d2 < bd) {
+      bd = d2
+      best = j
+    }
+  })
+  out[0] = bd
+  return best
+}
+
+/**
+ * The nearest of a grid's points to (x, y, z) within r whose normal (NQ) faces the same way as (a, b, c), not
+ * against it: its index, or −1; its distance² in out[0]. The two faces of a sheet thinner than the gate are told
+ * apart so (CLEANUP.md K70): one face is not laid on the other.
+ */
+function nearestFacing(grid, x, y, z, r, out, NQ, a, b, c) {
+  let best = -1
+  let bd = r * r
+  grid.near(x, y, z, r, (j, d2) => {
+    if (d2 < bd && NQ[3 * j] * a + NQ[3 * j + 1] * b + NQ[3 * j + 2] * c > 0) {
       bd = d2
       best = j
     }
@@ -660,16 +744,23 @@ function someOf(ok, n, max, rand) {
 
 /**
  * How much of the points (posed by T; every step-th) lie within gate of the grid's, and their RMS distance — to the
- * plane where normals are given — over the nearest 90 % of them: a sharp edge's few stragglers left out.
+ * plane where normals are given — over the nearest 90 % of them: a sharp edge's few stragglers left out. NP: P's own
+ * normals, turned as NQ's: each point then counted on one facing its way only (K70), a thin wall's other face not.
  */
-export function measure(P, n, T, Q, NQ, grid, gate, step = 1) {
+export function measure(P, n, T, Q, NQ, grid, gate, step = 1, NP = null) {
   const d = [0]
   let seen = 0
   const r2 = []
   for (let i = 0; i < n; i += step) {
     seen++
     const [x, y, z] = applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2])
-    const j = nearest(grid, x, y, z, gate, d)
+    let j
+    if (NP && NQ) {
+      const a = NP[3 * i]
+      const b = NP[3 * i + 1]
+      const c = NP[3 * i + 2]
+      j = nearestFacing(grid, x, y, z, gate, d, NQ, T[0] * a + T[4] * b + T[8] * c, T[1] * a + T[5] * b + T[9] * c, T[2] * a + T[6] * b + T[10] * c)
+    } else j = nearest(grid, x, y, z, gate, d)
     if (j < 0) continue
     if (NQ) {
       const r = (x - Q[3 * j]) * NQ[3 * j] + (y - Q[3 * j + 1]) * NQ[3 * j + 1] + (z - Q[3 * j + 2]) * NQ[3 * j + 2]
@@ -709,9 +800,11 @@ function solve6(A, b) {
 
 /**
  * The fine fit (ICP, point to plane): P (n points) moved from T0 onto the grid's points Q, with normals NQ, at each
- * gate in turn (how far a point may lie from its match, mm, shrinking). Returns { T, overlap, rms } at the last gate.
+ * gate in turn (how far a point may lie from its match, mm, shrinking). NP: P's own normals, turned the same way as
+ * NQ's (out of the part): each point then matched only with one facing its way (K70). Returns { T, overlap, rms } at
+ * the last gate.
  */
-export function icp(P, n, T0, Q, NQ, grid, gates, { iters = 15 } = {}) {
+export function icp(P, n, T0, Q, NQ, grid, gates, { iters = 15, NP = null } = {}) {
   let T = T0.slice()
   const d = [0]
   for (const gate of gates) {
@@ -736,7 +829,13 @@ export function icp(P, n, T0, Q, NQ, grid, gates, { iters = 15 } = {}) {
         const x = X[3 * i]
         const y = X[3 * i + 1]
         const z = X[3 * i + 2]
-        const j = nearest(grid, x, y, z, gate, d)
+        let j
+        if (NP) {
+          const a = NP[3 * i]
+          const b = NP[3 * i + 1]
+          const e = NP[3 * i + 2]
+          j = nearestFacing(grid, x, y, z, gate, d, NQ, T[0] * a + T[4] * b + T[8] * e, T[1] * a + T[5] * b + T[9] * e, T[2] * a + T[6] * b + T[10] * e)
+        } else j = nearest(grid, x, y, z, gate, d)
         if (j < 0) continue
         const nx = NQ[3 * j]
         const ny = NQ[3 * j + 1]
@@ -769,7 +868,7 @@ export function icp(P, n, T0, Q, NQ, grid, gates, { iters = 15 } = {}) {
       if (Math.hypot(x[0], x[1], x[2]) < 1e-7 && Math.hypot(x[3], x[4], x[5]) < 1e-5 * gate) break
     }
   }
-  return { T, ...measure(P, n, T, Q, NQ, grid, gates.at(-1)) }
+  return { T, ...measure(P, n, T, Q, NQ, grid, gates.at(-1), 1, NP) }
 }
 
 /** Every rough fit the matches agree on (RANSAC): [{ T, votes }], most votes first, those alike merged. */
@@ -869,8 +968,12 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
   const sample = (max) => {
     const sub = someOf(new Uint8Array(S.n).fill(1), S.n, max, rand)
     const SP = new Float32Array(sub.length * 3)
-    sub.forEach((i, j) => SP.set(S.P.subarray(3 * i, 3 * i + 3), 3 * j))
-    return [SP, sub.length]
+    const SN = new Float32Array(sub.length * 3)
+    sub.forEach((i, j) => {
+      SP.set(S.P.subarray(3 * i, 3 * i + 3), 3 * j)
+      SN.set(S.N.subarray(3 * i, 3 * i + 3), 3 * j)
+    })
+    return [SP, sub.length, SN]
   }
   const judge = (T) => {
     const m = measure(S.P, S.n, T, D.P, D.N, dgrid, 1.5 * v)
@@ -878,16 +981,16 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
     return { T, ...m, inside, score: scoreOf(m.overlap, inside) }
   }
   // A short fine fit on each, on a thousand points; then a full one on the best three told apart.
-  const [few, nf] = sample(1000)
-  const short = tried.map((t) => judge(icp(few, nf, t.start, D.P, D.N, dgrid, [6 * v, 3 * v, 1.5 * v], { iters: 8 }).T)).sort((x, y) => y.score - x.score)
-  const [more, nm] = sample(3000)
+  const [few, nf, fewN] = sample(1000)
+  const short = tried.map((t) => judge(icp(few, nf, t.start, D.P, D.N, dgrid, [6 * v, 3 * v, 1.5 * v], { iters: 8, NP: fewN }).T)).sort((x, y) => y.score - x.score)
+  const [more, nm, moreN] = sample(3000)
   const picked = []
   for (const f of short) {
     if (picked.length >= 3) break
     if (picked.some((p) => apart(p.T, f.T, S.P, S.n) < 2 * v)) continue
     picked.push(f)
   }
-  const fined = picked.map((f) => judge(icp(more, nm, f.T, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10 }).T)).sort((x, y) => y.score - x.score || x.rms - y.rms)
+  const fined = picked.map((f) => judge(icp(more, nm, f.T, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10, NP: moreN }).T)).sort((x, y) => y.score - x.score || x.rms - y.rms)
   // Where the best contradicts the other (passes inside it), the best turned half round each of the scan's own axes
   // and fitted from there, its middle kept where the best put it, and laid on the other's middle: a part nearly the
   // same turned end for end, matched by its edges alone, found the right way round. The matched points seldom offer
@@ -907,7 +1010,7 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
       const laid = T.slice()
       for (let a = 0; a < 3; a++) laid[12 + a] += md[a] - at[a]
       for (const [T0, gates] of [[T, [3 * v, 1.5 * v, v]], [laid, [10 * v, 5 * v, 3 * v, 1.5 * v, v]]]) {
-        const T1 = icp(few, nf, T0, D.P, D.N, dgrid, gates, { iters: 8 }).T
+        const T1 = icp(few, nf, T0, D.P, D.N, dgrid, gates, { iters: 8, NP: fewN }).T
         const m = measure(S.P, S.n, T1, D.P, D.N, dgrid, 1.5 * v, step)
         quick.push({ T: T1, score: scoreOf(m.overlap, intrusion(src, T1, dst, 1.5 * v, 6 * v, step)) })
       }
@@ -918,7 +1021,7 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
       if (turned.some((t) => apart(t.start, q.T, S.P, S.n) < 2 * v)) continue
       turned.push({ start: q.T })
     }
-    for (let k = 0; k < turned.length; k++) turned[k] = judge(icp(more, nm, turned[k].start, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10 }).T)
+    for (let k = 0; k < turned.length; k++) turned[k] = judge(icp(more, nm, turned[k].start, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10, NP: moreN }).T)
   }
   const better = turned.filter((t) => t.score > fined[0].score + TURN_BETTER)
   const fine = [...fined, ...better].sort((x, y) => y.score - x.score || x.rms - y.rms)
@@ -1146,7 +1249,7 @@ export function fitAll(scans, { fixed = [], log = () => {}, seed = 1 } = {}) {
         const gate = which === 'vox' ? 2 * v : Math.max(4 * scans[i].dense.spacing, 0.5 * v)
         const u = joined(others, gate, which)
         const gates = which === 'vox' ? [2 * v, 1.5 * v, v] : [gate, gate / 2]
-        const f = icp(s.P, s.n, out[i].T, u.P, u.N, u.grid, gates, { iters: 10 })
+        const f = icp(s.P, s.n, out[i].T, u.P, u.N, u.grid, gates, { iters: 10, NP: s.N })
         out[i].T = f.T
       }
     }
@@ -1180,11 +1283,11 @@ export function fitAll(scans, { fixed = [], log = () => {}, seed = 1 } = {}) {
     const others = out.map((o, k) => ({ scan: scans[k], T: o.T, k })).filter((x) => out[x.k].placed)
     const vg = 2 * v
     const uv = joined(others, vg, 'vox')
-    T = icp(scans[i].vox.P, scans[i].vox.n, T, uv.P, uv.N, uv.grid, [2 * v, 1.5 * v, v], { iters: 10 }).T
+    T = icp(scans[i].vox.P, scans[i].vox.n, T, uv.P, uv.N, uv.grid, [2 * v, 1.5 * v, v], { iters: 10, NP: scans[i].vox.N }).T
     const gate = Math.max(4 * scans[i].dense.spacing, 0.5 * v)
     const ud = joined(others, gate)
     const d = scans[i].dense
-    T = icp(d.P, d.n, T, ud.P, ud.N, ud.grid, [gate, gate / 2], { iters: 10 }).T
+    T = icp(d.P, d.n, T, ud.P, ud.N, ud.grid, [gate, gate / 2], { iters: 10, NP: d.N }).T
     const mg = Math.max(3 * scans[i].dense.spacing, 0.3 * v)
     const um = joined(others, mg)
     const m = measure(d.P, d.n, T, um.P, um.N, um.grid, mg)
@@ -1201,7 +1304,7 @@ export function fitOnto(scan, T0, others, { start = null } = {}) {
   const gate = Math.max(4 * scan.dense.spacing, start ?? 0)
   const u = joined(others, gate)
   const d = scan.dense
-  return icp(d.P, d.n, T0, u.P, u.N, u.grid, [gate, gate / 2, gate / 4].filter((g) => g >= 2 * scan.dense.spacing), { iters: 15 })
+  return icp(d.P, d.n, T0, u.P, u.N, u.grid, [gate, gate / 2, gate / 4].filter((g) => g >= 2 * scan.dense.spacing), { iters: 15, NP: d.N })
 }
 
 // ---------------------------------------------------------------- marker dots

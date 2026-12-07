@@ -38,12 +38,15 @@ export function alignInput(jobDir, state) {
   return cloud
 }
 
-/** Each scan's points in the cloud (its place in the list: cloud.scan), at most max of each, evenly: [{ P, n }]. */
+/**
+ * Each scan's points in the cloud (its place in the list: cloud.scan), at most max of each, evenly: [{ P, n, N }], N
+ * their normals where the cloud has them (null otherwise).
+ */
 function byScan(cloud, scans, max = PER_SCAN) {
   const count = scans.map(() => 0)
   for (let i = 0; i < cloud.count; i++) count[cloud.scan ? cloud.scan[i] : 0]++
   const take = count.map((c) => Math.min(c, max))
-  const out = take.map((m) => ({ P: new Float32Array(m * 3), n: 0 }))
+  const out = take.map((m) => ({ P: new Float32Array(m * 3), n: 0, N: cloud.normals ? new Float32Array(m * 3) : null }))
   for (let i = 0; i < cloud.count; i++) {
     const k = cloud.scan ? cloud.scan[i] : 0
     const o = out[k]
@@ -51,6 +54,7 @@ function byScan(cloud, scans, max = PER_SCAN) {
     o.P[3 * o.n] = cloud.positions[3 * i]
     o.P[3 * o.n + 1] = cloud.positions[3 * i + 1]
     o.P[3 * o.n + 2] = cloud.positions[3 * i + 2]
+    if (o.N) for (let a = 0; a < 3; a++) o.N[3 * o.n + a] = cloud.normals[3 * i + a]
     o.n++
   }
   return out
@@ -78,7 +82,7 @@ export function alignAuto(jobDir, state, { which = null, log = () => {}, seed = 
   for (const u of used) if (pts[u.idx].n > pts[big.idx].n) big = u
   const v = voxelFor(pts[big.idx].P, pts[big.idx].n, used.length <= 4 ? 8000 : 5000)
   log(`Aligning ${used.length} scans by their shape, on points ${v.toFixed(2)} mm apart`)
-  const prepared = used.map(({ idx }) => prepareScan(pts[idx].P, pts[idx].n, v))
+  const prepared = used.map(({ idx }) => prepareScan(pts[idx].P, pts[idx].n, v, { N: pts[idx].N }))
   const fixed = used.map((u, i) => (u.s.locked ? i : -1)).filter((i) => i >= 0)
   const fits = fitAll(prepared, { fixed, log, seed })
   const out = used.map(({ s }, i) => {
@@ -114,8 +118,8 @@ export function alignPairs(jobDir, state, { move, pairs, fine = true }) {
     const others = state.scans.map((x, i) => i).filter((i) => i !== idx && pts[i].n >= 50 && state.scans[i].visible !== false)
     if (pts[idx].n >= 50 && others.length) {
       const v = voxelFor(pts[idx].P, pts[idx].n, 4000)
-      const me = prepareScan(pts[idx].P, pts[idx].n, v)
-      const them = others.map((i) => ({ scan: prepareScan(pts[i].P, pts[i].n, v), T: [...IDENTITY] }))
+      const me = prepareScan(pts[idx].P, pts[idx].n, v, { N: pts[idx].N })
+      const them = others.map((i) => ({ scan: prepareScan(pts[i].P, pts[i].n, v, { N: pts[i].N }), T: [...IDENTITY] }))
       const f = fitOnto(me, delta, them, { start: Math.max(2 * p.rms, 3 * me.dense.spacing) })
       // The same measure for the pairs' pose: the fine fit kept where it lays more of the scan on the others.
       const u = them.map((t) => t.scan.dense)
@@ -129,8 +133,8 @@ export function alignPairs(jobDir, state, { move, pairs, fine = true }) {
       }
       const gate = 3 * me.dense.spacing
       const grid = new Grid(all, all.length / 3, Math.max(gate, 1e-4))
-      const before = measure(me.dense.P, me.dense.n, delta, all, N, grid, gate)
-      const after = measure(me.dense.P, me.dense.n, f.T, all, N, grid, gate)
+      const before = measure(me.dense.P, me.dense.n, delta, all, N, grid, gate, 1, me.dense.N)
+      const after = measure(me.dense.P, me.dense.n, f.T, all, N, grid, gate, 1, me.dense.N)
       const used = after.overlap >= before.overlap * 0.98 && after.on >= 20
       if (used) delta = f.T
       fineOut = { overlap: r4((used ? after : before).overlap), rms: r4((used ? after : before).rms), used }
@@ -156,8 +160,8 @@ export function alignFine(jobDir, state, { move, onto, start = 5 }) {
     const others = targets.filter((i) => i !== idx)
     if (!s || pts[idx].n < 50 || !others.length) return { k, pose: s?.pose ?? null, overlap: null, rms: null, used: false }
     const v = voxelFor(pts[idx].P, pts[idx].n, 4000)
-    const me = prepareScan(pts[idx].P, pts[idx].n, v)
-    const them = others.map((i) => ({ scan: prepareScan(pts[i].P, pts[i].n, v), T: [...IDENTITY] }))
+    const me = prepareScan(pts[idx].P, pts[idx].n, v, { N: pts[idx].N })
+    const them = others.map((i) => ({ scan: prepareScan(pts[i].P, pts[i].n, v, { N: pts[i].N }), T: [...IDENTITY] }))
     // From start mm apart, then again from close: the first pass gathers the scan in, the second lays it down.
     const f0 = fitOnto(me, [...IDENTITY], them, { start: Math.max(start, 3 * me.dense.spacing) })
     const f = fitOnto(me, f0.T, them, { start: 3 * me.dense.spacing })
@@ -172,8 +176,10 @@ export function alignFine(jobDir, state, { move, onto, start = 5 }) {
     }
     const gate = 3 * me.dense.spacing
     const grid = new Grid(all, all.length / 3, Math.max(gate, 1e-4))
-    const before = measure(me.dense.P, me.dense.n, [...IDENTITY], all, N, grid, gate)
-    const after = measure(me.dense.P, me.dense.n, f.T, all, N, grid, gate)
+    // Counted on points facing its way only (K70): a sheet seen from both sides, its two faces laid near each other,
+    // is not read as lying on the other.
+    const before = measure(me.dense.P, me.dense.n, [...IDENTITY], all, N, grid, gate, 1, me.dense.N)
+    const after = measure(me.dense.P, me.dense.n, f.T, all, N, grid, gate, 1, me.dense.N)
     const used = after.overlap >= before.overlap * 0.98 && after.on >= 20
     const m = used ? after : before
     return { k, pose: pose6(used ? compose(f.T, s.pose) : s.pose), overlap: r4(m.overlap), rms: r4(m.rms), used }

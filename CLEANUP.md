@@ -117,7 +117,7 @@ what the review of 2 December found.
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
 | K68 Plane, line, point; and exact moves | built | a plate turned two ways squared to within 0.3 mm |
 | K69 Markers picked by hand | to do, P2 |  |
-| K70 Aligning that holds | to do, P1 | K57, K58, K51 |
+| K70 Aligning that holds | built 7 December: a point matched only with one facing its way, the scanner's own normals telling which way each faces | made up: the 1 mm sheet 19 right, 5 refused, none wrong (was 24 wrong); the thin L 24 right; the box 14 right, 2 refused. Real: Merge_01, a 2.1 mm sheet, refused by shape; but by markers, fitted close, still 1.0 mm off |
 | K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
 | K72 Even triangles | to do, P2 |  |
 | K73 Area, volume and the box | to do, P2 |  |
@@ -132,12 +132,11 @@ what the review of 2 December found.
 - **Not measured:** sizes on a real part of known size (K47).
 - **Slow:** stray points on 20 million points, about 4 minutes; past a
   million points the grid no longer fits the processor's cache (K51).
-- **Alignment:** a 1 mm sheet seen from both sides placed 1 mm off, its two
-  faces laid as one (K57); a fit offered for a thin part is often far off
-  (K57); the cup, nearly round, has its samples disagree under one seed of
-  four and is offered rather than placed (K58); a box-like part 300 mm
-  long, seen from two sides, refused as ambiguous at five of eight scales,
-  its best fit far off (K51).
+- **Alignment:** Merge_01, a sheet 2.1 mm thick scanned from each side,
+  placed by its markers and fitted closely, stands 1.0 mm from Revo's merge
+  in the one click (K70; by shape alone it is refused); a fit offered for a
+  thin part is often far off (K57, K70); the cup, nearly round, is offered
+  rather than placed under three seeds of four (K58, K70).
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
@@ -987,6 +986,13 @@ is built yet.
   piece of work: the 1 mm sheet seen from both sides (K57), the nearly
   round cup (K58), the 300 mm box seen from two sides (K51). Each placed
   right or refused, never placed wrongly.
+  **Built (7 December)** ([measured](docs/cleanup-measurements.md#k70)).
+  Every fit by shape now matches a point only with one facing its way, so
+  a thin wall's two faces are not laid as one; which way each faces is
+  taken from the scanner's own normals where the scan has them. A bench of
+  the hard cases, `bench/alignhard.mjs`. Left open: Merge_01, a real sheet
+  2.1 mm thick scanned from each side, placed by its markers and fitted
+  close, stands 1.0 mm from Revo's merge.
 - **K71 · The makers' meshing choices · Both · S · P1.** By the names their
   users know: closed, half-closed (small holes shut, large ones left) and
   open; a limit on triangles; small holes filled under a perimeter; spikes

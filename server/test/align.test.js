@@ -96,12 +96,29 @@ test('by shape: a thin L turned over, its wall laid on the other and its plate p
   else assert.ok(['conflict', 'ambiguous'].includes(out[1].why), out[1].why)
 })
 
-test('by shape: a fit refused for a doubt is still offered, made fine, for the person to judge; never placed', () => {
-  // The thin plate turned over (seed 2): its best fit passes through the other, so it is not placed, but the fit is
-  // there to be looked at. Too little in common offers nothing.
-  const thin = union(box([0, 0, 0], [70, 30, 2.5]), box([0, 0, 0], [6, 30, 15]))
+test('by shape: a plate 1 mm thick seen from both sides, its two faces not laid as one (CLEANUP.md K70)', () => {
+  // Its faces lie closer than the fit's gate: each point was matched with the nearest of the other's, the far face's
+  // as soon as the near one's, and the scan was placed 1.0 mm off on every seed. Now matched only with a point facing
+  // its way.
+  const sheet = union(box([0, 0, 0], [70, 30, 1]), box([0, 0, 0], [6, 30, 15]))
+  const corners = [[0, 0, 0], [70, 30, 1], [70, 0, 0], [0, 30, 15]]
   const truth = poseOf([166, 22, 60], [10, -12, 40])
-  const { pieces } = rawPieces(thin, { spacing: 0.6, seed: 2, pose: truth })
+  const { pieces } = rawPieces(sheet, { spacing: 0.6, seed: 1, pose: truth })
+  const sh = pieces.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  assert.ok(out[1].placed, out[1].why)
+  const miss = Math.max(...corners.map((p) => Math.hypot(...applyTo(compose(out[1].T, truth), ...p).map((x, a) => x - p[a]))))
+  assert.ok(miss < 0.15, `placed ${miss.toFixed(2)} mm off`)
+})
+
+test('by shape: a fit refused for a doubt is still offered, made fine, for the person to judge; never placed', () => {
+  // A plate 1 mm thick turned over (seed 3): another fit nearly as good (its plate pointing the other way), so it is
+  // not placed, but the fit is there to be looked at. Too little in common offers nothing. (The 2.5 mm plate's seed 2
+  // was doubted so before K70; its faces now told apart, it is placed right.)
+  const thin = union(box([0, 0, 0], [70, 30, 1]), box([0, 0, 0], [6, 30, 15]))
+  const truth = poseOf([166, 22, 60], [10, -12, 40])
+  const { pieces } = rawPieces(thin, { spacing: 0.6, seed: 3, pose: truth })
   const sh = pieces.map(shuffledOf)
   const v = voxelFor(sh[0].positions, sh[0].count, 6000)
   const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })

@@ -946,6 +946,84 @@ it in English. It costs 1–3 s a scan on the bench.
   kept is tested with a box deleted over a quarter of the plate: "delete
   off" tried, kept.
 
+<a id="k70"></a>
+
+## K70 · Aligning that holds
+
+**Built (7 December).** Placed right or refused, never placed wrongly: the
+1 mm sheet seen from both sides (K57), the nearly round cup (K58), the 300
+mm box (K51).
+
+**What went wrong.** The fit matched each point with the nearest of the
+other scan's. A sheet's two faces lie closer than the fit's gate (1.5
+spacings of the points it thins the scans to), so as soon as the scans were
+near, the top face was matched with the underside's and the scan was laid
+1.0 mm off, the two faces as one.
+
+**What was done:**
+
+1. Every fit by shape (the rough fit's close fits, the fits over all the
+   scans, the fine fit and the fit offered) matches a point only with one
+   facing its way (its normal and the other's at under 90°).
+2. Which way each faces: the scanner's own normals, where the scan has
+   them and they agree among neighbours. The app's own guess (from the
+   point furthest out, spread over neighbours) joins a thin shell's two
+   faces round its rim: on three Revo scans 47 %, 63 % and 64 % of the
+   normals faced in. Revo's own disagree between points within two
+   spacings 0.0 to 0.4 % of the time; a scan whose normals disagree more
+   than a tenth of the time, or has none, keeps the app's guess.
+3. The close fit after markers (K76) and after three points counts a scan
+   as lying on the others on points facing its way only.
+
+**The bench** (`bench/alignhard.mjs`, made-up scenes, their true poses
+known; placed right: every corner within 0.1 mm and a spacing). Three poses
+and eight seeds each:
+
+| Scene | Before | After |
+|---|---|---|
+| The L, plate 1 mm, top and underside | 12 of 12 tried placed 1.0 mm off | 19 right (0.06–0.11 mm), 5 refused (ambiguous), none wrong |
+| The L, plate 2.5 mm, turned over (K57) | at the tests' pose 8 of 8 refused; at two others 1 of 8 placed, 0.03 mm | 24 right (0.02–0.05 mm) |
+| The box, 300 × 200 × 100 mm and seven other scales, two poses | 14 right, 2 refused | the same, within 0.012 mm |
+
+The match by facing alone, without it in the rough fit's close fits, left
+the 2.5 mm L 0 right, 11 refused and 1 wrong. The box's far corner reads up
+to 0.37 mm off at the first pose at the larger scales (a 0.05° turn on a
+part 600 mm long), the same before. K51's own box views (10 million points
+a scan) were not kept; at its scales this box is refused at two of
+sixteen.
+
+**Revo's merges** (`bench/revo.mjs align`, seeds 1, 1001, 2001 and 3001;
+o: offered, not placed; the second scan's distance from Revo's merge):
+
+| Merge | K58 | K70 |
+|---|---|---|
+| Merge_05 | 0.032 each | 0.030 each |
+| Merge_02, plate | o 0.005 each | 0.005; 0.005; 0.005; o 0.005 |
+| Merge_04, cap | o 0.28; o 0.66; o 1.23; o 0.28 | o 0.105 each |
+| Merge_03, cup, scan 2 | 0.13; 0.10; 0.10; o 0.12 | o 0.092; 0.092; o 0.126; o 0.197 |
+| Merge_01 | 0.61 each | o 5.4; o 0.18; o 7.1; o 0.17 |
+
+The bench now fits each scan onto Revo's merge by facing too, with Revo's
+normals: plain, it fitted a scan on whichever face of a thin wall was
+nearer. Merge_01 is such a wall: 85 % of the points of Revo's merge have
+the other face 1.8 to 2.4 mm behind them, and each of its two scans sees
+one face only (1.3 % and 2.0 % have another). Its old 0.61 mm placement
+was the two faces drawn together (96 % of its matched points faced against
+each other); by shape it is now refused, its offered fit often far off.
+
+**The one click** (`bench/revo.mjs oneclick`, K76): Merge_05 0.007 and
+0.030 mm, Merge_02 0.005 and 0.089, Merge_04 one scan left out, as before.
+The cup: one scan placed, two left out (one more than before). Merge_01:
+placed by its markers 2.48 mm off Revo's merge, fitted closely to 1.03 mm
+(an extra pass from 1 mm: 0.94), with 69 % of it on the merge, so it is
+placed. Which of Revo's merge and the app's fit is right was not settled
+on the data; it is left open.
+
+- Tests: `test/align.test.js`, "a plate 1 mm thick seen from both sides"
+  (placed within 0.15 mm; was 1.0 mm off). The test of a refused fit offered
+  now uses the 1 mm plate (seed 3): the 2.5 mm plate's seed 2, doubted
+  before, is placed right.
+
 <a id="k78"></a>
 
 ## K78 · The one click from the frames

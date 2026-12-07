@@ -195,6 +195,8 @@ async function alignBench(o) {
   const { readCloud } = await import('../src/cloud/store.js')
   const { Grid } = await import('../src/cloud/grid.js')
   const sub = (c, max = 300000) => [c.positions.subarray(0, 3 * Math.min(c.count, max)), Math.min(c.count, max)]
+  // The scan's own normals, as far as sub takes its points (K70: which way each faces).
+  const ownN = (c, max = 300000) => ({ N: c.normals ? c.normals.subarray(0, 3 * Math.min(c.count, max)) : null })
   // How far apart two poses put a scan's points: mean and largest, on an even pick.
   const apart = (S, A, B) => {
     let mx = 0
@@ -258,13 +260,13 @@ async function alignBench(o) {
           res = { error: e.message, scans: [] }
         }
       }
-      const S = scans.map((s) => readCloud(clean.scanFile(dir, s.k), { only: ['positions'] }))
+      const S = scans.map((s) => readCloud(clean.scanFile(dir, s.k), { only: ['positions', 'normals'] }))
       const seconds = +((Date.now() - t0) / 1000).toFixed(1)
       // Revo Scan's merged cloud, in the first source's frame: each scan put there by the app's poses, then fitted.
       const [ms] = clean.importScans(path.join(dir, 'merge'), [path.join(REVO, md, 'pointclouds/pc_merge.ply')])
-      const M = readCloud(clean.scanFile(path.join(dir, 'merge'), 0), { only: ['positions'] })
+      const M = readCloud(clean.scanFile(path.join(dir, 'merge'), 0), { only: ['positions', 'normals'] })
       const sp = Math.max(ms.spacing, ...scans.map((s) => s.spacing))
-      const pm = R.prepareScan(...sub(M, 600000), 2 * sp, { dense: 300000 })
+      const pm = R.prepareScan(...sub(M, 600000), 2 * sp, { dense: 300000, ...ownN(M, 600000) })
       const grid = new Grid(pm.dense.P, pm.dense.n, 4 * sp)
       const p0 = res.scans.find((x) => x.k === 0)
       const pose0 = p0 && (p0.placed ? p0.pose : p0.doubt?.pose)
@@ -274,9 +276,11 @@ async function alignBench(o) {
         const pose = s.placed ? s.pose : s.doubt?.pose
         if (!pose || !pose0) return out
         const rel = R.compose(R.invert(pose0), pose)
-        const ps = R.prepareScan(...sub(S[s.k]), 2 * sp, { dense: 60000 })
+        const ps = R.prepareScan(...sub(S[s.k]), 2 * sp, { dense: 60000, ...ownN(S[s.k]) })
         const before = R.measure(ps.dense.P, ps.dense.n, rel, pm.dense.P, pm.dense.N, grid, 2 * sp)
-        const f = R.icp(ps.dense.P, ps.dense.n, rel, pm.dense.P, pm.dense.N, grid, [8 * sp, 4 * sp, 2 * sp, sp], { iters: 20 })
+        // Each point matched with one facing its way: a thin wall's two faces both in the merge, the scan is not fitted
+        // onto the wrong one (K70).
+        const f = R.icp(ps.dense.P, ps.dense.n, rel, pm.dense.P, pm.dense.N, grid, [8 * sp, 4 * sp, 2 * sp, sp], { iters: 20, NP: ps.dense.N })
         const after = R.measure(ps.dense.P, ps.dense.n, f.T, pm.dense.P, pm.dense.N, grid, 2 * sp)
         out.onMerge = { before: +before.overlap.toFixed(3), after: +after.overlap.toFixed(3), rms: +after.rms.toFixed(3), moved: apart(S[s.k], rel, f.T) }
         return out

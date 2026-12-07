@@ -78,7 +78,11 @@ export function chooseUnits(file, chosen) {
   // Read into metres by their readers (las.js turns feet to metres; E57 is metres by its standard).
   if (/^\.(las|laz)$/i.test(path.extname(file))) return { units: 'm', from: 'a LAS file is in metres, or feet its coordinate system names (turned to metres)' }
   if (path.extname(file).toLowerCase() === '.e57') return { units: 'm', from: 'an E57 file is in metres' }
+  // An FBX says its unit (its UnitScaleFactor), and is read into mm by its reader (cloud/meshread.js).
+  if (path.extname(file).toLowerCase() === '.fbx') return { units: 'mm', from: 'the FBX file states its unit' }
   if (UNITS.includes(chosen)) return { units: chosen, from: 'as chosen' }
+  // glTF is in metres by its standard; one written in other units is opened as chosen, above (CLEANUP.md K61).
+  if (/^.(gltf|glb)$/i.test(path.extname(file))) return { units: 'm', from: 'a glTF file is in metres' }
   const said = unitsFromHeader(file)
   if (said) return { units: said, from: "the file's header" }
   return { units: 'mm', from: 'assumed: the file does not say (Revo Scan writes millimetres)' }

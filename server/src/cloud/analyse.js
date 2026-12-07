@@ -5,11 +5,13 @@
 // base was found — with the steps Simple's one click adds from it. All on the
 // result as the list leaves it.
 
+import fs from 'node:fs'
+import path from 'node:path'
 import { pick, readCloud } from './store.js'
 import { readState, resultFile } from './clean.js'
 import { scorePieces } from './clusters.js'
 import { dotsFromFiles, findDots, findDotsOffBase } from './dots.js'
-import { markersPlaced } from './markerfile.js'
+import { markersPlaced, planesPlaced } from './markerfile.js'
 import { overlapMask } from './filters.js'
 import { gridFor, localFits, spacingOf } from './grid.js'
 import { selectionMask } from './select.js'
@@ -52,12 +54,19 @@ export function analysePieces(jobDir, { first = 600000, box = null } = {}) {
 
 /**
  * The marker dots the result holds (dots.js findDots), with those the scans' marker files list (K52) where no markers
- * step takes them already: { dots, spacing }.
+ * step takes them already: { dots, spacing }. With listed (the cutting plane through three markers, K66): the marker
+ * files' markers alone, even where a markers step took them out, and the search only where the files give none (it
+ * takes minutes on a large scan; the files under a second).
  */
-export function analyseDots(jobDir, { sizes, find } = {}) {
+export function analyseDots(jobDir, { sizes, find, listed: filesFirst = false } = {}) {
   const cloud = readCloud(resultFile(jobDir))
-  const found = findDotsOffBase(cloud, { ...(sizes ? { sizes } : {}), ...(find ? { find } : {}) })
   const state = readState(jobDir)
+  if (filesFirst) {
+    const sp = spacingOf(cloud.positions, cloud.count)
+    const only = dotsFromFiles(cloud, markersPlaced(jobDir, state.scans), sp)
+    if (only.length) return { dots: only, spacing: sp }
+  }
+  const found = findDotsOffBase(cloud, { ...(sizes ? { sizes } : {}), ...(find ? { find } : {}) })
   if (state.steps.some((s) => s.enabled && s.op === 'markers' && s.params?.files !== false)) return found
   const listed = dotsFromFiles(cloud, markersPlaced(jobDir, state.scans), found.spacing)
   if (!listed.length) return found
@@ -66,14 +75,35 @@ export function analyseDots(jobDir, { sizes, find } = {}) {
 }
 
 /**
+ * The cutting planes the scans' marker files hold (a P3's, K61), placed with each scan's pose: { planes: [{ k, name,
+ * point, normal }] }, for "From its P3 file" beside the cutting plane through three markers (K66). Reads the small files
+ * only, never the cloud.
+ */
+export function analysePlanes(jobDir) {
+  return { planes: planesPlaced(jobDir, readState(jobDir).scans) }
+}
+
+/**
+ * What the scan was made with, where it was taken through a scanner add-on (the job's capture, capture/capture.js,
+ * CAPTURE.md Y13): its point distance and its marker stickers' size. null otherwise.
+ */
+function captureOf(jobDir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(jobDir, 'job.json'), 'utf8')).capture ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Scatter (mm) past which a scan is said to be too noisy to fix: the design spec's ±0.1 mm. */
+export const TOO_NOISY = 0.1
+
+/**
  * The scan check, on an even sample of the result (its first 400,000 points): { points, spacing, noise (mm, the
  * median scatter off a local plane), doubled (share of points in doubled layers), base (found or not), pieces,
  * colours, raw (a raw scan's signs: doubled layers, uneven spacing), words: [what it says], steps: [{ op, params }] —
  * the steps one click adds }.
  */
-/** Scatter (mm) past which a scan is said to be too noisy to fix: the design spec's ±0.1 mm. */
-export const TOO_NOISY = 0.1
-
 export function checkCloud(jobDir) {
   const whole = readCloud(resultFile(jobDir))
   const c = prefix(whole, 400000)
@@ -100,24 +130,39 @@ export function checkCloud(jobDir) {
     onPart[i] = 1
     partCount++
   }
+  // The stickers' size the scanner program's marker list records, where there is one: looked for at that size alone.
+  const capture = captureOf(jobDir)
+  const sizes = capture?.markerMm ? { sizes: [capture.markerMm] } : {}
   const partCloud = partCount > 100 ? pick(c, { mask: onPart }) : c
-  const dots = partCount > 100 ? findDots(partCloud).dots : findDots(c, { ctx }).dots
+  const dots = partCount > 100 ? findDots(partCloud, sizes).dots : findDots(c, { ctx, ...sizes }).dots
   // The markers the scans' own files list on the part (K52): Revo Scan leaves a flat disc where each was, nothing to
   // find. Those on the mat go with it.
   const listed = dotsFromFiles(partCloud, markersPlaced(jobDir, readState(jobDir).scans), spacing).filter((l) => !dots.some((d) => Math.hypot(l.centre[0] - d.centre[0], l.centre[1] - d.centre[1], l.centre[2] - d.centre[2]) < 0.6 * Math.max(l.d, d.d)))
   const raw = doubled > 0.01 || uneven > 1.2
   const words = []
   const steps = []
+  // The point distance its program fused it at, said where the points read otherwise (thinned or filled since).
+  const stated = capture?.spacing
+  if (stated && (spacing > 1.5 * stated || spacing < stated / 1.5)) words.push(`fused by ${capture.software || 'its scanner program'} at ${stated} mm, its points now about ${+spacing.toPrecision(2)} mm apart`)
   if (pieces.base) {
     words.push('a base the part stood on')
     steps.push({ op: 'base', params: {} })
+  } else if (pieces.tableApart) {
+    // The table, a piece apart from the part (clusters.js tableApart, K75): taken by its plane, with what lies past it.
+    const { point, normal, tolerance } = pieces.tableApart
+    words.push('the table under the part, apart from it')
+    steps.push({ op: 'base', params: { plane: { point, normal }, tolerance } })
   }
   // Marker blocks (clusters.js markerPieces) go whatever their size, by a point on each; the part, smaller than a
   // chain of them perhaps, is kept by a point on it.
   const markers = pieces.pieces.filter((p) => p.kind === 'marker')
   const blocks = markers.filter((p) => !p.mat)
   const mat = markers.length - blocks.length
-  const loose = pieces.pieces.filter((p) => p.kind !== 'part' && p.kind !== 'marker').length
+  const loose = pieces.pieces.filter((p) => p.kind !== 'part' && p.kind !== 'marker' && p.kind !== 'base').length
+  // Large pieces standing apart (K75: on 3aed2317 a piece 22 % of the part's size, on e529f51d the table 66 mm under
+  // a part on a stand the scan did not see, 61 %): neither against the part nor on a base. Isolation takes pieces
+  // under 15 % of the part's size; these are named for it to take whatever their size.
+  const away = pieces.pieces.filter((p) => p.kind === 'unknown')
   if (blocks.length) words.push(`${blocks.length} marker block${blocks.length === 1 ? '' : 's'} round the part`)
   if (mat) words.push(mat === 1 ? 'the marker mat round the part' : `the marker mat round the part, in ${mat} pieces`)
   // How near the blocks come to the base, mm: they stand on it, so the base is real even where the part stands off it
@@ -137,8 +182,9 @@ export function checkCloud(jobDir) {
   }
   if (loose) words.push(`${loose} piece${loose === 1 ? '' : 's'} apart from the part`)
   if (markers.length || loose) {
-    const at = pointsOf(c, pieces.labels, [0, ...markers.map((p) => p.k)])
-    steps.push({ op: 'isolate', params: { rate: 15, ...(markers.length ? { keep: [at.get(0)], remove: markers.slice(0, 50).map((p) => at.get(p.k)) } : {}) } })
+    const named = [...markers, ...away].slice(0, 50)
+    const at = pointsOf(c, pieces.labels, [0, ...named.map((p) => p.k)])
+    steps.push({ op: 'isolate', params: { rate: 15, ...(named.length ? { keep: [at.get(0)], remove: named.map((p) => at.get(p.k)) } : {}) } })
   }
   if (doubled > 0.002) {
     words.push(`${(doubled * 100).toFixed(1)} % of it seen twice, a little apart`)
@@ -160,6 +206,8 @@ export function checkCloud(jobDir) {
     points: whole.count,
     sampled: c.count,
     spacing: +spacing.toFixed(4),
+    stated: stated ?? null,
+    markerMm: capture?.markerMm ?? null,
     noise: +noise.toFixed(4),
     uneven: +uneven.toFixed(2),
     doubled: +doubled.toFixed(4),

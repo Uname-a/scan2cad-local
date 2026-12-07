@@ -9,6 +9,10 @@ and the order; each item now says what was built, and its figures are in
 
 **As it stands (2 December):** see [Where it stands](#where-it-stands).
 
+**First priority since 6 December:** this work, widened to any maker's
+scanning program. What that adds is [phase 7](#phase-7--any-scanners-captures-6-december)
+(K61 to K78); the order is in `CAPTURE.md` under "The order now".
+
 ## The short version
 
 - **A new purpose, "Clean the scan"**, beside print, CAD, check and sheet. Drop
@@ -33,7 +37,9 @@ and the order; each item now says what was built, and its figures are in
   the cloud to tell the part from a clamp or a hand, and can be asked in words.
 - **Parity:** every post-processing tool of Revo Scan 6.4.5 that works on a
   cloud or a mesh is matched (table below). What needs the scanner's own
-  frames or photos is not: fusion of raw frames, texture mapping, splats.
+  frames or photos was left out: fusion of raw frames, texture mapping,
+  splats. Since 6 December the first two are in (`CAPTURE.md`, K63), and
+  parity is with Creality Scan and Shining's programs too (phase 7).
 
 ## Where it stands
 
@@ -102,23 +108,42 @@ what the review of 2 December found.
 | K58 Alignment steady whatever the sample | built | two or three samples, the fit they agree on |
 | K59 A part moved on its mat, said | built | the cap turned over: 5 % on the other, said |
 | K60 A grid only near the surface | built | Quick at 1.5 spacings: the cap 99.0 % within ±0.1 mm (96.2) |
+| K61 Every format in | built 7 December: GLTF, GLB, FBX, a textured OBJ and PLY's colour, text and CSV of any kind, P3 and text marker lists | Blender's OBJ, GLB, glTF and FBX read with colour and normals; P3 and Creality's layouts are guesses, waiting for your samples |
+| K62 Every format out | built 7 December: GLTF, FBX, LAS, the markers as P3 and MKF | FBX, glTF and GLB opened in Blender at the right size, upright, coloured; the P3 a guess |
+| K63 Texture | built 7 December: a textured scan's picture on the mesh written (OBJ, PLY, glTF, GLB, FBX), kept where a triangle is the scan's own, laid on again where not; brightness and contrast; and one made from a Revo Scan project's colour pictures, each placed by its markers' dots | Blender's textured cube, every format read back the same colours, glTF and FBX with the picture inside; made up, 180,000 triangles laid on again in 27 s; a 30-frame Revo project, 9 of 10 pictures placed 2.2 to 5.3 px from their markers |
+| K64 The item selected whole | built; its wrong cuts fixed 7 December | Revo: the part whole on 38 of 46; a table strip or flare cut on 4; no face of the part cut |
+| K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
+| K66 The cutting plane from three markers | built 7 December: through three markers clicked or ticked in a list, a step changed afterwards; the plane read from a P3 file waits for K61 | Revo's tx22, 123 markers from its file in 0.6 s: through markers 1, 2, 4, 92,867 points cut; changed to 1, 2, 3 and flipped; undone. 2, 4, 6 refused, the third 2.5 mm off their line |
+| K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
+| K68 Plane, line, point; and exact moves | built | a plate turned two ways squared to within 0.3 mm |
+| K69 Markers picked by hand | built 7 December: three or more clicked on each scan, in any order, matched by their distances, then every marker the two share | a mat in rows, refused by itself, placed within 0.05 mm; Revo's Merge_05, refused by itself, placed on its 16 shared markers |
+| K70 Aligning that holds | built 7 December: a point matched only with one facing its way, the scanner's own normals telling which way each faces | made up: the 1 mm sheet 19 right, 5 refused, none wrong (was 24 wrong); the thin L 24 right; the box 14 right, 2 refused. Real: Merge_01, a 2.1 mm sheet, refused by shape, and in the one click its close fit after markers, not settled, refused too |
+| K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
+| K72 Even triangles | built 7 December: Even triangles in the mesh's Engineer row, the mesh as made made again of triangles of one size, smaller where it turns, before the engine opens it | the made-up plate 64,674 → 94,876 triangles, 0.087 mm off at most, its volume the same to 1 mm³; thin triangles 2.35 % → 0.71 % |
+| K73 Area, volume and the box | built 7 December: the box of the points and of a selection, the mesh's area, volume (closed only) and box, in the page and the report | a 10 mm cube exactly; a closed block within 6 %; the volume the same as Banana Scan's to 0.1 mm³ |
+| K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
+| K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; bench 8 of 11 | its measure not met: the 3 that fail were not said (a clamp joined to the part) |
+| K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before |
+| K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; through the service, two clouds cleaned with Measuring and copied to the results folder; meshing not run (no engine in the worktree) |
+| K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
 
 **Open problems,** in one place:
 
 - **Not measured:** sizes on a real part of known size (K47).
 - **Slow:** stray points on 20 million points, about 4 minutes; past a
   million points the grid no longer fits the processor's cache (K51).
-- **Alignment:** a 1 mm sheet seen from both sides placed 1 mm off, its two
-  faces laid as one (K57); a fit offered for a thin part is often far off
-  (K57); the cup, nearly round, has its samples disagree under one seed of
-  four and is offered rather than placed (K58); a box-like part 300 mm
-  long, seen from two sides, refused as ambiguous at five of eight scales,
-  its best fit far off (K51).
+- **Alignment:** Merge_01, a sheet 2.1 mm thick scanned from each side, is
+  left out in the one click and refused by shape (K70): which of its markers
+  and Revo's merge is right is not known, the shape does not settle it; a fit
+  offered for a thin part is often far off (K57, K70); the cup, nearly round, is offered
+  rather than placed under three seeds of four (K58, K70).
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
   marks in "Model this part", and the mesh coloured by its distance from
-  the cloud (K48, K53); a Revopoint global-marker PLY (K27, never seen).
+  the cloud (K48, K53); a Revopoint global-marker PLY (K27, never seen); a
+  texture made from a project's colour pictures, the texture in the view
+  and in the 3MF (K63).
 - **Before shipping:** what the audit left open (K49: C1, C2, F5, F6); the version,
   the installer and its release, yours to set going (K56).
 - **Yours to decide:** decision 7 (K47).
@@ -857,6 +882,410 @@ In three groups: what is wrong now, what is missing, what could be better.
   read the winding number at every second brick's corners and left a seam
   open on 63920be9 (62 edges); read at every brick's, none.
 
+### Phase 7 · Any scanner's captures (6 December)
+
+Your word of 6 December put this work first: cleaning, aligning and
+meshing what any maker's scanning program saved (Revo Scan, Creality Scan,
+Shining's EXStar and the like), every format, every tool those programs
+have, and a strong one-press conversion; with the lasso to clear stray
+points and an item picked by a click so that all but it can be deleted.
+The order, the formats table and the tools table are in `CAPTURE.md` under
+"The order now"; the makers' projects are its Y115 to Y119. None of these
+is built yet.
+
+*Everything in and out.*
+
+- **K61 · Every format in · Both · M · P1.** Read as well: GLTF and GLB
+  meshes, FBX (Revo Scan writes both), clouds as plain text or CSV with any
+  separator and a header line, Shining's P3 marker file (with the cutting
+  plane it can hold) and Creality's marker file, each used as Revo Scan's
+  `.mkf` is (K27, K52). A textured OBJ or PLY keeps its picture to the
+  view. Shown by one file of every format, from each program that writes
+  it, read without a fault, its colour and normals kept.
+  **Built (7 December).** What is read now:
+  - GLTF and GLB: every mesh in the scene, moved by its nodes, its normals,
+    its colour (COLOR_0, else its picture). Metres, by the standard, unless
+    you chose units. Y up turned to Z up, as Blender does. A compressed one
+    (Draco, meshopt) is refused in words.
+  - FBX, binary and text: its unit from the file, into mm; its models'
+    moves; its normal and colour layers; its picture, packed in or beside it.
+  - OBJ: its vertex colour, its normals, and its MTL's picture.
+  - PLY: a picture named in its header, by its vertices' UVs or its faces'.
+  - A picture's colour goes on each vertex, the mean of its corners'. So a
+    textured scan shows its colour in the view. The picture itself is not
+    kept through the steps (K63). PNG and JPEG are read; a progressive JPEG
+    is refused in words.
+  - Text and CSV: tab, semicolon, bar, comma or spaces; decimal commas;
+    quotes; a header line naming the columns in any order.
+  - Marker lists, used as an .mkf is (K27, K52): Shining's .p3, and a .txt,
+    .asc or .csv with "marker" in its name (Shining's
+    `*_markers_project.asc`, Creality's). A P3's plane is kept in the data
+    only; cutting by it is K66's.
+  - In the part's run, GLTF, GLB and FBX are written as a PLY for the
+    engine, which does not open them.
+
+  Shown: Blender 5.0's own OBJ, GLB, glTF and FBX exports (a cube with
+  vertex colour, and one with a picture) read whole, with their normals
+  and colour, at the right size; a text FBX as Autodesk describes it; a
+  PLY with a picture both ways; five kinds of CSV and text; a real Revo
+  scan and its .mkf as before (`server/test/formatsin.test.js`).
+
+  **Guesses, waiting for your samples.** No Creality or Shining file
+  exists here. The P3's layout is not published: Shining's manuals say only
+  "marker position" and that it "can also contain the cutting plane". It is
+  read as text, a marker a line (x y z, a number before and a normal after
+  where there are), a line with "plane" in it the plane; a binary one only
+  if it has the .mkf's layout. Creality Scan exports "global marker points
+  files" (its 4.1.1.10 notes), of a kind not stated: a text file with
+  "marker" in its name is read the same way. Revo Scan's FBX and GLB were
+  not seen: their units and axes are a guess (FBX by its own unit; glTF in
+  metres, Y up).
+- **K62 · Every format out · Both · M · P2.** GLTF beside GLB, FBX, LAS,
+  and the markers as P3 and as Revo Scan's own file, so a cleaned scan goes
+  back into the maker's program or on to another.
+  **Built (7 December).** In "Files to write":
+  - GLTF: one file, its data inside it. GLB and GLTF now carry each
+    vertex's normal, and stand Y up as glTF does.
+  - FBX: binary 7.4, in mm, Z up, a normal and a colour a vertex.
+  - LAS 1.2: metres, to the micrometre; with colour where there is some.
+  - Markers, a row of their own: P3 and MKF. The markers a markers step
+    took off, else those found and listed; each with its marker file's
+    normal, or the surface's under it. A scan with none writes none, and
+    says so.
+
+  Shown: each read back by the app's own readers; the FBX, GLTF and GLB
+  opened in Blender 5.0 at the right size, upright, with their colour
+  (`server/test/formatsout.test.js`). The P3 is written as text, the way
+  it is read here: whether Shining's programs take it is not known until a
+  sample is checked. The MKF keeps only what is known of Revo Scan's
+  records (centre and normal); the rest is left zero, and Revo Scan
+  reading it back is not yet tried.
+- **K63 · Texture · Both · L · P2.** Left out on 1 December; all three
+  programs have it. In three parts, each useful alone: a textured mesh
+  keeps its picture through the steps that move no triangle, and has it
+  laid on again after those that do; a texture made here from the colour
+  pictures a project keeps (Revo Scan's projects scanned in colour hold
+  them); brightness and contrast. Point colour stays as it
+  is (K2, K53).
+  **Built (7 December): the first and third parts.** The cleanup still
+  works on points; the texture is put back when the mesh is written
+  (`server/src/cloud/texture.js`, in a worker). The scans that came
+  textured are read again a triangle at a time with their UVs (OBJ by its
+  MTL, PLY by its TextureFile, glTF and GLB, FBX by its material's
+  texture, embedded or beside it: `readMesh(file, { uv: true })` and
+  `plyTexture` in `meshread.js`), placed as the cleanup places them, their
+  pictures put side by side in one (8192 a side at most). Each triangle of
+  the mesh written whose three corners are a scan triangle's very numbers
+  (the mesh as scanned, K24, where no step moved it) keeps that triangle's
+  UVs; any other (made again, smoothed, filled) gets a square of its own
+  in a new part of the picture, under the scans', each pixel the colour of
+  the scan's surface nearest it (at most 16 million pixels, 3 to 32 a
+  side a triangle). Brightness and contrast (−100 to 100) are set on the
+  picture last; the points' colours are not touched. Written: OBJ with an
+  MTL and the PNG beside it, PLY naming the PNG with each vertex's s t,
+  glTF and GLB with the picture inside (no COLOR_0 then, which a viewer
+  would multiply by), FBX with the picture inside its Video and named; the
+  3MF the engine writes has none. A vertex on a seam of the picture is
+  split, its normal shared. In the page: "Texture from the scans'
+  pictures" (on), Brightness and Contrast under "Files to write", and the
+  mesh's line says how many triangles kept their own and how many were
+  laid on again. Tried on Blender's textured cube (`test/texture.test.js`):
+  each format reads to the same UVs a triangle; the mesh as scanned keeps
+  all 12; moved 0.001 mm, all 12 laid on again with the same colours; made
+  again finer (768 triangles) and written in all five formats, each read
+  back with the same colours, glTF and FBX with the PNG taken away. Made
+  up, a 180,000-triangle surface laid on again in 27 s (125 s before the
+  scan's triangles near each were pruned to those that can be nearest).
+  Not yet: no textured scan from a scanner has been through it (none in
+  `testdata`, and Revo Scan's textured export is among the files asked
+  for); the view shows the mesh in its flat colour, not textured. For the
+  second part, looked at on 7 December (`docs/capture-frames-file.md`, "The
+  colour pictures"): each frame keeps a 1600 × 1200 JPEG, and how it falls
+  on the frame's points is known from the project's own camera files,
+  checked against the colours the frames store (5.6 to 7.4 of 255 apart).
+  The picture and the stored colours differ in order: it was first taken
+  that the stored ones were blue-first, but Revo Scan's own textured
+  export and preview of the larger project show the part amber where the
+  pictures, as they decode, show it blue. So the pictures are the ones
+  kept blue-first, and the stored colours are red, green, blue as kept.
+  **Built (7 December): the second part.** A scan taken from a Revo Scan
+  project (as it is, or fused again here) records beside its job where it
+  came from (`capture-source.json`: the project's folder, the scan, the
+  frames file's size and time, the frames the fusion left out or placed
+  again). When the mesh is written and no scan came textured, that
+  project's frames are read again, if it stands as it was
+  (`server/src/capture/frametexture.js`, in the worker). The colour camera
+  is slower than the depth: a picture repeats over two or three frames
+  and was taken a frame or two after the first it is kept with. By its
+  own frame's pose the markers' white dots lie 10 to 14 px from where the
+  markers fall in it; by the next frame's, 2 to 4. So each picture is
+  tried with its frame's pose and the next three and placed by the one
+  that puts its dots nearest their markers (the next frame's where no
+  marker is in view); a picture none places within 6 px is left out. Each
+  triangle then takes its colours from the picture that sees it most
+  squarely, where that frame's depth shows it is not hidden; one no
+  picture sees stays grey. Its square in the picture is filled as the
+  baked ones are, each pixel from the picture. On the 30-frame project, a
+  surface of 77,108 triangles made from four frames' depth: 9 of the 10
+  pictures placed (dots 2.2 to 5.3 px from their markers), 71,702
+  triangles coloured and 5,406 left grey, in 7.8 s through the worker. The
+  dots come out whole, where the colours Revo Scan stores for each point
+  show them as dark crescents (taken from the picture by the frame's own
+  pose). The mesh's line says "textured from 9 colour pictures". Tried
+  in `test/frametexture.test.js` on a made-up project: a picture placed by
+  the frame whose pose puts its dots on its markers, one none places left
+  out; a mesh moved by the cleanup coloured within 3 of 255 of the picture
+  as the frame after places it, a triangle behind the plane left grey; a
+  project changed since the take gives none. On the larger colour project
+  (123 frames, 190 MB), Revo Scan's own mesh of it (688,651 triangles,
+  where the frames place it) textured from its pictures: 40 of 41
+  placed, dots 2.0 to 3.0 px from their markers, 685,814 triangles
+  coloured and 2,837 left grey, in 21.5 s; against Revo Scan's own texture
+  of that mesh, triangle by triangle, 4 of 255 apart at the median, 7.3 on
+  average, 14.3 at the 90th percentile (its ridges a little sharper in
+  Revo's). That export's PLY and its 4096 × 4096 JPEG read with their UVs
+  (`plyTexture`), a first textured scan from a scanner. Not yet: a real
+  cleanup's mesh through the page; Revo Scan 5's projects and other
+  makers' pictures.
+
+*Every tool, by hand.*
+
+- **K64 · The item selected whole · Both · M · P1.** One click on the item
+  selects all of it; "Keep this, delete the rest" is the next press, with
+  the count of what goes and an undo. Today a click takes a piece (K9), and
+  an item that touches the table or a clamp is one piece with it (K7, K8).
+  So: the base is found and cut under the click first; where the item
+  still hangs together with something, the selection stops at the crease
+  where they meet (the surface's turn and the points' spacing); and where
+  that fails, the picture model dropped as K37 is tried again on that scan.
+  Measured as K8 is: the share of the item kept and of the rest taken, on
+  the bench's scans with a fixture in them.
+  **Built (6 December).** The selection `item` (`server/src/cloud/item.js`,
+  in `select.js` and the AI cleanup's selections) and the tool "Item" (I)
+  in Simple, beside Piece; "Keep only" and "Invert" shown in Simple, "Keep
+  only" saying how many it keeps and how many go. The piece under the
+  click (the base out first, as K9's), in cells 2.5 spacings wide; the
+  cells with few neighbours (threads) left out; the rest split along a band
+  of cells that fold inward by over 30°; then a segment is peeled off while
+  it meets the rest only at that fold, is smaller than the rest, and ends
+  in more open edge facing its own way than the fold it shares (a strip of
+  table, a sheet of flare; a flange's rim turns away, so a flange stays);
+  the one hanging off most first. The rim given back two cells deep. The
+  "stands on the base" rule was tried and dropped: a part's own foot beyond
+  a fold stands there. Clouds without normals: fitted to the cells. On made
+  clouds a box keeps 100 % and its table strip 2–4 %; a plate with a boss,
+  an L bracket and a box on a flange stay whole. On the 46 Revo clouds
+  (300,000 points each, the click at the part piece's middle): the part
+  whole on 39 (at most 1.6 % left, threads at the edges); a table strip or
+  flare cut on d7802840, cfd87994, adf9b15e and d1b247ea (29–48 % of the
+  piece; the same on the full clouds of a million points, 1.5 s); wrong on
+  3aed2317 (a partly seen bore, 6.5 %) and 87d7cd26 (a strip of its side,
+  5.5 %), where a shift-click puts the piece back; three too tangled to
+  judge (500c2269, 9c1bf285, b33f7c38). Not done: K37's picture model (not
+  needed so far), and the hairy fringes along 28772269's and 59c08636's
+  edges, which stay with the item (the strays' work, K51, not the click's).
+  **Its wrong cuts fixed (7 December)** ([measured](docs/cleanup-measurements.md#k64)).
+  A segment whose normals turn 240° or more round one axis (a bore's wall,
+  a boss's, a body's) is never cut, however ragged its unseen end: a strip
+  or a sheet of flare turns 195° at most. 3aed2317 now loses 0.4 % (was
+  6.5 %); d1b247ea keeps its body (28.8 % went, now 5.1 %: a flat ragged
+  band of table meeting it at one cell of fold); and a click on a speck the
+  rest does not hold to takes the piece (e5e35d26: 20 points of a disc of
+  180,000 were all it took). 87d7cd26 no longer cut its side before this
+  change (0 %). The four strips and flare go as before.
+- **K65 · The selection tools in Simple, and along a line · Both · S ·
+  P1.** Lasso, rectangle, delete, keep only, invert and undo offered in
+  Simple as "Tidy by hand", on any scan and after the one click; today they
+  are Engineer's. A selection along a drawn line added (Creality, Shining).
+  The lasso kept quick on a cloud of 20 million points.
+  **Built (6 December).** Simple's tools under "Tidy by hand": Turn,
+  Rectangle, Lasso, Line, Piece, Item, then Delete, Keep only, Invert and
+  Clear (Undo and Redo were there already). The tool "Line" (K): a line
+  dragged across the view, and everything on its smaller side (of the
+  points shown) selected, front and back; Invert takes the other side. It
+  is sent as a polygon on screen running far past the view, so it is a
+  selection like the others. A polygon's inside is now looked up in a grid
+  of 512 × 512 over its box, the exact test only near its edges: on 5
+  million points a 200-corner lasso through everything went from 9.2 s to
+  0.6 s with the same points (so about 2.4 s at 20 million), seen-only 0.3
+  to 0.2 s, a line 0.14 s. Polygon and Brush stay Engineer's.
+- **K66 · The cutting plane from three markers · Engineer · S · P2.** Beside
+  fitted and three points; and read from a P3 file where it holds one.
+  **Built (7 December).** The cutting plane's bar has
+  "Through three markers". It lists the scan's markers and rings them in
+  the view. A click near a ring, or a tick in the list, picks one; with
+  three, the plane goes through them, its arrow to the side more of the
+  scan is on. Flip turns it; Delete what it hides is one step. The step
+  keeps its three markers (a plane selection with `through` and `flip`),
+  so a click on its words sets the plane again: pick other markers, flip
+  it or move it, then Change the step. Two markers under 2 mm apart, or the
+  third under 5 mm (or 5 % of the longest side) off the line through the
+  other two, are refused in words; the third is let go. Moved by hand, the
+  plane is no longer through the markers and is kept as a point and a
+  normal. The markers come from the scan's marker file where it has one
+  (0.6 s for Revo's 123 on tx22, where the search for dots took 2 min
+  19 s); else from the search. Tried in the window on Revo's tx22 (548,000
+  points): picked from the list and by a click on a ring, refused in a
+  line, cut, changed, undone.
+  **The P3 half, built 7 December after K61 was merged.** Shining's P3
+  file can hold the cutting plane. `planesPlaced` (`markerfile.js`) reads
+  each scan's P3 plane and places it with the scan's pose, as
+  `markersPlaced` does the markers. The analysis `planes` gives them,
+  reading the small files only, never the cloud. Where a scan has one, the
+  plane's bar shows "From its P3 file". A click sets the plane there, its
+  arrow along the file's normal; Flip turns it. With several files, each
+  click takes the next. The step is the same plane step as one set by
+  hand. A frame's P3 (a global marker file with no scan of its name) is
+  left out: no scan's pose says where it stands. Shown by a test: a P3
+  plane offered as it stands, moved and turned with its scan's pose, none
+  from an `.mkf`. P3's layout is still K61's guess, and the button was not
+  seen in the window: this session cannot add a launch entry.
+- **K67 · A bench of each maker's scans · Both · M · P1.** As K46 for Revo
+  Scan's: real projects and exports from Creality Scan and Shining's
+  programs, kept out of the repository, each with a hand-cleaned copy to
+  measure against. It needs your files; until they come, the open sample
+  scans the makers publish stand in.
+- **K68 · Plane, line, point; and exact moves · Engineer · S · P1.**
+  Shining's "3-2-1": a plane picked sets one axis, a line the second, a
+  point the origin. K28 has a flat made the base, the origin picked and
+  moves typed as numbers; this adds the line, and the three picks in
+  Shining's order.
+  **Built (6 December).** Set the axes takes a line between the flat and
+  the origin: a side face (X where it meets the flat, the part on +Y) or two
+  points along an edge with Shift; Enter leaves it out.
+  [Figures](docs/cleanup-measurements.md#k68).
+- **K69 · Markers picked by hand · Engineer · S · P2.** Three or more
+  markers clicked in each scan, where the automatic match (K27) is refused
+  or wrong (Creality, Shining).
+  **Built (7 December)** ([measured](docs/cleanup-measurements.md#k69)).
+  Side by side, "By the markers picked": three or more markers clicked on
+  each scan, in any order and not as many on each. Each click lands on its
+  scan's marker within 3 mm (from its marker file, else a dot found), the
+  picks are matched by the distances among them, and the scan is placed on
+  every marker of the two that then lies within 1 mm of another; "Fit
+  closely after" as for pairs. A click snaps to a marker its marker file
+  lists, where Revo Scan cut the dot out of its points. Not tried on
+  Creality or Shining files (K67 waits on them).
+- **K70 · Aligning that holds · Both · M · P1.** The open problems, as one
+  piece of work: the 1 mm sheet seen from both sides (K57), the nearly
+  round cup (K58), the 300 mm box seen from two sides (K51). Each placed
+  right or refused, never placed wrongly.
+  **Built (7 December)** ([measured](docs/cleanup-measurements.md#k70)).
+  Every fit by shape now matches a point only with one facing its way, so
+  a thin wall's two faces are not laid as one; which way each faces is
+  taken from the scanner's own normals where the scan has them. A bench of
+  the hard cases, `bench/alignhard.mjs`. In the one click, a close fit
+  after markers is tried again from six starts 0.5 mm off; where it does not
+  land within 0.1 mm (or a spacing) each time, the scan is left out, its
+  markers' place offered: Merge_01, a real sheet 2.1 mm thick scanned from
+  each side, slid 7 mm from where its markers put it and was placed 1.0 mm
+  from Revo's merge; it is left out now.
+- **K71 · The makers' meshing choices · Both · S · P1.** By the names their
+  users know: closed, half-closed (small holes shut, large ones left) and
+  open; a limit on triangles; small holes filled under a perimeter; spikes
+  removed; a filter level. Each maps onto what K15, K16, K19 and K20 do,
+  but half-closed and spikes, which are new.
+  **Built (6 December).** Made: closed, half-closed (the open mesh, holes
+  round under a perimeter shut, 30 mm unless given) or open, shown in Simple
+  too; Remove spikes; Most triangles. Detail stays the filter level. Making
+  the mesh from the page had not started a run since K49 C3; it does again.
+  [Figures](docs/cleanup-measurements.md#k71).
+- **K72 · Even triangles · Engineer · M · P2.** Shining's "Mesh
+  Optimization": triangles of one size, smaller where the surface turns.
+  **Built (7 December)** ([measured](docs/cleanup-measurements.md#k72)).
+  Even triangles, in the mesh's Engineer row and kept in a preset: the
+  mesh as made is made again (`server/src/cloud/remesh.js`, Botsch and
+  Kobbelt's isotropic remeshing) at the triangle size given, else its own
+  average edge, smaller where it turns, each new vertex on the mesh as
+  made; creases, rims and corners keep their place. Where the old surface
+  still lies more than 0.08 mm from the new, the triangles there are made
+  smaller and two rounds more played. It runs in a worker before the
+  engine opens the mesh, so holes, repair and the mesh's steps follow; the
+  size given is then not reduced to again. The note and the report say
+  the size and how far the mesh as made lies from it.
+- **K73 · Area, volume and the box · Both · S · P2.** In the cleanup's
+  report and the measure tool; volume only of a closed mesh.
+  **Built (7 December)** ([measured](docs/cleanup-measurements.md#k73)).
+  Beside the count of points, the box they span (X × Y × Z, mm); with a
+  selection, the box of all it selects, over every point, not the view's
+  sample. The mesh's note says its area, its volume where it is closed, and
+  its box, read from the STL written; the report says the same, and that
+  an open mesh has no volume. The cleanup page has no measure tool of its
+  own (the 3D view's measures a built part): the sizes are in its status
+  line instead.
+
+*Auto, strong.*
+
+- **K74 · Auto measured on every maker's scans · Both · M · P1.** The one
+  click (K23) run over K46's and K67's benches with no question asked.
+  Pass marks, proposed: the item kept whole (99.5 % of what the
+  hand-cleaned copy keeps), 98 % of what is not the item gone, the mesh
+  within ±0.1 mm of the cloud over 95 % of it. Run again at every change
+  to a step, as the reference bench is for modelling.
+  *Bench built 6 December* (`server/bench/auto.mjs`,
+  docs/cleanup-measurements.md#k74): the stray-point step no longer takes
+  a scan's open edge. The item is kept on every scan; what should go
+  stays where it is a large piece apart or a table no base was found on
+  (K75). The mesh's side is `bench/revo.mjs`'s (K46).
+- **K75 · Auto that checks itself and tries again · Both · M · P1.** After
+  each step the scan check (K14) is read: part of the item lost, a hole
+  grown, pieces left apart, a mesh off its cloud. A step that failed is
+  tried another way (another base, a gentler setting, the AI's piece) and
+  the better result kept. What it was still unsure of is said on the
+  result, in words and on the part. The measure: every scan auto got wrong
+  on the bench is one it said it was unsure of.
+  *First part, 6 December* (docs/cleanup-measurements.md#k75): a table
+  apart from the part where no base was found is no longer taken for the
+  part; large pieces standing apart go whatever their size; the stray
+  step keeps creases and thinner patches. The bench went from 4 to 8 of
+  11; on the 36 other Revo projects nothing of a part went.
+  *Second part, 6 December* (`cloud/selfcheck.js`): after the steps the
+  result is read against the scans; under 99 % of the part kept, the
+  steps that took it are tried gentler and the better kept; what it is
+  unsure of is said on the page (an amber ball at each place), in the
+  report and the log. Not met: the bench's three failures were not said;
+  a clamp joined to the part needs the AI's look or a rule of its own.
+- **K76 · Pieces of one part, with no question · Both · S · P1.** Built
+  6 December ([measured](docs/cleanup-measurements.md#k76): the job's
+  scans, not yet scans found apart). Scans
+  that belong together are found by themselves (one project, shared
+  markers, shapes that fit) and aligned and merged inside the one click;
+  offered, not placed, where the fit is in doubt (K59).
+- **K77 · A watched folder · Both · S · P2.** Built 7 December. Any file
+  that lands in a folder you name is cleaned and meshed by a preset, as the
+  makers' projects are by Y41. Set in Settings › Inbox: switched on, the
+  folder, the cleanup preset, and a folder each result is copied to.
+  - **Not the inbox.** The inbox moves each scan to processed/, and that
+    move is how it knows a scan was taken. A watched folder is often
+    another program's export folder or a share, so its files are only read:
+    never moved, renamed or written beside. What was taken is remembered by
+    path, size and time in `watched-taken.json`, so a restart does not take
+    it again. The two share the inbox's pieces (`inbox.js`: the default
+    preset, an OBJ's textures) and its results copy. A watched folder that
+    is the inbox folder, in it or holding it, is refused.
+  - **What it takes.** Every cloud and mesh a cleanup reads, in the folder
+    itself, not the folders in it. Files of one base name go together (an
+    OBJ, its MTL and textures, a marker list). A .txt only when it holds
+    points. A file counts once it has held still for 4 seconds.
+  - **Once each.** A scan saved again under its name is a new scan, cleaned
+    again. Switched on with scans already there, the window asks: clean them
+    now, or only the scans saved from now on (kept past a restart too).
+  - **Where the result is.** A cleanup job in the app's list, and copied to
+    `<results>/<scan name>/` when a results folder is set.
+  - **Stays on its computer,** as the add-ons do: a settings file neither
+    carries it nor sets it. The tray keeps the app watching for it.
+  - Shown with made-up files in temporary folders (`test/watched.test.js`),
+    and through the service: a cloud there before it was switched on and one
+    copied in after, each cleaned with Measuring and copied to the results
+    folder, the folder left as it was. Meshing was not run: the worktree has
+    no engine, and a Standard cleanup failed there for that alone.
+- **K78 · From the frames, in the one click · Both · S · P1.** Built
+  6 December ([measured](docs/cleanup-measurements.md#k78)). Where a
+  project keeps its frames, the one click starts there: the frames checked
+  and mended (Y71), fused at the point distance the preset names (Y19), the
+  marker layout checked (Y66), then the cleanup. Each exists; this joins
+  them.
+
 ## Parity with Revo Scan 6.4.5
 
 Post-processing only. "Have" means in the app before this plan.
@@ -899,10 +1328,11 @@ files in.
 
 ## Not in this plan
 
-Fusion of a scanner's raw frames, texture mapping from the scanner's photos,
-Gaussian splats, reading `.revox` or other project files, FBX, running the
-scanner. Each needs data only the scanner's own program has, or a format
-nobody documents.
+Gaussian splats, and running the scanner. As written on 1 December this
+list also held the fusion of raw frames, texture, project files and FBX.
+Since then Revo Scan's projects and frames are read (`CAPTURE.md`, routes 1
+and 2), and on 6 December the rest came in: texture (K63), other makers'
+projects (`CAPTURE.md` Y115 to Y118) and FBX (K61, K62).
 
 ## How it is tested
 
@@ -931,6 +1361,12 @@ nobody documents.
 6. **Phase 6**, after the review: K41 first (a wrong figure in the report),
    then K46 (so what follows can be measured again), K42 to K44, K57, K49,
    K47 and K48, K56; the rest as they are wanted.
+
+7. **Phase 7** (6 December), first priority, in the seven steps of
+   `CAPTURE.md`'s "The order now": everything in (K61, with Y115 and
+   Y116); every tool by hand (K64, K65, K68, K71); auto, strong (K67, K74,
+   K75, K76, K78); aligning that holds (K70, K69); the rest (K62, K63, K66,
+   K72, K73, K77).
 
 Engine pull requests wanted along the way: tangent fill and bridges (K16), a
 list of mesh defects by kind (K20). K18's brush and K31 use what the engine

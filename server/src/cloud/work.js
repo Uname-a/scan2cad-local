@@ -6,16 +6,23 @@
 // handed over, not copied.
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { beforePoints, importScans, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { beforePoints, importScans, readState, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { markersPlaced } from './markerfile.js'
 import { readCloud } from './store.js'
-import { writeCloudAs } from './files.js'
-import { analyseDots, analysePieces, checkCloud } from './analyse.js'
-import { alignAuto, alignMarkers, alignPairs, scanGaps } from './align.js'
+import { MARKER_FORMATS, writeCloudAs, writeMarkersAs } from './files.js'
+import { cleanedMarkers } from './markersout.js'
+import { analyseDots, analysePieces, analysePlanes, checkCloud } from './analyse.js'
+import { alignAuto, alignFine, alignMarkers, alignPairs, alignPicked, scanGaps } from './align.js'
 import { lookItems, prepareForAi, renderForAi } from './aiclean.js'
 import { classifyHoles } from './holeclass.js'
 import { snapAt } from './snap.js'
 import { cleanForRun } from './beforerun.js'
 import { keptTriangles } from './kept.js'
+import { despikeStl } from './spikes.js'
+import { remeshStl } from './remesh.js'
+import { textureOfJob } from './texture.js'
+import { framesTextureOfJob } from '../capture/frametexture.js'
+import { selfCheck } from './selfcheck.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -25,8 +32,16 @@ const TASKS = {
     const r = beforePoints(jobDir, scans, max)
     return { result: r, transfer: buffersOf(r) }
   },
-  snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point) }),
+  snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point, { listed: markersPlaced(jobDir, readState(jobDir).scans).map((m) => m.centre) }) }),
   kept: ({ jobDir }) => ({ result: keptTriangles(jobDir) }),
+  despike: ({ from, to }) => ({ result: despikeStl(from, to) }),
+  remesh: ({ from, to, size }) => ({ result: remeshStl(from, to, { size }) }),
+  // The scans' texture onto the mesh written (CLEANUP.md K63): its UVs and its picture, or null where none has one;
+  // else one made from the colour pictures of the project the scan was taken from.
+  texture: async ({ jobDir, stl, brightness, contrast }, log) => {
+    const r = textureOfJob(jobDir, stl, { brightness, contrast, log }) ?? (await framesTextureOfJob(jobDir, stl, { brightness, contrast, log }))
+    return { result: r, transfer: r ? [r.uv.buffer, r.png.buffer] : [] }
+  },
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
   import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),
   replay: ({ jobDir, state, from, ply }, log) => ({ result: replay(jobDir, state, { log, from, ply }) }),
@@ -44,7 +59,12 @@ const TASKS = {
     return { result: r, transfer: [r.first.buffer] }
   },
   ply: ({ jobDir, file }) => ({ result: writeResultPly(jobDir, file) }),
+  // The cloud in another format; or its markers, as a P3 or an .mkf (CLEANUP.md K62): how many, none written for none.
   cloudAs: ({ jobDir, file, format }) => {
+    if (MARKER_FORMATS.includes(format)) {
+      const markers = cleanedMarkers(jobDir)
+      return { result: markers.length ? writeMarkersAs(file, markers, format) : 0 }
+    }
     writeCloudAs(file, readCloud(resultFile(jobDir)), format)
     return { result: true }
   },
@@ -52,11 +72,15 @@ const TASKS = {
     const r = analysePieces(jobDir, { first, box })
     return { result: r, transfer: [r.first.buffer] }
   },
-  dots: ({ jobDir, sizes, find }) => ({ result: analyseDots(jobDir, { sizes, find }) }),
+  dots: ({ jobDir, sizes, find, listed }) => ({ result: analyseDots(jobDir, { sizes, find, listed }) }),
+  planes: ({ jobDir }) => ({ result: analysePlanes(jobDir) }),
   check: ({ jobDir }) => ({ result: checkCloud(jobDir) }),
+  selfCheck: ({ jobDir, state }, log) => ({ result: selfCheck(jobDir, state, { log }) }),
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),
   alignPairs: ({ jobDir, state, move, pairs, fine }) => ({ result: alignPairs(jobDir, state, { move, pairs, fine }) }),
+  alignPicked: ({ jobDir, state, move, onto, from, to, fine }) => ({ result: alignPicked(jobDir, state, { move, onto, from, to, fine }) }),
   alignMarkers: ({ jobDir, state, sizes, which }, log) => ({ result: alignMarkers(jobDir, state, { sizes, which, log }) }),
+  alignFine: ({ jobDir, state, move, onto }) => ({ result: alignFine(jobDir, state, { move, onto }) }),
   aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),
   aiLook: ({ jobDir, state }) => ({ result: lookItems(jobDir, state) }),
@@ -94,10 +118,9 @@ export function apart(task, args, { log = () => {}, signal } = {}) {
 }
 
 if (!isMainThread && workerData?.cleanTask) {
-  try {
-    const { result, transfer } = TASKS[workerData.cleanTask](workerData.args, (line) => parentPort.postMessage({ log: line }))
-    parentPort.postMessage({ result }, [...new Set(transfer ?? [])])
-  } catch (err) {
-    parentPort.postMessage({ error: err.message, code: err.code })
-  }
+  // A task answers at once, or (reading a project's frames, K63) when its promise settles.
+  Promise.resolve()
+    .then(() => TASKS[workerData.cleanTask](workerData.args, (line) => parentPort.postMessage({ log: line })))
+    .then(({ result, transfer }) => parentPort.postMessage({ result }, [...new Set(transfer ?? [])]))
+    .catch((err) => parentPort.postMessage({ error: err.message, code: err.code }))
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, PASS_PCT } from '../src/inspect.js'
+import { referenceOf, datumsFor, offIdentity, inspectVerdict, boundsOf, bandsFor, scannerCheck, PASS_PCT } from '../src/inspect.js'
 import { renderReport } from '../src/report.js'
 
 test('a STEP beside a scan is the CAD part to check against; a STEP alone is the scan', () => {
@@ -60,6 +60,29 @@ test('pass or fail at the mark, the places over tolerance named', () => {
   assert.equal(inspectVerdict({ review: null, T: 0.1 }), null)
 })
 
+test("the scanner's error by its last check: a verdict it could turn either way cannot be told", () => {
+  // Its calibration: 0.02 mm off its balls, ±0.05 % of a length; over a 200 mm part, half of that is 100 mm.
+  const check = scannerCheck({ name: 'MetroY', date: '2026-11-23', uPct: 0.05, rmsMm: 0.02 }, 200)
+  assert.deepEqual([check.from, check.name, check.date], ['calibration', 'MetroY', '2026-11-23'])
+  assert.equal(check.errorMm, Math.ceil(Math.hypot(0.02, 0.05) * 1000) / 1000)
+  assert.equal(scannerCheck(null, 200), null)
+  assert.deepEqual(bandsFor(0.1, 0.054), [0.046, 0.154])
+  assert.deepEqual(bandsFor(0.05, 0.08), [0.13])
+  // Passing at T − e: a pass. Failing at T + e: a fail. Between: cannot be told.
+  const v = (low, high, within = 99.2) => inspectVerdict({ review: { withinT: within, places: [] }, T: 0.1, check, shares: { low, high } })
+  assert.equal(v(99.1, 99.9).pass, true)
+  assert.match(v(99.1, 99.9).words, /does not change it/)
+  assert.equal(v(80, 98.5, 95).pass, false)
+  const told = v(97, 99.8)
+  assert.deepEqual([told.pass, told.untold, told.lowPct, told.highPct], [null, true, 97, 99.8])
+  assert.match(told.words, /^Cannot be told: 99\.2 % of the scan within ±0\.1 mm/)
+  // An error past T: nothing passes for sure.
+  assert.equal(inspectVerdict({ review: { withinT: 99.9 }, T: 0.05, check: { errorMm: 0.08 }, shares: { high: 100 } }).untold, true)
+  // No check on record, or the shares not read: judged at T as before, and said.
+  assert.equal(inspectVerdict({ review: { withinT: 99.4 }, T: 0.1 }).untold, false)
+  assert.match(inspectVerdict({ review: { withinT: 99.4 }, T: 0.1, check }).words, /could not be read/)
+})
+
 test('the report of a check says pass or fail, the CAD part, and how the scan sat on it', () => {
   const md = renderReport({
     name: 'bracket',
@@ -74,6 +97,7 @@ test('the report of a check says pass or fail, the CAD part, and how the scan sa
   })
   assert.match(md, /# bracket — scan checked against its CAD part/)
   assert.match(md, /\*\*Verdict: fail\*\*/)
+  assert.match(md, /No check of the scanner is on record/)
   assert.match(md, /Against bracket\.step, the CAD part dropped with the scan: the scan best-fitted onto it \(RMS 0\.042 mm over 50211 points\)/)
 })
 

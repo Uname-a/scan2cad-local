@@ -450,6 +450,9 @@ export function keptCalibration(x) {
     rms: num(x.rms, 0, 10) ? x.rms : 0,
     offAxisDeg: num(x.offAxisDeg, 0, 90) ? x.offAxisDeg : null,
     readings,
+    // The scanner it belongs to (CAPTURE.md Y13): a key made from its brand and serial (capture/capture.js
+    // scannerKey), never the serial. A scan taken through a scanner add-on from that scanner is corrected by it.
+    scanner: typeof x.scanner === 'string' && /^[0-9a-f]{16}$/.test(x.scanner) ? x.scanner : null,
   }
 }
 
@@ -480,7 +483,7 @@ export function factorWords(c) {
 export function appliedCalibration(c, { calipers = false } = {}) {
   const axes = c.apply === 'axes'
   const u = axes ? Math.max(...c.axes.u) : c.uniform.u
-  return { id: c.id, name: c.name, date: c.created.slice(0, 10), apply: c.apply, factors: axes ? [...c.axes.factors] : [c.uniform.factor], words: factorWords(c), uPct: Number((100 * u).toFixed(3)), calipers: !axes && calipers }
+  return { id: c.id, name: c.name, date: c.created.slice(0, 10), apply: c.apply, factors: axes ? [...c.axes.factors] : [c.uniform.factor], words: factorWords(c), uPct: Number((100 * u).toFixed(3)), rmsMm: Number((c.rms ?? 0).toFixed(4)), calipers: !axes && calipers }
 }
 
 /** The report's preparation step for an applied calibration. */

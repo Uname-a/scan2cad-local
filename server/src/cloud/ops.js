@@ -189,7 +189,13 @@ export const OPS = {
         }
       }
       const out = new Float32Array(P.length)
-      for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) out[3 * i + a] = c[a] + (P[3 * i + a] - c[a]) * f[a]
+      // How far the furthest point went (CAPTURE.md Y89: every step that moves points says by how much).
+      let shifted = 0
+      for (let i = 0; i < n; i++) {
+        for (let a = 0; a < 3; a++) out[3 * i + a] = c[a] + (P[3 * i + a] - c[a]) * f[a]
+        const d = Math.hypot(out[3 * i] - P[3 * i], out[3 * i + 1] - P[3 * i + 1], out[3 * i + 2] - P[3 * i + 2])
+        if (d > shifted) shifted = d
+      }
       // Normals: unchanged by one factor; by factors an axis, turned as the surface is (by the inverse) and made unit again.
       let normals = cloud.normals
       if (normals && !(f[0] === f[1] && f[1] === f[2])) {
@@ -200,46 +206,108 @@ export const OPS = {
           for (let a = 0; a < 3; a++) normals[3 * i + a] = v[a] / l
         }
       }
-      return { cloud: { ...cloud, positions: out, normals }, did: { removed: 0, scaled: f.map(r3), about: c.map(r3) } }
+      return { cloud: { ...cloud, positions: out, normals }, did: { removed: 0, scaled: f.map(r3), about: c.map(r3), shifted: r3(shifted) } }
     },
   },
 
-  // K28: the part's axes: a flat of it made the base (XY, the part on +Z) and a point of it the origin.
+  // K28, K68: the part's axes the 3-2-1 way (Shining's order): a flat of it made the base (XY, the part on +Z),
+  // a line the X axis (where a side face meets the flat, or two points along an edge), a point of it the origin.
   place: {
     words: 'Set the axes',
     check(p) {
       if (!isPoint(p?.flat)) throw new Error('The axes: a point on the flat to lie on XY.')
-      return { flat: p.flat.map(Number), origin: isPoint(p?.origin) ? p.origin.map(Number) : null, reach: num(p?.reach, 0.5, 50, 4, 'Flat round it, mm'), note: noteOf(p) }
+      let line = null
+      if (p?.line != null) {
+        if (isPoint(p.line.flat)) line = { flat: p.line.flat.map(Number) }
+        else if (isPoint(p.line.from) && isPoint(p.line.to)) line = { from: p.line.from.map(Number), to: p.line.to.map(Number) }
+        else throw new Error('The line: a point on a side face (line.flat), or two points along an edge (line.from, line.to).')
+      }
+      return { flat: p.flat.map(Number), line, origin: isPoint(p?.origin) ? p.origin.map(Number) : null, reach: num(p?.reach, 0.5, 50, 4, 'Flat round it, mm'), note: noteOf(p) }
     },
     apply(cloud, p) {
       const P = cloud.positions
       const n = cloud.count
-      // The flat: a plane fitted to the points round the place given, the part's side (where most points lie) up.
-      const near = []
-      const r2 = p.reach * p.reach
-      for (let i = 0; i < n; i++) if ((P[3 * i] - p.flat[0]) ** 2 + (P[3 * i + 1] - p.flat[1]) ** 2 + (P[3 * i + 2] - p.flat[2]) ** 2 <= r2) near.push(i)
-      if (near.length < 6) throw new Error('Too few points round the place given for a flat: pick it on the face.')
-      const plane = fitPlane(P, near)
-      let nrm = plane.normal
-      let above = 0
-      for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 50000))) above += Math.sign((P[3 * i] - plane.point[0]) * nrm[0] + (P[3 * i + 1] - plane.point[1]) * nrm[1] + (P[3 * i + 2] - plane.point[2]) * nrm[2])
-      if (above < 0) nrm = nrm.map((x) => -x)
-      // The turn taking the flat's normal to +Z (Rodrigues), the least turn that does.
-      const [ax, ay, az] = nrm
-      const c = az
-      const R = c < -0.999999 ? [1, 0, 0, 0, -1, 0, 0, 0, -1] : (() => {
-        const k = 1 / (1 + c)
-        // v = n × z = (ay, -ax, 0)
-        const vx = ay
-        const vy = -ax
-        // R = I + [v]× + [v]×² / (1 + c): rows.
-        return [1 - k * vy * vy, k * vx * vy, vy, k * vx * vy, 1 - k * vx * vx, -vx, -vy, vx, c]
-      })()
-      const turn = (x, y, z) => [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z]
-      // The origin: the point given, else the flat's own (where it was picked), put on z = 0 there.
-      const o = turn(...(p.origin ?? p.flat))
+      const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+      const sub = (u, v) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]]
+      const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      const unit = (u) => {
+        const l = Math.hypot(...u)
+        return u.map((x) => x / l)
+      }
+      const every = Math.max(1, Math.floor(n / 50000))
+      // A plane fitted to the points round a place, fitted again without those far off it (another face near an
+      // edge), its normal turned to the part's side (where most points lie).
+      const flatAt = (at, what) => {
+        let near = []
+        const r2 = p.reach * p.reach
+        for (let i = 0; i < n; i++) if ((P[3 * i] - at[0]) ** 2 + (P[3 * i + 1] - at[1]) ** 2 + (P[3 * i + 2] - at[2]) ** 2 <= r2) near.push(i)
+        if (near.length < 6) throw new Error(`Too few points round the place given for ${what}: pick it on the face.`)
+        let plane = fitPlane(P, near)
+        const off = (i) => Math.abs((P[3 * i] - plane.point[0]) * plane.normal[0] + (P[3 * i + 1] - plane.point[1]) * plane.normal[1] + (P[3 * i + 2] - plane.point[2]) * plane.normal[2])
+        const rms = Math.sqrt(near.reduce((t, i) => t + off(i) ** 2, 0) / near.length)
+        const kept = near.filter((i) => off(i) <= 2.5 * rms)
+        if (kept.length >= 6 && kept.length < near.length) {
+          near = kept
+          plane = fitPlane(P, near)
+        }
+        let above = 0
+        for (let i = 0; i < n; i += every) above += Math.sign(dot(sub([P[3 * i], P[3 * i + 1], P[3 * i + 2]], plane.point), plane.normal))
+        return { point: plane.point, normal: above < 0 ? plane.normal.map((x) => -x) : plane.normal }
+      }
+      const plane = flatAt(p.flat, 'a flat')
+      const z = plane.normal
+      // The X axis and a point the line goes through, both in the scan as it is.
+      let x = null
+      let through = null
+      let between = null
+      if (p.line?.flat) {
+        // A side face: Y along its normal (the part's side), squared to Z; X = Y × Z; the line where the faces meet.
+        const side = flatAt(p.line.flat, 'the side face')
+        const ny = sub(side.normal, z.map((v) => v * dot(side.normal, z)))
+        if (Math.hypot(...ny) < Math.sin((20 * Math.PI) / 180)) throw new Error('The side face is nearly parallel to the flat: pick a face that meets it.')
+        const y = unit(ny)
+        x = cross(y, z)
+        between = +((Math.acos(Math.max(-1, Math.min(1, -dot(side.normal, z)))) * 180) / Math.PI).toFixed(2)
+        // The point of both planes nearest the side face's pick: along y from the pick's foot on the flat.
+        const foot = sub(p.line.flat, z.map((v) => v * dot(sub(p.line.flat, plane.point), z)))
+        const t = dot(sub(side.point, foot), side.normal) / dot(y, side.normal)
+        through = foot.map((v, a) => v + y[a] * t)
+      } else if (p.line) {
+        const d = sub(p.line.to, p.line.from)
+        const along = sub(d, z.map((v) => v * dot(d, z)))
+        if (Math.hypot(...along) < 1) throw new Error('The line’s two points are too close, seen from above the flat: pick them further apart along the edge.')
+        x = unit(along)
+        through = p.line.from
+      }
+      // The turn: rows are the new axes. Without a line, the least turn taking the flat's normal to +Z (Rodrigues).
+      let R
+      if (x) {
+        const y = cross(z, x)
+        R = [...x, ...y, ...z]
+      } else {
+        const [ax, ay, az] = z
+        const c = az
+        R = c < -0.999999 ? [1, 0, 0, 0, -1, 0, 0, 0, -1] : (() => {
+          const k = 1 / (1 + c)
+          // v = n × z = (ay, -ax, 0); R = I + [v]× + [v]×² / (1 + c): rows.
+          const vx = ay
+          const vy = -ax
+          return [1 - k * vy * vy, k * vx * vy, vy, k * vx * vy, 1 - k * vx * vx, -vx, -vy, vx, c]
+        })()
+      }
+      const turn = (px, py, pz) => [R[0] * px + R[1] * py + R[2] * pz, R[3] * px + R[4] * py + R[5] * pz, R[6] * px + R[7] * py + R[8] * pz]
+      // The origin: z from the flat; with a line, y from the line and x from the point given (the line's own
+      // point without one); without a line, x and y from the point given, else the flat's own.
       const base = turn(...plane.point)
-      const shift = [-o[0], -o[1], -base[2]]
+      let shift
+      if (through) {
+        const on = turn(...through)
+        const o = p.origin ? turn(...p.origin) : on
+        shift = [-o[0], -on[1], -base[2]]
+      } else {
+        const o = turn(...(p.origin ?? p.flat))
+        shift = [-o[0], -o[1], -base[2]]
+      }
       const out = new Float32Array(P.length)
       for (let i = 0; i < n; i++) {
         const q = turn(P[3 * i], P[3 * i + 1], P[3 * i + 2])
@@ -252,7 +320,14 @@ export const OPS = {
         normals = new Float32Array(normals.length)
         for (let i = 0; i < n; i++) normals.set(turn(cloud.normals[3 * i], cloud.normals[3 * i + 1], cloud.normals[3 * i + 2]), 3 * i)
       }
-      return { cloud: { ...cloud, positions: out, normals }, did: { removed: 0, normal: nrm.map((x) => +x.toFixed(5)), turned: +((Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI).toFixed(2), shift: shift.map(r3) } }
+      const turned = +((Math.acos(Math.max(-1, Math.min(1, (R[0] + R[4] + R[8] - 1) / 2))) * 180) / Math.PI).toFixed(2)
+      const did = { removed: 0, normal: z.map((v) => +v.toFixed(5)), turned, shift: shift.map(r3) }
+      if (x) {
+        did.x = x.map((v) => +v.toFixed(5))
+        did.line = p.line.flat ? 'face' : 'points'
+      }
+      if (between != null) did.between = between
+      return { cloud: { ...cloud, positions: out, normals }, did }
     },
   },
 

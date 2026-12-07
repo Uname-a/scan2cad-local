@@ -446,6 +446,13 @@ export function scorePieces(cloud, { gap = null, why = null } = {}) {
     marker.add(k)
     mats.add(k)
   }
+  // No base found, and the largest piece a sheet that another stands on: the table, apart from the part (K75).
+  const table = new Set()
+  const apart = base ? null : tableApart(cloud, comp, sp, marker)
+  if (apart) {
+    table.add(0)
+    partFirst(comp, apart.part, marker, mats, table)
+  }
   const boxes = piecesOf(cloud, comp)
   // How near each piece comes to the base: its lowest point's height over the plane.
   const lowest = boxes.map(() => Infinity)
@@ -463,8 +470,9 @@ export function scorePieces(cloud, { gap = null, why = null } = {}) {
   const part = boxes[0]
   const pieces = boxes.map((b, k) => {
     const round = (o) => ({ k, count: b.count, min: b.min.map((v) => +v.toFixed(3)), max: b.max.map((v) => +v.toFixed(3)), centre: b.centre.map((v) => +v.toFixed(3)), ...o })
-    if (k === 0) return round({ kind: 'part', sure: boxes.length === 1 ? 1 : Math.max(0.5, Math.min(1, 0.5 + (b.count - Math.max(0, ...boxes.slice(1).filter((_, j) => !marker.has(j + 1)).map((x) => x.count))) / b.count / 2)) })
+    if (k === 0) return round({ kind: 'part', sure: boxes.length === 1 ? 1 : Math.max(0.5, Math.min(1, 0.5 + (b.count - Math.max(0, ...boxes.slice(1).filter((_, j) => !marker.has(j + 1) && !table.has(j + 1)).map((x) => x.count))) / b.count / 2)) })
     if (marker.has(k)) return round({ kind: 'marker', sure: 0.8, ...(mats.has(k) ? { mat: true } : {}) })
+    if (table.has(k)) return round({ kind: 'base', sure: 0.7, apart: true })
     const share = b.count / part.count
     if (share < 0.01) return round({ kind: 'loose', sure: +Math.min(1, 1 - share * 50).toFixed(2) })
     // A large piece against the part (its box meets the part's) or standing on the base: a clamp, a stand.
@@ -473,7 +481,100 @@ export function scorePieces(cloud, { gap = null, why = null } = {}) {
     if (touches || stands) return round({ kind: 'fixture', sure: touches && stands ? 0.7 : 0.5 })
     return round({ kind: 'unknown', sure: 0.3 })
   })
-  return { base, pieces, labels: comp.labels, spacing: sp }
+  return { base, pieces, labels: comp.labels, spacing: sp, ...(apart ? { tableApart: apart.plane } : {}) }
+}
+
+/** A sheet: this share of its points at least on one plane. */
+const SHEET_ON_PLANE = 0.7
+/** The piece standing on it: this share of the sheet's size at least, this share of it on one side. */
+const ON_SHEET_LEAST = 0.05
+const ON_SHEET_SIDE = 0.95
+/** The pieces after the largest looked at for one standing on it. */
+const ON_SHEET_PIECES = 8
+/** Points of a piece judged at most: an even pick. */
+const SHEET_SAMPLE = 4000
+
+/**
+ * The table, a piece apart from the part (CLEANUP.md K74, K75): no base was found, because the scan saw something past
+ * the table as well (its far side, a wall), and the table, larger than the part, was taken for it. On f3759c9c: a
+ * table of 89,171 points, 90 % of them on one plane, the part (51,748) apart from it, 0.6 mm over it. The largest
+ * piece is a table when most of it lies on one plane and another piece, not a marker block, stands on one side of it,
+ * its foot within a few millimetres, the plane running out past it on all four sides. A part with a face that large
+ * is one piece with what stands on that face, so is not taken. Returns { part: the piece standing on it, plane } or
+ * null.
+ */
+function tableApart(cloud, comp, sp, marker) {
+  if (comp.sizes.length < 2 || marker.has(0)) return null
+  const P = cloud.positions
+  const look = Math.min(comp.sizes.length, ON_SHEET_PIECES + 1)
+  const step = comp.sizes.slice(0, look).map((c) => Math.max(1, Math.floor(c / SHEET_SAMPLE)))
+  const seen = new Int32Array(look)
+  const lists = Array.from({ length: look }, () => [])
+  for (let i = 0; i < cloud.count; i++) {
+    const k = comp.labels[i]
+    if (k < 0 || k >= look) continue
+    if (seen[k]++ % step[k] === 0) lists[k].push(i)
+  }
+  const sheet = lists[0]
+  if (sheet.length < 100) return null
+  const tol = Math.max(1.5 * sp, 0.15)
+  const rand = rng(11)
+  let best = null
+  for (let it = 0; it < 200; it++) {
+    const [a, b, c] = [0, 1, 2].map(() => sheet[Math.floor(rand() * sheet.length)])
+    const u = [P[3 * b] - P[3 * a], P[3 * b + 1] - P[3 * a + 1], P[3 * b + 2] - P[3 * a + 2]]
+    const v = [P[3 * c] - P[3 * a], P[3 * c + 1] - P[3 * a + 1], P[3 * c + 2] - P[3 * a + 2]]
+    const nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    const l = Math.hypot(...nrm)
+    if (l < 1e-9) continue
+    const n = nrm.map((x) => x / l)
+    const d0 = n[0] * P[3 * a] + n[1] * P[3 * a + 1] + n[2] * P[3 * a + 2]
+    let score = 0
+    for (const i of sheet) if (Math.abs(n[0] * P[3 * i] + n[1] * P[3 * i + 1] + n[2] * P[3 * i + 2] - d0) <= tol) score++
+    if (!best || score > best.score) best = { n, d0, score }
+  }
+  if (!best || best.score < SHEET_ON_PLANE * sheet.length) return null
+  const on = sheet.filter((i) => Math.abs(best.n[0] * P[3 * i] + best.n[1] * P[3 * i + 1] + best.n[2] * P[3 * i + 2] - best.d0) <= tol)
+  const f = fitPlane(P, on)
+  const n = f.normal
+  const d = n[0] * f.point[0] + n[1] * f.point[1] + n[2] * f.point[2]
+  const [u, v] = inPlane(n)
+  const box = (list) => {
+    const bx = [Infinity, -Infinity, Infinity, -Infinity]
+    for (const i of list) {
+      const x = P[3 * i] * u[0] + P[3 * i + 1] * u[1] + P[3 * i + 2] * u[2]
+      const y = P[3 * i] * v[0] + P[3 * i + 1] * v[1] + P[3 * i + 2] * v[2]
+      bx[0] = Math.min(bx[0], x)
+      bx[1] = Math.max(bx[1], x)
+      bx[2] = Math.min(bx[2], y)
+      bx[3] = Math.max(bx[3], y)
+    }
+    return bx
+  }
+  const foot = box(on)
+  const margin = Math.max(2, 0.03 * Math.max(foot[1] - foot[0], foot[3] - foot[2]))
+  const near = Math.max(5, 10 * sp)
+  for (let k = 1; k < look; k++) {
+    if (marker.has(k) || comp.sizes[k] < ON_SHEET_LEAST * comp.sizes[0] || lists[k].length < 50) continue
+    let up = 0
+    let low = Infinity
+    let high = -Infinity
+    for (const i of lists[k]) {
+      const t = n[0] * P[3 * i] + n[1] * P[3 * i + 1] + n[2] * P[3 * i + 2] - d
+      if (t > 0) up++
+      low = Math.min(low, t)
+      high = Math.max(high, t)
+    }
+    const side = up >= lists[k].length - up ? 1 : -1
+    if (Math.max(up, lists[k].length - up) < ON_SHEET_SIDE * lists[k].length) continue
+    // Its foot within reach of the plane, on its side.
+    if ((side > 0 ? Math.max(0, low) : Math.max(0, -high)) > near) continue
+    const b = box(lists[k])
+    if (!(b[0] - foot[0] >= margin && foot[1] - b[1] >= margin && b[2] - foot[2] >= margin && foot[3] - b[3] >= margin)) continue
+    // The band taken: the width it was found in. The part stands apart from it, so none of its foot lies within.
+    return { part: k, plane: { point: f.point.map((x) => +x.toFixed(3)), normal: n.map((x) => +(x * side).toFixed(4)), tolerance: +tol.toFixed(3) } }
+  }
+  return null
 }
 
 // ---------------------------------------------------------------- marker blocks

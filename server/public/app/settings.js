@@ -5,7 +5,7 @@ import { $, api, desktop, detail, esc, setState, state } from './core.js'
 import { fillSettings as fillChoices, settingsPatch } from '../choices.js'
 import { FRONTIER, frontierFirst, frontierOf } from '../frontier.js'
 import { num, usd } from '../format.js'
-import { LANGUAGES, pickLanguage, t, tn } from '../i18n.js'
+import { LANGUAGES, mark, pickLanguage, t, tn } from '../i18n.js'
 import { MOUSE_STYLES, styleName } from '../navstyles.js'
 import { loadPrinters } from '../printers.js'
 import { ask, fail, notify } from '../ui.js'
@@ -15,6 +15,7 @@ import { loadLocal, localData, renderLocal } from './localmodels.js'
 import { cleanupRules, fillCleanup, loadStorage } from './storage.js'
 import { trackChanges } from './tree.js'
 import { fillUpdates, loadUpdates } from './updates.js'
+import { loadScans } from './scanners.js'
 import { applyMouseStyle, mouseStyle, showMouseStyle } from './view.js'
 
 // Settings › AI model, "Add to Claude Desktop" (server mcpb.js): in the desktop app the extension is made and opened in
@@ -50,8 +51,8 @@ function keyState(k, p) {
   }
   if (k?.storage === 'locked') {
     return k.hasKey
-      ? t("a saved key this computer's secure store cannot open (saved by another user or computer); using …{last4} from the environment meanwhile: paste it again", { last4: k.last4 })
-      : t("a saved key this computer's secure store cannot open (saved by another user or computer): paste it again")
+      ? t('a saved key this computer’s secure store cannot open (saved by another user or computer); using …{last4} from the environment meanwhile: paste it again', { last4: k.last4 })
+      : t('a saved key this computer’s secure store cannot open (saved by another user or computer): paste it again')
   }
   if (k?.hasKey) {
     const saved = t('saved key …{last4}, {where}', { last4: k.last4, where: where[k.storage] ?? t('saved') })
@@ -129,6 +130,8 @@ export function openSettings(tab = 'model') {
   $('#i-results').value = s.inbox.results ?? ''
   $('#i-results-browse').hidden = !window.scan2cad?.pickFolder
   $('#i-close').value = s.ui?.onClose ?? 'ask'
+  fillWatched(s)
+  fillAddons(s)
   $('#i-close-wrap').hidden = !desktop
   $('#s-mouse').innerHTML = Object.entries(MOUSE_STYLES).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join('')
   $('#s-mouse').value = mouseStyle()
@@ -162,6 +165,89 @@ $('#i-results-browse').onclick = async () => {
   $('#i-results').value = f
   $('#i-results').dispatchEvent(new Event('input', { bubbles: true }))
 }
+
+/** The cleanup presets built in, as Simple and the drop offer them (upload.js): [id, label]. */
+const WATCHED_BUILT_IN = [
+  ['draft', mark('Draft')],
+  ['standard', mark('Standard cleanup')],
+  ['fine', mark('Fine detail')],
+  ['measuring', mark('Measuring: no point moved')],
+]
+/**
+ * The watched folder (settings watched, CLEANUP.md K77): switched on, its folder, the cleanup preset its scans are
+ * cleaned with (none named: Settings' own for cleaning unattended, else Standard), and where each cleanup is copied.
+ */
+function fillWatched(s) {
+  const w = s.watched ?? {}
+  const own = s.cleaning?.presets ?? []
+  $('#w-enabled').checked = w.enabled === true
+  $('#w-folder').value = w.folder ?? ''
+  $('#w-results').value = w.results ?? ''
+  $('#w-browse').hidden = $('#w-results-browse').hidden = !window.scan2cad?.pickFolder
+  $('#w-preset').innerHTML = `${WATCHED_BUILT_IN.map(([id, label]) => `<option value="${id}">${esc(t(label))}</option>`).join('')}${own.map((p) => `<option value="${esc(p.name)}">${esc(p.scanner ? `${p.name} (${p.scanner})` : p.name)}</option>`).join('')}`
+  const named = (name) => {
+    const n = String(name ?? '').trim().toLowerCase()
+    if (!n) return ''
+    const b = WATCHED_BUILT_IN.find(([id, label]) => id === n || label.toLowerCase() === n)
+    return b ? b[0] : (own.find((p) => p.name.toLowerCase() === n)?.name ?? '')
+  }
+  $('#w-preset').value = named(w.preset) || named(s.cleaning?.preset) || 'standard'
+}
+for (const [button, input] of [
+  ['#w-browse', '#w-folder'],
+  ['#w-results-browse', '#w-results'],
+]) {
+  $(button).onclick = async () => {
+    const f = await window.scan2cad?.pickFolder?.($(input).value.trim() || $('#w-folder').value.trim() || undefined)
+    if (!f) return
+    $(input).value = f
+    $(input).dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
+
+/**
+ * The add-ons (settings addons, CAPTURE.md Y13), each off until switched on: one block per scanner brand the service
+ * has (state.scanners, capture/addons.js), its program's own settings shown only once it is. Its projects watched
+ * unless switched off, in the folder where its program keeps them unless set.
+ */
+function fillAddons(s) {
+  $('#a-list').innerHTML = (state.scanners ?? [])
+    .map((a) => {
+      const own = s.scanners?.[a.id] ?? {}
+      const software = a.software
+      const missing = a.watching && !a.found ? t('Not found: {folder}', { folder: a.folder }) : ''
+      return `<div class="addon" data-addon="${esc(a.id)}">
+        <label class="row check"><input type="checkbox" data-a="on"${s.addons?.[a.id] === true ? ' checked' : ''}> <span>${esc(t(a.name))} <small class="dim">(${esc(t(a.about))})</small></span></label>
+        <div class="addon-more"${s.addons?.[a.id] === true ? '' : ' hidden'}>
+          <h3>${esc(t('{software}’s projects', { software }))}</h3>
+          <label class="row check"><input type="checkbox" data-a="watch"${own.watch !== false ? ' checked' : ''}> <span>${esc(t('Show {software}’s new scans beside the drop', { software }))}</span></label>
+          <label>${esc(t('{software}’s projects folder', { software }))} <span class="inline"><input data-a="folder" value="${esc(own.folder ?? '')}" placeholder="${esc(a.defaultFolder || t('where {software} keeps them', { software }))}"><button type="button" data-a="browse" class="ghost nowrap"${window.scan2cad?.pickFolder ? '' : ' hidden'}>${esc(t('Browse…'))}</button></span> <small class="dim">${esc(t('Each cloud or mesh {software} fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.', { software }))}</small></label>
+          ${
+            a.program
+              ? `<label>${esc(t('When the scan you are waiting for is ready'))} <select data-a="go"><option value="offer"${own.go !== 'always' ? ' selected' : ''}>${esc(t('Bring the app forward and show it'))}</option><option value="always"${own.go === 'always' ? ' selected' : ''}>${esc(t('Bring the app forward and take it straight in'))}</option></select> <small class="dim">${esc(t('After “Scan with {software}”, beside the drop: to clean, the next scan fused; to model, the next mesh. Taken straight in, it goes as chosen under “What is it for?” when you pressed the button; to check against a part it is only shown, since the STEP is picked first.', { software }))}</small></label>`
+              : ''
+          }
+          <p class="dim small">${esc(missing)}</p>
+        </div>
+      </div>`
+    })
+    .join('')
+}
+const addonBlocks = () => [...document.querySelectorAll('#a-list [data-addon]')]
+$('#a-list').addEventListener('change', (e) => {
+  if (e.target.dataset.a !== 'on') return
+  e.target.closest('[data-addon]').querySelector('.addon-more').hidden = !e.target.checked
+})
+$('#a-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a="browse"]')
+  if (!b) return
+  const block = b.closest('[data-addon]')
+  const input = block.querySelector('[data-a="folder"]')
+  const f = await window.scan2cad?.pickFolder?.(input.value.trim() || state.scanners?.find((a) => a.id === block.dataset.addon)?.defaultFolder)
+  if (!f) return
+  input.value = f
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+})
 $('#i-browse').onclick = async () => {
   const f = await window.scan2cad?.pickFolder?.($('#i-folder').value.trim() || state.inbox.folder)
   if (!f) return
@@ -274,6 +360,9 @@ export function collectSettings() {
     },
     engine: { showWindow: $('#e-show').checked, browserPath: $('#e-browser').value.trim() },
     inbox: { enabled: $('#i-enabled').checked, folder: $('#i-folder').value.trim(), results: $('#i-results').value.trim() },
+    watched: { enabled: $('#w-enabled').checked, folder: $('#w-folder').value.trim(), preset: $('#w-preset').value, results: $('#w-results').value.trim() },
+    addons: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, b.querySelector('[data-a="on"]').checked])),
+    scanners: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, { watch: b.querySelector('[data-a="watch"]').checked, folder: b.querySelector('[data-a="folder"]').value.trim(), ...(b.querySelector('[data-a="go"]') ? { go: b.querySelector('[data-a="go"]').value } : {}) }])),
     ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },
@@ -358,6 +447,29 @@ async function confirmInboxScans(patch) {
 }
 
 /**
+ * The watched folder switched on, or moved, to a folder that already holds scans not cleaned yet (CLEANUP.md K77):
+ * each would be cleaned at once. Asked first: clean them all now, or only the scans saved there from now on (Esc's).
+ */
+async function confirmWatchedScans(patch) {
+  const was = state.settings.watched ?? {}
+  const now = patch.watched
+  if (!now?.enabled || !now.folder || (was.enabled && now.folder === (was.folder || ''))) return
+  let n
+  try {
+    n = (await api(`/api/watched/waiting?folder=${encodeURIComponent(now.folder)}`)).scans
+  } catch {
+    return
+  }
+  if (!n) return
+  const all = await ask(`${tn(n, 'The watched folder already holds {n} scan.', 'The watched folder already holds {n} scans.')} ${t('Clean them now, or only the scans saved there from now on?')}`, {
+    ok: tn(n, 'Clean it now', 'Clean all {n} now'),
+    cancel: t('Only new scans'),
+    safe: true,
+  })
+  if (!all) patch.watchedFromNow = true
+}
+
+/**
  * A number in Settings the service would not keep as typed: below its box's least, above its most, or not a number.
  * The service puts such a number back to its default or its limit without a word, and Settings said "Saved" over it
  * (AUDIT-2026-11-30 U9). Its tab opened and the box focused; the words for it, or null when every number will do.
@@ -389,6 +501,7 @@ async function saveSettings() {
   if (patch.pipeline.ownAgent !== (state.settings.pipeline?.ownAgent === true)) $('#next-agent').checked = patch.pipeline.ownAgent
   await confirmKeyAddress(patch)
   await confirmInboxScans(patch)
+  await confirmWatchedScans(patch)
   const view = await api('/api/settings', { method: 'POST', body: JSON.stringify(patch) })
   if (patch.pipeline.useLlm) {
     try {
@@ -404,6 +517,7 @@ async function saveSettings() {
   showProviderFields()
   snapshot = collectSettings()
   loadUpdates().catch(() => {})
+  loadScans()
   if (detail) trackChanges()
   return view
 }

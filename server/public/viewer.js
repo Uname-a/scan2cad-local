@@ -9,7 +9,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from './vendor/three/OrbitControls.js'
 import { STLLoader } from './vendor/three/STLLoader.js'
-import { DEFAULT_STYLE, VIEWS, dragAction, styleName, styleOf } from './navstyles.js'
+import { VIEWS } from './navstyles.js'
+import { driveByMouse } from './navmouse.js'
 import { createMarkLayer } from './marklayer.js'
 import { colourOf, defaultRange, readingGrid, refine, shares, surfaceArea } from './deviation.js'
 
@@ -138,82 +139,10 @@ export function createViewer(el) {
     turnTo(centre, centre.clone().addScaledVector(new THREE.Vector3(...dirs).normalize(), dist), dist / 100, dist * 100)
   }
 
-  // The mouse moves the view as a CAD program does (navstyles.js): OrbitControls
-  // does the moving, but which drag turns, pans or zooms is decided here, from
-  // the buttons and keys held, and asked again as they change mid-drag (so
-  // FreeCAD's middle + left chord turns).
-  let style = DEFAULT_STYLE
-  controls.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null }
-  const STATES = { turn: 0, zoom: 1, pan: 2 }
-  let dragging = null
-  // A drag begun over the view (moves with buttons held from elsewhere are not one).
-  let pressed = false
-  const startDrag = (action, e) => {
-    dragging = action
-    if (action === 'turn') controls._handleMouseDownRotate(e)
-    else if (action === 'pan') controls._handleMouseDownPan(e)
-    else if (action === 'zoom') controls._handleMouseDownDolly(e)
-    controls.state = action ? STATES[action] : -1
-  }
-  let lastMiddle = { t: 0, x: 0, y: 0 }
-  renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch') return
-    cancelAnimationFrame(tween)
-    // A double-click of the wheel fits (Fusion, SolidWorks).
-    if (e.button === 1) {
-      const now = performance.now()
-      if (styleOf(style).wheelDoubleClickFits && now - lastMiddle.t < 400 && Math.hypot(e.clientX - lastMiddle.x, e.clientY - lastMiddle.y) < 6) {
-        lastMiddle = { t: 0, x: 0, y: 0 }
-        startDrag(null, e)
-        fit()
-        return
-      }
-      lastMiddle = { t: now, x: e.clientX, y: e.clientY }
-    }
-    pressed = true
-    startDrag(dragAction(style, e), e)
-  })
-  // The middle button over the view moves it: not the browser's autoscroll,
-  // which also swallows the next press (so a double-click never came).
-  renderer.domElement.addEventListener('mousedown', (e) => {
-    if (e.button === 1) e.preventDefault()
-  })
-  // A button pressed or let go while another is held comes as a move.
-  renderer.domElement.addEventListener('pointermove', (e) => {
-    if (!pressed || e.pointerType === 'touch' || !e.buttons) return
-    const action = dragAction(style, e)
-    if (action !== dragging) startDrag(action, e)
-  })
-  for (const ended of ['pointerup', 'pointercancel']) {
-    renderer.domElement.addEventListener(ended, () => {
-      pressed = false
-      dragging = null
-    })
-  }
-  // SolidWorks: the wheel rolled away from you zooms out. The wheel turned
-  // round before OrbitControls reads it.
-  const flipped = new WeakSet()
-  el.addEventListener(
-    'wheel',
-    (e) => {
-      if (flipped.has(e) || !styleOf(style).wheelAwayZoomsOut || e.target !== renderer.domElement) return
-      e.preventDefault()
-      e.stopPropagation()
-      const turned = new WheelEvent('wheel', { deltaX: e.deltaX, deltaY: -e.deltaY, deltaMode: e.deltaMode, clientX: e.clientX, clientY: e.clientY, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, metaKey: e.metaKey, bubbles: true, cancelable: true })
-      flipped.add(turned)
-      renderer.domElement.dispatchEvent(turned)
-    },
-    { capture: true, passive: false },
-  )
-
+  // The mouse moves the view as a CAD program does (navmouse.js, navstyles.js).
+  const mouse = driveByMouse(controls, renderer.domElement, el, { onPress: () => cancelAnimationFrame(tween), fit: () => fit() })
   /** The mouse as the named CAD program's (navstyles.js MOUSE_STYLES). */
-  function setMouseStyle(name) {
-    style = styleName(name)
-    controls.zoomToCursor = styleOf(style).zoomAtPointer
-    // Where the right button does nothing, its menu is not offered over the
-    // view either (FreeCAD's middle + right chord turns).
-    renderer.domElement.oncontextmenu = style === 'scan2cad' ? null : (e) => e.preventDefault()
-  }
+  const setMouseStyle = (name) => mouse.setStyle(name)
 
   /** The keys' moves (navstyles.js keyAction): turn by degrees, pan by pixels, zoom a step, roll by degrees. */
   function nudge({ turn, pan, zoom, roll }) {

@@ -30,9 +30,9 @@
       <div class="menu-list" hidden>
         <button type="button" id="h-guide">Guide</button>
         <button type="button" id="h-keys">Keyboard</button>
-        <button type="button" id="h-new">What's new</button>
+        <button type="button" id="h-new">What’s new</button>
         <hr>
-        <a id="h-diag" href="/api/diagnostics" title="A zip for support: the app's versions, settings and logs, keys and tokens taken out. Nothing is sent: you choose whom to give it.">Save diagnostics</a>
+        <a id="h-diag" href="/api/diagnostics" title="A zip for support: the app’s versions, settings and logs, keys and tokens taken out. Nothing is sent: you choose whom to give it.">Save diagnostics</a>
         <button type="button" id="h-storage">Storage and clean-up…</button>
       </div>
     </div>
@@ -58,7 +58,7 @@
       </button>
     </div>
     <label id="drop" class="drop" tabindex="0" role="button" aria-label="Add a scan">
-      <input id="file" type="file" multiple hidden accept=".stl,.ply,.obj,.3mf,.step,.stp,.mtl,.png,.jpg,.jpeg,.asc,.xyz,.pts,.pcd,.ptx,.las,.laz,.e57,.mkf">
+      <input id="file" type="file" multiple hidden accept=".stl,.ply,.obj,.3mf,.gltf,.glb,.fbx,.bin,.step,.stp,.mtl,.png,.jpg,.jpeg,.asc,.xyz,.pts,.pcd,.ptx,.txt,.csv,.las,.laz,.e57,.mkf,.p3">
       <span class="drop-inner">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12l-4 4m4-4l4 4M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <b id="drop-title">Drop a scan here</b>
@@ -70,6 +70,24 @@
     <!-- A narrow window (under 860 px): the side is one row, New scan and Parts; Parts opens the rest over the page. -->
     <button type="button" id="side-toggle" class="side-toggle" aria-expanded="false" aria-controls="side-body"><span>Parts</span> <span id="side-count" class="dim"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="side-body" id="side-body">
+    <!-- The scanner add-ons' scans (CAPTURE.md Y11, app/scanners.js): what each program switched on has made, read from its projects, never written. -->
+    <section class="scanners" id="scanners" hidden>
+      <h2 class="list-h" id="scanners-h"></h2>
+      <div class="scan-go" id="scanners-go"></div>
+      <!-- The scanner's camera read live (CAPTURE.md Y108, app/scannerlive.js): nothing sent to the scanner; the laser on only while shown. -->
+      <div class="scan-live" id="scanners-live" hidden></div>
+      <p class="scan-wait" id="scanners-fusing" role="status" hidden></p>
+      <ul class="scan-list" id="scanners-list"></ul>
+      <!-- Several scans ticked as the pieces of one part (CAPTURE.md Y14). -->
+      <div class="scan-pieces" id="scanners-pieces" role="group" hidden>
+        <span id="scanners-pieces-n"></span>
+        <button type="button" class="small" data-pieces="clean">Clean together</button>
+        <button type="button" class="small" data-pieces="model">Model as one part</button>
+        <button type="button" class="link small" data-pieces="none">Untick</button>
+      </div>
+      <button type="button" class="link small" id="scanners-more" hidden></button>
+      <input type="file" id="scanners-step" accept=".step,.stp" hidden>
+    </section>
     <!-- What the scans are for (ROADMAP C1): one question, remembered; it sets the files each part leads with. -->
     <label class="purpose row" id="purpose-row">What is it for? <select id="next-purpose">
       <option value="cad">Editing in CAD</option>
@@ -84,6 +102,7 @@
       <option value="draft">Draft</option>
       <option value="standard">Standard cleanup</option>
       <option value="fine">Fine detail</option>
+      <option value="measuring">Measuring: no point moved</option>
     </select></label>
     <p class="dim small purpose-note" id="next-clean-note" hidden></p>
     <details class="next" id="next-details">
@@ -97,20 +116,20 @@
         <label>Material <input id="next-material" maxlength="80" placeholder="e.g. Aluminium 6061"></label>
         <label>Process <input id="next-process" maxlength="80" placeholder="e.g. machined, cast, printed"></label>
       </div>
-      <label>What is it? <textarea id="next-desc" rows="3" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn't scanned"></textarea></label>
+      <label>What is it? <textarea id="next-desc" rows="3" placeholder="e.g. Aluminium mounting bracket, machined; M5 clearance holes; the underside wasn’t scanned"></textarea></label>
       <label>Is it broken? <select id="next-broken">
         <option value="">Not broken</option>
         <option value="whole">Broken: rebuild it whole</option>
         <option value="piece">Broken: make only the missing piece, to print</option>
       </select> <small class="dim">The AI model finds the break and rebuilds the part across it, from its symmetry, repeats and the walls round the gap.</small></label>
-      <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece's broken face is set back by this from the break, so it fits against the part.</small></label>
-      <label class="row check"><input type="checkbox" id="next-hide"> <span>Keep this scan's file names out of what the AI model reads <small class="dim">(it reads "part" and "part.stl" instead)</small></span></label>
-      <label class="row check"><input type="checkbox" id="next-agent"> <span>Model it with your own AI agent <small class="dim">(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings › AI model says how to connect it.)</small></span></label>
+      <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece’s broken face is set back by this from the break, so it fits against the part.</small></label>
+      <label class="row check"><input type="checkbox" id="next-hide"> <span>Keep this scan’s file names out of what the AI model reads <small class="dim">(it reads "part" and "part.stl" instead)</small></span></label>
+      <label class="row check"><input type="checkbox" id="next-agent"> <span>Model it with your own AI agent <small class="dim">(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings → AI model says how to connect it.)</small></span></label>
       <div class="eng">
-        <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan's own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
+        <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
         <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
         <label class="row check"><input type="checkbox" id="next-pieces"> <span>These scans are one part, scanned in pieces: merge them <small class="dim">(its top and its underside, say, dropped together: each placed on the largest where they share surface, then modelled as one part)</small></span></label>
-        <label class="row check"><input type="checkbox" id="next-frame"> <span>Keep the scanner's coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></span></label>
+        <label class="row check"><input type="checkbox" id="next-frame"> <span>Keep the scanner’s coordinates <small class="dim">(the STEP, STL and 3MF where the part sat in the scan, as Revo Scan wrote it — so parts of an assembly, scanned together, line up; otherwise squared to the axes)</small></span></label>
         <label id="next-cal-wrap" hidden>Scanner calibration <select id="next-cal"><option value="none">None</option></select></label>
         <label>Units of the file <select id="next-units"><option value="">Auto: what the file says, else mm</option><option value="mm">Millimetres</option><option value="cm">Centimetres</option><option value="in">Inches</option></select></label>
       </div>
@@ -190,7 +209,7 @@
         </li>
         <li id="setup-consent">
           <h3>2 · Start the engine</h3>
-          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model's provider</b>: measurements, reports, pictures of the part and file names. That's unless the model runs on this computer (built in, Ollama, LM Studio). Don't process parts you may not share with your provider.</p>
+          <p data-i18n-html>Banana Scan runs on this computer. <b>When an AI model is set up, what it reads goes to that model’s provider</b>: measurements, reports, pictures of the part and file names. That’s unless the model runs on this computer (built in, Ollama, LM Studio). Don’t process parts you may not share with your provider.</p>
           <button type="button" id="setup-consent-btn" class="primary">I understand — start the engine</button>
           <span id="setup-consent-msg" class="dim" role="status"></span>
         </li>
@@ -206,7 +225,7 @@
       </div>
       <div class="empty-cad">
       <h2>Scan in, STEP out</h2>
-      <p data-i18n-html>Drop a scan exported from Revo Scan. Each one is checked and repaired, aligned, then rebuilt as a solid: planes, extrusions, cylinders, fillets. The model fills gaps the scanner missed, using the part's own symmetry and patterns, and labels them <i>inferred</i>. You get a STEP, a printable STL, deviation maps and an honest report.</p>
+      <p data-i18n-html>Drop a scan exported from Revo Scan. Each one is checked and repaired, aligned, then rebuilt as a solid: planes, extrusions, cylinders, fillets. The model fills gaps the scanner missed, using the part’s own symmetry and patterns, and labels them <i>inferred</i>. You get a STEP, a printable STL, deviation maps and an honest report.</p>
       <p><button type="button" id="try-sample" class="primary">Try it with a sample part</button></p>
       <p class="dim small">A machined plate made up for the purpose, built as any scan is: a few minutes, and a few cents with a cloud AI model.</p>
       </div>
@@ -217,6 +236,8 @@
         <div class="d-title">
           <h2 id="d-name"></h2>
           <p id="d-verdict" class="verdict" aria-live="polite"></p>
+          <!-- What has changed behind the reports since they were made (CAPTURE.md Y107). -->
+          <p id="d-behind" class="behind small" hidden></p>
           <p id="d-sub" class="dim small eng"></p>
         </div>
         <div class="d-actions">
@@ -238,12 +259,12 @@
               <button type="button" id="d-compare" hidden>Compare with another run…</button>
               <button type="button" id="d-versions" hidden>Versions…</button>
               <button type="button" id="d-folder" hidden>Open folder</button>
-              <button type="button" id="d-banana" class="eng" hidden title="Edit the part by hand in Banana Scan's own window, then bring the changes back: the app measures it against the scan and exports it again">Edit in Banana Scan…</button>
+              <button type="button" id="d-banana" class="eng" hidden title="Edit the part by hand in Banana Scan’s own window, then bring the changes back: the app measures it against the scan and exports it again">Edit in Banana Scan…</button>
               <button type="button" id="d-sent" hidden>What was sent to the AI model…</button>
               <button type="button" id="d-delete" class="danger">Delete</button>
               <hr>
-              <a id="d-diag" href="#" title="A zip for support: this part's log, the AI model's record of the run and the pictures it saw, the app's versions and settings, keys and tokens taken out. Nothing is sent.">Save diagnostics</a>
-              <a id="d-diag-nopics" href="#" title="The same zip without the pictures the AI model looked at: smaller, and none of the part's shape in pictures.">Save diagnostics without pictures</a>
+              <a id="d-diag" href="#" title="A zip for support: this part’s log, the AI model’s record of the run and the pictures it saw, the app’s versions and settings, keys and tokens taken out. Nothing is sent.">Save diagnostics</a>
+              <a id="d-diag-nopics" href="#" title="The same zip without the pictures the AI model looked at: smaller, and none of the part’s shape in pictures">Save diagnostics without pictures</a>
             </div>
           </div>
         </div>
@@ -279,22 +300,25 @@
         <p id="cl-busy" class="dim">Reading the scans…</p>
         <div id="cl-main" class="clean-main" hidden>
           <div class="clean-bar" role="toolbar" aria-label="Cleanup tools">
-            <div class="clean-group">
+            <div class="clean-group" role="group" aria-label="Tidy by hand">
+              <span class="clean-label small dim">Tidy by hand</span>
               <button type="button" data-cl-tool="orbit" aria-pressed="true" title="Turn the view (V)">Turn</button>
               <button type="button" data-cl-tool="rect" aria-pressed="false" title="Select with a rectangle (M). Shift adds, Ctrl takes away.">Rectangle</button>
               <button type="button" data-cl-tool="lasso" aria-pressed="false" title="Select with a lasso (U). Shift adds, Ctrl takes away.">Lasso</button>
-              <button type="button" data-cl-tool="polygon" aria-pressed="false" class="eng" title="Select with a polygon (L): click its corners, double-click or Enter to close.">Polygon</button>
+              <button type="button" data-cl-tool="line" aria-pressed="false" title="Drag a line across the view: everything on its smaller side is selected, front and back (K). Invert takes the other side.">Line</button>
+              <button type="button" data-cl-tool="polygon" aria-pressed="false" class="eng" title="Select with a polygon (L): click its corners, double-click or Enter to close">Polygon</button>
               <button type="button" data-cl-tool="brush" aria-pressed="false" class="eng" title="Paint a selection on the surface (B). Shift adds, Ctrl takes away.">Brush</button>
               <button type="button" data-cl-tool="piece" aria-pressed="false" title="Click a piece to select all of it (P)">Piece</button>
-              <label class="eng" title="Select what lies behind too, not only what is seen (Ctrl+Shift+T)"><input type="checkbox" id="cl-through"> Through</label>
+              <button type="button" data-cl-tool="item" aria-pressed="false" title="Click an item to select all of it, without the table or noise joined to it (I)">Item</button>
+              <label class="eng" title="Select what lies behind too, not only what is seen (Ctrl + Shift + T)"><input type="checkbox" id="cl-through"> Through</label>
             </div>
             <div class="clean-group">
               <button type="button" id="cl-delete" disabled title="Delete the selected points (Delete)">Delete</button>
-              <button type="button" id="cl-keep" class="eng" disabled>Keep only</button>
-              <button type="button" id="cl-invert" class="eng" disabled title="Ctrl+Shift+I">Invert</button>
+              <button type="button" id="cl-keep" disabled>Keep only</button>
+              <button type="button" id="cl-invert" disabled title="Ctrl + Shift + I">Invert</button>
               <button type="button" id="cl-clear" disabled title="Esc">Clear</button>
-              <button type="button" id="cl-grow" class="eng" disabled title="Grow the selection by a few points' width">Grow</button>
-              <button type="button" id="cl-shrink" class="eng" disabled title="Shrink the selection by a few points' width">Shrink</button>
+              <button type="button" id="cl-grow" class="eng" disabled title="Grow the selection by a few points’ width">Grow</button>
+              <button type="button" id="cl-shrink" class="eng" disabled title="Shrink the selection by a few points’ width">Shrink</button>
             </div>
             <div class="clean-group">
               <label>Colour by <select id="cl-colour">
@@ -305,6 +329,7 @@
                 <option value="roughness">roughness</option>
                 <option value="piece">piece</option>
                 <option value="gap">gap between scans</option>
+                <option value="sure">how sure</option>
               </select></label>
               <button type="button" id="cl-plane" class="eng" aria-pressed="false" title="A cutting plane to see inside, and to cut along (C)">Cutting plane</button>
               <button type="button" id="cl-split" class="eng" aria-pressed="false" title="Two scans side by side, to pick matching points in each">Side by side</button>
@@ -325,16 +350,23 @@
             <label><input type="checkbox" id="cl-cut" checked> Hide what is behind it</label>
             <button type="button" id="cl-plane-turn">Move or turn</button>
             <button type="button" id="cl-plane-flip">Flip</button>
+            <button type="button" id="cl-plane-marks" aria-pressed="false" title="Set the plane through three markers the scan has: click near each, or tick them in the list">Through three markers</button>
+            <button type="button" id="cl-plane-file" hidden title="Set the plane where the scan’s P3 marker file puts it">From its P3 file</button>
             <button type="button" id="cl-plane-del">Delete what it hides</button>
+          </div>
+          <div id="cl-plane-pick" class="clean-plane-pick" hidden>
+            <p id="cl-plane-pick-note" class="dim small"></p>
+            <ul id="cl-plane-list" class="clean-list"></ul>
           </div>
           <div id="cl-pairs" class="clean-bar" hidden>
             <label>Left <select id="cl-pane-a"></select></label>
             <label>Right <select id="cl-pane-b"></select></label>
-            <span class="dim small">Click a point in each, in turn, to pick matching pairs: three or more, spread over the part.</span>
+            <span class="dim small">Click a point in each, in turn, to pick matching pairs: three or more, spread over the part. Or click three or more of the same markers in each, in any order.</span>
             <span id="cl-pairs-errors" class="small"></span>
-            <label class="check" title="A pick near a marker dot or a round hole's rim lands on its centre"><input type="checkbox" id="cl-pairs-snap" checked> Snap to dots and holes</label>
+            <label class="check" title="A pick near a marker dot or a round hole’s rim lands on its centre"><input type="checkbox" id="cl-pairs-snap" checked> Snap to dots and holes</label>
             <label class="check"><input type="checkbox" id="cl-pairs-fine" checked> Fit closely after</label>
             <button type="button" id="cl-pairs-align" class="primary" disabled>Align the left onto the right</button>
+            <button type="button" id="cl-pairs-markers" disabled title="The markers clicked on each scan matched by the distances among them, then every other marker that lands on one">By the markers picked</button>
             <button type="button" id="cl-pairs-clear">Clear the pairs</button>
           </div>
           <div class="clean-work">
@@ -374,7 +406,7 @@
                   <button type="button" id="cl-align-keep" class="primary">Keep this alignment</button>
                   <button type="button" id="cl-align-drop">Discard</button>
                 </div>
-                <button type="button" id="cl-merge" title="Where the scans overlap, keep the better-seen one's points; the rest stay">Merge the scans</button>
+                <button type="button" id="cl-merge" title="Where the scans overlap, keep the better-seen one’s points; the rest stay">Merge the scans</button>
               </div>
               <div id="cl-move" class="clean-move" hidden>
                 <p class="small"><b id="cl-move-name"></b>: drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.</p>
@@ -394,12 +426,12 @@
                 <div class="row"><button type="button" id="cl-move-keep" class="primary">Keep the move</button> <button type="button" id="cl-move-cancel">Cancel</button></div>
               </div>
               <h3>Steps</h3>
-              <div class="row"><button type="button" id="cl-undo" title="Ctrl+Z">Undo</button> <button type="button" id="cl-redo" title="Ctrl+Y">Redo</button></div>
+              <div class="row"><button type="button" id="cl-undo" title="Ctrl + Z">Undo</button> <button type="button" id="cl-redo" title="Ctrl + Y">Redo</button></div>
               <ol id="cl-steps" class="clean-list"></ol>
               <div class="eng clean-lists">
                 <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
                 <div class="row"><input id="cl-list-name" maxlength="60" placeholder="A name for this list"> <button type="button" id="cl-keep-list">Keep this list</button></div>
-                <div class="row clean-preset-keep"><input id="cl-preset-name" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" maxlength="60" placeholder="Its scanner (optional)"> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh's, kept as a preset for any scan">Keep as a preset</button></div>
+                <div class="row clean-preset-keep"><input id="cl-preset-name" maxlength="60" placeholder="A name for a preset"> <input id="cl-preset-scanner" maxlength="60" placeholder="Its scanner (optional)"> <input id="cl-preset-fuse" type="number" min="0" max="10" step="0.01" placeholder="Fused from its frames at, mm" title="Where a scanner’s project kept its frames, the one click fuses the scan again from them at this distance. Blank: the scan’s own distance, or the one this scan was fused again at; 0: the scan as its program fused it." hidden> <button type="button" id="cl-preset-keep" title="The kinds of step in this list and their numbers, and the mesh’s, kept as a preset for any scan">Keep as a preset</button></div>
                 <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
                 <p id="cl-preset-note" class="dim small" hidden></p>
               </div>
@@ -407,22 +439,29 @@
               <a id="cl-report" class="button" target="_blank" rel="noopener" hidden title="What was read, every step and what it did, what is made up rather than scanned, and the mesh: to read or print">The report</a>
               <div class="clean-mesh">
                 <h3>Mesh</h3>
-                <div class="row eng">
+                <div class="row">
                   <label>Made <select id="cl-mesh-method">
-                    <option value="closed">closed</option>
+                    <option value="closed" title="One closed skin: every hole shut, what was not scanned drawn across">closed</option>
+                    <option value="half" title="The small holes shut, those round under the size given; larger openings and bores’ ends left open">half-closed</option>
                     <option value="open">open where not scanned</option>
                     <option value="scan" title="A scan that came as a mesh keeps its own triangles, less what the steps took away">as scanned</option>
                   </select></label>
+                  <label id="cl-mesh-holes-at" title="Half-closed: the holes round under this perimeter are shut" hidden>Holes shut, round under, mm <input id="cl-mesh-holes" type="number" min="1" max="5000" step="1" placeholder="30"></label>
+                  <label class="check" title="Stray vertices standing out of the surface, or sunk into it, in a narrow cone are put back among their neighbours"><input type="checkbox" id="cl-mesh-spikes"> Remove spikes</label>
+                </div>
+                <div class="row eng">
                   <label>Quality <select id="cl-mesh-quality">
                     <option value="quick">quick</option>
                     <option value="fine">fine</option>
                   </select></label>
-                  <label title="How much of the scanner's noise is smoothed off the mesh: high keeps every detail, low smooths the most">Detail <select id="cl-mesh-detail">
+                  <label title="How much of the scanner’s noise is smoothed off the mesh: high keeps every detail, low smooths the most">Detail <select id="cl-mesh-detail">
                     <option value="high">high</option>
                     <option value="medium">medium</option>
                     <option value="low">low</option>
                   </select></label>
                   <label title="The mesh reduced to triangles about this size; empty, as made">Triangles, mm <input id="cl-mesh-size" type="number" min="0.05" max="100" step="0.05" placeholder="as made"></label>
+                  <label class="check" title="The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made"><input type="checkbox" id="cl-mesh-even"> Even triangles</label>
+                  <label title="The mesh reduced to at most this many triangles; empty, as made">Most triangles <input id="cl-mesh-most" type="number" min="1000" max="50000000" step="1000" placeholder="as made"></label>
                 </div>
                 <button type="button" id="cl-mesh-make" class="primary" title="Make a mesh of the cleaned points, then mend it">Make the mesh</button>
                 <button type="button" id="cl-model" title="A new part for CAD, modelled from the cleaned scan">Model this part</button>
@@ -452,12 +491,14 @@
                   </select></label>
                   <div id="cl-mop-fields" class="clean-fields"></div>
                   <div class="row"><button type="button" id="cl-mop-add" class="primary">Add the step</button> <button type="button" id="cl-mop-cancel" hidden>Cancel</button></div>
-                  <div class="row"><button type="button" data-cl-tool="bridge" aria-pressed="false" title="Click two places on a hole's rim: a strip across it, to fill each half after">Bridge a hole</button> <button type="button" data-cl-tool="msmooth" aria-pressed="false" title="Paint where to smooth the mesh">Smooth here</button></div>
+                  <div class="row"><button type="button" data-cl-tool="bridge" aria-pressed="false" title="Click two places on a hole’s rim: a strip across it, to fill each half after">Bridge a hole</button> <button type="button" data-cl-tool="msmooth" aria-pressed="false" title="Paint where to smooth the mesh">Smooth here</button></div>
                 </div>
                 <details class="eng clean-formats">
                   <summary>Files to write</summary>
-                  <div class="row">Mesh: <label><input type="checkbox" data-mformat="3mf"> 3MF</label> <label><input type="checkbox" data-mformat="obj"> OBJ</label> <label><input type="checkbox" data-mformat="ply"> PLY</label> <label><input type="checkbox" data-mformat="glb"> GLB</label></div>
-                  <div class="row">Points: <label><input type="checkbox" data-cformat="xyz"> XYZ</label> <label><input type="checkbox" data-cformat="asc"> ASC</label> <label><input type="checkbox" data-cformat="pts"> PTS</label> <label><input type="checkbox" data-cformat="pcd"> PCD</label> <label><input type="checkbox" data-cformat="e57"> E57</label> <label><input type="checkbox" data-cformat="obj"> OBJ</label></div>
+                  <div class="row">Mesh: <label><input type="checkbox" data-mformat="3mf"> 3MF</label> <label><input type="checkbox" data-mformat="obj"> OBJ</label> <label><input type="checkbox" data-mformat="ply"> PLY</label> <label><input type="checkbox" data-mformat="glb"> GLB</label> <label><input type="checkbox" data-mformat="gltf"> GLTF</label> <label><input type="checkbox" data-mformat="fbx"> FBX</label></div>
+                  <div class="row">Points: <label><input type="checkbox" data-cformat="xyz"> XYZ</label> <label><input type="checkbox" data-cformat="asc"> ASC</label> <label><input type="checkbox" data-cformat="pts"> PTS</label> <label><input type="checkbox" data-cformat="pcd"> PCD</label> <label><input type="checkbox" data-cformat="e57"> E57</label> <label><input type="checkbox" data-cformat="obj"> OBJ</label> <label><input type="checkbox" data-cformat="las"> LAS</label></div>
+                  <div class="row">Markers: <label><input type="checkbox" data-cformat="p3"> P3</label> <label><input type="checkbox" data-cformat="mkf"> MKF</label></div>
+                  <div class="row"><label class="check" title="Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan’s own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project’s colour pictures"><input type="checkbox" id="cl-mesh-texture"> Texture from the scans’ pictures</label> <label title="The texture made lighter (up to 100) or darker (down to −100)">Brightness <input id="cl-tex-bright" type="number" min="-100" max="100" step="5" placeholder="0"></label> <label title="The texture’s contrast: up to 100 for more, down to −100 for flat grey">Contrast <input id="cl-tex-contrast" type="number" min="-100" max="100" step="5" placeholder="0"></label></div>
                   <p class="dim small">STL and PLY are always written.</p>
                 </details>
               </div>
@@ -478,7 +519,7 @@
                 <div id="cl-op-fields" class="clean-fields"></div>
                 <div class="row"><button type="button" id="cl-op-add" class="primary">Add the step</button> <button type="button" id="cl-op-cancel" hidden>Cancel</button></div>
                 <button type="button" data-cl-tool="base3" aria-pressed="false" title="Click three points on the table or turntable the part stood on">Pick the base: three points</button>
-                <button type="button" data-cl-tool="axes" aria-pressed="false" title="Click a flat face of the part: it goes onto XY, the part above it. Then click the point to be the origin">Set the axes: a flat, then the origin</button>
+                <button type="button" data-cl-tool="axes" aria-pressed="false" title="Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin.">Set the axes: a flat, a line, the origin</button>
               </div>
               <div class="eng clean-find">
                 <h3>Find</h3>
@@ -525,8 +566,8 @@
             <label class="row eng" id="v-inferred-wrap" hidden><input type="checkbox" id="v-inferred"> Inferred</label>
             <button type="button" id="v-fit" class="ghost small">Fit</button>
             <button type="button" id="v-shot" class="ghost small" title="Save a picture of the view as it is">Picture</button>
-            <button type="button" id="v-bg" class="ghost small eng" title="The view's background: as the app, light or dark"></button>
-            <button type="button" id="v-mouse" class="ghost small eng" title="How the mouse and keys move the view: chosen in Settings, 3D view"></button>
+            <button type="button" id="v-bg" class="ghost small eng" title="The view’s background: as the app, light or dark"></button>
+            <button type="button" id="v-mouse" class="ghost small eng" title="How the mouse and keys move the view: chosen in Settings → 3D view"></button>
           </div>
         </div>
         <div class="vpanel" data-tool-panel="deviation" id="v-dev" hidden>
@@ -581,7 +622,7 @@
           <span class="dim small note" id="pp-note"></span>
         </div>
         <div class="vpanel" data-tool-panel="regions" id="v-regions" hidden>
-          <span class="dim small note" id="r-note">The scan's points coloured by the face each lies on: flat faces and round ones, as the app reads them.</span>
+          <span class="dim small note" id="r-note">The scan’s points coloured by the face each lies on: flat faces and round ones, as the app reads them.</span>
           <ol id="r-list" class="regions-list small"></ol>
           <p id="r-error" class="error small" role="alert" hidden></p>
         </div>
@@ -592,7 +633,7 @@
             <option value="circle">Radius and Ø: three points on a rim</option>
           </select>
           <button type="button" id="m-clear" class="ghost">Clear</button>
-          <span class="dim small note" id="m-note">On the part or on the scan's points, in the part's axes.</span>
+          <span class="dim small note" id="m-note">On the part or on the scan’s points, in the part’s axes.</span>
           <span id="m-cal" class="row wrap" hidden>
             <label class="row">Calipers read <input type="number" id="m-cal-true" class="num" min="0.5" step="0.01"> mm</label>
             <select id="m-cal-what" aria-label="What the calipers measured">
@@ -701,7 +742,7 @@
             <b class="small">New sketch</b>
             <select id="tn-plane" aria-label="Its plane"><option value="2">XY, from above</option><option value="1">XZ, from the front</option><option value="0">YZ, from the side</option></select>
             <label class="row small">at <input id="tn-at" type="number" class="num" step="0.5" value="0"> mm</label>
-            <label class="small sk-con-box"><input type="checkbox" id="tn-scan"> <span>From the scan's outline there</span></label>
+            <label class="small sk-con-box"><input type="checkbox" id="tn-scan"> <span>From the scan’s outline there</span></label>
             <button type="button" id="tn-draw">Draw it</button>
           </div>
           <ul id="tn-list" class="new-sketches"></ul>
@@ -717,8 +758,8 @@
             <label class="row">At <select id="s-level"><option value="25">a quarter</option><option value="50" selected>the middle</option><option value="75">three quarters</option></select></label>
             <a id="s-dxf" class="btn" href="#">Download DXF</a>
           </div>
-          <img id="s-img" alt="The part's outline over the scan, cut at a plane">
-          <p class="dim small">The part's outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part's own x, y and z as the run left it).</p>
+          <img id="s-img" alt="The part’s outline over the scan, cut at a plane">
+          <p class="dim small">The part’s outline (dark) over the scan cut at the same plane, each scan point coloured by its distance from the outline: red where the scan stands outside the part, blue inside, green within tolerance. The DXF has the outline as lines, arcs and circles and the scan as points, in millimetres, on the axes shown (the part’s own x, y and z as the run left it).</p>
         </div>
       </section>
 
@@ -731,7 +772,7 @@
           <select id="log-filter" aria-label="Show">
             <option value="">Everything</option>
             <option value="stage">Steps</option>
-            <option value="thought">The model's notes</option>
+            <option value="thought">The model’s notes</option>
             <option value="tool">Tools used</option>
             <option value="error">Errors</option>
             <option value="image">Pictures the model saw</option>
@@ -759,6 +800,7 @@
       <button type="button" role="tab" data-tab="scanner" class="eng" aria-selected="false">Scanner</button>
       <button type="button" role="tab" data-tab="printers" aria-selected="false">Printers</button>
       <button type="button" role="tab" data-tab="storage" aria-selected="false">Storage</button>
+      <button type="button" role="tab" data-tab="addons" aria-selected="false">Add-ons</button>
       <button type="button" role="tab" data-tab="updates" aria-selected="false" hidden>Updates</button>
     </div>
 
@@ -796,22 +838,22 @@
         <small id="s-models-note" class="dim" role="status"></small>
       </div>
       <label>Spend limit per run, $ <input id="s-spend" type="number" min="0" max="1000" step="0.5"> <small class="dim">The model is told to wrap up at 80 %, and stopped at the limit; 0 for none.</small></label>
-      <label>Monthly limit, $ <input id="s-month" type="number" min="0" step="5"> <small class="dim">Once this month's spend reaches it, no new run with a paid model starts until next month, and a run may spend only what the month has left; 0 for none.</small> <small id="s-month-now" class="dim"></small></label>
+      <label>Monthly limit, $ <input id="s-month" type="number" min="0" step="5"> <small class="dim">Once this month’s spend reaches it, no new run with a paid model starts until next month, and a run may spend only what the month has left; 0 for none.</small> <small id="s-month-now" class="dim"></small></label>
       <p id="s-cost-src" class="small cost-src" role="status" hidden></p>
       <div id="s-price-wrap" class="price-row" hidden>
-        <span class="small">This model's price, $ per million tokens</span>
+        <span class="small">This model’s price, $ per million tokens</span>
         <label class="row small">read <input id="s-price-in" type="number" min="0" step="0.01" class="num"></label>
         <label class="row small">written <input id="s-price-out" type="number" min="0" step="0.01" class="num"></label>
-        <small class="dim">From the provider's price page. With it, the spend limits apply to this model; the app does not check it.</small>
+        <small class="dim">From the provider’s price page. With it, the spend limits apply to this model; the app does not check it.</small>
       </div>
       <label>Token limit per run, millions <input id="s-tokens" type="number" min="0" max="1000" step="0.5"> <small class="dim">Read and written together, whatever they cost: the model is told to wrap up at 80 %, and stopped at the limit; 0 for none. A typical part reads 1 to 3 million.</small></label>
       <div class="two eng">
         <label>Turn budget (5–70) <input id="s-steps" type="number" min="5" max="70"></label>
         <label id="s-effort-wrap">Effort (Claude, OpenAI) <select id="s-effort" data-i18n-skip><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
       </div>
-      <label class="row check eng"><input type="checkbox" id="s-seed"> <span>Start the AI model from the built-in route's part <small class="dim">(the profiles, holes and rounds built first, at no cost: the model adds what they lack rather than starting empty. Not used where that part fits under half the scan.)</small></span></label>
+      <label class="row check eng"><input type="checkbox" id="s-seed"> <span>Start the AI model from the built-in route’s part <small class="dim">(the profiles, holes and rounds built first, at no cost: the model adds what they lack rather than starting empty. Not used where that part fits under half the scan.)</small></span></label>
       <label class="row check eng"><input type="checkbox" id="s-vision"> <span>Send pictures of the part (models that read images)</span></label>
-      <label class="row check"><input type="checkbox" id="s-hide-names"> <span>Keep file names out of what the model reads <small class="dim">(the part is called "part" and its scans "part.stl"; each scan can say otherwise under "Details for the next scan". A part's ⋯ menu shows what was sent.)</small></span></label>
+      <label class="row check"><input type="checkbox" id="s-hide-names"> <span>Keep file names out of what the model reads <small class="dim">(the part is called "part" and its scans "part.stl"; each scan can say otherwise under "Details for the next scan". A part’s ⋯ menu shows what was sent.)</small></span></label>
       <div class="eng" id="f-wrap">
         <h3>Fallback model</h3>
         <label class="row check"><input type="checkbox" id="f-enabled"> <span>Carry on with a second model when this one fails</span></label>
@@ -820,7 +862,7 @@
           <label>Model <input id="f-model" autocomplete="off" placeholder="type a model id"></label>
         </div>
         <label class="row check"><input type="checkbox" id="f-cloud"> <span>A fallback in the cloud may take over from a model on this computer: the part then goes to its provider</span></label>
-        <p class="dim small">Used when the model is down, rate-limited or refuses, or its key or name is refused, once its retries are spent. The fallback carries on from where the run stood, with that provider's key from above; the log and the report say so, and what each model spent.</p>
+        <p class="dim small">Used when the model is down, rate-limited or refuses, or its key or name is refused, once its retries are spent. The fallback carries on from where the run stood, with that provider’s key from above; the log and the report say so, and what each model spent.</p>
         <div class="row"><button type="button" id="f-test" class="ghost">Save and test it</button> <span id="f-test-out" class="dim" role="status"></span></div>
       </div>
       <div class="row"><button type="button" id="s-test" class="ghost">Save and test the model</button> <span id="s-test-out" class="dim" role="status"></span></div>
@@ -832,7 +874,7 @@
         <div class="agent-cmd"><code id="s-agent-cmd" data-i18n-skip></code><button type="button" id="s-agent-copy" class="ghost nowrap" data-copy="s-agent-cmd">Copy</button></div>
         <p class="small">For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.</p>
         <div class="row"><a id="s-agent-claude" class="btn" href="/api/mcp/bundle" download="Scan2CAD-Local.mcpb">Add to Claude Desktop</a> <span id="s-agent-claude-out" class="dim small" role="status"></span></div>
-        <p class="small">Or by hand: put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:</p>
+        <p class="small">Or by hand: put this in its claude_desktop_config.json (Settings → Developer → Edit Config), then restart it:</p>
         <div class="agent-cmd"><pre id="s-agent-json" data-i18n-skip></pre><button type="button" id="s-agent-copy-json" class="ghost nowrap" data-copy="s-agent-json">Copy</button></div>
         <p class="small">Then ask your agent, say, “Model the scan D:\scans\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.</p>
         <label class="row check"><input type="checkbox" id="s-agent-default"> <span>Tick “Model it with your own AI agent” for every new scan</span></label>
@@ -840,7 +882,7 @@
     </section>
 
     <section data-pane="reviewer" role="tabpanel" hidden>
-      <p class="dim">A second model (any provider) looks at the finished part against the scan: the deviation map and pictures. It suggests corrections, which the first model checks and applies. It runs once per job, only when the target wasn't met.</p>
+      <p class="dim">A second model (any provider) looks at the finished part against the scan: the deviation map and pictures. It suggests corrections, which the first model checks and applies. It runs once per job, only when the target wasn’t met.</p>
       <label class="row check"><input type="checkbox" id="r-enabled"> <span>Ask a second model</span></label>
       <label>Provider <select id="r-provider"></select></label>
       <label>Model <span class="inline"><input id="r-model" autocomplete="off" placeholder="pick from the list or type a model id"><button type="button" id="r-load-models" class="ghost nowrap">Load list</button></span></label>
@@ -849,45 +891,52 @@
         <select id="r-models" size="9" aria-label="Models"></select>
       </div>
       <small id="r-models-note" class="dim" role="status"></small>
-      <p class="dim small">The second model uses that provider's key from the AI model tab.</p>
+      <p class="dim small">The second model uses that provider’s key from the AI model tab.</p>
       <div class="row"><button type="button" id="r-test" class="ghost">Save and test it</button> <span id="r-test-out" class="dim" role="status"></span></div>
     </section>
 
     <section data-pane="pipeline" role="tabpanel" hidden>
       <div class="two">
-        <label>Default tolerance ± mm <input id="p-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan's own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
-        <label>Reduce scans above (triangles) <input id="p-maxtri" type="number" step="10000" min="20000"></label>
+        <label>Default tolerance ± mm <input id="p-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan’s own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
+        <label>Reduce scans above, triangles <input id="p-maxtri" type="number" step="10000" min="20000"></label>
       </div>
       <div class="two">
-        <label>Fill scan holes under (mm) <input id="p-holes" type="number" step="0.5" min="0"></label>
+        <label>Fill scan holes under, mm <input id="p-holes" type="number" step="0.5" min="0"></label>
         <label class="row check"><input type="checkbox" id="p-islands"> <span>Remove floating specks</span></label>
       </div>
       <label class="row check"><input type="checkbox" id="p-markers"> <span>Remove marker dots: 6 mm (Revopoint) and 3 mm (aftermarket), cut out and filled, listed in the report</span></label>
-      <label class="row check"><input type="checkbox" id="p-cleanfirst"> <span>Clean the scan before modelling <small class="dim">(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud's floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)</small></span></label>
+      <label class="row check"><input type="checkbox" id="p-cleanfirst"> <span>Clean the scan before modelling <small class="dim">(as Clean a scan does: the table or turntable it stood on, doubled layers and a point cloud’s floating specks taken away first, where it finds them. Nothing is smoothed or thinned; what was taken is listed in the report.)</small></span></label>
       <label class="row check"><input type="checkbox" id="p-stl"> <span>Also export a printable STL</span></label>
       <label class="row check"><input type="checkbox" id="p-3mf"> <span>And a 3MF beside it (millimetres, said in the file; opens in OrcaSlicer, Bambu Studio, PrusaSlicer)</span></label>
       <label class="row check"><input type="checkbox" id="p-inches"> <span>And an STL in inches <small class="dim">(every point divided by 25.4, for a program that reads an STL as inches). The STEP stays in millimetres, which the file says: CAD set to inches opens it at its true size.</small></span></label>
-      <label>K-factor for bent sheet <input id="p-k" type="number" step="0.01" min="0.1" max="0.5" placeholder="auto"> <small class="dim">For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.</small></label>
+      <label>K-factor for bent sheet <input id="p-k" type="number" step="0.01" min="0.1" max="0.5" placeholder="auto"> <small class="dim">For the flat pattern. Empty: by each bend’s radius, as DIN 6935 has it.</small></label>
       <label>STEP format <select id="p-step"><option value="AP214">AP214: any CAD program</option><option value="AP242">AP242: newer CAD programs that ask for it</option></select> <small class="dim">The same solids either way.</small></label>
-      <label class="row check"><input type="checkbox" id="p-frame"> <span>Export in the scanner's coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "Details for the next scan")</small></span></label>
-      <label>Thread print clearance (mm) <input id="p-clear" type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
-      <label>Name the STEP, STL and 3MF <input id="p-names" maxlength="120" placeholder="{name}" spellcheck="false" data-i18n-skip> <small class="dim">{name} the part, {date} the day it was added, {id} the job, {preset} its preset. The pictures and the report keep the part's name.</small> <small id="p-names-eg" class="dim"></small></label>
+      <label class="row check"><input type="checkbox" id="p-frame"> <span>Export in the scanner’s coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "Details for the next scan")</small></span></label>
+      <label>Thread print clearance, mm <input id="p-clear" type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
+      <label>Name the STEP, STL and 3MF <input id="p-names" maxlength="120" placeholder="{name}" spellcheck="false" data-i18n-skip> <small class="dim">{name} the part, {date} the day it was added, {id} the job, {preset} its preset. The pictures and the report keep the part’s name.</small> <small id="p-names-eg" class="dim"></small></label>
     </section>
 
     <section data-pane="inbox" role="tabpanel" hidden>
       <label class="row check"><input type="checkbox" id="i-enabled"> <span>Watch an inbox folder</span></label>
       <label>Inbox folder <span class="inline"><input id="i-folder" placeholder="default"><button type="button" id="i-browse" class="ghost nowrap" hidden>Browse…</button></span></label>
       <label>Copy each finished part to <span class="inline"><input id="i-results" placeholder="nowhere: the parts stay in the app"><button type="button" id="i-results-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Each part the inbox makes, its STEP, STL, report and the rest, copied to a folder of its own there as it finishes, and again after a change.</small></label>
-      <p class="dim small">Point Revo Scan's export folder here. Each scan saved into it is processed automatically.</p>
+      <p class="dim small">Point Revo Scan’s export folder here. Each scan saved into it is processed automatically.</p>
       <label id="i-close-wrap" hidden>When the window closes while the inbox is on <select id="i-close">
         <option value="ask">Ask</option>
         <option value="tray">Keep running in the tray, the inbox watched</option>
         <option value="quit">Quit: the inbox waits until the app starts again</option>
       </select> <small class="dim">Where the system has a tray. A scan running or waiting always keeps the app running until it is done.</small></label>
+      <!-- The watched folder (CLEANUP.md K77, watched.js): scans cleaned and meshed with a preset, their files only read. -->
+      <h3>A watched folder</h3>
+      <p class="dim small">Each scan saved into this folder is cleaned and meshed with a cleanup preset, without a press. Its files are only read, never moved or changed. A scan saved again under its name is cleaned again.</p>
+      <label class="row check"><input type="checkbox" id="w-enabled"> <span>Clean each scan saved into a folder</span></label>
+      <label>Watched folder <span class="inline"><input id="w-folder" placeholder="none chosen"><button type="button" id="w-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Only the folder itself is read, not the folders in it. Not the inbox folder: the inbox moves its scans away.</small></label>
+      <label>Clean them with <select id="w-preset"></select></label>
+      <label>Copy each finished cleanup to <span class="inline"><input id="w-results" placeholder="nowhere: the cleanups stay in the app"><button type="button" id="w-results-browse" class="ghost nowrap" hidden>Browse…</button></span> <small class="dim">Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app’s list too.</small></label>
     </section>
 
     <section data-pane="report" role="tabpanel" hidden>
-      <p class="dim">Your company's name and logo at the head of each part's inspection report (the PDF) and its written report. Parts built or changed from now on carry them.</p>
+      <p class="dim">Your company’s name and logo at the head of each part’s inspection report (the PDF) and its written report. Parts built or changed from now on carry them.</p>
       <label>Company name <input id="b-company" maxlength="120" autocomplete="organization" placeholder="e.g. Northfield Precision Ltd"></label>
       <div class="brand-logo">
         <div class="brand-box" id="b-box"><img id="b-logo" alt="Your logo" hidden><span id="b-none" class="dim small">No logo</span></div>
@@ -898,7 +947,7 @@
           <p class="small bad-text" id="b-error" role="alert" hidden></p>
         </div>
       </div>
-      <h3>How the report's head looks</h3>
+      <h3>How the report’s head looks</h3>
       <div class="brand-preview" id="b-preview" aria-hidden="true">
         <div class="bp-brand"><img id="b-prev-logo" alt="" hidden><span id="b-prev-co"></span></div>
         <div class="bp-head"><div><div class="bp-kind">Inspection report</div><div class="bp-name" data-i18n-skip>bracket.stl</div></div><div class="bp-meta" data-i18n-skip>Scan2CAD Local</div></div>
@@ -920,7 +969,7 @@
     </section>
 
     <section data-pane="scanner" role="tabpanel" hidden>
-      <p class="dim">A scanner may read a little long or short, the same on every part. Print the calibration part, measure it with calipers and scan it: the app works out the scanner's error and takes it out of later scans.</p>
+      <p class="dim">A scanner may read a little long or short, the same on every part. Print the calibration part, measure it with calipers and scan it: the app works out the scanner’s error and takes it out of later scans.</p>
       <div id="cal-kept" hidden>
         <h3>Calibrations</h3>
         <label>New scans are corrected by <select id="cal-use"><option value="">None</option></select></label>
@@ -951,7 +1000,7 @@
       </div>
       <p class="dim small">In millimetres, to 0.01; X and Y above the first layer. What the printer got wrong is in these readings, so it does not count against the scanner.</p>
       <h3>3 · Scan it</h3>
-      <p class="small">From all sides, so every ball is seen. Lay it square to the scanner's axes if each axis is to have a scale of its own.</p>
+      <p class="small">From all sides, so every ball is seen. Lay it square to the scanner’s axes if each axis is to have a scale of its own.</p>
       <div class="row"><button type="button" id="cal-pick" class="ghost">Choose the scan…</button> <span id="cal-file-name" class="dim"></span></div>
       <input type="file" id="cal-file" accept=".stl,.ply,.obj,.3mf,.asc,.xyz,.pts,.pcd,.ptx,.txt,.las,.laz,.e57" hidden>
       <div class="row"><button type="button" id="cal-go" class="primary">Work out the calibration</button> <span id="cal-busy" class="dim" role="status" hidden>Reading the scan…</span></div>
@@ -961,7 +1010,7 @@
         <ul id="cal-notes" class="small"></ul>
         <div class="two">
           <label>Apply <select id="cal-apply"></select></label>
-          <label>Scanner's name <input id="cal-name" maxlength="60" placeholder="e.g. MetroY, 0.1 mm mode"></label>
+          <label>Scanner’s name <input id="cal-name" maxlength="60" placeholder="e.g. MetroY, 0.1 mm mode"></label>
         </div>
         <button type="button" id="cal-save" class="primary">Save the calibration</button>
       </div>
@@ -970,7 +1019,7 @@
     <section data-pane="printers" role="tabpanel" hidden>
       <p class="dim">Printers on your network that finished parts can be sent to. The part is sliced first, by the slicer on this computer with your own settings there; nothing is sent until you press Send, and nothing starts to print unless you tick it.</p>
       <p id="pr-none-slicer" class="small bad-text" hidden>There is no slicer on this computer that the app can run: install OrcaSlicer, Bambu Studio or PrusaSlicer and set your printer up in it.</p>
-      <p id="pr-plain" class="small bad-text" hidden>The printers' keys are kept on this computer as plain text: it has no secure store the app can use.</p>
+      <p id="pr-plain" class="small bad-text" hidden>The printers’ keys are kept on this computer as plain text: it has no secure store the app can use.</p>
       <p id="pr-empty" class="small">No printers yet.</p>
       <ul id="pr-list" class="pr-list"></ul>
       <button type="button" id="pr-add" class="ghost">Add a printer…</button>
@@ -995,14 +1044,14 @@
       <label class="st-days">Parts finished more than <input id="c-days" type="number" min="1" max="3650" step="1"> days ago</label>
       <fieldset class="st-kinds">
         <legend class="small">What goes</legend>
-        <label class="row check"><input type="checkbox" id="c-transcripts"> <span>The AI model's record of the run</span></label>
+        <label class="row check"><input type="checkbox" id="c-transcripts"> <span>The AI model’s record of the run</span></label>
         <label class="row check"><input type="checkbox" id="c-pictures"> <span>The pictures it looked at as it worked</span></label>
         <label class="row check"><input type="checkbox" id="c-checkpoints"> <span>Checkpoints <small class="dim">(a cancelled run can no longer be picked up)</small></span></label>
-        <label class="row check"><input type="checkbox" id="c-readings"> <span>The 3D view's colour readings <small class="dim">(the part's deviation view is then empty)</small></span></label>
+        <label class="row check"><input type="checkbox" id="c-readings"> <span>The 3D view’s colour readings <small class="dim">(the part’s deviation view is then empty)</small></span></label>
         <label class="row check"><input type="checkbox" id="c-versions"> <span>Earlier versions of the part <small class="dim">(they can no longer be gone back to)</small></span></label>
         <label class="row check"><input type="checkbox" id="c-inputs"> <span>The scans as given <small class="dim">(the part cannot be built again)</small></span></label>
       </fieldset>
-      <p class="dim small">The part's files (STEP, STL, 3MF, the report), its record and its log always stay. What goes waits in the trash for a week. A part waiting, paused or running is never touched.</p>
+      <p class="dim small">The part’s files (STEP, STL, 3MF, the report), its record and its log always stay. What goes waits in the trash for a week. A part waiting, paused or running is never touched.</p>
       <div class="row"><button type="button" id="c-now" class="ghost">Clean up now…</button> <span id="c-msg" class="dim small" role="status"></span></div>
       <h3 class="st-h">Parts</h3>
       <table class="st-table small" id="st-jobs"></table>
@@ -1011,20 +1060,27 @@
       <p class="dim small">Models that came from Ollama or LM Studio are removed there.</p>
     </section>
 
+    <!-- Add-ons (settings addons, scanners): each off until switched on here; while off, nothing of it is shown or run.
+         One block per scanner brand the service has (capture/addons.js), drawn by app/settings.js. -->
+    <section data-pane="addons" role="tabpanel" hidden>
+      <p class="dim">Add-ons are off until you switch them on. Until then nothing of them shows in the window or runs.</p>
+      <div id="a-list" class="addon-list"></div>
+    </section>
+
     <section data-pane="updates" role="tabpanel" hidden>
       <p class="small"><span id="u-version"></span></p>
       <p class="up-state small" id="u-state" role="status"></p>
       <pre class="up-notes" id="u-notes" data-i18n-skip hidden></pre>
-      <div class="row"><button type="button" id="u-restart" class="primary" hidden>Restart now and update</button><button type="button" id="u-cancel" class="ghost" hidden>Don't restart</button><a id="u-link" href="#" target="_blank" rel="noopener" hidden>Download it</a><button type="button" id="u-now" class="ghost">Check now</button></div>
+      <div class="row"><button type="button" id="u-restart" class="primary" hidden>Restart now and update</button><button type="button" id="u-cancel" class="ghost" hidden>Don’t restart</button><a id="u-link" href="#" target="_blank" rel="noopener" hidden>Download it</a><button type="button" id="u-now" class="ghost">Check now</button></div>
       <label class="row check"><input type="checkbox" id="u-check"> <span>Check for updates when the app starts, and once a day</span></label>
       <label>Versions to take <select id="u-channel"><option value="stable">Stable</option><option value="beta">Beta: also versions still being tried out</option></select> <small class="dim">A beta is signed and checked the same way, but less tested. Back on Stable, a beta you have stays until a newer stable version is out.</small></label>
       <label>Update address <input id="u-feed" maxlength="500" spellcheck="false" data-i18n-skip> <small class="dim">Where the app asks for the newest version. Leave it empty for the one built into the app.</small></label>
-      <p class="dim small">A check asks that address for one small file, the list of the newest version. That server sees this computer's internet address, as any web page does, and nothing else: nothing about you, your scans or your parts is sent. The list is signed by the app's maker; a list or a download that does not match its signature is refused and deleted, never installed. An update installs only when you restart or quit the app, and never while a scan is running or waiting in the queue.</p>
+      <p class="dim small">A check asks that address for one small file, the list of the newest version. That server sees this computer’s internet address, as any web page does, and nothing else: nothing about you, your scans or your parts is sent. The list is signed by the app’s maker; a list or a download that does not match its signature is refused and deleted, never installed. An update installs only when you restart or quit the app, and never while a scan is running or waiting in the queue.</p>
       <h3 class="st-h">Banana Scan engine</h3>
       <p class="small" id="eu-running"></p>
       <p class="up-state small" id="eu-state" role="status" hidden></p>
       <div class="row"><button type="button" id="eu-install" class="ghost">Install an engine update…</button><button type="button" id="eu-bundled" class="ghost" hidden>Use the built-in engine</button><button type="button" id="eu-source" class="link">Its source code</button></div>
-      <p class="dim small">An engine update is one file (.s2c-engine) from whoever gave you the app, so the engine can be brought up to date without a new installer. It is checked against the maker's signature and kept beside the app. The app switches to it once no scan is running or waiting, and goes back to the engine before it if it does not start.</p>
+      <p class="dim small">An engine update is one file (.s2c-engine) from whoever gave you the app, so the engine can be brought up to date without a new installer. It is checked against the maker’s signature and kept beside the app. The app switches to it once no scan is running or waiting, and goes back to the engine before it if it does not start.</p>
     </section>
 
     <footer>
@@ -1042,7 +1098,7 @@
 <dialog id="sent-dlg" class="sent-dlg" aria-labelledby="sent-title">
   <div class="sent">
     <header><h2 id="sent-title">What was sent to the AI model</h2><button type="button" id="sent-close" class="ghost icon" aria-label="Close">✕</button></header>
-    <p class="dim small">Everything this part sent to the model's provider, in order: the app's instructions, the part's details, each answer from the tools, the pictures, and the notes the app added, each with its size. The model's own answers are shown too, marked as received.</p>
+    <p class="dim small">Everything this part sent to the model’s provider, in order: the app’s instructions, the part’s details, each answer from the tools, the pictures, and the notes the app added, each with its size. The model’s own answers are shown too, marked as received.</p>
     <div id="sent-sum" class="sent-sum"></div>
     <div class="sent-tools">
       <select id="sent-filter" aria-label="Show">
@@ -1113,15 +1169,15 @@
       </div>
       <label>Process <select id="pf-process" data-i18n-skip></select></label>
       <label>Filament <select id="pf-filament" data-i18n-skip></select></label>
-      <label id="pf-plate-wrap">Plate on the bed <select id="pf-plate" data-i18n-skip></select> <small class="dim">It sets the bed's temperature: choose the plate that is really on the printer.</small></label>
+      <label id="pf-plate-wrap">Plate on the bed <select id="pf-plate" data-i18n-skip></select> <small class="dim">It sets the bed’s temperature: choose the plate that is really on the printer.</small></label>
       <label id="pf-orient-wrap" class="row check"><input type="checkbox" id="pf-orient"> <span>Turn the part onto its best side <small class="dim">(else it is printed as it lies in the app)</small></span></label>
     </fieldset>
     <p id="pf-msg" class="small" role="status"></p>
     <div id="pf-made" class="pf-made" hidden>
       <p><b id="pf-facts"></b></p>
       <ul id="pf-warn" class="small bad-text"></ul>
-      <p class="dim small">Supports, the bed and the first layer are as the slicer's settings have them. To look the job over first, save it and open it in the slicer.</p>
-      <p id="pf-bambu" class="dim small" hidden>It is put in the printer's storage: start it on the printer's screen.</p>
+      <p class="dim small">Supports, the bed and the first layer are as the slicer’s settings have them. To look the job over first, save it and open it in the slicer.</p>
+      <p id="pf-bambu" class="dim small" hidden>It is put in the printer’s storage: start it on the printer’s screen.</p>
       <label id="pf-start-wrap" class="row check"><input type="checkbox" id="pf-start"> <span>Start printing at once <small class="dim">(the bed must be clear)</small></span></label>
     </div>
     <div class="acts">
@@ -1144,16 +1200,16 @@
       <button type="button" class="small" data-sk-tool="arc" aria-pressed="false" title="Arc through three points (A)">Arc</button>
       <button type="button" class="small" data-sk-tool="spline" aria-pressed="false" title="Curve through points (U)">Curve</button>
       <button type="button" class="small" data-sk-tool="trim" aria-pressed="false" title="Trim (T)">Trim</button>
-      <label class="small sk-con-box" title="A construction piece is part of no outline: an axis, a line to mirror about."><input type="checkbox" id="sk-con"> <span>Construction</span></label>
+      <label class="small sk-con-box" title="A construction piece is part of no outline: an axis, a line to mirror about"><input type="checkbox" id="sk-con"> <span>Construction</span></label>
     </span>
     <button type="button" id="sk-undo" class="small ghost" title="Undo (Ctrl + Z)">Undo</button>
     <button type="button" id="sk-redo" class="small ghost" title="Redo (Ctrl + Y)">Redo</button>
     <button type="button" id="sk-fit" class="small ghost" title="The whole sketch in view (F)">Fit</button>
-    <label class="row small" title="How far along the sheet's normal the scan is cut">Cut at <input type="number" id="sk-offset" class="num" step="0.5" value="0"> mm</label>
+    <label class="row small" title="How far along the sheet’s normal the scan is cut">Cut at <input type="number" id="sk-offset" class="num" step="0.5" value="0"> mm</label>
     <label class="row small" title="The radius of a corner rounded; empty: as the scan has it">Round R <input type="number" id="sk-round" class="num" min="0" step="0.5"> mm</label>
   </header>
   <div class="sk-body">
-    <svg id="sk-sheet" class="sk-sheet" role="img" aria-label="The sketch over the scan's cut" tabindex="0"></svg>
+    <svg id="sk-sheet" class="sk-sheet" role="img" aria-label="The sketch over the scan’s cut" tabindex="0"></svg>
     <aside id="sk-side" class="sk-side"></aside>
   </div>
   <footer class="sk-foot">
@@ -1164,9 +1220,39 @@
     <span class="acts">
       <button type="button" id="sk-check" class="ghost" title="Build the part with the sketch as it stands and measure it against the scan; nothing is kept">Check the part</button>
       <button type="button" id="sk-cancel" class="ghost">Cancel</button>
-      <button type="button" id="sk-done" class="primary" title="Keep these changes with the part's others, until Update the part">Done</button>
+      <button type="button" id="sk-done" class="primary" title="Keep these changes with the part’s others, until Update the part">Done</button>
     </span>
   </footer>
+</dialog>
+
+<!-- A scanner project's marker layout check shown on the part (CAPTURE.md Y66; app/markerview.js). -->
+<dialog id="ml-dlg" class="ml-dlg" aria-labelledby="ml-title">
+  <header class="row"><h2 id="ml-title"></h2><span id="ml-say" class="dim small"></span><button type="button" id="ml-fit" class="small ghost" style="margin-left: auto">Fit</button><form method="dialog"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <div class="ml-body">
+    <div id="ml-view" class="ml-view"><div id="ml-labels" class="ml-labels"></div></div>
+    <ol id="ml-list" class="ml-list"></ol>
+  </div>
+  <footer id="ml-key" class="ml-key small"></footer>
+</dialog>
+
+<!-- A scanner project's frames along the scanner's path, left out or put back by hand (CAPTURE.md Y119; app/frameview.js). -->
+<dialog id="fp-dlg" class="ml-dlg" aria-labelledby="fp-title">
+  <header class="row"><h2 id="fp-title"></h2><span id="fp-say" class="dim small"></span><button type="button" id="fp-fit" class="small ghost" style="margin-left: auto">Fit</button><form method="dialog"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <div class="ml-body">
+    <div id="fp-view" class="ml-view"></div>
+    <div class="fp-side small">
+      <p class="dim">Click a frame on the scanner’s path to pick it. Shift and click another to pick every frame between them.</p>
+      <p id="fp-span" class="dim"></p>
+      <input type="range" id="fp-slide" class="fp-slide" min="0" max="0" step="1" value="0" aria-label="Through the scan in time">
+      <p class="fp-range"><label><span>First frame</span> <input type="number" id="fp-from" step="1"></label><label><span>Last frame</span> <input type="number" id="fp-to" step="1"></label></p>
+      <p id="fp-picked"></p>
+      <p class="row fp-acts"><button type="button" id="fp-leave" class="small" title="Fused again, these frames are left out, whatever the check says">Leave out</button><button type="button" id="fp-back" class="small ghost" title="Fused again, these frames are taken as the scanner’s program placed them">Put back</button></p>
+      <p id="fp-hand"></p>
+      <p><button type="button" id="fp-clear" class="link small">Put every frame back as the check has it</button></p>
+      <p class="dim">The choice is kept for this project. The next fusion takes it with the check’s steps ticked.</p>
+    </div>
+  </div>
+  <footer id="fp-key" class="ml-key small"></footer>
 </dialog>
 
 <dialog id="ask-dlg" class="ask-dlg" aria-labelledby="ask-text">

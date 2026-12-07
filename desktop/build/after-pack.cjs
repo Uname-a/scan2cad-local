@@ -4,6 +4,8 @@
 //   (electron-builder leaves node_modules out of extraResources whatever the
 //   filter says, and both run from resources/ as plain Node), never dropping a
 //   package's licence or notice file;
+// - check the Revopoint add-on's helper came (resources/revopoint-hid), with its udev rule on Linux, and the
+//   camera reader (resources/camera-reader);
 // - list every bundled package with its version and licence
 //   (resources/THIRD-PARTY-NOTICES.txt);
 // - ship Banana Scan's complete source for the exact commit built
@@ -62,10 +64,52 @@ function git(...args) {
 // The same filter for an engine package (scripts/engine-package.mjs), so it holds what the installer would.
 exports.keep = keep
 
+// The Revopoint add-on's helper (CAPTURE.md Y88), built by scripts/build-revopoint-hid.mjs and copied in by
+// electron-builder.yml. Without it the add-on works but reads no temperature, so a build without it, or with one
+// older than its source, is refused rather than shipped quietly short.
+function checkRevopointHelper(resources, platform) {
+  if (platform !== 'win32' && platform !== 'linux') return
+  const exe = platform === 'win32' ? 's2c-revopoint.exe' : 's2c-revopoint'
+  const shipped = path.join(resources, 'revopoint-hid', exe)
+  const built = path.join(root, 'native', 'revopoint-hid', 'build', exe)
+  const source = path.join(root, 'native', 'revopoint-hid', 's2c-revopoint.c')
+  if (!fs.existsSync(shipped)) throw new Error(`The Revopoint helper is not in the build (${shipped}): run node scripts/build-revopoint-hid.mjs first.`)
+  if (fs.existsSync(built) && fs.statSync(built).mtimeMs < fs.statSync(source).mtimeMs) {
+    throw new Error('The Revopoint helper is older than its source: run node scripts/build-revopoint-hid.mjs again.')
+  }
+  if (platform !== 'linux') return
+  fs.chmodSync(shipped, 0o755)
+  // Its udev rule: beside it for an AppImage, and in the .deb's /usr/lib/udev/rules.d by a path fpm reads from the
+  // folder the build runs in (electron-builder.yml deb.fpm), which must therefore be desktop/.
+  const rule = '70-scan2cad-revopoint.rules'
+  if (!fs.existsSync(path.join(resources, 'revopoint-hid', rule))) throw new Error(`The Revopoint helper's udev rule is not in the build (${rule}).`)
+  if (!fs.existsSync(path.resolve('build', 'linux', rule))) {
+    throw new Error(`Build the Linux installers from desktop/ (npx electron-builder there): the .deb takes build/linux/${rule} from the folder it is built in, ${process.cwd()}.`)
+  }
+}
+exports.checkRevopointHelper = checkRevopointHelper
+
+/** The camera reader (CAPTURE.md Y108), which reads the scanner's camera live: here, and built from its source as it is. */
+function checkCameraReader(resources, platform) {
+  if (platform !== 'win32' && platform !== 'linux') return
+  const exe = platform === 'win32' ? 's2c-camera.exe' : 's2c-camera'
+  const shipped = path.join(resources, 'camera-reader', exe)
+  const built = path.join(root, 'native', 'camera-reader', 'build', exe)
+  const source = path.join(root, 'native', 'camera-reader', 's2c-camera.cpp')
+  if (!fs.existsSync(shipped)) throw new Error(`The camera reader is not in the build (${shipped}): run node scripts/build-camera-reader.mjs first.`)
+  if (fs.existsSync(built) && fs.statSync(built).mtimeMs < fs.statSync(source).mtimeMs) {
+    throw new Error('The camera reader is older than its source: run node scripts/build-camera-reader.mjs again.')
+  }
+  if (platform === 'linux') fs.chmodSync(shipped, 0o755)
+}
+exports.checkCameraReader = checkCameraReader
+
 exports.default = async function afterPack(context) {
   const resources = context.electronPlatformName === 'darwin'
     ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
     : path.join(context.appOutDir, 'resources')
+  checkRevopointHelper(resources, context.electronPlatformName)
+  checkCameraReader(resources, context.electronPlatformName)
 
   // Banana Scan's source must be the source of what ships.
   const dirty = git('status', '--porcelain', '--untracked-files=no').toString().trim()

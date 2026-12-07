@@ -10,6 +10,7 @@ import { stlCorners } from './verify.js'
 import { readPointCloud } from './pointcloud.js'
 import { zipFiles } from './zip.js'
 import { ext } from './meshprep.js'
+import { readMesh } from './cloud/meshread.js'
 
 const NUMBER = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?'
 
@@ -157,7 +158,8 @@ export function scanPoints(file, max = 600_000) {
       for (const [tag] of text.matchAll(VERTEX)) nums.push(attr(tag, 'x') * unit, attr(tag, 'y') * unit, attr(tag, 'z') * unit)
     }
     P = Float64Array.from(nums)
-  } else if (e === 'step' || e === 'stp') throw new Error('A STEP is a drawing, not a scan.')
+  } else if (e === 'gltf' || e === 'glb' || e === 'fbx') P = readMesh(file).positions
+  else if (e === 'step' || e === 'stp') throw new Error('A STEP is a drawing, not a scan.')
   else {
     const c = readPointCloud(file)
     P = c.positions.subarray(0, 3 * c.count)
@@ -184,6 +186,10 @@ export function scanTriangles(file) {
     const T = new Uint32Array(n - (n % 3))
     for (let i = 0; i < T.length; i++) T[i] = i
     return { positions: P, triangles: T }
+  }
+  if (e === 'gltf' || e === 'glb' || e === 'fbx') {
+    const m = readMesh(file)
+    return { positions: m.positions, triangles: m.triangles }
   }
   if (e === 'obj') {
     const nums = []

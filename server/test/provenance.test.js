@@ -80,7 +80,7 @@ test('the part probed in batches, written to provenance.json and reported', asyn
   assert.equal(await partProvenance({ dir: tmp, T: 0.1, result: {}, tryCall }), null, 'no readings: none')
   const md = renderReport({ name: 'p', status: 'done', route: 'agent', prep: [], warnings: [], tolerance: { T: 0.1 }, review: {}, provenance: pv })
   assert.match(md, /## Where the part comes from/)
-  assert.match(md, /33\.3 % of the part's surface lies within ±0\.1 mm of the scan, and 66\.7 % has no scan near it/)
+  assert.match(md, /33\.3 % of the part’s surface lies within ±0\.1 mm of the scan, and 66\.7 % has no scan near it/)
   assert.match(md, /\| Underside \| 1 \| 0 \| 0 \| 1 \| 0 % \| 100 % \|/)
 })
 

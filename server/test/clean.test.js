@@ -384,6 +384,10 @@ test('a cleanup job: its scans read, steps added, switched off, undone, kept by 
   const sel = await clean.select('j', { kind: 'box', min: [0, 0, 7], max: [60, 40, 9] }, 2000)
   assert.ok(sel.count > 1000 && sel.count < pts.total)
   assert.equal(sel.first.length, 2000)
+  // The box of all it selects (CLEANUP.md K73): the plate's top, 60 by 40.
+  assert.ok(sel.size.size[0] > 59 && sel.size.size[0] < 60.5 && sel.size.size[1] > 39 && sel.size.size[1] < 40.5, JSON.stringify(sel.size))
+  assert.ok(sel.size.min[2] >= 7 && sel.size.max[2] <= 9)
+  assert.equal((await clean.select('j', { kind: 'box', min: [500, 500, 500], max: [501, 501, 501] }, 10)).size, null)
   const inBox = await clean.points('j', { max: 1e6, box: { min: [0, 0, 7], max: [60, 40, 9] } })
   assert.equal(inBox.count, sel.count)
   // The state on disk names its steps, the job's scans and what playing them left.

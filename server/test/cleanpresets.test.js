@@ -46,13 +46,29 @@ test('each built-in preset: what the check found, done its way; nothing found, n
   assert.deepEqual(ops(mine).map(([op]) => op), ['isolate', 'overlap', 'smooth', 'simplify'])
 })
 
+test('Measuring moves no point: only what is not the part taken away, nothing filled, no mesh (CAPTURE.md Y89)', () => {
+  const measuring = presetNamed([], 'measuring')
+  assert.equal(measuring.name, 'Measuring')
+  const steps = stepsFor(CHECK, measuring)
+  assert.deepEqual(steps.map((s) => s.op), ['base', 'isolate', 'overlap', 'markers', 'strays'])
+  assert.equal(steps.find((s) => s.op === 'markers').params.fill, false, 'the dots cut out, their places left empty')
+  assert.deepEqual(meshFor(measuring, 8), { settings: { wanted: false }, steps: [] })
+  // Kept as your own, the switch holds; read back off a cleanup's list, too.
+  assert.equal(keptPreset({ name: 'Mine', fillDots: false }).fillDots, false)
+  assert.equal(keptPreset({ name: 'Mine' }).fillDots, true)
+  assert.equal(presetFromState({ steps: [{ op: 'markers', params: { fill: false }, enabled: true }], mesh: {} }, { name: 'Off a list' }).preset.fillDots, false)
+})
+
 test('the mesh a preset asks: repair and holes filled under its size, Settings’ size where it gives none, none at all', () => {
-  assert.deepEqual(meshFor(BUILT_IN[1], 6), { settings: { wanted: true, method: 'closed', quality: 'quick' }, steps: [{ op: 'repair', params: { patch: 'tangent' } }, { op: 'fillHoles', params: { size: 6, patch: 'tangent' } }] })
+  assert.deepEqual(meshFor(BUILT_IN[1], 6), { settings: { wanted: true, method: 'closed', quality: 'quick', spikes: false, even: false }, steps: [{ op: 'repair', params: { patch: 'tangent' } }, { op: 'fillHoles', params: { size: 6, patch: 'tangent' } }] })
   const fine = meshFor(BUILT_IN[2], 6)
   assert.equal(fine.settings.quality, 'fine')
   assert.equal(fine.steps[1].params.size, 3, 'its own size, not Settings’')
-  assert.deepEqual(meshFor(keptPreset({ name: 'Open, no fill', method: 'open', fillHolesMm: 0, repair: false }), 6), { settings: { wanted: true, method: 'open', quality: 'quick' }, steps: [] })
+  assert.deepEqual(meshFor(keptPreset({ name: 'Open, no fill', method: 'open', fillHolesMm: 0, repair: false }), 6), { settings: { wanted: true, method: 'open', quality: 'quick', spikes: false, even: false }, steps: [] })
   assert.deepEqual(meshFor(keptPreset({ name: 'Points only', mesh: false })), { settings: { wanted: false }, steps: [] })
+  // Even triangles (K72) kept as a preset's, and read back off a cleanup's settings.
+  assert.equal(meshFor(keptPreset({ name: 'Even', even: true })).settings.even, true)
+  assert.equal(presetFromState({ steps: [], mesh: { wanted: true, even: true } }, { name: 'Off a list' }).preset.even, true)
 })
 
 test('your presets as held: numbers in range, words checked, no built-in name, no name twice; Settings keep them so', () => {
@@ -153,15 +169,17 @@ test('a scan cleaned unattended: the preset played once at its first run, by the
   assert.equal(s.current.count, raw.count)
 })
 
-test('several scans in one cleanup: the preset waits until they are aligned', async () => {
+test('several scans in one cleanup: aligned and merged first (K76), then the preset played', async () => {
   const { dir } = plateJob('several', { specks: 0 })
   fs.copyFileSync(path.join(dir, 'input', 'plate.ply'), path.join(dir, 'input', 'plate-2.ply'))
   const lines = []
-  await runClean({ dir, name: 'plate', cleanPreset: { ...BUILT_IN[0] } }, { log: (l) => lines.push(l), stage: () => {} })
+  await runClean({ dir, name: 'plate', cleanPreset: { ...BUILT_IN[0], mesh: false } }, { log: (l) => lines.push(l), stage: () => {} })
   const s = readState(dir)
-  assert.equal(s.steps.length, 0)
-  assert.equal(s.preset.played, false)
-  assert.ok(lines.some((l) => /not played until they are aligned/.test(l)))
+  assert.equal(s.preset.played, true, lines.join(' | '))
+  assert.equal(s.preset.aligned.placed, 2)
+  assert.equal(s.steps[0].op, 'merge')
+  assert.ok(s.steps.length > 1 && s.steps.every((x) => x.by === 'app'))
+  assert.ok(lines.some((l) => /^Aligned: 2 of 2 scans placed, merged/.test(l)), lines.join(' | '))
 })
 
 test('Tidy it up and Make the mesh with a preset; the list kept as a preset of yours, for its scanner', async () => {
@@ -196,6 +214,13 @@ test('Tidy it up and Make the mesh with a preset; the list kept as a preset of y
   await assert.rejects(clean.savePreset('j', { name: 'Standard' }), /built-in preset/)
   // The preset kept is offered for MetroY's next scan.
   assert.equal(presetFor(settings.cleaning, 'MetroY').name, 'plate, MY way')
+  // The distance a scan is fused again at from its frames (K78): none, the scan's own; given; 0, not fused; out of range refused.
+  assert.equal(kept.preset.fuseMm, null)
+  assert.equal((await clean.savePreset('j', { name: 'Fused fine', fuseMm: 0.12 })).preset.fuseMm, 0.12)
+  assert.equal((await clean.savePreset('j', { name: 'As fused', fuseMm: 0 })).preset.fuseMm, 0)
+  assert.equal((await clean.savePreset('j', { name: 'Near none', fuseMm: 0.01 })).preset.fuseMm, 0, 'under fusion’s least, none')
+  await assert.rejects(clean.savePreset('j', { name: 'Too far', fuseMm: 11 }), (e) => e.status === 400 && /0 to 10 mm/.test(e.message))
+  assert.equal(settings.cleaning.presets.find((x) => x.name === 'Fused fine').fuseMm, 0.12)
 })
 
 test('withPreset keeps a mesh’s own steps where it has some', () => {

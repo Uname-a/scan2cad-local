@@ -271,7 +271,8 @@ function reloadMainPage() {
 /** The scans running or queued now (the service's job list). */
 const activeCount = () => (svc ? activeJobs(svc.jobs.list()).length : 0)
 /** Whether the inbox folder is watched: then the app has work to do with no window. */
-const inboxOn = () => Boolean(svc && !setupMode && svc.settings.get().inbox?.enabled)
+// The inbox, or the watched folder (CLEANUP.md K77): either keeps the app watching with the window closed.
+const inboxOn = () => Boolean(svc && !setupMode && (svc.settings.get().inbox?.enabled || svc.settings.get().watched?.enabled))
 
 /** The main window brought up: shown again from the tray, or opened anew (at `hash`, a job's). */
 function showMainWindow(hash = '') {
@@ -654,7 +655,7 @@ async function pickOnFinish() {
   const was = readOnFinish(onFinishFile())
   const r = await dialog.showOpenDialog(mainWin ?? undefined, {
     title: t('Run a program when a part finishes'),
-    message: t('It is run with the part\'s folder, its job id, how it came out and its name.'),
+    message: t('It is run with the part’s folder, its job id, how it came out and its name.'),
     defaultPath: was?.program,
     properties: ['openFile'],
   })
@@ -857,7 +858,7 @@ handle('install-engine', async (event) => {
     const box = {
       type: 'warning',
       title: 'Scan2CAD Local',
-      message: t("This engine package is not signed by the app's maker."),
+      message: t('This engine package is not signed by the app’s maker.'),
       detail: t('The engine runs on this computer with your rights: install it only if you trust where it came from.'),
       buttons: [t('Install it'), t('Cancel')],
       defaultId: 1,
@@ -1088,6 +1089,18 @@ handle('updates-cancel-restart', () => {
   return updateView()
 })
 handle('show-engine', () => engineWin?.show())
+// The scan waited for after "Scan with …" has landed (CAPTURE.md Y12): the window brought up over the scanner's
+// program. Windows lets a program in the back only flash its button, so the window is put on top for a moment.
+handle('come-forward', () => {
+  if (!mainWin || setupMode) return false
+  if (mainWin.isMinimized()) mainWin.restore()
+  mainWin.show()
+  mainWin.setAlwaysOnTop(true)
+  mainWin.focus()
+  mainWin.setAlwaysOnTop(false)
+  mainWin.flashFrame(!mainWin.isFocused())
+  return true
+})
 handle('hide-engine', () => engineWin?.hide())
 
 // No window of the app asks for a camera, a microphone, the location or the

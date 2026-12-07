@@ -96,12 +96,29 @@ test('by shape: a thin L turned over, its wall laid on the other and its plate p
   else assert.ok(['conflict', 'ambiguous'].includes(out[1].why), out[1].why)
 })
 
-test('by shape: a fit refused for a doubt is still offered, made fine, for the person to judge; never placed', () => {
-  // The thin plate turned over (seed 2): its best fit passes through the other, so it is not placed, but the fit is
-  // there to be looked at. Too little in common offers nothing.
-  const thin = union(box([0, 0, 0], [70, 30, 2.5]), box([0, 0, 0], [6, 30, 15]))
+test('by shape: a plate 1 mm thick seen from both sides, its two faces not laid as one (CLEANUP.md K70)', () => {
+  // Its faces lie closer than the fit's gate: each point was matched with the nearest of the other's, the far face's
+  // as soon as the near one's, and the scan was placed 1.0 mm off on every seed. Now matched only with a point facing
+  // its way.
+  const sheet = union(box([0, 0, 0], [70, 30, 1]), box([0, 0, 0], [6, 30, 15]))
+  const corners = [[0, 0, 0], [70, 30, 1], [70, 0, 0], [0, 30, 15]]
   const truth = poseOf([166, 22, 60], [10, -12, 40])
-  const { pieces } = rawPieces(thin, { spacing: 0.6, seed: 2, pose: truth })
+  const { pieces } = rawPieces(sheet, { spacing: 0.6, seed: 1, pose: truth })
+  const sh = pieces.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  assert.ok(out[1].placed, out[1].why)
+  const miss = Math.max(...corners.map((p) => Math.hypot(...applyTo(compose(out[1].T, truth), ...p).map((x, a) => x - p[a]))))
+  assert.ok(miss < 0.15, `placed ${miss.toFixed(2)} mm off`)
+})
+
+test('by shape: a fit refused for a doubt is still offered, made fine, for the person to judge; never placed', () => {
+  // A plate 1 mm thick turned over (seed 3): another fit nearly as good (its plate pointing the other way), so it is
+  // not placed, but the fit is there to be looked at. Too little in common offers nothing. (The 2.5 mm plate's seed 2
+  // was doubted so before K70; its faces now told apart, it is placed right.)
+  const thin = union(box([0, 0, 0], [70, 30, 1]), box([0, 0, 0], [6, 30, 15]))
+  const truth = poseOf([166, 22, 60], [10, -12, 40])
+  const { pieces } = rawPieces(thin, { spacing: 0.6, seed: 3, pose: truth })
   const sh = pieces.map(shuffledOf)
   const v = voxelFor(sh[0].positions, sh[0].count, 6000)
   const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
@@ -289,6 +306,41 @@ test('a job: two scans of a part, aligned as a proposal, kept, merged; the gaps 
   assert.ok(pr.fine?.used, JSON.stringify(pr.fine))
   assert.ok(missBy(pr.delta, truth) < 0.1, `missed by ${missBy(pr.delta, truth)} mm`)
   writeState(dir, readState(dir))
+})
+
+test('markers picked by hand: a mat laid out in rows, refused by itself as ambiguous, placed right by three picks in any order (CLEANUP.md K69)', async () => {
+  const dir = path.join(tmp, 'mkf-picked')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  const truth = VIEWS.poses[2]
+  const { scans } = rawViews(PART, [VIEWS.dirs[0], VIEWS.dirs[2]], [VIEWS.poses[0], truth], { spacing: 0.8, seed: 5 })
+  writeCloudPly(path.join(dir, 'input', 'a_top.ply'), scans[0])
+  writeCloudPly(path.join(dir, 'input', 'b_under.ply'), scans[1])
+  // A mat of markers in rows 20 mm apart: the top saw columns 0 to 3, the underside 1 to 4. Matched by the distances
+  // alone, one column along lays four columns on four, the truth three on three: the automatic match is refused.
+  const at = (c, r) => [-50 + 20 * c, -40 + 20 * r, -0.5]
+  const cells = (c0, c1) => Array.from({ length: (c1 - c0 + 1) * 5 }, (_, i) => [c0 + Math.floor(i / 5), i % 5])
+  fs.writeFileSync(path.join(dir, 'input', 'a_top.mkf'), writeMarkerFile(cells(0, 3).map(([c, r]) => applyTo(VIEWS.poses[0], ...at(c, r)))))
+  fs.writeFileSync(path.join(dir, 'input', 'b_under.mkf'), writeMarkerFile(cells(1, 4).map(([c, r]) => applyTo(truth, ...at(c, r)))))
+  await runClean({ dir, name: 'part' }, { log: () => {}, stage: () => {} })
+  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'part' }), dirOf: () => dir, log: () => {} })
+  const auto = (await clean.align('j', { how: 'markers' })).scans.find((s) => !s.fixed)
+  assert.ok(!auto.placed && auto.ambiguous, JSON.stringify(auto))
+  // Clicked near three markers on the underside and four on the top (one more), in another order, a millimetre or so
+  // off their centres.
+  const off = (p, i) => p.map((x, a) => x + [0.9, -0.7, 0.4][(i + a) % 3])
+  const from = [[1, 0], [3, 1], [2, 4]].map(([c, r], i) => off(applyTo(truth, ...at(c, r)), i))
+  const to = [[2, 4], [3, 3], [1, 0], [3, 1]].map(([c, r], i) => off(applyTo(VIEWS.poses[0], ...at(c, r)), i))
+  const r = await clean.align('j', { how: 'picked', move: 1, onto: 0, from, to, fine: false })
+  assert.deepEqual(r.snapped, [3, 4])
+  assert.equal(r.picked, 3)
+  // Placed on every marker the two share, three columns of five.
+  assert.equal(r.matched, 15, JSON.stringify(r))
+  assert.ok(r.rms < 0.01, JSON.stringify(r))
+  assert.ok(missBy(r.delta, truth) < 0.05, `missed by ${missBy(r.delta, truth)} mm`)
+  // Picks that are not the same markers on each: refused.
+  await assert.rejects(clean.align('j', { how: 'picked', move: 1, onto: 0, from, to: [[0, 0], [0, 1], [3, 4]].map(([c, rr]) => applyTo(VIEWS.poses[0], ...at(c, rr))), fine: false }), /do not match/)
+  await assert.rejects(clean.align('j', { how: 'picked', move: 1, onto: 0, from: from.slice(0, 2), to, fine: false }), /Three markers at least/)
 })
 
 test('a part moved on its mat between scans: the markers fit, the part does not lie on the other, and it is said (CLEANUP.md K59)', async () => {

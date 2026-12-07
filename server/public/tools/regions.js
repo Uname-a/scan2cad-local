@@ -84,7 +84,7 @@ export async function showRegions() {
   labels.forEach((l, i) => rgb.set(l < 0 ? grey : colours[l], 3 * i))
   viewer.setRegionColours(rgb)
   const { counts, sharePct } = labelCounts(labels, list.length)
-  note.textContent = t("{pct} % of the scan's points lie on one of these faces; grey on none (rounds, edges and scatter).", { pct: sharePct })
+  note.textContent = t('{pct} % of the scan’s points lie on one of these faces; grey on none (rounds, edges and scatter).', { pct: sharePct })
   $('#r-list').innerHTML = list
     .map((f, i) => (counts[i] ? `<li><span class="sw" style="background:${f.colour}"></span>${esc(faceWords(f))}${makeWords(f) ? ` <button type="button" class="link" data-make="${i}">${esc(makeWords(f))}</button>` : ''}${f.kind === 'plane' ? ` <button type="button" class="link" data-sketch="${i}">${esc(t('Sketch here'))}</button>` : ''}</li>` : ''))
     .join('')

@@ -19,6 +19,11 @@
 //   settle at all, so the normals' surface was the mesh already.
 // - open: the surface the points' normals close (closecloud.js), where
 //   nothing was scanned left open.
+// - half (half-closed, CLEANUP.md K71, as Revo Scan, Creality Scan and
+//   Shining's programs offer it): the open mesh with its small holes shut,
+//   those round under a perimeter, the large ones and bores' ends left.
+// And as those programs offer when meshing (K71): spikes taken off the mesh
+// as made (spikes.js), before the engine opens it, and a most triangles.
 // - scan (CLEANUP.md K24): a scan that came as a mesh keeps its own
 //   triangles, those whose three corners the cloud's steps kept, so a mesh
 //   cleaned is that mesh less what was taken away; what was taken leaves
@@ -33,7 +38,7 @@ import crypto from 'node:crypto'
 import { cleanDir, writePly } from './clean.js'
 import { readCloud, readHeader } from './store.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
-import { stlArea, writeMeshAs } from './files.js'
+import { TEXTURED_FORMATS, stlArea, stlMeasures, writeMeshAs } from './files.js'
 import { madeUpOf } from './madeup.js'
 import { closeCloudApart, cloudToSplatsApart } from '../cloudwork.js'
 import { wrapCloud } from '../pipeline.js'
@@ -53,7 +58,7 @@ import { apart } from './work.js'
  * 16 % at 1.5e7, 5 % at 3e7.
  */
 export const QUALITY = { quick: { points: 600_000, cells: 1.5e7 }, fine: { points: 3_000_000, cells: 3e7 } }
-export const METHODS = ['closed', 'open', 'scan']
+export const METHODS = ['closed', 'half', 'open', 'scan']
 
 const RAW = 'mesh-raw.stl'
 const rawFile = (dir) => path.join(cleanDir(dir), RAW)
@@ -63,7 +68,8 @@ export const madeUpFile = (dir) => path.join(cleanDir(dir), 'mesh-madeup.bin')
 /** What a raw mesh is made from: the result as it stands and the way and quality asked. */
 function rawKey(dir, mesh) {
   const h = readHeader(path.join(cleanDir(dir), 'result.s2cc'))
-  return crypto.createHash('sha1').update(JSON.stringify([h.count, h.steps, h.bounds, mesh.method, mesh.quality])).digest('hex').slice(0, 16)
+  // Half-closed is made as open: its holes are shut after.
+  return crypto.createHash('sha1').update(JSON.stringify([h.count, h.steps, h.bounds, mesh.method === 'half' ? 'open' : mesh.method, mesh.quality])).digest('hex').slice(0, 16)
 }
 
 /**
@@ -92,7 +98,7 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
     let drawnAcross = null
     // The closing grid, where the cloud was closed by its normals: what a large part loses is said from it (K51).
     let grid = null
-    if (mesh.method === 'open') {
+    if (mesh.method === 'open' || mesh.method === 'half') {
       const closed = await closeCloudApart(cloud.data, file, { signal, cells: q.cells })
       grid = closed
       how = `closed by its normals, open where it was not scanned (${closed.openArea.toFixed(0)} mm² open, ${closed.inferredArea.toFixed(0)} mm² drawn across)`
@@ -197,8 +203,15 @@ export async function startEngine(engine, { log = () => {}, signal } = {}) {
   }
 }
 
+/** Half-closed's holes shut, those round under this, mm, where none is given: a marker dot's hole (Ø 6–8 mm) and less. */
+export const HALF_PERIMETER = 30
+
 /** The detail levels (CLEANUP.md K15, Revo's Low, Medium, High): the smoothing a level gives the mesh, in spacings. */
 export const DETAIL = { high: null, medium: { size: 1.5, limit: 0.03 }, low: { size: 3, limit: 0.05 } }
+
+/** A box to keep: { min, max, size }, to the micron. */
+export const boxOf = (b) => (b ? { min: b.min.map(r3), max: b.max.map(r3), size: b.size.map(r3) } : null)
+const r3 = (v) => +Number(v).toFixed(3)
 
 /** A triangle's average edge for a mesh of this area and count: an equilateral one's, mm. */
 export const edgeOf = (area, triangles) => (triangles > 0 ? Math.sqrt((4 * area) / (Math.sqrt(3) * triangles)) : null)
@@ -206,26 +219,33 @@ export const edgeOf = (area, triangles) => (triangles > 0 ? Math.sqrt((4 * area)
 /**
  * The mesh as made shaped as asked (CLEANUP.md K15): below High detail, the scanner's noise smoothed off it (edges
  * kept); with a triangle size, reduced to as many triangles as that size makes of its area — coarser only: a mesh
- * already coarser is said so. Returns { detail, size, from, to, edge, said } or null where nothing was asked.
+ * already coarser is said so; with a most triangles (K71), reduced to that where it has more. Returns { detail, size,
+ * most, from, to, edge, said } or null where nothing was asked.
  */
 async function shapeMesh({ ctx, mesh, area, log }) {
   const level = DETAIL[mesh.detail ?? 'high']
-  const size = mesh.size > 0 ? mesh.size : null
-  if (!level && !size) return null
-  const out = { detail: mesh.detail ?? 'high', size, from: ctx.mesh.triangles, to: ctx.mesh.triangles, said: null }
+  const size = mesh.size > 0 && !mesh.even ? mesh.size : null
+  const most = mesh.triangles > 0 ? mesh.triangles : null
+  if (!level && !size && !most) return null
+  // limit: how far its smoothing may move the mesh, said in the report (CAPTURE.md Y89).
+  const out = { detail: mesh.detail ?? 'high', size, most, from: ctx.mesh.triangles, to: ctx.mesh.triangles, said: null, limit: level ? level.limit : null }
   if (level) {
     const sp = ctx.mesh.spacing || 0.3
     await MESH_OPS.smooth.apply(ctx, checkMeshStep('smooth', { size: +(level.size * sp).toFixed(3), limit: level.limit, keepEdges: true }))
     log(`Detail ${mesh.detail}: the mesh smoothed over ${(level.size * sp).toFixed(2)} mm, ${level.limit} mm at most`)
   }
-  if (size) {
-    const want = Math.max(4, Math.round(area / ((Math.sqrt(3) / 4) * size * size)))
-    if (want < 0.95 * ctx.mesh.triangles) {
-      const did = await MESH_OPS.simplify.apply(ctx, checkMeshStep('simplify', { triangles: want }))
+  if (size || most) {
+    const bySize = size ? Math.max(4, Math.round(area / ((Math.sqrt(3) / 4) * size * size))) : Infinity
+    const want = Math.min(bySize, most ?? Infinity)
+    if (want < 0.95 * ctx.mesh.triangles || (most && ctx.mesh.triangles > most)) {
+      // A most triangles alone: the count decides, the least tolerance asked, so it is not reduced past the most for
+      // want of error (asked for 300,000 with half of ±0.1 mm, the engine went to 119,864 of 459,710).
+      const tolerance = want === most && want < bySize ? 0.001 : undefined
+      const did = await MESH_OPS.simplify.apply(ctx, checkMeshStep('simplify', { triangles: want, tolerance }))
       out.to = did.to ?? want
       out.deviation = did.deviation
-      log(`Triangles about ${size} mm: ${ctx.mesh.triangles.toLocaleString('en')} → ${out.to.toLocaleString('en')}`)
-    } else {
+      log(`${want === most ? `At most ${most.toLocaleString('en')} triangles` : `Triangles about ${size} mm`}: ${ctx.mesh.triangles.toLocaleString('en')} → ${out.to.toLocaleString('en')}`)
+    } else if (size) {
       out.said = 'coarser already'
       log(`Triangles about ${size} mm asked, but the mesh is coarser already (about ${edgeOf(area, ctx.mesh.triangles).toFixed(2)} mm): Fine quality makes it finer`)
     }
@@ -255,7 +275,25 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   await call('session_reset', { discard: true })
   stage('mesh', 70)
   const raw = await rawMesh({ dir, mesh, raw: mesh.raw, call, tryCall, log, signal })
-  await call('scan_open', { path: rawFile(dir), discard: true, units: 'mm' })
+  // CLEANUP.md K71: spikes taken off the mesh as made, in a worker, before the engine opens it.
+  let made = rawFile(dir)
+  let spikes = null
+  if (mesh.spikes) {
+    const to = path.join(cleanDir(dir), 'mesh-despiked.stl')
+    spikes = await apart('despike', { from: made, to }, { signal })
+    made = to
+    log(`Spikes taken off: ${spikes.moved.toLocaleString('en')} vertices put back among their neighbours${spikes.moved ? `, the furthest ${spikes.largest} mm` : ''}`)
+  }
+  // CLEANUP.md K72: made again of even triangles, smaller where it turns, at the size asked (else the mesh's own
+  // average edge), each new vertex on the mesh as made; in a worker, before the engine opens it.
+  let even = null
+  if (mesh.even) {
+    const to = path.join(cleanDir(dir), 'mesh-even.stl')
+    even = await apart('remesh', { from: made, to, size: mesh.size > 0 ? mesh.size : null }, { signal })
+    made = to
+    log(`Even triangles about ${even.size} mm, smaller where it turns: ${even.from.toLocaleString('en')} → ${even.to.toLocaleString('en')}, the old surface ${even.deviation.max} mm off at most (${(even.ms / 1000).toFixed(1)} s)`)
+  }
+  await call('scan_open', { path: made, discard: true, units: 'mm' })
   const inspect = async (holeSize) => whole(await call('mesh_inspect', { pieceSize: 3, holeSize }))?.json ?? {}
   let now = await inspect(settings?.holeSize ?? 8)
   // The cloud's spacing, as its scans were read: what a smoothing's default size is reckoned from.
@@ -263,13 +301,26 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   stage('mend', 80)
   const steps = []
   let edited = false
-  const area = stlArea(rawFile(dir))
+  const area = stlArea(made)
   // The mesh's holes as it stands, each classed (CLEANUP.md K16): bore, marker, gap or unscanned.
   const fillUnder = settings?.holeSize ?? 8
   const classed = async () => {
     const all = (await tryCall('mesh_fill_holes_preview', { size: 1000 }))?.json?.list
     if (!Array.isArray(all) || !all.length) return []
     return apart('holeClasses', { jobDir: dir, holes: all.map((r) => ({ number: r.number, across: r.across, perimeter: r.perimeter, centre: r.centre })), fillUnder }, { signal })
+  }
+  // Half-closed (K71): the small holes shut, those round under the perimeter, bores' ends left open; before the
+  // mesh is smoothed or reduced, so the patches are too.
+  let half = null
+  if (mesh.method === 'half') {
+    const perimeter = mesh.holes > 0 ? mesh.holes : HALF_PERIMETER
+    const did = await MESH_OPS.fillHoles.apply({ call, holes: classed, mesh: { spacing, triangles: now.triangles ?? 0 } }, checkMeshStep('fillHoles', { perimeter, patch: 'tangent' }))
+    half = { perimeter, filled: did.filled ?? null, keptOpen: did.keptOpen?.length ?? 0 }
+    if (did.filled !== 0) {
+      edited = true
+      now = await inspect(settings?.holeSize ?? 8)
+    }
+    log(`Half-closed: holes round under ${perimeter} mm shut (${did.filled ?? '?'}), the larger left open`)
   }
   const shaped = await shapeMesh({ ctx: { call, mesh: { spacing, triangles: now.triangles ?? 0 } }, mesh, area, log })
   if (shaped && (shaped.detail !== 'high' || shaped.to !== shaped.from)) {
@@ -322,13 +373,36 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       edited = false
     }
   }
-  if (!edited) fs.copyFileSync(rawFile(dir), stl)
+  if (!edited) fs.copyFileSync(made, stl)
   files.push(path.basename(stl))
+  // Its area, volume and box, as the file has them (CLEANUP.md K73): a volume only where it is closed.
+  const measured = stlMeasures(stl)
+  const closed = now.open === 0
   // What of it is made up rather than scanned (CLEANUP.md K48): kept for the view, and coloured in the files that
   // carry colour.
   const cleaned = readCloud(path.join(cleanDir(dir), 'result.s2cc'), { only: ['positions', 'colors'] })
   const madeUp = madeUpOf(stl, cleaned, { spacing })
   fs.writeFileSync(madeUpFile(dir), madeUp.flags)
+  // CLEANUP.md K63: the scans' texture, where one has a picture, onto the mesh for the formats that carry one: its own
+  // UVs where a triangle is the scan's, laid on again where not; one picture beside the files.
+  let texture = null
+  if (mesh.texture !== false && (mesh.formats ?? []).some((f) => TEXTURED_FORMATS.includes(f))) {
+    try {
+      const t = Date.now()
+      const got = await apart('texture', { jobDir: dir, stl, brightness: mesh.brightness ?? 0, contrast: mesh.contrast ?? 0 }, { signal, log })
+      if (got) {
+        const picture = `${base}_clean_mesh_texture.png`
+        fs.writeFileSync(path.join(out, picture), got.png)
+        files.push(picture)
+        texture = { uv: got.uv, png: got.png, picture, kept: got.kept, baked: got.baked, width: got.width, height: got.height, ...(got.from === 'frames' ? { from: 'frames', frames: got.frames, seen: got.seen, unseen: got.unseen } : {}) }
+        if (got.from === 'frames') log(`The texture from ${got.frames} colour pictures of the scan's project: ${got.seen.toLocaleString('en')} triangles coloured, ${got.unseen.toLocaleString('en')} seen in none left grey; a picture ${got.width} × ${got.height} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
+        else log(`The texture: ${got.kept.toLocaleString('en')} triangles keep the scan's own, ${got.baked.toLocaleString('en')} laid on again; a picture ${got.width} × ${got.height} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
+      }
+    } catch (err) {
+      if (err.code === 'cancelled' || signal?.aborted) throw err
+      log(`The texture was not laid on: ${err.message}`)
+    }
+  }
   for (const format of mesh.formats ?? []) {
     if (format === 'stl') continue
     const f = path.join(out, `${base}_clean_mesh.${format}`)
@@ -337,7 +411,10 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       else {
         await tryCall('export_stl', { path: f, format: '3mf' })
       }
-    } else writeMeshAs(stl, f, format, { madeUp: madeUp.flags, colours: { cloud: cleaned, reach: madeUp.reach } })
+    } else {
+      const w = writeMeshAs(stl, f, format, { madeUp: madeUp.flags, colours: { cloud: cleaned, reach: madeUp.reach }, texture })
+      for (const x of w.extra ?? []) if (!files.includes(x)) files.push(x)
+    }
     if (fs.existsSync(f)) files.push(path.basename(f))
   }
   return {
@@ -345,11 +422,16 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
     current: {
       triangles: now.triangles ?? null,
       vertices: now.vertices ?? null,
-      closed: now.open === 0,
+      closed,
       open: now.open ?? null,
-      volume: now.volume ?? null,
+      area: +measured.area.toFixed(1),
+      volume: closed ? +Math.abs(measured.volume).toFixed(1) : null,
+      box: boxOf(measured.box),
       edge: edgeOf(area, now.triangles) === null ? null : +edgeOf(area, now.triangles).toFixed(3),
       shaped,
+      spikes,
+      even: even ? { from: even.from, to: even.to, size: even.size, adaptive: even.adaptive, deviation: even.deviation, ms: even.ms } : null,
+      half,
       holes: {
         count: rims.length,
         list: rims.slice(0, 200).map((r) => {
@@ -363,6 +445,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       how: raw.how,
       drawnAcross: raw.drawnAcross ?? null,
       madeUp: { area: Math.round(madeUp.area), share: +madeUp.share.toFixed(4), reach: +madeUp.reach.toFixed(3) },
+      texture: texture ? { kept: texture.kept, baked: texture.baked, width: texture.width, height: texture.height, picture: texture.picture, ...(texture.from ? { from: texture.from, frames: texture.frames, seen: texture.seen, unseen: texture.unseen } : {}) } : null,
       at: new Date().toISOString(),
     },
   }

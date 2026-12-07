@@ -50,7 +50,7 @@ function findCadApps({ platform = process.platform, env = process.env, isFile = 
     const fusion = env.LOCALAPPDATA && path.win32.join(env.LOCALAPPDATA, ...FUSION_LAUNCHER)
     if (fusion && isFile(fusion)) found.push({ id: 'fusion', name: 'Fusion', exe: fusion, how: 'fusion' })
     const sw = roots.map((r) => path.win32.join(r, 'SOLIDWORKS Corp', 'SOLIDWORKS', 'SLDWORKS.exe')).find(isFile)
-    if (sw) found.push({ id: 'solidworks', name: 'SolidWorks', exe: sw, how: 'args' })
+    if (sw) found.push({ id: 'solidworks', name: 'SOLIDWORKS', exe: sw, how: 'args' })
     return found
   }
   if (platform === 'linux') {

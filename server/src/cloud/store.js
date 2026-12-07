@@ -22,6 +22,12 @@ export const ARRAYS = {
   intensity: { Type: Float32Array, per: 1 },
   // Which of the job's scans a point came from (its index in the job's list).
   scan: { Type: Uint8Array, per: 1 },
+  // A cloud fused from a scanner's frames (CAPTURE.md Y19): how many frames saw
+  // a point, the angle (degrees) between its normal and their view, and how far
+  // they scattered along the normal (mm).
+  frames: { Type: Uint16Array, per: 1 },
+  angle: { Type: Float32Array, per: 1 },
+  scatter: { Type: Float32Array, per: 1 },
 }
 
 const align8 = (n) => (n + 7) & ~7

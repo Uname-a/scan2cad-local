@@ -66,7 +66,7 @@ test('the report: T and why, the tolerable band beside it, the ideal where T was
   const base = { name: 'part', status: 'not_done', route: 'profile', review: { withinT: 88 }, warnings: [] }
   const ideal = renderReport({ ...base, tolerance: { T: 0.1, why: 'the ideal ±0.1 mm' }, bands: { measured: 5000, ideal: { mm: 0.1, pct: 88 }, tolerable: { mm: 0.25, pct: 99 }, T: { mm: 0.1, pct: 88 } } }, { brand: null })
   assert.match(ideal, /\| Tolerance T \| ±0\.1 mm \(the ideal ±0\.1 mm\) \|/)
-  assert.match(ideal, /\| Bands \| ±0\.25 mm \(tolerable\): 99 % of the scan's 5000 readings \|/)
+  assert.match(ideal, /\| Bands \| ±0\.25 mm \(tolerable\): 99 % of the scan’s 5000 readings \|/)
   const wide = renderReport({ ...base, tolerance: { T: 0.15, why: 'wider' }, bands: { measured: 10, ideal: { mm: 0.1, pct: 70 }, tolerable: { mm: 0.25, pct: 97 }, T: { mm: 0.15, pct: 85 } } }, { brand: null })
   assert.match(wide, /\| Bands \| ±0\.1 mm \(ideal\): 70 % · ±0\.25 mm \(tolerable\): 97 %/)
   const angles = { limitDeg: 0.5, windowDeg: 2, met: false, off: 1, faces: { checked: 3, read: 2, ok: 1, off: 1, unread: 1 }, pairs: { checked: 4, exact: 3, ok: 4, off: 0, asScanned: 0, look: 0 }, elements: [{ id: 'P2', kind: 'plane', features: ['Extrude 2'], at: [27.9, 0, 5], tiltDeg: 0.612, seDeg: 0.01, readings: 80, verdict: 'off' }], pairList: [{ a: { id: 'P2', kind: 'plane', features: ['Extrude 2'] }, b: { id: 'Z', kind: 'datum' }, relation: 'square', offDeg: 0.098, scanOffDeg: 0.002, verdict: 'ok' }] }

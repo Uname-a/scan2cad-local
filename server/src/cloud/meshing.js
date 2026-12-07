@@ -224,7 +224,7 @@ export const edgeOf = (area, triangles) => (triangles > 0 ? Math.sqrt((4 * area)
  */
 async function shapeMesh({ ctx, mesh, area, log }) {
   const level = DETAIL[mesh.detail ?? 'high']
-  const size = mesh.size > 0 ? mesh.size : null
+  const size = mesh.size > 0 && !mesh.even ? mesh.size : null
   const most = mesh.triangles > 0 ? mesh.triangles : null
   if (!level && !size && !most) return null
   // limit: how far its smoothing may move the mesh, said in the report (CAPTURE.md Y89).
@@ -283,6 +283,15 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
     spikes = await apart('despike', { from: made, to }, { signal })
     made = to
     log(`Spikes taken off: ${spikes.moved.toLocaleString('en')} vertices put back among their neighbours${spikes.moved ? `, the furthest ${spikes.largest} mm` : ''}`)
+  }
+  // CLEANUP.md K72: made again of even triangles, smaller where it turns, at the size asked (else the mesh's own
+  // average edge), each new vertex on the mesh as made; in a worker, before the engine opens it.
+  let even = null
+  if (mesh.even) {
+    const to = path.join(cleanDir(dir), 'mesh-even.stl')
+    even = await apart('remesh', { from: made, to, size: mesh.size > 0 ? mesh.size : null }, { signal })
+    made = to
+    log(`Even triangles about ${even.size} mm, smaller where it turns: ${even.from.toLocaleString('en')} → ${even.to.toLocaleString('en')}, the old surface ${even.deviation.max} mm off at most (${(even.ms / 1000).toFixed(1)} s)`)
   }
   await call('scan_open', { path: made, discard: true, units: 'mm' })
   const inspect = async (holeSize) => whole(await call('mesh_inspect', { pieceSize: 3, holeSize }))?.json ?? {}
@@ -398,6 +407,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       edge: edgeOf(area, now.triangles) === null ? null : +edgeOf(area, now.triangles).toFixed(3),
       shaped,
       spikes,
+      even: even ? { from: even.from, to: even.to, size: even.size, adaptive: even.adaptive, deviation: even.deviation, ms: even.ms } : null,
       half,
       holes: {
         count: rims.length,

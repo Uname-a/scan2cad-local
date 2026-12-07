@@ -946,6 +946,51 @@ it in English. It costs 1–3 s a scan on the bench.
   kept is tested with a box deleted over a quarter of the plate: "delete
   off" tried, kept.
 
+<a id="k72"></a>
+
+## K72 · Even triangles
+
+**Built (7 December).** Shining's "Mesh Optimization": triangles of one
+size, smaller where the surface turns. Here, Botsch and Kobbelt's isotropic
+remeshing in `server/src/cloud/remesh.js`: five rounds of split (over 4/3 of
+the size), collapse (under 4/5, where nothing folds and the surface moves no
+more than 0.02 mm), flips toward six edges a vertex, a slide toward each
+ring's middle, every moved vertex put back on the mesh as made, and flips
+that fatten slivers. The size where it turns: a chord straying 0.02 mm from
+a circle as round as the surface there, a fifth of the size at least. Then,
+where the old vertices still lie more than 0.08 mm from the new surface, the
+size there halved and two rounds more, three times at most.
+
+**Tried** (the deviation: each old vertex's distance to the new surface):
+
+| Mesh | Before | After | Off at most (99.9 %) | Time |
+|---|---|---|---|---|
+| The made-up plate and block, closed at Quick | 64,674 triangles, 2.35 % with an angle under 20° | 94,876, 0.71 %; median angle 45° → 51.7°; closed, volume 22,523 → 22,522 mm³ | 0.087 mm (0.074) | 4.6 s |
+| The same, one size everywhere (not adaptive) | edges' spread 0.249 | 66,426, spread 0.156 | 0.092 mm | 3.1 s |
+| Item trial's open mesh as made | 457,487 triangles, 21,239 open edges, median angle 41.3° | 568,092, median angle 52.7°, no edge held by three faces | 0.129 mm (0.078) | 29.7 s |
+| The test's made-up part, 0.8 mm (surface nets at 0.6) | 21,948 | adaptive 23,132; one size 14,268 | adaptive 0.080; one size 0.103 | 1.2 s |
+
+The 0.129 mm on Item trial: ten of its 457,487 vertices lie more than 0.1 mm
+from the new surface. Each is noise standing alone: 0.13 to 0.23 mm off the
+plane of its own ring (one 0.07), with ordinary edges round it; none on a
+rim. The even mesh passes between, as smoothing would. One size everywhere
+cuts across rounded edges by a little more (0.103 mm at 0.8 mm, 0.12 at
+1 mm); the app makes it adaptive, as Shining's does, and says the figure.
+
+About 65 µs a triangle on this machine: 2 million triangles would take some
+two minutes, in a worker, the page free meanwhile.
+
+- In the app (the plate, Engineer, Even triangles ticked, made again): the
+  note read "94,876 triangles about 0.46 mm · … · even triangles about
+  0.572 mm, at most 0.087 mm off"; the report "made again of even
+  triangles about 0.572 mm, smaller where it turns: 64,674 → 94,876
+  triangles, at most 0.087 mm off".
+- Tests: `test/remesh.test.js` (a made-up part closed still, nothing odd,
+  within 0.1 mm adaptive, its volume to 0.5 %; an open sheet's rim kept;
+  an STL to another at its own average edge), `test/cleanmesh.test.js` (the
+  setting: the engine opens the even mesh, the size not reduced to again),
+  `test/cleanreport.test.js`, `test/cleanpresets.test.js`.
+
 <a id="k73"></a>
 
 ## K73 · Area, volume and the box

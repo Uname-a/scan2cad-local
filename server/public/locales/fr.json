@@ -1,4 +1,8 @@
 {
+  "Even triangles": "Triangles réguliers",
+  "The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made": "Le maillage refait en triangles d’une seule taille (celle indiquée, sinon sa moyenne), plus petits là où la surface tourne ; chaque nouveau sommet sur le maillage tel que fait",
+  "even triangles about {mm} mm, at most {max} mm off": "triangles réguliers d’environ {mm} mm, au plus {max} mm d’écart",
+  "made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off": "refait en triangles réguliers d’environ {mm} mm, plus petits là où il tourne : {from} → {to} triangles, au plus {max} mm d’écart",
   "Area {mm2} mm², volume {mm3} mm³, {size} across.": "Aire {mm2} mm², volume {mm3} mm³, dimensions {size}.",
   "Area {mm2} mm², {size} across; open, so no volume.": "Aire {mm2} mm², dimensions {size} ; ouvert, donc sans volume.",
   "They span {size}.": "Ils couvrent {size}.",

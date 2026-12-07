@@ -1,4 +1,8 @@
 {
+  "Even triangles": "Gleichmäßige Dreiecke",
+  "The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made": "Das Netz neu aus Dreiecken einer Größe aufgebaut (der angegebenen, sonst seiner eigenen mittleren), kleiner wo die Fläche sich krümmt; jede neue Ecke liegt auf dem Netz wie erzeugt",
+  "even triangles about {mm} mm, at most {max} mm off": "gleichmäßige Dreiecke um {mm} mm, höchstens {max} mm Abweichung",
+  "made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off": "neu aus gleichmäßigen Dreiecken um {mm} mm aufgebaut, kleiner wo es sich krümmt: {from} → {to} Dreiecke, höchstens {max} mm Abweichung",
   "Area {mm2} mm², volume {mm3} mm³, {size} across.": "Fläche {mm2} mm², Volumen {mm3} mm³, Abmessungen {size}.",
   "Area {mm2} mm², {size} across; open, so no volume.": "Fläche {mm2} mm², Abmessungen {size}; offen, daher kein Volumen.",
   "They span {size}.": "Ihre Abmessungen: {size}.",

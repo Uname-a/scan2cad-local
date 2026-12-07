@@ -1,4 +1,8 @@
 {
+  "Even triangles": "均一な三角形",
+  "The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made": "メッシュを一つのサイズ（指定サイズ、なければ平均）の三角形で作り直し、曲面の曲がる所では小さくします。新しい頂点は元のメッシュ上に置かれます",
+  "even triangles about {mm} mm, at most {max} mm off": "約 {mm} mm の均一な三角形、ずれは最大 {max} mm",
+  "made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off": "約 {mm} mm の均一な三角形で作り直し（曲がる所は小さく）：{from} → {to} 三角形、ずれは最大 {max} mm",
   "Area {mm2} mm², volume {mm3} mm³, {size} across.": "面積 {mm2} mm²、体積 {mm3} mm³、外形 {size}。",
   "Area {mm2} mm², {size} across; open, so no volume.": "面積 {mm2} mm²、外形 {size}。開いているため体積なし。",
   "They span {size}.": "範囲は {size}。",

@@ -1,4 +1,8 @@
 {
+  "Even triangles": "均匀三角形",
+  "The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made": "用同一尺寸的三角形（给定尺寸，否则取其平均）重建网格，曲面转弯处更小；每个新顶点都落在原网格上",
+  "even triangles about {mm} mm, at most {max} mm off": "约 {mm} mm 的均匀三角形，最大偏差 {max} mm",
+  "made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off": "以约 {mm} mm 的均匀三角形重建（转弯处更小）：{from} → {to} 个三角形，最大偏差 {max} mm",
   "Area {mm2} mm², volume {mm3} mm³, {size} across.": "面积 {mm2} mm²，体积 {mm3} mm³，外形 {size}。",
   "Area {mm2} mm², {size} across; open, so no volume.": "面积 {mm2} mm²，外形 {size}；未封闭，故无体积。",
   "They span {size}.": "范围为 {size}。",

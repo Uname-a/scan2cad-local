@@ -1205,7 +1205,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         // The mesh (CLEANUP.md phase 2): how it is made and written, its own steps, made again.
         if (part === 'mesh' && m === 'POST') {
           const b = await readJson(req)
-          return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, detail: b.detail, size: b.size, holes: b.holes, triangles: b.triangles, spikes: b.spikes, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, preset: typeof b.preset === 'string' && b.preset ? b.preset : null, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
+          return send(res, 200, await cleaning.meshSettings(id, { method: b.method, quality: b.quality, detail: b.detail, size: b.size, holes: b.holes, triangles: b.triangles, spikes: b.spikes, even: b.even, formats: b.formats, cloudFormats: b.cloudFormats, wanted: b.wanted, defaults: b.defaults === true, preset: typeof b.preset === 'string' && b.preset ? b.preset : null, fillHolesMm: Number(settings.get().pipeline?.fillHolesUnderMm) || 8 }))
         }
         if (part === 'remesh' && m === 'POST') return send(res, 200, await cleaning.remesh(id))
         // Aligning (CLEANUP.md phase 3): a proposal, then the poses kept; the gaps between the scans for the view.

@@ -61,6 +61,14 @@ test('the sizes: the box of the points kept, the mesh’s area, its volume only 
   assert.match(reportHtml(open), /Area 5,000 mm², 60\.0 × 40\.0 × 8\.0 mm across; open, so no volume\./)
 })
 
+test('a mesh made again of even triangles: said in the report, with how far it lies (CLEANUP.md K72)', () => {
+  const state = (current) => ({ scans: [{ k: 0, name: 'cap.ply', count: 10 }], steps: [], current: { steps: [] }, mesh: { steps: [], current } })
+  const r = reportOf(state({ triangles: 94876, even: { from: 64674, to: 94876, size: 0.6, adaptive: true, deviation: { max: 0.087, p999: 0.074, rms: 0.01 }, ms: 4600 }, files: [] }))
+  assert.equal(r.mesh.even.size, 0.6)
+  assert.match(reportHtml(r), /made again of even triangles about 0\.6 mm, smaller where it turns: 64,674 → 94,876 triangles, at most 0\.087 mm off/)
+  assert.doesNotMatch(reportHtml(reportOf(state({ triangles: 10, files: [] }))), /even triangles/)
+})
+
 test('the area drawn across where nothing was scanned: the mesh’s own figure, else read from either wording', () => {
   const state = (current) => ({ scans: [{ k: 0, name: 'cap.ply', count: 10 }], steps: [], current: { steps: [] }, mesh: { steps: [], current } })
   // Kept as a number by the mesh (CLEANUP.md K41).

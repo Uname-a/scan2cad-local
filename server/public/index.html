@@ -454,6 +454,7 @@
                     <option value="low">low</option>
                   </select></label>
                   <label title="The mesh reduced to triangles about this size; empty, as made">Triangles, mm <input id="cl-mesh-size" type="number" min="0.05" max="100" step="0.05" placeholder="as made"></label>
+                  <label class="check" title="The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made"><input type="checkbox" id="cl-mesh-even"> Even triangles</label>
                   <label title="The mesh reduced to at most this many triangles; empty, as made">Most triangles <input id="cl-mesh-most" type="number" min="1000" max="50000000" step="1000" placeholder="as made"></label>
                 </div>
                 <button type="button" id="cl-mesh-make" class="primary" title="Make a mesh of the cleaned points, then mend it">Make the mesh</button>

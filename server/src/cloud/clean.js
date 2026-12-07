@@ -48,7 +48,7 @@ export const resultFile = (jobDir) => path.join(jobDir, CLEAN_DIR, RESULT)
  * The mesh's part of a cleanup (meshing.js, CLEANUP.md phase 2): how it is made (closed or open, quick or fine), the
  * formats written, whether it is wanted, its own list of steps, and what the last run made of it.
  */
-export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high', size: null, holes: null, triangles: null, spikes: false, formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
+export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high', size: null, holes: null, triangles: null, spikes: false, even: false, formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
 
 /** A job's cleanup as it stands: { scans, steps, undo, redo, saved, current, mesh }; an empty one before its scans are read. */
 export function readState(jobDir) {
@@ -336,7 +336,7 @@ export function redo(state) {
 }
 
 /** How the mesh is made and written, and whether it is wanted: { method, quality, formats, cloudFormats, wanted }. */
-export function meshSettings(state, { method, quality, detail, size, holes, triangles, spikes, formats, cloudFormats, wanted } = {}) {
+export function meshSettings(state, { method, quality, detail, size, holes, triangles, spikes, even, formats, cloudFormats, wanted } = {}) {
   const m = { ...state.mesh }
   if (method !== undefined) {
     if (!['closed', 'half', 'open', 'scan'].includes(method)) throw new Error('A mesh is made closed, half-closed, open, or as scanned.')
@@ -367,6 +367,11 @@ export function meshSettings(state, { method, quality, detail, size, holes, tria
   if (spikes !== undefined) {
     if (typeof spikes !== 'boolean') throw new Error('Spikes: taken off or not.')
     m.spikes = spikes
+  }
+  // CLEANUP.md K72: the mesh made again of even triangles, smaller where it turns (Shining's Mesh Optimization).
+  if (even !== undefined) {
+    if (typeof even !== 'boolean') throw new Error('Even triangles: made or not.')
+    m.even = even
   }
   if (formats !== undefined) {
     if (!Array.isArray(formats) || !formats.every((f) => MESH_FORMATS.includes(f))) throw new Error(`Mesh formats: ${MESH_FORMATS.join(', ')}.`)

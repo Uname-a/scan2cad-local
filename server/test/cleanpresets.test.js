@@ -60,12 +60,15 @@ test('Measuring moves no point: only what is not the part taken away, nothing fi
 })
 
 test('the mesh a preset asks: repair and holes filled under its size, Settings’ size where it gives none, none at all', () => {
-  assert.deepEqual(meshFor(BUILT_IN[1], 6), { settings: { wanted: true, method: 'closed', quality: 'quick', spikes: false }, steps: [{ op: 'repair', params: { patch: 'tangent' } }, { op: 'fillHoles', params: { size: 6, patch: 'tangent' } }] })
+  assert.deepEqual(meshFor(BUILT_IN[1], 6), { settings: { wanted: true, method: 'closed', quality: 'quick', spikes: false, even: false }, steps: [{ op: 'repair', params: { patch: 'tangent' } }, { op: 'fillHoles', params: { size: 6, patch: 'tangent' } }] })
   const fine = meshFor(BUILT_IN[2], 6)
   assert.equal(fine.settings.quality, 'fine')
   assert.equal(fine.steps[1].params.size, 3, 'its own size, not Settings’')
-  assert.deepEqual(meshFor(keptPreset({ name: 'Open, no fill', method: 'open', fillHolesMm: 0, repair: false }), 6), { settings: { wanted: true, method: 'open', quality: 'quick', spikes: false }, steps: [] })
+  assert.deepEqual(meshFor(keptPreset({ name: 'Open, no fill', method: 'open', fillHolesMm: 0, repair: false }), 6), { settings: { wanted: true, method: 'open', quality: 'quick', spikes: false, even: false }, steps: [] })
   assert.deepEqual(meshFor(keptPreset({ name: 'Points only', mesh: false })), { settings: { wanted: false }, steps: [] })
+  // Even triangles (K72) kept as a preset's, and read back off a cleanup's settings.
+  assert.equal(meshFor(keptPreset({ name: 'Even', even: true })).settings.even, true)
+  assert.equal(presetFromState({ steps: [], mesh: { wanted: true, even: true } }, { name: 'Off a list' }).preset.even, true)
 })
 
 test('your presets as held: numbers in range, words checked, no built-in name, no name twice; Settings keep them so', () => {

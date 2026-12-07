@@ -119,7 +119,7 @@ what the review of 2 December found.
 | K69 Markers picked by hand | built 7 December: three or more clicked on each scan, in any order, matched by their distances, then every marker the two share | a mat in rows, refused by itself, placed within 0.05 mm; Revo's Merge_05, refused by itself, placed on its 16 shared markers |
 | K70 Aligning that holds | built 7 December: a point matched only with one facing its way, the scanner's own normals telling which way each faces | made up: the 1 mm sheet 19 right, 5 refused, none wrong (was 24 wrong); the thin L 24 right; the box 14 right, 2 refused. Real: Merge_01, a 2.1 mm sheet, refused by shape, and in the one click its close fit after markers, not settled, refused too |
 | K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
-| K72 Even triangles | to do, P2 |  |
+| K72 Even triangles | built 7 December: Even triangles in the mesh's Engineer row, the mesh as made made again of triangles of one size, smaller where it turns, before the engine opens it | the made-up plate 64,674 → 94,876 triangles, 0.087 mm off at most, its volume the same to 1 mm³; thin triangles 2.35 % → 0.71 % |
 | K73 Area, volume and the box | built 7 December: the box of the points and of a selection, the mesh's area, volume (closed only) and box, in the page and the report | a 10 mm cube exactly; a closed block within 6 %; the volume the same as Banana Scan's to 0.1 mm³ |
 | K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
 | K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; bench 8 of 11 | its measure not met: the 3 that fail were not said (a clamp joined to the part) |
@@ -1026,6 +1026,17 @@ is built yet.
   [Figures](docs/cleanup-measurements.md#k71).
 - **K72 · Even triangles · Engineer · M · P2.** Shining's "Mesh
   Optimization": triangles of one size, smaller where the surface turns.
+  **Built (7 December)** ([measured](docs/cleanup-measurements.md#k72)).
+  Even triangles, in the mesh's Engineer row and kept in a preset: the
+  mesh as made is made again (`server/src/cloud/remesh.js`, Botsch and
+  Kobbelt's isotropic remeshing) at the triangle size given, else its own
+  average edge, smaller where it turns, each new vertex on the mesh as
+  made; creases, rims and corners keep their place. Where the old surface
+  still lies more than 0.08 mm from the new, the triangles there are made
+  smaller and two rounds more played. It runs in a worker before the
+  engine opens the mesh, so holes, repair and the mesh's steps follow; the
+  size given is then not reduced to again. The note and the report say
+  the size and how far the mesh as made lies from it.
 - **K73 · Area, volume and the box · Both · S · P2.** In the cleanup's
   report and the measure tool; volume only of a closed mesh.
   **Built (7 December)** ([measured](docs/cleanup-measurements.md#k73)).

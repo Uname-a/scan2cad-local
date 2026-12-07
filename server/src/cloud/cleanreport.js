@@ -85,7 +85,7 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     inferred: { dotPoints: steps.filter((s) => s.enabled && s.dots).reduce((n, s) => n + s.dots.filled, 0), holesFilled: filledHoles, drawnAcross: drawn },
     pastSpec,
     mesh: c
-      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
+      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, even: c.even ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
       : null,
   }
 }
@@ -133,6 +133,8 @@ export function reportHtml(r, { lang = 'en' } = {}) {
     : ''
   // The makers' choices (CLEANUP.md K71): spikes moved, as smoothing moves points; half-closed's holes shut.
   const k71Words = [
+    // CLEANUP.md K72: made again of even triangles, and how far the mesh as made lies from them.
+    m?.even ? t(mark('made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off'), { mm: m.even.size, from: fmt(m.even.from), to: fmt(m.even.to), max: m.even.deviation?.max ?? '?' }) : null,
     m?.spikes?.moved ? t(mark('spikes taken off: {n} vertices moved back among their neighbours, the furthest {mm} mm'), { n: fmt(m.spikes.moved), mm: m.spikes.largest }) : null,
     m?.half ? t(mark('half-closed: the holes round under {mm} mm shut, the larger left open'), { mm: m.half.perimeter }) : null,
   ].filter(Boolean).join('; ')

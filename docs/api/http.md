@@ -397,6 +397,7 @@ wanted, defaults, preset }`, each left out kept as it is.
 |---|---|---|
 | `method` | `closed` \| `open` | `closed`: the surface the points' normals close, drawn across what was not scanned and mended by Mesh Doctor; the engine's wrap where that cannot be mended to a closed skin with no faults. `open`: that surface, left open where nothing was scanned. |
 | `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points, on a closing grid of at most 15 or 30 million cells. |
+| `even` | boolean | The mesh as made made again of even triangles (CLEANUP.md K72): about the triangle size given, else its own average edge, smaller where it turns; the size is then not reduced to again. |
 | `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb` | The mesh's files; STL always. |
 | `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd`, `e57`, `obj` | The cloud's files; PLY always. |
 | `wanted` | boolean | Make the mesh. |
@@ -414,7 +415,9 @@ kinds }, steps: [{ id, did, error? }], files, how, drawnAcross, area, volume,
 box }`; `area` in mm², `volume` in mm³ (null where the mesh is open), `box`
 `{ min, max, size }` in mm, all of the STL written;
 `drawnAcross`: the mm² drawn across where nothing was scanned, null where it
-is not measured (the wrap's bridges). `madeUp: { area, share, reach }`: what
+is not measured (the wrap's bridges). `even`, where asked: `{ from, to, size,
+adaptive, deviation: { max, p999, rms }, ms }`, the triangles before and after,
+the size in mm and how far the mesh as made lies from the new, mm. `madeUp: { area, share, reach }`: what
 of the mesh is made up rather than scanned, each triangle whose middle lies
 further than `reach` mm from every cleaned point; the PLY, OBJ and GLB are
 coloured by it, amber made up and grey scanned; where the points have colours,

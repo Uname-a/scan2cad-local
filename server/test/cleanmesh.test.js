@@ -394,3 +394,26 @@ test('the makers’ choices (K71): half-closed shuts the small holes and leaves 
   const open = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, method: 'open', spikes: false, triangles: null, raw: r.raw }, engine: fakeEngine(), settings: { spacing: 0.6 } })
   assert.equal(open.raw.made, false)
 })
+
+test('even triangles (K72): the mesh as made made again before the engine opens it, the size asked not reduced to again', async () => {
+  const dir = path.join(tmp, 'even')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.6, seed: 3, table: null }))
+  await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
+  let s = readState(dir)
+  assert.throws(() => meshSettings(s, { even: 'yes' }), /Even triangles/)
+  s = meshSettings(s, { even: true, size: 1.5, wanted: true })
+  assert.equal(s.mesh.even, true)
+  const engine = fakeEngine({ triangles: 4000 })
+  const lines = []
+  const r = await buildMesh({ dir, name: 'block', mesh: s.mesh, engine, settings: { spacing: 0.6, holeSize: 8 }, log: (l) => lines.push(l) })
+  // The last opened: the mesh made even (the first, the closed mesh as made, read for its faults and mended).
+  assert.match(engine.calls.findLast((c) => c[0] === 'scan_open')[1].path, /mesh-even.stl$/)
+  assert.equal(r.current.even.size, 1.5)
+  assert.equal(r.current.even.adaptive, true)
+  assert.ok(r.current.even.to > 0 && r.current.even.deviation.max >= 0)
+  assert.ok(lines.some((l) => /^Even triangles about 1.5 mm/.test(l)), lines.join(String.fromCharCode(10)))
+  // The size made the triangles: not reduced to it again.
+  assert.equal(engine.calls.find((c) => c[0] === 'mesh_reduce'), undefined)
+})

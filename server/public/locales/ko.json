@@ -1,4 +1,8 @@
 {
+  "Even triangles": "균일한 삼각형",
+  "The mesh made again of triangles of one size (the size given, else its own average), smaller where the surface turns; each new corner on the mesh as made": "메시를 한 가지 크기(지정한 크기, 없으면 평균)의 삼각형으로 다시 만들고, 표면이 휘는 곳은 더 작게 합니다. 새 꼭짓점은 원래 메시 위에 놓입니다",
+  "even triangles about {mm} mm, at most {max} mm off": "약 {mm} mm의 균일한 삼각형, 최대 {max} mm 편차",
+  "made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off": "약 {mm} mm의 균일한 삼각형으로 다시 만듦(휘는 곳은 더 작게): {from} → {to} 삼각형, 최대 {max} mm 편차",
   "Area {mm2} mm², volume {mm3} mm³, {size} across.": "면적 {mm2} mm², 부피 {mm3} mm³, 크기 {size}.",
   "Area {mm2} mm², {size} across; open, so no volume.": "면적 {mm2} mm², 크기 {size}; 열려 있어 부피 없음.",
   "They span {size}.": "범위는 {size}입니다.",

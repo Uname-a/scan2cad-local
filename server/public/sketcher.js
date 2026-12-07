@@ -568,7 +568,7 @@ function show() {
     ...can.map((c, i) => `<button type="button" class="small" data-sk-rel="${i}">${esc(t(RELATION_WORDS[c.kind]))}</button>`),
     ...(twoLines ? [`<button type="button" class="small" data-sk-act="round">${esc(t('Round the corner'))}</button>`] : []),
     ...(one && ['line', 'arc', 'circle'].includes(one.kind) && !one.projected ? [`<button type="button" class="small" data-sk-act="fit" title="${esc(t('Put it where the scan’s cut lies'))}">${esc(t('Fit to the scan'))}</button>`] : []),
-    ...(free.length ? [`<button type="button" class="small" data-sk-act="construction" title="${esc(t('A construction piece is part of no outline: an axis, a line to mirror about.'))}">${esc(free.every((x) => x.construction) ? t('Make it an outline') : t('Make it construction'))}</button>`] : []),
+    ...(free.length ? [`<button type="button" class="small" data-sk-act="construction" title="${esc(t('A construction piece is part of no outline: an axis, a line to mirror about'))}">${esc(free.every((x) => x.construction) ? t('Make it an outline') : t('Make it construction'))}</button>`] : []),
     ...(only.size ? [`<button type="button" class="small danger" data-sk-act="remove">${esc(t('Take out'))}</button>`] : []),
   ]
   // Joined ends are the outline: listed where a piece is picked only.

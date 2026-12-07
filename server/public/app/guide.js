@@ -26,8 +26,8 @@ const GUIDE = [
   [mark('Telling the app what the scan cannot'), mark('Hints, in the 3D view: a feature said in words ("a Ø8 bore, through"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box, leaves out what you brush or lasso over (putty, a clamp), and smooths it. Both are used by the next build.')],
   [mark('Size and units'), mark('A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.')],
   [mark('Into your CAD program'), mark('The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Faces (Engineer) shows the flat and round faces the app read off the scan.')],
-  [mark('In Fusion, without running scripts'), mark('Download the Fusion add-in below and unpack it. In Fusion, open Utilities › Add-Ins › Scripts and Add-Ins, choose + and the unpacked Scan2CAD folder, and run it. "Build a Scan2CAD part" then lists the finished parts of this app while it is open and builds one in the open design; "Update Scan2CAD parts" builds again those that have changed here.'), { href: '/api/fusion/addin', label: mark('Download the Fusion add-in') }],
-  [mark('Your own AI agent'), mark('Claude Code, Claude Desktop or another MCP client can model parts on your own subscription. Settings › AI model has the command for Claude Code and "Add to Claude Desktop". Tick "Model it with your own AI agent" for a scan, and ask your agent to take it up.')],
+  [mark('In Fusion, without running scripts'), mark('Download the Fusion add-in below and unpack it. In Fusion, open Utilities → Add-Ins → Scripts and Add-Ins, choose + and the unpacked Scan2CAD folder, and run it. "Build a Scan2CAD part" then lists the finished parts of this app while it is open and builds one in the open design; "Update Scan2CAD parts" builds again those that have changed here.'), { href: '/api/fusion/addin', label: mark('Download the Fusion add-in') }],
+  [mark('Your own AI agent'), mark('Claude Code, Claude Desktop or another MCP client can model parts on your own subscription. Settings → AI model has the command for Claude Code and "Add to Claude Desktop". Tick "Model it with your own AI agent" for a scan, and ask your agent to take it up.')],
   [mark('What stays on this computer'), mark('The scans, the parts and the engine stay here. An AI model in the cloud reads measurements, pictures of the part and the file names (Settings can hide the names). The built-in route sends nothing anywhere; your own agent reads what it asks for, in its own app, on your account.')],
 ]
 
@@ -76,5 +76,5 @@ export function offerWhatsNew() {
   } catch {
     return
   }
-  if (seen && seen !== v) notify(t('Updated to {version}. Help › What\'s new says what changed.', { version: v }))
+  if (seen && seen !== v) notify(t('Updated to {version}. Help → What\'s new says what changed.', { version: v }))
 }

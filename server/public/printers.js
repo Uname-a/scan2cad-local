@@ -12,10 +12,10 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const KINDS = { octoprint: 'OctoPrint', moonraker: 'Klipper (Moonraker)', prusalink: 'PrusaLink', bambu: 'Bambu Lab (LAN)' }
 /** A kind's own words: what its key is called and where it is found. */
 const ABOUT = {
-  octoprint: { key: mark('API key'), hint: mark('In OctoPrint: Settings › Application Keys.'), eg: '192.168.1.40' },
+  octoprint: { key: mark('API key'), hint: mark('In OctoPrint: Settings → Application Keys.'), eg: '192.168.1.40' },
   moonraker: { key: mark('API key'), hint: mark('Only where your Moonraker asks for one. Its port is often 7125.'), eg: '192.168.1.40:7125' },
-  prusalink: { key: mark('API key or password'), hint: mark('On the printer: Settings › Network › PrusaLink.'), eg: '192.168.1.40' },
-  bambu: { key: mark('Access code'), hint: mark('On the printer: Settings › LAN Only. It must have LAN Only and Developer mode on, which takes it off Bambu’s cloud; without them, save the sliced file and open it in Bambu Studio.'), eg: '192.168.1.40' },
+  prusalink: { key: mark('API key or password'), hint: mark('On the printer: Settings → Network → PrusaLink.'), eg: '192.168.1.40' },
+  bambu: { key: mark('Access code'), hint: mark('On the printer: Settings → LAN Only. It must have LAN Only and Developer mode on, which takes it off Bambu’s cloud; without them, save the sliced file and open it in Bambu Studio.'), eg: '192.168.1.40' },
 }
 
 let app = null // { api, state(), refresh(), detail(), openSettings(tab) }

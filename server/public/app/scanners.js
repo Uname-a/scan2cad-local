@@ -110,7 +110,7 @@ function deviceLine(a) {
       : off
         ? t('Scanner at {c} °C, {d} °C from the {cal} °C it was calibrated at: let it settle before measuring', { c: deg(d.temperature), d: deg(Math.abs(d.drift)), cal: deg(d.calibrated) })
         : t('Scanner at {c} °C, calibrated at {cal} °C', { c: deg(d.temperature), cal: deg(d.calibrated) })
-  return `<p class="dim small scan-temp${off ? ' bad' : ''}" title="${esc(t('Read from the scanner once a minute, as {software} does.', { software: a.software }))}">${esc(words)}</p>`
+  return `<p class="dim small scan-temp${off ? ' bad' : ''}" title="${esc(t('Read from the scanner once a minute, as {software} does', { software: a.software }))}">${esc(words)}</p>`
 }
 
 /** "Scan with …" for each add-on on whose program is here, or the waiting for its scan; the scanner's temperature. */
@@ -162,7 +162,7 @@ export function renderScans() {
   lastShown = shown
   $('#scanners-list').innerHTML = shown
     .map((s, i) => {
-      const odd = s.project.known ? '' : ` title="${esc(t('Saved by {software} {version}, a version this app has not seen yet: read where it can be.', { software: s.software, version: s.project.version || '?' }))}"`
+      const odd = s.project.known ? '' : ` title="${esc(t('Saved by {software} {version}, a version this app has not seen yet: read where it can be', { software: s.software, version: s.project.version || '?' }))}"`
       const where = programs.length > 1 ? `<span class="dim small scan-from">${esc(s.software)}</span>` : ''
       return `<li class="scan-item${s.fresh ? ' fresh' : ''}"${odd}>
         ${s.project.preview ? `<img class="scan-pic" src="/api/scanners/${encodeURIComponent(s.addon)}/preview/${encodeURIComponent(s.project.id)}" alt="" loading="lazy">` : '<span class="scan-pic"></span>'}
@@ -175,11 +175,11 @@ export function renderScans() {
           <button type="button" class="small" data-scan="clean" data-i="${i}">${esc(t('Clean it'))}</button>
           <button type="button" class="small" data-scan="model" data-i="${i}">${esc(t('Model it'))}</button>
           <button type="button" class="small ghost" data-scan="inspect" data-i="${i}">${esc(t('Inspect it'))}</button>
-          ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> mm</label>` : ''}
-          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out.', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
-          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t("The frames along the scanner's path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes."))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
-          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-layout="${i}" title="${esc(t('The markers {software} saw checked with what its frames saw of them: groups laid out alike, dots in a row, dots too close, stretches with too few, and each marker by how well it was read.', { software: s.software }))}">${esc(t('Check its markers'))}</button>` : ''}
-          <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one.'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
+          ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> mm</label>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t("The frames along the scanner's path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes"))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-layout="${i}" title="${esc(t('The markers {software} saw checked with what its frames saw of them: groups laid out alike, dots in a row, dots too close, stretches with too few, and each marker by how well it was read', { software: s.software }))}">${esc(t('Check its markers'))}</button>` : ''}
+          <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
         ${s.fusable && s.kind === 'cloud' ? mendBox(s, i) : ''}
         ${s.fusable && s.kind === 'cloud' ? layoutBox(s, i) : ''}

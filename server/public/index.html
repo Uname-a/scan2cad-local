@@ -124,7 +124,7 @@
       </select> <small class="dim">The AI model finds the break and rebuilds the part across it, from its symmetry, repeats and the walls round the gap.</small></label>
       <label id="next-clearance-wrap" hidden>Fit clearance, mm <input id="next-clearance" type="number" step="0.05" min="0" max="1" value="0.2"> <small class="dim">The piece's broken face is set back by this from the break, so it fits against the part.</small></label>
       <label class="row check"><input type="checkbox" id="next-hide"> <span>Keep this scan's file names out of what the AI model reads <small class="dim">(it reads "part" and "part.stl" instead)</small></span></label>
-      <label class="row check"><input type="checkbox" id="next-agent"> <span>Model it with your own AI agent <small class="dim">(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings › AI model says how to connect it.)</small></span></label>
+      <label class="row check"><input type="checkbox" id="next-agent"> <span>Model it with your own AI agent <small class="dim">(Claude Code, Claude Desktop or another MCP client, on your own account: the scan is prepared, then waits for your agent to take it up. Settings → AI model says how to connect it.)</small></span></label>
       <div class="eng">
         <label>Tolerance ± mm <input id="next-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan's own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
         <label class="row check"><input type="checkbox" id="next-axes"> <span>Let me check the axes and mark the scan before modelling <small class="dim">(the job waits after alignment, the scan in the 3D view: turn its axes, or place hints such as “a Ø8 bore” or “ignore this”)</small></span></label>
@@ -264,7 +264,7 @@
               <button type="button" id="d-delete" class="danger">Delete</button>
               <hr>
               <a id="d-diag" href="#" title="A zip for support: this part's log, the AI model's record of the run and the pictures it saw, the app's versions and settings, keys and tokens taken out. Nothing is sent.">Save diagnostics</a>
-              <a id="d-diag-nopics" href="#" title="The same zip without the pictures the AI model looked at: smaller, and none of the part's shape in pictures.">Save diagnostics without pictures</a>
+              <a id="d-diag-nopics" href="#" title="The same zip without the pictures the AI model looked at: smaller, and none of the part's shape in pictures">Save diagnostics without pictures</a>
             </div>
           </div>
         </div>
@@ -306,16 +306,16 @@
               <button type="button" data-cl-tool="rect" aria-pressed="false" title="Select with a rectangle (M). Shift adds, Ctrl takes away.">Rectangle</button>
               <button type="button" data-cl-tool="lasso" aria-pressed="false" title="Select with a lasso (U). Shift adds, Ctrl takes away.">Lasso</button>
               <button type="button" data-cl-tool="line" aria-pressed="false" title="Drag a line across the view: everything on its smaller side is selected, front and back (K). Invert takes the other side.">Line</button>
-              <button type="button" data-cl-tool="polygon" aria-pressed="false" class="eng" title="Select with a polygon (L): click its corners, double-click or Enter to close.">Polygon</button>
+              <button type="button" data-cl-tool="polygon" aria-pressed="false" class="eng" title="Select with a polygon (L): click its corners, double-click or Enter to close">Polygon</button>
               <button type="button" data-cl-tool="brush" aria-pressed="false" class="eng" title="Paint a selection on the surface (B). Shift adds, Ctrl takes away.">Brush</button>
               <button type="button" data-cl-tool="piece" aria-pressed="false" title="Click a piece to select all of it (P)">Piece</button>
               <button type="button" data-cl-tool="item" aria-pressed="false" title="Click an item to select all of it, without the table or noise joined to it (I)">Item</button>
-              <label class="eng" title="Select what lies behind too, not only what is seen (Ctrl+Shift+T)"><input type="checkbox" id="cl-through"> Through</label>
+              <label class="eng" title="Select what lies behind too, not only what is seen (Ctrl + Shift + T)"><input type="checkbox" id="cl-through"> Through</label>
             </div>
             <div class="clean-group">
               <button type="button" id="cl-delete" disabled title="Delete the selected points (Delete)">Delete</button>
               <button type="button" id="cl-keep" disabled>Keep only</button>
-              <button type="button" id="cl-invert" disabled title="Ctrl+Shift+I">Invert</button>
+              <button type="button" id="cl-invert" disabled title="Ctrl + Shift + I">Invert</button>
               <button type="button" id="cl-clear" disabled title="Esc">Clear</button>
               <button type="button" id="cl-grow" class="eng" disabled title="Grow the selection by a few points' width">Grow</button>
               <button type="button" id="cl-shrink" class="eng" disabled title="Shrink the selection by a few points' width">Shrink</button>
@@ -426,7 +426,7 @@
                 <div class="row"><button type="button" id="cl-move-keep" class="primary">Keep the move</button> <button type="button" id="cl-move-cancel">Cancel</button></div>
               </div>
               <h3>Steps</h3>
-              <div class="row"><button type="button" id="cl-undo" title="Ctrl+Z">Undo</button> <button type="button" id="cl-redo" title="Ctrl+Y">Redo</button></div>
+              <div class="row"><button type="button" id="cl-undo" title="Ctrl + Z">Undo</button> <button type="button" id="cl-redo" title="Ctrl + Y">Redo</button></div>
               <ol id="cl-steps" class="clean-list"></ol>
               <div class="eng clean-lists">
                 <label>Kept lists <select id="cl-lists"></select></label> <button type="button" id="cl-use-list">Use</button>
@@ -518,7 +518,7 @@
                 <div id="cl-op-fields" class="clean-fields"></div>
                 <div class="row"><button type="button" id="cl-op-add" class="primary">Add the step</button> <button type="button" id="cl-op-cancel" hidden>Cancel</button></div>
                 <button type="button" data-cl-tool="base3" aria-pressed="false" title="Click three points on the table or turntable the part stood on">Pick the base: three points</button>
-                <button type="button" data-cl-tool="axes" aria-pressed="false" title="Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin">Set the axes: a flat, a line, the origin</button>
+                <button type="button" data-cl-tool="axes" aria-pressed="false" title="Click a flat face of the part: it goes onto XY, the part above it. Then a side face, or two points along an edge with Shift, for the X axis (Enter for none). Then click the point to be the origin.">Set the axes: a flat, a line, the origin</button>
               </div>
               <div class="eng clean-find">
                 <h3>Find</h3>
@@ -566,7 +566,7 @@
             <button type="button" id="v-fit" class="ghost small">Fit</button>
             <button type="button" id="v-shot" class="ghost small" title="Save a picture of the view as it is">Picture</button>
             <button type="button" id="v-bg" class="ghost small eng" title="The view's background: as the app, light or dark"></button>
-            <button type="button" id="v-mouse" class="ghost small eng" title="How the mouse and keys move the view: chosen in Settings, 3D view"></button>
+            <button type="button" id="v-mouse" class="ghost small eng" title="How the mouse and keys move the view: chosen in Settings → 3D view"></button>
           </div>
         </div>
         <div class="vpanel" data-tool-panel="deviation" id="v-dev" hidden>
@@ -873,7 +873,7 @@
         <div class="agent-cmd"><code id="s-agent-cmd" data-i18n-skip></code><button type="button" id="s-agent-copy" class="ghost nowrap" data-copy="s-agent-cmd">Copy</button></div>
         <p class="small">For Claude Desktop, add it as an extension in one step: Claude Desktop asks you to install it.</p>
         <div class="row"><a id="s-agent-claude" class="btn" href="/api/mcp/bundle" download="Scan2CAD-Local.mcpb">Add to Claude Desktop</a> <span id="s-agent-claude-out" class="dim small" role="status"></span></div>
-        <p class="small">Or by hand: put this in its claude_desktop_config.json (Settings › Developer › Edit Config), then restart it:</p>
+        <p class="small">Or by hand: put this in its claude_desktop_config.json (Settings → Developer → Edit Config), then restart it:</p>
         <div class="agent-cmd"><pre id="s-agent-json" data-i18n-skip></pre><button type="button" id="s-agent-copy-json" class="ghost nowrap" data-copy="s-agent-json">Copy</button></div>
         <p class="small">Then ask your agent, say, “Model the scan D:\scans\bracket.stl with Scan2CAD Local”. Or drop a scan here with “Model it with your own AI agent” ticked and ask it to take up the job waiting in Scan2CAD Local: the job waits up to 30 minutes for it, then goes on without it.</p>
         <label class="row check"><input type="checkbox" id="s-agent-default"> <span>Tick “Model it with your own AI agent” for every new scan</span></label>
@@ -897,10 +897,10 @@
     <section data-pane="pipeline" role="tabpanel" hidden>
       <div class="two">
         <label>Default tolerance ± mm <input id="p-tol" type="number" step="0.01" min="0" placeholder="auto"> <small class="dim">Empty: ±0.1 mm, the ideal, wider only where the scan's own scatter needs it. The share within ±0.25 mm, the tolerable band, is reported beside it.</small></label>
-        <label>Reduce scans above (triangles) <input id="p-maxtri" type="number" step="10000" min="20000"></label>
+        <label>Reduce scans above, triangles <input id="p-maxtri" type="number" step="10000" min="20000"></label>
       </div>
       <div class="two">
-        <label>Fill scan holes under (mm) <input id="p-holes" type="number" step="0.5" min="0"></label>
+        <label>Fill scan holes under, mm <input id="p-holes" type="number" step="0.5" min="0"></label>
         <label class="row check"><input type="checkbox" id="p-islands"> <span>Remove floating specks</span></label>
       </div>
       <label class="row check"><input type="checkbox" id="p-markers"> <span>Remove marker dots: 6 mm (Revopoint) and 3 mm (aftermarket), cut out and filled, listed in the report</span></label>
@@ -911,7 +911,7 @@
       <label>K-factor for bent sheet <input id="p-k" type="number" step="0.01" min="0.1" max="0.5" placeholder="auto"> <small class="dim">For the flat pattern. Empty: by each bend's radius, as DIN 6935 has it.</small></label>
       <label>STEP format <select id="p-step"><option value="AP214">AP214: any CAD program</option><option value="AP242">AP242: newer CAD programs that ask for it</option></select> <small class="dim">The same solids either way.</small></label>
       <label class="row check"><input type="checkbox" id="p-frame"> <span>Export in the scanner's coordinates by default <small class="dim">(where the part sat in the scan; each scan can say otherwise under "Details for the next scan")</small></span></label>
-      <label>Thread print clearance (mm) <input id="p-clear" type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
+      <label>Thread print clearance, mm <input id="p-clear" type="number" step="0.05" min="0" max="1"> <small class="dim">Threads in the STL and 3MF are made this much looser so they print and screw in; the STEP keeps them nominal. 0 prints them as built.</small></label>
       <label>Name the STEP, STL and 3MF <input id="p-names" maxlength="120" placeholder="{name}" spellcheck="false" data-i18n-skip> <small class="dim">{name} the part, {date} the day it was added, {id} the job, {preset} its preset. The pictures and the report keep the part's name.</small> <small id="p-names-eg" class="dim"></small></label>
     </section>
 
@@ -1199,7 +1199,7 @@
       <button type="button" class="small" data-sk-tool="arc" aria-pressed="false" title="Arc through three points (A)">Arc</button>
       <button type="button" class="small" data-sk-tool="spline" aria-pressed="false" title="Curve through points (U)">Curve</button>
       <button type="button" class="small" data-sk-tool="trim" aria-pressed="false" title="Trim (T)">Trim</button>
-      <label class="small sk-con-box" title="A construction piece is part of no outline: an axis, a line to mirror about."><input type="checkbox" id="sk-con"> <span>Construction</span></label>
+      <label class="small sk-con-box" title="A construction piece is part of no outline: an axis, a line to mirror about"><input type="checkbox" id="sk-con"> <span>Construction</span></label>
     </span>
     <button type="button" id="sk-undo" class="small ghost" title="Undo (Ctrl + Z)">Undo</button>
     <button type="button" id="sk-redo" class="small ghost" title="Redo (Ctrl + Y)">Redo</button>

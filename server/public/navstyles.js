@@ -55,7 +55,7 @@ export const MOUSE_STYLES = {
     wheelDoubleClickFits: true,
   },
   solidworks: {
-    label: 'SolidWorks',
+    label: 'SOLIDWORKS',
     help: mark('middle-drag turns, Ctrl + middle-drag pans, Shift + middle-drag zooms, the wheel zooms at the pointer (rolled away, out); double-click the wheel to fit'),
     keys: [
       [mark('Ctrl + 1–7'), mark('standard views: 1 front, 2 back, 3 left, 4 right, 5 top, 6 bottom, 7 isometric')],

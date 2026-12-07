@@ -38,7 +38,7 @@ import crypto from 'node:crypto'
 import { cleanDir, writePly } from './clean.js'
 import { readCloud, readHeader } from './store.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
-import { stlArea, writeMeshAs } from './files.js'
+import { stlArea, stlMeasures, writeMeshAs } from './files.js'
 import { madeUpOf } from './madeup.js'
 import { closeCloudApart, cloudToSplatsApart } from '../cloudwork.js'
 import { wrapCloud } from '../pipeline.js'
@@ -209,6 +209,10 @@ export const HALF_PERIMETER = 30
 /** The detail levels (CLEANUP.md K15, Revo's Low, Medium, High): the smoothing a level gives the mesh, in spacings. */
 export const DETAIL = { high: null, medium: { size: 1.5, limit: 0.03 }, low: { size: 3, limit: 0.05 } }
 
+/** A box to keep: { min, max, size }, to the micron. */
+export const boxOf = (b) => (b ? { min: b.min.map(r3), max: b.max.map(r3), size: b.size.map(r3) } : null)
+const r3 = (v) => +Number(v).toFixed(3)
+
 /** A triangle's average edge for a mesh of this area and count: an equilateral one's, mm. */
 export const edgeOf = (area, triangles) => (triangles > 0 ? Math.sqrt((4 * area) / (Math.sqrt(3) * triangles)) : null)
 
@@ -362,6 +366,9 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   }
   if (!edited) fs.copyFileSync(made, stl)
   files.push(path.basename(stl))
+  // Its area, volume and box, as the file has them (CLEANUP.md K73): a volume only where it is closed.
+  const measured = stlMeasures(stl)
+  const closed = now.open === 0
   // What of it is made up rather than scanned (CLEANUP.md K48): kept for the view, and coloured in the files that
   // carry colour.
   const cleaned = readCloud(path.join(cleanDir(dir), 'result.s2cc'), { only: ['positions', 'colors'] })
@@ -383,9 +390,11 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
     current: {
       triangles: now.triangles ?? null,
       vertices: now.vertices ?? null,
-      closed: now.open === 0,
+      closed,
       open: now.open ?? null,
-      volume: now.volume ?? null,
+      area: +measured.area.toFixed(1),
+      volume: closed ? +Math.abs(measured.volume).toFixed(1) : null,
+      box: boxOf(measured.box),
       edge: edgeOf(area, now.triangles) === null ? null : +edgeOf(area, now.triangles).toFixed(3),
       shaped,
       spikes,

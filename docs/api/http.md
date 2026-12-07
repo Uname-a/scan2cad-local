@@ -410,7 +410,9 @@ played on the engine, read back and written. Answer: the cleanup, with `queued`.
 The cleanup's `mesh` holds the settings, `steps`, `stale` (the cloud's steps
 changed since it was made) and `current`: `{ triangles, closed, open, holes: {
 count, list: [{ number, across, perimeter, centre, fill }] }, doctor: { faults,
-kinds }, steps: [{ id, did, error? }], files, how, drawnAcross }`;
+kinds }, steps: [{ id, did, error? }], files, how, drawnAcross, area, volume,
+box }`; `area` in mm², `volume` in mm³ (null where the mesh is open), `box`
+`{ min, max, size }` in mm, all of the STL written;
 `drawnAcross`: the mm² drawn across where nothing was scanned, null where it
 is not measured (the wrap's bridges). `madeUp: { area, share, reach }`: what
 of the mesh is made up rather than scanned, each triangle whose middle lies
@@ -593,9 +595,10 @@ bytes, each point's scan as a byte, each part padded to 4 bytes.
 ### `POST /api/jobs/{id}/clean/select`
 
 How much a selection takes of every point: `{ selection, first, box? }`.
-Answer: `{ count, total, first }`, `first` a byte for each of the first
+Answer: `{ count, total, size, first }`, `first` a byte for each of the first
 `first` points (those inside `box`, with one), 1 where selected, in base64:
-the points `…/clean/points` gave, marked.
+the points `…/clean/points` gave, marked. `size`: the box of every point
+selected, `{ min, max, size }` in mm, `null` when none is.
 
 ## Changing a finished part
 

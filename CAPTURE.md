@@ -2802,7 +2802,7 @@ scan. "Have" names the item that built it.
 | Texture's brightness and contrast, its layout | no | no | yes | K63 |
 | AI: retexture, head, body | no | yes | no | Out: not for parts |
 | Distance, angle | Revo Scan 6 | yes | distance | Have |
-| Area, volume, the box | the box | area | area, volume | K73 |
+| Area, volume, the box | the box | area | area, volume | Have (K73): the box of the points and of a selection; the mesh's area, volume (closed only) and box |
 | Deviation from the CAD part | Revo Measure | no | no | Have |
 | One click: fuse, mesh, texture | yes, no settings | yes, six settings | StarVision | Have (K23, K38); made strong K74, K75, K78 |
 | Many at once | yes | no | no | Have (K39) |

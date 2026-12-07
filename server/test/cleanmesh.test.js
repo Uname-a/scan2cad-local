@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { addStep, meshSettings, readState, redo, saveList, undo, useList, writeState } from '../src/cloud/clean.js'
-import { writeCloudAs, writeMeshAs, indexedMesh } from '../src/cloud/files.js'
+import { writeCloudAs, writeMeshAs, indexedMesh, stlMeasures } from '../src/cloud/files.js'
 import { buildMesh, lostWords, madeUpFile, startEngine } from '../src/cloud/meshing.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPointCloud } from '../src/pointcloud.js'
@@ -134,6 +134,15 @@ test('the cloud written as XYZ, ASC, PTS and PCD, each read back the same by the
   assert.deepEqual(w.slice(3).map((x) => Math.round(x * 255)), [...c.colors.subarray(3 * 77, 3 * 77 + 3)])
 })
 
+test('a mesh’s area, the volume it closes and its box, from its STL (CLEANUP.md K73)', () => {
+  const f = path.join(tmp, 'cube-measures.stl')
+  cubeStl(f)
+  const m = stlMeasures(f)
+  assert.ok(Math.abs(m.area - 600) < 1e-6, `${m.area}`)
+  assert.ok(Math.abs(m.volume - 1000) < 1e-6, `${m.volume}`)
+  assert.deepEqual(m.box, { min: [0, 0, 0], max: [10, 10, 10], size: [10, 10, 10] })
+})
+
 test('the mesh written as OBJ, PLY and GLB from its STL: corners joined, the same triangles', () => {
   const stl = path.join(tmp, 'cube.stl')
   cubeStl(stl)
@@ -183,6 +192,9 @@ test('a mesh built on the engine: made open by the normals, its steps played in 
   assert.deepEqual(r.current.doctor, { faults: 3, kinds: { nonManifoldEdges: 3 } })
   assert.deepEqual(r.current.files, ['block_clean_mesh.stl', 'block_clean_mesh.obj', 'block_clean_mesh.3mf'])
   for (const f of r.current.files) assert.ok(fs.existsSync(path.join(dir, 'out', f)), f)
+  // Its area and box, and no volume: it is open (CLEANUP.md K73).
+  assert.ok(r.current.area > 0 && r.current.box.size.every((v) => v > 0), JSON.stringify(r.current.box))
+  assert.equal(r.current.volume, null)
   // Asked again with only its steps changed: the mesh from the cloud kept, not made again.
   const again = await buildMesh({ dir, name: 'block', mesh: { ...s.mesh, raw: r.raw, steps: [] }, engine: fakeEngine(), settings: { spacing: 0.6 } })
   assert.equal(again.raw.made, false)
@@ -210,6 +222,10 @@ test('a closed mesh of a part seen all round: the surface its normals close, men
   assert.equal(typeof r.current.drawnAcross, 'number')
   assert.equal(r.current.drawnAcross, Number(/(\d+) mm²/.exec(r.raw.how)[1]))
   assert.equal(r.raw.drawnAcross, r.current.drawnAcross)
+  // Closed: its area, volume and box, near the block's 1,020 mm², 1,800 mm³ and 20 × 15 × 6 (its edges rounded).
+  assert.ok(Math.abs(r.current.area - 1020) < 60, `area ${r.current.area}`)
+  assert.ok(Math.abs(r.current.volume - 1800) < 120, `volume ${r.current.volume}`)
+  assert.ok(r.current.box.size.every((v, a) => Math.abs(v - [20, 15, 6][a]) < 1), JSON.stringify(r.current.box))
   // The made-up triangles marked, a byte each, beside the mesh (CLEANUP.md K48).
   assert.ok(r.current.madeUp && r.current.madeUp.share >= 0 && r.current.madeUp.share <= 1)
   assert.ok(fs.statSync(madeUpFile(dir)).size > 0)

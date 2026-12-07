@@ -47,6 +47,20 @@ test('a cleanup’s report: its steps and what each did, the points moved, what 
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out', f.json), 'utf8')).steps.length, 3)
 })
 
+test('the sizes: the box of the points kept, the mesh’s area, its volume only where closed (CLEANUP.md K73)', () => {
+  const state = (current) => ({ scans: [{ k: 0, name: 'cap.ply', count: 10 }], steps: [], current: { steps: [], count: 10, bounds: { min: [0, 0, 0], max: [60.04, 40, 8.26], size: [60.04, 40, 8.26] } }, mesh: { steps: [], current } })
+  const closed = reportOf(state({ triangles: 100, closed: true, area: 6789.4, volume: 18234.6, box: { min: [0, 0, 0], max: [60, 40, 8], size: [60, 40, 8] }, files: [] }))
+  assert.deepEqual(closed.result.size, [60.04, 40, 8.26])
+  assert.equal(closed.mesh.volume, 18234.6)
+  const html = reportHtml(closed)
+  assert.match(html, /They span 60\.0 × 40\.0 × 8\.3 mm\./)
+  assert.match(html, /Area 6,789 mm², volume 18,235 mm³, 60\.0 × 40\.0 × 8\.0 mm across\./)
+  // Open: no volume said, though one was kept.
+  const open = reportOf(state({ triangles: 100, closed: false, area: 5000, volume: 99, box: { min: [0, 0, 0], max: [60, 40, 8], size: [60, 40, 8] }, files: [] }))
+  assert.equal(open.mesh.volume, null)
+  assert.match(reportHtml(open), /Area 5,000 mm², 60\.0 × 40\.0 × 8\.0 mm across; open, so no volume\./)
+})
+
 test('the area drawn across where nothing was scanned: the mesh’s own figure, else read from either wording', () => {
   const state = (current) => ({ scans: [{ k: 0, name: 'cap.ply', count: 10 }], steps: [], current: { steps: [] }, mesh: { steps: [], current } })
   // Kept as a number by the mesh (CLEANUP.md K41).

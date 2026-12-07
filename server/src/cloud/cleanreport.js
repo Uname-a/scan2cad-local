@@ -78,13 +78,14 @@ export function reportOf(state, { name = 'scan', capture = null } = {}) {
     capture: capture ?? null,
     scans: state.scans.map((s) => ({ name: s.name, points: s.count, format: s.format, units: s.units, unitsFrom: s.unitsFrom, placed: Array.isArray(s.pose) && s.pose.some((v, i) => v !== [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1][i]) })),
     steps,
-    result: { points: state.current?.count ?? null, of: total },
+    // The box of the points kept (CLEANUP.md K73).
+    result: { points: state.current?.count ?? null, of: total, size: state.current?.bounds?.size?.map(r3) ?? null },
     // How far points were moved (smoothing; scaling moves every point, on purpose), and what is made up, not scanned.
     moved: { max: r3(moved), scaled, shifted: r3(shifted) },
     inferred: { dotPoints: steps.filter((s) => s.enabled && s.dots).reduce((n, s) => n + s.dots.filled, 0), holesFilled: filledHoles, drawnAcross: drawn },
     pastSpec,
     mesh: c
-      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
+      ? { triangles: c.triangles, edge: c.edge ?? null, closed: Boolean(c.closed), area: c.area ?? null, volume: c.closed ? (c.volume ?? null) : null, box: c.box ?? null, how: c.how ?? null, shaped: c.shaped ?? null, spikes: c.spikes ?? null, half: c.half ?? null, faults: c.doctor?.faults ?? null, holesLeft: kinds, steps: meshSteps, files: c.files ?? [], stale: Boolean(state.mesh.stale), madeUp: c.madeUp ?? null }
       : null,
   }
 }
@@ -111,6 +112,14 @@ export function reportHtml(r, { lang = 'en' } = {}) {
     return `<tr><td>${H(s.note || t(s.words))}</td><td>${H(by[s.by] ?? s.by)}</td><td>${H(what)}</td></tr>`
   }
   const m = r.mesh
+  // A box's size, to a tenth of a mm (CLEANUP.md K73).
+  const tenth = (v) => Number(v).toLocaleString(lang === 'en' ? 'en' : lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const sizeWords = (z) => t(mark('{x} × {y} × {z} mm'), { x: tenth(z[0]), y: tenth(z[1]), z: tenth(z[2]) })
+  const meshSize = m?.area
+    ? m.volume !== null && m.volume !== undefined
+      ? t(mark('Area {mm2} mm², volume {mm3} mm³, {size} across.'), { mm2: fmt(Math.round(m.area)), mm3: fmt(Math.round(m.volume)), size: m.box ? sizeWords(m.box.size) : '?' })
+      : t(mark('Area {mm2} mm², {size} across; open, so no volume.'), { mm2: fmt(Math.round(m.area)), size: m.box ? sizeWords(m.box.size) : '?' })
+    : ''
   const KIND = {
     bore: (n) => tn(n, '{n} bore end', '{n} bore ends'),
     marker: (n) => tn(n, '{n} marker hole', '{n} marker holes'),
@@ -147,13 +156,14 @@ ${r.capture ? `<div class="dim">${H(t(mark('Scanned with {what}'), { what: captu
 <table><tr><th>${H(t(mark('Scan')))}</th><th>${H(t(mark('Points')))}</th><th>${H(t(mark('Units')))}</th></tr>${r.scans.map((s) => `<tr><td>${H(s.name)}${s.placed ? ` <span class="dim">(${H(t(mark('placed on the others')))})</span>` : ''}</td><td>${fmt(s.points)}</td><td>${H(s.units)}</td></tr>`).join('')}</table>
 <h2>${H(t(mark('Steps')))}</h2>
 ${r.steps.length ? `<table><tr><th>${H(t(mark('Step')))}</th><th>${H(t(mark('Made')))}</th><th>${H(t(mark('What it did')))}</th></tr>${r.steps.map(stepRow).join('')}</table>` : `<p>${H(t(mark('No steps: the scan as read.')))}</p>`}
-<p>${H(t(mark('{kept} of {of} points kept.'), { kept: fmt(r.result.points), of: fmt(r.result.of) }))}</p>
+<p>${H(t(mark('{kept} of {of} points kept.'), { kept: fmt(r.result.points), of: fmt(r.result.of) }))}${r.result.size ? ` ${H(t(mark('They span {size}.'), { size: sizeWords(r.result.size) }))}` : ''}</p>
 ${r.checked ? `<h2>${H(t(mark('Checked by itself')))}</h2><p>${H(t(mark('Of the part as scanned, {pct} % kept.'), { pct: +(100 * r.checked.partKept).toFixed(2) }))}</p>${r.checked.tried.map((x) => `<p>${H(triedText(x, t(x.words), t))}</p>`).join('')}${r.checked.unsure.length ? `<p><b>${H(t(mark('Unsure of:')))}</b></p><ul>${r.checked.unsure.map((u) => `<li>${H(unsureText(u, t))}${u.at ? ` <span class="dim">(${u.at.map((v) => Number(v).toFixed(1)).join(', ')} mm)</span>` : ''}</li>`).join('')}</ul>` : `<p>${H(t(mark('Nothing it was unsure of.')))}</p>`}` : ''}
 <h2>${H(t(mark('Accuracy')))}</h2>
 <p>${H(r.moved.max > 0 ? t(mark('Smoothing moved no point more than {mm} mm.'), { mm: r.moved.max }) : t(mark('No step moved a point: what is kept lies where it was scanned.')))}${r.moved.scaled ? ` ${H(r.moved.shifted > 0 ? t(mark('The scan was scaled on purpose: its points moved up to {mm} mm.'), { mm: r.moved.shifted }) : t(mark('The scan was scaled on purpose.')))}` : ''}</p>
 <p>${H(t(mark('Made up rather than scanned: {dots} points where marker dots were, {holes} holes filled, {drawn} mm² drawn across where nothing was scanned.'), { dots: fmt(r.inferred.dotPoints), holes: fmt(r.inferred.holesFilled), drawn: fmt(r.inferred.drawnAcross) }))}</p>
 ${r.pastSpec?.length ? `<p><b>${H(t(mark('reduced past ±0.1 mm, as asked')))}</b>: ${H(t(mark('at most {mm} mm off'), { mm: Math.max(...r.pastSpec.map((x) => x.max)) }))}</p>` : ''}
 ${m ? `<h2>${H(t(mark('Mesh')))}</h2><p>${H(tn(m.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(m.triangles ?? 0) }))}${m.edge ? `, ${H(t(mark('about {mm} mm'), { mm: Number(m.edge).toPrecision(2) }))}` : ''} · ${H(m.closed ? t(mark('closed')) : t(mark('open')))}${m.faults !== null ? ` · ${H(m.faults ? tn(m.faults, '{n} fault left', '{n} faults left') : t(mark('no faults')))}` : ''}${m.stale ? ` · ${H(t(mark('the points changed since: make it again to follow them')))}` : ''}</p>
+${meshSize ? `<p>${H(meshSize)}</p>` : ''}
 ${shapedWords ? `<p>${H(shapedWords)}</p>` : ''}
 ${k71Words ? `<p>${H(k71Words)}</p>` : ''}
 ${Object.keys(m.holesLeft).length ? `<p>${H(t(mark('Left open:')))} ${Object.entries(m.holesLeft).map(([k, n]) => H((KIND[k] ?? KIND.unknown)(n))).join(', ')}</p>` : ''}

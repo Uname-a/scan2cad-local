@@ -1,4 +1,10 @@
 {
+  "Area {mm2} mm², volume {mm3} mm³, {size} across.": "面積 {mm2} mm²、体積 {mm3} mm³、外形 {size}。",
+  "Area {mm2} mm², {size} across; open, so no volume.": "面積 {mm2} mm²、外形 {size}。開いているため体積なし。",
+  "They span {size}.": "範囲は {size}。",
+  "area {mm2} mm²": "面積 {mm2} mm²",
+  "volume {mm3} mm³": "体積 {mm3} mm³",
+  "{x} × {y} × {z} mm": "{x} × {y} × {z} mm",
   "${cost} of ${limit} spent": "${limit} のうち ${cost} 使用",
   "${cost} spent": "${cost} 使用",
   "${input}/${output} per M": "100万あたり ${input}/${output}",

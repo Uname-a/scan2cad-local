@@ -1,4 +1,10 @@
 {
+  "Area {mm2} mm², volume {mm3} mm³, {size} across.": "Aire {mm2} mm², volume {mm3} mm³, dimensions {size}.",
+  "Area {mm2} mm², {size} across; open, so no volume.": "Aire {mm2} mm², dimensions {size} ; ouvert, donc sans volume.",
+  "They span {size}.": "Ils couvrent {size}.",
+  "area {mm2} mm²": "aire {mm2} mm²",
+  "volume {mm3} mm³": "volume {mm3} mm³",
+  "{x} × {y} × {z} mm": "{x} × {y} × {z} mm",
   "${cost} of ${limit} spent": "${cost} dépensés sur ${limit}",
   "${cost} spent": "${cost} dépensés",
   "${input}/${output} per M": "${input}/${output} par M",

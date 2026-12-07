@@ -485,11 +485,31 @@ export function pointsInBox(jobDir, box, max) {
 export function previewSelection(jobDir, selection, first, box = null) {
   const c = readCloud(resultFile(jobDir), { only: ['positions', 'scan'] })
   const mask = selectionMask(selection, c)
-  if (!box) return { count: countSet(mask), total: c.count, first: mask.slice(0, Math.min(first, c.count)) }
+  // The box of all it selects, mm (CLEANUP.md K73): said beside the count.
+  const size = selectedBox(c.positions, mask)
+  if (!box) return { count: size.count, total: c.count, first: mask.slice(0, Math.min(first, c.count)), size: size.box }
   const inBox = selectionMask({ kind: 'box', ...box }, c)
   const out = []
   for (let i = 0; i < c.count && out.length < first; i++) if (inBox[i]) out.push(mask[i])
-  return { count: countSet(mask), total: c.count, first: Uint8Array.from(out) }
+  return { count: size.count, total: c.count, first: Uint8Array.from(out), size: size.box }
+}
+
+/** The box of the points a mask takes, to the micron, and how many it takes: { count, box } (box null for none). */
+export function selectedBox(P, mask) {
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
+  let count = 0
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue
+    count++
+    for (let a = 0; a < 3; a++) {
+      const v = P[3 * i + a]
+      if (v < min[a]) min[a] = v
+      if (v > max[a]) max[a] = v
+    }
+  }
+  const r3 = (v) => +v.toFixed(3)
+  return { count, box: count ? { min: min.map(r3), max: max.map(r3), size: max.map((v, a) => r3(v - min[a])) } : null }
 }
 
 /** Whether the result was made from this list (the steps that are on, in order). */

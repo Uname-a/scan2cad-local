@@ -120,7 +120,7 @@ what the review of 2 December found.
 | K70 Aligning that holds | built 7 December: a point matched only with one facing its way, the scanner's own normals telling which way each faces | made up: the 1 mm sheet 19 right, 5 refused, none wrong (was 24 wrong); the thin L 24 right; the box 14 right, 2 refused. Real: Merge_01, a 2.1 mm sheet, refused by shape, and in the one click its close fit after markers, not settled, refused too |
 | K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
 | K72 Even triangles | to do, P2 |  |
-| K73 Area, volume and the box | to do, P2 |  |
+| K73 Area, volume and the box | built 7 December: the box of the points and of a selection, the mesh's area, volume (closed only) and box, in the page and the report | a 10 mm cube exactly; a closed block within 6 %; the volume the same as Banana Scan's to 0.1 mm³ |
 | K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
 | K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; bench 8 of 11 | its measure not met: the 3 that fail were not said (a clamp joined to the part) |
 | K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before |
@@ -1028,6 +1028,14 @@ is built yet.
   Optimization": triangles of one size, smaller where the surface turns.
 - **K73 · Area, volume and the box · Both · S · P2.** In the cleanup's
   report and the measure tool; volume only of a closed mesh.
+  **Built (7 December)** ([measured](docs/cleanup-measurements.md#k73)).
+  Beside the count of points, the box they span (X × Y × Z, mm); with a
+  selection, the box of all it selects, over every point, not the view's
+  sample. The mesh's note says its area, its volume where it is closed, and
+  its box, read from the STL written; the report says the same, and that
+  an open mesh has no volume. The cleanup page has no measure tool of its
+  own (the 3D view's measures a built part): the sizes are in its status
+  line instead.
 
 *Auto, strong.*
 

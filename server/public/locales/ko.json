@@ -1,4 +1,10 @@
 {
+  "Area {mm2} mm², volume {mm3} mm³, {size} across.": "면적 {mm2} mm², 부피 {mm3} mm³, 크기 {size}.",
+  "Area {mm2} mm², {size} across; open, so no volume.": "면적 {mm2} mm², 크기 {size}; 열려 있어 부피 없음.",
+  "They span {size}.": "범위는 {size}입니다.",
+  "area {mm2} mm²": "면적 {mm2} mm²",
+  "volume {mm3} mm³": "부피 {mm3} mm³",
+  "{x} × {y} × {z} mm": "{x} × {y} × {z} mm",
   "${cost} of ${limit} spent": "${limit} 중 ${cost} 사용",
   "${cost} spent": "${cost} 사용",
   "${input}/${output} per M": "100만당 ${input}/${output}",

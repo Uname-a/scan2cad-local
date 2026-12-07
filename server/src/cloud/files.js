@@ -110,19 +110,39 @@ export function writeCloudAs(file, c, format) {
   throw new Error(`Not a cloud format this writes: ${format}`)
 }
 
-/** An STL's triangles with their corners joined: { positions (Float32Array), triangles (Uint32Array), count }. */
 /** An STL's surface area, mm². */
 export function stlArea(stlFile) {
+  return stlMeasures(stlFile).area
+}
+
+/**
+ * An STL's area (mm²), the volume it closes (mm³: the sum over its triangles of the cone each makes with the
+ * origin, as its triangles face; only a closed mesh's means anything) and its box ({ min, max, size }, mm)
+ * (CLEANUP.md K73).
+ */
+export function stlMeasures(stlFile) {
   const c = stlCorners(fs.readFileSync(stlFile))
-  let a = 0
+  let area = 0
+  let six = 0
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
   for (let i = 0; i + 8 < c.length; i += 9) {
     const u = [c[i + 3] - c[i], c[i + 4] - c[i + 1], c[i + 5] - c[i + 2]]
     const v = [c[i + 6] - c[i], c[i + 7] - c[i + 1], c[i + 8] - c[i + 2]]
-    a += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2
+    area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2
+    // a · (b × c): six times the cone's volume, signed by the way the triangle faces.
+    six += c[i] * (c[i + 4] * c[i + 8] - c[i + 5] * c[i + 7]) - c[i + 1] * (c[i + 3] * c[i + 8] - c[i + 5] * c[i + 6]) + c[i + 2] * (c[i + 3] * c[i + 7] - c[i + 4] * c[i + 6])
+    for (let k = 0; k < 9; k++) {
+      const a = k % 3
+      if (c[i + k] < min[a]) min[a] = c[i + k]
+      if (c[i + k] > max[a]) max[a] = c[i + k]
+    }
   }
-  return a
+  if (!(c.length >= 9)) return { area: 0, volume: 0, box: { min: [0, 0, 0], max: [0, 0, 0], size: [0, 0, 0] } }
+  return { area, volume: six / 6, box: { min, max, size: max.map((v, a) => v - min[a]) } }
 }
 
+/** An STL's triangles with their corners joined: { positions (Float32Array), triangles (Uint32Array), count }. */
 export function indexedMesh(stlFile) {
   const corners = stlCorners(fs.readFileSync(stlFile))
   const n = corners.length / 3

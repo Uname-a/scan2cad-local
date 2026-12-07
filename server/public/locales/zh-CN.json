@@ -1,4 +1,10 @@
 {
+  "Area {mm2} mm², volume {mm3} mm³, {size} across.": "面积 {mm2} mm²，体积 {mm3} mm³，外形 {size}。",
+  "Area {mm2} mm², {size} across; open, so no volume.": "面积 {mm2} mm²，外形 {size}；未封闭，故无体积。",
+  "They span {size}.": "范围为 {size}。",
+  "area {mm2} mm²": "面积 {mm2} mm²",
+  "volume {mm3} mm³": "体积 {mm3} mm³",
+  "{x} × {y} × {z} mm": "{x} × {y} × {z} mm",
   "${cost} of ${limit} spent": "已花费 ${cost}，上限 ${limit}",
   "${cost} spent": "已花费 ${cost}",
   "${input}/${output} per M": "每百万 ${input}/${output}",

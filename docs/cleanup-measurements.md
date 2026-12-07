@@ -946,6 +946,40 @@ it in English. It costs 1–3 s a scan on the bench.
   kept is tested with a box deleted over a quarter of the plate: "delete
   off" tried, kept.
 
+<a id="k73"></a>
+
+## K73 · Area, volume and the box
+
+**Built (7 December).** Revo Scan shows a scan's box, Creality Scan a
+mesh's area, Shining's program its area and volume. Here:
+
+- **The points:** beside their count in the cleanup's status line, the box
+  they span, X × Y × Z to a tenth of a mm; with a selection, the box of all
+  it selects, counted over every point by the service (the select route's
+  `size`).
+- **The mesh:** its area, its volume where it is closed (none where it is
+  open: an open mesh closes nothing), and its box, read from the STL
+  written, in the mesh's note and the report.
+
+**Tried:**
+
+| Case | Area | Volume | Box |
+|---|---|---|---|
+| A 10 mm cube's STL | 600 mm², exactly | 1,000 mm³, exactly | 10 × 10 × 10 |
+| A block 20 × 15 × 6 seen all round, closed by its normals (the test) | within 60 mm² of 1,020 | within 120 mm³ of 1,800 | within 1 mm on each side |
+| The made-up plate and block, closed at Quick (64,674 triangles) | 8,687 mm² | 22,522.9 mm³; Banana Scan's own reading 22,522.871 | 77.0 × 41.9 × 11.4 mm; its points 75.3 × 40.3 × 10.1 |
+| The same, the plate picked with Item | | | 60.3 × 40.3 × 8.1 mm |
+
+The mesh's box is larger than its points' by about 0.8 mm on each side:
+3,502 of its 32,337 vertices lie more than 0.3 mm outside the points' box,
+3,409 of them on made-up surface, most (2,684) on the underside drawn
+across below the lowest scanned point. The box says what the mesh is,
+made-up surface and all; the points' box says what was scanned.
+
+- Tests: `test/cleanmesh.test.js` (the cube; a closed block; an open
+  mesh has no volume), `test/clean.test.js` (a selection's box),
+  `test/cleanreport.test.js` (the report's words, closed and open).
+
 <a id="k64"></a>
 
 ## K64 · The item's wrong cuts

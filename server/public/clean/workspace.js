@@ -17,6 +17,7 @@ import { STLLoader } from '../vendor/three/STLLoader.js'
 import { TransformControls } from '../vendor/three/TransformControls.js'
 import { $, api, esc, state } from '../app/core.js'
 import { mark, t, tn } from '../i18n.js'
+import { num } from '../format.js'
 import { fail, notify } from '../ui.js'
 import { spanOf } from './attrs.js'
 import { unsureText } from './unsure.js'
@@ -36,6 +37,7 @@ let sampleBox = null
 let sel = null
 let selMask = null
 let selCount = 0
+let selSize = null // the box of all that is selected, mm (CLEANUP.md K73)
 let tool = 'orbit'
 let colourBy = 'colour'
 let attrs = null
@@ -61,6 +63,8 @@ const noAxes = () => ({ flat: null, line: undefined, from: null })
 let editing = null
 
 const fmt = (n) => Number(n).toLocaleString()
+/** A box's size across X, Y and Z, to a tenth of a mm (CLEANUP.md K73). */
+const sizeText = (size) => t('{x} × {y} × {z} mm', { x: num(size[0], 1), y: num(size[1], 1), z: num(size[2], 1) })
 
 // ---------------------------------------------------------------- panes
 
@@ -348,7 +352,10 @@ function workAttrs() {
 function status() {
   const s = []
   if (sample) s.push(sampleBox ? t('{n} of the {total} points here', { n: fmt(sample.count), total: fmt(sample.total) }) : sample.count < sample.total ? t('{n} of {total} points shown', { n: fmt(sample.count), total: fmt(sample.total) }) : tn(sample.total, '{n} point', '{n} points', { n: fmt(sample.total) }))
+  // The box of the points, or of the selection, beside the count (CLEANUP.md K73).
+  if (sample && !sampleBox && !sel && view?.current?.bounds?.size && sample.total) s.push(sizeText(view.current.bounds.size))
   if (sel) s.push(tn(selCount, '{n} selected', '{n} selected', { n: fmt(selCount) }))
+  if (sel && selSize && selCount) s.push(sizeText(selSize.size))
   if (split) s.push(t('Pairs picked: {a} and {b}', { a: pairs.a.length, b: pairs.b.length }))
   $('#cl-status').textContent = s.join(' · ')
   for (const id of ['#cl-delete', '#cl-keep', '#cl-invert', '#cl-clear', '#cl-grow', '#cl-shrink']) $(id).disabled = !sel
@@ -392,6 +399,7 @@ async function preview() {
     const r = await api(`/api/jobs/${job.id}/clean/select`, { method: 'POST', body: JSON.stringify({ selection: sel, first: sample.count, box: sampleBox }) })
     selMask = Uint8Array.from(atob(r.first), (c) => c.charCodeAt(0))
     selCount = r.count
+    selSize = r.size ?? null
   } catch (err) {
     sel = null
     selMask = null
@@ -1828,7 +1836,7 @@ function showMeshPanel() {
   $('#cl-mesh-note').hidden = !c && !m.stale
   $('#cl-mesh-note').textContent = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.half ? ` · ${tn(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: c.half.perimeter })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${t('area {mm2} mm²', { mm2: num(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${t('volume {mm3} mm³', { mm3: num(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tn(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: c.half.perimeter })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
   // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
   // or all of a kind.

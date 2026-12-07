@@ -110,6 +110,7 @@ jobs:
           name: smoke-${{ runner.os }}
           path: ${{ runner.temp }}/smoke
           if-no-files-found: ignore
+          retention-days: 3
       # What ships, as CycloneDX (PLAN REL-3): the service's and the engine's agent server's packages, and the
       # shell's build (Electron, the runtime, is among its devDependencies). From the lockfiles, once (Linux).
       - name: SBOMs
@@ -129,6 +130,8 @@ jobs:
             dist-desktop/*.deb
             dist-desktop/sbom/*.json
           if-no-files-found: error
+          # Only until the release job below copies them into the draft release (Actions storage is small).
+          retention-days: 3
   # The update feed's manifest (AUDIT F1, docs/updates.md), from the installers just built: each one's name, size and
   # SHA-512, and this version's section of CHANGELOG.md. Signed here only if the UPDATE_SIGNING_KEY secret is set
   # (with UPDATE_KEY_PASSPHRASE); otherwise the unsigned payload is uploaded, to be signed on your own computer:
@@ -177,6 +180,7 @@ jobs:
           name: update-manifest
           path: installers/latest*.json
           if-no-files-found: error
+          retention-days: 3
   # A draft release of this version, for you to read and publish: the installers, SHA256SUMS.txt, the SBOMs and the
   # manifest, the CHANGELOG section as its notes. A draft of this version already there gets the new files; a
   # release already published is left alone (said in the run).

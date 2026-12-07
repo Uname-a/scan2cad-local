@@ -2617,5 +2617,12 @@
   "From its P3 file": "来自其 P3 文件",
   "Set the plane where the scan's P3 marker file puts it": "将平面放在扫描的 P3 标记点文件所给的位置",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "来自 {file} 的平面（第 {n} 个，共 {m} 个：再点一次切换到下一个）。“翻转”切换保留的一侧；“删除被它隐藏的部分”切掉另一侧。",
-  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "来自 {file} 的平面。“翻转”切换保留的一侧；“删除被它隐藏的部分”切掉另一侧。"
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "来自 {file} 的平面。“翻转”切换保留的一侧；“删除被它隐藏的部分”切掉另一侧。",
+  "Brightness": "亮度",
+  "Contrast": "对比度",
+  "Texture from the scans' pictures": "用扫描的图片作纹理",
+  "The texture made lighter (up to 100) or darker (down to −100)": "纹理调亮（最高 100）或调暗（最低 −100）",
+  "The texture's contrast: up to 100 for more, down to −100 for flat grey": "纹理的对比度：最高 100 更强，最低 −100 为平灰",
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "扫描带纹理时：在写出的 OBJ、PLY、GLB、GLTF 和 FBX 上加它的图片；三角形是扫描原有的就保留，不是的就重新贴上",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "纹理：{kept} 个三角形保持扫描原样，{baked} 个重新贴上"
 }

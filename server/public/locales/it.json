@@ -2701,5 +2701,12 @@
   "From its P3 file": "Dal suo file P3",
   "Set the plane where the scan's P3 marker file puts it": "Mettere il piano dove lo pone il file dei marker P3 della scansione",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "Il piano da {file} ({n} di {m}: un altro clic per il successivo). Capovolgi cambia il lato tenuto; Elimina ciò che nasconde taglia via l’altro lato.",
-  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Il piano da {file}. Capovolgi cambia il lato tenuto; Elimina ciò che nasconde taglia via l’altro lato."
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Il piano da {file}. Capovolgi cambia il lato tenuto; Elimina ciò che nasconde taglia via l’altro lato.",
+  "Brightness": "Luminosità",
+  "Contrast": "Contrasto",
+  "Texture from the scans' pictures": "Texture dalle immagini delle scansioni",
+  "The texture made lighter (up to 100) or darker (down to −100)": "La texture più chiara (fino a 100) o più scura (fino a −100)",
+  "The texture's contrast: up to 100 for more, down to −100 for flat grey": "Il contrasto della texture: fino a 100 per averne di più, fino a −100 per un grigio piatto",
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "Dove una scansione è arrivata con texture: la sua immagine su OBJ, PLY, GLB, GLTF e FBX scritti, mantenuta dove un triangolo è quello della scansione, riapplicata dove non lo è",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "con texture: {kept} triangoli come scansionati, {baked} riapplicati"
 }

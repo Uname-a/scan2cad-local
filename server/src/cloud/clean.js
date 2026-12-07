@@ -49,7 +49,7 @@ export const resultFile = (jobDir) => path.join(jobDir, CLEAN_DIR, RESULT)
  * The mesh's part of a cleanup (meshing.js, CLEANUP.md phase 2): how it is made (closed or open, quick or fine), the
  * formats written, whether it is wanted, its own list of steps, and what the last run made of it.
  */
-export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high', size: null, holes: null, triangles: null, spikes: false, even: false, formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
+export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high', size: null, holes: null, triangles: null, spikes: false, even: false, texture: true, brightness: 0, contrast: 0, formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
 
 /** A job's cleanup as it stands: { scans, steps, undo, redo, saved, current, mesh }; an empty one before its scans are read. */
 export function readState(jobDir) {
@@ -357,7 +357,7 @@ export function redo(state) {
 }
 
 /** How the mesh is made and written, and whether it is wanted: { method, quality, formats, cloudFormats, wanted }. */
-export function meshSettings(state, { method, quality, detail, size, holes, triangles, spikes, even, formats, cloudFormats, wanted } = {}) {
+export function meshSettings(state, { method, quality, detail, size, holes, triangles, spikes, even, texture, brightness, contrast, formats, cloudFormats, wanted } = {}) {
   const m = { ...state.mesh }
   if (method !== undefined) {
     if (!['closed', 'half', 'open', 'scan'].includes(method)) throw new Error('A mesh is made closed, half-closed, open, or as scanned.')
@@ -393,6 +393,17 @@ export function meshSettings(state, { method, quality, detail, size, holes, tria
   if (even !== undefined) {
     if (typeof even !== 'boolean') throw new Error('Even triangles: made or not.')
     m.even = even
+  }
+  // CLEANUP.md K63: the scans' texture on the mesh written (OBJ, PLY, glTF, GLB, FBX), its brightness and contrast.
+  if (texture !== undefined) {
+    if (typeof texture !== 'boolean') throw new Error('Texture: written or not.')
+    m.texture = texture
+  }
+  for (const [k, v] of [['brightness', brightness], ['contrast', contrast]]) {
+    if (v === undefined) continue
+    const n = v === null || v === '' ? 0 : Number(v)
+    if (!(Number.isFinite(n) && n >= -100 && n <= 100)) throw new Error(`The texture's ${k}: −100 to 100.`)
+    m[k] = Math.round(n)
   }
   if (formats !== undefined) {
     if (!Array.isArray(formats) || !formats.every((f) => MESH_FORMATS.includes(f))) throw new Error(`Mesh formats: ${MESH_FORMATS.join(', ')}.`)

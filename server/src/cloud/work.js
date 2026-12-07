@@ -20,6 +20,7 @@ import { cleanForRun } from './beforerun.js'
 import { keptTriangles } from './kept.js'
 import { despikeStl } from './spikes.js'
 import { remeshStl } from './remesh.js'
+import { textureOfJob } from './texture.js'
 import { selfCheck } from './selfcheck.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
@@ -34,6 +35,11 @@ const TASKS = {
   kept: ({ jobDir }) => ({ result: keptTriangles(jobDir) }),
   despike: ({ from, to }) => ({ result: despikeStl(from, to) }),
   remesh: ({ from, to, size }) => ({ result: remeshStl(from, to, { size }) }),
+  // The scans' texture onto the mesh written (CLEANUP.md K63): its UVs and its picture, or null where none has one.
+  texture: ({ jobDir, stl, brightness, contrast }, log) => {
+    const r = textureOfJob(jobDir, stl, { brightness, contrast, log })
+    return { result: r, transfer: r ? [r.uv.buffer, r.png.buffer] : [] }
+  },
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
   import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),
   replay: ({ jobDir, state, from, ply }, log) => ({ result: replay(jobDir, state, { log, from, ply }) }),

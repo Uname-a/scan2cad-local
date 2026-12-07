@@ -17,6 +17,8 @@ import { writeMarkerFile, writeP3 } from './markerfile.js'
 /** The cloud formats a cleanup writes, and the mesh formats. */
 export const CLOUD_FORMATS = ['ply', 'xyz', 'asc', 'pts', 'pcd', 'e57', 'obj', 'las']
 export const MESH_FORMATS = ['stl', '3mf', 'obj', 'ply', 'glb', 'gltf', 'fbx']
+/** The mesh formats that carry a texture (CLEANUP.md K63): the 3MF the engine writes does not. */
+export const TEXTURED_FORMATS = ['obj', 'ply', 'glb', 'gltf', 'fbx']
 /** The markers' formats, written beside the cloud (CLEANUP.md K62): Shining's P3, Revo Scan's .mkf. */
 export const MARKER_FORMATS = ['p3', 'mkf']
 
@@ -177,13 +179,72 @@ export function indexedMesh(stlFile) {
 }
 
 /**
+ * An STL's triangles with their corners joined where both the place and the texture's u v are the same (CLEANUP.md
+ * K63): uv a triangle's corners' u v, in the STL's order. { positions, triangles, count, uv (two a vertex), group (the
+ * vertex's place's number: vertices split at a seam of the picture share one) }.
+ */
+export function texturedMesh(stlFile, uv) {
+  const corners = stlCorners(fs.readFileSync(stlFile))
+  const n = Math.floor(corners.length / 9) * 3
+  if (uv.length !== 2 * n) throw new Error('The texture does not fit the mesh: its triangles have changed.')
+  const key = new Map()
+  const place = new Map()
+  const pos = []
+  const uvs = []
+  const group = []
+  const tri = new Uint32Array(n)
+  const bits = new Float32Array(5)
+  const u = new Uint32Array(bits.buffer)
+  for (let i = 0; i < n; i++) {
+    bits[0] = corners[3 * i]
+    bits[1] = corners[3 * i + 1]
+    bits[2] = corners[3 * i + 2]
+    bits[3] = uv[2 * i]
+    bits[4] = uv[2 * i + 1]
+    const pk = `${u[0]},${u[1]},${u[2]}`
+    const k = `${pk},${u[3]},${u[4]}`
+    let v = key.get(k)
+    if (v === undefined) {
+      v = pos.length / 3
+      key.set(k, v)
+      pos.push(bits[0], bits[1], bits[2])
+      uvs.push(bits[3], bits[4])
+      let g = place.get(pk)
+      if (g === undefined) place.set(pk, (g = place.size))
+      group.push(g)
+    }
+    tri[i] = v
+  }
+  return { positions: Float32Array.from(pos), triangles: tri, count: pos.length / 3, uv: Float32Array.from(uvs), group: Int32Array.from(group) }
+}
+
+/** Normals of vertices split at the texture's seams made one again: each the mean of its place's (so no seam shows in the shading). */
+function joinedNormals(n, group) {
+  const places = group.reduce((a, g) => Math.max(a, g + 1), 0)
+  const sum = new Float64Array(3 * places)
+  for (let i = 0; i < group.length; i++) for (let a = 0; a < 3; a++) sum[3 * group[i] + a] += n[3 * i + a]
+  for (let i = 0; i < group.length; i++) {
+    const g = group[i]
+    const l = Math.hypot(sum[3 * g], sum[3 * g + 1], sum[3 * g + 2]) || 1
+    for (let a = 0; a < 3; a++) n[3 * i + a] = sum[3 * g + a] / l
+  }
+  return n
+}
+
+/**
  * The mesh in an STL written as OBJ, PLY (binary), GLB or glTF (glTF 2.0, in metres by a scale on its node, each vertex
  * with its normal; a glTF's buffer in the file) or FBX (binary, in mm, its normals and colour a vertex). madeUp: a flag a triangle, in the STL's order (madeup.js): each vertex then coloured, amber where made up
  * rather than scanned, grey elsewhere (CLEANUP.md K48). colours: { cloud, reach }, the cleaned points with their
- * colours: each vertex then takes the nearest one's, made up still amber (K53).
+ * colours: each vertex then takes the nearest one's, made up still amber (K53). texture: { uv (a triangle's corners' u v,
+ * in the STL's order, v up from the bottom), png (the picture's bytes), picture (its file's name, beside file) }
+ * (texture.js, K63): OBJ then with its MTL naming the picture (written beside it: returned in extra), PLY naming it,
+ * glTF and GLB with it inside, FBX with it inside and named. Returns { vertices, triangles, extra: [files written
+ * beside], where there are any }.
  */
-export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = null } = {}) {
-  const m = indexedMesh(stlFile)
+export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = null, texture = null } = {}) {
+  const m = texture ? texturedMesh(stlFile, texture.uv) : indexedMesh(stlFile)
+  const UV = texture ? m.uv : null
+  const normalsOf = () => (UV ? joinedNormals(vertexNormals(m.positions, m.triangles, m.count), m.group) : vertexNormals(m.positions, m.triangles, m.count))
   const P = m.positions
   const T = m.triangles
   const faces = T.length / 3
@@ -193,8 +254,11 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
   const marked = flags || cols ? true : null
   const rgb = (i) => (flags?.[i] ? MADE_UP_RGB : cols ? [cols[3 * i], cols[3 * i + 1], cols[3 * i + 2]] : SCANNED_RGB)
   if (format === 'obj') {
+    // Textured: its MTL beside it, naming the picture (K63).
+    const mtl = UV ? `${path.basename(file, path.extname(file))}.mtl` : null
+    if (mtl) writeBeside(path.join(path.dirname(file), mtl), (fd) => fs.writeSync(fd, `# Scan2CAD Local: the cleaned scan's texture\nnewmtl texture\nKa 1 1 1\nKd 1 1 1\nKs 0 0 0\nillum 1\nmap_Kd ${texture.picture}\n`))
     writeBeside(file, (fd) => {
-      fs.writeSync(fd, '# Scan2CAD Local: cleaned scan, mm\n')
+      fs.writeSync(fd, `# Scan2CAD Local: cleaned scan, mm\n${mtl ? `mtllib ${mtl}\n` : ''}`)
       const per = 200_000
       for (let at = 0; at < m.count; at += per) {
         const lines = []
@@ -202,26 +266,46 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
         for (let i = at; i < Math.min(m.count, at + per); i++) lines.push(`v ${f6(P[3 * i])} ${f6(P[3 * i + 1])} ${f6(P[3 * i + 2])}${marked ? ` ${rgb(i).map((x) => (x / 255).toFixed(3)).join(' ')}` : ''}`)
         fs.writeSync(fd, `${lines.join('\n')}\n`)
       }
+      if (UV) {
+        for (let at = 0; at < m.count; at += per) {
+          const lines = []
+          for (let i = at; i < Math.min(m.count, at + per); i++) lines.push(`vt ${UV[2 * i].toFixed(6)} ${UV[2 * i + 1].toFixed(6)}`)
+          fs.writeSync(fd, `${lines.join('\n')}\n`)
+        }
+        fs.writeSync(fd, 'usemtl texture\n')
+      }
       for (let at = 0; at < faces; at += per) {
         const lines = []
-        for (let f = at; f < Math.min(faces, at + per); f++) lines.push(`f ${T[3 * f] + 1} ${T[3 * f + 1] + 1} ${T[3 * f + 2] + 1}`)
+        for (let f = at; f < Math.min(faces, at + per); f++) {
+          const [a, b, c] = [T[3 * f] + 1, T[3 * f + 1] + 1, T[3 * f + 2] + 1]
+          lines.push(UV ? `f ${a}/${a} ${b}/${b} ${c}/${c}` : `f ${a} ${b} ${c}`)
+        }
         fs.writeSync(fd, `${lines.join('\n')}\n`)
       }
     })
-    return { vertices: m.count, triangles: faces }
+    return { vertices: m.count, triangles: faces, ...(mtl ? { extra: [mtl] } : {}) }
   }
   if (format === 'ply') {
-    const head = `ply\nformat binary_little_endian 1.0\ncomment Scan2CAD Local: cleaned scan, mm${marked ? `\ncomment ${cols ? 'the points\' colours, ' : ''}amber where made up rather than scanned` : ''}\nelement vertex ${m.count}\nproperty float x\nproperty float y\nproperty float z\n${marked ? 'property uchar red\nproperty uchar green\nproperty uchar blue\n' : ''}element face ${faces}\nproperty list uchar uint vertex_indices\nend_header\n`
+    // Textured (K63): its picture named, as MeshLab and Blender read it, and each vertex's s t.
+    const head = `ply\nformat binary_little_endian 1.0\ncomment Scan2CAD Local: cleaned scan, mm${UV ? `\ncomment TextureFile ${texture.picture}` : ''}${marked ? `\ncomment ${cols ? 'the points\' colours, ' : ''}amber where made up rather than scanned` : ''}\nelement vertex ${m.count}\nproperty float x\nproperty float y\nproperty float z\n${marked ? 'property uchar red\nproperty uchar green\nproperty uchar blue\n' : ''}${UV ? 'property float s\nproperty float t\n' : ''}element face ${faces}\nproperty list uchar uint vertex_indices\nend_header\n`
     writeBeside(file, (fd) => {
       fs.writeSync(fd, head)
-      if (marked) {
-        const vb = Buffer.alloc(m.count * 15)
+      if (marked || UV) {
+        const stride = 12 + (marked ? 3 : 0) + (UV ? 8 : 0)
+        const vb = Buffer.alloc(m.count * stride)
         for (let i = 0; i < m.count; i++) {
-          for (let a = 0; a < 3; a++) vb.writeFloatLE(P[3 * i + a], 15 * i + 4 * a)
-          const c = rgb(i)
-          vb[15 * i + 12] = c[0]
-          vb[15 * i + 13] = c[1]
-          vb[15 * i + 14] = c[2]
+          let o = stride * i
+          for (let a = 0; a < 3; a++, o += 4) vb.writeFloatLE(P[3 * i + a], o)
+          if (marked) {
+            const c = rgb(i)
+            vb[o++] = c[0]
+            vb[o++] = c[1]
+            vb[o++] = c[2]
+          }
+          if (UV) {
+            vb.writeFloatLE(UV[2 * i], o)
+            vb.writeFloatLE(UV[2 * i + 1], o + 4)
+          }
         }
         fs.writeSync(fd, vb)
       } else fs.writeSync(fd, Buffer.from(P.buffer, P.byteOffset, P.byteLength))
@@ -248,12 +332,16 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
       const s = x / 255
       return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
     }
-    const col = marked ? new Float32Array(3 * m.count) : null
+    // Not with a texture, which a viewer multiplies by COLOR_0 (K63).
+    const col = marked && !UV ? new Float32Array(3 * m.count) : null
     if (col) for (let i = 0; i < m.count; i++) rgb(i).forEach((x, a) => (col[3 * i + a] = lin(x)))
     // Each vertex's normal (CLEANUP.md K62): what a viewer shades by, and what a cleanup reads back.
-    const nrm = vertexNormals(P, T, m.count)
-    // The binary parts in turn: positions, indices, normals, colours.
-    const parts = [P, T, nrm, ...(col ? [col] : [])]
+    const nrm = normalsOf()
+    // The texture (K63): TEXCOORD_0, v counted down from the top as glTF counts it, and the picture in the buffer.
+    const tc = UV ? Float32Array.from(UV, (x, i) => (i % 2 ? 1 - x : x)) : null
+    const png = UV ? Buffer.from(texture.png.buffer, texture.png.byteOffset, texture.png.byteLength) : null
+    // The binary parts in turn: positions, indices, normals, colours or UVs, the picture (each from a multiple of 4).
+    const parts = [P, T, nrm, ...(col ? [col] : []), ...(tc ? [tc] : []), ...(png ? [Buffer.concat([png, Buffer.alloc((4 - (png.length % 4)) % 4)])] : [])]
     const offsets = []
     let at = 0
     for (const p of parts) {
@@ -261,6 +349,7 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
       at += p.byteLength
     }
     const binLen = at
+    const extraAccessor = col || tc ? { bufferView: 3, componentType: 5126, count: m.count, type: col ? 'VEC3' : 'VEC2' } : null
     const json = {
       asset: { version: '2.0', generator: 'Scan2CAD Local' },
       scene: 0,
@@ -268,15 +357,23 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
       // glTF is in metres, Y up: the millimetres scaled down by the node, and turned a quarter about x, so a scan
       // standing on z stands up in a viewer (CLEANUP.md K62).
       nodes: [{ mesh: 0, rotation: [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], scale: [0.001, 0.001, 0.001] }],
-      meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 2, ...(col ? { COLOR_0: 3 } : {}) }, indices: 1 }] }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 2, ...(col ? { COLOR_0: 3 } : {}), ...(tc ? { TEXCOORD_0: 3 } : {}) }, indices: 1, ...(png ? { material: 0 } : {}) }] }],
       buffers: [{ byteLength: binLen, ...(format === 'gltf' ? { uri: DATA_MARK } : {}) }],
-      bufferViews: parts.map((p, k) => ({ buffer: 0, byteOffset: offsets[k], byteLength: p.byteLength, target: k === 1 ? 34963 : 34962 })),
+      bufferViews: parts.map((p, k) => (png && k === parts.length - 1 ? { buffer: 0, byteOffset: offsets[k], byteLength: png.length } : { buffer: 0, byteOffset: offsets[k], byteLength: p.byteLength, target: k === 1 ? 34963 : 34962 })),
       accessors: [
         { bufferView: 0, componentType: 5126, count: m.count, type: 'VEC3', min, max },
         { bufferView: 1, componentType: 5125, count: T.length, type: 'SCALAR' },
         { bufferView: 2, componentType: 5126, count: m.count, type: 'VEC3' },
-        ...(col ? [{ bufferView: 3, componentType: 5126, count: m.count, type: 'VEC3' }] : []),
+        ...(extraAccessor ? [extraAccessor] : []),
       ],
+      ...(png
+        ? {
+            materials: [{ name: 'texture', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 }, doubleSided: true }],
+            textures: [{ source: 0, sampler: 0 }],
+            samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 33071, wrapT: 33071 }],
+            images: [{ bufferView: parts.length - 1, mimeType: 'image/png', name: texture.picture }],
+          }
+        : {}),
     }
     const bytesOf = (p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength)
     if (format === 'gltf') {
@@ -320,7 +417,7 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
     return { vertices: m.count, triangles: faces }
   }
   if (format === 'fbx') {
-    const nrm = vertexNormals(P, T, m.count)
+    const nrm = normalsOf()
     const col = marked ? new Float64Array(4 * m.count) : null
     if (col)
       for (let i = 0; i < m.count; i++) {
@@ -328,7 +425,8 @@ export function writeMeshAs(stlFile, file, format, { madeUp = null, colours = nu
         for (let a = 0; a < 3; a++) col[4 * i + a] = c[a] / 255
         col[4 * i + 3] = 1
       }
-    writeBeside(file, (fd) => fs.writeSync(fd, fbxBytes({ positions: P, triangles: T, normals: nrm, colours: col, name: path.basename(file, path.extname(file)) })))
+    const tex = UV ? { uv: Float64Array.from(UV), png: texture.png, picture: texture.picture } : null
+    writeBeside(file, (fd) => fs.writeSync(fd, fbxBytes({ positions: P, triangles: T, normals: nrm, colours: col, texture: tex, name: path.basename(file, path.extname(file)) })))
     return { vertices: m.count, triangles: faces }
   }
   throw new Error(`Not a mesh format written here: ${format}`)
@@ -466,14 +564,54 @@ function fbxWrite(node, at, parts) {
   return p
 }
 
-/** A mesh as binary FBX bytes: { positions (mm), triangles, normals, colours (r g b a, 0–1) | null, name }. */
-export function fbxBytes({ positions, triangles, normals, colours, name = 'scan' }) {
+/**
+ * A mesh as binary FBX bytes: { positions (mm), triangles, normals, colours (r g b a, 0–1) | null, texture: { uv (u v a
+ * vertex, v up), png (the picture's bytes), picture (its name beside the FBX) } | null (CLEANUP.md K63), name }. The
+ * picture goes inside (its Video's Content, as Blender and the SDK embed it) and is named, as Blender writes both.
+ */
+export function fbxBytes({ positions, triangles, normals, colours, texture = null, name = 'scan' }) {
   const now = new Date()
   const poly = new Int32Array(triangles.length)
   for (let i = 0; i < triangles.length; i++) poly[i] = i % 3 === 2 ? ~triangles[i] : triangles[i]
   const GEO = 1000001
   const MODEL = 1000002
+  const MATERIAL = 1000003
+  const TEXTURE = 1000004
+  const VIDEO = 1000005
   const layer = (type) => N('LayerElement', [], [N('Type', [S(type)]), N('TypedIndex', [I(0)])])
+  const pic = texture ? String(texture.picture) : ''
+  // The texture's objects: a material, its diffuse picture, the picture's bytes.
+  const textureObjects = texture
+    ? [
+        N('Material', [L(MATERIAL), SN('texture', 'Material'), S('')], [
+          N('Version', [I(102)]),
+          N('ShadingModel', [S('lambert')]),
+          N('MultiLayer', [I(0)]),
+          N('Properties70', [], [P70('DiffuseColor', 'Color', '', 'A', D(1), D(1), D(1)), P70('DiffuseFactor', 'Number', '', 'A', D(1))]),
+        ]),
+        N('Texture', [L(TEXTURE), SN('texture', 'Texture'), S('')], [
+          N('Type', [S('TextureVideoClip')]),
+          N('Version', [I(202)]),
+          N('TextureName', [SN('texture', 'Texture')]),
+          N('Properties70', [], [P70('UseMaterial', 'bool', '', '', I(1))]),
+          N('Media', [SN('texture', 'Video')]),
+          N('FileName', [S(pic)]),
+          N('RelativeFilename', [S(pic)]),
+          N('ModelUVTranslation', [D(0), D(0)]),
+          N('ModelUVScaling', [D(1), D(1)]),
+          N('Texture_Alpha_Source', [S('None')]),
+          N('Cropping', [I(0), I(0), I(0), I(0)]),
+        ]),
+        N('Video', [L(VIDEO), SN('texture', 'Video'), S('Clip')], [
+          N('Type', [S('Clip')]),
+          N('Properties70', [], [P70('Path', 'KString', 'XRefUrl', '', S(pic))]),
+          N('UseMipMap', [I(0)]),
+          N('Filename', [S(pic)]),
+          N('RelativeFilename', [S(pic)]),
+          N('Content', [fbxProp.R(Buffer.from(texture.png.buffer, texture.png.byteOffset, texture.png.byteLength))]),
+        ]),
+      ]
+    : []
   const tree = [
     N('FBXHeaderExtension', [], [
       N('FBXHeaderVersion', [I(1003)]),
@@ -505,10 +643,11 @@ export function fbxBytes({ positions, triangles, normals, colours, name = 'scan'
     N('References'),
     N('Definitions', [], [
       N('Version', [I(100)]),
-      N('Count', [I(3)]),
+      N('Count', [I(texture ? 6 : 3)]),
       N('ObjectType', [S('GlobalSettings')], [N('Count', [I(1)])]),
       N('ObjectType', [S('Model')], [N('Count', [I(1)])]),
       N('ObjectType', [S('Geometry')], [N('Count', [I(1)])]),
+      ...(texture ? ['Material', 'Texture', 'Video'].map((t) => N('ObjectType', [S(t)], [N('Count', [I(1)])])) : []),
     ]),
     N('Objects', [], [
       N('Geometry', [L(GEO), SN(name, 'Geometry'), S('Mesh')], [
@@ -533,11 +672,36 @@ export function fbxBytes({ positions, triangles, normals, colours, name = 'scan'
               ]),
             ]
           : []),
-        N('Layer', [I(0)], [N('Version', [I(100)]), layer('LayerElementNormal'), ...(colours ? [layer('LayerElementColor')] : [])]),
+        ...(texture
+          ? [
+              // Each corner's u v by its vertex's, and the one material over the whole.
+              N('LayerElementUV', [I(0)], [
+                N('Version', [I(101)]),
+                N('Name', [S('UVMap')]),
+                N('MappingInformationType', [S('ByPolygonVertex')]),
+                N('ReferenceInformationType', [S('IndexToDirect')]),
+                N('UV', [fbxProp.array('d', texture.uv)]),
+                N('UVIndex', [fbxProp.array('i', Int32Array.from(triangles))]),
+              ]),
+              N('LayerElementMaterial', [I(0)], [
+                N('Version', [I(101)]),
+                N('Name', [S('')]),
+                N('MappingInformationType', [S('AllSame')]),
+                N('ReferenceInformationType', [S('IndexToDirect')]),
+                N('Materials', [fbxProp.array('i', Int32Array.of(0))]),
+              ]),
+            ]
+          : []),
+        N('Layer', [I(0)], [N('Version', [I(100)]), layer('LayerElementNormal'), ...(colours ? [layer('LayerElementColor')] : []), ...(texture ? [layer('LayerElementUV'), layer('LayerElementMaterial')] : [])]),
       ]),
       N('Model', [L(MODEL), SN(name, 'Model'), S('Mesh')], [N('Version', [I(232)]), N('Shading', [fbxProp.C(true)]), N('Culling', [S('CullingOff')])]),
+      ...textureObjects,
     ]),
-    N('Connections', [], [N('C', [S('OO'), L(GEO), L(MODEL)]), N('C', [S('OO'), L(MODEL), L(0)])]),
+    N('Connections', [], [
+      N('C', [S('OO'), L(GEO), L(MODEL)]),
+      N('C', [S('OO'), L(MODEL), L(0)]),
+      ...(texture ? [N('C', [S('OO'), L(MATERIAL), L(MODEL)]), N('C', [S('OP'), L(TEXTURE), L(MATERIAL), S('DiffuseColor')]), N('C', [S('OO'), L(VIDEO), L(TEXTURE)])] : []),
+    ]),
   ]
   const parts = [FBX_HEAD, Buffer.alloc(4)]
   parts[1].writeUInt32LE(FBX_VERSION, 0)

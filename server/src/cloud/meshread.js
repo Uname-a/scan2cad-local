@@ -4,8 +4,9 @@
 // and a textured PLY's picture. Each to { positions, triangles, normals,
 // colors, count, format }: a vertex's normal the mean of its corners', its
 // colour the file's own, or else the picture's under its corners, averaged.
-// So a textured scan comes into a cleanup with its colour to the view; the
-// picture itself is not kept through the steps (K63).
+// So a textured scan comes into a cleanup with its colour to the view. Read
+// with { uv: true }, its UVs a triangle and its pictures too, which
+// texture.js lays on the cleaned mesh when it is written (K63).
 //
 // Positions come out in the order scanPoints and scanTriangles (scanfile.js)
 // read them, so a mesh's own triangles can be kept (K24).
@@ -117,6 +118,31 @@ class CornerColours {
   }
 }
 
+/**
+ * A mesh's texture gathered a triangle at a time (CLEANUP.md K63): its corners' u v (v up from the bottom) and its
+ * picture's number. done(pictures): { uv, page, pictures }, or null where no triangle has a picture.
+ */
+class TriangleUvs {
+  constructor() {
+    this.uv = new Grow(Float32Array)
+    this.page = new Grow(Int32Array)
+  }
+  /** One triangle: page −1 for none; u0 v0 u1 v1 u2 v2 (NaN where a corner has none). */
+  add(page, u0, v0, u1, v1, u2, v2) {
+    this.page.push(page)
+    for (const x of [u0, v0, u1, v1, u2, v2]) this.uv.push(Number.isFinite(x) ? x : NaN)
+  }
+  none() {
+    this.add(-1, NaN, NaN, NaN, NaN, NaN, NaN)
+  }
+  done(pictures) {
+    const page = this.page.done()
+    if (!pictures.some(Boolean) || !page.some((p) => p >= 0 && pictures[p])) return null
+    for (let t = 0; t < page.length; t++) if (page[t] >= 0 && !pictures[page[t]]) page[t] = -1
+    return { uv: this.uv.done(), page, pictures }
+  }
+}
+
 /** Normals summed a vertex at a time, then made unit; null where none was given. */
 function unitNormals(sum, count) {
   if (!sum) return null
@@ -134,13 +160,16 @@ function unitNormals(sum, count) {
 /**
  * A mesh file read: { positions (Float64Array, the file's units), triangles (Uint32Array), normals (Float32Array) |
  * null, colors (Uint8Array, r g b a vertex) | null, count, format, notes: [what was not read, in words] }. OBJ, glTF,
- * GLB, FBX; FBX in mm (its file says its unit), glTF in metres (its standard).
+ * GLB, FBX; FBX in mm (its file says its unit), glTF in metres (its standard). With { uv: true }, its texture too
+ * where it has one (CLEANUP.md K63): tex: { uv (Float32Array, u v of each triangle's three corners, v up from the
+ * bottom, NaN where a corner has none), page (Int32Array, a triangle's picture among pictures, −1 for none), pictures:
+ * [{ width, height, data } | null] }, else tex null.
  */
-export function readMesh(file) {
+export function readMesh(file, { uv = false } = {}) {
   const e = path.extname(file).slice(1).toLowerCase()
-  if (e === 'obj') return readObj(file)
-  if (e === 'gltf' || e === 'glb') return readGltf(file)
-  if (e === 'fbx') return readFbx(file)
+  if (e === 'obj') return readObj(file, { uv })
+  if (e === 'gltf' || e === 'glb') return readGltf(file, { uv })
+  if (e === 'fbx') return readFbx(file, { uv })
   throw new Error(`Not a mesh read here: ${path.basename(file)}`)
 }
 
@@ -166,8 +195,10 @@ function readMtl(file) {
   return out
 }
 
-export function readObj(file) {
+export function readObj(file, { uv = false } = {}) {
   const notes = []
+  // With uv: each triangle's corners' uv numbers and its material's (CLEANUP.md K63).
+  const TC = uv ? new Grow(Int32Array) : null
   const P = new Grow()
   const C = new Grow()
   let colours = true
@@ -211,7 +242,13 @@ export function readObj(file) {
         const nv = c ? parseInt(c, 10) : NaN
         idx.push([k < 0 ? count + k : k - 1, Number.isNaN(tv) ? -1 : tv < 0 ? nt + tv : tv - 1, Number.isNaN(nv) ? -1 : nv < 0 ? nn + nv : nv - 1])
       }
-      for (let i = 1; i + 1 < idx.length; i++) for (const c of [idx[0], idx[i], idx[i + 1]]) T.push(c[0])
+      for (let i = 1; i + 1 < idx.length; i++) {
+        for (const c of [idx[0], idx[i], idx[i + 1]]) T.push(c[0])
+        if (TC) {
+          for (const c of [idx[0], idx[i], idx[i + 1]]) TC.push(c[1])
+          TC.push(mat)
+        }
+      }
       for (const c of idx) {
         corners.push(c[0])
         corners.push(c[1])
@@ -245,7 +282,31 @@ export function readObj(file) {
     normals = unitNormals(sum, count)
   }
   let colors = null
-  if (colours && C.n === 3 * count && count) {
+  const ownColours = colours && C.n === 3 * count && count
+  // The picture each material names, read once: for the vertices' colour where they have none, and for the texture.
+  const pics =
+    VT.n && materials.length && (!ownColours || TC)
+      ? materials.map((name) => {
+          const m = mats.get(name)
+          if (!m?.picture) return null
+          const f = besideFile(file, m.picture)
+          if (!f) {
+            notes.push(`its picture ${m.picture} is not beside it`)
+            return null
+          }
+          return pictureOf(fs.readFileSync(f), path.basename(f), (w) => notes.push(w))
+        })
+      : []
+  let tex = null
+  if (TC && pics.some(Boolean)) {
+    const tc = TC.done()
+    const vt = VT.a
+    const at = (t, a) => (t >= 0 && 2 * t + 1 < VT.n ? vt[2 * t + a] : NaN)
+    const acc = new TriangleUvs()
+    for (let i = 0; i < tc.length; i += 4) acc.add(tc[i + 3], at(tc[i], 0), at(tc[i], 1), at(tc[i + 1], 0), at(tc[i + 1], 1), at(tc[i + 2], 0), at(tc[i + 2], 1))
+    tex = acc.done(pics)
+  }
+  if (ownColours) {
     const c = C.a
     let top = 0
     for (let i = 0; i < C.n; i++) if (c[i] > top) top = c[i]
@@ -253,17 +314,6 @@ export function readObj(file) {
     colors = new Uint8Array(3 * count)
     for (let i = 0; i < C.n; i++) colors[i] = Math.max(0, Math.min(255, Math.round(c[i] * k)))
   } else if (VT.n && materials.length) {
-    // The picture each material names, read once.
-    const pics = materials.map((name) => {
-      const m = mats.get(name)
-      if (!m?.picture) return null
-      const f = besideFile(file, m.picture)
-      if (!f) {
-        notes.push(`its picture ${m.picture} is not beside it`)
-        return null
-      }
-      return pictureOf(fs.readFileSync(f), path.basename(f), (w) => notes.push(w))
-    })
     if (pics.some(Boolean)) {
       const acc = new CornerColours(count)
       const vt = VT.a
@@ -276,7 +326,7 @@ export function readObj(file) {
     }
   }
   mats = null
-  return { positions, triangles: T.done(), normals, colors, count, format: `obj mesh${colors ? (colours ? ', vertex colour' : ', textured') : ''}`, notes }
+  return { positions, triangles: T.done(), normals, colors, count, format: `obj mesh${colors ? (colours ? ', vertex colour' : ', textured') : ''}`, notes, tex }
 }
 
 // ---------------------------------------------------------------- glTF and GLB
@@ -312,7 +362,7 @@ function nodeMatrix(n) {
   return r
 }
 
-export function readGltf(file) {
+export function readGltf(file, { uv: withUv = false } = {}) {
   const bytes = fs.readFileSync(file)
   let json
   let bin = null
@@ -394,6 +444,14 @@ export function readGltf(file) {
   const N = new Grow(Float32Array)
   const C = new Grow(Uint8Array)
   const T = new Grow(Uint32Array)
+  // With uv (CLEANUP.md K63): each triangle's corners' u v and its picture, a texture's picture a page.
+  const TU = withUv ? new TriangleUvs() : null
+  const pages = new Map()
+  const pagePictures = []
+  const pageOf = (texIndex) => {
+    if (!pages.has(texIndex)) pages.set(texIndex, pagePictures.push(pictureFor(texIndex)) - 1)
+    return pages.get(texIndex)
+  }
   let anyNormals = false
   let anyColours = false
   // What each vertex so far had: normals, colours (so a primitive without can be filled to line up).
@@ -447,11 +505,26 @@ export function readGltf(file) {
     }
     for (let i = 0; i < 3 * n; i++) C.push(rgb ? rgb[i] : 128)
     if (rgb) anyColours = true
+    // The texture's u v a vertex (glTF counts v down from the top: turned to count up) and its page.
+    let triUv = null
+    if (TU) {
+      const tex = json.materials?.[prim.material]?.pbrMetallicRoughness?.baseColorTexture
+      const uvAt = at[`TEXCOORD_${tex?.texCoord ?? 0}`]
+      const page = tex && uvAt !== undefined ? pageOf(tex.index) : -1
+      const uvs = page >= 0 && pagePictures[page] ? accessor(uvAt) : null
+      triUv = (a, b, c) => (uvs ? TU.add(page, uvs[2 * a], 1 - uvs[2 * a + 1], uvs[2 * b], 1 - uvs[2 * b + 1], uvs[2 * c], 1 - uvs[2 * c + 1]) : TU.none())
+    }
+    const tri = (a, b, c) => {
+      T.push(base + a)
+      T.push(base + b)
+      T.push(base + c)
+      if (triUv) triUv(a, b, c)
+    }
     const mode = prim.mode ?? 4
     const idx = prim.indices !== undefined ? accessor(prim.indices) : Float64Array.from({ length: n }, (_, i) => i)
-    if (mode === 4) for (let i = 0; i + 2 < idx.length; i += 3) for (let k = 0; k < 3; k++) T.push(base + idx[i + k])
-    else if (mode === 5) for (let i = 0; i + 2 < idx.length; i++) for (const k of i % 2 ? [1, 0, 2] : [0, 1, 2]) T.push(base + idx[i + k])
-    else if (mode === 6) for (let i = 1; i + 1 < idx.length; i++) for (const k of [0, i, i + 1]) T.push(base + idx[k])
+    if (mode === 4) for (let i = 0; i + 2 < idx.length; i += 3) tri(idx[i], idx[i + 1], idx[i + 2])
+    else if (mode === 5) for (let i = 0; i + 2 < idx.length; i++) i % 2 ? tri(idx[i + 1], idx[i], idx[i + 2]) : tri(idx[i], idx[i + 1], idx[i + 2])
+    else if (mode === 6) for (let i = 1; i + 1 < idx.length; i++) tri(idx[0], idx[i], idx[i + 1])
     // Points (mode 0) and lines: their vertices alone, a cloud.
   }
   const visit = (k, parent, seen) => {
@@ -477,6 +550,7 @@ export function readGltf(file) {
     count,
     format: `${path.extname(file).slice(1).toLowerCase()} mesh${anyColours ? ', colour' : ''}`,
     notes,
+    tex: TU ? TU.done(pagePictures) : null,
   }
 }
 
@@ -661,7 +735,7 @@ function layerIndex(layer, valuesName, indexName) {
   return { values, mapping, index }
 }
 
-export function readFbx(file) {
+export function readFbx(file, { uv: withUv = false } = {}) {
   const tree = readFbxTree(fs.readFileSync(file))
   const notes = []
   // Its unit: UnitScaleFactor centimetres to a unit (1, centimetres, by default).
@@ -729,6 +803,10 @@ export function readFbx(file) {
   const P = new Grow()
   const N = new Grow(Float32Array)
   const T = new Grow(Uint32Array)
+  // With uv (CLEANUP.md K63): each triangle's corners' u v and its picture, a texture's picture a page.
+  const TU = withUv ? new TriangleUvs() : null
+  const pagePictures = []
+  const pages = new Map()
   const parts = []
   let anyNormals = false
   for (const geo of objects.children) {
@@ -752,6 +830,8 @@ export function readFbx(file) {
     const cornerPolygon = new Int32Array(poly?.length ?? 0)
     let start = 0
     let pnum = 0
+    // With uv, each triangle's corners (their numbers among the polygons' corners).
+    const triCorners = TU ? new Grow(Int32Array) : null
     for (let c = 0; c < cornerVertex.length; c++) {
       const v = poly[c]
       cornerVertex[c] = v < 0 ? ~v : v
@@ -761,6 +841,7 @@ export function readFbx(file) {
           T.push(base + cornerVertex[start])
           T.push(base + cornerVertex[k])
           T.push(base + cornerVertex[k + 1])
+          if (triCorners) for (const q of [start, k, k + 1]) triCorners.push(q)
         }
         start = c + 1
         pnum++
@@ -793,6 +874,21 @@ export function readFbx(file) {
       }
     }
     for (let i = 0; i < 3 * n; i++) N.push(sum[i])
+    if (triCorners) {
+      const lu = layerIndex(child(geo, 'LayerElementUV'), 'UV', 'UVIndex')
+      const pic = lu && model !== undefined ? pictureOfModel(model) : null
+      if (pic && !pages.has(pic)) pages.set(pic, pagePictures.push(pic) - 1)
+      const page = pic ? pages.get(pic) : -1
+      const tc = triCorners.done()
+      const at = (c, a) => {
+        const j = valueAt(lu, c)
+        return j >= 0 && 2 * j + 1 < lu.values.length ? lu.values[2 * j + a] : NaN
+      }
+      for (let i = 0; i < tc.length; i += 3) {
+        if (page < 0) TU.none()
+        else TU.add(page, at(tc[i], 0), at(tc[i], 1), at(tc[i + 1], 0), at(tc[i + 1], 1), at(tc[i + 2], 0), at(tc[i + 2], 1))
+      }
+    }
     // Colour: the vertex colour layer (0–1, four a value), else the picture under the UVs.
     const lc = layerIndex(child(geo, 'LayerElementColor'), 'Colors', 'ColorIndex')
     let rgb = null
@@ -838,17 +934,17 @@ export function readFbx(file) {
       at += 3 * p.n
     }
   }
-  return { positions, triangles: T.done(), normals: anyNormals ? unitNormals(N.done(), count) : null, colors, count, format: `fbx mesh${colors ? ', colour' : ''}`, notes }
+  return { positions, triangles: T.done(), normals: anyNormals ? unitNormals(N.done(), count) : null, colors, count, format: `fbx mesh${colors ? ', colour' : ''}`, notes, tex: TU ? TU.done(pagePictures) : null }
 }
 
 // ---------------------------------------------------------------- a textured PLY
 
 /**
- * A PLY's picture (its header's "comment TextureFile name") laid on its vertices: from per-vertex UVs (s t, u v,
- * texture_u texture_v), or the faces' per-corner texcoord lists. Returns { colors, notes } or null where the PLY names
- * no picture or it has its own vertex colours.
+ * A PLY's picture (its header's "comment TextureFile name") and a walk through its records: { pic, notes, pair (the
+ * vertex's u v names) | null, tcProp (the face's corner list) | null, walk(onVertex(i, rec), onFace(rec)) }; null where
+ * the PLY names no picture, { pic: null, notes } where it is not read or nothing in the PLY places it.
  */
-export function plyTextureColours(file, count) {
+function plyPicture(file, count = null) {
   const buf = fs.readFileSync(file)
   const headEnd = buf.indexOf('end_header')
   if (headEnd < 0) return null
@@ -857,9 +953,9 @@ export function plyTextureColours(file, count) {
   if (!named) return null
   const notes = []
   const f = besideFile(file, named[1])
-  if (!f) return { colors: null, notes: [`its picture ${named[1]} is not beside it`] }
+  if (!f) return { pic: null, notes: [`its picture ${named[1]} is not beside it`] }
   const pic = pictureOf(fs.readFileSync(f), path.basename(f), (w) => notes.push(w))
-  if (!pic) return { colors: null, notes }
+  if (!pic) return { pic: null, notes }
   const lines = head.split(/\r?\n/)
   const format = /^format\s+(\S+)/m.exec(head)?.[1]
   const elements = []
@@ -869,49 +965,43 @@ export function plyTextureColours(file, count) {
     else if (p[0] === 'property') elements.at(-1)?.props.push(p[1] === 'list' ? { list: true, ct: p[2], t: p[3], name: p[4] } : { t: p[1], name: p[2] })
   }
   const vert = elements.find((e) => e.name === 'vertex')
-  if (!vert || vert.count !== count) return { colors: null, notes }
-  const pair = [['s', 't'], ['u', 'v'], ['texture_u', 'texture_v']].find(([a, b]) => vert.props.some((p) => p.name === a) && vert.props.some((p) => p.name === b))
+  if (!vert || (count !== null && vert.count !== count)) return { pic: null, notes }
+  const pair = [['s', 't'], ['u', 'v'], ['texture_u', 'texture_v']].find(([a, b]) => vert.props.some((p) => p.name === a) && vert.props.some((p) => p.name === b)) ?? null
   const face = elements.find((e) => e.name === 'face')
-  const tcProp = face?.props.find((p) => p.list && /^tex/.test(p.name))
-  if (!pair && !tcProp) return { colors: null, notes }
+  const tcProp = face?.props.find((p) => p.list && /^tex/.test(p.name)) ?? null
+  if (!pair && !tcProp) return { pic: null, notes }
   const size = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, ushort: 2, uint16: 2, int: 4, int32: 4, uint: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 }
   const getter = { char: 'getInt8', int8: 'getInt8', uchar: 'getUint8', uint8: 'getUint8', short: 'getInt16', int16: 'getInt16', ushort: 'getUint16', uint16: 'getUint16', int: 'getInt32', int32: 'getInt32', uint: 'getUint32', uint32: 'getUint32', float: 'getFloat32', float32: 'getFloat32', double: 'getFloat64', float64: 'getFloat64' }
   const dataStart = headEnd + buf.subarray(headEnd).indexOf(10) + 1
-  const acc = new CornerColours(count)
-  // Each element's records in turn, the vertex's pair or the face's corners taken as they pass.
-  const onVertex = (i, rec) => pair && acc.add(pic, i, rec[pair[0]], rec[pair[1]])
-  const onFace = (rec) => {
-    const vi = rec.vertex_indices ?? rec.vertex_index
-    const tc = tcProp ? rec[tcProp.name] : null
-    if (!vi || !tc || tc.length < 2 * vi.length) return
-    for (let k = 0; k < vi.length; k++) acc.add(pic, vi[k], tc[2 * k], tc[2 * k + 1])
-  }
-  if (format === 'ascii') {
-    const rows = buf.toString('latin1', dataStart).split(/\r?\n/)
-    let r = 0
-    for (const el of elements) {
-      for (let i = 0; i < el.count; i++, r++) {
-        if ((el !== vert || !pair) && (el !== face || !tcProp)) continue
-        const w = (rows[r] ?? '').trim().split(/\s+/).map(Number)
-        const rec = {}
-        let at = 0
-        for (const p of el.props) {
-          if (p.list) {
-            const n = w[at++]
-            rec[p.name] = w.slice(at, at + n)
-            at += n
-          } else rec[p.name] = w[at++]
+  /** Each vertex's record (where it has u v) and each face's, in the file's order. */
+  const walk = (onVertex, onFace) => {
+    if (format === 'ascii') {
+      const rows = buf.toString('latin1', dataStart).split(/\r?\n/)
+      let r = 0
+      for (const el of elements) {
+        for (let i = 0; i < el.count; i++, r++) {
+          if ((el !== vert || !pair || !onVertex) && (el !== face || !onFace)) continue
+          const w = (rows[r] ?? '').trim().split(/\s+/).map(Number)
+          const rec = {}
+          let at = 0
+          for (const p of el.props) {
+            if (p.list) {
+              const n = w[at++]
+              rec[p.name] = w.slice(at, at + n)
+              at += n
+            } else rec[p.name] = w[at++]
+          }
+          if (el === vert) onVertex(i, rec)
+          else onFace(rec)
         }
-        if (el === vert) onVertex(i, rec)
-        else onFace(rec)
       }
+      return
     }
-  } else {
     const little = format === 'binary_little_endian'
     const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
     let at = dataStart
     for (const el of elements) {
-      const want = (el === vert && pair) || (el === face && tcProp)
+      const want = (el === vert && pair && onVertex) || (el === face && onFace)
       for (let i = 0; i < el.count; i++) {
         const rec = want ? {} : null
         for (const p of el.props) {
@@ -937,7 +1027,62 @@ export function plyTextureColours(file, count) {
       }
     }
   }
-  return { colors: acc.done(), notes }
+  return { pic, notes, pair, tcProp, walk }
+}
+
+/**
+ * A PLY's picture (its header's "comment TextureFile name") laid on its vertices: from per-vertex UVs (s t, u v,
+ * texture_u texture_v), or the faces' per-corner texcoord lists. Returns { colors, notes } or null where the PLY names
+ * no picture or it has its own vertex colours.
+ */
+export function plyTextureColours(file, count) {
+  const p = plyPicture(file, count)
+  if (!p) return null
+  if (!p.pic) return { colors: null, notes: p.notes }
+  const acc = new CornerColours(count)
+  const { pic, pair, tcProp } = p
+  p.walk(
+    pair ? (i, rec) => acc.add(pic, i, rec[pair[0]], rec[pair[1]]) : null,
+    tcProp
+      ? (rec) => {
+          const vi = rec.vertex_indices ?? rec.vertex_index
+          const tc = rec[tcProp.name]
+          if (!vi || !tc || tc.length < 2 * vi.length) return
+          for (let k = 0; k < vi.length; k++) acc.add(pic, vi[k], tc[2 * k], tc[2 * k + 1])
+        }
+      : null,
+  )
+  return { colors: acc.done(), notes: p.notes }
+}
+
+/**
+ * A PLY's texture a triangle at a time (CLEANUP.md K63), its faces fanned as scanTriangles fans them (scanfile.js):
+ * { uv, page, pictures } as readMesh's tex, or null where it has no picture read.
+ */
+export function plyTexture(file) {
+  const p = plyPicture(file)
+  if (!p?.pic) return null
+  const { pair, tcProp } = p
+  // Per-vertex u v, where the vertices carry them.
+  const vuv = pair ? new Grow(Float32Array) : null
+  const acc = new TriangleUvs()
+  p.walk(
+    pair
+      ? (i, rec) => {
+          vuv.push(rec[pair[0]])
+          vuv.push(rec[pair[1]])
+        }
+      : null,
+    (rec) => {
+      const vi = rec.vertex_indices ?? rec.vertex_index
+      if (!vi || vi.length < 3) return
+      const tc = tcProp ? rec[tcProp.name] : null
+      const byCorner = tc && tc.length >= 2 * vi.length
+      const u = (k, a) => (byCorner ? tc[2 * k + a] : vuv && 2 * vi[k] + a < vuv.n ? vuv.a[2 * vi[k] + a] : NaN)
+      for (let k = 1; k + 1 < vi.length; k++) acc.add(0, u(0, 0), u(0, 1), u(k, 0), u(k, 1), u(k + 1, 0), u(k + 1, 1))
+    },
+  )
+  return acc.done([p.pic])
 }
 
 // ---------------------------------------------------------------- for the engine

@@ -38,7 +38,7 @@ import crypto from 'node:crypto'
 import { cleanDir, writePly } from './clean.js'
 import { readCloud, readHeader } from './store.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
-import { stlArea, stlMeasures, writeMeshAs } from './files.js'
+import { TEXTURED_FORMATS, stlArea, stlMeasures, writeMeshAs } from './files.js'
 import { madeUpOf } from './madeup.js'
 import { closeCloudApart, cloudToSplatsApart } from '../cloudwork.js'
 import { wrapCloud } from '../pipeline.js'
@@ -383,6 +383,25 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   const cleaned = readCloud(path.join(cleanDir(dir), 'result.s2cc'), { only: ['positions', 'colors'] })
   const madeUp = madeUpOf(stl, cleaned, { spacing })
   fs.writeFileSync(madeUpFile(dir), madeUp.flags)
+  // CLEANUP.md K63: the scans' texture, where one has a picture, onto the mesh for the formats that carry one: its own
+  // UVs where a triangle is the scan's, laid on again where not; one picture beside the files.
+  let texture = null
+  if (mesh.texture !== false && (mesh.formats ?? []).some((f) => TEXTURED_FORMATS.includes(f))) {
+    try {
+      const t = Date.now()
+      const got = await apart('texture', { jobDir: dir, stl, brightness: mesh.brightness ?? 0, contrast: mesh.contrast ?? 0 }, { signal, log })
+      if (got) {
+        const picture = `${base}_clean_mesh_texture.png`
+        fs.writeFileSync(path.join(out, picture), got.png)
+        files.push(picture)
+        texture = { uv: got.uv, png: got.png, picture, kept: got.kept, baked: got.baked, width: got.width, height: got.height }
+        log(`The texture: ${got.kept.toLocaleString('en')} triangles keep the scan's own, ${got.baked.toLocaleString('en')} laid on again; a picture ${got.width} × ${got.height} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
+      }
+    } catch (err) {
+      if (err.code === 'cancelled' || signal?.aborted) throw err
+      log(`The texture was not laid on: ${err.message}`)
+    }
+  }
   for (const format of mesh.formats ?? []) {
     if (format === 'stl') continue
     const f = path.join(out, `${base}_clean_mesh.${format}`)
@@ -391,7 +410,10 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       else {
         await tryCall('export_stl', { path: f, format: '3mf' })
       }
-    } else writeMeshAs(stl, f, format, { madeUp: madeUp.flags, colours: { cloud: cleaned, reach: madeUp.reach } })
+    } else {
+      const w = writeMeshAs(stl, f, format, { madeUp: madeUp.flags, colours: { cloud: cleaned, reach: madeUp.reach }, texture })
+      for (const x of w.extra ?? []) if (!files.includes(x)) files.push(x)
+    }
     if (fs.existsSync(f)) files.push(path.basename(f))
   }
   return {
@@ -422,6 +444,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       how: raw.how,
       drawnAcross: raw.drawnAcross ?? null,
       madeUp: { area: Math.round(madeUp.area), share: +madeUp.share.toFixed(4), reach: +madeUp.reach.toFixed(3) },
+      texture: texture ? { kept: texture.kept, baked: texture.baked, width: texture.width, height: texture.height, picture: texture.picture } : null,
       at: new Date().toISOString(),
     },
   }

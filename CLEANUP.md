@@ -110,7 +110,7 @@ what the review of 2 December found.
 | K60 A grid only near the surface | built | Quick at 1.5 spacings: the cap 99.0 % within ±0.1 mm (96.2) |
 | K61 Every format in | built 7 December: GLTF, GLB, FBX, a textured OBJ and PLY's colour, text and CSV of any kind, P3 and text marker lists | Blender's OBJ, GLB, glTF and FBX read with colour and normals; P3 and Creality's layouts are guesses, waiting for your samples |
 | K62 Every format out | built 7 December: GLTF, FBX, LAS, the markers as P3 and MKF | FBX, glTF and GLB opened in Blender at the right size, upright, coloured; the P3 a guess |
-| K63 Texture | to do, P2 | kept through the steps; made from colour pictures; brightness |
+| K63 Texture | built 7 December: a textured scan's picture on the mesh written (OBJ, PLY, glTF, GLB, FBX), kept where a triangle is the scan's own, laid on again where not; brightness and contrast. From the colour pictures still to do | Blender's textured cube, every format read back the same colours, glTF and FBX with the picture inside; made up, 180,000 triangles laid on again in 27 s |
 | K64 The item selected whole | built; its wrong cuts fixed 7 December | Revo: the part whole on 38 of 46; a table strip or flare cut on 4; no face of the part cut |
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
 | K66 The cutting plane from three markers | built 7 December: through three markers clicked or ticked in a list, a step changed afterwards; the plane read from a P3 file waits for K61 | Revo's tx22, 123 markers from its file in 0.6 s: through markers 1, 2, 4, 92,867 points cut; changed to 1, 2, 3 and flipped; undone. 2, 4, 6 refused, the third 2.5 mm off their line |
@@ -141,7 +141,9 @@ what the review of 2 December found.
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
   marks in "Model this part", and the mesh coloured by its distance from
-  the cloud (K48, K53); a Revopoint global-marker PLY (K27, never seen).
+  the cloud (K48, K53); a Revopoint global-marker PLY (K27, never seen); a
+  texture made from a project's colour pictures, the texture in the view
+  and in the 3MF (K63).
 - **Before shipping:** what the audit left open (K49: C1, C2, F5, F6); the version,
   the installer and its release, yours to set going (K56).
 - **Yours to decide:** decision 7 (K47).
@@ -965,6 +967,39 @@ is built yet.
   pictures a project keeps (Revo Scan's projects scanned in colour hold
   them, not yet read); brightness and contrast. Point colour stays as it
   is (K2, K53).
+  **Built (7 December): the first and third parts.** The cleanup still
+  works on points; the texture is put back when the mesh is written
+  (`server/src/cloud/texture.js`, in a worker). The scans that came
+  textured are read again a triangle at a time with their UVs (OBJ by its
+  MTL, PLY by its TextureFile, glTF and GLB, FBX by its material's
+  texture, embedded or beside it: `readMesh(file, { uv: true })` and
+  `plyTexture` in `meshread.js`), placed as the cleanup places them, their
+  pictures put side by side in one (8192 a side at most). Each triangle of
+  the mesh written whose three corners are a scan triangle's very numbers
+  (the mesh as scanned, K24, where no step moved it) keeps that triangle's
+  UVs; any other (made again, smoothed, filled) gets a square of its own
+  in a new part of the picture, under the scans', each pixel the colour of
+  the scan's surface nearest it (at most 16 million pixels, 3 to 32 a
+  side a triangle). Brightness and contrast (−100 to 100) are set on the
+  picture last; the points' colours are not touched. Written: OBJ with an
+  MTL and the PNG beside it, PLY naming the PNG with each vertex's s t,
+  glTF and GLB with the picture inside (no COLOR_0 then, which a viewer
+  would multiply by), FBX with the picture inside its Video and named; the
+  3MF the engine writes has none. A vertex on a seam of the picture is
+  split, its normal shared. In the page: "Texture from the scans'
+  pictures" (on), Brightness and Contrast under "Files to write", and the
+  mesh's line says how many triangles kept their own and how many were
+  laid on again. Tried on Blender's textured cube (`test/texture.test.js`):
+  each format reads to the same UVs a triangle; the mesh as scanned keeps
+  all 12; moved 0.001 mm, all 12 laid on again with the same colours; made
+  again finer (768 triangles) and written in all five formats, each read
+  back with the same colours, glTF and FBX with the PNG taken away. Made
+  up, a 180,000-triangle surface laid on again in 27 s (125 s before the
+  scan's triangles near each were pruned to those that can be nearest).
+  Not yet: no textured scan from a scanner has been through it (none in
+  `testdata`, and Revo Scan's textured export is among the files asked
+  for); the view shows the mesh in its flat colour, not textured; a texture
+  from the colour pictures a project keeps (the second part).
 
 *Every tool, by hand.*
 

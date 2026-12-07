@@ -404,7 +404,9 @@ wanted, defaults, preset }`, each left out kept as it is.
 | `method` | `closed` \| `open` | `closed`: the surface the points' normals close, drawn across what was not scanned and mended by Mesh Doctor; the engine's wrap where that cannot be mended to a closed skin with no faults. `open`: that surface, left open where nothing was scanned. |
 | `quality` | `quick` \| `fine` | Made from at most 600,000 or 3,000,000 of the cloud's points, on a closing grid of at most 15 or 30 million cells. |
 | `even` | boolean | The mesh as made made again of even triangles (CLEANUP.md K72): about the triangle size given, else its own average edge, smaller where it turns; the size is then not reduced to again. |
-| `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb` | The mesh's files; STL always. |
+| `texture` | boolean | Where a scan came textured (OBJ with its MTL, PLY naming a picture, glTF, GLB, FBX): its picture on the OBJ, PLY, glTF, GLB and FBX written (CLEANUP.md K63), on unless false. A triangle that is one of the scan's own keeps its UVs; any other is laid on again from the scan's surface nearest it. One picture, `<name>_clean_mesh_texture.png`, beside them; the 3MF has none. |
+| `brightness`, `contrast` | −100 to 100 | Set on the texture's picture; 0 leaves it. The points' colours are not changed. |
+| `formats` | of `stl`, `3mf`, `obj`, `ply`, `glb`, `gltf`, `fbx` | The mesh's files; STL always. |
 | `cloudFormats` | of `ply`, `xyz`, `asc`, `pts`, `pcd`, `e57`, `obj` | The cloud's files; PLY always. |
 | `wanted` | boolean | Make the mesh. |
 | `defaults` | true | A mesh with no steps gets the app's: Mesh Doctor's repair, and the holes under Settings' size filled with tangent patches. |
@@ -427,7 +429,9 @@ the size in mm and how far the mesh as made lies from the new, mm. `madeUp: { ar
 of the mesh is made up rather than scanned, each triangle whose middle lies
 further than `reach` mm from every cleaned point; the PLY, OBJ and GLB are
 coloured by it, amber made up and grey scanned; where the points have colours,
-each scanned vertex takes its nearest point's.
+each scanned vertex takes its nearest point's. `texture`, where one was laid
+on: `{ kept, baked, width, height, picture }`, the triangles that kept the
+scan's own UVs and those laid on again, the picture's size and its file.
 
 ### `GET /api/jobs/{id}/clean/madeup`
 

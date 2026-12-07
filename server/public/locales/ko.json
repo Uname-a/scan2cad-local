@@ -2617,5 +2617,12 @@
   "From its P3 file": "P3 파일에서",
   "Set the plane where the scan's P3 marker file puts it": "스캔의 P3 마커 파일이 정한 위치에 평면을 놓습니다",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "{file}의 평면입니다({m}개 중 {n}번째, 다시 클릭하면 다음). \"뒤집기\"는 남길 쪽을 바꾸고, \"가려진 부분 삭제\"는 다른 쪽을 잘라냅니다.",
-  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "{file}의 평면입니다. \"뒤집기\"는 남길 쪽을 바꾸고, \"가려진 부분 삭제\"는 다른 쪽을 잘라냅니다."
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "{file}의 평면입니다. \"뒤집기\"는 남길 쪽을 바꾸고, \"가려진 부분 삭제\"는 다른 쪽을 잘라냅니다.",
+  "Brightness": "밝기",
+  "Contrast": "대비",
+  "Texture from the scans' pictures": "스캔 이미지로 만든 텍스처",
+  "The texture made lighter (up to 100) or darker (down to −100)": "텍스처를 더 밝게(최대 100) 또는 더 어둡게(최소 −100)",
+  "The texture's contrast: up to 100 for more, down to −100 for flat grey": "텍스처의 대비: 100까지 높이고, −100까지 낮추면 평평한 회색",
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "스캔이 텍스처와 함께 들어온 경우: 저장하는 OBJ, PLY, GLB, GLTF, FBX에 그 이미지를 입힙니다. 삼각형이 스캔의 것이면 그대로, 아니면 다시 입힙니다",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "텍스처: 삼각형 {kept}개는 스캔 그대로, {baked}개는 다시 입힘"
 }

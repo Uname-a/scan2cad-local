@@ -2054,12 +2054,16 @@ function showMeshPanel() {
   $('#cl-mesh-holes-at').hidden = m.method !== 'half'
   for (const b of document.querySelectorAll('[data-mformat]')) b.checked = m.formats.includes(b.dataset.mformat)
   for (const b of document.querySelectorAll('[data-cformat]')) b.checked = m.cloudFormats.includes(b.dataset.cformat)
+  // CLEANUP.md K63: the texture, on unless turned off; its brightness and contrast.
+  $('#cl-mesh-texture').checked = m.texture !== false
+  $('#cl-tex-bright').value = m.brightness ? m.brightness : ''
+  $('#cl-tex-contrast').value = m.contrast ? m.contrast : ''
   $('#cl-mesh-make').textContent = c ? t('Make the mesh again') : t('Make the mesh')
   $('#cl-mesh-make').classList.toggle('primary', !c || m.stale)
   $('#cl-mesh-note').hidden = !c && !m.stale
   $('#cl-mesh-note').textContent = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${t('area {mm2} mm²', { mm2: num(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${t('volume {mm3} mm³', { mm3: num(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tn(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: c.half.perimeter })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${t('even triangles about {mm} mm, at most {max} mm off', { mm: c.even.size, max: c.even.deviation?.max ?? '?' })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${t('area {mm2} mm²', { mm2: num(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${t('volume {mm3} mm³', { mm3: num(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tn(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: c.half.perimeter })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${t('even triangles about {mm} mm, at most {max} mm off', { mm: c.even.size, max: c.even.deviation?.max ?? '?' })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
   // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
   // or all of a kind.
@@ -2299,6 +2303,9 @@ function initMesh() {
         cloudFormats: [...document.querySelectorAll('[data-cformat]:checked')].map((x) => x.dataset.cformat),
       })
   }
+  // The texture (CLEANUP.md K63): kept with the mesh's settings, written when the mesh is made next.
+  const texturePost = () => meshPost({ texture: $('#cl-mesh-texture').checked, brightness: $('#cl-tex-bright').value || 0, contrast: $('#cl-tex-contrast').value || 0 })
+  for (const id of ['#cl-mesh-texture', '#cl-tex-bright', '#cl-tex-contrast']) $(id).onchange = texturePost
   $('#cl-msteps').onclick = (e) => {
     const li = e.target.closest('[data-mstep]')
     if (!li) return

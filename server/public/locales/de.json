@@ -2659,5 +2659,12 @@
   "From its P3 file": "Aus seiner P3-Datei",
   "Set the plane where the scan's P3 marker file puts it": "Die Ebene dorthin legen, wo die P3-Markerdatei des Scans sie hat",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "Die Ebene aus {file} ({n} von {m}: noch ein Klick für die nächste). Umdrehen wechselt die Seite, die bleibt; Löschen, was sie verdeckt, schneidet die andere Seite weg.",
-  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Die Ebene aus {file}. Umdrehen wechselt die Seite, die bleibt; Löschen, was sie verdeckt, schneidet die andere Seite weg."
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Die Ebene aus {file}. Umdrehen wechselt die Seite, die bleibt; Löschen, was sie verdeckt, schneidet die andere Seite weg.",
+  "Brightness": "Helligkeit",
+  "Contrast": "Kontrast",
+  "Texture from the scans' pictures": "Textur aus den Bildern der Scans",
+  "The texture made lighter (up to 100) or darker (down to −100)": "Die Textur heller (bis 100) oder dunkler (bis −100)",
+  "The texture's contrast: up to 100 for more, down to −100 for flat grey": "Der Kontrast der Textur: bis 100 für mehr, bis −100 für flaches Grau",
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "Wo ein Scan texturiert kam: sein Bild auf dem geschriebenen OBJ, PLY, GLB, GLTF und FBX, behalten, wo ein Dreieck das des Scans ist, sonst neu aufgelegt",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "texturiert: {kept} Dreiecke wie gescannt, {baked} neu aufgelegt"
 }

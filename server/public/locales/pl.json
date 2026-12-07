@@ -2743,5 +2743,12 @@
   "From its P3 file": "Z jego pliku P3",
   "Set the plane where the scan's P3 marker file puts it": "Ustaw płaszczyznę tam, gdzie umieszcza ją plik znaczników P3 skanu",
   "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "Płaszczyzna z {file} ({n} z {m}: kliknij ponownie, by przejść do następnej). Odwróć zmienia stronę, która zostaje; Usuń to, co zakrywa, odcina drugą stronę.",
-  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Płaszczyzna z {file}. Odwróć zmienia stronę, która zostaje; Usuń to, co zakrywa, odcina drugą stronę."
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Płaszczyzna z {file}. Odwróć zmienia stronę, która zostaje; Usuń to, co zakrywa, odcina drugą stronę.",
+  "Brightness": "Jasność",
+  "Contrast": "Kontrast",
+  "Texture from the scans' pictures": "Tekstura z obrazów skanów",
+  "The texture made lighter (up to 100) or darker (down to −100)": "Tekstura jaśniejsza (do 100) lub ciemniejsza (do −100)",
+  "The texture's contrast: up to 100 for more, down to −100 for flat grey": "Kontrast tekstury: do 100, by go zwiększyć, do −100 dla płaskiej szarości",
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "Gdy skan przyszedł z teksturą: jego obraz na zapisanych OBJ, PLY, GLB, GLTF i FBX, zachowany tam, gdzie trójkąt jest trójkątem skanu, nałożony od nowa tam, gdzie nie jest",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "z teksturą: {kept} trójkątów jak zeskanowano, {baked} nałożonych od nowa"
 }

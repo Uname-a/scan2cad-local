@@ -46,7 +46,7 @@ const OP_SCHEMA = {
   smooth: 'strength (0–1), limit (mm), keepEdges, selection (optional: only there) — the points evened out',
   far: 'distance (mm), keep: [a point on the part] — walls and background further than that from the part',
   scale: 'factor, or factors: [x, y, z]; about: centre | origin — the scan made larger or smaller',
-  place: 'flat: a point on a flat face (it goes onto XY, the part above), origin: a point (it goes to 0, 0, 0) — the part\'s axes',
+  place: 'flat: a point on a flat face (it goes onto XY, the part above), line (optional): { flat: a point on a side face } (X along where it meets the flat, the part on +Y) or { from, to } (X along two points of an edge), origin: a point (it goes to 0, 0, 0; with a line, to x = 0 along it) — the part\'s axes, 3-2-1',
   simplify: 'method: uniform | geometric, ratio (share removed) or spacing (mm)',
   merge: 'cell (mm) — scans placed on one another, the better seen kept where they overlap',
 }

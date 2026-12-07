@@ -115,7 +115,7 @@ what the review of 2 December found.
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
 | K66 The cutting plane from three markers | to do, P2 |  |
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
-| K68 Plane, line, point; and exact moves | to do, P1 |  |
+| K68 Plane, line, point; and exact moves | built | a plate turned two ways squared to within 0.3 mm |
 | K69 Markers picked by hand | to do, P2 |  |
 | K70 Aligning that holds | to do, P1 | K57, K58, K51 |
 | K71 The makers' meshing choices | to do, P1 | half-closed and spikes are new |
@@ -976,6 +976,10 @@ is built yet.
   point the origin. K28 has a flat made the base, the origin picked and
   moves typed as numbers; this adds the line, and the three picks in
   Shining's order.
+  **Built (6 December).** Set the axes takes a line between the flat and
+  the origin: a side face (X where it meets the flat, the part on +Y) or two
+  points along an edge with Shift; Enter leaves it out.
+  [Figures](docs/cleanup-measurements.md#k68).
 - **K69 · Markers picked by hand · Engineer · S · P2.** Three or more
   markers clicked in each scan, where the automatic match (K27) is refused
   or wrong (Creality, Shining).

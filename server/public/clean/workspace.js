@@ -52,8 +52,10 @@ let dots = null
 let addedDots = []
 /** Three points picked on the base, as they are picked. */
 let basePicks = []
-/** The part's axes being picked (CLEANUP.md K28): the flat, then the origin. */
-let axesPicks = []
+/** The part's axes being picked the 3-2-1 way (CLEANUP.md K28, K68): the flat, the line (a side face, two points
+ * along an edge with Shift, or none), then the origin. */
+let axesPicks = { flat: null, line: undefined, from: null }
+const noAxes = () => ({ flat: null, line: undefined, from: null })
 /** The step whose numbers the form shows to change, or null for a new one. */
 let editing = null
 
@@ -573,14 +575,23 @@ function placeClick(e) {
     return
   }
   if (tool === 'axes') {
-    axesPicks.push(at)
-    marker(at, spacingNow() * 4, axesPicks.length === 1 ? 0x22a06b : 0xd9534f, 'axes')
-    if (axesPicks.length < 2) return notify(t('The flat is picked: now click the point to be the origin.'))
-    const [flat, origin] = axesPicks
-    axesPicks = []
-    clearMarkers('axes')
-    setTool('orbit')
-    return addStep('place', { flat, origin })
+    const a = axesPicks
+    if (!a.flat) {
+      a.flat = at
+      marker(at, spacingNow() * 4, 0x22a06b, 'axes')
+      return notify(t('The flat is picked: now click a side face for the X axis, or Shift-click two points along an edge. Enter goes on without a line.'))
+    }
+    if (a.line === undefined) {
+      marker(at, spacingNow() * 4, 0x2f81f7, 'axes')
+      if (e.shiftKey && !a.from) {
+        a.from = at
+        return notify(t('Now Shift-click a second point along the edge.'))
+      }
+      a.line = a.from ? { from: a.from, to: at } : { flat: at }
+      return notify(t('The line is picked: now click the point to be the origin.'))
+    }
+    marker(at, spacingNow() * 4, 0xd9534f, 'axes')
+    return placeAxes(at)
   }
   if (tool === 'base3') {
     basePicks.push(at)
@@ -604,6 +615,15 @@ function placeClick(e) {
     const towards = pts[0].map((v, a) => v + n[a] * (above >= below ? 1 : -1))
     addStep('base', { points: pts, towards })
   }
+}
+
+/** The axes picked made a step: the line left out where none was picked (K28's flat and origin). */
+function placeAxes(origin) {
+  const { flat, line } = axesPicks
+  axesPicks = noAxes()
+  clearMarkers('axes')
+  setTool('orbit')
+  return addStep('place', line ? { flat, line, origin } : { flat, origin })
 }
 
 function initDrawing() {
@@ -691,7 +711,7 @@ function setTool(name) {
     clearMarkers('base')
   }
   if (name !== 'axes') {
-    axesPicks = []
+    axesPicks = noAxes()
     clearMarkers('axes')
   }
   if (name !== 'bridge') {
@@ -1287,7 +1307,7 @@ function didWords(s, d) {
   if (s.op === 'base' && d.did?.found === false) return t('no base found')
   if (s.op === 'smooth') return t('moved at most {mm} mm', { mm: d.did?.moved?.max ?? 0 })
   if (s.op === 'scale') return `× ${(d.did?.scaled ?? []).join(' × ')}`
-  if (s.op === 'place') return t('turned {deg}°, moved to its origin', { deg: d.did?.turned ?? 0 })
+  if (s.op === 'place') return d.did?.between != null ? t('turned {deg}°, moved to its origin; the faces meet at {angle}°', { deg: d.did.turned ?? 0, angle: d.did.between }) : t('turned {deg}°, moved to its origin', { deg: d.did?.turned ?? 0 })
   if (s.op === 'markers') return t('{dots} dots, {filled} points laid where they were', { dots: d.did?.taken ?? 0, filled: fmt(d.did?.filled ?? 0) })
   return t('−{n} points', { n: fmt(d.did?.removed ?? d.before - d.after) })
 }
@@ -2306,6 +2326,10 @@ function init() {
     else if (k === 'k') setTool('line')
     else if (k === 'c') togglePlane()
     else if (k === 'enter' && tool === 'polygon') finishPolygon()
+    else if (k === 'enter' && tool === 'axes' && axesPicks.flat && axesPicks.line === undefined && !axesPicks.from) {
+      axesPicks.line = null
+      notify(t('The line is picked: now click the point to be the origin.'))
+    }
     else if (k === 'escape') {
       if (drawing.pts.length) {
         drawing.pts = []

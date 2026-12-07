@@ -2659,7 +2659,7 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
 | In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57, Revo Scan's marker file | In: GLTF and GLB, FBX, plain text and CSV clouds, Shining's P3 markers, Creality's marker file (K61). Out: FBX, GLTF beside GLB, LAS, markers (K62) |
 | Selecting by rectangle, polygon, lasso, brush, a piece by a click, connected, grow, shrink, invert, delete, keep only, the cutting plane | **An item selected whole by one click when it touches the table or a clamp** (K64); the selection tools in Simple (K65); selecting along a line |
 | Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part (K7, K8, answered by K64) |
-| Alignment by shape, by three or more pairs, by markers; nudging and typed moves; a flat made the base; all scans together; merge | The line of plane, line, point (K68); markers picked by hand (K69); thin sheets and box-like parts placed wrongly (K70) |
+| Alignment by shape, by three or more pairs, by markers; nudging and typed moves; a flat made the base; plane, line, point; all scans together; merge | Markers picked by hand (K69); thin sheets and box-like parts placed wrongly (K70) |
 | Meshing open or closed, from quick to fine; holes told apart and filled flat, curved, tangent, by bridge; smooth, brush, simplify, repair, cut and close, mirror, scale | The makers' own meshing choices by name: half-closed, a triangle limit, spikes (K71); even triangles (K72); **texture** (K63) |
 | One click in Simple, presets, many at once, the AI that finds the part | **Auto measured on other makers' scans, checking itself and trying again** (K74, K75); frames mended and fused inside the one click (K78) |
 
@@ -2784,7 +2784,7 @@ scan. "Have" names the item that built it.
 | By markers, found | no | yes | yes | Have (K27) |
 | By markers, picked | no | yes | yes | K69 |
 | Turn and move by numbers | no | turn only | yes | Have (K28) |
-| Plane, line, point (3-2-1) | no | no | yes | A flat and the origin: have (K28). The line: K68 |
+| Plane, line, point (3-2-1) | no | no | yes | Have (K28, K68) |
 | Meshing: quality, a triangle limit | quality | triangles | triangles | Have (K15, K19); by their names K71 |
 | Closed, half-closed, open | by a fill ratio | closed or not | all three | Closed and open have; half K71 |
 | Small holes filled while meshing, by perimeter | by ratio | yes | yes | Have (K16) |

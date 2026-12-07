@@ -752,6 +752,28 @@ pairs for each piece, and the run passes them to Banana Scan's Merge scans
 in place of its own search. There is no page to pick them yet. In a
 cleanup, scans are placed by K25 and K26 instead.
 
+<a id="k68"></a>
+
+## K68 · Plane, line, point
+
+**Done (6 December).** Set the axes takes the three picks in Shining's
+order. The flat goes onto XY with the part above it. The line sets X:
+- a side face: X runs where it meets the flat, the part on +Y; the step
+  says the angle the faces meet at;
+- or two points along an edge, Shift-clicked: X along them, seen from above
+  the flat;
+- or none (Enter): K28's flat and origin, as before.
+
+With a line, the origin's point sets only x, along the line. Each face is
+fitted again without the points far off it, so a pick near an edge holds.
+
+| Case | Result |
+| --- | --- |
+| Plate 60 × 40 × 8 mm turned 30° and 20°: top face, front face, a corner | x 0–60, y 0–40, z 0–8 to within 0.3 mm; faces at 90° (±0.5) |
+| The same, the line by two points 0.1–0.2 mm off the edge | the same bounds, to within 0.4 mm |
+| A line along the flat's normal; a "side" face parallel to the flat | refused, with the reason |
+| Revo scan d7802840 (895,707 points), picked in the app | the face on z = 0 (normal within 0.6°), nothing below −0.6 mm; X followed the two clicks |
+
 <a id="k54"></a>
 
 ## K54 · Pieces placed by hand, through a cleanup

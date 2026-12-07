@@ -2597,6 +2597,7 @@
   "Frame {first} left out: it lands on nothing the other frames saw.": "Klatka {first} pominięta: nie trafia w nic, co widziały pozostałe klatki.",
   "Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it.": "Klatka {first} pominięta: leży {mm} mm od powierzchni pozostałych klatek i nie dało się jej na niej umieścić.",
   "its frames mended first: {left} left out, {placed} placed again": "najpierw naprawiono jego klatki: pominięte {left}, ponownie umieszczone {placed}",
+  "its marker layout checked: {markers} markers, {poor} read poorly, {findings} places it could be better": "układ znaczników sprawdzony: {markers} znaczników, {poor} odczytanych słabo, {findings} miejsc, gdzie mógłby być lepszy",
   "{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:": "Sprawdzone klatki: {n}; dobre zgadzają się do {mm} mm. Przy ponownym scaleniu zaznaczone kroki naprawią skan:",
   "{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.": "Sprawdzone klatki: {n}; zgadzają się do {mm} mm i każda leży na pozostałych: nie ma czego naprawiać.",
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "Klatki od {first} do {last} ({n}) leżały {mm} mm od powierzchni pozostałych klatek: ponownie na niej umieszczone, {after} mm.",

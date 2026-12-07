@@ -2557,6 +2557,7 @@
   "Frame {first} left out: it lands on nothing the other frames saw.": "Fotogramma {first} escluso: non cade su nulla di ciò che hanno visto gli altri fotogrammi.",
   "Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it.": "Fotogramma {first} escluso: è a {mm} mm dalla superficie degli altri fotogrammi e non è stato possibile riposizionarlo su di essa.",
   "its frames mended first: {left} left out, {placed} placed again": "i suoi fotogrammi prima riparati: {left} esclusi, {placed} riposizionati",
+  "its marker layout checked: {markers} markers, {poor} read poorly, {findings} places it could be better": "la disposizione dei marker controllata: {markers} marker, {poor} letti male, {findings} punti in cui potrebbe essere migliore",
   "{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:": "{n} fotogrammi controllati; quelli buoni concordano entro {mm} mm. Alla nuova fusione, i passi spuntati riparano la scansione:",
   "{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.": "{n} fotogrammi controllati; concordano entro {mm} mm e ognuno poggia sugli altri: nulla da riparare.",
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "{n} fotogrammi da {first} a {last} erano a {mm} mm dalla superficie degli altri fotogrammi: riposizionati su di essa, {after} mm.",

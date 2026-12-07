@@ -2517,6 +2517,7 @@
   "Frame {first} left out: it lands on nothing the other frames saw.": "Frame {first} weggelassen: Er trifft nichts, was die anderen Frames sahen.",
   "Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it.": "Frame {first} weggelassen: Er liegt {mm} mm neben der Fläche der anderen Frames und ließ sich nicht darauf platzieren.",
   "its frames mended first: {left} left out, {placed} placed again": "seine Frames zuerst repariert: {left} weggelassen, {placed} neu platziert",
+  "its marker layout checked: {markers} markers, {poor} read poorly, {findings} places it could be better": "sein Markerlayout geprüft: {markers} Marker, {poor} schlecht gelesen, {findings} Stellen, an denen es besser sein könnte",
   "{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:": "{n} Frames geprüft; die guten stimmen auf {mm} mm überein. Beim Neufusionieren reparieren die angehakten Schritte den Scan:",
   "{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.": "{n} Frames geprüft; sie stimmen auf {mm} mm überein, und jeder liegt auf den anderen: nichts zu reparieren.",
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "{n} Frames von {first} bis {last} lagen {mm} mm neben der Fläche der anderen Frames: neu darauf platziert, {after} mm.",

@@ -2477,6 +2477,7 @@
   "Frame {first} left out: it lands on nothing the other frames saw.": "フレーム {first} を除外：他のフレームが見たものに何も重なりません。",
   "Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it.": "フレーム {first} を除外：他のフレームの面から {mm} mm ずれており、面上に再配置できませんでした。",
   "its frames mended first: {left} left out, {placed} placed again": "先にフレームを修復：{left} 件除外、{placed} 件再配置",
+  "its marker layout checked: {markers} markers, {poor} read poorly, {findings} places it could be better": "マーカー配置を確認: マーカー {markers} 個、読み取りが悪いもの {poor} 個、改善できる箇所 {findings} か所",
   "{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:": "{n} フレームを確認。良いフレームは {mm} mm で一致しています。再融合すると、チェックした手順でスキャンを修復します：",
   "{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.": "{n} フレームを確認。{mm} mm で一致し、すべて他のフレームに重なっています：修復するものはありません。",
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "フレーム {first}〜{last}（{n} 件）は他のフレームの面から {mm} mm ずれていました：面上に再配置、{after} mm。",

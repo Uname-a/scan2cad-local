@@ -946,6 +946,53 @@ it in English. It costs 1–3 s a scan on the bench.
   kept is tested with a box deleted over a quarter of the plate: "delete
   off" tried, kept.
 
+<a id="k78"></a>
+
+## K78 · The one click from the frames
+
+**Built (6 December).** A scan taken to be cleaned unattended with a preset,
+or pressed whole in Simple (Y41), from a project that kept its frames, now
+starts from them, in the scanner's bridge:
+
+1. the frames checked (Y71) and every step the check proposes taken;
+2. the marker layout checked (Y66) where it was scanned on markers: how
+   many markers, how many read poorly, how many places it could be better,
+   said in the report beside the scan's other settings;
+3. fused again (Y19, on the graphics card where there is one) at the
+   preset's point distance: a new preset field, `fuseMm` (none: the scan's
+   own distance; 0: the scan as its program fused it). A preset kept from a
+   cleanup of a scan fused again keeps its distance;
+4. kept where the program's own scan has points (within three of the
+   fusion's spacings, twice the scan's own, 1 mm at least);
+5. cleaned with the preset, as before.
+
+A check that cannot be made is left out and said; where the fusion fails,
+the scan is taken as its program fused it, and said. `{ frames: false }`
+takes the scan as it is; a take without a preset is not the one click.
+
+Step 4 was not in the plan. Tried on a real Revo project (28bbdd58), the
+scan fused again from all its 12,325 frames held 1.3 million points: the
+table, the mat and the marker blocks. Revo Scan's own scan of it holds
+19,332, the item alone, cut down by its owner. The cleanup of the 1.3
+million kept 246,425, with "a piece against the part kept, 78.6 % of its
+size" and "the part told from another piece nearly its size" said. Kept
+near Revo Scan's scan, 39,550 points were left, 97 % of them within 0.3 mm
+of one of Revo Scan's (the fusion is denser: 0.18 mm apart against 0.23);
+114 of Revo Scan's points have none of them within 0.3 mm.
+
+| 28bbdd58 at 0.3 mm | Check | Layout | Fusion | Taken | Cleanup |
+|---|---|---|---|---|---|
+| Time | 12,325 frames, none to mend, 0.018 mm from Revo Scan's places | 88 markers: 51 read well, 7 fairly, 22 poorly; 2 too close | 9 s on the card | 42 s in all | 3.4 s, strays only, 99.39 % of the part kept |
+
+- Test (`test/revo.test.js`, "the one click from the frames"): eight
+  frames, one stored 30 mm off; Revo Scan's scan cut to half the surface.
+  Taken with Standard: frame 6 left out, fused at the scan's own 0.14 mm,
+  nothing past 1 mm beyond the cut; with a preset of 0.5 mm, at 0.5; a
+  preset of 0, `frames: false` or no preset: the scan as it was; the fusion
+  failing: the draft taken away, the scan as it was, said.
+- Still to do: setting the preset's distance by hand (the presets have no
+  form; it is kept from a cleanup only).
+
 <a id="k76"></a>
 
 ## K76 · Several scans in the one click

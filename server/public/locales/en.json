@@ -2031,6 +2031,7 @@
   "it chose ±{T} mm": "it chose ±{T} mm",
   "its colour": "its colour",
   "its frames mended first: {left} left out, {placed} placed again": "its frames mended first: {left} left out, {placed} placed again",
+  "its marker layout checked: {markers} markers, {poor} read poorly, {findings} places it could be better": "its marker layout checked: {markers} markers, {poor} read poorly, {findings} places it could be better",
   "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:": "its markers fit, but only {pct} % of it lies on the others: the part may have been moved on its mat between scans. Try aligning it by its shape:",
   "its middle": "its middle",
   "keep this fit": "keep this fit",

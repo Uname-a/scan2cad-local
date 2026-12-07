@@ -376,10 +376,12 @@ export class CleanJobs {
    * replaced. Returns { preset, left: what a preset cannot hold, presets: yours now }.
    */
   async savePreset(id, { name, scanner = '' } = {}) {
-    this.#job(id, { idle: false })
+    const job = this.#job(id, { idle: false })
     const settings = this.jobs.settings
     if (!settings?.update) throw Object.assign(new Error('Presets are kept in Settings, and there are none here.'), { status: 409 })
-    const { preset, left } = presetFromState(readState(this.#dir(id)), { name, scanner })
+    // A scan fused again from its frames (K78): its distance kept with the preset, for the next one.
+    const fused = job.capture?.fused && job.capture.spacing > 0 ? job.capture.spacing : null
+    const { preset, left } = presetFromState(readState(this.#dir(id)), { name, scanner, fused })
     if (!preset) throw Object.assign(new Error(presetNamed([], name) ? 'That name is a built-in preset’s: give it another.' : 'Give the preset a name.'), { status: 400 })
     const c = settings.get().cleaning ?? {}
     const others = (c.presets ?? []).filter((p) => p.name.toLowerCase() !== preset.name.toLowerCase())

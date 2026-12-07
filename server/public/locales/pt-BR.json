@@ -2557,6 +2557,7 @@
   "Frame {first} left out: it lands on nothing the other frames saw.": "Quadro {first} deixado de fora: não cai sobre nada do que os outros quadros viram.",
   "Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it.": "Quadro {first} deixado de fora: está a {mm} mm da superfície dos outros quadros e não pôde ser reposicionado nela.",
   "its frames mended first: {left} left out, {placed} placed again": "seus quadros reparados primeiro: {left} deixados de fora, {placed} reposicionados",
+  "its marker layout checked: {markers} markers, {poor} read poorly, {findings} places it could be better": "o layout dos marcadores verificado: {markers} marcadores, {poor} mal lidos, {findings} lugares onde poderia ser melhor",
   "{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:": "{n} quadros verificados; os bons concordam em {mm} mm. Ao fundir de novo, os passos marcados reparam o escaneamento:",
   "{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.": "{n} quadros verificados; concordam em {mm} mm, e cada um se apoia nos outros: nada a reparar.",
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "{n} quadros de {first} a {last} estavam a {mm} mm da superfície dos outros quadros: reposicionados nela, {after} mm.",

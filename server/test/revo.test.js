@@ -204,7 +204,7 @@ test('what a scan was made with: read, kept on a job without the serial, and sai
   assert.equal(markerSizeIn(path.join(dir, 'preview.png')), null)
 
   const c = keptCapture({ from: 'revopoint', software: 'Revo Scan', version: '6.1', kind: 'cloud', spacing: 0.3, ...p.settings, markers: true, markerMm: 6, calibration: 'learnt', serial: 'SN-TEST-0001', extra: 1 })
-  assert.deepEqual(Object.keys(c).sort(), ['calibration', 'edge', 'from', 'fused', 'globalMarkers', 'halfDepth', 'kind', 'markerMm', 'markers', 'mended', 'mode', 'modeCode', 'own', 'software', 'spacing', 'temperature', 'version'])
+  assert.deepEqual(Object.keys(c).sort(), ['calibration', 'edge', 'from', 'fused', 'globalMarkers', 'halfDepth', 'kind', 'layout', 'markerMm', 'markers', 'mended', 'mode', 'modeCode', 'own', 'software', 'spacing', 'temperature', 'version'])
   assert.deepEqual(c.own, { accuracy: 1, surface: 2 })
   assert.equal(keptCapture({ from: 'Not An Id' }), null)
   assert.equal(keptCapture(null), null)
@@ -222,6 +222,9 @@ test('what a scan was made with: read, kept on a job without the serial, and sai
   assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'cloud', spacing: 0.1, fused: true, mended: { left: 3, placed: 1 } }), en), "Revo Scan; fused again here from Revo Scan's saved frames at 0.1 mm; its frames mended first: 3 left out, 1 placed again")
   assert.deepEqual(keptCapture({ from: 'revopoint', fused: true, mended: { left: -1, placed: 'x' } }).mended, { left: 0, placed: 0 })
   assert.equal(keptCapture({ from: 'revopoint', mended: { left: 3 } }).mended, null, 'only for a scan fused here')
+  // Its marker layout checked first (K78): said so, only for a scan fused here.
+  assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'cloud', spacing: 0.1, fused: true, layout: { markers: 40, poor: 2, findings: 1 } }), en), "Revo Scan; fused again here from Revo Scan's saved frames at 0.1 mm; its marker layout checked: 40 markers, 2 read poorly, 1 places it could be better")
+  assert.equal(keptCapture({ from: 'revopoint', layout: { markers: 40 } }).layout, null)
 })
 
 test('the add-on: off by default, nothing shown or taken; on, scans taken with their settings and their scanner\'s calibration', async () => {
@@ -956,4 +959,84 @@ test("a project's frames checked before it is fused again; the steps chosen mend
   fs.utimesSync(revox, later, later)
   bridge.watches.get('revopoint').look()
   await assert.rejects(bridge.take('revopoint', { purpose: 'clean', project: id, rel: 'pointclouds/f.ply', fuse: { spacing: 0.5, mend: ['leave-out:6-6'] } }), (e) => e.status === 409 && /Check 20261203120000's frames again/.test(e.message))
+})
+
+test('the one click from the frames (K78): checked, every step taken, fused at the preset’s distance, else as it was', async () => {
+  const { makeProject, pointsBlob, poseOf, PLANE } = await import('./revoproject.js')
+  const { readPointCloud } = await import('../src/pointcloud.js')
+  const { Cells } = await import('../src/capture/fuse.js')
+  const folder = tempDir('s2c-revo-oneclick-')
+  // Eight frames of one part, frame 6 stored 30 mm off (as the check test); the scan fused by Revo Scan at 0.14 mm.
+  const id = '20261206170000'
+  const dir = path.join(folder, id)
+  const frames = Array.from({ length: 8 }, (_, i) => {
+    const pose = poseOf(4 * i, [i, -i / 2, 0])
+    return { pose: i === 6 ? poseOf(4 * i, [i, -i / 2, 30]) : pose, blob: pointsBlob(pose, 3000) }
+  })
+  fs.cpSync(makeProject({ kind: 'points', frames, lineType: 2 }), dir, { recursive: true })
+  const revox = path.join(dir, '20261203120000.revox')
+  fs.mkdirSync(path.join(dir, 'pointclouds'))
+  // Revo Scan's own scan cut down by its owner to the half of the surface left of x = 0.
+  const half = []
+  for (let x = -40; x <= 0; x += 0.5) for (let y = -10; y <= 10; y += 0.5) half.push(`${x} ${y} ${PLANE(x, y)}`)
+  fs.writeFileSync(path.join(dir, 'pointclouds', 'f.ply'), ['ply', 'format ascii 1.0', `element vertex ${half.length}`, 'property float x', 'property float y', 'property float z', 'end_header', ...half, ''].join(String.fromCharCode(10)))
+  fs.writeFileSync(revox, JSON.stringify({ ...JSON.parse(fs.readFileSync(revox, 'utf8')), point_clouds: [{ file: 'pointclouds/f.ply', name: 'Fused (0.14mm)', point_count: 5 }] }))
+  const before = snapshot(folder)
+
+  const data = { addons: { revopoint: true }, scanners: { revopoint: { watch: true, folder: '' } }, calibration: { list: [] }, cleaning: { presets: [{ name: 'Coarse', fuseMm: 0.5 }, { name: 'As fused', fuseMm: 0 }] } }
+  const settings = { get: () => data, update: () => {} }
+  const jobsDir = tempDir('s2c-revo-oneclick-jobs-')
+  const made = []
+  const removed = []
+  const jobs = {
+    dirOf: (id) => path.join(jobsDir, id),
+    inputPath: (id, as) => (fs.mkdirSync(path.join(jobsDir, id, 'input'), { recursive: true }), path.join(jobsDir, id, 'input', as)),
+    remove: (id) => removed.push(id),
+    start: (id) => ({ ...made.find((j) => j.id === id), status: 'queued' }),
+    summary: (j) => j,
+  }
+  const makeJob = (body, extra) => {
+    const job = { id: `job-${made.length + 1}`, name: body.name, purpose: body.purpose, cleanPreset: body.cleanPreset, ...extra }
+    made.push(job)
+    return job
+  }
+  const lines = []
+  let tooFine = false
+  const cells = async () => ({ where: 'cpu', makeCells: tooFine ? (spacing) => new Cells(spacing, { maxCells: 10 }) : undefined })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob, log: (l) => lines.push(l), brands: [revopoint], folders: { revopoint: folder }, intervalMs: 60_000, cells, devices: false })
+  after(() => bridge.stop())
+  bridge.apply()
+  bridge.watches.get('revopoint').look()
+  const take = (more) => bridge.take('revopoint', { purpose: 'clean', project: id, rel: 'pointclouds/f.ply', ...more })
+  const inputOf = (job) => fs.readdirSync(path.join(jobsDir, job.id, 'input'))
+
+  // Cleaned with a preset that names no distance: checked, frame 6 left out, fused at the scan's own 0.14 mm.
+  let job = await take({ cleanPreset: 'Standard' })
+  assert.equal(job.name, '20261203120000 · fused at 0.14 mm, mended')
+  assert.deepEqual([job.capture.fused, job.capture.spacing, job.capture.mended, job.cleanPreset], [true, 0.14, { left: 1, placed: 0 }, 'Standard'])
+  assert.deepEqual(inputOf(job), ['f again (0.14mm).ply'])
+  // Kept where Revo Scan's scan has points: the half its owner cut away left out (within 1 mm of the cut).
+  const fused = readPointCloud(path.join(jobsDir, job.id, 'input', 'f again (0.14mm).ply'))
+  let right = 0
+  for (let i = 0; i < fused.count; i++) right = Math.max(right, fused.positions[3 * i])
+  assert.ok(fused.count > 100 && right < 1.05, `${fused.count} points, to x = ${right}`)
+  assert.ok(lines.some((l) => l.includes('points fused again lie off Fused (0.14mm) as Revo Scan kept it (over 1 mm): left out')), lines.join(' | '))
+  assert.ok(lines.some((l) => /20261203120000: 8 frames checked/.test(l)), lines.join('\n'))
+  // The preset's own distance.
+  job = await take({ cleanPreset: 'Coarse' })
+  assert.deepEqual([job.capture.spacing, job.capture.mended], [0.5, { left: 1, placed: 0 }])
+  // Taken as it is: a preset that says 0, { frames: false }, a take that is not the one click (no preset).
+  for (const more of [{ cleanPreset: 'As fused' }, { cleanPreset: 'Standard', frames: false }, {}]) {
+    job = await take(more)
+    assert.ok(!job.capture.fused, JSON.stringify(more))
+    assert.deepEqual(inputOf(job), ['f.ply'])
+  }
+  // The fusion failing: the draft taken away, the scan taken as Revo Scan fused it, and said.
+  tooFine = true
+  job = await take({ cleanPreset: 'Standard' })
+  assert.ok(!job.capture.fused)
+  assert.deepEqual(inputOf(job), ['f.ply'])
+  assert.equal(removed.length, 1)
+  assert.ok(lines.some((l) => /could not be fused again from its frames .*: the scan taken as Revo Scan fused it/.test(l)), lines.join('\n'))
+  assert.deepEqual(snapshot(folder), before, 'the project only read')
 })

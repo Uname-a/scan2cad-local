@@ -18,7 +18,7 @@
 // a distance too fine for the memory there is is refused before it runs out.
 
 import os from 'node:os'
-import { gridFor, localFits } from '../cloud/grid.js'
+import { Grid, gridFor, localFits, spacingOf } from '../cloud/grid.js'
 import { pick, shuffled, writeCloud } from '../cloud/store.js'
 
 /** The finest point distance asked of fusion (mm), and the coarsest. */
@@ -301,6 +301,28 @@ export async function fuseFrames(projectDir, opts = {}) {
   } finally {
     r.close()
   }
+}
+
+/**
+ * A fused cloud kept where its program's own scan has points (CLEANUP.md K78): fused again from every frame, it holds
+ * all the scanner saw, where the program's scan may have been cut down to the item by its owner (on a real Revo
+ * project, 1.3 million points fused again against the 19,332 kept). ref: that scan's points (positions, count). A point
+ * is kept within reach of one of them: three of the fusion's spacings, twice the scan's own, 1 mm at least. Returns
+ * { cloud, reach }.
+ */
+export function keptNear(cloud, ref, { spacing }) {
+  const own = spacingOf(ref.positions, ref.count) || spacing
+  const reach = Math.max(1, 3 * spacing, 2 * own)
+  const g = new Grid(ref.positions, ref.count, reach)
+  const mask = new Uint8Array(cloud.count)
+  const P = cloud.positions
+  for (let i = 0; i < cloud.count; i++) {
+    g.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], reach, () => {
+      mask[i] = 1
+      return false
+    })
+  }
+  return { cloud: pick(cloud, { mask }), reach: +reach.toFixed(3) }
 }
 
 /** A fused cloud written as a cleanup cloud file (any first N points an even sample), with meta in its header. */

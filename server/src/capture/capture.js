@@ -58,7 +58,8 @@ export const DRIFT_C = 2
  * markers, globalMarkers, markerMm (the stickers' inner diameter), calibration (how the scanner's calibration was
  * chosen: 'kept' for the scanner, 'learnt', 'another' scanner's, or none), fused (made again here from the program's
  * saved frames, CAPTURE.md Y19), mended (its frames mended first, Y71: { left, placed }, how many frames left out and
- * placed again), temperature (the scanner's at the scan and at its calibration, °C, Y88: { scanner, calibrated }) }.
+ * placed again), layout (its marker layout checked first, K78: { markers, poor, findings }: how many markers, read
+ * poorly, and places the layout could be better), temperature (the scanner's at the scan and at its calibration, °C, Y88: { scanner, calibrated }) }.
  * Never a serial. null for anything else.
  */
 export function keptCapture(c) {
@@ -88,6 +89,7 @@ export function keptCapture(c) {
     calibration: ['kept', 'learnt', 'another'].includes(c.calibration) ? c.calibration : null,
     fused: c.fused === true,
     mended: c.fused === true && c.mended && typeof c.mended === 'object' ? { left: count(c.mended.left), placed: count(c.mended.placed) } : null,
+    layout: c.fused === true && c.layout && typeof c.layout === 'object' ? { markers: count(c.layout.markers), poor: count(c.layout.poor), findings: count(c.layout.findings) } : null,
     temperature: temperatureOf(c.temperature),
   }
 }

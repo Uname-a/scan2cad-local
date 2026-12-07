@@ -21,6 +21,17 @@
 // place them again. The check is kept for the project as it stands; the take names the steps switched on
 // (fuse.mend), and fusion takes only those. A step switched off is a step undone.
 //
+// The one click from the frames (CLEANUP.md K78): a scan taken to be cleaned
+// unattended with a preset, or pressed whole (Y41), from a project that kept its
+// frames, starts from them: the frames checked and every step the check
+// proposes taken (Y71), the marker layout checked where it was scanned on
+// markers (Y66, said in the report), then fused again at the point distance the
+// preset names (fuseMm: none, the scan's own; 0, the scan as its program fused
+// it), kept where the program's own scan has points (its owner may have cut it
+// down to the item there), and cleaned. Where a check cannot be made it is left out and said; where
+// the fusion fails, the scan is taken as its program fused it. { frames: false }
+// takes the scan as it is.
+//
 // A scan taken carries what it was made with (capture.js keptCapture): its
 // point distance, its marker stickers' size, the scan's mode and the program's
 // settings for the report, and its scanner's own calibration and that
@@ -78,7 +89,7 @@ import { checkRoom } from '../disk.js'
 import { BRANDS } from './addons.js'
 import { DRIFT_C } from './capture.js'
 import { chooseCells } from './compute.js'
-import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly } from './fuse.js'
+import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly, keptNear } from './fuse.js'
 import { openLive } from './live.js'
 import { checkFrames, mendingOf } from './mend.js'
 import { findingSay, layoutOfFrames } from './layout.js'
@@ -86,6 +97,7 @@ import { piecePairsByMarkers } from './pieces.js'
 import { readPointCloud, thin } from '../pointcloud.js'
 import { findProgram, isRunning, openProgram } from './program.js'
 import { ProjectWatch } from './watch.js'
+import { presetNamed } from '../cloud/cleanpresets.js'
 
 /** A marker's grade in a layout view's dots (Y66): its place in this list; 3 for one too seldom in view to say. */
 const GRADES = ['good', 'fair', 'poor', null]
@@ -328,6 +340,11 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     if (!found) throw Object.assign(new Error(`That scan is no longer in ${brand.software}'s projects.`), { status: 404 })
     const { project, scan } = found
     if (body.fuse != null) return takeFused(brand, project, scan, body, { cleanFirst })
+    const fromFrames = framesFor(brand, project, scan, body, { cleanFirst })
+    if (fromFrames) {
+      const job = await takeFromFrames(brand, project, scan, body, { cleanFirst, spacing: fromFrames })
+      if (job) return job
+    }
     const name = `${project.name} · ${scan.name}`
     const cal = forScanner(brand, project.scanner, body)
     const job = makeJob({ ...body, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: captureOf(brand, project, scan, cal), cleanFirst: cleanFirst === true })
@@ -477,6 +494,57 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     }
   }
 
+  /**
+   * The point distance a one-click take is fused again at from its project's frames (K78), or null where it is taken
+   * as it is: not a one-click take (cleaned with a preset, or pressed whole), { frames: false }, a brand that cannot
+   * read the frames, a project that kept none, or a preset that says 0. The preset's fuseMm, else the scan's own
+   * distance (a mesh's project's cloud's).
+   */
+  function framesFor(brand, project, scan, body, { cleanFirst }) {
+    if (body.frames === false || !brand.openFrames || !project.framesBytes) return null
+    const oneClick = cleanFirst === true || (body.purpose === 'clean' && typeof body.cleanPreset === 'string' && body.cleanPreset.trim())
+    if (!oneClick) return null
+    const s = settings.get()
+    // The preset as forScanner will choose it, read without its changes: the one last used with the scanner's own calibration.
+    const kept = project.scanner ? (s.calibration?.list ?? []).find((c) => c.scanner === project.scanner) : null
+    const last = kept ? (s.cleaning?.lastFor ?? []).find((x) => x.scanner.toLowerCase() === kept.name.toLowerCase())?.preset : null
+    const preset = presetNamed(s.cleaning?.presets, last ?? body.cleanPreset) ?? presetNamed(s.cleaning?.presets, s.cleaning?.preset) ?? presetNamed([], 'standard')
+    if (preset?.fuseMm === 0) return null
+    const own = scan.kind === 'cloud' ? scan.spacing : project.scans?.find((x) => x.kind === 'cloud')?.spacing
+    const mm = Number(preset?.fuseMm || own)
+    return mm >= MIN_SPACING && mm <= MAX_SPACING ? mm : null
+  }
+
+  /**
+   * The one click from a project's frames (K78): its frames checked and every step proposed taken, its marker layout
+   * checked, then fused again at spacing mm (takeFused), kept near the program's own scan. A check that cannot be made is left out and said. Returns the
+   * job, or null where it could not be fused: the scan is then taken as its program fused it.
+   */
+  async function takeFromFrames(brand, project, scan, body, { cleanFirst, spacing }) {
+    let mend = []
+    try {
+      const c = await checkProject(brand, { project: project.id })
+      mend = c.steps.map((x) => x.id)
+    } catch (err) {
+      log(`${brand.software}: ${project.name}'s frames not checked (${err.message}): fused as they are`)
+    }
+    let layout = null
+    if (project.markers && brand.markerDotsOf) {
+      try {
+        const v = await checkLayoutOf(brand, { project: project.id })
+        layout = { markers: v.markers.count, poor: v.markers.poor, findings: v.findings.length }
+      } catch (err) {
+        log(`${brand.software}: ${project.name}'s marker layout not checked (${err.message})`)
+      }
+    }
+    try {
+      return await takeFused(brand, project, scan, { ...body, fuse: { spacing, mend } }, { cleanFirst, layout, near: true })
+    } catch (err) {
+      log(`${brand.software}: ${project.name} could not be fused again from its frames (${err.message}): the scan taken as ${brand.software} fused it`)
+      return null
+    }
+  }
+
   /** The steps a take names (fuse.mend), from the project's check as it stands: { skip, poses, left, placed }, or null for none. */
   function mendingFor(brand, project, ids) {
     if (ids == null) return null
@@ -496,7 +564,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
    * cloud that keeps how sure each point is (Y20). The project is only read: the brand's reader works from a copy in
    * the job's folder, deleted after. The draft is taken away again where the fusion fails.
    */
-  async function takeFused(brand, project, scan, body, { cleanFirst }) {
+  async function takeFused(brand, project, scan, body, { cleanFirst, layout = null, near = false }) {
     const spacing = Number(body.fuse?.spacing)
     if (!(spacing >= MIN_SPACING && spacing <= MAX_SPACING)) throw Object.assign(new Error(`A point distance from ${MIN_SPACING} to ${MAX_SPACING} mm, to fuse the scan again.`), { status: 400 })
     if (!brand.openFrames) throw Object.assign(new Error(`This app cannot read the frames ${brand.software} saves.`), { status: 400 })
@@ -512,9 +580,9 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     let job = null
     try {
       const cal = forScanner(brand, project.scanner, body)
-      const { fuse: _fuse, ...rest } = body
+      const { fuse: _fuse, frames: _frames, ...rest } = body
       const fused = { ...scan, kind: 'cloud', file: `${stem}.ply`, spacing: mm }
-      job = makeJob({ ...rest, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: { ...captureOf(brand, project, fused, cal), fused: true, ...(mending ? { mended: { left: mending.left, placed: mending.placed } } : {}) }, cleanFirst: cleanFirst === true })
+      job = makeJob({ ...rest, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: { ...captureOf(brand, project, fused, cal), fused: true, ...(mending ? { mended: { left: mending.left, placed: mending.placed } } : {}), ...(layout ? { layout } : {}) }, cleanFirst: cleanFirst === true })
       checkRoom(jobs.dirOf(job.id), project.framesBytes, { what: "a copy of the scan's frames" })
       const use = await cells()
       let told = 0
@@ -540,7 +608,18 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         fs.rmSync(workDir, { recursive: true, force: true })
         say({ end: true })
       }
-      const { cloud, info } = out
+      let { cloud } = out
+      const { info } = out
+      // The one click (K78): kept where the program's own scan has points, which its owner may have cut down to the item.
+      if (near) {
+        try {
+          const r = keptNear(cloud, readPointCloud(scan.file), { spacing: mm })
+          if (r.cloud.count < cloud.count) log(`${brand.software}: ${(cloud.count - r.cloud.count).toLocaleString('en')} of ${cloud.count.toLocaleString('en')} points fused again lie off ${scan.name} as ${brand.software} kept it (over ${r.reach} mm): left out`)
+          if (r.cloud.count) cloud = r.cloud
+        } catch (err) {
+          log(`${brand.software}: ${scan.name} could not be read to keep the fused points near it (${err.message}): all kept`)
+        }
+      }
       fs.writeFileSync(jobs.inputPath(job.id, `${stem}.ply`), fusedPly(cloud))
       for (const w of info.warnings) log(`${brand.software}: ${w}`)
       log(`${brand.software}: ${info.frames} frames, ${info.points.toLocaleString('en')} points, fused into ${cloud.count.toLocaleString('en')} at ${mm} mm in ${(info.ms / 1000).toFixed(1)} s`)

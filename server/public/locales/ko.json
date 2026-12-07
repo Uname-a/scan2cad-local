@@ -2477,6 +2477,7 @@
   "Frame {first} left out: it lands on nothing the other frames saw.": "프레임 {first} 제외: 다른 프레임이 본 것과 전혀 겹치지 않습니다.",
   "Frame {first} left out: it lies {mm} mm off the other frames' surface and could not be placed on it.": "프레임 {first} 제외: 다른 프레임의 표면에서 {mm} mm 벗어나 있으며 표면 위에 다시 배치할 수 없었습니다.",
   "its frames mended first: {left} left out, {placed} placed again": "먼저 프레임 수리: {left}개 제외, {placed}개 다시 배치",
+  "its marker layout checked: {markers} markers, {poor} read poorly, {findings} places it could be better": "마커 배치 확인: 마커 {markers}개, 잘 읽히지 않은 것 {poor}개, 더 나아질 수 있는 곳 {findings}곳",
   "{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:": "프레임 {n}개 확인. 좋은 프레임은 {mm} mm 안에서 일치합니다. 다시 융합하면 체크한 단계가 스캔을 수리합니다:",
   "{n} frames checked; they agree to {mm} mm, and every one lies on the others: nothing to mend.": "프레임 {n}개 확인. {mm} mm 안에서 일치하며 모두 다른 프레임과 겹칩니다: 수리할 것이 없습니다.",
   "{n} frames from {first} to {last} lay {mm} mm off the other frames' surface: placed again on it, {after} mm.": "프레임 {first}~{last}({n}개)은(는) 다른 프레임의 표면에서 {mm} mm 벗어나 있었습니다: 표면 위에 다시 배치, {after} mm.",

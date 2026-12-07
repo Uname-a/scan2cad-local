@@ -42,6 +42,11 @@ export const PRESET_FIELDS = {
   fillHolesMm: null,
   /** Mesh Doctor's repair after the mesh is made. */
   repair: true,
+  /**
+   * A scan whose project kept its frames, fused again from them at this distance, mm, before it is cleaned (CLEANUP.md
+   * K78); null: at the scan's own distance; 0: the scan as its program fused it.
+   */
+  fuseMm: null,
 }
 
 const STRAYS = ['auto', 'off', 'light', 'medium', 'strong']
@@ -73,6 +78,8 @@ export function keptPreset(item) {
   const fill0 = item.fillHolesMm === null || item.fillHolesMm === undefined || item.fillHolesMm === '' ? null : clamp(item.fillHolesMm, 0, 1000, null)
   const fill = fill0 !== null && fill0 < 0.01 ? 0 : fill0
   const simplify = clamp(item.simplify, 0, 50, 0)
+  // Under fusion's least (0.05 mm) a distance is none: the scan as its program fused it.
+  const fuse0 = item.fuseMm === null || item.fuseMm === undefined || item.fuseMm === '' ? null : clamp(item.fuseMm, 0, 10, null)
   return {
     name,
     scanner: text(item.scanner, 60),
@@ -91,6 +98,7 @@ export function keptPreset(item) {
     quality: item.quality === 'fine' ? 'fine' : 'quick',
     fillHolesMm: fill,
     repair: bool('repair'),
+    fuseMm: fuse0 !== null && fuse0 < 0.05 ? 0 : fuse0,
   }
 }
 
@@ -189,9 +197,10 @@ export function meshFor(preset, holeMm = 8) {
 /**
  * A preset read off a cleanup's list as it stands (state: clean.js), for "Keep as a preset": each kind of step the
  * list has, with its numbers. What a preset cannot hold (a selection, a step switched off, a share thinned rather
- * than a distance) is left out and said in `left`. Returns { preset, left: [op] }.
+ * than a distance) is left out and said in `left`. fused: the distance the scan was fused again at from its frames, kept
+ * as the preset's (K78). Returns { preset, left: [op] }.
  */
-export function presetFromState(state, { name, scanner = '' } = {}) {
+export function presetFromState(state, { name, scanner = '', fused = null } = {}) {
   const on = (state?.steps ?? []).filter((s) => s.enabled !== false)
   const of = (op) => on.find((s) => s.op === op)
   const left = [...new Set(on.filter((s) => !['base', 'isolate', 'overlap', 'markers', 'strays', 'smooth', 'simplify'].includes(s.op)).map((s) => s.op))]
@@ -220,6 +229,8 @@ export function presetFromState(state, { name, scanner = '' } = {}) {
     spikes: mesh.spikes === true,
     fillHolesMm: fill ? Number(fill.params.size) : 0,
     repair: msteps.some((s) => s.op === 'repair'),
+    // A cleanup of a scan fused again from its frames: that distance, kept for the next (K78).
+    fuseMm: fused,
   })
   return { preset, left }
 }

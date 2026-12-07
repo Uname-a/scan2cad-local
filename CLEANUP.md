@@ -111,7 +111,7 @@ what the review of 2 December found.
 | K61 Every format in | to do, P1 | GLTF, GLB, FBX, text and CSV, P3 and Creality's markers |
 | K62 Every format out | to do, P2 |  |
 | K63 Texture | to do, P2 | kept through the steps; made from colour pictures; brightness |
-| K64 The item selected whole | built | Revo: the part whole on 39 of 46; a table strip or flare cut on 4; a part's face cut on 2 |
+| K64 The item selected whole | built; its wrong cuts fixed 7 December | Revo: the part whole on 38 of 46; a table strip or flare cut on 4; no face of the part cut |
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
 | K66 The cutting plane from three markers | to do, P2 |  |
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
@@ -947,6 +947,15 @@ is built yet.
   judge (500c2269, 9c1bf285, b33f7c38). Not done: K37's picture model (not
   needed so far), and the hairy fringes along 28772269's and 59c08636's
   edges, which stay with the item (the strays' work, K51, not the click's).
+  **Its wrong cuts fixed (7 December)** ([measured](docs/cleanup-measurements.md#k64)).
+  A segment whose normals turn 240° or more round one axis (a bore's wall,
+  a boss's, a body's) is never cut, however ragged its unseen end: a strip
+  or a sheet of flare turns 195° at most. 3aed2317 now loses 0.4 % (was
+  6.5 %); d1b247ea keeps its body (28.8 % went, now 5.1 %: a flat ragged
+  band of table meeting it at one cell of fold); and a click on a speck the
+  rest does not hold to takes the piece (e5e35d26: 20 points of a disc of
+  180,000 were all it took). 87d7cd26 no longer cut its side before this
+  change (0 %). The four strips and flare go as before.
 - **K65 · The selection tools in Simple, and along a line · Both · S ·
   P1.** Lasso, rectangle, delete, keep only, invert and undo offered in
   Simple as "Tidy by hand", on any scan and after the one click; today they

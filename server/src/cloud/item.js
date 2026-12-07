@@ -21,8 +21,11 @@
 //    the scan cut off; a flange's edge turns away, its underside unseen). The
 //    one most clearly hanging off goes first, then all is weighed again. The
 //    piece clicked is never cut away; what is left is what hangs together
-//    with it. A partly seen bore can look like a strip and go: the press says
-//    how much goes, and a shift-click adds a piece back.
+//    with it. A piece whose surface turns round an axis (a bore's wall, a
+//    boss's, a body's), however ragged its unseen end, is the part's and never
+//    cut; a strip or a sheet does not turn so far. Should a piece of the part
+//    go all the same, the press says how much goes, and a shift-click adds it
+//    back. A click on a speck the rest does not hold to takes the piece whole.
 // 3. The item's own rim given back: the cells next to it that step 1 left
 //    out, two cells deep, so its edges are not shaved.
 
@@ -44,6 +47,13 @@ const EDGE_GAP_DEG = 150
 const SMALL_CELLS = 24
 /** An open edge counts against a piece beyond a crease where it faces within this of the crease's way. */
 const COS_SAME_WAY = Math.cos((45 * Math.PI) / 180)
+/**
+ * A piece beyond a crease whose surface turns this far round an axis (degrees), its normals near one plane (the least
+ * of their scatter under WALL_LEAST of it), is a wall of the part, never cut away: the inside of 3aed2317's bore
+ * turned 270°, d1b247ea's body 295°; the strips and sheets cut on the Revo scans at most 195°.
+ */
+const WALL_DEG = 240
+const WALL_LEAST = 0.2
 /** The rim given back: this many cells out from the item. */
 const RIM_CELLS = 2
 /** A cell whose points' normals agree less than this (the length of their mean) holds both sides of a thin wall. */
@@ -125,6 +135,12 @@ export function itemMask(cloud, point, { pieces = null } = {}) {
     for (const i of idx) mask[i] = 1
     return { mask, piece: k, why: { ...why, thread: true } }
   }
+  if (qt < 2 * SMALL_CELLS && cores >= 20 * qt) {
+    // Clicked on a speck of surface the rest does not hold to (e5e35d26: 20 points of a disc of 180,000): the piece,
+    // as the piece tool takes it, not the speck.
+    for (const i of idx) mask[i] = 1
+    return { mask, piece: k, why: { ...why, island: qt } }
+  }
   // 2. Folds inward: segments joined over every pair of grown cells that does not fold inward.
   const cosCrease = Math.cos((CREASE_DEG * Math.PI) / 180)
   const N = cells.normals
@@ -203,6 +219,21 @@ export function itemMask(cloud, point, { pieces = null } = {}) {
   }
   // Each grown cell on an open edge: its grown neighbours, seen along its normal, leave a wide gap round it.
   const edge = openEdges(cells, grown)
+  // How flat each segment is: the length of its cells' mean normal (1 all one way; a ring round a bore near 0).
+  const flat = new Map()
+  {
+    const sum = new Map()
+    for (let c = 0; c < C; c++) {
+      const sc = owner[c]
+      if (sc < 0 || cells.twoSided[c]) continue
+      let r = sum.get(sc)
+      if (!r) sum.set(sc, (r = [0, 0, 0, 0]))
+      for (let q = 0; q < 3; q++) r[q] += N[3 * c + q]
+      r[3]++
+    }
+    for (const [sc, r] of sum) flat.set(sc, Math.hypot(r[0], r[1], r[2]) / r[3])
+  }
+  const round = wrapsRound(cells, owner)
   // The item: every segment to begin with; then, again and again, each segment that hangs off the rest is taken
   // away: one that meets the rest only at a crease, is smaller than the rest, and ends in more open edge (facing the
   // way it faces at the crease) than the crease it shares: a strip of table or turntable, a cloth, a sheet of flare,
@@ -260,11 +291,15 @@ export function itemMask(cloud, point, { pieces = null } = {}) {
       if (sc === seedSeg || !r.crease) continue
       const size = segSize.get(sc) ?? 0
       if (size < SMALL_CELLS || size >= total - size) continue
+      // A wall that turns round an axis (a bore's, a body's) is the part's, however it ends: a strip of table or a
+      // sheet of flare does not turn so far, or turns every way at once.
+      const w = round.get(sc)
+      if (w && w.deg >= WALL_DEG && w.least < WALL_LEAST) continue
       const by = r.free / r.crease
       if (by > 1 && by > worstBy) {
         worst = sc
         worstBy = by
-        worstWhy = { cells: size, free: r.free, crease: r.crease }
+        worstWhy = { cells: size, free: r.free, crease: r.crease, flat: +(flat.get(sc) ?? 0).toFixed(3), round: round.get(sc) }
       }
     }
     if (worst >= 0) {
@@ -473,6 +508,68 @@ function fitNormals(X, C, start, list, normals, twoSided) {
   let out = 0
   for (let c = 0; c < C; c++) out += Math.sign((X[3 * c] - mid[0]) * normals[3 * c] + (X[3 * c + 1] - mid[1]) * normals[3 * c + 1] + (X[3 * c + 2] - mid[2]) * normals[3 * c + 2])
   if (out < 0) for (let i = 0; i < 3 * C; i++) normals[i] *= -1
+}
+
+/**
+ * How far round an axis each segment's surface turns (degrees, 0 to 360): its cells' normals seen along the axis they
+ * most turn about (the least-spread way of their scatter), and the circle less its widest gap. A bore's or a boss's
+ * wall turns most of the way round; a strip of table, a sheet of flare, a bent one, much less. Also the scatter's
+ * least share (λ3 / Σλ): a dome's normals spread every way, a wall's lie in one plane. Map segment → { deg, least }.
+ */
+function wrapsRound(cells, owner) {
+  const N = cells.normals
+  const C = cells.count
+  const cov = new Map()
+  for (let c = 0; c < C; c++) {
+    const sc = owner[c]
+    if (sc < 0 || cells.twoSided[c]) continue
+    let m = cov.get(sc)
+    if (!m) cov.set(sc, (m = [0, 0, 0, 0, 0, 0, 0]))
+    const x = N[3 * c]
+    const y = N[3 * c + 1]
+    const z = N[3 * c + 2]
+    m[0] += x * x
+    m[1] += x * y
+    m[2] += x * z
+    m[3] += y * y
+    m[4] += y * z
+    m[5] += z * z
+    m[6]++
+  }
+  const axes = new Map()
+  for (const [sc, m] of cov) {
+    if (m[6] < 3) continue
+    const { values, vectors } = eigen3(m.slice(0, 6))
+    const sum = values[0] + values[1] + values[2]
+    axes.set(sc, { a: vectors[0], least: sum > 0 ? values[0] / sum : 1, bins: new Uint32Array(72), n: m[6] })
+  }
+  for (let c = 0; c < C; c++) {
+    const r = axes.get(owner[c])
+    if (!r || cells.twoSided[c]) continue
+    const a = r.a
+    const ref = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
+    let u = [a[1] * ref[2] - a[2] * ref[1], a[2] * ref[0] - a[0] * ref[2], a[0] * ref[1] - a[1] * ref[0]]
+    const lu = Math.hypot(...u)
+    u = u.map((v) => v / lu)
+    const v = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]]
+    const x = N[3 * c] * u[0] + N[3 * c + 1] * u[1] + N[3 * c + 2] * u[2]
+    const y = N[3 * c] * v[0] + N[3 * c + 1] * v[1] + N[3 * c + 2] * v[2]
+    if (Math.hypot(x, y) < 0.3) continue
+    const deg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
+    r.bins[Math.min(71, Math.floor(deg / 5))]++
+  }
+  const out = new Map()
+  for (const [sc, r] of axes) {
+    // The widest run of empty bins, round the circle.
+    let widest = 0
+    let run = 0
+    for (let i = 0; i < 144; i++) {
+      if (r.bins[i % 72] >= Math.max(2, 0.005 * r.n)) run = 0
+      else widest = Math.max(widest, Math.min(72, ++run))
+    }
+    out.set(sc, { deg: 360 - 5 * widest, least: +r.least.toFixed(3) })
+  }
+  return out
 }
 
 /** The cell nearest a point, among those `among` marks (all where null), or null where none is. */

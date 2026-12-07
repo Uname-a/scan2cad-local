@@ -2657,7 +2657,7 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
 |---|---|
 | Revo Scan 6's projects taken as they are saved, fused again from their frames, the frames checked and mended, the marker layout checked and shown on the part | **Any other maker's projects**: Creality Scan and Shining's programs are not read at all (Y115, Y116) |
 | In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57, Revo Scan's marker file | In: GLTF and GLB, FBX, plain text and CSV clouds, Shining's P3 markers, Creality's marker file (K61). Out: FBX, GLTF beside GLB, LAS, markers (K62) |
-| Selecting by rectangle, polygon, lasso, brush, a line, a piece or the item whole by a click (K64, K65), connected, grow, shrink, invert, delete, keep only, the cutting plane; the selection tools in Simple (K65) | The item's click cuts a face of the part on 2 of 46 Revo scans, 3 too tangled to judge (K64); the cutting plane from three markers (K66) |
+| Selecting by rectangle, polygon, lasso, brush, a line, a piece or the item whole by a click (K64, K65), connected, grow, shrink, invert, delete, keep only, the cutting plane; the selection tools in Simple (K65) | The item's click: 3 of 46 Revo scans too tangled to judge (K64); the cutting plane from three markers (K66) |
 | Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part (K7, K8, answered by K64) |
 | Alignment by shape, by three or more pairs, by markers found or picked by hand (K69); nudging and typed moves; a flat made the base; plane, line, point; all scans together; merge; a thin sheet, a near-round cup and a long box placed right or refused (K70) | A thin part's offered fit often far off; the cup offered more often than placed (K70) |
 | Meshing open, half-closed or closed, from quick to fine, at most a number of triangles, spikes removed; holes told apart and filled flat, curved, tangent, by bridge; smooth, brush, simplify, repair, cut and close, mirror, scale | Even triangles (K72); **texture** (K63) |
@@ -2780,7 +2780,7 @@ scan. "Have" names the item that built it.
 | Along a line | no | yes | yes | Have (K65) |
 | Connected, through or seen only, invert, delete, undo | yes | yes | yes | Have (K9, K1) |
 | Delete what is not selected | Revo Metro | by invert | by invert | Have ("Keep only") |
-| The item selected by a click | Smart Crop, while scanning | no | no | Have (K64): the part whole on 39 of 46 Revo scans |
+| The item selected by a click | Smart Crop, while scanning | no | no | Have (K64): the part whole on 38 of 46 Revo scans, a strip of table or flare cut on 4, no face of the part cut |
 | Alignment by shape | up to 9 | pairs | yes | Have (K25), all together |
 | By three or more picked pairs | yes | yes | yes | Have (K26) |
 | By markers, found | no | yes | yes | Have (K27) |

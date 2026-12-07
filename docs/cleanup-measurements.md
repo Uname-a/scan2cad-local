@@ -946,6 +946,55 @@ it in English. It costs 1–3 s a scan on the bench.
   kept is tested with a box deleted over a quarter of the plate: "delete
   off" tried, kept.
 
+<a id="k64"></a>
+
+## K64 · The item's wrong cuts
+
+**Fixed (7 December).** One click selects the item whole; a segment beyond
+an inward fold is cut away where it hangs off like a strip of table (it
+meets the rest only at the fold, is smaller, and ends in more open edge
+facing its own way than the fold). On the Revo scans two walls of parts did
+that too: 3aed2317's bore, seen on three sides, its far end ragged, and
+d1b247ea's body. What tells them apart is how far a segment's normals turn
+round one axis (the least-spread way of their scatter), the circle less its
+widest gap:
+
+| Segment | Cells | Turns round its axis | Scatter along the axis |
+|---|---|---|---|
+| 3aed2317's bore wall | 2,089 | 270° | 0.143 |
+| d1b247ea's body | 4,500 | 295° | 0.046 |
+| cfd87994's sheets of flare | | 195° at most | 0.031 at most |
+| d7802840's strip | | 40° | |
+
+So a segment turning 240° or more, with under 0.2 of its scatter along the
+axis, is a wall of the part and never cut. A click on a speck of surface the
+rest does not hold to (grown over fewer than 48 cells where the piece has 20
+times as many) takes the piece, as the piece tool does: on e5e35d26 the
+click at the part piece's middle landed on 20 points of a disc of 180,000,
+and took only them.
+
+On the 46 Revo clouds (300,000 points each, the click at the part piece's
+middle), the share of the piece that goes, where it changed:
+
+| Scan | Before | After |
+|---|---|---|
+| 3aed2317 | 6.5 % (the bore wall) | 0.4 % |
+| d1b247ea | 28.8 % (the body) | 5.1 % (a flat ragged band of table, meeting it at one cell of fold) |
+| e5e35d26 | 100 % (the speck alone kept) | 0 % |
+| 9c1bf285, too tangled to judge | 40.6 % | 11.1 % |
+| 500c2269, too tangled to judge | 42.5 % | 41.6 % |
+
+The rest the same: the part whole on 38 of 46 (at most 2 % left); a strip
+of table or flare cut on d7802840 (15.2 %), cfd87994 (45.0 %), adf9b15e
+(92.9 %, the click on a bracket of a ring fixture) and d1b247ea; 59c08636's
+hairy fringe (4.5 %, K51's); b33f7c38 too tangled (8.1 %). 87d7cd26, cut
+5.5 % when K64 was built, kept all already before this change.
+
+- Tests: `test/item.test.js`, "a wall that turns round an axis stays" (a
+  boss seen on three sides, its top unseen, ragged and holed: 2.6 % of it
+  kept before, 98.9 % now; a strip off the same plate still cut) and "a click
+  on a speck … takes the piece".
+
 <a id="k69"></a>
 
 ## K69 · Markers picked by hand

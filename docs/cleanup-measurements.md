@@ -861,6 +861,59 @@ The item is kept on every project. What should go mostly stays: loose pieces
 are taken only under 15 % of the largest, and a table the part does not touch,
 or one the base finder misses, is a large piece. That is K75's to mend.
 
+## K75 · What the one click left, mended
+
+**First part built (6 December).** The K74 bench named three things the one
+click got wrong on real scans:
+
+- **A table apart from the part, no base found** (f3759c9c): the scan saw
+  more past the table (its far side, a wall), so things lay on both sides of
+  its plane and the base finder refused it; the table, larger than the part,
+  was taken for the part. Now, with no base, the largest piece is a table
+  when 70 % of it lies on one plane and another piece, not a marker block,
+  stands on one side of it, its foot within 5 mm, the plane running past it
+  on all four sides. That piece is the part; the table is taken by its plane
+  with what lies past it, as a base is. A part with a face that large is one
+  piece with what stands on it, so is not taken.
+- **Large pieces standing apart** (3aed2317, e529f51d): loose pieces went
+  only under 15 % of the part's size. A piece neither against the part nor
+  on a base is now named for isolation to take, whatever its size.
+- **The stray step's limit** is only 1.3 times the mean point distance on
+  Revo's clouds, so creases and thinner patches went too, more once the junk
+  was gone (3aed2317: 1,482 points of the part). A point past the limit is
+  now kept when its mean distance is within 1.3 times its neighbours' and
+  half of them are within the limit: a ball of a few floating points is not.
+
+| | Before (K74) | After |
+|---|---|---|
+| plate on a table | 99.76 / 99.54 | 99.99 / 99.54 |
+| bracket and clamp | 100.00 / 82.98 | 100.00 / 82.98 |
+| boss | 100.00 / 99.39 | 100.00 / 99.39 |
+| plate among blocks | 99.99 / 100.00 | 100.00 / 100.00 |
+| 34cf221e | 99.54 / 0.22 | 99.78 / 0.09 |
+| 3aed2317 | 99.54 / 2.38 | 99.66 / 100.00 |
+| 44a8ac6f | 99.71 / 1.99 | 99.87 / 0.81 |
+| 72f3b78a | 99.83 / 100.00 | 99.84 / 100.00 |
+| e529f51d | 99.80 / 0.71 | 99.86 / 100.00 |
+| f3759c9c | 99.99 / 1.07 | 99.90 / 100.00 |
+| fc8168ec | 99.89 / 100.00 | 99.93 / 100.00 |
+
+Kept / gone, %: 8 of 11 pass where 4 did.
+
+**The other 36 Revo projects** (`bench/auto.mjs whole`), whose mesh was
+made of the whole cloud, table and blocks too: the cloud within 1 mm of the
+mesh kept. 20 keep 99.5 % of it. Of the 16 below, the committed code and the
+new keep the same within half a percent, but two: 476792f2 (82.7 → 33.9 %)
+and 49026064 (98.7 → 84.4 %). Drawn piece by piece, what goes from the first
+is the turntable, a disc with holes, apart from the part; from the second a
+curved sheet floating over the part, apart from it. Neither is the part. The
+low ones are scans with the turntable, blocks or mat in the mesh (63920be9
+11 %, 823b16bf 12 %).
+
+Still wrong: the bracket's clamp (against the part, kept); 34cf221e, where
+the owner cut away part of the item itself (nothing a rule can know); small
+faces by 44a8ac6f's top.
+
 ## K54 · Pieces placed by hand, through a cleanup
 
 **Done (3 December).** A box 60 × 40 × 20 mm meshed in two pieces, its top

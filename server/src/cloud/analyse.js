@@ -131,13 +131,22 @@ export function checkCloud(jobDir) {
   if (pieces.base) {
     words.push('a base the part stood on')
     steps.push({ op: 'base', params: {} })
+  } else if (pieces.tableApart) {
+    // The table, a piece apart from the part (clusters.js tableApart, K75): taken by its plane, with what lies past it.
+    const { point, normal, tolerance } = pieces.tableApart
+    words.push('the table under the part, apart from it')
+    steps.push({ op: 'base', params: { plane: { point, normal }, tolerance } })
   }
   // Marker blocks (clusters.js markerPieces) go whatever their size, by a point on each; the part, smaller than a
   // chain of them perhaps, is kept by a point on it.
   const markers = pieces.pieces.filter((p) => p.kind === 'marker')
   const blocks = markers.filter((p) => !p.mat)
   const mat = markers.length - blocks.length
-  const loose = pieces.pieces.filter((p) => p.kind !== 'part' && p.kind !== 'marker').length
+  const loose = pieces.pieces.filter((p) => p.kind !== 'part' && p.kind !== 'marker' && p.kind !== 'base').length
+  // Large pieces standing apart (K75: on 3aed2317 a piece 22 % of the part's size, on e529f51d the table 66 mm under
+  // a part on a stand the scan did not see, 61 %): neither against the part nor on a base. Isolation takes pieces
+  // under 15 % of the part's size; these are named for it to take whatever their size.
+  const away = pieces.pieces.filter((p) => p.kind === 'unknown')
   if (blocks.length) words.push(`${blocks.length} marker block${blocks.length === 1 ? '' : 's'} round the part`)
   if (mat) words.push(mat === 1 ? 'the marker mat round the part' : `the marker mat round the part, in ${mat} pieces`)
   // How near the blocks come to the base, mm: they stand on it, so the base is real even where the part stands off it
@@ -157,8 +166,9 @@ export function checkCloud(jobDir) {
   }
   if (loose) words.push(`${loose} piece${loose === 1 ? '' : 's'} apart from the part`)
   if (markers.length || loose) {
-    const at = pointsOf(c, pieces.labels, [0, ...markers.map((p) => p.k)])
-    steps.push({ op: 'isolate', params: { rate: 15, ...(markers.length ? { keep: [at.get(0)], remove: markers.slice(0, 50).map((p) => at.get(p.k)) } : {}) } })
+    const named = [...markers, ...away].slice(0, 50)
+    const at = pointsOf(c, pieces.labels, [0, ...named.map((p) => p.k)])
+    steps.push({ op: 'isolate', params: { rate: 15, ...(named.length ? { keep: [at.get(0)], remove: named.map((p) => at.get(p.k)) } : {}) } })
   }
   if (doubled > 0.002) {
     words.push(`${(doubled * 100).toFixed(1)} % of it seen twice, a little apart`)

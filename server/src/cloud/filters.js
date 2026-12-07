@@ -19,6 +19,9 @@ const median = (a) => {
 /** The strengths Simple offers, as how many standard deviations past the mean a point's distance may run. */
 export const STRAY_SIGMA = { light: 3, medium: 2.2, strong: 1.5 }
 
+/** A point past the limit is kept when its mean distance is within this many times its neighbours'. */
+const LOCAL = 1.3
+
 /**
  * The stray points: a byte a point, 1 for a stray. statistical: a point whose mean distance to its k nearest is more
  * than sigma standard deviations past the cloud's mean; radius: a point with fewer than minNeighbours within radius
@@ -27,7 +30,8 @@ export const STRAY_SIGMA = { light: 3, medium: 2.2, strong: 1.5 }
  *   its mean distance runs past the limit, and the scan's open foot, the rim of a bore not scanned through, the edge of
  *   every pass, went (the plate's foot: 1.5 % of the part). A point past the limit is kept when it lies on the plane
  *   of its neighbours and they on it, a flat patch, and its distance is under three times the mean: a floating speck
- *   is a ball of scatter, not a plane, and a lone point off a surface lies off its neighbours' plane.
+ *   is a ball of scatter, not a plane, and a lone point off a surface lies off its neighbours' plane. Kept too when its
+ *   neighbours are about as far apart as it is (LOCAL): a thinner patch, a crease.
  */
 export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeighbours = 0, edges = true } = {}) {
   const n = cloud.count
@@ -70,6 +74,22 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
       if (!mask[i] || !(md[i] <= 3 * mean)) continue
       const f = grid.knn(i, ke, ei, ed, 4)
       if (f < ke) continue
+      // Its neighbours as far apart as it is: a thinner patch of the surface, or an edge or crease, not a point off
+      // it (on 3aed2317, with the limit 1.3 times the mean, 1,482 points of the part went, spread over it).
+      // Half of them within the limit themselves: a ball of a few points floating, each as far from the rest, is not.
+      let nm = 0
+      let nc = 0
+      let within = 0
+      for (let a = 0; a < k; a++) if (Number.isFinite(md[ei[a]])) {
+        nm += md[ei[a]]
+        nc++
+        if (md[ei[a]] <= limit) within++
+      }
+      if (within >= k / 2 && md[i] <= LOCAL * (nm / nc)) {
+        mask[i] = 0
+        kept++
+        continue
+      }
       let cx = 0
       let cy = 0
       let cz = 0

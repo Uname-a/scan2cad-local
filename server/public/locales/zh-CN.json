@@ -1949,6 +1949,7 @@
   "Vertical distance, mm": "垂直距离, mm",
   "a base found": "找到底座",
   "a base the part stood on": "零件放置的底座",
+  "the table under the part, apart from it": "零件下方的桌面（与零件分开）",
   "a fixture": "夹具",
   "a hole left": "残留的孔",
   "a raw scan (passes not merged into one)": "原始扫描（各次扫描未融合）",

@@ -160,7 +160,8 @@ export function stepsFor(check, preset) {
   const p = preset ?? BUILT_IN[1]
   const found = new Map((check?.steps ?? []).map((s) => [s.op, s.params ?? {}]))
   const out = []
-  if (p.base && found.has('base')) out.push({ op: 'base', params: {} })
+  // A table apart from the part comes with its plane (analyse.js, K75); a base on its own is found again.
+  if (p.base && found.has('base')) out.push({ op: 'base', params: found.get('base') })
   if (p.isolate && found.has('isolate')) out.push({ op: 'isolate', params: found.get('isolate') })
   if (p.overlap && found.has('overlap')) out.push({ op: 'overlap', params: {} })
   if (p.markers && found.has('markers')) out.push({ op: 'markers', params: { ...found.get('markers'), offset: p.markerOffset, ...(p.fillDots === false ? { fill: false } : {}) } })

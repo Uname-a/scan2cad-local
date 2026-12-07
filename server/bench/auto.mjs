@@ -3,7 +3,7 @@
 // process, no app: each scan cleaned as an unattended cleanup is, with a
 // preset and nothing asked, then scored point by point (bench/autoclean.js).
 //
-//   node bench/auto.mjs [scenes] [revo] [--preset standard] [--label <name>] [name ...]
+//   node bench/auto.mjs [scenes] [revo] [whole] [--preset standard] [--label <name>] [name ...]
 //   node bench/auto.mjs --compare <results.json> <results.json> ...
 //
 // scenes: the made-up scenes, every point labelled (the part, the table, a
@@ -12,6 +12,8 @@
 // own mesh leaves out what its owner cleaned away (over 1 % of the cloud
 // past 1 mm from it): that mesh is the hand-cleaned copy. Projects whose mesh
 // was made of the whole cloud say nothing of what should go and are left out.
+// whole: those others, the item alone scored (the cloud within 1 mm of the
+// mesh kept): a step that takes what is not the item must take none of theirs.
 // Other makers' projects go beside them (K67) when they come, each with a
 // hand-cleaned copy.
 //
@@ -43,7 +45,7 @@ function args(argv) {
       break
     }
     if (a === '--preset' || a === '--label') o[a.slice(2)] = argv[++i]
-    else if (a === 'scenes' || a === 'revo') o.what.push(a)
+    else if (a === 'scenes' || a === 'revo' || a === 'whole') o.what.push(a)
     else o.names.push(a)
   }
   if (!o.what.length) o.what = ['scenes', 'revo']
@@ -51,7 +53,7 @@ function args(argv) {
 }
 
 const pct = (v) => (v == null ? '   –  ' : `${(100 * v).toFixed(2).padStart(6)}`)
-const mark = (r) => (r.kept == null || r.gone == null ? '' : r.kept >= PASS.kept && r.gone >= PASS.gone ? 'pass' : 'FAIL')
+const mark = (r) => (r.kept == null ? '' : r.kept >= PASS.kept && (r.gone == null || r.gone >= PASS.gone) ? 'pass' : 'FAIL')
 
 async function scenes(o, out) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-autoscenes-'))
@@ -77,19 +79,27 @@ async function revo(o, out) {
     console.log(`No ${REVO}: the Revo projects are kept out of the repository. Left out.`)
     return
   }
-  for (const id of REVO_CLEANED) {
+  // whole: every other project with a cloud and a mesh.
+  const ids = o.whole
+    ? fs.readdirSync(REVO).filter((d) => !REVO_CLEANED.some((id) => d.startsWith(id)) && ['pointclouds', 'meshs'].every((x) => fs.existsSync(path.join(REVO, d, x)))).map((d) => d.slice(0, 8))
+    : REVO_CLEANED
+  for (const id of ids) {
     if (o.names.length && !o.names.some((n) => id.startsWith(n))) continue
     const dir = fs.readdirSync(REVO).find((d) => d.startsWith(id))
     if (!dir) continue
     const pcs = fs.readdirSync(path.join(REVO, dir, 'pointclouds')).filter((f) => f.endsWith('.ply'))
     const ms = fs.readdirSync(path.join(REVO, dir, 'meshs')).filter((f) => f.endsWith('.ply'))
+    if (!pcs.length || !ms.length) continue
     const file = path.join(REVO, dir, 'pointclouds', pcs[0])
     const raw = await readPointCloud(file)
     const reference = await readPointCloud(path.join(REVO, dir, 'meshs', ms[0]))
     const r = await oneClick(file, { preset: o.preset })
     const spacing = raw.spacing ?? 0.3
     const kept = keptOf(raw, r.cleaned, Math.max(0.2, spacing))
-    const row = { kind: 'revo', name: id, points: raw.count, ...referenceScore(raw, kept, reference), ms: r.ms, said: r.log.filter((l) => /preset|Cleaned/.test(l)) }
+    const score = referenceScore(raw, kept, reference)
+    // The few points past 3 mm of a mesh made of the whole cloud are its own scatter: not scored.
+    if (o.whole) score.gone = null
+    const row = { kind: o.whole ? 'whole' : 'revo', name: id, points: raw.count, ...score, ms: r.ms, said: r.log.filter((l) => /preset|Cleaned/.test(l)) }
     out.push(row)
     console.log(`${pct(row.kept)} kept ${pct(row.gone)} gone  ${mark(row).padEnd(4)}  ${id}  (${row.item.toLocaleString('en')} item, ${row.away.toLocaleString('en')} away; ${(r.ms / 1000).toFixed(1)} s)`)
   }
@@ -112,6 +122,7 @@ else {
   console.log(`The one click, preset ${o.preset}: the item kept, what is not it gone (pass: ${100 * PASS.kept} %, ${100 * PASS.gone} %)`)
   if (o.what.includes('scenes')) await scenes(o, rows)
   if (o.what.includes('revo')) await revo(o, rows)
+  if (o.what.includes('whole')) await revo({ ...o, whole: true }, rows)
   fs.mkdirSync(RESULTS, { recursive: true })
   const when = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const file = path.join(RESULTS, `auto-${when}${o.label ? `-${o.label}` : ''}.json`)

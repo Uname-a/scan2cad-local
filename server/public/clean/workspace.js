@@ -1583,6 +1583,7 @@ function checkWords(c) {
 function checkWord(w) {
   let m
   if (w === 'a base the part stood on') return t('a base the part stood on')
+  if (w === 'the table under the part, apart from it') return t('the table under the part, apart from it')
   if ((m = w.match(/^(\d+) marker blocks? round the part$/))) return tn(Number(m[1]), '{n} marker block round the part', '{n} marker blocks round the part')
   if (w === 'the marker mat round the part') return t('the marker mat round the part')
   if ((m = w.match(/^the marker mat round the part, in (\d+) pieces$/))) return t('the marker mat round the part, in {n} pieces', { n: m[1] })

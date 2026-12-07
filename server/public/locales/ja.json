@@ -1949,6 +1949,7 @@
   "Vertical distance, mm": "垂直距離, mm",
   "a base found": "台を検出",
   "a base the part stood on": "部品を置いていた台",
+  "the table under the part, apart from it": "部品の下の台（部品から離れている）",
   "a fixture": "治具",
   "a hole left": "残った穴",
   "a raw scan (passes not merged into one)": "生のスキャン（パスが統合されていない）",

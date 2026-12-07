@@ -122,7 +122,7 @@ what the review of 2 December found.
 | K72 Even triangles | to do, P2 |  |
 | K73 Area, volume and the box | to do, P2 |  |
 | K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
-| K75 Auto that checks itself and tries again | to do, P1 |  |
+| K75 Auto that checks itself and tries again | in progress: a table apart, large pieces apart, strays on creases (6 December); bench 8 of 11 | checking itself and trying again to come |
 | K76 Pieces of one part, with no question | to do, P1 |  |
 | K77 A watched folder | to do, P2 |  |
 | K78 From the frames, in the one click | to do, P1 |  |
@@ -1022,6 +1022,11 @@ is built yet.
   the better result kept. What it was still unsure of is said on the
   result, in words and on the part. The measure: every scan auto got wrong
   on the bench is one it said it was unsure of.
+  *First part, 6 December* (docs/cleanup-measurements.md#k75): a table
+  apart from the part where no base was found is no longer taken for the
+  part; large pieces standing apart go whatever their size; the stray
+  step keeps creases and thinner patches. The bench went from 4 to 8 of
+  11; on the 36 other Revo projects nothing of a part went.
 - **K76 · Pieces of one part, with no question · Both · S · P1.** Scans
   that belong together are found by themselves (one project, shared
   markers, shapes that fit) and aligned and merged inside the one click;

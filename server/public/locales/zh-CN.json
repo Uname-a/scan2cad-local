@@ -2623,6 +2623,7 @@
   "Texture from the scans' pictures": "用扫描的图片作纹理",
   "The texture made lighter (up to 100) or darker (down to −100)": "纹理调亮（最高 100）或调暗（最低 −100）",
   "The texture's contrast: up to 100 for more, down to −100 for flat grey": "纹理的对比度：最高 100 更强，最低 −100 为平灰",
-  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "扫描带纹理时：在写出的 OBJ、PLY、GLB、GLTF 和 FBX 上加它的图片；三角形是扫描原有的就保留，不是的就重新贴上",
-  "textured: {kept} triangles as scanned, {baked} laid on again": "纹理：{kept} 个三角形保持扫描原样，{baked} 个重新贴上"
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project's colour pictures": "扫描带纹理时：在写出的 OBJ、PLY、GLB、GLTF 和 FBX 上加它的图片；三角形是扫描原有的就保留，不是的就重新贴上。来自彩色扫描项目的扫描，用该项目的彩色图片生成纹理",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "纹理：{kept} 个三角形保持扫描原样，{baked} 个重新贴上",
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "来自 {n} 张彩色图片的纹理：{seen} 个三角形上色，{unseen} 个没有出现在任何图片中"
 }

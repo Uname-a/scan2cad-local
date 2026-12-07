@@ -333,6 +333,37 @@ function triangleGrid(P, T) {
 }
 
 /**
+ * n triangles each given a square of a picture (CLEANUP.md K63), under `top` rows kept for another, at least `width`
+ * wide: { s (the square's side, 3 to 32 pixels), cols, W, H, corner(q, c) → [x, y] (pixels from the picture's top
+ * left: the square's (1, 1), (s − 1, 1), (1, s − 1) for corners 0, 1, 2) }, at most maxBaked pixels in the squares.
+ * A pixel (i, j) of square q, at weights l0 l1 l2 on its triangle's corners: weightsAt(i, j) (clamped onto the
+ * triangle at the square's margins, which a picture shown smoothed reads).
+ */
+export function squareLayout(n, { maxBaked = MAX_BAKED, top = 0, width = 0 } = {}) {
+  const s = n ? Math.max(3, Math.min(32, Math.floor(Math.sqrt(maxBaked / n)))) : 0
+  const cols = n ? Math.min(Math.ceil(Math.sqrt(n)), Math.floor(16384 / s)) : 0
+  const rows = n ? Math.ceil(n / cols) : 0
+  const W = Math.max(width, cols * s, 1)
+  const H = Math.max(top + rows * s, 1)
+  if (H > 16384) throw new Error(`Too many triangles to lay the texture on (${n.toLocaleString('en')}): fewer triangles, or the mesh as scanned.`)
+  const corner = (q, c) => [(q % cols) * s + (c === 1 ? s - 1 : 1), top + Math.floor(q / cols) * s + (c === 2 ? s - 1 : 1)]
+  const weightsAt = (i, j, out) => {
+    let l1 = Math.max(0, (i + 0.5 - 1) / (s - 2))
+    let l2 = Math.max(0, (j + 0.5 - 1) / (s - 2))
+    if (l1 + l2 > 1) {
+      const k = l1 + l2
+      l1 /= k
+      l2 /= k
+    }
+    out[0] = 1 - l1 - l2
+    out[1] = l1
+    out[2] = l2
+    return out
+  }
+  return { s, cols, W, H, corner, weightsAt }
+}
+
+/**
  * The texture for a mesh (an STL in mm, as the cleanup writes it) from its scans' (textureSource): { uv (Float32Array,
  * u v of each of the STL's triangles' corners in the picture, v up from the bottom), picture ({ width, height, data
  * RGB }), kept (triangles with their own UVs), baked (laid on again) }. maxBaked: the most pixels the squares laid on
@@ -383,13 +414,9 @@ export function textureFor(stlFile, source, { maxBaked = MAX_BAKED, brightness =
   const kept = faces - baked.length
   // The picture: the scans' at the top where a triangle keeps its UVs, the squares laid on again under them.
   const src = source.atlas
-  const s = baked.length ? Math.max(3, Math.min(32, Math.floor(Math.sqrt(maxBaked / baked.length)))) : 0
-  const cols = baked.length ? Math.min(Math.ceil(Math.sqrt(baked.length)), Math.floor(16384 / s)) : 0
-  const rows = baked.length ? Math.ceil(baked.length / cols) : 0
   const topH = kept ? src.height : 0
-  const W = Math.max(kept ? src.width : 0, cols * s, 1)
-  const H = Math.max(topH + rows * s, 1)
-  if (H > 16384) throw new Error(`Too many triangles to lay the texture on (${baked.length.toLocaleString('en')}): fewer triangles, or the mesh as scanned.`)
+  const layout = squareLayout(baked.length, { maxBaked, top: topH, width: kept ? src.width : 0 })
+  const { s, cols, W, H } = layout
   const data = new Uint8Array(3 * W * H).fill(128)
   if (kept) {
     for (let y = 0; y < src.height; y++) data.set(src.data.subarray(3 * y * src.width, 3 * (y + 1) * src.width), 3 * y * W)
@@ -405,6 +432,7 @@ export function textureFor(stlFile, source, { maxBaked = MAX_BAKED, brightness =
   if (baked.length) {
     const grid = triangleGrid(SP, ST)
     const wts = new Float64Array(3)
+    const lw = new Float64Array(3)
     const best = new Float64Array(3)
     const rgb = new Uint8Array(3)
     for (let q = 0; q < baked.length; q++) {
@@ -412,11 +440,10 @@ export function textureFor(stlFile, source, { maxBaked = MAX_BAKED, brightness =
       const x0 = (q % cols) * s
       const y0 = topH + Math.floor(q / cols) * s
       const c0 = corners.subarray(9 * f, 9 * f + 9)
-      // Its square's corners: (1, 1), (s − 1, 1), (1, s − 1) from the square's top left.
-      const pts = [[x0 + 1, y0 + 1], [x0 + s - 1, y0 + 1], [x0 + 1, y0 + s - 1]]
       for (let c = 0; c < 3; c++) {
-        uv[6 * f + 2 * c] = pts[c][0] / W
-        uv[6 * f + 2 * c + 1] = 1 - pts[c][1] / H
+        const [x, y] = layout.corner(q, c)
+        uv[6 * f + 2 * c] = x / W
+        uv[6 * f + 2 * c + 1] = 1 - y / H
       }
       // The scans' triangles near it: in the cells its box meets, grown till some are found.
       const lo = [0, 1, 2].map((a) => Math.min(c0[a], c0[3 + a], c0[6 + a]))
@@ -439,16 +466,7 @@ export function textureFor(stlFile, source, { maxBaked = MAX_BAKED, brightness =
       for (let j = 0; j < s; j++)
         for (let i = 0; i < s; i++) {
           // The pixel's centre on the triangle (clamped to it at the square's margins).
-          let l1 = (i + 0.5 - 1) / (s - 2)
-          let l2 = (j + 0.5 - 1) / (s - 2)
-          l1 = Math.max(0, l1)
-          l2 = Math.max(0, l2)
-          if (l1 + l2 > 1) {
-            const k = l1 + l2
-            l1 /= k
-            l2 /= k
-          }
-          const l0 = 1 - l1 - l2
+          const [l0, l1, l2] = layout.weightsAt(i, j, lw)
           const px = l0 * c0[0] + l1 * c0[3] + l2 * c0[6]
           const py = l0 * c0[1] + l1 * c0[4] + l2 * c0[7]
           const pz = l0 * c0[2] + l1 * c0[5] + l2 * c0[8]

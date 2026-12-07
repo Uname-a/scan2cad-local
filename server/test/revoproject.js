@@ -128,13 +128,22 @@ export function globalBlob(list) {
  * ([{ pose, blob, markers? }], markers [{ position, normal, quality, radius }] in its camera) in a table of `kind`.
  * Options let a test break it.
  */
-export function makeProject({ kind = 'depth', frames, version = 2, header = 'RPAlgo_file_sys\0', markers = true, globals = null, lineType = 16 } = {}) {
+export function makeProject({ kind = 'depth', frames, version = 2, header = 'RPAlgo_file_sys\0', markers = true, globals = null, lineType = 16, colour = null } = {}) {
   const dir = tempDir('s2c-frames-')
   fs.mkdirSync(path.join(dir, 'param'))
   fs.mkdirSync(path.join(dir, 'cache'))
   const pl = Buffer.alloc(40)
   ;[0, CAM.fx, 0, CAM.cx, 0, CAM.fy, CAM.cy, 0, 0, 1].forEach((v, i) => pl.writeFloatLE(v, 4 * i))
   fs.writeFileSync(path.join(dir, 'param', 'Pl.bin'), pl)
+  // Scanned in colour: the colour camera (param/Prgb.bin, param/LC_RT.bin) and a picture blob for each frame that has one.
+  if (colour) {
+    const k = Buffer.alloc(40)
+    ;[0, colour.fx, 0, colour.cx, 0, colour.fy, colour.cy, 0, 0, 1].forEach((v, i) => k.writeFloatLE(v, 4 * i))
+    fs.writeFileSync(path.join(dir, 'param', 'Prgb.bin'), k)
+    const rt = Buffer.alloc(48)
+    ;[...colour.R, ...colour.t].forEach((v, i) => rt.writeFloatLE(v, 4 * i))
+    fs.writeFileSync(path.join(dir, 'param', 'LC_RT.bin'), rt)
+  }
   fs.writeFileSync(path.join(dir, '20261203120000.revox'), JSON.stringify({ version: '6.1', is_global_marker_based_scan: false, scan: { scan_mode: 1, used_line_type: lineType, depth_width: 1600, depth_height: 1200 }, param_template: { postProcessParam: { pointPitch: 0.14 } } }))
   const file = path.join(dir, 'cache', 'frames.dataset')
   const db = new DatabaseSync(file)
@@ -151,6 +160,12 @@ export function makeProject({ kind = 'depth', frames, version = 2, header = 'RPA
     else if (markers) db.prepare('INSERT INTO Frame_Attr_marker VALUES (?, 1, ?)').run(id, markerBlob([{ position: [10, 20, 300], normal: [0, 0, -1], quality: 0.7, radius: 3 }]))
   })
   if (globals) db.prepare('INSERT INTO table_global_markers VALUES (1, 2, ?, ?)').run(globals.length, globalBlob(globals))
+  if (colour) {
+    db.exec('CREATE TABLE Frame_Attr_rgb (id INTEGER PRIMARY KEY, version INT, data BLOB)')
+    frames.forEach((f, id) => {
+      if (f.picture) db.prepare('INSERT INTO Frame_Attr_rgb VALUES (?, 1, ?)').run(id, f.picture)
+    })
+  }
   db.close()
   const fd = fs.openSync(file, 'r+')
   fs.writeSync(fd, Buffer.from(header, 'latin1'), 0, 16, 0)

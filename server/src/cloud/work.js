@@ -21,6 +21,7 @@ import { keptTriangles } from './kept.js'
 import { despikeStl } from './spikes.js'
 import { remeshStl } from './remesh.js'
 import { textureOfJob } from './texture.js'
+import { framesTextureOfJob } from '../capture/frametexture.js'
 import { selfCheck } from './selfcheck.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
@@ -35,9 +36,10 @@ const TASKS = {
   kept: ({ jobDir }) => ({ result: keptTriangles(jobDir) }),
   despike: ({ from, to }) => ({ result: despikeStl(from, to) }),
   remesh: ({ from, to, size }) => ({ result: remeshStl(from, to, { size }) }),
-  // The scans' texture onto the mesh written (CLEANUP.md K63): its UVs and its picture, or null where none has one.
-  texture: ({ jobDir, stl, brightness, contrast }, log) => {
-    const r = textureOfJob(jobDir, stl, { brightness, contrast, log })
+  // The scans' texture onto the mesh written (CLEANUP.md K63): its UVs and its picture, or null where none has one;
+  // else one made from the colour pictures of the project the scan was taken from.
+  texture: async ({ jobDir, stl, brightness, contrast }, log) => {
+    const r = textureOfJob(jobDir, stl, { brightness, contrast, log }) ?? (await framesTextureOfJob(jobDir, stl, { brightness, contrast, log }))
     return { result: r, transfer: r ? [r.uv.buffer, r.png.buffer] : [] }
   },
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
@@ -116,10 +118,9 @@ export function apart(task, args, { log = () => {}, signal } = {}) {
 }
 
 if (!isMainThread && workerData?.cleanTask) {
-  try {
-    const { result, transfer } = TASKS[workerData.cleanTask](workerData.args, (line) => parentPort.postMessage({ log: line }))
-    parentPort.postMessage({ result }, [...new Set(transfer ?? [])])
-  } catch (err) {
-    parentPort.postMessage({ error: err.message, code: err.code })
-  }
+  // A task answers at once, or (reading a project's frames, K63) when its promise settles.
+  Promise.resolve()
+    .then(() => TASKS[workerData.cleanTask](workerData.args, (line) => parentPort.postMessage({ log: line })))
+    .then(({ result, transfer }) => parentPort.postMessage({ result }, [...new Set(transfer ?? [])]))
+    .catch((err) => parentPort.postMessage({ error: err.message, code: err.code }))
 }

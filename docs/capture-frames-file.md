@@ -118,7 +118,16 @@ original only read.
   12.1 from the picture. `decodeDepth` gives them red, green, blue since.
 - So a texture can be made from the pictures without the scanner: each
   frame's pose places its picture's camera in the world, and a triangle of
-  the mesh takes the colour of the frames that see it best. Not built yet.
+  the mesh takes the colour of the frames that see it best. Built the same
+  day (CLEANUP.md K63).
+- **A picture fits a later frame's pose.** Placed by the pose of the
+  first frame it is kept with, the markers' white dots in it lie 10 to
+  14 px from where the markers fall; by the next frame's, 2 to 4 (frames
+  3, 15 and others). The colour camera takes its picture a frame or two
+  after the depth it is stored with. The colours Revo Scan stores for each
+  point are taken by the frame's own pose, so its dots come out as dark
+  crescents. The texture made here places each picture by the pose, of
+  its frame and the next three, that puts its dots nearest their markers.
 
 ## The calibration files, read further (3 December 2026)
 

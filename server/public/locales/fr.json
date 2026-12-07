@@ -2707,6 +2707,7 @@
   "Texture from the scans' pictures": "Texture tirée des images des scans",
   "The texture made lighter (up to 100) or darker (down to −100)": "La texture plus claire (jusqu’à 100) ou plus sombre (jusqu’à −100)",
   "The texture's contrast: up to 100 for more, down to −100 for flat grey": "Le contraste de la texture : jusqu’à 100 pour plus, jusqu’à −100 pour un gris uni",
-  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "Là où un scan est arrivé texturé : son image sur l’OBJ, le PLY, le GLB, le GLTF et le FBX écrits, gardée là où un triangle est celui du scan, reposée ailleurs",
-  "textured: {kept} triangles as scanned, {baked} laid on again": "texturé : {kept} triangles tels que scannés, {baked} reposés"
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project's colour pictures": "Là où un scan est arrivé texturé : son image sur l’OBJ, le PLY, le GLB, le GLTF et le FBX écrits, gardée là où un triangle est celui du scan, reposée ailleurs. Un scan pris d’un projet scanné en couleur en reçoit une faite des images en couleur de ce projet",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "texturé : {kept} triangles tels que scannés, {baked} reposés",
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "texturé d’après {n} images en couleur : {seen} triangles colorés, {unseen} vus dans aucune"
 }

@@ -110,7 +110,7 @@ what the review of 2 December found.
 | K60 A grid only near the surface | built | Quick at 1.5 spacings: the cap 99.0 % within ±0.1 mm (96.2) |
 | K61 Every format in | built 7 December: GLTF, GLB, FBX, a textured OBJ and PLY's colour, text and CSV of any kind, P3 and text marker lists | Blender's OBJ, GLB, glTF and FBX read with colour and normals; P3 and Creality's layouts are guesses, waiting for your samples |
 | K62 Every format out | built 7 December: GLTF, FBX, LAS, the markers as P3 and MKF | FBX, glTF and GLB opened in Blender at the right size, upright, coloured; the P3 a guess |
-| K63 Texture | built 7 December: a textured scan's picture on the mesh written (OBJ, PLY, glTF, GLB, FBX), kept where a triangle is the scan's own, laid on again where not; brightness and contrast. From the colour pictures still to do | Blender's textured cube, every format read back the same colours, glTF and FBX with the picture inside; made up, 180,000 triangles laid on again in 27 s |
+| K63 Texture | built 7 December: a textured scan's picture on the mesh written (OBJ, PLY, glTF, GLB, FBX), kept where a triangle is the scan's own, laid on again where not; brightness and contrast; and one made from a Revo Scan project's colour pictures, each placed by its markers' dots | Blender's textured cube, every format read back the same colours, glTF and FBX with the picture inside; made up, 180,000 triangles laid on again in 27 s; a 30-frame Revo project, 9 of 10 pictures placed 2.2 to 5.3 px from their markers |
 | K64 The item selected whole | built; its wrong cuts fixed 7 December | Revo: the part whole on 38 of 46; a table strip or flare cut on 4; no face of the part cut |
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
 | K66 The cutting plane from three markers | built 7 December: through three markers clicked or ticked in a list, a step changed afterwards; the plane read from a P3 file waits for K61 | Revo's tx22, 123 markers from its file in 0.6 s: through markers 1, 2, 4, 92,867 points cut; changed to 1, 2, 3 and flipped; undone. 2, 4, 6 refused, the third 2.5 mm off their line |
@@ -965,7 +965,7 @@ is built yet.
   keeps its picture through the steps that move no triangle, and has it
   laid on again after those that do; a texture made here from the colour
   pictures a project keeps (Revo Scan's projects scanned in colour hold
-  them, not yet read); brightness and contrast. Point colour stays as it
+  them); brightness and contrast. Point colour stays as it
   is (K2, K53).
   **Built (7 December): the first and third parts.** The cleanup still
   works on points; the texture is put back when the mesh is written
@@ -998,14 +998,44 @@ is built yet.
   scan's triangles near each were pruned to those that can be nearest).
   Not yet: no textured scan from a scanner has been through it (none in
   `testdata`, and Revo Scan's textured export is among the files asked
-  for); the view shows the mesh in its flat colour, not textured; a texture
-  from the colour pictures a project keeps (the second part). For that
-  part, looked at on 7 December (`docs/capture-frames-file.md`, "The
+  for); the view shows the mesh in its flat colour, not textured. For the
+  second part, looked at on 7 December (`docs/capture-frames-file.md`, "The
   colour pictures"): each frame keeps a 1600 × 1200 JPEG, and how it falls
   on the frame's points is known from the project's own camera files,
   checked against the colours the frames store (5.6 to 7.4 of 255 apart);
   those stored colours were blue, green, red, read the other way till
   then.
+  **Built (7 December): the second part.** A scan taken from a Revo Scan
+  project (as it is, or fused again here) records beside its job where it
+  came from (`capture-source.json`: the project's folder, the scan, the
+  frames file's size and time, the frames the fusion left out or placed
+  again). When the mesh is written and no scan came textured, that
+  project's frames are read again, if it stands as it was
+  (`server/src/capture/frametexture.js`, in the worker). The colour camera
+  is slower than the depth: a picture repeats over two or three frames
+  and was taken a frame or two after the first it is kept with. By its
+  own frame's pose the markers' white dots lie 10 to 14 px from where the
+  markers fall in it; by the next frame's, 2 to 4. So each picture is
+  tried with its frame's pose and the next three and placed by the one
+  that puts its dots nearest their markers (the next frame's where no
+  marker is in view); a picture none places within 6 px is left out. Each
+  triangle then takes its colours from the picture that sees it most
+  squarely, where that frame's depth shows it is not hidden; one no
+  picture sees stays grey. Its square in the picture is filled as the
+  baked ones are, each pixel from the picture. On the 30-frame project, a
+  surface of 77,108 triangles made from four frames' depth: 9 of the 10
+  pictures placed (dots 2.2 to 5.3 px from their markers), 71,702
+  triangles coloured and 5,406 left grey, in 7.8 s through the worker. The
+  dots come out whole, where the colours Revo Scan stores for each point
+  show them as dark crescents (taken from the picture by the frame's own
+  pose). The mesh's line says "textured from 9 colour pictures". Tried
+  in `test/frametexture.test.js` on a made-up project: a picture placed by
+  the frame whose pose puts its dots on its markers, one none places left
+  out; a mesh moved by the cleanup coloured within 3 of 255 of the picture
+  as the frame after places it, a triangle behind the plane left grey; a
+  project changed since the take gives none. Not yet: the larger colour
+  project (190 MB) and a real cleanup's mesh through the page; Revo Scan
+  5's projects and other makers' pictures.
 
 *Every tool, by hand.*
 

@@ -2707,6 +2707,7 @@
   "Texture from the scans' pictures": "Textura de las imágenes de los escaneos",
   "The texture made lighter (up to 100) or darker (down to −100)": "La textura más clara (hasta 100) o más oscura (hasta −100)",
   "The texture's contrast: up to 100 for more, down to −100 for flat grey": "El contraste de la textura: hasta 100 para más, hasta −100 para un gris plano",
-  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "Donde un escaneo vino con textura: su imagen en el OBJ, PLY, GLB, GLTF y FBX escritos, conservada donde un triángulo es el del escaneo, aplicada de nuevo donde no",
-  "textured: {kept} triangles as scanned, {baked} laid on again": "con textura: {kept} triángulos como se escanearon, {baked} aplicados de nuevo"
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project's colour pictures": "Donde un escaneo vino con textura: su imagen en el OBJ, PLY, GLB, GLTF y FBX escritos, conservada donde un triángulo es el del escaneo, aplicada de nuevo donde no. Un escaneo tomado de un proyecto escaneado en color recibe una hecha con las imágenes en color de ese proyecto",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "con textura: {kept} triángulos como se escanearon, {baked} aplicados de nuevo",
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "con textura de {n} imágenes en color: {seen} triángulos coloreados, {unseen} sin ver en ninguna"
 }

@@ -2623,6 +2623,7 @@
   "Texture from the scans' pictures": "스캔 이미지로 만든 텍스처",
   "The texture made lighter (up to 100) or darker (down to −100)": "텍스처를 더 밝게(최대 100) 또는 더 어둡게(최소 −100)",
   "The texture's contrast: up to 100 for more, down to −100 for flat grey": "텍스처의 대비: 100까지 높이고, −100까지 낮추면 평평한 회색",
-  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "스캔이 텍스처와 함께 들어온 경우: 저장하는 OBJ, PLY, GLB, GLTF, FBX에 그 이미지를 입힙니다. 삼각형이 스캔의 것이면 그대로, 아니면 다시 입힙니다",
-  "textured: {kept} triangles as scanned, {baked} laid on again": "텍스처: 삼각형 {kept}개는 스캔 그대로, {baked}개는 다시 입힘"
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project's colour pictures": "스캔이 텍스처와 함께 들어온 경우: 저장하는 OBJ, PLY, GLB, GLTF, FBX에 그 이미지를 입힙니다. 삼각형이 스캔의 것이면 그대로, 아니면 다시 입힙니다. 컬러로 스캔한 프로젝트에서 가져온 스캔은 그 프로젝트의 컬러 이미지로 텍스처를 만듭니다",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "텍스처: 삼각형 {kept}개는 스캔 그대로, {baked}개는 다시 입힘",
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "컬러 이미지 {n}장으로 텍스처: 삼각형 {seen}개 채색, {unseen}개는 어느 이미지에도 없음"
 }

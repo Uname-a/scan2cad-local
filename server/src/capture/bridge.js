@@ -110,6 +110,7 @@ import { readPointCloud, thin } from '../pointcloud.js'
 import { findProgram, isRunning, openProgram } from './program.js'
 import { ProjectWatch } from './watch.js'
 import { presetNamed } from '../cloud/cleanpresets.js'
+import { framesStamp, writeCaptureSource } from './frametexture.js'
 
 /** A marker's grade in a layout view's dots (Y66): its place in this list; 3 for one too seldom in view to say. */
 const GRADES = ['good', 'fair', 'poor', null]
@@ -369,6 +370,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     const cal = forScanner(brand, project.scanner, body)
     const job = makeJob({ ...body, name, calibration: cal.calibration, cleanPreset: cal.cleanPreset }, { source: 'scanner', capture: captureOf(brand, project, scan, cal), cleanFirst: cleanFirst === true })
     await copyIn(brand, job, [[scan.file, path.basename(scan.file)], ...brand.companions(project, scan, job.purpose)], 'the scan')
+    recordSource(brand, project, job, path.basename(scan.file))
     log(`${brand.software}: ${name} taken into job ${job.id}${job.purpose ? ` (${job.purpose})` : ''}`)
     return body.start === false ? job : jobs.start(job.id)
   }
@@ -687,6 +689,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
         }
       }
       fs.writeFileSync(jobs.inputPath(job.id, `${stem}.ply`), fusedPly(cloud))
+      recordSource(brand, project, job, `${stem}.ply`, mending)
       for (const w of info.warnings) log(`${brand.software}: ${w}`)
       log(`${brand.software}: ${info.frames} frames, ${info.points.toLocaleString('en')} points, fused into ${cloud.count.toLocaleString('en')} at ${mm} mm in ${(info.ms / 1000).toFixed(1)} s`)
       // The marker list goes with it under the fused file's name, as with the scan's own (companions).
@@ -713,6 +716,19 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     const link = links.get(brand.id)
     const r = link?.at(scan.mtime)
     return r ? { scanner: r.scanner, calibrated: link.state().calibration?.scanner ?? null } : null
+  }
+
+  /**
+   * The project a scan was taken from, recorded in its job's folder where the project kept its frames (CLEANUP.md K63):
+   * a texture is made from its colour pictures when the mesh is written, the frames placed as they were fused.
+   */
+  function recordSource(brand, project, job, file, mending = null) {
+    if (!brand.openFrames || !project.framesBytes) return
+    try {
+      writeCaptureSource(jobs.dirOf(job.id), { brand: brand.id, dir: project.dir, project: project.name, file, stamp: framesStamp(project.dir), skip: [...(mending?.skip ?? [])], poses: [...(mending?.poses ?? [])] })
+    } catch (err) {
+      log(`${brand.software}: where ${file} came from not recorded (${err.message}): no texture from its colour pictures`)
+    }
   }
 
   /** What a job keeps of the scan it was taken from (capture.js keptCapture does the checking). */

@@ -2660,7 +2660,7 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
 | Selecting by rectangle, polygon, lasso, brush, a line, a piece or the item whole by a click (K64, K65), connected, grow, shrink, invert, delete, keep only, the cutting plane by hand, through three markers or from a P3 file (K66); the selection tools in Simple (K65) | The item's click: 3 of 46 Revo scans too tangled to judge (K64) |
 | Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part (K7, K8, answered by K64) |
 | Alignment by shape, by three or more pairs, by markers found or picked by hand (K69); nudging and typed moves; a flat made the base; plane, line, point; all scans together; merge; a thin sheet, a near-round cup and a long box placed right or refused (K70) | A thin part's offered fit often far off; the cup offered more often than placed (K70) |
-| Meshing open, half-closed or closed, from quick to fine, at most a number of triangles, spikes removed, even triangles; holes told apart and filled flat, curved, tangent, by bridge; smooth, brush, simplify, repair, cut and close, mirror, scale; a textured scan's texture on the mesh written (K63) | **texture from the colour pictures** (K63) |
+| Meshing open, half-closed or closed, from quick to fine, at most a number of triangles, spikes removed, even triangles; holes told apart and filled flat, curved, tangent, by bridge; smooth, brush, simplify, repair, cut and close, mirror, scale; a textured scan's texture on the mesh written, or one made from a Revo Scan project's colour pictures (K63) | **The texture in the view**: the mesh is shown in its flat colour (K63) |
 | One click in Simple, presets, many at once, the AI that finds the part | **Auto measured on other makers' scans, checking itself and trying again** (K74, K75); frames mended and fused inside the one click (K78) |
 
 **The steps.** Each ends in something measured, as before.
@@ -2811,7 +2811,7 @@ scan. "Have" names the item that built it.
 | Even triangles ("Mesh Optimization") | no | no | yes | Have (K72) |
 | Repair ("Mesh Doctor") | Revo Scan 6 | no | no | Have (K20) |
 | Cut and close, mirror, flip, scale | no | no | yes | Have (K21) |
-| Texture from the colour pictures | yes | yes | yes | K63: a textured scan's own picture is carried onto the mesh (7 December); one made from the pictures, still to do |
+| Texture from the colour pictures | yes | yes | yes | Have (K63, 7 December): a textured scan's own picture carried onto the mesh, or one made from a Revo Scan 6 project's colour pictures, each placed by its markers' dots |
 | Texture's brightness and contrast, its layout | no | no | yes | Have (K63): brightness and contrast; the layout the scan's, or a square a triangle where laid on again |
 | AI: retexture, head, body | no | yes | no | Out: not for parts |
 | Distance, angle | Revo Scan 6 | yes | distance | Have |

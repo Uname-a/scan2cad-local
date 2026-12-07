@@ -805,9 +805,13 @@ test("a scan fused again from its project's saved frames, at the distance asked,
 
   const job = await bridge.take('revopoint', { purpose: 'clean', project: '20261203140000', rel: 'pointclouds/f.ply', fuse: { spacing: 0.5 } })
   assert.deepEqual([job.name, job.status, job.fuse, job.capture.fused, job.capture.spacing, job.capture.kind], ['20261203120000 · fused at 0.5 mm', 'queued', undefined, true, 0.5, 'cloud'])
-  assert.deepEqual(fs.readdirSync(path.join(jobsDir, job.id)), ['input'], 'the copy of the frames gone')
+  assert.deepEqual(fs.readdirSync(path.join(jobsDir, job.id)), ['capture-source.json', 'input'], 'the copy of the frames gone')
   const input = fs.readdirSync(path.join(jobsDir, job.id, 'input'))
   assert.deepEqual(input, ['f again (0.5mm).ply'])
+  // Where it came from, for a texture from the project's colour pictures (K63).
+  const source = JSON.parse(fs.readFileSync(path.join(jobsDir, job.id, 'capture-source.json'), 'utf8'))
+  assert.deepEqual([source.brand, source.project, source.file, source.skip, source.poses], ['revopoint', '20261203120000', 'f again (0.5mm).ply', [], []])
+  assert.match(source.stamp, /^\d+\/\d+$/)
   const cloud = readPointCloud(path.join(jobsDir, job.id, 'input', input[0]))
   assert.ok(cloud.count > 50)
   assert.ok(cloud.frames && cloud.scatter && cloud.angle, 'how sure each point is')

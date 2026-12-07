@@ -394,8 +394,9 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
         const picture = `${base}_clean_mesh_texture.png`
         fs.writeFileSync(path.join(out, picture), got.png)
         files.push(picture)
-        texture = { uv: got.uv, png: got.png, picture, kept: got.kept, baked: got.baked, width: got.width, height: got.height }
-        log(`The texture: ${got.kept.toLocaleString('en')} triangles keep the scan's own, ${got.baked.toLocaleString('en')} laid on again; a picture ${got.width} × ${got.height} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
+        texture = { uv: got.uv, png: got.png, picture, kept: got.kept, baked: got.baked, width: got.width, height: got.height, ...(got.from === 'frames' ? { from: 'frames', frames: got.frames, seen: got.seen, unseen: got.unseen } : {}) }
+        if (got.from === 'frames') log(`The texture from ${got.frames} colour pictures of the scan's project: ${got.seen.toLocaleString('en')} triangles coloured, ${got.unseen.toLocaleString('en')} seen in none left grey; a picture ${got.width} × ${got.height} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
+        else log(`The texture: ${got.kept.toLocaleString('en')} triangles keep the scan's own, ${got.baked.toLocaleString('en')} laid on again; a picture ${got.width} × ${got.height} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
       }
     } catch (err) {
       if (err.code === 'cancelled' || signal?.aborted) throw err
@@ -444,7 +445,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       how: raw.how,
       drawnAcross: raw.drawnAcross ?? null,
       madeUp: { area: Math.round(madeUp.area), share: +madeUp.share.toFixed(4), reach: +madeUp.reach.toFixed(3) },
-      texture: texture ? { kept: texture.kept, baked: texture.baked, width: texture.width, height: texture.height, picture: texture.picture } : null,
+      texture: texture ? { kept: texture.kept, baked: texture.baked, width: texture.width, height: texture.height, picture: texture.picture, ...(texture.from ? { from: texture.from, frames: texture.frames, seen: texture.seen, unseen: texture.unseen } : {}) } : null,
       at: new Date().toISOString(),
     },
   }

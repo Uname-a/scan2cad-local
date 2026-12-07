@@ -133,6 +133,38 @@ export function readCamera(projectDir) {
   return cam
 }
 
+/**
+ * The colour camera, from a project's param/Prgb.bin and param/LC_RT.bin (CLEANUP.md K63): { fx, fy, cx, cy, width,
+ * height, R (3 × 3, row by row), t (mm) }: a point p of the left rectified camera (a depth frame's) is at R · p + t in
+ * it. Prgb.bin is laid out as Pl.bin; LC_RT.bin twelve float32, the rotation row by row, then the offset. Checked on
+ * 7 December against the colours the frames store (docs/capture-frames-file.md): the lens numbers (Distort.bin) are
+ * not used, the picture being straight already. Null where the project has no colour camera.
+ */
+export function readColourCamera(projectDir) {
+  let k
+  let rt
+  try {
+    k = fs.readFileSync(path.join(projectDir, 'param', 'Prgb.bin'))
+    rt = fs.readFileSync(path.join(projectDir, 'param', 'LC_RT.bin'))
+  } catch {
+    return null
+  }
+  if (k.length !== 40 || rt.length !== 48) return null
+  const f = (b, i) => b.readFloatLE(4 * i)
+  const cam = { fx: f(k, 1), cx: f(k, 3), fy: f(k, 5), cy: f(k, 6), width: FULL_WIDTH, height: 1200, R: Array.from({ length: 9 }, (_, i) => f(rt, i)), t: [f(rt, 9), f(rt, 10), f(rt, 11)] }
+  if (![cam.fx, cam.fy, cam.cx, cam.cy].every((v) => Number.isFinite(v) && v > 0) || ![...cam.R, ...cam.t].every(Number.isFinite)) return null
+  return cam
+}
+
+/** A colour picture's blob: int32 1, int32 0, int32 the length, then the picture (a JPEG). Returns its bytes, or null. */
+export function decodeColourPicture(u8) {
+  if (u8.byteLength < 16) return null
+  const v = view(u8)
+  const len = v.getUint32(8, true)
+  if (v.getInt32(0, true) !== 1 || len < 4 || 12 + len > u8.byteLength) return null
+  return Buffer.from(u8.buffer, u8.byteOffset + 12, len)
+}
+
 /** A pose blob: int32 version 1, then a 4 × 4 matrix of doubles, row by row. */
 export function decodePose(u8) {
   if (u8.byteLength !== POSE_BYTES) throw fail(`A pose is ${u8.byteLength} bytes, not ${POSE_BYTES}.`)
@@ -371,6 +403,9 @@ function makeReader(db, projectDir, close) {
   const poseOf = poseTable ? db.prepare(`select data from "${poseTable}" where id = ?`) : null
   const blobOf = table ? db.prepare(`select data from "${table}" where id = ?`) : null
   const markerOf = tables.has('Frame_Attr_marker') ? db.prepare('select data from Frame_Attr_marker where id = ?') : null
+  // Scanned in colour (CLEANUP.md K63): a picture a frame, and the colour camera that took them.
+  const colourCam = kind === 'depth' && tables.has('Frame_Attr_rgb') ? readColourCamera(projectDir) : null
+  const pictureOf = colourCam ? db.prepare('select data from Frame_Attr_rgb where id = ?') : null
   const posed = poseTable ? db.prepare(`select count(*) as n from "${poseTable}"`).get().n : 0
 
   const frame = (id) => {
@@ -402,6 +437,7 @@ function makeReader(db, projectDir, close) {
       pointPitch: revox?.param_template?.postProcessParam?.pointPitch ?? null,
       globalMarkerScan: !!revox?.is_global_marker_based_scan,
       revoVersion: revox?.version ?? null,
+      colourCamera: colourCam,
     },
     /** One frame by id, or null when it has no points or depth. */
     frame,
@@ -421,6 +457,11 @@ function makeReader(db, projectDir, close) {
     markers(id) {
       const row = markerOf?.get(id)
       return row ? decodeMarkers(row.data) : []
+    },
+    /** A frame's colour picture (a JPEG's bytes, taken by info.colourCamera), or null where it has none. */
+    picture(id) {
+      const row = pictureOf?.get(id)
+      return row ? decodeColourPicture(row.data) : null
     },
     /** The scan's global markers, [[x, y, z], ...] in the scan's frame: the same layout as a marker_framework.mkf (K27). */
     globalMarkers() {

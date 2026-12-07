@@ -2623,6 +2623,7 @@
   "Texture from the scans' pictures": "スキャンの画像からテクスチャ",
   "The texture made lighter (up to 100) or darker (down to −100)": "テクスチャを明るく（最大 100）または暗く（最小 −100）",
   "The texture's contrast: up to 100 for more, down to −100 for flat grey": "テクスチャのコントラスト：100 までで強く、−100 までで平坦なグレー",
-  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not": "スキャンがテクスチャ付きの場合：書き出す OBJ、PLY、GLB、GLTF、FBX にその画像を付けます。三角形がスキャンのものならそのまま、そうでなければ貼り直します",
-  "textured: {kept} triangles as scanned, {baked} laid on again": "テクスチャ：{kept} 個の三角形はスキャンのまま、{baked} 個は貼り直し"
+  "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan's own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project's colour pictures": "スキャンがテクスチャ付きの場合：書き出す OBJ、PLY、GLB、GLTF、FBX にその画像を付けます。三角形がスキャンのものならそのまま、そうでなければ貼り直します。カラーでスキャンしたプロジェクトから取ったスキャンには、そのプロジェクトのカラー画像からテクスチャを作ります",
+  "textured: {kept} triangles as scanned, {baked} laid on again": "テクスチャ：{kept} 個の三角形はスキャンのまま、{baked} 個は貼り直し",
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "カラー画像 {n} 枚からテクスチャ：{seen} 個の三角形に色、{unseen} 個はどの画像にも写らず"
 }

@@ -1955,6 +1955,7 @@
   "a piece apart from the part, {pct} % of its size, taken": "부품과 떨어진 조각(크기의 {pct} %)을 제거했습니다",
   "a piece against the part kept, {pct} % of its size: a clamp or a stand?": "부품에 닿은 조각(크기의 {pct} %)을 남겼습니다: 클램프나 받침대?",
   "a piece apart from the part kept, {pct} % of its size": "부품과 떨어진 조각(크기의 {pct} %)을 남겼습니다",
+  "the scan {name} not placed for sure: left out": "스캔 {name}은(는) 확실히 배치되지 않아 제외했습니다",
   "{step} tried again a gentler way: the part {was} % kept, then {now} %": "{step}을(를) 더 부드럽게 다시 시도: 부품 {was} % 남음, 그다음 {now} %",
   "Checked by itself": "스스로 확인",
   "Of the part as scanned, {pct} % kept.": "스캔된 부품 중 {pct} %를 남겼습니다.",

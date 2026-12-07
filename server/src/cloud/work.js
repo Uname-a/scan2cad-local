@@ -10,7 +10,7 @@ import { beforePoints, importScans, replay, resultFile, samplePoints, pointsInBo
 import { readCloud } from './store.js'
 import { writeCloudAs } from './files.js'
 import { analyseDots, analysePieces, checkCloud } from './analyse.js'
-import { alignAuto, alignMarkers, alignPairs, scanGaps } from './align.js'
+import { alignAuto, alignFine, alignMarkers, alignPairs, scanGaps } from './align.js'
 import { lookItems, prepareForAi, renderForAi } from './aiclean.js'
 import { classifyHoles } from './holeclass.js'
 import { snapAt } from './snap.js'
@@ -61,6 +61,7 @@ const TASKS = {
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),
   alignPairs: ({ jobDir, state, move, pairs, fine }) => ({ result: alignPairs(jobDir, state, { move, pairs, fine }) }),
   alignMarkers: ({ jobDir, state, sizes, which }, log) => ({ result: alignMarkers(jobDir, state, { sizes, which, log }) }),
+  alignFine: ({ jobDir, state, move, onto }) => ({ result: alignFine(jobDir, state, { move, onto }) }),
   aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),
   aiLook: ({ jobDir, state }) => ({ result: lookItems(jobDir, state) }),

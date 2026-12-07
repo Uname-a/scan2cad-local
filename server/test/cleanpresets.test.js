@@ -166,15 +166,17 @@ test('a scan cleaned unattended: the preset played once at its first run, by the
   assert.equal(s.current.count, raw.count)
 })
 
-test('several scans in one cleanup: the preset waits until they are aligned', async () => {
+test('several scans in one cleanup: aligned and merged first (K76), then the preset played', async () => {
   const { dir } = plateJob('several', { specks: 0 })
   fs.copyFileSync(path.join(dir, 'input', 'plate.ply'), path.join(dir, 'input', 'plate-2.ply'))
   const lines = []
-  await runClean({ dir, name: 'plate', cleanPreset: { ...BUILT_IN[0] } }, { log: (l) => lines.push(l), stage: () => {} })
+  await runClean({ dir, name: 'plate', cleanPreset: { ...BUILT_IN[0], mesh: false } }, { log: (l) => lines.push(l), stage: () => {} })
   const s = readState(dir)
-  assert.equal(s.steps.length, 0)
-  assert.equal(s.preset.played, false)
-  assert.ok(lines.some((l) => /not played until they are aligned/.test(l)))
+  assert.equal(s.preset.played, true, lines.join(' | '))
+  assert.equal(s.preset.aligned.placed, 2)
+  assert.equal(s.steps[0].op, 'merge')
+  assert.ok(s.steps.length > 1 && s.steps.every((x) => x.by === 'app'))
+  assert.ok(lines.some((l) => /^Aligned: 2 of 2 scans placed, merged/.test(l)), lines.join(' | '))
 })
 
 test('Tidy it up and Make the mesh with a preset; the list kept as a preset of yours, for its scanner', async () => {

@@ -140,6 +140,47 @@ export function alignPairs(jobDir, state, { move, pairs, fine = true }) {
 }
 
 /**
+ * Scans fitted closely onto others from where they stand (K76: after their markers placed them, which place the mat,
+ * not the part: on Revo's Merge_02 a scan stood 2.5 mm off). move, onto: scans by k. Each is fitted alone onto the
+ * onto scans as they stand, from start mm apart at first, and the fit kept where it lays as much of it on them.
+ * Returns [{ k, pose, overlap, rms, used }].
+ */
+export function alignFine(jobDir, state, { move, onto, start = 5 }) {
+  const cloud = alignInput(jobDir, state)
+  const pts = byScan(cloud, state.scans)
+  const idxOf = (k) => state.scans.findIndex((x) => x.k === k)
+  const targets = onto.map(idxOf).filter((i) => i >= 0 && pts[i].n >= 50)
+  return move.map((k) => {
+    const idx = idxOf(k)
+    const s = state.scans[idx]
+    const others = targets.filter((i) => i !== idx)
+    if (!s || pts[idx].n < 50 || !others.length) return { k, pose: s?.pose ?? null, overlap: null, rms: null, used: false }
+    const v = voxelFor(pts[idx].P, pts[idx].n, 4000)
+    const me = prepareScan(pts[idx].P, pts[idx].n, v)
+    const them = others.map((i) => ({ scan: prepareScan(pts[i].P, pts[i].n, v), T: [...IDENTITY] }))
+    // From start mm apart, then again from close: the first pass gathers the scan in, the second lays it down.
+    const f0 = fitOnto(me, [...IDENTITY], them, { start: Math.max(start, 3 * me.dense.spacing) })
+    const f = fitOnto(me, f0.T, them, { start: 3 * me.dense.spacing })
+    const u = them.map((t) => t.scan.dense)
+    const all = new Float32Array(u.reduce((a, d) => a + d.n * 3, 0))
+    const N = new Float32Array(all.length)
+    let o = 0
+    for (const d of u) {
+      all.set(d.P.subarray(0, d.n * 3), o)
+      N.set(d.N.subarray(0, d.n * 3), o)
+      o += d.n * 3
+    }
+    const gate = 3 * me.dense.spacing
+    const grid = new Grid(all, all.length / 3, Math.max(gate, 1e-4))
+    const before = measure(me.dense.P, me.dense.n, [...IDENTITY], all, N, grid, gate)
+    const after = measure(me.dense.P, me.dense.n, f.T, all, N, grid, gate)
+    const used = after.overlap >= before.overlap * 0.98 && after.on >= 20
+    const m = used ? after : before
+    return { k, pose: pose6(used ? compose(f.T, s.pose) : s.pose), overlap: r4(m.overlap), rms: r4(m.rms), used }
+  })
+}
+
+/**
  * On a marker frame, this many markers in common at least. Three can match by chance among the hundred and more of a
  * mat: a Revo scan of another setup matched 3 to 7 of a mat's 150 markers at 0.2–0.4 mm, some not ambiguous; scans
  * made on it matched 28 to 95.

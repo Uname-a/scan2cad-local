@@ -2075,6 +2075,7 @@
   "a piece apart from the part, {pct} % of its size, taken": "kawałek z dala od części, {pct} % jej wielkości, usunięty",
   "a piece against the part kept, {pct} % of its size: a clamp or a stand?": "kawałek przy części zachowany, {pct} % jej wielkości: zacisk czy podstawka?",
   "a piece apart from the part kept, {pct} % of its size": "kawałek z dala od części zachowany, {pct} % jej wielkości",
+  "the scan {name} not placed for sure: left out": "skan {name} nie umieszczony na pewno: pominięty",
   "{step} tried again a gentler way: the part {was} % kept, then {now} %": "{step} powtórzony łagodniej: z części zachowano {was} %, potem {now} %",
   "Checked by itself": "Sprawdzone samodzielnie",
   "Of the part as scanned, {pct} % kept.": "Z części, jak zeskanowano, zachowano {pct} %.",

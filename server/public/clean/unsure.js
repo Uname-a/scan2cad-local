@@ -20,6 +20,8 @@ export function unsureText(u, t) {
       return t(mark('a piece against the part kept, {pct} % of its size: a clamp or a stand?'), { pct: pct(u.share) })
     case 'apart':
       return t(mark('a piece apart from the part kept, {pct} % of its size'), { pct: pct(u.share) })
+    case 'unplaced':
+      return t(mark('the scan {name} not placed for sure: left out'), { name: String(u.name ?? '') })
     default:
       return String(u.why ?? '')
   }

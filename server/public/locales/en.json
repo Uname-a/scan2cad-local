@@ -1830,6 +1830,7 @@
   "a piece apart from the part, {pct} % of its size, taken": "a piece apart from the part, {pct} % of its size, taken",
   "a piece against the part kept, {pct} % of its size: a clamp or a stand?": "a piece against the part kept, {pct} % of its size: a clamp or a stand?",
   "a piece apart from the part kept, {pct} % of its size": "a piece apart from the part kept, {pct} % of its size",
+  "the scan {name} not placed for sure: left out": "the scan {name} not placed for sure: left out",
   "{step} tried again a gentler way: the part {was} % kept, then {now} %": "{step} tried again a gentler way: the part {was} % kept, then {now} %",
   "Checked by itself": "Checked by itself",
   "Of the part as scanned, {pct} % kept.": "Of the part as scanned, {pct} % kept.",

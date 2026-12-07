@@ -6,6 +6,7 @@
 //   node bench/revo.mjs mesh [--port 8470] [--token <api token>] [--preset standard]
 //                            [--quality quick,fine] [--method closed,open] [--label <name>] [--no-normals] [scan ...]
 //   node bench/revo.mjs align [--label <name>] [--seed 1] [merge ...]
+//   node bench/revo.mjs oneclick [--label <name>] [--preset standard] [merge ...]
 //   node bench/revo.mjs --compare <results.json> <results.json> ...
 //
 // mesh: through a running app, as the page works. Each scan is a cleanup job
@@ -24,6 +25,11 @@
 // source's frame, so the first scan reads near 0 whichever scan is held
 // still; the others' figures are the alignment's error.
 //
+// oneclick (K76): the same sources as one cleanup job, as the inbox or the
+// scanner's bridge makes it (each project's marker list beside its scan),
+// cleaned unattended with the preset: aligned, merged, tidied, checked. Judged
+// as align is, with what was left out, the part kept and what it was unsure of.
+//
 // Results go to testdata/bench-results/revo-<when>-<what>-<label>.json. Run it
 // on a quiet machine: one scan at a time, each heavy (a minute or two a mesh).
 
@@ -34,7 +40,8 @@ import { fileURLToPath } from 'node:url'
 import { cloudToMesh } from './cloudmesh.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const REVO = path.resolve(HERE, '../../testdata/revo')
+// The scans: SCAN2CAD_REVO, else this checkout's testdata/revo, else the main checkout's (a worktree has none).
+const REVO = [process.env.SCAN2CAD_REVO, path.resolve(HERE, '../../testdata/revo'), path.resolve(HERE, '../../../../../testdata/revo')].find((d) => d && fs.existsSync(d)) ?? path.resolve(HERE, '../../testdata/revo')
 const RESULTS = path.resolve(HERE, '../../testdata/bench-results')
 /** The scans K15 measured (not seen all round, cleaned with Standard) and a merge seen all round. */
 const SCANS = ['fc8168ec', '63920be9', '823b16bf', '476792f2', 'e529f51d', '12a751e2', 'Merge_05']
@@ -203,25 +210,55 @@ async function alignBench(o) {
     }
     return { mean: +(sum / n).toFixed(3), max: +mx.toFixed(3) }
   }
-  const run = { what: 'align', label: o.label, seed: o.seed, started: new Date().toISOString(), merges: [] }
-  const file = resultFile('align', o.label)
+  const what = o.what === 'oneclick' ? 'oneclick' : 'align'
+  const run = { what, label: o.label, seed: o.seed, preset: what === 'oneclick' ? o.preset : undefined, started: new Date().toISOString(), merges: [] }
+  const file = resultFile(what, o.label)
   const merges = fs.readdirSync(REVO).filter((d) => /Merge_/.test(d) && (!o.names.length || o.names.some((p) => d.startsWith(p) || d.includes(p))))
   for (const md of merges) {
     const revox = fs.readdirSync(path.join(REVO, md)).find((f) => f.endsWith('.revox'))
     const deps = JSON.parse(fs.readFileSync(path.join(REVO, md, revox), 'utf8')).point_clouds[0].merge_depends.map((x) => cloudOf(project(x.path.replace(/\\/g, '/').split('/').at(-2).slice(0, 8))))
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'revo-align-'))
     try {
-      const scans = clean.importScans(dir, deps)
-      const state = { ...clean.readState(dir), scans }
-      clean.replay(dir, state)
-      const S = scans.map((s) => readCloud(clean.scanFile(dir, s.k), { only: ['positions'] }))
-      const t0 = Date.now()
+      let scans
       let res
-      try {
-        res = alignAuto(dir, state, { log: () => {}, seed: o.seed })
-      } catch (e) {
-        res = { error: e.message, scans: [] }
+      let oneclick = null
+      const t0 = Date.now()
+      if (what === 'oneclick') {
+        // One job: the sources in its input, named in their order, each project's marker list beside its scan.
+        const input = path.join(dir, 'input')
+        fs.mkdirSync(input, { recursive: true })
+        fs.mkdirSync(path.join(dir, 'out'))
+        deps.forEach((d, k) => {
+          const base = `${k + 1}-${path.basename(d, path.extname(d))}`
+          fs.copyFileSync(d, path.join(input, `${base}${path.extname(d)}`))
+          const mkf = path.join(path.dirname(path.dirname(d)), 'marker_framework.mkf')
+          if (fs.existsSync(mkf)) fs.copyFileSync(mkf, path.join(input, `${base}.mkf`))
+        })
+        const { runClean } = await import('../src/cloud/cleanjobs.js')
+        const { BUILT_IN } = await import('../src/cloud/cleanpresets.js')
+        const preset = { ...BUILT_IN.find((p) => p.id === o.preset), mesh: false }
+        const lines = []
+        try {
+          await runClean({ dir, name: md, cleanPreset: preset }, { log: (l) => lines.push(l), stage: () => {} })
+        } catch (e) {
+          lines.push(`Failed: ${e.message}`)
+        }
+        const st = clean.readState(dir)
+        scans = st.scans
+        const left = new Set(st.steps.filter((x) => x.enabled && x.op === 'delete' && x.params?.selection?.kind === 'scan').map((x) => x.params.selection.scan))
+        res = { scans: scans.map((x) => ({ k: x.k, placed: !left.has(x.k), fixed: false, pose: x.pose, why: left.has(x.k) ? 'left out' : null })) }
+        oneclick = { played: st.preset?.played ?? false, aligned: st.preset?.aligned ?? null, partKept: st.preset?.partKept ?? null, unsure: st.preset?.unsure ?? [], kept: st.current?.count ?? null, steps: st.steps.filter((x) => x.enabled).map((x) => x.op), log: lines.filter((l) => /^(Aligned|By their marker|Unsure|Tried again|Several scans|Failed)/.test(l) || /left out$/.test(l)) }
+      } else {
+        scans = clean.importScans(dir, deps)
+        const state = { ...clean.readState(dir), scans }
+        clean.replay(dir, state)
+        try {
+          res = alignAuto(dir, state, { log: () => {}, seed: o.seed })
+        } catch (e) {
+          res = { error: e.message, scans: [] }
+        }
       }
+      const S = scans.map((s) => readCloud(clean.scanFile(dir, s.k), { only: ['positions'] }))
       const seconds = +((Date.now() - t0) / 1000).toFixed(1)
       // Revo Scan's merged cloud, in the first source's frame: each scan put there by the app's poses, then fitted.
       const [ms] = clean.importScans(path.join(dir, 'merge'), [path.join(REVO, md, 'pointclouds/pc_merge.ply')])
@@ -244,9 +281,13 @@ async function alignBench(o) {
         out.onMerge = { before: +before.overlap.toFixed(3), after: +after.overlap.toFixed(3), rms: +after.rms.toFixed(3), moved: apart(S[s.k], rel, f.T) }
         return out
       })
-      const rec = { merge: md, points: S.map((c) => c.count), spacing: res.spacing ?? null, seconds, error: res.error ?? null, scans: judged }
+      const rec = { merge: md, points: S.map((c) => c.count), spacing: res.spacing ?? null, seconds, error: res.error ?? null, scans: judged, ...(oneclick ? { oneclick } : {}) }
       run.merges.push(rec)
       console.log(`${md}: ${seconds} s${rec.error ? `, ${rec.error}` : ''}`)
+      if (oneclick) {
+        console.log(`  ${oneclick.played ? 'played' : 'not played'}, ${oneclick.aligned ? `${oneclick.aligned.placed} of ${scans.length} placed (${oneclick.aligned.byMarkers} by markers)` : 'not aligned'}, the part ${oneclick.partKept === null ? '–' : (100 * oneclick.partKept).toFixed(2) + ' %'} kept, steps ${oneclick.steps.join(' ')}`)
+        for (const l of oneclick.log) console.log(`  | ${l}`)
+      }
       for (const s of judged) console.log(`  scan ${s.k}: ${s.fixed ? 'held still' : s.placed ? 'placed' : s.offered ? 'offered' : `not placed (${s.why})`}${s.onMerge ? `, ${s.onMerge.moved.mean} mm from Revo's merge (${s.onMerge.moved.max} at worst), ${Math.round(100 * s.onMerge.after)} % on it` : ''}`)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -324,9 +365,9 @@ else {
     process.exit(2)
   }
   if (o.what === 'mesh') await meshBench(o)
-  else if (o.what === 'align') await alignBench(o)
+  else if (o.what === 'align' || o.what === 'oneclick') await alignBench(o)
   else {
-    console.error('Say what to run: mesh or align (or --compare). See the top of bench/revo.mjs.')
+    console.error('Say what to run: mesh, align or oneclick (or --compare). See the top of bench/revo.mjs.')
     process.exit(2)
   }
 }

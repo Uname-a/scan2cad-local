@@ -123,7 +123,7 @@ what the review of 2 December found.
 | K73 Area, volume and the box | to do, P2 |  |
 | K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
 | K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; bench 8 of 11 | its measure not met: the 3 that fail were not said (a clamp joined to the part) |
-| K76 Pieces of one part, with no question | to do, P1 |  |
+| K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before |
 | K77 A watched folder | to do, P2 |  |
 | K78 From the frames, in the one click | to do, P1 |  |
 
@@ -1033,7 +1033,9 @@ is built yet.
   unsure of is said on the page (an amber ball at each place), in the
   report and the log. Not met: the bench's three failures were not said;
   a clamp joined to the part needs the AI's look or a rule of its own.
-- **K76 · Pieces of one part, with no question · Both · S · P1.** Scans
+- **K76 · Pieces of one part, with no question · Both · S · P1.** Built
+  6 December ([measured](docs/cleanup-measurements.md#k76): the job's
+  scans, not yet scans found apart). Scans
   that belong together are found by themselves (one project, shared
   markers, shapes that fit) and aligned and merged inside the one click;
   offered, not placed, where the fit is in doubt (K59).

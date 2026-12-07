@@ -2035,6 +2035,7 @@
   "a piece apart from the part, {pct} % of its size, taken": "un morceau à l’écart de la pièce, {pct} % de sa taille, enlevé",
   "a piece against the part kept, {pct} % of its size: a clamp or a stand?": "un morceau contre la pièce gardé, {pct} % de sa taille : une bride ou un support ?",
   "a piece apart from the part kept, {pct} % of its size": "un morceau à l’écart de la pièce gardé, {pct} % de sa taille",
+  "the scan {name} not placed for sure: left out": "le scan {name} n’a pas été placé avec certitude : laissé de côté",
   "{step} tried again a gentler way: the part {was} % kept, then {now} %": "{step} repris plus doucement : {was} % de la pièce gardés, puis {now} %",
   "Checked by itself": "Vérifié par lui-même",
   "Of the part as scanned, {pct} % kept.": "De la pièce telle que scannée, {pct} % gardés.",

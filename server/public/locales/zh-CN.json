@@ -1955,6 +1955,7 @@
   "a piece apart from the part, {pct} % of its size, taken": "去掉了与零件分开的一块，占其大小的 {pct} %",
   "a piece against the part kept, {pct} % of its size: a clamp or a stand?": "保留了贴着零件的一块，占其大小的 {pct} %：是夹具还是支架？",
   "a piece apart from the part kept, {pct} % of its size": "保留了与零件分开的一块，占其大小的 {pct} %",
+  "the scan {name} not placed for sure: left out": "扫描 {name} 未能确定放置：已略去",
   "{step} tried again a gentler way: the part {was} % kept, then {now} %": "{step} 以更温和的方式重做：零件保留 {was} %，之后 {now} %",
   "Checked by itself": "自行检查",
   "Of the part as scanned, {pct} % kept.": "按扫描时的零件计，保留了 {pct} %。",

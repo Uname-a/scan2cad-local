@@ -17,6 +17,7 @@ import { classifyInputs } from '../meshprep.js'
 import { languageOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
 import { unsureWords } from './selfcheck.js'
+import { markerFilesIn } from './markerfile.js'
 import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
@@ -57,6 +58,72 @@ export function withPreset(state, check, preset, holeMm = 8) {
   return { ...next, undo: [...state.undo, snapshot(state)].slice(-MAX_UNDO), redo: [] }
 }
 
+/** A scan placed by its markers, then fitted closely, is kept placed where this share of it lies on the others. */
+const FINE_ON = 0.3
+
+/**
+ * Several scans cleaned unattended (CLEANUP.md K76), placed on one another with no question: by their marker files
+ * first where two or more have them (a scan whose part moved on the mat left to its shape), each then fitted closely
+ * by shape from there; then the rest by shape, those placed held still; and merged. A scan not placed, or placed only
+ * with a doubt, is left out by a step of its own, which the person can switch off to have it back, its offered fit
+ * kept. One undo. Returns { state (played), placed, byMarkers, left: [{ k, name, why, offered }] }; throws where the
+ * scans cannot be aligned at all.
+ */
+async function alignUnattended(dir, state, out, { log, signal }) {
+  const all = state.scans.map((s) => s.k)
+  const sure = new Map()
+  const still = new Set()
+  const files = markerFilesIn(dir, state.scans)
+  const listed = all.filter((k) => files.byScan.has(k))
+  if (listed.length >= 2 || (files.frame && listed.length)) {
+    const m = await apart('alignMarkers', { jobDir: dir, state, which: files.frame ? all : listed }, { log, signal })
+    for (const s of m.scans) if (s.placed && !s.moved && !s.ambiguous) sure.set(s.k, s.pose)
+    for (const s of m.scans) if (s.fixed && sure.has(s.k)) still.add(s.k)
+    // One alone is nothing placed: the shape chooses which stands still.
+    if (sure.size < 2) sure.clear()
+    log(`By their marker files: ${sure.size} of ${m.scans.length} scans placed`)
+  }
+  let next = state
+  if (sure.size) {
+    next = setPoses(next, Object.fromEntries(sure))
+    next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
+    // Markers place the mat, not the part (K59): each then fitted closely by shape onto the others; one that lies
+    // little on them is left to the shape.
+    const move = [...sure.keys()].filter((k) => !still.has(k))
+    const fine = move.length ? await apart('alignFine', { jobDir: dir, state: next, move, onto: [...sure.keys()] }, { log, signal }) : []
+    for (const f of fine) {
+      if (f.overlap === null || f.overlap < FINE_ON) sure.delete(f.k)
+      else sure.set(f.k, f.pose)
+    }
+    if (sure.size < 2) sure.clear()
+    log(`Fitted closely after their markers: ${fine.filter((f) => f.used).length} of ${move.length} moved, ${sure.size} kept placed`)
+    next = setPoses(state, Object.fromEntries(sure))
+    next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
+  }
+  const left = []
+  if (sure.size < all.length) {
+    const held = { ...next, scans: next.scans.map((s) => (sure.has(s.k) ? { ...s, locked: true } : s)) }
+    const a = await apart('alignAuto', { jobDir: dir, state: held, which: all }, { log, signal })
+    const poses = {}
+    for (const s of a.scans) {
+      if (sure.has(s.k) || s.fixed) continue
+      if (s.placed && !s.ambiguous && !s.doubt) poses[s.k] = s.pose
+      else left.push({ k: s.k, name: s.name, why: s.doubt ? 'doubt' : s.ambiguous ? 'ambiguous' : s.why || 'unplaced', offered: s.doubt?.pose ?? null })
+    }
+    next = setPoses(next, poses)
+  }
+  for (const l of left) {
+    log(`${l.name}: not placed for sure (${l.why}), left out`)
+    next = addStep(next, { op: 'delete', params: { selection: { kind: 'scan', scan: l.k }, note: `${l.name}: not placed for sure, left out` }, by: 'app' }).state
+  }
+  const placed = all.length - left.length
+  if (placed > 1) next = addStep(next, { op: 'merge', params: {}, by: 'app' }).state
+  next = { ...next, undo: [...state.undo, snapshot(state)].slice(-MAX_UNDO), redo: [] }
+  next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
+  log(`Aligned: ${placed} of ${all.length} scans placed${sure.size ? `, ${sure.size} by their marker files` : ''}${placed > 1 ? ', merged' : ''}`)
+  return { state: next, placed, byMarkers: sure.size, left }
+}
+
 /**
  * The queue's run of a clean job: its scans read (again only where a file changed or was added), the list of steps
  * played through where the result is not already of them, the cloud written out in the formats asked, and, where a
@@ -94,10 +161,19 @@ export async function runClean(spec, ctx) {
   // once, at its first run; changed after by hand, it is not played again.
   if (spec.cleanPreset && !state.preset) {
     const p = spec.cleanPreset
+    // Several scans (CLEANUP.md K76): placed on one another and merged first, with no question.
+    let aligned = null
     if (state.scans.length > 1) {
-      log(`Several scans: the preset ${p.name} is not played until they are aligned. Align them, then Tidy it up.`)
-      state.preset = { name: p.name, at: new Date().toISOString(), played: false, why: 'several scans' }
-    } else {
+      stage('align', 50)
+      try {
+        aligned = await alignUnattended(dir, state, out, { log, signal })
+        state = aligned.state
+      } catch (err) {
+        log(`Several scans, not aligned: ${err.message}. The preset ${p.name} is not played: align them, then Tidy it up.`)
+        state.preset = { name: p.name, at: new Date().toISOString(), played: false, why: 'several scans' }
+      }
+    }
+    if (state.scans.length === 1 || aligned) {
       stage('tidy', 55)
       writeState(dir, state)
       const check = await apart('check', { jobDir: dir }, { signal })
@@ -116,8 +192,11 @@ export async function runClean(spec, ctx) {
         next = { ...next, undo }
         next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
       }
-      for (const u of audit.unsure) log(`Unsure: ${unsureWords(u)} (at ${u.at?.join(', ')})`)
-      next.preset = { name: p.name, at: new Date().toISOString(), played: true, found: check.words, partKept: audit.partKept, tried: audit.tried, unsure: audit.unsure }
+      // A scan left out is said first: the person may want it back.
+      const unsure = [...(aligned?.left ?? []).map((l) => ({ why: 'unplaced', name: l.name, scan: l.k, at: null })), ...audit.unsure].slice(0, 20)
+      for (const u of unsure) log(`Unsure: ${unsureWords(u)}${u.at ? ` (at ${u.at.join(', ')})` : ''}`)
+      next.preset = { name: p.name, at: new Date().toISOString(), played: true, found: check.words, partKept: audit.partKept, tried: audit.tried, unsure }
+      if (aligned) next.preset.aligned = { placed: aligned.placed, byMarkers: aligned.byMarkers, offered: Object.fromEntries(aligned.left.filter((l) => l.offered).map((l) => [l.k, l.offered])) }
       state = next
     }
   }

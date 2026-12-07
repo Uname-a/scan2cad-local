@@ -1955,6 +1955,7 @@
   "a piece apart from the part, {pct} % of its size, taken": "部品から離れた塊（大きさの {pct} %）を除去しました",
   "a piece against the part kept, {pct} % of its size: a clamp or a stand?": "部品に接する塊（大きさの {pct} %）を残しました：クランプか台？",
   "a piece apart from the part kept, {pct} % of its size": "部品から離れた塊（大きさの {pct} %）を残しました",
+  "the scan {name} not placed for sure: left out": "スキャン {name} は確実に配置できなかったため、除外しました",
   "{step} tried again a gentler way: the part {was} % kept, then {now} %": "{step} をより穏やかにやり直し：部品は {was} % 残り、その後 {now} %",
   "Checked by itself": "自己チェック",
   "Of the part as scanned, {pct} % kept.": "スキャンされた部品のうち {pct} % を残しました。",

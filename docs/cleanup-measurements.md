@@ -946,6 +946,57 @@ it in English. It costs 1–3 s a scan on the bench.
   kept is tested with a box deleted over a quarter of the plate: "delete
   off" tried, kept.
 
+<a id="k76"></a>
+
+## K76 · Several scans in the one click
+
+**Built (6 December).** A job of several scans cleaned unattended (the
+inbox, the command line, a scanner's bridge) no longer waits to be aligned
+by hand. Before the preset, the scans are placed: by their marker files
+where two or more have them (each project's list beside its scan), each so
+placed then fitted closely by shape onto the others from there (markers
+place the mat, not the part: K59); the rest by shape, those placed held
+still; then merged. A scan not placed, or only offered (its fit in doubt,
+or another nearly as good), is left out by a delete step of its own, its
+note saying so; switched off, the scan comes back as it stood. The offered
+fit is kept on the cleanup. Then the check, the preset and the self-check
+as for one scan; the self-check leaves the scans left out out of the scans
+as they were and does not try their steps again, and with scans merged
+judges a point kept within 1.5 of a scan's spacing (two made-up views:
+98.0 % kept within one spacing, 99.6 % within 1.33, 100 % within 2: the
+merge keeps the better seen copy, which side-on is sparser). A scan left
+out is said first among what it was unsure of ("the scan … not placed for
+sure: left out"), in every language, in the log and the report. Placing
+and merging are one undo, the preset another. Where the scans cannot be
+aligned at all (too few points), it says so and waits, as before.
+
+`bench/revo.mjs oneclick` runs the Revo merges' sources as one job each,
+preset Standard, judged against Revo Scan's merged cloud as `align` is:
+
+| Merge | Scans | Placed | From Revo's merge | Part kept | Left out, said |
+|---|---|---|---|---|---|
+| Merge_05 | 2 | by shape | 0.007, 0.032 mm | 99.53 % | – |
+| Merge_03, cup | 3 | by shape | 0.068, 0.126 mm | 98.10 % | scan 2 (doubt); 1.9 % of the part lost said |
+| Merge_02, plate | 2 | by markers, fitted close | 0.005, 0.09 mm | 98.44 % | 1.6 % of the part lost said |
+| Merge_04, cap | 2 | by shape | 0.002 mm | 99.61 % | scan 2 (doubt) |
+| Merge_01 | 2 | by markers, fitted close | 0.002, 0.71 mm | 99.69 % | – |
+
+- **Markers alone were wrong twice:** Merge_02's second scan stood 2.5 mm
+  off Revo's merge and Merge_01's 3.2 mm, with 83 % and 67 % of it on the
+  merge, so the mat-moved check (under 20 % on the others) let both
+  through. Fitted closely from 5 mm, then again from three spacings:
+  0.09 mm and 0.71 mm (one pass: 0.18 and 0.44). Merge_01's figure is
+  loose: by shape alone both its scans read 0.61 mm from Revo's merge
+  (K58), so Revo's merge itself stands off there.
+- **The two left out** were offered, not placed, by shape in every K58
+  run too (Merge_04's cap 0.28–6 mm, Merge_03's scan 1 short of overlap):
+  the one click does not guess where the page would ask.
+- Time: 7–110 s a merge, most of it the alignment and the scans' reading.
+- Tests (`test/oneclickscans.test.js`): two views of a part placed within
+  0.1 mm and merged, nothing unsure; a peg's scan among them left out and
+  said, not counted against the part; marker files with the mat moved
+  1 mm under the part, placed by them and fitted close within 0.1 mm.
+
 ## K54 · Pieces placed by hand, through a cleanup
 
 **Done (3 December).** A box 60 × 40 × 20 mm meshed in two pieces, its top

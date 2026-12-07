@@ -12,7 +12,8 @@
 //   (on 49026064 a sheet floating over the part, on 3aed2317 layers 100 mm
 //   off: right both times, but it might have been a part of it);
 // - against: a piece against the part kept (a clamp, a stand);
-// - apart: a piece apart from the part kept.
+// - apart: a piece apart from the part kept;
+// - unplaced (cleanjobs.js, K76): a scan of several not placed for sure, left out.
 // The measure (K75): every scan the bench says the one click got wrong is one
 // it said it was unsure of.
 
@@ -88,6 +89,9 @@ export function keptOf(pts, cloud, reach) {
   return kept
 }
 
+/** A step that leaves out one scan whole. */
+const leftOut = (s) => s.enabled && s.op === 'delete' && s.params?.selection?.kind === 'scan' && !s.params.selection.invert
+
 const share = (kept) => (kept.length ? kept.reduce((a, b) => a + b, 0) / kept.length : 1)
 
 /** The steps that are on played on a cloud, in memory: the cloud after each, through fn(step, cloud). */
@@ -144,7 +148,10 @@ export function gentler(step) {
  * [{ why, at, share?, sure? }] }. Runs in a worker: it plays the steps again in memory to try another way.
  */
 export function selfCheck(jobDir, state, { log = () => {} } = {}) {
-  const whole = loadScans(jobDir, state.scans)
+  // A scan left out whole (K76: not placed for sure) is not of the scans as they were, and its step not tried again.
+  const dropped = state.steps.filter(leftOut)
+  let whole = loadScans(jobDir, state.scans)
+  for (const s of dropped) whole = OPS.delete.apply(whole, s.params).cloud
   const before = prefix(whole, SAMPLE)
   const pieces = scorePieces(before)
   const part = pieces.pieces[0]
@@ -152,9 +159,13 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
   if (!part) return { partKept: 1, tried: [], changes: [], unsure }
   const sp = pieces.spacing
   const steps = state.steps.filter((s) => s.enabled)
-  // Points are judged kept within a spacing, or the thinning's distance where the list thins them.
+  // Points are judged kept within a spacing, or the thinning's distance where the list thins them; scans merged, within
+  // one and a half of a scan's own: the scans together are read twice as close as one, and the merge keeps one where
+  // they overlap, the better seen, which side-on is sparser (two made-up views: 98.0 % kept within a scan's spacing,
+  // 99.6 % within 1.33 times it, 100 % within twice).
   const thin = Math.max(0, ...steps.filter((s) => s.op === 'simplify').map((s) => Number(s.params?.spacing) || 0))
-  const reach = Math.max(sp, thin, 0.05)
+  const merged = steps.some((s) => s.op === 'merge') ? 1.5 * Math.max(0, ...state.scans.map((x) => Number(x.spacing) || 0)) : 0
+  const reach = Math.max(sp, thin, merged, 0.05)
   const partPts = pickOf(before, pieces.labels, 0, part.count, PART_SAMPLE)
   let result = readCloud(resultFile(jobDir))
   let kept = keptOf(partPts, result, reach)
@@ -172,7 +183,7 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
       last = now
     })
     let list = steps.map((s) => ({ ...s }))
-    for (const { step } of took.filter((x) => x.took >= TOOK).sort((a, b) => b.took - a.took).slice(0, 3)) {
+    for (const { step } of took.filter((x) => x.took >= TOOK && !leftOut(x.step)).sort((a, b) => b.took - a.took).slice(0, 3)) {
       const g = gentler(step)
       if (!g) continue
       const trial = list.map((s) => (s.id === step.id ? { ...s, enabled: g.enabled, params: checkStep(s.op, g.params) } : s))
@@ -234,6 +245,8 @@ export function unsureWords(u) {
       return `a piece against the part kept, ${pct(u.share)} of its size: a clamp or a stand?`
     case 'apart':
       return `a piece apart from the part kept, ${pct(u.share)} of its size`
+    case 'unplaced':
+      return `the scan ${u.name} not placed for sure: left out`
     default:
       return u.why
   }

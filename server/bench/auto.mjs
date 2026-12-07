@@ -65,9 +65,9 @@ async function scenes(o, out) {
       writeScene(file, raw)
       const r = await oneClick(file, { preset: o.preset })
       const kept = keptOf(raw, r.cleaned, 0.5)
-      const row = { kind: 'scene', name, points: raw.count, ...sceneScore(raw, kept), labels: sharesByLabel(raw, kept), ms: r.ms, said: r.log.filter((l) => /preset|Cleaned/.test(l)) }
+      const row = { kind: 'scene', name, points: raw.count, ...sceneScore(raw, kept), labels: sharesByLabel(raw, kept), ms: r.ms, said: r.log.filter((l) => /preset|Cleaned|Unsure|Tried again/.test(l)), unsure: r.log.filter((l) => l.startsWith('Unsure')).length }
       out.push(row)
-      console.log(`${pct(row.kept)} kept ${pct(row.gone)} gone  ${mark(row).padEnd(4)}  ${name}  (${(r.ms / 1000).toFixed(1)} s)`)
+      console.log(`${pct(row.kept)} kept ${pct(row.gone)} gone  ${mark(row).padEnd(4)} ${row.unsure ? `unsure ${row.unsure}` : '        '}  ${name}  (${(r.ms / 1000).toFixed(1)} s)`)
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
@@ -99,9 +99,9 @@ async function revo(o, out) {
     const score = referenceScore(raw, kept, reference)
     // The few points past 3 mm of a mesh made of the whole cloud are its own scatter: not scored.
     if (o.whole) score.gone = null
-    const row = { kind: o.whole ? 'whole' : 'revo', name: id, points: raw.count, ...score, ms: r.ms, said: r.log.filter((l) => /preset|Cleaned/.test(l)) }
+    const row = { kind: o.whole ? 'whole' : 'revo', name: id, points: raw.count, ...score, ms: r.ms, said: r.log.filter((l) => /preset|Cleaned|Unsure|Tried again/.test(l)), unsure: r.log.filter((l) => l.startsWith('Unsure')).length }
     out.push(row)
-    console.log(`${pct(row.kept)} kept ${pct(row.gone)} gone  ${mark(row).padEnd(4)}  ${id}  (${row.item.toLocaleString('en')} item, ${row.away.toLocaleString('en')} away; ${(r.ms / 1000).toFixed(1)} s)`)
+    console.log(`${pct(row.kept)} kept ${pct(row.gone)} gone  ${mark(row).padEnd(4)} ${row.unsure ? `unsure ${row.unsure}` : '        '}  ${id}  (${row.item.toLocaleString('en')} item, ${row.away.toLocaleString('en')} away; ${(r.ms / 1000).toFixed(1)} s)`)
   }
 }
 
@@ -128,5 +128,7 @@ else {
   const file = path.join(RESULTS, `auto-${when}${o.label ? `-${o.label}` : ''}.json`)
   fs.writeFileSync(file, JSON.stringify({ preset: o.preset, made: new Date().toISOString(), pass: PASS, rows }, null, 1))
   const failed = rows.filter((r) => mark(r) === 'FAIL').length
-  console.log(`${rows.length - failed} of ${rows.length} pass. ${file}`)
+  // K75's measure: every scan it got wrong is one it said it was unsure of.
+  const said = rows.filter((r) => mark(r) === 'FAIL' && r.unsure).length
+  console.log(`${rows.length - failed} of ${rows.length} pass; of the ${failed} that fail, ${said} said unsure. ${file}`)
 }

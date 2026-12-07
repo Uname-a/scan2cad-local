@@ -17,6 +17,7 @@ import { snapAt } from './snap.js'
 import { cleanForRun } from './beforerun.js'
 import { keptTriangles } from './kept.js'
 import { despikeStl } from './spikes.js'
+import { selfCheck } from './selfcheck.js'
 
 const buffersOf = (o) => Object.values(o).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer)
 
@@ -56,6 +57,7 @@ const TASKS = {
   },
   dots: ({ jobDir, sizes, find }) => ({ result: analyseDots(jobDir, { sizes, find }) }),
   check: ({ jobDir }) => ({ result: checkCloud(jobDir) }),
+  selfCheck: ({ jobDir, state }, log) => ({ result: selfCheck(jobDir, state, { log }) }),
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),
   alignPairs: ({ jobDir, state, move, pairs, fine }) => ({ result: alignPairs(jobDir, state, { move, pairs, fine }) }),
   alignMarkers: ({ jobDir, state, sizes, which }, log) => ({ result: alignMarkers(jobDir, state, { sizes, which, log }) }),

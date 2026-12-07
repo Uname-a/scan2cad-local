@@ -16,6 +16,7 @@ import { buildMesh, madeUpFile } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
 import { languageOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
+import { unsureWords } from './selfcheck.js'
 import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
@@ -101,10 +102,22 @@ export async function runClean(spec, ctx) {
       writeState(dir, state)
       const check = await apart('check', { jobDir: dir }, { signal })
       const holeMm = Number(settingsOf(ctx).pipeline?.fillHolesUnderMm) || 8
-      const next = withPreset(state, check, p, holeMm)
+      let next = withPreset(state, check, p, holeMm)
       next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
-      next.preset = { name: p.name, at: new Date().toISOString(), played: true, found: check.words }
       log(`Cleaned with the preset ${p.name}${check.words.length ? `: ${check.words.join(', ')}` : ''}`)
+      // Checked against the scans as they were (CLEANUP.md K75): a step that took part of the part tried a gentler
+      // way, kept where it keeps more; what it is still unsure of said.
+      stage('check', 65)
+      writeState(dir, next)
+      const audit = await apart('selfCheck', { jobDir: dir, state: next }, { log, signal })
+      if (audit.changes.length) {
+        const undo = next.undo
+        for (const ch of audit.changes) next = changeStep(next, ch.id, { enabled: ch.enabled, params: ch.params })
+        next = { ...next, undo }
+        next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
+      }
+      for (const u of audit.unsure) log(`Unsure: ${unsureWords(u)} (at ${u.at?.join(', ')})`)
+      next.preset = { name: p.name, at: new Date().toISOString(), played: true, found: check.words, partKept: audit.partKept, tried: audit.tried, unsure: audit.unsure }
       state = next
     }
   }

@@ -19,6 +19,7 @@ import { $, api, esc, state } from '../app/core.js'
 import { mark, t, tn } from '../i18n.js'
 import { fail, notify } from '../ui.js'
 import { spanOf } from './attrs.js'
+import { unsureText } from './unsure.js'
 
 /** How many points the view holds: an even sample of a larger cloud. */
 const SAMPLE = 600_000
@@ -1632,12 +1633,24 @@ function showPresets(pick = null) {
 /** The preset a cleanup opens with: the one it came in with, else the one scans dropped for cleaning take, else Standard. */
 const presetOfJob = () => job?.cleanPreset || state?.settings?.cleaning?.preset || 'standard'
 
-/** What the run did with the job's preset, said above the steps. */
+/** What the run did with the job's preset, said above the steps; what it was unsure of (K75) marked on the scan. */
 function showPlayed() {
   const p = view.preset
   if (!p) return
   $('#cl-tidy-note').hidden = false
-  $('#cl-tidy-note').textContent = p.played ? [t('Cleaned with {name} as it came in', { name: presetWords(p.name) }), ...(p.found ?? []).map((w) => checkWord(w))].join(' · ') : t('Several scans: align them, then Tidy it up with {name}.', { name: presetWords(p.name) })
+  const unsure = p.played ? (p.unsure ?? []) : []
+  $('#cl-tidy-note').textContent = p.played
+    ? [t('Cleaned with {name} as it came in', { name: presetWords(p.name) }), ...(p.found ?? []).map((w) => checkWord(w))].join(' · ') +
+      (unsure.length ? ` — ${t('Unsure, marked amber on the scan: {list}', { list: unsure.map((u) => unsureText(u, t)).join('; ') })}` : '')
+    : t('Several scans: align them, then Tidy it up with {name}.', { name: presetWords(p.name) })
+}
+
+/** Each place the run was unsure of, an amber ball on the scan: after the view is loaded, which clears the marks. */
+function markUnsure() {
+  clearMarkers('unsure')
+  const p = view.preset
+  if (!p?.played) return
+  for (const u of p.unsure ?? []) if (Array.isArray(u.at)) marker(u.at, spacingNow() * 8, 0xf0a020, 'unsure')
 }
 const presetWords = (name) => {
   const b = PRESETS_BUILT_IN.find(([, , n]) => n === name)
@@ -2400,6 +2413,7 @@ export async function showClean(j) {
     await loadPoints(null)
     fit(main, view.current.bounds)
     await loadMesh()
+    markUnsure()
   } catch (err) {
     fail(err)
   }

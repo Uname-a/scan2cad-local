@@ -914,6 +914,38 @@ Still wrong: the bracket's clamp (against the part, kept); 34cf221e, where
 the owner cut away part of the item itself (nothing a rule can know); small
 faces by 44a8ac6f's top.
 
+**Checking itself (6 December, second part).** After an unattended
+cleanup's steps (`cloud/selfcheck.js`), the result is read against the
+scans as they were: of the part (the check's piece, an even pick of 20,000
+of its points), the share with a point of the result within a spacing.
+Under 99 %, what each step took is measured by playing them one by one,
+and the steps that took 0.2 % or more are tried a gentler way (the stray
+step a strength lighter, isolation without the pieces it named, the base,
+the overlap, a delete off, the dots cut closer); a gentler one is kept
+where it keeps 0.1 % more. What it is still unsure of is kept on the
+cleanup with a place: the part told from a piece nearly its size (sure
+under 0.75); part of the part lost; a piece apart, 30 % of the part's
+size or more, taken; a piece against the part or apart from it, 1 % or
+more, kept. The page says it above the steps and puts an amber ball at
+each place; the report lists it under "Checked by itself"; the log says
+it in English. It costs 1–3 s a scan on the bench.
+
+- On the bench it said: e529f51d, the part told from a piece nearly its
+  size (sure 0.70) and the table taken (61 % of the part's size);
+  f3759c9c, a piece apart taken (35 %). Both right, both passing.
+- The three that fail it did not say. The clamp is one piece with the
+  bracket (it touches it); K64's item finder, used only to warn, cuts
+  nothing off it, nor off 34cf221e or 44a8ac6f, and cuts 6.5 % off
+  3aed2317, which passes. 34cf221e's owner cut part of the item itself.
+  So K75's measure is not met: a clamp fused to the part needs another
+  way (the AI model's look at the pieces, K32; or a rule for a box
+  standing on the base against the part).
+- Tried in the preview (a plate and a block standing 3 mm off it): the
+  note read "Unsure, marked amber on the scan: a piece apart from the
+  part kept, 29 % of its size", the ball on the block. A gentler step
+  kept is tested with a box deleted over a quarter of the plate: "delete
+  off" tried, kept.
+
 ## K54 · Pieces placed by hand, through a cleanup
 
 **Done (3 December).** A box 60 × 40 × 20 mm meshed in two pieces, its top

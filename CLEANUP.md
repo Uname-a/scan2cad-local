@@ -122,7 +122,7 @@ what the review of 2 December found.
 | K72 Even triangles | to do, P2 |  |
 | K73 Area, volume and the box | to do, P2 |  |
 | K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
-| K75 Auto that checks itself and tries again | in progress: a table apart, large pieces apart, strays on creases (6 December); bench 8 of 11 | checking itself and trying again to come |
+| K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; bench 8 of 11 | its measure not met: the 3 that fail were not said (a clamp joined to the part) |
 | K76 Pieces of one part, with no question | to do, P1 |  |
 | K77 A watched folder | to do, P2 |  |
 | K78 From the frames, in the one click | to do, P1 |  |
@@ -1027,6 +1027,12 @@ is built yet.
   part; large pieces standing apart go whatever their size; the stray
   step keeps creases and thinner patches. The bench went from 4 to 8 of
   11; on the 36 other Revo projects nothing of a part went.
+  *Second part, 6 December* (`cloud/selfcheck.js`): after the steps the
+  result is read against the scans; under 99 % of the part kept, the
+  steps that took it are tried gentler and the better kept; what it is
+  unsure of is said on the page (an amber ball at each place), in the
+  report and the log. Not met: the bench's three failures were not said;
+  a clamp joined to the part needs the AI's look or a rule of its own.
 - **K76 · Pieces of one part, with no question · Both · S · P1.** Scans
   that belong together are found by themselves (one project, shared
   markers, shapes that fit) and aligned and merged inside the one click;

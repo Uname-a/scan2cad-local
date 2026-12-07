@@ -2699,7 +2699,8 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
    Creality's and Shining's projects keep before fusion, looked at as Revo
    Scan's was (Y6): where the frames and their places can be read, the
    app's own fusion, mending and marker check work on them as they are.
-   Revo Scan 5's projects. Frames left out by hand. *Done when:* each
+   Revo Scan 5's projects. Frames left out by hand (done 7 December,
+   Y119). *Done when:* each
    maker's raw state is either fused here to no worse than its own
    program's cloud, or written down as not readable with what was tried.
 6. **Out again, and the rest of the tools** (K62, K63, K66, K72, K73, K77).
@@ -2743,6 +2744,18 @@ against Revo Measure, keeps its place: it shares nothing with this.
   Frames Edit": the frames along the scanner's path, picked in the 3D view
   or by a stretch of numbers, left out or put back, on top of what the
   check proposes (Y71).
+  **Done 7 December** (`byhand.js`, `frameview.js`). "Leave out frames
+  by hand" under a scan opens its frames on the scanner's path, over the
+  scan's points. Each frame is a dot, coloured by what fusion does with it.
+  A click picks a frame, Shift and a click a stretch; the slider and two
+  number boxes pick too. "Leave out" and "Put back" change the choice. A
+  frame the check leaves out, put back, is fused as Revo Scan placed it.
+  The choice is kept per project in the app's data
+  (`frames-by-hand.json`), stands after a restart, and every fusion of
+  the project takes it with the check's steps. Shown on a copy of a real
+  Revo Scan project (224 frames with points): frames 18 to 25 left out and
+  frame 68 put back in the window; after a restart the row still said so,
+  and the fusion took 216 frames. Tests: `server/test/byhand.test.js`.
 
 **Every format**, as the makers' manuals list them (6 December):
 
@@ -2768,7 +2781,7 @@ scan. "Have" names the item that built it.
 | Tool | Revo Scan | Creality Scan | Shining | Here |
 |---|---|---|---|---|
 | Fusion at a point distance, two qualities | yes | yes | fixed at the start | Have for Revo Scan's frames (Y19); others Y117 |
-| Frames edited | Key Frames Edit | no | Rewind | Y71 by the check; by hand Y119 |
+| Frames edited | Key Frames Edit | no | Rewind | Have: by the check (Y71) and by hand (Y119) |
 | Outliers, isolation by a rate | yes | by connected and invert | by connected and invert | Have (K6, K7) |
 | Overlap, cloud smooth, cloud simplify | yes | no | no | Have (K10 to K12) |
 | Marker dots removed, their holes filled | Revo Metro | yes | at meshing | Have (K13, K17) |

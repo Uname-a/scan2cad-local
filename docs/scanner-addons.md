@@ -20,6 +20,7 @@ All of it is in `server/src/capture/`, and none of it names a brand:
 | Its program | `program.js` | Finds a maker's program in Windows' list of installed programs, else its default folder, tells whether it is running, and starts it as a person would. The bridge's "Scan with …" waits for its next scan and brings the window forward, or takes the scan straight in (`scanners.<id>.go`). Pressed whole (Simple), any scan is taken straight in and cleaned before it is modelled. |
 | Fusion | `fuse.js`, `compute.js` | The app's own fusion from saved frames, on the processor or the graphics card. Used only when the brand gives `openFrames`. |
 | Mending | `mend.js` | The frames checked against each other before they are fused again (CAPTURE.md Y71): frames placed wrongly, or of nothing, proposed as steps to place again or leave out. The bridge keeps each project's check (`POST /api/scanners/<brand>/check`) and fuses by the steps the take names (`fuse.mend`). Used only when the brand gives `openFrames`. |
+| Frames by hand | `byhand.js` | Frames left out or put back by hand (CAPTURE.md Y119), on top of the check's steps. The check gives the scanner's path; the window (`public/app/frameview.js`) picks frames on it or by number. The bridge keeps each project's choice in the app's data (`frames-by-hand.json`, `GET` and `POST /api/scanners/<brand>/hand`), and every fusion of the project takes it. It names frames by id, so the ids must stay the same between openings. Used only when the brand gives `openFrames`. |
 
 The window side is shared too:
 

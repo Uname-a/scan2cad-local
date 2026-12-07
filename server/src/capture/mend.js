@@ -63,6 +63,20 @@ function place(m, x, y, z, out, o) {
   out[o + 2] = m[8] * x + m[9] * y + m[10] * z + m[11]
 }
 
+/** The middle of a frame's sample, placed by its pose: [x, y, z]. */
+function lookedAt(sample, pose) {
+  const w = new Float64Array(3)
+  const sum = [0, 0, 0]
+  const n = sample.length / 3
+  for (let i = 0; i < n; i++) {
+    place(pose, sample[3 * i], sample[3 * i + 1], sample[3 * i + 2], w, 0)
+    sum[0] += w[0]
+    sum[1] += w[1]
+    sum[2] += w[2]
+  }
+  return n ? sum.map((v) => v / n) : [pose[3], pose[7], pose[11]]
+}
+
 /** An even sample of a frame's points, at most `most`, in its camera: Float32Array. */
 function sampleOf(points, most) {
   const n = points.length / 3
@@ -258,7 +272,8 @@ export function markerPlaces(frames, globalMarkers = []) {
 /**
  * A project's frames checked (the brand's reader, open, read through a copy in workDir): { frames (how many have
  * points), spacing, spreadMm (the scan's own: the median of the frames' median distance off the surface), steps:
- * [{ id, kind: 'leave-out' | 'place-again', frames: [ids], why, poses? }], readings: [{ id, lands, off }] }. A step's
+ * [{ id, kind: 'leave-out' | 'place-again', frames: [ids], why, poses? }], readings: [{ id, lands, off }], path: [[id,
+ * camera x, y, z, looked-at x, y, z]] (Y119: the scanner's path, every frame with points, in order) }. A step's
  * id names its kind and frames, the same on each check of the same frames. Options: spacing, sample, onProgress({
  * done, total, stage }), signal.
  */
@@ -355,6 +370,8 @@ export async function checkFrames(projectDir, { open, workDir, spacing = CHECK_S
         }
       }),
       readings: readings.map((x) => ({ id: x.id, lands: round(x.lands, 3), off: x.off === null ? null : round(x.off) })),
+      // The scanner's path (Y119): each frame's camera, and the middle of what it saw, placed as the program placed it.
+      path: kept.map((k) => [k.id, ...[3, 7, 11].map((j) => round(k.pose[j], 2)), ...lookedAt(k.sample, k.pose).map((v) => round(v, 2))]),
     }
   } finally {
     r.close()

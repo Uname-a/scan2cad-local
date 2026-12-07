@@ -787,6 +787,14 @@ table.cmp td { word-break: break-word; }
 .ml-key { display: flex; flex-wrap: wrap; gap: var(--s3); padding: var(--s2) var(--s3); border-top: 1px solid var(--line); }
 .ml-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 .ml-key i.ml-add { border-radius: 0; width: 10px; height: 2px; vertical-align: 3px; }
+/* A scan's frames left out or put back by hand (app/frameview.js). */
+.fp-side { padding: var(--s2) var(--s3); overflow: auto; border-left: 1px solid var(--line); }
+.fp-side p { margin: 0 0 var(--s2); }
+.fp-slide { width: 100%; margin: 0 0 var(--s2); }
+.fp-range { display: flex; gap: var(--s3); flex-wrap: wrap; }
+.fp-range label { display: flex; flex-direction: column; gap: 2px; }
+.fp-range input { width: 8em; }
+.fp-acts { gap: var(--s2); }
 .guide-dlg { width: min(640px, 94vw); }
 .guide-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); max-height: 82vh; overflow: auto; }
 .guide-dlg header h2 { margin: 0; }

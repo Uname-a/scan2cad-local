@@ -1219,6 +1219,26 @@
   <footer id="ml-key" class="ml-key small"></footer>
 </dialog>
 
+<!-- A scanner project's frames along the scanner's path, left out or put back by hand (CAPTURE.md Y119; app/frameview.js). -->
+<dialog id="fp-dlg" class="ml-dlg" aria-labelledby="fp-title">
+  <header class="row"><h2 id="fp-title"></h2><span id="fp-say" class="dim small"></span><button type="button" id="fp-fit" class="small ghost" style="margin-left: auto">Fit</button><form method="dialog"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <div class="ml-body">
+    <div id="fp-view" class="ml-view"></div>
+    <div class="fp-side small">
+      <p class="dim">Click a frame on the scanner's path to pick it. Shift and click another to pick every frame between them.</p>
+      <p id="fp-span" class="dim"></p>
+      <input type="range" id="fp-slide" class="fp-slide" min="0" max="0" step="1" value="0" aria-label="Through the scan in time">
+      <p class="fp-range"><label><span>First frame</span> <input type="number" id="fp-from" step="1"></label><label><span>Last frame</span> <input type="number" id="fp-to" step="1"></label></p>
+      <p id="fp-picked"></p>
+      <p class="row fp-acts"><button type="button" id="fp-leave" class="small" title="Fused again, these frames are left out, whatever the check says">Leave out</button><button type="button" id="fp-back" class="small ghost" title="Fused again, these frames are taken as the scanner's program placed them">Put back</button></p>
+      <p id="fp-hand"></p>
+      <p><button type="button" id="fp-clear" class="link small">Put every frame back as the check has it</button></p>
+      <p class="dim">The choice is kept for this project. The next fusion takes it with the check's steps ticked.</p>
+    </div>
+  </div>
+  <footer id="fp-key" class="ml-key small"></footer>
+</dialog>
+
 <dialog id="ask-dlg" class="ask-dlg" aria-labelledby="ask-text">
   <form method="dialog">
     <p id="ask-text"></p>

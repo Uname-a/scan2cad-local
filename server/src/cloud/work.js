@@ -56,7 +56,7 @@ const TASKS = {
     const r = analysePieces(jobDir, { first, box })
     return { result: r, transfer: [r.first.buffer] }
   },
-  dots: ({ jobDir, sizes, find }) => ({ result: analyseDots(jobDir, { sizes, find }) }),
+  dots: ({ jobDir, sizes, find, listed }) => ({ result: analyseDots(jobDir, { sizes, find, listed }) }),
   check: ({ jobDir }) => ({ result: checkCloud(jobDir) }),
   selfCheck: ({ jobDir, state }, log) => ({ result: selfCheck(jobDir, state, { log }) }),
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),

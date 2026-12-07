@@ -1174,7 +1174,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         if (part === 'steps' && sub && m === 'DELETE') return send(res, 200, await cleaning.removeStep(id, sub))
         if (part === 'analyse' && sub && m === 'POST') {
           const b = await readJson(req)
-          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find })
+          const r = await cleaning.analyse(id, sub, { first: b.first, box: b.box ?? null, sizes: b.sizes, find: b.find, listed: b.listed === true })
           if (r.first instanceof Uint16Array) return send(res, 200, { ...r, first: Buffer.from(r.first.buffer, r.first.byteOffset, r.first.byteLength).toString('base64') })
           return send(res, 200, r)
         }

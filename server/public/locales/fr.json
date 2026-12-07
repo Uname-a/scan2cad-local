@@ -2625,5 +2625,19 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode} : {rate} images par seconde, {dropped} manquées",
   "{n} frames recorded into {file}.": "{n} images enregistrées dans {file}.",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} images enregistrées dans {file} ; {skipped} laissées de côté, le disque n’ayant pas suivi.",
-  "{n} not taken in time by this computer": "{n} non reçues à temps par cet ordinateur"
+  "{n} not taken in time by this computer": "{n} non reçues à temps par cet ordinateur",
+  "Changing the step: pick other markers, flip the plane or move it, then Change the step.": "Modification de l'étape : choisissez d'autres pastilles, retournez le plan ou déplacez-le, puis Modifier l'étape.",
+  "Click near three markers, or tick three in the list: {n} of 3 picked.": "Cliquez près de trois pastilles, ou cochez-en trois dans la liste : {n} sur 3 choisies.",
+  "Delete beyond the plane through three markers": "Supprimer au-delà du plan par trois pastilles",
+  "Looking for the markers…": "Recherche des pastilles…",
+  "Marker {n}": "Pastille {n}",
+  "Moved off the markers: the plane is now set by hand.": "Déplacé hors des pastilles : le plan est maintenant placé à la main.",
+  "No marker near there: click on one of the rings.": "Aucune pastille ici : cliquez sur un des anneaux.",
+  "No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.": "Aucune pastille trouvée sur ce scan. Placez le plan à la main, ou ajoutez sous Pastilles celles que la recherche a manquées.",
+  "Set the plane through three markers the scan has: click near each, or tick them in the list": "Placer le plan par trois pastilles du scan : cliquez près de chacune, ou cochez-les dans la liste",
+  "The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Le plan passe par les trois pastilles. Retourner change le côté gardé ; Supprimer ce qu'il cache coupe l'autre côté.",
+  "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "Les trois pastilles sont presque alignées (la troisième à {off} mm de la ligne, {need} mm requis) : choisissez des pastilles en triangle.",
+  "Three markers are picked: untick one first.": "Trois pastilles sont choisies : décochez-en une d'abord.",
+  "Through three markers": "Par trois pastilles",
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Deux des trois pastilles sont à {mm} mm : choisissez trois pastilles différentes, à au moins {min} mm."
 }

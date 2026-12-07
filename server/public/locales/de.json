@@ -2585,5 +2585,19 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: {rate} Bilder pro Sekunde, {dropped} verpasst",
   "{n} frames recorded into {file}.": "{n} Bilder aufgenommen in {file}.",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "{n} Bilder aufgenommen in {file}; {skipped} ausgelassen, weil die Festplatte nicht nachkam.",
-  "{n} not taken in time by this computer": "{n} von diesem Computer nicht rechtzeitig übernommen"
+  "{n} not taken in time by this computer": "{n} von diesem Computer nicht rechtzeitig übernommen",
+  "Changing the step: pick other markers, flip the plane or move it, then Change the step.": "Schritt wird geändert: andere Marker wählen, die Ebene umdrehen oder verschieben, dann „Schritt ändern“.",
+  "Click near three markers, or tick three in the list: {n} of 3 picked.": "Drei Marker anklicken oder drei in der Liste ankreuzen: {n} von 3 gewählt.",
+  "Delete beyond the plane through three markers": "Hinter der Ebene durch drei Marker löschen",
+  "Looking for the markers…": "Marker werden gesucht …",
+  "Marker {n}": "Marker {n}",
+  "Moved off the markers: the plane is now set by hand.": "Von den Markern wegbewegt: Die Ebene ist jetzt von Hand gesetzt.",
+  "No marker near there: click on one of the rings.": "Dort ist kein Marker: Klicken Sie auf einen der Ringe.",
+  "No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.": "Auf diesem Scan wurden keine Marker gefunden. Setzen Sie die Ebene von Hand, oder fügen Sie unter Markerpunkte die Punkte hinzu, die die Suche übersehen hat.",
+  "Set the plane through three markers the scan has: click near each, or tick them in the list": "Die Ebene durch drei Marker des Scans legen: jeden anklicken oder in der Liste ankreuzen",
+  "The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Die Ebene geht durch die drei Marker. Umdrehen wechselt die Seite, die bleibt; Löschen, was sie verdeckt, schneidet die andere Seite weg.",
+  "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "Die drei Marker liegen fast auf einer Linie (der dritte {off} mm daneben, {need} mm nötig): Wählen Sie Marker, die ein Dreieck bilden.",
+  "Three markers are picked: untick one first.": "Drei Marker sind gewählt: Entfernen Sie zuerst einen.",
+  "Through three markers": "Durch drei Marker",
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Zwei der drei Marker liegen {mm} mm auseinander: Wählen Sie drei verschiedene Marker, mindestens {min} mm auseinander."
 }

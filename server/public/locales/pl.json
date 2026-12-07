@@ -2665,5 +2665,19 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}: {rate} klatek na sekundę, {dropped} pominiętych",
   "{n} frames recorded into {file}.": "Nagrano {n} klatek do {file}.",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "Nagrano {n} klatek do {file}; {skipped} pominięto, bo dysk nie nadążał.",
-  "{n} not taken in time by this computer": "{n} nieodebranych na czas przez ten komputer"
+  "{n} not taken in time by this computer": "{n} nieodebranych na czas przez ten komputer",
+  "Changing the step: pick other markers, flip the plane or move it, then Change the step.": "Zmiana kroku: wybierz inne znaczniki, odwróć płaszczyznę lub ją przesuń, potem Zmień krok.",
+  "Click near three markers, or tick three in the list: {n} of 3 picked.": "Kliknij blisko trzech znaczników albo zaznacz trzy na liście: wybrano {n} z 3.",
+  "Delete beyond the plane through three markers": "Usuń za płaszczyzną przez trzy znaczniki",
+  "Looking for the markers…": "Szukanie znaczników…",
+  "Marker {n}": "Znacznik {n}",
+  "Moved off the markers: the plane is now set by hand.": "Przesunięto ze znaczników: płaszczyzna jest teraz ustawiona ręcznie.",
+  "No marker near there: click on one of the rings.": "Nie ma tam znacznika: kliknij jeden z pierścieni.",
+  "No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.": "Na tym skanie nie znaleziono znaczników. Ustaw płaszczyznę ręcznie albo dodaj w Znaczniki te, które wyszukiwanie pominęło.",
+  "Set the plane through three markers the scan has: click near each, or tick them in the list": "Ustaw płaszczyznę przez trzy znaczniki skanu: kliknij blisko każdego albo zaznacz je na liście",
+  "The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Płaszczyzna przechodzi przez trzy znaczniki. Odwróć zmienia stronę, która zostaje; Usuń to, co zakrywa, odcina drugą stronę.",
+  "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "Trzy znaczniki leżą prawie w linii (trzeci {off} mm od niej, potrzeba {need} mm): wybierz znaczniki rozłożone w trójkąt.",
+  "Three markers are picked: untick one first.": "Wybrano już trzy znaczniki: najpierw odznacz jeden.",
+  "Through three markers": "Przez trzy znaczniki",
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "Dwa z trzech znaczników są {mm} mm od siebie: wybierz trzy różne znaczniki, co najmniej {min} mm od siebie."
 }

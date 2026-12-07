@@ -841,6 +841,9 @@ table.cmp td { word-break: break-word; }
 .clean-draw.on { pointer-events: auto; }
 .clean-side { display: grid; align-content: start; gap: var(--s2); font-size: var(--fs-s); }
 .clean-side h3 { margin: var(--s2) 0 0; font-size: var(--fs-m); }
+.clean-plane-pick { display: grid; gap: 4px; }
+.clean-plane-pick p { margin: 0; }
+#cl-plane-list { max-height: 8.5em; overflow: auto; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .clean-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .clean-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); }
 .clean-list li.off .clean-step-words { text-decoration: line-through; color: var(--dim); }

@@ -327,6 +327,7 @@ one before it changes:
 | `box` | `min`, `max` | |
 | `sphere` | `centre`, `radius` | |
 | `plane` | `point`, `normal` | The side the normal points to. |
+| `plane` | `through` (three markers' centres), `flip?` | The plane through them (K66), the side (b − a) × (c − a) points to, turned round with `flip`. Refused where two are under 2 mm apart, or the third lies under 5 mm (or 5 % of the longest side) off the line through the other two. |
 | `scan` | `scan` | Every point of one of the job's scans, by its number. |
 | `piece` | `point` | The piece the point is on, the base taken out first (as `…/clean/analyse/pieces` tells them apart); the base where the point is on it. |
 | `connected` | `point`, `gap?` | Every point joined to it within the gap (mm; four times the spacing by default). |
@@ -385,7 +386,8 @@ What the cloud holds, read without changing it. `pieces` (`{ first, box? }`):
 `kind` one of `part`, `loose`, `fixture`, `unknown`, and `first` each of the
 view's first points' piece (uint16, 65535 for none or the base) in base64.
 `dots`: `{ dots: [{ centre, normal, d, how, doubtful }], spacing }`, looked
-for off the base. `check`: `{ points, spacing, noise, doubled, base, pieces,
+for off the base; with `{ listed: true }`, the marker files' markers among
+them even where a markers step took them out (for the cutting plane, K66). `check`: `{ points, spacing, noise, doubled, base, pieces,
 dots, colours, raw, words, steps }`, `steps` the ones `…/clean/tidy` adds.
 
 ### `POST /api/jobs/{id}/clean/mesh`

@@ -2545,5 +2545,19 @@
   "{mode}: {rate} frames a second, {dropped} missed": "{mode}：每秒 {rate} 帧，丢失 {dropped} 帧",
   "{n} frames recorded into {file}.": "已将 {n} 帧录制到 {file}。",
   "{n} frames recorded into {file}; {skipped} left out as the disk fell behind.": "已将 {n} 帧录制到 {file}；因磁盘跟不上，省略了 {skipped} 帧。",
-  "{n} not taken in time by this computer": "{n} 帧本机未及时接收"
+  "{n} not taken in time by this computer": "{n} 帧本机未及时接收",
+  "Changing the step: pick other markers, flip the plane or move it, then Change the step.": "正在修改步骤：选择其他标记点，翻转或移动平面，然后点“修改步骤”。",
+  "Click near three markers, or tick three in the list: {n} of 3 picked.": "在三个标记点附近点击，或在列表中勾选三个：已选 {n} / 3 个。",
+  "Delete beyond the plane through three markers": "删除过三个标记点的平面另一侧",
+  "Looking for the markers…": "正在查找标记点…",
+  "Marker {n}": "标记点 {n}",
+  "Moved off the markers: the plane is now set by hand.": "已移离标记点：平面现在是手动放置的。",
+  "No marker near there: click on one of the rings.": "那里没有标记点：请点击其中一个圆环。",
+  "No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.": "此扫描上未找到标记点。请手动放置平面，或在“标记点”中添加搜索漏掉的点。",
+  "Set the plane through three markers the scan has: click near each, or tick them in the list": "让平面通过扫描上的三个标记点：在每个附近点击，或在列表中勾选",
+  "The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.": "平面通过这三个标记点。“翻转”切换保留的一侧；“删除被它隐藏的部分”切掉另一侧。",
+  "The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.": "三个标记点几乎在一条直线上（第三个离线 {off} mm，需要 {need} mm）：请选择呈三角形分布的标记点。",
+  "Three markers are picked: untick one first.": "已选三个标记点：请先取消勾选一个。",
+  "Through three markers": "过三个标记点",
+  "Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.": "三个标记点中有两个相距 {mm} mm：请选择三个不同的标记点，相距至少 {min} mm。"
 }

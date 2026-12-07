@@ -21,6 +21,7 @@ import { num } from '../format.js'
 import { fail, notify } from '../ui.js'
 import { spanOf } from './attrs.js'
 import { unsureText } from './unsure.js'
+import { planeThrough } from './plane3.js'
 
 /** How many points the view holds: an even sample of a larger cloud. */
 const SAMPLE = 600_000
@@ -564,6 +565,8 @@ function clearMarkers(group) {
 /** A click with a tool that takes a place: a piece selected, a base point, a dot added. */
 function placeClick(e) {
   const at = pickAt(e)
+  // A marker for the cutting plane (K66): a click in the hole Revo Scan cut where the dot was still finds it.
+  if (tool === 'mark3') return pickMarkNear(e, at)
   if (!at) return
   if (tool === 'piece') return choose({ kind: 'piece', point: at }, howOf(e))
   if (tool === 'item') return choose({ kind: 'item', point: at }, howOf(e))
@@ -637,7 +640,7 @@ function placeAxes(origin) {
 
 function initDrawing() {
   const c = $('#cl-draw')
-  const clicks = new Set(['piece', 'item', 'dot', 'base3', 'bridge', 'axes'])
+  const clicks = new Set(['piece', 'item', 'dot', 'base3', 'bridge', 'axes', 'mark3'])
   let downAt = null
   c.addEventListener('pointerdown', (e) => {
     if (tool === 'orbit' || split) return
@@ -727,6 +730,7 @@ function setTool(name) {
     bridgePicks = []
     clearMarkers('bridge')
   }
+  $('#cl-plane-marks').setAttribute('aria-pressed', String(name === 'mark3'))
   drawShape()
 }
 
@@ -747,14 +751,185 @@ function togglePlane() {
     mesh.position.set(...b.min.map((v, a) => (v + b.max[a]) / 2))
     const gizmo = new TransformControls(main.camera, main.renderer.domElement)
     gizmo.attach(mesh)
-    gizmo.addEventListener('dragging-changed', (e) => (main.controls.enabled = !e.value && tool === 'orbit'))
+    gizmo.addEventListener('dragging-changed', (e) => {
+      main.controls.enabled = !e.value && tool === 'orbit'
+      // Moved by hand: no longer through the markers picked (K66).
+      if (e.value && plane?.through) {
+        plane.through = null
+        marks3.picks = []
+        showPlaneMarks(t('Moved off the markers: the plane is now set by hand.'))
+      }
+    })
     gizmo.addEventListener('objectChange', clip)
     main.scene.add(mesh, gizmo.getHelper())
-    plane = { mesh, gizmo, cut: new THREE.Plane() }
+    plane = { mesh, gizmo, cut: new THREE.Plane(), through: null }
   }
   $('#cl-plane').setAttribute('aria-pressed', String(Boolean(plane)))
   $('#cl-plane-acts').hidden = !plane
+  if (!plane) {
+    marks3.picks = []
+    $('#cl-plane-pick').hidden = true
+    clearMarkers('plane3')
+    stopPlaneEditing()
+    if (tool === 'mark3') setTool('orbit')
+  }
   clip()
+}
+
+/** The plane set where it goes: its middle at point, its arrow (the side kept) along arrow. */
+function setPlane(point, arrow) {
+  plane.mesh.position.set(...point)
+  plane.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...arrow).normalize())
+  clip()
+}
+
+/** What the plane cuts away, as a step's selection: the side away from its arrow, through the markers where it is. */
+function planeSelection() {
+  const { point, normal } = planeNow()
+  if (!plane.through) return { kind: 'plane', point, normal: normal.map((v) => -v) }
+  // The markers' own normal, (b − a) × (c − a), turned round where it points the arrow's way.
+  const n0 = planeThrough(plane.through).normal
+  return { kind: 'plane', through: plane.through, flip: n0[0] * normal[0] + n0[1] * normal[1] + n0[2] * normal[2] > 0 }
+}
+
+// ---------------------------------------------------------------- the cutting plane through three markers (K66)
+
+/** The markers the scan has (its marker files' and the dots found), null until read; the three picked, their centres. */
+const marks3 = { list: null, picks: [] }
+/** The plane step being changed (a click on its words, Engineer), or null. */
+let planeEditing = null
+
+const sameAt = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.01
+
+/** The words for a plane the three markers cannot set (plane3.js planeThrough). */
+function planeRefused(r) {
+  if (r.error === 'close') return t('Two of the three markers are {mm} mm apart: pick three different markers, at least {min} mm apart.', { mm: num(r.apart, 1), min: 2 })
+  return t('The three markers lie nearly in a line (the third {off} mm off it, {need} mm needed): pick markers spread as a triangle.', { off: num(r.off, 1), need: num(r.need, 1) })
+}
+
+/** Picking on: the markers read (once), ringed in the view and listed; a click near one picks it. */
+async function startPlaneMarks() {
+  if (!plane) togglePlane()
+  setTool('mark3')
+  $('#cl-plane-pick').hidden = false
+  if (!marks3.list) {
+    showPlaneMarks(t('Looking for the markers…'))
+    try {
+      const r = await api(`/api/jobs/${job.id}/clean/analyse/dots`, { method: 'POST', body: JSON.stringify({ listed: true }) })
+      marks3.list = r.dots
+    } catch (err) {
+      $('#cl-plane-pick').hidden = true
+      if (tool === 'mark3') setTool('orbit')
+      return fail(err)
+    }
+  }
+  showPlaneMarks()
+}
+
+/** The markers ringed (the picked ones blue) and listed, with a note: what to do next, or what was said. */
+function showPlaneMarks(said = null) {
+  const list = marks3.list ?? []
+  const picked = (c) => marks3.picks.findIndex((p) => sameAt(p, c))
+  const n = marks3.picks.length
+  $('#cl-plane-pick-note').textContent =
+    said ??
+    (marks3.list && !list.length
+      ? t('No markers found on this scan. Set the plane by hand, or add the dots the search missed with Marker dots.')
+      : n === 3 && plane?.through
+        ? t('The plane goes through the three markers. Flip turns which side is kept; Delete what it hides cuts the other side away.')
+        : t('Click near three markers, or tick three in the list: {n} of 3 picked.', { n }))
+  $('#cl-plane-list').innerHTML = list
+    .map((d, i) => {
+      const k = picked(d.centre)
+      return `<li data-mark="${i}" class="${k >= 0 ? 'picked' : ''}"><label><input type="checkbox" ${k >= 0 ? 'checked' : ''}> <span>${esc(t('Marker {n}', { n: i + 1 }))}</span></label> <span class="dim small">${esc(t('{d} mm dot', { d: d.d }))} · ${esc(d.how.split('+').map((h) => HOW[h]?.() ?? h).join(', '))}${d.doubtful ? ` · ${esc(t('doubtful'))}` : ''}</span></li>`
+    })
+    .join('')
+  clearMarkers('plane3')
+  for (const d of list) {
+    const r = d.d / 2 + 1
+    const on = picked(d.centre) >= 0
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + Math.max(0.4, r * (on ? 0.35 : 0.15)), 32), new THREE.MeshBasicMaterial({ color: on ? 0x2f81f7 : 0xff7a00, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 }))
+    ring.position.set(...d.centre)
+    if (d.normal) ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...d.normal))
+    else ring.lookAt(main.camera.position)
+    ring.renderOrder = 3
+    ring.userData.group = 'plane3'
+    main.marks.add(ring)
+  }
+}
+
+/** A marker picked or let go; with three, the plane set through them, its arrow to the side more of the scan is on. */
+function toggleMark(centre) {
+  const at = marks3.picks.findIndex((p) => sameAt(p, centre))
+  if (at >= 0) {
+    marks3.picks.splice(at, 1)
+    if (plane) plane.through = null
+    return showPlaneMarks()
+  }
+  if (marks3.picks.length >= 3) return showPlaneMarks(t('Three markers are picked: untick one first.'))
+  marks3.picks.push(centre)
+  if (marks3.picks.length < 3) return showPlaneMarks()
+  const r = planeThrough(marks3.picks)
+  if (r.error) {
+    // The last one let go: the two kept, another to pick.
+    marks3.picks.pop()
+    notify(planeRefused(r), { bad: true })
+    return showPlaneMarks(planeRefused(r))
+  }
+  if (!plane) togglePlane()
+  let above = 0
+  let below = 0
+  for (let i = 0; i < (sample?.count ?? 0); i += 7) {
+    const s = (sample.positions[3 * i] - r.point[0]) * r.normal[0] + (sample.positions[3 * i + 1] - r.point[1]) * r.normal[1] + (sample.positions[3 * i + 2] - r.point[2]) * r.normal[2]
+    if (s > 0) above++
+    else below++
+  }
+  setPlane(r.point, above >= below ? r.normal : r.normal.map((v) => -v))
+  plane.through = r.through
+  showPlaneMarks()
+}
+
+/** A click in the view: the marker shown nearest it on screen (within 30 px), the one nearest the surface hit first. */
+function pickMarkNear(e, at) {
+  const list = marks3.list ?? []
+  const box = main.el.getBoundingClientRect()
+  const near = []
+  for (const d of list) {
+    const v = new THREE.Vector3(...d.centre).project(main.camera)
+    if (v.z > 1) continue
+    const px = Math.hypot(box.left + ((v.x + 1) / 2) * box.width - e.clientX, box.top + ((1 - v.y) / 2) * box.height - e.clientY)
+    if (px <= 30) near.push({ d, px, mm: at ? Math.hypot(d.centre[0] - at[0], d.centre[1] - at[1], d.centre[2] - at[2]) : Infinity })
+  }
+  if (!near.length) return showPlaneMarks(t('No marker near there: click on one of the rings.'))
+  const onSurface = near.filter((c) => c.mm <= Math.max(10, c.d.d * 1.5)).sort((a, b) => a.mm - b.mm)[0]
+  toggleMark((onSurface ?? near.sort((a, b) => a.px - b.px)[0]).d.centre)
+}
+
+/** A plane step (a click on its words, Engineer): the plane set as it was, to change and keep again. */
+function editPlaneStep(s) {
+  const p = s.params.selection
+  if (!plane) togglePlane()
+  planeEditing = s.id
+  $('#cl-plane-del').textContent = t('Change the step')
+  for (const li of document.querySelectorAll('#cl-steps li')) li.classList.toggle('picked', li.dataset.step === s.id)
+  if (p.through) {
+    const r = planeThrough(p.through, p.flip)
+    // The step cuts the side its normal points to: the arrow, the side kept, the other way.
+    setPlane(r.point, r.normal.map((v) => -v))
+    plane.through = r.through
+    marks3.picks = r.through.map((c) => [...c])
+    startPlaneMarks()
+  } else {
+    setPlane(p.point, p.normal.map((v) => -v))
+    plane.through = null
+  }
+  notify(t('Changing the step: pick other markers, flip the plane or move it, then Change the step.'))
+}
+
+function stopPlaneEditing() {
+  planeEditing = null
+  $('#cl-plane-del').textContent = t('Delete what it hides')
+  for (const li of document.querySelectorAll('#cl-steps li.picked')) li.classList.remove('picked')
 }
 
 /** The plane as it stands: { point, normal } (the side its arrow points to is kept). */
@@ -1310,7 +1485,14 @@ const OP_WORDS = {
   scale: () => t('Scale'),
   place: () => t('Set the axes'),
 }
-const opWords = (s) => (s.params?.note ? s.params.note : s.op === 'delete' && s.params?.selection?.kind === 'plane' ? t('Delete beyond a plane') : (OP_WORDS[s.op]?.() ?? s.op))
+const opWords = (s) =>
+  s.params?.note
+    ? s.params.note
+    : s.op === 'delete' && s.params?.selection?.kind === 'plane'
+      ? s.params.selection.through
+        ? t('Delete beyond the plane through three markers')
+        : t('Delete beyond a plane')
+      : (OP_WORDS[s.op]?.() ?? s.op)
 
 /** What a step did, in a few words. */
 function didWords(s, d) {
@@ -1481,6 +1663,8 @@ function stopEditing() {
 /** A step's numbers in the form, to change them (Engineer: a click on its words). */
 function editStep(id) {
   const s = view.steps.find((x) => x.id === id)
+  // A cut by a plane (K66): the cutting plane set as it was, to change.
+  if (s?.op === 'delete' && s.params?.selection?.kind === 'plane') return editPlaneStep(s)
   if (!s || !FIELDS[s.op]) return
   editing = id
   $('#cl-op').value = s.op
@@ -2149,11 +2333,22 @@ function init() {
     plane.mesh.rotateX(Math.PI)
     clip()
   }
-  // What the plane hides goes: the side away from its arrow.
+  // What the plane hides goes: the side away from its arrow; or the plane step being changed, changed (K66).
   $('#cl-plane-del').onclick = () => {
     if (!plane) return
-    const { point, normal } = planeNow()
-    addStep('delete', { selection: { kind: 'plane', point, normal: normal.map((v) => -v) } })
+    const selection = planeSelection()
+    const id = planeEditing
+    if (!id) return addStep('delete', { selection })
+    const had = view.steps.find((x) => x.id === id)?.params ?? {}
+    stopPlaneEditing()
+    changed(api(`/api/jobs/${job.id}/clean/steps/${id}`, { method: 'PATCH', body: JSON.stringify({ params: { ...had, selection } }) }))
+  }
+  // Through three markers (K66): picking on, or off again.
+  $('#cl-plane-marks').onclick = () => (tool === 'mark3' ? setTool('orbit') : startPlaneMarks())
+  $('#cl-plane-list').onchange = (e) => {
+    const li = e.target.closest('[data-mark]')
+    const d = li && marks3.list?.[Number(li.dataset.mark)]
+    if (d) toggleMark(d.centre)
   }
   $('#cl-split').onclick = toggleSplit
   initMesh()

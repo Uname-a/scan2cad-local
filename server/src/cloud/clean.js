@@ -27,6 +27,7 @@ import { CLOUD_FORMATS, MESH_FORMATS } from './files.js'
 import { isRigid } from './register.js'
 import { markersPlaced } from './markerfile.js'
 import { spacingOf } from './grid.js'
+import { MESH_READ_EXT, readMesh, plyTextureColours } from './meshread.js'
 
 export const CLEAN_DIR = 'clean'
 const STATE = 'clean.json'
@@ -74,19 +75,38 @@ export function viewOf(state) {
 
 // ---------------------------------------------------------------- the scans
 
-/** A scan file's points in mm, with whatever colour, intensity and normals it has: a cloud, or a mesh's vertices. */
+/**
+ * A scan file's points in mm, with whatever colour, intensity and normals it has: a cloud, or a mesh's vertices (an
+ * OBJ, glTF, GLB or FBX with its colour and normals, a textured one's colour from its picture: CLEANUP.md K61). notes:
+ * what of it was not read, in words.
+ */
 function readScanFile(file, chosenUnits) {
   const units = chooseUnits(file, chosenUnits)
   const k = MM_PER[units.units] ?? 1
   const ext = path.extname(file).toLowerCase()
   let cloud
-  if (['.stl', '.obj', '.3mf'].includes(ext)) {
+  let notes = []
+  if (MESH_READ_EXT.has(ext.slice(1))) {
+    const m = readMesh(file)
+    notes = m.notes
+    cloud = { positions: Float32Array.from(m.positions), normals: m.normals, colors: m.colors, count: m.count, format: `${m.format}, its vertices` }
+  } else if (['.stl', '.3mf'].includes(ext)) {
     const P = scanPoints(file, Infinity)
     cloud = { positions: Float32Array.from(P), normals: null, count: P.length / 3, format: `${ext.slice(1)} mesh, its vertices` }
-  } else cloud = readPointCloud(file)
+  } else {
+    cloud = readPointCloud(file)
+    // A textured PLY: its picture's colour on its vertices, where they have none of their own.
+    if (ext === '.ply' && !cloud.colors) {
+      const t = plyTextureColours(file, cloud.count)
+      if (t) {
+        notes = t.notes
+        if (t.colors) cloud = { ...cloud, colors: t.colors, format: `${cloud.format}, textured` }
+      }
+    }
+  }
   cloud = finiteOnly(cloud)
   if (k !== 1) for (let i = 0; i < cloud.count * 3; i++) cloud.positions[i] *= k
-  return { cloud, units }
+  return { cloud, units, notes }
 }
 
 /**
@@ -97,14 +117,15 @@ export function importScans(jobDir, files, { units = null, log = () => {} } = {}
   if (files.length > MAX_SCANS) throw new Error(`At most ${MAX_SCANS} scans in one cleanup.`)
   fs.mkdirSync(cleanDir(jobDir), { recursive: true })
   return files.map((file, k) => {
-    const { cloud: read, units: u } = readScanFile(file, units)
+    const { cloud: read, units: u, notes } = readScanFile(file, units)
     // Read against every point (CLEANUP.md K51): a sample of 200,000 read its own spacing, 1.2 to 3 times the scan's
     // on Revo scans of 0.3 to 2 million points.
     const spacing = spacingOf(read.positions, read.count)
     // Shuffled once, here: any first N of it are an even sample, and every step after keeps the order (store.js pick).
     const cloud = { ...pick(read, { order: shuffled(read.count, k + 1) }), format: read.format }
     const header = writeCloud(scanFile(jobDir, k), cloud, { source: path.basename(file), shuffled: true })
-    log(`${path.basename(file)}: ${cloud.count.toLocaleString('en')} points (${cloud.format}, ${u.units}: ${u.from})${cloud.colors ? ', with colour' : ''}${cloud.intensity ? ', with intensity' : ''}${cloud.scatter ? ', with how sure each point is' : ''}`)
+    log(`${path.basename(file)}: ${cloud.count.toLocaleString('en')} points (${cloud.format}, ${u.units}: ${u.from})${cloud.colors ? ', with colour' : ''}${cloud.intensity ? ', with intensity' : ''}${cloud.scatter ? ', with how sure each point is' : ''}${cloud.normals ? ', with normals' : ''}`)
+    for (const w of notes) log(`${path.basename(file)}: ${w}`)
     return {
       k,
       name: path.basename(file),

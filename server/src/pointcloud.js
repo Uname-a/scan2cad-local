@@ -346,35 +346,117 @@ export function textColumns(rows) {
   return out
 }
 
-/** ASC, XYZ, PTS, TXT: a point a line, x y z first; then normals, colour and intensity where textColumns finds them. */
+// The names a header line gives its columns (CLEANUP.md K61), lower case, units in brackets and spaces taken off.
+const HEADER_NAMES = {
+  x: ['x', 'posx', 'pointx', 'coordx', 'xcoord', 'px'],
+  y: ['y', 'posy', 'pointy', 'coordy', 'ycoord', 'py'],
+  z: ['z', 'posz', 'pointz', 'coordz', 'zcoord', 'pz'],
+  nx: ['nx', 'normalx', 'normx', 'nrmx'],
+  ny: ['ny', 'normaly', 'normy', 'nrmy'],
+  nz: ['nz', 'normalz', 'normz', 'nrmz'],
+  r: ['r', 'red', 'colorr', 'colourr', 'diffusered', 'scalarr'],
+  g: ['g', 'green', 'colorg', 'colourg', 'diffusegreen', 'scalarg'],
+  b: ['b', 'blue', 'colorb', 'colourb', 'diffuseblue', 'scalarb'],
+  i: ['i', 'intensity', 'scalarintensity', 'reflectance', 'scalarreflectance', 'amplitude'],
+}
+
+/**
+ * How a text cloud's lines are split, from its first lines (CLEANUP.md K61): { split(line) → fields as numbers, header:
+ * { x, y, z, normals, colors, intensity } (column numbers, −1 for none) | null }. The separator is whichever of tab,
+ * semicolon, bar, comma or spaces gives every number line three numbers or more alike; a comma inside numbers split by
+ * another is a decimal comma. A header line before the numbers names the columns, in any order.
+ */
+export function textLayout(lines) {
+  const rows = lines.map((l) => l.replace(/^\uFEFF/, '').trim()).filter((l) => l && !l.startsWith('#') && !l.startsWith('//'))
+  // Quotes taken off only where there are any; an empty field is no number (Number('') is 0).
+  const quoted = rows.some((l) => l.includes('"'))
+  const num = quoted ? (s) => Number(s.trim().replace(/^"(.*)"$/, '$1') || NaN) : (s) => Number(s || NaN)
+  const decimal = rows.some((l) => /\d,\d/.test(l))
+  const splitters = [
+    ['\t', (l) => l.split('\t'), true],
+    [';', (l) => l.split(';'), true],
+    ['|', (l) => l.split('|'), true],
+    // Spaces between numbers with decimal commas: "1,5 2,25 3".
+    ...(decimal ? [['  ', (l) => l.trim().split(/\s+/), true]] : []),
+    [',', (l) => l.split(','), false],
+    [' ', (l) => l.trim().split(TEXT_SEP), false],
+  ]
+  let best = null
+  for (const [sep, cut, commas] of splitters) {
+    if (sep.trim() && !rows.some((l) => l.includes(sep))) continue
+    const comma = commas && decimal
+    const fields = comma ? (l) => cut(l).map((f) => num(f.replace(',', '.'))) : (l) => cut(l).map(num)
+    const numeric = rows.map(fields).filter((f) => f.length >= 3 && f.slice(0, 3).every(Number.isFinite))
+    if (numeric.length < Math.min(3, rows.length)) continue
+    const widths = new Set(numeric.map((f) => f.length))
+    // The most rows read, then the fewest widths: spaces read "1,5;2;3" as one number, a comma split reads it alike.
+    if (!best || numeric.length > best.n || (numeric.length === best.n && widths.size < best.widths)) best = { sep, n: numeric.length, widths: widths.size, split: fields, cut }
+  }
+  if (!best) return { split: (l) => l.trim().split(TEXT_SEP).map(Number), header: null }
+  // A header: the last line before the first row of numbers whose fields are words.
+  let header = null
+  for (const l of rows) {
+    const f = best.split(l)
+    if (f.length >= 3 && f.slice(0, 3).every(Number.isFinite)) break
+    const names = best.cut(l).map((w) => w.trim().replace(/^["']|["']$/g, '').toLowerCase().replace(/[[(].*?[\])]/g, '').replace(/[\s_\-.:/]/g, ''))
+    const at = (k) => names.findIndex((n) => HEADER_NAMES[k].includes(n))
+    const [x, y, z] = ['x', 'y', 'z'].map(at)
+    if (x < 0 || y < 0 || z < 0) continue
+    const three = (ks) => {
+      const c = ks.map(at)
+      return c.every((v) => v >= 0) ? c : null
+    }
+    header = { x, y, z, normals: three(['nx', 'ny', 'nz']), colors: three(['r', 'g', 'b']), intensity: at('i') }
+  }
+  return { split: best.split, header }
+}
+
+/**
+ * ASC, XYZ, PTS, TXT, CSV: a point a line, split by spaces, tabs, commas, semicolons or bars, decimal commas where the
+ * separator is another (textLayout). With a header naming the columns they are read by their names; else x y z first,
+ * then normals, colour and intensity where textColumns finds them.
+ */
 function readText(src, head) {
   const room = linesIn(head, src.size)
-  // The columns, read off the first 200 points' rows in the head.
-  const sample = []
-  for (const line of head.toString('latin1').split('\n')) {
-    if (sample.length >= 200) break
-    const f = line.trim().split(TEXT_SEP).map(Number)
-    if (f.length >= 3 && f.every(Number.isFinite)) sample.push(f)
+  const layout = textLayout(head.toString('latin1').split('\n').slice(0, 400))
+  const h = layout.header
+  const split = layout.split
+  // The columns: by the header's names, else x y z first and the rest read off the first 200 points' rows.
+  let X = [0, 1, 2]
+  let cols
+  if (h) {
+    X = [h.x, h.y, h.z]
+    cols = { normals: h.normals, colors: h.colors, intensity: h.intensity }
+  } else {
+    const sample = []
+    for (const line of head.toString('latin1').split('\n')) {
+      if (sample.length >= 200) break
+      const f = split(line)
+      if (f.length >= 3 && f.every(Number.isFinite)) sample.push(f)
+    }
+    const c = textColumns(sample)
+    const three = (at) => (at >= 0 ? [at, at + 1, at + 2] : null)
+    cols = { normals: three(c.normals), colors: three(c.colors), intensity: c.intensity }
   }
-  const cols = textColumns(sample)
   const pos = new Floats(room)
-  const nrm = cols.normals >= 0 ? new Floats(room) : null
-  const col = cols.colors >= 0 ? new Floats(room) : null
+  const nrm = cols.normals ? new Floats(room) : null
+  const col = cols.colors ? new Floats(room) : null
   const ins = cols.intensity >= 0 ? new Floats(room, Float32Array, 1) : null
+  const width = Math.max(...X) + 1
   let rows = 0
   let bad = false
   eachLine(src, 0, (line) => {
-    const f = line.trim().split(TEXT_SEP)
-    if (f.length < 3) return // PTS's count line, blank lines
-    const x = Number(f[0])
-    const y = Number(f[1])
-    const z = Number(f[2])
+    const f = split(line)
+    if (f.length < width) return // PTS's count line, blank lines
+    const x = f[X[0]]
+    const y = f[X[1]]
+    const z = f[X[2]]
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return // a header line
     pos.push(x, y, z)
-    if (nrm) nrm.push(Number(f[cols.normals]), Number(f[cols.normals + 1]), Number(f[cols.normals + 2]))
-    if (col) col.push(Number(f[cols.colors]), Number(f[cols.colors + 1]), Number(f[cols.colors + 2]))
+    if (nrm) nrm.push(f[cols.normals[0]], f[cols.normals[1]], f[cols.normals[2]])
+    if (col) col.push(f[cols.colors[0]], f[cols.colors[1]], f[cols.colors[2]])
     if (ins) {
-      const v = Number(f[cols.intensity])
+      const v = f[cols.intensity]
       if (!Number.isFinite(v)) bad = true
       ins.push1(v)
     }
@@ -386,7 +468,7 @@ function readText(src, head) {
     colors: rows > 0 && col ? colourBytes(col.done(), rows) : null,
     intensity: rows > 0 && ins && !bad ? ins.done() : null,
     count: rows,
-    format: 'text',
+    format: h ? 'text, its header naming the columns' : 'text',
   }
 }
 

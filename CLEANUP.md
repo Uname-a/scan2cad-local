@@ -124,7 +124,7 @@ what the review of 2 December found.
 | K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
 | K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; bench 8 of 11 | its measure not met: the 3 that fail were not said (a clamp joined to the part) |
 | K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before |
-| K77 A watched folder | to do, P2 |  |
+| K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; through the service, two clouds cleaned with Measuring and copied to the results folder; meshing not run (no engine in the worktree) |
 | K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
 
 **Open problems,** in one place:
@@ -1074,9 +1074,34 @@ is built yet.
   that belong together are found by themselves (one project, shared
   markers, shapes that fit) and aligned and merged inside the one click;
   offered, not placed, where the fit is in doubt (K59).
-- **K77 · A watched folder · Both · S · P2.** Any file that lands in a
-  folder you name is cleaned and meshed by a preset, as the makers'
-  projects are by Y41.
+- **K77 · A watched folder · Both · S · P2.** Built 7 December. Any file
+  that lands in a folder you name is cleaned and meshed by a preset, as the
+  makers' projects are by Y41. Set in Settings › Inbox: switched on, the
+  folder, the cleanup preset, and a folder each result is copied to.
+  - **Not the inbox.** The inbox moves each scan to processed/, and that
+    move is how it knows a scan was taken. A watched folder is often
+    another program's export folder or a share, so its files are only read:
+    never moved, renamed or written beside. What was taken is remembered by
+    path, size and time in `watched-taken.json`, so a restart does not take
+    it again. The two share the inbox's pieces (`inbox.js`: the default
+    preset, an OBJ's textures) and its results copy. A watched folder that
+    is the inbox folder, in it or holding it, is refused.
+  - **What it takes.** Every cloud and mesh a cleanup reads, in the folder
+    itself, not the folders in it. Files of one base name go together (an
+    OBJ, its MTL and textures, a marker list). A .txt only when it holds
+    points. A file counts once it has held still for 4 seconds.
+  - **Once each.** A scan saved again under its name is a new scan, cleaned
+    again. Switched on with scans already there, the window asks: clean them
+    now, or only the scans saved from now on (kept past a restart too).
+  - **Where the result is.** A cleanup job in the app's list, and copied to
+    `<results>/<scan name>/` when a results folder is set.
+  - **Stays on its computer,** as the add-ons do: a settings file neither
+    carries it nor sets it. The tray keeps the app watching for it.
+  - Shown with made-up files in temporary folders (`test/watched.test.js`),
+    and through the service: a cloud there before it was switched on and one
+    copied in after, each cleaned with Measuring and copied to the results
+    folder, the folder left as it was. Meshing was not run: the worktree has
+    no engine, and a Standard cleanup failed there for that alone.
 - **K78 · From the frames, in the one click · Both · S · P1.** Built
   6 December ([measured](docs/cleanup-measurements.md#k78)). Where a
   project keeps its frames, the one click starts there: the frames checked

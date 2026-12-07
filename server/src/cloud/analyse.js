@@ -11,7 +11,7 @@ import { pick, readCloud } from './store.js'
 import { readState, resultFile } from './clean.js'
 import { scorePieces } from './clusters.js'
 import { dotsFromFiles, findDots, findDotsOffBase } from './dots.js'
-import { markersPlaced } from './markerfile.js'
+import { markersPlaced, planesPlaced } from './markerfile.js'
 import { overlapMask } from './filters.js'
 import { gridFor, localFits, spacingOf } from './grid.js'
 import { selectionMask } from './select.js'
@@ -72,6 +72,15 @@ export function analyseDots(jobDir, { sizes, find, listed: filesFirst = false } 
   if (!listed.length) return found
   const near = (a, b) => Math.hypot(a.centre[0] - b.centre[0], a.centre[1] - b.centre[1], a.centre[2] - b.centre[2]) < 0.6 * Math.max(a.d, b.d)
   return { ...found, dots: [...listed, ...found.dots.filter((d) => !listed.some((l) => near(l, d)))] }
+}
+
+/**
+ * The cutting planes the scans' marker files hold (a P3's, K61), placed with each scan's pose: { planes: [{ k, name,
+ * point, normal }] }, for "From its P3 file" beside the cutting plane through three markers (K66). Reads the small files
+ * only, never the cloud.
+ */
+export function analysePlanes(jobDir) {
+  return { planes: planesPlaced(jobDir, readState(jobDir).scans) }
 }
 
 /**

@@ -2655,5 +2655,9 @@
   "{n} frame left out by hand: {list}.": {"one":"{n} Frame von Hand weggelassen: {list}.","other":"{n} Frames von Hand weggelassen: {list}."},
   "{n} frame picked, from {first} to {last}.": {"one":"{n} Frame gewählt, von {first} bis {last}.","other":"{n} Frames gewählt, von {first} bis {last}."},
   "{n} frame the check leaves out put back by hand.": {"one":"{n} Frame, den die Prüfung weglässt, von Hand zurückgenommen.","other":"{n} Frames, die die Prüfung weglässt, von Hand zurückgenommen."},
-  "{n} frame the check leaves out put back: {list}.": {"one":"{n} Frame, den die Prüfung weglässt, zurückgenommen: {list}.","other":"{n} Frames, die die Prüfung weglässt, zurückgenommen: {list}."}
+  "{n} frame the check leaves out put back: {list}.": {"one":"{n} Frame, den die Prüfung weglässt, zurückgenommen: {list}.","other":"{n} Frames, die die Prüfung weglässt, zurückgenommen: {list}."},
+  "From its P3 file": "Aus seiner P3-Datei",
+  "Set the plane where the scan's P3 marker file puts it": "Die Ebene dorthin legen, wo die P3-Markerdatei des Scans sie hat",
+  "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "Die Ebene aus {file} ({n} von {m}: noch ein Klick für die nächste). Umdrehen wechselt die Seite, die bleibt; Löschen, was sie verdeckt, schneidet die andere Seite weg.",
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Die Ebene aus {file}. Umdrehen wechselt die Seite, die bleibt; Löschen, was sie verdeckt, schneidet die andere Seite weg."
 }

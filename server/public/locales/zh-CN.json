@@ -2613,5 +2613,9 @@
   "{n} frame left out by hand: {list}.": {"other":"已手动排除 {n} 帧：{list}。"},
   "{n} frame picked, from {first} to {last}.": {"other":"已选中 {n} 帧，从 {first} 到 {last}。"},
   "{n} frame the check leaves out put back by hand.": {"other":"检查排除的 {n} 帧已手动恢复。"},
-  "{n} frame the check leaves out put back: {list}.": {"other":"检查排除的 {n} 帧已恢复：{list}。"}
+  "{n} frame the check leaves out put back: {list}.": {"other":"检查排除的 {n} 帧已恢复：{list}。"},
+  "From its P3 file": "来自其 P3 文件",
+  "Set the plane where the scan's P3 marker file puts it": "将平面放在扫描的 P3 标记点文件所给的位置",
+  "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "来自 {file} 的平面（第 {n} 个，共 {m} 个：再点一次切换到下一个）。“翻转”切换保留的一侧；“删除被它隐藏的部分”切掉另一侧。",
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "来自 {file} 的平面。“翻转”切换保留的一侧；“删除被它隐藏的部分”切掉另一侧。"
 }

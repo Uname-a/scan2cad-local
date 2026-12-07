@@ -2763,5 +2763,9 @@
   "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan": "±{T} mm, the model's own tolerance (counted up to {factor}× T, the STL being watertight): {pct} % of the scan",
   "“Clean it with” by the drop cleans each scan as it comes in: Draft for a quick look, Standard, Fine detail for the most detail, or a preset of your own (Engineer: Keep as a preset, under the steps). The one chosen is remembered for each scanner calibration. A folder named Clean in the inbox does the same unattended, and a folder in it named after a preset (Fine detail, say) cleans with that one; so does scan2cad --clean on the command line.": "“Clean it with” by the drop cleans each scan as it comes in: Draft for a quick look, Standard, Fine detail for the most detail, or a preset of your own (Engineer: Keep as a preset, under the steps). The one chosen is remembered for each scanner calibration. A folder named Clean in the inbox does the same unattended, and a folder in it named after a preset (Fine detail, say) cleans with that one; so does scan2cad --clean on the command line.",
   "“{text}” at ({at})": "“{text}” at ({at})",
-  "−{n} points": "−{n} points"
+  "−{n} points": "−{n} points",
+  "From its P3 file": "From its P3 file",
+  "Set the plane where the scan's P3 marker file puts it": "Set the plane where the scan's P3 marker file puts it",
+  "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.",
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away."
 }

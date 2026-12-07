@@ -763,6 +763,7 @@ function togglePlane() {
     gizmo.addEventListener('objectChange', clip)
     main.scene.add(mesh, gizmo.getHelper())
     plane = { mesh, gizmo, cut: new THREE.Plane(), through: null }
+    loadFilePlanes()
   }
   $('#cl-plane').setAttribute('aria-pressed', String(Boolean(plane)))
   $('#cl-plane-acts').hidden = !plane
@@ -903,6 +904,43 @@ function pickMarkNear(e, at) {
   if (!near.length) return showPlaneMarks(t('No marker near there: click on one of the rings.'))
   const onSurface = near.filter((c) => c.mm <= Math.max(10, c.d.d * 1.5)).sort((a, b) => a.mm - b.mm)[0]
   toggleMark((onSurface ?? near.sort((a, b) => a.px - b.px)[0]).d.centre)
+}
+
+// ---------------------------------------------------------------- the cutting plane from a P3 file (K66, K61)
+
+/** The cutting planes the scans' marker files hold (a P3's), placed with their scans; the one the next click sets. */
+const filePlanes = { list: [], next: 0 }
+
+/** The files' planes read each time the plane is shown (an alignment may have moved the scans); the button shown where there is one. */
+async function loadFilePlanes() {
+  $('#cl-plane-file').hidden = true
+  try {
+    filePlanes.list = (await api(`/api/jobs/${job.id}/clean/analyse/planes`, { method: 'POST', body: '{}' })).planes ?? []
+  } catch {
+    filePlanes.list = []
+  }
+  filePlanes.next = 0
+  $('#cl-plane-file').hidden = !plane || !filePlanes.list.length
+}
+
+/** The plane set as a P3 file holds it, its arrow along the file's normal (Flip turns it); with several files, each click the next. */
+function planeFromFile() {
+  const list = filePlanes.list
+  if (!plane || !list.length) return
+  const at = filePlanes.next % list.length
+  const p = list[at]
+  filePlanes.next++
+  if (tool === 'mark3') setTool('orbit')
+  marks3.picks = []
+  plane.through = null
+  $('#cl-plane-pick').hidden = true
+  clearMarkers('plane3')
+  setPlane(p.point, p.normal)
+  notify(
+    list.length > 1
+      ? t('The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.', { file: p.name, n: at + 1, m: list.length })
+      : t('The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.', { file: p.name }),
+  )
 }
 
 /** A plane step (a click on its words, Engineer): the plane set as it was, to change and keep again. */
@@ -2349,6 +2387,8 @@ function init() {
   }
   // Through three markers (K66): picking on, or off again.
   $('#cl-plane-marks').onclick = () => (tool === 'mark3' ? setTool('orbit') : startPlaneMarks())
+  // From its P3 file (K66's other half): the plane where the scan's marker file puts it.
+  $('#cl-plane-file').onclick = planeFromFile
   $('#cl-plane-list').onchange = (e) => {
     const li = e.target.closest('[data-mark]')
     const d = li && marks3.list?.[Number(li.dataset.mark)]

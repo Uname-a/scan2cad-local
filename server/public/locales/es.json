@@ -2697,5 +2697,9 @@
   "{n} frame left out by hand: {list}.": {"one":"{n} fotograma dejado fuera a mano: {list}.","many":"{n} fotogramas dejados fuera a mano: {list}.","other":"{n} fotogramas dejados fuera a mano: {list}."},
   "{n} frame picked, from {first} to {last}.": {"one":"{n} fotograma elegido, de {first} a {last}.","many":"{n} fotogramas elegidos, de {first} a {last}.","other":"{n} fotogramas elegidos, de {first} a {last}."},
   "{n} frame the check leaves out put back by hand.": {"one":"{n} fotograma que la comprobación deja fuera devuelto a mano.","many":"{n} fotogramas que la comprobación deja fuera devueltos a mano.","other":"{n} fotogramas que la comprobación deja fuera devueltos a mano."},
-  "{n} frame the check leaves out put back: {list}.": {"one":"{n} fotograma que la comprobación deja fuera devuelto: {list}.","many":"{n} fotogramas que la comprobación deja fuera devueltos: {list}.","other":"{n} fotogramas que la comprobación deja fuera devueltos: {list}."}
+  "{n} frame the check leaves out put back: {list}.": {"one":"{n} fotograma que la comprobación deja fuera devuelto: {list}.","many":"{n} fotogramas que la comprobación deja fuera devueltos: {list}.","other":"{n} fotogramas que la comprobación deja fuera devueltos: {list}."},
+  "From its P3 file": "Desde su archivo P3",
+  "Set the plane where the scan's P3 marker file puts it": "Colocar el plano donde lo pone el archivo de marcadores P3 del escaneo",
+  "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "El plano de {file} ({n} de {m}: otro clic para el siguiente). Invertir cambia el lado que se conserva; Borrar lo que oculta corta el otro lado.",
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "El plano de {file}. Invertir cambia el lado que se conserva; Borrar lo que oculta corta el otro lado."
 }

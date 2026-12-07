@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Scan2CAD-Proprietary
 // The cutting plane through three markers (CLEANUP.md K66): its maths, the side it cuts, three markers too close or
-// in a line refused in words, and the step it makes changed afterwards.
+// in a line refused in words, and the step it makes changed afterwards; and the plane a P3 file holds, placed with its
+// scan (K66's other half).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -10,7 +11,8 @@ import { MIN_APART, planeThrough, planeWhy } from '../public/clean/plane3.js'
 import { checkSelection, countSet, selectionMask } from '../src/cloud/select.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { writeCloudPly } from '../bench/rawclouds.js'
-import { writeMarkerFile } from '../src/cloud/markerfile.js'
+import { writeMarkerFile, writeP3 } from '../src/cloud/markerfile.js'
+import { readState, writeState } from '../src/cloud/clean.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-k66-'))
 const close = (a, b, tol = 1e-9) => a.every((v, i) => Math.abs(v - b[i]) <= tol)
@@ -124,4 +126,39 @@ test('a cut through three markers is a step: undone, changed afterwards to other
   assert.equal(v.current.count, 6 * layer)
   v = await clean.undo('j')
   assert.equal(v.current.count, c.count)
+})
+
+test('the plane a P3 file holds: offered as it stands, moved and turned with its scan, none from an .mkf', async () => {
+  const dir = path.join(tmp, 'p3job')
+  fs.mkdirSync(path.join(dir, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
+  writeCloudPly(path.join(dir, 'input', 'cube.ply'), cube())
+  // Shining's P3 beside the scan: its markers, and a cutting plane through (5, 0, 10) facing +x.
+  fs.writeFileSync(path.join(dir, 'input', 'cube.p3'), writeP3([[0, 4, 4], [0, 16, 4], [0, 4, 16]], { point: [5, 0, 10], normal: [2, 0, 0] }))
+  const r = await runClean({ dir, name: 'cube', units: null }, { log: () => {}, stage: () => {} })
+  assert.equal(r.status, 'done')
+  const jobs = { get: () => ({ id: 'p', purpose: 'clean', status: 'done', name: 'cube' }), dirOf: () => dir, log: () => {} }
+  const clean = new CleanJobs(jobs)
+  let { planes } = await clean.analyse('p', 'planes')
+  assert.equal(planes.length, 1)
+  assert.equal(planes[0].name, 'cube.p3')
+  assert.ok(close(planes[0].point, [5, 0, 10], 1e-6))
+  assert.ok(close(planes[0].normal, [1, 0, 0], 1e-6), 'made a unit normal')
+  // The scan turned a quarter round z and moved 100 mm along x (an alignment): the plane goes with it.
+  const state = readState(dir)
+  state.scans[0].pose = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 100, 0, 0, 1]
+  writeState(dir, state)
+  ;({ planes } = await clean.analyse('p', 'planes'))
+  assert.ok(close(planes[0].point, [100, 5, 10], 1e-6))
+  assert.ok(close(planes[0].normal, [0, 1, 0], 1e-6))
+  // A Revo Scan .mkf holds no plane: none offered.
+  const other = path.join(tmp, 'mkfjob')
+  fs.mkdirSync(path.join(other, 'input'), { recursive: true })
+  fs.mkdirSync(path.join(other, 'out'), { recursive: true })
+  writeCloudPly(path.join(other, 'input', 'cube.ply'), cube())
+  fs.writeFileSync(path.join(other, 'input', 'cube.mkf'), writeMarkerFile([[0, 4, 4], [0, 16, 4], [0, 4, 16]]))
+  assert.equal((await runClean({ dir: other, name: 'cube', units: null }, { log: () => {}, stage: () => {} })).status, 'done')
+  const clean2 = new CleanJobs({ get: () => ({ id: 'm', purpose: 'clean', status: 'done', name: 'cube' }), dirOf: () => other, log: () => {} })
+  assert.deepEqual((await clean2.analyse('m', 'planes')).planes, [])
+  assert.throws(() => clean2.analyse('m', 'nothing'), /pieces, dots, planes or check/)
 })

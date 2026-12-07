@@ -2697,5 +2697,9 @@
   "{n} frame left out by hand: {list}.": {"one":"{n} image écartée à la main : {list}.","many":"{n} images écartées à la main : {list}.","other":"{n} images écartées à la main : {list}."},
   "{n} frame picked, from {first} to {last}.": {"one":"{n} image choisie, de {first} à {last}.","many":"{n} images choisies, de {first} à {last}.","other":"{n} images choisies, de {first} à {last}."},
   "{n} frame the check leaves out put back by hand.": {"one":"{n} image que la vérification écarte remise à la main.","many":"{n} images que la vérification écarte remises à la main.","other":"{n} images que la vérification écarte remises à la main."},
-  "{n} frame the check leaves out put back: {list}.": {"one":"{n} image que la vérification écarte remise : {list}.","many":"{n} images que la vérification écarte remises : {list}.","other":"{n} images que la vérification écarte remises : {list}."}
+  "{n} frame the check leaves out put back: {list}.": {"one":"{n} image que la vérification écarte remise : {list}.","many":"{n} images que la vérification écarte remises : {list}.","other":"{n} images que la vérification écarte remises : {list}."},
+  "From its P3 file": "Depuis son fichier P3",
+  "Set the plane where the scan's P3 marker file puts it": "Placer le plan là où le fichier de pastilles P3 du scan le met",
+  "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "Le plan de {file} ({n} sur {m} : un autre clic pour le suivant). Retourner change le côté gardé ; Supprimer ce qu'il cache coupe l'autre côté.",
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Le plan de {file}. Retourner change le côté gardé ; Supprimer ce qu'il cache coupe l'autre côté."
 }

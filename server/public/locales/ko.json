@@ -2613,5 +2613,9 @@
   "{n} frame left out by hand: {list}.": {"other":"프레임 {n}개를 직접 제외: {list}."},
   "{n} frame picked, from {first} to {last}.": {"other":"프레임 {n}개 선택, {first}~{last}."},
   "{n} frame the check leaves out put back by hand.": {"other":"확인에서 제외하는 프레임 {n}개를 직접 되돌렸습니다."},
-  "{n} frame the check leaves out put back: {list}.": {"other":"확인에서 제외하는 프레임 {n}개를 되돌림: {list}."}
+  "{n} frame the check leaves out put back: {list}.": {"other":"확인에서 제외하는 프레임 {n}개를 되돌림: {list}."},
+  "From its P3 file": "P3 파일에서",
+  "Set the plane where the scan's P3 marker file puts it": "스캔의 P3 마커 파일이 정한 위치에 평면을 놓습니다",
+  "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "{file}의 평면입니다({m}개 중 {n}번째, 다시 클릭하면 다음). \"뒤집기\"는 남길 쪽을 바꾸고, \"가려진 부분 삭제\"는 다른 쪽을 잘라냅니다.",
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "{file}의 평면입니다. \"뒤집기\"는 남길 쪽을 바꾸고, \"가려진 부분 삭제\"는 다른 쪽을 잘라냅니다."
 }

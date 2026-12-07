@@ -2697,5 +2697,9 @@
   "{n} frame left out by hand: {list}.": {"one":"{n} fotogramma escluso a mano: {list}.","many":"{n} fotogrammi esclusi a mano: {list}.","other":"{n} fotogrammi esclusi a mano: {list}."},
   "{n} frame picked, from {first} to {last}.": {"one":"{n} fotogramma scelto, da {first} a {last}.","many":"{n} fotogrammi scelti, da {first} a {last}.","other":"{n} fotogrammi scelti, da {first} a {last}."},
   "{n} frame the check leaves out put back by hand.": {"one":"{n} fotogramma che il controllo esclude rimesso a mano.","many":"{n} fotogrammi che il controllo esclude rimessi a mano.","other":"{n} fotogrammi che il controllo esclude rimessi a mano."},
-  "{n} frame the check leaves out put back: {list}.": {"one":"{n} fotogramma che il controllo esclude rimesso: {list}.","many":"{n} fotogrammi che il controllo esclude rimessi: {list}.","other":"{n} fotogrammi che il controllo esclude rimessi: {list}."}
+  "{n} frame the check leaves out put back: {list}.": {"one":"{n} fotogramma che il controllo esclude rimesso: {list}.","many":"{n} fotogrammi che il controllo esclude rimessi: {list}.","other":"{n} fotogrammi che il controllo esclude rimessi: {list}."},
+  "From its P3 file": "Dal suo file P3",
+  "Set the plane where the scan's P3 marker file puts it": "Mettere il piano dove lo pone il file dei marker P3 della scansione",
+  "The plane from {file} ({n} of {m}: a click again for the next). Flip turns which side is kept; Delete what it hides cuts the other side away.": "Il piano da {file} ({n} di {m}: un altro clic per il successivo). Capovolgi cambia il lato tenuto; Elimina ciò che nasconde taglia via l’altro lato.",
+  "The plane from {file}. Flip turns which side is kept; Delete what it hides cuts the other side away.": "Il piano da {file}. Capovolgi cambia il lato tenuto; Elimina ciò che nasconde taglia via l’altro lato."
 }

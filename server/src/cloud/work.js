@@ -11,7 +11,7 @@ import { markersPlaced } from './markerfile.js'
 import { readCloud } from './store.js'
 import { MARKER_FORMATS, writeCloudAs, writeMarkersAs } from './files.js'
 import { cleanedMarkers } from './markersout.js'
-import { analyseDots, analysePieces, checkCloud } from './analyse.js'
+import { analyseDots, analysePieces, analysePlanes, checkCloud } from './analyse.js'
 import { alignAuto, alignFine, alignMarkers, alignPairs, alignPicked, scanGaps } from './align.js'
 import { lookItems, prepareForAi, renderForAi } from './aiclean.js'
 import { classifyHoles } from './holeclass.js'
@@ -65,6 +65,7 @@ const TASKS = {
     return { result: r, transfer: [r.first.buffer] }
   },
   dots: ({ jobDir, sizes, find, listed }) => ({ result: analyseDots(jobDir, { sizes, find, listed }) }),
+  planes: ({ jobDir }) => ({ result: analysePlanes(jobDir) }),
   check: ({ jobDir }) => ({ result: checkCloud(jobDir) }),
   selfCheck: ({ jobDir, state }, log) => ({ result: selfCheck(jobDir, state, { log }) }),
   alignAuto: ({ jobDir, state, which }, log) => ({ result: alignAuto(jobDir, state, { which, log }) }),

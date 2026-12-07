@@ -1029,7 +1029,7 @@ is built yet.
   to 0.2 s, a line 0.14 s. Polygon and Brush stay Engineer's.
 - **K66 · The cutting plane from three markers · Engineer · S · P2.** Beside
   fitted and three points; and read from a P3 file where it holds one.
-  **Built (7 December), but the P3 file.** The cutting plane's bar has
+  **Built (7 December).** The cutting plane's bar has
   "Through three markers". It lists the scan's markers and rings them in
   the view. A click near a ring, or a tick in the list, picks one; with
   three, the plane goes through them, its arrow to the side more of the
@@ -1045,13 +1045,19 @@ is built yet.
   19 s); else from the search. Tried in the window on Revo's tx22 (548,000
   points): picked from the list and by a click on a ring, refused in a
   line, cut, changed, undone.
-  *The P3 half, after K61.* Shining's P3 file can hold the cutting plane.
-  Where it plugs in: K61's reader gives the plane beside the markers;
-  `markersPlaced` (`markerfile.js`) takes `.p3` as it takes `.mkf`, so
-  the plane's marker list has P3's markers with no change here; and the
-  plane's bar offers "From its P3 file", which sets the plane with
-  `setPlane(point, arrow)` in `workspace.js` (and `plane.through` where
-  the file names three markers). The step is then the same plane step.
+  **The P3 half, built 7 December after K61 was merged.** Shining's P3
+  file can hold the cutting plane. `planesPlaced` (`markerfile.js`) reads
+  each scan's P3 plane and places it with the scan's pose, as
+  `markersPlaced` does the markers. The analysis `planes` gives them,
+  reading the small files only, never the cloud. Where a scan has one, the
+  plane's bar shows "From its P3 file". A click sets the plane there, its
+  arrow along the file's normal; Flip turns it. With several files, each
+  click takes the next. The step is the same plane step as one set by
+  hand. A frame's P3 (a global marker file with no scan of its name) is
+  left out: no scan's pose says where it stands. Shown by a test: a P3
+  plane offered as it stands, moved and turned with its scan's pose, none
+  from an `.mkf`. P3's layout is still K61's guess, and the button was not
+  seen in the window: this session cannot add a launch entry.
 - **K67 · A bench of each maker's scans · Both · M · P1.** As K46 for Revo
   Scan's: real projects and exports from Creality Scan and Shining's
   programs, kept out of the repository, each with a hand-cleaned copy to

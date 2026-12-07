@@ -651,8 +651,8 @@ export class CleanJobs {
   }
 
   /**
-   * What the cloud holds, read without changing it (analyse.js): 'pieces' (and the view's points' piece), 'dots' or
-   * 'check'. listed: the marker files' markers alone, even where a markers step took them out, the search only where
+   * What the cloud holds, read without changing it (analyse.js): 'pieces' (and the view's points' piece), 'dots',
+   * 'planes' (the marker files' cutting planes, K66) or 'check'. listed: the marker files' markers alone, even where a markers step took them out, the search only where
    * they give none (the cutting plane through three markers, K66).
    */
   analyse(id, what, { first = 600000, box = null, sizes, find, listed = false } = {}) {
@@ -663,8 +663,9 @@ export class CleanJobs {
       return apart('pieces', { jobDir, first: Math.max(0, Math.min(5_000_000, Math.floor(Number(first) || 0))), box: b })
     }
     if (what === 'dots') return apart('dots', { jobDir, sizes, find, listed: listed === true })
+    if (what === 'planes') return apart('planes', { jobDir })
     if (what === 'check') return apart('check', { jobDir })
-    throw Object.assign(new Error('Analyse: pieces, dots or check.'), { status: 400 })
+    throw Object.assign(new Error('Analyse: pieces, dots, planes or check.'), { status: 400 })
   }
 
   /**

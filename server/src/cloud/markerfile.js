@@ -209,6 +209,42 @@ export function markerFilesIn(jobDir, scans) {
 }
 
 /**
+ * The cutting planes the scans' own marker files hold (a P3's, CLEANUP.md K61), where each stands with its scan's pose:
+ * [{ k, name (the file), point, normal }], for the cutting plane (K66). A frame's plane is left out: it is in the
+ * frame's own place, which no scan's pose says.
+ */
+export function planesPlaced(jobDir, scans) {
+  const dir = path.join(jobDir, 'input')
+  let names
+  try {
+    names = fs.readdirSync(dir).filter((f) => isMarkerFile(f) && !f.startsWith('.'))
+  } catch {
+    return []
+  }
+  const out = []
+  for (const name of names.sort()) {
+    const scan = scans.find((s) => baseOf(s.name) === baseOf(name))
+    if (!scan) continue
+    let plane
+    try {
+      plane = readMarkerList(name, fs.readFileSync(path.join(dir, name))).plane
+    } catch {
+      continue
+    }
+    if (!plane) continue
+    const m = scan.pose
+    const [x, y, z] = plane.point
+    const n = plane.normal
+    const point = m ? [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]] : [x, y, z]
+    const normal = m ? [m[0] * n[0] + m[4] * n[1] + m[8] * n[2], m[1] * n[0] + m[5] * n[1] + m[9] * n[2], m[2] * n[0] + m[6] * n[1] + m[10] * n[2]] : [...n]
+    const l = Math.hypot(...normal)
+    if (!(l > 0) || ![...point, ...normal].every(Number.isFinite)) continue
+    out.push({ k: scan.k, name, point, normal: normal.map((v) => v / l) })
+  }
+  return out
+}
+
+/**
  * Every marker the scans' own marker files list (not a frame's), where it stands with its scan's pose: [{ k, centre,
  * normal }]. Revo Scan cuts its markers out of its points and lays a flat disc in their place (CLEANUP.md K52); these
  * say where each disc is.

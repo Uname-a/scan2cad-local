@@ -104,3 +104,31 @@ test('placed by their marker files, the mat moved 1 mm under the part between th
   assert.equal(st.preset.aligned.byMarkers, 2)
   assert.ok(missBy(st, 0, 1) < 0.1, `placed ${missBy(st, 0, 1)} mm off`)
 })
+
+test('placed by markers, a shape the close fit slides along: not settled, left out, the markers place offered (K70)', async () => {
+  // A plain round bar seen from two sides: the shape holds it neither along its length nor round it.
+  const bar = cyl('z', [0, 0, 0], 10, 0, 80)
+  const scans = [[1, 0, 0], [0, 1, 0]].map((d, k) => rawViews(bar, [d], [POSES[k]], { spacing: 0.6, seed: 31 + k }).scans[0])
+  const dir = job('slides', scans)
+  // The part stood 1 mm along its length on the mat for the second.
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const mat = Array.from({ length: 40 }, () => [-60 + 120 * rnd(), -60 + 120 * rnd(), -0.5])
+  fs.writeFileSync(path.join(dir, 'input', 'scan1.mkf'), writeMarkerFile(mat.map((p) => applyTo(POSES[0], ...p))))
+  fs.writeFileSync(path.join(dir, 'input', 'scan2.mkf'), writeMarkerFile(mat.map((p) => applyTo(POSES[1], p[0], p[1], p[2] + 1))))
+  const lines = []
+  await runClean({ dir, name: 'slides', cleanPreset: standard }, { log: (l) => lines.push(l), stage: () => {} })
+  const st = readState(dir)
+  assert.ok(lines.some((l) => l === 'By their marker files: 2 of 2 scans placed'), lines.join('\n'))
+  assert.ok(lines.some((l) => /^scan2\.ply: fitted closely, the fit not settled/.test(l)), lines.join('\n'))
+  assert.equal(st.preset.aligned.placed, 1, JSON.stringify(st.preset.aligned))
+  const drop = st.steps.find((s) => s.op === 'delete' && s.params.selection?.kind === 'scan')
+  assert.ok(drop && drop.params.selection.scan === 1 && drop.enabled, JSON.stringify(st.steps))
+  // What is offered is where the markers put it.
+  const offered = st.preset.aligned.offered[1]
+  assert.ok(offered, JSON.stringify(st.preset.aligned))
+  const at = compose(invert(st.scans[0].pose), offered)
+  const markers = compose(POSES[0], invert(POSES[1]))
+  const off = Math.hypot(...applyTo(at, 0, 0, 40).map((v, i) => v - applyTo(markers, 0, 0, 40)[i]))
+  assert.ok(Math.abs(off - 1) < 0.05, `offered ${off} mm from the part's place (the markers': 1)`)
+})

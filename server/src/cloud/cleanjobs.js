@@ -73,6 +73,7 @@ async function alignUnattended(dir, state, out, { log, signal }) {
   const all = state.scans.map((s) => s.k)
   const sure = new Map()
   const still = new Set()
+  const unsettled = new Map()
   const files = markerFilesIn(dir, state.scans)
   const listed = all.filter((k) => files.byScan.has(k))
   if (listed.length >= 2 || (files.frame && listed.length)) {
@@ -92,7 +93,13 @@ async function alignUnattended(dir, state, out, { log, signal }) {
     const move = [...sure.keys()].filter((k) => !still.has(k))
     const fine = move.length ? await apart('alignFine', { jobDir: dir, state: next, move, onto: [...sure.keys()] }, { log, signal }) : []
     for (const f of fine) {
-      if (f.overlap === null || f.overlap < FINE_ON) sure.delete(f.k)
+      // A fit that does not settle (K70: tried again from a little off, it lands elsewhere) is not trusted, nor is the
+      // markers' place it moved the scan from: left to the shape, the markers' place offered should that fail too.
+      if (f.settled === false) {
+        unsettled.set(f.k, sure.get(f.k))
+        log(`${state.scans.find((s) => s.k === f.k)?.name ?? f.k}: fitted closely, the fit not settled (tried again it lands up to ${f.spread} mm apart)`)
+      }
+      if (f.overlap === null || f.overlap < FINE_ON || f.settled === false) sure.delete(f.k)
       else sure.set(f.k, f.pose)
     }
     if (sure.size < 2) sure.clear()
@@ -108,6 +115,7 @@ async function alignUnattended(dir, state, out, { log, signal }) {
     for (const s of a.scans) {
       if (sure.has(s.k) || s.fixed) continue
       if (s.placed && !s.ambiguous && !s.doubt) poses[s.k] = s.pose
+      else if (unsettled.has(s.k)) left.push({ k: s.k, name: s.name, why: 'unsettled', offered: unsettled.get(s.k) })
       else left.push({ k: s.k, name: s.name, why: s.doubt ? 'doubt' : s.ambiguous ? 'ambiguous' : s.why || 'unplaced', offered: s.doubt?.pose ?? null })
     }
     next = setPoses(next, poses)

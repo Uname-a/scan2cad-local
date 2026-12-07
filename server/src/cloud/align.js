@@ -147,7 +147,8 @@ export function alignPairs(jobDir, state, { move, pairs, fine = true }) {
  * Scans fitted closely onto others from where they stand (K76: after their markers placed them, which place the mat,
  * not the part: on Revo's Merge_02 a scan stood 2.5 mm off). move, onto: scans by k. Each is fitted alone onto the
  * onto scans as they stand, from start mm apart at first, and the fit kept where it lays as much of it on them.
- * Returns [{ k, pose, overlap, rms, used }].
+ * Returns [{ k, pose, overlap, rms, used, spread, settled }]: spread, how far apart the fit landed from starts a little
+ * off (mm; null where the fit was not kept), settled where that is within SETTLED_WITHIN.
  */
 export function alignFine(jobDir, state, { move, onto, start = 5 }) {
   const cloud = alignInput(jobDir, state)
@@ -163,8 +164,8 @@ export function alignFine(jobDir, state, { move, onto, start = 5 }) {
     const me = prepareScan(pts[idx].P, pts[idx].n, v, { N: pts[idx].N })
     const them = others.map((i) => ({ scan: prepareScan(pts[i].P, pts[i].n, v, { N: pts[i].N }), T: [...IDENTITY] }))
     // From start mm apart, then again from close: the first pass gathers the scan in, the second lays it down.
-    const f0 = fitOnto(me, [...IDENTITY], them, { start: Math.max(start, 3 * me.dense.spacing) })
-    const f = fitOnto(me, f0.T, them, { start: 3 * me.dense.spacing })
+    const run = (T0, from = start, s = me) => fitOnto(s, fitOnto(s, T0, them, { start: Math.max(from, 3 * s.dense.spacing) }).T, them, { start: 3 * s.dense.spacing })
+    const f = run([...IDENTITY])
     const u = them.map((t) => t.scan.dense)
     const all = new Float32Array(u.reduce((a, d) => a + d.n * 3, 0))
     const N = new Float32Array(all.length)
@@ -182,8 +183,46 @@ export function alignFine(jobDir, state, { move, onto, start = 5 }) {
     const after = measure(me.dense.P, me.dense.n, f.T, all, N, grid, gate, 1, me.dense.N)
     const used = after.overlap >= before.overlap * 0.98 && after.on >= 20
     const m = used ? after : before
-    return { k, pose: pose6(used ? compose(f.T, s.pose) : s.pose), overlap: r4(m.overlap), rms: r4(m.rms), used }
+    // Settled (K70): fitted again from starts a little off, each lands where the fit did, or the shape does not hold
+    // the scan where it lays it. Revo's Merge_01, a sheet seen from each side, slid: the fit moved it 7 mm from where
+    // its 29 markers put it (0.007 mm apart), and from 1.5 mm off it landed up to 0.64 mm from there; Merge_02's
+    // landed within 0.005 mm each time.
+    // On a quarter of its points (an even sample first): the tries cost no more than the fit.
+    const light = { ...me, dense: { ...me.dense, n: Math.min(me.dense.n, SETTLE_POINTS) } }
+    const spread = used ? spreadOf(me.dense, f.T, SETTLE_FROM.map((d) => run(d, 2 * SETTLE_OFF, light).T)) : null
+    const settled = spread === null || spread <= Math.max(SETTLED_WITHIN, me.dense.spacing)
+    return { k, pose: pose6(used ? compose(f.T, s.pose) : s.pose), overlap: r4(m.overlap), rms: r4(m.rms), used, spread: r4(spread), settled }
   })
+}
+
+/** The starts a close fit is tried again from: SETTLE_OFF mm off along each axis, either way. */
+const SETTLE_OFF = 0.5
+const SETTLE_POINTS = 10_000
+const SETTLE_FROM = [0, 1, 2].flatMap((a) =>
+  [SETTLE_OFF, -SETTLE_OFF].map((d) => {
+    const T = [...IDENTITY]
+    T[12 + a] = d
+    return T
+  }),
+)
+
+/** A close fit is settled where each try lands within this (mm) of it, or a spacing of the scan's points. */
+export const SETTLED_WITHIN = 0.1
+
+/** The furthest any of the points (every few) stands between T and each of the poses tried (mm). */
+function spreadOf(d, T, tries) {
+  let worst = 0
+  for (let i = 0; i < d.n; i += 5) {
+    const x = d.P[3 * i]
+    const y = d.P[3 * i + 1]
+    const z = d.P[3 * i + 2]
+    const p = applyTo16(T, [x, y, z])
+    for (const U of tries) {
+      const q = applyTo16(U, [x, y, z])
+      worst = Math.max(worst, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))
+    }
+  }
+  return worst
 }
 
 /**

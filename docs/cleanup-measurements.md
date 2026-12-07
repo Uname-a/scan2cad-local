@@ -1015,11 +1015,32 @@ each other); by shape it is now refused, its offered fit often far off.
 0.030 mm, Merge_02 0.005 and 0.089, Merge_04 one scan left out, as before.
 The cup: one scan placed, two left out (one more than before). Merge_01:
 placed by its markers 2.48 mm off Revo's merge, fitted closely to 1.03 mm
-(an extra pass from 1 mm: 0.94), with 69 % of it on the merge, so it is
-placed. Which of Revo's merge and the app's fit is right was not settled
-on the data; it is left open.
+(an extra pass from 1 mm: 0.94), with 69 % of it on the merge, so it was
+placed.
 
-- Tests: `test/align.test.js`, "a plate 1 mm thick seen from both sides"
+**Settled or not** (the same day). The close fit after markers moved
+Merge_01's scan 7.2 mm on average (10.5 at worst) from where its 29 markers
+put it, 0.007 mm apart; fitted again from 1.5 mm off along each axis, it
+landed 0.05 to 0.64 mm from its first place, its overlap the same each
+time: the shape lets it slide. Merge_02's, from the same starts, landed
+within 0.005 mm. The fit onto Revo's merge slides with it (from the
+markers' place 2.48 mm, from the fit's 1.03, from the six starts 0.93 to
+1.46), so which is right is not known. The one click now tries each close
+fit again from six starts 0.5 mm off (on 10,000 of its points), and where
+one lands more than 0.1 mm (or a spacing) from it, leaves the scan out, its
+markers' place offered.
+
+| Merge, one click | Before | Now |
+|---|---|---|
+| Merge_02 | placed, 0.089 mm from Revo's merge; 17 s | the same (the tries 0.019 mm apart); 23 s |
+| Merge_01 | placed, 1.03 mm from Revo's merge; 49 s | left out, not settled (the tries 9.6 mm apart); 57 s |
+
+The other merges' scans are not placed by markers (theirs ambiguous, or
+the part moved on the mat) and do not come to the close fit.
+
+- Tests: `test/oneclickscans.test.js`, "a shape the close fit slides along"
+  (a round bar, the part 1 mm along it on the mat: left out, the markers'
+  place offered). `test/align.test.js`, "a plate 1 mm thick seen from both sides"
   (placed within 0.15 mm; was 1.0 mm off). The test of a refused fit offered
   now uses the 1 mm plate (seed 3): the 2.5 mm plate's seed 2, doubted
   before, is placed right.

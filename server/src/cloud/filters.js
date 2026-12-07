@@ -22,9 +22,14 @@ export const STRAY_SIGMA = { light: 3, medium: 2.2, strong: 1.5 }
 /**
  * The stray points: a byte a point, 1 for a stray. statistical: a point whose mean distance to its k nearest is more
  * than sigma standard deviations past the cloud's mean; radius: a point with fewer than minNeighbours within radius
- * (mm). Both where both are given. Returns { mask, spacing, mean, sd }.
+ * (mm). Both where both are given. Returns { mask, spacing, mean, sd, edges }.
+ * - edges (CLEANUP.md K74): a surface's open edge is not a stray. A point there has neighbours on one side only, so
+ *   its mean distance runs past the limit, and the scan's open foot, the rim of a bore not scanned through, the edge of
+ *   every pass, went (the plate's foot: 1.5 % of the part). A point past the limit is kept when it lies on the plane
+ *   of its neighbours and they on it, a flat patch, and its distance is under three times the mean: a floating speck
+ *   is a ball of scatter, not a plane, and a lone point off a surface lies off its neighbours' plane.
  */
-export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeighbours = 0 } = {}) {
+export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeighbours = 0, edges = true } = {}) {
   const n = cloud.count
   const spacing = spacingOf(cloud.positions, n)
   const grid = gridFor(cloud, spacing)
@@ -55,6 +60,49 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
   const sd = m ? Math.sqrt(Math.max(0, sum2 / m - mean * mean)) : 0
   const limit = mean + sigma * sd
   for (let i = 0; i < n; i++) if (!(md[i] <= limit)) mask[i] = 1
+  let kept = 0
+  if (edges && m) {
+    const P = cloud.positions
+    const ke = Math.max(k, 12)
+    const ei = new Int32Array(ke)
+    const ed = new Float64Array(ke)
+    for (let i = 0; i < n; i++) {
+      if (!mask[i] || !(md[i] <= 3 * mean)) continue
+      const f = grid.knn(i, ke, ei, ed, 4)
+      if (f < ke) continue
+      let cx = 0
+      let cy = 0
+      let cz = 0
+      for (let a = 0; a < f; a++) {
+        cx += P[3 * ei[a]]
+        cy += P[3 * ei[a] + 1]
+        cz += P[3 * ei[a] + 2]
+      }
+      cx /= f
+      cy /= f
+      cz /= f
+      const c = [0, 0, 0, 0, 0, 0]
+      for (let a = 0; a < f; a++) {
+        const x = P[3 * ei[a]] - cx
+        const y = P[3 * ei[a] + 1] - cy
+        const z = P[3 * ei[a] + 2] - cz
+        c[0] += x * x
+        c[1] += x * y
+        c[2] += x * z
+        c[3] += y * y
+        c[4] += y * z
+        c[5] += z * z
+      }
+      const e = eigen3(c)
+      // A flat patch: across it (the least) far under along it (the middle); a line of points is not one.
+      if (!(e.values[0] <= 0.02 * e.values[1])) continue
+      const nv = e.vectors[0]
+      const off = Math.abs(nv[0] * (P[3 * i] - cx) + nv[1] * (P[3 * i + 1] - cy) + nv[2] * (P[3 * i + 2] - cz))
+      if (off > 0.25 * md[i]) continue
+      mask[i] = 0
+      kept++
+    }
+  }
   if (radius > 0 && minNeighbours > 0) {
     const P = cloud.positions
     for (let i = 0; i < n; i++) {
@@ -64,7 +112,7 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
       if (c < minNeighbours) mask[i] = 1
     }
   }
-  return { mask, spacing, mean, sd }
+  return { mask, spacing, mean, sd, edges: kept }
 }
 
 // ---------------------------------------------------------------- K12: simplify

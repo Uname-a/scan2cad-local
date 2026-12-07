@@ -813,6 +813,54 @@ Not yet: spikes on a real spiky mesh; the meshes tried had none.
 
 <a id="k54"></a>
 
+## K74 · The one click measured
+
+**Built (6 December).** `server/bench/auto.mjs` runs the one click as an
+unattended cleanup runs it (a preset, nothing asked; the cloud's side, the
+mesh off) and scores each point of the original kept or gone: kept when a
+point of the cleaned cloud lies within half a spacing of it. Against the
+labels of four made-up scenes, and against seven Revo projects whose own mesh
+leaves out what the owner cleaned away (18–90 % of the cloud past 1 mm from
+it; the other 27 meshed the whole cloud and say nothing of what should go).
+On a Revo project the item is the cloud within 1 mm of that mesh, what was
+cleaned away the cloud past 3 mm; between is not scored. Pass marks: the item
+99.5 % kept, the rest 98 % gone.
+
+- **First run (scenes):** the plate 98.49 % kept, the block scene 99.12 %,
+  the bracket's clamp 99.43 % kept. Leaving out one step at a time named the
+  stray-point step: it took the scan's open foot, wall points 0.1–0.3 mm over
+  the table facing sideways. A point on an open edge has neighbours on one
+  side only, so its mean distance runs past the limit.
+- **The fix:** a point past the limit is kept when it lies on the plane of
+  its twelve nearest and they on it (across under 2 % of along), within a
+  quarter of its mean distance, and its distance is under three times the
+  mean. A ball of scatter is no plane; a lone point off a surface is off its
+  neighbours' plane. Specks gone as before (99.57 → 99.54 % of the plate's
+  junk gone).
+- **Scored apart:** the part within 1 mm of a marker dot's ring is not
+  scored: the dots step takes the ring and fills it with points of its own.
+
+| Scene | Kept | Gone | |
+|---|---|---|---|
+| plate on a table, specks, dots, a doubled patch | 99.76 | 99.54 | pass |
+| bracket on a turntable, a clamp against it | 100.00 | 82.98 | fail: the clamp kept |
+| boss on a table | 100.00 | 99.39 | pass |
+| plate among marker blocks | 99.99 | 100.00 | pass |
+
+| Revo project | Kept | Gone | Item / away points | What is left |
+|---|---|---|---|---|
+| 34cf221e | 99.54 | 0.22 | 68,909 / 30,552 | within the item's own extent: the owner cut part of the scan away |
+| 3aed2317 | 99.54 | 2.38 | 93,207 / 21,114 | layers 60–100 mm off, a piece apart over 15 % of the part's size |
+| 44a8ac6f | 99.71 | 1.99 | 608,356 / 13,038 | small faces by the item's top |
+| 72f3b78a | 99.83 | 100.00 | 89,095 / 50,941 | pass (marker blocks) |
+| e529f51d | 99.80 | 0.71 | 183,451 / 112,017 | the table, 66 mm under the item, apart from it, doubled, 61 % its size |
+| f3759c9c | 99.99 | 1.07 | 51,505 / 107,874 | the table the item stands on, no base found |
+| fc8168ec | 99.89 | 100.00 | 92,175 / 800,755 | pass (base and blocks) |
+
+The item is kept on every project. What should go mostly stays: loose pieces
+are taken only under 15 % of the largest, and a table the part does not touch,
+or one the base finder misses, is a large piece. That is K75's to mend.
+
 ## K54 · Pieces placed by hand, through a cleanup
 
 **Done (3 December).** A box 60 × 40 × 20 mm meshed in two pieces, its top

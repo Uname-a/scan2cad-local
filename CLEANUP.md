@@ -121,7 +121,7 @@ what the review of 2 December found.
 | K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
 | K72 Even triangles | to do, P2 |  |
 | K73 Area, volume and the box | to do, P2 |  |
-| K74 Auto measured on every maker's scans | to do, P1 | the pass marks are proposals |
+| K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
 | K75 Auto that checks itself and tries again | to do, P1 |  |
 | K76 Pieces of one part, with no question | to do, P1 |  |
 | K77 A watched folder | to do, P2 |  |
@@ -1010,6 +1010,11 @@ is built yet.
   hand-cleaned copy keeps), 98 % of what is not the item gone, the mesh
   within ±0.1 mm of the cloud over 95 % of it. Run again at every change
   to a step, as the reference bench is for modelling.
+  *Bench built 6 December* (`server/bench/auto.mjs`,
+  docs/cleanup-measurements.md#k74): the stray-point step no longer takes
+  a scan's open edge. The item is kept on every scan; what should go
+  stays where it is a large piece apart or a table no base was found on
+  (K75). The mesh's side is `bench/revo.mjs`'s (K46).
 - **K75 · Auto that checks itself and tries again · Both · M · P1.** After
   each step the scan check (K14) is read: part of the item lost, a hole
   grown, pieces left apart, a mesh off its cloud. A step that failed is

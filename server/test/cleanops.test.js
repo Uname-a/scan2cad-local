@@ -123,6 +123,30 @@ test('stray points: the specks go first, and light takes almost nothing of the p
   assert.ok(strong.speck[0] > light.speck[0] && strong.speck[0] / strong.speck[1] > 5 * (strong.part[0] / strong.part[1]), `strong speck ${strong.speck}, part ${strong.part}`)
 })
 
+test('stray points: a scan’s open edge is not taken; a lone point off it and a speck are (K74)', () => {
+  // A sheet 20 × 10 mm, points 0.5 mm apart a little jittered: its rim is an open edge, neighbours on one side.
+  const r = rng(3)
+  const P = []
+  for (let y = 0; y <= 10; y += 0.5) for (let x = 0; x <= 20; x += 0.5) P.push(x + (r() - 0.5) * 0.1, y + (r() - 0.5) * 0.1, (r() - 0.5) * 0.02)
+  const sheet = P.length / 3
+  // A lone point 1.2 mm over it, and a speck: a ball of six points 3 mm over it.
+  P.push(10, 5, 1.2)
+  for (let k = 0; k < 6; k++) P.push(5 + (r() - 0.5) * 0.6, 5 + (r() - 0.5) * 0.6, 3 + (r() - 0.5) * 0.6)
+  const c = { positions: Float32Array.from(P), count: P.length / 3 }
+  const was = strayPoints(c, { sigma: 1.5, edges: false })
+  const now = strayPoints(c, { sigma: 1.5 })
+  let rimWas = 0
+  let rimNow = 0
+  for (let i = 0; i < sheet; i++) {
+    rimWas += was.mask[i]
+    rimNow += now.mask[i]
+  }
+  assert.ok(rimWas > 10, `the rim taken without the rule: ${rimWas}`)
+  assert.equal(rimNow, 0)
+  assert.equal(now.edges, rimWas)
+  for (let i = sheet; i < c.count; i++) assert.equal(now.mask[i], 1, `point ${i - sheet} off the sheet kept`)
+})
+
 test('smoothing moves no point past its limit, and brings a noisy face toward its plane', () => {
   const c = rawCloud(box([0, 0, 0], [30, 30, 5]), { spacing: 0.4, seed: 2, table: null, noise: 0.05 })
   const r = smoothPoints(c, { strength: 1, limit: 0.04 })

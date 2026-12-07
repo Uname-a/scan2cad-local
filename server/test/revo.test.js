@@ -259,7 +259,7 @@ test('the add-on: off by default, nothing shown or taken; on, scans taken with t
   assert.equal((await call('GET', '/api/scanners/revopoint/preview/20261203120000')).status, 403)
   r = await call('POST', '/api/scanners/revopoint/take', { project: '20261203120000', rel: 'pointclouds/f.ply', purpose: 'clean' })
   assert.equal(r.status, 403)
-  assert.match(r.body.error, /Revopoint scanner add-on is off.*Settings › Add-ons/)
+  assert.match(r.body.error, /Revopoint scanner add-on is off.*Settings → Add-ons/)
   assert.equal((await call('GET', '/api/scanners/nobody/preview/x')).status, 404)
 
   // Switched on, with a calibration new scans take and Fine detail last used with it.

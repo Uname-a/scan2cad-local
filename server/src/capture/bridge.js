@@ -116,7 +116,7 @@ const GRADES = ['good', 'fair', 'poor', null]
 /** The points a scan is thinned to, to show its marker layout on (Y66). */
 const SHOWN_POINTS = 300000
 
-const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Settings › Add-ons.`
+const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Settings → Add-ons.`
 
 /**
  * settings: the app's (addons, scanners, calibration, cleaning); jobs: the job store; makeJob(body, extra): a draft job
@@ -332,7 +332,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   async function startScan(brand, body) {
     if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
     if (!brand.program) throw Object.assign(new Error(`${brand.software} cannot be started from this app.`), { status: 404 })
-    if (!watches.get(brand.id).running) throw Object.assign(new Error(`Switch on "Show ${brand.software}'s new scans" in Settings › Add-ons first: the app learns of a scan there.`), { status: 409 })
+    if (!watches.get(brand.id).running) throw Object.assign(new Error(`Switch on "Show ${brand.software}'s new scans" in Settings → Add-ons first: the app learns of a scan there.`), { status: 409 })
     const p = await lookFor(brand)
     if (!p) throw Object.assign(new Error(`${brand.program.name} is not installed on this computer, or not where its installer put it.`), { status: 404 })
     const running = await program.running(brand.program.file).catch(() => false)

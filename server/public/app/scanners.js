@@ -17,6 +17,9 @@
 // Its frames can be checked first (Y71): those that land on nothing the
 // others saw, or lie off them, are listed under the row as steps, each ticked;
 // fused again, the steps ticked mend the scan, and a step unticked is undone.
+// On top of them, frames can be left out or put back by hand (Y119,
+// frameview.js): picked along the scanner's path or by their numbers. The
+// choice is the service's, kept for the project, and said under the row.
 //
 // In Simple the same button takes the scan all the way (Y41): the next scan
 // fused there, cloud or mesh, is cleaned, meshed and modelled by the choices
@@ -174,6 +177,7 @@ export function renderScans() {
           <button type="button" class="small ghost" data-scan="inspect" data-i="${i}">${esc(t('Inspect it'))}</button>
           ${s.fusable && s.kind === 'cloud' ? `<label class="scan-fuse" title="${esc(t("Made again here from the frames {software} saved, at the point distance given: each point keeps how many frames saw it and how far they disagreed.", { software: s.software }))}"><input type="checkbox" data-fuse="${i}"${fusing.get(keyOf(s))?.on ? ' checked' : ''}> ${esc(t('Fuse again at'))} <input type="number" data-fuse-mm="${i}" min="0.05" max="10" step="0.01" value="${esc(String(fusing.get(keyOf(s))?.mm || (s.spacing ?? 0.1)))}" aria-label="${esc(t('Point distance, mm'))}"> mm</label>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-check="${i}" title="${esc(t('Each frame {software} saved checked against what the others saw, before the scan is fused again: frames placed wrongly or of nothing are proposed to be placed again or left out.', { software: s.software }))}">${esc(t('Check its frames'))}</button>` : ''}
+          ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-hand="${i}" title="${esc(t("The frames along the scanner's path, picked in 3D or by their numbers, left out of the next fusion or put back, on top of what the check proposes."))}">${esc(t('Leave out frames by hand'))}</button>` : ''}
           ${s.fusable && s.kind === 'cloud' ? `<button type="button" class="link small" data-layout="${i}" title="${esc(t('The markers {software} saw checked with what its frames saw of them: groups laid out alike, dots in a row, dots too close, stretches with too few, and each marker by how well it was read.', { software: s.software }))}">${esc(t('Check its markers'))}</button>` : ''}
           <label class="scan-pick" title="${esc(t('Tick two or more scans of one part, scanned in pieces, to clean or model them as one.'))}"><input type="checkbox" data-pick="${i}"${picked.has(keyOf(s)) ? ' checked' : ''}> ${esc(t('A piece'))}</label>
         </span>
@@ -188,10 +192,20 @@ export function renderScans() {
   more.textContent = all ? t('Show fewer') : t('Show all ({n})', { n: Math.min(scans.length, MANY) })
 }
 
-/** A project's check under its row (Y71): what it found, and each step proposed, ticked unless unticked. */
+/** The frames left out and put back by hand (Y119), in words; '' for none. */
+function handLine(s) {
+  const h = s.byHand
+  if (!h?.out && !h?.kept) return ''
+  const parts = []
+  if (h.out) parts.push(tn(h.out, '{n} frame left out by hand.', '{n} frames left out by hand.', { n: number(h.out) }))
+  if (h.kept) parts.push(tn(h.kept, '{n} frame the check leaves out put back by hand.', '{n} frames the check leaves out put back by hand.', { n: number(h.kept) }))
+  return `<p class="small">${esc(parts.join(' '))} ${esc(t('The next fusion takes this.'))}</p>`
+}
+
+/** A project's check under its row (Y71): what it found, and each step proposed, ticked unless unticked; the frames picked by hand (Y119). */
 function mendBox(s, i) {
   const c = checked.get(projectKey(s))
-  if (!c) return ''
+  if (!c) return s.byHand ? `<div class="scan-mend">${handLine(s)}</div>` : ''
   const r = c.result
   const head = r.steps.length
     ? t('{n} frames checked; the good ones agree to {mm} mm. Fused again, the steps ticked mend the scan:', { n: number(r.frames), mm: number(r.spreadMm) })
@@ -201,7 +215,7 @@ function mendBox(s, i) {
   const steps = r.steps
     .map((x) => `<li><label><input type="checkbox" data-step="${esc(x.id)}" data-i="${i}"${c.off.has(x.id) ? '' : ' checked'}> ${esc(x.say ? t(x.say.key, x.say.vars) : x.why)}</label></li>`)
     .join('')
-  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${byMarkers}${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}</div>`
+  return `<div class="scan-mend"><p class="small">${esc(head)}</p>${byMarkers}${steps ? `<ul class="scan-steps">${steps}</ul>` : ''}${handLine(s)}</div>`
 }
 
 /** A project's marker layout check under its row (Y66): how its markers were read, and what to change, each where it is. */
@@ -246,19 +260,60 @@ function fuseOf(i) {
   return { spacing: Number($('#scanners-list').querySelector(`input[data-fuse-mm="${i}"]`)?.value), ...(mend?.length ? { mend } : {}) }
 }
 
+/** The project's frames checked at the service and kept here: { result, off }. Asked again of a project unchanged, the same. */
+async function checkOf(s) {
+  const result = await api(`/api/scanners/${encodeURIComponent(s.addon)}/check`, { method: 'POST', body: JSON.stringify({ project: s.project.id }) })
+  const had = checked.get(projectKey(s))
+  const c = { result, off: had ? new Set([...had.off].filter((id) => result.steps.some((x) => x.id === id))) : new Set() }
+  checked.set(projectKey(s), c)
+  return c
+}
+
+/** "Fuse again" ticked on row i: mending is for fusing. */
+function fuseOn(i) {
+  const fuse = $('#scanners-list').querySelector(`input[data-fuse="${i}"]`)
+  if (fuse) fuse.checked = true
+}
+
 /** "Check its frames" (Y71): the project's frames checked, the steps shown under the row, and "Fuse again" ticked. */
 async function checkFrames(b) {
   const s = scans.slice(0, all ? MANY : FEW)[Number(b.dataset.check)]
   if (!s) return
   b.disabled = true
   try {
-    const result = await api(`/api/scanners/${encodeURIComponent(s.addon)}/check`, { method: 'POST', body: JSON.stringify({ project: s.project.id }) })
-    const had = checked.get(projectKey(s))
-    checked.set(projectKey(s), { result, off: had ? new Set([...had.off].filter((id) => result.steps.some((x) => x.id === id))) : new Set() })
-    // "Fuse again" ticked where there is something to mend: mending is for fusing.
-    const fuse = $('#scanners-list').querySelector(`input[data-fuse="${b.dataset.check}"]`)
-    if (fuse && result.steps.length) fuse.checked = true
+    const { result } = await checkOf(s)
+    // "Fuse again" ticked where there is something to mend.
+    if (result.steps.length) fuseOn(b.dataset.check)
     renderScans()
+  } catch (err) {
+    fail(err)
+  } finally {
+    b.disabled = false
+  }
+}
+
+/**
+ * "Leave out frames by hand" (Y119): the project's frames checked where they were not (the check gives the scanner's
+ * path), then shown along it to be left out or put back. Each change is said under the row, and "Fuse again" ticked.
+ */
+async function pickByHand(b) {
+  const i = b.dataset.hand
+  const s = scans.slice(0, all ? MANY : FEW)[Number(i)]
+  if (!s) return
+  b.disabled = true
+  try {
+    const c = checked.get(projectKey(s)) ?? (await checkOf(s))
+    renderScans()
+    const { showFrames } = await import('./frameview.js')
+    await showFrames(s, c.result, {
+      off: c.off,
+      onChange: (hand) => {
+        c.result.hand = hand
+        for (const x of scans) if (projectKey(x) === projectKey(s)) x.byHand = hand.left || hand.back ? { out: hand.left, kept: hand.back } : undefined
+        if (hand.left) fuseOn(i)
+        renderScans()
+      },
+    })
   } catch (err) {
     fail(err)
   } finally {
@@ -394,6 +449,8 @@ $('#scanners-pieces').onclick = async (e) => {
 $('#scanners-list').onclick = async (e) => {
   const check = e.target.closest('button[data-check]')
   if (check) return checkFrames(check)
+  const byHand = e.target.closest('button[data-hand]')
+  if (byHand) return pickByHand(byHand)
   const shown = e.target.closest('button[data-layout-show]')
   if (shown) return showOnPart(shown)
   const laid = e.target.closest('button[data-layout]')

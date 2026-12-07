@@ -21,6 +21,11 @@
 // place them again. The check is kept for the project as it stands; the take names the steps switched on
 // (fuse.mend), and fusion takes only those. A step switched off is a step undone.
 //
+// On top of the check, frames can be left out or put back by hand (Y119, byhand.js): picked along the
+// scanner's path, which the check gives, or by a stretch of numbers. The choice is kept for the project in a
+// file of the app's (handFile), so it stands after a restart, and every fusion of the project takes it with
+// the steps named: a frame left out by hand is left out, one put back is fused as its program placed it.
+//
 // The one click from the frames (CLEANUP.md K78): a scan taken to be cleaned
 // unattended with a preset, or pressed whole (Y41), from a project that kept its
 // frames, starts from them: the frames checked and every step the check
@@ -59,7 +64,13 @@
 //                                                  fuse.mend: [step ids], by the project's last check (Y71)
 //   POST /api/scanners/<brand>/check              { project } → its frames checked: { project, frames, spreadMm, offLimitMm,
 //                                                  markers: { placed, of, apartMm } | null (placed by their markers too),
-//                                                  steps: [{ id, kind, by?, count, first, last, why, say }] }
+//                                                  steps: [{ id, kind, by?, count, first, last, frames, why, say }],
+//                                                  path: [[id, camera x, y, z, looked-at x, y, z]], hand: as below }
+//   GET  /api/scanners/<brand>/hand/<project>     its frames left out and put back by hand (Y119): { project, out, kept,
+//                                                  left, back, at }: out and kept as stretches [[first, last]], left and back
+//                                                  how many frames each holds
+//   POST /api/scanners/<brand>/hand               { project, leave?: stretches, back?: stretches, clear?: true } → the same,
+//                                                  changed: clear first, then leave, then back
 //   POST /api/scanners/<brand>/layout             { project } → its marker layout checked (Y66): { project, frames, reach, markerMm,
 //                                                  markers: { count, good, fair, poor, unseen },
 //                                                  findings: [{ kind, dots, at, add?, frames?, fewest?, apartMm?, together?,
@@ -92,6 +103,7 @@ import { chooseCells } from './compute.js'
 import { MAX_SPACING, MIN_SPACING, fuseFrames, fusedPly, keptNear } from './fuse.js'
 import { openLive } from './live.js'
 import { checkFrames, mendingOf } from './mend.js'
+import { changeHand, checkStretches, countOf, handMending, handStore } from './byhand.js'
 import { findingSay, layoutOfFrames } from './layout.js'
 import { piecePairsByMarkers } from './pieces.js'
 import { readPointCloud, thin } from '../pointcloud.js'
@@ -111,9 +123,10 @@ const offWords = (brand) => `The ${brand.name} add-on is off: switch it on in Se
  * from the details a dropped scan has, as POST /api/jobs makes one, with extra (source, capture) given to the store
  * as they are (throws { status, message } when refused); broadcast(msg); log(line). brands, folders, program and
  * cells: for tests (other add-ons; { id: folder } in place of each program's own; { find, running, open } in place of
- * program.js; the binning fusion uses, compute.js chooseCells by default).
+ * program.js; the binning fusion uses, compute.js chooseCells by default). handFile: where the frames left out by hand
+ * are kept (Y119); null, in memory only.
  */
-export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = () => chooseCells('auto'), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive } = {}) {
+export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {}, log = () => {}, brands = BRANDS, folders = {}, intervalMs, program = { find: findProgram, running: isRunning, open: openProgram }, cells = () => chooseCells('auto'), devices = true, recordingsDir = path.join(os.tmpdir(), 'scan2cad-recordings'), live: liveOpen = openLive, handFile = null } = {}) {
   const byId = new Map(brands.map((brand) => [brand.id, brand]))
   const enabled = (id) => settings.get().addons?.[id] === true
   const own = (id) => settings.get().scanners?.[id] ?? {}
@@ -131,6 +144,8 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }),
     ]),
   )
+  /** Each project's frames left out and put back by hand (Y119): `${brand}/${project}` → { out, kept, at }. */
+  const hand = handStore(handFile, { log })
   /** Brands waited for after "Scan with …": id → { since, details, whole }. One scan each; pressed again to wait again. */
   const waits = new Map()
   /** Each brand's program found or not, looked for when its add-on is on and again on each press: id → { exe, dir } | null. */
@@ -267,15 +282,20 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
 
   /**
    * The scans of every brand switched on and watched, newest first, each with its add-on's id and program, and whether
-   * it can be fused again from its project's frames (fusable).
+   * it can be fused again from its project's frames (fusable), and the frames left out and put back by hand there (byHand:
+   * { out, kept }, how many; where there are any).
    */
   const scans = ({ limit = 30 } = {}) =>
     brands
       .filter((brand) => enabled(brand.id) && watches.get(brand.id).running)
-      .flatMap((brand) => watches.get(brand.id).list({ limit }).map((s) => ({ ...s, addon: brand.id, software: brand.software, fusable: Boolean(brand.openFrames && s.project.frames) })))
+      .flatMap((brand) => watches.get(brand.id).list({ limit }).map((s) => ({ ...s, addon: brand.id, software: brand.software, fusable: Boolean(brand.openFrames && s.project.frames), ...byHandOf(brand, s) })))
       .sort((a, b) => b.mtime - a.mtime)
       .slice(0, limit)
   const view = () => ({ addons: status(), scans: scans() })
+  const byHandOf = (brand, s) => {
+    const h = brand.openFrames && s.project.frames ? hand.get(`${brand.id}/${s.project.id}`) : null
+    return h ? { byHand: { out: countOf(h.out), kept: countOf(h.kept) } } : {}
+  }
 
   /**
    * The scanner's calibration for a scan (Y13): the one kept for its scanner; else the one asked for (or new scans'
@@ -359,14 +379,16 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
   const checks = new Map()
   const stampOf = (brand, project) => `${watches.get(brand.id).projects.get(project.id)?.stampMtime ?? ''}/${project.framesBytes}`
   const projectOf = (brand, id) => watches.get(brand.id).project(id)
-  /** A check as the window is given it: the steps without their poses. */
-  const checkView = (project, r) => ({
+  /** A check as the window is given it: the steps without their poses, the scanner's path and the hand choice (Y119). */
+  const checkView = (brand, project, r) => ({
     project: project.id,
     frames: r.frames,
     spreadMm: r.spreadMm,
     offLimitMm: r.offLimitMm,
     markers: r.markers ?? null,
-    steps: r.steps.map((s) => ({ id: s.id, kind: s.kind, ...(s.by ? { by: s.by } : {}), count: s.frames.length, first: s.frames[0], last: s.frames.at(-1), why: s.why, say: s.say })),
+    steps: r.steps.map((s) => ({ id: s.id, kind: s.kind, ...(s.by ? { by: s.by } : {}), count: s.frames.length, first: s.frames[0], last: s.frames.at(-1), frames: s.frames, why: s.why, say: s.say })),
+    path: r.path ?? [],
+    hand: handView(brand, project),
   })
 
   /**
@@ -382,7 +404,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     const key = `${brand.id}/${project.id}`
     const stamp = stampOf(brand, project)
     const had = checks.get(key)
-    if (had?.stamp === stamp) return checkView(project, had.result)
+    if (had?.stamp === stamp) return checkView(brand, project, had.result)
     if (fusing.has(brand.id)) throw Object.assign(new Error(`A scan of ${brand.software}'s is being fused or checked already: wait for it to finish.`), { status: 409 })
     fusing.add(brand.id)
     const say = (msg) => broadcast({ type: 'scan-fusing', addon: brand.id, project: project.name, checking: true, ...msg })
@@ -405,7 +427,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       const placed = r.steps.filter((s) => s.kind === 'place-again').reduce((n, s) => n + s.frames.length, 0)
       log(`${brand.software}: ${project.name}: ${r.frames} frames checked, spread ${r.spreadMm} mm; ${r.steps.length ? `${r.steps.length} steps proposed, ${left} frames to leave out, ${placed} to place again` : 'every frame lies on the others'}${r.markers ? `; by their markers ${r.markers.placed} of ${r.markers.of} frames placed, ${r.markers.apartMm} mm from ${brand.software}'s places` : ''}`)
       checks.set(key, { stamp, result: r })
-      return checkView(project, r)
+      return checkView(brand, project, r)
     } catch (err) {
       throw err.status ? err : Object.assign(new Error(err.code === 'disk-full' ? err.message : `The frames could not be checked: ${err.message}`), { status: err.code === 'disk-full' ? 507 : ['mend-refused', 'frames-unreadable'].includes(err.code) ? 400 : 500 })
     } finally {
@@ -413,6 +435,43 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       say({ end: true })
       fusing.delete(brand.id)
     }
+  }
+
+  /** A project's hand choice as the window is given it (Y119): { project, out, kept, left, back, at }. */
+  function handView(brand, project) {
+    const h = hand.get(`${brand.id}/${project.id}`) ?? { out: [], kept: [], at: null }
+    return { project: project.id, out: h.out, kept: h.kept, left: countOf(h.out), back: countOf(h.kept), at: h.at }
+  }
+
+  /** A project whose frames can be picked by hand: listed, of a brand that reads its frames, and one that kept them. */
+  function framedProject(brand, body) {
+    if (!enabled(brand.id)) throw Object.assign(new Error(offWords(brand)), { status: 403 })
+    const project = projectOf(brand, body?.project)
+    if (!project) throw Object.assign(new Error(`That project is no longer in ${brand.software}'s projects.`), { status: 404 })
+    if (!brand.openFrames) throw Object.assign(new Error(`This app cannot read the frames ${brand.software} saves.`), { status: 400 })
+    if (!project.framesBytes) throw Object.assign(new Error(`${project.name} kept no frames: ${brand.software} keeps them only while the project's cache is kept.`), { status: 400 })
+    return project
+  }
+
+  /**
+   * A project's frames left out or put back by hand (Y119): body { project, leave, back, clear } as the route takes it.
+   * Where the project stands as it was checked, frames it does not have are passed over, and a frame the check leaves
+   * out put back is kept. Kept in the file; returns the hand view.
+   */
+  function changeHandOf(brand, body) {
+    const project = framedProject(brand, body)
+    const leave = checkStretches(body.leave, 'frames to leave out')
+    const back = checkStretches(body.back, 'frames to put back')
+    const key = `${brand.id}/${project.id}`
+    const had = checks.get(key)
+    const fresh = had && had.stamp === stampOf(brand, project) ? had.result : null
+    const checkOut = new Set(fresh ? fresh.steps.filter((s) => s.kind === 'leave-out').flatMap((s) => s.frames) : [])
+    const known = fresh?.path ? new Set(fresh.path.map((p) => p[0])) : null
+    const was = hand.get(key)
+    const now = hand.set(key, changeHand(was, { leave, back, clear: body.clear === true }, { checkOut, known }))
+    const v = handView(brand, project)
+    if (countOf(was?.out) !== v.left || countOf(was?.kept) !== v.back) log(`${brand.software}: ${project.name}: ${v.left} frames left out by hand, ${v.back} put back where the check leaves them out`)
+    return { ...v, at: now.at }
   }
 
   /** Each project's last marker layout check (Y66): `${brand}/${project}` → { stamp, view }, as checks above. */
@@ -545,8 +604,16 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     }
   }
 
-  /** The steps a take names (fuse.mend), from the project's check as it stands: { skip, poses, left, placed }, or null for none. */
+  /**
+   * The steps a take names (fuse.mend), from the project's check as it stands, with the frames left out and put back by
+   * hand (Y119): { skip, poses, left, placed, byHand }, or null where nothing changes.
+   */
   function mendingFor(brand, project, ids) {
+    return handMending(stepsFor(brand, project, ids), hand.get(`${brand.id}/${project.id}`))
+  }
+
+  /** The steps a take names (fuse.mend), from the project's check as it stands: { skip, poses }, or null for none. */
+  function stepsFor(brand, project, ids) {
     if (ids == null) return null
     if (!Array.isArray(ids) || ids.length > 10000 || ids.some((x) => typeof x !== 'string')) throw Object.assign(new Error('The steps to mend by, as the check named them.'), { status: 400 })
     if (!ids.length) return null
@@ -555,8 +622,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     const want = new Set(ids)
     const chosen = had.result.steps.filter((s) => want.has(s.id))
     if (chosen.length !== want.size) throw Object.assign(new Error('A step named is not one the check proposed.'), { status: 400 })
-    const frames = (kind) => chosen.filter((s) => s.kind === kind).reduce((n, s) => n + s.frames.length, 0)
-    return { ...mendingOf(chosen), left: frames('leave-out'), placed: frames('place-again') }
+    return mendingOf(chosen)
   }
 
   /**
@@ -587,7 +653,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       const use = await cells()
       let told = 0
       const say = (msg) => broadcast({ type: 'scan-fusing', addon: brand.id, project: project.name, ...msg })
-      log(`${brand.software}: fusing ${project.name}'s frames at ${mm} mm, on the ${use.where === 'gpu' ? 'graphics card' : 'processor'}${mending ? `, ${mending.left} frames left out and ${mending.placed} placed again` : ''}`)
+      log(`${brand.software}: fusing ${project.name}'s frames at ${mm} mm, on the ${use.where === 'gpu' ? 'graphics card' : 'processor'}${mending ? `, ${mending.left} frames left out${mending.byHand ? ` (${mending.byHand} by hand)` : ''} and ${mending.placed} placed again` : ''}`)
       const workDir = path.join(jobs.dirOf(job.id), 'fusing')
       let out
       try {
@@ -818,6 +884,23 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
       }
       return true
     }
+    const hp = m[2].match(/^hand\/([\w.-]+)$/)
+    if (hp && req.method === 'GET') {
+      try {
+        send(res, 200, handView(brand, framedProject(brand, { project: hp[1] })))
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
+      return true
+    }
+    if (m[2] === 'hand' && req.method === 'POST') {
+      try {
+        send(res, 200, changeHandOf(brand, await readJson(req)))
+      } catch (err) {
+        send(res, err.status ?? 400, { error: err.message })
+      }
+      return true
+    }
     if (m[2] === 'check' && req.method === 'POST') {
       try {
         send(res, 200, await checkProject(brand, await readJson(req)))
@@ -899,7 +982,7 @@ export function makeScannerBridge({ settings, jobs, makeJob, broadcast = () => {
     return true
   }
 
-  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), layout: (id, body) => checkLayoutOf(byId.get(id), body), points: (id, project, rel) => pointsOf(byId.get(id), project, rel), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => {
+  return { watches, apply, status, view, take: (id, body) => take(byId.get(id), body), check: (id, body) => checkProject(byId.get(id), body), hand: (id, body) => changeHandOf(byId.get(id), body), handOf: (id, project) => handView(byId.get(id), framedProject(byId.get(id), { project })), layout: (id, body) => checkLayoutOf(byId.get(id), body), points: (id, project, rel) => pointsOf(byId.get(id), project, rel), scan: (id, body) => startScan(byId.get(id), body), landed, route, stop: () => {
     watches.forEach((w) => w.stop())
     links.forEach((l) => l.stop())
     links.clear()

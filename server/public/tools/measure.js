@@ -31,7 +31,7 @@ export function showMeasures(note) {
       ? pendingPts.length
         ? tn(left, 'Click {n} more point on the part or the scan (Esc starts again).', 'Click {n} more points on the part or the scan (Esc starts again).')
         : tn(left, 'Click {n} more point on the part or the scan.', 'Click {n} more points on the part or the scan.')
-      : t("On the part or on the scan's points, in the part's axes."))
+      : t('On the part or on the scan’s points, in the part’s axes.'))
 }
 
 export function addMeasurePoint(point) {

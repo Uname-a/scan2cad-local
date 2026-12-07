@@ -490,7 +490,7 @@ test('Check for updates…: the feed not reached, a refused list or file, a fail
   serve(JSON.stringify(m))
   const refused = await byHand(updater('h-sig').u, feed)
   assert.equal(refused.shown[0].message, 'The update was refused')
-  assert.match(refused.shown[0].detail, /not signed by the app's maker/)
+  assert.match(refused.shown[0].detail, /not signed by the app’s maker/)
   serve(signed(), Buffer.alloc(installer.length))
   const file = await byHand(updater('h-file').u, feed)
   assert.match(file.shown.at(-1).detail, /^Version 0\.6\.0 refused: the downloaded file/)

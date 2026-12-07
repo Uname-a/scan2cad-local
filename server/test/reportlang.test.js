@@ -36,7 +36,7 @@ test('in every language the headings and labels are its own, and nothing is left
 test('in English, and to the AI model, the warnings are as they were, the engine’s own note kept', () => {
   const md = renderReport(R)
   assert.match(md, /^# bracket — scan to CAD report\n\n\*\*Verdict: target reached, verdict open\*\* · route: profile · 2026-11-24/)
-  assert.match(md, /the plan's verdict is still open: 2 angles off by more than ±0\.5° \(see "Angles"\); one hole/)
+  assert.match(md, /the plan’s verdict is still open: 2 angles off by more than ±0\.5° \(see "Angles"\); one hole/)
   assert.match(md, /\| To print \| `b\.stl`; 2 threads 0\.15 mm looser to print — the STEP keeps them nominal \|/)
   assert.match(md, /Two layers of scan facing the same way, about 0\.4 mm apart, over 20 % of the surface between \(0, 0, 0\) and \(5, 5, 5\) mm/)
   for (const c of scanChecks) assert.equal(checkWords(c, translatorFor('en')), c.text)

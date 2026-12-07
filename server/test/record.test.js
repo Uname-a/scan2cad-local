@@ -68,7 +68,7 @@ test('the same scan and record give the same report, to the figures printed', as
   fs.writeFileSync(a, renderReport(finished()))
   fs.writeFileSync(b, renderReport(finished()))
   assert.equal(await fingerprint(a), await fingerprint(b))
-  assert.match(fs.readFileSync(a, 'utf8'), /The scanner's last check: its calibration “MetroY bench” of 2026-11-23/)
+  assert.match(fs.readFileSync(a, 'utf8'), /The scanner’s last check: its calibration “MetroY bench” of 2026-11-23/)
   // A figure changed behind it: another report, another fingerprint.
   const moved = finished()
   moved.review.withinT = 99.5

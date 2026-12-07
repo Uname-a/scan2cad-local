@@ -127,13 +127,13 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     // The scanner's last check and its error (CAPTURE.md Y89).
     iv ? (r.inspect.check ? t('the scanner ±{e} mm by its last check ({date})', { e: num(r.inspect.check.errorMm, 3), date: r.inspect.check.date ?? '—' }) : t('no check of the scanner on record')) : '',
     iv ? '' : r.status === 'changed' ? t('against the scan: {pct} %', { pct: num(rv.withinT, 1) }) : target?.target != null ? t('target {pct} % within ±{T} mm', { pct: num(target.target, 0), T: num(target.tolerance ?? judged?.T ?? T) }) : '',
-    r.status === 'target_reached' ? t("the plan's verdict still open") : '',
+    r.status === 'target_reached' ? t('the plan’s verdict still open') : '',
   ]
   const tiles = [
     { k: t('Verdict'), v: verdict, s: verdictNote.filter(Boolean).join(' · '), tone },
     { k: t('Within ±{T} mm', { T: num(T) }), v: `${num(rv.withinT, 1)} %`, s: `${t('of the scan')} · ${r.tolerance?.why ?? ''}` },
     // The share at the T the verdict was given at, beside the run's (V6).
-    judged ? { k: t('Judged at ±{T} mm', { T: num(judged.T) }), v: `${num(judged.withinT, 1)} %`, s: `${t("the model's own tolerance, counted up to {factor}× T with the STL watertight", { factor: LOOSER_FACTOR })}${judged.cut ? ` · ${t('it chose ±{T} mm', { T: num(judged.modelT) })}` : ''}` } : null,
+    judged ? { k: t('Judged at ±{T} mm', { T: num(judged.T) }), v: `${num(judged.withinT, 1)} %`, s: `${t('the model’s own tolerance, counted up to {factor}× T with the STL watertight', { factor: LOOSER_FACTOR })}${judged.cut ? ` · ${t('it chose ±{T} mm', { T: num(judged.modelT) })}` : ''}` } : null,
     { k: t('RMS / 95th percentile'), v: `${num(rv.rms)} / ${num(rv.p95)} mm`, s: t('distance from the scan to the part') },
     r.inspect?.fit ? { k: t('Fit to the CAD part'), v: `RMS ${num(r.inspect.fit.rms)} mm`, s: t('{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them', { n: r.inspect.fit.matched ?? '—' }) } : null,
     { k: r.inspect ? t('Material beyond / short of the CAD part') : t('Material missing / extra'), v: `${num(rv.missing?.volume, 1)} / ${num(rv.excess?.volume, 1)} mm³`, s: t('{missing} % / {extra} % of the volume', { missing: num(rv.missing?.share, 2), extra: num(rv.excess?.share, 2) }) },
@@ -152,8 +152,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   H.push(
     `<p class="built">${esc(
       r.exportFrame === 'scan'
-        ? t("Modelled by {who}. Lengths in millimetres; places in the run's axes, the files in the scanner's own coordinates.", { who: built })
-        : t("Modelled by {who}. Lengths in millimetres; places in the run's axes, as exported.", { who: built }),
+        ? t('Modelled by {who}. Lengths in millimetres; places in the run’s axes, the files in the scanner’s own coordinates.', { who: built })
+        : t('Modelled by {who}. Lengths in millimetres; places in the run’s axes, as exported.', { who: built }),
     )}</p>`,
   )
   if (r.agent && target?.next && r.status !== 'done') H.push(`<p class="note">${esc(t('Still open: {what}.', { what: String(target.next).split(' — ')[0].replace(/^not done: /, '') }))}</p>`)
@@ -183,7 +183,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
   if (mids.length) {
     H.push(`<h2>${esc(t('Sections through the middle'))}</h2>`)
     for (const x of mids) H.push(`<figure>${sectionSvg(x, { width: 680 }).replace('<svg ', '<svg style="width:100%;height:auto" ')}</figure>`)
-    H.push(`<p class="note">${esc(t("The part's outline over the scan cut at the same plane, each scan point coloured by its distance from it on the ±T scale above. Each is in the results as a DXF."))}</p>`)
+    H.push(`<p class="note">${esc(t('The part’s outline over the scan cut at the same plane, each scan point coloured by its distance from it on the ±T scale above. Each is in the results as a DXF.'))}</p>`)
   }
 
   // The angle check (angles.js): each plane and axis against the scan, then the pairs meant parallel, square, 45° or coaxial.
@@ -193,7 +193,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
     const word = { ok: t('within'), off: t('off'), unread: t('not read'), 'as-scanned': t('as the scan has it'), look: t('check it') }
     const what = (e) => (e?.kind === 'datum' || !e ? t('the {axis} axis', { axis: e?.id ?? '?' }) : `${e.kind === 'plane' ? t('plane {id}', { id: e.id }) : t('axis {id}', { id: e.id })}${e.features?.length ? ` (${e.features.slice(0, 2).join(', ')})` : ''}`)
     const REL = { parallel: t('parallel to'), square: t('square to'), '45°': t('at 45° to'), coaxial: t('coaxial with') }
-    H.push(`<h2>${esc(t('Angles: ±{deg}°', { deg: num(ang.limitDeg, 1) }))}</h2><p class="note">${esc(t("Each flat face and each round face's axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part's axes, against the exact angle.", { window: num(ang.windowDeg, 0) }))}</p>`)
+    H.push(`<h2>${esc(t('Angles: ±{deg}°', { deg: num(ang.limitDeg, 1) }))}</h2><p class="note">${esc(t('Each flat face and each round face’s axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part’s axes, against the exact angle.', { window: num(ang.windowDeg, 0) }))}</p>`)
     const read = ang.elements.filter((e) => e.verdict !== 'unread').slice(0, 12)
     if (read.length) {
       H.push(`<table><thead><tr><th>${esc(t('Face'))}</th><th>${esc(t('Where (x, y, z mm)'))}</th><th class="n">${esc(t('Against the scan'))}</th><th class="n">±</th><th>${esc(t('Verdict'))}</th></tr></thead><tbody>`)

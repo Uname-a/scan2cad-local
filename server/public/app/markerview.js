@@ -297,7 +297,7 @@ export async function showLayout(s, r) {
   v.start()
   const want = `${s.addon}/${s.project.id}/${s.rel}`
   v.want = want
-  $('#ml-say').textContent = t("Reading the scan's points…")
+  $('#ml-say').textContent = t("Reading the scan’s points…")
   try {
     const res = await fetch(`/api/scanners/${encodeURIComponent(s.addon)}/points/${encodeURIComponent(s.project.id)}?rel=${encodeURIComponent(s.rel)}`)
     if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)

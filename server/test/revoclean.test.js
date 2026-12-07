@@ -50,6 +50,6 @@ test("the check takes Revo Scan's marker size and point distance; the report say
 
   // The part's report, a row of its own.
   const part = { name: 'bracket', status: 'done', route: 'profile', scanFile: 'bracket.stl', tolerance: { T: 0.2, why: 'x' }, review: { withinT: 99 }, prep: [], warnings: [], finished: '2026-11-17T10:00:00Z' }
-  assert.match(renderReport({ ...part, capture }), /\| Scanned with \| Revo Scan 6\.1; laser lines \(line type 2\); on markers of 6 mm; fused at 0\.2 mm; Revo Scan's own settings: accuracy 1, surface 2 \|/)
+  assert.match(renderReport({ ...part, capture }), /\| Scanned with \| Revo Scan 6\.1; laser lines \(line type 2\); on markers of 6 mm; fused at 0\.2 mm; Revo Scan’s own settings: accuracy 1, surface 2 \|/)
   assert.doesNotMatch(renderReport(part), /Scanned with/)
 })

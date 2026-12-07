@@ -114,7 +114,7 @@ test('the report says what was dimensioned', () => {
 test('a part changed after the build is reported as changed, with what the scan check reads now', () => {
   const md = renderReport({ name: 'p', status: 'changed', scanVerdict: 'not_done', route: 'agent', agent: { model: 'm' }, prep: [], warnings: [], tolerance: { T: 0.2 }, review: { withinT: 84.3 }, edits: [{ at: 't', changes: ['arm +10 mm'], instruction: 'make the arm 10 mm longer', status: 'met', model: 'm' }] })
   assert.match(md, /\*\*Verdict: changed after the build\*\*/)
-  assert.match(md, /it now reads 84\.3 % within ±0\.2 mm — not done by the plan's measure/)
+  assert.match(md, /it now reads 84\.3 % within ±0\.2 mm — not done by the plan’s measure/)
 })
 
 test('the model’s own score says which tolerance it was read at, when not the report’s', () => {

@@ -16,7 +16,7 @@ export default {
   id: ID,
   name: mark('Revopoint scanner'),
   software: 'Revo Scan',
-  about: mark("Revo Scan 6's scans taken straight into the app, with what each was scanned with: its point distance, its markers, its scanner's calibration"),
+  about: mark('Revo Scan 6’s scans taken straight into the app, with what each was scanned with: its point distance, its markers, its scanner’s calibration'),
   knownVersions: KNOWN_VERSIONS,
   defaultFolder: defaultProjectsFolder,
   // A folder is a project when it holds a .revox; that file changes whenever Revo Scan saves the project.

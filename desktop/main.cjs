@@ -655,7 +655,7 @@ async function pickOnFinish() {
   const was = readOnFinish(onFinishFile())
   const r = await dialog.showOpenDialog(mainWin ?? undefined, {
     title: t('Run a program when a part finishes'),
-    message: t('It is run with the part\'s folder, its job id, how it came out and its name.'),
+    message: t('It is run with the part’s folder, its job id, how it came out and its name.'),
     defaultPath: was?.program,
     properties: ['openFile'],
   })
@@ -858,7 +858,7 @@ handle('install-engine', async (event) => {
     const box = {
       type: 'warning',
       title: 'Scan2CAD Local',
-      message: t("This engine package is not signed by the app's maker."),
+      message: t('This engine package is not signed by the app’s maker.'),
       detail: t('The engine runs on this computer with your rights: install it only if you trust where it came from.'),
       buttons: [t('Install it'), t('Cancel')],
       defaultId: 1,

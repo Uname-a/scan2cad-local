@@ -40,13 +40,13 @@ function sentRun(run, i, jobId) {
     const names = s.hiddenNames ? `<span class="tag on">${esc(t('File names kept out'))}</span>` : `<span class="tag">${esc(t('File names as they are'))}</span>`
     L.push(`<li class="run" data-dir="run"><b>${esc(s.instruction ? t('A change asked for') : t('The build'))}</b><span class="dim">${esc([when, s.model].filter(Boolean).join(' · '))}</span>${names}</li>`)
   } else {
-    L.push(`<li class="run" data-dir="run"><b>${esc(i ? t('Run {n}', { n: i + 1 }) : t('The build'))}</b><span class="dim small">${esc(t("Recorded before the app kept everything it sent: the app's instructions, the part's details and its notes are not in this part of the record; the tool answers and pictures are."))}</span></li>`)
+    L.push(`<li class="run" data-dir="run"><b>${esc(i ? t('Run {n}', { n: i + 1 }) : t('The build'))}</b><span class="dim small">${esc(t('Recorded before the app kept everything it sent: the app’s instructions, the part’s details and its notes are not in this part of the record; the tool answers and pictures are.'))}</span></li>`)
   }
   let turn = 0
   let req = null
   for (const it of run.items) {
-    if (it.kind === 'system') L.push(sentLine('up', t("The app's instructions to the model"), charsText(it.chars), sentPre(it.text) + (s?.tools?.length ? `<p class="dim small">${esc(t('With the tools it may call: {tools}.', { tools: s.tools.join(', ') }))}${s.toolsChars ? ` ${esc(charsText(s.toolsChars))}` : ''}</p>` : '')))
-    else if (it.kind === 'opening') L.push(sentLine('up', t("The part's details: the opening message"), charsText(it.chars), sentPre(it.text)))
+    if (it.kind === 'system') L.push(sentLine('up', t('The app’s instructions to the model'), charsText(it.chars), sentPre(it.text) + (s?.tools?.length ? `<p class="dim small">${esc(t('With the tools it may call: {tools}.', { tools: s.tools.join(', ') }))}${s.toolsChars ? ` ${esc(charsText(s.toolsChars))}` : ''}</p>` : '')))
+    else if (it.kind === 'opening') L.push(sentLine('up', t('The part’s details: the opening message'), charsText(it.chars), sentPre(it.text)))
     else if (it.kind === 'request') req = it
     else if (it.kind === 'reply') {
       turn++
@@ -60,14 +60,14 @@ function sentRun(run, i, jobId) {
       const cut = it.text.length < it.chars ? `<p class="dim small">${esc(t('The record keeps the first {kept}; all {sent} were sent.', { kept: charsText(it.text.length), sent: charsText(it.chars) }))}</p>` : it.atLeast ? `<p class="dim small">${esc(t('The record keeps the first {kept}; more may have been sent.', { kept: charsText(it.text.length) }))}</p>` : ''
       L.push(sentLine('up', it.isError ? t('{tool}: refused, and why', { tool: it.tool }) : t('{tool}: its answer', { tool: it.tool }), `${it.atLeast ? '≥ ' : ''}${charsText(it.chars)}`, sentPre(it.text) + cut, it.isError ? 'refused' : ''))
     } else if (it.kind === 'pictures') L.push(sentPictures(jobId, it.pictures))
-    else if (it.kind === 'note') L.push(sentLine('up', it.handoverAsk ? t("The app's note: the model's context was full, so it was asked for a handover") : t("The app's note"), charsText(it.chars), sentPre(it.text)))
-    else if (it.kind === 'handover') L.push(sentLine('up', t("The model's handover, sent back with the part's details to start a fresh context"), charsText(it.chars), sentPre(it.text)))
+    else if (it.kind === 'note') L.push(sentLine('up', it.handoverAsk ? t('The app’s note: the model’s context was full, so it was asked for a handover') : t('The app’s note'), charsText(it.chars), sentPre(it.text)))
+    else if (it.kind === 'handover') L.push(sentLine('up', t('The model’s handover, sent back with the part’s details to start a fresh context'), charsText(it.chars), sentPre(it.text)))
     else if (it.kind === 'reviewer') {
       L.push(sentLine('up', t('To the second-opinion model, {model}', { model: it.model ?? '' }), charsText(it.chars), sentPre(it.system) + sentPre(it.text)))
       if (it.pictures?.length) L.push(sentPictures(jobId, it.pictures))
     } else if (it.kind === 'reviewerReply') L.push(sentLine('down', t('The second opinion'), charsText(it.chars), sentPre(it.text)))
     else if (it.kind === 'fallback') L.push(sentLine('info', t('{from} failed ({reason}): {to} carried on from here, with the conversation so far', { from: it.from ?? '', reason: it.reason ?? '', to: it.to ?? '' }), ''))
-    else if (it.kind === 'overflow') L.push(sentLine('info', t("The model's context overflowed: the conversation was shortened"), ''))
+    else if (it.kind === 'overflow') L.push(sentLine('info', t('The model’s context overflowed: the conversation was shortened'), ''))
   }
   return L.join('')
 }

@@ -51,8 +51,8 @@ function keyState(k, p) {
   }
   if (k?.storage === 'locked') {
     return k.hasKey
-      ? t("a saved key this computer's secure store cannot open (saved by another user or computer); using …{last4} from the environment meanwhile: paste it again", { last4: k.last4 })
-      : t("a saved key this computer's secure store cannot open (saved by another user or computer): paste it again")
+      ? t('a saved key this computer’s secure store cannot open (saved by another user or computer); using …{last4} from the environment meanwhile: paste it again', { last4: k.last4 })
+      : t('a saved key this computer’s secure store cannot open (saved by another user or computer): paste it again')
   }
   if (k?.hasKey) {
     const saved = t('saved key …{last4}, {where}', { last4: k.last4, where: where[k.storage] ?? t('saved') })
@@ -219,9 +219,9 @@ function fillAddons(s) {
       return `<div class="addon" data-addon="${esc(a.id)}">
         <label class="row check"><input type="checkbox" data-a="on"${s.addons?.[a.id] === true ? ' checked' : ''}> <span>${esc(t(a.name))} <small class="dim">(${esc(t(a.about))})</small></span></label>
         <div class="addon-more"${s.addons?.[a.id] === true ? '' : ' hidden'}>
-          <h3>${esc(t("{software}'s projects", { software }))}</h3>
-          <label class="row check"><input type="checkbox" data-a="watch"${own.watch !== false ? ' checked' : ''}> <span>${esc(t("Show {software}'s new scans beside the drop", { software }))}</span></label>
-          <label>${esc(t("{software}'s projects folder", { software }))} <span class="inline"><input data-a="folder" value="${esc(own.folder ?? '')}" placeholder="${esc(a.defaultFolder || t('where {software} keeps them', { software }))}"><button type="button" data-a="browse" class="ghost nowrap"${window.scan2cad?.pickFolder ? '' : ' hidden'}>${esc(t('Browse…'))}</button></span> <small class="dim">${esc(t('Each cloud or mesh {software} fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.', { software }))}</small></label>
+          <h3>${esc(t('{software}’s projects', { software }))}</h3>
+          <label class="row check"><input type="checkbox" data-a="watch"${own.watch !== false ? ' checked' : ''}> <span>${esc(t('Show {software}’s new scans beside the drop', { software }))}</span></label>
+          <label>${esc(t('{software}’s projects folder', { software }))} <span class="inline"><input data-a="folder" value="${esc(own.folder ?? '')}" placeholder="${esc(a.defaultFolder || t('where {software} keeps them', { software }))}"><button type="button" data-a="browse" class="ghost nowrap"${window.scan2cad?.pickFolder ? '' : ' hidden'}>${esc(t('Browse…'))}</button></span> <small class="dim">${esc(t('Each cloud or mesh {software} fuses is listed, with Clean it, Model it and Inspect it: no export needed. The projects are only read, never changed.', { software }))}</small></label>
           ${
             a.program
               ? `<label>${esc(t('When the scan you are waiting for is ready'))} <select data-a="go"><option value="offer"${own.go !== 'always' ? ' selected' : ''}>${esc(t('Bring the app forward and show it'))}</option><option value="always"${own.go === 'always' ? ' selected' : ''}>${esc(t('Bring the app forward and take it straight in'))}</option></select> <small class="dim">${esc(t('After “Scan with {software}”, beside the drop: to clean, the next scan fused; to model, the next mesh. Taken straight in, it goes as chosen under “What is it for?” when you pressed the button; to check against a part it is only shown, since the STEP is picked first.', { software }))}</small></label>`

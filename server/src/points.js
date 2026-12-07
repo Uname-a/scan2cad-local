@@ -176,7 +176,7 @@ export function pointsWords(r, t) {
   if (!r?.points?.length) return null
   const parts = [t(mark('{n} named points: {in} within their tolerance'), { n: r.points.length, in: r.in })]
   if (r.out) parts.push(t(mark('{n} outside it ({names})'), { n: r.out, names: r.points.filter((x) => x.verdict === 'out').slice(0, 6).map((x) => x.name).join(', ') }))
-  if (r.untold) parts.push(t(mark("{n} the scanner's error could take either way"), { n: r.untold }))
+  if (r.untold) parts.push(t(mark('{n} the scanner’s error could take either way'), { n: r.untold }))
   if (r.none) parts.push(t(mark('{n} with no scan there to read'), { n: r.none }))
   return parts.join('; ')
 }

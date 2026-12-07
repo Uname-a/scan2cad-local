@@ -212,18 +212,18 @@ test('what a scan was made with: read, kept on a job without the serial, and sai
   assert.deepEqual([odd.mode, odd.spacing, odd.version, odd.software, odd.own], [null, null, null, null, { a: 'fine' }])
 
   const en = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k]))
-  assert.equal(captureWords(c, en), "Revo Scan 6.1; laser lines (line type 2); on markers of 6 mm; fused at 0.3 mm; Revo Scan's own settings: accuracy 1, surface 2; the calibration chosen kept for its scanner from now on")
+  assert.equal(captureWords(c, en), 'Revo Scan 6.1; laser lines (line type 2); on markers of 6 mm; fused at 0.3 mm; Revo Scan’s own settings: accuracy 1, surface 2; the calibration chosen kept for its scanner from now on')
   assert.equal(captureWords(null, en), null)
   // A capture of an older job, or one with less in it: what there is, said.
   assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'mesh', edge: 0.5 }), en), 'Revo Scan; meshed at 0.5 mm')
   // Fused again here from its frames (Y19): said so.
-  assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'cloud', spacing: 0.1, fused: true }), en), "Revo Scan; fused again here from Revo Scan's saved frames at 0.1 mm")
+  assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'cloud', spacing: 0.1, fused: true }), en), 'Revo Scan; fused again here from Revo Scan’s saved frames at 0.1 mm')
   // Its frames mended first (Y71): said so; counts that are not, nothing.
-  assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'cloud', spacing: 0.1, fused: true, mended: { left: 3, placed: 1 } }), en), "Revo Scan; fused again here from Revo Scan's saved frames at 0.1 mm; its frames mended first: 3 left out, 1 placed again")
+  assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'cloud', spacing: 0.1, fused: true, mended: { left: 3, placed: 1 } }), en), 'Revo Scan; fused again here from Revo Scan’s saved frames at 0.1 mm; its frames mended first: 3 left out, 1 placed again')
   assert.deepEqual(keptCapture({ from: 'revopoint', fused: true, mended: { left: -1, placed: 'x' } }).mended, { left: 0, placed: 0 })
   assert.equal(keptCapture({ from: 'revopoint', mended: { left: 3 } }).mended, null, 'only for a scan fused here')
   // Its marker layout checked first (K78): said so, only for a scan fused here.
-  assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'cloud', spacing: 0.1, fused: true, layout: { markers: 40, poor: 2, findings: 1 } }), en), "Revo Scan; fused again here from Revo Scan's saved frames at 0.1 mm; its marker layout checked: 40 markers, 2 read poorly, 1 places it could be better")
+  assert.equal(captureWords(keptCapture({ from: 'revopoint', kind: 'cloud', spacing: 0.1, fused: true, layout: { markers: 40, poor: 2, findings: 1 } }), en), 'Revo Scan; fused again here from Revo Scan’s saved frames at 0.1 mm; its marker layout checked: 40 markers, 2 read poorly, 1 places it could be better')
   assert.equal(keptCapture({ from: 'revopoint', layout: { markers: 40 } }).layout, null)
 })
 
@@ -259,7 +259,7 @@ test('the add-on: off by default, nothing shown or taken; on, scans taken with t
   assert.equal((await call('GET', '/api/scanners/revopoint/preview/20261203120000')).status, 403)
   r = await call('POST', '/api/scanners/revopoint/take', { project: '20261203120000', rel: 'pointclouds/f.ply', purpose: 'clean' })
   assert.equal(r.status, 403)
-  assert.match(r.body.error, /Revopoint scanner add-on is off.*Settings › Add-ons/)
+  assert.match(r.body.error, /Revopoint scanner add-on is off.*Settings → Add-ons/)
   assert.equal((await call('GET', '/api/scanners/nobody/preview/x')).status, 404)
 
   // Switched on, with a calibration new scans take and Fine detail last used with it.

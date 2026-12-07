@@ -185,6 +185,9 @@ export class CleanJobs {
    * view. A change whose playing fails is not kept.
    */
   change(id, change) {
+    // The mesh's run is started once the change is kept and its lock let go: the queue refuses a cleanup while a
+    // change to it is under way (K49 C3), so started from inside, it never ran.
+    let start = false
     return this.#one(id, async () => {
       const job = this.#job(id)
       const dir = this.#dir(id)
@@ -206,13 +209,21 @@ export class CleanJobs {
       if (stepsChanged) this.jobs.cleanChanged?.(id, { kept: next.current.count, steps: next.steps.filter((s) => s.enabled).length })
       // The mesh's settings or steps changed, and a mesh wanted: the run that makes it, in the queue (the engine has
       // one page).
-      let queued = false
-      if (next.mesh.wanted && meshAsAsked(next.mesh) !== meshAsAsked(state.mesh) && typeof this.jobs.start === 'function') {
-        this.jobs.start(id)
-        queued = true
-      }
-      return { ...viewOf(next), ready: true, queued }
-    })
+      start = next.mesh.wanted && meshAsAsked(next.mesh) !== meshAsAsked(state.mesh) && typeof this.jobs.start === 'function'
+      return { ...viewOf(next), ready: true, queued: start }
+    }).then((v) => (start ? this.#started(id, v) : v))
+  }
+
+  /** The cleanup's run queued after a change was kept, its lock let go; the view says whether it went in. */
+  #started(id, view) {
+    try {
+      this.jobs.start(id)
+      return view
+    } catch (err) {
+      // Another change came in between: it is kept, and the mesh is made when asked again.
+      if (err.status === 409) return { ...view, queued: false }
+      throw err
+    }
   }
 
   /** A step added to a list: list 'cloud' (the default) or 'mesh'. */
@@ -310,8 +321,11 @@ export class CleanJobs {
       this.#job(id)
       const state = readState(this.#dir(id))
       if (!state.mesh.wanted) throw Object.assign(new Error('No mesh is asked for: make one first.'), { status: 409 })
-      this.jobs.start(id)
       return { ...viewOf(state), ready: true, queued: true }
+    }).then((v) => {
+      // Started with its lock let go, as change() does.
+      this.jobs.start(id)
+      return v
     })
   }
 

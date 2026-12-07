@@ -251,10 +251,25 @@ test('a job: the mesh asked for in one click gets the app’s steps and goes in 
   writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.7, seed: 4, table: null, specks: 3 }))
   await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })
   const started = []
-  const clean = new CleanJobs({ get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'block' }), dirOf: () => dir, log: () => {}, start: (id) => started.push(id) })
+  // The queue refuses a cleanup while a change to it is under way, as jobs.js does (K49 C3): the run is started once
+  // the change is kept, not from inside it.
+  const jobs = {
+    get: () => ({ id: 'j', purpose: 'clean', status: 'done', name: 'block' }),
+    dirOf: () => dir,
+    log: () => {},
+    start(id) {
+      if (this.cleanBusy?.(id)) throw Object.assign(new Error('A change to its steps is being played: start it again when that is done.'), { status: 409 })
+      started.push(id)
+    },
+  }
+  const clean = new CleanJobs(jobs)
   let v = await clean.meshSettings('j', { wanted: true, defaults: true, fillHolesMm: 6 })
   assert.equal(v.queued, true)
   assert.deepEqual(started, ['j'])
+  // Made again as asked, nothing changed: in the queue too.
+  assert.equal((await clean.remesh('j')).queued, true)
+  assert.deepEqual(started, ['j', 'j'])
+  started.length = 1
   assert.deepEqual(v.mesh.steps.map((x) => [x.op, x.by]), [['repair', 'app'], ['fillHoles', 'app']])
   assert.equal(v.mesh.steps[1].params.size, 6)
   // A run's mesh, then a cloud step: stale, and not made again by itself.

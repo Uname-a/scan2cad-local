@@ -129,6 +129,51 @@ test('the item: a wall that turns round an axis stays, however ragged its unseen
   assert.ok(st[2] > 0.95 && st[1] < 0.05, `the wall ${st[2]}, the strip ${st[1]}`)
 })
 
+/**
+ * A bust seen from the front (50° either side), its foot open: a neck r 14 from z 20 to 120 (label 0), and shoulders
+ * falling away from its foot for 30 mm (label 1), their normal `fold` degrees above the neck's at the neck and bending
+ * 45° further down on the way out, so curved both ways, as a body is.
+ */
+function bustOf(fold, seed = 3) {
+  const r = rng(seed)
+  const P = []
+  const N = []
+  const L = []
+  const H = (50 * Math.PI) / 180
+  const add = (rad, z, nr, nz, phi, label) => {
+    const e = r.gauss() * 0.02
+    const c = Math.cos(phi)
+    const s = Math.sin(phi)
+    P.push((rad + nr * e) * c, (rad + nr * e) * s, z + nz * e)
+    N.push(nr * c, nr * s, nz)
+    L.push(label)
+  }
+  for (let z = 20; z < 120; z += SP) for (let a = 0; a < 2 * H * 14; a += SP) add(14, z, 1, 0, a / 14 - H, 0)
+  let rad = 14
+  let z = 20
+  for (let t = 0; t < 30; t += SP) {
+    const b = ((fold - (45 * t) / 30) * Math.PI) / 180
+    for (let a = 0; a < 2 * H * rad; a += SP) add(rad, z, Math.cos(b), Math.sin(b), a / rad - H, 1)
+    rad += Math.sin(b) * SP
+    z -= Math.cos(b) * SP
+  }
+  return { count: L.length, positions: Float32Array.from(P), normals: Float32Array.from(N), labels: L }
+}
+
+test('the item: a body curved both ways, met at a soft fold, stays; at a sharp fold it goes', () => {
+  // 500c2269's and 9c1bf285's shoulders (a person) went as strips do: they meet the neck only at a fold, are smaller,
+  // and end in open edge. Before the rule the shoulders here went too (0 % kept).
+  const soft = bustOf(40)
+  const r = itemMask(soft, [14, 0, 60])
+  const s = shares(soft, r.mask)
+  assert.ok(s[0] > 0.98 && s[1] > 0.98, `a fold of 40°: the neck ${s[0]}, the shoulders ${s[1]}`)
+  assert.deepEqual(r.why.cut ?? [], [])
+  // The same body met at 75° (a block stood on the part, a marker on a pistol at 62°) still goes.
+  const sharp = bustOf(75)
+  const t = shares(sharp, itemMask(sharp, [14, 0, 60]).mask)
+  assert.ok(t[0] > 0.98 && t[1] < 0.05, `a fold of 75°: the neck ${t[0]}, the shoulders ${t[1]}`)
+})
+
 test('the item: a click on a speck the rest does not hold to takes the piece', () => {
   // A plate, a thread of single points off it and a speck 2 mm across at its end (e5e35d26: a click on 20 points of a
   // disc of 180,000 took only those): the piece, as the piece tool takes it.

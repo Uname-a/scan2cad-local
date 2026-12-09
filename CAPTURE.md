@@ -2659,7 +2659,7 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
 | In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57, GLTF, GLB, FBX, plain text and CSV clouds, marker files (K61). Out: the same and FBX, GLTF beside GLB, LAS, markers as P3 and `.mkf` (K62) | Shining's P3 and Creality's marker file read by a guess at their layout, and the units of Revo Scan's own FBX and GLB unconfirmed: each waits for a real file (K61) |
 | Selecting by rectangle, polygon, lasso, brush, a line, a piece or the item whole by a click (K64, K65), connected, grow, shrink, invert, delete, keep only, the cutting plane by hand, through three markers or from a P3 file (K66); the selection tools in Simple (K65) | The item's click keeps the strands of points off one Revo scan's edges, which the stray step does not take either (K64, K6) |
 | Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part taken only where the scan tells it apart by colour, scatter or spacing, else said as unsure (K75) |
-| Alignment by shape, by three or more pairs, by markers found or picked by hand (K69); nudging and typed moves; a flat made the base; plane, line, point; all scans together; merge; a thin sheet, a near-round cup and a long box placed right or refused, a sheet's far side offered near the truth (K70) | The cup's offered fit often far off, refused at every seed (its scans do not tell its turn); a sheet's far side offered, not placed, even when right (K70); Merge_02 placed by markers turned 180° in the one click (K76) |
+| Alignment by shape, by three or more pairs, by markers found or picked by hand (K69); nudging and typed moves; a flat made the base; plane, line, point; all scans together; merge; a thin sheet, a near-round cup and a long box placed right or refused, a sheet's far side offered near the truth, the cup's turn and a sheet's far side told by markers where the shape cannot (K70) | The cup's first scan refused (it shares no marker, and fits as well at every turn of 30°); a sheet's far side offered, not placed, unless markers turned over with it (its shape cannot tell how far) (K70) |
 | Meshing open, half-closed or closed, from quick to fine, at most a number of triangles, spikes removed, even triangles; holes told apart and filled flat, curved, tangent, by bridge; smooth, brush, simplify, repair, cut and close, mirror, scale; a textured scan's texture on the mesh written, or one made from a Revo Scan project's colour pictures, and shown textured in the view, its brightness and contrast as they are typed (K63) | The texture in the view not yet tried on a Revo Scan project scanned in colour: none is on this machine (K63) |
 | One click in Simple, presets, many at once, the AI that finds the part | **Auto measured on other makers' scans, checking itself and trying again** (K74, K75); frames mended and fused inside the one click (K78) |
 
@@ -2700,7 +2700,11 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
    **Done 7 December** (K70, K69): none placed wrongly on the bench of hard
    cases or the Revo merges; Merge_01 left out in the one click. 9 December:
    read against the truth in Revo's merge, Merge_01 offered 0.39 mm from it
-   (was 64 mm), the cup's one wrong placement refused.
+   (was 64 mm), the cup's one wrong placement refused. Later the same day:
+   where the shape leaves a scan open its markers place it, the cup's second
+   scan 0.156 mm from the truth; a sheet's far side placed where markers
+   turned with it; a made-up sheet placed 82 mm off now refused. None placed
+   wrongly in 120 cases of the bench or on Revo's merges.
 5. **The frames of other makers, and by hand** (Y117, Y118, Y119). What
    Creality's and Shining's projects keep before fusion, looked at as Revo
    Scan's was (Y6): where the frames and their places can be read, the

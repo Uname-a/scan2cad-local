@@ -12,7 +12,8 @@
 //   (on 49026064 a sheet floating over the part, on 3aed2317 layers 100 mm
 //   off: right both times, but it might have been a part of it);
 // - against: a piece against the part kept (a clamp, a stand), or a block standing
-//   against it, one piece with it, that the scan does not tell apart (fixture.js);
+//   against it, one piece with it, that the scan does not tell apart (fixture.js), or what the
+//   item finder would cut off the part's own piece (item.js: a stand, a sheet of flare; K74);
 // - clamp: such a block the scan told apart (its colour, scatter, spacing), taken;
 // - apart: a piece apart from the part kept;
 // - unplaced (cleanjobs.js, K76): a scan of several not placed for sure, left out.
@@ -22,6 +23,7 @@
 import { scorePieces } from './clusters.js'
 import { fixtureMask, joinedFixtures } from './fixture.js'
 import { Grid } from './grid.js'
+import { itemMask } from './item.js'
 import { readCloud } from './store.js'
 import { loadScans, resultFile, stepContext } from './clean.js'
 import { OPS, checkStep } from './ops.js'
@@ -41,6 +43,12 @@ const LEFT_SHARE = 0.01
 const TAKEN_SHARE = 0.3
 /** Under this, which piece is the part was close. */
 const CLOSE_SURE = 0.75
+/**
+ * What the item finder (item.js) would cut off the part's own piece is said from this share of the piece. On the Revo
+ * projects (K74, 9 December): cfd87994's stand 47 %, d7802840's flare 20 %, adf9b15e's and b33f7c38's fixtures 14 % and
+ * 11 %, all right; under it 3aed2317's bore ring 6.5 %, the part's own wall, and 28772269's flare 5.5 %.
+ */
+const HANGS_SHARE = 0.1
 
 /** The first max points of a cloud, as a cloud (views). */
 function prefix(c, max) {
@@ -75,6 +83,40 @@ function pointOf(c, labels, k, centre = null) {
     }
   }
   return best < 0 ? null : at3(c.positions, best)
+}
+
+/**
+ * What the item finder (item.js, K64), clicked at the middle of a cloud's part piece, cuts off that piece, where it is
+ * HANGS_SHARE of the piece or more: { share (of the part left, as a piece kept against it is said), at (a point of it,
+ * the nearest its middle) }; else null. pieces: the cloud's (clusters.js scorePieces).
+ */
+export function hangsOff(c, pieces) {
+  const part = pieces.pieces[0]
+  if (!part || part.count < 1000) return null
+  const click = pointOf(c, pieces.labels, 0, part.centre)
+  if (!click) return null
+  const mask = itemMask(c, click, { pieces }).mask
+  const mid = [0, 0, 0]
+  let cut = 0
+  for (let i = 0; i < c.count; i++) {
+    if (pieces.labels[i] !== 0 || mask[i]) continue
+    cut++
+    for (let a = 0; a < 3; a++) mid[a] += c.positions[3 * i + a]
+  }
+  if (cut < HANGS_SHARE * part.count) return null
+  // The cut's own point nearest its middle (the middle may be in the air).
+  const m = mid.map((v) => v / cut)
+  let best = -1
+  let bd = Infinity
+  for (let i = 0; i < c.count; i++) {
+    if (pieces.labels[i] !== 0 || mask[i]) continue
+    const d = (c.positions[3 * i] - m[0]) ** 2 + (c.positions[3 * i + 1] - m[1]) ** 2 + (c.positions[3 * i + 2] - m[2]) ** 2
+    if (d < bd) {
+      bd = d
+      best = i
+    }
+  }
+  return { share: +(cut / Math.max(1, part.count - cut)).toFixed(3), at: at3(c.positions, best) }
 }
 
 /** Which of the points (a Float32Array of places) have a point of the cloud within reach: a byte each. */
@@ -243,6 +285,10 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
     if (p.count < LEFT_SHARE * partAfter || !['fixture', 'unknown', 'base'].includes(p.kind)) continue
     unsure.push({ why: p.kind === 'fixture' ? 'against' : 'apart', share: +(p.count / partAfter).toFixed(3), at: pointOf(after, left.labels, p.k, p.centre) })
   }
+  // What hangs off the part's own piece, one piece with it: a stand, a sheet of flare, a strip of table seen at a
+  // slant. Said, not cut: the finder is not sure enough to take it unasked (K64).
+  const hang = partAfter ? hangsOff(after, left) : null
+  if (hang) unsure.push({ why: 'against', share: hang.share, at: hang.at })
   return { partKept: +partKept.toFixed(4), tried, changes, unsure: unsure.slice(0, 20) }
 }
 

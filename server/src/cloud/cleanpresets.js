@@ -173,6 +173,8 @@ export function stepsFor(check, preset) {
   const out = []
   // A table apart from the part comes with its plane (analyse.js, K75); a base on its own is found again.
   if (p.base && found.has('base')) out.push({ op: 'base', params: found.get('base') })
+  // A clamp against the part, told apart by the scan (analyse.js, K75): with the base, the part's surroundings (K8).
+  if (p.base) for (const s of check?.steps ?? []) if (s.op === 'delete' && s.params?.fixture) out.push({ op: 'delete', params: s.params })
   if (p.isolate && found.has('isolate')) out.push({ op: 'isolate', params: found.get('isolate') })
   if (p.overlap && found.has('overlap')) out.push({ op: 'overlap', params: {} })
   if (p.markers && found.has('markers')) out.push({ op: 'markers', params: { ...found.get('markers'), offset: p.markerOffset, ...(p.fillDots === false ? { fill: false } : {}) } })

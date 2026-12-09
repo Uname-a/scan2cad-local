@@ -18,6 +18,8 @@ export function unsureText(u, t) {
       return t(mark('a piece apart from the part, {pct} % of its size, taken'), { pct: pct(u.share) })
     case 'against':
       return t(mark('a piece against the part kept, {pct} % of its size: a clamp or a stand?'), { pct: pct(u.share) })
+    case 'clamp':
+      return t(mark('a block against the part, {pct} % of its size, taken as a clamp'), { pct: pct(u.share) })
     case 'apart':
       return t(mark('a piece apart from the part kept, {pct} % of its size'), { pct: pct(u.share) })
     case 'unplaced':

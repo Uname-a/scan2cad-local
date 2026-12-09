@@ -998,7 +998,8 @@ is built yet.
   scan's triangles near each were pruned to those that can be nearest).
   Not yet: no textured scan from a scanner has been through it (none in
   `testdata`, and Revo Scan's textured export is among the files asked
-  for); the view shows the mesh in its flat colour, not textured. For the
+  for); the view showed the mesh in its flat colour (shown textured since
+  9 December, below). For the
   second part, looked at on 7 December (`docs/capture-frames-file.md`, "The
   colour pictures"): each frame keeps a 1600 × 1200 JPEG, and how it falls
   on the frame's points is known from the project's own camera files,
@@ -1044,9 +1045,27 @@ is built yet.
   of that mesh, triangle by triangle, 4 of 255 apart at the median, 7.3 on
   average, 14.3 at the 90th percentile (its ridges a little sharper in
   Revo's). That export's PLY and its 4096 × 4096 JPEG read with their UVs
-  (`plyTexture`), a first textured scan from a scanner. Not yet: a real
-  cleanup's mesh through the page; Revo Scan 5's projects and other
-  makers' pictures.
+  (`plyTexture`), a first textured scan from a scanner. Not yet: Revo
+  Scan 5's projects and other makers' pictures.
+  **Built (9 December): the texture in the view.** The mesh made keeps,
+  beside its made-up marks, its UVs (a corner at a time, in the STL's
+  order) and the picture made for the view: at most 4096 a side and
+  without the brightness and contrast (`picturesOf` in `texture.js`,
+  `keepViewTexture` in `meshing.js`), served by `GET …/clean/texture/uv`
+  and `…/picture` (`docs/api/http.md`). The view lays the picture on and
+  sets the brightness and contrast in its shader as the files' picture
+  gets them, as they are typed, before the mesh is made again. "Mesh in"
+  beside "Show" chooses its texture, grey with what is made up in amber,
+  or plain grey; offered only where there is a choice, the texture first
+  where there is one. The picture has no mipmaps (the squares laid on
+  again have no margin) and the made-up colours are a byte a channel; the
+  summary no longer shows the texture's PNG as a picture of the part.
+  Tried in a scratch app on textured OBJs, no colour project being on
+  this machine: Revo's mesh of a real scan (515,014 triangles) with a
+  picture laid on, and two million triangles with an 8192 picture,
+  loaded in 1.8 s and turned at 37 frames a second
+  ([figures](docs/cleanup-measurements.md#k63)). Not yet: a Revo Scan
+  project scanned in colour through the page.
 
 *Every tool, by hand.*
 

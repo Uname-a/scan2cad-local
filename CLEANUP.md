@@ -125,7 +125,7 @@ what the review of 2 December found.
 | K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
 | K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; 9 December: a clamp joined to the part found by its shape, taken where the scan tells it apart, else said | bench 11 of 11 (the clamp passes, said); 34cf221e and 44a8ac6f scored on the item alone, their owners having cut part of the item itself out of the hand-cleaned copy |
 | K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before. 9 December, read against each scan's true place: Merge_02's plate, turned over on the mat, was placed by its markers 21.4 mm off; now its markers are checked against the shape's fit and it is placed by shape 0.172 mm off, the other merges as they were |
-| K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; through the service, two clouds cleaned with Measuring and copied to the results folder; meshing not run (no engine in the worktree) |
+| K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; with the engine 9 December: a made-up box and Revo's Merge_03 cleaned with Standard and meshed, closed, their files copied to the results folder; a file written in pieces waited for; a restart took only the scan added while stopped; a line of points and the engine's page lost now reported, not left running ([measured](docs/cleanup-measurements.md#k77)) |
 | K79 The cleanup ends in a mesh, sent to Scan to CAD for its STEP | built 9 December: the mesh to download as a button, its steps shown in Simple too, and "Send to Scan to CAD" (was "Model this part") turning the app to Scan to CAD with a new part made from the mesh, for what Scan to CAD has chosen; refused with no mesh or one the points changed since | made-up block: tidied, meshed, sent from Clean a scan; the app turned to Scan to CAD and the new part, for printing as chosen there, made its STEP, 3MF and STL |
 | K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
 
@@ -1392,8 +1392,29 @@ is built yet.
   - Shown with made-up files in temporary folders (`test/watched.test.js`),
     and through the service: a cloud there before it was switched on and one
     copied in after, each cleaned with Measuring and copied to the results
-    folder, the folder left as it was. Meshing was not run: the worktree has
-    no engine, and a Standard cleanup failed there for that alone.
+    folder, the folder left as it was.
+  - **Meshed with the engine** (9 December,
+    [measured](docs/cleanup-measurements.md#k77)). A made-up box and Revo's
+    Merge_03 dropped in, each cleaned with Standard and meshed closed with no
+    faults in 12 and 34 s, the cleaned points, the mesh and the report copied
+    to the results folder. A file written in six pieces 3 s apart was taken
+    6 s after its last. Stopped and started again, only the scan added
+    meanwhile was taken. Two faults found and fixed:
+    - A cloud whose points lie along a line ran on until cancelled (8.6
+      minutes): no point had a near neighbour, and the closing grid's cell
+      came out a few millionths of a millimetre. Such a cloud is now refused at once, in words ("the points
+      left after cleaning lie along a line 60.0 mm long"), and the cell is
+      never finer than the part's longest side over 20,000.
+    - The engine's page lost while a mesh was made was never paired again:
+      the engine says its refusals as text, and the app read a code only
+      from JSON. The job failed with the engine's words to an agent, its
+      pairing token in them. Now the page is paired again and the call sent
+      again once; lost after the scan was opened in it, the job stops in
+      plain words and runs through when started again.
+  - **What a failure leaves.** A cleanup that fails, or that the app stopping
+    cut short, is shown failed in the app's list and log, and copies nothing
+    to the results folder; its scan is not taken again until it changes.
+    Start it again from the list.
 - **K78 · From the frames, in the one click · Both · S · P1.** Built
   6 December ([measured](docs/cleanup-measurements.md#k78)). Where a
   project keeps its frames, the one click starts there: the frames checked

@@ -11,7 +11,7 @@ import path from 'node:path'
 import { MESH_OPS, checkMeshStep } from '../src/cloud/meshops.js'
 import { addStep, meshSettings, readState, redo, saveList, undo, useList, writeState } from '../src/cloud/clean.js'
 import { writeCloudAs, writeMeshAs, indexedMesh, stlMeasures } from '../src/cloud/files.js'
-import { buildMesh, lostWords, madeUpFile, startEngine } from '../src/cloud/meshing.js'
+import { buildMesh, lostWords, madeUpFile, notASurface, startEngine } from '../src/cloud/meshing.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
 import { readPointCloud } from '../src/pointcloud.js'
 import { rawCloud, writeCloudPly } from '../bench/rawclouds.js'
@@ -431,4 +431,16 @@ test('even triangles (K72): the mesh as made made again before the engine opens 
   assert.ok(lines.some((l) => /^Even triangles about 1.5 mm/.test(l)), lines.join(String.fromCharCode(10)))
   // The size made the triangles: not reduced to it again.
   assert.equal(engine.calls.find((c) => c[0] === 'mesh_reduce'), undefined)
+})
+
+test('a cloud with no surface is refused before it is meshed, in words (K77)', () => {
+  const size = (x, y, z) => ({ size: [x, y, z] })
+  assert.equal(notASurface({ points: 32952, bounds: size(40, 30, 20) }), null)
+  // A flat sheet is a surface.
+  assert.equal(notASurface({ points: 5000, bounds: size(40, 30, 0) }), null)
+  assert.match(notASurface({ points: 3000, bounds: size(59.98, 0, 0) }), /lie along a line 60\.0 mm long/)
+  assert.match(notASurface({ points: 3000, bounds: size(0, 0.01, 50) }), /along a line/)
+  assert.match(notASurface({ points: 2, bounds: size(1, 1, 1) }), /2 points left after cleaning, too few/)
+  assert.match(notASurface({ points: 0, bounds: size(-Infinity, -Infinity, -Infinity) }), /0 points/)
+  assert.match(notASurface({ points: 10, bounds: size(0, 0, 0) }), /all at one place/)
 })

@@ -44,11 +44,15 @@ export function parseResult(res) {
   return { json, text, images, isError: Boolean(res?.isError) }
 }
 
-function errorOf(parsed) {
+export function errorOf(parsed) {
   const j = parsed.json
   const e = j?.error ?? j
-  const code = (e && typeof e === 'object' && e.code) || 'error'
-  const message = (e && typeof e === 'object' && e.message) || parsed.text || 'Tool call failed'
+  // The engine's server answers a refusal as text, "code: message" (its mcp.js failure): the code read from there too,
+  // else a lost page was never paired again (CLEANUP.md K77). Its words to an agent on how to pair a page, with the
+  // pairing token, are not the person's to read: cut off.
+  const said = !(e && typeof e === 'object') ? /^([a-z][a-z0-9_]{1,40}): /.exec(parsed.text ?? '') : null
+  const code = (e && typeof e === 'object' && e.code) || said?.[1] || 'error'
+  const message = String((e && typeof e === 'object' && e.message) || parsed.text || 'Tool call failed').replace(/;?\s*bananascan_open opens one\.[\s\S]*$/, '.')
   return new EngineError(code, message, j)
 }
 

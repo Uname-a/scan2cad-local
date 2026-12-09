@@ -1076,6 +1076,29 @@ function middleOf(P, n) {
   return c
 }
 
+/**
+ * How thin a scan is: the spread of its thinned points across their thinnest axis over that along their longest (each
+ * the root of its variance). A sheet seen from one side, its walls part way down, reads 0.03; the cup 0.4.
+ */
+export function thinness(scan) {
+  const { P, n } = scan.vox
+  const c = middleOf(P, n)
+  const cov = [0, 0, 0, 0, 0, 0]
+  for (let i = 0; i < n; i++) {
+    const x = P[3 * i] - c[0]
+    const y = P[3 * i + 1] - c[1]
+    const z = P[3 * i + 2] - c[2]
+    cov[0] += x * x
+    cov[1] += x * y
+    cov[2] += x * z
+    cov[3] += y * y
+    cov[4] += y * z
+    cov[5] += z * z
+  }
+  const v = eigen3(cov.map((x) => x / n)).values.map((x) => Math.sqrt(Math.max(0, x)))
+  return Math.min(...v) / (Math.max(...v) || 1)
+}
+
 /** The three axes of points' spread, through their middle c. */
 function axesOf(P, n, c = middleOf(P, n)) {
   const cov = [0, 0, 0, 0, 0, 0]
@@ -1250,8 +1273,99 @@ function farFaceOf(scan, T, others, v) {
   return { on: on / d.n, behind: behind / d.n }
 }
 
+/**
+ * A scan this thin (thinness) or thinner is a sheet: its pair fits are checked the other way round (fitAll). Revo's
+ * Merge_01, a 2.1 mm sheet, reads 0.011 and 0.019, a made-up sheet seen with its walls part way down 0.02; the
+ * D-shaped plate of Merge_02 0.10, the L with a wall at one end 0.15, the cup and the others 0.15 to 0.87.
+ */
+const THIN = 0.05
+
 /** A pair's fit good enough to place a scan by: not doubtful, enough in common, passing through the other no more. */
 const passes = (e) => !e.ambiguous && e.overlap >= MIN_OVERLAP && e.inside <= MAX_INSIDE
+
+/**
+ * Markers settle what a scan's shape leaves open (K70): this many of its markers at least matched with the placed
+ * scans', not ambiguously. Three can match by chance among a mat's hundred (alignMarkers' FRAME_MIN); the cup's
+ * second scan matched 32 of its 63 with the first's.
+ */
+const MARKERS_SETTLE = 4
+
+/**
+ * Where its markers put a scan the shape left open, the close fit from there moves it no more than this (mm), or the
+ * shape and the markers do not agree on it. A part moved on its mat lands where its markers put it only by chance;
+ * the cup's next lug lies 12 mm round.
+ */
+const MARKERS_AGREE = 1
+
+/**
+ * The far side of a sheet placed by its markers: the close fit from there moves it across the sheet no more than this
+ * (mm), or a spacing of its points; along the sheet's normal, which the shape holds only loosely, as far as
+ * MARKERS_AGREE.
+ */
+const MARKERS_ACROSS = 0.1
+
+/**
+ * How a scan placed by T, in the frame of the placed scans (others: [{ scan, T }]), lies on them, judged as fitTwo
+ * judges a pair: the share of its thinned points on theirs, facing its way, the most it passes through any of them
+ * or any passes through it, and the score of the two.
+ */
+function judgeOn(scan, T, others) {
+  const v = scan.v
+  const u = joined(others, 1.5 * v, 'vox')
+  const S = scan.vox
+  const overlap = measure(S.P, S.n, T, u.P, u.N, u.grid, 1.5 * v, 1, S.N).overlap
+  let inside = 0
+  for (const o of others) {
+    const rel = compose(invert(o.T), T)
+    inside = Math.max(inside, intrusion(scan, rel, o.scan, 1.5 * v, 6 * v), intrusion(o.scan, invert(rel), scan, 1.5 * v, 6 * v))
+  }
+  return { overlap, inside, score: scoreOf(overlap, inside) }
+}
+
+/**
+ * How far a scan's dense points (every few) move from pose a to pose b (mm): the furthest, and the furthest across
+ * the line u (a unit vector; the move along it left out).
+ */
+function moveOf(d, a, b, u = [0, 0, 0]) {
+  let worst = 0
+  let across = 0
+  for (let i = 0; i < d.n; i += 5) {
+    const p = applyTo(a, d.P[3 * i], d.P[3 * i + 1], d.P[3 * i + 2])
+    const q = applyTo(b, d.P[3 * i], d.P[3 * i + 1], d.P[3 * i + 2])
+    const m = [q[0] - p[0], q[1] - p[1], q[2] - p[2]]
+    const al = m[0] * u[0] + m[1] * u[1] + m[2] * u[2]
+    worst = Math.max(worst, Math.hypot(...m))
+    across = Math.max(across, Math.hypot(m[0] - al * u[0], m[1] - al * u[1], m[2] - al * u[2]))
+  }
+  return { worst, across }
+}
+
+/** The mean of a scan's dense normals posed by T, made a unit vector: a sheet's normal, its face being most of it. */
+function meanNormal(d, T) {
+  const s = [0, 0, 0]
+  for (let i = 0; i < d.n; i++) {
+    const a = d.N[3 * i]
+    const b = d.N[3 * i + 1]
+    const e = d.N[3 * i + 2]
+    s[0] += T[0] * a + T[4] * b + T[8] * e
+    s[1] += T[1] * a + T[5] * b + T[9] * e
+    s[2] += T[2] * a + T[6] * b + T[10] * e
+  }
+  const l = Math.hypot(...s) || 1
+  return s.map((x) => x / l)
+}
+
+/** A scan fitted closely onto the others ([{ scan, T }]) from T: on its thinned points, then its dense ones. */
+function closeOn(scan, T, others) {
+  const v = scan.v
+  const uv = joined(others, 2 * v, 'vox')
+  let U = icp(scan.vox.P, scan.vox.n, T, uv.P, uv.N, uv.grid, [2 * v, 1.5 * v, v], { iters: 10, NP: scan.vox.N }).T
+  const gate = Math.max(4 * scan.dense.spacing, 0.5 * v)
+  const ud = joined(others, gate)
+  const d = scan.dense
+  U = icp(d.P, d.n, U, ud.P, ud.N, ud.grid, [gate, gate / 2], { iters: 10, NP: d.N }).T
+  return U
+}
 
 /**
  * Several scans fitted together (K25). scans: as prepareScan made them, each in the frame it stands in now; fixed:
@@ -1259,9 +1373,11 @@ const passes = (e) => !e.ambiguous && e.overlap >= MIN_OVERLAP && e.inside <= MA
  * placed, fixed, from (the index it was first placed on), overlap (its share on the others), rms, ambiguous, why,
  * doubt }. doubt, for one not placed because its best fit passes through the others or another is nearly as good:
  * that fit, made fine on the placed ones, for the person to look at and keep or not — { T, from, overlap, rms,
- * inside }; null otherwise.
+ * inside }; null otherwise. markers: (i) => scan i's markers ([[x, y, z]], in the frame it stands in) or null, asked
+ * only for a scan the shape leaves open and those placed; one they settle is placed, byMarkers (how many matched) on
+ * its entry (settleByMarkers).
  */
-export function fitAll(scans, { fixed = [], log = () => {}, seed = 1 } = {}) {
+export function fitAll(scans, { fixed = [], log = () => {}, seed = 1, markers = null } = {}) {
   const n = scans.length
   if (!fixed.length) {
     let big = 0
@@ -1281,8 +1397,12 @@ export function fitAll(scans, { fixed = [], log = () => {}, seed = 1 } = {}) {
       // contradict it: 135 mm off, and passed. Fitted the other way round, that fit is doubted or lands elsewhere:
       // it is then doubted here too. Not every fit is checked so: the other way's search fails on right fits now and
       // then (a turned part, a cup on Revo's merge), and two scans of one part seen from two sides each lie within
-      // the other's extent; two halves of a long part do not, and are checked.
-      const aside = f && passes(f) && !within(scans[i], f.T, scans[j]) && !within(scans[j], invert(f.T), scans[i])
+      // the other's extent; two halves of a long part do not, and are checked. Nor are a sheet's (K70): seen from
+      // each side, its walls part way down, the one side laid on the other turned over lies 70 % on it and passes
+      // through nothing, the truth 23 % (the walls alone): placed 82 mm off. Fitted the other way round it landed
+      // 0.7 mm from the truth.
+      const thin = thinness(scans[i]) < THIN || thinness(scans[j]) < THIN
+      const aside = f && passes(f) && (thin || (!within(scans[i], f.T, scans[j]) && !within(scans[j], invert(f.T), scans[i])))
       const r = aside ? fitSteady(scans[j], scans[i], { seed: seed + j * 64 + i }) : null
       const disagree = Boolean(r) && (!passes(r) || apart(invert(r.T), f.T, scans[i].vox.P, scans[i].vox.n) > 5 * scans[i].v)
       if (f) edges.push({ i, j, ...f, ambiguous: f.ambiguous || disagree })
@@ -1390,7 +1510,61 @@ export function fitAll(scans, { fixed = [], log = () => {}, seed = 1 } = {}) {
     const m = measure(d.P, d.n, T, um.P, um.N, um.grid, mg, 1, d.N)
     out[i].doubt = { T, from: on, overlap: m.overlap, rms: Number.isFinite(m.rms) ? m.rms : null, inside: e.inside }
   }
+  if (markers) settleByMarkers(scans, out, markers, log)
   return out
+}
+
+/**
+ * Markers settle what the shape leaves open (K70). A scan the shape could not place for a doubt, not for too little in
+ * common: a part nearly round, which fits as well turned a lug along (Revo's cup, Merge_03, at every turn of 30°), or
+ * the far side of a sheet, which only its rims hold to the other along the sheet's normal (Merge_01). Its markers
+ * (markers(i): in the frame it stands in, or null) matched with the placed scans' tell which turn, or how far, where
+ * the part did not move on them between the scans: the scan is placed by them if the shape agrees where they put it —
+ * a close fit from there moves it no more than MARKERS_AGREE (a far side: across the sheet no more than
+ * MARKERS_ACROSS), lays it on the others (MIN_OVERLAP) and passes it through none of them, judged both ways. Not
+ * against the shape's own best: on a made-up cup seen from two sides, that laid one side's view over the other's, 100
+ * % in common and 46 mm off, the truth 67 %. Markers place the mat, not the part (K59, K76): where the part was moved
+ * on them, the close fit moves it, or it passes through the others (Merge_02's plate, turned over, 7.9 %), and the
+ * scan stays as it was. A nearly round part is placed at the close fit, which the shape holds but for the turn the
+ * markers chose; a far side where its markers put it, the close fit sliding along the sheet's normal (0.4 mm out on
+ * Merge_01).
+ */
+function settleByMarkers(scans, out, markers, log) {
+  const n = scans.length
+  const cache = new Map()
+  const markersOf = (i) => {
+    if (!cache.has(i)) cache.set(i, markers(i) ?? null)
+    return cache.get(i)
+  }
+  for (let i = 0; i < n; i++) {
+    const o = out[i]
+    if (o.placed || (o.why !== 'ambiguous' && o.why !== 'sheet')) continue
+    const mine = markersOf(i)
+    if (!mine || mine.length < 3) continue
+    const placed = out.map((x, k) => k).filter((k) => out[k].placed)
+    const theirs = placed.flatMap((k) => (markersOf(k) ?? []).map((p) => applyTo(out[k].T, ...p)))
+    const m = theirs.length >= 3 ? fitDots(mine, theirs) : null
+    if (!m || m.ambiguous || m.matched < MARKERS_SETTLE) {
+      log(`Scan ${i + 1}: its markers do not settle it (${!m ? 'none matched with the others’' : m.ambiguous ? 'they match more than one way' : `${m.matched} matched`})`)
+      continue
+    }
+    const others = placed.map((k) => ({ scan: scans[k], T: out[k].T }))
+    // A far side, or any sheet (thin), held where its markers put it: the close fit slides along its normal.
+    const sheet = o.why === 'sheet' || thinness(scans[i]) < THIN
+    const T1 = closeOn(scans[i], m.T, others)
+    const moved = moveOf(scans[i].dense, m.T, T1, sheet ? meanNormal(scans[i].dense, m.T) : undefined)
+    const T = sheet ? m.T : T1
+    const here = judgeOn(scans[i], T, others)
+    const still = moved.worst <= MARKERS_AGREE && (!sheet || moved.across <= Math.max(MARKERS_ACROSS, scans[i].dense.spacing))
+    const agree = still && here.inside <= MAX_INSIDE && here.overlap >= MIN_OVERLAP
+    log(`Scan ${i + 1}: ${m.matched} of its markers on the others’ (${m.rms.toFixed(3)} mm); its shape there ${Math.round(100 * here.overlap)} % in common${here.inside > MAX_INSIDE ? `, ${Math.round(100 * here.inside)} % passing through` : ''}, the close fit moving it ${moved.worst.toFixed(2)} mm${sheet ? ` (${moved.across.toFixed(2)} across the sheet)` : ''}: ${agree ? 'placed by its markers' : 'the shape does not agree, left as it was'}`)
+    if (!agree) continue
+    const gate = Math.max(3 * scans[i].dense.spacing, 0.3 * scans[i].v)
+    const u = joined(others, gate)
+    const d = scans[i].dense
+    const at = measure(d.P, d.n, T, u.P, u.N, u.grid, gate, 1, d.N)
+    out[i] = { ...o, T, placed: true, from: placed[0], overlap: at.overlap, rms: Number.isFinite(at.rms) ? at.rms : null, ambiguous: false, why: null, doubt: null, byMarkers: m.matched }
+  }
 }
 
 /**

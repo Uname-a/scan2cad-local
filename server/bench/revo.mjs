@@ -19,7 +19,9 @@
 // of K15 and Merge_05.
 //
 // align: in this process, no app. Each merge's sources (the .revox's
-// merge_depends) aligned by the app's own alignment; each scan placed, then
+// merge_depends), each project's marker list beside its scan, aligned by the
+// app's alignment by shape (its markers asked only where the shape leaves a
+// scan open, K70); each scan placed, then
 // fitted closely onto Revo Scan's merged cloud from there: how far that moved
 // it, and how much of it lies on the merge. The merge lies in the first
 // source's frame, so the first scan reads near 0 whichever scan is held
@@ -306,7 +308,19 @@ async function alignBench(o) {
         res = { scans: scans.map((x) => ({ k: x.k, placed: !left.has(x.k), fixed: false, pose: x.pose, why: left.has(x.k) ? 'left out' : null })) }
         oneclick = { played: st.preset?.played ?? false, aligned: st.preset?.aligned ?? null, partKept: st.preset?.partKept ?? null, unsure: st.preset?.unsure ?? [], kept: st.current?.count ?? null, steps: st.steps.filter((x) => x.enabled).map((x) => x.op), log: lines.filter((l) => /^(Aligned|By their marker|Unsure|Tried again|Several scans|Failed)/.test(l) || /left out$/.test(l)) }
       } else {
-        scans = clean.importScans(dir, deps)
+        // Each project's marker list beside its scan, as a Revo project comes in (K70: the markers settle what the
+        // shape leaves open).
+        const input = path.join(dir, 'input')
+        fs.mkdirSync(input, { recursive: true })
+        const files = deps.map((d, k) => {
+          const base = `${k + 1}-${path.basename(d, path.extname(d))}`
+          const to = path.join(input, `${base}${path.extname(d)}`)
+          fs.copyFileSync(d, to)
+          const mkf = path.join(path.dirname(path.dirname(d)), 'marker_framework.mkf')
+          if (fs.existsSync(mkf)) fs.copyFileSync(mkf, path.join(input, `${base}.mkf`))
+          return to
+        })
+        scans = clean.importScans(dir, files)
         const state = { ...clean.readState(dir), scans }
         clean.replay(dir, state)
         try {
@@ -327,7 +341,7 @@ async function alignBench(o) {
       const pose0 = p0 && (p0.placed ? p0.pose : p0.doubt?.pose)
       const truth = truthOf(md, deps, M, pm, grid, sp)
       const judged = res.scans.map((s) => {
-        const out = { k: s.k, source: path.relative(REVO, deps[s.k]), placed: s.placed, fixed: s.fixed ?? false, overlap: s.overlap ?? null, rms: s.rms ?? null, why: s.why ?? null }
+        const out = { k: s.k, source: path.relative(REVO, deps[s.k]), placed: s.placed, fixed: s.fixed ?? false, overlap: s.overlap ?? null, rms: s.rms ?? null, why: s.why ?? null, byMarkers: s.byMarkers ?? 0 }
         if (s.doubt) out.offered = { overlap: s.doubt.overlap, rms: s.doubt.rms }
         const pose = s.placed ? s.pose : s.doubt?.pose
         if (!pose || !pose0) return out
@@ -351,7 +365,7 @@ async function alignBench(o) {
         console.log(`  ${oneclick.played ? 'played' : 'not played'}, ${oneclick.aligned ? `${oneclick.aligned.placed} of ${scans.length} placed (${oneclick.aligned.byMarkers} by markers)` : 'not aligned'}, the part ${oneclick.partKept === null ? '–' : (100 * oneclick.partKept).toFixed(2) + ' %'} kept, steps ${oneclick.steps.join(' ')}`)
         for (const l of oneclick.log) console.log(`  | ${l}`)
       }
-      for (const s of judged) console.log(`  scan ${s.k}: ${s.fixed ? 'held still' : s.placed ? 'placed' : s.offered ? `offered (${s.why})` : `not placed (${s.why})`}${s.onMerge ? `, ${s.onMerge.moved.mean} mm from Revo's merge (${s.onMerge.moved.max} at worst), ${Math.round(100 * s.onMerge.after)} % on it; ${s.fromTruth.mean} mm from its true place (${s.fromTruth.max} at worst), turned ${s.fromTruth.turn}°` : ''}`)
+      for (const s of judged) console.log(`  scan ${s.k}: ${s.fixed ? 'held still' : s.placed ? `placed${s.byMarkers ? ` by ${s.byMarkers} markers` : ''}` : s.offered ? `offered (${s.why})` : `not placed (${s.why})`}${s.onMerge ? `, ${s.onMerge.moved.mean} mm from Revo's merge (${s.onMerge.moved.max} at worst), ${Math.round(100 * s.onMerge.after)} % on it; ${s.fromTruth.mean} mm from its true place (${s.fromTruth.max} at worst), turned ${s.fromTruth.turn}°` : ''}`)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

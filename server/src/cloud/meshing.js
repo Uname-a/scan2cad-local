@@ -64,6 +64,23 @@ const RAW = 'mesh-raw.stl'
 const rawFile = (dir) => path.join(cleanDir(dir), RAW)
 /** Each triangle of the mesh written, 1 where made up rather than scanned (madeup.js, CLEANUP.md K48). */
 export const madeUpFile = (dir) => path.join(cleanDir(dir), 'mesh-madeup.bin')
+/**
+ * The mesh's texture as the page's view takes it (CLEANUP.md K63): the u v of each corner of each triangle of the STL
+ * written, in its order (Float32, little-endian, v up from the bottom), and the picture (PNG, at most VIEW_SIDE a
+ * side, without the brightness and contrast, which the view sets as they stand).
+ */
+export const textureUvFile = (dir) => path.join(cleanDir(dir), 'mesh-texture-uv.bin')
+export const textureViewFile = (dir) => path.join(cleanDir(dir), 'mesh-texture-view.png')
+
+/** The texture laid on (the worker's, texture.js textureOf) kept for the view; none: the last one's taken away. */
+export function keepViewTexture(dir, got) {
+  if (!got?.view) {
+    for (const f of [textureUvFile(dir), textureViewFile(dir)]) fs.rmSync(f, { force: true })
+    return
+  }
+  fs.writeFileSync(textureUvFile(dir), new Uint8Array(got.uv.buffer, got.uv.byteOffset, got.uv.byteLength))
+  fs.writeFileSync(textureViewFile(dir), got.view.png)
+}
 
 /** What a raw mesh is made from: the result as it stands and the way and quality asked. */
 function rawKey(dir, mesh) {
@@ -386,6 +403,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
   // CLEANUP.md K63: the scans' texture, where one has a picture, onto the mesh for the formats that carry one: its own
   // UVs where a triangle is the scan's, laid on again where not; one picture beside the files.
   let texture = null
+  let viewTexture = null
   if (mesh.texture !== false && (mesh.formats ?? []).some((f) => TEXTURED_FORMATS.includes(f))) {
     try {
       const t = Date.now()
@@ -394,6 +412,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
         const picture = `${base}_clean_mesh_texture.png`
         fs.writeFileSync(path.join(out, picture), got.png)
         files.push(picture)
+        viewTexture = got
         texture = { uv: got.uv, png: got.png, picture, kept: got.kept, baked: got.baked, width: got.width, height: got.height, ...(got.from === 'frames' ? { from: 'frames', frames: got.frames, seen: got.seen, unseen: got.unseen } : {}) }
         if (got.from === 'frames') log(`The texture from ${got.frames} colour pictures of the scan's project: ${got.seen.toLocaleString('en')} triangles coloured, ${got.unseen.toLocaleString('en')} seen in none left grey; a picture ${got.width} × ${got.height} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
         else log(`The texture: ${got.kept.toLocaleString('en')} triangles keep the scan's own, ${got.baked.toLocaleString('en')} laid on again; a picture ${got.width} × ${got.height} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
@@ -403,6 +422,7 @@ export async function buildMesh({ dir, name, mesh, engine, settings, signal, log
       log(`The texture was not laid on: ${err.message}`)
     }
   }
+  keepViewTexture(dir, viewTexture)
   for (const format of mesh.formats ?? []) {
     if (format === 'stl') continue
     const f = path.join(out, `${base}_clean_mesh.${format}`)

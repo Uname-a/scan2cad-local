@@ -14,7 +14,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { brandOf } from './addons.js'
 import { readState } from '../cloud/clean.js'
-import { squareLayout, toneOf, writePng } from '../cloud/texture.js'
+import { picturesOf, squareLayout, toneOf } from '../cloud/texture.js'
 import { readPicture, sampleAt } from '../cloud/picturefile.js'
 import { stlCorners } from '../verify.js'
 
@@ -348,7 +348,7 @@ export function textureFromFrames(stlFile, reader, { scanPose = null, skip = [],
 /**
  * A cleanup's mesh's texture from the project its scan was taken from (in the worker, work.js), where the take
  * recorded one, the project is as it was, and it kept colour pictures: { uv, png, width, height, kept: 0, baked,
- * seen, unseen, frames, from: 'frames' }, or null.
+ * seen, unseen, frames, from: 'frames', view (picturesOf) }, or null.
  */
 export async function framesTextureOfJob(jobDir, stl, { brightness = 0, contrast = 0, log = () => {} } = {}) {
   const src = readCaptureSource(jobDir)
@@ -365,10 +365,10 @@ export async function framesTextureOfJob(jobDir, stl, { brightness = 0, contrast
   const reader = await brand.openFrames(src.dir, { workDir })
   try {
     if (!reader.info.colourCamera) return null
-    const t = textureFromFrames(stl, reader, { scanPose: scan.pose, skip: src.skip ?? [], poses: src.poses ?? [], brightness, contrast, log })
+    const t = textureFromFrames(stl, reader, { scanPose: scan.pose, skip: src.skip ?? [], poses: src.poses ?? [], log })
     if (!t) return null
-    const png = new Uint8Array(writePng(t.picture))
-    return { uv: t.uv, png, width: t.picture.width, height: t.picture.height, kept: 0, baked: t.seen + t.unseen, seen: t.seen, unseen: t.unseen, frames: t.frames, from: 'frames' }
+    const { png, view } = picturesOf(t.picture, { brightness, contrast })
+    return { uv: t.uv, png, width: t.picture.width, height: t.picture.height, kept: 0, baked: t.seen + t.unseen, seen: t.seen, unseen: t.unseen, frames: t.frames, from: 'frames', view }
   } finally {
     reader.close()
     fs.rmSync(workDir, { recursive: true, force: true })

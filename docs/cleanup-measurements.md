@@ -1887,3 +1887,43 @@ with its `marker_framework.mkf`), in the window:
 - **Why 5 mm and 2 mm:** a marker's centre found 0.05 mm off tilts a plane
   across 5 mm by 0.6°, past the ±0.5° the parts are made to. Two centres
   under 2 mm apart are one marker: markers are 3 or 6 mm across.
+
+<a id="k63"></a>
+
+## K63 · The texture in the view
+
+**Built (9 December).** No Revo Scan project scanned in colour is on this
+machine (the four project copies found have no colour pictures), so two
+textured OBJs were made and cleaned in a scratch app, the mesh made "as
+scanned" with an OBJ asked for:
+
+- **A real scan:** Revo's mesh of project 49026064 (515,014 triangles), a
+  2048 picture of coloured squares laid on from above. 515,009 triangles
+  kept the scan's UVs, 5 laid on again. In the view the squares lie on the
+  part as the picture was laid on; "Mesh in" changes it to grey with what is
+  made up in amber, or plain grey. Brightness 60 and contrast −50, typed and
+  not yet kept, show at once, lighter and flatter.
+- **Two million triangles:** a 100 × 100 mm surface, 1001 × 1001 vertices,
+  an 8192 picture. The texture step took 29.2 s; making the view's picture
+  (4096 a side, untoned, PNG at zlib level 1) adds 2.2 s of that on an
+  8192 picture. The page loaded the STL (100 MB), the marks (2 MB), the
+  UVs (48 MB) and the picture in 1.8 s; its script heap 245 to 300 MB with
+  the mesh shown. Turned with the mouse: 37 frames a second textured, 30
+  plain grey (the pane is the app's own browser; the two the same within
+  its noise).
+- **Memory:** the view's picture is at most 4096 a side, 64 MB as a texture
+  where an 8192 one is 256 MB, and has no mipmaps (the squares laid on
+  again sit side by side with no margin, and a smaller copy would mix each
+  with its neighbours). The made-up colours are a byte a channel, 18 MB in
+  place of 72 on two million triangles. The page's summary no longer shows
+  the texture's PNG as a picture of the part: at 8192 a side it decoded
+  256 MB for a thumbnail.
+- **Turned off:** the texture turned off and the mesh made again, the UVs
+  and picture are taken away (404) and "Mesh in" offers grey with what is
+  made up in amber, or plain grey.
+- Tried in `server/test/textureview.test.js`: the view's picture made
+  smaller (two by two to one, their mean), untoned where the file's is
+  toned; the worker's view picture the same as the file's at brightness 0;
+  the route's UVs the worker's, the picture the view's size, both 404
+  before the mesh is made, after the texture is taken away, and for a job
+  that is not a cleanup.

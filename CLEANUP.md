@@ -110,7 +110,7 @@ what the review of 2 December found.
 | K60 A grid only near the surface | built | Quick at 1.5 spacings: the cap 99.0 % within ±0.1 mm (96.2) |
 | K61 Every format in | built 7 December: GLTF, GLB, FBX, a textured OBJ and PLY's colour, text and CSV of any kind, P3 and text marker lists | Blender's OBJ, GLB, glTF and FBX read with colour and normals; P3 and Creality's layouts are guesses, waiting for your samples |
 | K62 Every format out | built 7 December: GLTF, FBX, LAS, the markers as P3 and MKF | FBX, glTF and GLB opened in Blender at the right size, upright, coloured; the P3 a guess |
-| K63 Texture | built 7 December: a textured scan's picture on the mesh written (OBJ, PLY, glTF, GLB, FBX), kept where a triangle is the scan's own, laid on again where not; brightness and contrast; and one made from a Revo Scan project's colour pictures, each placed by its markers' dots | Blender's textured cube, every format read back the same colours, glTF and FBX with the picture inside; made up, 180,000 triangles laid on again in 27 s; a 30-frame Revo project, 9 of 10 pictures placed 2.2 to 5.3 px from their markers |
+| K63 Texture | built 7 December: a textured scan's picture on the mesh written (OBJ, PLY, glTF, GLB, FBX), kept where a triangle is the scan's own, laid on again where not; brightness and contrast; and one made from a Revo Scan project's colour pictures, each placed by its markers' dots; shown textured in the view (9 December) | Blender's textured cube, every format read back the same colours, glTF and FBX with the picture inside; made up, 180,000 triangles laid on again in 27 s; a 30-frame Revo project, 9 of 10 pictures placed 2.2 to 5.3 px from their markers; in the view, two million triangles with an 8192 picture loaded in 1.8 s and turned at 37 frames a second |
 | K64 The item selected whole | built; its wrong cuts fixed 7 December | Revo: the part whole on 38 of 46; a table strip or flare cut on 4; no face of the part cut |
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
 | K66 The cutting plane from three markers | built 7 December: through three markers clicked or ticked in a list, a step changed afterwards; the plane read from a P3 file waits for K61 | Revo's tx22, 123 markers from its file in 0.6 s: through markers 1, 2, 4, 92,867 points cut; changed to 1, 2, 3 and flipped; undone. 2, 4, 6 refused, the third 2.5 mm off their line |
@@ -998,7 +998,8 @@ is built yet.
   scan's triangles near each were pruned to those that can be nearest).
   Not yet: no textured scan from a scanner has been through it (none in
   `testdata`, and Revo Scan's textured export is among the files asked
-  for); the view shows the mesh in its flat colour, not textured. For the
+  for); the view showed the mesh in its flat colour (shown textured since
+  9 December, below). For the
   second part, looked at on 7 December (`docs/capture-frames-file.md`, "The
   colour pictures"): each frame keeps a 1600 × 1200 JPEG, and how it falls
   on the frame's points is known from the project's own camera files,
@@ -1044,9 +1045,27 @@ is built yet.
   of that mesh, triangle by triangle, 4 of 255 apart at the median, 7.3 on
   average, 14.3 at the 90th percentile (its ridges a little sharper in
   Revo's). That export's PLY and its 4096 × 4096 JPEG read with their UVs
-  (`plyTexture`), a first textured scan from a scanner. Not yet: a real
-  cleanup's mesh through the page; Revo Scan 5's projects and other
-  makers' pictures.
+  (`plyTexture`), a first textured scan from a scanner. Not yet: Revo
+  Scan 5's projects and other makers' pictures.
+  **Built (9 December): the texture in the view.** The mesh made keeps,
+  beside its made-up marks, its UVs (a corner at a time, in the STL's
+  order) and the picture made for the view: at most 4096 a side and
+  without the brightness and contrast (`picturesOf` in `texture.js`,
+  `keepViewTexture` in `meshing.js`), served by `GET …/clean/texture/uv`
+  and `…/picture` (`docs/api/http.md`). The view lays the picture on and
+  sets the brightness and contrast in its shader as the files' picture
+  gets them, as they are typed, before the mesh is made again. "Mesh in"
+  beside "Show" chooses its texture, grey with what is made up in amber,
+  or plain grey; offered only where there is a choice, the texture first
+  where there is one. The picture has no mipmaps (the squares laid on
+  again have no margin) and the made-up colours are a byte a channel; the
+  summary no longer shows the texture's PNG as a picture of the part.
+  Tried in a scratch app on textured OBJs, no colour project being on
+  this machine: Revo's mesh of a real scan (515,014 triangles) with a
+  picture laid on, and two million triangles with an 8192 picture,
+  loaded in 1.8 s and turned at 37 frames a second
+  ([figures](docs/cleanup-measurements.md#k63)). Not yet: a Revo Scan
+  project scanned in colour through the page.
 
 *Every tool, by hand.*
 

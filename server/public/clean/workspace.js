@@ -2058,6 +2058,7 @@ function showMeshPanel() {
   $('#cl-mesh-texture').checked = m.texture !== false
   $('#cl-tex-bright').value = m.brightness ? m.brightness : ''
   $('#cl-tex-contrast').value = m.contrast ? m.contrast : ''
+  toneView(m.brightness, m.contrast)
   $('#cl-mesh-make').textContent = c ? t('Make the mesh again') : t('Make the mesh')
   $('#cl-mesh-make').classList.toggle('primary', !c || m.stale)
   $('#cl-mesh-note').hidden = !c && !m.stale
@@ -2100,15 +2101,95 @@ const faultWords = (kinds) =>
     .map(([k, n]) => `${fmt(n)} ${FAULTS[k]?.() ?? k}`)
     .join(', ')
 
+/** The mesh's ways of being coloured, made once a mesh (CLEANUP.md K48, K63): plain, made up in amber, textured. */
+let meshLooks = null
+/** The texture's brightness and contrast as they stand, in the view's terms: x the shift, y the contrast's factor. */
+const toneUniform = { value: new THREE.Vector2(0, 1) }
+
+/**
+ * A material that lays the texture on, with the brightness and contrast set as the files' are (texture.js toneOf): on
+ * the picture's sRGB values, before the light, so a change shows at once, before the mesh is made again.
+ */
+function texturedMaterial(map) {
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.8, metalness: 0, side: THREE.DoubleSide })
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTone = toneUniform
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform vec2 uTone;
+vec3 toneSrgb( vec3 c ) { return mix( c * 12.92, pow( c, vec3( 1.0 / 2.4 ) ) * 1.055 - 0.055, step( vec3( 0.0031308 ), c ) ); }
+vec3 toneLinear( vec3 c ) { return mix( c / 12.92, pow( ( c + 0.055 ) / 1.055, vec3( 2.4 ) ), step( vec3( 0.04045 ), c ) ); }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+  sampledDiffuseColor.rgb = toneLinear( clamp( ( toneSrgb( sampledDiffuseColor.rgb ) - 0.5 ) * uTone.y + 0.5 + uTone.x, 0.0, 1.0 ) );
+  diffuseColor *= sampledDiffuseColor;
+#endif`,
+      )
+  }
+  return mat
+}
+
+/** The texture's brightness and contrast (−100 to 100) on the view, as the file's picture gets them. */
+function toneView(brightness, contrast) {
+  toneUniform.value.set((Number(brightness) || 0) * 0.005, 1 + (Number(contrast) || 0) / 100)
+}
+
+/** The mesh coloured as chosen: its texture, made up in amber, or one grey. */
+function lookMesh() {
+  if (!meshObj || !meshLooks) return
+  meshObj.material = meshLooks[$('#cl-mesh-look').value] ?? meshLooks.textured ?? meshLooks.madeUp ?? meshLooks.plain
+}
+
+/** The mesh's materials let go, its texture's picture with them: the most memory the view holds after the mesh. */
+function dropMeshLooks() {
+  for (const m of Object.values(meshLooks ?? {})) {
+    m.map?.dispose()
+    m.dispose()
+  }
+  meshLooks = null
+}
+
+/**
+ * The texture laid on the mesh last made, for the view (CLEANUP.md K63): its UVs, a corner at a time in the STL's
+ * order, and its picture, at most 4096 a side; null where it has none or they do not match the mesh.
+ */
+async function meshTexture(tris, at) {
+  try {
+    const res = await fetch(`/api/jobs/${job.id}/clean/texture/uv`)
+    if (!res.ok) return null
+    const buf = await res.arrayBuffer()
+    if (buf.byteLength !== 24 * tris) return null
+    const map = await new THREE.TextureLoader().loadAsync(`/api/jobs/${job.id}/clean/texture/picture?at=${encodeURIComponent(at)}`)
+    map.colorSpace = THREE.SRGBColorSpace
+    // No mipmaps: the squares laid on again sit side by side with no margin, and a smaller copy would mix each with
+    // its neighbours, colours from elsewhere on the part.
+    map.generateMipmaps = false
+    map.minFilter = THREE.LinearFilter
+    return { uv: new Float32Array(buf), map }
+  } catch {
+    return null
+  }
+}
+
 /** The mesh shown in the view, loaded once a run: its STL from the job's files. */
 async function loadMesh() {
   const c = view.mesh.current
   const file = c?.files?.find((f) => /\.stl$/i.test(f))
   const key = file && `${file}|${c.at}`
   if (!file) {
-    if (meshObj) main.scene.remove(meshObj)
+    if (meshObj) {
+      main.scene.remove(meshObj)
+      meshObj.geometry.dispose()
+    }
+    dropMeshLooks()
     meshObj = null
     meshShown = null
+    $('#cl-look-row').hidden = true
     showHoleRings()
     return
   }
@@ -2124,17 +2205,36 @@ async function loadMesh() {
   const tris = geometry.getAttribute('position').count / 3
   const flags = marks && marks.byteLength === tris ? new Uint8Array(marks) : null
   if (flags) {
-    const grey = new THREE.Color(0xb8c4d0)
-    const amber = new THREE.Color(0xf29e21)
-    const col = new Float32Array(9 * tris)
+    // A byte a channel: a quarter of the memory floats take, on a mesh of millions of triangles.
+    const col = new Uint8Array(9 * tris)
     for (let t = 0; t < tris; t++) {
-      const c = flags[t] ? amber : grey
-      for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], 9 * t + 3 * k)
+      const rgb = flags[t] ? [0xf2, 0x9e, 0x21] : [0xb8, 0xc4, 0xd0]
+      for (let k = 0; k < 3; k++) col.set(rgb, 9 * t + 3 * k)
     }
-    geometry.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    geometry.setAttribute('color', new THREE.BufferAttribute(col, 3, true))
   }
-  if (meshObj) main.scene.remove(meshObj)
-  meshObj = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: flags ? 0xffffff : 0xb8c4d0, vertexColors: Boolean(flags), roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }))
+  // Its texture (CLEANUP.md K63), where one was laid on.
+  const tex = c.texture ? await meshTexture(tris, c.at) : null
+  if (tex) geometry.setAttribute('uv', new THREE.BufferAttribute(tex.uv, 2))
+  if (meshObj) {
+    main.scene.remove(meshObj)
+    meshObj.geometry.dispose()
+  }
+  const hadTexture = Boolean(meshLooks?.textured)
+  dropMeshLooks()
+  const look = { roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }
+  meshLooks = { plain: new THREE.MeshStandardMaterial({ color: 0xb8c4d0, ...look }) }
+  if (flags) meshLooks.madeUp = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, ...look })
+  if (tex) meshLooks.textured = texturedMaterial(tex.map)
+  // The colouring chosen, kept while it can be: else (and when a texture comes) the texture where there is one, else
+  // what is made up. The choice is offered only where there is one.
+  const choose = $('#cl-mesh-look')
+  for (const o of choose.options) o.hidden = !meshLooks[o.value]
+  if (!meshLooks[choose.value] || !meshShown || (tex && !hadTexture)) choose.value = tex ? 'textured' : flags ? 'madeUp' : 'plain'
+  $('#cl-look-row').hidden = Object.keys(meshLooks).length < 2
+  toneView(view.mesh.brightness, view.mesh.contrast)
+  meshObj = new THREE.Mesh(geometry, meshLooks.plain)
+  lookMesh()
   main.scene.add(meshObj)
   meshShown = key
   showHoleRings()
@@ -2287,6 +2387,7 @@ function initMesh() {
   }
   $('#cl-mesh-repair').onclick = () => addMeshStep('repair', { patch: 'tangent' })
   $('#cl-show').onchange = showWhat
+  $('#cl-mesh-look').onchange = lookMesh
   $('#cl-compare').onchange = compare
   $('#cl-mesh-holes').onclick = (e) => {
     const li = e.target.closest('[data-hole]')
@@ -2306,6 +2407,8 @@ function initMesh() {
   // The texture (CLEANUP.md K63): kept with the mesh's settings, written when the mesh is made next.
   const texturePost = () => meshPost({ texture: $('#cl-mesh-texture').checked, brightness: $('#cl-tex-bright').value || 0, contrast: $('#cl-tex-contrast').value || 0 })
   for (const id of ['#cl-mesh-texture', '#cl-tex-bright', '#cl-tex-contrast']) $(id).onchange = texturePost
+  // Shown on the view as they are typed, before the mesh is made again.
+  for (const id of ['#cl-tex-bright', '#cl-tex-contrast']) $(id).oninput = () => toneView($('#cl-tex-bright').value, $('#cl-tex-contrast').value)
   $('#cl-msteps').onclick = (e) => {
     const li = e.target.closest('[data-mstep]')
     if (!li) return

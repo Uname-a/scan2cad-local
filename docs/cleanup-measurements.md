@@ -861,6 +861,8 @@ The item is kept on every project. What should go mostly stays: loose pieces
 are taken only under 15 % of the largest, and a table the part does not touch,
 or one the base finder misses, is a large piece. That is K75's to mend.
 
+<a id="k75"></a>
+
 ## K75 · What the one click left, mended
 
 **First part built (6 December).** The K74 bench named three things the one
@@ -945,6 +947,89 @@ it in English. It costs 1–3 s a scan on the bench.
   part kept, 29 % of its size", the ball on the block. A gentler step
   kept is tested with a box deleted over a quarter of the plate: "delete
   off" tried, kept.
+
+**A clamp joined to the part (9 December, `cloud/fixture.js`).** The rule
+tried first, before the AI model's look (K32): a box standing on the base
+against the part. With a base (or the table apart, K75's first part), on an
+even pick of the part's piece (80,000 points at most):
+
+- **Its top:** points facing up (within 18°), 3 mm or more over the base,
+  joined within three spacings, flat, filling 80 % of their rectangle in
+  cells two spacings wide (a box's top, not an L's or a ring's).
+- **Its sides:** each of the rectangle's four a free wall (points facing
+  out within 17° of level, covering 60 % of the side from the top down to
+  within 2 mm of the base) or the part (points just past the side, or the
+  part's own face pressed against it, looking in). Two free walls at
+  least, the part at one side at least, no side open.
+- **No face shared:** a wall's plane holding points facing its way past
+  the box, along it or up past its top, belongs to something larger. An L
+  bracket's foot and its upright share their side faces; a stepped block
+  its front and back. That is what tells two halves of one part from a
+  block set against it.
+- **A box:** 85 % of the points inside on its top and free walls; 40 % of
+  the piece at most.
+- **Told apart:** the box's points against the rest of the piece: their
+  mean colours 60 apart (of 441) or more, their scatter twice, their
+  spacing 1.5 times. Only then is it cut: a part's own foot can be such a
+  box (K64 found it so), and the shape cannot tell.
+
+Taken, it is a delete step after the base, "Delete the clamp against the
+part", its selection the box's six planes, stopped 0.3 spacings short of the
+part. Kept, the check of itself (`selfcheck.js`) says "a piece against the
+part kept, … a clamp or a stand?" with the amber ball on its top; taken, "a
+block against the part, … taken as a clamp". Either way its points are not
+judged as the part's, so taking it is never tried again as part lost.
+
+Made-up clouds (`test/fixture.test.js`):
+
+| Cloud | Found | Cut |
+|---|---|---|
+| the bench's bracket, a blue box against its foot | yes: 3 free walls, the part at 1, colours 133 apart | yes, 95 % or more of it, none of the part |
+| the same, no colours | yes | no: said |
+| a plate, a lower box against its side | yes | yes |
+| the bracket, a stepped block, a plate, a plate with a boss, alone | no | – |
+| a post with a box foot sharing no face with it | yes (by shape) | no: said |
+
+The bench (`bench/auto.mjs scenes revo`, kept / gone, %):
+
+| | Before | After |
+|---|---|---|
+| plate on a table | 99.99 / 99.54 | 99.99 / 99.54 |
+| bracket and clamp | 100.00 / 82.98 | 100.00 / 98.05, said |
+| boss | 100.00 / 99.39 | 100.00 / 99.39 |
+| plate among blocks | 100.00 / 100.00 | 100.00 / 100.00 |
+| 34cf221e | 99.78 / 0.09 | 99.78 / 0.09 |
+| 3aed2317 | 99.66 / 100.00 | 99.66 / 100.00 |
+| 44a8ac6f | 99.87 / 0.81 | 99.87 / 0.81 |
+| 72f3b78a | 99.84 / 100.00 | 99.84 / 100.00 |
+| e529f51d | 99.86 / 100.00, said | 99.86 / 100.00, said |
+| f3759c9c | 99.90 / 100.00, said | 99.90 / 100.00, said |
+| fc8168ec | 99.93 / 100.00 | 99.93 / 100.00 |
+
+9 of 11 pass where 8 did; of the 2 that fail, none said. The clamp's
+1.95 % left is the table's band at the part's foot (as before), and 2 % of
+the clamp within half a millimetre of the part, which the score counts kept.
+
+- **On the Revo projects the rule finds nothing**, on all 46: 42 have
+  neither a base under the part nor a table apart as the check reads them;
+  on the three with a base (63920be9, 87d7cd26, fc8168ec) and f3759c9c's
+  table apart no top passes. Where it finds nothing the one click's steps
+  and its check are as they were: of the 36 others (`whole`), 20 keep
+  99.5 % of the item, as before, and none says a clamp. Revo's fused clouds
+  carry no colours, so the rule could only ever say a block there, never
+  take it.
+- **The two still failing are not said**, and saying them would be wrong:
+  what the one click "kept" there is the item itself. On 34cf221e the
+  owner's mesh leaves out one whole face of the part (30,524 points kept
+  past 3 mm of it, nearly all on that face). On 44a8ac6f it leaves out the
+  top of the grip's two side walls above a straight cut (12,933 points).
+  Nothing in the scan tells either from the part: their spacing is the
+  item's (0.23 against 0.23 mm, 0.42 against 0.39), their scatter the
+  item's or less (0.012 against 0.010 mm; 0.005 against 0.009). They want
+  scoring as the 36 others are, the item alone, or a copy cleaned again;
+  that is the bench's to change, not the one click's.
+- It costs 0.1–0.4 s a scan with a base, nothing without, in the check
+  and again in the check of itself.
 
 <a id="k72"></a>
 

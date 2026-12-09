@@ -11,13 +11,16 @@
 // - taken: a piece apart from the part, a good share of its size, taken
 //   (on 49026064 a sheet floating over the part, on 3aed2317 layers 100 mm
 //   off: right both times, but it might have been a part of it);
-// - against: a piece against the part kept (a clamp, a stand);
+// - against: a piece against the part kept (a clamp, a stand), or a block standing
+//   against it, one piece with it, that the scan does not tell apart (fixture.js);
+// - clamp: such a block the scan told apart (its colour, scatter, spacing), taken;
 // - apart: a piece apart from the part kept;
 // - unplaced (cleanjobs.js, K76): a scan of several not placed for sure, left out.
 // The measure (K75): every scan the bench says the one click got wrong is one
 // it said it was unsure of.
 
 import { scorePieces } from './clusters.js'
+import { fixtureMask, joinedFixtures } from './fixture.js'
 import { Grid } from './grid.js'
 import { readCloud } from './store.js'
 import { loadScans, resultFile, stepContext } from './clean.js'
@@ -49,12 +52,12 @@ function prefix(c, max) {
 
 const at3 = (P, i) => [P[3 * i], P[3 * i + 1], P[3 * i + 2]].map((v) => +v.toFixed(2))
 
-/** Of a piece's points (labels k), an even pick of at most max: their places, as a Float32Array. */
-function pickOf(c, labels, k, count, max) {
+/** Of a piece's points (labels k; not those skip marks), an even pick of at most max: their places, as a Float32Array. */
+function pickOf(c, labels, k, count, max, skip = null) {
   const step = Math.max(1, Math.floor(count / max))
   const out = []
   let seen = 0
-  for (let i = 0; i < c.count; i++) if (labels[i] === k && seen++ % step === 0) out.push(c.positions[3 * i], c.positions[3 * i + 1], c.positions[3 * i + 2])
+  for (let i = 0; i < c.count; i++) if (labels[i] === k && !skip?.[i] && seen++ % step === 0) out.push(c.positions[3 * i], c.positions[3 * i + 1], c.positions[3 * i + 2])
   return Float32Array.from(out)
 }
 
@@ -166,7 +169,9 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
   const thin = Math.max(0, ...steps.filter((s) => s.op === 'simplify').map((s) => Number(s.params?.spacing) || 0))
   const merged = steps.some((s) => s.op === 'merge') ? 1.5 * Math.max(0, ...state.scans.map((x) => Number(x.spacing) || 0)) : 0
   const reach = Math.max(sp, thin, merged, 0.05)
-  const partPts = pickOf(before, pieces.labels, 0, part.count, PART_SAMPLE)
+  // A block standing against the part, one piece with it (fixture.js): not the part's, whether taken or kept.
+  const blocks = joinedFixtures(before, pieces)
+  const partPts = pickOf(before, pieces.labels, 0, part.count, PART_SAMPLE, fixtureMask(before, blocks))
   let result = readCloud(resultFile(jobDir))
   let kept = keptOf(partPts, result, reach)
   let partKept = share(kept)
@@ -220,6 +225,15 @@ export function selfCheck(jobDir, state, { log = () => {} } = {}) {
     const pts = pickOf(before, pieces.labels, p.k, p.count, 2000)
     if (share(keptOf(pts, result, reach)) < 0.5) unsure.push({ why: 'taken', share: +(p.count / part.count).toFixed(3), at: pointOf(before, pieces.labels, p.k, p.centre) })
   }
+  // Each such block: taken (the scan told it apart, analyse.js) or kept; either is said, with its place.
+  for (const f of blocks) {
+    const mask = fixtureMask(before, [f])
+    let count = 0
+    for (let i = 0; i < before.count; i++) if (mask[i] && pieces.labels[i] === 0) count++
+    const pts = pickOf(before, pieces.labels, 0, count, 2000, mask.map((x) => x ^ 1))
+    const ofPart = +(f.share / Math.max(1e-6, 1 - f.share)).toFixed(3)
+    unsure.push({ why: share(keptOf(pts, result, reach)) < 0.5 ? 'clamp' : 'against', share: ofPart, at: f.at })
+  }
   // What is left beside the part.
   const after = prefix(result, SAMPLE)
   const left = scorePieces(after)
@@ -243,6 +257,8 @@ export function unsureWords(u) {
       return `a piece apart from the part, ${pct(u.share)} of its size, taken`
     case 'against':
       return `a piece against the part kept, ${pct(u.share)} of its size: a clamp or a stand?`
+    case 'clamp':
+      return `a block against the part, ${pct(u.share)} of its size, taken as a clamp`
     case 'apart':
       return `a piece apart from the part kept, ${pct(u.share)} of its size`
     case 'unplaced':

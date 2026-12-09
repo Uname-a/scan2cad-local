@@ -10,6 +10,7 @@ import path from 'node:path'
 import { pick, readCloud } from './store.js'
 import { readState, resultFile } from './clean.js'
 import { scorePieces } from './clusters.js'
+import { joinedFixtures } from './fixture.js'
 import { dotsFromFiles, findDots, findDotsOffBase } from './dots.js'
 import { markersPlaced, planesPlaced } from './markerfile.js'
 import { overlapMask } from './filters.js'
@@ -152,6 +153,13 @@ export function checkCloud(jobDir) {
     const { point, normal, tolerance } = pieces.tableApart
     words.push('the table under the part, apart from it')
     steps.push({ op: 'base', params: { plane: { point, normal }, tolerance } })
+  }
+  // A clamp or a block standing on the base against the part, one piece with it (fixture.js, K75): taken where the scan
+  // tells it apart (its colour, scatter or spacing); else kept, and the cleanup's check of itself says it is unsure.
+  const clamps = joinedFixtures(c, pieces).filter((f) => f.cut)
+  if (clamps.length) {
+    words.push(clamps.length === 1 ? 'a clamp against the part' : 'clamps against the part')
+    for (const f of clamps) steps.push({ op: 'delete', params: { selection: f.selection, fixture: true } })
   }
   // Marker blocks (clusters.js markerPieces) go whatever their size, by a point on each; the part, smaller than a
   // chain of them perhaps, is kept by a point on it.

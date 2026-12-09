@@ -53,7 +53,8 @@ const r3 = (v) => +Number(v).toFixed(3)
 export const OPS = {
   delete: {
     words: 'Delete the selection',
-    check: (p) => ({ selection: checkSelection(p?.selection), note: noteOf(p) }),
+    // fixture: the selection is a clamp against the part the check found (fixture.js, K75), said so on the list.
+    check: (p) => ({ selection: checkSelection(p?.selection), note: noteOf(p), ...(p?.fixture === true ? { fixture: true } : {}) }),
     apply(cloud, { selection }) {
       const { cloud: out, removed } = without(cloud, selectionMask(selection, cloud))
       return { cloud: out, did: { removed } }

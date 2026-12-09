@@ -2658,7 +2658,7 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
 | Revo Scan 6's projects taken as they are saved, fused again from their frames, the frames checked and mended, the marker layout checked and shown on the part | **Any other maker's projects**: Creality Scan and Shining's programs are not read at all (Y115, Y116) |
 | In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57, GLTF, GLB, FBX, plain text and CSV clouds, marker files (K61). Out: the same and FBX, GLTF beside GLB, LAS, markers as P3 and `.mkf` (K62) | Shining's P3 and Creality's marker file read by a guess at their layout, and the units of Revo Scan's own FBX and GLB unconfirmed: each waits for a real file (K61) |
 | Selecting by rectangle, polygon, lasso, brush, a line, a piece or the item whole by a click (K64, K65), connected, grow, shrink, invert, delete, keep only, the cutting plane by hand, through three markers or from a P3 file (K66); the selection tools in Simple (K65) | The item's click keeps the strands of points off one Revo scan's edges, which the stray step does not take either (K64, K6) |
-| Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part (K7, K8, answered by K64) |
+| Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part taken only where the scan tells it apart by colour, scatter or spacing, else said as unsure (K75) |
 | Alignment by shape, by three or more pairs, by markers found or picked by hand (K69); nudging and typed moves; a flat made the base; plane, line, point; all scans together; merge; a thin sheet, a near-round cup and a long box placed right or refused (K70) | A thin part's offered fit often far off; the cup offered more often than placed (K70) |
 | Meshing open, half-closed or closed, from quick to fine, at most a number of triangles, spikes removed, even triangles; holes told apart and filled flat, curved, tangent, by bridge; smooth, brush, simplify, repair, cut and close, mirror, scale; a textured scan's texture on the mesh written, or one made from a Revo Scan project's colour pictures, and shown textured in the view, its brightness and contrast as they are typed (K63) | The texture in the view not yet tried on a Revo Scan project scanned in colour: none is on this machine (K63) |
 | One click in Simple, presets, many at once, the AI that finds the part | **Auto measured on other makers' scans, checking itself and trying again** (K74, K75); frames mended and fused inside the one click (K78) |
@@ -2690,6 +2690,10 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
    what is not the item is gone, the mesh lies within ±0.1 mm of the cloud
    over 95 % of it, and every scan it got wrong is one it said it was
    unsure of. The figures are proposals; say if they should be harder.
+   *9 December (K75):* a clamp joined to the part found by its shape,
+   taken where the scan tells it apart, else said; the bench 9 of 11. The
+   two that fail, 34cf221e and 44a8ac6f, fail on what their owners cut out
+   of the item itself, which no rule can know, and are not said.
 4. **Aligning that holds** (K70, K69). The open problems of K57, K58 and
    K51, and markers picked by hand. *Done when:* the thin sheet, the cup and
    the 300 mm box are each placed right or refused, never placed wrongly.

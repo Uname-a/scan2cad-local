@@ -1526,11 +1526,13 @@ const OP_WORDS = {
 const opWords = (s) =>
   s.params?.note
     ? s.params.note
-    : s.op === 'delete' && s.params?.selection?.kind === 'plane'
-      ? s.params.selection.through
-        ? t('Delete beyond the plane through three markers')
-        : t('Delete beyond a plane')
-      : (OP_WORDS[s.op]?.() ?? s.op)
+    : s.op === 'delete' && s.params?.fixture
+      ? t('Delete the clamp against the part')
+      : s.op === 'delete' && s.params?.selection?.kind === 'plane'
+        ? s.params.selection.through
+          ? t('Delete beyond the plane through three markers')
+          : t('Delete beyond a plane')
+        : (OP_WORDS[s.op]?.() ?? s.op)
 
 /** What a step did, in a few words. */
 function didWords(s, d) {
@@ -1819,6 +1821,8 @@ function checkWord(w) {
   let m
   if (w === 'a base the part stood on') return t('a base the part stood on')
   if (w === 'the table under the part, apart from it') return t('the table under the part, apart from it')
+  if (w === 'a clamp against the part') return t('a clamp against the part')
+  if (w === 'clamps against the part') return t('clamps against the part')
   if ((m = w.match(/^(\d+) marker blocks? round the part$/))) return tn(Number(m[1]), '{n} marker block round the part', '{n} marker blocks round the part')
   if (w === 'the marker mat round the part') return t('the marker mat round the part')
   if ((m = w.match(/^the marker mat round the part, in (\d+) pieces$/))) return t('the marker mat round the part, in {n} pieces', { n: m[1] })

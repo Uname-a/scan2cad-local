@@ -112,7 +112,7 @@ what the review of 2 December found.
 | K61 Every format in | built 7 December: GLTF, GLB, FBX, a textured OBJ and PLY's colour, text and CSV of any kind, P3 and text marker lists | Blender's OBJ, GLB, glTF and FBX read with colour and normals; P3 and Creality's layouts are guesses, waiting for your samples |
 | K62 Every format out | built 7 December: GLTF, FBX, LAS, the markers as P3 and MKF | FBX, glTF and GLB opened in Blender at the right size, upright, coloured; the P3 a guess |
 | K63 Texture | built 7 December: a textured scan's picture on the mesh written (OBJ, PLY, glTF, GLB, FBX), kept where a triangle is the scan's own, laid on again where not; brightness and contrast; and one made from a Revo Scan project's colour pictures, each placed by its markers' dots; shown textured in the view (9 December) | Blender's textured cube, every format read back the same colours, glTF and FBX with the picture inside; made up, 180,000 triangles laid on again in 27 s; a 30-frame Revo project, 9 of 10 pictures placed 2.2 to 5.3 px from their markers; in the view, two million triangles with an 8192 picture loaded in 1.8 s and turned at 37 frames a second |
-| K64 The item selected whole | built; its wrong cuts fixed 7 December, the three too tangled judged and fixed 8 December | Revo: right on 45 of 46, whole on 40 and a table strip, flare or marker block cut on 5; a sink's edge strands kept, which the stray step does not take either |
+| K64 The item selected whole | built; its wrong cuts fixed 7 December, the three too tangled judged and fixed 8 December, the strands off its edges left out 9 December | Revo: right on 46 of 46, whole on 41 and a table strip, flare or marker block cut on 5; the sink's whole cloud keeps 2.3 % of its edge strands (was 90.9 %), each strand's first 1.5 mm and a fringe so thick it counts as surface still kept |
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
 | K66 The cutting plane from three markers | built 7 December: through three markers clicked or ticked in a list, a step changed afterwards; the plane read from a P3 file waits for K61 | Revo's tx22, 123 markers from its file in 0.6 s: through markers 1, 2, 4, 92,867 points cut; changed to 1, 2, 3 and flipped; undone. 2, 4, 6 refused, the third 2.5 mm off their line |
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
@@ -1145,6 +1145,28 @@ is built yet.
   block cut on 5. 59c08636 keeps the strands of points off its deck's edges,
   which the stray step (K6) does not take either: a rule for them belongs
   there, not done. 28772269 shows no fringe on its whole cloud.
+  **The strands off its edges left out (9 December)**
+  ([measured](docs/cleanup-measurements.md#k64)). The sink's strands are
+  kept because of the cells: on a cloud of millions they are widened to
+  stay under 400,000 (0.95 mm on the sink, 5 spacings, not 2.5), and at that
+  width a fringe a millimetre or two apart holds together as a surface does;
+  at their own width (its sample of 300,000) the click keeps 13 % of them.
+  Now K6's hair rule (`strandPoints`) is the click's last step, read only
+  where the item is sparse: the cells holding, with their neighbours, under
+  half its median (99.98 % of the sink's strand points, 6.4 % of the piece),
+  every point of the cloud counted round them, the usual count the whole
+  cloud's (`usualCount`, the rule's own). The sink's whole cloud keeps 2.3 %
+  of the 34,778 strand points the rule finds in it (90.9 % before); the
+  click takes 2.3 s there, now 5.0 s. Still kept: each strand's first
+  1.5 mm, and the sink's side wings, a fringe so thick that within 8
+  spacings it holds as many points as the sparsely scanned deck beside it;
+  their shapes differ (strands lie one way, the deck's scan lines two), not
+  done. On the 46 nothing given back, and what is newly left out is all the
+  rule's own over the whole cloud but one point. Made up: a rib 1.2 mm
+  thick, a lip 1 mm and a wire 1 mm across kept whole, nothing of a wire
+  0.6 mm across taken. Seen on the way: where the cells are widened past a wire's
+  width (1 mm across at 1.4 mm cells) the click leaves the wire out as a
+  thread, as it did before.
 - **K65 · The selection tools in Simple, and along a line · Both · S ·
   P1.** Lasso, rectangle, delete, keep only, invert and undo offered in
   Simple as "Tidy by hand", on any scan and after the one click; today they

@@ -1292,6 +1292,93 @@ fewer segments weighed.
   fold of 40° its shoulders were all cut before, all kept now; at 75° they
   still go).
 
+### The strands off its edges left out (9 December)
+
+59c08636, a sink, whole (2,012,614 points, s 0.19 mm). K6's hair rule
+(`strandPoints`) over the whole cloud finds 34,778 strand points in the
+part's piece; the click kept 31,621 of them (90.9 %).
+
+- **Why the click kept them:** the cells. On a cloud of millions they are
+  widened to stay under 400,000: 0.95 mm on the sink, 5 spacings, not 2.5.
+  At that width a fringe of strands a millimetre or two apart holds together
+  as a surface does, and no cell of it reads as a thread. On the sink's
+  sample of 300,000 points (cells at their own width) the click kept 55 of
+  the rule's 415 (13 %). A made plate with strands 0.5–1 mm apart shows the
+  same: 56 % kept at the cells' own width, 91 % at cells 3.5 times fewer.
+- **The step:** the rule, run by the click last, where the item is sparse.
+  A cell is sparse where it holds, with its 26 neighbours, under half the
+  item's median: on the sink 99.98 % of the rule's strand points lie in
+  such cells, 6.4 % of the piece (at 0.45: 99.8 %, 5.3 %; at 0.6: 100 %,
+  9.7 %). In boxes 2 reach wide (3.1 mm) holding a point of a sparse cell,
+  every point of the cloud may be found; every point in those boxes and
+  those about them is counted. The usual count is the whole cloud's, worked
+  out as the rule does (`usualCount`: the same sample and median, read
+  through boxes round the sample instead of a grid of it all; the same
+  number on the six clouds tried).
+- **The sink:** the click keeps 797 of the 34,778 (2.3 %), and leaves out
+  63 points more that the rule over the whole cloud keeps. 2.3 s, now 5.0 s
+  (the usual count 0.6 s of it, the rule most of the rest).
+
+| | The rule's strand points kept by the click | Beyond the rule's, left out |
+|---|---|---|
+| Before | 31,621 (90.9 %) | |
+| The rule on the piece's points in sparse cells only, the piece's usual count | 2,505 (7.2 %) | 3,207 |
+| Now | 797 (2.3 %) | 63 |
+
+- **Turns that went wrong, on K64's 46 samples:**
+  - Only the item's own points as strands: a strand whose end the click had
+    cut away read as too short (the sink's sample: 55 kept, 34 once the
+    piece's points past the item were let in).
+  - Only the piece's points counted, or found: on ec3c6def 26 points of a
+    line through a sparsely scanned patch, beside another piece, went. The
+    whole rule keeps them: the patch's other points, the other piece's too,
+    join them into a piece of points under half line-shaped, a patch.
+  - The piece's own usual count: 3–7 % over the whole cloud's (fac429a2 126
+    against 118, d7802840 66 against 64). Sparsely scanned patches there
+    tipped into strands (71 and 62 points). The rule is that sensitive at
+    its edge: on d7802840's sample at 64 it finds 810 strand points, at 66
+    1,104.
+  - Boxes 2 reach + a cell's diagonal wide and the cutoff at 0.6, every
+    point in them found: the same on the sink, the step 8 s.
+- **The 46** (the first 300,000 points of each, the click at the part
+  piece's middle), without the step and with it: 34 the same; 12 lose 1 to
+  168 points, at most 0.10 % of the piece; none gets a point back. Every
+  point newly left out is one the rule over the whole sample takes too, but
+  one on d7802840; the rule's were looked at on 9 December (K6), nothing of
+  a part among them. The 46 clicks took 12.8 s together, now 25.9 s.
+
+  | Scan | Newly left out | Of the piece |
+  |---|---|---|
+  | 12a751e2 | 168 | 0.06 % |
+  | fac429a2 | 104 | 0.05 % |
+  | e1f6f02a | 94 | 0.05 % |
+  | f997697d | 68 | 0.07 % |
+  | 80832d13 | 52 | 0.10 % |
+  | 59c08636 | 38 | 0.01 % |
+  | 8651cd4d, d7802840 | 30 | 0.01 % |
+  | adf9b15e | 17 | 0.01 % |
+  | 52302f27 | 15 | 0.01 % |
+  | cfd87994 | 6 | 0.00 % |
+  | 44a8ac6f | 1 | 0.00 % |
+
+- **Still kept on the sink:** each strand's first 1.5 mm (the rule's stub),
+  and its side wings. There the fringe is so thick that, of the points the
+  click keeps past x 300 mm, 48 % have 0.4 of the usual count or more
+  within 8 spacings, and only 21 % under 0.3; the sparsely scanned deck on
+  the other side, which is surface, reads the same (0.3 to 0.8). Count
+  cannot tell them apart. Their shape could: the wing's strands lie one
+  way, side by side; the deck's scan lines cross two ways. Not done.
+- **Thin parts:** a plate with a rib 1.2 mm thick, a cup's lip 1 mm thick
+  and a wire 1 mm across, 0.4 mm spacing: the step takes nothing, at the
+  cells' own width or widened 3.5 times; a wire 0.6 mm across neither. Seen
+  on the way, and as before the step: with cells widened to 1.4 mm the
+  click leaves a wire 1 mm across out as a thread (22 % of it kept); at the
+  cells' own width all of it.
+- Tests: `test/item.test.js`, "the strands off its open edges are left out,
+  nothing of the part or its open foot" (the plate with strands, cells
+  widened as the sink's: 91 % of the strands kept before, 46 % now)
+  and "thin parts of it stay, a rib, a lip, a wire".
+
 <a id="k69"></a>
 
 ## K69 · Markers picked by hand

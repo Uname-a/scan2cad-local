@@ -31,9 +31,15 @@
 //    back. A click on a speck the rest does not hold to takes the piece whole.
 // 3. The item's own rim given back: the cells next to it that step 1 left
 //    out, two cells deep, so its edges are not shaved.
+// 4. The strands off its open edges left out: on a cloud of millions the
+//    cells are widened, and at that width a fringe of Revo Scan's strands
+//    holds together as a surface does. K6's hair rule (filters.js), on the
+//    item's sparse places only, takes them; each strand's first 1.5 mm stays,
+//    and a fringe so thick it counts as surface.
 
 import { eigen3, spacingOf } from './grid.js'
 import { baseMask, pieceAt, scorePieces } from './clusters.js'
+import { STRAND, strandPoints, usualCount } from './filters.js'
 
 /** Cells this many points' spacings wide. */
 const CELL_SPACINGS = 2.5
@@ -71,13 +77,19 @@ const BODY_LEAST = 0.025
 const RIM_CELLS = 2
 /** A cell whose points' normals agree less than this (the length of their mean) holds both sides of a thin wall. */
 const ONE_SIDE = 0.5
+/**
+ * A cell holding, with its neighbours, under this share of the item's median is a sparse place a strand may be in: on
+ * the sink's whole cloud 99.98 % of the strand points the rule finds lie in such cells, 6.4 % of the piece (0.45: 99.8 %).
+ */
+const SPARSE_BLOCK = 0.5
 
 /**
  * The item at a point: { mask (a byte a point, 1 for the item's), piece (the piece it was cut from, or −1), why:
- * { cells, cell (mm), core, median, segments, folds, cut: [{ cells, free, crease }], kept } }. On the base, the base, as the
- * piece tool takes it; nowhere near a point, nothing.
+ * { cells, cell (mm), core, median, segments, folds, cut: [{ cells, free, crease }], kept, strands } }. On the base, the
+ * base, as the piece tool takes it; nowhere near a point, nothing. hair: false keeps the strands off its edges (step 4);
+ * mostCells: the most cells before they are widened (tests make them wide, as on a cloud of millions).
  */
-export function itemMask(cloud, point, { pieces = null } = {}) {
+export function itemMask(cloud, point, { pieces = null, hair = true, mostCells = MOST_CELLS } = {}) {
   const n = cloud.count
   const P = cloud.positions
   const mask = new Uint8Array(n)
@@ -100,7 +112,7 @@ export function itemMask(cloud, point, { pieces = null } = {}) {
   const idx = new Uint32Array(m)
   for (let i = 0, j = 0; i < n; i++) if (s.labels[i] === k) idx[j++] = i
   const sp = s.spacing > 0 ? s.spacing : spacingOf(P, n)
-  const cells = cellsOf(cloud, idx, Math.max(CELL_SPACINGS * sp, 0.05))
+  const cells = cellsOf(cloud, idx, Math.max(CELL_SPACINGS * sp, 0.05), mostCells)
   const C = cells.count
   const why = { cells: C, cell: +cells.h.toFixed(3) }
   if (C < 2 * SMALL_CELLS) {
@@ -364,15 +376,105 @@ export function itemMask(cloud, point, { pieces = null } = {}) {
     ring = next
   }
   for (let j = 0; j < m; j++) if (item[cells.of[j]]) mask[idx[j]] = 1
+  // 4. The strands off its open edges left out (K6's hair rule).
+  if (hair) why.strands = leaveStrands(cloud, idx, cells, item, mask, sp)
   return { mask, piece: k, why }
 }
 
 /**
- * The piece's points in cells h wide (widened until there are at most MOST_CELLS): { count, h, of (each of the
+ * The strands that stand off the item's open edges taken out of its mask (CLEANUP.md K64; the rule is K6's hair,
+ * filters.js strandPoints): on Revo Scan's fused clouds a fringe of them, a millimetre or two apart, holds together as
+ * well as a surface at the cells' width, so the steps above keep it (59c08636, a sink: 91 % of the strands its whole
+ * cloud holds). The rule over a whole cloud of 2 million points takes 8 s, so here it reads only the item's sparse
+ * places: the cells holding, with their neighbours, under SPARSE_BLOCK of the item's median (a strand's 8 spacings
+ * hold under 0.35 of the usual count), and the cloud's points within twice the rule's reach of them (all it counts
+ * round them); the usual count the whole cloud's, as the rule takes it. Returns how many points it took out.
+ */
+function leaveStrands(cloud, idx, cells, item, mask, s) {
+  const P = cloud.positions
+  const C = cells.count
+  const m = idx.length
+  const { start, list } = cells.adj
+  // Each cell's count.
+  const cnt = new Int32Array(C)
+  for (let j = 0; j < m; j++) cnt[cells.of[j]]++
+  // The sparse cells: the piece's, holding with their neighbours under SPARSE_BLOCK of the item's median. Those out of
+  // the item too, so a strand whose end the steps above cut away is still as long as it is.
+  const block = new Int32Array(C)
+  const blocks = []
+  for (let c = 0; c < C; c++) {
+    let b = cnt[c]
+    for (let t = start[c]; t < start[c + 1]; t++) b += cnt[list[t]]
+    block[c] = b
+    if (item[c]) blocks.push(b)
+  }
+  if (!blocks.length) return 0
+  blocks.sort((a, b) => a - b)
+  const least = SPARSE_BLOCK * blocks[blocks.length >> 1]
+  const sparse = new Uint8Array(C)
+  let any = 0
+  for (let c = 0; c < C; c++) if (block[c] < least) {
+    sparse[c] = 1
+    any += item[c]
+  }
+  if (!any) return 0
+  const reach = STRAND.reach * s
+  // The usual count, the whole cloud's as the rule takes it: the piece's alone, 3–7 % higher on the Revo samples, tipped
+  // sparsely scanned patches of d7802840 and fac429a2 into strands.
+  const usual = usualCount(cloud, reach)
+  if (!(usual > 0)) return 0
+  // The rule read where the sparse cells are, as over the whole cloud: in the boxes of a coarse grid 2 reach wide that
+  // hold a point of a sparse cell, every point of the cloud may be a strand, the piece's or not (on ec3c6def a line of
+  // points in a sparsely scanned patch, beside another piece, read as a strand when only the piece's sparse points
+  // could be found: the patch's own points, the other piece's too, make it a patch to the whole rule). Every point in
+  // those boxes and the boxes about them is counted (all within twice the reach of the first).
+  const n = cloud.count
+  const W = 2 * reach
+  const K = 2 ** 17
+  const box = (v) => Math.floor(v / W) + K / 2
+  const keyAt = (i) => (box(P[3 * i]) * K + box(P[3 * i + 1])) * K + box(P[3 * i + 2])
+  const inner = new Set()
+  const outer = new Set()
+  for (let j = 0; j < m; j++) {
+    if (!sparse[cells.of[j]]) continue
+    const i = idx[j]
+    const bx = box(P[3 * i])
+    const by = box(P[3 * i + 1])
+    const bz = box(P[3 * i + 2])
+    const key = (bx * K + by) * K + bz
+    if (inner.has(key)) continue
+    inner.add(key)
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) outer.add(((bx + dx) * K + by + dy) * K + bz + dz)
+  }
+  let k = 0
+  for (let i = 0; i < n; i++) if (outer.has(keyAt(i))) k++
+  const sub = new Int32Array(k)
+  const positions = new Float32Array(3 * k)
+  const only = new Uint8Array(k)
+  k = 0
+  for (let i = 0; i < n; i++) {
+    const key = keyAt(i)
+    if (!outer.has(key)) continue
+    sub[k] = i
+    for (let a = 0; a < 3; a++) positions[3 * k + a] = P[3 * i + a]
+    only[k] = inner.has(key) ? 1 : 0
+    k++
+  }
+  const r = strandPoints({ count: k, positions }, { spacing: s, usual, only })
+  let out = 0
+  for (let t = 0; t < k; t++) if (r.mask[t] && mask[sub[t]]) {
+    mask[sub[t]] = 0
+    out++
+  }
+  return out
+}
+
+/**
+ * The piece's points in cells h wide (widened until there are at most `most`): { count, h, of (each of the
  * piece's points' cell), centres, normals (unit, toward the scanner where the cloud has normals), twoSided, adj: {
  * start, list } (the occupied cells among each cell's 26) }.
  */
-function cellsOf(cloud, idx, h0) {
+function cellsOf(cloud, idx, h0, most) {
   const P = cloud.positions
   const Nm = cloud.normals
   const m = idx.length
@@ -399,9 +501,9 @@ function cellsOf(cloud, idx, h0) {
       let c = map.get(kk)
       if (c === undefined) map.set(kk, (c = map.size))
       of[j] = c
-      if (map.size > MOST_CELLS) break
+      if (map.size > most) break
     }
-    if (map.size <= MOST_CELLS && span / h < OFF) break
+    if (map.size <= most && span / h < OFF) break
     h *= 1.4
   }
   const C = map.size

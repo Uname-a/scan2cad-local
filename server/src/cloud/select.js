@@ -21,7 +21,8 @@
 // - { kind: 'scan', scan: k } — every point of one of the job's scans
 // - { kind: 'piece', point: [x, y, z] } — the piece the point is in, the base taken out first (clusters.js)
 // - { kind: 'item', point: [x, y, z] } — the item the point is on, whole: its piece with what only hangs off it cut
-//   away at the crease where they meet (a strip of table, a sheet of flare, a clamp; item.js, CLEANUP.md K64)
+//   away at the crease where they meet (a strip of table, a sheet of flare, a clamp), the strands off its open edges
+//   left out (item.js, CLEANUP.md K64)
 // - { kind: 'connected', point: [x, y, z], gap? } — the piece the point nearest it is in (its points within gap of
 //   each other, mm; four times the spacing by default)
 // - { kind: 'grow', of: selection, by } and { kind: 'shrink', of: selection, by } — a selection with every point

@@ -144,6 +144,47 @@ export function strayPoints(cloud, { k = 8, sigma = 2.2, radius = null, minNeigh
   return { mask, spacing, mean, sd, edges: kept, strands }
 }
 
+/**
+ * The cloud's usual count within r of a point (the strand rule's, CLEANUP.md K6): the median over every n/samples-th
+ * point of how many others lie within r, the same number strandPoints works out. Read through boxes r wide round the
+ * points sampled, in one pass over the cloud (the item click, K64, asks it of 2 million points: about 0.6 s).
+ */
+export function usualCount(cloud, r, samples = 20000) {
+  const n = cloud.count
+  const P = cloud.positions
+  if (!n || !(r > 0)) return 0
+  const step = Math.max(1, Math.floor(n / samples))
+  const K = 2 ** 17
+  const box = (v) => Math.floor(v / r) + K / 2
+  const lists = new Map()
+  for (let i = 0; i < n; i += step) {
+    const bx = box(P[3 * i])
+    const by = box(P[3 * i + 1])
+    const bz = box(P[3 * i + 2])
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const k = ((bx + dx) * K + by + dy) * K + bz + dz
+      if (!lists.has(k)) lists.set(k, [])
+    }
+  }
+  for (let i = 0; i < n; i++) lists.get((box(P[3 * i]) * K + box(P[3 * i + 1])) * K + box(P[3 * i + 2]))?.push(i)
+  const r2 = r * r
+  const counts = []
+  for (let i = 0; i < n; i += step) {
+    const x = P[3 * i]
+    const y = P[3 * i + 1]
+    const z = P[3 * i + 2]
+    const bx = box(x)
+    const by = box(y)
+    const bz = box(z)
+    let c = -1
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const j of lists.get(((bx + dx) * K + by + dy) * K + bz + dz)) if ((P[3 * j] - x) ** 2 + (P[3 * j + 1] - y) ** 2 + (P[3 * j + 2] - z) ** 2 <= r2) c++
+    }
+    counts.push(c)
+  }
+  return median(counts)
+}
+
 /** The strand rule's numbers (CLEANUP.md K6, hair), in the cloud's spacings and its usual count within REACH. */
 export const STRAND = { reach: 8, sparse: 0.35, ordinary: 0.4, nearest: 4, line: 0.3, lines: 0.5, link: 5, length: 20 }
 
@@ -164,9 +205,11 @@ export const STRAND = { reach: 8, sparse: 0.35, ordinary: 0.4, nearest: 4, line:
  *   λ₂). The nearest, not those within a radius: a surface scanned at twice the spacing of the rest (a coarser pass
  *   merged in) is as sparse and as far from the rest, but its points' nearest lie about them, 2-D (under 40 % of a
  *   made one's points read as lines; of the sink's strands, 93 % lie in pieces over half).
- * Returns { mask, count, usual }.
+ * usual: the usual count, where the caller knows it (the item click, K64, gives the points round a piece's sparse
+ * places and the whole cloud's usual count, usualCount). only: a byte a point, the only points that may be strands; the others are
+ * still counted round them. Returns { mask, count, usual }.
  */
-export function strandPoints(cloud, { spacing = null, grid = null, ...opts } = {}) {
+export function strandPoints(cloud, { spacing = null, grid = null, usual: given = null, only = null, ...opts } = {}) {
   const o = { ...STRAND, ...opts }
   const n = cloud.count
   const P = cloud.positions
@@ -182,18 +225,18 @@ export function strandPoints(cloud, { spacing = null, grid = null, ...opts } = {
     coarse.near(P[3 * i], P[3 * i + 1], P[3 * i + 2], reach, () => ++c < cap)
     return c
   }
-  const sample = []
-  const step = Math.max(1, Math.floor(n / 20000))
-  for (let i = 0; i < n; i += step) sample.push(countAt(i, Infinity))
-  const usual = median(sample)
+  let usual = given
+  if (!(usual > 0)) {
+    const sample = []
+    const step = Math.max(1, Math.floor(n / 20000))
+    for (let i = 0; i < n; i += step) sample.push(countAt(i, Infinity))
+    usual = median(sample)
+  }
   const sparse = o.sparse * usual
   const ordinary = Math.ceil(o.ordinary * usual)
-  // Each point's count, stopped at ordinary: all the rule asks of it.
-  const count = new Uint16Array(n)
-  for (let t = 0; t < n; t++) {
-    const i = coarse.order[t]
-    count[i] = Math.min(65535, countAt(i, ordinary))
-  }
+  // Each point's count, stopped at ordinary (all the rule asks of it), worked out when first asked (−1 till then).
+  const count = new Int32Array(n).fill(-1)
+  const countOf = (i) => (count[i] >= 0 ? count[i] : (count[i] = countAt(i, ordinary)))
   const near = new Int32Array(o.nearest)
   const nd = new Float64Array(o.nearest)
   const found = new Uint8Array(n)
@@ -201,7 +244,8 @@ export function strandPoints(cloud, { spacing = null, grid = null, ...opts } = {
   let candidates = 0
   for (let t = 0; t < n; t++) {
     const i = coarse.order[t]
-    if (!(count[i] < sparse)) continue
+    if (only && !only[i]) continue
+    if (!(countOf(i) < sparse)) continue
     const x0 = P[3 * i]
     const y0 = P[3 * i + 1]
     const z0 = P[3 * i + 2]
@@ -239,7 +283,7 @@ export function strandPoints(cloud, { spacing = null, grid = null, ...opts } = {
     // Standing off: no point of ordinary count within reach.
     let off = true
     coarse.near(x0, y0, z0, reach, (j) => {
-      if (count[j] >= ordinary) off = false
+      if (countOf(j) >= ordinary) off = false
       return off
     })
     if (!off) continue

@@ -12,7 +12,7 @@ import { configureLlm, keyProblem } from '../pipeline.js'
 import { runsHere } from '../llm.js'
 import { PROVIDERS } from '../providers.js'
 import { apart } from './work.js'
-import { buildMesh, madeUpFile } from './meshing.js'
+import { buildMesh, madeUpFile, textureUvFile, textureViewFile } from './meshing.js'
 import { classifyInputs } from '../meshprep.js'
 import { languageOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
@@ -626,6 +626,17 @@ export class CleanJobs {
     this.#job(id, { idle: false })
     const f = madeUpFile(this.#dir(id))
     return fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(0)
+  }
+
+  /**
+   * The texture laid on the mesh last made, as the view takes it (CLEANUP.md K63): what 'uv' (Float32 u v a corner of
+   * each triangle of its STL, in the STL's order) or 'picture' (PNG); null where none was.
+   */
+  texture(id, what) {
+    this.#job(id, { idle: false })
+    if (what !== 'uv' && what !== 'picture') throw Object.assign(new Error('A texture: its uv or its picture.'), { status: 404 })
+    const f = (what === 'uv' ? textureUvFile : textureViewFile)(this.#dir(id))
+    return fs.existsSync(f) ? fs.readFileSync(f) : null
   }
 
   /** Where a pick should land (CLEANUP.md K26): a marker dot's or a round rim's centre near it, or null. */

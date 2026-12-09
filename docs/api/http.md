@@ -442,6 +442,20 @@ The made-up marks of the mesh last made, as `application/octet-stream`: a byte
 a triangle of its STL, in the STL's order, 1 where made up. Empty where no
 mesh was made since the marks were kept.
 
+### `GET /api/jobs/{id}/clean/texture/uv`, `GET …/clean/texture/picture`
+
+The texture laid on the mesh last made, as the page's view takes it
+(CLEANUP.md K63). `uv`: `application/octet-stream`, the u and v of each
+corner of each triangle of its STL, in the STL's order (6 little-endian
+Float32 a triangle, v up from the picture's bottom). `picture`: `image/png`,
+the picture those UVs fall in, made smaller where it is larger than 4096 a
+side, and without the texture's brightness and contrast: the view sets them
+as the mesh's settings stand, so a change shows before the mesh is made
+again (the picture written beside the mesh has them). 404 where the mesh
+last made has none: no scan came textured nor from a project with colour
+pictures, the texture is off, or no format that carries one (OBJ, PLY, glTF,
+GLB, FBX) was asked for.
+
 ### `POST /api/jobs/{id}/clean/meshsteps`, `PATCH` and `DELETE …/clean/meshsteps/{step}`
 
 The mesh's own steps, as the cloud's are (`{ op, params, before? }`; `{

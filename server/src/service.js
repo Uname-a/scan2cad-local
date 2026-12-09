@@ -1188,7 +1188,7 @@ export async function startService({ pageHost = null, pageName = null, port = PO
       }
     }
     // A cleanup (cloud/cleanjobs.js, CLEANUP.md K1, K3; docs/api/http.md): its list of steps and what they leave.
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup)(?:\/([^/]+))?)?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/clean(?:\/(steps|undo|redo|lists|scans|points|select|analyse|tidy|mesh|meshsteps|remesh|model|align|poses|gaps|ai|pictures|preset|report|snap|madeup|texture)(?:\/([^/]+))?)?$/)
     if (mm) {
       const [, id, part, sub] = mm
       try {
@@ -1229,6 +1229,13 @@ export async function startService({ pageHost = null, pageName = null, port = PO
         if (part === 'madeup' && m === 'GET') {
           const body = cleaning.madeUp(id)
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
+          return res.end(body)
+        }
+        // The mesh's texture for the view (CLEANUP.md K63): its UVs, a corner at a time in its STL's order, and its picture.
+        if (part === 'texture' && m === 'GET') {
+          const body = cleaning.texture(id, sub)
+          if (!body) return send(res, 404, { error: 'The mesh last made has no texture.' })
+          res.writeHead(200, { 'Content-Type': sub === 'uv' ? 'application/octet-stream' : 'image/png', 'Content-Length': body.length, 'Cache-Control': 'no-store' })
           return res.end(body)
         }
         // Where a pick should land (CLEANUP.md K26).

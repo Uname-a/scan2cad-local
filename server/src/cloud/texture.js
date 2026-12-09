@@ -25,6 +25,8 @@ import { MM_PER } from '../units.js'
 /** The widest or tallest the scans' pictures are put together at, and the pixels the squares laid on again take at most. */
 export const MAX_SIDE = 8192
 export const MAX_BAKED = 4096 * 4096
+/** The widest or tallest the picture is shown at in the cleanup page's view: an 8192 one at half, a quarter of the memory. */
+export const VIEW_SIDE = 4096
 
 // ---------------------------------------------------------------- a picture written
 
@@ -39,8 +41,11 @@ function pngChunk(type, data) {
   return Buffer.concat([head, data, crc])
 }
 
-/** A picture ({ width, height, data: RGB, a row after the last, top first }) as PNG bytes: 8-bit RGB, each row its "up" filter. */
-export function writePng(pic) {
+/**
+ * A picture ({ width, height, data: RGB, a row after the last, top first }) as PNG bytes: 8-bit RGB, each row its "up"
+ * filter. level: zlib's, 1 quicker and larger.
+ */
+export function writePng(pic, { level = 6 } = {}) {
   const { width: w, height: h, data } = pic
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(w, 0)
@@ -56,7 +61,7 @@ export function writePng(pic) {
     if (!y) raw.set(data.subarray(at, at + row), o + 1)
     else for (let i = 0; i < row; i++) raw[o + 1 + i] = (data[at + i] - data[at - row + i]) & 255
   }
-  return Buffer.concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', zlib.deflateSync(raw, { level: 6 })), pngChunk('IEND', Buffer.alloc(0))])
+  return Buffer.concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', zlib.deflateSync(raw, { level })), pngChunk('IEND', Buffer.alloc(0))])
 }
 
 /** Brightness and contrast (each −100 to 100, 0 leaves it) set on a picture's pixels, in place. */
@@ -498,15 +503,30 @@ export function textureFor(stlFile, source, { maxBaked = MAX_BAKED, brightness =
 
 /**
  * A cleanup's mesh's texture, in the worker (work.js): textureFor from its scans, or null where none has a picture.
- * Returns { uv, png (Uint8Array), width, height, kept, baked }.
+ * Returns { uv, png (Uint8Array), width, height, kept, baked, view: { png, width, height } (picturesOf) }.
  */
 export function textureOf({ scans, fileOf, stl, brightness = 0, contrast = 0, log = () => {} }) {
   const source = textureSource({ scans, fileOf, log })
   if (!source) return null
-  const t = textureFor(stl, source, { brightness, contrast })
-  // Copied out of the buffer it was made in: a small one shares Node's pool, which must not be handed to another thread.
-  const png = new Uint8Array(writePng(t.picture))
-  return { uv: t.uv, png, width: t.picture.width, height: t.picture.height, kept: t.kept, baked: t.baked }
+  const t = textureFor(stl, source)
+  const { png, view } = picturesOf(t.picture, { brightness, contrast })
+  return { uv: t.uv, png, width: t.picture.width, height: t.picture.height, kept: t.kept, baked: t.baked, view }
+}
+
+/**
+ * A texture's picture as the file takes it and as the cleanup page's view does (CLEANUP.md K63): { png, view: { png,
+ * width, height } }. The file's has the brightness and contrast set on it; the view's is at most maxSide a side and
+ * has neither, the view setting them as they stand, so a change shows before the mesh is made again. pic, untoned, is
+ * toned in place.
+ */
+export function picturesOf(pic, { brightness = 0, contrast = 0, maxSide = VIEW_SIDE } = {}) {
+  const f = Math.min(1, maxSide / Math.max(pic.width, pic.height))
+  const small = f < 1 ? resized(pic, Math.max(1, Math.round(pic.width * f)), Math.max(1, Math.round(pic.height * f))) : null
+  // Copied out of the buffer they were made in: a small one shares Node's pool, which must not be handed to another
+  // thread. Where the file's is the view's (small enough, untoned), it is written once.
+  const viewPng = small || brightness || contrast ? new Uint8Array(writePng(small ?? pic, { level: 1 })) : null
+  const png = new Uint8Array(writePng(toneOf(pic, { brightness, contrast })))
+  return { png, view: { png: viewPng ?? png.slice(), width: (small ?? pic).width, height: (small ?? pic).height } }
 }
 
 /** textureOf for a cleanup's job folder: its scans as its state lists them, their files in its input folder (as kept.js reads them). */

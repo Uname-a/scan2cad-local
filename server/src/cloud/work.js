@@ -40,7 +40,7 @@ const TASKS = {
   // else one made from the colour pictures of the project the scan was taken from.
   texture: async ({ jobDir, stl, brightness, contrast }, log) => {
     const r = textureOfJob(jobDir, stl, { brightness, contrast, log }) ?? (await framesTextureOfJob(jobDir, stl, { brightness, contrast, log }))
-    return { result: r, transfer: r ? [r.uv.buffer, r.png.buffer] : [] }
+    return { result: r, transfer: r ? [r.uv.buffer, r.png.buffer, r.view.png.buffer] : [] }
   },
   holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
   import: ({ jobDir, files, units }, log) => ({ result: importScans(jobDir, files, { units, log }) }),

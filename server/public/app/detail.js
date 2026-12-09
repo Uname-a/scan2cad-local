@@ -413,8 +413,9 @@ function renderDetail() {
   showTree(job)
   // The model from every side first, then the model on the scan, then the deviation map.
   const picRank = (n) => (/_model\.png$/i.test(n) ? 0 : /_views\.png$/i.test(n) ? 1 : 2)
+  // Not a cleaned mesh's texture (CLEANUP.md K63): no picture of the part, and up to 8192 a side, 256 MB to show.
   $('#d-images').innerHTML = files
-    .filter((f) => /\.png$/i.test(f.name))
+    .filter((f) => /\.png$/i.test(f.name) && !/_clean_mesh_texture\.png$/i.test(f.name))
     .sort((a, b) => picRank(a.name) - picRank(b.name))
     .map((f) => `<a href="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}" target="_blank"><img loading="lazy" src="/api/jobs/${job.id}/out/${encodeURIComponent(f.name)}?t=${Date.now()}" alt="${esc(f.name)}"></a>`)
     .join('')

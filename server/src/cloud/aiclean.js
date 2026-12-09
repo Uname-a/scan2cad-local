@@ -38,7 +38,7 @@ const b64 = (buf) => Buffer.from(buf).toString('base64')
 const OP_SCHEMA = {
   delete: 'selection — take away the points a selection holds',
   keep: 'selection — keep only the points a selection holds',
-  strays: 'strength: light | medium | strong — points far from their neighbours',
+  strays: 'strength: light | medium | strong, hair (true: also the strands smeared off the open edges of a surface) — points far from their neighbours',
   isolate: 'gap (mm), rate (%), keep: [points], remove: [points] — loose pieces',
   base: 'tolerance (mm), above (mm) — the table it stood on, found by itself',
   overlap: 'distance (mm) — a surface seen twice, a little apart',

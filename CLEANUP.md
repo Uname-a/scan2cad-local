@@ -53,7 +53,7 @@ what the review of 2 December found.
 | K3 Clouds past 1.5 M points | built |  |
 | K4 The 3D view | built |  |
 | K5 Test clouds | built |  |
-| K6 Stray points | built |  |
+| K6 Stray points | built; hair (strands off open edges) 9 December, a choice | a strand's first 1.5 mm stays |
 | K7 Isolation | built | a part about 40 mm with flat facets reads as a block |
 | K8 Base and surroundings, by rule | built | a clamp touching the part |
 | K9 Selection tools | built |  |
@@ -301,6 +301,19 @@ more, **Engine** needs a Banana Scan pull request first) and priority.
   Outliers" is this as a switch.
   **Built (1 December).** `strays`: light, medium, strong; light takes under
   0.5 % of a part. [Figures](docs/cleanup-measurements.md#k6).
+  **Hair (9 December).** `strays` with `hair` (filters.js `strandPoints`;
+  "Strands off the edges (hair)" in the step's form): the strands Revo
+  Scan's fused clouds smear off a surface's open edges, as on 59c08636's
+  deck and box foot. Each is dense along itself and as sparse as its
+  neighbours, so neither the stray test nor K74's edge rule took them. Now:
+  sparse at 8 spacings, no surface of ordinary count within those 8 (1.5 mm
+  on the sink), in pieces over 20 spacings (4 mm) long, half their points
+  with their nearest four along a line. A choice of its own, off unless
+  asked; the check's gentler try drops it first. On the sink, strong took
+  10 % of the box foot's fringe and now takes 66 %, 2.2 % of the piece in all
+  (0.7 % before). Nothing of 12 made parts or their open foot is taken, and
+  nothing of a surface scanned 1.6 to 2.5 times sparser than the rest.
+  [Figures](docs/cleanup-measurements.md#k6).
 - **K7 · Isolation · Both · M · P1.** The cloud is split into clusters.
   Simple keeps the part. Engineer has Revo's isolation rate (15 % by default
   there), a list of clusters by size, and **a click on a cluster keeps or

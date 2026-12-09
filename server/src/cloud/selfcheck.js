@@ -114,13 +114,14 @@ function play(cloud, steps, ctx, fn = () => {}) {
 
 /**
  * The same step a gentler way, or null where there is none: { enabled, params, how } (how: its words, for the log).
- * The stray step one strength lighter (light: off); isolation without the pieces it named, then at a third of its
- * rate; the base, the overlap, a keep or delete off; the dots cut out closer.
+ * The stray step without the strands (hair) first, then one strength lighter (light: off); isolation without the
+ * pieces it named, then at a third of its rate; the base, the overlap, a keep or delete off; the dots cut out closer.
  */
 export function gentler(step) {
   const p = step.params ?? {}
   switch (step.op) {
     case 'strays': {
+      if (p.hair) return { enabled: true, params: { ...p, hair: false }, how: 'strays without the strands' }
       const order = ['strong', 'medium', 'light']
       if (p.strength) {
         const i = order.indexOf(p.strength)

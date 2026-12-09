@@ -118,7 +118,7 @@ what the review of 2 December found.
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
 | K68 Plane, line, point; and exact moves | built | a plate turned two ways squared to within 0.3 mm |
 | K69 Markers picked by hand | built 7 December: three or more clicked on each scan, in any order, matched by their distances, then every marker the two share | a mat in rows, refused by itself, placed within 0.05 mm; Revo's Merge_05, refused by itself, placed on its 16 shared markers |
-| K70 Aligning that holds | built 7 December: a point matched only with one facing its way, the scanner's own normals telling which way each faces | made up: the 1 mm sheet 19 right, 5 refused, none wrong (was 24 wrong); the thin L 24 right; the box 14 right, 2 refused. Real: Merge_01, a 2.1 mm sheet, refused by shape, and in the one click its close fit after markers, not settled, refused too. 9 December: placed right or offered near the truth (Revo's merge): the 1 mm sheet 24 right; Merge_01 offered 0.39 mm from the truth (was 64 mm, turned over), as the far side of a sheet; the cup's scan placed 20.5 mm off at one seed now refused; the 2.5 mm L offered 0.02–0.05 mm off, no longer placed |
+| K70 Aligning that holds | built 7 December: a point matched only with one facing its way, the scanner's own normals telling which way each faces | made up: the 1 mm sheet 19 right, 5 refused, none wrong (was 24 wrong); the thin L 24 right; the box 14 right, 2 refused. Real: Merge_01, a 2.1 mm sheet, refused by shape, and in the one click its close fit after markers, not settled, refused too. 9 December: placed right or offered near the truth (Revo's merge): the 1 mm sheet 24 right; Merge_01 offered 0.39 mm from the truth (was 64 mm, turned over), as the far side of a sheet; the cup's scan placed 20.5 mm off at one seed now refused; the 2.5 mm L offered 0.02–0.05 mm off, no longer placed. 9 December, later: where the shape leaves a scan open, its markers place it: the cup's second scan 0.156 mm from the truth on every seed (was offered 20.5–76.5 mm off), its first, sharing no marker, refused; a made-up sheet's far side, its markers turned with it, 16 right of 16 (0.011–0.044 mm), turned in its frame alone 16 refused; a made-up sheet placed 82 mm off by shape now refused |
 | K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
 | K72 Even triangles | built 7 December: Even triangles in the mesh's Engineer row, the mesh as made made again of triangles of one size, smaller where it turns, before the engine opens it | the made-up plate 64,674 → 94,876 triangles, 0.087 mm off at most, its volume the same to 1 mm³; thin triangles 2.35 % → 0.71 % |
 | K73 Area, volume and the box | built 7 December: the box of the points and of a selection, the mesh's area, volume (closed only) and box, in the page and the report | a 10 mm cube exactly; a closed block within 6 %; the volume the same as Banana Scan's to 0.1 mm³ |
@@ -137,11 +137,11 @@ what the review of 2 December found.
 - **Alignment:** Merge_01, a sheet 2.1 mm thick scanned from each side, is
   left out in the one click and offered by shape 0.39 mm from the truth (K70):
   its markers are not the truth (the part turned over on the mat); the far side
-  of a sheet, held only by its rims, is offered, not placed (the 2.5 mm L too,
-  though right). The cup, nearly round, is refused: its raw scans do not tell
-  its turn, and its offered fit is still far off at three seeds of four (K58,
-  K70). Merge_02's second scan is placed by its markers 21 mm from the truth,
-  turned 180°, in the one click (K76).
+  of a sheet, held only by its rims, is offered, not placed, unless markers
+  that turned over with it hold it (the 2.5 mm L too, though right): its shape
+  alone cannot tell how far. The cup's first scan is refused: it shares no
+  marker with the others, and by shape it fits as well at every turn of 30°
+  (K58, K70); its second is placed by its markers.
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
@@ -1269,6 +1269,37 @@ is built yet.
   239). Tests:
   a sheet with partial walls offered as a sheet; a cup with a ring of lugs.
   Left: the cup's offered fit often far off; the 2.5 mm L offered, not placed.
+  **Markers settle what the shape leaves open (9 December, later)**
+  ([measured](docs/cleanup-measurements.md#k70-markers)). The cup and a
+  sheet's far side are what a shape cannot tell. Against the others at their
+  true places, the cup's first scan lies 30.2 % on them at its true place and
+  30.6 to 33.4 % at each of the eleven other turns of 30°; its second the
+  same. A sheet's far side is held along its normal by its rims alone, and
+  nothing in its shape told a right offer from a wrong one: the share of it
+  on the other peaks on the wrong side of the truth on a made-up sheet, and
+  each scan's own glimpse of the far face round its rims reads Merge_01 2.5
+  to 2.7 mm thick, Revo's merge 1.95. A scan the shape leaves open (ambiguous,
+  or a far side) is now placed by its markers where the shape agrees there:
+  four or more matched with the placed scans'; a close fit from their place
+  moving it no more than 1 mm (a sheet: across it no more than 0.1 mm or a
+  spacing); lying on the others and passing through none of them. A round
+  part takes the close fit, a sheet stays where its markers put it. Not
+  judged against the shape's own best: on a made-up cup that was a wrong
+  turn 46 mm off, 100 % in common, the truth 67 %. "Align by shape" reads
+  each scan's marker file, else the dots on its points. The cup's second
+  scan shares 32 markers with the first and is placed 0.156 mm from the
+  truth on every seed; its first shares none, and is refused. Merge_01's
+  markers are the mat's, the part turned over on it: still offered. A
+  sheet's pair fit (a scan under a twentieth as thick as it is long) is now
+  checked the other way round as well: a made-up sheet, its underside laid
+  on its top turned over, 70 % in common and passing through nothing, was
+  placed 82 mm off; it is refused now. Tests: the cup on a turntable with
+  markers and turned on them; a sheet in a frame of markers and turned in
+  the frame alone; the sheet placed 82 mm off.
+  Left: a sheet's far side with no markers that turned with it is offered,
+  not placed; the cup's first scan is refused; a part turned on its markers
+  by exactly a turn of its own symmetry would be placed so (nothing in the
+  scans tells it).
 - **K71 · The makers' meshing choices · Both · S · P1.** By the names their
   users know: closed, half-closed (small holes shut, large ones left) and
   open; a limit on triangles; small holes filled under a perimeter; spikes

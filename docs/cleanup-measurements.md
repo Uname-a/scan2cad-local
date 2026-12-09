@@ -1731,6 +1731,111 @@ marker route, not by shape) and is not mended here.
     a sheet); the 1 mm plate's seed 3 is placed right now.
   - The K57 thin L may be refused as a sheet.
 
+<a id="k70-markers"></a>
+
+**Markers settle what the shape leaves open (9 December, later).** The two
+cases left: the cup refused at every seed, its offered fit far off; a sheet's
+far side offered, not placed, even when right.
+
+**What the scans tell.** Each scan was laid at its true place in Revo's merge
+and the others there too:
+
+- *The cup.* Turned about its axis every 10° and fitted closely from there
+  (gate 0.38 mm, two spacings), its first scan lands at a turn of 30° each
+  time, 30.2 % on the others at the truth, 30.6 to 33.4 % at the eleven
+  other turns. Its second scan likewise: 34.8 % at the truth, 34.1 to 38.4 %
+  elsewhere. The thread does not hold it: a turn of 30° slid it 0.04 mm
+  along the axis. By shape the turn is not told, at any gate.
+- *The cup's markers.* Laid by the truth, the second scan's 63 markers and
+  the first's 45 share 32, 0.09 to 0.17 mm apart: the cup did not move on
+  the turntable between them. The first scan's 33 share none with either
+  (nearest 2.7 mm): it was laid on its side.
+- *Merge_01's far side.* The offer lies 0.394 mm out along the sheet's normal,
+  0.026 across, turned 0.37°: the sheet reads 2.30 mm thick between the two
+  scans, 1.95 in Revo's merge. Each scan's own glimpse of the far face round
+  its rims (2.8 % and 3.8 % of its points) reads 2.65 and 2.54 mm: no help.
+  Slid along the normal, the share of the scan on the other peaks 0.07 mm
+  from the truth. On the made-up sheet of the tests it peaks 0.85 to 1.29 mm
+  from the truth, on the wrong side (0.30 to 0.55 mm thinner where the truth
+  is 0.56 to 0.73 thicker), as clear as Merge_01's: no test.
+
+**What was done:**
+
+1. A scan the shape leaves open (ambiguous, or the far side of a sheet) is
+   placed by its markers where the shape agrees there. Its markers (its
+   marker file, else the dots on its points) matched with the placed scans',
+   four at least, not ambiguously; a close fit from their place moving it no
+   more than 1 mm (the cup's next lug is 12 mm round), a sheet across it no
+   more than 0.1 mm or a spacing; lying on the others (10 %) and passing
+   through none of them, judged both ways. A round part is placed at the
+   close fit, a sheet where its markers put it (the close fit slides along
+   its normal). Judged first against the shape's own best, as a fit nearly as
+   good: on a made-up cup the best was a wrong turn 46 mm off, one side's view
+   laid on the other's, 100 % in common, the truth 67 %: refused. Dropped.
+2. A sheet's pair fit, a scan under a twentieth as thick as it is long (its
+   spread across over its spread along), is checked the other way round as
+   K57's side-by-side fits are. The new scene `sheetm` turned up a wrong
+   placement by shape alone: K70's test sheet at the bench's first pose, seed
+   1, its underside laid on its top turned over, 70 % in common and passing
+   through nothing, the truth 23 % (its walls): placed 82 mm off. Fitted the
+   other way round it lands 0.7 mm from the truth; refused now. How thin:
+   Merge_01 0.011 and 0.019, the made-up sheet 0.02, Merge_02's plate 0.10,
+   the L 0.15, the rest 0.15 to 0.87. Tried first: counting a point straight
+   out in front of the other's open edge as passing through it (the sheet's
+   walls, 1.4 mm high, are edge all through). It placed 8 of 12 made-up cups
+   a wrong turn: taken out.
+3. `bench/revo.mjs align` lays each project's marker list beside its scan,
+   as the one click and the truth do; the app's "Align by shape" reads them.
+
+**The bench of hard cases** (`bench/alignhard.mjs`, three poses and eight
+seeds, four poses or seeds for the new scenes; markers read 0.03 mm off along
+each axis; o: offered, its distance from the truth):
+
+| Scene | Before | After |
+|---|---|---|
+| The L, plate 1 mm | 24 right (0.058–0.107 mm) | the same |
+| The L, plate 2.5 mm | 24 refused, sheet (o 0.02–0.05) | the same |
+| The box, eight scales | 14 right, 2 refused (o 0.02–0.03) | the same |
+| cupm: the lug cup, 24 markers on its turntable | 12 refused, ambiguous (o 45.8) | 12 right by markers (0.009–0.023 mm) |
+| cupm-moved: the cup turned 37° on the turntable | 12 refused (o 45.8) | the same |
+| sheetm: the test sheet in a frame of 16 markers turned with it | 15 refused, sheet (o 0.59–0.81); **1 placed 82 mm off** | 16 right by markers (0.011–0.044 mm) |
+| sheetm-moved: the sheet turned in the frame alone | 15 refused (o 0.59–0.81); **1 placed 82 mm off** | 16 refused (o 0.59–0.81; 82.0 once) |
+
+Before, for the new scenes: the code before this, which never asks the
+markers. Nothing placed wrongly in the 120 cases after. Times: 5 to 10 s a
+scene as before; the sheets 12 to 18 s (6 to 10), fitted both ways round.
+
+**Revo's merges** (`bench/revo.mjs align`, seeds 1, 1001, 2001, 3001; each
+scan's distance from its true place):
+
+| Merge | Before | After |
+|---|---|---|
+| Merge_05 | 0.029 each | the same |
+| Merge_02, plate | 0.172; 0.172; 0.172; o 22.1 | the same (its markers would pass it through the other) |
+| Merge_04, cap | o 0.104 each | the same |
+| Merge_03, cup, scan 1 | little each | the same |
+| Merge_03, cup, scan 2 | o 76.5; o 20.5; o 76.5; o 0.156 | **0.156 each, by 32 markers** |
+| Merge_01, 2.1 mm sheet | o 0.394 each (sheet) | the same |
+
+Times: Merge_01 17 s (10 before, fitted both ways round), the others as before.
+
+**The one click** (`bench/revo.mjs oneclick`): the same before and after.
+Merge_05 0.029 mm from the truth; Merge_02 0.172; the cup's scan 2 placed by
+its markers 0.156 (K76's route), scan 1 left out; Merge_04 and Merge_01 left
+out.
+
+- Tests (`test/align.test.js`):
+  - "the cup its shape leaves open, its turn told by the turntable's
+    markers; the cup turned on them, never placed so".
+  - "a sheet's far side, held in a frame of markers turned over with it,
+    placed by them; turned in the frame alone, still offered".
+  - "a sheet seen from each side is not laid turned over on itself, its two
+    faces as one" (the 82 mm case).
+- Left: a sheet's far side with no markers that turned with it is offered,
+  not placed; the cup's first scan, sharing no marker, is refused; a part
+  turned on its markers by exactly a turn of its own symmetry would be placed
+  so, as no scan can tell it.
+
 <a id="k78"></a>
 
 ## K78 · The one click from the frames

@@ -66,7 +66,8 @@ const pose6 = (m) => m.map((x) => +x.toFixed(9))
 /**
  * Automatic alignment (K25): the scans asked (their k; all shown ones by default) fitted together by shape, the locked
  * ones held still (the largest where none is). Returns { scans: [{ k, name, placed, fixed, from, overlap, rms,
- * ambiguous, why, delta, pose, doubt }], spacing }: delta the move from where it stands, pose where it would stand.
+ * ambiguous, why, delta, pose, doubt, byMarkers }], spacing }: delta the move from where it stands, pose where it would stand;
+ * byMarkers, for a scan its shape left open and its markers placed (K70), how many of them matched (0 otherwise).
  * doubt, for a scan not placed for a doubt (its fit passes through the others, or another is nearly as good): that
  * fit, { from, overlap, rms, inside, delta, pose }, shown for the person to keep or not; null otherwise.
  */
@@ -84,12 +85,19 @@ export function alignAuto(jobDir, state, { which = null, log = () => {}, seed = 
   log(`Aligning ${used.length} scans by their shape, on points ${v.toFixed(2)} mm apart`)
   const prepared = used.map(({ idx }) => prepareScan(pts[idx].P, pts[idx].n, v, { N: pts[idx].N }))
   const fixed = used.map((u, i) => (u.s.locked ? i : -1)).filter((i) => i >= 0)
-  const fits = fitAll(prepared, { fixed, log, seed })
+  // Each scan's markers where it stands (its marker file, else dots found on its points), asked only where the shape
+  // leaves a scan open (K70: the cup's turn, a sheet's far side).
+  const files = markerFilesIn(jobDir, state.scans)
+  const markers = (i) => {
+    const m = markersOf(jobDir, used[i].s, files)
+    return m.length ? m : null
+  }
+  const fits = fitAll(prepared, { fixed, log, seed, markers })
   const out = used.map(({ s }, i) => {
     const f = fits[i]
     const d = f.doubt
     const doubt = d ? { from: used[d.from].s.k, overlap: r4(d.overlap), rms: r4(d.rms), inside: r4(d.inside), delta: pose6(d.T), pose: pose6(compose(d.T, s.pose)) } : null
-    return { k: s.k, name: s.name, placed: f.placed, fixed: f.fixed, from: f.from === null ? null : used[f.from].s.k, overlap: r4(f.overlap), rms: r4(f.rms), ambiguous: f.ambiguous, why: f.why, delta: pose6(f.T), pose: pose6(compose(f.T, s.pose)), doubt }
+    return { k: s.k, name: s.name, placed: f.placed, fixed: f.fixed, from: f.from === null ? null : used[f.from].s.k, overlap: r4(f.overlap), rms: r4(f.rms), ambiguous: f.ambiguous, why: f.why, delta: pose6(f.T), pose: pose6(compose(f.T, s.pose)), doubt, byMarkers: f.byMarkers ?? 0 }
   })
   for (const { s } of empty) out.push({ k: s.k, name: s.name, placed: false, fixed: false, from: null, overlap: 0, rms: null, ambiguous: false, why: 'empty', delta: [...IDENTITY], pose: s.pose, doubt: null })
   return { scans: out, spacing: r4(v) }

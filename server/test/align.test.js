@@ -412,21 +412,97 @@ test('by shape: a sheet seen from each side, each scan seeing part of its walls,
   assert.ok(out[1].T.every((x, i) => x === IDENTITY[i]), 'moved though not placed')
 })
 
+test('by shape: a sheet seen from each side is not laid turned over on itself, its two faces as one (CLEANUP.md K70)', () => {
+  // At this pose and seed its underside, turned over, lay 70 % on its top and passed through nothing (the truth 23 %,
+  // its walls alone): placed 82 mm off. A sheet's pair fit is now checked the other way round, which lands near the
+  // truth: refused.
+  const holes = [10, 22, 34, 46].map((x, k) => cyl('z', [x, k % 2 ? 13 : 7, 0], 2.5, -1, 3))
+  const sheet = diff(union(box([0, 0, 0], [56, 20, 2]), cyl('z', [56, 7, 0], 7, 0, 2)), ...holes, box([18, -1, -1], [30, 5, 3]))
+  const corners = [[0, 0, 0], [63, 7, 2], [0, 20, 0], [56, 20, 2]]
+  const truth = poseOf([166, 22, 60], [10, -12, 40])
+  const { pieces } = rawPieces(sheet, { spacing: 0.4, seed: 1, pose: truth })
+  const sh = [keepWhere(pieces[0], IDENTITY, (x, y, z) => z > 0.6), keepWhere(pieces[1], truth, (x, y, z) => z < 1.4)].map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  const miss = Math.max(...corners.map((p) => Math.hypot(...applyTo(compose(out[1].T, truth), ...p).map((x, a) => x - p[a]))))
+  if (out[1].placed) assert.ok(miss < 0.1 + 0.4, `placed ${miss.toFixed(1)} mm off`)
+  else assert.ok(['ambiguous', 'conflict', 'sheet'].includes(out[1].why), out[1].why)
+})
+
+/** A cup with a ring of twelve lugs, as Revo's Merge_03: it fits nearly as well turned a lug along. */
+const lugs = Array.from({ length: 12 }, (_, k) => {
+  const a = (k * Math.PI) / 6
+  const [x, y] = [24 * Math.cos(a), 24 * Math.sin(a)]
+  return box([x - 2.5, y - 2.5, 8], [x + 2.5, y + 2.5, 14])
+})
+const CUP = diff(union(cyl('z', [0, 0, 0], 22, 0, 30), ...lugs), cyl('z', [0, 0, 0], 19, 2, 31))
+const CUP_CORNERS = [[22, 0, 0], [-22, 0, 30], [0, 26.5, 14], [0, -22, 30]]
+
+/** Marker dots in a ring about (cx, cy) at height z, radii r0 to r1, as on a turntable or a frame. */
+const ringOf = (count, [cx, cy], r0, r1, z, seed) => {
+  let s = seed
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
+  return Array.from({ length: count }, () => {
+    const a = 2 * Math.PI * rnd()
+    const r = r0 + (r1 - r0) * rnd()
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a), z]
+  })
+}
+
 test('by shape: a cup with a ring of lugs, seen from two sides, is placed right or refused, never placed a lug along (CLEANUP.md K70)', () => {
   // As Revo's cup (Merge_03), placed turned 30° about its axis on one seed of four and doubted on none.
-  const lugs = Array.from({ length: 12 }, (_, k) => {
-    const a = (k * Math.PI) / 6
-    const [x, y] = [24 * Math.cos(a), 24 * Math.sin(a)]
-    return box([x - 2.5, y - 2.5, 8], [x + 2.5, y + 2.5, 14])
-  })
-  const cup = diff(union(cyl('z', [0, 0, 0], 22, 0, 30), ...lugs), cyl('z', [0, 0, 0], 19, 2, 31))
-  const corners = [[22, 0, 0], [-22, 0, 30], [0, 26.5, 14], [0, -22, 30]]
   const poses = [poseOf([0, 0, 0], [0, 0, 0]), poseOf([8, -6, 37], [4, 9, -3])]
-  const { scans } = rawViews(cup, [[1, 0, 0.4], [-0.5, 0.86, 0.4]], poses, { spacing: 0.5, seed: 3 })
+  const { scans } = rawViews(CUP, [[1, 0, 0.4], [-0.5, 0.86, 0.4]], poses, { spacing: 0.5, seed: 3 })
   const sh = scans.map(shuffledOf)
   const v = voxelFor(sh[0].positions, sh[0].count, 6000)
   const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
-  const miss = Math.max(...corners.map((p) => Math.hypot(...applyTo(compose(out[1].T, poses[1]), ...p).map((x, a) => x - p[a]))))
+  const miss = Math.max(...CUP_CORNERS.map((p) => Math.hypot(...applyTo(compose(out[1].T, poses[1]), ...p).map((x, a) => x - p[a]))))
   if (out[1].placed) assert.ok(miss < 0.1 + 0.5, `placed ${miss.toFixed(2)} mm off`)
   else assert.ok(['ambiguous', 'conflict', 'sheet', 'little'].includes(out[1].why), out[1].why)
+})
+
+test('by shape and markers: the cup its shape leaves open, its turn told by the turntable’s markers; the cup turned on them, never placed so (CLEANUP.md K70)', () => {
+  // Revo's cup: by shape its scans fit as well at every turn of 30°; the markers its first and third scans share (32)
+  // tell the turn. Where the cup was turned on the turntable between the scans, the markers put it 37° off, and the
+  // shape does not agree.
+  const poses = [poseOf([0, 0, 0], [0, 0, 0]), poseOf([8, -6, 37], [4, 9, -3])]
+  const { scans } = rawViews(CUP, [[1, 0, 0.4], [-0.5, 0.86, 0.4]], poses, { spacing: 0.5, seed: 3 })
+  const sh = scans.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const prepared = sh.map((c) => prepareScan(c.positions, c.count, v))
+  const table = ringOf(24, [0, 0], 30, 60, -0.5, 11)
+  const missOf = (T) => Math.max(...CUP_CORNERS.map((p) => Math.hypot(...applyTo(compose(T, poses[1]), ...p).map((x, a) => x - p[a]))))
+  const kept = fitAll(prepared, { fixed: [0], markers: (i) => table.map((p) => applyTo(poses[i], ...p)) })
+  assert.ok(kept[1].placed, `not placed: ${kept[1].why}`)
+  assert.ok(missOf(kept[1].T) < 0.1 + 0.5, `placed ${missOf(kept[1].T).toFixed(2)} mm off`)
+  const turned = poseOf([0, 0, -37], [0, 0, 0])
+  const moved = fitAll(prepared, { fixed: [0], markers: (i) => table.map((p) => applyTo(poses[i], ...(i ? applyTo(turned, ...p) : p))) })
+  if (moved[1].placed) assert.ok(missOf(moved[1].T) < 0.1 + 0.5, `placed ${missOf(moved[1].T).toFixed(2)} mm off`)
+  else assert.ok(['ambiguous', 'conflict', 'little'].includes(moved[1].why), moved[1].why)
+})
+
+test('by shape and markers: a sheet’s far side, held in a frame of markers turned over with it, placed by them; turned in the frame alone, still offered (CLEANUP.md K70)', () => {
+  // Its shape holds the far side only by the walls of its edges, loosely along its normal (offered 0.6 mm off);
+  // markers both scans see, where the part did not move on them, hold it.
+  const holes = [10, 22, 34, 46].map((x, k) => cyl('z', [x, k % 2 ? 13 : 7, 0], 2.5, -1, 3))
+  const sheet = diff(union(box([0, 0, 0], [56, 20, 2]), cyl('z', [56, 7, 0], 7, 0, 2)), ...holes, box([18, -1, -1], [30, 5, 3]))
+  const corners = [[0, 0, 0], [63, 7, 2], [0, 20, 0], [56, 20, 2]]
+  const truth = poseOf([175, 12, 70], [10, -12, 40])
+  const { pieces } = rawPieces(sheet, { spacing: 0.4, seed: 2, pose: truth })
+  const top = keepWhere(pieces[0], IDENTITY, (x, y, z) => z > 0.6)
+  const under = keepWhere(pieces[1], truth, (x, y, z) => z < 1.4)
+  const sh = [top, under].map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const prepared = sh.map((c) => prepareScan(c.positions, c.count, v))
+  const frame = ringOf(16, [30, 10], 42, 55, 1, 5)
+  const missOf = (T) => Math.max(...corners.map((p) => Math.hypot(...applyTo(compose(T, truth), ...p).map((x, a) => x - p[a]))))
+  const held = fitAll(prepared, { fixed: [0], markers: (i) => (i ? frame.map((p) => applyTo(truth, ...p)) : frame) })
+  assert.ok(held[1].placed, `not placed: ${held[1].why}`)
+  assert.ok(held[1].byMarkers >= 4, `by ${held[1].byMarkers} markers`)
+  assert.ok(missOf(held[1].T) < 0.1 + 0.4, `placed ${missOf(held[1].T).toFixed(2)} mm off`)
+  // Turned over in the frame alone: half round its long axis, through its middle.
+  const flip = compose(poseOf([0, 0, 0], [28, 10, 1]), compose(poseOf([180, 0, 0], [0, 0, 0]), poseOf([0, 0, 0], [-28, -10, -1])))
+  const loose = fitAll(prepared, { fixed: [0], markers: (i) => (i ? frame.map((p) => applyTo(truth, ...applyTo(flip, ...p))) : frame) })
+  assert.equal(loose[1].placed, false)
+  assert.equal(loose[1].why, 'sheet')
 })

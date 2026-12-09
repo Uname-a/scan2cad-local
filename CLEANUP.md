@@ -122,7 +122,7 @@ what the review of 2 December found.
 | K72 Even triangles | built 7 December: Even triangles in the mesh's Engineer row, the mesh as made made again of triangles of one size, smaller where it turns, before the engine opens it | the made-up plate 64,674 → 94,876 triangles, 0.087 mm off at most, its volume the same to 1 mm³; thin triangles 2.35 % → 0.71 % |
 | K73 Area, volume and the box | built 7 December: the box of the points and of a selection, the mesh's area, volume (closed only) and box, in the page and the report | a 10 mm cube exactly; a closed block within 6 %; the volume the same as Banana Scan's to 0.1 mm³ |
 | K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
-| K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; 9 December: a clamp joined to the part found by its shape, taken where the scan tells it apart, else said | bench 9 of 11 (the clamp passes, said); the 2 that fail are not said: their owners cut part of the item itself out of the hand-cleaned copy |
+| K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; 9 December: a clamp joined to the part found by its shape, taken where the scan tells it apart, else said | bench 11 of 11 (the clamp passes, said); 34cf221e and 44a8ac6f scored on the item alone, their owners having cut part of the item itself out of the hand-cleaned copy |
 | K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before |
 | K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; through the service, two clouds cleaned with Measuring and copied to the results folder; meshing not run (no engine in the worktree) |
 | K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
@@ -1254,9 +1254,11 @@ is built yet.
   "Delete the clamp against the part"; else kept and said as unsure, with
   the amber ball. A part's own foot can be such a box, so shape alone never
   cuts. The bench's clamp now passes (82.98 → 98.05 % gone) and is said;
-  9 of 11 pass. Still not said: 34cf221e and 44a8ac6f, where the owner's
-  copy leaves out part of the item itself (a whole face; the grip's top
-  cut along a line); nothing in the scan tells it, so nothing is said. On
+  9 of 11 pass. Not said: 34cf221e and 44a8ac6f, where the owner's copy
+  leaves out part of the item itself (a whole face; the grip's top cut
+  along a line); nothing in the scan tells it, so nothing is said. Those
+  two are now scored on the item alone (the user's choice, 9 December):
+  the bench passes 11 of 11. On
   the Revo projects the rule finds nothing (their clouds have no colour,
   and none has a box against the part), so nothing of a part goes.
 - **K76 · Pieces of one part, with no question · Both · S · P1.** Built

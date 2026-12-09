@@ -12,6 +12,7 @@
 // own mesh leaves out what its owner cleaned away (over 1 % of the cloud
 // past 1 mm from it): that mesh is the hand-cleaned copy. Projects whose mesh
 // was made of the whole cloud say nothing of what should go and are left out.
+// Two of them, whose mesh also leaves out part of the item (ITEM_ONLY), are scored on the item alone.
 // whole: those others, the item alone scored (the cloud within 1 mm of the
 // mesh kept): a step that takes what is not the item must take none of theirs.
 // Other makers' projects go beside them (K67) when they come, each with a
@@ -35,6 +36,12 @@ const REVO = [process.env.SCAN2CAD_REVO, path.resolve(HERE, '../../testdata/revo
 const RESULTS = path.resolve(HERE, '../../testdata/bench-results')
 /** The Revo projects whose own mesh is a hand-cleaned copy (measured 6 December: 18–90 % of the cloud left out). */
 const REVO_CLEANED = ['34cf221e', '3aed2317', '44a8ac6f', '72f3b78a', 'e529f51d', 'f3759c9c', 'fc8168ec']
+/**
+ * Of those, the ones whose mesh also leaves out part of the item itself (K75, 9 December): 34cf221e a whole face,
+ * 44a8ac6f the grip's side walls above a straight cut. What lies off them is partly the item, so only the item is
+ * scored there, as on the whole projects.
+ */
+const ITEM_ONLY = ['34cf221e', '44a8ac6f']
 
 function args(argv) {
   const o = { what: [], preset: 'standard', label: null, names: [], compare: null }
@@ -97,11 +104,13 @@ async function revo(o, out) {
     const spacing = raw.spacing ?? 0.3
     const kept = keptOf(raw, r.cleaned, Math.max(0.2, spacing))
     const score = referenceScore(raw, kept, reference)
-    // The few points past 3 mm of a mesh made of the whole cloud are its own scatter: not scored.
-    if (o.whole) score.gone = null
-    const row = { kind: o.whole ? 'whole' : 'revo', name: id, points: raw.count, ...score, ms: r.ms, said: r.log.filter((l) => /preset|Cleaned|Unsure|Tried again/.test(l)), unsure: r.log.filter((l) => l.startsWith('Unsure')).length }
+    // The few points past 3 mm of a mesh made of the whole cloud are its own scatter, and past a mesh that leaves out
+    // part of the item they are partly the item: not scored.
+    const itemOnly = o.whole || ITEM_ONLY.includes(id)
+    if (itemOnly) score.gone = null
+    const row = { kind: o.whole ? 'whole' : 'revo', name: id, ...(itemOnly && !o.whole ? { itemOnly: true } : {}), points: raw.count, ...score, ms: r.ms, said: r.log.filter((l) => /preset|Cleaned|Unsure|Tried again/.test(l)), unsure: r.log.filter((l) => l.startsWith('Unsure')).length }
     out.push(row)
-    console.log(`${pct(row.kept)} kept ${pct(row.gone)} gone  ${mark(row).padEnd(4)} ${row.unsure ? `unsure ${row.unsure}` : '        '}  ${id}  (${row.item.toLocaleString('en')} item, ${row.away.toLocaleString('en')} away; ${(r.ms / 1000).toFixed(1)} s)`)
+    console.log(`${pct(row.kept)} kept ${pct(row.gone)} gone  ${mark(row).padEnd(4)} ${row.unsure ? `unsure ${row.unsure}` : '        '}  ${id}${row.itemOnly ? ' (item only)' : ''}  (${row.item.toLocaleString('en')} item, ${row.away.toLocaleString('en')} away; ${(r.ms / 1000).toFixed(1)} s)`)
   }
 }
 

@@ -123,7 +123,7 @@ what the review of 2 December found.
 | K73 Area, volume and the box | built 7 December: the box of the points and of a selection, the mesh's area, volume (closed only) and box, in the page and the report | a 10 mm cube exactly; a closed block within 6 %; the volume the same as Banana Scan's to 0.1 mm³ |
 | K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
 | K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; bench 8 of 11 | its measure not met: the 3 that fail were not said (a clamp joined to the part) |
-| K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before |
+| K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before. 9 December, read against each scan's true place: Merge_02's plate, turned over on the mat, was placed by its markers 21.4 mm off; now its markers are checked against the shape's fit and it is placed by shape 0.172 mm off, the other merges as they were |
 | K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; through the service, two clouds cleaned with Measuring and copied to the results folder; meshing not run (no engine in the worktree) |
 | K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
 
@@ -1251,6 +1251,16 @@ is built yet.
   that belong together are found by themselves (one project, shared
   markers, shapes that fit) and aligned and merged inside the one click;
   offered, not placed, where the fit is in doubt (K59).
+  - **A part turned on the mat (9 December).** Markers place the mat, not
+    the part: Revo's Merge_02 plate, turned over between its scans,
+    matched its markers and the close fit laid it on the other turned over
+    (83 % on Revo's merge, 21.4 mm from its true place). Each scan placed by
+    markers is now fitted by shape alone too, both places judged both ways
+    (in common, passing through). Where the shape is sure, clearly better,
+    elsewhere, and lays fewer than three of its markers on the others',
+    the markers are not trusted: the scan goes to the shape, their place
+    offered should that fail. Merge_02 placed 0.172 mm from its true place;
+    Merge_05, 04, 03 and 01 as before ([measured](docs/cleanup-measurements.md#k76)).
 - **K77 · A watched folder · Both · S · P2.** Built 7 December. Any file
   that lands in a folder you name is cleaned and meshed by a preset, as the
   makers' projects are by Y41. Set in Settings › Inbox: switched on, the

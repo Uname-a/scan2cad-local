@@ -11,7 +11,7 @@ import { readCloud } from './store.js'
 import { OPS } from './ops.js'
 import { applyPose, loadScans, pointsInBox, resultFile, scanFile, stepContext } from './clean.js'
 import { Grid, spacingOf } from './grid.js'
-import { IDENTITY, compose, fitAll, fitDots, fitOnto, invert, measure, pairsPose, prepareScan, voxelFor } from './register.js'
+import { IDENTITY, compose, fitAll, fitDots, fitOnto, fitSteady, intrusion, invert, measure, pairsPose, prepareScan, voxelFor } from './register.js'
 import { DOT_SIZES, findDotsOffBase } from './dots.js'
 import { markerFilesIn } from './markerfile.js'
 
@@ -301,6 +301,74 @@ export function alignFine(jobDir, state, { move, onto, start = 5 }) {
     const spread = used ? spreadOf(me.dense, f.T, SETTLE_FROM.map((d) => run(d, 2 * SETTLE_OFF, light).T)) : null
     const settled = spread === null || spread <= Math.max(SETTLED_WITHIN, me.dense.spacing)
     return { k, pose: pose6(used ? compose(f.T, s.pose) : s.pose), overlap: r4(m.overlap), rms: r4(m.rms), used, spread: r4(spread), settled }
+  })
+}
+
+/** Markers within this (mm) of one another, the scans placed by shape, are the same marker (alignShape). */
+const SAME_MARKER = 1
+
+/**
+ * The shape's own word on scans placed another way (K76: by their markers, which place the mat, not the part). Each
+ * scan in move fitted by shape alone with the onto scans as they stand, from nothing (fitSteady, each way round): where
+ * the better fit lays it, against where it stands. Returns [{ k, pose (where the shape lays it), apart (mm, how far that
+ * is from where it stands, on average over its points), here and there ({ overlap, inside, score }: where it stands,
+ * where the shape lays it, judged alike both ways), ambiguous, spacing (of the points fitted, mm), markers (its own),
+ * shared (its markers on the others' where the shape lays it) }], pose null where nothing fitted.
+ */
+export function alignShape(jobDir, state, { move, onto, seed = 1 }) {
+  const cloud = alignInput(jobDir, state)
+  const pts = byScan(cloud, state.scans)
+  const files = markerFilesIn(jobDir, state.scans)
+  const idxOf = (k) => state.scans.findIndex((x) => x.k === k)
+  const targets = onto.map(idxOf).filter((i) => i >= 0 && pts[i].n >= 50)
+  return move.map((k) => {
+    const idx = idxOf(k)
+    const s = state.scans[idx]
+    const others = targets.filter((i) => i !== idx)
+    if (!s || pts[idx].n < 50 || !others.length) return { k, pose: null }
+    // The others as one cloud, as they stand.
+    const n = others.reduce((a, i) => a + pts[i].n, 0)
+    const P = new Float32Array(3 * n)
+    const N = pts[idx].N && others.every((i) => pts[i].N) ? new Float32Array(3 * n) : null
+    let o = 0
+    for (const i of others) {
+      P.set(pts[i].P.subarray(0, 3 * pts[i].n), o)
+      if (N) N.set(pts[i].N.subarray(0, 3 * pts[i].n), o)
+      o += 3 * pts[i].n
+    }
+    const big = pts[idx].n >= n ? [pts[idx].P, pts[idx].n] : [P, n]
+    const v = voxelFor(...big, 8000)
+    const src = prepareScan(pts[idx].P, pts[idx].n, v, { N: pts[idx].N })
+    const dst = prepareScan(P, n, v, { N })
+    const S = src.vox
+    // A place judged both ways (as K70's fits): the share of the scan it lays on the others, on points facing its way,
+    // and the most either passes through the other; scored as fitTwo scores (an overlap less twenty times that).
+    const judge = (T) => {
+      const overlap = measure(S.P, S.n, T, dst.vox.P, dst.vox.N, dst.grid, 1.5 * v, 1, S.N).overlap
+      const inside = Math.max(intrusion(src, T, dst, 1.5 * v, 6 * v), intrusion(dst, invert(T), src, 1.5 * v, 6 * v))
+      return { overlap: r4(overlap), inside: r4(inside), score: r4(overlap - 20 * inside) }
+    }
+    // Fitted each way round, the scan onto the others and they onto it: the points matched differ, and on Revo's
+    // Merge_02 only the second found the plate's true place (the first laid it turned over, 2 % through the other).
+    const fits = [fitSteady(src, dst, { seed }), fitSteady(dst, src, { seed })]
+      .map((x, i) => x && { T: i ? invert(x.T) : x.T, ambiguous: x.ambiguous })
+      .filter(Boolean)
+      .map((x) => ({ ...x, ...judge(x.T) }))
+      .sort((a, b) => b.score - a.score)
+    const f = fits[0]
+    if (!f) return { k, pose: null }
+    let sum = 0
+    let m = 0
+    for (let i = 0; i < S.n; i += Math.max(1, Math.floor(S.n / 2000)), m++) {
+      const p = applyTo16(f.T, [S.P[3 * i], S.P[3 * i + 1], S.P[3 * i + 2]])
+      sum += Math.hypot(p[0] - S.P[3 * i], p[1] - S.P[3 * i + 1], p[2] - S.P[3 * i + 2])
+    }
+    const pose = compose(f.T, s.pose)
+    // Its markers where the shape lays it, on the others' where they stand.
+    const mine = markersOf(jobDir, { ...s, pose }, files)
+    const theirs = others.flatMap((i) => markersOf(jobDir, state.scans[i], files))
+    const shared = mine.filter((p) => theirs.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= SAME_MARKER)).length
+    return { k, pose: pose6(pose), apart: r4(m ? sum / m : 0), here: judge([...IDENTITY]), there: { overlap: f.overlap, inside: f.inside, score: f.score }, ambiguous: f.ambiguous, spacing: r4(v), markers: mine.length, shared }
   })
 }
 

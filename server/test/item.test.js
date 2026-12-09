@@ -7,7 +7,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkSelection, countSet, selectionMask } from '../src/cloud/select.js'
 import { itemMask } from '../src/cloud/item.js'
-import { box, cyl, rng, sampleSurface, union } from '../bench/shapes.js'
+import { box, cyl, diff, rng, sampleSurface, union } from '../bench/shapes.js'
+import { LABEL, rawCloud } from '../bench/rawclouds.js'
 
 const SP = 0.4
 
@@ -194,6 +195,69 @@ test('the item: a click on a speck the rest does not hold to takes the piece', (
   const s = shares(c, res.mask)
   assert.ok(s[0] > 0.999 && s[2] > 0.999, JSON.stringify(s))
   assert.ok(res.why.island > 0)
+})
+
+test('the item: the strands off its open edges are left out, nothing of the part or its open foot', () => {
+  // A plate seen from above, strands smeared down off its open foot as Revo Scan's fused clouds have them (59c08636,
+  // a sink: the click kept 91 % of its strands). On a whole cloud of millions the cells are widened (at most 400,000),
+  // and at that width a fringe of strands holds together as well as a surface, so the click kept them; K6's hair rule,
+  // on the item's sparse places only, now leaves them out. Here the cells are widened as the sink's were (5 spacings).
+  const plate = diff(box([0, 0, 0], [60, 40, 8]), cyl('z', [20, 20, 0], 4, -1, 9))
+  const c = rawCloud(plate, { spacing: 0.25, seed: 4, table: null, hair: { gap: [0.5, 1], length: [6, 20] } })
+  const at = [40, 20, 8]
+  const mostCells = Math.floor(itemMask(c, at, { hair: false }).why.cells / 3.5)
+  const was = itemMask(c, at, { hair: false, mostCells })
+  const now = itemMask(c, at, { mostCells })
+  const of = (mask, label, where = () => true) => {
+    let k = 0
+    let all = 0
+    for (let i = 0; i < c.count; i++) {
+      if (c.labels[i] !== label || !where(i)) continue
+      all++
+      k += mask[i]
+    }
+    return k / all
+  }
+  const foot = (i) => c.positions[3 * i + 2] < c.truth.bottomZ + 1
+  assert.equal(of(now.mask, LABEL.part), 1, 'the part kept whole')
+  assert.equal(of(now.mask, LABEL.part, foot), 1, 'its open foot kept')
+  const kw = of(was.mask, LABEL.hair)
+  const kn = of(now.mask, LABEL.hair)
+  assert.ok(now.why.cell > 4 * 0.25, `cells ${now.why.cell} mm`)
+  assert.ok(kw > 0.85 && kn < 0.6, `the strands kept: ${kw} before, ${kn} now`)
+  assert.ok(now.why.strands > 0)
+  // Off by choice: the click as it was.
+  assert.equal(was.why.strands, undefined)
+  // At the cells' own width the click leaves most strands out already, as threads; the rule takes more of them.
+  const own = itemMask(c, at)
+  assert.equal(of(own.mask, LABEL.part), 1)
+  assert.ok(of(own.mask, LABEL.hair) < of(itemMask(c, at, { hair: false }).mask, LABEL.hair) - 0.1)
+})
+
+test('the item: thin parts of it stay, a rib, a lip, a wire', () => {
+  // A plate with a rib 1.2 mm thick and 12 mm tall, a cup's lip (a wall 1 mm thick round a recess) and a wire 1 mm
+  // across standing 20 mm off it: each thin, none sparse, each joined to its surface. None is left out.
+  const part = union(
+    box([-30, -20, 0], [30, 20, 4]),
+    box([-25, -0.6, 4], [5, 0.6, 16]),
+    diff(cyl('z', [18, 8, 0], 7, 4, 14), cyl('z', [18, 8, 0], 6, 5, 15)),
+    cyl('z', [18, -12, 0], 0.5, 4, 24),
+  )
+  const thin = (p) => (p[2] > 4.01 ? (Math.abs(p[1]) <= 0.61 && p[0] < 5.01 ? 1 : Math.hypot(p[0] - 18, p[1] + 12) < 0.51 ? 3 : 2) : 0)
+  const c = cloudOf(part, { label: thin })
+  const at = [-20, -15, 4]
+  const natural = itemMask(c, at, { hair: false }).why.cells
+  for (const mostCells of [undefined, Math.floor(natural / 3.5)]) {
+    const was = itemMask(c, at, { hair: false, mostCells })
+    const now = itemMask(c, at, { mostCells })
+    const s = shares(c, now.mask)
+    assert.ok(s[0] > 0.999 && s[1] > 0.999 && s[2] > 0.999, `cells ${now.why.cell} mm: ${JSON.stringify(s)}`)
+    // The wire: at cells widened past its width the click leaves it out as a thread, as it did before the strands.
+    if (!mostCells) assert.ok(s[3] > 0.95, `the wire ${s[3]}`)
+    let lost = 0
+    for (let i = 0; i < c.count; i++) if (was.mask[i] && !now.mask[i]) lost++
+    assert.equal(lost, 0)
+  }
 })
 
 test('the item as a selection: checked, inverted to delete all but it', () => {

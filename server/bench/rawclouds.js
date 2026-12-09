@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import { rng, sampleSurface } from './shapes.js'
 
 /** What each point is (labels). */
-export const LABEL = { part: 0, table: 1, clamp: 2, speck: 3, doubled: 4, marker: 5, block: 6 }
+export const LABEL = { part: 0, table: 1, clamp: 2, speck: 3, doubled: 4, marker: 5, block: 6, hair: 7 }
 
 /** Grow-as-you-go arrays for a cloud: positions, colours, labels, normals. */
 function builder() {
@@ -46,9 +46,13 @@ const clampByte = (v) => Math.max(0, Math.min(255, Math.round(v)))
  * - doubled: { share, offset } a patch of the part seen again offset along its normal (share of the part, 0–1)
  * - markers: [{ d (inner diameter, mm), n (how many) }], raised 0.1 mm, white within d, black out to the outer ring
  * - markerHoles: true to cut them out as a scanner program does (no dot, a round hole) instead
+ * - hair: { gap: [min, max] mm between strands, length: [min, max] mm } strands smeared off the open edge where the
+ *   walls meet the unseen face it stood on (CLEANUP.md K6), as Revo Scan's fused clouds have them: each a line of
+ *   points 1.5 spacings apart going on down the wall's plane, tilted out up to 25°, scattered a tenth of a spacing
+ *   across it, one point in ten missing
  * Returns { positions, colors, labels, normals, count, truth: { markers: [{ centre, normal, d, outer }], tableZ, bottomZ, bounds } }.
  */
-export function rawCloud(part, { spacing = 0.4, seed = 1, noise = 0.02, table = 'table', clamp = false, specks = 0, doubled = null, markers = [], markerHoles = false } = {}) {
+export function rawCloud(part, { spacing = 0.4, seed = 1, noise = 0.02, table = 'table', clamp = false, specks = 0, doubled = null, markers = [], markerHoles = false, hair = null } = {}) {
   const r = rng(seed)
   const s = sampleSurface(part, spacing, seed)
   const min = [Infinity, Infinity, Infinity]
@@ -130,6 +134,29 @@ export function rawCloud(part, { spacing = 0.4, seed = 1, noise = 0.02, table = 
     if (doubledAt && Math.hypot(p[0] - doubledAt[0], p[1] - doubledAt[1], p[2] - doubledAt[2]) < patchR) {
       const o = doubled.offset + r.gauss() * noise
       b.add([p[0] + n[0] * o, p[1] + n[1] * o, p[2] + n[2] * o], grey(), LABEL.doubled, n)
+    }
+  }
+  if (hair) {
+    // Roots on the walls' foot, one each gap along it on average.
+    const [g0, g1] = hair.gap ?? [0.8, 1.6]
+    const [l0, l1] = hair.length ?? [3, 12]
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i]
+      const n = nrm[i]
+      if (!seen[i] || Math.abs(n[2]) > 0.1 || p[2] > bottomZ + spacing) continue
+      if (r() > spacing / (g0 + r() * (g1 - g0))) continue
+      const tilt = (r() * 25 * Math.PI) / 180
+      const d = [n[0] * Math.sin(tilt), n[1] * Math.sin(tilt), -Math.cos(tilt)]
+      // Two directions across the strand.
+      const u = Math.hypot(d[1], d[0]) > 1e-6 ? [-d[1], d[0], 0].map((v) => v / Math.hypot(d[0], d[1])) : [1, 0, 0]
+      const w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]]
+      const len = l0 + r() * (l1 - l0)
+      for (let t = 1.5 * spacing; t <= len; t += 1.5 * spacing) {
+        if (r() < 0.1) continue
+        const a = r.gauss() * 0.1 * spacing
+        const c = r.gauss() * 0.1 * spacing
+        b.add([p[0] + d[0] * t + u[0] * a + w[0] * c, p[1] + d[1] * t + u[1] * a + w[1] * c, p[2] + d[2] * t + u[2] * a + w[2] * c], grey(), LABEL.hair, n)
+      }
     }
   }
   const size = max.map((v, a) => v - min[a])

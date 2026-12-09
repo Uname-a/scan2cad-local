@@ -104,6 +104,61 @@ brush's limit left on purpose:**
 - Specks of a few dozen points are dense to themselves: isolation is the
   tool for them, so one click adds this light and last.
 
+**Hair (9 December):** `strays` with `hair` (filters.js `strandPoints`).
+On Revo Scan's fused clouds a surface that ends against a gap smears
+outward in its own plane: lines of points one or two wide, 1.5 spacings
+apart along, a millimetre or two apart across, often 10–20 mm long
+(59c08636, a sink: its deck's edges and the box's foot). K64 found the item
+click keeps them and strong took 0.69 % of the piece, scattered points.
+Each strand is dense along itself, so the mean distance holds it; its
+neighbours are as sparse as it is, so K74's "thinner patch" keeps it.
+- The rule, s the spacing: under 0.35 of the cloud's usual count within
+  8 s (the median of a sample); no point of 0.4 of the usual within those
+  8 s; joined within 5 s, pieces over 20 s across; half a piece's points
+  line-shaped, their nearest four along a line (λ₁ under 0.3 λ₂). Taken
+  with the strays, a choice of its own (off unless asked); the check's
+  gentler try turns it off before it lightens the strength.
+- 59c08636 whole (2,012,614 points, s 0.19 mm), the step at each strength
+  without and with hair. Truth there is none (Revo's own mesh covers the
+  strands too), so by places: the box's foot (z under 262, 2,214 points,
+  all strands), the cloud's outer 10 mm sides and bottom (9,897 points,
+  strand ends), the band round a hole about 25 mm across in a sparsely scanned part of
+  the deck (3,624 points, its own ragged rim):
+
+  | | part piece | foot | outer 10 mm | hole band | time |
+  |---|---|---|---|---|---|
+  | light | 0.20 % | 7.4 % | 6.6 % | 58 | 14.5 s |
+  | light, hair | 1.86 % | 65.0 % | 46.0 % | 58 | 20.4 s |
+  | strong | 0.69 % | 10.3 % | 9.5 % | 161 | 15.9 s |
+  | strong, hair | 2.23 % | 65.7 % | 46.9 % | 161 | 22.6 s |
+
+  The rule alone takes 47,012 points (2.34 %), none in the hole band, and
+  by its own test none within 8 s (1.5 mm) of a surface of ordinary count:
+  each strand's first 1.5 mm stays, a stub. The pictures show the fringes
+  round the deck and the box's foot taken and no surface.
+- Made clouds (`rawCloud` `hair`: strands off the open foot, down the
+  walls' plane, tilted out up to 25°): a plate, a bracket, a tube; spacing
+  0.4 and 0.25 mm, noise 0.02 and 0.05 mm. No point of a part, nor of its
+  foot within 1 mm, taken in any of the 12. Of the strands, strong took
+  56–72 %, strong with hair 60–83 %; the rule alone 11–54 % (at 0.4 mm the
+  stray test takes the strands' sparse ends, which leaves the rule pieces
+  too short).
+- A sheet, beside it the same sheet 1.6, 2 and 2.5 times sparser (a coarser
+  pass merged in), a 10 mm hole through both, the sparse side's far edge
+  ragged: nothing taken. A line test over the points within 3 s took 2–11 %
+  of it (two neighbours or fewer read as a line); the nearest four read a
+  sparse surface as the 2-D scatter it is: in its pieces under 40 % of the
+  points read as lines, while 93 % of the sink's strand points lie in
+  pieces over half.
+- K64's 46 Revo samples (the first 300,000 points of each): nothing taken
+  on 23, at most 0.25 % on 12 more, 0.46–2.3 % on 10 with fringes, 6.5 % on
+  fac429a2 (a backing mat scanned as a lattice of lines). On 87d7cd26 and
+  476792f2 it takes the wisps off a sparse backing board's ragged edge and
+  between pieces; nothing of the part in their pictures.
+- Not taken: a strand's stub, pieces under 4 mm, a fringe so thick it counts
+  as ordinary. A real wire thinner than two spacings would read as a strand;
+  the bench has none.
+
 <a id="k7"></a>
 
 ## K7 · Isolation

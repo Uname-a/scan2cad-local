@@ -81,13 +81,15 @@ export const OPS = {
         k: Math.round(num(p?.k, 4, 32, 8, 'Neighbours')),
         radius: num(p?.radius, 0, 50, null, 'Radius'),
         minNeighbours: Math.round(num(p?.minNeighbours, 0, 100, 0, 'Fewest neighbours')),
+        // The strands off a surface's open edges too (hair, CLEANUP.md K6): a choice of its own, off unless asked.
+        hair: p?.hair === true,
         note: noteOf(p),
       }
     },
     apply(cloud, p) {
       const r = strayPoints(cloud, p)
       const { cloud: out, removed } = without(cloud, r.mask)
-      return { cloud: out, did: { removed, spacing: r3(r.spacing) } }
+      return { cloud: out, did: { removed, spacing: r3(r.spacing), ...(p.hair ? { strands: r.strands } : {}) } }
     },
   },
 

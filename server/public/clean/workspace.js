@@ -1613,7 +1613,11 @@ function addStep(op, params) {
 
 /** Each operation's numbers as the form shows them: [key, label, kind, options]. */
 const FIELDS = {
-  strays: [['strength', () => t('Strength'), 'select', [['light', () => t('light')], ['medium', () => t('medium')], ['strong', () => t('strong')]]]],
+  strays: [
+    ['strength', () => t('Strength'), 'select', [['light', () => t('light')], ['medium', () => t('medium')], ['strong', () => t('strong')]]],
+    // The strands off a surface's open edges (CLEANUP.md K6, hair).
+    ['hair', () => t('Strands off the edges (hair)'), 'check', { value: false }],
+  ],
   isolate: [
     ['rate', () => t('Isolation rate, %'), 'number', { min: 0, max: 100, step: 1, value: 15 }],
     ['gap', () => t('Gap, mm'), 'number', { min: 0.01, max: 50, step: 0.05, auto: true }],

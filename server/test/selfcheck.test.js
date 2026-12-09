@@ -49,6 +49,8 @@ test('a step that took part of the part is tried again gentler, and the gentler 
 
 test('gentler: each step a way softer, or none', () => {
   assert.equal(gentler({ op: 'strays', params: { strength: 'medium' } }).params.strength, 'light')
+  // The strands (hair) go off first, the strength kept.
+  assert.deepEqual(gentler({ op: 'strays', params: { strength: 'strong', hair: true } }).params, { strength: 'strong', hair: false })
   assert.equal(gentler({ op: 'strays', params: { strength: 'light' } }).enabled, false)
   assert.deepEqual(gentler({ op: 'isolate', params: { rate: 15, keep: [[0, 0, 0]], remove: [[1, 1, 1]] } }).params.remove, [])
   assert.equal(gentler({ op: 'isolate', params: { rate: 15, remove: [] } }).params.rate, 5)

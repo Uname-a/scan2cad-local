@@ -117,7 +117,7 @@ what the review of 2 December found.
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
 | K68 Plane, line, point; and exact moves | built | a plate turned two ways squared to within 0.3 mm |
 | K69 Markers picked by hand | built 7 December: three or more clicked on each scan, in any order, matched by their distances, then every marker the two share | a mat in rows, refused by itself, placed within 0.05 mm; Revo's Merge_05, refused by itself, placed on its 16 shared markers |
-| K70 Aligning that holds | built 7 December: a point matched only with one facing its way, the scanner's own normals telling which way each faces | made up: the 1 mm sheet 19 right, 5 refused, none wrong (was 24 wrong); the thin L 24 right; the box 14 right, 2 refused. Real: Merge_01, a 2.1 mm sheet, refused by shape, and in the one click its close fit after markers, not settled, refused too |
+| K70 Aligning that holds | built 7 December: a point matched only with one facing its way, the scanner's own normals telling which way each faces | made up: the 1 mm sheet 19 right, 5 refused, none wrong (was 24 wrong); the thin L 24 right; the box 14 right, 2 refused. Real: Merge_01, a 2.1 mm sheet, refused by shape, and in the one click its close fit after markers, not settled, refused too. 9 December: placed right or offered near the truth (Revo's merge): the 1 mm sheet 24 right; Merge_01 offered 0.39 mm from the truth (was 64 mm, turned over), as the far side of a sheet; the cup's scan placed 20.5 mm off at one seed now refused; the 2.5 mm L offered 0.02–0.05 mm off, no longer placed |
 | K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
 | K72 Even triangles | built 7 December: Even triangles in the mesh's Engineer row, the mesh as made made again of triangles of one size, smaller where it turns, before the engine opens it | the made-up plate 64,674 → 94,876 triangles, 0.087 mm off at most, its volume the same to 1 mm³; thin triangles 2.35 % → 0.71 % |
 | K73 Area, volume and the box | built 7 December: the box of the points and of a selection, the mesh's area, volume (closed only) and box, in the page and the report | a 10 mm cube exactly; a closed block within 6 %; the volume the same as Banana Scan's to 0.1 mm³ |
@@ -133,10 +133,13 @@ what the review of 2 December found.
 - **Slow:** stray points on 20 million points, about 4 minutes; past a
   million points the grid no longer fits the processor's cache (K51).
 - **Alignment:** Merge_01, a sheet 2.1 mm thick scanned from each side, is
-  left out in the one click and refused by shape (K70): which of its markers
-  and Revo's merge is right is not known, the shape does not settle it; a fit
-  offered for a thin part is often far off (K57, K70); the cup, nearly round, is offered
-  rather than placed under three seeds of four (K58, K70).
+  left out in the one click and offered by shape 0.39 mm from the truth (K70):
+  its markers are not the truth (the part turned over on the mat); the far side
+  of a sheet, held only by its rims, is offered, not placed (the 2.5 mm L too,
+  though right). The cup, nearly round, is refused: its raw scans do not tell
+  its turn, and its offered fit is still far off at three seeds of four (K58,
+  K70). Merge_02's second scan is placed by its markers 21 mm from the truth,
+  turned 180°, in the one click (K76).
 - **Classing pieces:** a part about 40 mm across with flat facets reads as a
   marker block (K7); a clamp touching the part is one piece with it (K8).
 - **Not there:** the made-up marks and the points' colours in the 3MF, the
@@ -1214,6 +1217,21 @@ is built yet.
   markers' place offered: Merge_01, a real sheet 2.1 mm thick scanned from
   each side, slid 7 mm from where its markers put it and was placed 1.0 mm
   from Revo's merge; it is left out now.
+  **Placed right or offered near the truth (9 December)**
+  ([measured](docs/cleanup-measurements.md#k70)). The bench reads each scan
+  against its true place in Revo's merge, not against the markers (Merge_01's
+  part was turned over on the mat) nor by how far a close fit moves it. A pair's
+  fits are scored only on points matched with one facing their way, one scan
+  inside the other judged both ways: Merge_01's offered fit went from 64 mm off
+  (turned over) to 0.39. A scan placed by shape with half its points or more
+  over another's opposite face is the far side of a sheet, its rims alone
+  holding it across: offered, said so, not placed. Each pair's best fit is
+  tried turned about each axis every 20°; one nearly as good elsewhere makes it
+  ambiguous: the cup's scan placed 20.5 mm off (turned 30°) is refused. The
+  box's two refused at small scales are offered 0.02–0.03 mm off (were 167 and
+  239). Tests:
+  a sheet with partial walls offered as a sheet; a cup with a ring of lugs.
+  Left: the cup's offered fit often far off; the 2.5 mm L offered, not placed.
 - **K71 · The makers' meshing choices · Both · S · P1.** By the names their
   users know: closed, half-closed (small holes shut, large ones left) and
   open; a limit on triangles; small holes filled under a perimeter; spikes

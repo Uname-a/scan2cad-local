@@ -2350,6 +2350,7 @@
   "{n} marker block round the part": {"other":"零件周围的 {n} 个标记块"},
   "keep this fit": "保留此对齐",
   "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "无法确定位置: 显示的最佳对齐是两个几乎一样好的对齐之一(零件转过来看起来一样)。请检查: 勾选以保留,或使用三点对齐。",
+  "not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.": "无法确定位置: 它是薄板的另一面,与其他扫描只共有边缘,而边缘不能确定两面之间的距离;显示的最佳对齐可能在板厚方向上略有偏差。请检查: 勾选以保留,或使用三点对齐。",
   "not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.": "无法确定位置: 显示的最佳对齐在部分地方穿过了其他扫描(占此扫描的 {pct} %)。两次扫描对同一条边的看法不同时会这样,对齐错误时也会这样。请检查: 勾选以保留,或使用三点对齐。",
   "(from its marker file)": "(来自其标记点文件)",
   "Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.": "已对齐到标记点框架 {name}({n} 个标记点),并相互对齐。标记点确定的是标记垫的位置: 两次扫描之间在垫上移动过的零件会被放错位置。",

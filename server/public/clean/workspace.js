@@ -1129,6 +1129,7 @@ const WHY = {
 const DOUBT = {
   conflict: (d) => t('not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.', { pct: Math.max(1, Math.round((d.inside ?? 0) * 100)) }),
   ambiguous: () => t('not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.'),
+  sheet: () => t('not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.'),
 }
 
 const swatchOf = (k) => PALETTE[k % PALETTE.length].map((v) => Math.round(v * 255)).join(',')

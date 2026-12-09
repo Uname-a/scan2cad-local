@@ -2350,6 +2350,7 @@
   "{n} marker block round the part": {"other":"부품 주위의 마커 블록 {n}개"},
   "keep this fit": "이 정렬 유지",
   "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "확실하지 않음: 표시된 최적 정렬은 거의 비슷하게 좋은 두 정렬 중 하나입니다(돌려도 같아 보이는 부품). 확인한 뒤 유지하려면 체크하거나, 세 점으로 정렬하세요.",
+  "not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.": "확실하지 않음: 얇은 판의 반대쪽 면이라 다른 스캔과 가장자리만 공유하며, 가장자리로는 두 면 사이의 간격이 정해지지 않습니다. 그래서 표시된 최적 정렬이 판 두께 방향으로 조금 어긋나 있을 수 있습니다. 확인한 뒤 유지하려면 체크하거나, 세 점으로 정렬하세요.",
   "not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.": "확실하지 않음: 표시된 최적 정렬이 일부 지점에서 다른 스캔을 관통합니다(이 스캔의 {pct} %). 두 스캔이 모서리를 다르게 볼 때도, 정렬이 틀렸을 때도 이렇게 됩니다. 확인한 뒤 유지하려면 체크하거나, 세 점으로 정렬하세요.",
   "(from its marker file)": "(마커 파일에서)",
   "Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.": "마커 프레임 {name}(마커 {n}개)과 스캔끼리 모두 맞췄습니다. 마커가 위치를 정하는 것은 매트입니다: 스캔 사이에 매트 위에서 움직인 부품은 잘못 배치됩니다.",

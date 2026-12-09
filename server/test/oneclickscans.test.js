@@ -132,3 +132,35 @@ test('placed by markers, a shape the close fit slides along: not settled, left o
   const off = Math.hypot(...applyTo(at, 0, 0, 40).map((v, i) => v - applyTo(markers, 0, 0, 40)[i]))
   assert.ok(Math.abs(off - 1) < 0.05, `offered ${off} mm from the part's place (the markers': 1)`)
 })
+
+test('placed by markers, the part turned over on the mat between scans: not placed so, its shape decides (K76)', async () => {
+  // A D-shaped plate 40 mm across and 4 mm thick (Revo's Merge_02), a notch in its round side, alike turned over about
+  // its length; a low boss on top tells its faces apart. One scan from above, one from below, both seeing the round side.
+  const plate = diff(union(box([-20, -20, 0], [0, 20, 4]), cyl('z', [0, 0, 0], 20, 0, 4), cyl('z', [4, 6, 0], 7, 4, 5.5)), box([16, -3, -1], [21, 3, 5]))
+  const scans = [[1, 0, 2], [1, 0, -2]].map((d, k) => rawViews(plate, [d], [POSES[k]], { spacing: 0.3, seed: 41 + k }).scans[0])
+  const dir = job('turned', scans)
+  // The plate turned over on the mat for the second (half round its length, through its middle): the mat, in the
+  // plate's frame, turned with it; its markers then lay the plate's underside where its top was.
+  const F = poseOf([180, 0, 0], [0, 0, 4])
+  let seed = 5
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const mat = Array.from({ length: 40 }, () => [-70 + 140 * rnd(), -70 + 140 * rnd(), -0.5])
+  fs.writeFileSync(path.join(dir, 'input', 'scan1.mkf'), writeMarkerFile(mat.map((p) => applyTo(POSES[0], ...p))))
+  fs.writeFileSync(path.join(dir, 'input', 'scan2.mkf'), writeMarkerFile(mat.map((p) => applyTo(POSES[1], ...applyTo(F, ...p)))))
+  const lines = []
+  await runClean({ dir, name: 'turned', cleanPreset: standard }, { log: (l) => lines.push(l), stage: () => {} })
+  const st = readState(dir)
+  assert.ok(lines.some((l) => l === 'By their marker files: 2 of 2 scans placed'), lines.join('\n'))
+  assert.ok(lines.some((l) => /^scan2\.ply: where its markers put it, it passes [\d.]+ % through the others; its shape lays it .* none of its markers on theirs: the part moved on the mat, left to its shape$/.test(l)), lines.join('\n'))
+  assert.equal(st.preset.aligned.byMarkers, 0, JSON.stringify(st.preset.aligned))
+  // Placed right by its shape, or left out with the markers' place offered: never placed turned over (21.8 mm off).
+  // The scans share only the rim, 4 mm tall: by it the plate is laid within half a millimetre at its far corners.
+  const corners = [[-20, -20, 0], [-20, 20, 4], [20, 0, 0], [4, 6, 5.5]]
+  const found = compose(invert(st.scans[0].pose), st.scans[1].pose)
+  const truth = compose(POSES[0], invert(POSES[1]))
+  const miss = Math.max(...corners.map((p) => Math.hypot(...applyTo(found, ...p).map((v, i) => v - applyTo(truth, ...p)[i]))))
+  const left = st.steps.some((s) => s.op === 'delete' && s.enabled && s.params.selection?.kind === 'scan' && s.params.selection.scan === 1)
+  if (left) assert.ok(st.preset.aligned.offered[1], JSON.stringify(st.preset.aligned))
+  else assert.ok(miss < 0.5, `placed ${miss} mm off\n${lines.join('\n')}`)
+  assert.equal(st.preset.aligned.placed, left ? 1 : 2, JSON.stringify(st.preset.aligned))
+})

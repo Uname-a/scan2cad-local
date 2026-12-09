@@ -18,6 +18,7 @@ import { languageOf } from '../locale.js'
 import { reportHtml, reportOf, writeReport } from './cleanreport.js'
 import { unsureWords } from './selfcheck.js'
 import { markerFilesIn } from './markerfile.js'
+import { MAX_INSIDE, MIN_OVERLAP } from './register.js'
 import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
@@ -62,6 +63,23 @@ export function withPreset(state, check, preset, holeMm = 8) {
 const FINE_ON = 0.3
 
 /**
+ * Whether the shape's own fit of a scan placed by its markers (alignShape) says the part moved on the mat (K76): the
+ * shape sure of its fit (not ambiguous, enough in common, passing through the others no more than alignAuto allows),
+ * scoring SHAPE_BETTER more than the markers' place, judged alike both ways, SHAPE_ELSEWHERE spacings from there and
+ * more, and fewer than three of the scan's markers on the others' there (the mat did not move with the part).
+ */
+export function markersElsewhere(s) {
+  if (!s?.pose || s.ambiguous || !s.there || !s.here) return false
+  const sure = s.there.overlap >= MIN_OVERLAP && s.there.inside <= MAX_INSIDE
+  return sure && s.there.score >= s.here.score + SHAPE_BETTER && s.apart > SHAPE_ELSEWHERE * s.spacing && s.shared < 3
+}
+
+/** The shape's fit this many of its spacings from the markers' place is elsewhere (markersElsewhere). */
+const SHAPE_ELSEWHERE = 5
+/** By this much of a score more, the shape's fit is clearly the better (markersElsewhere). */
+const SHAPE_BETTER = 0.1
+
+/**
  * Several scans cleaned unattended (CLEANUP.md K76), placed on one another with no question: by their marker files
  * first where two or more have them (a scan whose part moved on the mat left to its shape), each then fitted closely
  * by shape from there; then the rest by shape, those placed held still; and merged. A scan not placed, or placed only
@@ -73,7 +91,8 @@ async function alignUnattended(dir, state, out, { log, signal }) {
   const all = state.scans.map((s) => s.k)
   const sure = new Map()
   const still = new Set()
-  const unsettled = new Map()
+  // Scans whose markers placed them but are not trusted (not settled, or the part moved on the mat): { pose, why }.
+  const notTrusted = new Map()
   const files = markerFilesIn(dir, state.scans)
   const listed = all.filter((k) => files.byScan.has(k))
   if (listed.length >= 2 || (files.frame && listed.length)) {
@@ -96,7 +115,7 @@ async function alignUnattended(dir, state, out, { log, signal }) {
       // A fit that does not settle (K70: tried again from a little off, it lands elsewhere) is not trusted, nor is the
       // markers' place it moved the scan from: left to the shape, the markers' place offered should that fail too.
       if (f.settled === false) {
-        unsettled.set(f.k, sure.get(f.k))
+        notTrusted.set(f.k, { pose: sure.get(f.k), why: 'unsettled' })
         log(`${state.scans.find((s) => s.k === f.k)?.name ?? f.k}: fitted closely, the fit not settled (tried again it lands up to ${f.spread} mm apart)`)
       }
       if (f.overlap === null || f.overlap < FINE_ON || f.settled === false) sure.delete(f.k)
@@ -106,6 +125,26 @@ async function alignUnattended(dir, state, out, { log, signal }) {
     log(`Fitted closely after their markers: ${fine.filter((f) => f.used).length} of ${move.length} moved, ${sure.size} kept placed`)
     next = setPoses(state, Object.fromEntries(sure))
     next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
+    // The shape's own word (K76): a part turned on the mat between scans matches its markers, and the close fit then
+    // lays it on the others the wrong way round, nearly as well (Revo's Merge_02, a D-shaped plate turned over: 0.089
+    // mm from Revo's merge, 83 % on it, 21.4 mm from its true place), but passes through them where it lies (judged
+    // both ways, 7.9 %). Where the shape alone lays a scan elsewhere, clearly better judged alike, sure of it, and
+    // fewer than three of its markers on the others' there (markersElsewhere), the markers are not trusted: the scan
+    // is left to the shape, the markers' place offered should that fail.
+    const ask = [...sure.keys()].filter((k) => !still.has(k))
+    const shape = ask.length ? await apart('alignShape', { jobDir: dir, state: next, move: ask, onto: [...sure.keys()] }, { log, signal }) : []
+    for (const s of shape) {
+      if (!markersElsewhere(s)) continue
+      notTrusted.set(s.k, { pose: sure.get(s.k), why: 'moved' })
+      sure.delete(s.k)
+      const pc = (x) => `${(100 * x).toFixed(1)} %`
+      log(`${state.scans.find((x) => x.k === s.k)?.name ?? s.k}: where its markers put it, it passes ${pc(s.here.inside)} through the others; its shape lays it ${s.apart} mm from there, ${pc(s.there.inside)} through, ${s.shared ? `only ${s.shared}` : 'none'} of its markers on theirs: the part moved on the mat, left to its shape`)
+    }
+    if (shape.some((s) => !sure.has(s.k))) {
+      if (sure.size < 2) sure.clear()
+      next = setPoses(state, Object.fromEntries(sure))
+      next.current = await apart('replay', { jobDir: dir, state: next, ply: out }, { log, signal })
+    }
   }
   const left = []
   if (sure.size < all.length) {
@@ -115,7 +154,7 @@ async function alignUnattended(dir, state, out, { log, signal }) {
     for (const s of a.scans) {
       if (sure.has(s.k) || s.fixed) continue
       if (s.placed && !s.ambiguous && !s.doubt) poses[s.k] = s.pose
-      else if (unsettled.has(s.k)) left.push({ k: s.k, name: s.name, why: 'unsettled', offered: unsettled.get(s.k) })
+      else if (notTrusted.has(s.k)) left.push({ k: s.k, name: s.name, why: notTrusted.get(s.k).why, offered: notTrusted.get(s.k).pose })
       else left.push({ k: s.k, name: s.name, why: s.doubt ? 'doubt' : s.ambiguous ? 'ambiguous' : s.why || 'unplaced', offered: s.doubt?.pose ?? null })
     }
     next = setPoses(next, poses)

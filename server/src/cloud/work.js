@@ -12,7 +12,7 @@ import { readCloud } from './store.js'
 import { MARKER_FORMATS, writeCloudAs, writeMarkersAs } from './files.js'
 import { cleanedMarkers } from './markersout.js'
 import { analyseDots, analysePieces, analysePlanes, checkCloud } from './analyse.js'
-import { alignAuto, alignFine, alignMarkers, alignPairs, alignPicked, scanGaps } from './align.js'
+import { alignAuto, alignFine, alignMarkers, alignPairs, alignPicked, alignShape, scanGaps } from './align.js'
 import { lookItems, prepareForAi, renderForAi } from './aiclean.js'
 import { classifyHoles } from './holeclass.js'
 import { snapAt } from './snap.js'
@@ -81,6 +81,7 @@ const TASKS = {
   alignPicked: ({ jobDir, state, move, onto, from, to, fine }) => ({ result: alignPicked(jobDir, state, { move, onto, from, to, fine }) }),
   alignMarkers: ({ jobDir, state, sizes, which }, log) => ({ result: alignMarkers(jobDir, state, { sizes, which, log }) }),
   alignFine: ({ jobDir, state, move, onto }) => ({ result: alignFine(jobDir, state, { move, onto }) }),
+  alignShape: ({ jobDir, state, move, onto }) => ({ result: alignShape(jobDir, state, { move, onto }) }),
   aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),
   aiLook: ({ jobDir, state }) => ({ result: lookItems(jobDir, state) }),

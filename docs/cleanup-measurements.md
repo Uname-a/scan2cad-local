@@ -1650,6 +1650,63 @@ preset Standard, judged against Revo Scan's merged cloud as `align` is:
   said, not counted against the part; marker files with the mat moved
   1 mm under the part, placed by them and fitted close within 0.1 mm.
 
+**The part turned over on the mat (9 December).** Read against each scan's
+true place (K70's bench: the fit that lays most of the scan on Revo's
+merge), Merge_02's second scan was placed wrongly: its markers matched (71
+of them), the close fit laid it 0.089 mm from Revo's merge with 83 % on it,
+yet it stood 21.4 mm from its true place, turned 180°. The D-shaped plate
+was turned over on the mat between the scans, and it fits the merge nearly
+as well turned over. The 0.09 mm in the table above is that wrong place.
+
+Between the two scans alone, the shape cannot tell them apart by overlap:
+
+| Merge_02, scan 2 on scan 1 | In common | Passes through, each way |
+|---|---|---|
+| The true place | 37 % | 0.1 %, 0.1 % |
+| Where its markers put it | 68 % | 10.2 %, 22.8 % |
+| That, fitted closely (what the one click kept) | 89 % | 2.1 %, 8.2 % |
+| The shape's fit, scan 2 onto 1 (seeds 1, 1001, 2001, 3001) | 89 % | 1.9–2.1 % one way: the turned place, 20.9 mm off |
+| The shape's fit, scan 1 onto 2 | 35 % (23 % at seed 1) | 0 %: the true place, 0.15–0.16 mm off (seed 1: a third, 21.9 mm off) |
+
+What tells them apart is what the wrong place passes through, judged both
+ways (as K70 judges fits): 8.2 % the other way round. So after the close
+fit, each scan placed by markers is now fitted by shape alone with the
+others as they stand (`alignShape`, each way round), and both places
+judged alike: in common, the most either passes through the other, and a
+score (in common less twenty times that). The markers are not trusted
+(`markersElsewhere`) where the shape's fit is sure (not ambiguous, 10 % in
+common, passing 2 % through at most), scores 0.1 more, lies five spacings
+away and more, and lays fewer than three of the scan's markers on the
+others'. The scan is then left to the shape with the rest, the markers'
+place offered should the shape not place it either. On Merge_02 the
+shape's fit scored 0.19 against the markers' −0.67, 34 mm away, no marker
+on another; the shape then placed the scan by itself:
+
+| Merge (`bench/revo.mjs oneclick`, K70's) | Before | After |
+|---|---|---|
+| Merge_02, plate, scan 2 | placed by markers, **21.355 mm** from its true place (39.3 at worst), turned 179.8°; 20 s | placed by shape, 0.172 mm (0.306 at worst; its points 0.30 mm apart), turned 0.35°, 100 % on Revo's merge; 32 s |
+| Merge_05 | placed, 0.029 mm | the same |
+| Merge_04, cap | scan 2 left out | the same |
+| Merge_01 | scan 2 left out (not settled, K70) | the same |
+| Merge_03, cup | scans 2 and 3 left out | the same |
+
+The log says it: "where its markers put it, it passes 7.9 % through the
+others; its shape lays it 34.2 mm from there, 0.2 % through, none of its
+markers on theirs: the part moved on the mat, left to its shape". The
+check's own fit at seed 1 was the third place, not the true one: it only
+says the markers' place is wrong; the place is the shape's alignment's,
+as for any scan without markers. The check cost 11 s on Merge_02, the
+only merge whose scans stay placed by markers after the close fit.
+
+- Test (`test/oneclickscans.test.js`, "the part turned over on the mat"): a
+  D-shaped plate 40 mm across, 4 mm thick, a notch in its round side and a
+  low boss on top, seen from above and from below, the mat turned with it
+  for the second scan. Without the check it is placed by its markers turned
+  over (21.8 mm off); with it, said, and placed by shape within 0.5 mm at
+  its far corners (0.39: the scans share only the 4 mm rim). At 0.6 mm
+  between points the boss read as an open edge and nothing passed through:
+  the test's scans are 0.3 mm apart, as Revo's.
+
 ## K54 · Pieces placed by hand, through a cleanup
 
 **Done (3 December).** A box 60 × 40 × 20 mm meshed in two pieces, its top

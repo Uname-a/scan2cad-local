@@ -2323,6 +2323,56 @@ scanned" with an OBJ asked for:
   before the mesh is made, after the texture is taken away, and for a job
   that is not a cleanup.
 
+<a id="k77"></a>
+
+## K77 · The watched folder, meshed with the engine
+
+**Tried 9 December** in a scratch service with its own data folder, no AI
+keys, and the engine from the main checkout (Banana Scan 0.11.2). The
+watched folder a temporary folder, the preset Standard (meshes, closed,
+Quick), a results folder set.
+
+| Dropped in | Taken after | Run | Kept | Mesh |
+| --- | --- | --- | --- | --- |
+| A made-up box 40 × 30 × 20 mm, 32,952 points, XYZ | a few seconds | 12.4 s | all, 1 step | 33,864 triangles, closed, no faults |
+| Revo's Merge_03 (`pc_merge.ply`, 116,964 points, 2.8 MB) | 6 s | 33.5 s | 116,413 (0.2 % seen twice), 2 steps | 351,488 triangles, closed by its normals, 2,169 mm² (21.8 %) drawn across where not scanned, no faults |
+| The box again, written in 6 pieces 3 s apart | 6 s after the last piece | 9.1 s | all 32,952 points | 33,588 triangles, closed |
+
+Each result folder held the cleaned PLY, the mesh's STL (Merge_03's
+17.6 MB), the report's JSON and PDF. The watched folder held only the
+files put there: nothing moved, renamed or written beside them.
+
+- **A restart.** The service stopped, a new box copied in, started again:
+  only the new one was taken (6 s after the start; the engine started for
+  it), the three taken before were not. The service stopped in the middle
+  of a mesh: after the restart the job reads "The app stopped while this
+  job ran. Retry it." and its scan is not taken again.
+- **A line of points** (3,000 points 0.02 mm apart along 60 mm): sat in the
+  mesh step for 8.6 minutes, its worker busy, until cancelled (the cancel
+  ended it at once). No point had a neighbour within the search grid, so
+  the median spacing was 0 and the closing grid's cell about 0.000005 mm
+  (worked out from the code: 0.000001 mm grown until the bricks fit); the
+  time went into the winding number at millions of brick corners. With the
+  cell floor alone (the longest side over 20,000, 0.003 mm here) it closed
+  in 41 s, a mesh of nothing; refused before closing, the job failed in
+  7.5 s: "No mesh made: the points left after cleaning lie along a line
+  60.0 mm long, with no surface to make a mesh of".
+- **The engine's page killed while Merge_03 was meshed.** Before the fix,
+  killed while its points were closed: the job failed 16 s later with the
+  engine's words to an agent, its pairing link and token. After: killed
+  at the same place, "Page lost during scan_open; pairing again", a new
+  page in 1 s, and the mesh made as before (351,488 triangles, closed) in
+  58 s in all. Killed after the scan was opened (mending): failed 17 s later,
+  "The Banana Scan page was lost during mesh_fill_holes_preview and a new
+  one holds nothing of the part"; started again from the list, it ran
+  through and was copied.
+
+**Tests:** `server/test/cleanmesh.test.js` (a line, a point, too few points
+refused; a box and a flat sheet not), `server/test/closecloud.test.js`
+(points along a line get a cell no finer than the line over 20,000),
+`server/test/enginepage.test.js` (the text refusal's code read, the page
+paired again, the token cut).
+
 <a id="k79"></a>
 
 ## K79 · The cleanup ends in a mesh, sent to Scan to CAD

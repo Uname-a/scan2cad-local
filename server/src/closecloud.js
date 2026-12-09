@@ -150,7 +150,7 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
   // The cell: 1.5 spacings, grown until the bricks near the points and below them, and a quarter more for the surface
   // drawn across, fit maxCells. Never finer than the part's longest side over MIN_CELL_OF: points with no near
   // neighbour (a line of them) have a spacing of 0, and a cell of a millionth of a millimetre read the winding number
-  // at millions of brick corners, the cleanup left running for hours (CLEANUP.md K77).
+  // at millions of brick corners, the cleanup running on until cancelled (CLEANUP.md K77).
   let L = layout(Math.max(1.5 * spacing, Math.max(...span) / MIN_CELL_OF, 1e-6))
   for (;;) {
     if (L.bricks <= MAX_BRICKS && count(withLower(nearPoints(L), L.bd)) * BRICK3 * 1.25 <= maxCells) break

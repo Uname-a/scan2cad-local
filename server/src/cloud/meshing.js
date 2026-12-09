@@ -153,8 +153,8 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
 
 /**
  * Why a cleaned cloud has no surface to mesh, in words, or null where it has one: too few points, or all of them along
- * a line (its box's second side under a thousandth of its first). A line of points closed by its normals ran for
- * hours, every cell near it (CLEANUP.md K77). A flat sheet is a surface, and is meshed.
+ * a line (its box's second side under a thousandth of its first). A line of points closed by its normals ran on
+ * until cancelled, every cell near it (CLEANUP.md K77). A flat sheet is a surface, and is meshed.
  */
 export function notASurface({ points, bounds }) {
   if (!(points >= 3)) return `${points ?? 0} point${points === 1 ? '' : 's'} left after cleaning, too few to make a surface of`

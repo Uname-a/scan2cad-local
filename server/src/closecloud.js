@@ -81,6 +81,8 @@ const BRICK = 6
 const BRICK3 = BRICK * BRICK * BRICK
 /** The bricks at most, kept or not, indexed over the part's box. */
 const MAX_BRICKS = 8e6
+/** The cells along the part's longest side at most: a 300 mm part at 0.015 mm, finer than any scanner's points. */
+const MIN_CELL_OF = 20000
 
 /**
  * The cloud { positions, normals (outward), count } as a closed mesh:
@@ -146,8 +148,10 @@ export function closeCloud({ positions: P, normals: N, count: n }, { maxCells = 
     return k
   }
   // The cell: 1.5 spacings, grown until the bricks near the points and below them, and a quarter more for the surface
-  // drawn across, fit maxCells.
-  let L = layout(Math.max(1.5 * spacing, 1e-6))
+  // drawn across, fit maxCells. Never finer than the part's longest side over MIN_CELL_OF: points with no near
+  // neighbour (a line of them) have a spacing of 0, and a cell of a millionth of a millimetre read the winding number
+  // at millions of brick corners, the cleanup left running for hours (CLEANUP.md K77).
+  let L = layout(Math.max(1.5 * spacing, Math.max(...span) / MIN_CELL_OF, 1e-6))
   for (;;) {
     if (L.bricks <= MAX_BRICKS && count(withLower(nearPoints(L), L.bd)) * BRICK3 * 1.25 <= maxCells) break
     L = layout(L.h * 1.1)

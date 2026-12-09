@@ -111,6 +111,8 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
   try {
     writePly(ply, readCloud(path.join(cleanDir(dir), 'result.s2cc')))
     const cloud = await cloudToSplatsApart(ply, splats, { log, signal, maxPoints: q.points })
+    const flat = notASurface(cloud)
+    if (flat) throw new Error(`No mesh made: ${flat}`)
     let how
     let drawnAcross = null
     // The closing grid, where the cloud was closed by its normals: what a large part loses is said from it (K51).
@@ -147,6 +149,19 @@ async function rawMesh({ dir, mesh, raw, call, tryCall, log, signal }) {
   } finally {
     for (const f of [ply, splats]) fs.rmSync(f, { force: true })
   }
+}
+
+/**
+ * Why a cleaned cloud has no surface to mesh, in words, or null where it has one: too few points, or all of them along
+ * a line (its box's second side under a thousandth of its first). A line of points closed by its normals ran for
+ * hours, every cell near it (CLEANUP.md K77). A flat sheet is a surface, and is meshed.
+ */
+export function notASurface({ points, bounds }) {
+  if (!(points >= 3)) return `${points ?? 0} point${points === 1 ? '' : 's'} left after cleaning, too few to make a surface of`
+  const sides = (bounds?.size ?? [0, 0, 0]).map((s) => (Number.isFinite(s) ? s : 0)).sort((a, b) => b - a)
+  if (!(sides[0] > 0)) return 'the points left after cleaning are all at one place'
+  if (sides[1] <= sides[0] * 1e-3) return `the points left after cleaning lie along a line ${sides[0].toFixed(1)} mm long, with no surface to make a mesh of`
+  return null
 }
 
 /**

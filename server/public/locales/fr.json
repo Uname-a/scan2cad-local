@@ -1945,7 +1945,6 @@
   "Polygon": "Polygone",
   "Reading the scans…": "Lecture des scans…",
   "Right": "Droite",
-  "Save the cleaned scan": "Enregistrer le scan nettoyé",
   "Scans": "Scans",
   "Select what lies behind too, not only what is seen (Ctrl + Shift + T)": "Sélectionner aussi ce qui est derrière, pas seulement ce qui est vu (Ctrl + Maj + T)",
   "Select with a lasso (U). Shift adds, Ctrl takes away.": "Sélectionner au lasso (U). Maj ajoute, Ctrl retire.",
@@ -2183,8 +2182,6 @@
   "{n} opening left open: fill it only where the part has no opening there.": { "one": "{n} ouverture laissée : comblez-la seulement si la pièce n’a pas d’ouverture à cet endroit.", "many": "{n} ouvertures laissées : comblez chacune seulement si la pièce n’a pas d’ouverture à cet endroit.", "other": "{n} ouvertures laissées : comblez chacune seulement si la pièce n’a pas d’ouverture à cet endroit." },
   "{n} triangle": {"one":"{n} triangle","many":"{n} triangles","other":"{n} triangles"},
   "{n} triangle after": {"one":"{n} triangle après","many":"{n} triangles après","other":"{n} triangles après"},
-  "A new part for CAD, modelled from the cleaned scan": "Une nouvelle pièce pour la CAO, modélisée à partir du scan nettoyé",
-  "Model this part": "Modéliser cette pièce",
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": " : faites glisser les flèches, utilisez les touches fléchées (Page préc. et Page suiv. pour la hauteur ; Maj dix fois, Alt un dixième) ou saisissez un déplacement.",
   "A locked scan stays where it is when aligning": "Un scan verrouillé reste en place lors de l’alignement",
   "Align automatically": "Aligner automatiquement",
@@ -2344,7 +2341,7 @@
   "The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.": "La table, les morceaux détachés, les pastilles et les points isolés sont retirés, puis le scan est maillé. Plusieurs déposés à la fois sont nettoyés chacun.",
   "Turn a scan into a CAD part": "Transformer un scan en pièce CAO",
   "What to do with a scan": "Que faire d’un scan",
-  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "Choisissez « Nettoyer un scan » en haut à gauche, à côté de « Scan vers CAO ». « Nettoyer » retire la table, les morceaux détachés, les couches doublées, les pastilles et les points isolés ; « Faire le maillage » maille ce qui reste et le répare. Chaque étape est une ligne d’une liste : désactivez-la, modifiez ses valeurs ou annulez-la, et le reste est rejoué. « Ingénieur » a tous les outils : les sélections, le plan de coupe, les étapes propres au maillage, et plusieurs scans alignés et fusionnés. Avec un modèle d’IA configuré, « Lequel est la pièce ? » distingue la pièce d’une bride ou de la table. Enregistrez les points nettoyés ou le maillage, ou choisissez « Modéliser cette pièce ».",
+  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. The cleanup ends in the mesh: download it, change it with its own steps, or Send to Scan to CAD, where its STEP is made.": "Choisissez « Nettoyer un scan » en haut à gauche, à côté de « Scan vers CAO ». « Nettoyer » retire la table, les morceaux détachés, les couches doublées, les pastilles et les points isolés ; « Faire le maillage » maille ce qui reste et le répare. Chaque étape est une ligne d’une liste : désactivez-la, modifiez ses valeurs ou annulez-la, et le reste est rejoué. « Ingénieur » a tous les outils : les sélections, le plan de coupe et plusieurs scans alignés et fusionnés. Avec un modèle d’IA configuré, « Lequel est la pièce ? » distingue la pièce d’une bride ou de la table. Le nettoyage aboutit au maillage : téléchargez-le, modifiez-le par ses propres étapes, ou choisissez « Envoyer à Scan vers CAO », où son STEP est fait.",
   "Farther than, mm": "Plus loin que, mm",
   "Only the selection": "Seulement la sélection",
   "Or to a count of points": "Ou jusqu’à un nombre de points",
@@ -2718,5 +2715,11 @@
   "The texture’s contrast: up to 100 for more, down to −100 for flat grey": "Le contraste de la texture : jusqu’à 100 pour plus, jusqu’à −100 pour un gris uni",
   "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan’s own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project’s colour pictures": "Là où un scan est arrivé texturé : son image sur l’OBJ, le PLY, le GLB, le GLTF et le FBX écrits, gardée là où un triangle est celui du scan, reposée ailleurs. Un scan pris d’un projet scanné en couleur en reçoit une faite des images en couleur de ce projet",
   "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "texturé d’après {n} images en couleur : {seen} triangles colorés, {unseen} vus dans aucune",
-  "textured: {kept} triangles as scanned, {baked} laid on again": "texturé : {kept} triangles tels que scannés, {baked} reposés"
+  "textured: {kept} triangles as scanned, {baked} laid on again": "texturé : {kept} triangles tels que scannés, {baked} reposés",
+  "Save the cleaned points": "Enregistrer les points nettoyés",
+  "The cleaned points, as a PLY: the mesh is made of them below": "Les points nettoyés, en PLY : le maillage ci-dessous en est fait",
+  "Download the mesh": "Télécharger le maillage",
+  "Send to Scan to CAD": "Envoyer à Scan vers CAO",
+  "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "Ouvre « Scan vers CAO » avec une nouvelle pièce faite de ce maillage ; son STEP y est fait",
+  "The points changed since the mesh was made: make it again first.": "Les points ont changé depuis le maillage : refaites-le d’abord."
 }

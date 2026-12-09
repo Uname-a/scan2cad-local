@@ -22,6 +22,8 @@ import { MAX_INSIDE, MIN_OVERLAP } from './register.js'
 import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, rememberFor, stepsFor } from './cleanpresets.js'
 
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
+/** What a part sent to Scan to CAD may be for (modelIt): checking needs its CAD part, so it is not offered. */
+const MODEL_PURPOSES = ['cad', 'print', 'sheet']
 const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.detail, m.size, m.holes, m.triangles, m.spikes, m.even === true, m.formats, m.cloudFormats, m.wanted, m.steps])
 
 /** The file a cleaned scan is written to, in the job's out/. */
@@ -444,19 +446,22 @@ export class CleanJobs {
   }
 
   /**
-   * Model this part (CLEANUP.md K22): a new part, for CAD, from the cleaned scan — its mesh where one was made and is
-   * of the points as they are, else the cleaned points — started in the queue. Returns the new part's summary.
+   * Send to Scan to CAD (CLEANUP.md K22, K79): a new part from the cleaned scan's mesh, made and of the points as they
+   * are, started in the queue for its STEP. A cleanup ends in a mesh: with none, or one the points have changed
+   * since, it is refused. purpose: what the part is for in Scan to CAD (cad, print or sheet; else cad).
+   * Returns the new part's summary.
    */
-  modelIt(id) {
+  modelIt(id, { purpose = 'cad' } = {}) {
     return this.#one(id, async () => {
       const job = this.#job(id)
       const dir = this.#dir(id)
       const state = readState(dir)
-      const out = path.join(dir, 'out')
-      const meshFile = !state.mesh.stale && state.mesh.current?.files?.find((f) => /\.stl$/i.test(f))
-      const from = meshFile ? path.join(out, meshFile) : path.join(out, cleanedName(job.name))
-      if (!fs.existsSync(from)) throw Object.assign(new Error('There is no cleaned scan to model yet.'), { status: 409 })
-      const made = this.jobs.create({ name: job.name, description: job.description, tolerance: job.tolerance, units: 'mm', purpose: 'cad', source: 'cleanup' })
+      const meshFile = state.mesh.current?.files?.find((f) => /\.stl$/i.test(f))
+      if (!meshFile) throw Object.assign(new Error('Make the mesh first: the CAD part is made from it.'), { status: 409 })
+      if (state.mesh.stale) throw Object.assign(new Error('The points changed since the mesh was made: make it again first.'), { status: 409 })
+      const from = path.join(dir, 'out', meshFile)
+      if (!fs.existsSync(from)) throw Object.assign(new Error('Make the mesh first: the CAD part is made from it.'), { status: 409 })
+      const made = this.jobs.create({ name: job.name, description: job.description, tolerance: job.tolerance, units: 'mm', purpose: MODEL_PURPOSES.includes(purpose) ? purpose : 'cad', source: 'cleanup' })
       fs.copyFileSync(from, this.jobs.inputPath(made.id, path.basename(from)))
       return this.jobs.summary(this.jobs.start(made.id))
     })

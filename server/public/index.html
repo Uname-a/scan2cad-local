@@ -440,7 +440,7 @@
                 <button type="button" class="link danger" id="cl-preset-del" hidden>Delete this preset</button>
                 <p id="cl-preset-note" class="dim small" hidden></p>
               </div>
-              <a id="cl-save" class="button primary" download hidden>Save the cleaned scan</a>
+              <a id="cl-save" class="button" download hidden title="The cleaned points, as a PLY: the mesh is made of them below">Save the cleaned points</a>
               <a id="cl-report" class="button" target="_blank" rel="noopener" hidden title="What was read, every step and what it did, what is made up rather than scanned, and the mesh: to read or print">The report</a>
               <div class="clean-mesh">
                 <h3>Mesh</h3>
@@ -469,8 +469,13 @@
                   <label title="The mesh reduced to at most this many triangles; empty, as made">Most triangles <input id="cl-mesh-most" type="number" min="1000" max="50000000" step="1000" placeholder="as made"></label>
                 </div>
                 <button type="button" id="cl-mesh-make" class="primary" title="Make a mesh of the cleaned points, then mend it">Make the mesh</button>
-                <button type="button" id="cl-model" title="A new part for CAD, modelled from the cleaned scan">Model this part</button>
                 <p id="cl-mesh-note" class="dim small" hidden></p>
+                <!-- The cleanup ends in a mesh (CLEANUP.md K79): to download, to change with the mesh steps below, or to send
+                     to Scan to CAD for its STEP. -->
+                <div id="cl-mesh-done" class="row" hidden>
+                  <a id="cl-mesh-get" class="btn primary" download>Download the mesh</a>
+                  <button type="button" id="cl-model" title="Opens Scan to CAD with a new part made from this mesh, its STEP made there">Send to Scan to CAD</button>
+                </div>
                 <ul id="cl-mesh-files" class="clean-list"></ul>
                 <div id="cl-mesh-holes-box" hidden>
                   <p id="cl-mesh-holes-note" class="small"></p>
@@ -481,7 +486,7 @@
                   <p id="cl-mesh-faults" class="small"></p>
                   <button type="button" id="cl-mesh-repair">Repair them</button>
                 </div>
-                <div class="eng" id="cl-msteps-box" hidden>
+                <div id="cl-msteps-box" hidden>
                   <h3>Mesh steps</h3>
                   <ol id="cl-msteps" class="clean-list"></ol>
                   <label>Operation <select id="cl-mop">

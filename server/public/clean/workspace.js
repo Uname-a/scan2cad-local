@@ -2075,6 +2075,14 @@ function showMeshPanel() {
     ? ''
     : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${t('about {mm} mm', { mm: Number(c.edge).toPrecision(2) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${t('area {mm2} mm²', { mm2: num(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${t('volume {mm3} mm³', { mm3: num(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tn(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: c.half.perimeter })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${t('even triangles about {mm} mm, at most {max} mm off', { mm: c.even.size, max: c.even.deviation?.max ?? '?' })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${t('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a></li>`).join('')
+  // The cleanup's end (CLEANUP.md K79): the mesh to download, or sent to Scan to CAD for its STEP; neither while the
+  // points have changed since it was made.
+  const stl = c?.files?.find((f) => /\.stl$/i.test(f))
+  $('#cl-mesh-done').hidden = !stl
+  if (stl) $('#cl-mesh-get').href = `/api/jobs/${job.id}/out/${encodeURIComponent(stl)}?download`
+  $('#cl-mesh-get').classList.toggle('primary', !m.stale)
+  $('#cl-model').disabled = Boolean(m.stale)
+  $('#cl-model').title = m.stale ? t('The points changed since the mesh was made: make it again first.') : t('Opens Scan to CAD with a new part made from this mesh, its STEP made there')
   // The openings left open, each with its kind (CLEANUP.md K16) and its colour in the view: each to fill on asking,
   // or all of a kind.
   const left = (c?.holes?.list ?? []).filter((h) => !h.fill)
@@ -2384,14 +2392,22 @@ function initMesh() {
     e.target.dataset.chosen = '1'
     $('#cl-mesh-holes-at').hidden = e.target.value !== 'half'
   }
-  // Model this part: a new part made from the cleaned scan, and shown.
+  // Send to Scan to CAD (CLEANUP.md K79): a new part made from the mesh, for what Scan to CAD last had chosen
+  // (checking against a CAD part needs that part, so editing in CAD then), its STEP made there; the app turned to
+  // Scan to CAD and the new part shown.
   $('#cl-model').onclick = async () => {
+    const b = $('#cl-model')
+    b.disabled = true
     try {
-      const made = await post('model')
-      const { select } = await import('../app/detail.js')
+      const purpose = $('#next-purpose')?.value
+      const made = await post('model', { purpose: ['cad', 'print', 'sheet'].includes(purpose) ? purpose : 'cad' })
+      const [{ setMode }, { select }] = await Promise.all([import('../app/upload.js'), import('../app/detail.js')])
+      setMode('cad')
       select(made.id)
     } catch (err) {
       fail(err)
+    } finally {
+      b.disabled = Boolean(view?.mesh?.stale)
     }
   }
   $('#cl-mesh-repair').onclick = () => addMeshStep('repair', { patch: 'tangent' })

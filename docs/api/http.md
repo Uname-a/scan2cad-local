@@ -481,10 +481,11 @@ or a run that failed. Answer: the cleanup, with `queued`.
 
 ### `POST /api/jobs/{id}/clean/model`
 
-Model this part: a new part for CAD, made from the cleanup's mesh (where one
-was made from the points as they are) or else its cleaned points, with the
-cleanup's name, description and tolerance, and started in the queue. Answer:
-the new part. 409 when nothing has been cleaned yet.
+Send to Scan to CAD (CLEANUP.md K79): a new part made from the cleanup's mesh,
+with the cleanup's name, description and tolerance, and started in the queue
+for its STEP. `{ purpose }`: what the part is for, `cad`, `print` or `sheet`
+(anything else, `cad`). Answer: the new part. 409 when no mesh is made, or the
+points have changed since it was.
 
 ### `POST /api/jobs/{id}/clean/align`
 

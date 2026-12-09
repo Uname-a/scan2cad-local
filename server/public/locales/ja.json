@@ -1865,7 +1865,6 @@
   "Polygon": "多角形",
   "Reading the scans…": "スキャンを読み込み中…",
   "Right": "右",
-  "Save the cleaned scan": "クリーンなスキャンを保存",
   "Scans": "スキャン",
   "Select what lies behind too, not only what is seen (Ctrl + Shift + T)": "見えている所だけでなく、背後も選択 (Ctrl + Shift + T)",
   "Select with a lasso (U). Shift adds, Ctrl takes away.": "投げ縄で選択 (U)。Shift で追加、Ctrl で除外。",
@@ -2103,8 +2102,6 @@
   "{n} opening left open: fill it only where the part has no opening there.": {"other":"開口 {n} 個はそのまま：部品にその開口がない所だけ埋めてください。"},
   "{n} triangle": {"other":"三角形 {n} 個"},
   "{n} triangle after": {"other":"その後 三角形 {n} 個"},
-  "A new part for CAD, modelled from the cleaned scan": "クリーンにしたスキャンからモデル化した、CAD 用の新しい部品",
-  "Model this part": "この部品をモデル化",
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": "：矢印をドラッグするか、矢印キー（高さは Page Up と Page Down、Shift で 10 倍、Alt で 10 分の 1）を使うか、移動量を入力します。",
   "A locked scan stays where it is when aligning": "ロックしたスキャンは位置合わせで動きません",
   "Align automatically": "自動で位置合わせ",
@@ -2264,7 +2261,7 @@
   "The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.": "テーブル、離れた破片、マーカー、浮いた点を取り除き、メッシュにします。複数を同時にドロップすると、それぞれをクリーンアップします。",
   "Turn a scan into a CAD part": "スキャンを CAD 部品にする",
   "What to do with a scan": "スキャンをどうするか",
-  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "左上で「スキャンから CAD」の隣の「スキャンをクリーンアップ」を選びます。「きれいにする」はテーブル、離れた破片、二重の層、マーカー、浮いた点を取り除き、「メッシュを作る」は残りをメッシュにして修復します。各手順はリストの 1 行です。オフにしたり、値を変えたり、元に戻したりすると、残りの手順がやり直されます。「エンジニア」にはすべてのツールがあります：選択、切断面、メッシュ専用の手順、複数スキャンの位置合わせと統合。AI モデルを設定していれば、「どれが部品？」が部品をクランプやテーブルと見分けます。クリーンにした点やメッシュを保存するか、「この部品をモデル化」を選びます。",
+  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. The cleanup ends in the mesh: download it, change it with its own steps, or Send to Scan to CAD, where its STEP is made.": "左上で「スキャンから CAD」の隣の「スキャンをクリーンアップ」を選びます。「きれいにする」はテーブル、離れた破片、二重の層、マーカー、浮いた点を取り除き、「メッシュを作る」は残りをメッシュにして修復します。各手順はリストの 1 行です。オフにしたり、値を変えたり、元に戻したりすると、残りの手順がやり直されます。「エンジニア」にはすべてのツールがあります：選択、切断面、複数スキャンの位置合わせと統合。AI モデルを設定していれば、「どれが部品？」が部品をクランプやテーブルと見分けます。クリーンアップの結果はメッシュです。ダウンロードするか、メッシュの手順で変えるか、「スキャンから CAD へ送る」を選ぶと、そこで STEP が作られます。",
   "Farther than, mm": "これより遠い（mm）",
   "Only the selection": "選択範囲のみ",
   "Or to a count of points": "または点の数まで",
@@ -2634,5 +2631,11 @@
   "The texture’s contrast: up to 100 for more, down to −100 for flat grey": "テクスチャのコントラスト：100 までで強く、−100 までで平坦なグレー",
   "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan’s own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project’s colour pictures": "スキャンがテクスチャ付きの場合：書き出す OBJ、PLY、GLB、GLTF、FBX にその画像を付けます。三角形がスキャンのものならそのまま、そうでなければ貼り直します。カラーでスキャンしたプロジェクトから取ったスキャンには、そのプロジェクトのカラー画像からテクスチャを作ります",
   "textured: {kept} triangles as scanned, {baked} laid on again": "テクスチャ：{kept} 個の三角形はスキャンのまま、{baked} 個は貼り直し",
-  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "カラー画像 {n} 枚からテクスチャ：{seen} 個の三角形に色、{unseen} 個はどの画像にも写らず"
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "カラー画像 {n} 枚からテクスチャ：{seen} 個の三角形に色、{unseen} 個はどの画像にも写らず",
+  "Save the cleaned points": "クリーンにした点を保存",
+  "The cleaned points, as a PLY: the mesh is made of them below": "クリーンにした点（PLY）。下のメッシュはこれから作られます",
+  "Download the mesh": "メッシュをダウンロード",
+  "Send to Scan to CAD": "スキャンから CAD へ送る",
+  "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "このメッシュから作った新しい部品で「スキャンから CAD」を開き、そこで STEP を作ります",
+  "The points changed since the mesh was made: make it again first.": "メッシュを作った後に点が変わりました。先に作り直してください。"
 }

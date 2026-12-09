@@ -1865,7 +1865,6 @@
   "Polygon": "多边形",
   "Reading the scans…": "正在读取扫描…",
   "Right": "右",
-  "Save the cleaned scan": "保存清理后的扫描",
   "Scans": "扫描",
   "Select what lies behind too, not only what is seen (Ctrl + Shift + T)": "也选中背后的部分，而不只是可见的部分 (Ctrl + Shift + T)",
   "Select with a lasso (U). Shift adds, Ctrl takes away.": "用套索选择 (U)。Shift 添加，Ctrl 移除。",
@@ -2103,8 +2102,6 @@
   "{n} opening left open: fill it only where the part has no opening there.": {"other":"{n} 处开口保留未补：仅在零件该处本无开口时才填补。"},
   "{n} triangle": {"other":"{n} 个三角形"},
   "{n} triangle after": {"other":"之后 {n} 个三角形"},
-  "A new part for CAD, modelled from the cleaned scan": "由清理后的扫描建模的新 CAD 零件",
-  "Model this part": "为此零件建模",
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": "：拖动箭头，或使用方向键（Page Up 和 Page Down 调高度；Shift 十倍，Alt 十分之一），或输入移动量。",
   "A locked scan stays where it is when aligning": "锁定的扫描在对齐时保持不动",
   "Align automatically": "自动对齐",
@@ -2264,7 +2261,7 @@
   "The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.": "去掉桌面、零散碎块、标记点和离散点，并生成网格。一次拖入多个时，会逐个清理。",
   "Turn a scan into a CAD part": "把扫描变成 CAD 零件",
   "What to do with a scan": "如何处理扫描",
-  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "在左上角“扫描转 CAD”旁选择“清理扫描”。“一键整理”会去掉桌面、零散碎块、重叠层、标记点和离散点；“生成网格”把剩下的部分生成网格并修复。每一步都是列表中的一行：关闭它、修改其数值或撤销它，其余步骤会重新执行。“工程师”拥有全部工具：选择、剖切平面、网格自身的步骤，以及多个扫描的对齐与合并。设置了 AI 模型后，“哪一块是零件？”能把零件与夹具或桌面区分开。保存清理后的点或网格，或选择“为此零件建模”。",
+  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. The cleanup ends in the mesh: download it, change it with its own steps, or Send to Scan to CAD, where its STEP is made.": "在左上角“扫描转 CAD”旁选择“清理扫描”。“一键整理”会去掉桌面、零散碎块、重叠层、标记点和离散点；“生成网格”把剩下的部分生成网格并修复。每一步都是列表中的一行：关闭它、修改其数值或撤销它，其余步骤会重新执行。“工程师”拥有全部工具：选择、剖切平面，以及多个扫描的对齐与合并。设置了 AI 模型后，“哪一块是零件？”能把零件与夹具或桌面区分开。清理的结果是网格：下载它、用网格自身的步骤修改它，或选择“发送到扫描转 CAD”，在那里生成 STEP。",
   "Farther than, mm": "远于（mm）",
   "Only the selection": "仅选区",
   "Or to a count of points": "或精简到一定点数",
@@ -2634,5 +2631,11 @@
   "The texture’s contrast: up to 100 for more, down to −100 for flat grey": "纹理的对比度：最高 100 更强，最低 −100 为平灰",
   "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan’s own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project’s colour pictures": "扫描带纹理时：在写出的 OBJ、PLY、GLB、GLTF 和 FBX 上加它的图片；三角形是扫描原有的就保留，不是的就重新贴上。来自彩色扫描项目的扫描，用该项目的彩色图片生成纹理",
   "textured: {kept} triangles as scanned, {baked} laid on again": "纹理：{kept} 个三角形保持扫描原样，{baked} 个重新贴上",
-  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "来自 {n} 张彩色图片的纹理：{seen} 个三角形上色，{unseen} 个没有出现在任何图片中"
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "来自 {n} 张彩色图片的纹理：{seen} 个三角形上色，{unseen} 个没有出现在任何图片中",
+  "Save the cleaned points": "保存清理后的点",
+  "The cleaned points, as a PLY: the mesh is made of them below": "清理后的点（PLY）：下方的网格由它们生成",
+  "Download the mesh": "下载网格",
+  "Send to Scan to CAD": "发送到扫描转 CAD",
+  "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "用此网格生成的新零件打开“扫描转 CAD”，在那里生成 STEP",
+  "The points changed since the mesh was made: make it again first.": "生成网格后点已改变：请先重新生成网格。"
 }

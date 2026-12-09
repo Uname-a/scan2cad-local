@@ -1985,7 +1985,6 @@
   "Polygon": "Wielokąt",
   "Reading the scans…": "Wczytywanie skanów…",
   "Right": "Prawy",
-  "Save the cleaned scan": "Zapisz oczyszczony skan",
   "Scans": "Skany",
   "Select what lies behind too, not only what is seen (Ctrl + Shift + T)": "Zaznacz też to, co leży z tyłu, nie tylko to, co widać (Ctrl + Shift + T)",
   "Select with a lasso (U). Shift adds, Ctrl takes away.": "Zaznacz lassem (U). Shift dodaje, Ctrl odejmuje.",
@@ -2223,8 +2222,6 @@
   "{n} opening left open: fill it only where the part has no opening there.": {"one":"{n} otwór pozostawiony: wypełnij go tylko tam, gdzie część nie ma otworu.","few":"{n} otwory pozostawione: wypełnij każdy tylko tam, gdzie część nie ma otworu.","many":"{n} otworów pozostawionych: wypełnij każdy tylko tam, gdzie część nie ma otworu.","other":"{n} otworu pozostawionego: wypełnij tylko tam, gdzie część nie ma otworu."},
   "{n} triangle": {"one":"{n} trójkąt","few":"{n} trójkąty","many":"{n} trójkątów","other":"{n} trójkąta"},
   "{n} triangle after": {"one":"po nim {n} trójkąt","few":"po nim {n} trójkąty","many":"po nim {n} trójkątów","other":"po nim {n} trójkąta"},
-  "A new part for CAD, modelled from the cleaned scan": "Nowa część do CAD, zamodelowana z oczyszczonego skanu",
-  "Model this part": "Zamodeluj tę część",
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": ": przeciągnij strzałki, użyj klawiszy strzałek (Page Up i Page Down dla wysokości; Shift dziesięć razy, Alt jedna dziesiąta) lub wpisz przesunięcie.",
   "A locked scan stays where it is when aligning": "Zablokowany skan zostaje na miejscu podczas wyrównywania",
   "Align automatically": "Wyrównaj automatycznie",
@@ -2384,7 +2381,7 @@
   "The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.": "Stół, luźne kawałki, znaczniki i pojedyncze punkty zostają usunięte, a potem powstaje siatka. Kilka upuszczonych naraz jest oczyszczanych osobno.",
   "Turn a scan into a CAD part": "Zamień skan w część CAD",
   "What to do with a scan": "Co zrobić ze skanem",
-  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "Wybierz „Oczyść skan” w lewym górnym rogu, obok „Skan do CAD”. „Uporządkuj” usuwa stół, luźne kawałki, podwójne warstwy, znaczniki i pojedyncze punkty; „Utwórz siatkę” tworzy siatkę z tego, co zostało, i ją naprawia. Każdy krok to wiersz na liście: wyłącz go, zmień jego wartości albo go cofnij, a reszta zostanie odtworzona ponownie. „Inżynier” ma wszystkie narzędzia: zaznaczenia, płaszczyznę przekroju, własne kroki siatki oraz kilka skanów wyrównanych i scalonych. Gdy model AI jest skonfigurowany, „Który to część?” odróżnia część od zacisku lub stołu. Zapisz oczyszczone punkty albo siatkę lub wybierz „Zamodeluj tę część”.",
+  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. The cleanup ends in the mesh: download it, change it with its own steps, or Send to Scan to CAD, where its STEP is made.": "Wybierz „Oczyść skan” w lewym górnym rogu, obok „Skan do CAD”. „Uporządkuj” usuwa stół, luźne kawałki, podwójne warstwy, znaczniki i pojedyncze punkty; „Utwórz siatkę” tworzy siatkę z tego, co zostało, i ją naprawia. Każdy krok to wiersz na liście: wyłącz go, zmień jego wartości albo go cofnij, a reszta zostanie odtworzona ponownie. „Inżynier” ma wszystkie narzędzia: zaznaczenia, płaszczyznę przekroju oraz kilka skanów wyrównanych i scalonych. Gdy model AI jest skonfigurowany, „Który to część?” odróżnia część od zacisku lub stołu. Czyszczenie kończy się siatką: pobierz ją, zmień jej własnymi krokami lub wybierz „Wyślij do Skan do CAD”, gdzie powstaje jej STEP.",
   "Farther than, mm": "Dalej niż, mm",
   "Only the selection": "Tylko zaznaczenie",
   "Or to a count of points": "Albo do liczby punktów",
@@ -2760,5 +2757,11 @@
   "The texture’s contrast: up to 100 for more, down to −100 for flat grey": "Kontrast tekstury: do 100, by go zwiększyć, do −100 dla płaskiej szarości",
   "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan’s own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project’s colour pictures": "Gdy skan przyszedł z teksturą: jego obraz na zapisanych OBJ, PLY, GLB, GLTF i FBX, zachowany tam, gdzie trójkąt jest trójkątem skanu, nałożony od nowa tam, gdzie nie jest. Skan wzięty z projektu skanowanego w kolorze dostaje teksturę z kolorowych obrazów tego projektu",
   "textured: {kept} triangles as scanned, {baked} laid on again": "z teksturą: {kept} trójkątów jak zeskanowano, {baked} nałożonych od nowa",
-  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "z teksturą z {n} kolorowych obrazów: {seen} trójkątów pokolorowanych, {unseen} niewidocznych w żadnym"
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "z teksturą z {n} kolorowych obrazów: {seen} trójkątów pokolorowanych, {unseen} niewidocznych w żadnym",
+  "Save the cleaned points": "Zapisz oczyszczone punkty",
+  "The cleaned points, as a PLY: the mesh is made of them below": "Oczyszczone punkty jako PLY: siatka poniżej powstaje z nich",
+  "Download the mesh": "Pobierz siatkę",
+  "Send to Scan to CAD": "Wyślij do Skan do CAD",
+  "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "Otwiera „Skan do CAD” z nową częścią z tej siatki; jej STEP powstaje tam",
+  "The points changed since the mesh was made: make it again first.": "Punkty zmieniły się od utworzenia siatki: najpierw utwórz ją ponownie."
 }

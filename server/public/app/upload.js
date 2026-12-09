@@ -246,7 +246,8 @@ function savePurpose() {
     .catch(fail)
 }
 
-function setMode(m) {
+/** The app turned to Scan to CAD or Clean a scan, and kept so in Settings. */
+export function setMode(m) {
   if (m === mode) return
   mode = m
   showPurpose()

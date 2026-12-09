@@ -1289,8 +1289,11 @@ export async function startService({ pageHost = null, pageName = null, port = PO
           const focus = q.has('min') && q.has('max') ? { min: q.get('min').split(',').map(Number), max: q.get('max').split(',').map(Number) } : null
           return send(res, 200, await cleaning.pictures(id, focus))
         }
-        // Model this part: a new part for CAD from the cleaned scan, started.
-        if (part === 'model' && m === 'POST') return send(res, 200, await cleaning.modelIt(id))
+        // Send to Scan to CAD: a new part from the cleaned mesh, started for its STEP.
+        if (part === 'model' && m === 'POST') {
+          const b = await readJson(req)
+          return send(res, 200, await cleaning.modelIt(id, { purpose: String(b.purpose ?? 'cad') }))
+        }
         if (part === 'meshsteps' && !sub && m === 'POST') {
           const b = await readJson(req)
           return send(res, 200, await cleaning.addStep(id, { op: String(b.op ?? ''), params: b.params, by: b.by === 'ai' ? 'ai' : 'person', before: b.before ?? null, list: 'mesh' }))

@@ -1945,7 +1945,6 @@
   "Polygon": "Polígono",
   "Reading the scans…": "Lendo os escaneamentos…",
   "Right": "Direita",
-  "Save the cleaned scan": "Salvar o escaneamento limpo",
   "Scans": "Escaneamentos",
   "Select what lies behind too, not only what is seen (Ctrl + Shift + T)": "Selecionar também o que está atrás, não só o que se vê (Ctrl + Shift + T)",
   "Select with a lasso (U). Shift adds, Ctrl takes away.": "Selecionar com um laço (U). Shift adiciona, Ctrl remove.",
@@ -2183,8 +2182,6 @@
   "{n} opening left open: fill it only where the part has no opening there.": {"one":"{n} abertura deixada aberta: preencha só onde a peça não tem abertura.","many":"{n} aberturas deixadas abertas: preencha cada uma só onde a peça não tem abertura.","other":"{n} aberturas deixadas abertas: preencha cada uma só onde a peça não tem abertura."},
   "{n} triangle": {"one":"{n} triângulo","many":"{n} triângulos","other":"{n} triângulos"},
   "{n} triangle after": {"one":"{n} triângulo depois","many":"{n} triângulos depois","other":"{n} triângulos depois"},
-  "A new part for CAD, modelled from the cleaned scan": "Uma nova peça para CAD, modelada a partir do escaneamento limpo",
-  "Model this part": "Modelar esta peça",
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": ": arraste as setas, use as teclas de seta (Page Up e Page Down para a altura; Shift dez vezes, Alt um décimo) ou digite um deslocamento.",
   "A locked scan stays where it is when aligning": "Um escaneamento bloqueado fica onde está ao alinhar",
   "Align automatically": "Alinhar automaticamente",
@@ -2344,7 +2341,7 @@
   "The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.": "A mesa, os pedaços soltos, os pontos marcadores e os pontos soltos são tirados, e a malha é feita. Vários soltos de uma vez são limpos um a um.",
   "Turn a scan into a CAD part": "Transformar um escaneamento em uma peça CAD",
   "What to do with a scan": "O que fazer com um escaneamento",
-  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "Escolha “Limpar um escaneamento” no alto à esquerda, ao lado de “Escaneamento para CAD”. “Arrumar” tira a mesa, os pedaços soltos, as camadas duplicadas, os pontos marcadores e os pontos soltos; “Fazer a malha” faz a malha do que sobra e a repara. Cada passo é uma linha numa lista: desligue-o, mude seus valores ou desfaça-o, e o resto é refeito. “Engenheiro” tem todas as ferramentas: as seleções, o plano de corte, os passos próprios da malha e vários escaneamentos alinhados e mesclados. Com um modelo de IA configurado, “Qual é a peça?” distingue a peça de um grampo ou da mesa. Salve os pontos limpos ou a malha, ou escolha “Modelar esta peça”.",
+  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. The cleanup ends in the mesh: download it, change it with its own steps, or Send to Scan to CAD, where its STEP is made.": "Escolha “Limpar um escaneamento” no alto à esquerda, ao lado de “Escaneamento para CAD”. “Arrumar” tira a mesa, os pedaços soltos, as camadas duplicadas, os pontos marcadores e os pontos soltos; “Fazer a malha” faz a malha do que sobra e a repara. Cada passo é uma linha numa lista: desligue-o, mude seus valores ou desfaça-o, e o resto é refeito. “Engenheiro” tem todas as ferramentas: as seleções, o plano de corte e vários escaneamentos alinhados e mesclados. Com um modelo de IA configurado, “Qual é a peça?” distingue a peça de um grampo ou da mesa. A limpeza termina na malha: baixe-a, mude-a com os passos dela ou escolha “Enviar para Escaneamento para CAD”, onde o STEP é feito.",
   "Farther than, mm": "Mais longe que, mm",
   "Only the selection": "Só a seleção",
   "Or to a count of points": "Ou até um número de pontos",
@@ -2718,5 +2715,11 @@
   "The texture’s contrast: up to 100 for more, down to −100 for flat grey": "O contraste da textura: até 100 para mais, até −100 para um cinza liso",
   "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan’s own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project’s colour pictures": "Onde um escaneamento veio com textura: sua imagem no OBJ, PLY, GLB, GLTF e FBX gravados, mantida onde um triângulo é o do escaneamento, aplicada de novo onde não é. Um escaneamento tirado de um projeto escaneado em cores recebe uma feita das imagens coloridas desse projeto",
   "textured: {kept} triangles as scanned, {baked} laid on again": "com textura: {kept} triângulos como escaneados, {baked} aplicados de novo",
-  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "com textura de {n} imagens coloridas: {seen} triângulos coloridos, {unseen} não vistos em nenhuma"
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "com textura de {n} imagens coloridas: {seen} triângulos coloridos, {unseen} não vistos em nenhuma",
+  "Save the cleaned points": "Salvar os pontos limpos",
+  "The cleaned points, as a PLY: the mesh is made of them below": "Os pontos limpos, em PLY: a malha abaixo é feita deles",
+  "Download the mesh": "Baixar a malha",
+  "Send to Scan to CAD": "Enviar para Escaneamento para CAD",
+  "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "Abre “Escaneamento para CAD” com uma peça nova feita desta malha; o STEP é feito lá",
+  "The points changed since the mesh was made: make it again first.": "Os pontos mudaram desde que a malha foi feita: refaça-a primeiro."
 }

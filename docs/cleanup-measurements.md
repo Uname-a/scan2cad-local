@@ -574,7 +574,8 @@ middle or the origin), so the mesh is made from the scaled points.
   0.0005 mm, colours and intensity exact.
 - **Model this part** makes a new part for CAD from the mesh (where one
   was made from the points as they are) or the cleaned points, and starts
-  it in the queue.
+  it in the queue. Since 9 December "Send to Scan to CAD", from the mesh
+  only ([K79](#k79)).
 - **The report** (cleanreport.js), written at each run beside the cleaned
   scan: JSON, and a page printed to PDF by the engine's browser (HTML
   where it cannot print). The scans, every step and what it did, how far
@@ -2321,3 +2322,27 @@ scanned" with an OBJ asked for:
   the route's UVs the worker's, the picture the view's size, both 404
   before the mesh is made, after the texture is taken away, and for a job
   that is not a cleanup.
+
+<a id="k79"></a>
+
+## K79 · The cleanup ends in a mesh, sent to Scan to CAD
+
+**Built (9 December).** The mesh's part of the cleanup panel ends in
+"Download the mesh" and "Send to Scan to CAD"; the mesh steps show in
+Simple too; the cleaned points are saved second. The button makes a new
+part from the mesh's STL for what Scan to CAD has chosen, starts it, turns
+the app to Scan to CAD and shows it. Without a mesh, or with one the points
+changed since, it is refused (409) and the button is off.
+
+**Tried in the app** (a scratch service, its own data, no AI model): a
+made-up block 40 × 30 × 12 mm on a table with 20 specks, 30,695 points.
+Tidy it up left 8,172; Make the mesh gave 20,312 triangles, closed. The
+panel showed the download as a button and the send beside it. Sent first
+with the app on Scan to CAD, then from Clean a scan: each time the app
+turned to Scan to CAD with the new part building, for printing as chosen
+there. The first made its STEP, 3MF and STL (the built-in route, no AI
+model, so its own verdict "not done"). No errors on the page.
+
+**Tests** (`server/test/cleanmesh.test.js`): refused while the mesh is
+stale, refused with none, the STL sent when it is current, the purpose
+kept for print and turned to editing for checking.

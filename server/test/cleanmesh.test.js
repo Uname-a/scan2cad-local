@@ -302,7 +302,7 @@ test('a job: the mesh asked for in one click gets the app’s steps and goes in 
   assert.equal(v.mesh.steps.length, 0)
 })
 
-test('Model this part: a new part for CAD from the cleaned points (the mesh stale), started in the queue', async () => {
+test('Send to Scan to CAD (K79): a new part from the mesh, started in the queue; none while the mesh is stale or not made', async () => {
   const dir = path.join(tmp, 'job')
   const made = path.join(tmp, 'made')
   const jobs = {
@@ -318,12 +318,27 @@ test('Model this part: a new part for CAD from the cleaned points (the mesh stal
     start: (id) => ({ id, status: 'queued' }),
     summary: (j) => j,
   }
-  const v = await new CleanJobs(jobs).modelIt('j')
+  const clean = new CleanJobs(jobs)
+  const s = readState(dir)
+  const meshed = { triangles: 10, files: ['block_clean_mesh.stl', 'block_clean_mesh.ply'] }
+  fs.writeFileSync(path.join(dir, 'out', 'block_clean_mesh.stl'), 'solid m endsolid m')
+  // A mesh the points have changed since (a cloud step after it): refused, the cleaned points not sent in its place.
+  writeState(dir, { ...s, mesh: { ...s.mesh, stale: true, current: meshed } })
+  await assert.rejects(clean.modelIt('j'), (e) => e.status === 409 && /make it again/.test(e.message))
+  assert.equal(jobs.spec, undefined)
+  // No mesh made: refused too.
+  writeState(dir, { ...s, mesh: { ...s.mesh, stale: false, current: null } })
+  await assert.rejects(clean.modelIt('j'), (e) => e.status === 409 && /Make the mesh first/.test(e.message))
+  // Made and of the points as they are: its STL goes, for what Scan to CAD had chosen; checking is not offered.
+  writeState(dir, { ...s, mesh: { ...s.mesh, stale: false, current: meshed } })
+  const v = await clean.modelIt('j', { purpose: 'print' })
   assert.deepEqual(v, { id: 'n', status: 'queued' })
-  assert.equal(jobs.spec.purpose, 'cad')
+  assert.equal(jobs.spec.purpose, 'print')
   assert.equal(jobs.spec.tolerance, 0.1)
-  // The mesh above is stale (a cloud step since), so the cleaned points go.
-  assert.deepEqual(fs.readdirSync(path.join(made, 'input')), ['block_clean.ply'])
+  assert.equal(jobs.spec.source, 'cleanup')
+  assert.deepEqual(fs.readdirSync(path.join(made, 'input')), ['block_clean_mesh.stl'])
+  await clean.modelIt('j', { purpose: 'inspect' })
+  assert.equal(jobs.spec.purpose, 'cad')
 })
 
 test('the engine started a second time when the first start fails; not for consent or a cancel', async () => {

@@ -11,13 +11,14 @@ and the order; each item now says what was built, and its figures are in
 
 **First priority since 6 December:** this work, widened to any maker's
 scanning program. What that adds is [phase 7](#phase-7--any-scanners-captures-6-december)
-(K61 to K78); the order is in `CAPTURE.md` under "The order now".
+(K61 to K79); the order is in `CAPTURE.md` under "The order now".
 
 ## The short version
 
 - **A new purpose, "Clean the scan"**, beside print, CAD, check and sheet. Drop
   one scan or several; get back a clean cloud, a clean mesh and a report of
-  what was done. "Model this part" then carries the result into a normal run.
+  what was done. The cleanup ends in the mesh: downloaded, changed with its own
+  steps, or sent to Scan to CAD for its STEP (K79).
 - **Cloud first, mesh second.** Stray points, isolation of the part, base and
   surroundings, overlap, marker dots, smoothing and simplifying are done on the
   points; holes, mesh smoothing, mesh repair and reduction on the mesh.
@@ -125,6 +126,7 @@ what the review of 2 December found.
 | K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; 9 December: a clamp joined to the part found by its shape, taken where the scan tells it apart, else said | bench 11 of 11 (the clamp passes, said); 34cf221e and 44a8ac6f scored on the item alone, their owners having cut part of the item itself out of the hand-cleaned copy |
 | K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before. 9 December, read against each scan's true place: Merge_02's plate, turned over on the mat, was placed by its markers 21.4 mm off; now its markers are checked against the shape's fit and it is placed by shape 0.172 mm off, the other merges as they were |
 | K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; through the service, two clouds cleaned with Measuring and copied to the results folder; meshing not run (no engine in the worktree) |
+| K79 The cleanup ends in a mesh, sent to Scan to CAD for its STEP | built 9 December: the mesh to download as a button, its steps shown in Simple too, and "Send to Scan to CAD" (was "Model this part") turning the app to Scan to CAD with a new part made from the mesh, for what Scan to CAD has chosen; refused with no mesh or one the points changed since | made-up block: tidied, meshed, sent from Clean a scan; the app turned to Scan to CAD and the new part, for printing as chosen there, made its STEP, 3MF and STL |
 | K78 From the frames, in the one click | built 6 December: a one-click take from a project that kept its frames is checked (every step taken), its marker layout checked, fused again at the preset's distance, kept near the program's own scan, then cleaned | on a real project 42 s before the cleanup; the preset's distance kept from a cleanup fused so, or set in "Keep as a preset" |
 
 **Open problems,** in one place:
@@ -1376,6 +1378,20 @@ is built yet.
   and mended (Y71), fused at the point distance the preset names (Y19), the
   marker layout checked (Y66), then the cleanup. Each exists; this joins
   them.
+- **K79 · The cleanup ends in a mesh, sent to Scan to CAD for its STEP ·
+  Both · S · P1.** Built 9 December
+  ([measured](docs/cleanup-measurements.md#k79)), asked for by the user:
+  "it should cleanup to a mesh object and allow download or changes as a
+  mesh. The path to mesh to step should be a button that then moves the
+  cleaned up scan to the stl to cad tab and do the step work there." The
+  mesh's part of the panel ends in "Download the mesh" (its STL) and "Send
+  to Scan to CAD"; the mesh steps show in Simple as well as Engineer; the
+  cleaned points are saved second. "Send to Scan to CAD" (was "Model this
+  part") makes a new part from the mesh, for what Scan to CAD has chosen
+  (editing, printing or sheet; checking needs its CAD part, so editing then),
+  starts it, turns the app to Scan to CAD and shows it. It no longer sends
+  the cleaned points where no mesh is made: with none, or one the points
+  have changed since, it is refused and the button is off.
 
 ## Parity with Revo Scan 6.4.5
 

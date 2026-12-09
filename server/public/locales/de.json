@@ -1905,7 +1905,6 @@
   "Polygon": "Polygon",
   "Reading the scans…": "Die Scans werden gelesen …",
   "Right": "Rechts",
-  "Save the cleaned scan": "Den bereinigten Scan speichern",
   "Scans": "Scans",
   "Select what lies behind too, not only what is seen (Ctrl + Shift + T)": "Auch auswählen, was dahinter liegt, nicht nur das Sichtbare (Strg + Umschalt + T)",
   "Select with a lasso (U). Shift adds, Ctrl takes away.": "Mit einem Lasso auswählen (U). Umschalt fügt hinzu, Strg nimmt weg.",
@@ -2143,8 +2142,6 @@
   "{n} opening left open: fill it only where the part has no opening there.": {"one":"{n} Öffnung offen gelassen: nur füllen, wo das Teil dort keine Öffnung hat.","other":"{n} Öffnungen offen gelassen: jede nur füllen, wo das Teil dort keine Öffnung hat."},
   "{n} triangle": {"one":"{n} Dreieck","other":"{n} Dreiecke"},
   "{n} triangle after": {"one":"danach {n} Dreieck","other":"danach {n} Dreiecke"},
-  "A new part for CAD, modelled from the cleaned scan": "Ein neues Teil für CAD, aus dem bereinigten Scan modelliert",
-  "Model this part": "Dieses Teil modellieren",
   ": drag the arrows, or use the arrow keys (Page Up and Page Down for height; Shift ten times, Alt a tenth), or type a move.": ": an den Pfeilen ziehen, die Pfeiltasten nutzen (Bild auf und Bild ab für die Höhe; Umschalt zehnfach, Alt ein Zehntel) oder eine Bewegung eingeben.",
   "A locked scan stays where it is when aligning": "Ein gesperrter Scan bleibt beim Ausrichten, wo er ist",
   "Align automatically": "Automatisch ausrichten",
@@ -2304,7 +2301,7 @@
   "The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.": "Tisch, lose Teile, Markerpunkte und Streupunkte werden entfernt, dann wird vernetzt. Mehrere auf einmal abgelegte Scans werden jeder für sich bereinigt.",
   "Turn a scan into a CAD part": "Einen Scan in ein CAD-Teil verwandeln",
   "What to do with a scan": "Was mit einem Scan geschehen soll",
-  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, the mesh’s own steps, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. Save the cleaned points or the mesh, or Model this part.": "Wählen Sie oben links „Scan bereinigen“, neben „Scan zu CAD“. „Aufräumen“ nimmt den Tisch, lose Teile, doppelte Schichten, Markerpunkte und Streupunkte weg; „Netz erzeugen“ vernetzt den Rest und repariert ihn. Jeder Schritt ist eine Zeile in einer Liste: Schalten Sie ihn aus, ändern Sie seine Werte oder machen Sie ihn rückgängig, und der Rest wird neu abgespielt. „Ingenieur“ hat alle Werkzeuge: die Auswahlen, die Schnittebene, die eigenen Schritte des Netzes und mehrere Scans, ausgerichtet und zusammengeführt. Ist ein KI-Modell eingerichtet, unterscheidet „Welches ist das Teil?“ das Teil von einer Klemme oder dem Tisch. Speichern Sie die bereinigten Punkte oder das Netz, oder wählen Sie „Dieses Teil modellieren“.",
+  "Choose “Clean a scan” at the top left, beside “Scan to CAD”. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step is a line in a list: switch it off, change its numbers, or undo it, and the rest is played again. Engineer has every tool: the selections, the cutting plane, and several scans aligned and merged. With an AI model set up, “Which is the part?” tells the part from a clamp or the table. The cleanup ends in the mesh: download it, change it with its own steps, or Send to Scan to CAD, where its STEP is made.": "Wählen Sie oben links „Scan bereinigen“, neben „Scan zu CAD“. „Aufräumen“ nimmt den Tisch, lose Teile, doppelte Schichten, Markerpunkte und Streupunkte weg; „Netz erzeugen“ vernetzt den Rest und repariert ihn. Jeder Schritt ist eine Zeile in einer Liste: Schalten Sie ihn aus, ändern Sie seine Werte oder machen Sie ihn rückgängig, und der Rest wird neu abgespielt. „Ingenieur“ hat alle Werkzeuge: die Auswahlen, die Schnittebene und mehrere Scans, ausgerichtet und zusammengeführt. Ist ein KI-Modell eingerichtet, unterscheidet „Welches ist das Teil?“ das Teil von einer Klemme oder dem Tisch. Die Bereinigung endet im Netz: Laden Sie es herunter, ändern Sie es mit seinen eigenen Schritten, oder wählen Sie „An Scan zu CAD senden“, wo sein STEP erstellt wird.",
   "Farther than, mm": "Weiter entfernt als, mm",
   "Only the selection": "Nur die Auswahl",
   "Or to a count of points": "Oder auf eine Anzahl Punkte",
@@ -2676,5 +2673,11 @@
   "The texture’s contrast: up to 100 for more, down to −100 for flat grey": "Der Kontrast der Textur: bis 100 für mehr, bis −100 für flaches Grau",
   "Where a scan came textured: its picture on the OBJ, PLY, GLB, GLTF and FBX written, kept where a triangle is the scan’s own, laid on again where it is not. A scan taken from a project scanned in colour gets one made from that project’s colour pictures": "Wo ein Scan texturiert kam: sein Bild auf dem geschriebenen OBJ, PLY, GLB, GLTF und FBX, behalten, wo ein Dreieck das des Scans ist, sonst neu aufgelegt. Ein Scan aus einem in Farbe gescannten Projekt bekommt eine aus den Farbbildern dieses Projekts",
   "textured: {kept} triangles as scanned, {baked} laid on again": "texturiert: {kept} Dreiecke wie gescannt, {baked} neu aufgelegt",
-  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "texturiert aus {n} Farbbildern: {seen} Dreiecke gefärbt, {unseen} in keinem gesehen"
+  "textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none": "texturiert aus {n} Farbbildern: {seen} Dreiecke gefärbt, {unseen} in keinem gesehen",
+  "Save the cleaned points": "Die bereinigten Punkte speichern",
+  "The cleaned points, as a PLY: the mesh is made of them below": "Die bereinigten Punkte als PLY: Das Netz unten wird aus ihnen erzeugt",
+  "Download the mesh": "Netz herunterladen",
+  "Send to Scan to CAD": "An Scan zu CAD senden",
+  "Opens Scan to CAD with a new part made from this mesh, its STEP made there": "Öffnet „Scan zu CAD“ mit einem neuen Teil aus diesem Netz; sein STEP wird dort erstellt",
+  "The points changed since the mesh was made: make it again first.": "Die Punkte haben sich geändert, seit das Netz erzeugt wurde: Erzeugen Sie es zuerst neu."
 }

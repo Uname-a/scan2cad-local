@@ -1028,6 +1028,11 @@ the clamp within half a millimetre of the part, which the score counts kept.
   item's or less (0.012 against 0.010 mm; 0.005 against 0.009). They want
   scoring as the 36 others are, the item alone, or a copy cleaned again;
   that is the bench's to change, not the one click's.
+- **Scored on the item alone since** (9 December, the user's choice;
+  `ITEM_ONLY` in `bench/auto.mjs`, marked "item only"): what lies off
+  their meshes is partly the item, so only what is kept of the item is
+  scored, as on the whole projects. 34cf221e keeps 99.78 %, 44a8ac6f
+  99.87 %: **the bench passes 11 of 11**, every other row as above.
 - It costs 0.1–0.4 s a scan with a base, nothing without, in the check
   and again in the check of itself.
 

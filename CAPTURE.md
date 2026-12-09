@@ -2691,9 +2691,9 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
    over 95 % of it, and every scan it got wrong is one it said it was
    unsure of. The figures are proposals; say if they should be harder.
    *9 December (K75):* a clamp joined to the part found by its shape,
-   taken where the scan tells it apart, else said; the bench 9 of 11. The
-   two that fail, 34cf221e and 44a8ac6f, fail on what their owners cut out
-   of the item itself, which no rule can know, and are not said.
+   taken where the scan tells it apart, else said. 34cf221e and 44a8ac6f,
+   whose owners cut part of the item itself out of the hand-cleaned copy,
+   are scored on the item alone: the bench passes 11 of 11.
 4. **Aligning that holds** (K70, K69). The open problems of K57, K58 and
    K51, and markers picked by hand. *Done when:* the thin sheet, the cup and
    the 300 mm box are each placed right or refused, never placed wrongly.

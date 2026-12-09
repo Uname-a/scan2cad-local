@@ -1212,6 +1212,126 @@ the part moved on the mat) and do not come to the close fit.
   now uses the 1 mm plate (seed 3): the 2.5 mm plate's seed 2, doubted
   before, is placed right.
 
+**Placed right, or offered near the truth (9 December).** The open
+problems: a thin part's offered fit often far off (K57), the cup offered more
+often than placed (K58).
+
+**The truth.** Revo's merge holds each source's points, so each scan's true
+place is the fit that lays most of it on the merge: the first scan where it
+stands; the others fitted by shape and from where their markers put them,
+the better kept (`bench/revo.mjs`, cached in
+`testdata/bench-results/revo-truth.json`). The bench used to judge a scan
+by how far a close fit onto the merge moved it. That fit slides where the
+shape lets it, so it read a wrong fit as near. Merge_01's markers are not
+the truth either: they put its second scan 59.1 mm (128.6 at worst) from
+where Revo's merge has it, because the part was turned over on the mat. On
+the merge, scan 0 lies 100 % within 0.18 mm and scan 1 75 %, at 0.044 mm.
+
+**Why Merge_01's offered fit was far off.** It was the sheet turned over,
+64 to 67 mm from the truth and turned 180°. Its two faces were laid as one,
+1.42 mm along the normal. The pair's rough fits were scored, and its fits
+judged, on points matched with any face, and on one scan passing inside the
+other only one way round. The turned-over fit then scored as well as the
+right one.
+
+**What was done:**
+
+1. The pair's rough fits, its quick ranking and its judge count only points
+   matched with one facing their way. A scan passing inside the other is
+   judged both ways round. Merge_01's pair fit now lands 0.09 mm from the
+   truth.
+2. **The far side of a sheet.** Merge_01 was then placed 0.394 mm (0.65 at
+   worst) from the truth on every seed: 0.397 mm along the normal, 0.006
+   across, turned 0.37°. Each scan sees one face; they share only the rims,
+   which hold the two faces' distance apart loosely. The overlap along the
+   normal peaks broadly near −0.3 mm. A scan placed by shape is checked after the
+   last fit. Where half its points or more have another scan's opposite face
+   behind them, 6 spacings or less away and in line with the normal, it is
+   not placed. Its fit is offered, said as the far side of a sheet (why
+   `sheet`), with the scans placed through it. The share behind:
+
+   | Case | Behind | Placed before this check |
+   |---|---|---|
+   | Merge_01, 2.1 mm sheet | 0.80 | 0.39 mm off |
+   | Made-up sheet, each scan seeing part of its walls | 0.61–0.63 | 0.42, 0.59, 0.78 mm off |
+   | Made-up sheet, whole walls | 0.58 | 0.023 mm off |
+   | The 2.5 mm L, turned over (bench) | 0.53 | 0.02–0.05 mm off |
+   | Merge_02, plate | 0.14 | 0.17 mm off |
+
+   No gate tried, other than this share, told the right placements from the
+   wrong ones: how firmly the shared points hold the scan along the normal,
+   how far it slides from nearby starts, or how much of it is on the others.
+   The share itself sits 0.03 apart between right (0.58) and wrong (0.61),
+   so it is set at 0.5, below both. The 2.5 mm L, placed right before, is
+   now offered, its fit 0.02–0.05 mm from the truth.
+3. **The cup.** It is nearly round, and fits nearly as well turned a lug
+   along. Rough fits seldom offer that pose, so it was placed turned 30°
+   (seed 1001). Each pair's best fit is now also tried turned about each
+   axis of the scan's spread, every 20°. A turned fit clearly better (by
+   0.05 of the score) is taken. One landing elsewhere nearly as good (its
+   score within a tenth of the best's overlap, as little inside, its rms
+   under 1.5 times) makes the fit ambiguous.
+
+**Why the cup is refused, not placed.** Fitted onto Revo's merge, scan 1
+lies 73 % on it at its true place (60 % and 57 % at the next turns): it is
+clear there. Scan 2 is not: 59 % at its true place, 62 % turned 30°. The
+scans themselves:
+
+- Scans 0 and 2 share 11.1 % at every turn: the turntable, under the cup.
+- Scans 1 and 2 share about 60 % at every candidate. The truth scores
+  0.246, against 0.27 for the wrong turns, and the rough fits never find it.
+- Their stray points and the turntable widen the spacing the fit works on
+  to 2.32 mm (scan 0 is 197 × 191 × 62 mm).
+
+By shape, the cup's raw scans do not tell its turn, so it is refused. A
+test cup with a ring of 12 lugs, seen from two sides, is placed right or
+refused at every seed.
+
+**The bench of hard cases** (`bench/alignhard.mjs`, three poses, eight
+seeds; o: offered, the fit's distance from the truth):
+
+| Scene | Before | After |
+|---|---|---|
+| The L, plate 1 mm, top and underside | 19 right (0.06–0.11 mm), 5 refused (o 134.83 ×3, 33.68, 0.09) | 24 right (0.058–0.107 mm) |
+| The L, plate 2.5 mm, turned over (K57) | 24 right (0.02–0.05 mm) | 24 refused, sheet (o 0.02–0.05) |
+| The box, eight scales, two poses | 14 right, 2 refused (o 167.22, 238.89) | 14 right, 2 refused (o 0.02, 0.03) |
+
+**Revo's merges** (`bench/revo.mjs align`, seeds 1, 1001, 2001, 3001; each
+scan's distance from its true place; o: offered; little: too little in
+common, nothing offered):
+
+| Merge | Before | After |
+|---|---|---|
+| Merge_05 | 0.029 each | the same |
+| Merge_02, plate | 0.172; 0.172; 0.172; o 22.1 (turned 90°) | the same |
+| Merge_04, cap | o 0.104 each | the same |
+| Merge_03, cup, scan 1 | little; o 21.0; little; little | little each |
+| Merge_03, cup, scan 2 | o 20.5; **placed 20.5 (turned 30°)**; o 76.5; o 0.156 | o 76.5; o 20.5; o 76.5; o 0.156 |
+| Merge_01, 2.1 mm sheet | o 66.1; o 64.4; o 66.8; o 64.4 (turned 180°) | o 0.394 each (sheet) |
+
+Nothing that was placed right went wrong. The cup's scan placed wrongly is
+now refused. Merge_01's offered fit went from 64 mm off to 0.39. The cup's
+offered fit is still far off at three seeds of four: refusing it is right,
+but its offer is not near the truth. Times: 9 to 20 s a merge, against 4 to
+11 before (the turns tried); the bench's scenes 5 to 10 s each (4 to 10).
+
+**The one click** (`bench/revo.mjs oneclick`): the same before and after.
+Merge_05 placed 0.029 mm from the truth; Merge_04, Merge_01 and two of the
+cup's scans left out. Merge_02's second scan is placed by its markers and
+fitted closely, 0.089 mm from Revo's merge with 83 % on it. It lies 21.4 mm
+from the truth, turned 180°: the D-shaped plate was turned on the mat, and
+fits the merge nearly as well turned over. This was there before K70 (K76's
+marker route, not by shape) and is not mended here.
+
+- Tests (`test/align.test.js`):
+  - "a sheet seen from each side, each scan seeing part of its walls, is
+    offered, not placed": a sheet with holes and a round end. Why `sheet`,
+    offered within 1 mm.
+  - "a cup with a ring of lugs ... never placed a lug along".
+  - The test of a refused fit offered uses the 2.5 mm L again (offered as
+    a sheet); the 1 mm plate's seed 3 is placed right now.
+  - The K57 thin L may be refused as a sheet.
+
 <a id="k78"></a>
 
 ## K78 · The one click from the frames

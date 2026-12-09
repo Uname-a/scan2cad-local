@@ -2342,6 +2342,7 @@
   "{n} marker block round the part": {"other":"部品の周りのマーカーブロック {n} 個"},
   "keep this fit": "この位置合わせを使う",
   "not placed for certain: its best fit, shown, is one of two nearly as good (a part that looks the same turned). Look it over: tick it to keep it, or use three points.": "確定できません: 表示中の最良の位置合わせは、ほぼ同じくらい良い2つのうちの1つです(回すと同じに見える部品)。確認して、使う場合はチェックを入れるか、3点で合わせてください。",
+  "not placed for certain: it is the far side of a sheet, sharing only its edges with the others, which do not fix how far apart the two sides lie; its best fit, shown, may lie a little off across the sheet. Look it over: tick it to keep it, or use three points.": "確定できません: 薄板の裏面で、他のスキャンとは縁しか共有していません。縁では両面の間隔が決まらないため、表示中の最良の位置合わせは板の厚さ方向に少しずれている可能性があります。確認して、使う場合はチェックを入れるか、3点で合わせてください。",
   "not placed for certain: its best fit, shown, passes through the others in places ({pct} % of it). Two scans seeing an edge differently do that; so does a wrong fit. Look it over: tick it to keep it, or use three points.": "確定できません: 表示中の最良の位置合わせは、ところどころ他のスキャンを突き抜けています(このスキャンの {pct} %)。2つのスキャンでエッジの見え方が違う場合にも、位置合わせが誤っている場合にも起こります。確認して、使う場合はチェックを入れるか、3点で合わせてください。",
   "(from its marker file)": "(マーカーファイルから)",
   "Fitted on the marker frame {name} ({n} markers) as well as on each other. Markers place the mat: a part moved on it between scans is placed wrong.": "マーカーフレーム {name}({n} 個のマーカー)とスキャン同士の両方に合わせました。マーカーが位置を決めるのはマットです: スキャンの間にマット上で動いた部品は、誤った位置になります。",

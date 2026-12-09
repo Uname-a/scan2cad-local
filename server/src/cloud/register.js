@@ -25,6 +25,8 @@ const AMBIGUOUS = 0.9
 export const MAX_INSIDE = 0.02
 /** The best fit turned half round is taken in its place only where it scores this much more (fitTwo). */
 const TURN_BETTER = 0.05
+/** The step a fit is turned by about each of the scan's axes to find another nearly as good (fitTwo), degrees. */
+const SPIN_STEP = 20
 
 // ---------------------------------------------------------------- poses
 
@@ -955,7 +957,7 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
     .map((r) => {
       // On a tenth of its points: enough to rank them.
       const step = Math.max(1, Math.floor(S.n / 1000))
-      const m = measure(S.P, S.n, r.T, D.P, null, dgrid, 2 * v, step)
+      const m = measure(S.P, S.n, r.T, D.P, D.N, dgrid, 2 * v, step, S.N)
       return { ...r, ...m, score: scoreOf(m.overlap, intrusion(src, r.T, dst, 2 * v, 4 * v, step)) }
     })
     .sort((x, y) => y.score - x.score)
@@ -976,9 +978,35 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
     return [SP, sub.length, SN]
   }
   const judge = (T) => {
-    const m = measure(S.P, S.n, T, D.P, D.N, dgrid, 1.5 * v)
-    const inside = intrusion(src, T, dst, 1.5 * v, 6 * v)
+    const m = measure(S.P, S.n, T, D.P, D.N, dgrid, 1.5 * v, 1, S.N)
+    const inside = Math.max(intrusion(src, T, dst, 1.5 * v, 6 * v), intrusion(dst, invert(T), src, 1.5 * v, 6 * v))
     return { T, ...m, inside, score: scoreOf(m.overlap, inside) }
+  }
+  /** Ranked on a thousand points, as the starts below: a fit's worth judged both ways. */
+  const quickly = (T1) => {
+    const step = Math.max(1, Math.floor(S.n / 1000))
+    const m = measure(S.P, S.n, T1, D.P, D.N, dgrid, 1.5 * v, step, S.N)
+    const back = Math.max(1, Math.floor(D.n / 1000))
+    return { T: T1, score: scoreOf(m.overlap, Math.max(intrusion(src, T1, dst, 1.5 * v, 6 * v, step), intrusion(dst, invert(T1), src, 1.5 * v, 6 * v, back))) }
+  }
+  /** The fit T turned by SPIN_STEP at a time about each of the scan's own axes, through its middle: the best two told apart, made fine. */
+  const spins = (T) => {
+    const ms = middleOf(S.P, S.n)
+    const quick = []
+    for (const u of axesOf(S.P, S.n, ms)) {
+      for (let deg = SPIN_STEP; deg < 360; deg += SPIN_STEP) {
+        const T0 = compose(T, turnAbout(u, ms, deg))
+        quick.push(quickly(icp(few, nf, T0, D.P, D.N, dgrid, [3 * v, 1.5 * v, v], { iters: 8, NP: fewN }).T))
+      }
+    }
+    quick.sort((x, y) => y.score - x.score)
+    const out = []
+    for (const q of quick) {
+      if (out.length >= 2) break
+      if (apart(q.T, T, S.P, S.n) < 5 * v || out.some((o) => apart(o.T, q.T, S.P, S.n) < 2 * v)) continue
+      out.push(q)
+    }
+    return out.map((q) => judge(icp(more, nm, q.T, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10, NP: moreN }).T))
   }
   // A short fine fit on each, on a thousand points; then a full one on the best three told apart.
   const [few, nf, fewN] = sample(1000)
@@ -1002,7 +1030,6 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
   if (fined.length && fined[0].inside > MAX_INSIDE) {
     const ms = middleOf(S.P, S.n)
     const md = middleOf(D.P, D.n)
-    const step = Math.max(1, Math.floor(S.n / 1000))
     const quick = []
     for (const M of halfTurns(S.P, S.n, ms)) {
       const T = compose(fined[0].T, M)
@@ -1010,9 +1037,7 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
       const laid = T.slice()
       for (let a = 0; a < 3; a++) laid[12 + a] += md[a] - at[a]
       for (const [T0, gates] of [[T, [3 * v, 1.5 * v, v]], [laid, [10 * v, 5 * v, 3 * v, 1.5 * v, v]]]) {
-        const T1 = icp(few, nf, T0, D.P, D.N, dgrid, gates, { iters: 8, NP: fewN }).T
-        const m = measure(S.P, S.n, T1, D.P, D.N, dgrid, 1.5 * v, step)
-        quick.push({ T: T1, score: scoreOf(m.overlap, intrusion(src, T1, dst, 1.5 * v, 6 * v, step)) })
+        quick.push(quickly(icp(few, nf, T0, D.P, D.N, dgrid, gates, { iters: 8, NP: fewN }).T))
       }
     }
     quick.sort((x, y) => y.score - x.score)
@@ -1023,18 +1048,23 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
     }
     for (let k = 0; k < turned.length; k++) turned[k] = judge(icp(more, nm, turned[k].start, D.P, D.N, dgrid, [1.5 * v, v], { iters: 10, NP: moreN }).T)
   }
-  const better = turned.filter((t) => t.score > fined[0].score + TURN_BETTER)
+  // The best turned a little about each of its own axes and fitted from there (K70): a part nearly round, a cup with
+  // a ring of lugs, fits nearly as well turned a lug along, and the matched points seldom offer that pose. Revo's cup
+  // was placed turned 30° so, and doubted on no seed. A turn that lands elsewhere nearly as good makes the fit
+  // ambiguous; one clearly better is taken.
+  const spun = fined.length ? spins(fined[0].T) : []
+  const better = [...turned, ...spun].filter((t) => t.score > fined[0].score + TURN_BETTER)
   const fine = [...fined, ...better].sort((x, y) => y.score - x.score || x.rms - y.rms)
   const best = fine[0]
   // Another fit, elsewhere, nearly as good: a part that looks the same turned (a symmetric one).
-  const other = fine.slice(1).find((f) => !better.includes(f) && apart(f.T, best.T, S.P, S.n) > 5 * v)
+  const other = [...fine.slice(1), ...spun.filter((t) => !better.includes(t))].sort((x, y) => y.score - x.score).find((f) => !better.includes(f) && apart(f.T, best.T, S.P, S.n) > 5 * v)
   const second = other ? other.score : 0
   return {
     T: best.T,
     overlap: best.overlap,
     rms: best.rms,
     inside: best.inside,
-    ambiguous: Boolean(other && other.score >= AMBIGUOUS * best.score && other.inside <= MAX_INSIDE && other.rms <= 1.5 * best.rms),
+    ambiguous: Boolean(other && best.score - other.score <= (1 - AMBIGUOUS) * best.overlap && other.inside <= MAX_INSIDE && other.rms <= 1.5 * best.rms),
     second,
   }
 }
@@ -1046,8 +1076,8 @@ function middleOf(P, n) {
   return c
 }
 
-/** Half turns of points about each of their three axes (their spread's), through their middle c: three poses. */
-function halfTurns(P, n, c = middleOf(P, n)) {
+/** The three axes of points' spread, through their middle c. */
+function axesOf(P, n, c = middleOf(P, n)) {
   const cov = [0, 0, 0, 0, 0, 0]
   for (let i = 0; i < n; i++) {
     const x = P[3 * i] - c[0]
@@ -1060,12 +1090,18 @@ function halfTurns(P, n, c = middleOf(P, n)) {
     cov[4] += y * z
     cov[5] += z * z
   }
-  return eigen3(cov.map((x) => x / n)).vectors.map((u) => {
-    // 2uuᵀ − I, and the middle kept where it is.
-    const R = [0, 1, 2].flatMap((col) => [0, 1, 2].map((row) => 2 * u[row] * u[col] - (row === col ? 1 : 0)))
-    const t = [0, 1, 2].map((row) => c[row] - (R[row] * c[0] + R[3 + row] * c[1] + R[6 + row] * c[2]))
-    return [R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, t[0], t[1], t[2], 1]
-  })
+  return eigen3(cov.map((x) => x / n)).vectors
+}
+
+/** A turn by deg degrees about the axis u through the point c, as a pose. */
+function turnAbout(u, c, deg) {
+  const R = rodrigues(u.map((x) => (x * deg * Math.PI) / 180))
+  return poseFrom(R, [0, 1, 2].map((r) => c[r] - (R[3 * r] * c[0] + R[3 * r + 1] * c[1] + R[3 * r + 2] * c[2])))
+}
+
+/** Half turns of points about each of their three axes (their spread's), through their middle c: three poses. */
+function halfTurns(P, n, c = middleOf(P, n)) {
+  return axesOf(P, n, c).map((u) => turnAbout(u, c, 180))
 }
 
 /** A fit's worth: the share of a scan it lays on the other, less twenty times the share it passes inside it. */
@@ -1174,6 +1210,46 @@ function within(a, T, b) {
   return inside >= 0.8 * seen
 }
 
+/**
+ * A placed scan is the far side of a sheet where this share of it or more lies behind the others, facing away
+ * (farFaceOf): Revo's Merge_01, a 2.1 mm sheet seen from each side, 80 %; made-up sheets 2 mm thick, each side seen
+ * with part of its walls, 61 to 63 % (placed 0.4 to 0.6 mm off), seen with its walls whole 58 %, and the 2.5 mm L
+ * turned over 53 % (both placed right: walls seen whole by both scans, as a scanner does not see them); Merge_02's
+ * plate 14 %.
+ */
+const FAR_SIDE = 0.5
+
+/**
+ * How much of a placed scan's dense points (T, in the others' frame) lies on the others (a point facing its way
+ * within the gate) and how much behind their surface, facing away, within six of the fit's spacings v: the far face
+ * of a sheet, a plate's top over its bottom (K70). Returns { on, behind }, shares of the scan.
+ */
+function farFaceOf(scan, T, others, v) {
+  const d = scan.dense
+  const reach = 6 * v
+  const gate = Math.max(3 * d.spacing, 0.3 * v)
+  const u = joined(others, reach)
+  const out = [0]
+  let behind = 0
+  let on = 0
+  for (let i = 0; i < d.n; i++) {
+    const [x, y, z] = applyTo(T, d.P[3 * i], d.P[3 * i + 1], d.P[3 * i + 2])
+    const a = d.N[3 * i]
+    const b = d.N[3 * i + 1]
+    const e = d.N[3 * i + 2]
+    const n = [T[0] * a + T[4] * b + T[8] * e, T[1] * a + T[5] * b + T[9] * e, T[2] * a + T[6] * b + T[10] * e]
+    if (nearestFacing(u.grid, x, y, z, gate, out, u.N, ...n) >= 0) {
+      on++
+      continue
+    }
+    const j = nearestFacing(u.grid, x, y, z, reach, out, u.N, -n[0], -n[1], -n[2])
+    if (j < 0) continue
+    const off = (x - u.P[3 * j]) * u.N[3 * j] + (y - u.P[3 * j + 1]) * u.N[3 * j + 1] + (z - u.P[3 * j + 2]) * u.N[3 * j + 2]
+    if (off < -gate && off * off > 0.5 * out[0]) behind++
+  }
+  return { on: on / d.n, behind: behind / d.n }
+}
+
 /** A pair's fit good enough to place a scan by: not doubtful, enough in common, passing through the other no more. */
 const passes = (e) => !e.ambiguous && e.overlap >= MIN_OVERLAP && e.inside <= MAX_INSIDE
 
@@ -1254,17 +1330,38 @@ export function fitAll(scans, { fixed = [], log = () => {}, seed = 1 } = {}) {
       }
     }
   }
-  // How each sits on the others, on its dense points.
-  for (let i = 0; i < n; i++) {
+  // The far side of a sheet (K70): a placed scan half or more of which lies behind the others, facing away, is the
+  // other side of a sheet, and shares with it only its edges' walls, which face across the sheet and are seen at a
+  // glancing angle: only the parts of them both scans see, and their slight tilt, hold it along the sheet's normal.
+  // Revo's Merge_01, a 2.1 mm sheet seen from each side, was laid 0.4 mm off Revo's merge along it on every seed, the
+  // same from every start. It is offered, not placed; so are those placed on it.
+  for (const i of moving) {
     if (!out[i].placed) continue
+    const others = out.map((o, k) => ({ scan: scans[k], T: o.T, k })).filter((x) => x.k !== i && out[x.k].placed)
+    if (!others.length) continue
+    const f = farFaceOf(scans[i], out[i].T, others, v)
+    if (f.behind < FAR_SIDE) continue
+    log(`Scan ${i + 1}: ${Math.round(100 * f.behind)} % of it lies behind the others, facing away, and ${Math.round(100 * f.on)} % on them: the far side of a sheet, which its edges alone hold to it: offered, not placed`)
+    for (let k = 0; k < n; k++) {
+      let at = k
+      while (at !== null && at !== i) at = out[at].from
+      if (at !== i || !out[k].placed) continue
+      out[k] = { ...out[k], placed: false, why: 'sheet', doubt: { T: out[k].T, from: out[k].from, overlap: 0, rms: null, inside: 0 }, T: [...IDENTITY] }
+    }
+  }
+  // How each sits on the others, on its dense points; an offered fit of the far side of a sheet likewise.
+  for (let i = 0; i < n; i++) {
+    if (!out[i].placed && out[i].why !== 'sheet') continue
     const others = out.map((o, k) => ({ scan: scans[k], T: o.T, k })).filter((x) => x.k !== i && out[x.k].placed)
     if (!others.length) continue
     const gate = Math.max(3 * scans[i].dense.spacing, 0.3 * v)
     const u = joined(others, gate)
     const d = scans[i].dense
-    const m = measure(d.P, d.n, out[i].T, u.P, u.N, u.grid, gate)
-    out[i].overlap = m.overlap
-    out[i].rms = Number.isFinite(m.rms) ? m.rms : null
+    const slid = !out[i].placed
+    const m = measure(d.P, d.n, slid ? out[i].doubt.T : out[i].T, u.P, u.N, u.grid, gate, 1, d.N)
+    const at = slid ? out[i].doubt : out[i]
+    at.overlap = m.overlap
+    at.rms = Number.isFinite(m.rms) ? m.rms : null
   }
   // A scan refused for a doubt, not for too little in common: its best fit on a placed one, made fine on all of them,
   // offered to be looked at. On real scans the doubt is often the scanners' own (one sees a rim rounded, the other a
@@ -1290,7 +1387,7 @@ export function fitAll(scans, { fixed = [], log = () => {}, seed = 1 } = {}) {
     T = icp(d.P, d.n, T, ud.P, ud.N, ud.grid, [gate, gate / 2], { iters: 10, NP: d.N }).T
     const mg = Math.max(3 * scans[i].dense.spacing, 0.3 * v)
     const um = joined(others, mg)
-    const m = measure(d.P, d.n, T, um.P, um.N, um.grid, mg)
+    const m = measure(d.P, d.n, T, um.P, um.N, um.grid, mg, 1, d.N)
     out[i].doubt = { T, from: on, overlap: m.overlap, rms: Number.isFinite(m.rms) ? m.rms : null, inside: e.inside }
   }
   return out

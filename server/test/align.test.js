@@ -93,7 +93,7 @@ test('by shape: a thin L turned over, its wall laid on the other and its plate p
   const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
   const miss = Math.max(...corners.map((p) => Math.hypot(...applyTo(compose(out[1].T, truth), ...p).map((x, a) => x - p[a]))))
   if (out[1].placed) assert.ok(miss < 0.05, `placed wrong, by ${miss.toFixed(1)} mm`)
-  else assert.ok(['conflict', 'ambiguous'].includes(out[1].why), out[1].why)
+  else assert.ok(['conflict', 'ambiguous', 'sheet'].includes(out[1].why), out[1].why)
 })
 
 test('by shape: a plate 1 mm thick seen from both sides, its two faces not laid as one (CLEANUP.md K70)', () => {
@@ -113,17 +113,18 @@ test('by shape: a plate 1 mm thick seen from both sides, its two faces not laid 
 })
 
 test('by shape: a fit refused for a doubt is still offered, made fine, for the person to judge; never placed', () => {
-  // A plate 1 mm thick turned over (seed 3): another fit nearly as good (its plate pointing the other way), so it is
-  // not placed, but the fit is there to be looked at. Too little in common offers nothing. (The 2.5 mm plate's seed 2
-  // was doubted so before K70; its faces now told apart, it is placed right.)
-  const thin = union(box([0, 0, 0], [70, 30, 1]), box([0, 0, 0], [6, 30, 15]))
+  // A plate 2.5 mm thick turned over: its top lies over its bottom, the far side of a sheet, which its edges alone
+  // hold to it (K70), so it is not placed, but the fit is there to be looked at. Too little in common offers nothing.
+  // (The 1 mm plate's seed 3 was doubted so before K70, another fit nearly as good; judged both ways, it is placed
+  // right.)
+  const thin = union(box([0, 0, 0], [70, 30, 2.5]), box([0, 0, 0], [6, 30, 15]))
   const truth = poseOf([166, 22, 60], [10, -12, 40])
-  const { pieces } = rawPieces(thin, { spacing: 0.6, seed: 3, pose: truth })
+  const { pieces } = rawPieces(thin, { spacing: 0.6, seed: 2, pose: truth })
   const sh = pieces.map(shuffledOf)
   const v = voxelFor(sh[0].positions, sh[0].count, 6000)
   const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
   assert.equal(out[1].placed, false)
-  assert.ok(['conflict', 'ambiguous'].includes(out[1].why), out[1].why)
+  assert.ok(['conflict', 'ambiguous', 'sheet'].includes(out[1].why), out[1].why)
   assert.ok(out[1].doubt && isRigid(out[1].doubt.T), 'no fit offered')
   assert.equal(out[1].doubt.from, 0)
   assert.ok(out[1].doubt.overlap > 0.1 && out[1].doubt.rms < 0.5, JSON.stringify({ ...out[1].doubt, T: undefined }))
@@ -378,4 +379,54 @@ test('a pair fitted from two samples at least, the fit they agree on taken (K58)
   // The one taken is one of its samples, the same as the first where the first two agree.
   const first = fitTwo(a, b, { seed: 5 })
   if (f.samples === 2) assert.ok(Math.hypot(...[12, 13, 14].map((q) => f.T[q] - first.T[q])) < 2 * v)
+})
+
+/** The points of a cloud for which keep(x, y, z) holds, x y z as the part stood before pose moved it. */
+const keepWhere = (c, pose, keep) => {
+  const back = invert(pose)
+  const mask = new Uint8Array(c.count)
+  for (let i = 0; i < c.count; i++) mask[i] = keep(...applyTo(back, c.positions[3 * i], c.positions[3 * i + 1], c.positions[3 * i + 2])) ? 1 : 0
+  return pick(c, { mask })
+}
+
+test('by shape: a sheet seen from each side, each scan seeing part of its walls, is offered, not placed: its edges alone hold it across the sheet (CLEANUP.md K70)', () => {
+  // As Revo's Merge_01, a 2.1 mm sheet turned over: each scan sees one face and the walls of its edges and holes part
+  // way down, so the two share only a band of wall, all of it facing across the sheet. Its best fit was offered 64 mm
+  // off, turned the wrong way over, its faces laid as one (scored on any point near, not one facing its way, and
+  // judged one way round only); this sheet, once found, was placed 0.6 mm off along its normal. Its outline is not
+  // the same turned over (a notch on one side): one that is cannot be told from its two faces laid as one.
+  const holes = [10, 22, 34, 46].map((x, k) => cyl('z', [x, k % 2 ? 13 : 7, 0], 2.5, -1, 3))
+  const sheet = diff(union(box([0, 0, 0], [56, 20, 2]), cyl('z', [56, 7, 0], 7, 0, 2)), ...holes, box([18, -1, -1], [30, 5, 3]))
+  const corners = [[0, 0, 0], [63, 7, 2], [0, 20, 0], [56, 20, 2]]
+  const truth = poseOf([175, 12, 70], [10, -12, 40])
+  const { pieces } = rawPieces(sheet, { spacing: 0.4, seed: 2, pose: truth })
+  const top = keepWhere(pieces[0], IDENTITY, (x, y, z) => z > 0.6)
+  const under = keepWhere(pieces[1], truth, (x, y, z) => z < 1.4)
+  const sh = [top, under].map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  const missOf = (T) => Math.max(...corners.map((p) => Math.hypot(...applyTo(compose(T, truth), ...p).map((x, a) => x - p[a]))))
+  assert.equal(out[1].placed, false)
+  assert.equal(out[1].why, 'sheet')
+  assert.ok(out[1].doubt && missOf(out[1].doubt.T) < 1, `offered ${out[1].doubt && missOf(out[1].doubt.T).toFixed(2)} mm off`)
+  assert.ok(out[1].T.every((x, i) => x === IDENTITY[i]), 'moved though not placed')
+})
+
+test('by shape: a cup with a ring of lugs, seen from two sides, is placed right or refused, never placed a lug along (CLEANUP.md K70)', () => {
+  // As Revo's cup (Merge_03), placed turned 30° about its axis on one seed of four and doubted on none.
+  const lugs = Array.from({ length: 12 }, (_, k) => {
+    const a = (k * Math.PI) / 6
+    const [x, y] = [24 * Math.cos(a), 24 * Math.sin(a)]
+    return box([x - 2.5, y - 2.5, 8], [x + 2.5, y + 2.5, 14])
+  })
+  const cup = diff(union(cyl('z', [0, 0, 0], 22, 0, 30), ...lugs), cyl('z', [0, 0, 0], 19, 2, 31))
+  const corners = [[22, 0, 0], [-22, 0, 30], [0, 26.5, 14], [0, -22, 30]]
+  const poses = [poseOf([0, 0, 0], [0, 0, 0]), poseOf([8, -6, 37], [4, 9, -3])]
+  const { scans } = rawViews(cup, [[1, 0, 0.4], [-0.5, 0.86, 0.4]], poses, { spacing: 0.5, seed: 3 })
+  const sh = scans.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 6000)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  const miss = Math.max(...corners.map((p) => Math.hypot(...applyTo(compose(out[1].T, poses[1]), ...p).map((x, a) => x - p[a]))))
+  if (out[1].placed) assert.ok(miss < 0.1 + 0.5, `placed ${miss.toFixed(2)} mm off`)
+  else assert.ok(['ambiguous', 'conflict', 'sheet', 'little'].includes(out[1].why), out[1].why)
 })

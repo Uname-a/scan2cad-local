@@ -23,7 +23,13 @@
 // fitted closely onto Revo Scan's merged cloud from there: how far that moved
 // it, and how much of it lies on the merge. The merge lies in the first
 // source's frame, so the first scan reads near 0 whichever scan is held
-// still; the others' figures are the alignment's error.
+// still; the others' figures are the alignment's error. That fit slides where
+// the shape lets it (a sheet's faces, a cup turned about its axis), so each scan
+// is also set against its true place (K70): Revo's merge holds each source's
+// points, so each is fitted onto it from where it stands (the first), from
+// scratch by shape and from where its markers put it, the fit laying most of it
+// within a spacing of the merge kept; found once, in
+// testdata/bench-results/revo-truth.json, so later runs are read against the same.
 //
 // oneclick (K76): the same sources as one cleanup job, as the inbox or the
 // scanner's bridge makes it (each project's marker list beside its scan),
@@ -212,6 +218,55 @@ async function alignBench(o) {
     }
     return { mean: +(sum / n).toFixed(3), max: +mx.toFixed(3) }
   }
+  const { alignMarkers } = await import('../src/cloud/align.js')
+  const truthFile = path.join(RESULTS, 'revo-truth.json')
+  const truths = fs.existsSync(truthFile) ? JSON.parse(fs.readFileSync(truthFile, 'utf8')) : {}
+  /** Each source's true place in the merge's frame (the first source's), found once (K70). */
+  const truthOf = (md, deps, M, pm, grid, sp) => {
+    if (truths[md]) return truths[md]
+    const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'revo-truth-'))
+    try {
+      const input = path.join(tdir, 'input')
+      fs.mkdirSync(input, { recursive: true })
+      const files = deps.map((d, k) => {
+        const base = `${k + 1}-${path.basename(d, path.extname(d))}`
+        const to = path.join(input, `${base}${path.extname(d)}`)
+        fs.copyFileSync(d, to)
+        const mkf = path.join(path.dirname(path.dirname(d)), 'marker_framework.mkf')
+        if (fs.existsSync(mkf)) fs.copyFileSync(mkf, path.join(input, `${base}.mkf`))
+        return to
+      })
+      const scans = clean.importScans(tdir, files)
+      const state = { ...clean.readState(tdir), scans }
+      clean.replay(tdir, state)
+      const mk = alignMarkers(tdir, state, {}).scans
+      const C = scans.map((s) => readCloud(clean.scanFile(tdir, s.k), { only: ['positions', 'normals'] }))
+      const out = C.map((c, k) => {
+        const [P, n] = sub(c)
+        const ps = R.prepareScan(P, n, 2 * sp, { dense: 60000, ...ownN(c) })
+        const starts = [{ T: R.IDENTITY, from: 'where it stands' }]
+        if (k > 0) {
+          const v = R.voxelFor(P, n, 8000)
+          const f = R.fitSteady(R.prepareScan(P, n, v, ownN(c)), R.prepareScan(...sub(M, 600000), v, ownN(M, 600000)), { seed: 5 })
+          if (f) starts.push({ T: f.T, from: 'shape' })
+          if (mk[k]?.placed && mk[0]?.placed) starts.push({ T: R.compose(R.invert(mk[0].pose), mk[k].pose), from: 'its markers' })
+        }
+        const got = starts
+          .map((x) => {
+            const g = R.icp(ps.dense.P, ps.dense.n, x.T, pm.dense.P, pm.dense.N, grid, [4 * sp, 2 * sp, sp], { iters: 20, NP: ps.dense.N })
+            return { T: g.T, from: x.from, ...R.measure(ps.dense.P, ps.dense.n, g.T, pm.dense.P, pm.dense.N, grid, sp, 1, ps.dense.N) }
+          })
+          .sort((x, y) => y.overlap - x.overlap)
+        console.log(`  truth of scan ${k}: ${got.map((g) => `from ${g.from} ${Math.round(100 * g.overlap)} % within ${sp.toFixed(2)} mm`).join(', ')}: the first kept`)
+        return got[0].T.map((x) => +x.toFixed(9))
+      })
+      truths[md] = out
+      fs.writeFileSync(truthFile, JSON.stringify(truths, null, 2) + '\n')
+      return out
+    } finally {
+      fs.rmSync(tdir, { recursive: true, force: true })
+    }
+  }
   const what = o.what === 'oneclick' ? 'oneclick' : 'align'
   const run = { what, label: o.label, seed: o.seed, preset: what === 'oneclick' ? o.preset : undefined, started: new Date().toISOString(), merges: [] }
   const file = resultFile(what, o.label)
@@ -270,6 +325,7 @@ async function alignBench(o) {
       const grid = new Grid(pm.dense.P, pm.dense.n, 4 * sp)
       const p0 = res.scans.find((x) => x.k === 0)
       const pose0 = p0 && (p0.placed ? p0.pose : p0.doubt?.pose)
+      const truth = truthOf(md, deps, M, pm, grid, sp)
       const judged = res.scans.map((s) => {
         const out = { k: s.k, source: path.relative(REVO, deps[s.k]), placed: s.placed, fixed: s.fixed ?? false, overlap: s.overlap ?? null, rms: s.rms ?? null, why: s.why ?? null }
         if (s.doubt) out.offered = { overlap: s.doubt.overlap, rms: s.doubt.rms }
@@ -283,6 +339,9 @@ async function alignBench(o) {
         const f = R.icp(ps.dense.P, ps.dense.n, rel, pm.dense.P, pm.dense.N, grid, [8 * sp, 4 * sp, 2 * sp, sp], { iters: 20, NP: ps.dense.N })
         const after = R.measure(ps.dense.P, ps.dense.n, f.T, pm.dense.P, pm.dense.N, grid, 2 * sp)
         out.onMerge = { before: +before.overlap.toFixed(3), after: +after.overlap.toFixed(3), rms: +after.rms.toFixed(3), moved: apart(S[s.k], rel, f.T) }
+        // From its true place (K70), the first scan's error taken out as the merge's frame is the first's.
+        const t = R.compose(R.invert(truth[0]), truth[s.k])
+        out.fromTruth = { ...apart(S[s.k], t, rel), turn: +R.turnOf(R.compose(R.invert(t), rel)).toFixed(3) }
         return out
       })
       const rec = { merge: md, points: S.map((c) => c.count), spacing: res.spacing ?? null, seconds, error: res.error ?? null, scans: judged, ...(oneclick ? { oneclick } : {}) }
@@ -292,7 +351,7 @@ async function alignBench(o) {
         console.log(`  ${oneclick.played ? 'played' : 'not played'}, ${oneclick.aligned ? `${oneclick.aligned.placed} of ${scans.length} placed (${oneclick.aligned.byMarkers} by markers)` : 'not aligned'}, the part ${oneclick.partKept === null ? '–' : (100 * oneclick.partKept).toFixed(2) + ' %'} kept, steps ${oneclick.steps.join(' ')}`)
         for (const l of oneclick.log) console.log(`  | ${l}`)
       }
-      for (const s of judged) console.log(`  scan ${s.k}: ${s.fixed ? 'held still' : s.placed ? 'placed' : s.offered ? 'offered' : `not placed (${s.why})`}${s.onMerge ? `, ${s.onMerge.moved.mean} mm from Revo's merge (${s.onMerge.moved.max} at worst), ${Math.round(100 * s.onMerge.after)} % on it` : ''}`)
+      for (const s of judged) console.log(`  scan ${s.k}: ${s.fixed ? 'held still' : s.placed ? 'placed' : s.offered ? `offered (${s.why})` : `not placed (${s.why})`}${s.onMerge ? `, ${s.onMerge.moved.mean} mm from Revo's merge (${s.onMerge.moved.max} at worst), ${Math.round(100 * s.onMerge.after)} % on it; ${s.fromTruth.mean} mm from its true place (${s.fromTruth.max} at worst), turned ${s.fromTruth.turn}°` : ''}`)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

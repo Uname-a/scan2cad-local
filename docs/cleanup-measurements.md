@@ -869,6 +869,8 @@ Not yet: spikes on a real spiky mesh; the meshes tried had none.
 
 <a id="k54"></a>
 
+<a id="k74"></a>
+
 ## K74 · The one click measured
 
 **Built (6 December).** `server/bench/auto.mjs` runs the one click as an
@@ -916,6 +918,98 @@ cleaned away the cloud past 3 mm; between is not scored. Pass marks: the item
 The item is kept on every project. What should go mostly stays: loose pieces
 are taken only under 15 % of the largest, and a table the part does not touch,
 or one the base finder misses, is a large piece. That is K75's to mend.
+
+### Run again (9 December)
+
+The bench as it is, at e9d8e63 (after K75's checking itself and its clamp
+rule, K76, K78, K6's hair, K79), with Standard: `bench/auto.mjs scenes
+revo` and `whole`.
+
+| | 6 December | 9 December, before | After the change below |
+|---|---|---|---|
+| Scenes | 3 of 4 | 4 of 4 | 4 of 4 |
+| Revo, hand-cleaned | 2 of 7 | 7 of 7 (34cf221e and 44a8ac6f on the item alone) | 7 of 7 |
+| The 36 whole projects, the item 99.5 % kept | 20 of 36 (K75) | 20 of 36 | 20 of 36 |
+
+Every scene and hand-cleaned project as in K75's last table: the clamp
+98.05 % gone and said, e529f51d and f3759c9c said, none failing.
+
+**The 16 whole projects under 99.5 %, one by one.** On these the owner
+meshed the whole cloud, so "the item" there is everything within 1 mm of
+that mesh: table, turntable, blocks and mat as well, when the owner kept
+them. Each was looked at in pictures of the item's points kept and gone,
+and what went was played step by step:
+
+| Project | Item kept | What went | Its surface kept | |
+|---|---|---|---|---|
+| 18bccfa2 | 63.17 | three marker blocks, by isolation | 63.20 | right |
+| 476792f2 | 33.91 | the turntable, a disc with holes, as the table apart (K75) | 33.98 | right |
+| 49026064 | 84.44 | the curved sheet floating over the part, apart from it | 85.00 | right |
+| 63920be9 | 11.36 | the table, by the base, and the blocks | 11.52 | right; a piece kept apart is said |
+| 823b16bf | 11.99 | seven marker blocks and the mat's ring | 12.03 | right |
+| 87d7cd26 | 62.16 | the turntable, by the base | 62.39 | right; a piece against it is said |
+| fac429a2 | 88.48 | the mat and its markers | 89.28 | right |
+| b33f7c38 | 76.76 | the stand's ring and brackets; nothing of the pistol | 77.01 | right; three things said |
+| cfd87994 | 85.97 | flare and the mat; the receiver whole | 86.23 | right; the stand kept, now said |
+| e7fbf7ee | 98.25 | strands off the plate's edges, a marker disc standing apart | 98.41 | right |
+| adf9b15e | 98.65 | marker discs standing apart, flare | 98.71 | right; said |
+| 59c08636 | 98.93 | strands off the sink's edges in small pieces, isolated (K6 hair) | 99.23 | right |
+| 9c1bf285 | 98.60 | one layer of its doubled patches (the overlap step), strays medium | 99.75 | the surface kept |
+| d1b247ea | 99.17 | single points at ragged edges, by isolation and strays light | 99.72 | the surface kept |
+| e5e35d26 | 99.31 | points of the hairy ring over the disc, strays light | 99.81 | the surface kept |
+| 80832d13 | 99.45 | single points at the edges of a patchy scan, strays light (0.45 %) | 99.93 | the surface kept |
+
+Item kept, %: a point is kept with a point of the result within half a
+spacing, as the bench scores. Its surface kept: within 1 mm. So none of the
+16 is a part lost: nine lose only what the owner kept and the one click
+rightly took, three lose strands or discs off the part, and four keep
+their surface whole to 99.7 % or more, the points gone single points at
+ragged edges or the second layer of a doubled patch (one surface kept).
+The mark is not loosened; these are said here instead.
+
+**What the bench does not score: what was kept that is not the part.** On
+whole projects "gone" is not scored, and the pictures showed the one
+click keeping, one piece with the part, things that are not it: on
+cfd87994 the bent sheet stand the receiver sits in (47 % of the piece), on
+d7802840 a sheet of flare (20 %). Neither was said. K64's item finder,
+used by a click, cuts both off; the one click never used it.
+
+**The change** (`cloud/selfcheck.js`, `hangsOff`): after the steps, the
+item finder is clicked at the middle of the result's part piece, and what
+it would cut, 10 % of the piece or more, is said as "a piece against the
+part kept, … a clamp or a stand?", with the amber ball on it. It is said,
+not cut: the finder is not sure enough to take it unasked. Clicked so on
+the results of all 43 Revo projects with a cloud and a mesh:
+
+| Project | The finder cuts, of the piece | What it is | |
+|---|---|---|---|
+| cfd87994 | 47.3 % | the stand and flare | said now |
+| d7802840 | 20.4 % | flare off the stock | said now |
+| adf9b15e | 13.8 % | nuts and bits on the ring fixture | said now (it said four things already) |
+| b33f7c38 | 11.3 % | a bracket of the stand, and a strip of the slide | not said: under 10 % on the check's sample; three things said already |
+| 3aed2317 | 6.5 % | a ring of the bore's own wall | not said (the part) |
+| 28772269 | 5.5 % | a sheet of flare off an edge | not said |
+| the other 37 | 1.6 % at most | | not said |
+
+So 10 % says the stand and the flare, and no part. The bench after it,
+every figure the same: scenes 4 of 4, Revo 7 of 7, whole 20 of 36; said on
+cfd87994 (81.5 % of the part's size, at its stand), d7802840 (18.1 %, at the
+flare) and adf9b15e (72.3 %). It costs 0.1 to 10 s a scan (the finder on
+up to 400,000 points). Test: `test/selfcheck.test.js`, a block with a flat
+strip joined at its foot is said at the strip; the block alone says
+nothing.
+
+**Not run here:**
+
+- *The mesh within ±0.1 mm over 95 %* is `bench/revo.mjs mesh`'s, through
+  a running app with the engine; this worktree has none, and the app
+  running on this machine is the user's own. Last measured 3 December
+  (K60, Quick, closed): the cap 99.0 %, 63920be9 99.1 %, e529f51d 100 %,
+  Merge_05 96.4 %; all four over 95 %.
+- *K78's frames* are not taken by the bench: it copies each project's
+  cloud alone, so the one click starts from the cloud as Revo Scan fused
+  it.
+- *Other makers' scans* (K67): none are on this machine yet.
 
 <a id="k75"></a>
 

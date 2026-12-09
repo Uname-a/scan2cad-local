@@ -79,6 +79,41 @@ test('the one click unattended: a piece standing apart kept is said unsure, with
   assert.match(html, /a piece apart from the part kept, [\d.]+ % of its size/)
 })
 
+test('what hangs off the part, one piece with it (a strip, a stand), is said with its place; a part alone says nothing', () => {
+  // A block seen from above, and a flat strip off one side of its foot, joined to it: no base (it runs out one side
+  // only), so the cleanup's steps keep it, one piece with the block.
+  const sample = (shape, seed) => rawCloud(shape, { spacing: 0.5, seed, table: null })
+  const block = sample(box([-15, -10, 0], [15, 10, 15]), 41)
+  const keepTop = (c) => {
+    // The face it stands on unseen.
+    const keep = []
+    for (let i = 0; i < c.count; i++) if (!(c.normals[3 * i + 2] < -0.9 && c.positions[3 * i + 2] < 0.01)) keep.push(i)
+    const pick = (a, per) => Float32Array.from(keep.flatMap((i) => Array.from(a.subarray(per * i, per * i + per))))
+    return { positions: pick(c.positions, 3), normals: pick(c.normals, 3), count: keep.length }
+  }
+  const part = keepTop(block)
+  const P = Array.from(part.positions)
+  const N = Array.from(part.normals)
+  for (let x = 15.25; x < 50; x += 0.5) for (let y = -8; y < 8; y += 0.5) {
+    P.push(x, y, 0)
+    N.push(0, 0, 1)
+  }
+  const run = (name, cloud) => {
+    const { dir, file } = job(name, cloud)
+    const state = { ...readState(dir), scans: importScans(dir, [file]) }
+    state.current = replay(dir, state)
+    writeState(dir, state)
+    return selfCheck(dir, state)
+  }
+  const r = run('hangs', { positions: Float32Array.from(P), normals: Float32Array.from(N), count: P.length / 3 })
+  const said = r.unsure.find((u) => u.why === 'against')
+  assert.ok(said, JSON.stringify(r.unsure))
+  assert.ok(said.at[0] > 15, `on the strip: ${JSON.stringify(said)}`)
+  assert.ok(said.share > 0.1 && said.share < 1, JSON.stringify(said))
+  const alone = run('alone', part)
+  assert.equal(alone.unsure.filter((u) => u.why === 'against').length, 0, JSON.stringify(alone.unsure))
+})
+
 test('unsure words: each said, numbers as percentages', () => {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k])
   assert.equal(unsureText({ why: 'lost', share: 0.0123 }, t), '1.2 % of the part went with the steps')

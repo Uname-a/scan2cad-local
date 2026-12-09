@@ -122,7 +122,7 @@ what the review of 2 December found.
 | K71 The makers' meshing choices | built | half-closed, spikes, a most triangles; Make the mesh starting again |
 | K72 Even triangles | built 7 December: Even triangles in the mesh's Engineer row, the mesh as made made again of triangles of one size, smaller where it turns, before the engine opens it | the made-up plate 64,674 → 94,876 triangles, 0.087 mm off at most, its volume the same to 1 mm³; thin triangles 2.35 % → 0.71 % |
 | K73 Area, volume and the box | built 7 December: the box of the points and of a selection, the mesh's area, volume (closed only) and box, in the page and the report | a 10 mm cube exactly; a closed block within 6 %; the volume the same as Banana Scan's to 0.1 mm³ |
-| K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); scenes 3 of 4, Revo 2 of 7 pass | the pass marks are proposals; K67's makers to come |
+| K74 Auto measured on every maker's scans | bench built 6 December (`bench/auto.mjs`); run again 9 December: scenes 4 of 4, Revo 7 of 7 (two on the item alone), whole projects 20 of 36, none of the 16 a part lost; what hangs off the part (a stand, flare) now said | the pass marks are proposals; K67's makers to come; the mesh side last run 3 December |
 | K75 Auto that checks itself and tries again | built 6 December: a table apart, large pieces apart, strays on creases; checks itself, tries a gentler step, says what it is unsure of with a place; 9 December: a clamp joined to the part found by its shape, taken where the scan tells it apart, else said | bench 11 of 11 (the clamp passes, said); 34cf221e and 44a8ac6f scored on the item alone, their owners having cut part of the item itself out of the hand-cleaned copy |
 | K76 Pieces of one part, with no question | built 6 December: several scans in one job aligned (marker files, then a close fit by shape; else by shape) and merged in the one click; a scan in doubt left out by its own step and said | Revo merges: 9 of 11 scans placed, 0.002–0.13 mm from Revo's merge (Merge_01 0.71, where Revo's own merge is 0.6 off); 2 left out, both only offered by shape before. 9 December, read against each scan's true place: Merge_02's plate, turned over on the mat, was placed by its markers 21.4 mm off; now its markers are checked against the shape's fit and it is placed by shape 0.172 mm off, the other merges as they were |
 | K77 A watched folder | built 7 December: a folder of its own beside the inbox, set in Settings › Inbox; each scan that lands cleaned and meshed with the preset chosen, its files only read; each once, remembered past a restart; a file still written waited for; asked about the scans already there | made-up files in temp folders: one file once, a half-written file waited for, the files there at start-up, switched off; with the engine 9 December: a made-up box and Revo's Merge_03 cleaned with Standard and meshed, closed, their files copied to the results folder; a file written in pieces waited for; a restart took only the scan added while stopped; a line of points and the engine's page lost now reported, not left running ([measured](docs/cleanup-measurements.md#k77)) |
@@ -1316,6 +1316,24 @@ is built yet.
   a scan's open edge. The item is kept on every scan; what should go
   stays where it is a large piece apart or a table no base was found on
   (K75). The mesh's side is `bench/revo.mjs`'s (K46).
+  *Run again, 9 December*
+  ([measured](docs/cleanup-measurements.md#k74)): scenes 4 of 4, the
+  hand-cleaned Revo projects 7 of 7, the 36 whole projects 20 of 36.
+  Each of the 16 under 99.5 % was looked at: on nine the owner's mesh
+  holds the table, turntable, blocks or mat, which the one click rightly
+  took; on three, strands or marker discs off the part went; four keep
+  their surface to 99.7 % or more, the points gone single points at ragged
+  edges or one layer of a doubled patch. None is a part lost, and the mark
+  is left as it is. What the bench does not score, what was kept that is
+  not the part, the pictures showed twice and the one click never said:
+  cfd87994's stand and d7802840's flare, one piece with the part. Now the
+  check of itself clicks K64's item finder at the middle of the part's
+  piece and says what it would cut, 10 % of the piece or more, with its
+  place; it cuts nothing. On the 43 Revo projects that says the stand, the
+  flare and adf9b15e's fixture, and no part. Not run here: the mesh within
+  ±0.1 mm (it needs the app and the engine; all four over 95 % on 3
+  December), the one click from frames (the bench takes each cloud alone),
+  and other makers' scans, none here yet.
 - **K75 · Auto that checks itself and tries again · Both · M · P1.** After
   each step the scan check (K14) is read: part of the item lost, a hole
   grown, pieces left apart, a mesh off its cloud. A step that failed is

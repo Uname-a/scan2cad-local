@@ -23,7 +23,10 @@
 //    piece clicked is never cut away; what is left is what hangs together
 //    with it. A piece whose surface turns round an axis (a bore's wall, a
 //    boss's, a body's), however ragged its unseen end, is the part's and never
-//    cut; a strip or a sheet does not turn so far. Should a piece of the part
+//    cut; a strip or a sheet does not turn so far. Nor is a piece curved both
+//    ways that meets the rest at a soft fold (a person's shoulders off the
+//    neck, a trigger in its guard): a strip or a sheet is flat or bent one
+//    way, a block stood on the part meets it sharply. Should a piece of the part
 //    go all the same, the press says how much goes, and a shift-click adds it
 //    back. A click on a speck the rest does not hold to takes the piece whole.
 // 3. The item's own rim given back: the cells next to it that step 1 left
@@ -54,6 +57,16 @@ const COS_SAME_WAY = Math.cos((45 * Math.PI) / 180)
  */
 const WALL_DEG = 240
 const WALL_LEAST = 0.2
+/**
+ * A piece beyond a crease that meets the rest at a soft fold (the mean normals of FOLD_CELLS cells either side under
+ * SOFT_FOLD_DEG apart) and is curved both ways (the least of its normals' scatter at least BODY_LEAST, and under
+ * WALL_LEAST) is the item's own body, never cut away: a person's shoulders off the neck on 500c2269 and 9c1bf285 (folds
+ * of 6–35°, scatter 0.026–0.112), a pistol's trigger in its guard on b33f7c38 (48°). A strip of table or a sheet of flare
+ * is flat or bent one way (scatter under 0.025); a marker block on the part meets it at 62°.
+ */
+const SOFT_FOLD_DEG = 50
+const FOLD_CELLS = 4
+const BODY_LEAST = 0.025
 /** The rim given back: this many cells out from the item. */
 const RIM_CELLS = 2
 /** A cell whose points' normals agree less than this (the length of their mean) holds both sides of a thin wall. */
@@ -234,6 +247,7 @@ export function itemMask(cloud, point, { pieces = null } = {}) {
     for (const [sc, r] of sum) flat.set(sc, Math.hypot(r[0], r[1], r[2]) / r[3])
   }
   const round = wrapsRound(cells, owner)
+  const foldOf = softFolds(cells, owner)
   // The item: every segment to begin with; then, again and again, each segment that hangs off the rest is taken
   // away: one that meets the rest only at a crease, is smaller than the rest, and ends in more open edge (facing the
   // way it faces at the crease) than the crease it shares: a strip of table or turntable, a cloth, a sheet of flare,
@@ -296,11 +310,13 @@ export function itemMask(cloud, point, { pieces = null } = {}) {
       const w = round.get(sc)
       if (w && w.deg >= WALL_DEG && w.least < WALL_LEAST) continue
       const by = r.free / r.crease
-      if (by > 1 && by > worstBy) {
-        worst = sc
-        worstBy = by
-        worstWhy = { cells: size, free: r.free, crease: r.crease, flat: +(flat.get(sc) ?? 0).toFixed(3), round: round.get(sc) }
-      }
+      if (!(by > 1 && by > worstBy)) continue
+      // A body curved both ways, met at a soft fold (shoulders off a neck, a trigger in its guard), is the item's own,
+      // however it ends: a strip or a sheet is flat or bent one way, a block on the part meets it at a sharp fold.
+      if (w && w.least >= BODY_LEAST && w.least < WALL_LEAST && foldOf(sc) < SOFT_FOLD_DEG) continue
+      worst = sc
+      worstBy = by
+      worstWhy = { cells: size, free: r.free, crease: r.crease, flat: +(flat.get(sc) ?? 0).toFixed(3), round: w }
     }
     if (worst >= 0) {
       inItem.delete(worst)
@@ -570,6 +586,71 @@ function wrapsRound(cells, owner) {
     out.set(sc, { deg: 360 - 5 * widest, least: +r.least.toFixed(3) })
   }
   return out
+}
+
+/**
+ * How sharply each segment folds against the rest where they meet (degrees): the mean normal of its own cells within
+ * FOLD_CELLS of the meeting against the mean normal of the others' cells within FOLD_CELLS of it. The crease the
+ * segments were split along is a turn of over CREASE_DEG between neighbouring cells, which noise in the normals of a
+ * doubled or ragged surface makes too; over a few cells a table meeting a part still turns 45–90°, a body's soft fold
+ * much less. Returns a function segment → degrees, each worked out once when first asked.
+ */
+function softFolds(cells, owner) {
+  const { start, list } = cells.adj
+  const N = cells.normals
+  const C = cells.count
+  // Each segment's cells, grouped once.
+  const at = new Map()
+  for (let c = 0; c < C; c++) {
+    if (owner[c] < 0) continue
+    let a = at.get(owner[c])
+    if (!a) at.set(owner[c], (a = []))
+    a.push(c)
+  }
+  const meanNear = (from, ok) => {
+    const seen = new Set()
+    let front = []
+    for (const c of from) if (ok(c) && !seen.has(c)) {
+      seen.add(c)
+      front.push(c)
+    }
+    for (let d = 0; d < FOLD_CELLS; d++) {
+      const next = []
+      for (const c of front) for (let t = start[c]; t < start[c + 1]; t++) {
+        const o = list[t]
+        if (seen.has(o) || !ok(o)) continue
+        seen.add(o)
+        next.push(o)
+      }
+      front = next
+    }
+    const m = [0, 0, 0]
+    for (const c of seen) if (!cells.twoSided[c]) for (let q = 0; q < 3; q++) m[q] += N[3 * c + q]
+    const l = Math.hypot(m[0], m[1], m[2])
+    return l > 0 ? m.map((v) => v / l) : null
+  }
+  const done = new Map()
+  return (sc) => {
+    if (done.has(sc)) return done.get(sc)
+    const own = []
+    const other = []
+    for (const c of at.get(sc) ?? []) {
+      let meets = false
+      for (let t = start[c]; t < start[c + 1]; t++) {
+        const o = list[t]
+        if (owner[o] >= 0 && owner[o] !== sc) {
+          meets = true
+          other.push(o)
+        }
+      }
+      if (meets) own.push(c)
+    }
+    const a = meanNear(own, (c) => owner[c] === sc)
+    const b = meanNear(other, (c) => owner[c] >= 0 && owner[c] !== sc)
+    const deg = a && b ? (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI : 180
+    done.set(sc, deg)
+    return deg
+  }
 }
 
 /** The cell nearest a point, among those `among` marks (all where null), or null where none is. */

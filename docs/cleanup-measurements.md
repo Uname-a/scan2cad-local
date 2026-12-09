@@ -1074,6 +1074,78 @@ hairy fringe (4.5 %, K51's); b33f7c38 too tangled (8.1 %). 87d7cd26, cut
   kept before, 98.9 % now; a strip off the same plate still cut) and "a click
   on a speck … takes the piece".
 
+### The three too tangled, judged (8 December)
+
+Looked at here only, in shaded pictures of the 300,000 points the bench
+takes, each segment cut in its own colour (none kept):
+
+- 500c2269 and 9c1bf285 are a person, head and shoulders: the whole piece is
+  the item. Their shoulders, scanned in layers that did not line up (the
+  overlap step's, K10), went as strips do: they meet the rest only at a
+  fold, are smaller than it and end in open edge.
+- b33f7c38 is a pistol on a turntable stand among marker blocks: the item is
+  the pistol. A marker block touching its side is in the same piece, and is
+  the rest. The click cut the block (right) and the trigger in its guard
+  (wrong).
+
+What told them apart: how sharply a segment folds against the rest (the
+mean normals of four cells either side of where they meet), and how far its
+normals spread out of one plane (the least of their scatter). The crease a
+piece is split along is a turn of over 30° between neighbouring cells, which
+the noise of a layered or ragged surface makes too; over four cells a table
+meeting a part still turns sharply.
+
+| Segment | Cells | Fold | Scatter out of a plane |
+|---|---|---|---|
+| 500c2269's and 9c1bf285's shoulders, the 19 pieces of over 100 cells | 123–9,629 | 1–35° (one 46°) | 0.021–0.112 |
+| b33f7c38's trigger | 567 | 48° | 0.034 |
+| b33f7c38's marker block | 2,469 | 62° | 0.207 |
+| the strips and flare of over 150 cells cut on d7802840, cfd87994 and d1b247ea | 157–49,982 | 2–92° | 0.014 at most |
+
+So a segment beyond a fold softer than 50°, curved both ways (its normals
+0.025 to 0.2 of their scatter out of one plane: not flat or bent one way as
+a strip or a sheet is, not every way as a block or a ring is), is the item's
+own body and never cut. The item kept, and the rest taken:
+
+| Scan | The item kept, before | After | The rest taken |
+|---|---|---|---|
+| 500c2269, a person | 58.4 % | 99.3 % | none in the piece |
+| 9c1bf285, a person | 88.9 % | 99.1 % | none in the piece |
+| b33f7c38, the pistol; the rest its marker block (5.1 % of the piece, as first cut) | 96.9 % | 99.3 % | 100 %, before and after |
+
+The 46 again, the share of the piece that goes where it changed; no point is
+newly cut on any:
+
+| Scan | Before | After |
+|---|---|---|
+| 500c2269 | 41.6 % | 0.7 % |
+| 9c1bf285 | 11.1 % | 0.9 % |
+| b33f7c38 | 8.1 % | 5.9 % (the marker block, and threads) |
+| adf9b15e | 92.9 % | 80.9 % (the click on a bracket of a ring fixture: more of the ring kept with it, its flare still cut) |
+| 59c08636 | 4.5 % | 3.2 % (a curved wall under the deck by a tap hole given back; the strands below the back wall still cut) |
+| 44a8ac6f | 1.1 % | 0.8 % (a patch inside the grip given back) |
+| 4607f53e | 0.2 % | 0 % (a patch inside the grip) |
+| 16fa2252, 49026064, e1f6f02a | 0.1–0.2 % | 0–0.1 % |
+
+So the item is right on 45 of 46: whole on 40 (at most 1 % left, threads at
+the edges), a strip of table, flare or a marker block cut on 5 (d7802840,
+cfd87994, adf9b15e, d1b247ea, b33f7c38). The 46th, 59c08636, a sink, is
+kept whole, but with the strands of points that stand off its deck's edges
+along the scanner's rays: dense enough to be held surface, so the click
+keeps them; the stray step (K6) at its strongest takes 0.69 % of its whole
+cloud's piece (2 million points), scattered points, not the strands. They
+are not the click's work, nor K51's (which measured large clouds); a rule for
+them belongs in the stray step (points whose neighbours lie along one line,
+standing off a surface's edge), not done. 28772269 has none: on its whole
+cloud (193,000 points) its edges are clean and the click keeps its piece
+whole. The click on the two people takes 1.1 and 1.8 s (was 1.5 and 2.3),
+fewer segments weighed.
+
+- Tests: `test/item.test.js`, "a body curved both ways, met at a soft fold,
+  stays; at a sharp fold it goes" (a made-up bust seen from the front: at a
+  fold of 40° its shoulders were all cut before, all kept now; at 75° they
+  still go).
+
 <a id="k69"></a>
 
 ## K69 · Markers picked by hand

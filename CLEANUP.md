@@ -111,7 +111,7 @@ what the review of 2 December found.
 | K61 Every format in | built 7 December: GLTF, GLB, FBX, a textured OBJ and PLY's colour, text and CSV of any kind, P3 and text marker lists | Blender's OBJ, GLB, glTF and FBX read with colour and normals; P3 and Creality's layouts are guesses, waiting for your samples |
 | K62 Every format out | built 7 December: GLTF, FBX, LAS, the markers as P3 and MKF | FBX, glTF and GLB opened in Blender at the right size, upright, coloured; the P3 a guess |
 | K63 Texture | built 7 December: a textured scan's picture on the mesh written (OBJ, PLY, glTF, GLB, FBX), kept where a triangle is the scan's own, laid on again where not; brightness and contrast; and one made from a Revo Scan project's colour pictures, each placed by its markers' dots; shown textured in the view (9 December) | Blender's textured cube, every format read back the same colours, glTF and FBX with the picture inside; made up, 180,000 triangles laid on again in 27 s; a 30-frame Revo project, 9 of 10 pictures placed 2.2 to 5.3 px from their markers; in the view, two million triangles with an 8192 picture loaded in 1.8 s and turned at 37 frames a second |
-| K64 The item selected whole | built; its wrong cuts fixed 7 December | Revo: the part whole on 38 of 46; a table strip or flare cut on 4; no face of the part cut |
+| K64 The item selected whole | built; its wrong cuts fixed 7 December, the three too tangled judged and fixed 8 December | Revo: right on 45 of 46, whole on 40 and a table strip, flare or marker block cut on 5; a sink's edge strands kept, which the stray step does not take either |
 | K65 The selection tools in Simple, and along a line | built | a lasso through 20 million points in about 2.4 s (was 37) |
 | K66 The cutting plane from three markers | built 7 December: through three markers clicked or ticked in a list, a step changed afterwards; the plane read from a P3 file waits for K61 | Revo's tx22, 123 markers from its file in 0.6 s: through markers 1, 2, 4, 92,867 points cut; changed to 1, 2, 3 and flipped; undone. 2, 4, 6 refused, the third 2.5 mm off their line |
 | K67 A bench of each maker's scans | to do, P1 | needs your files from Creality Scan and Shining's programs |
@@ -1112,6 +1112,21 @@ is built yet.
   rest does not hold to takes the piece (e5e35d26: 20 points of a disc of
   180,000 were all it took). 87d7cd26 no longer cut its side before this
   change (0 %). The four strips and flare go as before.
+  **The three too tangled, judged (8 December)**
+  ([measured](docs/cleanup-measurements.md#k64)). 500c2269 and 9c1bf285 are
+  a person, head and shoulders, the whole piece the item: their shoulders,
+  in layers that did not line up, went as strips do (41.6 % and 11.1 % of
+  the piece). b33f7c38 is a pistol among marker blocks: a block touching it
+  was cut, rightly, and its trigger too. A segment beyond a soft fold (under
+  50° between the mean normals of four cells either side) that is curved
+  both ways (0.025 to 0.2 of its normals' scatter out of one plane) is now
+  never cut: a strip or flare is flat or bent one way, a block meets the
+  part sharply (62°). The item kept: 58.4 to 99.3 %, 88.9 to 99.1 %, the
+  pistol 96.9 to 99.3 % with its marker block still all taken; on the 46 no
+  point newly cut. Right on 45 of 46: whole on 40, a strip, flare or marker
+  block cut on 5. 59c08636 keeps the strands of points off its deck's edges,
+  which the stray step (K6) does not take either: a rule for them belongs
+  there, not done. 28772269 shows no fringe on its whole cloud.
 - **K65 · The selection tools in Simple, and along a line · Both · S ·
   P1.** Lasso, rectangle, delete, keep only, invert and undo offered in
   Simple as "Tidy by hand", on any scan and after the one click; today they

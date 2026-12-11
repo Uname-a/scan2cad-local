@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { shattered } from '../src/pipeline.js'
-import { SNAP_DEG, axisLevels, leanBins, profileCombos, slabCuts, snapPicks, snapSummary } from '../src/profile.js'
+import { SNAP_DEG, axisLevels, leanBins, overhangWords, overhangs, profileCombos, slabCuts, snapPicks, snapSummary } from '../src/profile.js'
 import { snapEdits, snapSketch, snapLog, squareShort } from '../src/snap.js'
 
 const cand = (kind, pieces, off, extra = {}) => ({ kind, pieces, off, unit: 'deg', sigma: null, sigmas: null, constraints: [{ kind, ...(pieces.length === 1 ? { entity: pieces[0] } : { a: pieces[0], b: pieces[1] }) }], ...extra })
@@ -390,4 +390,79 @@ test('short sides squared on the part as kept: taken back where it fits less wel
   assert.deepEqual([c.r, c.back], [null, [5]])
   assert.match(c.said[0], /fit the scan less well \(99\.2% against 99\.7%\)/)
   assert.deepEqual([(await go({ len: 30 })).r, (await go({ len: 30 })).back], [null, []])
+})
+
+/**
+ * A plate 5 mm thick on Z, 40 × 20, its points on a 0.25 mm grid with their normals: along its -Y side a lip from Z 2
+ * to 5 juts 2 mm out over a quarter-round cove (R 2) from the floor; a slot through it at X 10 to 14, 2 mm wide above
+ * Z 2 and 3 mm below, its ledge at Z 2 facing down. The lock-side scale of 11 Dec, cut down.
+ */
+function lipPlate() {
+  const pts = []
+  const g = 0.25
+  for (let x = 0; x <= 40; x += g) {
+    // Floor and top (the slot left out).
+    for (let y = -10; y <= 10; y += g) {
+      const inSlotTop = x > 10 && x < 14 && y > -1 && y < 1
+      const inSlotFloor = x > 10 && x < 14 && y > -1.5 && y < 1.5
+      if (y >= -8 && !inSlotFloor) pts.push([x, y, 0, 0, 0, -1])
+      if (!inSlotTop) pts.push([x, y, 5, 0, 0, 1])
+    }
+    // The -Y side: the cove from the floor's edge (y -8, z 0) curving up and out to (y -10, z 2) about (y -10, z 0),
+    // facing out at its foot and down at its top; the lip's wall above.
+    for (let a = 0; a <= Math.PI / 2; a += 0.05) pts.push([x, -10 + 2 * Math.cos(a), 2 * Math.sin(a), 0, -Math.cos(a), -Math.sin(a)])
+    for (let z = 2; z <= 5; z += g) pts.push([x, -10, z, 0, -1, 0])
+    for (let z = 0; z <= 5; z += g) pts.push([x, 10, z, 0, 1, 0])
+  }
+  // The slot's ledge at Z 2: 0.5 mm wide each side, facing down.
+  for (let x = 10.125; x < 14; x += g) for (const y of [-1.375, -1.125, 1.125, 1.375]) pts.push([x, y, 2, 0, 0, -1])
+  // The slot's walls.
+  for (let x = 10.125; x < 14; x += g) {
+    for (let z = 0; z < 2; z += g) pts.push([x, -1.5, z, 0, 1, 0], [x, 1.5, z, 0, -1, 0])
+    for (let z = 2; z <= 5; z += g) pts.push([x, -1, z, 0, 1, 0], [x, 1, z, 0, -1, 0])
+  }
+  return pts
+}
+
+test('overhangs: a lip over a cove and a ledge a slot widens under, each its kind, place and way; a plain plate has none', () => {
+  const found = overhangs(cloudOf(lipPlate()), 2, 0)
+  assert.equal(found.length, 3)
+  const cove = found.find((o) => o.kind === 'curved')
+  assert.ok(cove, 'the cove')
+  assert.ok(cove.box.min[1] < -9.9 && cove.box.max[1] <= -8 && cove.to <= 2 && cove.to > 1.9 && cove.box.max[0] - cove.box.min[0] > 39)
+  assert.deepEqual(cove.toward.map(Math.round), [0, -1, 0])
+  const ledges = found.filter((o) => o.kind === 'ledge')
+  assert.equal(ledges.length, 2, 'one either side of the slot')
+  for (const l of ledges) {
+    assert.ok(Math.abs(l.at - 2) < 1e-6 && l.box.min[0] >= 10 && l.box.max[0] <= 14)
+    assert.equal(l.toward, null)
+  }
+  assert.match(overhangWords(cove), /^a curved face facing down toward -Y, Z 0\.\d+ to 2, X 0 to 40, Y -9\.9\d to -8\.\d+: a cove or round undercut/)
+  assert.match(overhangWords(ledges[0]), /^a flat face facing down at Z 2, X 10\.13 to 13\.88/)
+  assert.match(overhangWords({ ...cove, wide: true }), /over most of the part/)
+  // A plain block: its floor is no overhang, nor are its walls.
+  const block = []
+  for (let x = 0; x <= 10; x += 0.25) for (let y = 0; y <= 10; y += 0.25) block.push([x, y, 0, 0, 0, -1], [x, y, 5, 0, 0, 1])
+  for (let x = 0; x <= 10; x += 0.25) for (let z = 0; z <= 5; z += 0.25) block.push([x, 0, z, 0, -1, 0], [x, 10, z, 0, 1, 0])
+  assert.deepEqual(overhangs(cloudOf(block), 2, 0), [])
+  assert.deepEqual(overhangs(null, 2, 0), [])
+})
+
+test('overhangs: a sloped underside bevel read as a slope with its lean; a wall scatter leaning past facing is none', () => {
+  const pts = []
+  // A fixed sequence (an LCG), the same every run.
+  let seed = 7
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31
+  for (let x = 0; x <= 30; x += 0.25) {
+    for (let y = 2; y <= 10; y += 0.25) pts.push([x, y, 0, 0, 0, -1], [x, y, 5, 0, 0, 1])
+    // A 45° bevel along the -Y foot: from (y 2, z 0) out to (y 0, z 2).
+    for (let t = 0; t <= 2; t += 0.2) pts.push([x, 2 - t, t, 0, -Math.SQRT1_2, -Math.SQRT1_2])
+    // The wall above, its normals scattered: one point in eight, at random, leans 20° down, the rest level.
+    for (let z = 2.25; z <= 5; z += 0.25) pts.push([x, 0, z, 0, -1, 0].map((v, k) => (k === 5 && random() < 1 / 8 ? -0.34 : v)))
+  }
+  const found = overhangs(cloudOf(pts), 2, 0)
+  assert.equal(found.length, 1)
+  assert.equal(found[0].kind, 'slope')
+  assert.equal(found[0].deg, 45)
+  assert.match(overhangWords(found[0]), /sloping down toward -Y, 45° off level/)
 })

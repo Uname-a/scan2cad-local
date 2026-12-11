@@ -18,6 +18,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { cutAtLimit, fallbackReason, isKeyRefused } from './llm.js'
 import { PATH_KEYS, confineCall, opensSession, pathKeys } from './enginetools.js'
+import { overhangWords } from './profile.js'
 
 const IMAGE_CHAR_COST = 6000
 /** The least one tool answer is given when a turn's room is used up: enough for a refusal or a short answer, and the note saying where the rest is. */
@@ -643,13 +644,45 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
 return { content: `Unknown tool ${name}.`, isError: true }
 }
 
+/**
+ * The review's worst places (reverse.body.review's places) that lie on the
+ * scan's overhangs (pipeline.js scanFacts), each with the overhang it lies
+ * on: their boxes overlapping across Z, within reach mm along it — the lip
+ * missing above a cove, the slot cut through above a ledge. The lock-side
+ * scale of 11 Dec was sent back with its open verdict and finished again
+ * with its cove, lip and ledge as before, read as "the pivot-end side
+ * contour" and "the lock-bar relief". Returns [{ place, overhang }].
+ */
+export function overhangPlaces(places, overhangs, { grow = 0.5, reach = 1.5 } = {}) {
+  const out = []
+  for (const place of places ?? []) {
+    const b = place?.box
+    if (!b?.min || !b?.max) continue
+    const on = (overhangs ?? []).find(
+      (o) => !o.wide && [0, 1].every((i) => b.min[i] <= o.box.max[i] + grow && b.max[i] >= o.box.min[i] - grow) && b.min[2] <= o.to + reach && b.max[2] >= o.from - reach,
+    )
+    if (on) out.push({ place, overhang: on })
+  }
+  return out
+}
+
+/** overhangPlaces as the words a finish sent back adds, or '' when none lie on one. */
+export function overhangPlacesNote(found) {
+  if (!found.length) return ''
+  const r = (v) => Math.round(v * 100) / 100
+  return `\n\nOf the review's worst places, these lie on the scan's overhangs (the brief's list) — the part's wall there is straight where the scan's is not:
+${found.map(({ place, overhang }) => `- place ${place.n} (${place.kind}${Number.isFinite(place.mm3) ? ` ${place.mm3} mm³` : ''}${Array.isArray(place.at) ? ` at [${place.at.map(r).join(', ')}]` : ''}): on ${overhangWords(overhang)}`).join('\n')}
+Cut a section square to the wall through each (section_cut, section_render), build the wall to its profile — a slab or a cut from below for a ledge, the profile drawn into the wall's sketch and extruded or swept along it for a lip over a cove — and check it with the same section.`
+}
+
 /** A finish far short of the target is sent back while at least this many turns are left: a quarter of the budget, 10 at least. */
 export const stayLeft = (maxSteps) => Math.max(10, Math.ceil(maxSteps / 4))
 
 /**
  * Run the agent. Returns { finish, steps, usage, error? }.
  * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
- *   instruction?, onTurnEnd?(usage), pauseSignal?(), language?, fallback?, fallbackRefused? } — pauseSignal: returns the
+ *   instruction?, onTurnEnd?(usage), pauseSignal?(), language?, fallback?, fallbackRefused?, overhangs? } — overhangs: the
+ *   scan's (pipeline.js scanFacts), for naming the review's places on them when a finish is sent back. pauseSignal: returns the
  *   signal of a pause asked (jobs.js), which ends a wait to try a call again (AUDIT-2026-11-30 L6). language: the app's, its English name (languageNote). onTurnEnd: awaited after each turn (pipeline.js checkpoints). instruction: a person's change to a finished part (instructionPrompt); no second opinion
  *   and no sending back to close the plan's verdict: the change asked for is the goal, not the score.
  * fallback: a second model that carries on from where the run stood when the first fails for good (fallbackReason,
@@ -1054,20 +1087,22 @@ export async function runAgent(opts) {
       // with the verdict's own list, while there are turns to do it in.
       if (finish && !opts.instruction && !verdictPassed && finish.status !== 'met' && maxSteps - usage.turns >= 3) {
         verdictPassed = true
-        const target = (await engine.call('reverse_body_review', { picture: false, places: 3 }, { signal }).catch(() => null))?.json?.target
+        const review = (await engine.call('reverse_body_review', { picture: false, places: 6 }, { signal }).catch(() => null))?.json
+        const target = review?.target
+        const onOverhangs = overhangPlacesNote(overhangPlaces(review?.places, opts.overhangs))
         const left = maxSteps - usage.turns
         // Given up far short of the target with turns to spare: sent back once to try another way. GPT-6.1 finished the
         // moulded cap of 1 Dec at 15 % with 23 of its 70 turns left, a route the guides give for the shell untried.
         if (target && target.met === false && Number(target.got) < Number(target.target) && left >= stayLeft(maxSteps)) {
           log(`The model finished at ${target.got} % of ${target.target} % with ${left} turns left: asking it to try another way`)
           finish = null
-          say(`The part fits ${target.got} % of the scan within tolerance, the plan's target ${target.target} %, and ${left} of your turns are left — too many to stop on. Do not polish what is there: change the route for what misses most. Read the review's worst places, then the scan-to-cad guide's §4a for this archetype and its Fallbacks, and build it another way — for a surface no profile follows, \`reverse_freeform_body\` between planes, slab by slab. Keep the better part: review each try, and history_undo one that does worse. Then review again and call finish once more.`)
+          say(`The part fits ${target.got} % of the scan within tolerance, the plan's target ${target.target} %, and ${left} of your turns are left — too many to stop on. Do not polish what is there: change the route for what misses most. Read the review's worst places, then the scan-to-cad guide's §4a for this archetype and its Fallbacks, and build it another way — for a surface no profile follows, \`reverse_freeform_body\` between planes, slab by slab. Keep the better part: review each try, and history_undo one that does worse.${hide(onOverhangs)} Then review again and call finish once more.`)
         } else if (target && target.met === false && Number(target.got) >= Number(target.target) && target.next) {
           log(`Target reached (${target.got} % ≥ ${target.target} %) but the verdict is open: asking the model to close it`)
           finish = null
           say(`The score meets the plan's target (${target.got} % ≥ ${target.target} %), but the verdict is still open:
 
-${hide(target.next)}
+${hide(target.next)}${hide(onOverhangs)}
 
 Close it as rule 12 says — honestly; never by skipping or replacing real geometry — then review again and call finish once more. ${maxSteps - usage.turns} turns left.`)
         }

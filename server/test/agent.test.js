@@ -180,7 +180,7 @@ test('a finish with the target reached but the verdict open is sent back once wi
   const engine = fakeEngine()
   const base = engine.call
   engine.call = async (name, args) =>
-    name === 'reverse_body_review' && args?.places === 3
+    name === 'reverse_body_review' && args?.places === 6
       ? { text: '', images: [], json: { target: { target: 90, got: 93.7, met: false, next: 'not done: Flange removed after failing and not built again' } } }
       : base(name, args)
   const llm = scriptedLlm([
@@ -196,6 +196,47 @@ test('a finish with the target reached but the verdict open is sent back once wi
   assert.equal(r.usage.turns, 3)
 })
 
+test('a finish sent back names the review places that lie on the scan overhangs', async () => {
+  const engine = fakeEngine()
+  const base = engine.call
+  // The lock-side scale of 11 Dec: the lip over the cove missing, the slot cut through above its ledge, a bevel off elsewhere.
+  const places = [
+    { n: 1, kind: 'missing', mm3: 47, at: [-52.19, -10.9, 2.66], box: { min: [-62.7, -14.9, 1.5], max: [-39.6, -9.8, 3.6] } },
+    { n: 2, kind: 'missing', mm3: 23, at: [-27.6, -2.01, 3.34], box: { min: [-29.8, -3.6, 2.1], max: [-25.2, -1, 4.6] } },
+    { n: 3, kind: 'excess', mm3: 15, at: [30.09, 3.21, 4.54], box: { min: [29.4, -1, 3.6], max: [31.4, 9.3, 5.1] } },
+  ]
+  const overhangs = [
+    { kind: 'curved', box: { min: [-63.1, -14.84, 0.56], max: [-38.76, -9.42, 2.27] }, from: 0.56, to: 2.27, toward: [-0.16, -0.99, 0] },
+    { kind: 'ledge', at: 1.97, box: { min: [-29.71, -3.36, 1.97], max: [-25.1, -0.89, 1.97] }, from: 1.97, to: 1.97, toward: null },
+    { kind: 'curved', wide: true, box: { min: [-64, -15, 0.2], max: [64, 15, 4] }, from: 0.2, to: 4, toward: null },
+  ]
+  engine.call = async (name, args) =>
+    name === 'reverse_body_review' && args?.places === 6 ? { text: '', images: [], json: { target: { target: 90, got: 93.7, met: false, next: 'not done: 2 regions open' }, places } } : base(name, args)
+  const llm = scriptedLlm([
+    { calls: [{ id: 'f1', name: 'finish', args: { status: 'not_done', summary: 'first' } }] },
+    { calls: [{ id: 'f2', name: 'finish', args: { status: 'not_done', summary: 'second' } }] },
+  ])
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 20, overhangs })
+  assert.equal(r.finish.summary, 'second')
+  const text = llm.seen[1].find((m) => m.role === 'user' && /verdict is still open/.test(m.content?.[0]?.text ?? '')).content[0].text
+  assert.match(text, /place 1 \(missing 47 mm³ at \[-52\.19, -10\.9, 2\.66\]\): on a curved face facing down toward -Y, Z 0\.56 to 2\.27/)
+  assert.match(text, /place 2 \(missing 23 mm³ .*\): on a flat face facing down at Z 1\.97/)
+  // The bevel lies on no overhang but the wide one, which no place is laid on.
+  assert.doesNotMatch(text, /place 3/)
+  assert.match(text, /section_cut/)
+})
+
+test('no overhangs, or no place on one: the verdict sent back as before', async () => {
+  const { overhangPlaces, overhangPlacesNote } = await import('../src/agent.js')
+  assert.deepEqual(overhangPlaces([{ n: 1, box: { min: [0, 0, 0], max: [1, 1, 1] } }], []), [])
+  assert.deepEqual(overhangPlaces(undefined, undefined), [])
+  assert.equal(overhangPlacesNote([]), '')
+  // A place far above an overhang (more than 1.5 mm) is not on it.
+  const o = { kind: 'ledge', at: 1, box: { min: [0, 0, 1], max: [5, 5, 1] }, from: 1, to: 1 }
+  assert.equal(overhangPlaces([{ n: 1, box: { min: [1, 1, 3], max: [2, 2, 4] } }], [o]).length, 0)
+  assert.equal(overhangPlaces([{ n: 1, box: { min: [1, 1, 2], max: [2, 2, 4] } }], [o]).length, 1)
+})
+
 test('a finish far short of the target with a quarter of the turns left is sent back once to try another way', async () => {
   const { stayLeft } = await import('../src/agent.js')
   assert.equal(stayLeft(70), 18)
@@ -204,7 +245,7 @@ test('a finish far short of the target with a quarter of the turns left is sent 
     const engine = fakeEngine()
     const base = engine.call
     // The moulded cap: 15.3 % against a 75 % target.
-    engine.call = async (name, args) => (name === 'reverse_body_review' && args?.places === 3 ? { text: '', images: [], json: { target: { target: 75, got: 15.3, met: false, next: 'score under target' } } } : base(name, args))
+    engine.call = async (name, args) => (name === 'reverse_body_review' && args?.places === 6 ? { text: '', images: [], json: { target: { target: 75, got: 15.3, met: false, next: 'score under target' } } } : base(name, args))
     const llm = scriptedLlm([
       { calls: [{ id: 'f1', name: 'finish', args: { status: 'not_done', summary: 'first' } }] },
       { calls: [{ id: 'p', name: 'banana', args: { tool: 'scan_qa', arguments: {} } }] },

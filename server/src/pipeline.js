@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs } from './meshprep.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
-import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
+import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, overhangWords, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
 import { snapLog, snapPart, snapSketch, squareShort } from './snap.js'
 import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
@@ -964,7 +964,8 @@ async function modelAndFinish({ engine, settings, s, job, result, call, tryCall,
   // A mostly freeform scan: where its slabs can be cut, read beforehand (three section stacks, a second or two).
   const cutsText = regionsRead && mostlyFreeform(regionsRead) && bounds ? cutsNote(await closedCuts({ tryCall, bounds })) : ''
   const regionsText = [regionsRead ? regionsNote(regionsRead) : '', cutsText].filter(Boolean).join('\n')
-  const factsNote = [(external || llm) && !resume ? scanFactsNote(await scanFacts({ dir: job.dir, bounds, signal }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null)))) : '', regionsText].filter(Boolean).join('\n\n')
+  const facts = (external || llm) && !resume ? await scanFacts({ dir: job.dir, bounds, signal, tol: qa?.tessellation?.cad ? tol.T : null }).catch((err) => (err.code === 'cancelled' ? Promise.reject(err) : (log(`The scan's readings for the model failed: ${err.message}`), null))) : null
+  const factsNote = [scanFactsNote(facts), regionsText].filter(Boolean).join('\n\n')
   const seedNote = (external || llm) && !resume && !job.broken && s.pipeline?.seedFromRoute === true ? await seedFromRoute({ engine, bounds, T: tol.T, call, tryCall, log, result, signal, dir: job.dir, cadExport: Boolean(qa?.tessellation?.cad) }) : ''
   if (external) {
     route = 'agent'
@@ -1027,6 +1028,8 @@ ${resumeNote(resume)}` : opening}`
       maxSteps,
       maxCost,
       maxTokens: tokenLimit(s, before),
+      // The scan's overhangs, for a finish sent back: the review's worst places on them named (agent.js overhangPlaces).
+      overhangs: facts?.overhangs ?? [],
       language: languageName(languageOf(s)),
       // The part's and its files' names kept out of what the model reads (F9): the job's choice, else the settings'.
       hideNames: job.hideNames ?? s.privacy?.hideNames === true,
@@ -2127,12 +2130,16 @@ export async function seedFromRoute({ tryCall, log, result, T, signal, ...rest }
  * What the app reads off the scan by itself, in a few seconds and at no cost
  * (the built-in route's readings, scanwork.js): the part's extent between the
  * end faces the scanner saw, whether it is turned and about which axis, the
- * levels of a stacked part, and the round holes with their axes, sizes and
- * depths. Given to the AI model in its opening message (and to the person's
- * own agent in its brief) as measurements to check, not facts. null when the
- * scan's points are not to hand.
+ * levels of a stacked part, the round holes with their axes, sizes and
+ * depths, and its overhangs (profile.js overhangs: where it faces down above
+ * its floor). Given to the AI model in its opening message (and to the
+ * person's own agent in its brief) as measurements to check, not facts. null
+ * when the scan's points are not to hand. tol: the run's T for a CAD export,
+ * whose levels lie exactly at their heights: two faces further apart than it
+ * are two levels however near (axisLevels) — the lock-side scale's ledge
+ * 0.45 mm over a step was left out at the 0.5 mm a scan's levels keep apart.
  */
-export async function scanFacts({ dir, bounds, signal }) {
+export async function scanFacts({ dir, bounds, signal, tol = null }) {
   const file = dir && path.join(dir, 'scan-points.ply')
   if (!bounds || !file || !fs.existsSync(file)) return null
   const scan = await openScanApart(file, { signal })
@@ -2142,11 +2149,17 @@ export async function scanFacts({ dir, bounds, signal }) {
     const seen = await scan.scanHoles()
     const levels = []
     for (const a of AXES) {
-      const { levels: at, slabs } = await scan.axisLevels(a.i, ends[a.i].lo, ends[a.i].hi, { holes: seen })
+      const { levels: at, slabs } = await scan.axisLevels(a.i, ends[a.i].lo, ends[a.i].hi, { holes: seen, tol })
       if (slabs.length >= 2) levels.push({ axis: a.axis, at: at.slice(1, -1) })
     }
     const holes = seen.slice(0, 24)
-    return { ends, turn, levels, holes }
+    // Down Z, the way the part stands (align_auto); not for a part turned about a level axis, whose lower half all faces
+    // down — its revolve's profile has what lies there.
+    const over = turn && turn.axis !== 2 ? [] : await scan.overhangs(2, ends[2].lo, { holes: seen })
+    // One over most of the part each way across Z is a shell's inside or the part's whole underside: wide, said so, and
+    // no review place laid on it (agent.js overhangPlaces) — every one would be.
+    for (const o of over) o.wide = [0, 1].every((i) => o.box.max[i] - o.box.min[i] >= 0.8 * (ends[i].hi - ends[i].lo))
+    return { ends, turn, levels, holes, overhangs: over }
   } finally {
     scan.close()
   }
@@ -2182,8 +2195,18 @@ export function scanFactsNote(f) {
   }
   const pats = holePatterns(f.holes)
   if (pats.length) lines.push(`- Holes in a pattern: ${pats.map(patternWords).join('; ')} — one hole and a pattern feature model them, its count and spacing as numbers.`)
+  if (f.overhangs?.length) lines.push(overhangsNote(f.overhangs))
   if (lines.length === 2 && !f.holes.length && !f.turn && !f.levels.length) lines.push('- No turned axis, levels or round holes found.')
   return lines.join('\n')
+}
+
+/** The scan's overhangs (scanFacts) as lines of the brief: each one, then how to build and check them. */
+export function overhangsNote(list) {
+  return [
+    `- Overhangs — the scan facing down above its floor, ${list.length === 1 ? 'one place' : `${list.length} places`}, largest first:`,
+    ...list.map((o) => `  - ${overhangWords(o)}`),
+    '  Seen from above the part covers these places, lower down it does not: an outline drawn at one height and extruded from the floor fills them or runs a straight wall through them, and the review shows them only as a missing or excess patch. Before building the wall there, cut a section square to it through the place (section_cut, section_render) and read its profile; build it so — its own slab or a cut from below for a ledge, the profile drawn into the wall\'s sketch and extruded or swept along the wall for a lip over a cove — and check it with the same section afterwards.',
+  ].join('\n')
 }
 
 /** Under this share within ±T the built-in route's part is no start for the model: it would mislead more than help. */

@@ -40,7 +40,18 @@ test('the scan readings as the model reads them: extent, turned axis, levels, ho
   assert.match(said, /Turned: .* 83 % through one axis along Z, at X 0, Y -0\.01/)
   assert.match(said, /Stacked across Z: flat faces at 4, 8\.5 mm/)
   assert.match(said, /Ø4\.2 mm, axis \[0, 0, 1\], wall from \[3, 0, 0\] to \[3, 0, 12\] \(12 mm\)/)
+  assert.doesNotMatch(said, /Overhangs/)
   assert.equal(scanFactsNote(null), '')
+  // Overhangs, each in words, then how to read and build them.
+  const over = scanFactsNote({
+    ends: [{ lo: -10, hi: 10 }, { lo: -5, hi: 5 }, { lo: 0, hi: 5 }],
+    turn: null,
+    levels: [],
+    holes: [],
+    overhangs: [{ kind: 'ledge', at: 1.97, box: { min: [-29.71, -3.36, 1.97], max: [-25.1, -0.89, 1.97] }, from: 1.97, to: 1.97, toward: null }],
+  })
+  assert.match(over, /- Overhangs — the scan facing down above its floor, one place, largest first:\n {2}- a flat face facing down at Z 1\.97, X -29\.71 to -25\.1, Y -3\.36 to -0\.89/)
+  assert.match(over, /cut a section square to it through the place \(section_cut, section_render\)/)
 })
 
 test('after a seeded run, the better of the model’s part and the seed: the seed put back when the model left less', async () => {

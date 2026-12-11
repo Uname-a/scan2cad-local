@@ -87,7 +87,7 @@ async function once(fn, args, { signal } = {}) {
  * The run's scan points, read once in a worker and kept there for the
  * built-in route's readings (profile.js, scanholes.js), each as there.
  * file: scan-points.ply, or null. Resolves to { read (whether the file was
- * read), count, faceExtents, turnedAxis, profileAngle, axisLevels, leanBins, bandSlope, sketchSamples,
+ * read), count, faceExtents, turnedAxis, profileAngle, axisLevels, overhangs, leanBins, bandSlope, sketchSamples,
  * scanHoles, standing, roundWalls, thread, close }; cancelling stops the worker and its calls.
  * Close it when done.
  */
@@ -102,6 +102,7 @@ export async function openScanApart(file, { signal } = {}) {
       turnedAxis: (opts) => w.call('turnedAxis', { opts }),
       profileAngle: (turn, lo, hi, opts) => w.call('profileAngle', { turn, lo, hi, opts }),
       axisLevels: (axis, lo, hi, opts, stand) => w.call('axisLevels', { axis, lo, hi, opts, stand }),
+      overhangs: (axis, lo, opts) => w.call('overhangs', { axis, lo, opts }),
       leanBins: (axis, lo, hi, opts, stand) => w.call('leanBins', { axis, lo, hi, opts, stand }),
       bandSlope: (axis, lo, hi, opts) => w.call('bandSlope', { axis, lo, hi, opts }),
       sketchSamples: (frame, opts) => w.call('sketchSamples', { frame, opts }),
@@ -209,6 +210,9 @@ const WORK = {
   async axisLevels(st, { axis, lo, hi, opts, stand }) {
     const cloud = stand ? (await import('./freeform.js')).withoutPieces(st.cloud, stand) : st.cloud
     return (await import('./profile.js')).axisLevels(cloud, axis, lo, hi, opts)
+  },
+  async overhangs(st, { axis, lo, opts }) {
+    return (await import('./profile.js')).overhangs(st.cloud, axis, lo, opts)
   },
   async leanBins(st, { axis, lo, hi, opts, stand }) {
     const cloud = stand ? (await import('./freeform.js')).withoutPieces(st.cloud, stand) : st.cloud

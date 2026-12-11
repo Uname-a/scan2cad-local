@@ -736,6 +736,117 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
 }
 
 /**
+ * The scan's overhangs along an axis: where its surface faces back down the
+ * axis above the part's floor — a lip over a cove, a ledge a slot widens
+ * under, a bevel on the underside, the roof of a pocket cut from below.
+ * Seen down the axis the part is wider there higher up than lower down: one
+ * outline extruded from the floor cannot make it, and a section at one
+ * height shows one side of it only. The lock-side scale of 11 Dec was
+ * modelled with a straight wall through its cove and lip and through a
+ * ledge 2 mm up a slot, its levels (axisLevels) leaving out the ledge.
+ * Points facing down the axis (n·axis ≤ -facing) more than margin above lo,
+ * the walls of holes across it left out, gathered on a grid of cell mm into
+ * connected patches, a cell taken only where they are minShare at least of
+ * the scan's points in it and minCell at least — a wall's scatter, a few
+ * points leaning past facing among the wall's own, is no overhang; a patch is kept when it holds
+ * minPoints and spans minSize mm across the axis. Each patch: box, count, from and to (its
+ * heights), kind — 'ledge' (flat, facing straight down: at), 'slope' (one
+ * lean: deg, its tilt off square to the axis) or 'curved' (a cove, a round
+ * undercut) — and toward, the way it faces across the axis (unit, or null:
+ * straight down). Largest first, at most max.
+ * cloud as for axisLevels; holes as there.
+ */
+export function overhangs(cloud, axis, lo, { facing = 0.3, margin = 0.15, cell = 1, minPoints = 30, minSize = 1, minShare = 0.25, minCell = 2, max = 8, holes = [] } = {}) {
+  if (!cloud?.count) return []
+  const P = cloud.positions
+  const N = cloud.normals
+  const across = holesAcross(holes, axis)
+  const key = (k) => `${Math.floor(P[3 * k] / cell)},${Math.floor(P[3 * k + 1] / cell)},${Math.floor(P[3 * k + 2] / cell)}`
+  const down = new Map()
+  for (let k = 0; k < cloud.count; k++) {
+    if (N[3 * k + axis] > -facing || P[3 * k + axis] <= lo + margin) continue
+    if (across.some((h) => onHoleWall(h, [P[3 * k], P[3 * k + 1], P[3 * k + 2]], [N[3 * k], N[3 * k + 1], N[3 * k + 2]]))) continue
+    const q = key(k)
+    if (!down.has(q)) down.set(q, [])
+    down.get(q).push(k)
+  }
+  if (!down.size) return []
+  // Every point of the scan in those cells: a cell whose points mostly face elsewhere is left out.
+  const all = new Map()
+  for (let k = 0; k < cloud.count; k++) {
+    const q = key(k)
+    if (down.has(q)) all.set(q, (all.get(q) ?? 0) + 1)
+  }
+  for (const [q, ks] of down) if (ks.length < minCell || ks.length < minShare * all.get(q)) down.delete(q)
+  const seen = new Set()
+  const found = []
+  for (const start of down.keys()) {
+    if (seen.has(start)) continue
+    seen.add(start)
+    const stack = [start]
+    const pts = []
+    while (stack.length) {
+      const q = stack.pop()
+      pts.push(...down.get(q))
+      const [x, y, z] = q.split(',').map(Number)
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dz = -1; dz <= 1; dz++) {
+            const b = `${x + dx},${y + dy},${z + dz}`
+            if (down.has(b) && !seen.has(b)) {
+              seen.add(b)
+              stack.push(b)
+            }
+          }
+    }
+    if (pts.length < minPoints) continue
+    const min = [Infinity, Infinity, Infinity]
+    const maxB = [-Infinity, -Infinity, -Infinity]
+    const along = []
+    const side = [0, 0, 0]
+    let flat = 0
+    for (const k of pts) {
+      for (let i = 0; i < 3; i++) {
+        min[i] = Math.min(min[i], P[3 * k + i])
+        maxB[i] = Math.max(maxB[i], P[3 * k + i])
+        if (i !== axis) side[i] += N[3 * k + i]
+      }
+      along.push(N[3 * k + axis])
+      if (N[3 * k + axis] <= -0.95) flat++
+    }
+    const others = [0, 1, 2].filter((i) => i !== axis)
+    if (Math.max(...others.map((i) => maxB[i] - min[i])) < minSize) continue
+    along.sort((a, b) => a - b)
+    const q = (f) => along[Math.min(along.length - 1, Math.floor(f * along.length))]
+    const len = Math.hypot(...side)
+    const toward = len > 0.3 * pts.length ? side.map((v) => Math.round((1000 * v) / len) / 1000) : null
+    const patch = { box: { min, max: maxB }, count: pts.length, from: min[axis], to: maxB[axis], toward }
+    if (flat >= 0.8 * pts.length) Object.assign(patch, { kind: 'ledge', at: median(pts.map((k) => P[3 * k + axis])) })
+    else if (q(0.9) - q(0.1) <= 0.15) Object.assign(patch, { kind: 'slope', deg: Math.round((10 * (Math.acos(Math.min(1, -q(0.5))) * 180)) / Math.PI) / 10 })
+    else patch.kind = 'curved'
+    found.push(patch)
+  }
+  return found.sort((a, b) => b.count - a.count).slice(0, max)
+}
+
+/** An overhang's way across Z in words: "toward -Y", or the direction itself when it is no axis's. */
+const towardWords = (t) => {
+  if (!t) return ''
+  const i = Math.abs(t[0]) >= Math.abs(t[1]) ? 0 : 1
+  return Math.abs(t[i]) >= 0.9 ? ` toward ${t[i] < 0 ? '-' : '+'}${'XY'[i]}` : ` toward [${t.map((v) => Math.round(v * 100) / 100).join(', ')}]`
+}
+
+/** One overhang (profile.js overhangs) as the model reads it. */
+export function overhangWords(o) {
+  const r = (v) => Math.round(v * 100) / 100
+  const where = `X ${r(o.box.min[0])} to ${r(o.box.max[0])}, Y ${r(o.box.min[1])} to ${r(o.box.max[1])}`
+  if (o.wide) return `a face facing down over most of the part, Z ${r(o.from)} to ${r(o.to)}, ${where}: a shell's inside or the part's underside — a shell or a cut from below, not a straight wall`
+  if (o.kind === 'ledge') return `a flat face facing down at Z ${r(o.at)}, ${where}: material above it, none below — the part is narrower there under Z ${r(o.at)} (a slot or pocket widening below, a lip's underside, a pocket cut from below)`
+  if (o.kind === 'slope') return `a face sloping down${towardWords(o.toward)}, ${o.deg}° off level, Z ${r(o.from)} to ${r(o.to)}, ${where}: an underside bevel or a wall leaning out over the floor`
+  return `a curved face facing down${towardWords(o.toward)}, Z ${r(o.from)} to ${r(o.to)}, ${where}: a cove or round undercut, the wall above it jutting out over it (a lip)`
+}
+
+/**
  * How the scan's walls stand in a band across an axis (between two of a
  * stacked part's levels), in a box when one is given: the points facing
  * square to the axis (upright walls) against those leaning (a chamfer, a

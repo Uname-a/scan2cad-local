@@ -611,7 +611,7 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
     if (!engine.hasTool(tool)) return { content: `No Banana Scan tool "${tool}". banana_tools lists them.`, isError: true }
     try {
       const r = await engine.call(tool, call.args, { signal })
-      return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images }
+      return { content: r.text || JSON.stringify(r.json), clipAs: tool, images: r.images, ...(tool === 'reverse_body_review' && Array.isArray(r.json?.places) ? { places: r.json.places } : {}) }
     } catch (err) {
       // The engine's page lost the session: the run ends, cut short with its checkpoint, not the model left paying
       // for turns against an empty page (AUDIT-2026-11-30 J11).
@@ -635,7 +635,9 @@ async function runEngineTool({ engine, job, signal, name, args, fit }) {
     for (const k of ['stopOnError', 'rollback', 'build']) if (args?.[k] !== undefined) bargs[k] = args[k]
     try {
       const r = await engine.call('bananascan_batch', bargs, { signal })
-      return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images }
+      // A review in the batch: its places kept, as for one called alone.
+      const reviewed = (Array.isArray(r.json?.results) ? r.json.results : []).filter((x) => x?.tool === 'reverse_body_review' && x.ok !== false && Array.isArray(x.result?.places)).at(-1)
+      return { content: r.text || JSON.stringify(r.json), clipAs: 'batch', images: r.images, ...(reviewed ? { places: reviewed.result.places } : {}) }
     } catch (err) {
       if (err.code === 'cancelled' || err.code === 'page_lost') throw err
       return { content: `Refused (${err.code}): ${err.message}`, isError: true }
@@ -647,19 +649,23 @@ return { content: `Unknown tool ${name}.`, isError: true }
 /**
  * The review's worst places (reverse.body.review's places) that lie on the
  * scan's overhangs (pipeline.js scanFacts), each with the overhang it lies
- * on: their boxes overlapping across Z, within reach mm along it — the lip
- * missing above a cove, the slot cut through above a ledge. The lock-side
- * scale of 11 Dec was sent back with its open verdict and finished again
- * with its cove, lip and ledge as before, read as "the pivot-end side
- * contour" and "the lock-bar relief". Returns [{ place, overhang }].
+ * on: the place's point (at, its deepest; else its box's middle) within
+ * grow mm of the overhang's box across Z and within reach mm of its heights
+ * along it — the lip missing above a cove, the slot cut through above a
+ * ledge. Not by the place's box: a bevel's along the top edge reaches over
+ * the underside's slope below it. The lock-side scale of 11 Dec was sent
+ * back with its open verdict and finished again with its cove, lip and
+ * ledge as before, read as "the pivot-end side contour" and "the lock-bar
+ * relief". Returns [{ place, overhang }].
  */
-export function overhangPlaces(places, overhangs, { grow = 0.5, reach = 1.5 } = {}) {
+export function overhangPlaces(places, overhangs, { grow = 0.5, reach = 2 } = {}) {
   const out = []
   for (const place of places ?? []) {
     const b = place?.box
-    if (!b?.min || !b?.max) continue
+    const p = Array.isArray(place?.at) && place.at.length === 3 ? place.at : b?.min && b?.max ? b.min.map((v, i) => (v + b.max[i]) / 2) : null
+    if (!p || !p.every(Number.isFinite)) continue
     const on = (overhangs ?? []).find(
-      (o) => !o.wide && [0, 1].every((i) => b.min[i] <= o.box.max[i] + grow && b.max[i] >= o.box.min[i] - grow) && b.min[2] <= o.to + reach && b.max[2] >= o.from - reach,
+      (o) => !o.wide && [0, 1].every((i) => p[i] >= o.box.min[i] - grow && p[i] <= o.box.max[i] + grow) && p[2] >= o.from - reach && p[2] <= o.to + reach,
     )
     if (on) out.push({ place, overhang: on })
   }
@@ -732,6 +738,8 @@ export async function runAgent(opts) {
   }
   let finish = null
   let warnedLow = false
+  // The turns left already said by a finish sent back (closing its verdict): no budget warning after it.
+  let turnsSaid = false
   // The spend limit (opts.maxCost, US dollars for this run): warned at 80 %, stopped at it.
   const maxCost = Number(opts.maxCost) > 0 ? Number(opts.maxCost) : 0
   let warnedCost = false
@@ -953,7 +961,7 @@ export async function runAgent(opts) {
         )
       }
       // Warned with room to finish properly: a review, the verdict closed, finish.
-      if (!warnedLow && left <= Math.max(10, Math.round(maxSteps * 0.15))) {
+      if (!warnedLow && !turnsSaid && left <= Math.max(10, Math.round(maxSteps * 0.15))) {
         warnedLow = true
         say(
           opts.instruction
@@ -1034,6 +1042,9 @@ export async function runAgent(opts) {
           const again = refusedAgain(label, n, out.content, args?.arguments)
           if (again) out.content += again
         }
+        // A review's worst places on the scan's overhangs named under it, each time: the lock-side scale's model was
+        // told of them in its brief and only at its finish sent back, 11 turns from the end, and built none of them.
+        if (out.places && opts.overhangs?.length) out.content += hide(overhangPlacesNote(overhangPlaces(out.places, opts.overhangs)))
         room -= out.content.length
         trail.push({ label, isError: Boolean(out.isError) })
         if (label === 'reverse_body_review' && !out.isError) lastReview = out.content
@@ -1100,6 +1111,9 @@ export async function runAgent(opts) {
         } else if (target && target.met === false && Number(target.got) >= Number(target.target) && target.next) {
           log(`Target reached (${target.got} % ≥ ${target.target} %) but the verdict is open: asking the model to close it`)
           finish = null
+          // Its own count of the turns left: the budget's "stop adding features" straight after it would undo it (the
+          // lock-side scale of 11 Dec, sent back with 11 turns left, stopped at once).
+          turnsSaid = true
           say(`The score meets the plan's target (${target.got} % ≥ ${target.target} %), but the verdict is still open:
 
 ${hide(target.next)}${hide(onOverhangs)}

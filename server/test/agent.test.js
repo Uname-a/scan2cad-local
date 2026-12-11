@@ -226,12 +226,59 @@ test('a finish sent back names the review places that lie on the scan overhangs'
   assert.match(text, /section_cut/)
 })
 
+test('a review the model calls names its places on the overhangs under it, alone or in a batch; none without overhangs', async () => {
+  const places = [
+    { n: 1, kind: 'missing', mm3: 47, at: [-52.19, -10.9, 2.66], box: { min: [-62.7, -14.9, 1.5], max: [-39.6, -9.8, 3.6] } },
+    // A top bevel whose box reaches over the cove's: its point is not on it.
+    { n: 2, kind: 'excess', mm3: 126, at: [-62.32, 0.9, 4.14], box: { min: [-63, -15, 3], max: [-60, 15, 5] } },
+  ]
+  const overhangs = [{ kind: 'curved', box: { min: [-63.1, -14.84, 0.56], max: [-38.76, -9.42, 2.27] }, from: 0.56, to: 2.27, toward: [-0.16, -0.99, 0] }]
+  const run = async (opts) => {
+    const engine = fakeEngine()
+    const base = engine.call
+    engine.call = async (name, args) => {
+      if (name === 'reverse_body_review') return { text: '{"score":{"withinT":91}}', json: { places }, images: [] }
+      if (name === 'bananascan_batch') return { text: '{"results":[]}', json: { results: [{ tool: 'scan_qa', ok: true, result: {} }, { tool: 'reverse_body_review', ok: true, result: { places } }] }, images: [] }
+      return base(name, args)
+    }
+    const llm = scriptedLlm([
+      { calls: [{ id: 'a', name: 'banana', args: { tool: 'reverse_body_review', arguments: { tolerance: 0.1 } } }] },
+      { calls: [{ id: 'b', name: 'banana_batch', args: { calls: [{ tool: 'scan_qa' }, { tool: 'reverse_body_review', arguments: { tolerance: 0.1 } }] } }] },
+      { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] },
+    ])
+    await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 20, ...opts })
+    return [1, 2].map((i) => llm.seen[i].filter((m) => m.role === 'tool').at(-1).results[0].content)
+  }
+  const [alone, batched] = await run({ overhangs })
+  for (const said of [alone, batched]) {
+    assert.match(said, /place 1 \(missing 47 mm³ at \[-52\.19, -10\.9, 2\.66\]\): on a curved face facing down toward -Y/)
+    assert.doesNotMatch(said, /place 2/)
+  }
+  for (const said of await run({})) assert.doesNotMatch(said, /overhangs/)
+})
+
+test('a finish sent back to close its verdict near the end is not followed by the budget warning', async () => {
+  const engine = fakeEngine()
+  const base = engine.call
+  engine.call = async (name, args) =>
+    name === 'reverse_body_review' && args?.places === 6 ? { text: '', images: [], json: { target: { target: 90, got: 92.5, met: false, next: 'not done: 4 regions open' } } } : base(name, args)
+  const llm = scriptedLlm([
+    { calls: [{ id: 'f1', name: 'finish', args: { status: 'not_done', summary: 'first' } }] },
+    { calls: [{ id: 'f2', name: 'finish', args: { status: 'not_done', summary: 'second' } }] },
+  ])
+  // Sent back with 10 turns left, the budget's warning line.
+  await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 11 })
+  const told = llm.seen[1].filter((m) => m.role === 'user').map((m) => m.content?.[0]?.text ?? '')
+  assert.ok(told.some((x) => /verdict is still open/.test(x)))
+  assert.ok(!told.some((x) => /^Budget: \d+ turns left/.test(x)), 'no "stop adding features" after it')
+})
+
 test('no overhangs, or no place on one: the verdict sent back as before', async () => {
   const { overhangPlaces, overhangPlacesNote } = await import('../src/agent.js')
   assert.deepEqual(overhangPlaces([{ n: 1, box: { min: [0, 0, 0], max: [1, 1, 1] } }], []), [])
   assert.deepEqual(overhangPlaces(undefined, undefined), [])
   assert.equal(overhangPlacesNote([]), '')
-  // A place far above an overhang (more than 1.5 mm) is not on it.
+  // A place far above an overhang (more than 2 mm; no point given, its box's middle) is not on it.
   const o = { kind: 'ledge', at: 1, box: { min: [0, 0, 1], max: [5, 5, 1] }, from: 1, to: 1 }
   assert.equal(overhangPlaces([{ n: 1, box: { min: [1, 1, 3], max: [2, 2, 4] } }], [o]).length, 0)
   assert.equal(overhangPlaces([{ n: 1, box: { min: [1, 1, 2], max: [2, 2, 4] } }], [o]).length, 1)

@@ -88,23 +88,100 @@ export function tallOf(area, off, radius, slack = 0) {
   return area / ((lo + hi) * radius)
 }
 
+/** How near its outline a reading off a face still counts as the face's, mm: its edges' own, which lie on the line. */
+const ON_EDGE = 0.05
+/** The straight steps a round edge is followed in, a whole turn. */
+const ARC_STEPS = 48
+
+/**
+ * The arc from p through mid to q (a whole circle where p is q, about axis)
+ * in straight steps [a, b, slack], or null where the three lie in a line.
+ * extra: what a curve only near the arc may bow off it, as a share of the
+ * arc's own bow.
+ */
+function arcSteps(p, mid, q, { axis = null, extra = 0 } = {}) {
+  const closed = len(sub(p, q)) < 1e-6
+  const [a, b] = [sub(mid, p), sub(q, p)]
+  const nn = closed ? null : cross(a, b)
+  const d = closed ? 1 : 2 * dot(nn, nn)
+  if (closed ? !Array.isArray(axis) : !(d > 1e-18)) return null
+  // A whole circle: its centre midway between its end and its middle; an arc: the circle through the three.
+  const n = closed ? unit(axis) : unit(nn)
+  const c = closed ? scale(add(p, mid), 0.5) : add(p, scale(add(scale(cross(nn, a), dot(b, b)), scale(cross(b, nn), dot(a, a))), 1 / d))
+  const R = len(sub(p, c))
+  const a1 = unit(sub(p, c))
+  const b1 = cross(n, a1)
+  const turn = Math.atan2(dot(sub(q, c), b1), dot(sub(q, c), a1))
+  const to = closed ? 2 * Math.PI : turn < 0 ? turn + 2 * Math.PI : turn
+  const steps = Math.max(2, Math.ceil((ARC_STEPS * to) / (2 * Math.PI) - 1e-9))
+  const on = (k) => (k === 0 ? p : k === steps ? q : add(c, add(scale(a1, R * Math.cos((to * k) / steps)), scale(b1, R * Math.sin((to * k) / steps)))))
+  // The arc bows off each step by its sagitta.
+  const slack = R * (1 - Math.cos(to / steps / 2)) + extra * R * (1 - Math.cos(to / 2))
+  return { lengthMm: R * to, steps: Array.from({ length: steps }, (_, k) => [on(k), on(k + 1), slack]) }
+}
+
+/**
+ * A face's outline from the edges that border it, as reverse.body.describe
+ * lists them ({ kind, ends, mid, length, axis? }): straight steps [a, b,
+ * slack] in space — a line whole, a circle's arc followed through its
+ * middle; any other curve as the arc through its ends and middle where
+ * that is as long as the curve, else by its two chords, slack how far the
+ * curve may bow off them (from its length). Loops in no order: a point is
+ * inside where a ray from it crosses an odd number of steps.
+ */
+export function outlineOf(edges) {
+  const out = []
+  for (const x of edges ?? []) {
+    const [p, q] = x.ends ?? []
+    if (!Array.isArray(p) || !Array.isArray(q) || !Array.isArray(x.mid)) return null
+    if (x.kind === 'line') {
+      out.push([p, q, 0])
+      continue
+    }
+    const round = x.kind === 'circle'
+    // A closed curve that is no circle: its two points say too little of where it runs.
+    if (!round && len(sub(p, q)) < 1e-6) return null
+    // A curve that is no circle is taken for the arc through its three points where it is as long, to a hundredth.
+    const arc = arcSteps(p, x.mid, q, { axis: x.axis, extra: round ? 0 : 0.01 })
+    if (arc && (round || Math.abs(arc.lengthMm - Number(x.length)) <= 0.01 * arc.lengthMm)) {
+      out.push(...arc.steps)
+      continue
+    }
+    // Another curve, or a circle too flat to tell: two chords through its middle, each bowed by what its length says.
+    for (const [s, e] of [[p, x.mid], [x.mid, q]]) {
+      const chord = len(sub(e, s))
+      const along = Math.max(chord, (Number(x.length) || 0) / 2)
+      out.push([s, e, Math.sqrt((3 * chord * (along - chord)) / 8)])
+    }
+  }
+  return out.length >= 3 ? out : null
+}
+
 /**
  * The planes and axes of the bodies, as reverse.body.describe lists their
  * faces: [{ id, kind: 'plane' | 'axis', dir, point, radius?, side?, area,
  * faces: [{ body, index }], features }], largest first. An axis also
  * carries tall, how far its round faces run along it, mm: the tallest of
  * them, or all of them as one where they lie round it together (a bore in
- * two halves, a boss in rings).
+ * two halves, a boss in rings). Where the body's edges are listed too
+ * (edgeList), each carries outline, its faces' own (outlineOf): the
+ * readings on it are those within it (measureElements).
  */
 export function elementsOf(bodies, { minArea = MIN_AREA } = {}) {
   const planes = []
   const axes = []
   for (const b of bodies ?? []) {
+    // Each face's edges, by its number.
+    const border = new Map()
+    for (const x of b.edgeList ?? []) for (const i of x.faces ?? []) (border.get(i) ?? border.set(i, []).get(i)).push(x)
     for (const f of b.faceList ?? []) {
       if (!(f.area >= minArea)) continue
       const ref = { body: b.name ?? b.id, index: f.index }
       const feature = f.madeBy?.name ?? null
+      const outline = border.has(f.index) ? outlineOf(border.get(f.index)) : null
       const into = (g) => {
+        // One face without its outline, and the plane is read as a whole.
+        if ('outline' in g) g.outline = g.outline && outline ? [...g.outline, ...outline] : null
         g.faces.push(ref)
         g.area += f.area
         if (feature && !g.features.includes(feature)) g.features.push(feature)
@@ -115,12 +192,12 @@ export function elementsOf(bodies, { minArea = MIN_AREA } = {}) {
         // One plane: facing the same way (a face's normal points out of the part), and in it.
         const g = planes.find((p) => dot(p.dir, n) > 1 - 1e-9 && Math.abs(dot(sub(f.centroid, p.point), p.dir)) < 1e-3)
         if (g) into(g)
-        else planes.push({ kind: 'plane', dir: n, point: f.centroid, area: f.area, largest: f.area, at: f.centroid, faces: [ref], features: feature ? [feature] : [] })
+        else planes.push({ kind: 'plane', dir: n, point: f.centroid, area: f.area, largest: f.area, at: f.centroid, faces: [ref], features: feature ? [feature] : [], outline })
       } else if (f.kind === 'cylinder' && Array.isArray(f.axis) && Array.isArray(f.center) && f.radius > 0) {
         const a = unit(f.axis)
         let g = axes.find((p) => Math.abs(dot(p.dir, a)) > 1 - 1e-9 && lineDistance(p.point, p.dir, f.center) < 1e-3 && Math.abs(p.radius - f.radius) < 1e-3)
         if (g) into(g)
-        else axes.push((g = { kind: 'axis', dir: a, point: f.center, radius: f.radius, side: f.side ?? null, area: f.area, largest: f.area, at: f.centroid ?? f.center, faces: [ref], features: feature ? [feature] : [], tall: 0, moment: [0, 0, 0] }))
+        else axes.push((g = { kind: 'axis', dir: a, point: f.center, radius: f.radius, side: f.side ?? null, area: f.area, largest: f.area, at: f.centroid ?? f.center, faces: [ref], features: feature ? [feature] : [], tall: 0, moment: [0, 0, 0], outline }))
         // How far it runs along its axis: this face's own, and the faces' together by their common middle.
         const c = f.centroid ?? f.center
         g.moment = add(g.moment, scale(c, f.area))
@@ -413,12 +490,73 @@ export function majorityFit(rows, ys) {
   return robustFit(keep.map((i) => rows[i]), keep.map((i) => ys[i]))
 }
 
+const flat = (w, u, v) => [dot(w, u), dot(w, v)]
+
+/**
+ * Whether a point of a plane lies within an outline: steps [ax, ay, bx, by,
+ * slack] in the plane, loops in no order. Inside where a ray from it
+ * crosses an odd number of them, or within ON_EDGE — and a curve's slack —
+ * of one: a face is read to its edges.
+ */
+export function within(steps) {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const [ax, ay, bx, by, slack] of steps) {
+    const pad = ON_EDGE + slack
+    ;[x0, y0, x1, y1] = [Math.min(x0, ax - pad, bx - pad), Math.min(y0, ay - pad, by - pad), Math.max(x1, ax + pad, bx + pad), Math.max(y1, ay + pad, by + pad)]
+  }
+  return (x, y) => {
+    if (x < x0 || x > x1 || y < y0 || y > y1) return false
+    let inside = false
+    for (const [ax, ay, bx, by] of steps) if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside
+    if (inside) return true
+    for (const [ax, ay, bx, by, slack] of steps) {
+      const [dx, dy] = [bx - ax, by - ay]
+      const l2 = dx * dx + dy * dy
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0
+      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= ON_EDGE + slack) return true
+    }
+    return false
+  }
+}
+
+/**
+ * The same round a cylinder of radius R: steps [qa, ta, qb, tb, slack], q
+ * the angle round the axis and t the way along it. Inside where a ray from
+ * the point along the axis crosses an odd number of them — a whole bore's
+ * two rims bound it as an arc's four edges do.
+ */
+export function around(steps, R) {
+  const turn = (x) => x - 2 * Math.PI * Math.round(x / (2 * Math.PI))
+  // Each step the short way round from its first end.
+  const list = steps.map(([qa, ta, qb, tb, slack]) => [qa, ta, turn(qb - qa), tb, slack])
+  let [t0, t1] = [Infinity, -Infinity]
+  for (const [, ta, , tb, slack] of list) [t0, t1] = [Math.min(t0, ta - ON_EDGE - slack, tb - ON_EDGE - slack), Math.max(t1, ta + ON_EDGE + slack, tb + ON_EDGE + slack)]
+  return (q, t) => {
+    if (t < t0 || t > t1) return false
+    let inside = false
+    for (const [qa, ta, dq, tb] of list) {
+      const x = turn(q - qa)
+      if (dq !== 0 && (dq > 0 ? x >= 0 && x < dq : x >= dq && x < 0) && ta + (x / dq) * (tb - ta) > t) inside = !inside
+    }
+    if (inside) return true
+    for (const [qa, ta, dq, tb, slack] of list) {
+      const [px, py, dx, dy] = [R * turn(q - qa), t - ta, R * dq, tb - ta]
+      const l2 = dx * dx + dy * dy
+      const k = l2 > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / l2)) : 0
+      if (Math.hypot(px - k * dx, py - k * dy) <= ON_EDGE + slack) return true
+    }
+    return false
+  }
+}
+
 /**
  * Each element against the scan under it, from the part-side readings
  * ({ positions, values, count }: values the scan's signed distance, positive
  * where the part stands outside it, NaN where no scan is near). Adds to
  * each: scan { readings, tiltDeg, seDeg, rms, dir } — dir the scan's normal
- * or axis — or unread, why not.
+ * or axis — or unread, why not. A face is read by its own readings, those
+ * within its outline (elementsOf); one without an outline by all on its
+ * plane or cylinder, as every face was before 12 Dec.
  */
 export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIMIT_DEG } = {}) {
   const { positions: P, values: V, count } = readings
@@ -435,11 +573,16 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
       const n = e.dir
       const [u, v] = basisOf(n)
       const [ox, oy, oz] = e.point
+      // The face's own readings: those within its outline. Its plane runs through the whole part, and every surface
+      // that crosses it has readings on it — the floor of a relief 10 mm² large had 542 of its own and 1289 of walls
+      // all round the part at its height, which tilted it 0.44° where it lay flat on the scan to 0.003° (12 Dec).
+      const own = e.outline?.length ? within(e.outline.map(([a, b, slack]) => [...flat(sub(a, e.point), u, v), ...flat(sub(b, e.point), u, v), slack])) : null
       for (let i = 0; i < count; i++) {
         const x = P[3 * i] - ox
         const y = P[3 * i + 1] - oy
         const z = P[3 * i + 2] - oz
         if (Math.abs(x * n[0] + y * n[1] + z * n[2]) > ON_PLANE) continue
+        if (own && !own(x * u[0] + y * u[1] + z * u[2], x * v[0] + y * v[1] + z * v[2])) continue
         near++
         const d = V[i]
         if (!Number.isFinite(d) || Math.abs(d) > cap) continue
@@ -497,12 +640,17 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
       // Outward from the axis on a boss, into it on a bore: the scan's distance from the axis grows by −d on a boss, d in a bore.
       const way = e.side === 'bore' ? 1 : -1
       const [ox, oy, oz] = e.point
+      // The face's own readings, as a flat one's: the walls a round runs into stay within ON_CYLINDER of it for
+      // √(2·R·ON_CYLINDER) past its ends — half a millimetre at R 2.5 — and its cylinder runs on through the part.
+      const round = (w) => [Math.atan2(dot(w, e2), dot(w, e1)), dot(w, ax)]
+      const own = e.outline?.length ? around(e.outline.map(([a, b, slack]) => [...round(sub(a, e.point)), ...round(sub(b, e.point)), slack]), R) : null
       for (let i = 0; i < count; i++) {
         const w = [P[3 * i] - ox, P[3 * i + 1] - oy, P[3 * i + 2] - oz]
         const t = dot(w, ax)
         const r = sub(w, scale(ax, t))
         const rl = len(r)
         if (Math.abs(rl - R) > ON_CYLINDER) continue
+        if (own && !own(Math.atan2(dot(r, e2), dot(r, e1)), t)) continue
         near++
         const d = V[i]
         if (!Number.isFinite(d) || Math.abs(d) > cap) continue

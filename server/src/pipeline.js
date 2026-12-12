@@ -2004,9 +2004,13 @@ export async function linesUnder(a, get) {
   return a
 }
 
-/** The planes and axes (angles.js elementsOf) of the bodies named, read from reverse.body.describe. */
+/**
+ * The planes and axes (angles.js elementsOf) of the bodies named, read from
+ * reverse.body.describe — with the edges, which give each face its outline:
+ * a face is read by the readings within it.
+ */
 async function partElements({ dir, wanted, tryCall }) {
-  const r = await tryCall('reverse_body_describe', { edges: false }, { quiet: true })
+  const r = await tryCall('reverse_body_describe', { edges: true }, { quiet: true })
   let json = r?.json
   // A long answer is saved whole beside the part, and the answer says where: read there, then taken away.
   if (json?.truncated && typeof json.file === 'string' && path.resolve(json.file).startsWith(path.resolve(dir) + path.sep)) {

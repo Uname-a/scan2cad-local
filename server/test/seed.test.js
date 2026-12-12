@@ -321,8 +321,10 @@ test("the angle check mid-run, for the model: the part's closed solids compared,
   const answer = (json) => ({ text: JSON.stringify(json), json, images: [] })
   const engine = (over = {}) => {
     const calls = []
+    const asked = {}
     const call = async (tool, args) => {
       calls.push(tool)
+      asked[tool] = args
       if (over[tool]) return over[tool](args)
       if (tool === 'reverse_body_check') return answer({ bodies: [{ name: 'Part', closed: true, solids: 1 }, { name: 'Sheet', closed: false, solids: 0 }] })
       if (tool === 'reverse_body_compare_in_deviation') return answer({ reference: 'Bodies' })
@@ -332,7 +334,7 @@ test("the angle check mid-run, for the model: the part's closed solids compared,
       if (tool === 'reverse_feature_list') return answer({ features: [] })
       throw new Error(`unexpected ${tool}`)
     }
-    return { call, calls }
+    return { call, calls, asked }
   }
   try {
     const logs = []
@@ -340,6 +342,8 @@ test("the angle check mid-run, for the model: the part's closed solids compared,
     const a = await anglesMidRun({ dir, T: 0.1, call: e.call, log: (l) => logs.push(l) })
     // The sketches are read for curves drawn as lines only where something is off.
     assert.deepEqual(e.calls, ['reverse_body_check', 'session_state', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe', 'reverse_feature_list'])
+    // The faces are asked for with their edges: each is read by the readings within its own outline.
+    assert.equal(e.asked.reverse_body_describe.edges, true)
     assert.deepEqual({ off: a.off, faces: a.faces.off, checked: a.faces.checked }, { off: 2, faces: 2, checked: 6 })
     assert.deepEqual(a.curves, [])
     // A closed body the model has hidden is not one of the part's: its faces are not checked.

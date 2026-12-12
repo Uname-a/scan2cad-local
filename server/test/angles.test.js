@@ -4,7 +4,7 @@
 // meant parallel, square, 45° or coaxial, at ±0.5°.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { angleCheck, arcsForRows, curveRows, elementsOf, leanOf, leastSquares, lineOfFace, pairWords, rowOfWall, rowsOfSketch, tallOf, turnOfLine } from '../src/angles.js'
+import { angleCheck, arcsForRows, curveRows, elementsOf, leanOf, leastSquares, lineOfFace, outlineOf, pairWords, rowOfWall, rowsOfSketch, tallOf, turnOfLine } from '../src/angles.js'
 import { bandShares } from '../src/scanwork.js'
 import { anglesWords } from '../src/pipeline.js'
 
@@ -557,4 +557,106 @@ test('a face turned against the scan: the line of its sketch it is swept from, i
   assert.equal(turnOfLine(e, line, { ...frame, normal: unit([0, 0.3, 1]) }), null)
   assert.equal(turnOfLine({ ...e, dir: [0, 0, 1], scanDir: [0, 0.01, 1] }, line, frame), null)
   assert.equal(turnOfLine(e, null, frame), null)
+})
+
+/** An edge as reverse.body.describe lists it: a line between two points, or the arc from p through mid to q. */
+const lineEdge = (p, q, faces) => ({ kind: 'line', length: Math.hypot(...sub(q, p)), mid: p.map((x, k) => (x + q[k]) / 2), ends: [p, q], faces })
+const arcEdge = (p, mid, q, faces, extra = {}) => ({ kind: 'circle', mid, ends: [p, q], faces, ...extra })
+
+test('the outline of a face from its edges: a line whole, an arc followed, a closed curve that is no circle not followed', () => {
+  // A quarter of a circle of radius 2 about the origin, from +X through 45° to +Y: twelve steps, each on the circle.
+  const h = Math.SQRT1_2 * 2
+  const steps = outlineOf([arcEdge([2, 0, 0], [h, h, 0], [0, 2, 0], [0, 1]), lineEdge([0, 2, 0], [0, 0, 0], [0, 2]), lineEdge([0, 0, 0], [2, 0, 0], [0, 3])])
+  assert.equal(steps.length, 14)
+  for (const [a, b, slack] of steps.slice(0, 12)) {
+    assert.ok(Math.abs(Math.hypot(...a) - 2) < 1e-9 && Math.abs(Math.hypot(...b) - 2) < 1e-9)
+    // What the arc bows off each step: its sagitta, two thousandths here.
+    assert.ok(slack > 0.001 && slack < 0.005, `slack ${slack}`)
+  }
+  assert.deepEqual(steps[12], [[0, 2, 0], [0, 0, 0], 0])
+  // An arc past half a turn goes the long way, through its middle.
+  const long = outlineOf([arcEdge([2, 0, 0], [-2, 0, 0], [0, -2, 0], [0, 1]), lineEdge([0, -2, 0], [2, 0, 0], [0, 2])])
+  assert.equal(long.length, 37)
+  assert.ok(long.some(([a]) => Math.abs(a[0]) < 1e-9 && Math.abs(a[1] - 2) < 1e-9), 'through +Y')
+  // A whole circle: its end, and its middle across from it.
+  const whole = outlineOf([arcEdge([3, 0, 1], [-3, 0, 1], [3, 0, 1], [0, 1], { axis: [0, 0, 1] })])
+  assert.equal(whole.length, 48)
+  assert.ok(whole.every(([a]) => Math.abs(Math.hypot(a[0], a[1]) - 3) < 1e-9 && a[2] === 1))
+  // A curve that is no circle but as long as the arc through its three points is followed as that arc; a longer one by
+  // two chords, with the bow its length allows; a closed one not at all — and then the face has no outline.
+  const near = outlineOf([{ kind: 'other', length: Math.PI, mid: [h, h, 0], ends: [[2, 0, 0], [0, 2, 0]], faces: [0, 1] }, lineEdge([0, 2, 0], [0, 0, 0], [0, 2]), lineEdge([0, 0, 0], [2, 0, 0], [0, 3])])
+  assert.equal(near.length, 14)
+  const bowed = outlineOf([{ kind: 'other', length: 3.6, mid: [h, h, 0], ends: [[2, 0, 0], [0, 2, 0]], faces: [0, 1] }, lineEdge([0, 2, 0], [0, 0, 0], [0, 2]), lineEdge([0, 0, 0], [2, 0, 0], [0, 3])])
+  assert.equal(bowed.length, 4)
+  assert.ok(bowed[0][2] > 0.3 && bowed[0][2] < 0.6, `slack ${bowed[0][2]}`)
+  assert.equal(outlineOf([{ kind: 'other', length: 14, mid: [-2, 0, 0], ends: [[2, 0, 0], [2, 0, 0]], faces: [0, 1] }, lineEdge([0, 2, 0], [0, 0, 0], [0, 2]), lineEdge([0, 0, 0], [2, 0, 0], [0, 3])]), null)
+  assert.equal(outlineOf([lineEdge([0, 0, 0], [1, 0, 0], [0, 1])]), null)
+  assert.equal(outlineOf([]), null)
+})
+
+test("a flat face is read by its own readings: those of other faces on its plane, elsewhere on the part, tilt it no more", () => {
+  // The floor of a relief, 4 × 3 mm at z = 2 (the lock-side scale of 12 Dec): flat on the scan. Its plane runs on
+  // through the part, and 20 mm away walls cross it whose readings slope — twice as many as its own.
+  const own = planeSamples({ o: [0, 0, 2], eu: [4, 0, 0], ev: [0, 3, 0], n: [0, 0, 1] })
+  const others = planeSamples({ o: [20, -5, 2], eu: [20, 0, 0], ev: [0, 13, 0], n: [0, 0, 1], ns: unit([Math.sin(0.6 * RAD), 0, Math.cos(0.6 * RAD)]), q0: [30, 0, 2], nu: 30, nv: 20 })
+  const floor = face(0, 'plane', 12, [2, 1.5, 2], [0, 0, 1])
+  const corners = [[0, 0, 2], [4, 0, 2], [4, 3, 2], [0, 3, 2]]
+  const edgeList = corners.map((p, i) => lineEdge(p, corners[(i + 1) % 4], [0, i + 10]))
+  const readings = readingsOf([...own, ...others])
+  // Without its edges the face is read as every face was: by all the readings on its plane, and tilted by them.
+  const whole = angleCheck(elementsOf([{ name: 'Solid 1', faceList: [floor] }]), readings, { T: 0.1 }).elements[0]
+  assert.ok(whole.verdict !== 'ok' || whole.tiltDeg > 0.3, `read ${whole.tiltDeg}° ${whole.unread ?? ''}`)
+  // With them, by its own: flat.
+  const e = angleCheck(elementsOf([{ name: 'Solid 1', faceList: [floor], edgeList }]), readings, { T: 0.1 }).elements[0]
+  assert.equal(e.verdict, 'ok')
+  assert.equal(e.readings, own.length)
+  assert.ok(e.tiltDeg < 0.01, `read ${e.tiltDeg}°`)
+  // A hole in the face is no part of it: readings within the hole are left out, those round it kept.
+  const plate = face(0, 'plane', 100 - Math.PI * 4, [5, 5, 0], [0, 0, 1])
+  const sq = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]]
+  const holed = [...sq.map((p, i) => lineEdge(p, sq[(i + 1) % 4], [0, i + 1])), arcEdge([7, 5, 0], [3, 5, 0], [7, 5, 0], [0, 5], { axis: [0, 0, 1] })]
+  const all = planeSamples({ o: [0, 0, 0], eu: [10, 0, 0], ev: [0, 10, 0], n: [0, 0, 1], nu: 40, nv: 40 }).map((s) => ({ ...s, value: Math.hypot(s.p[0] - 5, s.p[1] - 5) < 1.9 ? 0.5 : 0 }))
+  const p = angleCheck(elementsOf([{ name: 'Solid 1', faceList: [plate], edgeList: holed }]), readingsOf(all), { T: 0.1 }).elements[0]
+  // To its edge, and a twentieth of a millimetre past it: none of those well within the hole, which stand 0.5 mm off.
+  const beyond = (r) => all.filter((s) => Math.hypot(s.p[0] - 5, s.p[1] - 5) >= r).length
+  assert.ok(p.readings >= beyond(2) && p.readings <= beyond(1.9), `${p.readings} of ${beyond(2)}..${beyond(1.9)}`)
+  assert.ok(p.tiltDeg < 0.001 && p.rms < 1e-6, `${p.tiltDeg}° rms ${p.rms}`)
+  // Two faces in one plane: each within its own outline; one of them without its edges, and the plane is read whole.
+  const second = face(1, 'plane', 12, [32, 1.5, 2], [0, 0, 1])
+  const far = [[30, 0, 2], [34, 0, 2], [34, 3, 2], [30, 3, 2]]
+  const both = elementsOf([{ name: 'Solid 1', faceList: [floor, second], edgeList: [...edgeList, ...far.map((q, i) => lineEdge(q, far[(i + 1) % 4], [1, i + 6]))] }])
+  assert.equal(both.length, 1)
+  assert.equal(both[0].outline.length, 8)
+  assert.equal(elementsOf([{ name: 'Solid 1', faceList: [floor, second], edgeList }])[0].outline, null)
+  assert.equal(elementsOf([{ name: 'Solid 1', faceList: [floor] }])[0].outline, null)
+})
+
+test('a round face is read by its own readings: the walls it runs into, and its cylinder further through the part, left out', () => {
+  // A corner round, R 2.5 over a quarter turn and 3 mm tall, true to the scan; the walls either side of it stay
+  // within 0.05 mm of its cylinder for half a millimetre, and their readings there lean 2°.
+  const c = [10, 10, 0]
+  const at = (deg, t) => [c[0] - 2.5 * Math.sin(deg * RAD), c[1] + 2.5 * Math.cos(deg * RAD), t]
+  const own = cylinderSamples({ c, a: [0, 0, 1], R: 2.5, t0: 0, t1: 3, from: 0, to: 90, nt: 16, na: 24 })
+  const lean = unit([Math.sin(2 * RAD), 0, Math.cos(2 * RAD)])
+  const walls = [...cylinderSamples({ c, a: [0, 0, 1], R: 2.5, t0: 0, t1: 3, from: -11, to: -2, as: lean, nt: 16, na: 12 }), ...cylinderSamples({ c, a: [0, 0, 1], R: 2.5, t0: 0, t1: 3, from: 92, to: 101, as: lean, nt: 16, na: 12 })]
+  const round = face(0, 'cylinder', (Math.PI / 2) * 2.5 * 3, at(45, 1.5).map((x, k) => (k < 2 ? c[k] + (x - c[k]) * 0.9003 : x)), [0, 0, 1], { center: c, radius: 2.5, side: 'boss' })
+  const edgeList = [arcEdge(at(0, 0), at(45, 0), at(90, 0), [0, 1]), arcEdge(at(0, 3), at(45, 3), at(90, 3), [0, 2]), lineEdge(at(0, 0), at(0, 3), [0, 3]), lineEdge(at(90, 0), at(90, 3), [0, 4])]
+  const readings = readingsOf([...own, ...walls])
+  const whole = angleCheck(elementsOf([{ name: 'Solid 1', faceList: [round] }]), readings, { T: 0.1 }).elements[0]
+  assert.ok(whole.readings > own.length || whole.verdict === 'unread', `${whole.readings} ${whole.unread ?? ''}`)
+  const e = angleCheck(elementsOf([{ name: 'Solid 1', faceList: [round], edgeList }]), readings, { T: 0.1 }).elements[0]
+  assert.equal(e.readings, own.length)
+  assert.equal(e.verdict, 'ok')
+  assert.ok(e.tiltDeg < 0.01, `read ${e.tiltDeg}°`)
+  // A whole bore between its two rims: every reading between them its own, whichever side of the turn; those on its
+  // cylinder past a rim — another bore in line with it — not.
+  const b = [0, 0, 0]
+  const rim = (t) => arcEdge([0, 4, t], [0, -4, t], [0, 4, t], [0, t ? 2 : 1], { axis: [0, 0, 1] })
+  const bore = face(0, 'cylinder', 2 * Math.PI * 4 * 6, [0, 0, 3], [0, 0, 1], { center: b, radius: 4, side: 'bore' })
+  const tilted = unit([Math.sin(0.3 * RAD), 0, Math.cos(0.3 * RAD)])
+  const inside = cylinderSamples({ c: b, a: [0, 0, 1], R: 4, t0: 0, t1: 6, as: tilted, bore: true })
+  const past = cylinderSamples({ c: b, a: [0, 0, 1], R: 4, t0: 8, t1: 12, as: unit([0, Math.sin(3 * RAD), Math.cos(3 * RAD)]), bore: true })
+  const r = angleCheck(elementsOf([{ name: 'Solid 1', faceList: [bore], edgeList: [rim(0), rim(6), lineEdge([0, 4, 0], [0, 4, 6], [0])] }]), readingsOf([...inside, ...past]), { T: 0.1 }).elements[0]
+  assert.equal(r.readings, inside.length)
+  assert.ok(Math.abs(r.tiltDeg - 0.3) < 0.02, `read ${r.tiltDeg}°`)
 })

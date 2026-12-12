@@ -1084,7 +1084,7 @@ ${resumeNote(resume)}` : opening}`
   let check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
   const hasBody = () => (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
   if (!hasBody()) {
-    if (route === 'agent') result.warnings.push('The model left no closed solid; the profile route built one instead.')
+    if (route === 'agent') result.warnings.push(await clearUnfinished({ tryCall, outDir, base, log }))
     route = route === 'agent' ? 'agent+profile' : 'profile'
     const told = (result.hints ?? []).filter((h) => h.kind !== 'ignore').length
     if (told) result.warnings.push(`${told} hint${told === 1 ? '' : 's'} on the scan ${told === 1 ? 'is' : 'are'} read by an AI model only: the built-in route used the areas to ignore alone. Set up a model, then run again.`)
@@ -1982,6 +1982,21 @@ async function seedOrModel({ tryCall, call, signal, T, result, log, seed }) {
   log(`The model's part ${why}: the built-in route's part is kept`)
   result.warnings.push(`The AI model's part ${why}: the built-in route's part it started from is kept.`)
   return true
+}
+
+/**
+ * A model's run that left no closed solid, its bodies made ready for the
+ * built-in route's: saved to <base>_model-unfinished.bananascan in out/, then
+ * its features cleared. Built on instead, the route's extrudes joined them or
+ * lay beside them and both were exported — the lock-side scale of 11 Dec, two
+ * overlapping pieces, its STL open (28 open edges). Returns the warning.
+ */
+export async function clearUnfinished({ tryCall, outDir, base, log = () => {} }) {
+  const kept = path.join(outDir, `${base}_model-unfinished.bananascan`)
+  const saved = Boolean(await tryCall('project_save', { path: kept }, { quiet: true }))
+  const cleared = Boolean(await tryCall('reverse_feature_clear', {}, { quiet: true }))
+  if (!cleared) log("The model's features could not be cleared: the built-in route builds beside them")
+  return `The model left no closed solid; the profile route built one instead.${cleared ? ` The model's unfinished work ${saved ? `is in ${path.basename(kept)}` : 'was cleared, not saved'}.` : " Its unfinished bodies could not be cleared and are exported with the route's part."}`
 }
 
 /** The model's own part fitting less of the scan than this within ±T, %: the built-in route's part is built too, and the better kept. */

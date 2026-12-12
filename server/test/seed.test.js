@@ -222,3 +222,23 @@ test('the deviation colours are left out when the compare runs past its limit', 
   assert.equal(calls[0].opts.timeoutMs, DEVIATION_LIMIT_MS)
   assert.match(logs.join(' | '), /took past 10 min; left out/)
 })
+
+test('a model that left no closed solid: its work saved, then cleared before the built-in route builds', async () => {
+  const { clearUnfinished } = await import('../src/pipeline.js')
+  const run = async (answers) => {
+    const calls = []
+    const logs = []
+    const said = await clearUnfinished({ tryCall: async (name, args) => (calls.push([name, args]), answers[name] ?? null), outDir: '/out', base: 'Part', log: (m) => logs.push(m) })
+    return { calls, said, logs }
+  }
+  const ok = await run({ project_save: { json: { ok: true } }, reverse_feature_clear: { json: { ok: true } } })
+  assert.deepEqual(ok.calls.map(([n]) => n), ['project_save', 'reverse_feature_clear'])
+  assert.match(ok.calls[0][1].path, /[\\/]out[\\/]Part_model-unfinished\.bananascan$/)
+  assert.equal(ok.said, "The model left no closed solid; the profile route built one instead. The model's unfinished work is in Part_model-unfinished.bananascan.")
+  const unsaved = await run({ reverse_feature_clear: { json: { ok: true } } })
+  assert.match(unsaved.said, /was cleared, not saved\.$/)
+  // Not cleared: said, in the log and the warning.
+  const stuck = await run({ project_save: { json: { ok: true } } })
+  assert.match(stuck.said, /could not be cleared and are exported with the route's part/)
+  assert.match(stuck.logs[0], /could not be cleared/)
+})

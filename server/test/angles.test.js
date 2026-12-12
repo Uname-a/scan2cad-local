@@ -4,7 +4,7 @@
 // meant parallel, square, 45° or coaxial, at ±0.5°.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { angleCheck, arcsForRows, curveRows, elementsOf, leanOf, leastSquares, pairWords, rowOfWall, rowsOfSketch } from '../src/angles.js'
+import { angleCheck, arcsForRows, curveRows, elementsOf, leanOf, leastSquares, pairWords, rowOfWall, rowsOfSketch, tallOf } from '../src/angles.js'
 import { bandShares } from '../src/scanwork.js'
 import { anglesWords } from '../src/pipeline.js'
 
@@ -322,6 +322,36 @@ test("a short arc of a large round — a wall: the lean the scan's surface shows
   const tilted = unit([Math.sin(0.7 * RAD) * Math.SQRT1_2, Math.sin(0.7 * RAD) * Math.SQRT1_2, Math.cos(0.7 * RAD)])
   const round = angleCheck(elementsOf(bore), readingsOf(cylinderSamples({ c: [10, 10, 5], a: [0, 0, 1], R: 5, t0: -5, t1: 5, as: tilted, bore: true })), { T: 0.1 }).elements[0]
   assert.ok(Math.abs(round.tiltDeg - 0.7) < 0.02, `read ${round.tiltDeg}°`)
+})
+
+test('a round face under 1 mm tall along its axis is left unread, as a flat one that narrow is; taller, it is read', () => {
+  // How tall: the area over the arc, the arc from where the face's middle lies off the axis.
+  assert.ok(Math.abs(tallOf(2 * Math.PI * 3 * 4, 0, 3) - 4) < 1e-6, 'a whole bore')
+  assert.ok(Math.abs(tallOf(Math.PI * 3 * 4, (2 * 3) / Math.PI, 3) - 4) < 1e-6, 'half of one')
+  assert.equal(tallOf(16, 448, 448), Infinity, 'a short arc of a large round, its middle at the radius as far as its figures tell')
+  // A corner round R2.5 over 85° (the lock-side scale of 12 Dec: 3.3 mm², read 2.8° off between a cove and a bevel).
+  const [R, c, h] = [2.5, [-60, -8, 0], 42.5 * RAD]
+  const corner = (z0, z1) => [{ name: 'Solid 1', faceList: [face(0, 'cylinder', 2 * h * R * (z1 - z0), [c[0], c[1] + (R * Math.sin(h)) / h, (z0 + z1) / 2], [0, 0, 1], { center: c, radius: R, side: 'boss', by: 'Scale blank' })] }]
+  const as = unit([0, Math.sin(2.8 * RAD), Math.cos(2.8 * RAD)])
+  const read = (z0, z1) => angleCheck(elementsOf(corner(z0, z1)), readingsOf(cylinderSamples({ c, a: [0, 0, 1], R, t0: z0, t1: z1, from: -42.5, to: 42.5, as, nt: 24, na: 40 })), { T: 0.1 })
+  const short = read(2, 2.9)
+  assert.ok(Math.abs(elementsOf(corner(2, 2.9))[0].tall - 0.9) < 1e-2, `${elementsOf(corner(2, 2.9))[0].tall}`)
+  assert.equal(short.elements[0].verdict, 'unread')
+  assert.match(short.elements[0].unread, /too short along its axis to read its angle \(0\.9 mm\)/)
+  assert.equal(short.off, 0)
+  assert.equal(short.faces.unread, 1)
+  // The same round 1.6 mm tall has an axis to read, and it is off.
+  const tall = read(2, 3.6)
+  assert.equal(tall.elements[0].verdict, 'off')
+  assert.ok(Math.abs(tall.elements[0].tiltDeg - 2.8) < 0.3, `${tall.elements[0].tiltDeg}`)
+  // A bore in two halves 3 mm long, and a boss in three rings 0.6 mm each: as tall as they are together.
+  const halves = [1, -1].map((s, i) => face(i, 'cylinder', Math.PI * 2 * 3, [10 + (s * 2 * 2) / Math.PI, 10, 1.5], [0, 0, 1], { center: [10, 10, 1.5], radius: 2, side: 'bore' }))
+  assert.ok(Math.abs(elementsOf([{ name: 'Solid 1', faceList: halves }])[0].tall - 3) < 1e-2)
+  const rings = [0.3, 0.9, 1.5].map((z, i) => face(i, 'cylinder', 2 * Math.PI * 2 * 0.6, [10, 10, z], [0, 0, 1], { center: [10, 10, 0], radius: 2, side: 'boss' }))
+  assert.ok(Math.abs(elementsOf([{ name: 'Solid 1', faceList: rings }])[0].tall - 1.8) < 1e-2)
+  // Two corner rounds on one axis, across from each other: each as tall as itself, not the two spread round the turn.
+  const two = [1, -1].map((s, i) => face(i, 'cylinder', 2 * h * R * 1.6, [c[0] + (s * R * Math.sin(h)) / h, c[1], 2.8], [0, 0, 1], { center: c, radius: R, side: 'boss' }))
+  assert.ok(Math.abs(elementsOf([{ name: 'Solid 1', faceList: two }])[0].tall - 1.6) < 2e-2)
 })
 
 test('walls of one feature that lean alike: one sweep askew, its direction on the part and on the scan; each face split into lean and turn', () => {

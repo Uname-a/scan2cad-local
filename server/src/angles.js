@@ -33,7 +33,7 @@ const SIDE = 0.35
 const SIDE_SHARE = 0.8
 /** A face that bows more than this from its middle to its side, mm, is no plane to read a tilt off. */
 const BOW = 0.01
-/** A face narrower than this has no angle a scan can tell, mm: half a degree across it is under a hundredth. */
+/** A face narrower than this has no angle a scan can tell, mm: half a degree across it is under a hundredth. A round face, along its axis (tallOf). */
 const MIN_WIDTH = 1
 const MIN_READINGS = 12
 /** Readings that scatter less than this about a plane, mm, all agree on it. */
@@ -67,9 +67,34 @@ const lineDistance = (p, d, q) => {
 }
 
 /**
+ * How far a round face runs along its axis, mm: its area over its arc, the
+ * arc from how far its middle lies off the axis — on it round a whole turn,
+ * at sin(h)/h of the radius on an arc of half angle h. A short arc of a
+ * large round has its middle a hair inside the radius, less than the
+ * figures it is given in can tell: slack, how far off they may be, is taken
+ * for the shorter arc, the taller face.
+ * area: mm²; off: the centroid's distance from the axis; radius: mm.
+ */
+export function tallOf(area, off, radius, slack = 0) {
+  const d = (off + slack) / radius
+  if (!(radius > 0) || !(area > 0)) return 0
+  if (!(d < 1)) return Infinity
+  let [lo, hi] = [0, Math.PI]
+  for (let i = 0; i < 50; i++) {
+    const h = (lo + hi) / 2
+    if (Math.sin(h) / h > d) lo = h
+    else hi = h
+  }
+  return area / ((lo + hi) * radius)
+}
+
+/**
  * The planes and axes of the bodies, as reverse.body.describe lists their
  * faces: [{ id, kind: 'plane' | 'axis', dir, point, radius?, side?, area,
- * faces: [{ body, index }], features }], largest first.
+ * faces: [{ body, index }], features }], largest first. An axis also
+ * carries tall, how far its round faces run along it, mm: the tallest of
+ * them, or all of them as one where they lie round it together (a bore in
+ * two halves, a boss in rings).
  */
 export function elementsOf(bodies, { minArea = MIN_AREA } = {}) {
   const planes = []
@@ -93,16 +118,22 @@ export function elementsOf(bodies, { minArea = MIN_AREA } = {}) {
         else planes.push({ kind: 'plane', dir: n, point: f.centroid, area: f.area, largest: f.area, at: f.centroid, faces: [ref], features: feature ? [feature] : [] })
       } else if (f.kind === 'cylinder' && Array.isArray(f.axis) && Array.isArray(f.center) && f.radius > 0) {
         const a = unit(f.axis)
-        const g = axes.find((p) => Math.abs(dot(p.dir, a)) > 1 - 1e-9 && lineDistance(p.point, p.dir, f.center) < 1e-3 && Math.abs(p.radius - f.radius) < 1e-3)
+        let g = axes.find((p) => Math.abs(dot(p.dir, a)) > 1 - 1e-9 && lineDistance(p.point, p.dir, f.center) < 1e-3 && Math.abs(p.radius - f.radius) < 1e-3)
         if (g) into(g)
-        else axes.push({ kind: 'axis', dir: a, point: f.center, radius: f.radius, side: f.side ?? null, area: f.area, largest: f.area, at: f.centroid ?? f.center, faces: [ref], features: feature ? [feature] : [] })
+        else axes.push((g = { kind: 'axis', dir: a, point: f.center, radius: f.radius, side: f.side ?? null, area: f.area, largest: f.area, at: f.centroid ?? f.center, faces: [ref], features: feature ? [feature] : [], tall: 0, moment: [0, 0, 0] }))
+        // How far it runs along its axis: this face's own, and the faces' together by their common middle.
+        const c = f.centroid ?? f.center
+        g.moment = add(g.moment, scale(c, f.area))
+        // The answer's figures hold six digits: two of them go into each distance.
+        const slack = 2e-5 * Math.max(g.radius, ...c.map(Math.abs), ...g.point.map(Math.abs))
+        g.tall = Math.max(g.tall, tallOf(f.area, lineDistance(g.point, g.dir, c), g.radius, slack), tallOf(g.area, lineDistance(g.point, g.dir, scale(g.moment, 1 / g.area)), g.radius, slack))
       }
     }
   }
   const named = (list, letter) =>
     list
       .sort((x, y) => y.area - x.area)
-      .map(({ largest: _l, ...e }, i) => ({ id: `${letter}${i + 1}`, ...e }))
+      .map(({ largest: _l, moment: _m, ...e }, i) => ({ id: `${letter}${i + 1}`, ...e }))
   return [...named(planes, 'P'), ...named(axes, 'A')]
 }
 
@@ -452,6 +483,14 @@ export function measureElements(elements, readings, { T = 0.1, limit = ANGLE_LIM
         e.scan.strip = { dir, at: add(add(e.point, sub(mid, scale(dir, along))), scale(dir, strip.boundary)), widthMm: strip.widthMm, flatMm: strip.flatMm, offMm: strip.offMm, tiltDeg: strip.tiltDeg }
       }
     } else {
+      // A round face shorter along its axis than a flat one may be narrow: the readings near it are its neighbours'
+      // as much as its own — the walls it runs into, tangent to it, and the edges above and under it — and what they
+      // slope by is no lean of its axis. The lock-side scale of 12 Dec: a corner round 0.9 mm tall between a cove and
+      // a bevel read 2.8° off, and unread until the app's own snap moved the outline 0.01 mm; seven pairs hung on it.
+      if (e.tall < MIN_WIDTH) {
+        e.unread = `too short along its axis to read its angle (${e.tall.toFixed(1)} mm)`
+        continue
+      }
       const ax = e.dir
       const [e1, e2] = basisOf(ax)
       const R = e.radius

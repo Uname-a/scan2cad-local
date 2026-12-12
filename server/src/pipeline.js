@@ -2035,8 +2035,12 @@ export const MEND_LOSS = 0.2
  * the last feature; where the faces cut later cannot follow it (a bevel
  * split off a fitted surface), inserted right after the feature that made
  * the wall, the rest built again on it. Each is kept only where the part is
- * the same closed solids after, fits the scan as well (MEND_LOSS) and has
- * fewer angles off; otherwise it is undone. The lock-side scale of 11 Dec:
+ * the same closed solids after, fits the scan as well (MEND_LOSS), the wall
+ * itself reads within the limit, fewer faces are off, no more angles are off
+ * in all and the wall stands off no face that itself reads true; otherwise
+ * it is undone. A wall leaned to the scan no longer stands parallel to one
+ * still wrong, a pair the check counts off until that one is mended too:
+ * the worst wall is tried first. The lock-side scale of 11 Dec:
  * the model named two walls 1.1° and 0.61° off in its finish and left them,
  * 12 turns from its budget's end; the first took a draft as it stood, the
  * second only after the outline's extrude. A flat of a curve the sketch
@@ -2069,6 +2073,17 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
   }
   let was = await state()
   if (!was) return null
+  const facesOff = (x) => (x.elements ?? []).filter((y) => y.verdict === 'off').length
+  // Kept: the wall reads true after — the flat face whose middle is where its middle was (the check numbers its
+  // faces anew) — fewer faces are off, no more angles in all, and the wall stands off no face that itself reads
+  // true. A pair with a wall still wrong is that wall's, but it counts: a wall leaned to the scan beside one 3.9°
+  // off that takes no draft traded one face for three pairs (the run of 12 Dec), and the report's count rose.
+  const better = (x, y, e) => {
+    const w = (y.elements ?? []).find((f) => f.kind === 'plane' && Math.hypot(f.at[0] - e.at[0], f.at[1] - e.at[1], f.at[2] - e.at[2]) < 0.5)
+    if (w?.verdict !== 'ok' || facesOff(y) >= facesOff(x) || y.off > x.off) return false
+    const off = new Set(y.elements.filter((f) => f.verdict === 'off').map((f) => f.id))
+    return !(y.pairList ?? []).some((p) => p.verdict === 'off' && (p.a?.id === w.id || p.b?.id === w.id) && !off.has(p.a?.id) && !off.has(p.b?.id))
+  }
   const mended = []
   const tried = new Set()
   const key = (e) => e.at.map((x) => Math.round(x)).join(',')
@@ -2100,7 +2115,7 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
         after = await state()
         if (after && after.solids === was.solids && after.withinT >= was.withinT - MEND_LOSS) b = await read()
       }
-      if (b && b.off < a.off) {
+      if (b && better(a, b, e)) {
         kept = { id: e.id, feature: e.features?.[0] ?? null, at: e.at, wasDeg: e.tiltDeg, angleDeg: Number(Number(r.json.fitted?.angleDeg?.value ?? e.lean.deg).toFixed(2)), way }
         a = b
         was = after
@@ -2119,7 +2134,7 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
     }
     if (kept) {
       mended.push(kept)
-      log(`Angle mended: ${said} leaned ${Math.abs(kept.angleDeg)}° to the scan (it stood ${kept.wasDeg}° off)${kept.way === 'after' ? `, the draft put right after ${kept.feature}` : ''}; ${a.off ? `${a.off} off left` : `every angle within ±${a.limitDeg}° now`}, ${was.withinT} % within ±${T} mm`)
+      log(`Angle mended: ${said} leaned ${Math.abs(kept.angleDeg)}° to the scan (it stood ${kept.wasDeg}° off)${kept.way === 'after' ? `, the draft put right after ${kept.feature}` : ''}; ${a.off ? `${facesOff(a)} face${facesOff(a) === 1 ? '' : 's'} and ${a.off - facesOff(a)} pair${a.off - facesOff(a) === 1 ? '' : 's'} off left` : `every angle within ±${a.limitDeg}° now`}, ${was.withinT} % within ±${T} mm`)
     } else log(`Angle mending: ${said}, ${e.tiltDeg}° off, takes no draft that keeps the part and its fit; left as built`)
   }
   return done()

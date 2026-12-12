@@ -1102,6 +1102,27 @@ ${resumeNote(resume)}` : opening}`
       )
     check = (await tryCall('reverse_body_check', {}))?.json
   }
+  // A small closed body the model left beside its part — a piece a cut split off — set aside before the snaps, the
+  // angles, the review and the exports read it as part of the part (setAsideLeftovers). Not a replacement piece's two
+  // bodies, which are meant.
+  let hidden = []
+  if (route === 'agent' && hasBody() && !signal?.aborted && job.broken?.mode !== 'piece') {
+    // What the model hid itself is in no file: not one of the part's bodies. Not where that would leave no solid —
+    // the part hidden by mistake is still the part.
+    const shown = await shownBodies({ check, tryCall })
+    if (shown.hidden.length && closedSolid(shown.check)) {
+      hidden = shown.hidden
+      const solids = hidden.filter((b) => b.closed && b.solids >= 1)
+      if (solids.length) log(`Hidden by the model, in none of the files: ${solids.map((b) => `“${b.name}” (${Number(Number(b.volume).toFixed(2))} mm³)`).join(', ')}`)
+    }
+    const lo = await setAsideLeftovers({ check: hidden.length ? shown.check : check, T: tol.T, tryCall, log })
+    if (lo?.set.length) result.leftovers = lo
+    if (lo?.kept.length) {
+      const names = lo.kept.map((b) => `“${b.name}” (${Number(Number(b.volume).toFixed(1))} mm³)`).join(', ')
+      result.warnings.push(`The model left ${lo.kept.length === 1 ? 'a second closed body' : `${lo.kept.length} more closed bodies`} beside the part: ${names}. ${lo.kept.length === 1 ? 'It is' : 'They are'} exported with it, each a solid of its own: check the STEP before using it.`)
+      log(`The part came out as ${lo.kept.length + 1} closed bodies: ${names} beside ${lo.part ?? 'the part'}; all exported`)
+    }
+  }
   // What the model built, its faces snapped to the part's axes and to each
   // other within ±0.5° as the built-in route's are, kept only where the part
   // fits the scan as well after (snap.js, AUDIT Q1).
@@ -1123,7 +1144,7 @@ ${resumeNote(resume)}` : opening}`
     }
   }
   result.route = route
-  result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
+  result.bodyCheck = partBodies(check, result.leftovers, hidden)
   if (!hasBody()) throw new Error('No closed solid could be built from this scan.')
   // The built-in route makes one part: more solids than one, or a hollow inside, is a piece cut off or sealed in — said, never passed quietly.
   if (route === 'profile') {
@@ -1514,7 +1535,13 @@ export async function runEdit(job, request, ctx) {
     if (err.code !== 'no_solid') throw err
     check = err.check
   }
-  result.bodyCheck = (check?.bodies ?? []).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
+  // What is hidden — by the model, or a leftover set aside when the part was built — stays so through a change: not
+  // one of the part's bodies still (shownBodies; not where that would leave no solid).
+  const lo = leftoversNow(check, result.leftovers)
+  if (lo) result.leftovers = lo
+  else delete result.leftovers
+  const shown = closedSolid(check) && !result.broken?.piece ? await shownBodies({ check, tryCall }) : null
+  result.bodyCheck = partBodies(check, lo, shown && closedSolid(shown.check) ? shown.hidden : [])
   if (!closedSolid(check)) throw new Error('After the change there is no closed solid: nothing was exported. Try another value.')
   // Nor a solid without a feature it had: the change is refused, the reason said.
   const broken = edited ? await brokenBy(call, edited) : []
@@ -2177,6 +2204,109 @@ export async function keepBestOfRun({ tryCall, call, best, result, log = () => {
   } finally {
     if (best.file) fs.rmSync(best.file, { force: true })
   }
+}
+
+/** A closed body beside the part is looked at as a leftover only under this share of the part's volume. */
+export const LEFTOVER_SHARE = 0.01
+/** The most of the scan's share within T the part may lose without it, percentage points: a rounding step. */
+export const LEFTOVER_LOSS = 0.05
+/** The bodies tried, smallest first. */
+const LEFTOVER_TRIES = 6
+
+/**
+ * A check's bodies without those hidden in the session. The engine's check
+ * lists a hidden body with the rest, though it is in no picture, comparison
+ * or file: the lock-side scale of 11 Dec, a sliver of 4.5 mm³ a cut split
+ * off under the cove ("Discarded cove cutter remnant", hidden by the model
+ * as it is told to), counted among the part's bodies — the report's solid
+ * volume 12 184 mm³ for a STEP and an STL of 12 182, its six faces among the
+ * angle check's unread ones. Which are hidden the session's own list says.
+ * Returns { check, hidden }: the check as given where nothing is hidden or
+ * the list does not answer.
+ */
+export async function shownBodies({ check, tryCall }) {
+  const listed = (await tryCall('session_state', {}, { quiet: true }))?.json?.plugins?.reverse?.bodies
+  const hid = new Set((Array.isArray(listed) ? listed : []).filter((b) => b.visible === false && b.id !== undefined).map((b) => b.id))
+  const bodies = check?.bodies ?? []
+  const hidden = bodies.filter((b) => b.id !== undefined && hid.has(b.id))
+  return hidden.length ? { check: { ...check, bodies: bodies.filter((b) => !hidden.includes(b)) }, hidden } : { check, hidden: [] }
+}
+
+/**
+ * Small closed bodies a model left visible beside its part, set aside before
+ * the review and the exports, which take every visible solid: a piece a cut
+ * split off goes out with the part, a second solid in the STEP, the STL and
+ * the 3MF. check: the visible bodies (shownBodies).
+ * The rule, both halves: the body is under LEFTOVER_SHARE (1 %) of the
+ * largest closed body's volume, and the scan fits the part no worse without
+ * it (within LEFTOVER_LOSS) — none of the scan lies on it. Such a body is
+ * hidden, not removed: out of the view, the pictures, the comparison and the
+ * exports, still in the project with the feature that made it. A body the
+ * scan needs, or one of a size with the part, is a part of several bodies:
+ * left as built, and named in `kept` for the pipeline to say.
+ * Returns { part, set: [{ name, volume, faces }], kept: [{ name, volume }],
+ * withinT } or null where the part is one closed body.
+ */
+export async function setAsideLeftovers({ check, T, tryCall, log = () => {} }) {
+  const all = check?.bodies ?? []
+  const closed = all.filter((b) => b.closed && b.solids >= 1 && Number.isFinite(b.volume) && b.volume > 0)
+  if (closed.length < 2) return null
+  const part = closed.reduce((a, b) => (b.volume > a.volume ? b : a))
+  const others = closed.filter((b) => b !== part)
+  // By its id where the engine gives one: two bodies can carry one name.
+  const ref = (b) => b.id ?? b.name
+  const small = others.filter((b) => b.volume < LEFTOVER_SHARE * part.volume && ref(b) !== undefined && ref(b) !== '').sort((a, b) => a.volume - b.volume)
+  // The scan's share within T against the visible bodies, percent, unrounded: a leftover is told by counts, not by a
+  // tenth of a percent.
+  const score = async () => {
+    const c = (await tryCall('reverse_body_compare', { tolerance: T, detail: 'score' }, { quiet: true }))?.json
+    const n = (x) => (typeof x === 'number' ? x : (x?.count ?? 0))
+    const all = c && Number.isFinite(c.within) && Number.isFinite(c.read) ? c.read + (c.far?.count ?? n(c.far?.inside) + n(c.far?.outside)) : 0
+    return all > 0 ? (100 * c.within) / all : null
+  }
+  const pct = (x) => Math.round(x * 10) / 10
+  const set = []
+  let withinT = small.length ? await score() : null
+  if (Number.isFinite(withinT)) {
+    for (const b of small.slice(0, LEFTOVER_TRIES)) {
+      if (!(await tryCall('reverse_body_set', { body: ref(b), visible: false }, { quiet: true }))) continue
+      const without = await score()
+      if (Number.isFinite(without) && without >= withinT - LEFTOVER_LOSS) {
+        set.push({ ...(b.id !== undefined ? { id: b.id } : {}), name: b.name ?? String(ref(b)), volume: b.volume, faces: b.faces ?? null })
+        log(`A leftover body set aside, not exported: “${b.name ?? ref(b)}”, ${Number(b.volume.toFixed(2))} mm³ beside a part of ${Math.round(part.volume)} mm³ (${Number(((100 * b.volume) / part.volume).toFixed(2))} % of it); the scan fits as well without it (${pct(without)} % within ±${T} mm, ${pct(withinT)} % with it). Hidden in the project, not removed`)
+        withinT = without
+      } else {
+        // The scan lies on it: part of the part, shown again.
+        await tryCall('reverse_body_set', { body: ref(b), visible: true }, { quiet: true })
+      }
+    }
+  }
+  const kept = others.filter((b) => !set.some((s) => isLeftover(s, b))).map((b) => ({ name: b.name ?? String(ref(b)), volume: b.volume }))
+  return { part: part.name ?? null, set, kept, withinT: Number.isFinite(withinT) ? pct(withinT) : null }
+}
+
+/** Whether a body of a check is the one set aside: by its id where both carry one, else by its name. */
+const isLeftover = (s, b) => (s.id !== undefined && b.id !== undefined ? s.id === b.id : s.name === (b.name ?? String(b.id)))
+
+/**
+ * The bodies of a check as the result keeps them, without those hidden — by
+ * the model (shownBodies) or set aside as leftovers (setAsideLeftovers): the
+ * result's bodies are what the STL's volume and the angle check are held
+ * against.
+ */
+export function partBodies(check, leftovers = null, hidden = []) {
+  const aside = [...(leftovers?.set ?? []), ...hidden]
+  return (check?.bodies ?? []).filter((b) => !aside.some((s) => isLeftover(s, b))).map((b) => ({ name: b.name, valid: b.valid, closed: b.closed, solids: b.solids, voids: b.voids, volume: b.volume, faces: b.faces }))
+}
+
+/** After a change to the part: the leftovers still there, as they are now; none left, none said. */
+export function leftoversNow(check, leftovers = null) {
+  if (!leftovers?.set?.length) return null
+  const set = leftovers.set.flatMap((s) => {
+    const b = (check?.bodies ?? []).find((x) => isLeftover(s, x))
+    return b ? [{ ...s, volume: b.volume ?? s.volume, faces: b.faces ?? s.faces }] : []
+  })
+  return set.length ? { ...leftovers, set } : null
 }
 
 /**

@@ -219,6 +219,15 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     if (sn.undone) L.push(`The snaps were taken back: ${sn.undone.why}.`)
     L.push('')
   }
+  // Small closed bodies the model left beside the part, kept out of the files (pipeline.js setAsideLeftovers).
+  const lo = r.leftovers
+  if (lo?.set?.length) {
+    const one = lo.set.length === 1
+    L.push(
+      `Set aside, not exported: ${lo.set.map((b) => `“${b.name}” (${n(b.volume, 2)} mm³${b.faces ? `, ${b.faces} faces` : ''})`).join(', ')} — ${one ? 'a closed body' : 'closed bodies'} the model left beside the part, ${one ? '' : 'each '}under 1 % of its volume, that none of the scan lies on: the part fits the scan as well without ${one ? 'it' : 'them'}. ${one ? 'It is' : 'They are'} hidden in the project, not removed, and in none of the files.`,
+      '',
+    )
+  }
   // Walls leaned to the scan after the model, by a draft each (pipeline.js mendAngles).
   const md = r.anglesMended
   if (md?.mended?.length) {

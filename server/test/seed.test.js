@@ -327,7 +327,9 @@ test("the angle check mid-run, for the model: the part's closed solids compared,
       if (tool === 'reverse_body_check') return answer({ bodies: [{ name: 'Part', closed: true, solids: 1 }, { name: 'Sheet', closed: false, solids: 0 }] })
       if (tool === 'reverse_body_compare_in_deviation') return answer({ reference: 'Bodies' })
       if (tool === 'deviation_export') return (writePly(args.path), answer({ readings: 1 }))
-      if (tool === 'reverse_body_describe') return answer({ bodies: [{ name: 'Part', faceList }, { name: 'Sheet', faceList: [{ index: 0, kind: 'plane', area: 50, centroid: [0, 0, 9], normal: [0, 0, 1] }] }] })
+      if (tool === 'reverse_body_describe') return answer({ bodies: [{ name: 'Part', faceList }, { name: 'Sheet', faceList: [{ index: 0, kind: 'plane', area: 50, centroid: [0, 0, 9], normal: [0, 0, 1] }] }, { name: 'Tool', faceList: [{ index: 0, kind: 'plane', area: 60, centroid: [0, 0, 30], normal: [0, 0, 1] }] }] })
+      if (tool === 'session_state') return answer({ plugins: { reverse: { bodies: [] } } })
+      if (tool === 'reverse_feature_list') return answer({ features: [] })
       throw new Error(`unexpected ${tool}`)
     }
     return { call, calls }
@@ -336,8 +338,18 @@ test("the angle check mid-run, for the model: the part's closed solids compared,
     const logs = []
     const e = engine()
     const a = await anglesMidRun({ dir, T: 0.1, call: e.call, log: (l) => logs.push(l) })
-    assert.deepEqual(e.calls, ['reverse_body_check', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe'])
+    // The sketches are read for curves drawn as lines only where something is off.
+    assert.deepEqual(e.calls, ['reverse_body_check', 'session_state', 'reverse_body_compare_in_deviation', 'deviation_export', 'reverse_body_describe', 'reverse_feature_list'])
     assert.deepEqual({ off: a.off, faces: a.faces.off, checked: a.faces.checked }, { off: 2, faces: 2, checked: 6 })
+    assert.deepEqual(a.curves, [])
+    // A closed body the model has hidden is not one of the part's: its faces are not checked.
+    const hid = engine({
+      reverse_body_check: () => answer({ bodies: [{ id: 1, name: 'Part', closed: true, solids: 1 }, { id: 9, name: 'Tool', closed: true, solids: 1 }] }),
+      session_state: () => answer({ plugins: { reverse: { bodies: [{ id: 1, visible: true }, { id: 9, visible: false }] } } }),
+    })
+    assert.equal((await anglesMidRun({ dir, T: 0.1, call: hid.call })).faces.checked, 6)
+    const shown = engine({ reverse_body_check: () => answer({ bodies: [{ id: 1, name: 'Part', closed: true, solids: 1 }, { id: 9, name: 'Tool', closed: true, solids: 1 }] }) })
+    assert.equal((await anglesMidRun({ dir, T: 0.1, call: shown.call })).faces.checked, 7)
     assert.deepEqual({ feature: a.sweeps[0].feature, ids: a.sweeps[0].ids.length, mends: a.sweeps[0].mends }, { feature: 'Blank', ids: 2, mends: 2 })
     assert.ok(Math.abs(a.sweeps[0].offDeg - 0.85) < 0.01)
     assert.ok(logs.some((l) => /Angle check for the model: 6 of 6 planes and axes read, 2 faces tilted against the scan off by more than ±0\.5°/.test(l)), logs.join('\n'))
@@ -346,7 +358,7 @@ test("the angle check mid-run, for the model: the part's closed solids compared,
     // No closed solid: nothing compared.
     const none = engine({ reverse_body_check: () => answer({ bodies: [{ name: 'Sheet', closed: false, solids: 0 }] }) })
     assert.equal(await anglesMidRun({ dir, T: 0.1, call: none.call }), null)
-    assert.deepEqual(none.calls, ['reverse_body_check'])
+    assert.deepEqual(none.calls, ['reverse_body_check', 'session_state'])
     // The comparison refused: null, said in the log, nothing thrown.
     const refused = engine({
       reverse_body_compare_in_deviation: () => {
@@ -448,4 +460,43 @@ test('walls leaned to the scan after the model: a draft as the last feature, els
   const clean = engine({ walls: [], drafts: [] })
   assert.equal(await mendAngles({ dir: '.', T: 0.1, call: clean.call, read: clean.read }), null)
   assert.equal(clean.s.calls.length, 0)
+})
+
+test('the sketches\' curves drawn as lines are read off the tree; the walls off that stand on them are marked and take no draft', async () => {
+  const { sketchCurves, rowsUnder, mendAngles } = await import('../src/pipeline.js')
+  // An outline with eight chords of an R75 arc between two sides, swept by "Blank"; a second sketch of a circle.
+  const corner = (i) => [75 * Math.cos(-0.9 + i * 0.04), 75 * Math.sin(-0.9 + i * 0.04)]
+  const chords = Array.from({ length: 8 }, (_, i) => ({ kind: 'line', id: 16 + i, a: corner(i), b: corner(i + 1) }))
+  const entities = [{ kind: 'line', id: 15, a: [corner(0)[0] - 20, corner(0)[1] + 5], b: corner(0) }, ...chords, { kind: 'line', id: 24, a: corner(8), b: [corner(8)[0] - 9, corner(8)[1] + 3] }]
+  const frame = { origin: [0, 0, 2.5], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }
+  const asked = []
+  const get = async (tool, args) => {
+    asked.push(args.feature ?? 'list')
+    if (!args.feature) return { features: [{ id: 1, name: 'Plan', kind: 'sketch' }, { id: 2, name: 'Blank', kind: 'extrude', uses: [1] }, { id: 3, name: 'Hole', kind: 'sketch' }, { id: 4, name: 'Bore', kind: 'extrude', uses: [3] }] }
+    return args.feature === 'Plan' ? { frame, sketch: { entities, nextId: 130 } } : { frame, sketch: { entities: [{ kind: 'circle', id: 1, c: [0, 0], r: 2 }], nextId: 2 } }
+  }
+  const curves = await sketchCurves({ T: 0.1, get })
+  assert.deepEqual(asked, ['list', 'Plan', 'Hole'])
+  assert.deepEqual(curves.map((s) => [s.sketch, s.sweeps, s.rows.length, s.edit.remove.pieces.length, s.edit.add.entities[0].id]), [['Plan', ['Blank'], 1, 8, 130]])
+  // At a tolerance the arc does not hold (3 mm chords bow 0.015 mm): no curve said.
+  assert.deepEqual(await sketchCurves({ T: 0.02, get }), [])
+  // The check's walls: one on the row, one of the same feature elsewhere, one over the row but another feature's.
+  const mid = [(corner(2)[0] + corner(3)[0]) / 2, (corner(2)[1] + corner(3)[1]) / 2]
+  const out = [mid[0] / Math.hypot(...mid), mid[1] / Math.hypot(...mid)]
+  const wall = (id, at, dir, features = ['Blank']) => ({ id, kind: 'plane', features, faceList: [{ body: 'Part', index: 7 }], area: 8, at, dir, tiltDeg: 0.7, verdict: 'off', lean: { axis: 'Z', deg: 0.64 }, turnDeg: 0.1 })
+  const a = { limitDeg: 0.5, off: 3, elements: [wall('P1', [mid[0], mid[1], 1.2], [out[0], out[1], 0]), wall('P2', [0, 30, 1.2], [0, 1, 0]), wall('P3', [mid[0], mid[1], 4], [out[0], out[1], 0], ['Step'])], pairList: [] }
+  rowsUnder(a, curves)
+  assert.deepEqual(a.elements.map((e) => e.row ?? null), [{ sketch: 'Plan', pieces: [16, 17, 18, 19, 20, 21, 22, 23], lines: 8, radius: 75 }, null, null])
+  // The mending drafts neither P1 (a flat of the curve) nor anything once only it is left.
+  const calls = []
+  const call = async (tool) => {
+    calls.push(tool)
+    if (tool === 'reverse_body_check') return { json: { bodies: [{ name: 'Part', closed: true, solids: 1, valid: true }] } }
+    if (tool === 'reverse_body_compare') return { json: { within: 990, read: 1000, far: { count: 0 } } }
+    throw new Error(`unexpected ${tool}`)
+  }
+  const only = { ...a, off: 1, elements: [a.elements[0]] }
+  const md = await mendAngles({ dir: '.', T: 0.1, call, read: async () => only })
+  assert.deepEqual({ mended: md.mended, left: md.left }, { mended: [], left: 1 })
+  assert.ok(!calls.includes('reverse_feature_add') && !calls.includes('history_checkpoint'), calls.join(' '))
 })

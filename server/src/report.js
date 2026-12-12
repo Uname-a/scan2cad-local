@@ -276,6 +276,18 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
     const word = { ok: t('ok'), off: `**${t('off')}**`, unread: t('not read'), 'as-scanned': t('as the scan has it'), look: t('check it') }
     L.push(`## ${t('Angles')}`, '', lang !== 'en' ? t("Each flat face and each round face's axis against the scan under it; then the pairs within {window}° of parallel, square, 45° or coaxial, with each other and with the part's axes, against the exact angle.", { window: a.windowDeg }) : `Each flat face and round face's axis against the scan under it, read from the deviation readings on it; then every pair within ${a.windowDeg}° of parallel, square, 45° or coaxial — with each other and with the part's X, Y and Z — against the exact angle. Limit ±${a.limitDeg}°. ${a.off ? `**${a.off} off**: the part is not met until they are within it.` : 'All within it.'}`, '')
     L.push(`Planes and axes: ${a.faces.checked}, ${a.faces.read} read against the scan (${a.faces.ok} within ±${a.limitDeg}°, ${a.faces.off} off), ${a.faces.unread} with too little scan to read. Pairs: ${a.pairs.checked}, ${a.pairs.exact} exact, ${a.pairs.ok - a.pairs.exact} within ±${a.limitDeg}°, ${a.pairs.off} off${a.pairs.asScanned ? `, ${a.pairs.asScanned} off as the scan has them` : ''}${a.pairs.look ? `, ${a.pairs.look} off with no scan to say` : ''}.`, '')
+    // Faces and pairs off that are flats of a curve the sketch draws as a row of short lines (pipeline.js rowsUnder).
+    const rowOf = new Map(a.elements.filter((e) => e.row).map((e) => [e.id, e.row]))
+    const flats = a.elements.filter((e) => e.verdict === 'off' && e.row)
+    const flatPairs = (a.pairList ?? []).filter((p) => p.verdict === 'off' && (rowOf.has(p.a?.id) || rowOf.has(p.b?.id)))
+    if (flats.length || flatPairs.length) {
+      const rows = [...new Map([...flats.map((e) => e.row), ...flatPairs.map((p) => rowOf.get(p.a?.id) ?? rowOf.get(p.b?.id))].map((r) => [`${r.sketch}:${r.pieces[0]}`, r])).values()]
+      const count = [flats.length ? `${flats.length} face${flats.length === 1 ? '' : 's'}` : '', flatPairs.length ? `${flatPairs.length} pair${flatPairs.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')
+      L.push(
+        `Of those off, ${count} ${flats.length + flatPairs.length === 1 ? 'is a flat' : 'are flats'} of a curve drawn as a row of short lines (${rows.map((r) => `${r.sketch}: ${r.lines} lines, pieces ${r.pieces[0]}–${r.pieces.at(-1)}, about R ${n(r.radius, 1)} mm`).join('; ')}). A flat wall laid along a curved edge reads tilted against the scan, and the next flat "meant parallel", where the edge itself lies within the tolerance; one arc in the sketch in place of the row ends it.`,
+        '',
+      )
+    }
     const read = a.elements.filter((e) => e.verdict !== 'unread').slice(0, 20)
     if (read.length) {
       L.push(...head(mark('Face'), mark('Where (x, y, z mm)'), mark('Against the scan'), '±', mark('Readings'), ''))

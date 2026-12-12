@@ -4,7 +4,7 @@
 // meant parallel, square, 45° or coaxial, at ±0.5°.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { angleCheck, elementsOf, leanOf, leastSquares, pairWords, rowOfWall, rowsOfSketch } from '../src/angles.js'
+import { angleCheck, arcsForRows, curveRows, elementsOf, leanOf, leastSquares, pairWords, rowOfWall, rowsOfSketch } from '../src/angles.js'
 import { bandShares } from '../src/scanwork.js'
 import { anglesWords } from '../src/pipeline.js'
 
@@ -382,7 +382,7 @@ test('a curve drawn as a row of short lines is found in the sketch, with the arc
   const rows = rowsOfSketch(entities)
   assert.equal(rows.length, 1)
   const [row] = rows
-  assert.deepEqual({ pieces: row.pieces, ccw: row.ccw, before: row.before, after: row.after, step: row.stepDeg }, { pieces: [16, 17, 18, 19, 20, 21, 22, 23], ccw: true, before: 15, after: 24, step: 2.3 })
+  assert.deepEqual({ pieces: row.pieces, ccw: row.ccw, before: row.before, after: row.after, step: row.stepDeg }, { pieces: [16, 17, 18, 19, 20, 21, 22, 23], ccw: true, before: { entity: 15, at: 'b' }, after: { entity: 24, at: 'a' }, step: 2.3 })
   assert.ok(Math.abs(row.arc.r - R) < 1e-6 && Math.hypot(row.arc.c[0], row.arc.c[1]) < 1e-6, JSON.stringify(row.arc))
   assert.ok(Math.abs(row.arc.start - -0.9) < 1e-9 && Math.abs(row.arc.sweep - 8 * step) < 1e-9)
   // The corners lie on it; the arc bows off each chord by its sagitta, 3 mm chords of R75: 0.015 mm.
@@ -413,4 +413,35 @@ test('a curve drawn as a row of short lines is found in the sketch, with the arc
   assert.equal(rowOfWall({ ...wall, at: [mid[0] - 1, mid[1], 1.2] }, rows, frame), null)
   assert.equal(rowOfWall({ ...wall, dir: [-out[1], out[0], 0] }, rows, frame), null)
   assert.equal(rowOfWall({ ...wall, kind: 'axis' }, rows, frame), null)
+})
+
+test('rows that are curves at the tolerance become one sketch edit: an arc each, held to what the row joined', () => {
+  const arcLines = (R, c, from, step, n, id) => Array.from({ length: n }, (_, i) => ({ kind: 'line', id: id + i, a: [c[0] + R * Math.cos(from + i * step), c[1] + R * Math.sin(from + i * step)], b: [c[0] + R * Math.cos(from + (i + 1) * step), c[1] + R * Math.sin(from + (i + 1) * step)] }))
+  // Two rows end to end — R75 turning left, then R20 turning left from where it ends — between two straight sides.
+  const big = arcLines(75, [0, 0], -0.9, 0.04, 8, 16)
+  const joint = big.at(-1).b
+  // The small arc's centre lies off the joint so that the outline bends 40° there: a corner, no step of a row.
+  const from = -0.9 + 8 * 0.04 + 0.7
+  const c2 = [joint[0] - 20 * Math.cos(from), joint[1] - 20 * Math.sin(from)]
+  const small = arcLines(20, c2, from, 0.05, 6, 24)
+  const entities = [{ kind: 'line', id: 15, a: [big[0].a[0] - 20, big[0].a[1] + 5], b: big[0].a }, ...big, ...small, { kind: 'line', id: 34, a: small.at(-1).b, b: [small.at(-1).b[0] - 30, small.at(-1).b[1] - 2] }]
+  const rows = rowsOfSketch(entities)
+  assert.deepEqual(rows.map((r) => [r.pieces[0], r.pieces.at(-1)]), [[16, 23], [24, 29]])
+  // Chords of 3 mm on R75 bow 0.015 mm, of 1 mm on R20 0.006: curves at ±0.1 mm; at ±0.02 mm only the small one.
+  assert.equal(curveRows(rows, 0.1).length, 2)
+  assert.deepEqual(curveRows(rows, 0.02).map((r) => r.pieces[0]), [24])
+  assert.deepEqual(curveRows([{ pieces: [1, 2, 3], arc: null }], 0.1), [])
+  const edit = arcsForRows(curveRows(rows, 0.1), 130)
+  assert.deepEqual(edit.remove.pieces, [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29])
+  assert.deepEqual(edit.add.entities.map((e) => [e.kind, e.id, e.r]), [['arc', 130, 75], ['arc', 131, 20]])
+  assert.ok(Math.abs(edit.add.entities[0].start - -0.9) < 1e-6 && Math.abs(edit.add.entities[0].sweep - 0.32) < 1e-6)
+  // The side before, the joint of the two arcs once, the side after.
+  assert.deepEqual(edit.add.constraints, [
+    { kind: 'coincident', p: { entity: 130, at: 'a' }, q: { entity: 15, at: 'b' } },
+    { kind: 'coincident', p: { entity: 130, at: 'b' }, q: { entity: 131, at: 'a' } },
+    { kind: 'coincident', p: { entity: 131, at: 'b' }, q: { entity: 34, at: 'a' } },
+  ])
+  // A row turning right: its arc's start is the row's far end.
+  const right = rowsOfSketch([{ kind: 'line', id: 1, a: [-30, 80], b: [75 * Math.cos(0.9), 75 * Math.sin(0.9)] }, ...arcLines(75, [0, 0], 0.9, -0.04, 8, 2)])
+  assert.deepEqual(arcsForRows(right, 50).add.constraints, [{ kind: 'coincident', p: { entity: 50, at: 'b' }, q: { entity: 1, at: 'b' } }])
 })

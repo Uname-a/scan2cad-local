@@ -922,3 +922,51 @@ test('the angle check asks three times, then only says what is left; before the 
   await runAgent({ engine: reviewEngine([metTarget()]), llm: llm4, job: job(), context: 'Part', maxSteps: 5, primer: false, angles: async () => anglesOff() })
   assert.match(toolAnswers(llm4.seen[1])[0], /Stop here\..*It asks no more/s)
 })
+
+/** A sketch's curve drawn as lines, as pipeline.js sketchCurves gives it. */
+const curveFound = () => {
+  const row = { pieces: [16, 17, 18, 19, 20, 21, 22, 23], stepDeg: 2.26, lengthMm: 24.26, ccw: true, arc: { c: [2.58881, 48.83785], r: 75.25781, start: -0.9314085, sweep: 0.3223958, residualMm: 0.0176, bowMm: 0.0269 } }
+  const edit = { remove: { pieces: row.pieces }, add: { entities: [{ kind: 'arc', id: 146, c: [2.58881, 48.83785], r: 75.25781, start: -0.9314085, sweep: 0.3223958 }], constraints: [{ kind: 'coincident', p: { entity: 146, at: 'a' }, q: { entity: 15, at: 'b' } }] } }
+  return [{ sketch: 'Scale plan', frame: null, sweeps: ['Scale blank'], rows: [row], edit }]
+}
+
+test('a curve drawn as a row of short lines is said under the answer that drew it, once, with the call that redraws it', async () => {
+  const { curvesNote, anglesNote } = await import('../src/agent.js')
+  assert.equal(curvesNote([]), '')
+  const note = curvesNote(curveFound())
+  assert.match(note, /a curved edge is drawn as a row of short lines/)
+  assert.match(note, /- Scale plan: pieces 16–23, 8 lines turning 2\.26° each over 24\.26 mm — an arc of R 75\.26 mm, their corners within 0\.02 mm of it\. One call redraws it:/)
+  assert.ok(note.includes('reverse_sketch_edit {"sketch":"Scale plan","remove":{"pieces":[16,17,18,19,20,21,22,23]},"add":{"entities":[{"kind":"arc","id":146,'), note)
+  assert.match(note, /Leave a row as it is only where the part truly has flats there/)
+  // In the run: under the sketch edit's answer, not under a read; the same row is not said again.
+  const engine = fakeEngine()
+  for (const n of ['reverse_sketch_edit', 'reverse_feature_add']) engine.tools.set(n, { name: n, description: `${n}.`, inputSchema: { type: 'object' } })
+  const sketch = (id) => ({ calls: [{ id, name: 'banana', args: { tool: 'reverse_sketch_edit', arguments: { sketch: 'Scale plan' } } }] })
+  const llm = scriptedLlm([workCall('q'), sketch('s1'), sketch('s2'), { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] }])
+  let read = 0
+  const logs = []
+  await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 10, primer: false, log: (l) => logs.push(l), curves: async () => (read++, curveFound()) })
+  const answers = toolAnswers(llm.seen[3])
+  assert.equal(read, 2)
+  assert.doesNotMatch(answers[0], /The app read the sketch/)
+  assert.match(answers[1], /The app read the sketch: a curved edge is drawn as a row of short lines/)
+  assert.doesNotMatch(answers[2], /The app read the sketch/)
+  assert.ok(logs.some((l) => /Curves drawn as rows of short lines said to the model: Scale plan \(8 lines, R 75\.3\)/.test(l)), logs.join('\n'))
+  // A read that fails says nothing and ends nothing.
+  const llm2 = scriptedLlm([sketch('s1'), { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] }])
+  const r2 = await runAgent({ engine, llm: llm2, job: job(), context: 'Part', maxSteps: 10, primer: false, curves: async () => Promise.reject(new Error('no list')) })
+  assert.equal(r2.finish.status, 'not_done')
+  // The angle check's note: a wall off that is a flat of such a row is named as that — an arc, no draft — with the call.
+  const a = anglesOff()
+  a.sweeps = []
+  a.elements[1].row = { sketch: 'Scale plan', pieces: [16, 17, 18, 19, 20, 21, 22, 23], lines: 8, radius: 75.26 }
+  a.pairList.push({ a: { id: 'P2', kind: 'plane', features: ['Scale blank'] }, b: { id: 'P9', kind: 'plane', features: ['Scale blank'] }, relation: 'parallel', nominal: 0, offDeg: 1.984, scanOffDeg: 2.829, verdict: 'off' })
+  a.curves = curveFound()
+  const angled = anglesNote(a, { round: 1 })
+  assert.match(angled, /plane P2 \(Scale blank\), at 44\.3, 14\.7, 1\.3: 0\.84° — one flat of a curve — Scale plan draws that edge as 8 short lines \(pieces 16–23\), and a flat along a curve reads tilted: redraw the row as one arc, no draft/)
+  assert.match(angled, /1\.98° off on the part, 2\.83° on the scan — flats of a curve drawn as lines \(Scale plan\): one arc ends the pair/)
+  assert.match(angled, /- a flat of a curve drawn as lines \(said above\): neither a draft nor a line turned — the row redrawn as one arc:\n {2}reverse_sketch_edit \{"sketch":"Scale plan"/)
+  // The wall that only leans keeps its own words.
+  assert.match(angled, /plane P1 \(Scale blank\), at 41\.7, -12\.1, 1\.1: 0\.85° — the scan's face looks 0\.85° more toward −Z than yours \(a lean\)/)
+  assert.match(anglesNote(anglesOff(), { round: 1 }), /the row redrawn as one arc \(reverse_sketch_edit: its pieces removed/)
+})

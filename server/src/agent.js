@@ -866,9 +866,15 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
   const single = off.filter((e) => !swept.has(e.id))
   // The face's number as reverse_body_describe has it now: what a draft or a pick takes.
   const no = (e) => (Number.isInteger(e.faceList?.[0]?.index) ? `, face ${e.faceList.map((f) => f.index).slice(0, 3).join(', ')}${e.faceList.length > 3 ? ', …' : ''}` : '')
-  const faces = single.slice(0, ANGLE_FACES).map((e) => `- ${elementWords(e)}${e.diameter ? ` Ø${e.diameter}` : ''}${no(e)}, at ${at(e.at)}: ${d2(e.tiltDeg)}° — ${how(e)}`)
+  // A flat wall of a curve the sketch draws as a row of short lines (pipeline.js rowsUnder): no lean to draft.
+  const rowOf = new Map((a.elements ?? []).filter((e) => e.row).map((e) => [e.id, e.row]))
+  const rowWords = (r) => `one flat of a curve — ${r.sketch} draws that edge as ${r.lines} short lines (pieces ${r.pieces[0]}–${r.pieces.at(-1)}), and a flat along a curve reads tilted: redraw the row as one arc, no draft`
+  const faces = single.slice(0, ANGLE_FACES).map((e) => `- ${elementWords(e)}${e.diameter ? ` Ø${e.diameter}` : ''}${no(e)}, at ${at(e.at)}: ${d2(e.tiltDeg)}° — ${e.row ? rowWords(e.row) : how(e)}`)
   const more = single.length - faces.length
-  const pairLines = pairs.slice(0, ANGLE_PAIRS).map((p) => `- ${pairWords(p)}: ${d2(p.offDeg)}° off on the part${p.scanOffDeg === null || p.scanOffDeg === undefined ? '' : `, ${d2(p.scanOffDeg)}° on the scan`}`)
+  const pairLines = pairs
+    .slice(0, ANGLE_PAIRS)
+    .map((p) => `- ${pairWords(p)}: ${d2(p.offDeg)}° off on the part${p.scanOffDeg === null || p.scanOffDeg === undefined ? '' : `, ${d2(p.scanOffDeg)}° on the scan`}${rowOf.has(p.a?.id) || rowOf.has(p.b?.id) ? ` — flats of a curve drawn as lines (${(rowOf.get(p.a?.id) ?? rowOf.get(p.b?.id)).sketch}): one arc ends the pair` : ''}`)
+  const rowCalls = (a.curves ?? []).filter((s) => [...rowOf.values()].some((r) => r.sketch === s.sketch)).map(curveCall)
   const left = rounds - round
   return [
     `\n\nThe app's angle check (round ${round} of ${rounds}) — the one its report makes, each flat face and round face's axis against the scan under it at ${lim}: ${counts}. The score does not show it (a wall 1° off moves 0.03 mm over 2 mm of height), but the report holds the part at "target reached", not "done", until they are within ${lim}.`,
@@ -877,12 +883,38 @@ export function anglesNote(a, { round = 1, rounds = ANGLE_ROUNDS, ask = true, as
     pairLines.length ? `Pairs meant parallel or square that the scan does not have so (they follow their faces):\n${pairLines.join('\n')}${pairs.length > pairLines.length ? `\n- and ${pairs.length - pairLines.length} more` : ''}` : '',
     `Correct each at the feature that makes the face, never by a patch over it:
 - a wall that leans: a draft on it at the scan's own angle — reverse_feature_add { feature: { kind: "draft", body, neutral: <the plane its foot stands on>, faces: [<its face number>], angleDeg: "fit" } }, the scan inside the face's outline setting the lean (several walls at once: \`groups\`). Where it is refused because the faces beside it cannot follow, put it before them: the same call with after: <the feature that made the wall> and faces: [{ near: { at: [x, y, z], radius: 3 }, kind: "plane" }]. Or the extrude's \`draftDeg\`; walls leaning alike, the sweep's \`direction\`;
+- a flat of a curve drawn as lines (said above): neither a draft nor a line turned — the row redrawn as one arc${rowCalls.length ? `:\n${rowCalls.join('\n')}` : ' (reverse_sketch_edit: its pieces removed, an arc through its end corners added, coincident with the pieces it joined)'};
 - a face turned: its line's direction in the sketch;
 - a round's axis: the plane or direction it is cut along.
 Face numbers are reverse_body_describe's as the part stands now; they shift with each feature. ${met ? `Then one reverse_body_review: the app checks again${left > 0 ? ` (${left} round${left === 1 ? '' : 's'} more)` : ', a last time'}.` : `Now is the cheapest time — what you build next stands on these faces. The app checks again at the review whose verdict is met${left > 0 ? '' : ', a last time'}.`} Keep the score: a correction that costs the review more than it gains is undone (history_undo). A face you cannot bring within ${lim} stays, named in finish's summary.`,
   ]
     .filter(Boolean)
     .join('\n\n')
+}
+
+/** The one call that redraws a sketch's rows of short lines as an arc each (angles.js arcsForRows). */
+const curveCall = (s) => `  reverse_sketch_edit ${JSON.stringify({ sketch: s.sketch, remove: s.edit.remove, add: s.edit.add })}`
+
+/**
+ * Curves a sketch draws as rows of short lines, said under the answer that
+ * drew them (opts.curves — pipeline.js sketchCurves): which rows, the arc
+ * through each, and the one call that redraws them. A CAD mesh's arcs are
+ * polygons and a fit to them draws every side; each side then makes its own
+ * flat wall. The lock-side scale of 12 Dec: three curved edges drawn as 8,
+ * 10 and 11 lines; the two angles left off stood on them, and the model had
+ * drafted their walls to a lean the mesh does not have. Redrawn late, the
+ * features built on those walls fail: said when the sketch is made.
+ * found: [{ sketch, rows, edit }]. '' where there is none.
+ */
+export function curvesNote(found) {
+  if (!found?.length) return ''
+  const n = found.reduce((s, x) => s + x.rows.length, 0)
+  const d2 = (x) => Number(Number(x).toFixed(2))
+  const rows = found.map(
+    (s) =>
+      `- ${s.sketch}: ${s.rows.map((r) => `pieces ${r.pieces[0]}–${r.pieces.at(-1)}, ${r.pieces.length} lines turning ${r.stepDeg}° each over ${d2(r.lengthMm)} mm — an arc of R ${d2(r.arc.r)} mm, their corners within ${d2(r.arc.residualMm)} mm of it`).join('; ')}. One call redraws ${s.rows.length === 1 ? 'it' : 'them'}:\n${curveCall(s)}`,
+  )
+  return `\n\nThe app read the sketch${found.length === 1 ? '' : 'es'}: ${n === 1 ? 'a curved edge is' : `${n} curved edges are`} drawn as ${n === 1 ? 'a row' : 'rows'} of short lines — the curve followed facet by facet (a mesh's arcs are polygons, and a fit to them draws every side). Each line makes a flat wall of its own: along a curve it reads tilted against the scan, takes no draft, and the app's angle check counts it and its neighbours off. Redraw ${n === 1 ? 'the row' : 'each row'} as one arc now, before more is built on its walls:\n${rows.join('\n')}\nLeave a row as it is only where the part truly has flats there, and say so in finish's summary.`
 }
 
 /** Turns after a verdict met with no finish: the model is told again, then the app ends the run. */
@@ -895,7 +927,8 @@ export const stayLeft = (maxSteps) => Math.max(10, Math.ceil(maxSteps / 4))
 /**
  * Run the agent. Returns { finish, steps, usage, error? }.
  * opts: { engine, llm, reviewer?, job: { id, dir, name }, context: string, maxSteps, contextTokens?, signal, log, onEvent,
- *   instruction?, onTurnEnd?(usage), pauseSignal?(), language?, fallback?, fallbackRefused?, overhangs?, angles?() } — angles:
+ *   instruction?, onTurnEnd?(usage), pauseSignal?(), language?, fallback?, fallbackRefused?, overhangs?, angles?(), curves?() } —
+ *   curves: the curves the part's sketches draw as rows of short lines (pipeline.js sketchCurves; curvesNote). angles:
  *   the app's angle check on the part as it stands (pipeline.js anglesMidRun), put under the model's reviews once the
  *   score reaches the target (anglesNote). overhangs: the
  *   scan's (pipeline.js scanFacts), for naming the review's places on them when a finish is sent back. pauseSignal: returns the
@@ -990,6 +1023,8 @@ export async function runAgent(opts) {
   // The app's angle check under the model's reviews (opts.angles, anglesNote): the rounds asked, and the checks that could not be made.
   let anglesAsked = 0
   let anglesFailed = 0
+  // The rows of short lines already said to the model (opts.curves, curvesNote): each once.
+  const curvesTold = new Set()
   // The best closed part a review found so far (keepBest): { withinT, turn, checkpoint, file }, for the pipeline to put
   // back where the run ends on a worse part or none.
   let best = null
@@ -1363,6 +1398,18 @@ export async function runAgent(opts) {
         // A review's worst places on the scan's overhangs named under it, each time: the lock-side scale's model was
         // told of them in its brief and only at its finish sent back, 11 turns from the end, and built none of them.
         if (out.places && opts.overhangs?.length) out.content += hide(overhangPlacesNote(overhangPlaces(out.places, opts.overhangs)))
+        // A curve drawn as a row of short lines, said under the answer that drew or swept it: cheapest to redraw then.
+        if (opts.curves && !opts.instruction && !out.isError && typeof label === 'string' && /reverse_(sketch_edit|feature_add|feature_update)/.test(label)) {
+          const found = ((await opts.curves().catch((err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null))) ?? [])
+            .map((s) => ({ ...s, key: `${s.sketch}:${s.rows.map((r) => r.pieces.join(',')).join(';')}` }))
+            .filter((s) => !curvesTold.has(s.key))
+          if (found.length) {
+            for (const s of found) curvesTold.add(s.key)
+            log(`Curves drawn as rows of short lines said to the model: ${found.map((s) => `${s.sketch} (${s.rows.map((r) => `${r.pieces.length} lines, R ${Number(r.arc.r.toFixed(1))}`).join('; ')})`).join(', ')}`)
+            out.content += hide(curvesNote(found))
+            record({ curves: { turn: usage.turns, sketches: found.map((s) => ({ sketch: s.sketch, rows: s.rows.map((r) => r.pieces) })) } })
+          }
+        }
         // The verdict under a review that meets the target: met — stop — or what alone keeps it open.
         if (out.target && !opts.instruction && !out.isError) {
           // The app's angle check with it, once the score reaches the target: at the first such review — the base

@@ -32,7 +32,7 @@ import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
 import { removeStrays } from './strays.js'
-import { ANGLE_LIMIT_DEG, elementWords, elementsOf } from './angles.js'
+import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, rowOfWall, rowsOfSketch } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
@@ -1032,6 +1032,7 @@ ${resumeNote(resume)}` : opening}`
       overhangs: facts?.overhangs ?? [],
       // The app's angle check under the model's reviews once the score reaches the target (agent.js anglesNote).
       angles: () => anglesMidRun({ dir: job.dir, T: tol.T, call, log }),
+      curves: () => sketchCurves({ T: tol.T, get: async (tool, args) => (await call(tool, args))?.json ?? null }),
       language: languageName(languageOf(s)),
       // The part's and its files' names kept out of what the model reads (F9): the job's choice, else the settings'.
       hideNames: job.hideNames ?? s.privacy?.hideNames === true,
@@ -1897,10 +1898,53 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
     log(`Angle check: not read (${err.message})`)
     return null
   }
+  // The faces off that are flats of a curve the sketch draws as lines, marked for the report.
+  if (a.off) rowsUnder(a, await sketchCurves({ T, get: async (tool, args) => (await tryCall(tool, args, { quiet: true }))?.json ?? null }).catch(() => []))
   fs.writeFileSync(path.join(dir, 'angles.json'), JSON.stringify(a, null, 1))
   const said = a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`
   log(`Angle check: ${a.faces.read} of ${a.faces.checked} planes and axes read against the scan, ${a.pairs.checked - a.pairs.exact} pairs not exactly parallel, square or coaxial; ${said} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
   return { ...a, elements: a.elements.slice(0, 40), pairList: a.pairList.slice(0, 40) }
+}
+
+/** The sketches read for rows of short lines, the latest of the tree. */
+const SKETCHES_READ = 16
+
+/**
+ * The curves the part's sketches draw as rows of short lines (angles.js
+ * rowsOfSketch, curveRows at T), each with the one edit that redraws its
+ * rows as arcs: [{ sketch, frame, sweeps (the features made from it), rows,
+ * edit }], sketches without any left out. For the model as it draws
+ * (agent.js opts.curves) and for the angle check, which names the walls
+ * standing on them. get: (tool, args) → the answer's json, or null.
+ */
+export async function sketchCurves({ T, get }) {
+  const features = (await get('reverse_feature_list', {}))?.features ?? []
+  const out = []
+  for (const f of features.filter((x) => x.kind === 'sketch').slice(-SKETCHES_READ)) {
+    const full = await get('reverse_feature_list', { feature: f.name, detail: 'full' })
+    const rows = curveRows(rowsOfSketch(full?.sketch?.entities), T)
+    if (!rows.length || !Number.isInteger(full.sketch.nextId)) continue
+    out.push({ sketch: f.name, frame: full.frame ?? null, sweeps: features.filter((x) => (x.uses ?? []).includes(f.id)).map((x) => x.name), rows, edit: arcsForRows(rows, full.sketch.nextId) })
+  }
+  return out
+}
+
+/**
+ * The angle check's flat faces that stand on such a row, marked: row
+ * { sketch, pieces, lines, radius }. A flat wall along a curve reads tilted
+ * where the curve itself is true, and no draft mends it (mendAngles leaves
+ * it; the note and the report say what it is).
+ */
+export function rowsUnder(a, curves) {
+  for (const e of a?.elements ?? []) {
+    if (e.kind !== 'plane') continue
+    for (const s of curves ?? []) {
+      if (!s.frame || !(e.features ?? []).some((n) => s.sweeps.includes(n))) continue
+      const w = rowOfWall(e, s.rows, s.frame)
+      if (w) e.row = { sketch: s.sketch, pieces: w.row.pieces, lines: w.row.pieces.length, radius: Number(w.row.arc.r.toFixed(2)) }
+    }
+  }
+  return a
 }
 
 /** The planes and axes (angles.js elementsOf) of the bodies named, read from reverse.body.describe. */
@@ -1945,8 +1989,9 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
       return null
     }
   }
-  const check = await quiet('reverse_body_check', {})
-  const wanted = new Set((check?.json?.bodies ?? []).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
+  // The part's bodies: not one the model has hidden (shownBodies).
+  const check = (await shownBodies({ check: (await quiet('reverse_body_check', {}))?.json, tryCall: quiet })).check
+  const wanted = new Set((check?.bodies ?? []).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
   if (!wanted.size) return null
   if (!(await quiet('reverse_body_compare_in_deviation', { tolerance: T }, { timeoutMs: ANGLES_MID_RUN_MS }))) return null
   const file = path.join(dir, 'agent', 'angles-reference.ply')
@@ -1956,7 +2001,13 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
     const elements = await partElements({ dir, wanted, tryCall: quiet })
     if (!elements.length) return null
     const a = await angleCheckApart(file, elements, { T, limit: ANGLE_LIMIT_DEG })
-    log(`Angle check for the model: ${a.faces.read} of ${a.faces.checked} planes and axes read, ${a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+    // The walls off that are flats of a curve drawn as lines, and the edit that redraws it (sketchCurves).
+    if (a.off) {
+      a.curves = await sketchCurves({ T, get: async (tool, args) => (await quiet(tool, args))?.json ?? null })
+      rowsUnder(a, a.curves)
+    }
+    const onRows = a.elements.filter((e) => e.verdict === 'off' && e.row).length
+    log(`Angle check for the model: ${a.faces.read} of ${a.faces.checked} planes and axes read, ${a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`}${onRows ? `, ${onRows} of the faces on a curve drawn as lines` : ''} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
     return a
   } catch (err) {
     if (err.code === 'cancelled' || err.code === 'page_lost') throw err
@@ -1988,7 +2039,10 @@ export const MEND_LOSS = 0.2
  * fewer angles off; otherwise it is undone. The lock-side scale of 11 Dec:
  * the model named two walls 1.1° and 0.61° off in its finish and left them,
  * 12 turns from its budget's end; the first took a draft as it stood, the
- * second only after the outline's extrude.
+ * second only after the outline's extrude. A flat of a curve the sketch
+ * draws as a row of short lines is left alone: what reads as its lean is
+ * the curve (the run of 12 Dec: an end wall read 0.84° where the mesh's
+ * facets lean 0.00°).
  * Returns { mended: [{ id, feature, at, wasDeg, angleDeg, way }], left,
  * before, seconds } or null where nothing was off or nothing could be read.
  * read: the angle check as anglesMidRun makes it (for a test).
@@ -2020,7 +2074,8 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
   const key = (e) => e.at.map((x) => Math.round(x)).join(',')
   const done = () => ({ mended, left: a.off, before, seconds: Math.round((clock() - t0) / 1000) })
   for (let n = 0; n < MEND_TRIES && a.off > 0 && clock() - t0 < MEND_MS; n++) {
-    const e = a.elements.find((x) => x.verdict === 'off' && x.kind === 'plane' && x.lean && Math.abs(x.lean.deg) > Math.abs(x.turnDeg ?? 0) && x.faceList?.length === 1 && !tried.has(key(x)))
+    // Not a flat of a curve drawn as lines (rowsUnder): its lean is the curve's reading, and a draft would lean a wall that stands true.
+    const e = a.elements.find((x) => x.verdict === 'off' && x.kind === 'plane' && !x.row && x.lean && Math.abs(x.lean.deg) > Math.abs(x.turnDeg ?? 0) && x.faceList?.length === 1 && !tried.has(key(x)))
     if (!e) break
     tried.add(key(e))
     const k = 'XYZ'.indexOf(e.lean.axis)

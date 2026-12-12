@@ -322,6 +322,19 @@ test('the report says what was snapped, what was left as fitted and why', async 
   assert.match(all, /Walls leaned to the scan by the app, a draft each at the scan's own angle: Scale joined's wall at 23\.7, 15\.4, 0\.8 by 1\.25° \(it stood 1\.11° off\); Scale blank's wall at 40\.3, -12\.2, 1\.1 by 0\.64° \(it stood 0\.61° off\)\. All 2 angles that were off are within ±0\.5° now\./)
   assert.match(renderReport({ ...base, route: 'agent', anglesMended: { mended: mended.slice(0, 1), left: 3, before: 4, seconds: 60 } }), /3 angles off left of 4\./)
   assert.doesNotMatch(renderReport({ ...base, anglesMended: { mended: [], left: 2, before: 2 } }), /leaned to the scan/)
+  // Angles off that are flats of a curve the sketch draws as lines: said for what they are.
+  const row = { sketch: 'Scale plan', pieces: [16, 17, 18, 19, 20, 21, 22, 23], lines: 8, radius: 75.26 }
+  const el = (id, verdict, more = {}) => ({ id, kind: 'plane', features: ['Scale blank'], at: [50, -9, 1.4], tiltDeg: 0.4, seDeg: 0.03, readings: 200, verdict, ...more })
+  const angles = {
+    limitDeg: 0.5, windowDeg: 2, met: false, off: 2,
+    faces: { checked: 3, read: 3, ok: 2, off: 1, unread: 0 },
+    pairs: { checked: 3, exact: 0, ok: 2, off: 1, asScanned: 0, look: 0 },
+    elements: [el('P43', 'off', { tiltDeg: 0.701, row: { ...row, pieces: [24, 25, 26], lines: 3, radius: 19.9 } }), el('P30', 'ok', { row }), el('P46', 'ok', { row })],
+    pairList: [{ a: { id: 'P30', kind: 'plane', features: ['Scale blank'] }, b: { id: 'P46', kind: 'plane', features: ['Scale blank'] }, relation: 'parallel', nominal: 0, offDeg: 1.984, scanOffDeg: 2.829, verdict: 'off' }],
+  }
+  const flats = renderReport({ ...base, route: 'agent', angles })
+  assert.match(flats, /Of those off, 1 face and 1 pair are flats of a curve drawn as a row of short lines \(Scale plan: 3 lines, pieces 24–26, about R 19\.9 mm; Scale plan: 8 lines, pieces 16–23, about R 75\.3 mm\)\. A flat wall laid along a curved edge reads tilted/)
+  assert.doesNotMatch(renderReport({ ...base, route: 'agent', angles: { ...angles, elements: angles.elements.map(({ row: _r, ...e }) => e) } }), /flats of a curve/)
 })
 
 /** What an AI model built, as the engine lists it, and the part's score before and after the snaps. */

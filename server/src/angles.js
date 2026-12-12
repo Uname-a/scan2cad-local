@@ -658,9 +658,10 @@ function circleOf(p, q, s) {
  * corners, in order), stepDeg (mean), ccw, lengthMm, arc: { c, r, start,
  * sweep (radians, counter-clockwise, as the sketch's arcs), residualMm (the
  * corners off it at most), bowMm (the arc off the lines at most) }, before,
- * after (the ids of the pieces it joins at its ends, null where none or
- * several) }], longest first. A row whose corners lie on no one circle
- * still comes back: residualMm says so.
+ * after (the piece it joins at each end and that piece's end there,
+ * { entity, at: "a" | "b" }; null where none or several) }], longest first.
+ * A row whose corners lie on no one circle still comes back: residualMm
+ * says so.
  */
 export function rowsOfSketch(entities, { lines: least = ROW_LINES, stepDeg = ROW_STEP_DEG } = {}) {
   const lines = (entities ?? []).filter((e) => e.kind === 'line' && Array.isArray(e.a) && Array.isArray(e.b) && !e.construction)
@@ -669,9 +670,9 @@ export function rowsOfSketch(entities, { lines: least = ROW_LINES, stepDeg = ROW
   const ends = []
   for (const e of entities ?? []) {
     if (e.construction) continue
-    if (e.kind === 'line') ends.push({ id: e.id, p: e.a }, { id: e.id, p: e.b })
-    else if (e.kind === 'arc' && Array.isArray(e.c)) for (const t of [e.start, e.start + e.sweep]) ends.push({ id: e.id, p: [e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)] })
-    else if (e.kind === 'spline' && Array.isArray(e.pts) && !e.closed) ends.push({ id: e.id, p: e.pts[0] }, { id: e.id, p: e.pts.at(-1) })
+    if (e.kind === 'line') ends.push({ id: e.id, at: 'a', p: e.a }, { id: e.id, at: 'b', p: e.b })
+    else if (e.kind === 'arc' && Array.isArray(e.c)) for (const [at, t] of [['a', e.start], ['b', e.start + e.sweep]]) ends.push({ id: e.id, at, p: [e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)] })
+    else if (e.kind === 'spline' && Array.isArray(e.pts) && !e.closed) ends.push({ id: e.id, at: 'a', p: e.pts[0] }, { id: e.id, at: 'b', p: e.pts.at(-1) })
   }
   const at = (p, but) => ends.filter((x) => x.id !== but && near(x.p, p))
   const turn = (d, e) => Math.atan2(d[0] * e[1] - d[1] * e[0], d[0] * e[0] + d[1] * e[1]) * DEG
@@ -733,7 +734,7 @@ export function rowsOfSketch(entities, { lines: least = ROW_LINES, stepDeg = ROW
       }
       const beside = (p, id) => {
         const there = at(p, id)
-        return there.length === 1 ? there[0].id : null
+        return there.length === 1 ? { entity: there[0].id, at: there[0].at } : null
       }
       rows.push({
         pieces: row.map((x) => x.line.id),
@@ -775,6 +776,46 @@ export function rowOfWall(e, rows, frame, { offMm = 0.1 } = {}) {
     }
   }
   return null
+}
+
+/** The rows that are curves at tolerance T: their corners on one circle and the arc within the lines, each to T / 2. */
+export function curveRows(rows, T) {
+  return (rows ?? []).filter((r) => r.arc && r.arc.residualMm <= T / 2 && r.arc.bowMm <= T / 2)
+}
+
+/**
+ * One reverse_sketch_edit that redraws rows of a sketch as an arc each:
+ * { remove: { pieces }, add: { entities, constraints }, arcs: [{ id, row }] }.
+ * Each arc ends on the row's own end corners, held coincident with the
+ * piece the row joined there — the next row's arc where that piece is one
+ * of its lines. nextId: the sketch's, for the arcs' ids.
+ */
+export function arcsForRows(rows, nextId) {
+  const d = (x, n) => Number(x.toFixed(n))
+  const arcs = rows.map((row, i) => ({ id: nextId + i, row }))
+  // A row's arc runs counter-clockwise: from the row's first corner where it turns left, from its last where right.
+  const endAt = (row, first) => (row.ccw === first ? 'a' : 'b')
+  const gone = new Map(arcs.flatMap((x) => x.row.pieces.map((p, k) => [p, { arc: x, first: k === 0 }])))
+  const constraints = []
+  const seen = new Set()
+  for (const x of arcs) {
+    for (const [first, beside] of [[true, x.row.before], [false, x.row.after]]) {
+      if (!beside) continue
+      const other = gone.get(beside.entity)
+      const q = other ? { entity: other.arc.id, at: endAt(other.arc.row, other.first) } : { entity: beside.entity, at: beside.at }
+      const p = { entity: x.id, at: endAt(x.row, first) }
+      // Two rows end to end name their joint once each: held once.
+      const key = [`${p.entity}${p.at}`, `${q.entity}${q.at}`].sort().join('|')
+      if (seen.has(key) || p.entity === q.entity) continue
+      seen.add(key)
+      constraints.push({ kind: 'coincident', p, q })
+    }
+  }
+  return {
+    remove: { pieces: arcs.flatMap((x) => x.row.pieces) },
+    add: { entities: arcs.map((x) => ({ kind: 'arc', id: x.id, c: x.row.arc.c.map((v) => d(v, 5)), r: d(x.row.arc.r, 5), start: d(x.row.arc.start, 7), sweep: d(x.row.arc.sweep, 7) })), constraints },
+    arcs,
+  }
 }
 
 /** A pair in words: "plane P3 (Extrude 2) square to the Z axis". */

@@ -228,13 +228,16 @@ export function renderReport(r, { brand = null, lang = 'en' } = {}) {
       '',
     )
   }
-  // Walls leaned to the scan after the model, by a draft each (pipeline.js mendAngles).
+  // Walls leaned to the scan after the model, by a draft each, and faces turned to it by their lines in the sketch (pipeline.js mendAngles).
   const md = r.anglesMended
   if (md?.mended?.length) {
-    L.push(
-      `Walls leaned to the scan by the app, a draft each at the scan's own angle: ${md.mended.map((m) => `${m.feature ? `${m.feature}'s wall` : 'a wall'} at ${m.at.map((x) => n(x, 1)).join(', ')} by ${n(Math.abs(m.angleDeg), 2)}° (it stood ${n(m.wasDeg, 2)}° off)`).join('; ')}. ${md.left ? `${md.left} angle${md.left === 1 ? '' : 's'} off left of ${md.before}` : `All ${md.before} angles that were off are within ±0.5° now`}.`,
-      '',
-    )
+    const where = (m, what) => `${m.feature ? `${m.feature}'s ${what}` : `a ${what}`} at ${m.at.map((x) => n(x, 1)).join(', ')} by ${n(Math.abs(m.angleDeg), 2)}°`
+    const [turned, leaned] = [md.mended.filter((m) => m.way === 'line'), md.mended.filter((m) => m.way !== 'line')]
+    const said = [
+      leaned.length ? `Walls leaned to the scan by the app, a draft each at the scan's own angle: ${leaned.map((m) => `${where(m, 'wall')} (it stood ${n(m.wasDeg, 2)}° off)`).join('; ')}.` : '',
+      turned.length ? `Faces turned to the scan by the app, each by its line in the sketch turned about the face's middle: ${turned.map((m) => `${where(m, 'face')} in ${m.sketch} (it stood ${n(m.wasDeg, 2)}° off)`).join('; ')}.` : '',
+    ].filter(Boolean)
+    L.push(`${said.join(' ')} ${md.left ? `${md.left} angle${md.left === 1 ? '' : 's'} off left of ${md.before}` : `All ${md.before} angles that were off are within ±0.5° now`}.`, '')
   }
   // Bent round bars swept along their centrelines (bars.js, AUDIT Q5).
   for (const b of r.profile?.bars ?? []) L.push(`A bent bar swept along its centreline, read off the scan: Ø${n(b.diameter, 2)} mm, ${b.bends.length} bend${b.bends.length === 1 ? '' : 's'} (${b.bends.map((x) => `${n(x, 1)}°`).join(', ')}) at R${n(b.bendRadius, 2)} mm.`)

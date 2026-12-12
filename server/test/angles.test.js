@@ -4,7 +4,7 @@
 // meant parallel, square, 45° or coaxial, at ±0.5°.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { angleCheck, arcsForRows, curveRows, elementsOf, leanOf, leastSquares, pairWords, rowOfWall, rowsOfSketch, tallOf } from '../src/angles.js'
+import { angleCheck, arcsForRows, curveRows, elementsOf, leanOf, leastSquares, lineOfFace, pairWords, rowOfWall, rowsOfSketch, tallOf, turnOfLine } from '../src/angles.js'
 import { bandShares } from '../src/scanwork.js'
 import { anglesWords } from '../src/pipeline.js'
 
@@ -519,4 +519,42 @@ test('a flat true to the scan but for a strip along one edge: said as that, not 
   // A strip as wide as the flat: a bend, not an edge — none.
   const half = grid.map((s) => ({ ...s, value: s.p[2] >= 2.9 ? -0.017 : -0.017 + 0.05 * (2.9 - s.p[2]) }))
   assert.equal(read(half).strip, undefined)
+})
+
+test('a face turned against the scan: the line of its sketch it is swept from, its turn split about the sweep, and the line turned about the face\'s middle', () => {
+  // The upper bevel of the lock-side scale of 12 Dec: an extrude drafted 71.565° from a sketch at Z 5, its first line level.
+  const frame = { origin: [0, 0, 5], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }
+  const entities = [
+    { kind: 'line', id: 1, a: [-100, 8.5127], b: [-58.5463, 8.5127] },
+    { kind: 'line', id: 2, a: [-58.5463, 8.5127], b: [-39.4828, 7.3939] },
+    { kind: 'line', id: 3, a: [-39.4828, 7.3939], b: [-38.8814, 7.3939] },
+    { kind: 'line', id: 9, a: [-70, 8.5127], b: [-50, 8.5127], construction: true },
+    { kind: 'arc', id: 35, c: [3.47, 906.52], r: 900.12, start: 4.6653, sweep: 0.1132 },
+  ]
+  const e = { id: 'P33', kind: 'plane', at: [-59.36, 13.08, 3.48], dir: [0, 0.31623, 0.94868], scanDir: [0.01914, 0.31531, 0.9488] }
+  const line = lineOfFace(e, entities, frame)
+  assert.equal(line.piece, 1)
+  assert.ok(Math.abs(line.t - 0.98) < 0.01, `${line.t}`)
+  // About the part's axis most nearly in the face it reads as a lean toward X; about the sweep, as its line's turn.
+  const plain = leanOf(e.dir, e.scanDir)
+  assert.equal(plain.axis, 'X')
+  assert.ok(Math.abs(plain.leanDeg - 1.1) < 0.01 && Math.abs(plain.turnDeg) < 0.1, JSON.stringify(plain))
+  const turn = turnOfLine(e, line, frame)
+  assert.equal(turn.about, 2)
+  assert.ok(Math.abs(turn.turnDeg + 3.47) < 0.02 && Math.abs(turn.lineDeg + 3.47) < 0.02 && Math.abs(turn.leanDeg) < 0.05, JSON.stringify(turn))
+  assert.ok(Math.abs(turn.tiltDeg - 1.098) < 0.01, `${turn.tiltDeg}`)
+  // Turned about the point under the face's middle: the far end goes 2.5 mm, the near one a twentieth.
+  assert.ok(Math.hypot(turn.set.a[0] + 99.9253, turn.set.a[1] - 10.9751) < 2e-3 && Math.hypot(turn.set.b[0] + 58.5478, turn.set.b[1] - 8.4634) < 2e-3, JSON.stringify(turn.set))
+  // The face beside it, true on the second line; a wall of the same sketch splits as leanOf has it.
+  assert.equal(lineOfFace({ kind: 'plane', at: [-48.67, 11.72, 3.74], dir: [0.01853, 0.31569, 0.94868] }, entities, frame).piece, 2)
+  const wall = { kind: 'plane', at: [-80, 8.5127, 3], dir: [0, 1, 0], scanDir: unit([Math.sin(0.6 * RAD), Math.cos(0.6 * RAD), Math.sin(0.2 * RAD)]) }
+  const w = turnOfLine(wall, lineOfFace(wall, entities, frame), frame)
+  const l = leanOf(wall.dir, wall.scanDir)
+  assert.ok(Math.abs(w.turnDeg - l.turnDeg) < 1e-9 && Math.abs(w.leanDeg - l.leanDeg) < 1e-9 && Math.abs(w.tiltDeg - 0.6) < 1e-3, JSON.stringify([w, l]))
+  // No line: a face that lies in no line's sweep, one past a line's ends, a sketch on a plane of no axis, a floor.
+  assert.equal(lineOfFace({ kind: 'plane', at: [-59.36, 13.3, 3.48], dir: e.dir }, entities, frame), null)
+  assert.equal(lineOfFace({ kind: 'plane', at: [-30, 7.3939 + 1.52 / 3, 3.48], dir: e.dir }, entities, frame), null)
+  assert.equal(turnOfLine(e, line, { ...frame, normal: unit([0, 0.3, 1]) }), null)
+  assert.equal(turnOfLine({ ...e, dir: [0, 0, 1], scanDir: [0, 0.01, 1] }, line, frame), null)
+  assert.equal(turnOfLine(e, null, frame), null)
 })

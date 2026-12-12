@@ -629,10 +629,13 @@ const upright = (d) => {
  * axis most nearly in the plane (Z for an upright wall): { axis, leanDeg —
  * the scan's face tipped toward +axis (negative: toward −axis), turnDeg —
  * turned about it }. A lean is a wall not upright (a draft, a sweep askew);
- * a turn is its line in the sketch a little off.
+ * a turn is its line in the sketch a little off. about: the axis to split
+ * about instead (0, 1, 2) — the one a face's feature is swept along
+ * (turnOfLine): a bevel cut by a drafted extrude along Z has X or Y most
+ * nearly in it, and its line's turn then read as a lean no draft mends.
  */
-export function leanOf(dir, scanDir) {
-  const k = [2, 0, 1].reduce((m, i) => (Math.abs(dir[i]) < Math.abs(dir[m]) - 1e-9 ? i : m), 2)
+export function leanOf(dir, scanDir, about = null) {
+  const k = [0, 1, 2].includes(about) ? about : [2, 0, 1].reduce((m, i) => (Math.abs(dir[i]) < Math.abs(dir[m]) - 1e-9 ? i : m), 2)
   const D = [0, 0, 0]
   D[k] = 1
   const flat = (v) => sub(v, scale(D, dot(v, D)))
@@ -964,6 +967,69 @@ export function rowOfWall(e, rows, frame, { offMm = 0.1 } = {}) {
     }
   }
   return null
+}
+
+/** How far a sketch line's ends may lie off a face's plane for the face to be swept from it, mm (the check's figures are rounded). */
+const ON_LINE = 0.03
+
+/**
+ * The line of a sketch a flat face is swept from: both its ends in the
+ * face's plane and the face's middle over its length — a wall of an
+ * extrude, or a bevel a drafted one cuts from the sketch's plane.
+ * e: a plane of the angle check ({ at, dir }); entities: the sketch's;
+ * frame: its { origin, normal, basisU, basisV }. Returns { piece, a, b, t
+ * (where along it the face's middle lies, 0 to 1), lengthMm } or null.
+ */
+export function lineOfFace(e, entities, frame) {
+  if (e?.kind !== 'plane' || !frame?.basisU || !frame?.basisV || !Array.isArray(e.at) || !Array.isArray(e.dir)) return null
+  const o = frame.origin ?? [0, 0, 0]
+  const w = sub(e.at, o)
+  const m = [dot(w, frame.basisU), dot(w, frame.basisV)]
+  const off = (p) => Math.abs(dot(sub(add(o, add(scale(frame.basisU, p[0]), scale(frame.basisV, p[1]))), e.at), e.dir))
+  let best = null
+  for (const l of entities ?? []) {
+    if (l.kind !== 'line' || l.construction || !Array.isArray(l.a) || !Array.isArray(l.b)) continue
+    const d = [l.b[0] - l.a[0], l.b[1] - l.a[1]]
+    const length = Math.hypot(d[0], d[1])
+    if (!(length > 1e-3) || off(l.a) > ON_LINE || off(l.b) > ON_LINE) continue
+    const t = ((m[0] - l.a[0]) * d[0] + (m[1] - l.a[1]) * d[1]) / (length * length)
+    if (t < -0.05 || t > 1.05) continue
+    // Two lines end to end in one plane: the one the middle lies further within.
+    if (!best || Math.abs(t - 0.5) < Math.abs(best.t - 0.5)) best = { piece: l.id, a: l.a, b: l.b, t, lengthMm: length }
+  }
+  return best
+}
+
+/**
+ * A face off the scan, split about the direction its sketch is swept
+ * along, and the turn of its line that brings it to the scan's: the line
+ * turned about the point under the face's middle, so that nothing but the
+ * face's angle moves. The upper bevel of the lock-side scale of 12 Dec: cut
+ * by an extrude drafted 71.6° from a line drawn level where the scan's
+ * bevel ran on 3.5° turned — 1.1° off, read as a lean toward X (leanOf
+ * about the axis most nearly in the face), which no draft mended.
+ * e: the check's plane ({ dir, scanDir }); line: lineOfFace's; frame: the
+ * sketch's. Returns { about (0, 1, 2), leanDeg, turnDeg (about +axis),
+ * lineDeg (the line's turn on the sheet, counter-clockwise), tiltDeg (how
+ * far the turn tilts the face), set: { a, b } (the line's ends after) } or
+ * null where the sketch lies on no plane of the part's axes or the face's
+ * normal runs along the sweep.
+ */
+export function turnOfLine(e, line, frame) {
+  if (!line || !Array.isArray(e?.scanDir) || !Array.isArray(frame?.normal)) return null
+  const about = [0, 1, 2].find((i) => Math.abs(frame.normal[i]) > 1 - 1e-6)
+  if (about === undefined) return null
+  const flat = (v) => [dot(v, frame.basisU), dot(v, frame.basisV)]
+  const [p, q] = [flat(e.dir), flat(e.scanDir)]
+  const reach = Math.hypot(p[0], p[1])
+  if (!(reach > 0.05) || !(Math.hypot(q[0], q[1]) > 0.05)) return null
+  const turn = Math.atan2(p[0] * q[1] - p[1] * q[0], p[0] * q[0] + p[1] * q[1])
+  const { leanDeg, turnDeg } = leanOf(e.dir, e.scanDir, about)
+  const t = Math.max(0, Math.min(1, line.t))
+  const c = [line.a[0] + t * (line.b[0] - line.a[0]), line.a[1] + t * (line.b[1] - line.a[1])]
+  const [cs, sn] = [Math.cos(turn), Math.sin(turn)]
+  const turned = (v) => [r3(c[0] + (v[0] - c[0]) * cs - (v[1] - c[1]) * sn, 4), r3(c[1] + (v[0] - c[0]) * sn + (v[1] - c[1]) * cs, 4)]
+  return { about, leanDeg, turnDeg, lineDeg: turn * DEG, tiltDeg: 2 * Math.asin(clamp1(reach * Math.sin(Math.abs(turn) / 2))) * DEG, set: { a: turned(line.a), b: turned(line.b) } }
 }
 
 /** The rows that are curves at tolerance T: their corners on one circle and the arc within the lines, each to T / 2. */

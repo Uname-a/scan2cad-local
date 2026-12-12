@@ -32,7 +32,7 @@ import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, localScatterApart, markPointsApart, openScanApart, strayPiecesApart } from './scanwork.js'
 import { removeStrays } from './strays.js'
-import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, rowOfWall, rowsOfSketch } from './angles.js'
+import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
@@ -1898,8 +1898,12 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
     log(`Angle check: not read (${err.message})`)
     return null
   }
-  // The faces off that are flats of a curve the sketch draws as lines, marked for the report.
-  if (a.off) rowsUnder(a, await sketchCurves({ T, get: async (tool, args) => (await tryCall(tool, args, { quiet: true }))?.json ?? null }).catch(() => []))
+  // The faces off that are flats of a curve the sketch draws as lines, marked for the report; the others' lines in their sketches.
+  if (a.off) {
+    const get = treeOnce(async (tool, args) => (await tryCall(tool, args, { quiet: true }))?.json ?? null)
+    rowsUnder(a, await sketchCurves({ T, get }).catch(() => []))
+    await linesUnder(a, get).catch(() => {})
+  }
   fs.writeFileSync(path.join(dir, 'angles.json'), JSON.stringify(a, null, 1))
   const said = a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`
   log(`Angle check: ${a.faces.read} of ${a.faces.checked} planes and axes read against the scan, ${a.pairs.checked - a.pairs.exact} pairs not exactly parallel, square or coaxial; ${said} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
@@ -1942,6 +1946,59 @@ export function rowsUnder(a, curves) {
       if (!s.frame || !(e.features ?? []).some((n) => s.sweeps.includes(n))) continue
       const w = rowOfWall(e, s.rows, s.frame)
       if (w) e.row = { sketch: s.sketch, pieces: w.row.pieces, lines: w.row.pieces.length, radius: Number(w.row.arc.r.toFixed(2)) }
+    }
+  }
+  return a
+}
+
+/** A reader of the tree that asks for the feature list once: the curves and the lines of one angle check both read it. */
+const treeOnce = (get) => {
+  let list = null
+  return async (tool, args) => (tool === 'reverse_feature_list' && !Object.keys(args ?? {}).length ? (list ??= await get(tool, args)) : get(tool, args))
+}
+
+/** The relations that hold a line's direction: taken out with its turn. Held by one of the others, it is left as drawn. */
+const LINE_HELD = ['horizontal', 'vertical', 'parallel', 'perpendicular', 'angle', 'collinear']
+const LINE_BOUND = ['tangent', 'symmetric']
+
+/**
+ * The angle check's flat faces off the scan, each with the line of its
+ * sketch it is swept from (angles.js lineOfFace) and its lean and turn
+ * split about the sweep, not about the part's axis most nearly in the face
+ * (turnOfLine): line { sketch, piece, lineDeg, tiltDeg, held (the relations
+ * on the line that hold its direction, by id and kind), bound (a relation
+ * it cannot turn under, by kind) or edit (the reverse_sketch_edit that
+ * turns it to the scan's about the face's middle) }. A face of one feature,
+ * an extrude of a sketch on a plane of the part's axes; not a flat of a
+ * curve drawn as lines, nor one with a strip off along an edge.
+ * get: (tool, args) → the answer's json, or null.
+ */
+export async function linesUnder(a, get) {
+  const off = (a?.elements ?? []).filter((e) => e.kind === 'plane' && e.verdict === 'off' && !e.row && !e.strip && Array.isArray(e.scanDir) && e.features?.length === 1)
+  if (!off.length) return a
+  const features = (await get('reverse_feature_list', {}))?.features ?? []
+  const read = new Map()
+  for (const e of off) {
+    const f = features.find((x) => x.name === e.features[0])
+    const s = f?.kind === 'extrude' ? features.find((x) => x.kind === 'sketch' && ((f.uses ?? []).includes(x.id) || f.sketchId === x.id)) : null
+    if (!s) continue
+    if (!read.has(s.id)) read.set(s.id, await get('reverse_feature_list', { feature: s.name, detail: 'full' }))
+    const full = read.get(s.id)
+    const line = lineOfFace(e, full?.sketch?.entities, full?.frame)
+    const turn = turnOfLine(e, line, full?.frame)
+    if (!turn) continue
+    const on = (full.sketch.constraints ?? []).filter((c) => c.entity === line.piece || c.a === line.piece || c.b === line.piece)
+    const held = on.filter((c) => LINE_HELD.includes(c.kind) && Number.isInteger(c.id)).map((c) => ({ id: c.id, kind: c.kind }))
+    const bound = on.find((c) => LINE_BOUND.includes(c.kind))?.kind
+    e.lean = { axis: 'XYZ'[turn.about], deg: Number(turn.leanDeg.toFixed(2)) }
+    e.turnDeg = Number(turn.turnDeg.toFixed(2))
+    e.line = {
+      sketch: s.name,
+      piece: line.piece,
+      lineDeg: Number(turn.lineDeg.toFixed(2)),
+      tiltDeg: Number(turn.tiltDeg.toFixed(3)),
+      held,
+      ...(bound ? { bound } : { edit: { sketch: s.name, ...(held.length ? { remove: { constraints: held.map((c) => c.id) } } : {}), set: { [line.piece]: turn.set } } }),
     }
   }
   return a
@@ -2003,8 +2060,11 @@ export async function anglesMidRun({ dir, T, call, log = () => {} }) {
     const a = await angleCheckApart(file, elements, { T, limit: ANGLE_LIMIT_DEG })
     // The walls off that are flats of a curve drawn as lines, and the edit that redraws it (sketchCurves).
     if (a.off) {
-      a.curves = await sketchCurves({ T, get: async (tool, args) => (await quiet(tool, args))?.json ?? null })
+      const get = treeOnce(async (tool, args) => (await quiet(tool, args))?.json ?? null)
+      a.curves = await sketchCurves({ T, get })
       rowsUnder(a, a.curves)
+      // The others' lines in their sketches, and their lean and turn split about the sweep (linesUnder).
+      await linesUnder(a, get)
     }
     const onRows = a.elements.filter((e) => e.verdict === 'off' && e.row).length
     log(`Angle check for the model: ${a.faces.read} of ${a.faces.checked} planes and axes read, ${a.off ? anglesWords(a) : `all within ±${a.limitDeg}°`}${onRows ? `, ${onRows} of the faces on a curve drawn as lines` : ''} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
@@ -2094,9 +2154,14 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
     // Not a flat of a curve drawn as lines (rowsUnder): its lean is the curve's reading, and a draft would lean a wall
     // that stands true. Nor a flat true to the scan with a strip along one edge off it (angles.js stripOf): its edge is
     // in the wrong place, and the handle-tip wall of 12 Dec took a kernel's five minutes to refuse the draft.
-    const e = a.elements.find((x) => x.verdict === 'off' && x.kind === 'plane' && !x.row && !x.strip && x.lean && Math.abs(x.lean.deg) > Math.abs(x.turnDeg ?? 0) && x.faceList?.length === 1 && !tried.has(key(x)))
+    // A lean takes a draft; a turn, its line in the sketch turned (linesUnder) — a bevel cut by a drafted extrude
+    // from a line drawn level where the scan's ran on 3.5° turned stood 1.1° off, and no draft brought it in.
+    const turns = (x) => Boolean(x.line?.edit) && x.line.tiltDeg > Math.abs(x.lean?.deg ?? 0)
+    const leans = (x) => x.lean && Math.abs(x.lean.deg) > (x.line ? x.line.tiltDeg : Math.abs(x.turnDeg ?? 0))
+    const e = a.elements.find((x) => x.verdict === 'off' && x.kind === 'plane' && !x.row && !x.strip && (leans(x) || turns(x)) && x.faceList?.length === 1 && !tried.has(key(x)))
     if (!e) break
     tried.add(key(e))
+    const byLine = turns(e)
     const k = 'XYZ'.indexOf(e.lean.axis)
     // The plane the wall turns about: through its middle, so nothing but its angle moves — a hair under it, for the
     // kernel leans a face by the side of the plane its middle lies on, and one lying in the plane went either way (a
@@ -2104,23 +2169,25 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
     const neutral = { kind: 'world', axis: 'xyz'[k], offset: Number((e.at[k] - MEND_UNDER).toFixed(3)) }
     const said = `${elementWords(e)} at ${e.at.map((x) => Number(Number(x).toFixed(1))).join(', ')}`
     let kept = null
-    for (const way of e.features?.length === 1 ? ['end', 'after'] : ['end']) {
+    for (const way of byLine ? ['line'] : e.features?.length === 1 ? ['end', 'after'] : ['end']) {
       const mark = (await quiet('history_checkpoint', {}))?.json?.checkpoint
       if (mark === undefined) return done()
       // As the last feature the face is picked by its number; inserted, as the plane whose middle lies nearest where it is now.
       const faces = way === 'end' ? [e.faceList[0].index] : [{ near: { at: e.at, radius: Math.max(3, Math.sqrt(e.area ?? 0)) }, kind: 'plane' }]
       const add = (angleDeg) => quiet('reverse_feature_add', { feature: { kind: 'draft', body: e.faceList[0].body, neutral, faces, angleDeg }, ...(way === 'after' ? { after: e.features[0] } : {}), detail: 'none' }, { timeoutMs: MEND_STEP_MS })
-      let r = await add('fit')
+      // The line turned about the point under the face's middle, the relations that held its direction taken out with it.
+      let r = byLine ? await quiet('reverse_sketch_edit', { ...e.line.edit, detail: 'brief' }, { timeoutMs: MEND_STEP_MS }) : await add('fit')
       // Too little scan inside the face's outline for the engine's own fit: the lean the check read.
-      if (r?.refused && /cannot be fitted/i.test(r.refused)) r = await add(e.lean.deg)
+      if (!byLine && r?.refused && /cannot be fitted/i.test(r.refused)) r = await add(e.lean.deg)
       let after = null
       let b = null
-      if (r?.json?.status === 'ok' && (way === 'end' || r.json.picked?.[0]?.faces?.length === 1)) {
+      const built = byLine ? r?.json?.feature?.status === 'ok' && r.json.solve?.ok !== false : r?.json?.status === 'ok' && (way === 'end' || r.json.picked?.[0]?.faces?.length === 1)
+      if (built) {
         after = await state()
         if (after && after.solids === was.solids && after.withinT >= was.withinT - MEND_LOSS) b = await read()
       }
       if (b && better(a, b, e)) {
-        kept = { id: e.id, feature: e.features?.[0] ?? null, at: e.at, wasDeg: e.tiltDeg, angleDeg: Number(Number(r.json.fitted?.angleDeg?.value ?? e.lean.deg).toFixed(2)), way }
+        kept = { id: e.id, feature: e.features?.[0] ?? null, at: e.at, wasDeg: e.tiltDeg, angleDeg: byLine ? e.line.lineDeg : Number(Number(r.json.fitted?.angleDeg?.value ?? e.lean.deg).toFixed(2)), way, ...(byLine ? { sketch: e.line.sketch, piece: e.line.piece } : {}) }
         a = b
         was = after
         break
@@ -2128,7 +2195,7 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
       // Not kept: undone. A draft that failed is no step of the history and stays in the tree after it (the lock-side
       // scale's second wall): taken out by name. Where it will not go, the part is left alone from here.
       await quiet('history_restore', { checkpoint: mark })
-      if (r?.json?.id !== undefined) {
+      if (!byLine && r?.json?.id !== undefined) {
         const still = ((await quiet('reverse_feature_list', {}))?.json?.features ?? []).some((f) => f.id === r.json.id)
         if (still && !(await quiet('reverse_feature_remove', { feature: r.json.id }))?.json) {
           log(`Angle mending: a draft on ${said} could not be taken back; nothing more is tried`)
@@ -2138,8 +2205,8 @@ export async function mendAngles({ dir, T, call, log = () => {}, read = () => an
     }
     if (kept) {
       mended.push(kept)
-      log(`Angle mended: ${said} leaned ${Math.abs(kept.angleDeg)}° to the scan (it stood ${kept.wasDeg}° off)${kept.way === 'after' ? `, the draft put right after ${kept.feature}` : ''}; ${a.off ? `${facesOff(a)} face${facesOff(a) === 1 ? '' : 's'} and ${a.off - facesOff(a)} pair${a.off - facesOff(a) === 1 ? '' : 's'} off left` : `every angle within ±${a.limitDeg}° now`}, ${was.withinT} % within ±${T} mm`)
-    } else log(`Angle mending: ${said}, ${e.tiltDeg}° off, takes no draft that keeps the part and its fit; left as built`)
+      log(`Angle mended: ${said} ${kept.way === 'line' ? `turned ${Math.abs(kept.angleDeg)}° to the scan by its line in ${kept.sketch} (piece ${kept.piece}; it stood ${kept.wasDeg}° off)` : `leaned ${Math.abs(kept.angleDeg)}° to the scan (it stood ${kept.wasDeg}° off)`}${kept.way === 'after' ? `, the draft put right after ${kept.feature}` : ''}; ${a.off ? `${facesOff(a)} face${facesOff(a) === 1 ? '' : 's'} and ${a.off - facesOff(a)} pair${a.off - facesOff(a) === 1 ? '' : 's'} off left` : `every angle within ±${a.limitDeg}° now`}, ${was.withinT} % within ±${T} mm`)
+    } else log(`Angle mending: ${said}, ${e.tiltDeg}° off, takes no ${byLine ? `turn of its line in ${e.line.sketch} (piece ${e.line.piece}, ${Math.abs(e.line.lineDeg)}°)` : 'draft'} that keeps the part and its fit; left as built`)
   }
   return done()
 }

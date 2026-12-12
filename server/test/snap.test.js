@@ -322,6 +322,12 @@ test('the report says what was snapped, what was left as fitted and why', async 
   assert.match(all, /Walls leaned to the scan by the app, a draft each at the scan's own angle: Scale joined's wall at 23\.7, 15\.4, 0\.8 by 1\.25° \(it stood 1\.11° off\); Scale blank's wall at 40\.3, -12\.2, 1\.1 by 0\.64° \(it stood 0\.61° off\)\. All 2 angles that were off are within ±0\.5° now\./)
   assert.match(renderReport({ ...base, route: 'agent', anglesMended: { mended: mended.slice(0, 1), left: 3, before: 4, seconds: 60 } }), /3 angles off left of 4\./)
   assert.doesNotMatch(renderReport({ ...base, anglesMended: { mended: [], left: 2, before: 2 } }), /leaned to the scan/)
+  // A face turned by its line in the sketch is said as that, beside the walls leaned or alone.
+  const turned = { id: 'P33', feature: 'Upper broad bevel', at: [-59.36, 13.08, 3.48], wasDeg: 1.098, angleDeg: -3.47, way: 'line', sketch: 'Upper bevel cutter profile', piece: 1 }
+  assert.match(renderReport({ ...base, route: 'agent', anglesMended: { mended: [mended[0], turned], left: 2, before: 4, seconds: 40 } }), /by 1\.25° \(it stood 1\.11° off\)\. Faces turned to the scan by the app, each by its line in the sketch turned about the face's middle: Upper broad bevel's face at -59\.4, 13\.1, 3\.5 by 3\.47° in Upper bevel cutter profile \(it stood 1\.1° off\)\. 2 angles off left of 4\./)
+  const alone = renderReport({ ...base, route: 'agent', anglesMended: { mended: [turned], left: 0, before: 1, seconds: 22 } })
+  assert.match(alone, /\nFaces turned to the scan by the app/)
+  assert.doesNotMatch(alone, /Walls leaned/)
   // Angles off that are flats of a curve the sketch draws as lines: said for what they are.
   const row = { sketch: 'Scale plan', pieces: [16, 17, 18, 19, 20, 21, 22, 23], lines: 8, radius: 75.26 }
   const el = (id, verdict, more = {}) => ({ id, kind: 'plane', features: ['Scale blank'], at: [50, -9, 1.4], tiltDeg: 0.4, seDeg: 0.03, readings: 200, verdict, ...more })

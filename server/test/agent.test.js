@@ -846,6 +846,17 @@ test("the app's angle check in words for the model: walls leaning alike as one c
   assert.match(note, /- axis A3 \(Pivot seat\) Ø9\.47, at -10\.2, 8\.3, 3: 0\.64° — the scan's round there leans 0\.64° from its axis/)
   // The correction a leaning wall takes, as a call: a draft at the scan's own angle.
   assert.match(note, /kind: "draft", body, neutral: <the plane its foot stands on>, faces: \[<its face number>\], angleDeg: "fit"/)
+  assert.match(note, /- a face turned: its line's direction in the sketch;/)
+  // A face turned whose line the app found (pipeline.js linesUnder): the piece, what holds it, and the one edit that turns it.
+  const edit = { sketch: 'Upper bevel cutter profile', remove: { constraints: [30] }, set: { 1: { a: [-99.9253, 10.9751], b: [-58.5478, 8.4634] } } }
+  const bevel = { id: 'P33', kind: 'plane', features: ['Upper broad bevel'], faceList: [{ body: 'Part', index: 68 }], at: [-59.36, 13.08, 3.48], tiltDeg: 1.098, verdict: 'off', lean: { axis: 'Z', deg: 0.02 }, turnDeg: -3.47, line: { sketch: 'Upper bevel cutter profile', piece: 1, lineDeg: -3.47, tiltDeg: 1.098, held: [{ id: 30, kind: 'horizontal' }], edit } }
+  const turned = anglesNote({ ...anglesOff(), elements: [...anglesOff().elements, bevel] }, { round: 1 })
+  assert.match(turned, /- plane P33 \(Upper broad bevel\), face 68, at -59\.4, 13\.1, 3\.5: 1\.1° — the scan's face is turned 3\.47° about Z \(its line in the sketch: piece 1 of Upper bevel cutter profile, held horizontal by relation 30\)/)
+  assert.ok(turned.includes(`- a face turned: its line's direction in the sketch — turned about the point under the face's middle, so nothing but its angle moves, the relation that held it level, upright or parallel taken out with it:\n  P33: reverse_sketch_edit ${JSON.stringify(edit)};`), turned)
+  // Tangent to the piece beside it: named, no edit given.
+  const tied = anglesNote({ ...anglesOff(), elements: [{ ...bevel, line: { ...bevel.line, held: [], bound: 'tangent', edit: undefined } }] }, { round: 1 })
+  assert.match(tied, /\(its line in the sketch: piece 1 of Upper bevel cutter profile, tangent to the piece beside it, which turns with it\)/)
+  assert.doesNotMatch(tied, /P33: reverse_sketch_edit/)
   // Asked while the part is still being built: now, and when the app looks again.
   assert.match(anglesNote(anglesOff(), { round: 1, met: false }), /Now is the cheapest time — what you build next stands on these faces\. The app checks again at the review whose verdict is met\./)
   assert.match(note, /- plane P7 \(Tip recess\) square to plane P9 \(Scale blank\): 1\.25° off on the part, 0\.11° on the scan/)

@@ -526,3 +526,63 @@ test('the sketches\' curves drawn as lines are read off the tree; the walls off 
   assert.ok(!calls.includes('reverse_feature_add') && !calls.includes('history_checkpoint'), calls.join(' '))
   assert.deepEqual(said, ['Angle mending: plane P25 (Scale blank) at -54.2, -10.5, 2.7, 4.14° off, is flat to the scan (0.05°) but for a 0.4 mm strip along its edge toward −Z, 0.177 mm outside the scan: its edge is misplaced, no lean to draft; left as built'])
 })
+
+test('a face turned against the scan is mended by its line in the sketch: found off the tree, turned about the face\'s middle, kept only where the face reads true after', async () => {
+  const { linesUnder, mendAngles } = await import('../src/pipeline.js')
+  // The upper bevel of the lock-side scale of 12 Dec: a drafted extrude's cut from a sketch at Z 5, its first line held level.
+  const frame = { origin: [0, 0, 5], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }
+  const entities = [{ kind: 'line', id: 1, a: [-100, 8.5127], b: [-58.5463, 8.5127] }, { kind: 'line', id: 2, a: [-58.5463, 8.5127], b: [-39.4828, 7.3939] }, { kind: 'line', id: 14, a: [-100, 100], b: [-100, 8.5127] }]
+  const held = [{ kind: 'coincident', p: { entity: 1, at: 'b' }, q: { entity: 2, at: 'a' }, id: 15 }, { kind: 'horizontal', entity: 1, inferred: true, id: 30 }, { kind: 'vertical', entity: 14, inferred: true, id: 34 }]
+  const features = [{ id: 5, name: 'Upper bevel cutter profile', kind: 'sketch' }, { id: 6, name: 'Upper broad bevel', kind: 'extrude', uses: [5] }, { id: 17, name: 'Left end bevel', kind: 'chamfer' }]
+  const asked = []
+  const get = (constraints = held) => async (tool, args) => (asked.push(args.feature ?? 'list'), args.feature ? { frame, sketch: { entities, constraints } } : { features })
+  const bevel = (more = {}) => ({ id: 'P33', kind: 'plane', features: ['Upper broad bevel'], faceList: [{ body: 'Part', index: 68 }], area: 10.8, at: [-59.36, 13.08, 3.48], dir: [0, 0.31623, 0.94868], scanDir: [0.01914, 0.31531, 0.9488], tiltDeg: 1.098, verdict: 'off', lean: { axis: 'X', deg: 1.1 }, turnDeg: 0.05, ...more })
+  const check = (elements, pairs = []) => ({ limitDeg: 0.5, off: elements.filter((e) => e.verdict === 'off').length + pairs.length, sweeps: [], elements, pairList: pairs })
+  const edit = { sketch: 'Upper bevel cutter profile', remove: { constraints: [30] }, set: { 1: { a: [-99.9253, 10.9751], b: [-58.5478, 8.4634] } } }
+  const a = await linesUnder(check([bevel(), bevel({ id: 'P40', features: ['Left end bevel'] }), bevel({ id: 'P41', features: ['Upper broad bevel', 'Left end bevel'] }), bevel({ id: 'P6', verdict: 'ok' }), bevel({ id: 'P42', strip: { toward: '−Z' } })]), get())
+  // Read once: the tree, then the one sketch.
+  assert.deepEqual(asked, ['list', 'Upper bevel cutter profile'])
+  const [e, ...rest] = a.elements
+  assert.deepEqual({ lean: e.lean, turnDeg: e.turnDeg, line: e.line }, { lean: { axis: 'Z', deg: 0.02 }, turnDeg: -3.47, line: { sketch: 'Upper bevel cutter profile', piece: 1, lineDeg: -3.47, tiltDeg: 1.098, held: [{ id: 30, kind: 'horizontal' }], edit } })
+  // A chamfer's face, one of two features, one that reads true and one with a strip along an edge: left as they were.
+  assert.deepEqual(rest.map((x) => [x.line ?? null, x.lean]), Array(4).fill([null, { axis: 'X', deg: 1.1 }]))
+  // Tangent to the piece beside it, the line is named but not turned.
+  const bound = (await linesUnder(check([bevel()]), get([...held, { kind: 'tangent', a: 1, b: 35, id: 36 }]))).elements[0]
+  assert.deepEqual([bound.line.bound, bound.line.edit], ['tangent', undefined])
+  // The mending: one sketch edit, kept where the face reads true after and the part and its fit hold.
+  const answer = (json) => ({ text: JSON.stringify(json), json, images: [] })
+  const engine = ({ after, solve = true, score = 99.2 }) => {
+    const s = { calls: [], turned: false, restored: 0 }
+    const call = async (tool, args) => {
+      s.calls.push([tool, args])
+      if (tool === 'reverse_body_check') return answer({ bodies: [{ name: 'Part', closed: true, solids: 1, valid: true }] })
+      if (tool === 'reverse_body_compare') return answer({ within: Math.round((s.turned ? score : 99.2) * 10), read: 1000, far: { count: 0 } })
+      if (tool === 'history_checkpoint') return answer({ checkpoint: 'cp1' })
+      if (tool === 'history_restore') return ((s.turned = false), s.restored++, answer({ undone: [] }))
+      if (tool === 'reverse_sketch_edit') return ((s.turned = solve), answer({ feature: { id: 5, status: 'ok' }, solve: { ok: solve }, moved: { count: 2 } }))
+      throw new Error(`unexpected ${tool}`)
+    }
+    const pair = { a: { id: 'P6' }, b: { id: 'P33' }, relation: 'parallel', offDeg: 1.06, scanOffDeg: 0.05, verdict: 'off' }
+    const read = async () => (s.turned ? check([bevel({ ...after, line: undefined })]) : check([{ ...e }], [pair]))
+    return { s, call, read }
+  }
+  const good = engine({ after: { id: 'P31', at: [-59.27, 13.07, 3.48], tiltDeg: 0.066, verdict: 'ok' } })
+  const logs = []
+  const md = await mendAngles({ dir: '.', T: 0.1, call: good.call, read: good.read, log: (l) => logs.push(l) })
+  assert.deepEqual(md.mended, [{ id: 'P33', feature: 'Upper broad bevel', at: [-59.36, 13.08, 3.48], wasDeg: 1.098, angleDeg: -3.47, way: 'line', sketch: 'Upper bevel cutter profile', piece: 1 }])
+  assert.deepEqual({ left: md.left, before: md.before }, { left: 0, before: 2 })
+  assert.deepEqual(good.s.calls.filter(([t]) => t === 'reverse_sketch_edit').map(([, x]) => x), [{ ...edit, detail: 'brief' }])
+  assert.ok(!good.s.calls.some(([t]) => t === 'reverse_feature_add'), 'no draft is tried on a face turned')
+  assert.deepEqual(logs, ['Angle mended: plane P33 (Upper broad bevel) at -59.4, 13.1, 3.5 turned 3.47° to the scan by its line in Upper bevel cutter profile (piece 1; it stood 1.098° off); every angle within ±0.5° now, 99.2 % within ±0.1 mm'])
+  // Undone: the face still off after, the fit lost, or a sketch that no longer solves.
+  for (const bad of [engine({ after: { tiltDeg: 0.8 } }), engine({ after: { verdict: 'ok', tiltDeg: 0.1 }, score: 98.5 }), engine({ after: { verdict: 'ok', tiltDeg: 0.1 }, solve: false })]) {
+    const said = []
+    const r = await mendAngles({ dir: '.', T: 0.1, call: bad.call, read: bad.read, log: (l) => said.push(l) })
+    assert.deepEqual({ mended: r.mended, left: r.left, restored: bad.s.restored }, { mended: [], left: 2, restored: 1 })
+    assert.deepEqual(said, ['Angle mending: plane P33 (Upper broad bevel) at -59.4, 13.1, 3.5, 1.098° off, takes no turn of its line in Upper bevel cutter profile (piece 1, 3.47°) that keeps the part and its fit; left as built'])
+  }
+  // Held by a relation it cannot turn under: nothing is tried.
+  const none = engine({ after: {} })
+  const left = await mendAngles({ dir: '.', T: 0.1, call: none.call, read: async () => check([{ ...bound }]) })
+  assert.deepEqual({ mended: left.mended, left: left.left, edits: none.s.calls.filter(([t]) => t === 'reverse_sketch_edit').length }, { mended: [], left: 1, edits: 0 })
+})

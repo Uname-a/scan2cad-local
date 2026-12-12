@@ -730,6 +730,13 @@ test('the verdict met and the model finishes: its own finish, no word from the a
   assert.equal(r.finish.summary, 'mine')
   assert.equal(r.finish.byApp, undefined)
   assert.equal(r.usage.turns, 2)
+  // Met at 93.8 %, then met again at 99.5 % after a closing change: the app's words and its finish carry the later numbers.
+  const better = reviewEngine([{ target: 90, got: 93.8, tolerance: 0.1, met: true, regions: { open: [] } }, { target: 90, got: 99.5, tolerance: 0.1, met: true, regions: { open: [] } }])
+  const llm3 = scriptedLlm([reviewCall('r1'), reviewCall('r2'), workCall('a'), workCall('b'), workCall('c'), workCall('d'), workCall('e')])
+  const r3 = await runAgent({ engine: better, llm: llm3, job: job(), context: 'Part', maxSteps: 30, primer: false })
+  assert.equal(r3.finish.withinT, 99.5)
+  assert.match(r3.finish.summary, /met at turn 1: 99\.5 %/)
+  assert.equal(r3.usage.turns, 6)
   // Met, then a change that opened it again: the run goes on past five turns.
   const again = reviewEngine([
     { target: 90, got: 98.4, tolerance: 0.1, met: true, regions: { open: [] } },

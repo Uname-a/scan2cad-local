@@ -1295,7 +1295,8 @@ export async function runAgent(opts) {
         if (out.target && !opts.instruction && !out.isError) {
           const note = verdictNote(out.target)
           if (note) out.content += hide(note)
-          if (out.target.met === true) met ??= { turn: usage.turns, withinT: Number(out.target.got), T: Number(out.target.tolerance), nudged: false }
+          // Met again by a later review: the turn of the first stands, the numbers are the latest.
+          if (out.target.met === true) met = { turn: met?.turn ?? usage.turns, withinT: Number(out.target.got), T: Number(out.target.tolerance), nudged: met?.nudged ?? false }
           else {
             met = null
             if (note) verdictTold = true

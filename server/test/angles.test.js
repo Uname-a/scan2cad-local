@@ -4,7 +4,7 @@
 // meant parallel, square, 45° or coaxial, at ±0.5°.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { angleCheck, elementsOf, leanOf, leastSquares, pairWords } from '../src/angles.js'
+import { angleCheck, elementsOf, leanOf, leastSquares, pairWords, rowOfWall, rowsOfSketch } from '../src/angles.js'
 import { bandShares } from '../src/scanwork.js'
 import { anglesWords } from '../src/pipeline.js'
 
@@ -361,4 +361,56 @@ test('walls of one feature that lean alike: one sweep askew, its direction on th
   const b = angleCheck(elementsOf(bodies), readingsOf(own.flatMap((w) => planeSamples({ ...w, ns: w.ns ?? w.n, q0: mid(w) }))), { T: 0.1 })
   assert.equal(b.faces.off, 2)
   assert.deepEqual(b.sweeps, [])
+})
+
+test('a curve drawn as a row of short lines is found in the sketch, with the arc through it and the walls that stand on it', () => {
+  // An outline: a straight side, eight chords of an R75 arc turning left, a square corner, a side back, an arc piece closing it.
+  const R = 75
+  const step = (2.3 * Math.PI) / 180
+  const corner = (i) => [R * Math.cos(-0.9 + i * step), R * Math.sin(-0.9 + i * step)]
+  const chords = Array.from({ length: 8 }, (_, i) => ({ kind: 'line', id: 16 + i, a: corner(i), b: corner(i + 1) }))
+  const [first, last] = [corner(0), corner(8)]
+  const entities = [
+    { kind: 'line', id: 15, a: [first[0] - 20, first[1] + 5], b: first },
+    // Out of order and one drawn backwards: a row is its ends meeting, not the list.
+    ...chords.slice(4),
+    ...chords.slice(0, 4).map((l) => (l.id === 18 ? { ...l, a: l.b, b: l.a } : l)),
+    { kind: 'line', id: 24, a: last, b: [last[0] - 9, last[1] + 3] },
+    { kind: 'line', id: 25, a: [last[0] - 9, last[1] + 3], b: [last[0] - 30, last[1] + 3.4] },
+    { kind: 'circle', id: 40, c: [50, 0], r: 1.5 },
+  ]
+  const rows = rowsOfSketch(entities)
+  assert.equal(rows.length, 1)
+  const [row] = rows
+  assert.deepEqual({ pieces: row.pieces, ccw: row.ccw, before: row.before, after: row.after, step: row.stepDeg }, { pieces: [16, 17, 18, 19, 20, 21, 22, 23], ccw: true, before: 15, after: 24, step: 2.3 })
+  assert.ok(Math.abs(row.arc.r - R) < 1e-6 && Math.hypot(row.arc.c[0], row.arc.c[1]) < 1e-6, JSON.stringify(row.arc))
+  assert.ok(Math.abs(row.arc.start - -0.9) < 1e-9 && Math.abs(row.arc.sweep - 8 * step) < 1e-9)
+  // The corners lie on it; the arc bows off each chord by its sagitta, 3 mm chords of R75: 0.015 mm.
+  assert.equal(row.arc.residualMm, 0)
+  assert.ok(row.arc.bowMm > 0.013 && row.arc.bowMm < 0.017, String(row.arc.bowMm))
+  // Turning right, the arc starts at the row's far end (a sketch's arcs sweep counter-clockwise).
+  const mirrored = rowsOfSketch(chords.map((l) => ({ ...l, a: [l.a[0], -l.a[1]], b: [l.b[0], -l.b[1]] })))[0]
+  assert.equal(mirrored.ccw, false)
+  assert.ok(Math.abs(mirrored.arc.start - (0.9 - 8 * step)) < 1e-9 && Math.abs(mirrored.arc.sweep - 8 * step) < 1e-9)
+  assert.deepEqual([mirrored.before, mirrored.after], [null, null])
+  // No row: two lines only, a zigzag, steps past 6°, and a corner where a third piece ends.
+  assert.deepEqual(rowsOfSketch(chords.slice(0, 2)), [])
+  const zig = [[0, 0], [3, 0], [6, 0.12], [9, 0], [12, 0.12]].map((p, i, all) => all[i + 1] && { kind: 'line', id: i + 1, a: p, b: all[i + 1] }).filter(Boolean)
+  assert.deepEqual(rowsOfSketch(zig), [])
+  const steep = Array.from({ length: 5 }, (_, i) => ({ kind: 'line', id: i + 1, a: [10 * Math.cos(i * 0.2), 10 * Math.sin(i * 0.2)], b: [10 * Math.cos((i + 1) * 0.2), 10 * Math.sin((i + 1) * 0.2)] }))
+  assert.deepEqual(rowsOfSketch(steep), [])
+  const forked = [...chords.slice(0, 4), { kind: 'line', id: 99, a: corner(2), b: [corner(2)[0] + 5, corner(2)[1]] }]
+  assert.deepEqual(rowsOfSketch(forked), [])
+  // A wall of the sweep stands on a row where its middle lies over one of the lines and it faces square to it.
+  const frame = { origin: [0, 0, 2.5], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }
+  const [a, b] = [corner(2), corner(3)]
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  const out = [mid[0] / Math.hypot(...mid), mid[1] / Math.hypot(...mid)]
+  const wall = { kind: 'plane', at: [mid[0], mid[1], 1.2], dir: [out[0], out[1], 0.004] }
+  assert.deepEqual({ piece: rowOfWall(wall, rows, frame).piece, row: rowOfWall(wall, rows, frame).row.pieces.length }, { piece: 18, row: 8 })
+  // Not the part's top (its normal along the sweep), a wall elsewhere, a wall across the line, or a round face.
+  assert.equal(rowOfWall({ ...wall, dir: [0, 0, 1] }, rows, frame), null)
+  assert.equal(rowOfWall({ ...wall, at: [mid[0] - 1, mid[1], 1.2] }, rows, frame), null)
+  assert.equal(rowOfWall({ ...wall, dir: [-out[1], out[0], 0] }, rows, frame), null)
+  assert.equal(rowOfWall({ ...wall, kind: 'axis' }, rows, frame), null)
 })

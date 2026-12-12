@@ -628,6 +628,155 @@ export function elementWords(e) {
   return `${what} ${e.id}${e.features?.length ? ` (${e.features.slice(0, 2).join(', ')})` : ''}`
 }
 
+/** A curve drawn as lines: this many at least, each turning the same way by this much, degrees. */
+export const ROW_LINES = 3
+export const ROW_STEP_DEG = [0.3, 6]
+/** How near two ends lie to be one corner of a sketch, mm. */
+const CORNER = 1e-4
+
+/** The circle through three points of a plane: { c, r }, or null where they lie in a line. */
+function circleOf(p, q, s) {
+  const [ax, ay, bx, by] = [q[0] - p[0], q[1] - p[1], s[0] - p[0], s[1] - p[1]]
+  const d = 2 * (ax * by - ay * bx)
+  if (Math.abs(d) < 1e-12) return null
+  const [a2, b2] = [ax * ax + ay * ay, bx * bx + by * by]
+  const u = [(by * a2 - ay * b2) / d, (ax * b2 - bx * a2) / d]
+  return { c: [p[0] + u[0], p[1] + u[1]], r: Math.hypot(u[0], u[1]) }
+}
+
+/**
+ * The curves a sketch draws as rows of short lines: lines end to end, each
+ * turning the same way by ROW_STEP_DEG, ROW_LINES of them at least — a
+ * curve followed facet by facet (a CAD mesh's arcs are polygons, and a fit
+ * to them draws each side). Each flat wall of such a row lies along a curve
+ * of the scan: the angle check reads it tilted and its neighbours "meant
+ * parallel" where neither is so, and a draft there leans a wall that stands
+ * true (the lock-side scale of 12 Dec: an end wall read 0.84° leaning where
+ * the mesh's facets lean 0.00°).
+ * entities: a sketch's, as reverse_feature_list { detail: "full" } lists
+ * them. Returns [{ pieces (ids, in order along the row), points (its
+ * corners, in order), stepDeg (mean), ccw, lengthMm, arc: { c, r, start,
+ * sweep (radians, counter-clockwise, as the sketch's arcs), residualMm (the
+ * corners off it at most), bowMm (the arc off the lines at most) }, before,
+ * after (the ids of the pieces it joins at its ends, null where none or
+ * several) }], longest first. A row whose corners lie on no one circle
+ * still comes back: residualMm says so.
+ */
+export function rowsOfSketch(entities, { lines: least = ROW_LINES, stepDeg = ROW_STEP_DEG } = {}) {
+  const lines = (entities ?? []).filter((e) => e.kind === 'line' && Array.isArray(e.a) && Array.isArray(e.b) && !e.construction)
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < CORNER
+  // The ends of every piece that has two: a corner where a third piece ends is no row's inside.
+  const ends = []
+  for (const e of entities ?? []) {
+    if (e.construction) continue
+    if (e.kind === 'line') ends.push({ id: e.id, p: e.a }, { id: e.id, p: e.b })
+    else if (e.kind === 'arc' && Array.isArray(e.c)) for (const t of [e.start, e.start + e.sweep]) ends.push({ id: e.id, p: [e.c[0] + e.r * Math.cos(t), e.c[1] + e.r * Math.sin(t)] })
+    else if (e.kind === 'spline' && Array.isArray(e.pts) && !e.closed) ends.push({ id: e.id, p: e.pts[0] }, { id: e.id, p: e.pts.at(-1) })
+  }
+  const at = (p, but) => ends.filter((x) => x.id !== but && near(x.p, p))
+  const turn = (d, e) => Math.atan2(d[0] * e[1] - d[1] * e[0], d[0] * e[0] + d[1] * e[1]) * DEG
+  // The line that goes on from a line's end, and how far it turns there: null at a corner of three, or onto an arc.
+  const next = (line, from, to) => {
+    const there = at(to, line.id)
+    if (there.length !== 1) return null
+    const l = lines.find((x) => x.id === there[0].id)
+    if (!l) return null
+    const [a, b] = near(l.a, to) ? [l.a, l.b] : [l.b, l.a]
+    return { line: l, from: a, to: b, step: turn([to[0] - from[0], to[1] - from[1]], [b[0] - a[0], b[1] - a[1]]) }
+  }
+  const fits = (s, sign) => Math.abs(s) >= stepDeg[0] && Math.abs(s) <= stepDeg[1] && Math.sign(s) === sign
+  const used = new Set()
+  const rows = []
+  for (const first of lines) {
+    if (used.has(first.id)) continue
+    for (const [a, b] of [[first.a, first.b], [first.b, first.a]]) {
+      const n1 = next(first, a, b)
+      if (!n1 || used.has(n1.line.id) || !fits(n1.step, Math.sign(n1.step))) continue
+      const sign = Math.sign(n1.step)
+      // Back to where the row begins, then along it.
+      let [head, from, to] = [first, a, b]
+      for (let guard = 0; guard < lines.length; guard++) {
+        const p = next(head, to, from)
+        // Walking backwards the turn reads the other way round.
+        if (!p || used.has(p.line.id) || p.line.id === first.id || !fits(-p.step, sign)) break
+        ;[head, from, to] = [p.line, p.to, p.from]
+      }
+      const row = [{ line: head, from, to }]
+      const steps = []
+      for (let guard = 0; guard < lines.length; guard++) {
+        const last = row.at(-1)
+        const n = next(last.line, last.from, last.to)
+        if (!n || used.has(n.line.id) || row.some((x) => x.line.id === n.line.id) || !fits(n.step, sign)) break
+        row.push(n)
+        steps.push(Math.abs(n.step))
+      }
+      if (row.length < least) continue
+      for (const x of row) used.add(x.line.id)
+      const points = [row[0].from, ...row.map((x) => x.to)]
+      const ccw = sign > 0
+      const circle = circleOf(points[0], points[Math.floor(points.length / 2)], points.at(-1))
+      let arc = null
+      if (circle) {
+        const angle = (p) => Math.atan2(p[1] - circle.c[1], p[0] - circle.c[0])
+        const [p0, p1] = ccw ? [points[0], points.at(-1)] : [points.at(-1), points[0]]
+        let sweep = angle(p1) - angle(p0)
+        while (sweep <= 0) sweep += 2 * Math.PI
+        const chord = Math.max(...row.map((x) => Math.hypot(x.to[0] - x.from[0], x.to[1] - x.from[1])))
+        arc = {
+          c: circle.c,
+          r: circle.r,
+          start: angle(p0),
+          sweep,
+          residualMm: r3(Math.max(...points.map((p) => Math.abs(Math.hypot(p[0] - circle.c[0], p[1] - circle.c[1]) - circle.r))), 4),
+          bowMm: r3(circle.r - Math.sqrt(Math.max(0, circle.r * circle.r - (chord * chord) / 4)), 4),
+        }
+      }
+      const beside = (p, id) => {
+        const there = at(p, id)
+        return there.length === 1 ? there[0].id : null
+      }
+      rows.push({
+        pieces: row.map((x) => x.line.id),
+        points,
+        stepDeg: r3(steps.reduce((s, x) => s + x, 0) / steps.length, 2),
+        ccw,
+        lengthMm: r3(row.reduce((s, x) => s + Math.hypot(x.to[0] - x.from[0], x.to[1] - x.from[1]), 0), 2),
+        arc,
+        before: beside(points[0], row[0].line.id),
+        after: beside(points.at(-1), row.at(-1).line.id),
+      })
+      break
+    }
+  }
+  return rows.sort((x, y) => y.pieces.length - x.pieces.length)
+}
+
+/**
+ * The row of a sketch a flat wall stands on: its middle over one of the
+ * row's lines and its face along it. frame: the sketch's { origin, normal,
+ * basisU, basisV }. Returns { row, piece } or null.
+ */
+export function rowOfWall(e, rows, frame, { offMm = 0.1 } = {}) {
+  if (e?.kind !== 'plane' || !frame?.basisU || !frame?.basisV || !Array.isArray(e.at)) return null
+  const w = sub(e.at, frame.origin ?? [0, 0, 0])
+  const p = [dot(w, frame.basisU), dot(w, frame.basisV)]
+  const n = [dot(e.dir, frame.basisU), dot(e.dir, frame.basisV)]
+  const nl = Math.hypot(n[0], n[1])
+  // A wall of the sketch's sweep: its normal lies in the sketch's plane, but for a draft's lean.
+  if (nl < 0.9) return null
+  for (const row of rows ?? []) {
+    for (let i = 0; i < row.pieces.length; i++) {
+      const [a, b] = [row.points[i], row.points[i + 1]]
+      const d = [b[0] - a[0], b[1] - a[1]]
+      const l = Math.hypot(d[0], d[1])
+      const t = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (l * l)
+      const off = Math.abs((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]) / l
+      if (t > -0.05 && t < 1.05 && off < offMm && Math.abs(d[0] * n[0] + d[1] * n[1]) / (l * nl) < 0.05) return { row, piece: row.pieces[i] }
+    }
+  }
+  return null
+}
+
 /** A pair in words: "plane P3 (Extrude 2) square to the Z axis". */
 export function pairWords(p) {
   const rel = p.relation === 'coaxial' ? 'coaxial with' : p.relation === 'parallel' ? 'parallel to' : p.relation === 'square' ? 'square to' : 'at 45° to'

@@ -1073,6 +1073,8 @@ ${resumeNote(resume)}` : opening}`
       result.warnings.push(`The model stopped: ${agent.error}`)
       log(`Agent stopped: ${agent.error}`)
     }
+    // Its best closed part put back where it ended on none or a worse one (agent.js keepBest).
+    if (agent.best) await keepBestOfRun({ tryCall, call, best: agent.best, result, log, signal })
   } else {
     log('No LLM set up: using the deterministic profile route')
   }
@@ -1982,6 +1984,35 @@ async function seedOrModel({ tryCall, call, signal, T, result, log, seed }) {
   log(`The model's part ${why}: the built-in route's part is kept`)
   result.warnings.push(`The AI model's part ${why}: the built-in route's part it started from is kept.`)
   return true
+}
+
+/**
+ * After a model's run: its best closed part (agent.js keepBest, the best a
+ * review of its scored) put back where the run ended with no closed solid,
+ * or one fitting the scan more than margin points worse at the best's
+ * tolerance. The second lock-side run of 11 Dec reached 90.4 % in a closed
+ * solid and ended with none; the built-in route's stepped part was exported.
+ * The best's saved project is removed after. Returns whether it was put back.
+ */
+export async function keepBestOfRun({ tryCall, call, best, result, log = () => {}, signal, margin = 1 }) {
+  try {
+    const check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json
+    const closed = (check?.bodies ?? []).some((b) => b.closed && b.solids >= 1)
+    const now = closed ? compareScore((await tryCall('reverse_body_compare', { tolerance: best.T ?? undefined, detail: 'score' }, { quiet: true }))?.json)?.withinT : null
+    if (closed && (!Number.isFinite(now) || now >= best.withinT - margin)) return false
+    if (!(await backToMark(best, { tryCall, call, log, signal }))) {
+      log(`The model's best closed part (${best.withinT} % at turn ${best.turn}) could not be put back`)
+      return false
+    }
+    const T = Number.isFinite(best.T) ? ` within ±${best.T} mm` : ' within T'
+    const said = closed ? `The model's last part fitted ${now} % of the scan${T}, less than its best` : 'The model left no closed solid at the end'
+    log(`${said}: its best closed part, ${best.withinT} %${T} at turn ${best.turn}, put back`)
+    result.warnings.push(`${said}; its best closed part, ${best.withinT} % of the scan${T} at turn ${best.turn}, is exported in its place.`)
+    result.bestKept = { turn: best.turn, withinT: best.withinT, last: closed ? now : null }
+    return true
+  } finally {
+    if (best.file) fs.rmSync(best.file, { force: true })
+  }
 }
 
 /**

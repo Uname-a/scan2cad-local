@@ -122,7 +122,9 @@ test('writing outside the job folder is refused, on every platform; inside it is
 })
 
 /** The calls the model's tools sent, without the review the agent runs itself at the end. */
-const sent = (engine) => engine.calls.map((c) => c.name).filter((n) => n !== 'reverse_body_review')
+/** The primer's reads (agent.js primer): the app's own, before the model's first turn. */
+const primed = (c) => (c.name === 'guide_read' && Array.isArray(c.args?.topic)) || (c.name === 'reverse_feature_schema' && c.args?.kind && !c.args.field)
+const sent = (engine) => engine.calls.filter((c) => !primed(c)).map((c) => c.name).filter((n) => n !== 'reverse_body_review')
 
 test('the engine batch named through banana is checked call by call: no reserved tool, no path outside, at any depth', async () => {
   const j = job()
@@ -151,7 +153,7 @@ test('the engine batch named through banana is checked call by call: no reserved
   const llm2 = scriptedLlm([{ calls: [{ id: 'g', name: 'banana', args: { tool: 'bananascan_batch', arguments: { calls: [{ tool: 'scan_qa', arguments: { path: 'work/a.json' } }], file: evil } } }] }, { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] }])
   await runAgent({ engine: good, llm: llm2, job: j, context: 'Part', maxSteps: 5 })
   assert.deepEqual(sent(good), ['bananascan_batch'])
-  assert.deepEqual(good.calls[0].args, { calls: [{ tool: 'scan_qa', arguments: { path: path.join(j.dir, 'input', 'work', 'a.json') } }] }, 'only the checked calls go on: the batch-level file is dropped')
+  assert.deepEqual(good.calls.find((c) => c.name === 'bananascan_batch').args, { calls: [{ tool: 'scan_qa', arguments: { path: path.join(j.dir, 'input', 'work', 'a.json') } }] }, 'only the checked calls go on: the batch-level file is dropped')
 })
 
 test('guardArgs: an element named in `to` is no path outside; bananascan_read is held to the job’s folder as the rest', () => {
@@ -552,4 +554,57 @@ test('a pause asked while a failed call waits to be tried again stops the run th
   const r = await runAgent({ engine, llm: again, job: job(), context: 'Part', maxSteps: 20, onTurnEnd: async () => {}, pauseSignal: () => pause.signal })
   assert.equal(r.finish.status, 'met')
   assert.deepEqual(seen, [pause.signal, null])
+})
+
+test('the guides and the core schemas are read for the model into its opening; not for a small context, nor past the cap', async () => {
+  const { primer } = await import('../src/agent.js')
+  const engine = fakeEngine()
+  engine.tools.set('reverse_feature_add', { name: 'reverse_feature_add', description: 'Add a feature.', inputSchema: { type: 'object', properties: { feature: { type: 'object' } } } })
+  engine.tools.set('reverse_feature_schema', { name: 'reverse_feature_schema', description: 'A kind.', inputSchema: { type: 'object' } })
+  const llm = scriptedLlm([{ calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }])
+  await runAgent({ engine, llm, job: job(), context: 'Part', maxSteps: 10 })
+  const opening = llm.seen[0][0].content[0].text
+  assert.match(opening, /^Part\n\n---\nRead for you before your first turn/)
+  assert.match(opening, /guide_read \{ topic: \["model", "scan-to-cad"\] \}:\nx{20000}/)
+  assert.match(opening, /"name":"reverse_feature_add","description":"Add a feature\."/)
+  assert.match(opening, /reverse_feature_schema \{ kind: "sketch" \}:/)
+  assert.deepEqual(engine.calls.find((c) => c.name === 'guide_read').args, { topic: ['model', 'scan-to-cad'] })
+  // A small context reads the guides a section at a time, as before: nothing read for it.
+  const small = fakeEngine()
+  const llm2 = scriptedLlm([{ calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }])
+  await runAgent({ engine: small, llm: llm2, job: job(), context: 'Part', maxSteps: 10, contextTokens: 32768 })
+  assert.equal(llm2.seen[0][0].content[0].text, 'Part')
+  assert.equal(small.calls.length, 0)
+  // Guides past the cap, or none read: no primer.
+  assert.equal(await primer({ engine: fakeEngine(), max: 10000 }), '')
+  const failing = { tools: new Map(), call: async () => Promise.reject(Object.assign(new Error('no page'), { code: 'engine' })) }
+  assert.equal(await primer({ engine: failing }), '')
+})
+
+test('the best closed part a review scores is kept: an open one or another tolerance is not', async () => {
+  const engine = fakeEngine()
+  const base = engine.call
+  // Reviews in order: 80 % closed, 90 % open, 85 % closed, 95 % at another tolerance.
+  const reviews = [
+    { withinT: 80, closed: true, T: 0.1 },
+    { withinT: 90, closed: false, T: 0.1 },
+    { withinT: 85, closed: true, T: 0.1 },
+    { withinT: 95, closed: true, T: 0.2 },
+  ]
+  let at = -1
+  engine.call = async (name, args) => {
+    if (name === 'reverse_body_review') {
+      at++
+      return { text: '{}', json: { tolerance: reviews[at].T, score: { withinT: reviews[at].withinT } }, images: [] }
+    }
+    if (name === 'reverse_body_check') return { text: '{}', json: { bodies: [{ closed: reviews[at].closed, solids: 1 }] }, images: [] }
+    if (name === 'history_checkpoint') return { text: '{}', json: { checkpoint: `c${at}` }, images: [] }
+    if (name === 'project_save') return { text: '{}', json: {}, images: [] }
+    return base(name, args)
+  }
+  const review = (id) => ({ calls: [{ id, name: 'banana', args: { tool: 'reverse_body_review', arguments: {} } }] })
+  const llm = scriptedLlm([review('a'), review('b'), review('c'), review('d'), { calls: [{ id: 'f', name: 'finish', args: { status: 'met', summary: 's' } }] }])
+  const j = job()
+  const r = await runAgent({ engine, llm, job: j, context: 'Part', maxSteps: 20, primer: false })
+  assert.deepEqual(r.best, { withinT: 85, T: 0.1, turn: 3, checkpoint: 'c2', file: path.join(j.dir, 'best-part.bananascan') })
 })

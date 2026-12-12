@@ -142,7 +142,7 @@ test('llama-server says the context is full: the agent hands over from a shorten
   const engine = fakeEngine()
   const j = job()
   const logs = []
-  const r = await runAgent({ engine, llm, job: j, context: 'Part: test', maxSteps: 20, log: (s) => logs.push(s) })
+  const r = await runAgent({ engine, llm, job: j, context: 'Part: test', maxSteps: 20, log: (s) => logs.push(s), primer: false })
   assert.equal(r.error, undefined, r.error)
   assert.equal(r.finish?.status, 'not_done')
   const refused = seen.findIndex((s) => s.size > 9000)
@@ -192,7 +192,7 @@ test('when not even a shortened history fits, the app writes the handover from t
     10000,
     { handoverFits: false },
   )
-  const r = await runAgent({ engine: fakeEngine(), llm, job: job(), context: 'Part: bracket', maxSteps: 20 })
+  const r = await runAgent({ engine: fakeEngine(), llm, job: job(), context: 'Part: bracket', maxSteps: 20, primer: false })
   assert.equal(r.error, undefined, r.error)
   assert.equal(r.finish?.status, 'not_done')
   const handovers = llm.seen.filter((s) => s.handover)
@@ -258,4 +258,26 @@ test('two pictures in the same millisecond are two files (R14)', async () => {
   }
   const views = fs.readdirSync(path.join(j.dir, 'agent')).filter((f) => f.startsWith('view-'))
   assert.equal(views.length, 3, views.join(', '))
+})
+
+test('a context smaller than assumed: the guides read for the model taken out of its opening, and the run carries on', async () => {
+  // 30 000 characters: the guides read for it (20 000) fit the first request, not one with an answer or two on top.
+  const { seen, baseUrl } = await scriptedServer(
+    [{ calls: [call('a', 'scan_qa')] }, { calls: [call('b', 'view_render')] }, { calls: [call('c', 'scan_qa')] }, { calls: [finishCall('f')] }],
+    24000,
+  )
+  const llm = createLlm({ provider: 'custom', baseUrl, model: 'small', timeoutMs: 5000 })
+  const engine = fakeEngine()
+  // A long answer to push the history past the limit.
+  const base = engine.call
+  engine.call = async (name, args) => (name === 'scan_qa' ? { text: 'q'.repeat(6000), json: {}, images: [] } : base(name, args))
+  const logs = []
+  const r = await runAgent({ engine, llm, job: job(), context: 'Part: test', maxSteps: 20, log: (s) => logs.push(s) })
+  assert.equal(r.error, undefined, r.error)
+  assert.equal(r.finish?.status, 'not_done')
+  assert.match(textOf(seen[0].messages), /Read for you before your first turn/, 'the first request had the guides')
+  assert.ok(logs.some((l) => /taken out of its opening/.test(l)))
+  const last = seen.at(-1)
+  assert.doesNotMatch(textOf(last.messages), /Read for you before your first turn/, 'later requests do not')
+  assert.match(last.messages[0].content, /First read the app's guides/, 'the system prompt says to read them again')
 })

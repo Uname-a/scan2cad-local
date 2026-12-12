@@ -242,3 +242,43 @@ test('a model that left no closed solid: its work saved, then cleared before the
   assert.match(stuck.said, /could not be cleared and are exported with the route's part/)
   assert.match(stuck.logs[0], /could not be cleared/)
 })
+
+test("the model's best closed part put back where its run ended on none or a worse one", async () => {
+  const { keepBestOfRun } = await import('../src/pipeline.js')
+  const fsm = await import('node:fs')
+  const osm = await import('node:os')
+  const pathm = await import('node:path')
+  const run = async ({ closed, within }) => {
+    const file = pathm.join(fsm.mkdtempSync(pathm.join(osm.tmpdir(), 's2c-best-')), 'best-part.bananascan')
+    fsm.writeFileSync(file, 'x')
+    const calls = []
+    const tryCall = async (name, args) => {
+      calls.push([name, args])
+      if (name === 'reverse_body_check') return { json: { bodies: [{ closed, solids: 1 }] } }
+      if (name === 'reverse_body_compare') return { json: { within, read: 100, far: { count: 0 } } }
+      if (name === 'history_restore') return { json: { ok: true } }
+      return null
+    }
+    const result = { warnings: [] }
+    const back = await keepBestOfRun({ tryCall, call: null, best: { withinT: 90.4, T: 0.1, turn: 53, checkpoint: 'c7', file }, result })
+    return { back, calls, result, left: fsm.existsSync(file) }
+  }
+  const none = await run({ closed: false })
+  assert.equal(none.back, true)
+  assert.deepEqual(none.calls.at(-1), ['history_restore', { checkpoint: 'c7' }])
+  assert.equal(none.result.warnings[0], 'The model left no closed solid at the end; its best closed part, 90.4 % of the scan within ±0.1 mm at turn 53, is exported in its place.')
+  assert.deepEqual(none.result.bestKept, { turn: 53, withinT: 90.4, last: null })
+  assert.equal(none.left, false, 'its saved project removed')
+  const worse = await run({ closed: true, within: 85 })
+  assert.equal(worse.back, true)
+  assert.match(worse.result.warnings[0], /^The model's last part fitted 85 % of the scan within ±0\.1 mm, less than its best; its best closed part, 90\.4 %/)
+  assert.deepEqual(worse.calls.find(([n]) => n === 'reverse_body_compare')[1], { tolerance: 0.1, detail: 'score' })
+  // Within a point of the best, or better: the last part stands.
+  for (const within of [89.5, 93]) {
+    const kept = await run({ closed: true, within })
+    assert.equal(kept.back, false)
+    assert.ok(!kept.calls.some(([n]) => n === 'history_restore'))
+    assert.deepEqual(kept.result.warnings, [])
+    assert.equal(kept.left, false)
+  }
+})

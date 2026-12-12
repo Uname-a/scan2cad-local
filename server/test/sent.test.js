@@ -115,7 +115,7 @@ test('the record of a run, read back: in order, with sizes, the pictures sent an
   const { root, job } = secretJob()
   try {
     const llm = recordingLlm(TURNS)
-    await runAgent({ engine: namingEngine(job.dir), llm, job, context: context(job.dir), maxSteps: 20 })
+    await runAgent({ engine: namingEngine(job.dir), llm, job, context: context(job.dir), maxSteps: 20, primer: false })
     const tr = readTranscript(job.dir)
     const items = tr.runs[0].items
     const kinds = items.map((i) => i.kind)

@@ -825,6 +825,8 @@ export function verdictNote(target, { anglesOff = 0 } = {}) {
 export const ANGLE_ROUNDS = 3
 /** The turns that must be left for it to ask: a correction, a review and a finish want room. */
 export const ANGLE_TURNS = 6
+/** Turns after a round of the angle check before the next is asked of a run whose verdict is still open. */
+export const ANGLE_GAP = 12
 const ANGLE_FACES = 12
 const ANGLE_PAIRS = 6
 
@@ -1023,6 +1025,7 @@ export async function runAgent(opts) {
   // The app's angle check under the model's reviews (opts.angles, anglesNote): the rounds asked, and the checks that could not be made.
   let anglesAsked = 0
   let anglesFailed = 0
+  let anglesTurn = 0
   // The rows of short lines already said to the model (opts.curves, curvesNote): each once.
   const curvesTold = new Set()
   // The best closed part a review found so far (keepBest): { withinT, turn, checkpoint, file }, for the pipeline to put
@@ -1414,16 +1417,20 @@ export async function runAgent(opts) {
         if (out.target && !opts.instruction && !out.isError) {
           // The app's angle check with it, once the score reaches the target: at the first such review — the base
           // is built, a lean is cheapest to correct then — and at each whose verdict is met. Asked ANGLE_ROUNDS
-          // times while turns are left to correct in; after that only said.
+          // times while turns are left to correct in; after that only said. A run whose verdict stays open is asked
+          // again ANGLE_GAP turns on: the lock-side scale of 12 Dec met its plan only at its last review, was asked
+          // once at turn 15 and ended with 23 angles off, where the run before it took three rounds from 9 faces to 1.
           let angled = ''
           let anglesOff = 0
-          if (opts.angles && anglesFailed < 2 && Number(out.target.got) >= Number(out.target.target) && (anglesAsked === 0 || out.target.met === true)) {
+          const due = anglesAsked === 0 || out.target.met === true || (anglesAsked < ANGLE_ROUNDS && usage.turns - anglesTurn >= ANGLE_GAP)
+          if (opts.angles && anglesFailed < 2 && Number(out.target.got) >= Number(out.target.target) && due) {
             const a = await opts.angles().catch((err) => (err.code === 'cancelled' || err.code === 'page_lost' ? Promise.reject(err) : null))
             if (!a) anglesFailed++
             else {
               const ask = a.off > 0 && anglesAsked < ANGLE_ROUNDS && maxSteps - usage.turns >= ANGLE_TURNS
               if (ask) {
                 anglesAsked++
+                anglesTurn = usage.turns
                 anglesOff = a.off
                 log(`The app's angle check put to the model (round ${anglesAsked} of ${ANGLE_ROUNDS}): ${a.faces?.off ?? 0} faces and ${a.pairs?.off ?? 0} pairs off${a.sweeps?.length ? `, ${a.sweeps.map((s) => `${s.ids.length} walls of ${s.feature} leaning alike`).join(', ')}` : ''}`)
               } else if (a.off > 0) log(`The app's angle check: ${a.off} still off; the model is not asked again`)

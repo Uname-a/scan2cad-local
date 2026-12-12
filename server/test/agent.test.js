@@ -970,3 +970,19 @@ test('a curve drawn as a row of short lines is said under the answer that drew i
   assert.match(angled, /plane P1 \(Scale blank\), at 41\.7, -12\.1, 1\.1: 0\.85° — the scan's face looks 0\.85° more toward −Z than yours \(a lean\)/)
   assert.match(anglesNote(anglesOff(), { round: 1 }), /the row redrawn as one arc \(reverse_sketch_edit: its pieces removed/)
 })
+
+test('a run whose verdict stays open is asked the angle check again twelve turns on, three rounds in all', async () => {
+  const { ANGLE_GAP, ANGLE_ROUNDS } = await import('../src/agent.js')
+  // The score past the target, a region of the plan still open: every review answers so.
+  const open = { target: 90, got: 94, tolerance: 0.1, met: false, regions: { open: ['Underside cove'] } }
+  const turns = Array.from({ length: 3 * ANGLE_GAP + 2 }, (_, i) => reviewCall(`r${i}`))
+  const llm = scriptedLlm([...turns, { calls: [{ id: 'f', name: 'finish', args: { status: 'not_done', summary: 's' } }] }])
+  const asked = []
+  await runAgent({ engine: reviewEngine([open]), llm, job: job(), context: 'Part', maxSteps: 60, primer: false, angles: async () => (asked.push(llm.seen.length), anglesOff()) })
+  // At the first review, then each ANGLE_GAP turns after the last round; the rounds used up, no more while it stays open.
+  assert.deepEqual(asked, [1, 1 + ANGLE_GAP, 1 + 2 * ANGLE_GAP])
+  assert.equal(asked.length, ANGLE_ROUNDS)
+  const answers = toolAnswers(llm.seen.at(-1))
+  assert.match(answers[ANGLE_GAP], /The app's angle check \(round 2 of 3\)/)
+  assert.doesNotMatch(answers[ANGLE_GAP - 1], /The app's angle check/)
+})
